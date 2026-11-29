@@ -77,9 +77,10 @@ export function orderCard(o: OrderOption, o2: { primary?: boolean } = {}): Node 
   if (o.search) {
     return card([
       row([icon("search", { size: 18 }), text(name, { size: 12, weight: 600, color: C.meta, lineHeight: 16 })], { gap: 8, alignItems: "center" }),
-      text(`Find “${o.place}”`, { size: 19, weight: 600, lineHeight: 24, lines: 2 }),
+      // Nothing named yet (plan.ts planFromLogins): the site itself, to open and look around.
+      text(o.place === name ? `Open ${name}` : `Find “${o.place}”`, { size: 19, weight: 600, lineHeight: 24, lines: 2 }),
       whyLine(o.why),
-      button(`Search ${name}`, orderAction(o), { kind: o2.primary === false ? "secondary" : "primary", size: "md", icon: "search" }),
+      button(o.place === name ? `Open ${name}` : `Search ${name}`, orderAction(o), { kind: o2.primary === false ? "secondary" : "primary", size: "md", icon: "search" }),
     ], { gap: 12 });
   }
   return card([
@@ -141,7 +142,7 @@ export function freshCard(o: OrderOption, o2: { primary?: boolean } = {}): Node 
 export function othersCard(options: readonly OrderOption[], title = "Or"): Node {
   return listCard(options.map((o) => listRow({
     left: thumb(o.image, o.site, 52),
-    label: o.search ? `Search ${siteName(o.site)} for “${o.place}”` : kindOf(o.site).kind === "food" ? o.place : itemWords(o.items),
+    label: o.search ? (o.place === siteName(o.site) ? `Open ${o.place}` : `Search ${siteName(o.site)} for “${o.place}”`) : kindOf(o.site).kind === "food" ? o.place : itemWords(o.items),
     sub: o.search ? o.why : kindOf(o.site).kind === "food" ? `${itemWords(o.items)} · ${o.why}` : o.why,
     ...(o.total ? { value: money(o.total) } : {}),
     onPress: orderAction(o),

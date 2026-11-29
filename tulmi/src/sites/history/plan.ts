@@ -279,6 +279,25 @@ export function readyFor(h: SiteHistory, now: number, tz = 330): OrderOption[] {
   return out;
 }
 
+/**
+ * AN ORDER WITH NO ORDERS TO GO ON: they are signed in to a site, but none of its orders have been read yet. Still a card to
+ * tap rather than a refusal — the site they named, else the first they are signed in to of the kind asked for, else any
+ * with a search — opened at its search for what they named, or at its front page with a question when they named nothing.
+ * The cart and the paying stay theirs, on the site, as for every order card.
+ */
+export function planFromLogins(logins: readonly string[], ask: OrderAsk): OrderOption[] {
+  const hosts = logins.map((l) => l.toLowerCase().replace(/^www\./, ""));
+  const usable = hosts.filter((h) => catalogFor(h)?.search);
+  const site = (ask.site && usable.includes(ask.site) ? ask.site : undefined)
+    ?? usable.find((h) => !ask.kind || kindOf(h).kind === ask.kind)
+    ?? (ask.kind ? undefined : usable[0]);
+  if (!site) return [];
+  const name = catalogFor(site)?.name ?? site;
+  const words = ask.want.join(" ");
+  if (words) return [{ site, place: words, items: [], search: true, url: startUrl(site, words), why: `Here's ${words} on ${name}. Pick one there; the cart and paying are yours.` }];
+  return [{ site, place: name, items: [], search: true, url: `https://www.${site}/`, why: `${name} is ready. What would you like? Name a dish and I'll open it there, or tap to look around.` }];
+}
+
 /** The line Talk says over the card: the first option, said the way a person would. */
 export function planLine(options: readonly OrderOption[]): string {
   const first = options[0];

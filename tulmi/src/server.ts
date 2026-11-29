@@ -73,7 +73,7 @@ import { SiteHistories } from "./sites/history/service.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { portraitLines } from "./sites/history/portrait.js";
 import { readOrderAsk } from "./sites/history/ask.js";
-import { planLine, planOrder, wantsNew } from "./sites/history/plan.js";
+import { planFromLogins, planLine, planOrder, wantsNew } from "./sites/history/plan.js";
 import { SITE_TASTE_PAISE } from "./sites/history/taste/profile.js";
 import { SITE_DISCOVER_PAISE } from "./sites/history/taste/discover.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
@@ -660,7 +660,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         const ask = readOrderAsk(words);
         if (!ask) return null;
         const had = await histories.histories(userId);
-        if (!had.length) return null;
+        // No orders read yet: the site they are signed in to, opened for them, rather than the door's "I can't".
+        if (!had.length) {
+          const opened = planFromLogins((await sites.logins(userId).catch(() => [])).filter((l) => !l.needsSignIn).map((l) => l.site), ask);
+          return opened.length ? { options: opened, line: planLine(opened) } : null;
+        }
         // Something they have never ordered: a live look on the web for it, read through their taste, held to seconds.
         const live = wantsNew(had, ask) ? await histories.discoverFor(userId, ask.want.join(" ")).catch(() => []) : [];
         const options = planOrder(had, ask, Date.now(), tz, live);

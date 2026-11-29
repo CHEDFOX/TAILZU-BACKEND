@@ -52,6 +52,11 @@ const ASK = [
   // "I'm hungry", "bhook lagi hai", "what should I order for dinner?", "what should I eat tonight?"
   /\b(?:i'?m|i\s+am|feeling|so|very)\s+(?:hungry|starving)\b|\bbh(?:oo|u)k(?:h)?\s+lag(?:i|ri|rahi)\b/i,
   new RegExp(String.raw`\bwhat\s+(?:should|shall|can)\s+(?:i|we)\s+(?:order|eat|get)\b`, "i"),
+  // "order something for me", "can you order for me", "kuch order karo": an order with nothing named yet. The site they are
+  // signed in to answers it (plan.ts planFromLogins) by opening, and asking what they would like.
+  /\b(?:order|get|buy)\s+(?:me\s+|us\s+)?(?:something|anything|some\s+stuff)\b/i,
+  /\border\s+(?:for\s+(?:me|us)|something)\b|\b(?:can|could|will|would)\s+you\s+(?:please\s+)?order\b/i,
+  new RegExp(String.raw`\bkuch\s+${HINGLISH}`, "i"),
 ];
 
 /** Asks to buy a thing: more of what runs out, or something new. */
