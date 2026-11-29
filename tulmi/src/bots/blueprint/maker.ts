@@ -21,7 +21,7 @@ import type { GatewayDeps } from "../../code/brain/gateway.js";
 import { inRequestSpend } from "../../code/brain/spend.js";
 import { neutral } from "../prompt.js";
 import { PALETTE, type BotSkills, type Colour } from "../types.js";
-import { BlueprintSchema, checkBlueprint, readBlueprint, type Blueprint } from "./types.js";
+import { BlueprintSchema, checkBlueprint, MADE_AVATARS, MADE_MOMENTS, readBlueprint, type Blueprint } from "./types.js";
 
 export const QuestionSchema = z.object({
   id: z.string().min(1).max(30).regex(/^[a-z][a-z0-9_]*$/),
@@ -66,6 +66,8 @@ export function designUser(sentence: string, reach: Reach, answers?: Record<stri
     `Sentence:\n<<<\n${neutral(sentence)}\n>>>`,
     `Apps (id: what it is):\n<<<\n${apps || "(none)"}\n>>>`,
     `Sites they are signed in to:\n<<<\n${reach.sites.join(", ") || "(none)"}\n>>>`,
+    `Its Blip (look.avatar, one of):\n<<<\n${Object.entries(MADE_AVATARS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n>>>`,
+    `What it plays (look.moment on its card, look.work while it works, one of):\n<<<\n${Object.entries(MADE_MOMENTS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n>>>`,
     ...(answers && Object.keys(answers).length ? [`Their answers:\n<<<\n${Object.entries(answers).map(([k, v]) => `- ${k}: ${neutral(oneLine(v, 200))}`).join("\n")}\n>>>`] : []),
     ...(problems?.length ? [`Fix these in the design:\n<<<\n${problems.map((p) => `- ${neutral(oneLine(p, 200))}`).join("\n")}\n>>>`] : []),
   ].join("\n");

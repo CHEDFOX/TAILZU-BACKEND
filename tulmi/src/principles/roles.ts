@@ -471,9 +471,9 @@ const ROLE_TABLE = {
       + '"blueprint":{"tables":[{"key":"snake_case","name":"Name","title":"field key","fields":[{"key","label","type":text|number|money|date|choice|yesno,"options"?:[..],"required"?:bool}]}],'
       + '"connections":[{"kind":"app","id":"app id","may":read|change}|{"kind":"site","site":"host","may":read|act}],'
       + '"jobs":[{"key","name","task":"what to do each time","trigger":{"kind":"schedule","schedule":{"every":day|weekdays|week|month,"minute":0-1439,"days"?:[0-6],"monthDay"?:1-28}}|{"kind":"watch","source":"app id or site","hours":1-12}|{"kind":"ask"}}],'
-      + '"metrics":[{"label","table","op":count|sum,"field"?,"where"?:{"field","is"}}]},"questions":[{"id","ask","options":["2-6 short"],"multi"?:bool}],"tests":["a task to try it with"]}\n'
+      + '"metrics":[{"label","table","op":count|sum,"field"?,"where"?:{"field","is"}}],"look":{"avatar","moment","work"}},"questions":[{"id","ask","options":["2-6 short"],"multi"?:bool}],"tests":["a task to try it with"]}\n'
       + "A table only for what it keeps track of. A job only for what it does by itself: a reminder is a schedule job; acting on new mail or a changed page is a watch. "
-      + "Apps by id from the list; sites only from their signed-in list, act only when the sentence asks to do things there. Never a job that pays. "
+      + "Apps by id from the list; sites only from their signed-in list, act only when the sentence asks to do things there. Never a job that pays. look: from the lists given, to suit what it does. "
       + "questions: at most 2, only what you cannot work out; none when answers are given. tests: up to 3, things its owner would really ask.",
   },
   bot_brief: {

@@ -404,6 +404,8 @@ export function botTileSpec(bot: LiveBot, o: { idle: string; onPress?: ActionRef
   return {
     slug: bot.slug, name: bot.name, sub: botLineText(bot, o.idle), color: bot.color, kind: botKind(bot.slug),
     state: bot.working ? "working" : bot.needs ? "needs" : "idle", ...(o.onPress ? { action: o.onPress } : {}),
+    // A made bot wears its own Blip and plays its own moment: its work one while it works (bots/blueprint look).
+    ...(bot.look ? { avatar: bot.look.avatar, moment: bot.working ? bot.look.work : bot.look.moment, momentMode: "loop" as const } : {}),
   };
 }
 

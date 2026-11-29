@@ -10,7 +10,7 @@
  * Every write goes through the bot's routes (routes/bots/bots.ts), which hold to the same checks as its tools.
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, C, back, botAvatar, button, call, card, chip, col, grid, listCard, listRow, meta, open, page, row, SCREENS, sectionLabel, seq, switchMark, text, when } from "../../kit.js";
+import { type BotsCtx, C, back, botAvatar, botBuddy, botMoment, canBuddy, button, call, card, chip, col, grid, listCard, listRow, meta, open, page, row, SCREENS, sectionLabel, seq, switchMark, text, when } from "../../kit.js";
 import { field, inputBox, lookOf, refresh, setState, toast } from "./parts.js";
 import type { MadeView } from "../../../../bots/service.js";
 import type { Field, Table } from "../../../../bots/blueprint/types.js";
@@ -121,7 +121,17 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
   for (const j of v.jobs) state[`job_${j.key}`] = j.on;
   for (const t of b.tables) { state[`adding_${t.key}`] = false; for (const f of t.fields) state[statePath(t, f)] = f.type === "yesno" ? false : ""; }
   const body: Node[] = [
-    row([botAvatar(look, 44), col([text(bot.name, { size: 20, weight: 700, lineHeight: 26 }), meta(bot.purpose, { size: 13, lines: 2 })], { gap: 2, flexShrink: 1, minWidth: 0, flexGrow: 1 })], { gap: 12, alignItems: "center" }),
+    // ITS BLIP, standing on a little stage and playing its own moment (its work one while a job is running), where the build
+    // draws him; else its avatar in the neutral grey.
+    canBuddy(ctx)
+      ? row([
+        botBuddy({
+          kind: "custom", color: look.color, life: `made.${bot.slug}`, width: desk ? 120 : 96, height: desk ? 124 : 108, size: desk ? 72 : 64, state: "idle",
+          avatar: b.look?.avatar ?? "blip", ...botMoment(ctx, b.look?.moment ?? "juggle", "loop"),
+        }),
+        col([text(bot.name, { size: 20, weight: 700, lineHeight: 26 }), meta(bot.purpose, { size: 13, lines: 3 })], { gap: 2, flexShrink: 1, minWidth: 0, flexGrow: 1 }),
+      ], { gap: 12, alignItems: "center" })
+      : row([botAvatar(look, 44), col([text(bot.name, { size: 20, weight: 700, lineHeight: 26 }), meta(bot.purpose, { size: 13, lines: 2 })], { gap: 2, flexShrink: 1, minWidth: 0, flexGrow: 1 })], { gap: 12, alignItems: "center" }),
     ...(justMade ? [card([
       text(`${bot.name} is ready`, { size: 15, weight: 600 }),
       // Its own lines, but not "Made it.": the title just said so.

@@ -13,7 +13,7 @@ import { scheduleWords, type Schedule } from "../../routines/words.js";
 import type { Routines } from "../../routines/service.js";
 import type { BotStore } from "../store.js";
 import type { StoredBot } from "../types.js";
-import { checkBlueprint, readBlueprint, type Blueprint, type Field, type Job, type Metric, type Table } from "./types.js";
+import { checkBlueprint, EMPTY_BLUEPRINT, readBlueprint, type Blueprint, type Field, type Job, type Metric, type Table } from "./types.js";
 import { cleanRecord, roomFor, summarise, type BotRecord, type RecordStore } from "./records.js";
 import { sealSiteAct, type SiteStep } from "./siteAct.js";
 
@@ -93,7 +93,7 @@ export class MadeBots {
   // ------------------------------------------------------------------ changing itself
 
   async change(userId: string, bot: StoredBot, ch: BlueprintChange, tz = 330): Promise<Done<StoredBot>> {
-    const b: Blueprint = structuredClone(bot.blueprint ?? { v: 1, tables: [], connections: [], jobs: [], metrics: [] });
+    const b: Blueprint = structuredClone(bot.blueprint ?? EMPTY_BLUEPRINT);
     let principles = bot.principles;
     let said = "";
     switch (ch.op) {

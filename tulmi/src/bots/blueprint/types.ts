@@ -74,16 +74,39 @@ export const MetricSchema = z.object({
 }).strict();
 export type Metric = z.infer<typeof MetricSchema>;
 
+/**
+ * ITS BLIP: which of the Blip characters it is (shared/bots/looks.json avatars), the moment its card plays, and the one it
+ * plays while it works. Only the characters and moments that belong to no built-in: the postie's letters, the director's
+ * clapperboard and the wanderer's lantern are theirs. Anything else read here becomes Blip juggling, never a refusal.
+ */
+export const MADE_AVATARS: Record<string, string> = {
+  blip: "Blip, the classic", pip: "Pip, small and round", dot: "Dot, in headphones (music, listening, media)", bolt: "Bolt, quick and energetic (alerts, fast jobs)",
+  sage: "Sage, in glasses and a beanie (money, accounts, studying, thinking)", scout: "Scout, in a cap with a satchel (errands, shopping, stock, deliveries)",
+  dapper: "Dapper, in a top hat and bow tie (business, clients, sales)", nova: "Nova, in shades and a crown (fun, social, events)",
+};
+export const MADE_MOMENTS: Record<string, string> = {
+  juggle: "juggles 0s and 1s (numbers, data, keeping track)", sweat: "works hard (busy jobs)", dance: "dances (fun, music)", celebrate: "celebrates (goals, wins)",
+  sleep: "sleeps (quiet watching, night jobs)", highfive: "high fives (people, teams)", "l.hum": "hums to itself", "l.mutter": "mutters to itself (reading, writing)", shrug: "shrugs",
+};
+export const LookSchema = z.object({ avatar: z.string().max(40).optional(), moment: z.string().max(40).optional(), work: z.string().max(40).optional() })
+  .transform((l) => ({
+    avatar: l.avatar && l.avatar in MADE_AVATARS ? l.avatar : "blip",
+    moment: l.moment && l.moment in MADE_MOMENTS ? l.moment : "juggle",
+    work: l.work && l.work in MADE_MOMENTS ? l.work : "sweat",
+  }));
+export interface Look { avatar: string; moment: string; work: string }
+
 export const BlueprintSchema = z.object({
   v: z.literal(1).default(1),
   tables: z.array(TableSchema).max(BLUEPRINT_LIMITS.tables).default([]),
   connections: z.array(ConnectionSchema).max(BLUEPRINT_LIMITS.connections).default([]),
   jobs: z.array(JobSchema).max(BLUEPRINT_LIMITS.jobs).default([]),
   metrics: z.array(MetricSchema).max(BLUEPRINT_LIMITS.metrics).default([]),
+  look: LookSchema.default({}),
 }).strict();
-export interface Blueprint { v: 1; tables: Table[]; connections: Connection[]; jobs: Job[]; metrics: Metric[] }
+export interface Blueprint { v: 1; tables: Table[]; connections: Connection[]; jobs: Job[]; metrics: Metric[]; look: Look }
 
-export const EMPTY_BLUEPRINT: Blueprint = { v: 1, tables: [], connections: [], jobs: [], metrics: [] };
+export const EMPTY_BLUEPRINT: Blueprint = { v: 1, tables: [], connections: [], jobs: [], metrics: [], look: { avatar: "blip", moment: "juggle", work: "sweat" } };
 
 /** A blueprint read from anywhere (the database, a model, a request): the schema's, or null. */
 export function readBlueprint(v: unknown): Blueprint | null {

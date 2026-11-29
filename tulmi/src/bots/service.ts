@@ -532,7 +532,8 @@ export class Bots {
 
     const d = s.design;
     const { bot } = await this.create(userId, {
-      name: d.name, purpose: d.purpose, colour: d.colour, principles: d.rules, tone: d.tone,
+      // Neutral: a made bot is told apart by its Blip (blueprint look), not by a colour.
+      name: d.name, purpose: d.purpose, colour: "stone", principles: d.rules, tone: d.tone,
       skills: { web: d.skills.web, files: d.skills.files, artifacts: d.skills.artifacts, code: false, research: d.skills.research, connectors: s.connectors },
     });
     const stored = await this.store.getBot(userId, bot.slug);

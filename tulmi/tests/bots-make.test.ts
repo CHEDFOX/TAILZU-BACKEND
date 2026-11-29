@@ -130,3 +130,25 @@ describe("the screens", async () => {
     }
   });
 });
+
+describe("its Blip and its colour", async () => {
+  const { readBlueprint } = await import("../src/bots/blueprint/types.js");
+  const { botLook } = await import("../src/experience/bots/palette.js");
+  const { botTileSpec } = await import("../src/experience/bots/kit.js");
+
+  it("is one of the Blip characters with moments of its own; anything else is Blip juggling", () => {
+    expect(readBlueprint({ look: { avatar: "scout", moment: "sweat", work: "juggle" } })!.look).toEqual({ avatar: "scout", moment: "sweat", work: "juggle" });
+    expect(readBlueprint({ look: { avatar: "postie", moment: "m.sort" } })!.look).toEqual({ avatar: "blip", moment: "juggle", work: "sweat" });
+    expect(readBlueprint({})!.look.avatar).toBe("blip");
+  });
+
+  it("is made neutral, whatever colour it was designed with, and its card plays its moments", async () => {
+    const { r } = await maker((sent) => (sent.purpose === "bot.blueprint" ? { json: { ...STOCK, questions: [], colour: "plum", blueprint: { ...STOCK.blueprint, look: { avatar: "sage", moment: "juggle", work: "sweat" } } } } : sent.purpose === "bot.run" ? "ok" : "-"));
+    const made = await r.bots.make(ALICE, { sentence: "keep my stock" });
+    expect(made.kind === "made" && made.bot.colour).toBe("stone");
+    expect(botLook("shop-stock", "plum").color).toBe("#6E6E6E");
+    const live = { slug: "shop-stock", name: "Shop stock", builtin: false, state: "idle", working: false, needs: 0, purpose: "x", color: "#6E6E6E", icon: "spark", look: { avatar: "sage", moment: "juggle", work: "sweat" } } as never;
+    expect(botTileSpec(live, { idle: "x" })).toMatchObject({ avatar: "sage", moment: "juggle", momentMode: "loop" });
+    expect(botTileSpec({ ...(live as object), working: true } as never, { idle: "x" })).toMatchObject({ moment: "sweat" });
+  });
+});

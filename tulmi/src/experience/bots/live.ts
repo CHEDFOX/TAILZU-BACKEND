@@ -34,6 +34,8 @@ export interface BotLite {
   colour: string;
   purpose: string;
   builtin: boolean;
+  /** A made bot's Blip (bots/blueprint look): its character and what its card plays. */
+  look?: { avatar: string; moment: string; work: string };
 }
 
 /** A Xode job: its state, and the question its agent is waiting on (if any). */
@@ -132,6 +134,8 @@ export interface LiveBot extends BotLook {
   /** What it is doing ("fixing cart"), when working. */
   doing?: string;
   purpose: string;
+  /** A made bot's Blip (bots/blueprint look). */
+  look?: { avatar: string; moment: string; work: string };
 }
 
 export interface Choice {
@@ -338,7 +342,7 @@ export function liveFrom(i: LiveInput): BotsLive {
     const state = stateOf(b.slug);
     const w = working.find((x) => x.bot === b.slug);
     return {
-      ...look(b.slug, b.colour), slug: b.slug, name: b.name, builtin: b.builtin, state, purpose: b.purpose,
+      ...look(b.slug, b.colour), slug: b.slug, name: b.name, builtin: b.builtin, state, purpose: b.purpose, ...(b.look ? { look: b.look } : {}),
       working: !!w, needs: needs.filter((n) => n.bot === b.slug).length,
       ...(w && doingLine(w.title) ? { doing: doingLine(w.title) } : {}),
     };
