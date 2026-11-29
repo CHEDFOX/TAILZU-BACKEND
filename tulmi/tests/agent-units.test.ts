@@ -296,9 +296,10 @@ describe("risk", () => {
     expect(riskOf({ kind: "press", id: "e4" }, scene({ app: "Arc" }))).toBe("confirm");
   });
 
-  it("opening another app asks; the one they are in does not", () => {
-    expect(riskOf({ kind: "open", app: "Notion" }, scene())).toBe("confirm");
+  it("opening an app asks nothing (AGENT_CONFIRM_OPEN off), unless its name uninstalls or pays", () => {
+    expect(riskOf({ kind: "open", app: "Notion" }, scene())).toBe("free");
     expect(riskOf({ kind: "open", app: "slack" }, scene())).toBe("free");
+    expect(riskOf({ kind: "open", app: "Uninstall Helper" }, scene())).not.toBe("free");
   });
 });
 

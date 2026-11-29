@@ -105,6 +105,14 @@ export const JOB_NOTE = "A job of many steps: <job> is its plan, steps marked [d
   + "DONE only once the screen shows the whole goal reached; until then, take the next step.";
 
 /**
+ * MORE THAN ONE ACTION A STEP (a device that runs a batch): Tailzu's own line at the head of a do-step's message, so the
+ * stable block and every other step pay nothing for it. It widens rule 1 for this step only.
+ */
+export const batchNote = (n: number): string => `This device runs up to ${n} actions from one answer, in order. `
+  + "When the next steps are plain from this screen, write them all: FOCUS, SET, TYPE and WRITE as many as needed (every id from this screen), "
+  + "then at most one PRESS, KEY, SCROLL or OPEN, last, which ends the answer. Only one action when you cannot tell what the screen will show after it.";
+
+/**
  * The person's context (src/context): Tailzu's own line at the head of a run's first step, only when there is a <context>, so the stable
  * block and every later step pay nothing for it.
  */
@@ -240,6 +248,8 @@ export function agentUserMessage(
   context?: string,
   /** Whose run: the sign-in card is staged per account (SIGN_IN_CARD_USERS), so its rules are only paid for where it is on. */
   userId?: string,
+  /** Actions this step may carry (a device that runs a batch); 1 or absent: the one the contract says. */
+  batch?: number,
 ): string {
   const head = [
     `Platform: ${req.platform}. App: ${fenced(req.app) || "unknown"}. Mode: ${mode}. Step ${req.step + 1} of at most ${maxSteps + 1}.`,
@@ -253,7 +263,8 @@ export function agentUserMessage(
   const page = req.step === 0 && req.page ? reducePage(req.page, said).text : "";
   // The sign-in rules, only on a screen that is one, and only on a do-run: a show run answers questions, it never signs in.
   const signIn = mode === "do" && !onAPhone(req.platform) && signInCardOn(userId) && looksLikeSignIn(req.screen);
-  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : [])];
+  const chain = mode === "do" && !onAPhone(req.platform) && (batch ?? 1) > 1;
+  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : [])];
   if (kept) parts.push(`<context>\n${fenced(kept)}\n</context>`);
   if (page) parts.push(`<page>\n${fenced(page)}\n</page>`);
   parts.push(`<screen>\n${screenLines(req).join("\n")}\n</screen>`);
