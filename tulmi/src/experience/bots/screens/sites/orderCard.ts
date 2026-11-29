@@ -79,7 +79,7 @@ export function orderCard(o: OrderOption, o2: { primary?: boolean } = {}): Node 
       row([icon("search", { size: 18 }), text(name, { size: 12, weight: 600, color: C.meta, lineHeight: 16 })], { gap: 8, alignItems: "center" }),
       // Nothing named yet (plan.ts planFromLogins): the site itself, to open and look around.
       text(o.place === name ? `Open ${name}` : `Find “${o.place}”`, { size: 19, weight: 600, lineHeight: 24, lines: 2 }),
-      whyLine(o.why),
+      // No why here: for a search it is the very line Talk says over the card (plan.ts planLine), and saying it twice is noise.
       button(o.place === name ? `Open ${name}` : `Search ${name}`, orderAction(o), { kind: o2.primary === false ? "secondary" : "primary", size: "md", icon: "search" }),
     ], { gap: 12 });
   }
