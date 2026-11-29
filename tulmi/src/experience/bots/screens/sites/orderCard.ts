@@ -150,8 +150,12 @@ export function othersCard(options: readonly OrderOption[], title = "Or"): Node 
 }
 
 /** Under Talk's words: the order card, and the others. Nothing when the turn's token does not read back. */
-export function orderCards(_ctx: BotsCtx, token: string | undefined): Node[] {
-  const options = token ? readOrderToken(token) : [];
+export function orderCards(ctx: BotsCtx, token: string | undefined): Node[] {
+  return orderCardsOf(ctx, token ? readOrderToken(token) : []);
+}
+
+/** The same cards, from the options themselves (a plan read when the screen loads: talkDoor.ts orderWait). */
+export function orderCardsOf(_ctx: BotsCtx, options: readonly OrderOption[]): Node[] {
   if (!options.length) return [];
   const [first, ...rest] = options;
   // Something new gets its own card wherever it is in the list: a place they have never heard of needs its reason and its

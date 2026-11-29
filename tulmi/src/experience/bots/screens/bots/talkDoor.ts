@@ -34,6 +34,7 @@ import {
   type BotsCtx, page, col, row, text, meta, C, seq, chip, atText,
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
   mentionField, hasSpaces,
+  card,
 } from "../../kit.js";
 import type { BotsDeps } from "../../live.js";
 import { askMoment, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
@@ -42,7 +43,12 @@ import { answerBlocks, answerShare, bubble, clockOf, FRESH_MS, inputBox, refresh
 import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
-import { orderCards } from "../sites/orderCard.js";
+import { orderCards, orderCardsOf } from "../sites/orderCard.js";
+import { historyReaders } from "../sites/forYou.js";
+import { planFromLogins } from "../../../../sites/history/plan.js";
+import { readOrderAsk } from "../../../../sites/history/ask.js";
+import { catalogFor } from "../../../../sites/catalog.js";
+import type { OrderOption } from "../../../../sites/history/types.js";
 import { nameOf, avatarOf } from "../shell/parts.js";
 // Home's asks, drawn here because this is the screen the app opens on (see TalkData.notices).
 import { homeNotices } from "../shell/home.js";
@@ -83,6 +89,8 @@ export interface TalkData {
   people?: Array<{ id: string; name: string; bot?: unknown }>;
   /** The everyday tools' cards for the newest answer that has any (GET /v1/everyday/finds/:id), as the Ask page reads them. */
   finds?: { turn: string; cards: Card[] } | undefined;
+  /** The newest order asked for before any orders were read (did.orderWait): its picks now, and the orders pages to read. */
+  orderWait?: { turn: string; options: OrderOption[]; readers: Array<{ site: string; url: string }> } | undefined;
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -124,7 +132,41 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   const finds = id
     ? await deps.api<{ cards: Card[] }>("GET", `/v1/everyday/finds/${encodeURIComponent(id)}`).then((r: { cards: Card[] }) => r.cards).catch(() => undefined)
     : undefined;
-  return { ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}) };
+  // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
+  const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
+  const orderWait = waiting ? await loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined;
+  return { ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}) };
+}
+
+async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise<TalkData["orderWait"]> {
+  const [site, words = ""] = (t.did?.orderWait ?? "").split("|");
+  const [plan, portraits] = await Promise.all([
+    deps.api<{ options?: OrderOption[] }>("POST", "/v1/botsapp/bots/sites/order/plan", { words, tz: ctx.tzOffsetMinutes }).catch(() => undefined),
+    deps.api<{ readers?: Array<{ site: string; url: string }> }>("GET", "/v1/botsapp/bots/sites/portraits").catch(() => undefined),
+  ]);
+  return { turn: t.id, options: plan?.options ?? [], readers: (portraits?.readers ?? []).filter((r) => r.site === site) };
+}
+
+/**
+ * THE PICKS FOR AN ORDER ASKED BEFORE ANY ORDERS WERE READ. Read: the cards, as for any order. Not yet: the orders page read
+ * here on the phone, unseen, while a card says so; the thread refreshes when it lands and the planner answers from it.
+ * Nothing to read and nothing planned (the read found no orders): the site itself, opened at its search for what they named.
+ */
+function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): Node[] {
+  const [site = "", words = ""] = (t.did?.orderWait ?? "").split("|");
+  const name = catalogFor(site)?.name ?? site;
+  if (w && w.turn === t.id && w.options.length) return orderCardsOf(ctx, w.options);
+  if (w && w.turn === t.id && w.readers.length) {
+    return [card([
+      row([icon("search", { size: 18 }), text(name, { size: 12, weight: 600, color: C.meta, lineHeight: 16 })], { gap: 8, alignItems: "center" }),
+      text("Getting your picks", { size: 19, weight: 600, lineHeight: 24 }),
+      meta(`From what you've ordered on ${name}. A moment.`, { size: 13 }),
+      ...historyReaders(ctx, w.readers),
+    ], { gap: 10 })];
+  }
+  const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
+  const looked = !!w && w.turn === t.id;
+  return [...(looked ? [meta(`I couldn't find past orders on ${name} yet, so here it is to pick from.`, { size: 13 })] : []), ...orderCardsOf(ctx, planFromLogins([site], ask))];
 }
 
 /** Home's asks, read the way Home reads them. Every one fails soft: a read that fails means that ask is simply not shown. */
@@ -163,7 +205,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`path`), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"] }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"] }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files)] : [];
@@ -204,6 +246,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     ...finds,
     // An order Talk made from their orders on a food site (src/sites/history): a card to tap, which fills the site's cart.
     ...orderCards(ctx, t.did?.order),
+    ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait) : []),
     ...didCards(ctx, t.did, slug),
     answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
   ], { gap: 10 });
@@ -238,7 +281,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
   const budget = { left: SCREEN_DOTS };
   const lastBot = [...turns].reverse().find((t) => t.role === "bot");
   return turns.map((t, i) => talkTurn(ctx, t, {
-    live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}),
+    live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
   }));
 }
 

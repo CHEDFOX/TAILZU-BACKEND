@@ -70,7 +70,8 @@ export interface TalkRoutesParts {
  * when the words are no ask to order, or there is no history to order from; then the door answers, as before.
  */
 export interface TalkOrders {
-  plan(userId: string, words: string, tz: number): Promise<{ options: OrderOption[]; line: string } | null>;
+  /** `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. */
+  plan(userId: string, words: string, tz: number): Promise<{ options: OrderOption[]; line: string; wait?: { site: string; words: string } } | null>;
 }
 
 /** Who answers with an order: Talk itself, which is where the person asked. */
@@ -237,7 +238,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
         const plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
         if (plan) {
-          const did: TurnDid = { order: orderToken(plan.options) };
+          const did: TurnDid = plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
             said, text: plan.line, by: ORDER_BY, did,
             ...(read.forName ? { forName: read.forName } : {}),
