@@ -144,6 +144,19 @@ const MEET = /\b(?:(?:join|attend|sit\s+in\s+on|record)\s+(?:my|our|this|the)\s+
 const CINEMA = /\b(?:(?:make|create|generate|shoot|produce|direct|animate|render)\s+(?:me\s+|us\s+)?(?:a|an|my|our|the|some|\d+)?\s*(?:\w+\s+){0,3}?(?:film|movie|video|short\s+film|reel|trailer|teaser|ad\s+film|video\s+ad|commercial|music\s+video|animation|cartoon|storyboard|poster|logo|thumbnail|product\s+shot|portrait|illustration|image|picture)s?|(?:video|film|movie|reel|ad|poster|logo|photo|image|picture|tasveer|animation)\s+(?:bana(?:o|do|a\s+do|na\s+hai)|banake\s+do)|(?:text|image|photo)[-\s]to[-\s]video|cinema\s+bot)\b/i;
 const CINEMA_HI = hindi(["वीडियो\\s*बना", "(?:फ़|फ)िल्म\\s*बना", "पोस्टर\\s*बना", "तस्वीर\\s*बना", "(?:फ़|फ)ोटो\\s*बना", "विज्ञापन\\s*बना"]);
 
+/** Babbl's: learning a language, or how something is said in one, in so many words. "Translate this" stays Keylessbord's. */
+const LANGS = String.raw`(?:spanish|french|german|italian|portuguese|japanese|korean|chinese|mandarin|arabic|russian|hindi|tamil|telugu|kannada|malayalam|marathi|bengali|gujarati|punjabi|urdu|dutch|turkish|greek|thai|vietnamese|indonesian)`;
+const LINGO = new RegExp(String.raw`\b(?:(?:teach|learn|practi[cs]e|study|improve)\s+(?:me\s+)?(?:my\s+|some\s+|basic\s+)?${LANGS}|how\s+(?:do\s+(?:i|you)|to)\s+say\b.{0,60}\bin\s+${LANGS}|what\s+(?:does|is)\b.{0,40}\b(?:mean|in)\s+(?:in\s+)?${LANGS}|${LANGS}\s+(?:lesson|class|practice|words?|vocab(?:ulary)?)|language\s+(?:bot|lesson|practice)|${LANGS}\s+(?:sikh(?:na|ao|ni)|seekh(?:na|ao)))\b`, "i");
+
+/** Kutt's 3D, while films are off (cinema/films.ts): a thing built in 3D, in so many words. */
+const CINEMA_3D = /\b(?:3d\s+(?:model|object|scene|version|render|print|asset)s?|(?:make|turn|build|convert)\s+(?:it|this|that|a|an|the|my)?\s*(?:\w+\s+){0,3}?(?:in|into)\s+3d|in\s+3d\b)/i;
+
+/** Chamen's questions about how a thing will go and when, not named as a reading: the model still decides, so these score low. */
+const ORACLE_ASK = /\b(?:will\s+i\s+(?:ever\s+)?(?:get|find|pass|become|be\s+(?:rich|happy|successful)|clear|crack|win)|is\s+(?:this|it|now|today|next\s+\w+)\s+(?:a\s+)?(?:good|right|auspicious|lucky)\s+(?:time|month|day|week|year|moment)\s+to|(?:good|auspicious|lucky)\s+(?:time|day|month)\s+(?:to|for)\s+(?:marry|get\s+married|start|launch|propose|buy\s+a\s+(?:house|home|car)|change\s+(?:jobs?|careers?))|what\s+does\s+my\s+future\s+hold)\b/i;
+
+/** Sribbu's: their own inbox, asked about. "Write an email" and "reply to this mail" stay Keylessbord's. */
+const INBOX = /\b(?:check|read|open|show|summari[sz]e|go\s+through|clear)\s+(?:my|our|the)\s+(?:e-?mails?|mails?|inbox)|(?:any|new|unread|important)\s+(?:e-?mails?|mails?)\b|what'?s\s+in\s+my\s+inbox|(?:e-?mails?|mails?)\s+from\s+\w+|(?:koi\s+)?mail\s+aaya/i;
+
 /** Built-ins whose purpose is in everyday words (Chamen's: life, love, work, timing, a chart; the mail bot's: email, replies, voice): those
  *  words are no sign of what it does, and would pull a love letter, a chart of expenses or "write an email to my boss" its way. Each is found by
  *  its name, by its lines in HINTS, or by the model when unsure. */
@@ -153,15 +166,17 @@ const NAME_ONLY: ReadonlySet<string> = new Set(["oracle", "mail", "meet"]);
 const WORD_NAME: ReadonlySet<string> = new Set(["meet"]);
 
 const HINTS: Readonly<Record<string, ReadonlyArray<{ re: RegExp; points: number; id: string }>>> = {
-  keybot: [{ re: KEYBOT, points: 8, id: "keybot:write" }, { re: KEYBOT_HI, points: 8, id: "keybot:write_hi" }],
+  keybot: [{ re: KEYBOT, points: 8, id: "keybot:write" }, { re: KEYBOT_HI, points: 8, id: "keybot:write_hi" },
+    { re: /\b(?:write|draft)\s+(?:me\s+)?(?:a|an|my|the)\s+(?:cover\s+letter|letter|essay|speech|toast|poem|story|bio|resignation(?:\s+letter)?|leave\s+application|application)\b/i, points: 8, id: "keybot:write_long" }],
   plan: [{ re: PLAN, points: 7, id: "plan:plan" }, { re: PLAN_HI, points: 7, id: "plan:plan_hi" }],
   travel: [{ re: TRAVEL, points: 9, id: "travel:trip" }, { re: TRAVEL_HI, points: 9, id: "travel:trip_hi" }, { re: LIVE, points: 8, id: "travel:live" }],
-  oracle: [{ re: ORACLE, points: 9, id: "oracle:reading" }, { re: ORACLE_HI, points: 9, id: "oracle:reading_hi" }],
+  oracle: [{ re: ORACLE, points: 9, id: "oracle:reading" }, { re: ORACLE_HI, points: 9, id: "oracle:reading_hi" }, { re: ORACLE_ASK, points: 5, id: "oracle:ask" }],
   // Sribbu is the mail bot and the meeting bot as one: an ask about a meeting is its too. MEET is narrow (notes, decisions or
   // to-dos FROM a meeting, joining one), so it outweighs the calendar words those asks share with Nudj's purpose.
-  mail: [{ re: MAIL, points: 8, id: "mail:business_mail" }, { re: MEET, points: 13, id: "mail:meetings" }],
+  mail: [{ re: MAIL, points: 8, id: "mail:business_mail" }, { re: MEET, points: 13, id: "mail:meetings" }, { re: INBOX, points: 8, id: "mail:inbox" }],
+  lingo: [{ re: LINGO, points: 9, id: "lingo:learn" }],
   meet: [{ re: MEET, points: 8, id: "meet:meetings" }],
-  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }],
+  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" }],
 };
 
 // ------------------------------------------------------------------ the rules

@@ -201,3 +201,22 @@ describe("through the service", () => {
     expect(await r.bots.target(ALICE, "any", "what is the capital of France?", none)).toMatchObject({ kind: "front", bot: null, by: "none" });
   });
 });
+
+const { builtinBot } = await import("../src/bots/builtin.js");
+describe("the newer built-ins are found by what people ask them (door.ts HINTS)", () => {
+  it("names each ask's bot", () => {
+    const more = ["oracle", "mail", "lingo", "cinema"].map((s) => builtinBot(s)).filter((b): b is BotDef => !!b);
+    const bots = [...builtinBots(), ...more];
+    const best = (m: string) => scoreBots(m, bots, none)[0]!;
+    const cases: Array<[string, string]> = [
+      ["teach me spanish", "lingo"], ["how do I say thank you in japanese", "lingo"],
+      ["write a cover letter", "keybot"],
+      ...(more.some((b) => b.slug === "cinema") ? [["make a 3d model of a dragon", "cinema"] as [string, string]] : []),
+      ...(more.some((b) => b.slug === "mail") ? [["check my email", "mail"] as [string, string]] : []),
+      ...(more.some((b) => b.slug === "oracle") ? [["is this a good month to marry", "oracle"] as [string, string]] : []),
+    ];
+    for (const [m, slug] of cases) if (bots.some((b) => b.slug === slug)) expect(best(m).bot.slug, m).toBe(slug);
+    // "Translate this" is still Keylessbord's, not Babbl's.
+    expect(best("translate this to spanish").bot.slug).toBe("keybot");
+  });
+});
