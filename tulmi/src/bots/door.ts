@@ -288,8 +288,9 @@ export interface DoorDeps {
   /** Instead of SURE_POINTS and SURE_LEAD. */
   sure?: { points: number; lead: number };
   /**
-   * TALK: understand, never match. The model reads what every bot does (BRIEF) and picks for every message; the rules are
-   * only what answers when the model cannot be asked. `reach` is what Talk's own bot can get at (their apps, their sites).
+   * TALK: understand, never match. The model reads what every bot does (BRIEF, and a made bot's own brief) and picks for every
+   * message; when it cannot be asked, nobody is guessed at and the normal answer takes the message. `reach` is what Talk's own
+   * bot can get at (their apps, their sites).
    */
   understand?: { reach?: string };
 }
@@ -363,6 +364,8 @@ async function pickBotRequest(
       if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood"], message, paise: r.paise };
       return { ...none(["model:none"]), paise: r.paise };
     }
+    // The model could not be asked: no guessing from words. The normal answer takes it, as it takes anything no bot is for.
+    return none([`model:down:${r.reason}`]);
   }
 
   const scored = scoreBots(message, bots, ctx, d.connected);

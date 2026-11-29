@@ -12,7 +12,6 @@ const { ALICE, brain, toolCall, rig } = await import("./bots-rig.js");
 const { runBot } = await import("../src/bots/run.js");
 const { builtinBot } = await import("../src/bots/builtin.js");
 const { MemoryBotStore } = await import("../src/bots/store.js");
-const { touchesWhatTheyConnected } = await import("../src/bots/service.js");
 
 type Ports = import("../src/bots/ports.js").BotPorts;
 
@@ -115,43 +114,23 @@ describe("in Talk, the bot knows their signed-in sites, read only", () => {
   });
 });
 
-describe("an ask about something they connected (bots/service.ts touchesWhatTheyConnected)", () => {
-  const apps = [{ id: "gmail", name: "Gmail" }, { id: "google-calendar", name: "Google Calendar" }, { id: "notion", name: "Notion" }];
-  it("names an app, a site, or what they hold", () => {
-    for (const m of ["anything from HDFC in my Gmail?", "add this to notion", "what's in my inbox", "move my 3pm meeting to Friday", "reply to Riya's email"]) {
-      expect(touchesWhatTheyConnected(m, apps, []), m).toBe(true);
-    }
-    for (const m of ["where is my order?", "track my swiggy delivery", "is my amazon refund done?"]) {
-      expect(touchesWhatTheyConnected(m, [], ["amazon.in", "swiggy.com"]), m).toBe(true);
-    }
-  });
-  it("an order, when they are signed in to a site, and a question about what it can reach", () => {
-    for (const m of ["order food for me", "get me a biryani", "I'm hungry"]) expect(touchesWhatTheyConnected(m, [], ["swiggy.com"]), m).toBe(true);
-    for (const m of ["cant you see the connected apps", "what apps can you access?", "am I signed in to swiggy", "check my accounts"]) {
-      expect(touchesWhatTheyConnected(m, [], ["swiggy.com"]), m).toBe(true);
-      expect(touchesWhatTheyConnected(m, apps, []), m).toBe(true);
-    }
-    // No site to order from: an order ask is not about anything they connected.
-    expect(touchesWhatTheyConnected("order food for me", apps, [])).toBe(false);
-  });
-  it("is not plain chat, and nothing at all when they have connected nothing", () => {
-    for (const m of ["tell me a joke", "what is the capital of Peru?", "translate good morning to Hindi", "explain google's history"]) {
-      expect(touchesWhatTheyConnected(m, apps, ["amazon.in"]), m).toBe(false);
-    }
-    expect(touchesWhatTheyConnected("what's in my inbox", [], [])).toBe(false);
-  });
-});
-
 describe("which bot answers, from Talk (bots/service.ts target, everyApp)", () => {
   const ctx = { attachments: [], recent: [], mode: "text" as const };
   const withSites = { sites: () => ({ snapshot: async () => ({ logins: [{ site: "amazon.in" }], watches: [] }), watch: async () => ({ id: "w", site: "amazon.in", label: "x" }) }) };
 
-  it("an ask about a site they are signed in to that no bot fits is Talk's own bot's, with what it can reach", async () => {
-    const r = await rig(() => "ok", { ports: withSites });
+  it("the model picks, told what Talk can reach: their sites", async () => {
+    const r = await rig((sent) => (sent.purpose === "bot.pick" ? { json: { bot: "talk", confidence: 0.9 } } : "ok"), { ports: withSites });
     const t = await r.bots.target(ALICE, "any", "is my amazon refund done?", ctx, undefined, { everyApp: true });
     expect(t.kind).toBe("bot");
     expect(t.bot?.slug).toBe("talk");
-    expect(t.reasons).toContain("connected");
+    expect(t.reasons).toContain("model:understood");
+    expect(r.model.of("bot.pick")[0]!.user).toContain("amazon.in");
+  });
+
+  it("when the model cannot be asked, nobody is guessed at: the normal answer takes it", async () => {
+    const r = await rig((sent) => (sent.purpose === "bot.pick" ? new Error("down") : "ok"), { ports: withSites });
+    const t = await r.bots.target(ALICE, "any", "is my amazon refund done?", ctx, undefined, { everyApp: true });
+    expect(t.kind).toBe("front");
   });
 
   it("the same ask outside Talk keeps the road it always had", async () => {
@@ -160,9 +139,9 @@ describe("which bot answers, from Talk (bots/service.ts target, everyApp)", () =
     expect(t.reasons).not.toContain("connected");
   });
 
-  it("plain chat from Talk keeps the front door's road", async () => {
-    const r = await rig(() => "ok", { ports: withSites });
+  it("no bot's job from Talk goes down the front door's road", async () => {
+    const r = await rig((sent) => (sent.purpose === "bot.pick" ? { json: { bot: null, confidence: 0.9 } } : "ok"), { ports: withSites });
     const t = await r.bots.target(ALICE, "any", "tell me a joke about cats", ctx, undefined, { everyApp: true });
-    expect(t.reasons).not.toContain("connected");
+    expect(t.kind).toBe("front");
   });
 });

@@ -24,7 +24,6 @@
  * shortened or stopped for money (the owner's answer), so it asks no day budget and adds nothing to one; what it cost is recorded on
  * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
-import { readOrderAsk } from "../sites/history/ask.js";
 import { randomUUID } from "node:crypto";
 import { Limiter, SpendMeter } from "../artifacts/limits.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
@@ -631,17 +630,6 @@ export class Bots {
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
         ...(o.everyApp ? { understand: reachParts.length ? { reach: reachParts.join("; ") } : {} } : {}),
       }, userId, message, defs, ctx);
-      // TALK, AND NONE OF THEM FITS, BUT IT IS ABOUT SOMETHING THEY CONNECTED ("anything from the bank in my Gmail?", "where
-      // is my Amazon order?"): the front door's own road has no tools, so it would answer from nothing. Talk's own bot answers
-      // instead, with every app they connected and their sites (run.ts everyApp). Anything else keeps the road it had.
-      // Only when the model could not be asked: it already knows what Talk can reach, and said no bot.
-      if (o.everyApp && !picked.bot && picked.by !== "model" && !picked.reasons.includes("model:none")) {
-        const talk = defs.find((d) => d.ownerId === null && d.slug === "talk");
-        const named = (apps ?? []).filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }));
-        if (talk && touchesWhatTheyConnected(message, named, logins)) {
-          return { kind: "bot", bot: talk, by: "rules", message: picked.message, confidence: picked.confidence, reasons: [...picked.reasons, "connected"], paise: picked.paise };
-        }
-      }
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise };
       }
@@ -794,36 +782,4 @@ export class Bots {
   }
 }
 
-/**
- * IS THIS ABOUT SOMETHING THEY CONNECTED? A connected app named by its name or id ("Gmail", "notion"), a site they are
- * signed in to ("amazon", "swiggy.in"), or the things those hold ("my inbox", "my order", "my calendar"). Words only, no
- * model; used only when no bot fitted, to keep Talk from answering about their apps without them.
- */
-export function touchesWhatTheyConnected(message: string, apps: ReadonlyArray<{ id: string; name: string }>, sites: readonly string[]): boolean {
-  if (!apps.length && !sites.length) return false;
-  const m = ` ${message.toLowerCase().replace(/[^a-z0-9.\s-]/g, " ").replace(/\s+/g, " ")} `;
-  const word = (w: string): boolean => w.length >= 3 && m.includes(` ${w.toLowerCase()} `);
-  for (const a of apps) {
-    if (word(a.id) || word(a.name) || a.name.toLowerCase().split(/\s+/).some((p) => p.length >= 4 && !GENERIC_APP_WORDS.has(p) && word(p))) return true;
-  }
-  for (const s of sites) {
-    const host = s.toLowerCase().replace(/^www\./, "");
-    if (word(host) || word(host.split(".")[0] ?? "")) return true;
-  }
-  // "can't you see my connected apps?": a question about what it can reach goes to the bot that is told.
-  if (ABOUT_REACH.some((r) => r.test(m))) return true;
-  // "order food for me", "get me a biryani": an order is something only their signed-in sites can answer (sites/history/ask.ts).
-  if (sites.length && readOrderAsk(message)) return true;
-  const things = apps.length ? APP_THINGS : [];
-  const siteThings = sites.length ? SITE_THINGS : [];
-  return [...things, ...siteThings].some((r) => r.test(m));
-}
-
-const GENERIC_APP_WORDS = new Set(["google", "microsoft", "apple", "calendar", "drive", "mail"]);
-/** What a connected app holds, as people ask for it. */
-const APP_THINGS = [/\b(?:my|the)\s+(?:inbox|emails?|mails?|calendar|meetings?|events?|docs?|documents?|sheets?|spreadsheet|drive|files?|notes?|tasks?|to-?dos?|tickets?|issues?|channels?|messages?)\b/, /\b(?:send|reply|forward|draft|email|mail)\b.{0,40}\b(?:email|mail|to)\b/, /\b(?:schedule|book|add|move|cancel)\b.{0,30}\b(?:meeting|event|call|calendar)\b/];
-/** A question about what it can reach: their connected apps, accounts or signed-in sites. */
-const ABOUT_REACH = [/\b(?:connected|linked|signed\s+in|logged\s+in)\s+(?:apps?|accounts?|sites?|services?)\b/, /\b(?:my|the)\s+(?:apps|accounts|connections|integrations)\b/, /\bwhat\s+(?:apps?|sites?|accounts?)\b.{0,30}\b(?:connected|see|access|reach|use)\b/, /\b(?:am\s+i|i'?m|i\s+am)\s+(?:signed|logged)\s+in\b/];
-/** What a signed-in site holds. */
-const SITE_THINGS = [/\b(?:my|the)\s+(?:order|orders|parcel|package|delivery|shipment|booking|bill|application|refund|return|subscription)\b/, /\bwhere\s+is\s+my\b/, /\b(?:track|tracking)\b/];
 

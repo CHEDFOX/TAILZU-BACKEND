@@ -245,10 +245,10 @@ describe("in Talk the picker understands (door.ts understand)", () => {
     expect(p.bot).toBeNull();
   });
 
-  it("the rules answer only when the model cannot be asked", async () => {
+  it("when the model cannot be asked, no bot is guessed from words: the normal answer takes it", async () => {
     const call = brain(() => new Error("down")).call;
     const p = await pickBot({ call, understand: {} }, ALICE, "find flights to delhi next friday", builtinBots(), none);
-    expect(p.bot?.slug).toBe("travel");
-    expect(p.by).toBe("rules");
+    expect(p.bot).toBeNull();
+    expect(p.reasons[0]).toMatch(/^model:down/);
   });
 });
