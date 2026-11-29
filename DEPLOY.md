@@ -363,6 +363,16 @@ tables, and a failed migration stops the build with its error while the server k
   still work and label voices "You" and "Others". `NOTES_MODEL` picks the model
   that organises them (defaults to `CLEANUP_MODEL`).
 
+### Ask's "This computer" (files on the person's own desktop)
+
+On by default (`AGENT_DEVICE_FILES=true`), whether `CONNECTORS` is on or not: it
+needs no key, migration or sign-in, since the desktop does the work on the
+person's own files and the server only reads the planner's request. Set
+`AGENT_DEVICE_FILES=false` to turn it off. The desktop decides the folders
+(Downloads, Desktop and Documents, plus Pictures, Videos and Music while
+`desktop.files.moreFolders` is on); keep the privacy policy's list of folders
+in step with that knob.
+
 ## Connected apps (Ask acting in Notion, Linear, Jira and so on)
 
 Off by default. While `CONNECTORS` is false nothing changes: Ask's planner gets

@@ -297,9 +297,9 @@ describe("refused as an event", () => {
   });
 
   it("a step past AGENT_MAX_STEPS is too_many_steps", async () => {
-    const ok = await post(step({ step: 8, utterance: "scroll down" }));
+    const ok = await post(step({ step: 12, utterance: "scroll down" }));
     expect(ok.evs.at(-1)!.t).not.toBe("error");
-    const res = await post(step({ step: 9, utterance: "scroll down" }));
+    const res = await post(step({ step: 13, utterance: "scroll down" }));
     expect(res.evs).toEqual([{ t: "error", code: "too_many_steps", message: expect.any(String) }]);
   });
 });

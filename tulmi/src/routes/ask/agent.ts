@@ -265,7 +265,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
             },
           }),
           signal: gone.signal,
-          ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) } : {}),
+          ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) }
+            // Connected apps off: "This computer" still is (deviceRuntime), since it needs nothing they do.
+            // Loaded on first use, so a server with the apps off does not load them all at start.
+            : cfg.AGENT_DEVICE_FILES ? { connectors: watch.watch((await import("../../connectors/index.js")).deviceRuntime(() => getProfile(user).then((p) => p?.language)), null) } : {}),
         },
         sink,
       );

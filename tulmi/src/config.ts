@@ -377,7 +377,7 @@ const EnvSchema = z.object({
   /** Per model call, the whole stream included. */
   AGENT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(6000),
   /** Steps in one run, counted from 0. Past it a step is refused. */
-  AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(50).default(8),
+  AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(50).default(12),
   /** A long job (docs/long-jobs.md): a run that carries a plan's ledger may take this many steps. */
   AGENT_JOB_MAX_STEPS: z.coerce.number().int().min(1).max(300).default(60),
   /** Elements one step may send. The device stops its walk at the same number. */
@@ -526,6 +526,11 @@ const EnvSchema = z.object({
    * CONNECTOR_TOKEN_KEY, migration 0017 and at least one id below.
    */
   CONNECTORS: bool(false),
+  /**
+   * Ask's "This computer" (connectors/device.ts): the person's own files on a desktop that offers them, found, opened and
+   * tidied there. Needs no account, key or migration, so it is on whether CONNECTORS is or not; false turns it off.
+   */
+  AGENT_DEVICE_FILES: bool(true),
   /**
    * Which catalog apps (src/connectors/catalog.ts) people may connect, comma
    * separated ("notion,linear"). Every catalog entry ships disabled because its

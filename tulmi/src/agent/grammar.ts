@@ -100,8 +100,20 @@ export function wantsWords(said: string, names: string[] = []): boolean {
   return WORDS_ASKED.test(clean) && !PLACE_NAMED.test(clean);
 }
 
+/**
+ * A question that goes on into a request: "find my resume and open it", "where's the invoice, move it to Taxes",
+ * "show me my screenshots then delete the old ones". Opening as a question, it asks for something to be done after the
+ * finding, so it is a command; the safe side still holds for everything else that opens as one.
+ */
+const THEN_DO = /(?:\b(?:and|then|and then|after that)\b|,)\s*(?:please\s+)?(?:open|launch|move|copy|rename|delete|remove|trash|send|share|email|mail|forward|attach|upload|download|play|start|put|organi[sz]e|sort|tidy|clean|zip|print|save|close|reply|tell|message|text|add|make|create|fix|change|turn|switch|press|click|tap|select|fill|type|write|post|book|schedule|show it|read it)\b/;
+/** The same with the joining word lost (commas are gone by now): "where's the invoice, move it to Taxes". */
+const DO_IT = /\b(?:open|move|copy|rename|delete|remove|trash|send|share|email|forward|attach|upload|play|put|zip|print|close|reply to)\s+(?:it|them|that|those|these|this one)\b/;
+/** "Find" and "look for" a file, folder or thing on the computer: a request to fetch it, not a question about the screen. */
+const FETCH = /^(?:find|look for|search for|search|get|fetch|pull up|bring up|dig up)\b.*\b(?:files?|folders?|pdfs?|docs?|documents?|resume|cv|invoices?|receipts?|photos?|pictures?|screenshots?|videos?|songs?|spreadsheets?|sheets?|presentations?|slides|downloads?|reports?|notes|contract|ticket)\b/;
+
 export function modeOf(said: string, names: string[] = []): "show" | "do" {
   const clean = commandText(said, names);
+  if ((SHOW_OPENING.test(clean) || SHOW_ANYWHERE.test(clean)) && (THEN_DO.test(clean) || DO_IT.test(clean) || FETCH.test(clean)) && !/^(?:how|why|what|which|who|when)\b/.test(clean)) return "do";
   if (SHOW_OPENING.test(clean) || SHOW_ANYWHERE.test(clean)) return "show";
   if (/\?\s*$/.test(said) && !POLITE_REQUEST.test(said.trim())) return "show";
   return "do";
@@ -145,6 +157,20 @@ export function spokenChord(words: string, platform: Platform): string | null {
   return [...mods, key].join("+");
 }
 
+/**
+ * Apps and sites people open by these names, wherever they are (the desktop maps each to what it is installed as,
+ * apps.js), unless the screen itself has something called that (labelsSay). No word an app uses for its own parts
+ * ("settings", "files", "mail"): "open settings" in Slack is Slack's, and stays the model's to read.
+ */
+const KNOWN_OPEN = new Set([
+  "system settings", "system preferences", "control panel", "file explorer", "finder",
+  "task manager", "activity monitor", "terminal", "command prompt", "calculator", "notepad", "app store", "microsoft store",
+  "chrome", "google chrome", "safari", "firefox", "edge", "brave", "vs code", "vscode", "visual studio code", "word", "excel", "powerpoint",
+  "outlook", "teams", "zoom", "slack", "discord", "spotify", "whatsapp", "telegram", "notion", "figma", "obs", "vlc", "steam",
+  "youtube", "gmail", "netflix", "google drive", "google docs", "google sheets", "google meet", "instagram", "facebook", "twitter",
+  "linkedin", "reddit", "github", "chatgpt", "claude", "amazon", "flipkart", "wikipedia", "whatsapp web", "prime video", "hotstar",
+]);
+
 /** Words that make "open X" about something on this screen, not an app. */
 const ON_SCREEN = /(?:^|\s)(?:the|this|that|these|those|my|a|an|new|menu|tab|tabs|button|panel|settings|preferences|options|file|files|folder|link|page|window|dialog|channel|chat|message|messages|thread|conversation|inbox|email|mail|item|list|sidebar|section|it)(?:\s|$)/;
 
@@ -161,13 +187,21 @@ function labelsSay(name: string, elements: AgentElement[]): boolean {
  * an app called Export.
  */
 export function grammar(clean: string, platform: Platform, elements: AgentElement[] = []): GrammarAction | null {
-  let m = /^(launch|switch to|open) (.+)$/.exec(clean);
+  let m = /^(launch|switch to|open|open up|start|go to|take me to|bring up) (.+)$/.exec(clean);
   if (m) {
-    const name = m[2]!.replace(/\s+(?:app|application)$/, "").trim();
+    let name = m[2]!.replace(/\s+(?:app|application|website|site|on my (?:computer|laptop|pc|mac))$/, "").trim();
+    // "open my Spotify", "open the calculator": the app, when the name after it is one people open.
+    const bare = name.replace(/^(?:my|the|up)\s+/, "");
+    const named = KNOWN_OPEN.has(bare);
+    if (named) name = bare;
     if (!name || name.split(" ").length > 4 || /^[#@]/.test(name)) return null;
-    // "Launch" and "switch to" only ever name an app. "Open" names a thing on
-    // the screen just as often, and that is the resolver's or the model's.
-    if (m[1] === "open" && (ON_SCREEN.test(name) || labelsSay(name, elements))) return null;
+    // "Launch" and "switch to" only ever name an app. "Open" (and "start", "go to") name a thing on the screen just as
+    // often, and that is the resolver's or the model's, unless it is an app or site everyone opens by that name and the
+    // screen has nothing called that.
+    if (m[1] !== "launch" && m[1] !== "switch to") {
+      if (labelsSay(name, elements)) return null;
+      if (!named && (m[1] !== "open" || ON_SCREEN.test(name))) return null;
+    }
     return { kind: "open", app: titleCase(name) };
   }
 

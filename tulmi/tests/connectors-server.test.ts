@@ -103,7 +103,7 @@ describe("connected apps, switched on", () => {
     expect(sent).toBe(agentUserMessage({
       runId: "run_srv123", step: 0, platform: "mac", app: "Notion", utterance: "find my launch notes in notion",
       screen: { elements: [{ id: "e1", role: "button", label: "Search" }] },
-    }, "find my launch notes in notion", "show", Number(process.env.AGENT_MAX_STEPS ?? 8)));
+    }, "find my launch notes in notion", "do", Number(process.env.AGENT_MAX_STEPS ?? 12)));
     expect(sent).not.toContain("<tools>");
   });
 });
