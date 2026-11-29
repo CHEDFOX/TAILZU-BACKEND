@@ -1287,6 +1287,13 @@ export interface ApprovalButton {
   then?: "listen";
 }
 
+/** One of an action event's `more`: the action event's own fields, without `t` or a `more` of its own. */
+export interface AgentChainedAction {
+  kind: AgentActionKind;
+  id?: string; text?: string; keys?: string; dir?: string; app?: string;
+  risk: AgentRisk; confirm?: string;
+}
+
 export type AgentEvent =
   /** First in every stream that gets past the refusals: what was heard, and
    *  whether the run shows ("where/how/what/why…") or does (a command). */
@@ -1310,6 +1317,10 @@ export type AgentEvent =
       t: "action"; kind: AgentActionKind;
       id?: string; text?: string; keys?: string; dir?: string; app?: string;
       risk: AgentRisk; confirm?: string;
+      /** The actions after this one, in order, to a device that asked for them (capability "ActionBatch"): each named by
+       *  an id from the SAME screen this step was sent with, each with its own risk. The device runs them one after the
+       *  other, finding each target again on the screen as it is by then, and stops at the first it cannot. */
+      more?: AgentChainedAction[];
     }
   /** A long job's progress: plan steps now finished (indexes into the ledger's plan), and a fact worth keeping. The device
    *  adds them to its ledger and ticks the steps off. Never terminal. */

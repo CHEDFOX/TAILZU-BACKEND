@@ -297,9 +297,9 @@ describe("refused as an event", () => {
   });
 
   it("a step past AGENT_MAX_STEPS is too_many_steps", async () => {
-    const ok = await post(step({ step: 8, utterance: "scroll down" }));
+    const ok = await post(step({ step: 12, utterance: "scroll down" }));
     expect(ok.evs.at(-1)!.t).not.toBe("error");
-    const res = await post(step({ step: 9, utterance: "scroll down" }));
+    const res = await post(step({ step: 13, utterance: "scroll down" }));
     expect(res.evs).toEqual([{ t: "error", code: "too_many_steps", message: expect.any(String) }]);
   });
 });
@@ -325,9 +325,14 @@ describe("the free paths", () => {
     expect(await keysFor("undo", "win")).toBe("ctrl+z");
   });
 
-  it("opening another app asks first", async () => {
+  it("opening another app asks nothing: it changes nothing in it", async () => {
     const res = await post(step({ utterance: "open notion" }));
-    expect(res.evs.at(-1)).toEqual({ t: "action", kind: "open", app: "Notion", risk: "confirm", confirm: "Open Notion?" });
+    expect(res.evs.at(-1)).toEqual({ t: "action", kind: "open", app: "Notion", risk: "free" });
+  });
+
+  it("an app whose name uninstalls still asks", async () => {
+    const res = await post(step({ utterance: "launch uninstall helper" }));
+    expect(res.evs.at(-1)).toMatchObject({ t: "action", kind: "open", risk: "confirm" });
   });
 
   it("audio is transcribed and used as the utterance, and the step is metered as agent", async () => {
@@ -1224,5 +1229,35 @@ describe("the run's receipt, and its row in the ledger", () => {
     expect(JSON.stringify(call)).not.toMatch(/send button|right/);
     // A desktop run keeps none of their words.
     expect(await ledger().get("dev-user", "run_rcpt06")).toMatchObject({ outcome: "done", title: "", path: "model", mode: "show" });
+  });
+});
+
+describe("several actions in one step, for a desktop that runs a batch", () => {
+  it("fills and types, then the one press, as one action event with the rest in more", async () => {
+    llm.plan = ["FOCUS e5\n", "TYPE the mockups are ready\n", "PRESS e3\n", "PRESS e1\n"];
+    const res = await post(step({ utterance: "tell design the mockups are ready and export it", capabilities: ["ActionBatch"] }));
+    const last = res.evs.at(-1)!;
+    expect(last).toMatchObject({ t: "action", kind: "focus", id: "e5" });
+    expect((last as { more?: unknown[] }).more).toEqual([
+      expect.objectContaining({ kind: "type", text: "the mockups are ready" }),
+      expect.objectContaining({ kind: "press", id: "e3" }),
+    ]);
+    expect(res.evs.filter((e) => e.t === "action")).toHaveLength(1);
+    expect(userMessage()).toContain("runs up to 5 actions");
+  });
+
+  it("without the capability, the first action is the step, as it always was", async () => {
+    llm.plan = ["FOCUS e5\n", "TYPE hi\n"];
+    const res = await post(step({ utterance: "say hi to design" }));
+    expect(res.evs.at(-1)).toEqual({ t: "action", kind: "focus", id: "e5", risk: "free" });
+    expect(userMessage()).not.toContain("runs up to");
+  });
+
+  it("a press ends the batch, and an id not on the screen ends it with what it has", async () => {
+    llm.plan = ["SET e5 | hello\n", "FOCUS e99\n", "PRESS e3\n"];
+    const res = await post(step({ utterance: "write hello then export", capabilities: ["ActionBatch"] }));
+    const last = res.evs.at(-1) as { kind: string; more?: unknown[] };
+    expect(last).toMatchObject({ t: "action", kind: "set", id: "e5" });
+    expect(last.more).toBeUndefined();
   });
 });

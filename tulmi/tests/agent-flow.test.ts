@@ -126,7 +126,7 @@ describe("trusted on the server's own risk", () => {
     expect(riskOf({ kind: "press", id: "e2" }, t)).toBe("free");
     expect(riskOf({ kind: "press", id: "e2" }, u)).toBe("confirm");
     expect(riskOf({ kind: "open", app: "Slack" }, t)).toBe("free");
-    expect(riskOf({ kind: "open", app: "Slack" }, u)).toBe("confirm");
+    expect(riskOf({ kind: "open", app: "Slack" }, u)).toBe("free");
   });
   it("the floors hold whatever: paying, deleting, signing out, the chords that close or quit", () => {
     const r = req("do it", { screen: { elements: [{ id: "e1", role: "button", label: "Delete account" }, { id: "e2", role: "button", label: "Sign out" }, { id: "e3", role: "button", label: "Pay now" }] } });
@@ -141,7 +141,7 @@ describe("trusted on the server's own risk", () => {
     const r = await step(req("open Slack", { flow: { v: 1 } }));
     expect(r.flow?.trusted).toBe(true);
     expect(r.sent.at(-1)).toMatchObject({ t: "action", kind: "open", risk: "free" });
-    const old = await step(req("open Slack"));
-    expect(old.sent.at(-1)).toMatchObject({ t: "action", kind: "open", risk: "confirm" });
+    const old = await step(req("press export"));
+    expect(old.sent.at(-1)).toMatchObject({ t: "action" });
   });
 });

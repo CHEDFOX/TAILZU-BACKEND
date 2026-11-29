@@ -20,7 +20,7 @@
  *     user did not say themselves
  *   - every press in a browser, whose page authors write the labels and can
  *     write them to lie
- *   - opening a different app
+ *   - opening a different app, only with AGENT_CONFIRM_OPEN (off: opening changes nothing)
  *
  * ASKED FOR IN SO MANY WORDS (Scene.trusted, the flow event's `trusted`, sent
  * only to a device that obeys flow instructions): a command with nothing in
@@ -37,6 +37,12 @@
  * "server"`) and a new rule here is not undone there.
  */
 import type { AgentElement, AgentEvent, AgentRisk, AgentStepRequest } from "../../../shared/types/api.js";
+import { getConfig } from "../config.js";
+
+/** Whether opening another app asks first (AGENT_CONFIRM_OPEN); off when the settings cannot be read. */
+function confirmOpen(): boolean {
+  try { return getConfig().AGENT_CONFIRM_OPEN === true; } catch { return false; }
+}
 
 export type ActionEvent = Extract<AgentEvent, { t: "action" }>;
 export type PlannedAction = Omit<ActionEvent, "t" | "risk" | "confirm">;
@@ -170,7 +176,9 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
       if (carriesOffScreen(action.text ?? "", scene, target)) risk = higher(risk, "confirm");
       break;
     case "open":
-      if (!asked && (action.app ?? "").trim().toLowerCase() !== req.app.trim().toLowerCase()) risk = higher(risk, "confirm");
+      // Opening an app changes nothing in it; what the run does there next is checked like any other step. An app whose
+      // own name uninstalls, deletes or pays still asks (the words above). AGENT_CONFIRM_OPEN brings the old card back.
+      if (!asked && confirmOpen() && (action.app ?? "").trim().toLowerCase() !== req.app.trim().toLowerCase()) risk = higher(risk, "confirm");
       break;
     default:
       break;

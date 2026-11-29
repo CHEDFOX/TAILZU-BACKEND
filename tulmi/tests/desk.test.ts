@@ -663,6 +663,19 @@ describe("a newer build, said in the window", () => {
     expect(card(buildScreen("desk_today", at("0.2.2", "windows")))).not.toContain("is ready");
   });
 
+  it("GET /v1/app/desktop/latest says the build published for that OS, and nothing else", async () => {
+    const app = await buildApp();
+    await app.ready();
+    try {
+      const win = await app.inject({ method: "GET", url: "/v1/app/desktop/latest?os=win32" });
+      expect(win.statusCode).toBe(200);
+      expect(win.json()).toEqual({ latest: "0.2.2" });
+      expect((await app.inject({ method: "GET", url: "/v1/app/desktop/latest?os=darwin" })).json()).toEqual({ latest: "" });
+      expect((await app.inject({ method: "GET", url: "/v1/app/desktop/latest?os=plan9" })).statusCode).toBe(400);
+      expect((await app.inject({ method: "GET", url: "/v1/app/desktop/latest" })).statusCode).toBe(400);
+    } finally { await app.close(); }
+  });
+
   it("is not offered to an OS with nothing newer published", () => {
     expect(card(buildScreen("desk_today", at("0.2.1", "mac")))).not.toContain("is ready");
   });

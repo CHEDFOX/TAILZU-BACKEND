@@ -62,7 +62,7 @@ import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
 import { decideFlow, type FlowPolicy } from "./flow.js";
-import { isBrowser, isTextEntry, withRisk, type PlannedAction, type Scene } from "./risk.js";
+import { isBrowser, isTextEntry, withRisk, type ActionEvent, type PlannedAction, type Scene } from "./risk.js";
 import { getConfig } from "../config.js";
 import type { UseOutcome } from "../connectors/tasks.js";
 import { sensitiveApp } from "../pipeline/sensitive.js";
@@ -87,6 +87,8 @@ export interface StepContext {
   context?: string;
   /** The flow policies (agent/flow.ts): with them, a request that asks for flow instructions is sent a `flow` event. */
   flow?: FlowPolicy;
+  /** Actions one step may carry (AGENT_BATCH_MAX), for a device that runs a batch (capability "ActionBatch"). 1 or absent: one. */
+  batchMax?: number;
 }
 
 export interface StepDeps {
@@ -369,7 +371,7 @@ async function planWithModel(
   },
 ): Promise<StepResult> {
   const { req } = ctx;
-  const user = agentUserMessage(req, s.said, s.mode, req.job && ctx.jobMaxSteps ? Math.max(ctx.maxSteps, ctx.jobMaxSteps) : ctx.maxSteps, ctx.context, ctx.userId);
+  const user = agentUserMessage(req, s.said, s.mode, req.job && ctx.jobMaxSteps ? Math.max(ctx.maxSteps, ctx.jobMaxSteps) : ctx.maxSteps, ctx.context, ctx.userId, s.act === false ? 1 : ctx.batchMax);
   const ids = new Set(req.screen.elements.map((e) => e.id));
   const result: StepResult = { path: "model", mode: s.mode, words: 0, audioSeconds: s.audioSeconds };
   const reads = s.act === false ? "show" : s.mode;
@@ -380,7 +382,7 @@ async function planWithModel(
   const apps = deps.connectors ? await deps.connectors.cards(req, s.routeBy ?? s.said) : null;
   if (!apps || !deps.connectors) {
     return follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId) }),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax }),
       stream: deps.plan(stableBlock("ask_planner"), user, deps.signal),
       // The text prompt teaches every model the one order, and its places in
       // a picture are dropped anyway: it has no picture.
@@ -404,7 +406,7 @@ async function planWithModel(
     const fix = use.fix;
     use.fix = undefined;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId) }),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax }),
       stream: deps.plan(apps.system, apps.message(user, use.results, fix), deps.signal),
       order: () => "xy",
       scene: s.scene,
@@ -526,6 +528,15 @@ async function follow(
   // A SAY's own continuation: models write a poem, a list or a long answer as one SAY followed by plain lines. A plain line right after a
   // SAY is that answer going on, and is said too; anywhere else a line that is not a command is still dropped (prose is never an action).
   let afterSay = false;
+  // The step's actions, in order: sent together as one action event once the reader has its ending (a batch, to a device
+  // that runs one; otherwise there is only ever one).
+  const batch: ActionEvent[] = [];
+  const flush = () => {
+    if (!batch.length || sink.ended) return;
+    const [first, ...more] = batch;
+    batch.length = 0;
+    sink.emit(more.length ? { ...first!, more: more.map(({ t: _t, ...a }) => a) } : first!);
+  };
   const take = async (raw: string, model: string) => {
     for (const piece of splitSay(raw)) await takeOne(piece, model);
   };
@@ -537,7 +548,16 @@ async function follow(
     for (const out of reader.read(line)) {
       if ("emit" in out) sink.emit(out.emit);
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
-      else result.words += await act(out.act, req, deps, sink, f.scene);
+      else {
+        const done = await act(out.act, req, deps, f.scene);
+        result.words += done.words;
+        if (done.event) batch.push(done.event);
+        else {
+          // Nothing to do for this one (a WRITE that wrote nothing): a batch ends with what it has; alone, it is said.
+          reader.stop();
+          if (!batch.length) { sink.emit({ t: "say", text: done.fail ?? f.nothing }); sink.emit({ t: "done" }); }
+        }
+      }
     }
   };
 
@@ -555,9 +575,12 @@ async function follow(
       }
     }
     if (!reader.ended && result.model) for (const raw of splitter.flush()) await take(raw, result.model);
+    flush();
   } catch (err) {
     if (!(err instanceof PlannerUnavailable)) throw err;
-    if (!reader.produced) {
+    // What was planned before the planner went away still goes.
+    flush();
+    if (!reader.produced && !sink.ended) {
       sink.emit({ t: "error", code: "model_unavailable", message: "Ask can't think right now. Try again in a moment." });
       return withDraws({ ...result, code: "model_unavailable" }, reader);
     }
@@ -569,7 +592,7 @@ async function follow(
   // A stream that ended without an ending: whatever it said stands, and
   // nothing usable at all is said plainly rather than left hanging.
   if (!sink.ended) {
-    if (!reader.produced) {
+    if (!reader.produced && !batch.length) {
       sink.emit({ t: "say", text: f.nothing });
       result.code = sink.code = "nothing_usable";
     }
@@ -655,39 +678,29 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
   }
 }
 
-/** One action line made into the step's action event. Returns the words
- *  their writer wrote for it. */
-async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, sink: EventSink, scene: Scene): Promise<number> {
+/** One action line made into the step's action event, not yet sent (the step sends its batch together). `words`: what
+ *  their writer wrote for it. No event: nothing to do, and `fail` says why. */
+async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scene: Scene): Promise<{ event?: ActionEvent; words: number; fail?: string }> {
   switch (line.verb) {
-    case "PRESS": sink.emit(withRisk({ kind: "press", id: line.id }, scene)); return 0;
-    case "FOCUS": sink.emit(withRisk({ kind: "focus", id: line.id }, scene)); return 0;
-    case "SET": sink.emit(withRisk({ kind: "set", id: line.id, text: line.text }, scene)); return 0;
-    case "TYPE": sink.emit(withRisk({ kind: "type", text: line.text }, scene)); return 0;
-    case "KEY": sink.emit(withRisk({ kind: "key", keys: line.keys }, scene)); return 0;
-    case "SCROLL": sink.emit(withRisk({ kind: "scroll", dir: line.dir, ...(line.id ? { id: line.id } : {}) }, scene)); return 0;
-    case "OPEN": sink.emit(withRisk({ kind: "open", app: line.app }, scene)); return 0;
+    case "PRESS": return { event: withRisk({ kind: "press", id: line.id }, scene), words: 0 };
+    case "FOCUS": return { event: withRisk({ kind: "focus", id: line.id }, scene), words: 0 };
+    case "SET": return { event: withRisk({ kind: "set", id: line.id, text: line.text }, scene), words: 0 };
+    case "TYPE": return { event: withRisk({ kind: "type", text: line.text }, scene), words: 0 };
+    case "KEY": return { event: withRisk({ kind: "key", keys: line.keys }, scene), words: 0 };
+    case "SCROLL": return { event: withRisk({ kind: "scroll", dir: line.dir, ...(line.id ? { id: line.id } : {}) }, scene), words: 0 };
+    case "OPEN": return { event: withRisk({ kind: "open", app: line.app }, scene), words: 0 };
     case "WRITE": {
       const focused = req.screen.elements.find((e) => e.focused);
       const context = isTextEntry(focused) ? focused?.value : undefined;
       const text = (await deps.write(line.text, context)).trim();
-      if (!text) {
-        sink.emit({ t: "say", text: "I couldn't write that." });
-        sink.emit({ t: "done" });
-        return 0;
-      }
-      sink.emit(withRisk({ kind: "type", text }, scene));
-      return countWords(text);
+      if (!text) return { words: 0, fail: "I couldn't write that." };
+      return { event: withRisk({ kind: "type", text }, scene), words: countWords(text) };
     }
     case "REWRITE": {
       const selection = req.screen.selection?.trim();
-      if (!selection) {
-        sink.emit({ t: "say", text: "Select the text first, then ask me again." });
-        sink.emit({ t: "done" });
-        return 0;
-      }
+      if (!selection) return { words: 0, fail: "Select the text first, then ask me again." };
       const text = (await deps.rewrite(selection, line.text)).trim();
-      sink.emit(withRisk({ kind: "type", text: text || selection }, scene, true));
-      return countWords(text);
+      return { event: withRisk({ kind: "type", text: text || selection }, scene, true), words: countWords(text) };
     }
   }
 }

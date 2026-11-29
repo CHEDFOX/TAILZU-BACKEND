@@ -232,7 +232,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       const nick = nicknameOf(personality);
       result = await runStep(
         {
-          req: step, userId: user.id, maxSteps: cfg.AGENT_MAX_STEPS, jobMaxSteps: cfg.AGENT_JOB_MAX_STEPS, names: [ASSISTANT_NAME, ...NAME_HEARD, "Blip", ...(nick ? [nick] : [])],
+          req: step, userId: user.id, maxSteps: cfg.AGENT_MAX_STEPS, jobMaxSteps: cfg.AGENT_JOB_MAX_STEPS,
+          ...(step.capabilities?.includes("ActionBatch") ? { batchMax: cfg.AGENT_BATCH_MAX } : {}), names: [ASSISTANT_NAME, ...NAME_HEARD, "Blip", ...(nick ? [nick] : [])],
           ...(image ? { image } : {}),
           ...(video ? { video } : {}),
           ...(kept?.text ? { context: kept.text } : {}),
@@ -265,7 +266,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
             },
           }),
           signal: gone.signal,
-          ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) } : {}),
+          ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) }
+            // Connected apps off: "This computer" still is (deviceRuntime), since it needs nothing they do.
+            // Loaded on first use, so a server with the apps off does not load them all at start.
+            : cfg.AGENT_DEVICE_FILES ? { connectors: watch.watch((await import("../../connectors/index.js")).deviceRuntime(() => getProfile(user).then((p) => p?.language)), null) } : {}),
         },
         sink,
       );

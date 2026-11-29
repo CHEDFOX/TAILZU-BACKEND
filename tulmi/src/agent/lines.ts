@@ -620,6 +620,10 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine };
 
 export interface ReaderRules {
+  /** Actions honoured in one step (AGENT_BATCH_MAX, to a device that runs a batch): the ones that only fill or type in
+   *  (FOCUS, SET, TYPE, WRITE) may be followed by more; the first that changes the screen (PRESS, KEY, SCROLL, OPEN,
+   *  REWRITE) is the last. 1, or absent: the first action ends the step, as it always has. */
+  batch?: number;
   /** The step came with a picture and is answered about it. */
   picture?: boolean;
   /** Marks may be at places in that picture (DRAW BOX [x,y,w,h]): on with
@@ -765,9 +769,16 @@ export class LineReader {
     this.connectors = rules.connectors === true && !this.picture;
     this.saysMax = rules.says ?? SAYS_MAX;
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
+    this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
   }
 
+  private readonly batch: number;
+  /** Actions taken in this step so far. */
+  private acts = 0;
+
   get ended(): boolean { return this.done; }
+  /** The run stops reading: a batch cut short (a WRITE that wrote nothing). */
+  stop(): void { this.done = true; }
 
   read(line: Line): ReaderOut[] {
     if (this.done) return [];
@@ -917,8 +928,16 @@ export class LineReader {
   private action(line: ActionLine): ReaderOut[] {
     const id = "id" in line ? line.id : undefined;
     if (this.mode === "show") return id !== undefined ? this.point(id) : [];
-    if (line.verb !== "SCROLL" && id && isOcrLine(id) && this.ids.has(id)) return this.point(id);
-    this.done = true;
+    const chained = this.acts > 0;
+    if (line.verb !== "SCROLL" && id && isOcrLine(id) && this.ids.has(id)) {
+      // Mid-batch, a line of text is no next action: the batch ends with what it has.
+      if (chained) { this.done = true; return []; }
+      return this.point(id);
+    }
+    this.acts += 1;
+    // A batch goes on only past an action that leaves the screen as it was, and only up to its size.
+    this.done = !(this.acts < this.batch && SOFT_VERBS.has(line.verb));
+    if (chained && id !== undefined && !this.ids.has(id)) { this.done = true; return []; }
     // SCROLL's id is only where to scroll; the parser kept it only when it was
     // an id, and one that is not on this screen, or is a line of text with
     // nothing to scroll, is dropped, not refused.
@@ -936,6 +955,11 @@ export class LineReader {
     return [{ emit: e }];
   }
 }
+
+/** The most actions one step may carry, whatever config says. */
+const BATCH_MAX = 8;
+/** Actions that fill or type and leave the screen as it is: a batch may go on after them. */
+const SOFT_VERBS = new Set(["FOCUS", "SET", "TYPE", "WRITE"]);
 
 /** A line of text the device read off the window's picture, not a control. */
 const isOcrLine = (id: string) => id.startsWith("o");
