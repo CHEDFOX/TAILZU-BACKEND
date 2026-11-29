@@ -3,7 +3,7 @@
  */
 
 import { updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
-import { DESKTOP_LATEST, updateFor } from "../../experience/desktopRelease.js";
+import { DESKTOP_LATEST, desktopOs, publishedRelease, updateFor } from "../../experience/desktopRelease.js";
 import { greetingName, providerNameToSave } from "../bots/botsFirstRun.js";
 import type { FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
@@ -124,6 +124,16 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
   // LOCALLY-verified user id when a valid JWT is present, so a real authed user
   // gets their own bucket (even sharing a NAT egress IP with many others);
   // anonymous callers fall back to per-IP (real IP now, thanks to trustProxy).
+  // WHICH DESKTOP BUILD IS CURRENT, for one OS, and nothing else: the desktop asks this every minute or so
+  // (desktop.update.checkMs) so a build published a moment ago is heard of at once, without the whole bootstrap
+  // each time. Read from what was published (desktopRelease.ts, cached a minute); "" when none is recorded.
+  app.get("/v1/app/desktop/latest", { config: AUTHED_RL }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    const os = desktopOs((req.query as { os?: unknown } | undefined)?.os);
+    if (!os) return reply.code(400).send({ error: "os" });
+    return { latest: publishedRelease(os).version };
+  });
+
   app.post("/v1/app/bootstrap", { config: AUTHED_RL }, async (req, reply) => {
     noStoreSdui(reply);
     // Auth is optional here so the shell can boot; when present, the user's
