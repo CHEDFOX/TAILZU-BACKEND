@@ -9,6 +9,9 @@
  * Every write is a callEndpoint, then a refresh and a short ink toast; money is always "you press pay".
  */
 
+import { makeAnyPage } from "./bots/makeAny.js";
+import { madePage } from "./bots/madePage.js";
+import type { MadeView } from "../../../bots/service.js";
 import type { Node, ActionRef } from "../../../../../shared/types/sdui.js";
 import { withoutAmounts } from "../../../shell/parse.js";
 import {
@@ -21,7 +24,6 @@ import { shareButtonsFor } from "../shareAction.js";
 import { usesLine, apiLine, stateLine, starters, liveOf, botDesk } from "./bots/botDesk.js";
 import { type EditData, editParts, type App, editDesk } from "./bots/editDesk.js";
 import { type KeysData, keysParts, snippets, copyAction, codeBlock, type KeyView, type Usage, keysDesk } from "./bots/keysDesk.js";
-import { type DraftView, saidFirst, describeBox, EXAMPLES, drafting, draftCard, trialPart, approveDraft, makeDesk } from "./bots/makeDesk.js";
 import {
   type BotPageData, type BotView, enc, type Memory, type Linked, type Turn, A, lookOf, plural, ANSWERING, chatTurns, askBot, chatBar,
   isDesk, setState, write, toast, link, refresh, inputBox, field, clockOf, MIN, WEEKDAYS, MONTHS, ifFilled, shortDate, clearState, dotLine,
@@ -83,7 +85,7 @@ const homeFor = (ctx: BotsCtx): boolean => planV2(ctx) && homeOn();
 
 const slugParam = (ctx: BotsCtx): string => String(ctx.params.slug ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
 
-async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["load"]>>[1], turnsLimit: number, o: { mail?: boolean; meet?: boolean; cinema?: boolean; slug?: string } = {}): Promise<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead } }> {
+async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["load"]>>[1], turnsLimit: number, o: { mail?: boolean; meet?: boolean; cinema?: boolean; slug?: string } = {}): Promise<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead }; made?: MadeView }> {
   // `o.slug` is for a page that is a TAB: a tab root is fetched with no params, so there is nowhere to read one from.
   const slug = o.slug ?? slugParam(ctx);
   if (!slug) return {};
@@ -114,13 +116,15 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   // THE MOVES COUNTS, on their own route and only for a bot that is counting (docs: perms §4.6). They are asked for after
   // the bot is known, and only then, so a page that can never show them never reads a health row, and nothing on the bot's
   // own route carries one.
+  // A made bot's blueprint at work (bots/blueprint): its numbers, rows and jobs, for the page drawn from it (madePage.ts).
+  const made = bot && !bot.builtin ? await deps.api<MadeView>("GET", `/v1/bots/${enc(slug)}/made`).catch(() => undefined) : undefined;
   const moves = bot?.skills.health
     ? await deps.api<{ moves: Moves | null }>("GET", `/v1/bots/${enc(slug)}/health/moves`).then((r) => r.moves).catch(() => undefined)
     : undefined;
   return {
     bot, memory, linked, turns: chat, ...(sessions ? { sessions } : {}), ...(moves ? { moves } : {}),
     ...(sky ? { sky } : {}), ...(about ? { about } : {}), ...(mail ? { mail } : {}), ...(meet ? { meet } : {}),
-    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}),
+    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(made?.blueprint ? { made } : {}),
   };
 }
 
@@ -235,33 +239,6 @@ function chatPage(ctx: BotsCtx, d: BotPageData, o: { root?: boolean } = {}) {
     ],
     footer: [chatBar(ctx, bot.slug, bot.name)],
     gap: 18,
-  });
-}
-
-function makePhone(ctx: BotsCtx, v: DraftView | null | undefined) {
-  if (!v) {
-    return page(ctx, {
-      back: true, title: "Make a bot", nav: "make", state: { sentence: saidFirst(ctx) },
-      body: [
-        title("Make a bot"),
-        meta("Say what it should do. It shows you the plan before it acts.", { size: 14 }),
-        describeBox(ctx),
-        col([sectionLabel("Or start from"), ...EXAMPLES.slice(1).map((e) => chip(e, { onPress: setState("sentence", e) }))], { gap: 8 }),
-        ...(v === undefined ? [notice("Couldn't load your draft. What you type now starts a new one.")] : []),
-      ],
-      footer: [primaryButton("Draft it", drafting(), { wide: true })],
-    });
-  }
-  const d = v.draft.definition;
-  return page(ctx, {
-    back: true, title: "Make a bot", nav: "make", state: { sentence: v.sentence, d_web: d.skills.web, d_files: d.skills.files },
-    body: [
-      row([title("Make a bot"), grow(), quietButton("Start over", write("DELETE", `${A}/draft`, undefined, { ok: "Draft cleared" }), { size: "md" })]),
-      box([text(v.sentence, { size: 15, lineHeight: 21 })], { borderWidth: 1, borderColor: C.ink, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16 }),
-      draftCard(ctx, v),
-      col([sectionLabel("Try it first"), ...trialPart(ctx, v)], { gap: 10 }),
-    ],
-    footer: [primaryButton(`Make ${d.name}`, approveDraft(d.name), { wide: true })],
   });
 }
 
@@ -762,10 +739,10 @@ function avatarsPage(ctx: BotsCtx) {
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
 
 export const botsScreens: BotsScreen[] = [
-  screen<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead } }>({
+  screen<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead }; made?: MadeView }>({
     id: SCREENS.bot,
     load: (ctx, deps) => loadBot(ctx, deps, slugParam(ctx) === "oracle" || isDesk(ctx) ? 30 : ["mail", "meet", "cinema"].includes(slugParam(ctx)) ? 1 : 6, { mail: true, meet: true, cinema: true }),
-    build: (ctx, d) => (!d?.bot ? noBot(ctx) : isOracle(d) ? oraclePage(ctx, d) : isMail(d) ? sribbuPage(ctx, d) : isMeet(d) ? meetPage(ctx, d, { tabs: sribbuTabs(ctx, "meetings") }) : isCinema(d) ? cinemaPage(ctx, d) : isDesk(ctx) ? botDesk(ctx, d) : botPhone(ctx, d)),
+    build: (ctx, d) => (!d?.bot ? noBot(ctx) : d.made?.blueprint ? madePage(ctx, d.bot, d.made, (d.linked ?? []) as never) : isOracle(d) ? oraclePage(ctx, d) : isMail(d) ? sribbuPage(ctx, d) : isMeet(d) ? meetPage(ctx, d, { tabs: sribbuTabs(ctx, "meetings") }) : isCinema(d) ? cinemaPage(ctx, d) : isDesk(ctx) ? botDesk(ctx, d) : botPhone(ctx, d)),
   }),
   /**
    * TALK: THE ONE SCREEN, and the tab the app opens on (screens/bots/talkDoor.ts, docs/talk-door.md).
@@ -800,11 +777,8 @@ export const botsScreens: BotsScreen[] = [
     load: (ctx, deps) => loadBot(ctx, deps, 30),
     build: (ctx, d) => (!d?.bot ? noBot(ctx) : isOracle(d) ? oraclePage(ctx, d) : chatPage(ctx, d)),
   }),
-  screen<{ draft: DraftView | null }>({
-    id: SCREENS.make,
-    load: (_ctx, deps) => deps.api<{ draft: DraftView | null }>("GET", `${A}/draft`),
-    build: (ctx, d) => (isDesk(ctx) ? makeDesk(ctx, d ? d.draft : undefined) : makePhone(ctx, d ? d.draft : undefined)),
-  }),
+  // Any kind of bot from one sentence (screens/bots/makeAny.ts): describe, at most two questions, made.
+  screen({ id: SCREENS.make, build: (ctx) => makeAnyPage(ctx) }),
   screen<EditData>({
     id: SCREENS.edit,
     load: async (ctx, deps: Deps) => {

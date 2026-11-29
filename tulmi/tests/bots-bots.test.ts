@@ -73,7 +73,7 @@ describe("the screens, from the boards' day", () => {
     // The bot's page is its CONVERSATIONS now, not the last turns of one running chat (screens/bots/botSessions.ts).
     ["bots.bot", { slug: "gym-bot" }, ["Gym bot", "Rules · 3", "Remembers · 4 things", "Your conversations", "Plan my next week", "Swap Thursday for a run"]],
     ["bots.chat", { slug: "gym-bot" }, ["Gym bot", "Legs done, 40 minutes"]],
-    ["bots.make", {}, ["Make a bot", "Make Gym bot", "Plan my next week"]],
+    ["bots.make", {}, ["Make a bot", "Make it", "Keep my shop's stock"]],
     ["bots.edit", { slug: "gym-bot" }, ["Never plan on days I'm travelling", "In Find a bot", "Delete this bot"]],
     ["bots.keys", { slug: "gym-bot" }, ["Use it from your app", "1,284", "What it uses", "Website"]],
     ["bots.store", {}, ["Find a bot", "Study bot", "Shop bot", "In Home", "Yours"]],
@@ -121,11 +121,11 @@ describe("the screens, from the boards' day", () => {
     expect(navs).toEqual(expect.arrayContaining(["bots.edit", "bots.keys"]));
   });
 
-  it("wires Make a bot to the draft, its edits, the trial and approve", async () => {
+  it("wires Make a bot to the maker: questions to the next step, the made bot to its page", async () => {
     const { nodes } = await build("bots.make", "desktop");
-    const p = posts(nodes);
-    for (const want of [`POST ${AREA}/draft`, `PUT ${AREA}/draft`, `POST ${AREA}/draft/try`, `POST ${AREA}/draft/approve`, `DELETE ${AREA}/draft`]) expect(p).toContain(want);
-    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.bot" && (a.params as Record<string, unknown>).slug === "$state.made.bot.slug")).toBe(true);
+    expect(posts(nodes)).toContain("POST /v1/bots/make");
+    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.make" && (a.params as Record<string, unknown>).token === "$state.res.token")).toBe(true);
+    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.bot" && (a.params as Record<string, unknown>).slug === "$state.res.bot.slug")).toBe(true);
   });
 
   it("Make a bot starts from what Home already said: the window's \"A bot that…\" or a first-day idea", async () => {

@@ -52,6 +52,7 @@ const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
+const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
 const { ShowReply } = await import("../src/show/design.js");
@@ -316,6 +317,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_builder: 1572, // 1429 measured
   bot_pick: 809, // 736 measured
   bot_brief: 800,
+  bot_blueprint: 3000,
   ask_decide: 2125, // 1932 measured
   talk_reply: 1779, // 1617 measured
   bot_run: 1516, // 1379 measured
@@ -434,6 +436,7 @@ describe("the contracts say what the parsers read", () => {
     ["bot_builder", BotDraftReply],
     ["bot_pick", BotPickReply],
     ["bot_brief", BotBriefReply],
+    ["bot_blueprint", BlueprintReply],
     ["ask_decide", AskDecideReply],
     ["bot_memory", BotMemoryReply],
     ["bot_show", ShowReply],
