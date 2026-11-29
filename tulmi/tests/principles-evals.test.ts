@@ -57,6 +57,8 @@ const { NameReply, PickReply: WhichPick } = await import("../src/code/chat/namin
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
+const { BotBriefReply } = await import("../src/bots/brief.js");
+const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { readMood } = await import("../src/talk/speak.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
@@ -337,6 +339,8 @@ describe("a known-good answer for each role", () => {
       reads: (t) => BotDraftReply.parse(JSON.parse(t)),
     },
     bot_pick: { text: '{"bot":"workout-buddy","confidence":0.9}', reads: (t) => BotPickReply.parse(JSON.parse(t)) },
+    bot_blueprint: { text: '{"name":"Shop stock","purpose":"Keeps your shop stock and warns when it runs low.","colour":"sand","rules":["Ask before ordering more"],"skills":{"web":false,"files":false,"artifacts":false,"research":false},"tone":"brief","blueprint":{"tables":[{"key":"stock","name":"Stock","title":"item","fields":[{"key":"item","label":"Item","type":"text","required":true},{"key":"qty","label":"Quantity","type":"number"}]}],"connections":[],"jobs":[{"key":"low","name":"Low stock","task":"Tell me what is under 5","trigger":{"kind":"schedule","schedule":{"every":"day","minute":1200}}}],"metrics":[{"label":"Items","table":"stock","op":"count"}]},"questions":[],"tests":["What is running low?"]}', reads: (t) => BlueprintReply.parse(JSON.parse(t)) },
+    bot_brief: { text: '{"for":"workout plans, sets and reps, and fitting sessions into their calendar","not":"diet and meal plans"}', reads: (t) => BotBriefReply.parse(JSON.parse(t)) },
     ask_decide: {
       text: '{"do":"send","goal":"Tell Riya the mockups are ready","to":"Riya","via":"WhatsApp","bot":null,"notes":null,"screen":false,"web":false,"sure":0.92}',
       reads: (t) => AskDecideReply.parse(JSON.parse(t)),

@@ -37,7 +37,7 @@ describe("a bot's colour has ONE answer", () => {
     const { builtinBots } = await import("../src/bots/builtin.js");
     const { PALETTE_HEX, botLook } = await import("../src/experience/bots/palette.js");
     // A bot with no colour of its own falls back to stone, so anything shipped wearing it is indistinguishable.
-    expect(botLook("someones-own-bot").color).toBe(PALETTE_HEX.stone);
+    expect(botLook("someones-own-bot").color).toBe(PALETTE_HEX.made);
     for (const b of builtinBots()) expect(b.colour, b.slug).not.toBe("stone");
   });
 

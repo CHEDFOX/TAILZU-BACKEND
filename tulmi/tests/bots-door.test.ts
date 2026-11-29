@@ -129,7 +129,8 @@ describe("pickBot", () => {
     expect(m.sent[0]).toMatchObject({ purpose: "bot.pick", tier: "tiny" });
     expect(m.sent[0]!.capPaise).toBeLessThanOrEqual(30);
     expect(m.sent[0]!.user).toContain("- workout-buddy: Plans my workouts and checks my calendar. Skills: connected apps.");
-    expect(m.sent[0]!.user).toContain("- plan: Turns a goal into short ordered steps with timings, and puts them on your calendar and task list. Skills: artifacts, connected apps.");
+    // A built-in is described by what it is for and not for, beside its purpose (door.ts BRIEF).
+    expect(m.sent[0]!.user).toMatch(/- plan: Turns a goal into short ordered steps with timings, and puts them on your calendar and task list\. For: their days and goals[^\n]*Not for: trips and travel\. Skills: artifacts, connected apps\./);
     // only the bots that scored are shown
     expect(m.sent[0]!.user).not.toContain("invoice-reader");
     expect(m.sent[0]!.user).toContain(`Message:\n<<<\n${message}\n>>>`);
@@ -199,5 +200,55 @@ describe("through the service", () => {
     expect(keybot).toMatchObject({ kind: "bot", by: "chosen", message: "hello" });
     await expect(r.bots.target(ALICE, "nobody", "hello", none)).rejects.toMatchObject({ code: "not_found", status: 404 });
     expect(await r.bots.target(ALICE, "any", "what is the capital of France?", none)).toMatchObject({ kind: "front", bot: null, by: "none" });
+  });
+});
+
+const { builtinBot } = await import("../src/bots/builtin.js");
+describe("the newer built-ins are found by what people ask them (door.ts HINTS)", () => {
+  it("names each ask's bot", () => {
+    const more = ["oracle", "mail", "lingo", "cinema"].map((s) => builtinBot(s)).filter((b): b is BotDef => !!b);
+    const bots = [...builtinBots(), ...more];
+    const best = (m: string) => scoreBots(m, bots, none)[0]!;
+    const cases: Array<[string, string]> = [
+      ["teach me spanish", "lingo"], ["how do I say thank you in japanese", "lingo"],
+      ["write a cover letter", "keybot"],
+      ...(more.some((b) => b.slug === "cinema") ? [["make a 3d model of a dragon", "cinema"] as [string, string]] : []),
+      ...(more.some((b) => b.slug === "mail") ? [["check my email", "mail"] as [string, string]] : []),
+      ...(more.some((b) => b.slug === "oracle") ? [["is this a good month to marry", "oracle"] as [string, string]] : []),
+    ];
+    for (const [m, slug] of cases) if (bots.some((b) => b.slug === slug)) expect(best(m).bot.slug, m).toBe(slug);
+    // "Translate this" is still Keylessbord's, not Babbl's.
+    expect(best("translate this to spanish").bot.slug).toBe("keybot");
+  });
+});
+
+describe("in Talk the picker understands (door.ts understand)", () => {
+  it("asks the model for every message, with every bot's job, what Talk reaches and what was said before", async () => {
+    const m = brain(() => ({ json: { bot: "keybot", confidence: 0.9 } }));
+    const call = m.call;
+    const bots = [...builtinBots(), ...["lingo"].map((s) => builtinBot(s)).filter((b): b is BotDef => !!b)];
+    const p = await pickBot({ call, understand: { reach: "sites they are signed in to: swiggy.com" } }, ALICE, "find flights to delhi", bots, { ...none, recent: [{ said: "teach me spanish" }] });
+    // Even a message the rules are sure of goes to the model: it is understood, not matched.
+    expect(m.sent).toHaveLength(1);
+    const sent = m.sent.map((x) => x.user);
+    expect(sent[0]).toContain("Not for:");
+    expect(sent[0]).toContain("swiggy.com");
+    expect(sent[0]).toContain("teach me spanish");
+    // What the model understood wins, even over a rule that was sure of another bot.
+    expect(p.bot?.slug).toBe("keybot");
+    expect(p.reasons).toContain("model:understood");
+  });
+
+  it("no bot's job is nobody: the normal answer takes it", async () => {
+    const call = brain(() => ({ json: { bot: null, confidence: 0.9 } })).call;
+    const p = await pickBot({ call, understand: {} }, ALICE, "who won the match yesterday", builtinBots(), none);
+    expect(p.bot).toBeNull();
+  });
+
+  it("when the model cannot be asked, no bot is guessed from words: the normal answer takes it", async () => {
+    const call = brain(() => new Error("down")).call;
+    const p = await pickBot({ call, understand: {} }, ALICE, "find flights to delhi next friday", builtinBots(), none);
+    expect(p.bot).toBeNull();
+    expect(p.reasons[0]).toMatch(/^model:down/);
   });
 });

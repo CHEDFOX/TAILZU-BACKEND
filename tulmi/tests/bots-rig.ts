@@ -59,6 +59,7 @@ const textOf = (m: CallInput["messages"][number] | undefined): string => (!m ? "
 /** `answer(sent, n)` is what the model says to the nth call. A string is the text; an Error is thrown as the gateway would. Each call costs `paise` unless the reply says. */
 export function brain(answer: (sent: Sent, n: number) => Answer, o: { paise?: number } = {}): Brain {
   const sent: Sent[] = [];
+  const briefs: Sent[] = [];
   const call = (async <T>(input: CallInput<T>): Promise<CallResult<T>> => {
     const cap = typeof input.budget === "object" ? input.budget.maxPaise : null;
     const msgs = input.messages;
@@ -68,8 +69,11 @@ export function brain(answer: (sent: Sent, n: number) => Answer, o: { paise?: nu
     };
     const each = o.paise ?? 4;
     if (cap !== null && cap < each) throw new BudgetExceeded({ needPaise: each, spentPaise: 0, budgetPaise: cap, scope: "call", purpose: input.purpose, ...(input.tier ? { tier: input.tier } : {}) });
+    // A made bot's brief (bots/brief.ts) is written beside whatever a test is about: kept apart, so the order of the calls a
+    // test counts (and the answers it gives by that order) stays the order of the calls it is about.
+    const aside = input.purpose === "bot.brief";
     const n = sent.length;
-    sent.push(s);
+    (aside ? briefs : sent).push(s);
     const a = answer(s, n);
     if (a instanceof Error) throw a;
     const r: Reply = typeof a === "string" ? { text: a } : a;
@@ -88,7 +92,7 @@ export function brain(answer: (sent: Sent, n: number) => Answer, o: { paise?: nu
       paise: r.paise ?? each, costSource: "reported", truncated: false, ms: 1, calls: 1, trail: [],
     } as CallResult<T>;
   }) as CallFn;
-  return { call, sent, of: (p) => sent.filter((x) => x.purpose === p) };
+  return { call, sent, of: (p) => [...sent, ...briefs].filter((x) => x.purpose === p) };
 }
 
 export const toolCall = (name: string, args: Record<string, unknown> = {}, id = `call_${name}`): ToolCall => ({ id, name, arguments: JSON.stringify(args) });

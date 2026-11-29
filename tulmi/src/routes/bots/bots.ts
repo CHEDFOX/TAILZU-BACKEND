@@ -134,6 +134,47 @@ export function registerBotRoutes(app: FastifyInstance, deps: BotRoutesDeps): vo
     } catch (err) { return fail(req, reply, err); }
   });
 
+  // Any kind of bot from one sentence (bots/blueprint/maker.ts): questions to tap first, or the bot made with its jobs.
+  app.post("/v1/bots/make", tight(20), async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    try {
+      return await guarded(guard(), req, reply, s.user, "ask", async (stop) => {
+        const r = await s.b.make(s.user.id, req.body, stop);
+        return { status: r.kind === "made" ? 201 : 200, body: r };
+      }, { replayUnkeyed: false });
+    } catch (err) { return fail(req, reply, err); }
+  });
+
+  // A made bot's own rows, numbers and jobs (bots/blueprint): what its screen reads and writes.
+  app.get("/v1/bots/:slug/made", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    try { return reply.header("cache-control", "no-store").send(await s.b.madeView(s.user.id, slugOf(req))); } catch (err) { return fail(req, reply, err); }
+  });
+  app.post("/v1/bots/:slug/rows", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    const b = bodyOf(req.body);
+    try { return reply.code(201).send(await s.b.madeAdd(s.user.id, slugOf(req), b.table, b.row)); } catch (err) { return fail(req, reply, err); }
+  });
+  app.put<{ Params: { slug: string; id: string } }>("/v1/bots/:slug/rows/:id", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    try { return reply.send(await s.b.madeUpdate(s.user.id, slugOf(req), req.params.id, bodyOf(req.body).row)); } catch (err) { return fail(req, reply, err); }
+  });
+  app.delete<{ Params: { slug: string; id: string } }>("/v1/bots/:slug/rows/:id", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    try { return reply.send(await s.b.madeRemove(s.user.id, slugOf(req), req.params.id)); } catch (err) { return fail(req, reply, err); }
+  });
+  app.put<{ Params: { slug: string; key: string } }>("/v1/bots/:slug/jobs/:key", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    const b = bodyOf(req.body);
+    try { return reply.send(await s.b.madeJob(s.user.id, slugOf(req), req.params.key, b.on, typeof b.tz === "number" ? b.tz : 330)); } catch (err) { return fail(req, reply, err); }
+  });
+
   app.post("/v1/bots/approve", RL, async (req, reply) => {
     const s = await begin(req, reply);
     if (!s) return reply;

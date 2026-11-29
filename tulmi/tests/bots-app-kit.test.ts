@@ -77,7 +77,8 @@ describe("bots and controls", () => {
     expect(head.style).toMatchObject({ width: 30, height: 30, borderRadius: 15, backgroundColor: C.surface });
     expect((head.children![0]!.props!.source as { url: string }).url).toMatch(/\/blip\/bots\/head-code\.png\?v=\d+$/);
     const own = botAvatar(botLook("gym-bot", "pine"), 30);
-    expect(own.style?.backgroundColor).toBe("#2F5D50");
+    // A person's own bot is neutral, whatever colour it was given: its Blip tells it apart.
+    expect(own.style?.backgroundColor).toBe("#6E6E6E");
     expect(own.children![0]!.props).toMatchObject({ stroke: "#ffffff", d: expect.stringContaining("M6.5 8v8") });
   });
   it("Blip moves: each pose is its animated loop, as tall as asked and as wide as the loop", () => {

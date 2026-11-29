@@ -222,7 +222,9 @@ describe("connected apps go through the permission tiers", () => {
 
   it("asks first, runs after their yes, and from then on follows the standing grant: the same kind of change runs by itself", async () => {
     let call = 0;
-    const r = await rig(() => {
+    const r = await rig((sent) => {
+      // A made bot's brief (bots/brief.ts) is not one of the turns this counts.
+      if (sent.purpose === "bot.brief") return "-";
       call += 1;
       return call % 2 === 1 ? { toolCalls: [toolCall("fake-cal__create_event", { title: `Event ${call}` })] } : "Done.";
     });

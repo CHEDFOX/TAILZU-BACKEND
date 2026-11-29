@@ -2,6 +2,7 @@
  * What several of the Bots area's screens share.
  */
 
+import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { PUSH_BUTTON_CAPABILITY, type ActionSpec, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
@@ -195,7 +196,11 @@ function turnActions(ctx: BotsCtx, t: Turn): Node[] {
     const need = ctx.live.needs.find((n) => n.id === `task:${a.taskId}`);
     if (need) out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
-  if (t.opens.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, { kind: "openUrl", url: o.url, handoff: true }, { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
+  // Steps a made bot got ready on a site (bots/blueprint/siteAct.ts) open the screen that does them; any other link opens the app it is for.
+  const go = (o: { url: string }): ActionRef => (o.url.startsWith(SITE_ACT_SCHEME)
+    ? open(SCREENS.siteAct, { t: o.url.slice(SITE_ACT_SCHEME.length) })
+    : { kind: "openUrl", url: o.url, handoff: true } as ActionRef);
+  if (t.opens.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
   return out;
 }
 

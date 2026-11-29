@@ -61,7 +61,7 @@ export function botsDepsFor(svc: BotsServices, user: AuthedUser, authorization: 
   return {
     async bots(): Promise<BotLite[]> {
       if (!svc.bots) return [];
-      return (await svc.bots.list(user.id)).map((b) => ({ slug: b.slug, name: b.name, colour: b.colour, purpose: b.purpose, builtin: b.builtin }));
+      return (await svc.bots.list(user.id)).map((b) => ({ slug: b.slug, name: b.name, colour: b.colour, purpose: b.purpose, builtin: b.builtin, ...(b.blueprint?.look ? { look: b.blueprint.look } : {}) }));
     },
     async jobs(): Promise<JobLite[]> {
       return svc.jobs ? (await svc.jobs.listJobs(user.id, 50)).map(jobLite) : [];

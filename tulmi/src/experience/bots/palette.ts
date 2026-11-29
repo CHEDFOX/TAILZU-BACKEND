@@ -9,6 +9,7 @@
  * bots platform's own definitions (src/bots/builtin.ts) name different palette entries for them; the app follows
  * the design, so a built-in's colour here is by SLUG and a person's own bot's is its palette name.
  */
+import { isBuiltinSlug } from "../../bots/builtin.js";
 import { headUrl } from "./art.js";
 import { builtinBot } from "../../bots/builtin.js";
 import type { IconName } from "./glyphs.js";
@@ -47,6 +48,8 @@ export const PALETTE_HEX: Record<string, string> = {
   // A cool graphite for the one built-in that is not a specialist. Distinct from both neutrals above on purpose:
   // stone is greener and may not ship at all, ash is warmer and is Babbl's.
   slate: "#4A535C",
+  // EVERY BOT A PERSON MADE: one neutral grey, so the colours stay the built-ins' and a made bot is told apart by its Blip.
+  made: "#6E6E6E",
 };
 
 /** The built-ins, in the order the app lists them. */
@@ -105,5 +108,8 @@ export function botLook(slug: string, colour?: string): BotLook {
   const icon = BUILTIN_ICON[slug] ?? ownIcon(slug);
   const own = builtinColour(slug);
   if (own) return { color: own, icon, ...(headUrl(slug) ? { head: headUrl(slug)! } : {}) };
-  return { color: (colour && PALETTE_HEX[colour]) || PALETTE_HEX.stone!, icon };
+  // A built-in whose service is not set up here still wears the colour it is listed with (Babbl's ash).
+  if (isBuiltinSlug(slug)) return { color: (colour && PALETTE_HEX[colour]) || PALETTE_HEX.stone!, icon };
+  // A bot a person made: neutral, whatever colour it was given (they are told apart by their Blip, blueprint look).
+  return { color: PALETTE_HEX.made!, icon };
 }

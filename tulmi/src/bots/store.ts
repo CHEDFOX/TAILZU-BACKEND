@@ -16,7 +16,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { supabase } from "../auth/supabase.js";
-import { PALETTE, type BotBudgets, type BotSkills, type Colour, type StoredBot } from "./types.js";
+import { readBlueprint, type Blueprint } from "./blueprint/types.js";
+import { PALETTE, type BotBrief, type BotBudgets, type BotSkills, type Colour, type StoredBot } from "./types.js";
 
 export interface KeyRow {
   id: string;
@@ -43,6 +44,9 @@ export class SlugTaken extends Error {
   constructor() { super("slug taken"); this.name = "SlugTaken"; }
 }
 
+/** A change to a kept bot. `brief: null` clears what it was for (its job changed and a new one could not be written). */
+export type BotPatch = Partial<Omit<StoredBot, "id" | "ownerId" | "createdAt" | "brief" | "blueprint">> & { brief?: BotBrief | null; blueprint?: Blueprint | null };
+
 export interface BotStore {
   listBots(userId: string): Promise<StoredBot[]>;
   /** One of the person's own bots, by id or slug. */
@@ -52,7 +56,7 @@ export interface BotStore {
   getById(id: string): Promise<StoredBot | null>;
   /** Throws SlugTaken. */
   putBot(bot: StoredBot): Promise<StoredBot>;
-  updateBot(userId: string, id: string, patch: Partial<Omit<StoredBot, "id" | "ownerId" | "createdAt">>, now: number): Promise<StoredBot | null>;
+  updateBot(userId: string, id: string, patch: BotPatch, now: number): Promise<StoredBot | null>;
   /** The bot with its keys, commands, facts and thread. */
   deleteBot(userId: string, id: string): Promise<boolean>;
   countBots(userId: string): Promise<number>;
@@ -85,6 +89,8 @@ const ALL_FACTS_MAX = 2000;
 
 const copyBot = (b: StoredBot): StoredBot => ({
   ...b, principles: [...b.principles], skills: { ...b.skills, connectors: [...b.skills.connectors] }, knowledge: [...b.knowledge], budgets: { ...b.budgets },
+  ...(b.brief ? { brief: { ...b.brief } } : {}),
+  ...(b.blueprint ? { blueprint: structuredClone(b.blueprint) } : {}),
 });
 
 // -------------------------------------------------------------------- memory
@@ -126,11 +132,14 @@ export class MemoryBotStore implements BotStore {
     return copyBot(bot);
   }
 
-  async updateBot(userId: string, id: string, patch: Partial<Omit<StoredBot, "id" | "ownerId" | "createdAt">>, now: number): Promise<StoredBot | null> {
+  async updateBot(userId: string, id: string, patch: BotPatch, now: number): Promise<StoredBot | null> {
     const b = this.bots.get(id);
     if (!b || b.ownerId !== userId) return null;
     if (patch.slug && patch.slug !== b.slug && [...this.bots.values()].some((x) => x.slug === patch.slug)) throw new SlugTaken();
-    const next: StoredBot = { ...b, ...patch, id: b.id, ownerId: b.ownerId, createdAt: b.createdAt, updatedAt: now };
+    const { brief, blueprint, ...rest } = patch;
+    const next: StoredBot = { ...b, ...rest, id: b.id, ownerId: b.ownerId, createdAt: b.createdAt, updatedAt: now };
+    if (brief === null) delete next.brief; else if (brief) next.brief = brief;
+    if (blueprint === null) delete next.blueprint; else if (blueprint) next.blueprint = blueprint;
     this.bots.set(id, copyBot(next));
     return copyBot(next);
   }
@@ -245,7 +254,7 @@ export class MemoryBotStore implements BotStore {
 
 interface BotRow {
   id: string; user_id: string; slug: string; name: string; colour: string; purpose: string; principles: unknown; skills: unknown; knowledge: unknown; tone: string;
-  budgets: unknown; public_card: boolean; created_at: string; updated_at: string;
+  budgets: unknown; public_card: boolean; created_at: string; updated_at: string; brief?: unknown; blueprint?: unknown;
 }
 interface KeyDbRow { id: string; bot_id: string; user_id: string; key_hash: string; prefix: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
 
@@ -254,7 +263,14 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const ms = (s: string | null): number | null => (s ? Date.parse(s) || 0 : null);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
-const BOT_COLUMNS = "id, user_id, slug, name, colour, purpose, principles, skills, knowledge, tone, budgets, public_card, created_at, updated_at";
+const BOT_COLUMNS = "id, user_id, slug, name, colour, purpose, principles, skills, knowledge, tone, budgets, public_card, created_at, updated_at, brief, blueprint";
+
+/** A kept brief (0120), when it is one: two short strings. */
+function briefOf(v: unknown): BotBrief | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  return typeof o.for === "string" && o.for && typeof o.not === "string" ? { for: o.for.slice(0, 300), not: o.not.slice(0, 300) } : undefined;
+}
 const KEY_COLUMNS = "id, bot_id, user_id, key_hash, prefix, label, created_at, last_used_at, revoked_at";
 
 function botOf(r: BotRow): StoredBot {
@@ -272,6 +288,8 @@ function botOf(r: BotRow): StoredBot {
     knowledge: strings(r.knowledge), tone: r.tone ?? "", visibility: "private",
     budgets: { perRequestPaise: Number(b.perRequestPaise) || 1, dailyPaise: Number(b.dailyPaise) || 1 },
     publicCard: r.public_card === true, createdAt: Date.parse(r.created_at) || 0, updatedAt: Date.parse(r.updated_at) || 0,
+    ...(briefOf(r.brief) ? { brief: briefOf(r.brief)! } : {}),
+    ...(r.blueprint && readBlueprint(r.blueprint) ? { blueprint: readBlueprint(r.blueprint)! } : {}),
   };
 }
 
@@ -280,7 +298,7 @@ const keyOf = (r: KeyDbRow): KeyRow => ({
   lastUsedAt: ms(r.last_used_at), revokedAt: ms(r.revoked_at),
 });
 
-function dbPatch(p: Partial<Omit<StoredBot, "id" | "ownerId" | "createdAt">>): Record<string, unknown> {
+function dbPatch(p: BotPatch): Record<string, unknown> {
   const o: Record<string, unknown> = {};
   if (p.slug !== undefined) o.slug = p.slug;
   if (p.name !== undefined) o.name = p.name;
@@ -292,6 +310,8 @@ function dbPatch(p: Partial<Omit<StoredBot, "id" | "ownerId" | "createdAt">>): R
   if (p.tone !== undefined) o.tone = p.tone;
   if (p.budgets !== undefined) o.budgets = p.budgets;
   if (p.publicCard !== undefined) o.public_card = p.publicCard;
+  if (p.brief !== undefined) o.brief = p.brief;
+  if (p.blueprint !== undefined) o.blueprint = p.blueprint;
   return o;
 }
 
@@ -330,6 +350,7 @@ export class SupabaseBotStore implements BotStore {
     const { data, error } = await this.sb.from("bots").insert({
       id: bot.id, user_id: bot.ownerId, slug: bot.slug, name: bot.name, colour: bot.colour, purpose: bot.purpose, principles: bot.principles, skills: bot.skills,
       knowledge: bot.knowledge, tone: bot.tone, budgets: bot.budgets, public_card: bot.publicCard, created_at: iso(bot.createdAt), updated_at: iso(bot.updatedAt),
+      brief: bot.brief ?? null, blueprint: bot.blueprint ?? null,
     }).select(BOT_COLUMNS).single<BotRow>();
     if (error) {
       if ((error as { code?: string }).code === "23505") throw new SlugTaken();
@@ -338,7 +359,7 @@ export class SupabaseBotStore implements BotStore {
     return botOf(data as BotRow);
   }
 
-  async updateBot(userId: string, id: string, patch: Partial<Omit<StoredBot, "id" | "ownerId" | "createdAt">>, now: number): Promise<StoredBot | null> {
+  async updateBot(userId: string, id: string, patch: BotPatch, now: number): Promise<StoredBot | null> {
     if (!UUID.test(id)) return null;
     const { data, error } = await this.sb.from("bots").update({ ...dbPatch(patch), updated_at: iso(now) }).eq("id", id).eq("user_id", userId).select(BOT_COLUMNS).maybeSingle<BotRow>();
     if (error) {

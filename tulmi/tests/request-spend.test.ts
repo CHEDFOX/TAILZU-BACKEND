@@ -154,7 +154,8 @@ describe("the entry points", () => {
 
   it("bots: a run is one request over all its turns", async () => {
     const seen: Array<string | undefined> = [];
-    const r = await botsRig(() => { seen.push(currentSpendScope()); return "Done."; });
+    // The brief written when it is made (bots/brief.ts) is a request of its own, not part of the run.
+    const r = await botsRig((sent) => { if (sent.purpose !== "bot.brief") seen.push(currentSpendScope()); return "Done."; });
     await r.bots.create(ALICE, def({ slug: "buddy" }));
     await r.bots.ask(ALICE, "buddy", { message: "hello" });
     expect(seen.length).toBeGreaterThan(0);

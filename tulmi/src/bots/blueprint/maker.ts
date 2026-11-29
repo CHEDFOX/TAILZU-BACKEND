@@ -1,0 +1,148 @@
+/**
+ * MAKING A BOT FROM ONE SENTENCE, ANY KIND OF BOT: DESIGNED, ASKED ABOUT ONLY WHAT CAN'T BE WORKED OUT, CHECKED, TRIED, MADE.
+ *
+ *   design(deps, userId, sentence, answers?)  the role bot_blueprint (cheap; the strong tier once when the cheap one can't): a
+ *                                             definition and a blueprint, and at most two questions, each with options to tap.
+ *                                             With answers, the questions are gone and the design takes them in
+ *   settle(design, reach)                     the design held to what is real: apps from the catalog only, sites they are signed
+ *                                             in to only, the blueprint's own checks; what is missing said in words
+ *   selfTest(...)                             its sample tasks run against the design in a sandbox — rows in memory, no routine,
+ *                                             no app called, no site touched — and every tool that failed written down, for one
+ *                                             repair pass before anything is made (service.ts make)
+ *
+ * WHY THE MODEL DESIGNS AND THE CODE DECIDES. The model is good at what a person meant ("a bot that keeps my shop's stock and
+ * orders more from the supplier's site" is a table, a site it may act on, a daily check). It is not trusted with what exists:
+ * an app id, a site, a field a metric sums. Those are checked here, and a design that does not hold is repaired or refused,
+ * never made half-working.
+ */
+import { z } from "zod";
+import { askJson, forModel, oneLine, type CallFn, type ModelCtx } from "../../code/work/model.js";
+import type { GatewayDeps } from "../../code/brain/gateway.js";
+import { inRequestSpend } from "../../code/brain/spend.js";
+import { neutral } from "../prompt.js";
+import { PALETTE, type BotSkills, type Colour } from "../types.js";
+import { BlueprintSchema, checkBlueprint, MADE_AVATARS, MADE_MOMENTS, readBlueprint, type Blueprint } from "./types.js";
+
+export const QuestionSchema = z.object({
+  id: z.string().min(1).max(30).regex(/^[a-z][a-z0-9_]*$/),
+  ask: z.string().min(3).max(140),
+  options: z.array(z.string().min(1).max(40)).min(2).max(6),
+  multi: z.boolean().optional(),
+}).strict();
+export type Question = z.infer<typeof QuestionSchema>;
+
+/** What the role answers with. Looser than a bot: the code settles it (settle below). */
+export const BlueprintReply = z.object({
+  name: z.string().min(1).max(60),
+  purpose: z.string().min(1).max(240),
+  colour: z.enum(PALETTE),
+  rules: z.array(z.string().min(1).max(200)).max(10),
+  skills: z.object({ web: z.boolean(), files: z.boolean(), artifacts: z.boolean(), research: z.boolean() }).strict(),
+  tone: z.string().max(80),
+  blueprint: z.unknown(),
+  questions: z.array(QuestionSchema).max(2),
+  tests: z.array(z.string().min(3).max(200)).max(3),
+});
+export type BlueprintReply = z.infer<typeof BlueprintReply>;
+
+export interface Design {
+  name: string; purpose: string; colour: Colour; rules: string[]; skills: Pick<BotSkills, "web" | "files" | "artifacts" | "research">; tone: string;
+  blueprint: Blueprint; questions: Question[]; tests: string[];
+}
+
+export interface Reach {
+  apps: ReadonlyArray<{ id: string; name: string; oneLine: string; connected: boolean }>;
+  sites: readonly string[];
+}
+
+export interface MakerDeps { call?: CallFn; gateway?: GatewayDeps; signal?: AbortSignal }
+
+const CAP = { cheap: 80, strong: 200 } as const;
+const APPS_SHOWN = 60;
+
+export function designUser(sentence: string, reach: Reach, answers?: Record<string, string>, problems?: string[]): string {
+  const apps = reach.apps.slice(0, APPS_SHOWN).map((a) => `- ${a.id}: ${neutral(oneLine(`${a.name}. ${a.oneLine}`, 100))}${a.connected ? " (connected)" : ""}`).join("\n");
+  return [
+    `Sentence:\n<<<\n${neutral(sentence)}\n>>>`,
+    `Apps (id: what it is):\n<<<\n${apps || "(none)"}\n>>>`,
+    `Sites they are signed in to:\n<<<\n${reach.sites.join(", ") || "(none)"}\n>>>`,
+    `Its Blip (look.avatar, one of):\n<<<\n${Object.entries(MADE_AVATARS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n>>>`,
+    `What it plays (look.moment on its card, look.work while it works, one of):\n<<<\n${Object.entries(MADE_MOMENTS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n>>>`,
+    ...(answers && Object.keys(answers).length ? [`Their answers:\n<<<\n${Object.entries(answers).map(([k, v]) => `- ${k}: ${neutral(oneLine(v, 200))}`).join("\n")}\n>>>`] : []),
+    ...(problems?.length ? [`Fix these in the design:\n<<<\n${problems.map((p) => `- ${neutral(oneLine(p, 200))}`).join("\n")}\n>>>`] : []),
+  ].join("\n");
+}
+
+export function design(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[] } = {}): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
+  return inRequestSpend(() => designRequest(d, userId, sentence, reach, o));
+}
+
+async function designRequest(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[] }): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
+  const user = designUser(forModel(sentence), reach, o.answers, o.problems);
+  let paise = 0;
+  for (const tier of ["cheap", "strong"] as const) {
+    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: CAP[tier] }, ...(d.signal ? { signal: d.signal } : {}) };
+    const r = await askJson(model, { tier, purpose: "bot.blueprint", role: "bot_blueprint", user, schema: BlueprintReply, maxTokens: 1800 });
+    if (!r.ok) {
+      if (r.reason === "aborted") throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      if (r.reason === "budget") return { error: "budget" };
+      continue;
+    }
+    paise += r.paise;
+    const bp = readBlueprint(r.value.blueprint);
+    if (!bp) continue;
+    const v = r.value;
+    return {
+      paise,
+      design: {
+        name: oneLine(v.name, 60), purpose: oneLine(v.purpose, 240), colour: v.colour, rules: v.rules.map((x) => oneLine(x, 200)).slice(0, 10),
+        skills: v.skills, tone: oneLine(v.tone, 80), blueprint: bp,
+        // Answers given: nothing more is asked.
+        questions: o.answers && Object.keys(o.answers).length ? [] : v.questions.slice(0, 2),
+        tests: v.tests.slice(0, 3),
+      },
+    };
+  }
+  return { error: "down" };
+}
+
+/**
+ * THE DESIGN HELD TO WHAT IS REAL. Apps: only catalog ids, and the bot's connectors follow its app connections. Sites: only
+ * ones they are signed in to. Then the blueprint's own checks. `problems` are for a repair pass; `needs` are for the person
+ * (an app to connect).
+ */
+export function settle(dz: Design, reach: Reach): { design: Design; connectors: string[]; problems: string[]; needs: Array<{ id: string; name: string }> } {
+  const problems: string[] = [];
+  const known = new Map(reach.apps.map((a) => [a.id, a]));
+  const signedIn = new Set(reach.sites.map((s) => s.replace(/^www\./, "")));
+  const b: Blueprint = structuredClone(dz.blueprint);
+  b.connections = b.connections.filter((c) => {
+    if (c.kind === "app") { if (known.has(c.id)) return true; problems.push(`there is no app "${c.id}"; use an id from the list or none`); return false; }
+    const host = c.site.replace(/^www\./, "");
+    if (signedIn.has(host)) { c.site = host; return true; }
+    problems.push(`they are not signed in to ${c.site}; only their signed-in sites can be used`);
+    return false;
+  });
+  // A job watching something no longer connected loses its trigger, so it is reported, not silently dropped.
+  problems.push(...checkBlueprint(b));
+  const connectors = [...new Set(b.connections.filter((c) => c.kind === "app").map((c) => (c as { id: string }).id))];
+  const needs = connectors.filter((id) => !known.get(id)?.connected).map((id) => ({ id, name: known.get(id)?.name ?? id }));
+  return { design: { ...dz, blueprint: BlueprintSchema.parse(b) as Blueprint }, connectors, problems, needs };
+}
+
+/**
+ * WHAT MAKING CARRIES BETWEEN ITS TWO STEPS: the sentence, and the questions asked about it, so the screen that asks them is
+ * drawn from the token alone. Not a secret: the sentence is designed again with the answers, and nothing in it is trusted.
+ */
+export const sealMakeToken = (sentence: string, questions: readonly Question[] = []): string =>
+  Buffer.from(JSON.stringify({ s: sentence, q: questions }), "utf8").toString("base64url");
+
+export function openMakeToken(t: unknown): { sentence: string; questions: Question[] } | null {
+  if (typeof t !== "string" || t.length > 8000) return null;
+  try {
+    const o = JSON.parse(Buffer.from(t, "base64url").toString("utf8")) as { s?: unknown; q?: unknown };
+    if (typeof o.s !== "string" || !o.s.trim()) return null;
+    const qs = Array.isArray(o.q) ? o.q.map((x) => QuestionSchema.safeParse(x)).filter((r) => r.success).map((r) => r.data!).slice(0, 2) : [];
+    return { sentence: o.s.slice(0, 600), questions: qs };
+  } catch { return null; }
+}

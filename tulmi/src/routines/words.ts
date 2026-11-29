@@ -13,7 +13,7 @@
  */
 import { DAY, MIN, dayOf, shiftDay, startOfDay, timeOf, weekdayOf } from "../calendar/words.js";
 
-export type Every = "day" | "weekdays" | "week" | "month";
+export type Every = "day" | "weekdays" | "week" | "month" | "hours";
 
 export interface Schedule {
   every: Every;
@@ -23,6 +23,11 @@ export interface Schedule {
   days?: number[];
   /** For "month": the day of the month, 1 to 28 (every month has one). */
   monthDay?: number;
+  /**
+   * For "hours": how many hours apart, 1 to 12 — a bot's job that keeps an eye on something (new mail, a watched page), counted
+   * from `minute` each day. Made by a bot's blueprint (bots/blueprint/jobs.ts), never read out of a person's words.
+   */
+  hours?: number;
 }
 
 export interface ReadRoutine {
@@ -187,8 +192,12 @@ export function cleanSchedule(v: unknown): Schedule | null {
   const o = v as Record<string, unknown>;
   const every = o.every;
   const minute = Number(o.minute);
-  if (every !== "day" && every !== "weekdays" && every !== "week" && every !== "month") return null;
+  if (every !== "day" && every !== "weekdays" && every !== "week" && every !== "month" && every !== "hours") return null;
   if (!Number.isInteger(minute) || minute < 0 || minute >= 24 * 60) return null;
+  if (every === "hours") {
+    const h = Number(o.hours);
+    return Number.isInteger(h) && h >= 1 && h <= 12 ? { every, minute, hours: h } : null;
+  }
   if (every === "week") {
     const days = Array.isArray(o.days) ? [...new Set(o.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b) : [];
     return days.length ? { every, minute, days } : null;
@@ -212,6 +221,7 @@ const listWords = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${x
 /** The schedule said back, as the card and the list show it: "Every day at 8 am". */
 export function scheduleWords(s: Schedule): string {
   const at = `at ${clockWords(s.minute)}`;
+  if (s.every === "hours") return (s.hours ?? 1) === 1 ? "Every hour" : `Every ${s.hours} hours`;
   if (s.every === "day") return `Every day ${at}`;
   if (s.every === "weekdays") return `Weekdays ${at}`;
   if (s.every === "month") return `On the ${ordinal(s.monthDay ?? 1)} of every month ${at}`;
@@ -232,6 +242,12 @@ function runsOn(s: Schedule, key: string): boolean {
 
 /** The first run strictly after `after` (ms). Every schedule runs at least once in 62 days, so this always finds one. */
 export function nextRun(s: Schedule, tz: number, after: number): number {
+  if (s.every === "hours") {
+    // Every so many hours from `minute` past midnight, their time: the next of those after `after`.
+    const step = Math.max(1, Math.min(12, s.hours ?? 1)) * 60 * MIN;
+    const base = startOfDay(dayOf(after, tz), tz) + (s.minute % 60) * MIN;
+    return base + (Math.floor((after - base) / step) + 1) * step;
+  }
   let key = dayOf(after, tz);
   for (let i = 0; i < 62; i++, key = shiftDay(key, 1)) {
     if (!runsOn(s, key)) continue;

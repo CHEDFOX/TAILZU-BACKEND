@@ -3014,3 +3014,22 @@ alter table public.plan_prefs add column if not exists calendar_busy boolean not
 alter table public.plan_prefs add column if not exists reminders_on boolean not null default false;
 -- { on: boolean, hold: "calls" | "callsAndPings", source: "filter" | "dnd", until: epoch ms }. Overwritten at each change.
 alter table public.plan_prefs add column if not exists focus jsonb;
+
+-- 0120: what a made bot is for and not for (src/bots/brief.ts), read by Talk's router.
+alter table public.bots add column if not exists brief jsonb;
+
+-- 0121: a made bot's blueprint and its own rows (src/bots/blueprint).
+alter table public.bots add column if not exists blueprint jsonb;
+create table if not exists public.bot_records (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  bot_id uuid not null references public.bots (id) on delete cascade,
+  table_key text not null check (char_length(table_key) between 1 and 40),
+  data jsonb not null check (jsonb_typeof(data) = 'object'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists bot_records_bot on public.bot_records (bot_id, table_key, created_at desc);
+alter table public.bot_records enable row level security;
+drop policy if exists "users read own bot records" on public.bot_records;
+create policy "users read own bot records" on public.bot_records for select using (auth.uid() = user_id);

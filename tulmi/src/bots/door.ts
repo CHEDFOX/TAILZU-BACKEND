@@ -144,6 +144,19 @@ const MEET = /\b(?:(?:join|attend|sit\s+in\s+on|record)\s+(?:my|our|this|the)\s+
 const CINEMA = /\b(?:(?:make|create|generate|shoot|produce|direct|animate|render)\s+(?:me\s+|us\s+)?(?:a|an|my|our|the|some|\d+)?\s*(?:\w+\s+){0,3}?(?:film|movie|video|short\s+film|reel|trailer|teaser|ad\s+film|video\s+ad|commercial|music\s+video|animation|cartoon|storyboard|poster|logo|thumbnail|product\s+shot|portrait|illustration|image|picture)s?|(?:video|film|movie|reel|ad|poster|logo|photo|image|picture|tasveer|animation)\s+(?:bana(?:o|do|a\s+do|na\s+hai)|banake\s+do)|(?:text|image|photo)[-\s]to[-\s]video|cinema\s+bot)\b/i;
 const CINEMA_HI = hindi(["वीडियो\\s*बना", "(?:फ़|फ)िल्म\\s*बना", "पोस्टर\\s*बना", "तस्वीर\\s*बना", "(?:फ़|फ)ोटो\\s*बना", "विज्ञापन\\s*बना"]);
 
+/** Babbl's: learning a language, or how something is said in one, in so many words. "Translate this" stays Keylessbord's. */
+const LANGS = String.raw`(?:spanish|french|german|italian|portuguese|japanese|korean|chinese|mandarin|arabic|russian|hindi|tamil|telugu|kannada|malayalam|marathi|bengali|gujarati|punjabi|urdu|dutch|turkish|greek|thai|vietnamese|indonesian)`;
+const LINGO = new RegExp(String.raw`\b(?:(?:teach|learn|practi[cs]e|study|improve)\s+(?:me\s+)?(?:my\s+|some\s+|basic\s+)?${LANGS}|how\s+(?:do\s+(?:i|you)|to)\s+say\b.{0,60}\bin\s+${LANGS}|what\s+(?:does|is)\b.{0,40}\b(?:mean|in)\s+(?:in\s+)?${LANGS}|${LANGS}\s+(?:lesson|class|practice|words?|vocab(?:ulary)?)|language\s+(?:bot|lesson|practice)|${LANGS}\s+(?:sikh(?:na|ao|ni)|seekh(?:na|ao)))\b`, "i");
+
+/** Kutt's 3D, while films are off (cinema/films.ts): a thing built in 3D, in so many words. */
+const CINEMA_3D = /\b(?:3d\s+(?:model|object|scene|version|render|print|asset)s?|(?:make|turn|build|convert)\s+(?:it|this|that|a|an|the|my)?\s*(?:\w+\s+){0,3}?(?:in|into)\s+3d|in\s+3d\b)/i;
+
+/** Chamen's questions about how a thing will go and when, not named as a reading: the model still decides, so these score low. */
+const ORACLE_ASK = /\b(?:will\s+i\s+(?:ever\s+)?(?:get|find|pass|become|be\s+(?:rich|happy|successful)|clear|crack|win)|is\s+(?:this|it|now|today|next\s+\w+)\s+(?:a\s+)?(?:good|right|auspicious|lucky)\s+(?:time|month|day|week|year|moment)\s+to|(?:good|auspicious|lucky)\s+(?:time|day|month)\s+(?:to|for)\s+(?:marry|get\s+married|start|launch|propose|buy\s+a\s+(?:house|home|car)|change\s+(?:jobs?|careers?))|what\s+does\s+my\s+future\s+hold)\b/i;
+
+/** Sribbu's: their own inbox, asked about. "Write an email" and "reply to this mail" stay Keylessbord's. */
+const INBOX = /\b(?:check|read|open|show|summari[sz]e|go\s+through|clear)\s+(?:my|our|the)\s+(?:e-?mails?|mails?|inbox)|(?:any|new|unread|important)\s+(?:e-?mails?|mails?)\b|what'?s\s+in\s+my\s+inbox|(?:e-?mails?|mails?)\s+from\s+\w+|(?:koi\s+)?mail\s+aaya/i;
+
 /** Built-ins whose purpose is in everyday words (Chamen's: life, love, work, timing, a chart; the mail bot's: email, replies, voice): those
  *  words are no sign of what it does, and would pull a love letter, a chart of expenses or "write an email to my boss" its way. Each is found by
  *  its name, by its lines in HINTS, or by the model when unsure. */
@@ -153,15 +166,17 @@ const NAME_ONLY: ReadonlySet<string> = new Set(["oracle", "mail", "meet"]);
 const WORD_NAME: ReadonlySet<string> = new Set(["meet"]);
 
 const HINTS: Readonly<Record<string, ReadonlyArray<{ re: RegExp; points: number; id: string }>>> = {
-  keybot: [{ re: KEYBOT, points: 8, id: "keybot:write" }, { re: KEYBOT_HI, points: 8, id: "keybot:write_hi" }],
+  keybot: [{ re: KEYBOT, points: 8, id: "keybot:write" }, { re: KEYBOT_HI, points: 8, id: "keybot:write_hi" },
+    { re: /\b(?:write|draft)\s+(?:me\s+)?(?:a|an|my|the)\s+(?:cover\s+letter|letter|essay|speech|toast|poem|story|bio|resignation(?:\s+letter)?|leave\s+application|application)\b/i, points: 8, id: "keybot:write_long" }],
   plan: [{ re: PLAN, points: 7, id: "plan:plan" }, { re: PLAN_HI, points: 7, id: "plan:plan_hi" }],
   travel: [{ re: TRAVEL, points: 9, id: "travel:trip" }, { re: TRAVEL_HI, points: 9, id: "travel:trip_hi" }, { re: LIVE, points: 8, id: "travel:live" }],
-  oracle: [{ re: ORACLE, points: 9, id: "oracle:reading" }, { re: ORACLE_HI, points: 9, id: "oracle:reading_hi" }],
+  oracle: [{ re: ORACLE, points: 9, id: "oracle:reading" }, { re: ORACLE_HI, points: 9, id: "oracle:reading_hi" }, { re: ORACLE_ASK, points: 5, id: "oracle:ask" }],
   // Sribbu is the mail bot and the meeting bot as one: an ask about a meeting is its too. MEET is narrow (notes, decisions or
   // to-dos FROM a meeting, joining one), so it outweighs the calendar words those asks share with Nudj's purpose.
-  mail: [{ re: MAIL, points: 8, id: "mail:business_mail" }, { re: MEET, points: 13, id: "mail:meetings" }],
+  mail: [{ re: MAIL, points: 8, id: "mail:business_mail" }, { re: MEET, points: 13, id: "mail:meetings" }, { re: INBOX, points: 8, id: "mail:inbox" }],
+  lingo: [{ re: LINGO, points: 9, id: "lingo:learn" }],
   meet: [{ re: MEET, points: 8, id: "meet:meetings" }],
-  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }],
+  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" }],
 };
 
 // ------------------------------------------------------------------ the rules
@@ -272,16 +287,49 @@ export interface DoorDeps {
   signal?: AbortSignal;
   /** Instead of SURE_POINTS and SURE_LEAD. */
   sure?: { points: number; lead: number };
+  /**
+   * TALK: understand, never match. The model reads what every bot does (BRIEF, and a made bot's own brief) and picks for every
+   * message; when it cannot be asked, nobody is guessed at and the normal answer takes the message. `reach` is what Talk's own
+   * bot can get at (their apps, their sites).
+   */
+  understand?: { reach?: string };
 }
+
+/**
+ * WHAT EACH BUILT-IN IS FOR, EXACTLY: what it does, what to send it, and what looks like it but is not its. The picker reads
+ * these whole, beside each bot's own purpose, so it decides from what the bots are rather than from words in common.
+ */
+export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
+  talk: { for: "their own things in apps they connected or sites they are signed in to: their orders, parcels, bills, ordering food, what is in those accounts", not: "news, sport, facts or small talk (no bot: the normal answer looks those up), or a job another bot here does" },
+  code: { for: "code in their own projects: questions about it, bugs, features, changes and pull requests", not: "a general programming question with no project of theirs in it" },
+  keybot: { for: "words they will send or post: messages, replies, emails, captions, letters, essays, speeches, bios, rewording, tone, and translating a text", not: "reading their inbox, facts, or learning a language" },
+  plan: { for: "their days and goals: plans, schedules, reminders, to-dos, calendar events, what is on today or tomorrow, routines, workout or study plans, following up", not: "trips and travel" },
+  travel: { for: "going places: trips, routes, flights, trains, stays, itineraries, places to visit or eat near them, the weather and money in another currency", not: "a day plan with no travel in it" },
+  oracle: { for: "astrology and divination, and their own future: love, marriage, career, whether a time is good for something, what the stars or their chart say", not: "a factual, medical, legal or money question" },
+  mail: { for: "their own mailbox and meetings: checking, reading or sorting their email, replies waiting, joining a call, what was said, decided or agreed in a meeting", not: "writing a one-off message they will send themselves" },
+  meet: { for: "their video calls: joining one, and the notes, decisions and to-dos from one", not: "scheduling a meeting" },
+  lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, and building a thing in 3D", not: "finding a picture or a video that exists" },
+};
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 
-export function pickerUser(message: string, bots: readonly BotDef[]): string {
+export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
-    return `- ${b.slug}: ${neutral(oneLine(b.purpose, 140))} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
+    // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
+    const brief = b.ownerId === null ? BRIEF[b.slug] : b.brief;
+    // A bot of their own: its purpose and the first of its owner's rules, which are their words for what it is for.
+    const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
+    return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
   }).join("\n");
-  return [`Bots:\n<<<\n${list}\n>>>`, `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`].join("\n");
+  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}`).join("\n");
+  return [
+    `Bots:\n<<<\n${list}\n>>>`,
+    ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
+    ...(said ? [`What they said just before:\n<<<\n${said}\n>>>`] : []),
+    `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
+  ].join("\n");
 }
 
 export function pickBot(
@@ -300,6 +348,25 @@ async function pickBotRequest(
   if (mention) {
     const bot = bots.find((b) => b.slug === mention[1]!.toLowerCase());
     if (bot) return { bot, by: "name", confidence: 1, reasons: ["mention"], message: message.slice(mention[0].length).trim() || message, paise: 0 };
+  }
+
+  // TALK UNDERSTANDS: the model reads what every bot does and picks, for every message. The rules below answer only when it
+  // cannot be asked (down, over budget), so a bot is never chosen because a word matched when it could have been understood.
+  if (d.understand) {
+    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
+    const all = bots.slice(0, 16);
+    const r = await askJson(model, {
+      tier: "tiny", purpose: "bot.pick", role: "bot_pick",
+      user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}) }),
+      schema: BotPickReply, maxTokens: 80,
+    });
+    if (r.ok) {
+      const chosen = r.value.bot ? all.find((b) => b.slug === r.value.bot) : undefined;
+      if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood"], message, paise: r.paise };
+      return { ...none(["model:none"]), paise: r.paise };
+    }
+    // The model could not be asked: no guessing from words. The normal answer takes it, as it takes anything no bot is for.
+    return none([`model:down:${r.reason}`]);
   }
 
   const scored = scoreBots(message, bots, ctx, d.connected);

@@ -24,7 +24,14 @@
  * shortened or stopped for money (the owner's answer), so it asks no day budget and adds nothing to one; what it cost is recorded on
  * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
-import { readOrderAsk } from "../sites/history/ask.js";
+import type { Blueprint } from "./blueprint/types.js";
+import { design, openMakeToken, sealMakeToken, settle, type Design, type Question, type Reach } from "./blueprint/maker.js";
+import { triggerWords } from "./blueprint/service.js";
+import { MemoryRecordStore } from "./blueprint/records.js";
+import { MadeBots } from "./blueprint/service.js";
+import { recordStore, type RecordStore } from "./blueprint/records.js";
+import type { Routines } from "../routines/service.js";
+import { jobChanged, writeBrief } from "./brief.js";
 import { randomUUID } from "node:crypto";
 import { Limiter, SpendMeter } from "../artifacts/limits.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
@@ -45,7 +52,7 @@ import { runBot } from "./run.js";
 import type { BotPorts } from "./ports.js";
 import { botUserMessage, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
 import { buildTools, newRecord, type ToolKit } from "./tools.js";
-import { botStore, SlugTaken, type BotStore, type Command, type Fact, type KeyRow } from "./store.js";
+import { botStore, MemoryBotStore, SlugTaken, type BotStore, type Command, type Fact, type KeyRow } from "./store.js";
 import { forgetSharedTexts, sharedFacts, usableForBots, SHARED_ID } from "./shared.js";
 import { BotError, LIMITS, type BotAnswer, type BotDef, type BotEvent, type BotView, type StoredBot } from "./types.js";
 import { parseBotInput, slugOf, type CleanInput, type Limits } from "./validate.js";
@@ -84,6 +91,33 @@ export interface BotsOptions {
    * answer nobody, the owner included, and their keys do not work, until Keep my account.
    */
   stopped?: (userId: string) => Promise<boolean>;
+  /** A made bot's own rows (bots/blueprint/records.ts): memory or Supabase by default. */
+  records?: RecordStore;
+}
+
+/** A made bot's screen, as its route sends it. */
+export interface MadeView {
+  blueprint: Blueprint | null;
+  numbers: Array<{ label: string; value: number; money: boolean }>;
+  rows: Record<string, Array<{ id: string; data: Record<string, unknown>; at: number }>>;
+  jobs: Array<{ key: string; name: string; task: string; on: boolean; when: string; next: string | null; last: { words: string; status: string; text: string } | null; paused: string }>;
+}
+
+/** What making a bot answers: questions to tap first, or the bot made and what it said about itself. */
+export type MakeResult =
+  | { kind: "questions"; questions: Question[]; token: string }
+  | { kind: "made"; bot: BotView; said: string[]; needs: Array<{ id: string; name: string }>; tests: string[] };
+
+
+function cleanAnswers(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>).slice(0, 4)) {
+    if (!/^[a-z][a-z0-9_]{0,29}$/.test(k)) continue;
+    const val = Array.isArray(x) ? x.filter((y) => typeof y === "string").join(", ") : typeof x === "string" ? x : "";
+    if (val.trim()) out[k] = val.replace(/\s+/g, " ").trim().slice(0, 200);
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** What the person is shown of a key: never the key. */
@@ -164,6 +198,8 @@ const NO_MODEL: CallFn = async () => { throw new BotError("not_configured", "A c
 const defOf = (b: StoredBot): BotDef => ({
   id: b.id, ownerId: b.ownerId, slug: b.slug, name: b.name, colour: b.colour, purpose: b.purpose, principles: [...b.principles],
   skills: { ...b.skills, connectors: [...b.skills.connectors] }, knowledge: [...b.knowledge], tone: b.tone, visibility: "private", budgets: { ...b.budgets },
+  ...(b.brief ? { brief: { ...b.brief } } : {}),
+  ...(b.blueprint ? { blueprint: structuredClone(b.blueprint) } : {}),
 });
 
 function viewOf(def: BotDef, stored?: Pick<StoredBot, "publicCard" | "createdAt" | "updatedAt"> | null): BotView {
@@ -205,7 +241,16 @@ export class Bots {
     this.keyRate = new Limiter(this.limits.keyRatePerMin, 60_000, clock);
     this.draftRate = new Limiter(this.limits.draftsPerHour, 3_600_000, clock);
     this.stopped = o.stopped ?? ((userId) => isLeaving(userId));
+    // A made bot's blueprint at work: its rows, changing itself, its jobs as routines (attached once they are built), site steps.
+    this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), routines: () => this.routines, now: this.now });
+    if (!this.ports.made) this.ports.made = { made: this.made, bot: (userId, botId) => this.store.getBot(userId, botId) };
   }
+
+  /** A made bot's blueprint at work (bots/blueprint/service.ts): for its routes and its screen. */
+  readonly made: MadeBots;
+  private routines: Routines | null = null;
+  /** The routines, built after the bots (server.ts): a made bot's jobs run as them. */
+  useRoutines(r: Routines | null): void { this.routines = r; }
 
   /** Nothing runs for a person whose bots are stopped (their account waits to be deleted). */
   /** Set by `useHealth`. Absent only in a test that made `Bots` by hand; then there are no days to drop either. */
@@ -303,6 +348,9 @@ export class Bots {
       // POST /v1/bots/:slug/health/days { enable: true } (docs: perms §4.5). approve() and the Find-a-bot copy go through here.
       skills: { ...value.skills, health: false, healthSleep: false, healthSource: "health" }, knowledge: value.knowledge, tone: value.tone, visibility: "private", budgets: value.budgets, publicCard: value.publicCard === true, createdAt: now, updatedAt: now,
     };
+    // What it is for and not for, for Talk's router (bots/brief.ts): written now, while the person waits on the save anyway.
+    const brief = await writeBrief(this.briefDeps(), userId, stored);
+    if (brief) stored.brief = brief;
     // A slug made from the name is made different until it is free; one the person typed is theirs to fix.
     for (let i = 0; ; i += 1) {
       try { await this.store.putBot(stored); break; } catch (err) {
@@ -359,6 +407,8 @@ export class Bots {
       next = await this.store.updateBot(userId, cur.id, {
         slug: value.slug ?? cur.slug, name: value.name, colour: value.colour ?? cur.colour, purpose: value.purpose, principles: value.principles, skills: value.skills,
         knowledge: value.knowledge, tone: value.tone, budgets: value.budgets, publicCard: value.publicCard ?? cur.publicCard,
+        // Its job changed: what it is for is written again; else the one it has stays.
+        ...(jobChanged(cur, value) ? { brief: (await writeBrief(this.briefDeps(), userId, value)) ?? null } : {}),
       }, this.now());
     } catch (err) {
       if (err instanceof SlugTaken) throw new BotError("slug_taken", "That address is taken. Pick another.", 409);
@@ -437,6 +487,148 @@ export class Bots {
   }
 
   // ------------------------------------------------------------------ the maker
+
+  // ------------------------------------------------------------------ making any kind of bot (bots/blueprint/maker.ts)
+
+  /**
+   * ONE SENTENCE TO A WORKING BOT. Designed (at most two questions, each with options to tap; answering sends them back with
+   * the token), held to what is real, tried in a sandbox on its own sample tasks, repaired once if anything failed, and then
+   * made: the bot, its brief, its tables, its jobs as routines. What it needs from the person (an app to connect) is said.
+   */
+  async make(userId: string, body: unknown, signal?: AbortSignal): Promise<MakeResult> {
+    await this.notStopped(userId);
+    const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { sentence?: unknown; token?: unknown; answers?: unknown; tz?: unknown };
+    const sentence = typeof b.sentence === "string" ? b.sentence.replace(/\s+/g, " ").trim() : openMakeToken(b.token)?.sentence ?? "";
+    if (!sentence || sentence.length < 4) throw new BotError("bad_request", "Say in a sentence what the bot should do.");
+    if (sentence.length > 600) throw new BotError("too_large", "Keep it to a sentence or two: 600 characters at most.", 413);
+    const answers = cleanAnswers(b.answers);
+    const tzRaw = Number(b.tz);
+    const tz = Number.isFinite(tzRaw) ? Math.max(-720, Math.min(840, Math.round(tzRaw))) : 330;
+    if (!this.draftRate.allow(userId)) throw new BotError("rate_limited", "That's a lot of bots at once. Try again in a little while.", 429, { retryAfterSec: this.draftRate.retryAfterSec(userId) });
+    if ((await this.store.countBots(userId)) >= this.limits.botsMax) throw new BotError("bot_limit", `You can have ${this.limits.botsMax} bots of your own. Remove one to make another.`, 409);
+
+    const reach: Reach = {
+      apps: this.ports.connectors ? await this.ports.connectors.catalog(userId).catch(() => []) : [],
+      sites: ((await this.ports.sites?.()?.snapshot(userId).catch(() => null))?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => l.site),
+    };
+    const deps = { ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}) };
+    const designed = async (problems?: string[]) => {
+      const r = await design(deps, userId, sentence, reach, { ...(answers ? { answers } : {}), ...(problems?.length ? { problems } : {}) });
+      if ("error" in r) throw r.error === "budget" ? new BotError("budget", "That would cost more than making a bot may. Try a shorter sentence.", 402) : new BotError("model_down", "X0 Bot couldn't design that just now. Try again in a moment.", 503);
+      return r.design;
+    };
+
+    let dz = await designed();
+    if (dz.questions.length && !answers) return { kind: "questions", questions: dz.questions, token: sealMakeToken(sentence, dz.questions) };
+    let s = settle(dz, reach);
+    if (s.problems.length) { dz = await designed(s.problems); s = settle(dz, reach); }
+    if (s.problems.length) throw new BotError("cant_make", `Couldn't make that work: ${s.problems.slice(0, 3).join("; ")}.`, 422);
+    // Tried on its own sample tasks before anything is made; whatever failed is repaired once.
+    const failed = await this.selfTest(userId, s.design, s.connectors, signal);
+    if (failed.length) {
+      const again = settle(await designed(failed), reach);
+      if (!again.problems.length) s = again;
+    }
+
+    const d = s.design;
+    const { bot } = await this.create(userId, {
+      // Neutral: a made bot is told apart by its Blip (blueprint look), not by a colour.
+      name: d.name, purpose: d.purpose, colour: "stone", principles: d.rules, tone: d.tone,
+      skills: { web: d.skills.web, files: d.skills.files, artifacts: d.skills.artifacts, code: false, research: d.skills.research, connectors: s.connectors },
+    });
+    const stored = await this.store.getBot(userId, bot.slug);
+    if (!stored) throw notFound();
+    const synced = await this.made.syncJobs(userId, stored, d.blueprint, tz);
+    const done = await this.store.updateBot(userId, stored.id, { blueprint: synced.blueprint }, this.now());
+    const said = [
+      `Made ${d.name}.`,
+      ...synced.blueprint.jobs.map((j) => `${j.name}: ${triggerWords(j)}.`),
+      ...s.needs.map((n) => `Connect ${n.name} so it can work there.`),
+      ...synced.notes,
+    ];
+    return { kind: "made", bot: viewOf(defOf(done ?? stored), done ?? stored), said, needs: s.needs, tests: d.tests };
+  }
+
+  // ------------------------------------------------------------------ a made bot's blueprint, for its screen and its routes
+
+  /** What its screen shows: its numbers, the newest rows of each table, and each job with its routine's last run. */
+  async madeView(userId: string, ref: string): Promise<MadeView> {
+    const bot = await this.mine(userId, ref);
+    const b = bot.blueprint;
+    if (!b) return { blueprint: null, numbers: [], rows: {}, jobs: [] };
+    const [numbers, routines] = await Promise.all([this.made.numbers(userId, bot), this.routines ? this.routines.list(userId).catch(() => []) : Promise.resolve([])]);
+    const rows: MadeView["rows"] = {};
+    for (const t of b.tables) rows[t.key] = (await this.made.rows(userId, bot, t.key, 40)).map((r) => ({ id: r.id, data: r.data, at: r.createdAt }));
+    const jobs = b.jobs.map((j) => {
+      const r = j.routine ? routines.find((x) => x.id === j.routine) : undefined;
+      return { key: j.key, name: j.name, task: j.task, on: j.on, when: triggerWords(j), next: r?.next?.words ?? null, last: r?.last ? { words: r.last.words, status: r.last.status, text: r.last.text.slice(0, 240) } : null, paused: r?.pausedWhy ?? "" };
+    });
+    return { blueprint: b, numbers, rows, jobs };
+  }
+
+  async madeAdd(userId: string, ref: string, table: unknown, row: unknown): Promise<{ id: string; said: string }> {
+    const r = await this.made.add(userId, await this.mine(userId, ref), String(table ?? ""), row);
+    if (!r.ok) throw new BotError("bad_request", r.errors.join(" "));
+    return { id: r.value.id, said: r.said };
+  }
+
+  async madeUpdate(userId: string, ref: string, id: string, row: unknown): Promise<{ said: string }> {
+    const r = await this.made.update(userId, await this.mine(userId, ref), id, row);
+    if (!r.ok) throw new BotError(r.errors[0] === "There is no such row." ? "not_found" : "bad_request", r.errors.join(" "), r.errors[0] === "There is no such row." ? 404 : 400);
+    return { said: r.said };
+  }
+
+  async madeRemove(userId: string, ref: string, id: string): Promise<{ said: string }> {
+    const r = await this.made.remove(userId, await this.mine(userId, ref), id);
+    if (!r.ok) throw new BotError("not_found", r.errors.join(" "), 404);
+    return { said: r.said };
+  }
+
+  /** A change from its screen: a job on or off. Every other change is made by talking to it (blueprint/tools.ts bot_change). */
+  async madeJob(userId: string, ref: string, key: string, on: unknown, tz = 330): Promise<{ said: string }> {
+    if (typeof on !== "boolean") throw new BotError("bad_request", "on is true or false.");
+    const r = await this.made.change(userId, await this.mine(userId, ref), { op: "set_job", key, on }, tz);
+    if (!r.ok) throw new BotError("bad_request", r.errors.join(" "));
+    return { said: r.said };
+  }
+
+  /**
+   * THE SANDBOX TRY: each sample task asked of the design with its rows in memory, no routine made, no app reached and no site
+   * touched. What a tool refused (a field that isn't there, a job that can't run) is written down for the repair pass.
+   */
+  private async selfTest(userId: string, d: Design, connectors: string[], signal?: AbortSignal): Promise<string[]> {
+    if (!d.tests.length) return [];
+    const box = new MemoryBotStore();
+    const now = this.now();
+    const draft: StoredBot = {
+      id: randomUUID(), ownerId: userId, slug: "draft", name: d.name, colour: d.colour, purpose: d.purpose, principles: d.rules,
+      skills: { web: false, files: false, artifacts: false, code: false, research: false, health: false, healthSleep: false, healthSource: "health", connectors: [] },
+      knowledge: [], tone: d.tone, visibility: "private", budgets: { perRequestPaise: 40, dailyPaise: 80 }, publicCard: false, createdAt: now, updatedAt: now,
+      blueprint: d.blueprint,
+    };
+    void connectors;
+    await box.putBot(draft);
+    const failed: string[] = [];
+    const sandbox = new MadeBots({ store: box, records: new MemoryRecordStore(), now: this.now });
+    const watch = <T>(r: { ok: true; value: T; said: string } | { ok: false; errors: string[] }) => { if (!r.ok) failed.push(...r.errors); return r; };
+    const port = {
+      made: Object.assign(Object.create(sandbox) as MadeBots, {
+        add: async (...a: Parameters<MadeBots["add"]>) => watch(await sandbox.add(...a)),
+        update: async (...a: Parameters<MadeBots["update"]>) => watch(await sandbox.update(...a)),
+        change: async (...a: Parameters<MadeBots["change"]>) => watch(await sandbox.change(...a)),
+        siteAct: (...a: Parameters<MadeBots["siteAct"]>) => watch(sandbox.siteAct(...a)),
+      }),
+      bot: (u: string, id: string) => box.getBot(u, id),
+    };
+    for (const t of d.tests.slice(0, 2)) {
+      try {
+        await runBot({ ...this.runDeps(), store: box, ports: { made: port } }, { bot: draft, userId, message: t, surface: "test", capPaise: 30, fresh: true, ...(signal ? { signal } : {}) });
+      } catch (err) {
+        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
+      }
+    }
+    return [...new Set(failed)].slice(0, 6);
+  }
 
   /** A draft from one sentence. Nothing is written. */
   async draft(userId: string, sentence: unknown, signal?: AbortSignal): Promise<Draft> {
@@ -621,18 +813,17 @@ export class Bots {
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
       const connected = apps ? new Set(apps.filter((a) => a.connected).map((a) => a.id)) : undefined;
       const defs = await this.defs(userId);
-      const picked = await pickBot({ ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}) }, userId, message, defs, ctx);
-      // TALK, AND NONE OF THEM FITS, BUT IT IS ABOUT SOMETHING THEY CONNECTED ("anything from the bank in my Gmail?", "where
-      // is my Amazon order?"): the front door's own road has no tools, so it would answer from nothing. Talk's own bot answers
-      // instead, with every app they connected and their sites (run.ts everyApp). Anything else keeps the road it had.
-      if (o.everyApp && !picked.bot) {
-        const talk = defs.find((d) => d.ownerId === null && d.slug === "talk");
-        const logins = talk ? await this.siteLogins(userId) : [];
-        const named = (apps ?? []).filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }));
-        if (talk && touchesWhatTheyConnected(message, named, logins)) {
-          return { kind: "bot", bot: talk, by: "rules", message: picked.message, confidence: picked.confidence, reasons: [...picked.reasons, "connected"], paise: picked.paise };
-        }
-      }
+      if (o.everyApp) this.fillBriefs(userId, defs);
+      // In Talk the picker understands rather than matches (door.ts understand): it is told what Talk's own bot can reach.
+      const logins = o.everyApp ? await this.siteLogins(userId) : [];
+      const reachParts = [
+        ...(apps ?? []).filter((a) => a.connected).length ? [`apps they connected: ${(apps ?? []).filter((a) => a.connected).map((a) => a.name).join(", ")}`] : [],
+        ...(logins.length ? [`sites they are signed in to: ${logins.join(", ")}`] : []),
+      ];
+      const picked = await pickBot({
+        ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
+        ...(o.everyApp ? { understand: reachParts.length ? { reach: reachParts.join("; ") } : {} } : {}),
+      }, userId, message, defs, ctx);
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise };
       }
@@ -643,6 +834,26 @@ export class Bots {
     if (found.def.slug === CODE_SLUG) return { kind: "front", bot: found.def, by: "chosen", message, confidence: 1, reasons: ["chosen"], paise: 0 };
     return { kind: "bot", bot: found.def, by: "chosen", message, confidence: 1, reasons: ["chosen"], paise: 0 };
   }
+
+  private briefDeps() {
+    return { ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}) };
+  }
+
+  /**
+   * A bot made before briefs existed (or whose brief could not be written then): written now, behind the answer, so the next
+   * message is routed by it. One at a time per bot, and never in the way of this one.
+   */
+  private fillBriefs(userId: string, defs: readonly BotDef[]): void {
+    for (const d of defs.filter((x) => x.ownerId !== null && !x.brief).slice(0, 3)) {
+      if (this.briefing.has(d.id)) continue;
+      this.briefing.add(d.id);
+      void writeBrief(this.briefDeps(), userId, d)
+        .then((brief) => (brief ? this.store.updateBot(userId, d.id, { brief }, this.now()) : null))
+        .catch(() => null)
+        .finally(() => this.briefing.delete(d.id));
+    }
+  }
+  private readonly briefing = new Set<string>();
 
   /** The sites they are signed in to, by name (read only; nothing when sites are off). */
   private async siteLogins(userId: string): Promise<string[]> {
@@ -785,36 +996,4 @@ export class Bots {
   }
 }
 
-/**
- * IS THIS ABOUT SOMETHING THEY CONNECTED? A connected app named by its name or id ("Gmail", "notion"), a site they are
- * signed in to ("amazon", "swiggy.in"), or the things those hold ("my inbox", "my order", "my calendar"). Words only, no
- * model; used only when no bot fitted, to keep Talk from answering about their apps without them.
- */
-export function touchesWhatTheyConnected(message: string, apps: ReadonlyArray<{ id: string; name: string }>, sites: readonly string[]): boolean {
-  if (!apps.length && !sites.length) return false;
-  const m = ` ${message.toLowerCase().replace(/[^a-z0-9.\s-]/g, " ").replace(/\s+/g, " ")} `;
-  const word = (w: string): boolean => w.length >= 3 && m.includes(` ${w.toLowerCase()} `);
-  for (const a of apps) {
-    if (word(a.id) || word(a.name) || a.name.toLowerCase().split(/\s+/).some((p) => p.length >= 4 && !GENERIC_APP_WORDS.has(p) && word(p))) return true;
-  }
-  for (const s of sites) {
-    const host = s.toLowerCase().replace(/^www\./, "");
-    if (word(host) || word(host.split(".")[0] ?? "")) return true;
-  }
-  // "can't you see my connected apps?": a question about what it can reach goes to the bot that is told.
-  if (ABOUT_REACH.some((r) => r.test(m))) return true;
-  // "order food for me", "get me a biryani": an order is something only their signed-in sites can answer (sites/history/ask.ts).
-  if (sites.length && readOrderAsk(message)) return true;
-  const things = apps.length ? APP_THINGS : [];
-  const siteThings = sites.length ? SITE_THINGS : [];
-  return [...things, ...siteThings].some((r) => r.test(m));
-}
-
-const GENERIC_APP_WORDS = new Set(["google", "microsoft", "apple", "calendar", "drive", "mail"]);
-/** What a connected app holds, as people ask for it. */
-const APP_THINGS = [/\b(?:my|the)\s+(?:inbox|emails?|mails?|calendar|meetings?|events?|docs?|documents?|sheets?|spreadsheet|drive|files?|notes?|tasks?|to-?dos?|tickets?|issues?|channels?|messages?)\b/, /\b(?:send|reply|forward|draft|email|mail)\b.{0,40}\b(?:email|mail|to)\b/, /\b(?:schedule|book|add|move|cancel)\b.{0,30}\b(?:meeting|event|call|calendar)\b/];
-/** A question about what it can reach: their connected apps, accounts or signed-in sites. */
-const ABOUT_REACH = [/\b(?:connected|linked|signed\s+in|logged\s+in)\s+(?:apps?|accounts?|sites?|services?)\b/, /\b(?:my|the)\s+(?:apps|accounts|connections|integrations)\b/, /\bwhat\s+(?:apps?|sites?|accounts?)\b.{0,30}\b(?:connected|see|access|reach|use)\b/, /\b(?:am\s+i|i'?m|i\s+am)\s+(?:signed|logged)\s+in\b/];
-/** What a signed-in site holds. */
-const SITE_THINGS = [/\b(?:my|the)\s+(?:order|orders|parcel|package|delivery|shipment|booking|bill|application|refund|return|subscription)\b/, /\bwhere\s+is\s+my\b/, /\b(?:track|tracking)\b/];
 
