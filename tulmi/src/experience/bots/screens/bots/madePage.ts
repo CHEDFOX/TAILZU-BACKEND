@@ -28,7 +28,7 @@ function valueWords(f: Field, v: unknown): string {
   return String(v);
 }
 
-function addForm(bot: MadePageBot, t: Table): Node {
+function addForm(bot: MadePageBot, t: Table, desk: boolean): Node {
   const inputs = t.fields.map((f): Node => {
     const path = statePath(t, f);
     // The one picked is drawn picked: the same chip twice, one for each, by what is in state.
@@ -45,14 +45,22 @@ function addForm(bot: MadePageBot, t: Table): Node {
   const add: ActionRef = call("POST", `/v1/bots/${enc(bot.slug)}/rows`, { table: t.key, row: rowBody }, {
     ok: seq(...clear, toast(`Added to ${t.name}`), refresh), fail: toast(`Couldn't add that. Check ${t.fields.filter((f) => f.required).map((f) => f.label).join(", ") || "the fields"}.`, true),
   });
-  return col([...inputs, button(`Add to ${t.name}`, add, { kind: "secondary", size: "md" })], { gap: 8 });
+  // Folded until asked for: the rows are what the page is for, the form is for now and then. Columns in the window.
+  const open_ = `adding_${t.key}`;
+  return col([
+    when({ falsy: open_ }, row([button(`Add to ${t.name}`, setState(open_, true), { kind: "secondary", size: "md", icon: "plus" })])),
+    when({ truthy: open_ }, card([
+      desk ? grid(inputs, Math.min(3, inputs.length), 10) : col(inputs, { gap: 8 }),
+      row([button("Add", seq(add, setState(open_, false)), { kind: "primary", size: "md" }), button("Cancel", setState(open_, false), { kind: "quiet", size: "md" })], { gap: 8 }),
+    ], { gap: 10 })),
+  ], { gap: 8 });
 }
 
 function box2(path: string): Node {
   return { ...switchMark(path), on: { onPress: { kind: "toggleState", path } } } as Node;
 }
 
-function tablePart(bot: MadePageBot, t: Table, rows: MadeView["rows"][string]): Node {
+function tablePart(bot: MadePageBot, t: Table, rows: MadeView["rows"][string], desk: boolean): Node {
   const list = rows.length
     ? listCard(rows.slice(0, 20).map((r) => listRow({
       label: String(r.data[t.title] ?? "—"),
@@ -62,7 +70,7 @@ function tablePart(bot: MadePageBot, t: Table, rows: MadeView["rows"][string]): 
       onPress: call("DELETE", `/v1/bots/${enc(bot.slug)}/rows/${enc(r.id)}`, undefined, { ok: seq(toast("Removed"), refresh), fail: toast("Couldn't remove that.", true) }),
     })))
     : meta(`Nothing in ${t.name} yet. Add one here, or tell ${bot.name} in its chat.`, { size: 13, color: C.idle });
-  return col([sectionLabel(`${t.name} · ${rows.length}`), card([addForm(bot, t)], { gap: 10 }), list], { gap: 8 });
+  return col([sectionLabel(`${t.name} · ${rows.length}`), addForm(bot, t, desk), list], { gap: 8 });
 }
 
 function jobsPart(ctx: BotsCtx, bot: MadePageBot, jobs: MadeView["jobs"]): Node {
@@ -111,16 +119,17 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
     : null;
   const state: Record<string, unknown> = {};
   for (const j of v.jobs) state[`job_${j.key}`] = j.on;
-  for (const t of b.tables) for (const f of t.fields) state[statePath(t, f)] = f.type === "yesno" ? false : "";
+  for (const t of b.tables) { state[`adding_${t.key}`] = false; for (const f of t.fields) state[statePath(t, f)] = f.type === "yesno" ? false : ""; }
   const body: Node[] = [
     row([botAvatar(look, 44), col([text(bot.name, { size: 20, weight: 700, lineHeight: 26 }), meta(bot.purpose, { size: 13, lines: 2 })], { gap: 2, flexShrink: 1, minWidth: 0, flexGrow: 1 })], { gap: 12, alignItems: "center" }),
     ...(justMade ? [card([
       text(`${bot.name} is ready`, { size: 15, weight: 600 }),
-      ...(said ? said.split("\n").filter(Boolean).slice(0, 6).map((l) => meta(l, { size: 13 })) : []),
+      // Its own lines, but not "Made it.": the title just said so.
+      ...(said ? said.split("\n").filter((l) => l && !/^Made /.test(l)).slice(0, 6).map((l) => meta(l, { size: 13 })) : []),
       row([button("Undo", undo, { kind: "secondary", size: "md" })], { gap: 8 }),
     ], { gap: 8 })] : []),
     ...(numbers ? [numbers] : []),
-    ...b.tables.map((t) => tablePart(bot, t, v.rows[t.key] ?? [])),
+    ...b.tables.map((t) => tablePart(bot, t, v.rows[t.key] ?? [], desk)),
     ...(v.jobs.length ? [jobsPart(ctx, bot, v.jobs)] : []),
     ...(wherePart(v, linked) ? [wherePart(v, linked)!] : []),
     button(`Ask ${bot.name}`, open(SCREENS.chat, { slug: bot.slug }), { kind: "primary", size: "lg", wide: true }),
