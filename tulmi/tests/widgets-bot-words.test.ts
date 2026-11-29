@@ -92,7 +92,7 @@ describe("a person's bot's words for the phone", () => {
 
   it("ride on the change it calls: kept on the approval, checked, and never handed to the app", async () => {
     let n = 0;
-    const r = await rig(() => (n++ === 0 ? {
+    const r = await rig((sent) => (sent.purpose === "bot.brief" ? "-" : n++ === 0 ? {
       toolCalls: [toolCall("fake-cal__create_event", {
         title: "Gym", when: "6am", x0_widget: { question: "Put gym at 6 am on your calendar for tomorrow morning, before the standup with the team?", private: true },
       })],
@@ -115,7 +115,7 @@ describe("a person's bot's words for the phone", () => {
 
   it("are never required, and a wrong one is dropped, not refused", async () => {
     let n = 0;
-    const r = await rig(() => (n++ === 0 ? { toolCalls: [toolCall("fake-cal__create_event", { title: "Gym", x0_widget: "not an object" })] } : "Waiting."));
+    const r = await rig((sent) => (sent.purpose === "bot.brief" ? "-" : n++ === 0 ? { toolCalls: [toolCall("fake-cal__create_event", { title: "Gym", x0_widget: "not an object" })] } : "Waiting."));
     await r.bots.create(ALICE, def({ slug: "buddy", ...calendarBot }));
     const a = await r.bots.ask(ALICE, "buddy", { message: "put gym on my calendar" });
     expect(a.approvals).toHaveLength(1);

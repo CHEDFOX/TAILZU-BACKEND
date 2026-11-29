@@ -3014,3 +3014,6 @@ alter table public.plan_prefs add column if not exists calendar_busy boolean not
 alter table public.plan_prefs add column if not exists reminders_on boolean not null default false;
 -- { on: boolean, hold: "calls" | "callsAndPings", source: "filter" | "dnd", until: epoch ms }. Overwritten at each change.
 alter table public.plan_prefs add column if not exists focus jsonb;
+
+-- 0120: what a made bot is for and not for (src/bots/brief.ts), read by Talk's router.
+alter table public.bots add column if not exists brief jsonb;

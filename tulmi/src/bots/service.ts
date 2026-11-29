@@ -24,6 +24,7 @@
  * shortened or stopped for money (the owner's answer), so it asks no day budget and adds nothing to one; what it cost is recorded on
  * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
+import { jobChanged, writeBrief } from "./brief.js";
 import { randomUUID } from "node:crypto";
 import { Limiter, SpendMeter } from "../artifacts/limits.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
@@ -163,6 +164,7 @@ const NO_MODEL: CallFn = async () => { throw new BotError("not_configured", "A c
 const defOf = (b: StoredBot): BotDef => ({
   id: b.id, ownerId: b.ownerId, slug: b.slug, name: b.name, colour: b.colour, purpose: b.purpose, principles: [...b.principles],
   skills: { ...b.skills, connectors: [...b.skills.connectors] }, knowledge: [...b.knowledge], tone: b.tone, visibility: "private", budgets: { ...b.budgets },
+  ...(b.brief ? { brief: { ...b.brief } } : {}),
 });
 
 function viewOf(def: BotDef, stored?: Pick<StoredBot, "publicCard" | "createdAt" | "updatedAt"> | null): BotView {
@@ -302,6 +304,9 @@ export class Bots {
       // POST /v1/bots/:slug/health/days { enable: true } (docs: perms §4.5). approve() and the Find-a-bot copy go through here.
       skills: { ...value.skills, health: false, healthSleep: false, healthSource: "health" }, knowledge: value.knowledge, tone: value.tone, visibility: "private", budgets: value.budgets, publicCard: value.publicCard === true, createdAt: now, updatedAt: now,
     };
+    // What it is for and not for, for Talk's router (bots/brief.ts): written now, while the person waits on the save anyway.
+    const brief = await writeBrief(this.briefDeps(), userId, stored);
+    if (brief) stored.brief = brief;
     // A slug made from the name is made different until it is free; one the person typed is theirs to fix.
     for (let i = 0; ; i += 1) {
       try { await this.store.putBot(stored); break; } catch (err) {
@@ -358,6 +363,8 @@ export class Bots {
       next = await this.store.updateBot(userId, cur.id, {
         slug: value.slug ?? cur.slug, name: value.name, colour: value.colour ?? cur.colour, purpose: value.purpose, principles: value.principles, skills: value.skills,
         knowledge: value.knowledge, tone: value.tone, budgets: value.budgets, publicCard: value.publicCard ?? cur.publicCard,
+        // Its job changed: what it is for is written again; else the one it has stays.
+        ...(jobChanged(cur, value) ? { brief: (await writeBrief(this.briefDeps(), userId, value)) ?? null } : {}),
       }, this.now());
     } catch (err) {
       if (err instanceof SlugTaken) throw new BotError("slug_taken", "That address is taken. Pick another.", 409);
@@ -620,6 +627,7 @@ export class Bots {
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
       const connected = apps ? new Set(apps.filter((a) => a.connected).map((a) => a.id)) : undefined;
       const defs = await this.defs(userId);
+      if (o.everyApp) this.fillBriefs(userId, defs);
       // In Talk the picker understands rather than matches (door.ts understand): it is told what Talk's own bot can reach.
       const logins = o.everyApp ? await this.siteLogins(userId) : [];
       const reachParts = [
@@ -640,6 +648,26 @@ export class Bots {
     if (found.def.slug === CODE_SLUG) return { kind: "front", bot: found.def, by: "chosen", message, confidence: 1, reasons: ["chosen"], paise: 0 };
     return { kind: "bot", bot: found.def, by: "chosen", message, confidence: 1, reasons: ["chosen"], paise: 0 };
   }
+
+  private briefDeps() {
+    return { ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}) };
+  }
+
+  /**
+   * A bot made before briefs existed (or whose brief could not be written then): written now, behind the answer, so the next
+   * message is routed by it. One at a time per bot, and never in the way of this one.
+   */
+  private fillBriefs(userId: string, defs: readonly BotDef[]): void {
+    for (const d of defs.filter((x) => x.ownerId !== null && !x.brief).slice(0, 3)) {
+      if (this.briefing.has(d.id)) continue;
+      this.briefing.add(d.id);
+      void writeBrief(this.briefDeps(), userId, d)
+        .then((brief) => (brief ? this.store.updateBot(userId, d.id, { brief }, this.now()) : null))
+        .catch(() => null)
+        .finally(() => this.briefing.delete(d.id));
+    }
+  }
+  private readonly briefing = new Set<string>();
 
   /** The sites they are signed in to, by name (read only; nothing when sites are off). */
   private async siteLogins(userId: string): Promise<string[]> {

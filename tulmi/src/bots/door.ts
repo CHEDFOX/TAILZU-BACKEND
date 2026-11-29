@@ -317,7 +317,8 @@ const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
-    const brief = b.ownerId === null ? BRIEF[b.slug] : undefined;
+    // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
+    const brief = b.ownerId === null ? BRIEF[b.slug] : b.brief;
     // A bot of their own: its purpose and the first of its owner's rules, which are their words for what it is for.
     const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
     return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
