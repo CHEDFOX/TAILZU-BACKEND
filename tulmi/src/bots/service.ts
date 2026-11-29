@@ -621,13 +621,22 @@ export class Bots {
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
       const connected = apps ? new Set(apps.filter((a) => a.connected).map((a) => a.id)) : undefined;
       const defs = await this.defs(userId);
-      const picked = await pickBot({ ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}) }, userId, message, defs, ctx);
+      // In Talk the picker understands rather than matches (door.ts understand): it is told what Talk's own bot can reach.
+      const logins = o.everyApp ? await this.siteLogins(userId) : [];
+      const reachParts = [
+        ...(apps ?? []).filter((a) => a.connected).length ? [`apps they connected: ${(apps ?? []).filter((a) => a.connected).map((a) => a.name).join(", ")}`] : [],
+        ...(logins.length ? [`sites they are signed in to: ${logins.join(", ")}`] : []),
+      ];
+      const picked = await pickBot({
+        ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
+        ...(o.everyApp ? { understand: reachParts.length ? { reach: reachParts.join("; ") } : {} } : {}),
+      }, userId, message, defs, ctx);
       // TALK, AND NONE OF THEM FITS, BUT IT IS ABOUT SOMETHING THEY CONNECTED ("anything from the bank in my Gmail?", "where
       // is my Amazon order?"): the front door's own road has no tools, so it would answer from nothing. Talk's own bot answers
       // instead, with every app they connected and their sites (run.ts everyApp). Anything else keeps the road it had.
-      if (o.everyApp && !picked.bot) {
+      // Only when the model could not be asked: it already knows what Talk can reach, and said no bot.
+      if (o.everyApp && !picked.bot && picked.by !== "model" && !picked.reasons.includes("model:none")) {
         const talk = defs.find((d) => d.ownerId === null && d.slug === "talk");
-        const logins = talk ? await this.siteLogins(userId) : [];
         const named = (apps ?? []).filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }));
         if (talk && touchesWhatTheyConnected(message, named, logins)) {
           return { kind: "bot", bot: talk, by: "rules", message: picked.message, confidence: picked.confidence, reasons: [...picked.reasons, "connected"], paise: picked.paise };

@@ -287,16 +287,47 @@ export interface DoorDeps {
   signal?: AbortSignal;
   /** Instead of SURE_POINTS and SURE_LEAD. */
   sure?: { points: number; lead: number };
+  /**
+   * TALK: understand, never match. The model reads what every bot does (BRIEF) and picks for every message; the rules are
+   * only what answers when the model cannot be asked. `reach` is what Talk's own bot can get at (their apps, their sites).
+   */
+  understand?: { reach?: string };
 }
+
+/**
+ * WHAT EACH BUILT-IN IS FOR, EXACTLY: what it does, what to send it, and what looks like it but is not its. The picker reads
+ * these whole, beside each bot's own purpose, so it decides from what the bots are rather than from words in common.
+ */
+export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
+  talk: { for: "their own things in apps they connected or sites they are signed in to: their orders, parcels, bills, ordering food, what is in those accounts", not: "news, sport, facts or small talk (no bot: the normal answer looks those up), or a job another bot here does" },
+  code: { for: "code in their own projects: questions about it, bugs, features, changes and pull requests", not: "a general programming question with no project of theirs in it" },
+  keybot: { for: "words they will send or post: messages, replies, emails, captions, letters, essays, speeches, bios, rewording, tone, and translating a text", not: "reading their inbox, facts, or learning a language" },
+  plan: { for: "their days and goals: plans, schedules, reminders, to-dos, calendar events, what is on today or tomorrow, routines, workout or study plans, following up", not: "trips and travel" },
+  travel: { for: "going places: trips, routes, flights, trains, stays, itineraries, places to visit or eat near them, the weather and money in another currency", not: "a day plan with no travel in it" },
+  oracle: { for: "astrology and divination, and their own future: love, marriage, career, whether a time is good for something, what the stars or their chart say", not: "a factual, medical, legal or money question" },
+  mail: { for: "their own mailbox and meetings: checking, reading or sorting their email, replies waiting, joining a call, what was said, decided or agreed in a meeting", not: "writing a one-off message they will send themselves" },
+  meet: { for: "their video calls: joining one, and the notes, decisions and to-dos from one", not: "scheduling a meeting" },
+  lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, and building a thing in 3D", not: "finding a picture or a video that exists" },
+};
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 
-export function pickerUser(message: string, bots: readonly BotDef[]): string {
+export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
-    return `- ${b.slug}: ${neutral(oneLine(b.purpose, 140))} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
+    const brief = b.ownerId === null ? BRIEF[b.slug] : undefined;
+    // A bot of their own: its purpose and the first of its owner's rules, which are their words for what it is for.
+    const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
+    return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
   }).join("\n");
-  return [`Bots:\n<<<\n${list}\n>>>`, `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`].join("\n");
+  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}`).join("\n");
+  return [
+    `Bots:\n<<<\n${list}\n>>>`,
+    ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
+    ...(said ? [`What they said just before:\n<<<\n${said}\n>>>`] : []),
+    `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
+  ].join("\n");
 }
 
 export function pickBot(
@@ -315,6 +346,23 @@ async function pickBotRequest(
   if (mention) {
     const bot = bots.find((b) => b.slug === mention[1]!.toLowerCase());
     if (bot) return { bot, by: "name", confidence: 1, reasons: ["mention"], message: message.slice(mention[0].length).trim() || message, paise: 0 };
+  }
+
+  // TALK UNDERSTANDS: the model reads what every bot does and picks, for every message. The rules below answer only when it
+  // cannot be asked (down, over budget), so a bot is never chosen because a word matched when it could have been understood.
+  if (d.understand) {
+    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
+    const all = bots.slice(0, 16);
+    const r = await askJson(model, {
+      tier: "tiny", purpose: "bot.pick", role: "bot_pick",
+      user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}) }),
+      schema: BotPickReply, maxTokens: 80,
+    });
+    if (r.ok) {
+      const chosen = r.value.bot ? all.find((b) => b.slug === r.value.bot) : undefined;
+      if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood"], message, paise: r.paise };
+      return { ...none(["model:none"]), paise: r.paise };
+    }
   }
 
   const scored = scoreBots(message, bots, ctx, d.connected);
