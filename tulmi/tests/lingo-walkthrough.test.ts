@@ -197,7 +197,7 @@ describe("three weeks of somebody actually using it", () => {
         // Somebody who has met a word a few times mostly knows it: right four times in five.
         const knows = asked % 5 !== 3;
         const body: Record<string, unknown> =
-          e.kind === "choose" || e.kind === "reply" || e.kind === "blank"
+          e.kind === "choose" || e.kind === "reply" || e.kind === "listen" || e.kind === "blank"
             ? { picked: knows ? e.options.indexOf(e.kind === "choose" ? it.gloss : it.item) : -1 }
           : e.kind === "chips" ? { chips: knows ? it.item : "no" }   // one line, exactly as the screen sends it
           : { said: knows ? it.item : "no" };

@@ -297,6 +297,17 @@ describe("a session and an answer", () => {
     expect(again.json().mark).toMatchObject({ verdict: "right" });
   });
 
+  it("marks a listen by which one was picked, and says which one was right", async () => {
+    const { app } = await start();
+    const ref = refOf("u1", "es", "hola");
+    const wrong = await call(app, "POST", "/v1/lingo/answer", { target: "es", ref, kind: "listen", picked: -1 });
+    expect(wrong.json().mark).toMatchObject({ verdict: "wrong" });
+    const right = wrong.json().correct as number;
+    expect(Number.isInteger(right)).toBe(true);
+    const again = await call(app, "POST", "/v1/lingo/answer", { target: "es", ref, kind: "listen", picked: right });
+    expect(again.json().mark).toMatchObject({ verdict: "right" });
+  });
+
   it("says nothing about a right option for an answer that was typed", async () => {
     const { app } = await start();
     const res = await call(app, "POST", "/v1/lingo/answer", { target: "es", ref: refOf("u1", "es", "hola"), kind: "write", said: "nope" });

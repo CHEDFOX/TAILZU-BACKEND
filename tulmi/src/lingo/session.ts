@@ -64,6 +64,8 @@ export interface Exercise {
   /** For `choose`: what is offered, and which one is right. Empty for every other kind. */
   options: string[];
   correct: number;
+  /** For `listen`: each option's meaning in the language they learn from, beside it, in the same order. */
+  meanings?: string[];
   /** For `chips`: the words to put in order, already shuffled. Empty for every other kind. */
   chips: string[];
   /** Whether answering this one counts as having said it out loud. */
@@ -254,8 +256,13 @@ export function exerciseFor(item: LingoItem, pool: readonly LingoItem[], now: nu
     return { ...base, prompt: item.gloss, chips: shuffle(words, `${seed}|chips`) };
   }
   if (k === "listen") {
-    // The item is spoken aloud and they write what they heard, so the prompt is the item itself, for the voice.
-    return { ...base, prompt: item.item };
+    // The item is spoken aloud and they pick what they heard out of a few, so the prompt is the item itself, for the
+    // voice. The others are things they have met, as for reply, so the choice is between sounds they could mistake.
+    // Each option carries its meaning beside it, so a sound picked out is a word understood, not only matched.
+    const met = [item, ...beside(item, pool, seed)];
+    const options = shuffle(met.map((m) => m.item), `${seed}|listen`);
+    const meanings = options.map((o) => met.find((m) => m.item === o)?.gloss ?? "");
+    return { ...base, prompt: item.item, options, meanings, correct: Math.max(0, options.indexOf(item.item)) };
   }
   // write, say, speak and talk all ask them to produce the item from its meaning, and nothing on the screen says
   // what it is: that is the difference between producing a thing and reading it aloud.

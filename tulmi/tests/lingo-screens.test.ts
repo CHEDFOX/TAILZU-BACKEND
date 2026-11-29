@@ -671,3 +671,14 @@ describe("an exercise gives nothing away", () => {
     expect(whyWords("accent")).toContain("accent");
   });
 });
+
+describe("listen is heard and picked, never typed", () => {
+  it("offers the options with their meanings and no field to type in", () => {
+    const s = json(setScreen(ctx(), "es", { exercises: [ex("listen", { prompt: "café", options: ["perro", "café", "libro"], meanings: ["dog", "coffee", "book"], correct: 1 })], progress: course().progress, mastery: course().mastery }));
+    expect(s).toContain("Pick what you hear");
+    expect(s).not.toContain("lingo-heard");
+    for (const w of ["perro", "libro", "dog", "coffee", "book"]) expect(s, w).toContain(w);
+    expect(s).toContain('"picked"');
+    expect(s).toContain("mark.correct");
+  });
+});
