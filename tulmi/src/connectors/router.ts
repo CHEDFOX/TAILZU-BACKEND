@@ -270,7 +270,7 @@ function overlap(said: Set<string>, t: ToolInfo, names?: Map<string, number>, ow
   return score;
 }
 
-const cardOf = (def: ConnectorDef, t: ToolInfo): Card =>
+export const cardOf = (def: ConnectorDef, t: ToolInfo): Card =>
   ({ connector: def.id, name: t.name, description: firstSentence(t.description), args: argsOf(t.inputSchema) });
 
 /** A change that names its thing by an id it has to look up first. */

@@ -34,10 +34,10 @@ import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
 import { ALWAYS_ON, enabledCatalog, enabledIds, type ConnectorDef } from "./catalog.js";
 import { ConnectorHub } from "./client.js";
-import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, deviceRisk, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
+import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
 import { buildNatives, type GoogleOAuth, type NotesSource } from "./google/index.js";
 import { linkKind, onPhone } from "./handoffs/index.js";
-import { MAX_CONNECTORS, route, toolCards, type Card, type Missing } from "./router.js";
+import { MAX_CONNECTORS, cardOf, route, toolCards, type Card, type Missing } from "./router.js";
 import type { SignInConfig } from "./oauth.js";
 import { directoryStore, type DirectoryStore } from "./registry.js";
 import { connectorStore, type ConnectorStore } from "./store.js";
@@ -123,7 +123,18 @@ export function pickLine(pick: string, lookup?: string): string {
  * the places they live, and the jobs done to them, in English and Hinglish.
  * Only ever consulted when "This computer" is offered (a desktop with files).
  */
-const FILES_ASK = /\b(?:files?|folders?|downloads?|documents folder|my documents|desktop folder|on my desktop|pdfs?|screenshots?|invoices?|organi[sz]e|tidy|clean ?up|declutter|rename|recycle bin|trash|finder|file explorer|biggest|largest|duplicates?|zip)\b|\b(?:file|folder|downloads?)\b.*\b(?:dhoond|kahan|saaf|arrange|hatao|lagao)/i;
+export const FILES_ASK = new RegExp([
+  // The places and the jobs done to them.
+  String.raw`\b(?:files?|folders?|downloads?|documents folder|my documents|desktop folder|on my desktop|pictures folder|videos folder|music folder|organi[sz]e|tidy|clean ?up|declutter|rename|recycle bin|trash|finder|file explorer|biggest|largest|duplicates?|zip|unzip)\b`,
+  // What people call the files themselves.
+  String.raw`\b(?:pdfs?|docx?|xlsx?|pptx?|csv|screenshots?|invoices?|receipts?|bills?|resume|cv|biodata|cover letter|passport|aadhaa?r|pan card|tax(?:es)? (?:return|form|file|document)s?|itr|payslips?|salary slip|offer letter|contract|agreement|certificates?|marksheets?|transcripts?|tickets?|boarding pass|statements?|spreadsheets?|presentations?|slides|deck|reports?|photos?|pictures?|images?|wallpapers?|recordings?|videos?|songs?|mp3s?|mp4s?)\b`,
+  // A file by its type: "budget.xlsx", "the .pdf".
+  String.raw`\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|heic|mp4|mov|mp3|zip)\b`,
+  // "the one I downloaded", "what I saved yesterday".
+  String.raw`\b(?:i|we) (?:just )?(?:downloaded|saved|exported|scanned|received)\b`,
+  // Hinglish.
+  String.raw`\b(?:file|folder|downloads?)\b.*\b(?:dhoond|kahan|saaf|arrange|hatao|lagao|kholo)`,
+].join("|"), "i");
 
 /** How long the planner waits to learn which tools it may use before it goes without. */
 const CARDS_WAIT_MS = 5000;
@@ -270,6 +281,32 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   });
 
   return { store, hub, tasks, redirectUrl, signIn, google: withFetch, custom, directory: o.directory ?? directoryStore(), runtimeFor };
+}
+
+/**
+ * "THIS COMPUTER" ON ITS OWN, for a server whose connected apps are off (CONNECTORS false). The person's own files need
+ * no account, no key and no sign-in, so they are not held back with the apps: the same cards, the same reading of a USE
+ * (deviceUse), the same addendum, and nothing that reaches a store or an app. AGENT_DEVICE_FILES turns it off.
+ */
+export function deviceRuntime(profileLanguage?: () => Promise<string | undefined>): ConnectorsRuntime {
+  const language = (opts: { language?: string }) => async () => (isHinglish(opts.language) ? opts.language : await profileLanguage?.().catch(() => undefined)) ?? opts.language;
+  return {
+    async cards(req, said) {
+      if (!offersDevice(DEVICE_DEF, req)) return null;
+      if (!((req.history ?? []).some((t) => t.did?.startsWith("DEVICE ")) || FILES_ASK.test(said))) return null;
+      const cards = deviceToolInfos().map((t) => cardOf(DEVICE_DEF, t));
+      const earlier = deviceResults(req.history);
+      return {
+        system: stableBlock("ask_planner"),
+        message: (base, results, fix) => `${CONNECTOR_ADDENDUM}\n${DEVICE_ADDENDUM}\n${withConnectorContext(base, cards, [...earlier, ...results], fixLine(fix))}`,
+      };
+    },
+    async use(_runId, _said, line, opts) {
+      if (line.connector !== DEVICE_ID) return { kind: "stopped", message: "Connected apps aren't on here yet.", code: "unknown_tool" };
+      return deviceUse(line, opts, language(opts));
+    },
+    settle: async () => {},
+  };
 }
 
 /** Tailzu's own line for a USE to put right (validate.ts), first in <tools>: "fix: google-tasks.add_task — missing "title"". */

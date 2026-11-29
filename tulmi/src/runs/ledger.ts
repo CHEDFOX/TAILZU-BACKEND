@@ -75,7 +75,7 @@ export interface StepWatch {
   /** The plan dep's log: each planner call, written to agent_calls as it arrives (after a drained stream too). */
   call(c: CallRecord): void;
   /** The person's apps, each USE counted (its kind, its tool's declared risk), never its arguments. */
-  watch(rt: ConnectorsRuntime, hub: ConnectorHub): ConnectorsRuntime;
+  watch(rt: ConnectorsRuntime, hub: ConnectorHub | null): ConnectorsRuntime;
   /** The phone's question back, held for its answer (written by end()). */
   waitForAnswer(turns: AgentTurn[]): void;
   /** The receipt the step sent, if it sent one; after end(), made final with what the step returned. */
@@ -283,7 +283,7 @@ class Step implements StepWatch {
     else void this.d.after(() => this.d.store().addCalls(this.s.userId, [row]));
   }
 
-  watch(rt: ConnectorsRuntime, hub: ConnectorHub): ConnectorsRuntime {
+  watch(rt: ConnectorsRuntime, hub: ConnectorHub | null): ConnectorsRuntime {
     const tally = this.tally;
     const userId = this.s.userId;
     return {
@@ -415,7 +415,9 @@ function withoutNote(t: AgentTurn): AgentTurn {
 }
 
 /** Whether a tool that ran and answered changed something: its declared risk is not a read. Unsure counts as a change, so a run is never wrongly offered again. */
-async function changes(hub: ConnectorHub, userId: string, line: { connector: string; tool: string }): Promise<boolean> {
+async function changes(hub: ConnectorHub | null, userId: string, line: { connector: string; tool: string }): Promise<boolean> {
+  // No apps (only "This computer"): unsure, so counted as a change.
+  if (!hub) return true;
   try {
     const def = await hub.resolve(userId, line.connector);
     if (!def) return true;
