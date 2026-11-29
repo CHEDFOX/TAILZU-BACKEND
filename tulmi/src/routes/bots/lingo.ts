@@ -572,7 +572,7 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
     const mark =
       // A gap in a sentence is answered by choosing a word; when the bank had no sentence for it, exerciseFor fell
       // back to writing, and `ex.kind` says so, so it is marked the way it was actually asked.
-      kind === "choose" || kind === "reply" || ex.kind === "blank" ? gradeChoice(picked ?? -1, ex.correct, ex.options)
+      kind === "choose" || kind === "reply" || kind === "listen" || ex.kind === "blank" ? gradeChoice(picked ?? -1, ex.correct, ex.options)
       : kind === "chips" || ex.kind === "chips" ? gradeChips(chips, [ex.item.split(" ").filter(Boolean)])
       : kind === "talk" ? gradeUsed(said, ex.accepted)
       : kind === "say" || kind === "speak" ? gradeSpoken(said, ex.accepted)
@@ -631,7 +631,7 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
       asked: ex.kind,
       // WHICH OPTION WAS RIGHT, for a question answered by picking one: the screen lights it and greys the rest
       // before the set moves on (lingoPage.ts choices). Only now, after the pick is marked, so nothing is given away.
-      ...(ex.kind === "choose" || ex.kind === "reply" || ex.kind === "blank" ? { correct: ex.correct } : {}),
+      ...(ex.kind === "choose" || ex.kind === "reply" || ex.kind === "listen" || ex.kind === "blank" ? { correct: ex.correct } : {}),
     });
   });
 }

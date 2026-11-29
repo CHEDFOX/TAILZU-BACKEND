@@ -218,6 +218,8 @@ function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) 
   // Finding a site by name, and signing in at its own page. Only offered to a build that can draw a panel: a
   // "Sign in" that opens a screen the app cannot render is a dead end with a name on it.
   if (canLive(ctx) || canSiteView(ctx)) body.push(...findBlock(canSiteView(ctx)));
+  // The window has no browser of its own to sign in with yet: it shows what the phone holds, and says where to add one.
+  else if (ctx.client === "desktop") body.push(sectionLabel("Connect a site"), meta("Sign in to a site from X0 Bot on your phone: Connected apps, then Sites. What it reads shows here too.", { size: 13, color: C.idle, lines: 3 }));
 
   // THE PHONE'S READERS: one unseen SiteView for each watch whose turn it is, on a site held on this phone. The
   // server keeps the manners (phoneRead answers an early read from what it has), so this only says who reads.

@@ -176,15 +176,17 @@ function hintCard(a: SettingsApp): Node {
   ], { gap: 6, width: 260, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, boxShadow: "0 12px 32px rgba(10,10,10,.12)" });
 }
 
-function appTile(ctx: BotsCtx, a: SettingsApp): Node {
+function appTile(ctx: BotsCtx, a: SettingsApp, xode = false): Node {
   const art = appIconNode(a.id, 26) ?? icon("link", { size: 20 });
   const mark: Node = {
     ...box([art], { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
     ...(ctx.can.has(HOVER_HINT) ? { props: { hint: hintCard(a), hintLabel: a.oneLine } } : {}),
   };
   const on = !!a.connected && !a.needsSignIn;
-  const right: Node = on
-    ? row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2e9e5b" }), text("Connected", { size: 12, color: C.meta })], { gap: 6 }, open(SCREENS.appConnect, { id: a.id }))
+  // GitHub signed in for Xode (its own link, code/oauth.ts or the App) is connected too, as the Connected apps page says.
+  const viaXode = !on && !a.connected && xode && a.id === "github";
+  const right: Node = on || viaXode
+    ? row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2e9e5b" }), text(viaXode ? "Connected · Xode" : "Connected", { size: 12, color: C.meta })], { gap: 6 }, viaXode ? open(SCREENS.code) : open(SCREENS.appConnect, { id: a.id }))
     : secondaryButton(a.connected ? "Sign in again" : "Connect", a.connected ? open(SCREENS.appConnect, { id: a.id }) : connect(a), { size: "md" });
   return row([
     mark,
@@ -201,7 +203,9 @@ function apps(ctx: BotsCtx, d: SettingsData): Node {
   const hover = ctx.can.has(HOVER_HINT);
   return part("Connected apps", [
     // Three across, every tile the same width (a Grid with columns; the window draws it as a CSS grid).
-    { type: "Grid", props: { columns: 3, gap: 10 }, style: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 }, children: all.map((x) => appTile(ctx, x)) },
+    { type: "Grid", props: { columns: 3, gap: 10 }, style: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 }, children: all.map((x) => appTile(ctx, x, !!a.github)) },
+    // Shops and services with no app to connect (src/sites): what is signed in and watched, from the phone or here.
+    line({ label: "Sites you sign in to", sub: "Shops and services with no app to connect — your orders, bills and parcels", onPress: open(SCREENS.sites) }),
   ], `Your bots use an app only when you ask.${hover ? " Point at an app's icon to see what it does." : ""}`);
 }
 

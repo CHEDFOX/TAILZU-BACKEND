@@ -434,20 +434,21 @@ export const END: Record<Performance, { head: string; body: string }> = {
  * others gone grey, and the one they picked, when it was not the right one, says so. Only then does Next appear
  * (setScreen step), so a wrong pick is always shown its answer before the set moves on.
  */
-function choices(options: readonly string[], answer: (body: Record<string, unknown>) => ActionRef): Node[] {
+function choices(options: readonly string[], answer: (body: Record<string, unknown>) => ActionRef, meanings: readonly string[] = []): Node[] {
+  const means = (i: number, color?: string): Node[] => (meanings[i] ? [meta(meanings[i]!, { size: 12, ...(color ? { color } : {}) })] : []);
   const pick = (i: number): ActionRef => seq({ kind: "setState", path: "picked", value: i }, answer({ picked: i }));
   const shown = (o: string, i: number): Node[] => [
     when({ eq: ["mark.correct", i] }, row([
-      text(o, { size: 15, weight: 600, lineHeight: 20, style: { flexGrow: 1, flexShrink: 1 } }),
+      col([text(o, { size: 15, weight: 600, lineHeight: 20 }), ...means(i)], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       icon("check", { size: 16, weight: 2.2 }),
     ], { gap: 12, paddingVertical: 14, paddingHorizontal: 16, minHeight: 48, backgroundColor: C.surface })),
     when({ neq: ["mark.correct", i] }, row([
-      text(o, { size: 15, lineHeight: 20, color: C.idle, style: { flexGrow: 1, flexShrink: 1 } }),
+      col([text(o, { size: 15, lineHeight: 20, color: C.idle }), ...means(i, C.idle)], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       when({ eq: ["picked", i] }, text("your pick", { size: 12, color: C.idle })),
     ], { gap: 12, paddingVertical: 14, paddingHorizontal: 16, minHeight: 48 })),
   ];
   return [
-    when({ falsy: "mark" }, listCard(options.map((o, i) => listRow({ label: o, onPress: pick(i) })))),
+    when({ falsy: "mark" }, listCard(options.map((o, i) => listRow({ label: o, ...(meanings[i] ? { sub: meanings[i] } : {}), onPress: pick(i) })))),
     when({ truthy: "mark" }, listCard(options.map((o, i) => col(shown(o, i))))),
   ];
 }
@@ -509,10 +510,10 @@ function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
   }
   if (ex.kind === "listen") {
     return [
-      head("Type what you hear"),
+      // Heard, then picked out of a few: nothing to type.
+      head("Pick what you hear"),
       secondaryButton("Play it again", { kind: "speak", text: ex.prompt, loud: true }),
-      inputBox([field("lingo-heard", "said", "what you heard")], { radius: RADIUS.card }),
-      primaryButton("Check", answer({ said: "$state.said" })),
+      ...choices(ex.options, answer, ex.meanings ?? []),
     ];
   }
   if (ex.kind === "say" || ex.kind === "speak" || ex.kind === "talk") {

@@ -24,6 +24,7 @@
  * shortened or stopped for money (the owner's answer), so it asks no day budget and adds nothing to one; what it cost is recorded on
  * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
+import { readOrderAsk } from "../sites/history/ask.js";
 import { randomUUID } from "node:crypto";
 import { Limiter, SpendMeter } from "../artifacts/limits.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
@@ -800,6 +801,10 @@ export function touchesWhatTheyConnected(message: string, apps: ReadonlyArray<{ 
     const host = s.toLowerCase().replace(/^www\./, "");
     if (word(host) || word(host.split(".")[0] ?? "")) return true;
   }
+  // "can't you see my connected apps?": a question about what it can reach goes to the bot that is told.
+  if (ABOUT_REACH.some((r) => r.test(m))) return true;
+  // "order food for me", "get me a biryani": an order is something only their signed-in sites can answer (sites/history/ask.ts).
+  if (sites.length && readOrderAsk(message)) return true;
   const things = apps.length ? APP_THINGS : [];
   const siteThings = sites.length ? SITE_THINGS : [];
   return [...things, ...siteThings].some((r) => r.test(m));
@@ -808,6 +813,8 @@ export function touchesWhatTheyConnected(message: string, apps: ReadonlyArray<{ 
 const GENERIC_APP_WORDS = new Set(["google", "microsoft", "apple", "calendar", "drive", "mail"]);
 /** What a connected app holds, as people ask for it. */
 const APP_THINGS = [/\b(?:my|the)\s+(?:inbox|emails?|mails?|calendar|meetings?|events?|docs?|documents?|sheets?|spreadsheet|drive|files?|notes?|tasks?|to-?dos?|tickets?|issues?|channels?|messages?)\b/, /\b(?:send|reply|forward|draft|email|mail)\b.{0,40}\b(?:email|mail|to)\b/, /\b(?:schedule|book|add|move|cancel)\b.{0,30}\b(?:meeting|event|call|calendar)\b/];
+/** A question about what it can reach: their connected apps, accounts or signed-in sites. */
+const ABOUT_REACH = [/\b(?:connected|linked|signed\s+in|logged\s+in)\s+(?:apps?|accounts?|sites?|services?)\b/, /\b(?:my|the)\s+(?:apps|accounts|connections|integrations)\b/, /\bwhat\s+(?:apps?|sites?|accounts?)\b.{0,30}\b(?:connected|see|access|reach|use)\b/, /\b(?:am\s+i|i'?m|i\s+am)\s+(?:signed|logged)\s+in\b/];
 /** What a signed-in site holds. */
 const SITE_THINGS = [/\b(?:my|the)\s+(?:order|orders|parcel|package|delivery|shipment|booking|bill|application|refund|return|subscription)\b/, /\bwhere\s+is\s+my\b/, /\b(?:track|tracking)\b/];
 

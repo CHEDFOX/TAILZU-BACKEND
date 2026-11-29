@@ -455,6 +455,38 @@ describe("Talk's screen", () => {
     expect(JSON.stringify(off)).not.toContain("Your people and spaces");
   });
 
+  describe("an order asked before any orders were read (did.orderWait)", () => {
+    const thread = { turns: [
+      { id: "m1", role: "me", text: "order something for me", at: 1 },
+      { id: "b1", role: "bot", text: "Let me look at what you order on Swiggy.", at: 2, did: { orderWait: "swiggy.com|order something for me" } },
+    ], session: "s", people: [] };
+    const api = (plan: unknown, readers: unknown[]) => ({
+      "GET /v1/botsapp/talk?limit=40": thread,
+      "POST /v1/botsapp/bots/sites/order/plan": plan,
+      "GET /v1/botsapp/bots/sites/portraits": { portraits: [], readers },
+    });
+    const pick = { site: "swiggy.com", place: "Meghana Foods", items: [{ name: "Chicken Biryani", qty: 1 }], why: "Your usual Friday dinner", url: "https://www.swiggy.com/search?query=Meghana%20Foods" };
+
+    it("reads the orders page on the phone while a card says so", async () => {
+      const s = JSON.stringify(await build(api({ options: [] }, [{ site: "swiggy.com", url: "https://www.swiggy.com/my-account/orders" }])));
+      expect(s).toContain("Getting your picks");
+      expect(s).toContain("SiteView");
+      expect(s).toContain("/my-account/orders");
+    });
+
+    it("draws the picks once the orders are read", async () => {
+      const s = JSON.stringify(await build(api({ options: [pick] }, [])));
+      expect(s).toContain("Meghana Foods");
+      expect(s).not.toContain("Getting your picks");
+    });
+
+    it("says so, and opens the site, when the read found no orders", async () => {
+      const s = JSON.stringify(await build(api({ options: [] }, [])));
+      expect(s).toContain("couldn't find past orders on Swiggy");
+      expect(s).toContain("Open Swiggy");
+    });
+  });
+
   it("has the two pills, Talk where you are and Xode a tap away", async () => {
     const s = await build(TALK_API as Record<string, unknown>);
     const json = JSON.stringify(s);

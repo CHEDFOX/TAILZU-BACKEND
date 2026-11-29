@@ -124,6 +124,15 @@ describe("an ask about something they connected (bots/service.ts touchesWhatThey
       expect(touchesWhatTheyConnected(m, [], ["amazon.in", "swiggy.com"]), m).toBe(true);
     }
   });
+  it("an order, when they are signed in to a site, and a question about what it can reach", () => {
+    for (const m of ["order food for me", "get me a biryani", "I'm hungry"]) expect(touchesWhatTheyConnected(m, [], ["swiggy.com"]), m).toBe(true);
+    for (const m of ["cant you see the connected apps", "what apps can you access?", "am I signed in to swiggy", "check my accounts"]) {
+      expect(touchesWhatTheyConnected(m, [], ["swiggy.com"]), m).toBe(true);
+      expect(touchesWhatTheyConnected(m, apps, []), m).toBe(true);
+    }
+    // No site to order from: an order ask is not about anything they connected.
+    expect(touchesWhatTheyConnected("order food for me", apps, [])).toBe(false);
+  });
   it("is not plain chat, and nothing at all when they have connected nothing", () => {
     for (const m of ["tell me a joke", "what is the capital of Peru?", "translate good morning to Hindi", "explain google's history"]) {
       expect(touchesWhatTheyConnected(m, apps, ["amazon.in"]), m).toBe(false);
