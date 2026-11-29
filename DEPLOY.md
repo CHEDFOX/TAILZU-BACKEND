@@ -370,8 +370,10 @@ needs no key, migration or sign-in, since the desktop does the work on the
 person's own files and the server only reads the planner's request. Set
 `AGENT_DEVICE_FILES=false` to turn it off. The desktop decides the folders
 (Downloads, Desktop and Documents, plus Pictures, Videos and Music while
-`desktop.files.moreFolders` is on); keep the privacy policy's list of folders
-in step with that knob.
+`desktop.files.moreFolders` is on, and the rest of the home folder and other
+drives while `desktop.files.everywhere` is on, never their system, Library,
+AppData or hidden folders); keep the privacy policy's list of folders in step
+with those knobs.
 
 ## Connected apps (Ask acting in Notion, Linear, Jira and so on)
 
