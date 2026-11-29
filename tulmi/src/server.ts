@@ -554,6 +554,8 @@ const routines = createRoutines({
   note: async (userId, slug, text, extra) => { await routineChat?.note(userId, slug, text, { quiet: true, ...(extra ? { extra } : {}) }); },
   askPush: (userId, p, key) => notifyBot(userId, "bot_ask", p, key),
 });
+// A made bot's jobs run as routines (src/bots/blueprint/service.ts syncJobs).
+bots?.useRoutines(routines);
 if (routines) {
   const stopRoutines = startRoutines(routines, app.log);
   app.addHook("onClose", async () => { stopRoutines(); });

@@ -151,6 +151,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       ["code_chat_threads", null], ["code_project_settings", null], ["code_pr_care", null],
       // The bots platform (migration 0038): their bots, the API keys (only hashes), saved commands, and what their bots remember of them.
       ["bots", null], ["bot_keys", null], ["bot_commands", null], ["bot_facts", null], ["bot_threads", null],
+      // A made bot's own rows (migration 0121): its inventory, its expenses. They cascade from the bot too.
+      ["bot_records", null],
       // A fitness bot's daily steps and workouts (migration 0090). It cascades from the account and from the bot; it is listed
       // here so the most sensitive thing X0 Bot holds goes first and by name, not only by a cascade nobody can see.
       ["bot_health_days", null],

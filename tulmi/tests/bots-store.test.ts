@@ -152,7 +152,7 @@ describe("the Supabase twin", () => {
     expect(t.calls("insert")[0]![0]).toEqual({
       id: ID, user_id: ALICE, slug: "workout-buddy", name: "Workout buddy", colour: "sea", purpose: "Plans workouts.", principles: ["Be brief."],
       skills: bot().skills, knowledge: [], tone: "upbeat", budgets: { perRequestPaise: 150, dailyPaise: 800 }, public_card: false,
-      created_at: "2026-10-27T00:00:00.000Z", updated_at: "2026-10-27T00:00:00.000Z", brief: null,
+      created_at: "2026-10-27T00:00:00.000Z", updated_at: "2026-10-27T00:00:00.000Z", brief: null, blueprint: null,
     });
     expect(made).toMatchObject({ id: ID, ownerId: ALICE, slug: "workout-buddy", colour: "sea", publicCard: false, visibility: "private" });
     expect(made.skills).toEqual({ web: true, files: false, artifacts: false, code: false, research: false, health: false, healthSleep: false, healthSource: "health", connectors: ["google-calendar"] });

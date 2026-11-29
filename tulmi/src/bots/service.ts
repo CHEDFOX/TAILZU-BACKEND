@@ -24,6 +24,9 @@
  * shortened or stopped for money (the owner's answer), so it asks no day budget and adds nothing to one; what it cost is recorded on
  * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
+import { MadeBots } from "./blueprint/service.js";
+import { recordStore, type RecordStore } from "./blueprint/records.js";
+import type { Routines } from "../routines/service.js";
 import { jobChanged, writeBrief } from "./brief.js";
 import { randomUUID } from "node:crypto";
 import { Limiter, SpendMeter } from "../artifacts/limits.js";
@@ -84,6 +87,8 @@ export interface BotsOptions {
    * answer nobody, the owner included, and their keys do not work, until Keep my account.
    */
   stopped?: (userId: string) => Promise<boolean>;
+  /** A made bot's own rows (bots/blueprint/records.ts): memory or Supabase by default. */
+  records?: RecordStore;
 }
 
 /** What the person is shown of a key: never the key. */
@@ -165,6 +170,7 @@ const defOf = (b: StoredBot): BotDef => ({
   id: b.id, ownerId: b.ownerId, slug: b.slug, name: b.name, colour: b.colour, purpose: b.purpose, principles: [...b.principles],
   skills: { ...b.skills, connectors: [...b.skills.connectors] }, knowledge: [...b.knowledge], tone: b.tone, visibility: "private", budgets: { ...b.budgets },
   ...(b.brief ? { brief: { ...b.brief } } : {}),
+  ...(b.blueprint ? { blueprint: structuredClone(b.blueprint) } : {}),
 });
 
 function viewOf(def: BotDef, stored?: Pick<StoredBot, "publicCard" | "createdAt" | "updatedAt"> | null): BotView {
@@ -206,7 +212,16 @@ export class Bots {
     this.keyRate = new Limiter(this.limits.keyRatePerMin, 60_000, clock);
     this.draftRate = new Limiter(this.limits.draftsPerHour, 3_600_000, clock);
     this.stopped = o.stopped ?? ((userId) => isLeaving(userId));
+    // A made bot's blueprint at work: its rows, changing itself, its jobs as routines (attached once they are built), site steps.
+    this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), routines: () => this.routines, now: this.now });
+    if (!this.ports.made) this.ports.made = { made: this.made, bot: (userId, botId) => this.store.getBot(userId, botId) };
   }
+
+  /** A made bot's blueprint at work (bots/blueprint/service.ts): for its routes and its screen. */
+  readonly made: MadeBots;
+  private routines: Routines | null = null;
+  /** The routines, built after the bots (server.ts): a made bot's jobs run as them. */
+  useRoutines(r: Routines | null): void { this.routines = r; }
 
   /** Nothing runs for a person whose bots are stopped (their account waits to be deleted). */
   /** Set by `useHealth`. Absent only in a test that made `Bots` by hand; then there are no days to drop either. */

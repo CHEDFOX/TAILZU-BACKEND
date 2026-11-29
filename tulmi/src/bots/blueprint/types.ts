@@ -1,0 +1,123 @@
+/**
+ * A BOT'S BLUEPRINT: WHAT A BOT SOMEBODY MADE IS BUILT FROM, SO IT CAN BE ANY KIND OF BOT.
+ *
+ *   tables       its own data: an inventory, expenses, a reading list — each a few typed fields (records.ts keeps the rows)
+ *   connections  the apps and signed-in sites it works in, and what it may do there (read, or change/act — always asking first)
+ *   jobs         what it does by itself: a task, and what starts it (a schedule, or keeping an eye on an app or site every few
+ *                hours); each job is a routine underneath (jobs.ts), so it runs, logs and pauses the way every routine does
+ *   metrics      the numbers its screen leads with: a count, or a sum of a money or number field, optionally of some rows only
+ *
+ * The maker writes it (maker.ts), the checks hold it (check below), the run gives the bot tools for it (tools.ts), and the screen
+ * is drawn from it (screens/bots/blueprintPage.ts). Nothing here is free text that reaches a model as instructions except the
+ * jobs' tasks and the names, which are the owner's own words about their own bot.
+ */
+import { z } from "zod";
+import { cleanSchedule, type Schedule } from "../../routines/words.js";
+
+export const FIELD_TYPES = ["text", "number", "money", "date", "choice", "yesno"] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+
+export const BLUEPRINT_LIMITS = { tables: 4, fields: 12, jobs: 6, metrics: 4, connections: 8, options: 12, records: 2000 } as const;
+
+const key = z.string().min(1).max(40).regex(/^[a-z][a-z0-9_]*$/, "a key is lower case letters, digits and _");
+const label = z.string().trim().min(1).max(60);
+
+export const FieldSchema = z.object({
+  key, label, type: z.enum(FIELD_TYPES),
+  options: z.array(z.string().trim().min(1).max(40)).max(BLUEPRINT_LIMITS.options).optional(),
+  required: z.boolean().optional(),
+}).strict();
+export type Field = z.infer<typeof FieldSchema>;
+
+export const TableSchema = z.object({
+  key, name: label,
+  fields: z.array(FieldSchema).min(1).max(BLUEPRINT_LIMITS.fields),
+  /** The field a row is called by on the screen. */
+  title: key,
+}).strict();
+export type Table = z.infer<typeof TableSchema>;
+
+export const ConnectionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("app"), id: z.string().min(1).max(80), may: z.enum(["read", "change"]) }).strict(),
+  z.object({ kind: z.literal("site"), site: z.string().min(3).max(80), may: z.enum(["read", "act"]) }).strict(),
+]);
+export type Connection = z.infer<typeof ConnectionSchema>;
+
+const ScheduleSchema = z.unknown().transform((v, ctx) => {
+  const s = cleanSchedule(v);
+  if (!s) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: "a schedule is every day, weekdays, some weekdays, a day of the month, or every few hours" }); return z.NEVER; }
+  return s;
+});
+
+export const TriggerSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("schedule"), schedule: ScheduleSchema }).strict(),
+  /** Keep an eye on an app or a site: look every `hours` and act on what is new. */
+  z.object({ kind: z.literal("watch"), source: z.string().min(1).max(80), hours: z.number().int().min(1).max(12) }).strict(),
+  /** Only when asked: a job the person starts from the screen or in its chat. */
+  z.object({ kind: z.literal("ask") }).strict(),
+]);
+export type Trigger = { kind: "schedule"; schedule: Schedule } | { kind: "watch"; source: string; hours: number } | { kind: "ask" };
+
+export const JobSchema = z.object({
+  key, name: label,
+  task: z.string().trim().min(3).max(600),
+  trigger: TriggerSchema,
+  on: z.boolean().default(true),
+  /** The routine that runs it (jobs.ts), once made. */
+  routine: z.string().max(80).optional(),
+}).strict();
+export type Job = Omit<z.infer<typeof JobSchema>, "trigger"> & { trigger: Trigger };
+
+export const MetricSchema = z.object({
+  label, table: key, op: z.enum(["count", "sum"]), field: key.optional(),
+  where: z.object({ field: key, is: z.union([z.string().max(60), z.number(), z.boolean()]) }).strict().optional(),
+}).strict();
+export type Metric = z.infer<typeof MetricSchema>;
+
+export const BlueprintSchema = z.object({
+  v: z.literal(1).default(1),
+  tables: z.array(TableSchema).max(BLUEPRINT_LIMITS.tables).default([]),
+  connections: z.array(ConnectionSchema).max(BLUEPRINT_LIMITS.connections).default([]),
+  jobs: z.array(JobSchema).max(BLUEPRINT_LIMITS.jobs).default([]),
+  metrics: z.array(MetricSchema).max(BLUEPRINT_LIMITS.metrics).default([]),
+}).strict();
+export interface Blueprint { v: 1; tables: Table[]; connections: Connection[]; jobs: Job[]; metrics: Metric[] }
+
+export const EMPTY_BLUEPRINT: Blueprint = { v: 1, tables: [], connections: [], jobs: [], metrics: [] };
+
+/** A blueprint read from anywhere (the database, a model, a request): the schema's, or null. */
+export function readBlueprint(v: unknown): Blueprint | null {
+  const r = BlueprintSchema.safeParse(v);
+  return r.success ? (r.data as Blueprint) : null;
+}
+
+/**
+ * WHAT HOLDS A BLUEPRINT TOGETHER beyond its shape: every name it points at exists. A title, a metric, a choice field's options,
+ * keys that are not repeated. Each problem in words, for the maker to repair (maker.ts) or a person to read.
+ */
+export function checkBlueprint(b: Blueprint): string[] {
+  const out: string[] = [];
+  const dup = (xs: string[], what: string) => { const seen = new Set<string>(); for (const x of xs) { if (seen.has(x)) out.push(`two ${what} are called "${x}"`); seen.add(x); } };
+  dup(b.tables.map((t) => t.key), "tables");
+  dup(b.jobs.map((j) => j.key), "jobs");
+  for (const t of b.tables) {
+    dup(t.fields.map((f) => f.key), `fields in ${t.key}`);
+    if (!t.fields.some((f) => f.key === t.title)) out.push(`table ${t.key}: its title "${t.title}" is not one of its fields`);
+    for (const f of t.fields) if (f.type === "choice" && !(f.options?.length)) out.push(`table ${t.key}: ${f.key} is a choice with no options`);
+  }
+  for (const m of b.metrics) {
+    const t = b.tables.find((x) => x.key === m.table);
+    if (!t) { out.push(`metric "${m.label}": there is no table ${m.table}`); continue; }
+    if (m.op === "sum") {
+      const f = t.fields.find((x) => x.key === m.field);
+      if (!f || (f.type !== "number" && f.type !== "money")) out.push(`metric "${m.label}": a sum needs a number or money field of ${t.key}`);
+    }
+    if (m.where && !t.fields.some((x) => x.key === m.where!.field)) out.push(`metric "${m.label}": ${m.where.field} is not a field of ${t.key}`);
+  }
+  for (const j of b.jobs) {
+    if (j.trigger.kind === "watch" && !b.connections.some((c) => (c.kind === "app" ? c.id : c.site) === (j.trigger as { source: string }).source)) {
+      out.push(`job ${j.key}: it watches ${j.trigger.source}, which is not one of its connections`);
+    }
+  }
+  return out;
+}

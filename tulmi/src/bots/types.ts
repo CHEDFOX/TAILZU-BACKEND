@@ -99,9 +99,12 @@ export interface BotDef {
   budgets: BotBudgets;
   /** A made bot's: what it is for and what it is not, written by bots/brief.ts and read by Talk's router (door.ts). */
   brief?: BotBrief;
+  /** A made bot's parts: its tables, connections, jobs and the numbers on its screen (bots/blueprint). */
+  blueprint?: Blueprint;
 }
 
 export interface BotBrief { for: string; not: string }
+import type { Blueprint } from "./blueprint/types.js";
 
 /** A bot as it is kept. */
 export interface StoredBot extends BotDef {

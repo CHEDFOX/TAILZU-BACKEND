@@ -24,6 +24,7 @@
  * THE WORDS: nothing a person said or the bot answered is logged here. The answer is checked once more on the way out: a string that looks like a
  * secret, or one of our API keys, is taken out, whatever the model was told.
  */
+import { blueprintWords } from "./blueprint/tools.js";
 import { randomUUID } from "node:crypto";
 import { BudgetExceeded, callModel, type GatewayDeps } from "../code/brain/gateway.js";
 import { inRequestSpend } from "../code/brain/spend.js";
@@ -191,7 +192,9 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const cinema = bot.ownerId === null && bot.slug === CINEMA_SLUG ? await cinemaDigest(r.userId).catch(() => null) : null;
   // In Talk: what they connected and the sites they are signed in to, so the bot knows what it can reach and what it cannot.
   const reach = r.everyApp ? await reachOf(d, r.userId, connected).catch(() => null) : null;
-  const knowledge = [know?.text, mail, meet, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
+  // A made bot's blueprint: its tables, jobs and where it works, so it uses its tools for them (bots/blueprint).
+  const made = bot.blueprint ? blueprintWords(bot.blueprint) : "";
+  const knowledge = [made, know?.text, mail, meet, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
   // The addresses this turn reads: the only ones a drawing may link to or show (show/links.ts). Every tool's result joins them below.
   const read = new Seen();
   read.add(r.message);
@@ -201,6 +204,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const kit = await buildTools({
     bot, userId: r.userId, runId, ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
     ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
+    ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}),
   });
   notes.push(...record.notes.splice(0));
   if (kit.notConnected.length) notes.push(`Not connected yet: ${kit.notConnected.join(", ")}. Connect ${kit.notConnected.length === 1 ? "it" : "them"} in X0 Bot to let this bot use ${kit.notConnected.length === 1 ? "it" : "them"}.`);

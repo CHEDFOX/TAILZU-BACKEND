@@ -8,6 +8,7 @@
  *                  connectors/tasks.ts use(): the SAME permission tiers as the assistant's (read runs; a change asks the owner the first time, and runs
  *                  by itself only after they said yes to that kind of change, or set it to Allow on an app they added), the same audit, the same card.
  */
+import type { MadePort } from "./blueprint/tools.js";
 import type { Artifacts } from "../artifacts/index.js";
 import type { ConnectorDef } from "../connectors/catalog.js";
 import type { Connectors } from "../connectors/index.js";
@@ -62,6 +63,8 @@ export interface BotPorts {
    * watching one more page. Nothing here presses, types or pays. Absent, or null: no sites.
    */
   sites?: () => BotSites | null;
+  /** A made bot's blueprint at work (src/bots/blueprint): its rows, changing itself, steps on a site. Absent: no blueprint tools. */
+  made?: MadePort | null;
 }
 
 /** A person's signed-in sites, as a bot sees them (read only). */

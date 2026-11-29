@@ -26,6 +26,7 @@
  * returns is data, fenced; what is waiting for the owner comes back to the bot as "waiting", so it never says a thing is done that is not. An app the owner
  * gave the bot that is not connected yet has no tools, and the bot is told so it can say how to connect it.
  */
+import { madeTools } from "./blueprint/tools.js";
 import type { ArtifactService } from "../artifacts/service.js";
 import { ARTIFACT_TOOLS, isArtifactTool, runArtifactTool } from "../artifacts/tools.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
@@ -58,7 +59,9 @@ export interface ToolRecord {
 export const newRecord = (): ToolRecord => ({ cards: [], tools: [], approvals: [], artifacts: [], opens: [], notes: [] });
 
 export interface ToolEnv {
-  bot: Pick<BotDef, "id" | "name" | "skills" | "knowledge">;
+  bot: Pick<BotDef, "id" | "name" | "skills" | "knowledge" | "blueprint">;
+  /** The person's offset, for a job a change makes (blueprint/tools.ts). */
+  tz?: number;
   userId: string;
   /** One id for the whole request: the connected apps group what it does into one task under it. */
   runId: string;
@@ -342,6 +345,14 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         return { content: typeof m === "string" && m ? m : "Couldn't watch that page.", ok: false };
       }
     });
+  }
+
+  // ---- a made bot's blueprint: its own rows, changing itself, steps on a site (src/bots/blueprint)
+  if (bot.blueprint && ports.made) {
+    for (const t of madeTools({ port: ports.made, userId, botId: bot.id, blueprint: bot.blueprint, record: env.record, ...(env.tz !== undefined ? { tz: env.tz } : {}) })) {
+      defs.push(t.def);
+      handlers.set(t.def.name, (a) => t.run(a));
+    }
   }
 
   return {
