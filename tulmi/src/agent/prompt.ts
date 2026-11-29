@@ -105,6 +105,18 @@ export const JOB_NOTE = "A job of many steps: <job> is its plan, steps marked [d
   + "DONE only once the screen shows the whole goal reached; until then, take the next step.";
 
 /**
+ * SAID TO IT, NOT ABOUT THE SCREEN: Tailzu's own line at the head of every step's message. People talk to Ask as they
+ * would to someone beside them ("thanks", "wait", "ok you can go, I'll call you when I need something"), and read as a
+ * task those words sent it looking for something to press. Here, not in the stable block, which has no room left in its
+ * budget (tests/principles.test.ts): the block says to read text outside the fences as how to answer. BYE is read by
+ * lines.ts: its line is said, and a device that takes flow instructions closes the conversation.
+ */
+export const TALK_NOTE = "They may be talking to you, not about the screen. Read what they mean, in any language: thanks, a greeting, small talk, "
+  + "a question about you, wait or never mind get a SAY or two, as a person would answer, then DONE, and nothing is pressed for them. "
+  + "When they are finished with you for now, however they put it (you can go, that's all, I'll call you when I need you), "
+  + "answer only BYE <a short warm line>: it is said, and you leave.";
+
+/**
  * MORE THAN ONE ACTION A STEP (a device that runs a batch): Tailzu's own line at the head of a do-step's message, so the
  * stable block and every other step pay nothing for it. It widens rule 1 for this step only.
  */
@@ -264,7 +276,7 @@ export function agentUserMessage(
   // The sign-in rules, only on a screen that is one, and only on a do-run: a show run answers questions, it never signs in.
   const signIn = mode === "do" && !onAPhone(req.platform) && signInCardOn(userId) && looksLikeSignIn(req.screen);
   const chain = mode === "do" && !onAPhone(req.platform) && (batch ?? 1) > 1;
-  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : [])];
+  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), TALK_NOTE, ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : [])];
   if (kept) parts.push(`<context>\n${fenced(kept)}\n</context>`);
   if (page) parts.push(`<page>\n${fenced(page)}\n</page>`);
   parts.push(`<screen>\n${screenLines(req).join("\n")}\n</screen>`);
