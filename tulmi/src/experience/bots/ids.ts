@@ -45,6 +45,7 @@ export const SCREENS = {
   sites: "bots.sites",               // Things being watched on sites they are signed in to (screens/sites.ts; CLOUD_BROWSER, off)
   sitePanel: "bots.site.signin",     // Their own browser, drawn: the one place a site is signed in (screens/sites.ts; CLOUD_BROWSER, off)
   sitePortrait: "bots.site.portrait", // For you on one site: what is ready, and what X0 did there (screens/sites/forYou.ts; params: site; CLOUD_BROWSER, off)
+  siteAct: "bots.site.act",          // Steps a made bot got ready on a site, done on their phone when they tap Start (screens/sites/act.ts; params: t)
   siteOrder: "bots.site.order",      // An order X0 made for them, filled into the site's cart on their phone (screens/sites/order.ts; params: o)
   plans: "bots.plans",               // Plans / DPlans
   link: "bots.link",                 // Link a computer: approve a computer's sign-in from the phone (params: l token or c code; screens/link.ts)

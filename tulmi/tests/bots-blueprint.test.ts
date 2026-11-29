@@ -131,3 +131,24 @@ describe("steps on a site", () => {
     expect(siteActStep(act!)).toContain("PAYING.test(said(b))");
   });
 });
+
+describe("the steps screen", () => {
+  it("shows the steps, waits for Start, then runs them on the site's own page; the window sends them to the phone", async () => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    const { SCREENS } = await import("../src/experience/bots/kit.js");
+    const { sealSiteAct } = await import("../src/bots/blueprint/siteAct.js");
+    const s = sealSiteAct({ userId: ALICE, botId: "b", bot: "Shop keeper", site: "seller.example.com", steps: [{ do: "click", target: "Edit Rice" }, { do: "type", target: "Stock", value: "12" }], why: "update rice", now: Date.now() });
+    const t = s.ok ? s.token : "";
+    const build = (client: "phone" | "desktop", user = ALICE) => buildBotsScreen({ screenId: SCREENS.siteAct, client, params: { t }, tzOffsetMinutes: IST, user: { id: user, name: "A" },
+      can: new Set(["BotsKit", "SiteView"]) as never, desk: { pages: client === "desktop", notes: false } } as never, fakeDeps({}));
+    const phone = JSON.stringify(await build("phone"));
+    expect(phone).toContain("Shop keeper on seller.example.com");
+    expect(phone).toContain("press \\\"Edit Rice\\\"");
+    expect(phone).toContain("Start");
+    expect(phone).toContain("x0-act-");
+    const desk = JSON.stringify(await build("desktop"));
+    expect(desk).toContain("runs in the X0 app on your phone");
+    expect(JSON.stringify(await build("phone", BOB))).toContain("These steps have run out");
+  });
+});
