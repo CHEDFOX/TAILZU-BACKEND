@@ -382,7 +382,7 @@ async function planWithModel(
   const apps = deps.connectors ? await deps.connectors.cards(req, s.routeBy ?? s.said) : null;
   if (!apps || !deps.connectors) {
     return follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax }),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx) }),
       stream: deps.plan(stableBlock("ask_planner"), user, deps.signal),
       // The text prompt teaches every model the one order, and its places in
       // a picture are dropped anyway: it has no picture.
@@ -406,7 +406,7 @@ async function planWithModel(
     const fix = use.fix;
     use.fix = undefined;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax }),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx) }),
       stream: deps.plan(apps.system, apps.message(user, use.results, fix), deps.signal),
       order: () => "xy",
       scene: s.scene,
@@ -600,6 +600,9 @@ async function follow(
   }
   return withDraws(result, reader);
 }
+
+/** The device asked for flow instructions, and this server gives them. */
+const takesFlow = (ctx: StepContext) => !!ctx.flow && !!ctx.req.flow && ctx.req.flow.v >= 1;
 
 const drawMax = (ctx: StepContext) => ctx.drawMax ?? getConfig().AGENT_DRAW_MAX;
 

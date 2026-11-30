@@ -121,6 +121,8 @@ export type Line =
   | { verb: "ASK"; text: string }
   | { verb: "LOOK"; why?: string }
   | { verb: "DONE"; text?: string }
+  /** They are finished with it for now ("you can go", "that's all, thanks"): a last line, and the conversation closes. */
+  | { verb: "BYE"; text?: string }
   /** A long job's progress: plan steps finished (1-based as written; the reader makes them 0-based), and a fact to keep. */
   | { verb: "PROGRESS"; done: number[]; note?: string }
   /** The next step is the person's: a password, a code, a CAPTCHA, card details, a choice. */
@@ -304,6 +306,10 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
     case "LOOK": {
       const why = clip(unmark(unquote(arg)), WHY_MAX);
       return why ? { verb, why } : { verb };
+    }
+    case "BYE": {
+      const text = clip(unmark(unquote(arg)), SAY_MAX);
+      return text && /[\p{L}\p{N}]/u.test(text) ? { verb, text } : { verb };
     }
     case "DONE": {
       // "DONE." is the bare verb with a full stop, not a word to say: text
@@ -620,6 +626,8 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine };
 
 export interface ReaderRules {
+  /** The device obeys flow instructions (it asked for them): a BYE may tell it to close the conversation. */
+  flow?: boolean;
   /** Actions honoured in one step (AGENT_BATCH_MAX, to a device that runs a batch): the ones that only fill or type in
    *  (FOCUS, SET, TYPE, WRITE) may be followed by more; the first that changes the screen (PRESS, KEY, SCROLL, OPEN,
    *  REWRITE) is the last. 1, or absent: the first action ends the step, as it always has. */
@@ -770,9 +778,11 @@ export class LineReader {
     this.saysMax = rules.says ?? SAYS_MAX;
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
     this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
+    this.flow = rules.flow === true;
   }
 
   private readonly batch: number;
+  private readonly flow: boolean;
   /** Actions taken in this step so far. */
   private acts = 0;
 
@@ -805,6 +815,17 @@ export class LineReader {
       case "DONE":
         this.done = true;
         return this.out(line.text ? { t: "done", text: line.text } : { t: "done" });
+      case "BYE": {
+        // With a picture it is only a sentence of the answer. Otherwise: its line said, the device told that nothing
+        // follows this answer (the conversation closes, the microphone with it), and the step ends.
+        if (this.picture) return line.text ? this.say(line.text) : [];
+        this.done = true;
+        return [
+          ...(line.text ? this.say(line.text) : []),
+          ...(this.flow ? this.out({ t: "flow", v: 1, afterAnswer: "close" }) : []),
+          ...this.out({ t: "done" }),
+        ];
+      }
       case "PROGRESS":
         // Bookkeeping, honoured on a do-run only; the device keeps it in the job's ledger.
         if (this.mode !== "do" || this.picture) return [];

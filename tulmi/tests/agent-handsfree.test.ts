@@ -80,3 +80,28 @@ describe("This computer with the connected apps off", () => {
     expect(other.kind).toBe("stopped");
   });
 });
+
+describe("said to it, not about the screen: a goodbye closes the conversation", () => {
+  it("BYE says its line, tells a device that takes flow to close, and ends the step", async () => {
+    const { LineReader, parseLine } = await import("../src/agent/lines.js");
+    const line = parseLine("BYE Okay, call me when you need me.", "mac")!;
+    expect(line).toEqual({ verb: "BYE", text: "Okay, call me when you need me." });
+    const withFlow = new LineReader(new Set(), "do", { flow: true });
+    expect(withFlow.read(line)).toEqual([
+      { emit: { t: "say", text: "Okay, call me when you need me." } },
+      { emit: { t: "flow", v: 1, afterAnswer: "close" } },
+      { emit: { t: "done" } },
+    ]);
+    expect(withFlow.ended).toBe(true);
+    // A device that did not ask for flow instructions is sent none.
+    const plain = new LineReader(new Set(), "show", {});
+    expect(plain.read(line).map((o) => ("emit" in o ? o.emit.t : ""))).toEqual(["say", "done"]);
+  });
+  it("the planner is told how, on every step: words said to it are never a task, and BYE is how it leaves", async () => {
+    const { agentUserMessage, TALK_NOTE } = await import("../src/agent/prompt.js");
+    const msg = agentUserMessage({ runId: "run_handsfree2", step: 0, platform: "mac", app: "Slack", screen: { elements: [] } } as never, "ok you can go", "do", 12);
+    expect(msg).toContain(TALK_NOTE);
+    expect(TALK_NOTE).toContain("BYE <a short warm line>");
+    expect(msg.indexOf(TALK_NOTE)).toBeLessThan(msg.indexOf("<screen>"));
+  });
+});
