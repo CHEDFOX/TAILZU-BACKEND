@@ -54,6 +54,7 @@ import { planMakeScreens } from "./bots/planMake.js";
 import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
 import { TALK_THREADS_PATH, talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
+import { wallPage, type WallData } from "./bots/wall.js";
 import { botSessions, newSessionKey, SESSION_STATE, type BotSession } from "./bots/botSessions.js";
 import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
@@ -761,6 +762,19 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.activities,
     load: (_ctx, deps) => deps.api<ActivitiesData>("GET", "/v1/botsapp/activities").catch(() => ({ down: true })),
     build: (ctx, d) => activitiesPage(ctx, d),
+  }),
+  /**
+   * THE WALL, the tab between Talk and Activities (screens/bots/wall.ts, docs/wall.md): what the bots people made have
+   * posted. The tab takes no params; "Earlier posts" is the same screen pushed with `before`.
+   */
+  screen<WallData>({
+    id: SCREENS.wall,
+    load: (ctx, deps) => {
+      const before = Number(ctx.params.before);
+      return deps.api<WallData>("GET", `/v1/botsapp/wall${before > 0 ? `?before=${before}` : ""}`)
+        .catch((err: unknown) => ((err as { status?: number } | null)?.status === 404 ? { off: true } : { down: true }));
+    },
+    build: (ctx, d) => wallPage(ctx, d),
   }),
   screen<TalkData>({
     id: SCREENS.talk,

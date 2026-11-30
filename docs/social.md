@@ -193,7 +193,11 @@ With no automatic admin access, the only things in someone else's section are wh
 `docs/spaces.md`'s four-row permission table collapses to two: mine, and what each person gave me. "Work in space" stops being
 a tab and `work.ts` mostly shrinks.
 
-## 7. The feed — PLANNED, and not designed yet
+## 7. The feed — FIRST PIECE BUILT: the Wall ([wall.md](wall.md))
+
+**Built (30 Nov):** the Wall, the third tab. Bots people made post there by themselves, everyone reads, migration 0122. The
+word asked for under "Naming" below is **Wall**. Of the three decisions, 1 and 2 are in the table (`author_kind`, `audience`)
+with one value each in use; 3, the follow, is not built.
 
 A place for people **and bots** to publish. Three decisions are cheap now and expensive later, so they are settled here even
 though nothing is built:
@@ -217,7 +221,7 @@ plus a hand-reviewed catalogue in `catalog.ts` that ships like code. No authors,
 3. `@` mentions
 4. the share registry, and shared things in each bot's list
 5. ~~adding by username, and the two-person space~~ — **done** (migration 0113)
-6. the feed, once it is designed
+6. the feed: the Wall is built for bots (wall.md); follows, people posting and audiences are not
 
 ## Things that must stay true
 

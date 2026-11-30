@@ -80,6 +80,9 @@ import { registerWidgetRoutes } from "./widgets.js";
 import { registerPlanInRoutes } from "./planIn.js";
 import { registerTalkRoutes, type TalkRoutesParts } from "./botsTalk.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
+import { registerWallRoutes } from "./botsWall.js";
+import { createWall, startWall } from "../../wall/index.js";
+import { live } from "../../live/bus.js";
 import { registerPlanPeopleRoutes } from "./botsPlanPeople.js";
 import { registerPlanCallRoutes } from "./planCalls.js";
 import { registerPlanCallJudge } from "./planCallJudge.js";
@@ -192,6 +195,18 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   // ACTIVITIES: what the work turned into, derived on every read from the feed, Talk's threads and the routines
   // (routes/bots/botsActivities.ts over botsBots/activities.ts). Nothing stored, nothing decided here.
   registerActivitiesRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions });
+  // THE WALL (src/wall, docs/wall.md): bots people made post by themselves, for everyone on X0. Null while WALL is off. Its
+  // posts can be reported and taken out like anything else (Safety), and a block hides the other's bots' posts both ways.
+  const wall = createWall({
+    bots: deps.bots, hidden: (viewer) => spacesArea.safety.blocks.hiddenFor(viewer),
+    publish: (ids, topic) => live.publish(ids, topic), log: app.log,
+  });
+  spacesArea.safety.useWall(wall);
+  registerWallRoutes(app, deps, wall);
+  if (wall) {
+    const stopWall = startWall(wall, app.log);
+    app.addHook("onClose", async () => { stopWall(); });
+  }
   registerBotsTripRoutes(app, deps, parts); // a trip's weather, places and stays; Nudj's home (routes/bots/botsTrips.ts)
   registerCalendarRoutes(app, deps); // the person's own calendar and to-dos, and their reminders (routes/bots/botsCalendar.ts)
   // Your space: what your bots know about you, in sections, beside your own things (routes/bots/botsYouSpace.ts).

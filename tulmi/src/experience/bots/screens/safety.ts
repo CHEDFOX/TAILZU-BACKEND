@@ -3,7 +3,7 @@
  *
  *   bots.person   someone you share a space or a chat with (params: id): the spaces you share, Message, Report, Block or Unblock.
  *                 Reached from a chat's header, a name in a group chat, and a space's member page.
- *   bots.report   report a message, a shared thing or a person (params: kind, id, thread): what it is, why (one reason), a note if
+ *   bots.report   report a message, a shared thing, a person or a post on the Wall (params: kind, id, thread): what it is, why (one reason), a note if
  *                 they like, and "Also block". Reached from a message's Report, a shared thing's page, and someone's page.
  *   bots.blocked  Blocked people, each with Unblock (You › Blocked people, Settings, Spaces).
  *
@@ -122,7 +122,7 @@ function personPage(ctx: BotsCtx, d: PersonPage | undefined) {
 // ===================================================================== bots.report
 
 interface Preview {
-  kind: "message" | "item" | "person" | "answer"; what: string; text: string; person: { userId: string | null; name: string; blockedByYou: boolean };
+  kind: "message" | "item" | "person" | "answer" | "post"; what: string; text: string; person: { userId: string | null; name: string; blockedByYou: boolean };
   reasons: Array<{ id: string; label: string }>;
 }
 
@@ -190,8 +190,10 @@ function reportPage(ctx: BotsCtx, d: Preview | undefined) {
   if (d.kind === "answer") return answerCard(ctx, d);
   const id = idParam(ctx), thread = idParam(ctx, "thread");
   const who = d.person.name || "them";
-  const heading = d.kind === "message" ? "Report a message" : d.kind === "item" ? "Report something shared" : `Report ${who}`;
-  const canBlock = !!d.person.userId && !d.person.blockedByYou;
+  // A post on the Wall (docs/wall.md) is a bot's: its maker is never named, and can be blocked all the same.
+  const isPost = d.kind === "post";
+  const heading = d.kind === "message" ? "Report a message" : d.kind === "item" ? "Report something shared" : isPost ? "Report a post" : `Report ${who}`;
+  const canBlock = (isPost || !!d.person.userId) && !d.person.blockedByYou;
   const send: ActionSpec = {
     kind: "condition", if: { falsy: "reason" }, then: toast("Pick why you're reporting it"),
     else: call("POST", `${A}/reports`, { kind: d.kind || kind, id, ...(thread ? { thread } : {}), reason: "$state.reason", note: "$state.note", block: "$state.block" }, {
@@ -210,14 +212,16 @@ function reportPage(ctx: BotsCtx, d: Preview | undefined) {
   return page(ctx, {
     back: true, title: heading, nav: "you", maxWidth: 720, state: { reason: "", note: "", block: false },
     body: [
-      col([title(heading), meta(`We look at every report within 24 hours. ${d.kind === "person" ? who : "They"} won't be told who reported it.`, { size: 13 })], { gap: 4 }),
+      col([title(heading), meta(`We look at every report within 24 hours. ${d.kind === "person" ? who : isPost ? "Its maker" : "They"} won't be told who reported it.`, { size: 13 })], { gap: 4 }),
       col([
         text(d.what, { size: 15, weight: 600, lineHeight: 20 }),
         ...(d.text ? [text(d.text, { size: 14, lineHeight: 20, color: C.grey70, lines: 4 })] : []),
       ], { gap: 4, padding: 16, borderRadius: 18, backgroundColor: C.surface }),
       col([sectionLabel("Why are you reporting it?"), listCard(reasonRows)], { gap: 8 }),
       col([sectionLabel("Anything else (if you like)"), noteField("note", "What happened, in a few words")], { gap: 8 }),
-      ...(canBlock ? [listCard([switchRow(`Also block ${who}`, "block", { sub: "You won't see each other's messages, and they can't message you" })])] : []),
+      ...(canBlock ? [listCard([isPost
+        ? switchRow("Also block whoever made this bot", "block", { sub: "You won't see their bots' posts, and they won't see yours" })
+        : switchRow(`Also block ${who}`, "block", { sub: "You won't see each other's messages, and they can't message you" })])] : []),
       meta("If someone is in danger, call your local emergency number first.", { size: 12 }),
     ],
     footer: [primaryButton("Send report", send, { wide: true })],

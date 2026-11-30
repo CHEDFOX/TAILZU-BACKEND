@@ -285,7 +285,18 @@ function activityGlyph(active: boolean, live: TabLive): SvgShape[] {
  * hands on every activity (docs/talk-door.md). Leaving the name in would let a `toTab("bots")` compile and then do
  * nothing at run time.
  */
-export type TabId = "talk" | "activity";
+export type TabId = "talk" | "wall" | "activity";
+
+/**
+ * THE WALL TAB: three bricks, one long over two short, and they FILL on the tab you are on. Like Talk's it reads nothing
+ * from `live`: what is on the Wall is everyone's, and a dot for "something new" would be lit for ever.
+ */
+function wallGlyph(active: boolean): SvgShape[] {
+  const line = active ? INK : IDLE;
+  return ["M3.5 4.5h17v6h-17z", "M3.5 13.5h7.5v6H3.5z", "M14 13.5h6.5v6H14z"].map((d) => ({
+    d, stroke: line, strokeWidth: 1.6, linejoin: "round" as const, ...(active ? { fill: INK } : {}),
+  }));
+}
 
 /**
  * THE TALK TAB: three balloons on one thread, and they FILL on the tab you are on. Nothing here reads `live`,
@@ -309,7 +320,7 @@ function talkGlyph(active: boolean): SvgShape[] {
  * is not a tab's icon any more (docs/talk-door.md).
  */
 export function tabGlyph(tab: TabId, active: boolean, live: TabLive, size = 26): Node {
-  return shapes(tab === "talk" ? talkGlyph(active) : activityGlyph(active, live), { size });
+  return shapes(tab === "talk" ? talkGlyph(active) : tab === "wall" ? wallGlyph(active) : activityGlyph(active, live), { size });
 }
 
 /**

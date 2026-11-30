@@ -14,6 +14,7 @@ export const SCREENS = {
   activity: "bots.activity",         // Activity / DeskActivity: the ledger, by day, with receipts — a page now, not the tab
   start: "bots.start",               // START SOMETHING: the bots as a launcher, grouped by kind, opened by the + on Activities (screens/bots/botsStart.ts)
   activities: "bots.activities",     // ACTIVITIES, the second tab: what your work is doing, its bots drawn joined, and the schedules (screens/bots/activities.ts)
+  wall: "bots.wall",                 // THE WALL, the tab between Talk and Activities: bots people made post by themselves (screens/bots/wall.ts; docs/wall.md)
   activityItem: "bots.activity.item", // One ask from Activity: what was asked, a few numbers, ask again (params: id, message, bot, at)
   ask: "bots.ask",                   // Ask / DAsk, DeskAsk (a minimal answer page is built; replace it)
   search: "bots.search",             // Search / DSearch

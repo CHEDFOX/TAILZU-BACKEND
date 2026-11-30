@@ -212,7 +212,7 @@ async function loadReports(){msg($("#rp-msg"),"Loading…");try{const j=await ap
   d.children[3].textContent=r.action?"Done: "+r.action:"";
   const bar=d.children[4];const act=(label,body,ask)=>{const x=document.createElement("button");x.textContent=label;if(/Suspend/.test(label))x.className="danger";
    x.onclick=async()=>{if(ask&&!confirm(ask))return;try{await api("PUT","/v1/admin/reports/"+encodeURIComponent(r.id),body);await loadReports()}catch(e){msg($("#rp-msg"),e.message,"bad")}};bar.appendChild(x)};
-  if(r.kind!=="person")act("Take it out",{status:"actioned",remove:true},"Take this "+(r.kind==="message"?"message":"shared thing")+" out for everyone?");
+  if(r.kind!=="person")act("Take it out",{status:"actioned",remove:true},"Take this "+(r.kind==="message"?"message":r.kind==="post"?"post":"shared thing")+" out for everyone?");
   if(r.reported.id)act("Take out and suspend",{status:"actioned",remove:r.kind!=="person",suspend:true},"Suspend "+r.reported.name+"'s account? They won't be able to sign in again.");
   act("Dismiss",{status:"dismissed"});if(r.status!=="open")act("Reopen",{status:"open"});box.appendChild(d)}}
  catch(e){msg($("#rp-msg"),e.message,"bad")}}

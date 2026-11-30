@@ -20,6 +20,8 @@
  *   lingo:<tag> one Babbl course of one person: the unit they are waiting on has been written, so the screen that is
  *              waiting on it reloads itself and the first exercise appears (routes/bots/lingo.ts)
  *   you        You and account settings: profile, plan, notifications, connected apps
+ *   wall       the Wall (src/wall), to the one person whose bots it is about: a bot of theirs posted, its switch changed,
+ *              a post was taken down. Published by the Wall itself; other readers see new posts when they next open it
  *
  * Spaces and messaging ("space:<id>", "thread:<id>", "threads") and the calendar (calendar, tasks, bot:plan, from wherever it changes:
  * the app, a bot, a space, a reminder) publish their own and are left out of the write table.
@@ -131,6 +133,8 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     // and a turn can land from somewhere else entirely (a routine's answer, a job finishing, another device).
     case "bots.talk": return [botTopic("talk"), bots, activity];
     case "bots.activity": return [activity];
+    // The Wall (src/wall): the reader's own bots posting, a switch flipped or a post taken down on another device.
+    case "bots.wall": return ["wall"];
     case "bots.tasks": return [tasks, activity, TOPIC.calendar];
     case "bots.today": return [home, activity, notes, TOPIC.calendar, tasks];
     case "bots.notes": return [notes];

@@ -36,7 +36,8 @@ export const REASON_WORDS: Record<Reason, string> = {
   self_harm: "Self-harm or suicide", illegal: "Something illegal", other: "Something else",
 };
 // "answer": a bot's answer (App Review 1.2 and 4.7.1: what AI makes can be reported). Migration 0067.
-const REPORT_KINDS = ["message", "item", "person", "answer"] as const;
+// "post": a bot's post on the Wall (src/wall). Migration 0122.
+const REPORT_KINDS = ["message", "item", "person", "answer", "post"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** Every report is acted on within a day (Terms, section 4). */
@@ -75,8 +76,16 @@ export interface PersonView { userId: string; name: string; spaces: string[]; bl
 
 /** What a report is about, resolved for the reporter: who, what, and a copy of it. */
 interface Target {
+  /** Someone the reporter shares nothing with (the maker of a bot on the Wall): blocked without the acquaintance check. */
+  stranger?: boolean;
   kind: ReportKind; ref: string; threadId: string | null; spaceId: string | null; reportedId: string | null; reportedName: string;
   what: string; text: string; snapshot: Record<string, unknown>;
+}
+
+/** The Wall, as much as a report needs (src/wall/wall.ts). */
+export interface WallPosts {
+  postFor(viewer: string, id: string): Promise<{ id: string; ownerId: string; botName: string; text: string; at: number }>;
+  remove(id: string): Promise<boolean>;
 }
 
 type Log = { warn(o: object, m: string): void; info?(o: object, m: string): void; error?(o: object, m: string): void };
@@ -116,6 +125,9 @@ export class Safety {
     this.grants = o.grants ?? null;
   }
   private readonly grants: Grants | null;
+  private wall: WallPosts | null = null;
+  /** The Wall is built after this (routes/bots/botsWall.ts): its posts can be reported and taken out once it is. */
+  useWall(w: WallPosts | null): void { this.wall = w; }
   private readonly outbox: MailOutbox;
   private readonly log?: Log;
   private readonly to: string;
@@ -168,7 +180,7 @@ export class Safety {
   // ------------------------------------------------------------------ what is reported
 
   private async target(viewer: string, q: { kind?: unknown; id?: unknown; thread?: unknown; text?: unknown; asked?: unknown; bot?: unknown }): Promise<Target> {
-    if (!isKind(q.kind)) throw new BotError("bad_request", "Report a message, a shared thing or a person.");
+    if (!isKind(q.kind)) throw new BotError("bad_request", "Report a message, a shared thing, a post or a person.");
     const id = clean(q.id, 80);
     if (q.kind === "answer") {
       // A bot's answer, in the person's own chat with it: what they saw is what the app sends (it is theirs to report). The bot is
@@ -180,6 +192,17 @@ export class Safety {
         kind: "answer", ref: (id || bot).slice(0, 80), threadId: null, spaceId: null, reportedId: null, reportedName: bot,
         what: `An answer from ${bot}`, text,
         snapshot: { text, asked: typeof q.asked === "string" ? q.asked.slice(0, 2000) : "", bot, by: viewer },
+      };
+    }
+    if (q.kind === "post") {
+      // A bot's post on the Wall. The report is about the post and the bot; the account behind it is its maker's, whom the
+      // reporter is never shown and may block all the same.
+      if (!this.wall) throw new BotError("not_found", "That post isn't there any more.", 404);
+      const p = await this.wall.postFor(viewer, id);
+      return {
+        kind: "post", ref: p.id, threadId: null, spaceId: null, reportedId: p.ownerId, reportedName: p.botName.slice(0, 40) || "A bot", stranger: true,
+        what: `A post by ${p.botName || "a bot"} on the Wall`, text: p.text,
+        snapshot: { text: p.text, bot: p.botName, at: p.at },
       };
     }
     if (q.kind === "message") {
@@ -222,7 +245,8 @@ export class Safety {
   async preview(viewer: string, q: { kind?: unknown; id?: unknown; thread?: unknown; text?: unknown; bot?: unknown }): Promise<{ kind: ReportKind; what: string; text: string; person: { userId: string | null; name: string; blockedByYou: boolean } }> {
     const t = await this.target(viewer, q);
     const blockedByYou = t.reportedId ? await this.blocks.byMe(viewer, t.reportedId) : false;
-    return { kind: t.kind, what: t.what, text: t.text.slice(0, 600), person: { userId: t.reportedId, name: t.reportedName, blockedByYou } };
+    // A bot's maker is not named and their id is not handed out: the report itself knows whom a block is for.
+    return { kind: t.kind, what: t.what, text: t.text.slice(0, 600), person: { userId: t.stranger ? null : t.reportedId, name: t.reportedName, blockedByYou } };
   }
 
   // ------------------------------------------------------------------ reporting
@@ -257,7 +281,14 @@ export class Safety {
     }
     let blocked = false;
     if (b.block === true && t.reportedId && t.reportedId !== user.id) {
-      await this.block(user.id, t.reportedId);
+      if (t.stranger) {
+        await this.blocks.block(user.id, t.reportedId, `Maker of ${t.reportedName}`).catch((err) => {
+          if ((err as Error)?.message === "block limit") throw new BotError("block_limit", "You've blocked a lot of people. Unblock someone first.", 409);
+          throw err;
+        });
+        this.publish([user.id], "blocks");
+        this.publish([user.id], "wall");
+      } else await this.block(user.id, t.reportedId);
       blocked = true;
     }
     return { report: { id, dueBy }, blocked, again: !!same };
@@ -307,7 +338,8 @@ export class Safety {
     const s = r.snapshot ?? {};
     const what = r.kind === "message" ? `Message from ${r.reported_name}${typeof s.where === "string" ? ` in ${s.where}` : ""}`
       : r.kind === "item" ? `${String(s.title ?? "A shared thing")}, shared by ${r.reported_name}`
-      : r.kind === "answer" ? `An answer from ${r.reported_name}` : `The person ${r.reported_name}`;
+      : r.kind === "answer" ? `An answer from ${r.reported_name}`
+      : r.kind === "post" ? `A post by the bot ${r.reported_name} on the Wall` : `The person ${r.reported_name}`;
     return {
       id: r.id, kind: r.kind, reason: r.reason, reasonWords: REASON_WORDS[r.reason] ?? r.reason, note: r.note, status: r.status, action: r.action,
       createdAt: Number(r.created_ms), dueBy: Number(r.due_ms), overdue: r.status === "open" && Number(r.due_ms) < this.now(),
@@ -340,7 +372,8 @@ export class Safety {
         // A card for a thing shared from a bot: the access it gave goes with it.
         if (gone?.item?.kind === "grant") await this.grants?.dropForMessage(gone.id, gone.item.id);
       } else if (r.kind === "item") took = await this.items.removeAny(r.ref);
-      done.push(took ? (r.kind === "message" ? "Took the message out" : "Took the shared thing out") : "Nothing to take out (already gone)");
+      else if (r.kind === "post") took = (await this.wall?.remove(r.ref)) ?? false;
+      done.push(took ? (r.kind === "message" ? "Took the message out" : r.kind === "post" ? "Took the post down" : "Took the shared thing out") : "Nothing to take out (already gone)");
     }
     if (o.suspend === true) {
       if (!r.reported_id) done.push("No account to suspend");

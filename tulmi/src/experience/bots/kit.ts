@@ -35,6 +35,7 @@ import {
   HEALTH_CAPABILITY, HEALTH_SLEEP_CAPABILITY, LOCATION_CAPABILITY, MOTION_CAPABILITY, REMINDERS_CAPABILITY,
 } from "../../../../shared/types/sdui.js";
 import { getConfig } from "../../config.js";
+import { wallOn } from "../../wall/switch.js";
 import { healthAllowed, sleepAllowed } from "../../bots/healthGate.js";
 import { blipLoopFor, type BlipPose } from "./art.js";
 import { blipSize, blipUrl as blipLoopUrl } from "../blipLoops.js";
@@ -1323,13 +1324,15 @@ export function seq(...actions: Array<ActionRef | undefined>): ActionRef {
 // ===================================================================== frames
 
 /**
- * THE SAME ORDER THE BOOTSTRAP SENDS (experience/bots/index.ts botsNav): Talk, Bots, Activity. A page draws its own tab
+ * THE SAME ORDER THE BOOTSTRAP SENDS (experience/bots/index.ts botsNav): Talk, the Wall while it is on, Activities. A page draws its own tab
  * bar, so this list and that one have to agree — a bar whose order differs from the shell's is a bar that lies about
  * where you are, and the first tap on the tab you appear to be on does nothing.
  */
-const TABS: Array<{ id: TabId; title: string }> = [
-  { id: "talk", title: "Talk" }, { id: "activity", title: "Activities" },
+const ALL_TABS: Array<{ id: TabId; title: string }> = [
+  { id: "talk", title: "Talk" }, { id: "wall", title: "Wall" }, { id: "activity", title: "Activities" },
 ];
+/** The Wall's tab is there only while the Wall is on (WALL), exactly as in botsNav. */
+const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS : ALL_TABS.filter((t) => t.id !== "wall"));
 
 /** The phone's tab bar: three living icons with their words, live state from ctx.live. Last child of a top-level page. */
 export function tabBar(active: TabId, live: BotsLive): Node {
@@ -1340,7 +1343,7 @@ export function tabBar(active: TabId, live: BotsLive): Node {
       flexGrow: 0, flexShrink: 0, flexDirection: "row", borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 6, paddingBottom: 16,
       backgroundColor: C.paper,
     },
-    children: TABS.map((t) => col([
+    children: tabsNow().map((t) => col([
       tabGlyph(t.id, t.id === active, live.tab, 26),
       text(t.title, { size: 11, weight: t.id === active ? 600 : 400, color: t.id === active ? C.ink : C.meta, lineHeight: 14 }),
     ], { flexGrow: 1, flexBasis: 0, alignItems: "center", justifyContent: "center", gap: 3, minHeight: 48 }, t.id === active ? undefined : toTab(t.id))),
@@ -1385,7 +1388,7 @@ export function sidebar(ctx: BotsCtx, active?: string): Node {
   });
   return col([
     row([tailzuMark(28), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3 })], { gap: 10, paddingHorizontal: 8, paddingBottom: 16 }),
-    ...TABS.map((t) => navItem(t.title, tabGlyph(t.id, active === t.id, live.tab, 22), active === t.id, toTab(t.id), 44)),
+    ...tabsNow().map((t) => navItem(t.title, tabGlyph(t.id, active === t.id, live.tab, 22), active === t.id, toTab(t.id), 44)),
     sectionLabel("Your bots", { style: { paddingTop: 16, paddingBottom: 6, paddingHorizontal: 10 } }),
     ...botItems,
     navItem("Make a bot", icon("plus", { size: 18, color: C.meta }), active === "make", asRoot(open(SCREENS.make)), 38),

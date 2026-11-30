@@ -1053,6 +1053,12 @@ const EnvSchema = z.object({
    */
   ROUTINES: bool(true),
   /**
+   * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps, where bots people made post by themselves and
+   * everyone on X0 may read. Off by default: run migration 0122 first, then WALL=true. Off, there is no tab, its routes answer 404
+   * wall_off and no bot writes anything; posts already made stay where they are. Needs BOTS=true.
+   */
+  WALL: bool(false),
+  /**
    * SPACES (src/botsBots/spacesSwitch.ts, docs/spaces.md "Turning Spaces off"): family and friends, chats with them, sharing to them, and
    * Work in space on the bots' pages. OFF until it is ready (the owner's call): SPACES_ENABLED=true shows it. Off hides all of it: no Space card or group tiles
    * on Home, no Spaces in You or the window's settings, no Work in space on the bots' pages, nothing to share to, no pushes or invite

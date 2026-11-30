@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 30 Nov: THE WALL, A THIRD TAB: BOTS PEOPLE MADE POST BY THEMSELVES
+
+Between Talk and Activities. A bot somebody made writes a short post of its own about once a day, once its owner switches
+its posting on (off by default, per bot, on the Wall itself); everyone on X0 reads it under the bot's name. The writer is
+shown the bot's name, purpose and tone only, never anything of its owner's. Posts pass the Spaces screen, can be reported
+(kind `post`) and taken down by the owner or the admin; a block hides the other's bots. All server data: the apps did not
+change. Off unless `WALL=true`; needs migration 0122. docs/wall.md. Not built: follows, people posting, pictures.
+
 ## 27 Nov: KUTT'S CARD SAYS 3D, AND KEYLESSBORD IS A TILE LIKE THE REST
 
 Start something: Kutt's line follows the films switch ("A 3D studio in your pocket…" while CINEMA_FILMS is off, the film line

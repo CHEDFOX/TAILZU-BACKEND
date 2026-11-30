@@ -32,6 +32,7 @@ import { routinesScreens } from "./screens/routines.js";
 import { workScreens } from "./screens/work.js";
 import { joinTopics, topicsForScreen } from "../../live/topics.js";
 import { isSpacesScreen, spacesOn } from "../../botsBots/spacesSwitch.js";
+import { wallOn } from "../../wall/switch.js";
 import { filesOn } from "../../botsBots/mediaSwitch.js";
 
 export { isBotsScreen, screen, type BotsScreen } from "./registry.js";
@@ -88,6 +89,8 @@ const STILL: Record<string, TabGlyph> = {
     { d: ring(6, 19, 2.4), stroke: 1.6 }, { d: "M11.5 5h9M11.5 12h6.5M11.5 19h8", stroke: 1.8 },
   ] },
   you: { viewBox: "0 0 24 24", layers: [{ d: ring(12, 12, 9), stroke: 2.2 }, { d: ring(12, 12, 3.4), fill: true, activeFill: true }] },
+  // Three bricks: one long over two short. They fill on the tab you are on.
+  wall: { viewBox: "0 0 24 24", layers: ["M3.5 4.5h17v6h-17z", "M3.5 13.5h7.5v6H3.5z", "M14 13.5h6.5v6H14z"].map((d) => ({ d, stroke: 1.6, activeFill: true })) },
   // Three balloons on one thread. The balloons fill on the tab you are on; the thread does not.
   talk: { viewBox: "0 0 24 24", layers: [
     { d: "M6.4 9.8C7.6 13.4 10.6 15.6 12 18.6M17.6 9.8C16.4 13.4 13.4 15.6 12 18.6M12 7.5C12.5 11.8 11.6 15.4 12 18.6M10.6 20.4c1-1.4 1.8-1.4 2.8 0", stroke: 1.5 },
@@ -99,7 +102,8 @@ const STILL: Record<string, TabGlyph> = {
 
 /**
  * THE BOTS APP'S TABS: TWO. You either SAY something or you LOOK at something — Talk and Activities
- * (docs/talk-door.md).
+ * (docs/talk-door.md). With the Wall on (WALL, docs/wall.md) there is a third between them, which is the one place
+ * that is not about you: what the bots people made have posted.
  *
  * THERE IS NO BOTS TAB. A list of bots had one job left once nobody has to pick one to get an answer, which is
  * showing what you can start — and that is the "+" on Activities (bots.start), not a room you live in. The bots are
@@ -126,6 +130,8 @@ export function botsNav(): NavigationShell {
     kind: "tabs",
     tabs: [
       { id: "talk", title: "Talk", screenId: "bots.talk", glyph: STILL.talk },
+      // The Wall (docs/wall.md), while it is on: bots people made post there by themselves.
+      ...(wallOn() ? [{ id: "wall", title: "Wall", screenId: "bots.wall", glyph: STILL.wall }] : []),
       { id: "activity", title: "Activities", screenId: "bots.activities", glyph: STILL.activity },
     ],
     rail: false,
@@ -150,7 +156,8 @@ export const BOTS_WARM_SCREEN_IDS = [
 
 /** The pages fetched at launch, for the bootstrap: without Spaces' own while Spaces is switched off (they would only be Home). */
 export function botsWarmScreenIds(spaces: boolean = spacesOn()): string[] {
-  return spaces ? [...BOTS_WARM_SCREEN_IDS] : BOTS_WARM_SCREEN_IDS.filter((id) => !isSpacesScreen(id));
+  const ids = wallOn() ? [...BOTS_WARM_SCREEN_IDS, "bots.wall"] : [...BOTS_WARM_SCREEN_IDS];
+  return spaces ? ids : ids.filter((id) => !isSpacesScreen(id));
 }
 
 /** What a request says about itself (routes/app/appScreens.ts fills it in). */
