@@ -270,6 +270,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
         needs: j.answer?.approvals?.length ?? 0, ...(upi ? { upi: upi.link } : {}),
         // What the everyday tools found (src/everyday): Ask's answer page draws them as cards (GET /v1/everyday/finds/:id).
         ...(typeof j.answer?.finds === "string" && j.answer.finds ? { finds: j.answer.finds } : {}),
+        // A bot made from Talk (bots/blueprint/maker.ts): its questions' token, or the bot made, for Talk's card.
+        ...(j.answer?.made && typeof j.answer.made === "object" ? { made: j.answer.made } : {}),
         ...(typeof (j.result?.job as { id?: unknown } | undefined)?.id === "string" ? { job: (j.result!.job as { id: string }).id } : {}),
         ...(clientId ? { clientId, ...(typedAt ? { typedAt } : {}) } : {}),
       },
@@ -464,7 +466,7 @@ interface AskReply {
   decision?: { route?: string };
   result?: { text?: string; paise?: number; job?: unknown };
   bot?: { slug: string; name: string };
-  answer?: { opens?: Array<{ label: string; url: string }>; approvals?: unknown[]; finds?: string };
+  answer?: { opens?: Array<{ label: string; url: string }>; approvals?: unknown[]; finds?: string; made?: unknown };
 }
 
 /** True as soon as one of them is (a failed one counts as no). */

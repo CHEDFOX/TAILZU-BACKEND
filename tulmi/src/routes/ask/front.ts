@@ -28,6 +28,9 @@
  * The bytes of an attachment come in the body (`data`, base64) the first time; after that its ref alone is enough, because what was read is
  * kept by its SHA-256. The route's body limit is FRONT_BODY_LIMIT, because a 4 MB picture is about 5.5 MB of base64.
  */
+import { builtinBot } from "../../bots/builtin.js";
+import { BotError, type MadeCard } from "../../bots/types.js";
+import type { MakeResult } from "../../bots/service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
@@ -272,6 +275,29 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // Talk (everyApp): the bot may use every app they connected and knows their sites, and an ask about one of those
           // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target).
           const target = await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true } : {});
+          // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
+          // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
+          if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {
+            const talk = builtinBot("talk");
+            if (talk) {
+              let made: MakeResult;
+              try { made = await bots.make(user.id, { sentence: input.message, tz: 330 }, stop); } catch (err) {
+                if (!(err instanceof BotError)) throw err;
+                const text = `I couldn't make that bot: ${err.message}`;
+                const env = frontEnvelope({ bot: { slug: "talk", name: talk.name, colour: talk.colour, builtin: true }, text, paise: target.paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ms: 0 }, talk, { by: "model", confidence: target.confidence, reasons: target.reasons });
+                return { id: null, decision: env.decision, result: env.result, bot: env.bot, answer: env.answer };
+              }
+              const card: MadeCard = made.kind === "questions"
+                ? { kind: "questions", token: made.token, asks: made.questions.map((q) => q.ask) }
+                : { kind: "made", slug: made.bot.slug, name: made.bot.name, said: made.said };
+              const text = made.kind === "questions"
+                ? "I can make that. Two quick things first, then it's made."
+                : [made.said[0] ?? `Made ${made.bot.name}.`, ...made.said.slice(1)].join(" ");
+              const env = frontEnvelope({ bot: { slug: "talk", name: talk.name, colour: talk.colour, builtin: true }, text, paise: target.paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [], made: card, ms: 0 }, talk, { by: "model", confidence: target.confidence, reasons: target.reasons });
+              own = target.paise;
+              return { id: null, decision: env.decision, result: env.result, bot: env.bot, answer: env.answer };
+            }
+          }
           if (target.kind === "bot") {
             const daily = front?.guard.daily;
             // The front door's own spend on this person today: the picker's small model and the reading of a file are its own, like its replies are.
