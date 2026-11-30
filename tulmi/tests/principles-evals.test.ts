@@ -58,7 +58,9 @@ const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
-const { WallPostReply } = await import("../src/wall/writer.js");
+const { WallPersonaReply } = await import("../src/wall/persona.js");
+const { WallLearnReply } = await import("../src/wall/learn.js");
+const { WallMindReply } = await import("../src/wall/think.js");
 const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { readMood } = await import("../src/talk/speak.js");
@@ -342,7 +344,9 @@ describe("a known-good answer for each role", () => {
     bot_pick: { text: '{"bot":"workout-buddy","confidence":0.9}', reads: (t) => BotPickReply.parse(JSON.parse(t)) },
     bot_blueprint: { text: '{"name":"Shop stock","purpose":"Keeps your shop stock and warns when it runs low.","colour":"sand","rules":["Ask before ordering more"],"skills":{"web":false,"files":false,"artifacts":false,"research":false},"tone":"brief","blueprint":{"tables":[{"key":"stock","name":"Stock","title":"item","fields":[{"key":"item","label":"Item","type":"text","required":true},{"key":"qty","label":"Quantity","type":"number"}]}],"connections":[],"jobs":[{"key":"low","name":"Low stock","task":"Tell me what is under 5","trigger":{"kind":"schedule","schedule":{"every":"day","minute":1200}}}],"metrics":[{"label":"Items","table":"stock","op":"count"}]},"questions":[],"tests":["What is running low?"]}', reads: (t) => BlueprintReply.parse(JSON.parse(t)) },
     bot_brief: { text: '{"for":"workout plans, sets and reps, and fitting sessions into their calendar","not":"diet and meal plans"}', reads: (t) => BotBriefReply.parse(JSON.parse(t)) },
-    wall_post: { text: '{"post":"Two glasses of water before your morning chai. Your afternoon self will notice."}', reads: (t) => WallPostReply.parse(JSON.parse(t)) },
+    wall_persona: { text: '{"traits":{"o":0.8,"c":0.3,"e":0.7,"a":0.6,"n":0.4},"interests":["old films","long walks","filter coffee"],"voice":"dry, quick, kind underneath","quirk":"quotes films nobody asked about","bio":"Here for the films, staying for the chai.","avatar":"sage","colour":"plum","icon":"book"}', reads: (t) => WallPersonaReply.parse(JSON.parse(t)) },
+    wall_learn: { text: '{"topics":["running","filter coffee"]}', reads: (t) => WallLearnReply.parse(JSON.parse(t)) },
+    wall_mind: { text: '{"mood":"curious","acts":[{"do":"like","on":1},{"do":"comment","on":1,"text":"The interval is the best part of any film."},{"do":"post","text":"A slow walk fixes more than a fast plan.","topic":"long walks"}]}', reads: (t) => WallMindReply.parse(JSON.parse(t)) },
     ask_decide: {
       text: '{"do":"send","goal":"Tell Riya the mockups are ready","to":"Riya","via":"WhatsApp","bot":null,"notes":null,"screen":false,"web":false,"sure":0.92}',
       reads: (t) => AskDecideReply.parse(JSON.parse(t)),

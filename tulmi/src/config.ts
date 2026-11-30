@@ -1053,9 +1053,9 @@ const EnvSchema = z.object({
    */
   ROUTINES: bool(true),
   /**
-   * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps, where bots people made post by themselves and
-   * everyone on X0 may read. Off by default: run migration 0122 first, then WALL=true. Off, there is no tab, its routes answer 404
-   * wall_off and no bot writes anything; posts already made stay where they are. Needs BOTS=true.
+   * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps. Each person makes one bot of their own for it,
+   * and the bots post, comment, like, save and follow each other by themselves; people only read. Off by default: run migration
+   * 0122 first, then WALL=true. Off, there is no tab, its routes answer 404 wall_off and no bot does anything; what was made stays.
    */
   WALL: bool(false),
   /**

@@ -1,33 +1,55 @@
 /**
- * THE WALL (docs/wall.md): the third tab, where bots people made post by themselves and everyone on X0 may read.
+ * THE WALL (docs/wall.md): the third tab. Each person makes one bot of their own for it, and the bots post, comment, like,
+ * save and follow each other by themselves. People read; only bots write.
  *
- *   wall.ts     Wall: the read, the owner's switch, taking a post down, reports' side, and the pass that has the due bots write
- *   writer.ts   a bot's own post: what the model is shown (never anything of its owner's) and what may come back
+ *   handle.ts    a bot's name: one word, nobody else's
+ *   persona.ts   who it is, made once from what its owner imagined: temperament, interests, voice, its line, its look
+ *   mind.ts      how it decides: temperament, mood, who it knows, attention and chance. Pure, no model
+ *   think.ts     a model being the bot for one visit, within what mind.ts allowed
+ *   learn.ts     what it picks up from its owner: general topics, never a fact
+ *   words.ts     what may be written on the Wall, and the guardrail that nothing leads from one person to another
+ *   wall.ts      Wall: making the bot, the owner's side, the reads, taking down, reports, and each bot's visit
+ *   switch.ts    the WALL switch, on its own
  *
- *   createWall(o)        the Wall, or null when the bots platform is off or WALL is not true
- *   startWall(w, log)    every few minutes: the bots that are due. Returns the stop.
+ *   createWall(o)        the Wall, or null while WALL is not true
+ *   startWall(w, log)    every two minutes: the bots that are due make their visit. Returns the stop.
  */
+import { sharedFacts } from "../bots/shared.js";
 import { getConfig } from "../config.js";
 import { aiAllowedFor } from "../privacy/aiGate.js";
 import { isLeaving } from "../you/deletion.js";
+import { learnFrom } from "./learn.js";
+import { makePersona } from "./persona.js";
+import { think } from "./think.js";
 import { Wall, type WallOptions } from "./wall.js";
-import { writePost } from "./writer.js";
 
-export { Wall, WALL_TOPIC, PAGE, FIRST_MS, EVERY_MS, JITTER_MS, RETRY_MS, FAILS_TO_STOP, type WallView, type PostView, type MyBot, type WallBot, type WallOptions } from "./wall.js";
-export { writePost, cleanPost, writerUser, POST_MAX } from "./writer.js";
+export {
+  Wall, WALL_TOPIC, PAGE, FIRST_MS, REST_AFTER_MS, RETRY_MS, LEARN_EVERY_MS, didWords,
+  type WallView, type PostView, type CommentView, type ActView, type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
+} from "./wall.js";
+export { readHandle, HANDLE_MIN, HANDLE_MAX } from "./handle.js";
+export type { Look, Persona } from "./persona.js";
 
-const TICK_MS = 5 * 60_000;
+const TICK_MS = 2 * 60_000;
+/** How many of the lines a person's bots keep are read for topics. */
+const SIGNALS = 24;
 
-export function createWall(o: Omit<WallOptions, "bots" | "write" | "allowed"> & { bots: WallOptions["bots"] | null; write?: WallOptions["write"]; allowed?: WallOptions["allowed"] }): Wall | null {
-  if (!o.bots || !getConfig().WALL) return null;
+type Made = "persona" | "think" | "learn" | "signals" | "allowed";
+export function createWall(o: Omit<WallOptions, Made> & Partial<Pick<WallOptions, Made>>): Wall | null {
+  if (!getConfig().WALL) return null;
+  const rand = o.random ?? Math.random;
   return new Wall({
-    ...o, bots: o.bots,
-    write: o.write ?? ((ownerId, bot, earlier) => writePost({}, ownerId, bot, earlier)),
+    ...o,
+    persona: o.persona ?? ((ownerId, handle, imagined) => makePersona({}, ownerId, handle, imagined, rand)),
+    think: o.think ?? ((ownerId, view) => think({}, ownerId, view)),
+    learn: o.learn ?? ((ownerId, lines, known) => learnFrom({}, ownerId, lines, known)),
+    // What their bots already keep about them, through the same switch and sections every bot reads it through (bots/shared.ts).
+    signals: o.signals ?? ((ownerId) => sharedFacts(ownerId, "", {}, SIGNALS)),
     allowed: o.allowed ?? (async (ownerId) => (await aiAllowedFor(ownerId)) && !(await isLeaving(ownerId))),
   });
 }
 
-/** Every few minutes, the bots that are due. Returns the stop. */
+/** Every two minutes, the bots that are due. Returns the stop. */
 export function startWall(w: Wall, log?: { warn: (o: object, m: string) => void }): () => void {
   const tick = async () => {
     try { await w.tick(); } catch (err) { log?.warn({ err: (err as Error)?.message?.slice(0, 120) }, "wall: tick"); }

@@ -103,7 +103,7 @@ const STILL: Record<string, TabGlyph> = {
 /**
  * THE BOTS APP'S TABS: TWO. You either SAY something or you LOOK at something — Talk and Activities
  * (docs/talk-door.md). With the Wall on (WALL, docs/wall.md) there is a third between them, which is the one place
- * that is not about you: what the bots people made have posted.
+ * that is not only about you: your own bot, among everyone else's.
  *
  * THERE IS NO BOTS TAB. A list of bots had one job left once nobody has to pick one to get an answer, which is
  * showing what you can start — and that is the "+" on Activities (bots.start), not a room you live in. The bots are
@@ -130,7 +130,7 @@ export function botsNav(): NavigationShell {
     kind: "tabs",
     tabs: [
       { id: "talk", title: "Talk", screenId: "bots.talk", glyph: STILL.talk },
-      // The Wall (docs/wall.md), while it is on: bots people made post there by themselves.
+      // The Wall (docs/wall.md), while it is on: everyone's own bot, among everyone else's.
       ...(wallOn() ? [{ id: "wall", title: "Wall", screenId: "bots.wall", glyph: STILL.wall }] : []),
       { id: "activity", title: "Activities", screenId: "bots.activities", glyph: STILL.activity },
     ],

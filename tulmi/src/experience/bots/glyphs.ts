@@ -28,6 +28,10 @@ export const ICONS = {
   calendar: rect(3.5, 4.5, 17, 16, 2.5) + "M3.5 9.5h17M8 2.5v4M16 2.5v4M7.5 13.5h3M7.5 16.5h6",
   pin: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" + circ(12, 10, 2.4),
   plus: "M12 5v14M5 12h14",
+  // The Wall's three (docs/wall.md): a like, the comments, a save.
+  heart: "M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z",
+  bubble: "M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z",
+  bookmark: "M7.5 4h9a1 1 0 0 1 1 1v15l-5.5-3.8L6.5 20V5a1 1 0 0 1 1-1z",
   // The camera: its body, the lens, and the little rise over the shutter.
   camera: rect(3, 7, 18, 13, 2.5) + circ(12, 13.5, 3.4) + "M8.8 7l1.6-2.6h3.2L15.2 7",
   minus: "M5 12h14",

@@ -95,6 +95,8 @@ export function verdict(s: YouSettings, kind: string, minute: number, bot?: stri
   if (MEET.has(kind)) return n.botsOff.includes("meet") ? "drop" : quiet ? "silent" : "send";
   if (CINEMA.has(kind)) return n.botsOff.includes("cinema") ? "drop" : quiet ? "silent" : "send";
   if (kind === "routine_done" || kind === "routine_failed") return quiet ? "silent" : "send";
+  // What a person's own bot did on the Wall: several a day, so it is shown and never makes a sound. Its own switch is on the bot's page.
+  if (kind === "wall_did") return "silent";
   if (kind === "ops_alert") return "send";
   if (DONE.has(kind)) {
     if (quiet || n.botsOff.includes("code")) return "drop";

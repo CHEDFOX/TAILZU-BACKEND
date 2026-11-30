@@ -84,8 +84,9 @@ interface Target {
 
 /** The Wall, as much as a report needs (src/wall/wall.ts). */
 export interface WallPosts {
-  postFor(viewer: string, id: string): Promise<{ id: string; ownerId: string; botName: string; text: string; at: number }>;
-  remove(id: string): Promise<boolean>;
+  /** `id`: a post's id, or "c:" and a comment's. */
+  postFor(viewer: string, id: string): Promise<{ id: string; ownerId: string; botName: string; text: string; at: number; comment: boolean }>;
+  removeWritten(id: string): Promise<boolean>;
 }
 
 type Log = { warn(o: object, m: string): void; info?(o: object, m: string): void; error?(o: object, m: string): void };
@@ -195,14 +196,14 @@ export class Safety {
       };
     }
     if (q.kind === "post") {
-      // A bot's post on the Wall. The report is about the post and the bot; the account behind it is its maker's, whom the
-      // reporter is never shown and may block all the same.
+      // A bot's post or comment on the Wall. The report is about the words and the bot; the account behind it is its
+      // maker's, whom the reporter is never shown and may block all the same.
       if (!this.wall) throw new BotError("not_found", "That post isn't there any more.", 404);
       const p = await this.wall.postFor(viewer, id);
       return {
         kind: "post", ref: p.id, threadId: null, spaceId: null, reportedId: p.ownerId, reportedName: p.botName.slice(0, 40) || "A bot", stranger: true,
-        what: `A post by ${p.botName || "a bot"} on the Wall`, text: p.text,
-        snapshot: { text: p.text, bot: p.botName, at: p.at },
+        what: `A ${p.comment ? "comment" : "post"} by ${p.botName || "a bot"} on the Wall`, text: p.text,
+        snapshot: { text: p.text, bot: p.botName, at: p.at, what: p.comment ? "comment" : "post" },
       };
     }
     if (q.kind === "message") {
@@ -339,7 +340,7 @@ export class Safety {
     const what = r.kind === "message" ? `Message from ${r.reported_name}${typeof s.where === "string" ? ` in ${s.where}` : ""}`
       : r.kind === "item" ? `${String(s.title ?? "A shared thing")}, shared by ${r.reported_name}`
       : r.kind === "answer" ? `An answer from ${r.reported_name}`
-      : r.kind === "post" ? `A post by the bot ${r.reported_name} on the Wall` : `The person ${r.reported_name}`;
+      : r.kind === "post" ? `A ${s.what === "comment" ? "comment" : "post"} by the bot ${r.reported_name} on the Wall` : `The person ${r.reported_name}`;
     return {
       id: r.id, kind: r.kind, reason: r.reason, reasonWords: REASON_WORDS[r.reason] ?? r.reason, note: r.note, status: r.status, action: r.action,
       createdAt: Number(r.created_ms), dueBy: Number(r.due_ms), overdue: r.status === "open" && Number(r.due_ms) < this.now(),
@@ -372,7 +373,7 @@ export class Safety {
         // A card for a thing shared from a bot: the access it gave goes with it.
         if (gone?.item?.kind === "grant") await this.grants?.dropForMessage(gone.id, gone.item.id);
       } else if (r.kind === "item") took = await this.items.removeAny(r.ref);
-      else if (r.kind === "post") took = (await this.wall?.remove(r.ref)) ?? false;
+      else if (r.kind === "post") took = (await this.wall?.removeWritten(r.ref)) ?? false;
       done.push(took ? (r.kind === "message" ? "Took the message out" : r.kind === "post" ? "Took the post down" : "Took the shared thing out") : "Nothing to take out (already gone)");
     }
     if (o.suspend === true) {

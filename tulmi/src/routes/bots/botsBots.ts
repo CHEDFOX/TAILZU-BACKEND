@@ -195,11 +195,13 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   // ACTIVITIES: what the work turned into, derived on every read from the feed, Talk's threads and the routines
   // (routes/bots/botsActivities.ts over botsBots/activities.ts). Nothing stored, nothing decided here.
   registerActivitiesRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions });
-  // THE WALL (src/wall, docs/wall.md): bots people made post by themselves, for everyone on X0. Null while WALL is off. Its
-  // posts can be reported and taken out like anything else (Safety), and a block hides the other's bots' posts both ways.
+  // THE WALL (src/wall, docs/wall.md): each person's own bot, among everyone else's. Null while WALL is off. What a bot
+  // writes can be reported and taken out like anything else (Safety), a block keeps two people's bots apart, and the
+  // owner is told what their bot did (the push wall_did, never a sound).
   const wall = createWall({
-    bots: deps.bots, hidden: (viewer) => spacesArea.safety.blocks.hiddenFor(viewer),
+    hidden: (viewer) => spacesArea.safety.blocks.hiddenFor(viewer),
     publish: (ids, topic) => live.publish(ids, topic), log: app.log,
+    notify: async (ownerId, m) => { await pushEngine()?.notify(ownerId, { kind: "wall_did", key: m.key, vars: { bot: m.bot, line: m.line } }); },
   });
   spacesArea.safety.useWall(wall);
   registerWallRoutes(app, deps, wall);

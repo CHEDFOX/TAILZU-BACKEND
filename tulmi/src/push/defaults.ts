@@ -227,6 +227,9 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.cinema_hold.screenId": "bots.cinema.film",
     "push.cinema_ready.enabled": true,
     "push.cinema_ready.screenId": "bots.cinema.film",
+    // The Wall (docs/wall.md): a person's own bot did something there. Opens their bot's page; never a sound.
+    "push.wall_did.enabled": true,
+    "push.wall_did.screenId": "bots.wall.me",
     // The meeting bot in a space (docs/spaces.md): a member took the bot to a meeting (to the space's admin, who sees their meetings), or
     // the admin sent the bot to a member's meeting (to that member). Both open the meeting (data.m); never a word of what was said.
     "push.space_meet.enabled": true,
@@ -331,6 +334,8 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.cinema_hold.body": "Your film is waiting for you.",
     "push.cinema_ready.title": "{title}",
     "push.cinema_ready.body": "Your film is ready to watch.",
+    "push.wall_did.title": "{bot}",
+    "push.wall_did.body": "{line}",
     "push.space_meet.title": "{name}",
     "push.space_meet.body": "took the meeting bot to {title}.",
     "push.space_meet_sent.title": "{name}",
@@ -362,6 +367,7 @@ export const EVENT_PUSH_KINDS = [
   "mail_needs_you", "mail_urgent", "mail_paused", "room_waiting",
   "meet_ready", "meet_waiting", "meet_failed",
   "cinema_board", "cinema_hold", "cinema_ready",
+  "wall_did",
   "ops_alert",
 ] as const;
 export type EventPushKind = (typeof EVENT_PUSH_KINDS)[number];

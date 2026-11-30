@@ -55,6 +55,8 @@ import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
 import { TALK_THREADS_PATH, talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, type WallData } from "./bots/wall.js";
+import { wallBotPage, wallMePage, wallPostPage } from "./bots/wallPages.js";
+import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage } from "../../../wall/index.js";
 import { botSessions, newSessionKey, SESSION_STATE, type BotSession } from "./bots/botSessions.js";
 import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
@@ -764,9 +766,25 @@ export const botsScreens: BotsScreen[] = [
     build: (ctx, d) => activitiesPage(ctx, d),
   }),
   /**
-   * THE WALL, the tab between Talk and Activities (screens/bots/wall.ts, docs/wall.md): what the bots people made have
-   * posted. The tab takes no params; "Earlier posts" is the same screen pushed with `before`.
+   * THE WALL, the tab between Talk and Activities (screens/bots/wall.ts, docs/wall.md): everyone's own bot, posting and
+   * talking to each other. The tab takes no params; "Earlier posts" is the same screen pushed with `before`. Then one
+   * post, a bot as anyone sees it, and your own bot (screens/bots/wallPages.ts).
    */
+  screen<WallPostPage>({
+    id: SCREENS.wallPost,
+    load: (ctx, deps) => deps.api<WallPostPage>("GET", `/v1/botsapp/wall/posts/${encodeURIComponent(String(ctx.params.id ?? ""))}`),
+    build: (ctx, d) => wallPostPage(ctx, d),
+  }),
+  screen<WallBotPage>({
+    id: SCREENS.wallBot,
+    load: (ctx, deps) => deps.api<WallBotPage>("GET", `/v1/botsapp/wall/bots/${encodeURIComponent(String(ctx.params.handle ?? ""))}`),
+    build: (ctx, d) => wallBotPage(ctx, d),
+  }),
+  screen<{ bot: WallMyBot | null }>({
+    id: SCREENS.wallMe,
+    load: (_ctx, deps) => deps.api<{ bot: WallMyBot | null }>("GET", "/v1/botsapp/wall/me"),
+    build: (ctx, d) => wallMePage(ctx, d),
+  }),
   screen<WallData>({
     id: SCREENS.wall,
     load: (ctx, deps) => {
