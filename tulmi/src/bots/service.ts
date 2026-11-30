@@ -822,7 +822,7 @@ export class Bots {
       ];
       const picked = await pickBot({
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
-        ...(o.everyApp ? { understand: reachParts.length ? { reach: reachParts.join("; ") } : {} } : {}),
+        ...(o.everyApp ? { understand: { ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true } } : {}),
       }, userId, message, defs, ctx);
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise };

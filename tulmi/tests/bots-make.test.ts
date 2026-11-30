@@ -152,3 +152,34 @@ describe("its Blip and its colour", async () => {
     expect(botTileSpec({ ...(live as object), working: true } as never, { idle: "x" })).toMatchObject({ moment: "sweat" });
   });
 });
+
+describe("making a bot from Talk", async () => {
+  const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+  const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+
+  it("the router understands an ask to make a bot, in Talk only", async () => {
+    const { r } = await maker((sent) => (sent.purpose === "bot.pick" ? { json: { bot: "make", confidence: 0.9 } } : "-"));
+    const ctx = { attachments: [], recent: [], mode: "text" as const };
+    const t = await r.bots.target(ALICE, "any", "make me a bot that tracks my rent", ctx, undefined, { everyApp: true });
+    expect(t.kind).toBe("front");
+    expect(t.reasons).toContain("model:make");
+    expect(r.model.of("bot.pick")[0]!.user).toContain("Also: make");
+  });
+
+  it("draws the questions or the made bot as a card under Talk's words", async () => {
+    const thread = (made: unknown) => ({ "GET /v1/botsapp/talk?limit=40": { turns: [
+      { id: "m1", role: "me", text: "make me a bot that tracks my rent", at: 1 },
+      { id: "b1", role: "bot", text: "I can make that.", at: 2, did: { made: JSON.stringify(made) } },
+    ], session: "s", people: [] } });
+    const build = (api: Record<string, unknown>) => buildBotsScreen({ screenId: "bots.talk", client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: ALICE, name: "A" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true } } as never, fakeDeps({ api }));
+    const q = JSON.stringify(await build(thread({ kind: "questions", token: "tok123", asks: ["What day is rent due?"] })));
+    expect(q).toContain("Two quick things");
+    expect(q).toContain("What day is rent due?");
+    expect(q).toContain("tok123");
+    const m = JSON.stringify(await build(thread({ kind: "made", slug: "rent-keeper", name: "Rent keeper", said: ["Made Rent keeper."] })));
+    expect(m).toContain("Rent keeper is ready");
+    expect(m).toContain("Open Rent keeper");
+    expect(m).toContain("rent-keeper");
+  });
+});

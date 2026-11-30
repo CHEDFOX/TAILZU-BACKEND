@@ -77,6 +77,8 @@ export interface TurnDid {
    * The thread reads the orders page on the phone right then and draws the picks under the words (screens/bots/talkDoor.ts).
    */
   orderWait?: string;
+  /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
+  made?: string;
 }
 
 export interface ChatTurn {
@@ -181,9 +183,10 @@ function didOf(v: unknown): TurnDid | null {
   const job = word(o.job, ID_RE, 64), finds = word(o.finds, ID_RE, 64), routine = typeof o.routine === "string" ? o.routine.slice(0, 4000) : "";
   const order = typeof o.order === "string" ? o.order.slice(0, ORDER_TOKEN_MAX) : "";
   const orderWait = typeof o.orderWait === "string" && /^[a-z0-9.-]{3,80}\|[^\n]{0,300}$/.test(o.orderWait) ? o.orderWait : "";
+  const made = typeof o.made === "string" && o.made.length <= 6000 && o.made.startsWith("{") ? o.made : "";
   const upi = typeof o.upi === "string" && /^upi:\/\//i.test(o.upi) ? o.upi.slice(0, 1000) : "";
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
-  const did: TurnDid = { ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}) };
+  const did: TurnDid = { ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(made ? { made } : {}) };
   return Object.keys(did).length ? did : null;
 }
 

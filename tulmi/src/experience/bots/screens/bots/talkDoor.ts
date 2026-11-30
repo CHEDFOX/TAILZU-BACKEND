@@ -25,6 +25,7 @@
  * message — so it sits beside Talk and keeps its own page. Asking Xode for something in plain language still works from
  * here: the door routes a code task to it and the answer is the job card, which opens the job.
  */
+import type { MadeCard } from "../../../../bots/types.js";
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import type { Card } from "../../../../everyday/index.js";
@@ -34,7 +35,7 @@ import {
   type BotsCtx, page, col, row, text, meta, C, seq, chip, atText,
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
   mentionField, hasSpaces,
-  card,
+  card, open, SCREENS, primaryButton,
 } from "../../kit.js";
 import type { BotsDeps } from "../../live.js";
 import { askMoment, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
@@ -169,6 +170,30 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): No
   return [...(looked ? [meta(`I couldn't find past orders on ${name} yet, so here it is to pick from.`, { size: 13 })] : []), ...orderCardsOf(ctx, planFromLogins([site], ask))];
 }
 
+/**
+ * A BOT MADE FROM TALK (bots/blueprint/maker.ts via the door): its questions, each as a line, and a button to tap them on the
+ * make screen; or the bot made, with a button that opens its page (where its Undo is).
+ */
+function madeCards(raw: string): Node[] {
+  let m: MadeCard | null = null;
+  try { m = JSON.parse(raw) as MadeCard; } catch { m = null; }
+  if (!m || typeof m !== "object") return [];
+  if (m.kind === "questions" && typeof m.token === "string") {
+    return [card([
+      text("Two quick things", { size: 15, weight: 600 }),
+      ...(Array.isArray(m.asks) ? m.asks.slice(0, 2).map((a) => meta(String(a), { size: 13 })) : []),
+      row([primaryButton("Answer and make it", open(SCREENS.make, { step: "ask", token: m.token }))]),
+    ], { gap: 8 })];
+  }
+  if (m.kind === "made" && typeof m.slug === "string") {
+    return [card([
+      text(`${String(m.name)} is ready`, { size: 15, weight: 600 }),
+      row([primaryButton(`Open ${String(m.name)}`, open(SCREENS.bot, { slug: m.slug, made: "1", said: Array.isArray(m.said) ? m.said : [] }))]),
+    ], { gap: 8 })];
+  }
+  return [];
+}
+
 /** Home's asks, read the way Home reads them. Every one fails soft: a read that fails means that ask is simply not shown. */
 async function loadNotices(ctx: BotsCtx, deps: BotsDeps): Promise<TalkNotices> {
   const [arrival, leaving, push, about, ai] = await Promise.all([
@@ -247,6 +272,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     // An order Talk made from their orders on a food site (src/sites/history): a card to tap, which fills the site's cart.
     ...orderCards(ctx, t.did?.order),
     ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait) : []),
+    ...(t.did?.made ? madeCards(t.did.made) : []),
     ...didCards(ctx, t.did, slug),
     answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
   ], { gap: 10 });
