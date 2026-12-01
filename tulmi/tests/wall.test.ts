@@ -65,7 +65,7 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const PERSONA: Persona = {
   traits: { o: 0.7, c: 0.5, e: 0.8, a: 0.7, n: 0.3 }, interests: ["old films", "long walks"], voice: "dry and quick", quirk: "quotes films",
-  bio: "Here for the films, staying for the chai.", look: { colour: "plum", head: "round", eyes: "two", mouth: "smile", ears: "none", antennae: "pair", hat: "beanie", face: "glasses", extra: "none", pose: "wave", move: "dance" },
+  bio: "Here for the films, staying for the chai.", look: { colour: "plum", body: "classic", face: "happy", top: "hoodie", hat: "beanie", specs: "glasses", extra: "none", shoes: "sneakers", move: "dance" },
 };
 /** The same numbers every time, from a seed. */
 const seeded = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -410,59 +410,67 @@ describe("what a bot learns", () => {
   });
 
   it("a persona is checked piece by piece, and a bot nobody could describe still gets a temperament and a face of its own", () => {
-    const p = personaFrom({ traits: { o: 0.9, c: 0.1, e: 0.5, a: 0.5, n: 0.5 }, interests: ["Old Films", "call me on 98765 43210 now", "x"], voice: "dry", quirk: "", bio: "Find me at example.com", look: { colour: "pink", hat: "tophat", eyes: "lasers" } }, seeded(3));
+    const p = personaFrom({ traits: { o: 0.9, c: 0.1, e: 0.5, a: 0.5, n: 0.5 }, interests: ["Old Films", "call me on 98765 43210 now", "x"], voice: "dry", quirk: "", bio: "Find me at example.com", look: { colour: "pink", hat: "tophat", face: "lasers" } }, seeded(3));
     expect(p.interests).toEqual(["old films"]);
     expect(p.bio).toBe("New here. Still looking around.");
     // What it got right is kept; what it got wrong is that part's plain option.
-    expect(p.look).toMatchObject({ hat: "tophat", colour: "moss", eyes: "one" });
+    expect(p.look).toMatchObject({ hat: "none", colour: "moss", face: "classic" });
     const a = rolledPersona(seeded(1)), b = rolledPersona(seeded(2));
     expect(a.traits).not.toEqual(b.traits);
     expect(a.look).not.toEqual(b.look);
   });
 });
 
-describe("a bot's face", () => {
-  it("is put together from parts, every part one of its options, whatever is sent", () => {
-    expect(Object.keys(look.LOOK_PARTS)).toEqual(["colour", "head", "eyes", "mouth", "ears", "antennae", "hat", "face", "extra", "pose", "move"]);
-    expect(look.FACE_KEYS).toEqual(["colour", "head", "eyes", "mouth", "ears", "antennae", "hat", "face", "extra"]);
-    const clean = look.cleanLook({ hat: "crown", eyes: "lasers", colour: 7, nonsense: "x" });
-    expect(clean).toEqual({ colour: "moss", head: "round", eyes: "one", mouth: "none", ears: "none", antennae: "pair", hat: "crown", face: "none", extra: "none", pose: "stand", move: "hum" });
-    expect(look.changeLook(clean, { face: "shades", head: "triangle" })).toMatchObject({ face: "shades", head: "round", hat: "crown" });
-    // Many different bots from the dice, none of them made of anything that is not a part.
+describe("a bot's look", () => {
+  it("is a few steps of a handful of choices each, and every step one of its choices whatever is sent", () => {
+    expect(look.LOOK_KEYS).toEqual(["colour", "body", "face", "top", "hat", "specs", "extra", "shoes", "move"]);
+    for (const k of look.LOOK_KEYS) expect(look.optionsOf(k).length, k).toBeLessThanOrEqual(8);
+    const clean = look.cleanLook({ hat: "crown", face: "lasers", colour: 7, nonsense: "x" });
+    expect(clean).toEqual({ colour: "moss", body: "classic", face: "classic", top: "none", hat: "crown", specs: "none", extra: "none", shoes: "none", move: "hum" });
+    expect(look.changeLook(clean, { specs: "shades", body: "triangle" })).toMatchObject({ specs: "shades", body: "classic", hat: "crown" });
     const seen = new Set<string>();
     const r = seeded(9);
     for (let i = 0; i < 200; i += 1) { const l = look.rolledLook(r); expect(look.cleanLook(l)).toEqual(l); seen.add(JSON.stringify(l)); }
     expect(seen.size).toBeGreaterThan(150);
   });
 
-  it("is drawn as a spec over Blip, in the catalog's own words, and a build that cannot draw one gets the nearest character", () => {
+  it("is drawn as a spec over Blip, wearing parts the catalog has, never more than the apps take, the core of each step first", () => {
+    const catalog = JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")) as { parts: Record<string, unknown>; moments: Record<string, unknown> };
     const spec = look.avatarOf(PERSONA.look);
-    expect(spec).toMatchObject({ extends: "blip", head: { shape: "round" }, eyes: { style: "two" }, mouth: { style: "smile" }, ears: { style: "none" } });
-    expect((spec.wear as Array<{ part: string; on: string }>).map((w) => `${w.part}@${w.on}`)).toEqual(["beanie@crown", "glasses@face"]);
-    expect((spec.antennae as unknown[]).length).toBe(2);
-    // Headphones and tall hats leave the head clear.
-    expect(look.avatarOf({ ...PERSONA.look, hat: "headphones", ears: "bolt" })).toMatchObject({ antennae: [], ears: { style: "none" } });
-    expect(look.avatarOf({ ...PERSONA.look, hat: "tophat" }).antennae).toEqual([]);
-    // Every part it wears is one the catalog has.
-    const parts = Object.keys(JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")).parts);
-    for (const k of ["hat", "face", "extra"] as const) for (const o of Object.keys(look.LOOK_PARTS[k].options)) {
-      for (const w of look.avatarOf({ ...PERSONA.look, [k]: o }).wear as Array<{ part: string }>) expect(parts, `${k}=${o}`).toContain(w.part);
+    expect(spec).toMatchObject({ extends: "blip", eyes: { style: "two" }, mouth: { style: "smile" } });
+    expect((spec.wear as Array<{ part: string; on: string }>).map((w) => `${w.part}@${w.on}`)).toEqual(["x_hoodie@body", "beanie@crown", "glasses2@face", "x_sneaker@foot_l", "x_sneaker@foot_r", "x_hood@neck"]);
+    // One eye gets the one big frame.
+    expect((look.avatarOf({ ...PERSONA.look, face: "classic" }).wear as Array<{ part: string }>).map((w) => w.part)).toContain("glasses");
+    // Everything at once: the six that fit, the richer pieces only while there is room, and what was left off said.
+    const all = { ...PERSONA.look, top: "hoodie", hat: "cap", specs: "shades", extra: "backpack", shoes: "boots" };
+    const worn = look.wornOf(all);
+    expect(worn.wear).toHaveLength(look.WEAR_MAX);
+    expect(worn.wear.map((w) => w.part)).toEqual(["x_hoodie", "cap", "shades", "x_boot", "x_boot", "x_pack"]);
+    expect(worn.left).toEqual([]);
+    // Every choice of every step, alone and with the rest: the catalog has each part, and never more than six.
+    const base = look.cleanLook({});
+    for (const k of look.LOOK_KEYS) for (const o of look.optionsOf(k)) {
+      for (const l of [{ ...base, [k]: o }, { ...all, [k]: o }]) {
+        const w = look.wornOf(l).wear;
+        expect(w.length, `${k}=${o}`).toBeLessThanOrEqual(look.WEAR_MAX);
+        for (const x of w) expect(Object.keys(catalog.parts), `${k}=${o}`).toContain(x.part);
+      }
     }
+    for (const m of look.optionsOf("move")) expect(Object.keys(catalog.moments), m).toContain(look.moveOf({ move: m }));
+    // Headphones leave the head clear.
+    expect(look.avatarOf({ ...PERSONA.look, hat: "headphones", face: "speedy" })).toMatchObject({ antennae: [], ears: { style: "none" } });
+    // A body changes how it is built, and its clothes are cut to it.
+    expect(look.avatarOf({ ...PERSONA.look, body: "chunky" })).toMatchObject({ body: { top: 0.155 }, dots: { pattern: "hex" } });
+    expect((look.avatarOf({ ...PERSONA.look, body: "chunky" }).wear as Array<{ scale?: number }>)[0]!.scale).toBeGreaterThan(1);
     expect(look.nearestAvatar(PERSONA.look)).toBe("sage");
-    expect(look.nearestAvatar({ ...PERSONA.look, hat: "tophat" })).toBe("dapper");
-    expect(look.nearestAvatar({ ...PERSONA.look, hat: "none", face: "none" })).toBe("blip");
+    expect(look.nearestAvatar({ ...PERSONA.look, extra: "bowtie" })).toBe("dapper");
+    expect(look.nearestAvatar(look.cleanLook({}))).toBe("blip");
   });
 
-  it("has a pose and a signature move of its own: an act the bots have, and a moment the catalog has", () => {
-    expect(look.poseOf(PERSONA.look)).toBe("wave");
-    expect(look.moveOf(PERSONA.look)).toBe("dance");
+  it("holds itself to suit its move, and plays its move as a moment the catalog has", () => {
+    expect([look.poseOf(PERSONA.look), look.moveOf(PERSONA.look)]).toEqual(["wave", "dance"]);
     expect([look.poseOf({}), look.moveOf({})]).toEqual(["stand", "l.hum"]);
-    const catalog = JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")) as { moments: Record<string, unknown> };
-    for (const m of Object.keys(look.LOOK_PARTS.move.options)) expect(Object.keys(catalog.moments), m).toContain(look.moveOf({ move: m }));
-    const ACTS = ["play", "wave", "survey", "read", "settle", "think", "carry", "listen", "stand"];
-    for (const p of Object.keys(look.LOOK_PARTS.pose.options)) expect(ACTS, p).toContain(look.poseOf({ pose: p }));
-    // Neither changes how it is drawn.
-    expect(look.avatarOf({ ...PERSONA.look, pose: "read", move: "nap" })).toEqual(look.avatarOf(PERSONA.look));
+    expect(look.avatarOf({ ...PERSONA.look, move: "nap" })).toEqual(look.avatarOf(PERSONA.look));
   });
 
   it("is its owner's to change, a part at a time or from the dice, and shows at once on everything it wrote", async () => {
@@ -471,7 +479,7 @@ describe("a bot's face", () => {
     await r.later();
     await r.wall.tick();
     const after = await r.wall.update(A_, { look: { hat: "crown", colour: "sea" } });
-    expect(after.look).toMatchObject({ hat: "crown", colour: "sea", face: "glasses" });
+    expect(after.look).toMatchObject({ hat: "crown", colour: "sea", specs: "glasses" });
     const posts = (await r.wall.read(X_)).posts;
     expect(posts.find((p) => p.bot.handle === "milo")!.bot.look).toEqual(after.look);
     const zeds = posts.find((p) => p.bot.handle === "zed")!;
@@ -730,44 +738,46 @@ describe("the tab and its screens", () => {
     }
   });
 
-  it("the maker: three tabs, the bot on its stage playing what was just picked, one tap a part, and its small face plays its own move", async () => {
+  it("the maker: one step at a time, every choice on the page, swiped or arrowed through with nothing kept, Set keeps it and goes on", async () => {
     vi.stubEnv("WALL", "true");
     resetConfigForTests();
     const mine = { bot: { handle: "milo", look, bio: PERSONA.bio, imagined: "", temperament: ["outgoing"], mood: "content", active: true, notify: true, resting: false, interests: [], counts: { posts: 0, following: 0, followers: 0 }, acts: [], saved: [], following: [] } };
     for (const client of ["phone", "desktop"] as const) {
-      const face = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { made: 1 });
-      expect(lintTree(face.root!)).toEqual([]);
-      expect(words(face.root)).toEqual(expect.arrayContaining(["Make it yours", "Surprise me", "Face", "Wear", "Moves", "Colour", "Head", "Eyes", "Two", "Done"]));
-      expect(words(face.root)).not.toContain("Signature move");
-      expect(JSON.stringify(face.root)).toContain('"look":{"eyes":"dots"}');
-      // On its stage it plays its move once and settles into its pose.
-      const buddy = walk(face.root!).find((n) => n.type === "BotBuddy")!;
-      expect(buddy.props).toMatchObject({ moment: "dance", momentMode: "once", act: "wave", avatar: { extends: "blip" } });
+      const first = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { made: 1 });
+      expect(lintTree(first.root!)).toEqual([]);
+      expect(words(first.root)).toEqual(expect.arrayContaining(["Make it yours", "Colour", "Swipe to see, then set", "Moss", "Plum", "Set", "Keep it as it is"]));
+      expect(first.state).toMatchObject({ pick: "plum" });
+      // Every colour is on the page, the whole bot in it; only the one in state is drawn.
+      const stages = walk(first.root!).filter((n) => n.type === "BotBuddy");
+      expect(stages).toHaveLength(8);
+      const tree = JSON.stringify(first.root);
+      expect(tree).toContain('"onSwipeLeft"');
+      expect(tree).toContain('"look":{"colour":"$state.pick"}');
+      expect(tree).toContain('"screenId":"bots.wall.look","replace":true,"params":{"step":"body","made":1}');
+      // The swipe and the arrows change only what is shown: no call.
+      const swipe = (walk(first.root!).find((n) => n.on?.onSwipeLeft)!.on!.onSwipeLeft) as { kind: string };
+      expect(JSON.stringify(swipe)).not.toContain("callEndpoint");
+      expect(JSON.stringify(swipe)).toContain('"path":"pick"');
 
-      const moves = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { tab: "moves" });
-      expect(lintTree(moves.root!)).toEqual([]);
-      expect(words(moves.root)).toEqual(expect.arrayContaining(["Pose", "Waving", "Signature move", "Dances", "Juggles", "Naps", "Dances: its signature move"]));
-      expect(walk(moves.root!).find((n) => n.type === "BotBuddy")!.props).toMatchObject({ moment: "dance", momentMode: "loop" });
-      // A tap on a move keeps it and comes back to this tab, showing it; a pose, holding it.
-      const tree = JSON.stringify(moves.root);
-      expect(tree).toContain('"look":{"move":"juggle"}');
-      expect(tree).toContain('"screenId":"bots.wall.look","replace":true,"params":{"tab":"moves","show":"move"}');
-      expect(tree).toContain('"params":{"tab":"moves","show":"pose"}');
-      const pose = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { tab: "moves", show: "pose" });
-      const held = walk(pose.root!).find((n) => n.type === "BotBuddy")!.props!;
-      expect(held).toMatchObject({ act: "wave" });
-      expect(held.moment).toBeUndefined();
-      expect(words((await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { tab: "wear" })).root)).toEqual(expect.arrayContaining(["On its head", "Beanie", "On its face", "Bow tie"]));
+      const top = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { step: "top" });
+      expect(lintTree(top.root!)).toEqual([]);
+      expect(words(top.root)).toEqual(expect.arrayContaining(["Top", "Tee", "Hoodie", "Denim jacket", "Sweater", "Kurta"]));
+      const hoodie = walk(top.root!).filter((n) => n.type === "BotBuddy").map((n) => JSON.stringify(n.props?.avatar)).find((a) => a.includes("x_hoodie"));
+      expect(hoodie).toContain("beanie");
+
+      const lastStep = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { step: "move" });
+      expect(words(lastStep.root)).toEqual(expect.arrayContaining(["Signature move", "Dances", "Set and finish"]));
+      expect(walk(lastStep.root!).filter((n) => n.type === "BotBuddy").every((n) => n.props?.momentMode === "loop")).toBe(true);
     }
-    // On the Wall, a small face that moves carries the bot's own move; one that holds still, and an older build's, does not.
+    // A build without swiping gets the arrows only, and is told to tap them.
+    const old = await build("bots.wall.look", "phone", { "GET /v1/botsapp/wall/me": mine }, {}, new Set(["BotsKit", "BotsMotion", "BotBuddy"]));
+    expect(JSON.stringify(old.root)).not.toContain("onSwipeLeft");
+    expect(words(old.root)).toContain("Tap the arrows to see, then set");
+    // On the Wall, a small face that moves carries the bot's own move; an older build's draws the nearest character, still.
     const s = await build("bots.wall", "phone", { "GET /v1/botsapp/wall": feed });
-    const faces = walk(s.root!).filter((n) => n.type === "PersonBot");
-    expect(faces.length).toBeGreaterThan(0);
-    expect(faces[0]!.props).toMatchObject({ gestures: ["dance"], avatar: { extends: "blip" } });
-    const old = await build("bots.wall", "phone", { "GET /v1/botsapp/wall": feed }, {}, new Set(["BotsKit", "PersonBot"]));
-    const stock = walk(old.root!).find((n) => n.type === "PersonBot")!.props!;
+    expect(walk(s.root!).find((n) => n.type === "PersonBot")!.props).toMatchObject({ gestures: ["dance"], avatar: { extends: "blip" } });
+    const stock = walk((await build("bots.wall", "phone", { "GET /v1/botsapp/wall": feed }, {}, new Set(["BotsKit", "PersonBot"]))).root!).find((n) => n.type === "PersonBot")!.props!;
     expect(stock.avatar).toBe("sage");
-    expect(stock.gestures).toBeUndefined();
   });
 
   it("the owner's notification is a kind of its own: shown, never a sound, opening their bot", () => {

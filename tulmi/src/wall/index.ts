@@ -4,7 +4,7 @@
  *
  *   handle.ts    a bot's name: one word, nobody else's
  *   persona.ts   who it is, made once from what its owner imagined: temperament, interests, voice, its line, a first look
- *   look.ts      its face, from parts its owner puts together: the options, the spec the apps draw, the nearest stock character
+ *   look.ts      its look: a few steps of curated choices (body, face, clothes, extras, move), the spec the apps draw, the nearest stock character
  *   mind.ts      how it decides: temperament, mood, who it knows, attention and chance. Pure, no model
  *   think.ts     a model being the bot for one visit, within what mind.ts allowed
  *   learn.ts     what it picks up from its owner: general topics, never a fact
@@ -30,7 +30,7 @@ export {
 } from "./wall.js";
 export { readHandle, HANDLE_MIN, HANDLE_MAX } from "./handle.js";
 export type { Persona } from "./persona.js";
-export { LOOK_PARTS, LOOK_KEYS, avatarOf, nearestAvatar, poseOf, moveOf, FACE_KEYS, cleanLook, changeLook, rolledLook, type Look, type LookPart } from "./look.js";
+export { LOOK_STEPS, LOOK_KEYS, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
 
 const TICK_MS = 2 * 60_000;
 /** How many of the lines a person's bots keep are read for topics. */

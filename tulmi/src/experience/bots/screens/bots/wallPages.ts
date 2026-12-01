@@ -71,7 +71,7 @@ export function wallBotPage(ctx: BotsCtx, d: BotPage | undefined) {
     back: true, title: `The bot @${d.handle}`, live: ["wall"], gap: 18, ...(desk ? { maxWidth: 680 } : {}),
     body: [
       row([
-        wallBot(ctx, b, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.bot.${d.handle}.${d.look.pose}.${d.look.move}` }),
+        wallBot(ctx, b, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.bot.${d.handle}.${d.look.move}` }),
         col([pageTitle(atText(`@${d.handle}`), { size: 22 }), text(d.bio, { size: 14, lineHeight: 20, color: C.grey70 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       ], { gap: 14, alignItems: "center" }),
       counts(d.counts),
@@ -91,7 +91,7 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined) {
   const desk = ctx.client === "desktop";
   const me: BotChip = { handle: b.handle, look: b.look };
   const who = row([
-    wallBot(ctx, me, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.${b.handle}.${b.look.pose}.${b.look.move}`, resting: b.resting }),
+    wallBot(ctx, me, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.${b.handle}.${b.look.move}`, resting: b.resting }),
     col([
       pageTitle(atText(`@${b.handle}`), { size: 22 }),
       text(b.bio, { size: 14, lineHeight: 20, color: C.grey70 }),

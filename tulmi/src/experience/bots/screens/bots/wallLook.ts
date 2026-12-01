@@ -1,108 +1,106 @@
 /**
- * MAKE YOUR BOT: ITS FACE, WHAT IT WEARS, AND HOW IT MOVES (docs/wall.md; the parts are src/wall/look.ts).
+ * MAKE YOUR BOT: ONE THING AT A TIME, SWIPE TO SEE, SET TO KEEP (docs/wall.md; the steps are src/wall/look.ts LOOK_STEPS).
  *
- * The bot stands on a stage at the top, as it is now, and under it are three tabs:
+ * The bot stands big on its stage. Under it is the one thing being chosen now (its colour, its body, its face, its top, a hat,
+ * glasses, an extra, shoes, its signature move) and the choice it is wearing. Swipe left or right across the stage, or tap
+ * ‹ ›, and the next choice is on the bot at once: nothing is asked of the server and nothing is kept while looking. Set keeps
+ * the one on show and goes on to the next thing; on the last, Set is Done.
  *
- *   Face    its colour, the shape of its head, its eyes, mouth, ears and antennae
- *   Wear    what is on its head and its face, and one extra
- *   Moves   its pose (how it holds itself) and its signature move (the animation that is its own)
+ * HOW SEEING COSTS NOTHING. Every choice of the step is already on the page, each the whole bot wearing it over what is set so
+ * far, and only the one in state (`pick`) is drawn. A swipe is a setState to the next one round; Set is one PUT of that choice
+ * and this screen again on the next step (`step` in its params), drawn with what was just kept.
  *
- * One tap changes one part. Each tap is kept at once (PUT /v1/botsapp/wall/me { look: { part: option } }) and the page comes
- * back with the bot wearing it, so there is nothing to save and nothing to lose; "Surprise me" asks for one from the dice.
+ * A swipe is the Swipe1 capability (the phone's swipe/Swipe.tsx, the window's nodes.js swipeWrap). The arrows are there for
+ * everyone: a mouse, a screen reader, and a build from before swiping.
  *
- * THE STAGE SHOWS WHAT WAS JUST PICKED. A move tapped is played on a loop; a pose tapped is held; on the other tabs it plays
- * its move once and settles into its pose, which is how everyone else sees it on its page. Which tab is open and what the
- * stage shows are the screen's params (`tab`, `show`), so a tap comes back to the same place.
- *
- * It opens by itself the first time, straight after the bot is named and imagined (`made`), and from the bot's own page after.
- * The look changes on everything the bot ever wrote, because others know it by its face.
+ * The dots under it are the steps, the ones done filled; a dot opens its step. It opens by itself the first time, straight
+ * after the bot is named and imagined (`made`), and from the bot's own page after.
  */
-import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { LOOK_PARTS, type LookPart, type MyBot } from "../../../../wall/index.js";
-import { type BotsCtx, atText, page, col, row, box, text, meta, C, call, back, seq, sectionLabel, emptyState, button, icon, labelled, title as pageTitle, PALETTE_HEX, SCREENS } from "../../kit.js";
-import { toast } from "./parts.js";
+import type { ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
+import { changeLook, LOOK_KEYS, LOOK_STEPS, optionsOf, wornOf, type LookStep, type MyBot } from "../../../../wall/index.js";
+import { type BotsCtx, atText, page, col, row, box, text, meta, C, call, back, seq, when, emptyState, button, icon, labelled, SCREENS } from "../../kit.js";
+import { setState, toast } from "./parts.js";
 import { wallBot } from "./wallParts.js";
 
-const TABS = [
-  { id: "face", label: "Face", parts: ["colour", "head", "eyes", "mouth", "ears", "antennae"] },
-  { id: "wear", label: "Wear", parts: ["hat", "face", "extra"] },
-  { id: "moves", label: "Moves", parts: ["pose", "move"] },
-] as const satisfies ReadonlyArray<{ id: string; label: string; parts: readonly LookPart[] }>;
-type TabId = (typeof TABS)[number]["id"];
+const PICK = "pick";
+/** A build that takes a sideways swipe on a node. */
+const SWIPE = "Swipe1";
+
+/** Where a step's choices start: the one it has now, so a swipe goes on from what is set. */
+const nextOf = (opts: readonly string[], dir: 1 | -1): ActionSpec => {
+  // One condition for each choice: on this one, go to the next one round. Built from the last, so the first matches first.
+  let act: ActionSpec = setState(PICK, opts[0]);
+  for (let i = opts.length - 1; i >= 0; i -= 1) {
+    act = { kind: "condition", if: { eq: [PICK, opts[i]] }, then: setState(PICK, opts[(i + dir + opts.length) % opts.length]), else: act } as ActionSpec;
+  }
+  return { kind: "sequence", actions: [{ kind: "haptic", style: "selection" } as ActionSpec, act] } as ActionSpec;
+};
 
 export function wallLookPage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined) {
   const b = d?.bot;
   if (!b) return page(ctx, { back: true, title: "Your bot", body: [emptyState({ pose: "hello", title: "You haven't made your bot yet", body: "Open the Wall and give it a name." })] });
   const desk = ctx.client === "desktop";
-  const me = { handle: b.handle, look: b.look };
   const just = ctx.params.made !== undefined;
-  const tab: TabId = TABS.some((t) => t.id === ctx.params.tab) ? (ctx.params.tab as TabId) : "face";
-  const show = tab === "moves" ? (ctx.params.show === "pose" ? "pose" : "move") : undefined;
+  const stepAt = Math.max(0, LOOK_KEYS.indexOf(ctx.params.step as LookStep));
+  const step = LOOK_KEYS[stepAt]!;
+  const last = stepAt === LOOK_KEYS.length - 1;
+  const opts = optionsOf(step);
+  const words = LOOK_STEPS[step].options as Record<string, string>;
+  const now = b.look[step]!;
 
-  /** This screen again, in place: the same tab (or another), and what the stage shows. */
-  const here = (o: { tab?: TabId; show?: "move" | "pose" } = {}): ActionSpec => ({
-    kind: "navigate", screenId: SCREENS.wallLook, replace: true,
-    params: { tab: o.tab ?? tab, ...(o.show ?? show ? { show: o.show ?? show } : {}), ...(just ? { made: 1 } : {}) },
+  /** This screen again, on another step. */
+  const goStep = (i: number): ActionSpec => ({ kind: "navigate", screenId: SCREENS.wallLook, replace: true, params: { step: LOOK_KEYS[i], ...(just ? { made: 1 } : {}) } });
+  const set = call("PUT", "/v1/botsapp/wall/me", { look: { [step]: `$state.${PICK}` } }, {
+    ok: last ? seq({ kind: "haptic", style: "success" } as ActionSpec, back()) : goStep(stepAt + 1),
+    fail: toast("Couldn't keep that. Try again.", true),
   });
-  const wear = (part: LookPart, option: string): ActionRef =>
-    call("PUT", "/v1/botsapp/wall/me", { look: { [part]: option } }, {
-      ok: here(part === "move" ? { show: "move" } : part === "pose" ? { show: "pose" } : {}), fail: toast("Couldn't change that. Try again.", true),
-    });
+  const prev = nextOf(opts, -1), next = nextOf(opts, 1);
 
-  /** One option of a part: its word in a pill, ink when it is the one it has. */
-  const option = (part: LookPart, id: string, label: string, on: boolean): Node => labelled(row([
-    ...(on ? [icon("check", { size: 13, color: C.paper, weight: 2.2 })] : []),
-    text(label, { size: 14, weight: 500, lineHeight: 18, color: on ? C.paper : C.ink }),
-  ], {
-    gap: 6, minHeight: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, alignItems: "center",
-    borderColor: on ? C.ink : C.outline, backgroundColor: on ? C.ink : C.paper,
-    // The one it has can be tapped again on Moves, to watch it once more.
-  }, on ? (part === "move" || part === "pose" ? here({ show: part }) : undefined) : wear(part, id)), on ? `${label}, on now` : label);
-
-  /** A colour: a disc of it, ringed in ink when it is the one it has. */
-  const swatch = (id: string, label: string, on: boolean): Node => labelled(box([box([], { width: 30, height: 30, borderRadius: 15, backgroundColor: PALETTE_HEX[id] ?? C.idle })], {
-    width: 42, height: 42, borderRadius: 21, borderWidth: 2, borderColor: on ? C.ink : "transparent", alignItems: "center", justifyContent: "center",
-  }, on ? undefined : wear("colour", id)), on ? `${label}, on now` : label);
-
-  const stage = col([
-    wallBot(ctx, me, {
-      size: desk ? 120 : 104, width: desk ? 260 : 220, height: desk ? 180 : 160,
-      // A new life for each thing shown, so the stage starts it afresh instead of carrying on with the last.
-      life: `wall.look.${b.handle}.${show ?? "all"}.${b.look.pose}.${b.look.move}`, ...(show ? { show } : {}),
-    }),
-    pageTitle(atText(`@${b.handle}`), { size: 20 }),
-    meta(show === "move" ? `${(LOOK_PARTS.move.options as Record<string, string>)[b.look.move]}: its signature move`
-      : show === "pose" ? `${(LOOK_PARTS.pose.options as Record<string, string>)[b.look.pose]}: its pose` : "This is how everyone sees it", { size: 12 }),
-  ], { alignItems: "center", gap: 2, paddingTop: 6, paddingBottom: 14, borderRadius: 24, backgroundColor: C.surface });
-
-  const tabs = row(TABS.map((t) => {
-    const on = t.id === tab;
-    return labelled(col([text(t.label, { size: 15, weight: on ? 600 : 500, lineHeight: 20, color: on ? C.paper : C.ink })], {
-      flexGrow: 1, flexBasis: 0, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.ink : "transparent",
-    }, on ? undefined : here({ tab: t.id })), on ? `${t.label}, open` : t.label);
-  }), { gap: 4, padding: 4, borderRadius: 24, backgroundColor: C.surface });
-
-  const rows = TABS.find((t) => t.id === tab)!.parts.map((part: LookPart): Node => {
-    const opts = Object.entries(LOOK_PARTS[part].options as Record<string, string>);
-    return col([
-      sectionLabel(LOOK_PARTS[part].label),
-      row(opts.map(([id, label]) => (part === "colour" ? swatch(id, label, b.look[part] === id) : option(part, id, label, b.look[part] === id))), { gap: part === "colour" ? 4 : 8, flexWrap: "wrap" }),
-      ...(part === "move" ? [meta("It plays this on its page, and its small face does it now and then wherever it shows.", { size: 12 })] : []),
-      ...(part === "pose" ? [meta("How it holds itself on its page.", { size: 12 })] : []),
-    ], { gap: 8 });
+  // Every choice, the whole bot wearing it over what is set: only the one in state is drawn.
+  const big = desk ? { size: 230, width: 320, height: 320 } : { size: 210, width: 260, height: 300 };
+  const stage = opts.map((o) => {
+    const look = changeLook(b.look, { [step]: o });
+    const crowded = wornOf(look).left.map((s) => LOOK_STEPS[s].label.toLowerCase());
+    return when({ eq: [PICK, o] } as Condition, col([
+      wallBot(ctx, { handle: b.handle, look }, { ...big, life: `wall.look.${b.handle}.${step}.${o}`, ...(step === "move" ? { show: "move" as const } : {}) }),
+      text(words[o]!, { size: 22, weight: 700, tracking: -0.4, lineHeight: 28, align: "center" }),
+      meta(crowded.length ? `No room for the ${crowded.join(" and ")} with this` : `${opts.indexOf(o) + 1} of ${opts.length}${o === now ? " · on it now" : ""}`, { size: 12, align: "center" }),
+    ], { alignItems: "center", gap: 2 }));
   });
+
+  const arrow = (name: "back" | "chevron", act: ActionSpec, label: string): Node => labelled(box([icon(name, { size: 22, color: C.ink })], {
+    width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, flexShrink: 0,
+  }, act), label);
+
+  const swipeable: Node = {
+    ...row([
+      arrow("back", prev, `Previous ${LOOK_STEPS[step].label.toLowerCase()}`),
+      col(stage, { flexGrow: 1, flexShrink: 1, minWidth: 0, alignItems: "center" }),
+      arrow("chevron", next, `Next ${LOOK_STEPS[step].label.toLowerCase()}`),
+    ], { alignItems: "center", gap: 6, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 28, backgroundColor: C.surface }),
+    ...(ctx.can.has(SWIPE) ? { on: { onSwipeLeft: next, onSwipeRight: prev } } : {}),
+  };
+
+  const dots = row(LOOK_KEYS.map((k, i) => labelled(box([], {
+    width: i === stepAt ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: i <= stepAt ? C.ink : C.track,
+  }, i === stepAt ? undefined : goStep(i)), `${LOOK_STEPS[k].label}${i === stepAt ? ", now" : ""}`)), { gap: 6, justifyContent: "center", alignItems: "center", minHeight: 20 });
 
   return page(ctx, {
-    back: true, title: "Make your bot", live: ["wall"], gap: 18, ...(desk ? { maxWidth: 680 } : {}),
+    back: true, title: "Make your bot", live: ["wall"], gap: 16, ...(desk ? { maxWidth: 560 } : {}),
+    state: { [PICK]: now },
     body: [
-      row([
-        col([pageTitle(just ? "Make it yours" : "Make your bot", { size: 24 }), meta("One tap changes one part.", { size: 13 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-        button("Surprise me", call("PUT", "/v1/botsapp/wall/me", { look: "roll" }, { ok: here(), fail: toast("Couldn't change that. Try again.", true) }), { kind: "secondary", size: "md", icon: "spark" }),
-      ], { gap: 10, alignItems: "center" }),
-      stage,
-      tabs,
-      ...rows,
+      col([
+        text(just ? "Make it yours" : "Make your bot", { size: 13, weight: 600, lineHeight: 18, color: C.meta, align: "center" }),
+        text(LOOK_STEPS[step].label, { size: 28, weight: 700, tracking: -0.6, lineHeight: 34, align: "center" }),
+        meta(ctx.can.has(SWIPE) ? "Swipe to see, then set" : "Tap the arrows to see, then set", { size: 13, align: "center" }),
+      ], { gap: 2, paddingTop: 4 }),
+      swipeable,
+      dots,
+      row([text(atText(`@${b.handle}`), { size: 13, weight: 600, lineHeight: 18, color: C.meta })], { justifyContent: "center" }),
     ],
-    footer: [button("Done", seq(back()), { kind: "primary", size: "lg", wide: true })],
+    footer: [col([
+      button(last ? "Set and finish" : "Set", set, { kind: "primary", size: "lg", wide: true }),
+      ...(last ? [] : [row([labelled(row([text("Keep it as it is", { size: 14, weight: 500, lineHeight: 18, color: C.meta })], { minHeight: 40, alignItems: "center" }, seq(setState(PICK, now), goStep(stepAt + 1))), "Keep it as it is and go on")], { justifyContent: "center" })]),
+    ], { gap: 4 })],
   });
 }

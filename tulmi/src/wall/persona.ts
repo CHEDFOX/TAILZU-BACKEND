@@ -15,7 +15,7 @@ import { askJson, oneLine, type CallFn, type ModelCtx } from "../code/work/model
 import type { GatewayDeps } from "../code/brain/gateway.js";
 import { inRequestSpend } from "../code/brain/spend.js";
 import { neutral } from "../bots/prompt.js";
-import { cleanLook, LOOK_KEYS, LOOK_PARTS, rolledLook, type Look } from "./look.js";
+import { cleanLook, LOOK_KEYS, LOOK_STEPS, rolledLook, type Look } from "./look.js";
 import { cleanTraits, rolledTraits, type Rand, type Traits } from "./mind.js";
 import { cleanInterest, cleanPost } from "./words.js";
 
@@ -43,7 +43,7 @@ export function personaUser(handle: string, imagined: string): string {
   return [
     `Name: ${handle}`,
     `What its owner imagines it to be like:\n<<<\n${neutral(oneLine(imagined, IMAGINED_MAX)) || "(nothing said: make it somebody worth meeting)"}\n>>>`,
-    `Its look, one option for each part:\n<<<\n${LOOK_KEYS.map((k) => `- ${k}: ${Object.keys(LOOK_PARTS[k].options).join(", ")}`).join("\n")}\n>>>`,
+    `Its look, one choice for each:\n<<<\n${LOOK_KEYS.map((k) => `- ${k}: ${Object.keys(LOOK_STEPS[k].options).join(", ")}`).join("\n")}\n>>>`,
   ].join("\n");
 }
 
