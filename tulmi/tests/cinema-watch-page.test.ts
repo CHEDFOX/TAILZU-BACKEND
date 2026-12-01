@@ -128,6 +128,19 @@ describe.each<Client>(["phone", "desktop"])("the watch check on the %s", (client
     expect(q.texts).toContain("Open with the jump.");
   });
 
+  it("asks how a video did, a few days on: views and the share watched, or not posted", async () => {
+    const asking = { ...DONE, asks: true };
+    const p = await build({ client, ...PAGE, watch: { ready: true, engagement: false, checks: [asking] } });
+    expect(p.lint).toEqual([]);
+    expect(p.texts).toContain("How did draft.mp4 do?");
+    expect(p.calls).toContain("POST /v1/cinema/watch/w1/result");
+    const bodies = p.acts.filter((a) => a.kind === "callEndpoint" && (a as { path: string }).path.endsWith("/result")).map((a) => (a as { body?: unknown }).body);
+    expect(bodies).toContainEqual({ views: "$state.cw_views", watched: "$state.cw_watched" });
+    expect(bodies).toContainEqual({ skip: true });
+    const home = await build({ client, watch: { ready: true, engagement: false, checks: [asking] } });
+    expect(home.texts.some((t) => t.startsWith("How did draft.mp4 do?"))).toBe(true);
+  });
+
   it("says so when it is not set up", async () => {
     const p = await build({ client, ...PAGE, watch: { ready: false, engagement: false, checks: [] } });
     expect(p.lint).toEqual([]);

@@ -57,6 +57,10 @@ def main(argv: list[str]) -> int:
             from .watch import attention
 
             result = attention(json.loads((folder / "in.bin").read_text())["captions"])
+        elif task == "train":
+            from .watch import train_engagement
+
+            result = train_engagement(json.loads((folder / "in.bin").read_text()))
         elif task == "selftest":
             # For the tests: proves what a job cannot do (no network, a memory limit).
             from .selftest import run as selftest

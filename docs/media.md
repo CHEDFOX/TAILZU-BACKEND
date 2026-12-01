@@ -146,6 +146,7 @@ The route makes a work branch and a draft pull request when no `branch` is given
 | `POST /v1/image?max=&format=auto\|webp\|png\|jpeg&quality=` | → the picture, with `X-Image-Width`, `-Height`, `-Format` |
 | `POST /v1/video` | → `{ duration, width, height, frames[≤8], audio, notes }` |
 | `POST /v1/watch?words=` | the watch check: a video of 3 minutes at most → `{ duration, engagement, sound, windows[≤30 {start, end, jpeg}], notes }` (docs/watch-check.md) |
+| `POST /v1/train` | `{ features: [...], y: [...] }` → a new engagement model fitted from the app's own checks (docs/watch-check.md) |
 | `POST /v1/attention` | `{ captions: [[…], …] }` → `{ curve, raw, model }`: a viewer's attention, 0-100, for each 3-second stretch (docs/watch-check.md) |
 
 * **Signed requests** (`security.py`, mirrored in `src/media/worker.ts`): `X-Tailzu-Timestamp` (within 60 s), `X-Tailzu-Nonce` (used once; remembered 2 minutes, bounded), and an HMAC-SHA256 with `MEDIA_WORKER_SECRET` over `v1 / time / nonce / METHOD / path?query / SHA-256(body)`. The headers are checked before the body is read; only a genuine request uses up its nonce; the comparison is constant-time. Both test suites check the same known signature.

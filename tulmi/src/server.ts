@@ -116,7 +116,7 @@ import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
-import { createWatchCheck } from "./cinema/watch/index.js";
+import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
 import { cinemaOn } from "./bots/builtin.js";
@@ -777,9 +777,14 @@ const cinema = bots && cinemaOn() ? buildCinemaService() : null;
 const scenes = cinema ? buildSceneService() : null;
 // The watch check (src/cinema/watch, docs/watch-check.md): a short video read for where a viewer's attention goes. It reads the person's
 // own upload, so it needs the media service; with no media worker it says it is not set up.
-const watch = cinema ? createWatchCheck(media) : null;
-registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch });
-void watch?.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the watch check recovery failed"));
+// It learns from the app too: creators say how their checked videos did, and once a day the engagement model is retrained from that.
+const watching = cinema ? createWatchCheck(media) : null;
+registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null });
+if (watching) {
+  void watching.check.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the watch check recovery failed"));
+  const stopLearning = startWatchLearning(watching.learner, app.log);
+  app.addHook("onClose", async () => { stopLearning(); });
+}
 if (cinema) {
   // TALK MAKES PICTURES (docs/talk-door.md section 3b): "make a poster…" asked in Talk is the cinema bot's picture, with the
   // photos the person attached as its references, read from their own files here (pictures only, four at most).

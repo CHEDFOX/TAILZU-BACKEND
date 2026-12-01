@@ -66,7 +66,7 @@ export const toModeStep = (business: string): ActionSpec => ({ kind: "navigate",
 export const addBusiness = (): ActionSpec => ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, add: "1" } });
 
 /** A one-line field in the cards' look (oracleCards.ts cardField's), or a taller one for the brief. */
-export function mailField(path: string, placeholder: string, desk: boolean, o: { label: string; onSubmit?: ActionRef; multiline?: boolean; minHeight?: number; keyboard?: "email" | "text"; capitalize?: boolean }): Node {
+export function mailField(path: string, placeholder: string, desk: boolean, o: { label: string; onSubmit?: ActionRef; multiline?: boolean; minHeight?: number; keyboard?: "email" | "text" | "number"; capitalize?: boolean }): Node {
   const tall = o.multiline ? (o.minHeight ?? 110) : 0;
   const input: Node = {
     type: "TextField", id: path, bind: { value: path },
@@ -74,7 +74,7 @@ export function mailField(path: string, placeholder: string, desk: boolean, o: {
       placeholder, placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0,
       minHeight: tall || 44, color: C.ink, autoCorrect: !!o.multiline, returnKeyType: o.multiline ? "default" : "done",
       ...(o.multiline ? { multiline: true } : {}), ...(o.capitalize ? { autoCapitalize: "words" } : { autoCapitalize: o.multiline ? "sentences" : "none" }),
-      ...(o.keyboard === "email" ? { keyboardType: "url" } : {}),
+      ...(o.keyboard === "email" ? { keyboardType: "url" } : o.keyboard === "number" ? { keyboardType: "number-pad" } : {}),
     },
     ...(o.onSubmit ? { on: { onSubmit: o.onSubmit } } : {}),
     style: {

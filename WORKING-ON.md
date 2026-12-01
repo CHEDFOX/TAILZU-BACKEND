@@ -7,7 +7,9 @@ A new page in the cinema bot, "Check a video": pick a short video (3 minutes at 
 worker reads it with two small ONNX encoders (CLIP, MiniLM) and two linear heads trained here, one on brain scans of people
 watching clips (BOLD Moments, CC0), one on real Snapchat videos (SnapUGC). The engagement score from the second is hidden unless
 WATCH_ENGAGEMENT=true, because that data's terms are not settled. A vision model says what each stretch shows (role
-watch_describe); a cheap model writes the advice (watch_advice). Needs the worker image rebuilt and migration 0123.
+watch_describe); a cheap model writes the advice (watch_advice). It learns from the app: two days after a check, its creator
+is asked the video's views and average % watched, and once a day the engagement model retrains itself from those answers,
+switching only to a better one (cinema/watch/learn.ts). Needs the worker image rebuilt and migrations 0123 and 0124.
 docs/watch-check.md.
 
 ## 30 Nov: THE WALL, A THIRD TAB: EVERYONE'S OWN BOT, AMONG EVERYONE ELSE'S

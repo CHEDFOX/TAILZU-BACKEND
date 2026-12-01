@@ -28,6 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
+from app.fit import cc as _cc, fit, out_of_fold, predict
 from app.watch import HEADS, text_embed
 
 SUBJECTS = ["01", "02"]
@@ -51,14 +52,6 @@ def _load(p: Path):
         return _Arrays(f).load()
 
 
-def _cc(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    a = np.atleast_2d(np.asarray(a, np.float64).T).T
-    b = np.atleast_2d(np.asarray(b, np.float64).T).T
-    assert a.shape == b.shape, (a.shape, b.shape)
-    a, b = a - a.mean(0), b - b.mean(0)
-    return (a * b).sum(0) / (np.sqrt((a * a).sum(0) * (b * b).sum(0)) + 1e-12)
-
-
 def target(folder: Path) -> tuple[dict[int, float], list[int], list[int]]:
     per = []
     for sub in SUBJECTS:
@@ -75,30 +68,9 @@ def target(folder: Path) -> tuple[dict[int, float], list[int], list[int]]:
     return {k: float(np.mean([p[k] for p in per])) for k in per[0]}, tr_n, te_n
 
 
-def fit(X: np.ndarray, y: np.ndarray, alpha: float) -> dict:
-    mu, sd = X.mean(0), X.std(0) + 1e-6
-    Z = (X - mu) / sd
-    w = np.linalg.solve(Z.T @ Z + alpha * np.eye(Z.shape[1]), Z.T @ (y - y.mean()))
-    return {"mean": mu, "scale": sd, "coef": w, "intercept": float(y.mean())}
-
-
-def predict(h: dict, X: np.ndarray) -> np.ndarray:
-    return ((X - h["mean"]) / h["scale"]) @ h["coef"] + h["intercept"]
-
-
 def choose_alpha(X: np.ndarray, y: np.ndarray) -> float:
-    rng = np.random.default_rng(0)
-    folds = np.array_split(rng.permutation(len(y)), 5)
-    best, ba = -9.0, ALPHAS[0]
-    for a in ALPHAS:
-        oof = np.zeros_like(y)
-        for f in folds:
-            tr = np.setdiff1d(np.arange(len(y)), f)
-            oof[f] = predict(fit(X[tr], y[tr], a), X[f])
-        s = float(_cc(oof, y)[0])
-        if s > best:
-            best, ba = s, a
-    return ba
+    """The penalty whose out-of-fold predictions correlate best with the measured responses."""
+    return max(ALPHAS, key=lambda a: float(_cc(out_of_fold(X, y, a), y)[0]))
 
 
 def main(folder: Path) -> None:

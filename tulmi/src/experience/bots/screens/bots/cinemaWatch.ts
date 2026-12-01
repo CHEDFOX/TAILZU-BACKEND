@@ -37,6 +37,9 @@ export interface WatchView {
   error: string;
   createdMs: number;
   doneMs: number;
+  /** Its page asks how it did once posted (the app learns from the answers: cinema/watch/learn.ts). */
+  asks?: boolean;
+  outcome?: { views?: number; watched?: number; skipped?: boolean } | null;
 }
 export interface WatchData { ready: boolean; engagement: boolean; checks: WatchView[] }
 
@@ -71,12 +74,13 @@ export function watchLine(c: WatchView): string {
 export function watchEntry(ctx: BotsCtx, w: WatchData | undefined): Node | null {
   if (!w?.ready || !canUpload(ctx)) return null;
   const last = w.checks[0];
+  const asking = w.checks.find((c) => c.asks);
   return card([
     row([col([
       text("Check a video", { size: 16, weight: 600, lineHeight: 21 }),
-      meta(last ? `${last.name || "Your last video"}: ${watchLine(last)}` : "Where a viewer's attention rises and falls, second by second, and what to change.", { size: 13, lineHeight: 18, lines: 2 }),
+      meta(asking ? `How did ${asking.name || "your video"} do? Tell me, and the next check gets closer.` : last ? `${last.name || "Your last video"}: ${watchLine(last)}` : "Where a viewer's attention rises and falls, second by second, and what to change.", { size: 13, lineHeight: 18, lines: 2 }),
     ], { gap: 2, flexShrink: 1 })], { gap: 10 }),
-    row([primaryButton(last ? "Check another" : "Check a video", open(SCREENS.cinemaWatch, {}), { size: "md" }),
+    row([primaryButton(asking ? "Tell me" : last ? "Check another" : "Check a video", open(SCREENS.cinemaWatch, {}), { size: "md" }),
       ...(last ? [button("See the last one", openCheck(last.id), { kind: "secondary", size: "md" })] : [])], { gap: 8 }),
   ], { gap: 12 });
 }
@@ -156,6 +160,28 @@ function result(c: WatchView, r: WatchResult, desk: boolean): Node[] {
   return out;
 }
 
+// ===================================================================== how it did, once posted
+
+/** A few days after a check: how many views, and how much of it people watched. Each answer teaches the app's own engagement model. */
+function askOutcome(c: WatchView, desk: boolean): Node {
+  const path = `${WATCH}/${c.id}/result`;
+  const save = {
+    kind: "condition", if: { truthy: "cw_watched" },
+    then: call("POST", path, { views: "$state.cw_views", watched: "$state.cw_watched" }, {
+      ok: seq(setState("cw_views", ""), setState("cw_watched", ""), said("Thanks. That helps the next check be closer."), refresh),
+      fail: toast("$event"),
+    }),
+    else: toast("Say how much of it people watched on average."),
+  } as ActionSpec;
+  return card([
+    text(`How did ${c.name || "it"} do?`, { size: 16, weight: 600, lineHeight: 21, lines: 2 }),
+    meta("If you posted it: its views, and the average % watched (in your Instagram or YouTube insights). It helps the next check be closer.", { size: 13, lineHeight: 18, lines: 3 }),
+    mailField("cw_views", "Views", desk, { label: "views", keyboard: "number" }),
+    mailField("cw_watched", "Average % watched", desk, { label: "average watched", keyboard: "number", onSubmit: save }),
+    row([primaryButton("Save", save, { size: "md" }), button("Not posted", call("POST", path, { skip: true }, { ok: refresh, fail: toast("$event") }), { kind: "secondary", size: "md" })], { gap: 8 }),
+  ], { gap: 10 });
+}
+
 // ===================================================================== the page
 
 export function watchPage(ctx: BotsCtx, w: WatchData | undefined, id: string): ScreenResponse {
@@ -183,6 +209,9 @@ export function watchPage(ctx: BotsCtx, w: WatchData | undefined, id: string): S
     } else {
       body.push(notice("This version of the app can't send videos. Update it to check one.", { mark: "close" }));
     }
+    // Any check that asks, newest first, above the rest: one at a time.
+    const asking = w.checks.find((c) => c.asks);
+    if (asking) body.push(askOutcome(asking, desk));
     if (shown) {
       if (shown.state === "working") body.push(working(shown));
       else if (shown.state === "failed") body.push(notice(shown.error || "That check didn't finish. Try again.", { mark: "close" }));
@@ -197,7 +226,7 @@ export function watchPage(ctx: BotsCtx, w: WatchData | undefined, id: string): S
   }
   return page(ctx, {
     back: true, title: "Check a video", nav: CINEMA_SLUG, ...(desk ? { maxWidth: 720 } : {}),
-    body, gap: 18, live: [botTopic(CINEMA_SLUG)], state: { cw_words: "" },
+    body, gap: 18, live: [botTopic(CINEMA_SLUG)], state: { cw_words: "", cw_views: "", cw_watched: "" },
   });
 }
 

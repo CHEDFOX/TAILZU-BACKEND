@@ -27,10 +27,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from app.watch import HEADS, FRAMES, frame_features, image_embed, sound_features, text_embed
-from train.attention import _cc, fit, predict
+from app.watch import HEADS, FRAMES, SOUND_FILL, frame_features, image_embed, sound_features, text_embed
+from app.fit import train_head
 
-ALPHAS = [100, 300, 1000, 3000, 10000, 30000, 100000]
+ALPHAS = (100.0, 300.0, 1000.0, 3000.0, 10000.0, 30000.0, 100000.0)
 
 
 def _num(x: str) -> float | None:
@@ -55,35 +55,15 @@ def main(folder: Path) -> None:
 
     V = np.stack([frame_features(image_embed([Image.open(folder / "frames" / i / f"f{k}.jpg") for k in range(FRAMES)])) for i in ids])
     T = text_embed([(meta[i]["Title"] + " | " + meta[i]["Description"]).strip(" |") for i in ids])
-    raw = np.array([[np.log1p(st[i][0]), st[i][1], st[i][2], (st[i][3] / max(st[i][0], 0.1)) if st[i][3] is not None else None] for i in ids], dtype=float)
-    fill = [float(np.nanmedian(raw[:, k])) for k in range(4)]
-    A = np.stack([sound_features(st[i][0], st[i][1], st[i][2], st[i][3], {"sound_fill": fill}) for i in ids])
+    A = np.stack([sound_features(st[i][0], st[i][1], st[i][2], st[i][3], SOUND_FILL) for i in ids])
     X = np.hstack([V, T, A]).astype(np.float64)
 
-    rng = np.random.default_rng(0)
-    folds = np.array_split(rng.permutation(len(y)), 5)
-    best, ba, boof = -9.0, None, None
-    for a in ALPHAS:
-        oof = np.zeros_like(y)
-        for f in folds:
-            tr = np.setdiff1d(np.arange(len(y)), f)
-            oof[f] = predict(fit(X[tr], y[tr], a), X[f])
-        from scipy.stats import spearmanr
-
-        s = float(spearmanr(oof, y)[0])
-        print("alpha", a, "SROCC", round(s, 3), flush=True)
-        if s > best:
-            best, ba, boof = s, a, oof
-    h = fit(X, y, ba)
+    h = train_head(X, y, ALPHAS)
     out = {
-        "version": f"engagement-snapugc-{len(ids)}",
-        "about": "SnapUGC (ECCV 2024) ECR from CLIP ViT-B/32 on 8 frames (mean, spread, opening frame, pace), all-MiniLM-L6-v2 on title and "
-                 "caption, and length, loudness and silence. Ridge.",
-        "alpha": ba, "cv_srocc": round(best, 3), "cv_plcc": round(float(_cc(boof, y)[0]), 3), "videos": len(ids),
-        "sound_fill": [round(v, 5) for v in fill],
-        "mean": [round(float(v), 6) for v in h["mean"]], "scale": [round(float(v), 6) for v in h["scale"]],
-        "coef": [round(float(v), 7) for v in h["coef"]], "intercept": round(h["intercept"], 6),
-        "quantiles": [round(float(v), 5) for v in np.quantile(boof, np.linspace(0, 1, 101))],
+        "version": "engagement-v1",
+        "about": "Engagement from CLIP ViT-B/32 on 8 frames (mean, spread, opening frame, pace), all-MiniLM-L6-v2 on the title and caption, "
+                 "and length, loudness and silence. Ridge. Where it was trained: docs/watch-check.md.",
+        "videos": len(ids), **h,
     }
     HEADS.mkdir(exist_ok=True)
     (HEADS / "engagement.json").write_text(json.dumps(out, separators=(",", ":")) + "\n")

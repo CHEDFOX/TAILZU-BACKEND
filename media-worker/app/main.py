@@ -7,6 +7,7 @@
     POST /v1/video     body: a video                                                          -> {duration, width, height, frames, audio, notes}
     POST /v1/watch     ?words=<its title and caption>   body: a short video   -> {duration, engagement, sound, windows: [{start, end, jpeg}], notes}
     POST /v1/attention body: {"captions": [[what stretch 1 shows, ...], ...]}                 -> {curve, raw, model}   (app/watch.py)
+    POST /v1/train     body: {"features": [base64 float16, ...], "y": [...]}  -> a new engagement head, fitted from the app's own checks (app/fit.py)
 
 Every POST is SIGNED (app/security.py): a timestamp within a minute, a nonce used once, and an HMAC of the method, the path with its query and the body.
 The headers are checked before the body is read, the body is read only up to the endpoint's cap, and a job starts only when a slot is free
@@ -142,6 +143,11 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
         except Exception:  # noqa: BLE001
             raise WorkerError("unsupported", 'Send {"captions": [[...], ...]}.', 400) from None
         return JSONResponse(await job("attention", "attention", json.dumps({"captions": caps}).encode(), {}), headers=HEADERS)
+
+    @app.post("/v1/train")
+    async def train(request: Request) -> JSONResponse:
+        body = await signed_body(request, "train")
+        return JSONResponse(await job("train", "train", body, {}), headers=HEADERS)
 
     return app
 

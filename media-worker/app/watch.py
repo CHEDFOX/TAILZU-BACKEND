@@ -46,6 +46,10 @@ HEADS = Path(__file__).with_name("watch_models")
 FRAMES = 8
 WINDOW_S = 3.0
 WINDOWS_MAX = 30
+# What stands in for a sound measure a video does not have (no sound track): the medians of the first training set. Fixed, so a
+# video's features mean the same thing to every head, the shipped one and the ones the server trains from the app's own checks.
+SOUND_FILL = [2.21615, -18.4, -0.7, 0.0]
+FEATURES = 512 * 3 + 2 + 384 + 4
 CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
 CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
 _COMMON = ["-nostdin", "-hide_banner", "-protocol_whitelist", "file"]
@@ -120,9 +124,8 @@ def frame_features(emb: np.ndarray) -> np.ndarray:
     return np.r_[emb.mean(0), emb.std(0), emb[0], [pace.mean(), pace.max()]].astype(np.float32)
 
 
-def sound_features(duration: float, mean_db: float | None, max_db: float | None, silent_s: float | None, h: dict) -> np.ndarray:
-    """Its length (log seconds), its loudness (mean and peak, dB) and the share of it that is silent; a missing value is the training median."""
-    fill = h["sound_fill"]
+def sound_features(duration: float, mean_db: float | None, max_db: float | None, silent_s: float | None, fill: list[float] = SOUND_FILL) -> np.ndarray:
+    """Its length (log seconds), its loudness (mean and peak, dB) and the share of it that is silent; a missing value is the stand-in."""
     vals = [math.log1p(max(duration, 0.0)), mean_db, max_db, (silent_s / max(duration, 0.1)) if silent_s is not None else None]
     return np.array([v if v is not None and math.isfinite(v) else fill[k] for k, v in enumerate(vals)], np.float32)
 
@@ -185,7 +188,6 @@ def read_watch(path: Path, folder: Path, s: Settings, words: str = "") -> dict[s
         raise WorkerError("corrupt", "That video is too short to read.")
     if duration > s.watch_seconds_max:
         raise WorkerError("too_long", f"That video is {round(duration)} seconds long; the watch check reads short videos, {s.watch_seconds_max} seconds at most.")
-    h = head("engagement")
 
     # Eight frames from 6% to 94% of the way through, as the model was trained.
     frames = []
@@ -200,8 +202,11 @@ def read_watch(path: Path, folder: Path, s: Settings, words: str = "") -> dict[s
     has_audio = any(x.get("codec_type") == "audio" for x in streams)
     # As the training videos were measured: no sound track is no loudness (the training median stands in) and nothing silent.
     mean_db, max_db, silent = _loudness(path) if has_audio else (None, None, 0.0)
-    x = np.r_[frame_features(image_embed(frames)), text_embed([words.strip()])[0], sound_features(duration, mean_db, max_db, silent, h)]
-    ecr = float(ridge(h, x))
+    x = np.r_[frame_features(image_embed(frames)), text_embed([words.strip()])[0], sound_features(duration, mean_db, max_db, silent)].astype(np.float32)
+    # The shipped head, when there is one; the server may have a better one of its own, trained from the app's checks, and applies that
+    # to `features` itself (src/cinema/watch/learn.ts).
+    h = head("engagement") if (HEADS / "engagement.json").exists() else None
+    ecr = float(ridge(h, x)) if h else None
 
     # One picture from the middle of each 3-second stretch, 512 wide: what the server asks a vision model to describe.
     windows = []
@@ -213,11 +218,40 @@ def read_watch(path: Path, folder: Path, s: Settings, words: str = "") -> dict[s
         windows.append({"start": round(a, 2), "end": round(b, 2), "jpeg": base64.b64encode(out.read_bytes()).decode()})
     return {
         "duration": round(duration, 2),
-        "engagement": {"ecr": round(min(max(ecr, 0.0), 1.0), 4), "percentile": percentile(h, ecr), "model": h["version"]},
+        "engagement": {"ecr": round(min(max(ecr, 0.0), 1.0), 4), "percentile": percentile(h, ecr), "model": h["version"]} if h and ecr is not None else None,
+        # The video's features as float16, base64: what the server keeps to train its own engagement head on later (and applies it to).
+        "features": base64.b64encode(x.astype(np.float16).tobytes()).decode(),
         "sound": {"has_audio": has_audio, "mean_db": mean_db, "max_db": max_db, "silent_share": round(silent / duration, 3) if has_audio else None},
         "windows": windows,
         "notes": [] if has_audio else ["The video has no sound."],
     }
+
+
+# ===================================================================== the server's own engagement head
+
+TRAIN_MIN = 50
+TRAIN_MAX = 20000
+
+
+def train_engagement(body: dict) -> dict:
+    """{"features": [what read_watch returned as `features`, ...], "y": [how each did, 0-1]} -> a head as fit.train_head makes it.
+
+    The server sends the checks whose creators said how their video did (src/cinema/watch/learn.ts) and keeps the head it gets back,
+    applying it itself to each new video's features. Nothing of a video but its features comes here, and nothing is kept.
+    """
+    from .fit import train_head
+
+    feats, ys = body.get("features"), body.get("y")
+    if not isinstance(feats, list) or not isinstance(ys, list) or len(feats) != len(ys) or not TRAIN_MIN <= len(ys) <= TRAIN_MAX:
+        raise WorkerError("unsupported", f"Send between {TRAIN_MIN} and {TRAIN_MAX} features with as many results.", 400)
+    try:
+        X = np.stack([np.frombuffer(base64.b64decode(f), np.float16) for f in feats]).astype(np.float64)
+        y = np.array([float(v) for v in ys], np.float64)
+    except (ValueError, TypeError):
+        raise WorkerError("unsupported", "The features could not be read.", 400) from None
+    if X.shape[1] != FEATURES or not np.isfinite(X).all() or not np.isfinite(y).all():
+        raise WorkerError("unsupported", f"Each video's features are {FEATURES} numbers.", 400)
+    return train_head(X, y)
 
 
 # ===================================================================== what a viewer's attention does

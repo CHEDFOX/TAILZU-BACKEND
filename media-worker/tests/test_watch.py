@@ -66,7 +66,7 @@ def test_frame_features_are_mean_spread_opening_frame_and_pace():
 
 
 def test_missing_sound_is_the_training_median():
-    h = {"sound_fill": [1.0, -20.0, -3.0, 0.1]}
+    h = [1.0, -20.0, -3.0, 0.1]
     s = watch.sound_features(10.0, None, None, 2.0, h)
     assert np.allclose(s, [np.log1p(10), -20, -3, 0.2])
     assert np.allclose(watch.sound_features(10.0, -30.0, -1.0, None, h), [np.log1p(10), -30, -1, 0.1])
@@ -97,7 +97,7 @@ def test_the_shipped_heads_fit_their_features(name, width):
     assert len(q) == 101 and q == sorted(q)
     assert h["version"].startswith(name)
     if name == "engagement":
-        assert len(h["sound_fill"]) == 4
+        assert len(watch.SOUND_FILL) == 4 and watch.FEATURES == width
 
 
 # ------------------------------------------------------------------ the endpoints, end to end
@@ -137,3 +137,36 @@ def test_too_long_for_the_watch_check(client, tmp_path, monkeypatch):
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=1:d=200", "-c:v", "mpeg4", "-y", str(out)], check=True)
     r = client.post("/v1/watch", out.read_bytes())
     assert r.status_code == 422 and r.json()["code"] == "too_long"
+
+
+# ------------------------------------------------------------------ retraining from the app's own checks
+
+def _feats(n, rng):
+    X = rng.normal(size=(n, watch.FEATURES)).astype(np.float16)
+    return X, [base64.b64encode(r.tobytes()).decode() for r in X]
+
+
+def test_the_server_can_retrain_the_engagement_head_from_its_own_checks(client):
+    rng = np.random.default_rng(0)
+    X, feats = _feats(300, rng)
+    y = (X.astype(np.float64) @ rng.normal(size=watch.FEATURES) * 0.01 + 0.5).tolist()      # results the features explain
+    r = client.post("/v1/train", json.dumps({"features": feats, "y": y}).encode())
+    assert r.status_code == 200, r.text
+    h = r.json()
+    assert h["n"] == 300 and len(h["coef"]) == watch.FEATURES and len(h["quantiles"]) == 101
+    assert h["cv_srocc"] > 0.2      # 300 videos for 1,926 features: some skill, not much; the server only switches to a head that earns it
+
+
+def test_retraining_refuses_too_few_or_misshapen_features(client):
+    rng = np.random.default_rng(1)
+    _, feats = _feats(10, rng)
+    assert client.post("/v1/train", json.dumps({"features": feats, "y": [0.5] * 10}).encode()).status_code in (400, 422)
+    bad = [base64.b64encode(np.zeros(7, np.float16).tobytes()).decode()] * 60
+    assert client.post("/v1/train", json.dumps({"features": bad, "y": [0.5] * 60}).encode()).status_code in (400, 422)
+
+
+def test_spearman_handles_ties():
+    from app.fit import spearman
+
+    assert spearman(np.array([1, 2, 3, 4]), np.array([10, 20, 30, 40])) == pytest.approx(1.0)
+    assert spearman(np.array([1, 1, 2, 2]), np.array([1, 1, 2, 2])) == pytest.approx(1.0)

@@ -70,7 +70,23 @@ export interface WatchRead {
   sound: { hasAudio: boolean; meanDb: number | null; maxDb: number | null; silentShare: number | null };
   /** One picture from the middle of each stretch, 512 wide at most, in time order (at most 30). */
   windows: Array<{ start: number; end: number; data: Buffer }>;
+  /** What the worker read from the video, as float16 numbers in base64 (media-worker/app/watch.py FEATURES): kept to learn from. */
+  features: string | null;
   notes: string[];
+}
+
+/** An engagement model the worker fitted from the app's own checks (media-worker/app/fit.py train_head). */
+export interface TrainedHead {
+  mean: number[];
+  scale: number[];
+  coef: number[];
+  intercept: number;
+  /** The 0th to the 100th percentile of its out-of-fold predictions. */
+  quantiles: number[];
+  /** How well it ranked checks it was not fitted on (Spearman), and how many it learned from. */
+  cv_srocc: number;
+  n: number;
+  alpha?: number;
 }
 
 export interface AttentionRead {
@@ -83,6 +99,8 @@ export interface WatchWorker {
   watch(data: Buffer, words: string): Promise<WatchRead>;
   /** For each stretch, the lines that say what it shows. */
   attention(captions: string[][]): Promise<AttentionRead>;
+  /** A new engagement model from checks' features and how each video did (0-1). */
+  trainEngagement(features: string[], y: number[]): Promise<TrainedHead>;
 }
 
 const SIGNATURE_VERSION = "v1";
@@ -113,7 +131,7 @@ export interface HttpWorkerOptions {
   nonce?: () => string;
 }
 
-const TIMEOUT_MS = { convert: 150_000, pdf: 300_000, image: 60_000, video: 330_000, watch: 330_000, attention: 90_000 } as const;
+const TIMEOUT_MS = { convert: 150_000, pdf: 300_000, image: 60_000, video: 330_000, watch: 330_000, attention: 90_000, train: 330_000 } as const;
 const RESPONSE_MAX = 48 * 1024 * 1024;
 
 const readTable = (t: { name?: unknown; columns?: unknown; rows?: unknown; total_rows?: unknown }): DataTable | null => {
@@ -202,7 +220,7 @@ export class HttpWorker implements WorkerClient, WatchWorker {
     const r = await this.json<{
       duration?: number; engagement?: { ecr?: number; percentile?: number; model?: string } | null;
       sound?: { has_audio?: boolean; mean_db?: number | null; max_db?: number | null; silent_share?: number | null };
-      windows?: Array<{ start?: number; end?: number; jpeg?: string }>; notes?: unknown[];
+      windows?: Array<{ start?: number; end?: number; jpeg?: string }>; features?: unknown; notes?: unknown[];
     }>(await this.call("/v1/watch", words ? { words: words.slice(0, 2000) } : {}, data, TIMEOUT_MS.watch));
     const e = r.engagement;
     return {
@@ -211,6 +229,7 @@ export class HttpWorker implements WorkerClient, WatchWorker {
       sound: { hasAudio: r.sound?.has_audio === true, meanDb: num(r.sound?.mean_db), maxDb: num(r.sound?.max_db), silentShare: num(r.sound?.silent_share) },
       windows: (r.windows ?? []).filter((w) => typeof w.jpeg === "string").slice(0, 30)
         .map((w) => ({ start: Number(w.start) || 0, end: Number(w.end) || 0, data: Buffer.from(w.jpeg!, "base64") })),
+      features: typeof r.features === "string" && r.features.length <= 8000 ? r.features : null,
       notes: (r.notes ?? []).map(String).slice(0, 10),
     };
   }
@@ -219,6 +238,16 @@ export class HttpWorker implements WorkerClient, WatchWorker {
     const body = Buffer.from(JSON.stringify({ captions: captions.slice(0, 30).map((c) => c.slice(0, 5).map((t) => t.slice(0, 400))) }));
     const r = await this.json<{ curve?: unknown[]; model?: string }>(await this.call("/v1/attention", {}, body, TIMEOUT_MS.attention));
     return { curve: (r.curve ?? []).map(pct), model: String(r.model ?? "") };
+  }
+
+  async trainEngagement(features: string[], y: number[]): Promise<TrainedHead> {
+    const body = Buffer.from(JSON.stringify({ features, y }));
+    const r = await this.json<TrainedHead>(await this.call("/v1/train", {}, body, TIMEOUT_MS.train));
+    const nums = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isFinite(x));
+    if (!nums(r.mean) || !nums(r.scale) || !nums(r.coef) || !nums(r.quantiles) || r.quantiles.length !== 101 || r.coef.length !== r.mean.length || typeof r.intercept !== "number") {
+      throw new MediaError("failed", "The file reader sent back a model I can't use.", 502);
+    }
+    return { mean: r.mean, scale: r.scale, coef: r.coef, intercept: r.intercept, quantiles: r.quantiles, cv_srocc: Number(r.cv_srocc) || 0, n: Number(r.n) || 0, ...(typeof r.alpha === "number" ? { alpha: r.alpha } : {}) };
   }
 }
 

@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import type { Table } from "../../botsBots/rows.js";
 import type { AttentionRead, WatchRead } from "../../media/worker.js";
 import { adviceUser, fallbackSummary, readCurve, type Advice, type CurveRead, type Stretch } from "./read.js";
+import { ASK_AFTER_MS, readOutcome, type Outcome } from "./learn.js";
 
 export const WATCH_TOPIC = "cinema.watch";
 export const WORDS_MAX = 2000;
@@ -49,7 +50,15 @@ export interface WatchRow {
   error: string;
   created_ms: number;
   done_ms: number;
+  /** What the worker read from the video, to learn from (learn.ts); null until it is read. */
+  features: string | null;
+  /** What its creator said about how it did once posted (learn.ts); null until asked and answered. */
+  outcome: Outcome | null;
 }
+
+/** Whether a check's page asks its creator how the video did: done, two days on, not yet answered or skipped. */
+export const asksOutcome = (r: Pick<WatchRow, "state" | "outcome" | "done_ms">, now: number): boolean =>
+  r.state === "done" && !r.outcome && r.done_ms > 0 && now - r.done_ms >= ASK_AFTER_MS;
 
 export interface WatchDeps {
   table: Table<WatchRow>;
@@ -60,6 +69,8 @@ export interface WatchDeps {
   advise(ownerId: string, user: string, duration: number): Promise<Advice | null>;
   publish(ownerId: string, row: WatchRow): void;
   engagementOn(): boolean;
+  /** The app's own engagement model on a video's features (learn.ts), or null while it has none that earned it. Shown whatever the switch. */
+  appScore?(features: string | null): Promise<{ percentile: number; model: string } | null>;
   allowed(ownerId: string): Promise<boolean>;
   now?: () => number;
 }
@@ -92,7 +103,7 @@ export class WatchCheck {
     if (!video) throw new WatchError("I couldn't find that video. Send it again.", 404);
     const row: WatchRow = {
       id: randomUUID(), owner_id: ownerId, media_id: mediaId.slice(0, 80), name: video.name.slice(0, 120), words: words.trim().slice(0, WORDS_MAX),
-      state: "working", step: "reading", result: null, error: "", created_ms: this.now(), done_ms: 0,
+      state: "working", step: "reading", result: null, error: "", created_ms: this.now(), done_ms: 0, features: null, outcome: null,
     };
     await this.d.table.insert(row);
     this.d.publish(ownerId, row);
@@ -113,6 +124,7 @@ export class WatchCheck {
       const w = this.d.worker!;
       await this.step(row, "watching");
       const read = await w.watch(data, row.words);
+      row.features = read.features;
       if (!read.windows.length) throw new WatchError("I couldn't get pictures out of that video.");
       await this.step(row, "describing");
       const pictures = read.windows.map((x) => `data:image/jpeg;base64,${x.data.toString("base64")}`);
@@ -123,7 +135,9 @@ export class WatchCheck {
       const stretches: Stretch[] = read.windows.map((x, i) => ({ start: x.start, end: x.end, attention: att.curve[i] ?? 0, shows: shows[i] ?? "" }));
       const curve = readCurve(stretches)!;
       await this.step(row, "advising");
-      const engagement = this.d.engagementOn() && read.engagement ? { percentile: read.engagement.percentile, model: read.engagement.model } : null;
+      // The app's own model first: it learned from this app's videos. Else the shipped one, while its switch is on.
+      const own = await this.d.appScore?.(read.features).catch(() => null) ?? null;
+      const engagement = own ?? (this.d.engagementOn() && read.engagement ? { percentile: read.engagement.percentile, model: read.engagement.model } : null);
       const sound = { hasAudio: read.sound.hasAudio, silentShare: read.sound.silentShare };
       const facts = { duration: read.durationSeconds, words: row.words, engagement: engagement?.percentile ?? null, stretches, sound };
       const advice = (await this.d.advise(row.owner_id, adviceUser(facts, curve), read.durationSeconds)) ?? { summary: fallbackSummary(curve), tips: [] };
@@ -136,7 +150,7 @@ export class WatchCheck {
     }
     row.step = "";
     row.done_ms = this.now();
-    await this.d.table.update({ id: row.id }, { state: row.state, step: "", result: row.result, error: row.error, done_ms: row.done_ms }).catch(() => 0);
+    await this.d.table.update({ id: row.id }, { state: row.state, step: "", result: row.result, error: row.error, done_ms: row.done_ms, features: row.features }).catch(() => 0);
     this.d.publish(row.owner_id, row);
     return row;
   }
@@ -147,6 +161,18 @@ export class WatchCheck {
 
   async get(ownerId: string, id: string): Promise<WatchRow | null> {
     return (await this.d.table.select({ owner_id: ownerId, id }))[0] ?? null;
+  }
+
+  /** How the video did, in its creator's words: views and the average share watched, or that it was not posted. */
+  async answer(ownerId: string, id: string, body: { views?: unknown; watched?: unknown; skip?: unknown }): Promise<WatchRow> {
+    const row = await this.get(ownerId, id);
+    if (!row || row.state !== "done") throw new WatchError("That check is not there.", 404);
+    const outcome = readOutcome(body, this.now());
+    if (!outcome) throw new WatchError("Say how much of it people watched on average, from 0 to 100%.");
+    await this.d.table.update({ id: row.id, owner_id: ownerId }, { outcome });
+    row.outcome = outcome;
+    this.d.publish(ownerId, row);
+    return row;
   }
 
   async remove(ownerId: string, id: string): Promise<boolean> {

@@ -49,6 +49,8 @@ const SPACE_TABLES = [
   "wall_friends", "wall_posts", "wall_comments", "wall_acts",
   // migration 0123: the cinema bot's watch checks (src/cinema/watch)
   "watch_checks",
+  // migration 0124: the engagement models the app trains from its own checks (src/cinema/watch/learn.ts)
+  "watch_heads",
 ] as const;
 export type SpaceTableName = (typeof SPACE_TABLES)[number];
 

@@ -28,9 +28,9 @@ class Settings:
     skew_seconds: int = 60
     nonce_ttl_seconds: int = 120
     concurrency: int = 2
-    body_max: dict = field(default_factory=lambda: {"convert": 30 * MB, "pdf": 30 * MB, "image": 15 * MB, "video": 60 * MB, "watch": 60 * MB, "attention": 1 * MB})
-    timeout: dict = field(default_factory=lambda: {"convert": 120, "pdf": 240, "image": 30, "video": 300, "watch": 300, "attention": 60})
-    memory_mb: dict = field(default_factory=lambda: {"convert": 2048, "pdf": 6144, "image": 1536, "video": 3072, "watch": 3072, "attention": 2048})
+    body_max: dict = field(default_factory=lambda: {"convert": 30 * MB, "pdf": 30 * MB, "image": 15 * MB, "video": 60 * MB, "watch": 60 * MB, "attention": 1 * MB, "train": 64 * MB})
+    timeout: dict = field(default_factory=lambda: {"convert": 120, "pdf": 240, "image": 30, "video": 300, "watch": 300, "attention": 60, "train": 300})
+    memory_mb: dict = field(default_factory=lambda: {"convert": 2048, "pdf": 6144, "image": 1536, "video": 3072, "watch": 3072, "attention": 2048, "train": 4096})
     # Outputs
     markdown_chars_max: int = 2_000_000
     pdf_pages_max: int = 300

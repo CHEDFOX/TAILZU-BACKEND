@@ -31,6 +31,7 @@ upload (/v1/files) ──> POST /v1/cinema/watch { media, words }
 | The pure reading of the curve (opening, falls, peak), what the advice model is shown, its answer held to shape | `tulmi/src/cinema/watch/read.ts` |
 | The two model calls | `tulmi/src/cinema/watch/ask.ts`, roles in `src/principles/roles.ts`, fixtures `evals/watch_*.jsonl` |
 | The job | `tulmi/src/cinema/watch/check.ts`, wired in `index.ts` and `server.ts` |
+| Learning from the app | `tulmi/src/cinema/watch/learn.ts`, `POST /v1/cinema/watch/:id/result`, the worker's `app/fit.py` and `/v1/train`, migration 0124 |
 | The doors | `GET/POST /v1/cinema/watch`, `DELETE /v1/cinema/watch/:id` in `routes/bots/cinema.ts` |
 | The screens | `experience/bots/screens/bots/cinemaWatch.ts` (`bots.cinema.watch`, and the card on the cinema page) |
 | The worker | `media-worker/app/watch.py`, `wordpiece.py`, the heads in `app/watch_models/` |
@@ -82,6 +83,25 @@ who kept watching past the first seconds).
 To retrain either head: the docstrings at the top of `media-worker/train/attention.py` and `engagement.py` say what data goes where.
 Run them from `media-worker/` with `WATCH_MODELS_DIR` pointing at the encoders, and commit the JSON they write.
 
+### Learning from the app
+
+From the first check on, the engagement model learns from this app's own videos (`tulmi/src/cinema/watch/learn.ts`):
+
+1. **Keep.** Every check keeps the numbers the worker read from its video (`features`: 1,926 numbers as float16; no picture, sound
+   or words of it).
+2. **Ask.** Two days after a check, its page (and the card on the cinema page) asks its creator how the video did once posted: its
+   views and the average % watched, both read off Instagram's or YouTube's insights. "Not posted" skips it. Asked once.
+3. **Learn.** Once a day, when at least 200 checks are answered and 50 more than the last model saw, the server sends their features
+   and answers (the share watched, 0-1) to the worker (`POST /v1/train`, `app/fit.py`), which fits a new model and scores it on
+   checks it was not fitted on.
+4. **Switch.** The new model is used only if that score (a rank correlation) is 0.3 or more and no worse than the model in use;
+   otherwise it is kept, unused (`watch_heads`). The server applies the model in use itself to each new video's features.
+5. **Use.** A check's score comes from the app's own model when there is one, whatever `WATCH_ENGAGEMENT` says: it is trained on
+   the app's own data. Until then, from the shipped model, and only while `WATCH_ENGAGEMENT=true`.
+
+Only answered checks of people who have not turned AI off are learned from. The shipped model is named `engagement-v1` in the code;
+it was trained on SnapUGC as said above, and that record stays here.
+
 ## Privacy and money
 
 * The video stays in the person's media store. The worker reads it in an isolated child process with no network. Only the stretch
@@ -94,10 +114,14 @@ Run them from `media-worker/` with `WATCH_MODELS_DIR` pointing at the encoders, 
 ## Turning it on
 
 1. Rebuild the media worker image (it fetches the encoders) and deploy it.
-2. Run migration 0123:
+2. Run migrations 0123 and 0124:
 
    ```bash
    ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh 0123"
+   ```
+
+   ```bash
+   ssh root@91.108.104.168 "cd ~/tulmi && ./deploy/migrate.sh 0124"
    ```
 
 3. Ship: `ssh root@91.108.104.168 "cd ~/tulmi && ./deploy/ship.sh"`.

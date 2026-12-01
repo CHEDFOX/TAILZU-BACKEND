@@ -82,7 +82,7 @@ describe("the advice, held to its shape", () => {
 const READ: WatchRead = {
   durationSeconds: 9, engagement: { ecr: 0.71, percentile: 64, model: "engagement-test" },
   sound: { hasAudio: true, meanDb: -20, maxDb: -2, silentShare: 0.05 },
-  windows: [0, 3, 6].map((t) => ({ start: t, end: t + 3, data: Buffer.from([0xff, 0xd8, 0xff]) })), notes: [],
+  windows: [0, 3, 6].map((t) => ({ start: t, end: t + 3, data: Buffer.from([0xff, 0xd8, 0xff]) })), features: "AAAA", notes: [],
 };
 
 function rig(over: Partial<WatchDeps> = {}) {
@@ -179,11 +179,33 @@ describe("a check, run", () => {
 
   it("marks a check a stopped server left working as cut short; lists and removes only the owner's", async () => {
     const r = rig();
-    await r.table.insert({ id: "x", owner_id: "u1", media_id: "m1", name: "", words: "", state: "working", step: "watching", result: null, error: "", created_ms: 1, done_ms: 0 });
+    await r.table.insert({ id: "x", owner_id: "u1", media_id: "m1", name: "", words: "", state: "working", step: "watching", result: null, error: "", created_ms: 1, done_ms: 0, features: null, outcome: null });
     expect(await r.check.recover()).toBe(1);
     expect((await r.check.get("u1", "x"))!.error).toMatch(/cut short/);
     expect(await r.check.get("u2", "x")).toBeNull();
     expect(await r.check.remove("u2", "x")).toBe(false);
     expect(await r.check.remove("u1", "x")).toBe(true);
+  });
+});
+
+describe("a check keeps what it learns from", () => {
+  it("keeps the video's features, and the app's own model scores it whatever the switch", async () => {
+    const r = rig({ appScore: async (f) => (f === "AAAA" ? { percentile: 81, model: "app-300" } : null) });
+    await r.check.start("u1", "m1", "");
+    const done = await finished(r);
+    expect(done.features).toBe("AAAA");
+    expect(done.result!.engagement).toEqual({ percentile: 81, model: "app-300" });
+    expect(r.seen.advice).toContain("better than 81%");
+  });
+
+  it("takes its creator's answer: views and the share watched, or not posted; nonsense is refused", async () => {
+    const r = rig();
+    const row = await r.check.start("u1", "m1", "");
+    await finished(r);
+    await expect(r.check.answer("u1", row.id, { views: "12,400", watched: "140" })).rejects.toThrow(/0 to 100/);
+    const a = await r.check.answer("u1", row.id, { views: "12,400", watched: "38.5%" });
+    expect(a.outcome).toMatchObject({ views: 12400, watched: 38.5 });
+    expect((await r.check.answer("u1", row.id, { skip: true })).outcome).toMatchObject({ skipped: true });
+    await expect(r.check.answer("u2", row.id, { watched: 40 })).rejects.toThrow(/not there/);
   });
 });
