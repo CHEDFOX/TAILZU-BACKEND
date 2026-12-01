@@ -30,7 +30,7 @@ from PIL import Image
 from app.watch import HEADS, FRAMES, frame_features, image_embed, sound_features, text_embed
 from train.attention import _cc, fit, predict
 
-ALPHAS = [30, 100, 300, 1000, 3000, 10000]
+ALPHAS = [100, 300, 1000, 3000, 10000, 30000, 100000]
 
 
 def _num(x: str) -> float | None:

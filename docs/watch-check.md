@@ -71,7 +71,8 @@ who kept watching past the first seconds).
 
 * **From**: CLIP on 8 frames spread through the video (what they show on average, how much that changes, the opening frame on its
   own, how fast it moves), MiniLM on the title and caption, and its length, loudness and silence.
-* **How good**: see `cv_srocc` in `app/watch_models/engagement.json` (5-fold cross-validated rank correlation). For comparison,
+* **How good**: trained on 3,101 videos, a 5-fold cross-validated rank correlation of 0.58 with real ECR (`cv_srocc` in
+  `app/watch_models/engagement.json`; it grew from 0.50 on 1,899 videos, so more videos will lift it). For comparison,
   the best published model on this data, a large multimodal model on a GPU, reached about 0.71; this is a CPU model and was never
   meant to match it. It ranks a creator's drafts; it does not forecast views.
 * **Licence**: the dataset's terms for a model that ships are not settled. So the server keeps the score hidden unless
