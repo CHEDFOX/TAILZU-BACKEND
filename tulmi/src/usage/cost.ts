@@ -26,18 +26,30 @@
  * Never shown to anyone: a person sees how much of the stretch or the month is used, never an amount.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import { getConfig, type AppConfig } from "../config.js";
 
 // ---------------------------------------------------------------- the tally
 
-interface Tally { usd: number; userId?: string }
+/** rid: the request's own id, which the token log groups a request's model calls by (usage/tokens.ts). */
+interface Tally { usd: number; userId?: string; rid?: string }
+
+const newRid = () => randomBytes(8).toString("hex");
+
+/** The request this work is part of, if any: its id and, once enforceQuota has named it, whose it is (usage/tokens.ts reads both). */
+export function currentTally(): { rid: string; readonly userId?: string } | null {
+  const t = tallies.getStore();
+  if (!t) return null;
+  t.rid ??= newRid();
+  return t as { rid: string; userId?: string };
+}
 
 const tallies = new AsyncLocalStorage<Tally>();
 const byRequest = new WeakMap<object, Tally>();
 
 /** Runs `work` with a tally of its own (tests; a piece of work outside a request). A tally already open is used as it is. */
 export function inCostTally<T>(work: () => T): T {
-  return tallies.getStore() ? work() : tallies.run({ usd: 0 }, work);
+  return tallies.getStore() ? work() : tallies.run({ usd: 0, rid: newRid() }, work);
 }
 
 /**
@@ -45,7 +57,7 @@ export function inCostTally<T>(work: () => T): T {
  * work is done, whatever it ends in.
  */
 export async function chargedTo<T>(userId: string, bot: string, work: () => Promise<T>): Promise<T> {
-  const t: Tally = { usd: 0, userId };
+  const t: Tally = { usd: 0, userId, rid: newRid() };
   try {
     return await tallies.run(t, work);
   } finally {
@@ -58,7 +70,7 @@ export async function chargedTo<T>(userId: string, bot: string, work: () => Prom
  * not onRequest: a request with a body is handled in the body's async context, which an onRequest scope does not reach.)
  */
 export function costTallyHook(req: object, _reply: unknown, done: () => void): void {
-  const t: Tally = { usd: 0 };
+  const t: Tally = { usd: 0, rid: newRid() };
   byRequest.set(req, t);
   tallies.run(t, done);
 }
@@ -129,6 +141,11 @@ export function logEstimated(where: string, model: string, now = Date.now(), log
   log(`[cost] ${where}: OpenRouter's answer from ${model} did not say what it charged, so the meter counted an estimate (logged once an hour)`);
 }
 
+/** Who hears of the tokens each OpenRouter answer used (usage/tokens.ts sets it; nobody, in a test that does not). */
+export type TokenListener = (t: { purpose: string; model: string; tokensIn: number; tokensOut: number; cached: number; reasoning: number }) => void;
+let tokenListener: TokenListener | null = null;
+export function setTokenListener(l: TokenListener | null): void { tokenListener = l; }
+
 /**
  * What one OpenRouter answer cost, in US dollars: the charge it reports (usage.cost, there when the request asked for usage accounting),
  * else its tokens at the worst-case prices (logged, rarely), else nothing.
@@ -136,9 +153,15 @@ export function logEstimated(where: string, model: string, now = Date.now(), log
 export function openRouterUsd(raw: unknown, o: { where: string; model: string }): number {
   const u = ((raw ?? {}) as { usage?: Record<string, unknown> }).usage ?? {};
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+  // The tokens, onto the person's token log (usage/tokens.ts): every caller of this is a model call outside the brain's gateway.
+  const inT = num(u.prompt_tokens), outT = num(u.completion_tokens);
+  if (inT !== undefined || outT !== undefined) {
+    const details = (u.prompt_tokens_details ?? {}) as Record<string, unknown>;
+    const done = (u.completion_tokens_details ?? {}) as Record<string, unknown>;
+    tokenListener?.({ purpose: o.where, model: o.model, tokensIn: inT ?? 0, tokensOut: outT ?? 0, cached: num(details.cached_tokens) ?? 0, reasoning: num(done.reasoning_tokens) ?? 0 });
+  }
   const cost = num(u.cost);
   if (cost !== undefined) return cost;
-  const inT = num(u.prompt_tokens), outT = num(u.completion_tokens);
   if (inT === undefined && outT === undefined) return 0;
   logEstimated(o.where, o.model);
   return ((inT ?? 0) * FALLBACK_PRICES.usdPerMIn + (outT ?? 0) * FALLBACK_PRICES.usdPerMOut) / 1_000_000;

@@ -78,6 +78,7 @@ import { openrouter } from "../../pipeline/openrouter.js";
 import { principleText } from "../../principles/library.js";
 import { callRowOf, runStore, type RunStore } from "../../runs/index.js";
 import { logEstimated } from "../../usage/cost.js";
+import { recordTokens } from "../../usage/tokens.js";
 import { jobStore, type JobStore } from "../jobs/store.js";
 import { DEFAULT_USD_INR, charsOf, tokensOfChars, usdFor, usdToPaise, worstCasePaise } from "./money.js";
 import { SpendMeter, addJobSpend, currentSpendScope, readJobMoney, sharedSpendMeter } from "./spend.js";
@@ -595,6 +596,8 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
   const ledger = deps.ledger !== undefined ? deps.ledger : getConfig().AGENT_RUN_LEDGER ? runStore() : null;
   const t0 = clock();
   let userId = input.userId;
+  /** What the job asked, once read (jobMoney): the name its calls go under on the person's token log. */
+  let jobAsked: string | undefined;
 
   const trail: TrailEntry[] = [];
   const total = { promptTokens: 0, completionTokens: 0, costUsd: 0, paise: 0, calls: 0, allReported: true };
@@ -612,6 +615,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
     const m = await readJobMoney(jobs, input.jobId!);
     if (!m) throw new Error("callModel: no such job");
     userId ??= m.job.userId;
+    jobAsked ??= m.job.task;
     return { spent: m.spentPaise, budget: m.budgetPaise };
   }
 
@@ -637,6 +641,14 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
       ...(rec.status !== undefined ? { status: rec.status } : {}),
       ms: rec.ms, paise, ...(input.jobId ? { job: input.jobId } : {}),
     }, "code brain call");
+    // The person's token log (usage/tokens.ts): the tokens only, never a word of the call.
+    if (rec.promptTokens !== undefined || rec.completionTokens !== undefined) {
+      recordTokens({
+        ...(userId ? { userId } : {}), purpose: input.purpose, model: rec.model, tokensIn: rec.promptTokens ?? 0, tokensOut: rec.completionTokens ?? 0,
+        ...(rec.cachedTokens !== undefined ? { cached: rec.cachedTokens } : {}), ...(rec.reasoningTokens !== undefined ? { reasoning: rec.reasoningTokens } : {}),
+        ...(input.jobId ? { job: { id: input.jobId, ...(jobAsked ? { label: jobAsked } : {}), step: input.step ?? 0 } } : {}),
+      });
+    }
     if (ledger && userId) {
       try {
         const row = callRowOf(rec, { runId: input.jobId ? `code:${input.jobId}` : `code:${input.purpose}`, step: input.step ?? 0, surface: "desktop", at: clock() });

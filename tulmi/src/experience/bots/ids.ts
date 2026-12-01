@@ -44,6 +44,9 @@ export const SCREENS = {
   // screens/you.ts: You and its settings
   you: "bots.you",                   // You / DYou
   usage: "bots.usage",               // Usage: this stretch and this month as meters, when each resets (no board; Budget's place)
+  usageTokens: "bots.usage.tokens",  // Tokens: this month's tasks, the biggest first (screens/you/tokens.ts; no board)
+  usageTask: "bots.usage.task",      // one task's tokens: its requests, the newest first (params: k; screens/you/tokens.ts)
+  usageRequest: "bots.usage.request", // one request's tokens: each model call (params: r; screens/you/tokens.ts)
   budget: "bots.budget",             // Budget / DBudget: now the Usage page too (older links)
   billing: "bots.billing",           // Billing / DBilling
   planShare: "bots.plan.share",      // Share your plan with people you share a space with: tick as many as you like (screens/you/planShareCard.ts; no board)

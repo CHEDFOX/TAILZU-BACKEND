@@ -1,5 +1,12 @@
 # Being built right now (read before you start)
 
+## 2 Dec: TOKENS ON THE USAGE PAGE, BY TASK AND BY REQUEST
+
+Usage now shows the tokens a person's use took, today and this month, with the biggest tasks. "See tokens by task" opens every task
+(each Xode job by what was asked, else the part of X0 Bot), a task opens its requests, a request its model calls (model, tokens in and
+out, cached and thinking). Recorded from the gateway and from every OpenRouter call outside it; counts only, never content; kept 90
+days. Migration 0125 (runs with the deploy). docs/tokens.md.
+
 ## 1 Dec: THE CINEMA BOT CHECKS A VIDEO: WHERE THE EYE GOES, AND WHAT TO CHANGE
 
 A new page in the cinema bot, "Check a video": pick a short video (3 minutes at most) and see a viewer's attention through it,

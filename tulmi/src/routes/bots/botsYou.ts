@@ -30,6 +30,7 @@
  * notes really cost (usage/cost.ts setCostSink), the push engine's gate for
  * "What pings you" and the daily summary, and the tab ring's numbers (live.ts setSpendSource).
  */
+import { tokenRequest, tokenSummary, tokenTask } from "../../usage/tokens.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { getEntitlement } from "../../billing/entitlements.js";
@@ -222,6 +223,38 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       return reply.header("cache-control", "no-store").send({
         usage: meterOf(u), near: nearLine(u, now, tz), out: u.state === "out" ? outLine(u, now, tz) : null, how: howLine(u),
       });
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // ------------------------------------------------------------ tokens (usage/tokens.ts): the person's own, by task and by request
+
+  app.get("/v1/you/tokens", RL, async (req, reply) => {
+    const user = await who(req.headers["authorization"], reply);
+    if (!user) return reply;
+    try {
+      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, tzOf(user.id, req.query)));
+    } catch (err) { return fail(reply, err); }
+  });
+
+  app.get("/v1/you/tokens/task", RL, async (req, reply) => {
+    const user = await who(req.headers["authorization"], reply);
+    if (!user) return reply;
+    const key = String((req.query as { key?: unknown }).key ?? "");
+    if (!/^(job|f):[A-Za-z0-9_-]{1,64}$/.test(key)) return reply.code(400).send({ code: "bad_request", message: "Which task?" });
+    try {
+      const t = await tokenTask(user.id, key, tzOf(user.id, req.query));
+      return t ? reply.header("cache-control", "no-store").send(t) : reply.code(404).send({ code: "not_found", message: "No tokens for that this month." });
+    } catch (err) { return fail(reply, err); }
+  });
+
+  app.get("/v1/you/tokens/request", RL, async (req, reply) => {
+    const user = await who(req.headers["authorization"], reply);
+    if (!user) return reply;
+    const id = String((req.query as { id?: unknown }).id ?? "");
+    if (!/^[A-Za-z0-9:_-]{1,120}$/.test(id)) return reply.code(400).send({ code: "bad_request", message: "Which request?" });
+    try {
+      const r = await tokenRequest(user.id, id);
+      return r ? reply.header("cache-control", "no-store").send(r) : reply.code(404).send({ code: "not_found", message: "That request is not there." });
     } catch (err) { return fail(reply, err); }
   });
 

@@ -435,7 +435,9 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
         else breakers.failure(ticket);
       }
       // What it cost, on the request's tally for the usage meter (usage/cost.ts): OpenRouter's charge, else its tokens, estimated.
-      addCostUsd(call.costUsd ?? openRouterUsd({ usage: { prompt_tokens: call.promptTokens, completion_tokens: call.completionTokens } }, { where: "ask", model }));
+      // openRouterUsd also puts the tokens on the person's token log (usage/tokens.ts), so it is always asked; given OpenRouter's own charge
+      // it answers with that, and estimates only without one.
+      addCostUsd(openRouterUsd({ usage: { cost: call.costUsd, prompt_tokens: call.promptTokens, completion_tokens: call.completionTokens } }, { where: "ask", model }));
       opts.log?.(call);
     }
   }

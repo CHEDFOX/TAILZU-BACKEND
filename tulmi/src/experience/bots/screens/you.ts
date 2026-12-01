@@ -14,6 +14,7 @@
  * Built with the kit (../kit.ts) the way screens/shell.ts builds bots.home; one id serves the phone and the window (ctx.client).
  */
 
+import { loadTokens, tokenScreens, tokensCard, type TokenSummary } from "./you/tokens.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../../sites/gate.js";
 import { sitesScreens } from "./sites.js";
 import { forYouScreens } from "./sites/forYou.js";
@@ -54,6 +55,8 @@ import {
 
 interface UsagePage {
   usage: UsageMeter; near: string | null; out: string | null; how: string;
+  /** Tokens today and this month, and the biggest tasks (screens/you/tokens.ts); absent when they could not be read. */
+  tokens?: TokenSummary;
   /** Sharing a plan (planShare.ts), when PLAN_SHARE is on: what the refused person's other way out is read from. */
   share?: PlanShareView;
 }
@@ -144,6 +147,7 @@ function usageBody(ctx: BotsCtx, d: UsagePage): Node[] {
   return [
     card([span, ...month.flatMap((m) => [divider(), m])], { gap: 16, padding: 18 }),
     ...(d.out ? [notice(d.out, { ink: true })] : d.near ? [notice(d.near)] : []),
+    ...tokensCard(d.tokens),
   ];
 }
 
@@ -739,6 +743,7 @@ function settingsPage(ctx: BotsCtx, d: YouData | undefined) {
 const tz = (ctx: BotsCtx) => `tz=${Math.round(ctx.tzOffsetMinutes)}`;
 
 export const youScreens: BotsScreen[] = [
+  ...tokenScreens, // Tokens: by task, by request (screens/you/tokens.ts)
   ...spaceScreens, // Your space (screens/you/space.ts)
   ...devicesScreens, // Terminal sign-ins (screens/you/devicesPage.ts)
   screen<YouData>({ id: SCREENS.you, load: (ctx, deps) => deps.api<YouData>("GET", `/v1/you?${tz(ctx)}`), build: (ctx, d) => (ctx.client === "desktop" ? youDesk(ctx, d) : youPhone(ctx, d)) }),
@@ -750,8 +755,8 @@ export const youScreens: BotsScreen[] = [
   ...[SCREENS.usage, SCREENS.budget].map((id) => screen<UsagePage>({
     id,
     load: async (ctx, deps) => {
-      const [usage, share] = await Promise.all([deps.api<UsagePage>("GET", `/v1/you/usage?${tz(ctx)}`), loadShare(deps, ctx.user?.id)]);
-      return { ...usage, ...(share ? { share } : {}) };
+      const [usage, share, tokens] = await Promise.all([deps.api<UsagePage>("GET", `/v1/you/usage?${tz(ctx)}`), loadShare(deps, ctx.user?.id), loadTokens(ctx, deps)]);
+      return { ...usage, ...(share ? { share } : {}), ...(tokens ? { tokens } : {}) };
     },
     build: (ctx, d) => (ctx.client === "desktop" ? usageDesk(ctx, d) : usagePhone(ctx, d)),
   })),

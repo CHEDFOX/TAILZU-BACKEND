@@ -26,6 +26,7 @@
  * in those modules.
  */
 // First: the addresses a server keeps until its .env says the move to x0bot.com is done (domainHold.ts).
+import { startTokenLog } from "./usage/tokens.js";
 import "./domainHold.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
@@ -589,6 +590,11 @@ registerTalkRoutes(app, { rateLimit: AUTHED_RL, bots, context: personContext });
 const botsAreaDeps = { rateLimit: AUTHED_RL, bots, code, jobs: codeJobs, connectors, media, artifacts, agent: codeAgent, routines };
 registerBotsShellRoutes(app, botsAreaDeps);
 const you = registerBotsYouRoutes(app, botsAreaDeps);
+// The token log (usage/tokens.ts): every model call's tokens, for the Usage page's Tokens, by task and by request. Written in batches.
+{
+  const stopTokens = startTokenLog({ log: app.log });
+  app.addHook("onClose", async () => { stopTokens(); });
+}
 // The bots area's parts, made once here so the meeting bot reads the same Spaces (who is whose admin) as its routes do.
 const botsParts = botsAreaParts({ bots, connectors });
 // A routine's answer goes into the same chat the app's own shows (above).
