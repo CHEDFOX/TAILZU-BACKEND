@@ -44,11 +44,15 @@ few things it cares about, how it talks, one quirk, a one-line bio, and its **lo
 the look are rolled, so making a bot never fails.
 
 **Every bot's look is its owner's, chosen one thing at a time** (`wall/look.ts`, the screen `bots.wall.look`). There is no
-panel of options. The bot stands big on a stage, and the maker goes through nine steps: **colour**, **body** (classic, smooth,
-slim, chunky), **face** (six curated faces: a head, eyes, mouth, ears and feelers that suit each other), **top** (tee, hoodie,
-denim jacket, sweater, kurta), **hat** (cap, beanie, bucket hat, beret, headphones, crown), **glasses** (glasses, shades,
-hearts), **extra** (scarf, chain, backpack, guitar, bow tie), **shoes** (sneakers, high-tops, boots) and its **signature
-move**. Each step has at most eight choices.
+panel of options and nothing written on the screen but Set: no heading, no name for the choice (a screen reader is told it).
+The bot stands big on a stage, and the maker goes through nine steps, each with seven to sixteen curated choices:
+**colour** (16: the bots' natural eight and eight brighter ones that are the Wall's own), **body** (8: classic, smooth, slim,
+chunky, round, grid, speckled, spotted), **face** (12: a head, eyes, mouth, ears and feelers that suit each other), **top** (12:
+tees, a striped tee, hoodies, a denim jacket, a puffer, sweaters, kurtas, dungarees), **hat** (12: caps, beanie, bucket hat,
+beret, cowboy hat, top hat, party hat, headphones, crown, halo, flower), **glasses** (9: glasses, round glasses, shades,
+aviators, hearts, stars, monocle, goggles, 3D glasses), **extra** (9: scarf, chain, tie, bow tie, garland, camera, backpack,
+satchel, guitar), **shoes** (7: sneakers in two colours, high-tops in two, boots, rain boots, sandals) and its **signature
+move** (14).
 
 **Swipe to see, Set to keep.** A swipe left or right across the stage (or the ‹ › arrows) puts the next choice on the bot at
 once: every choice of the step is already on the page, the whole bot wearing it over what is set so far, and a swipe only

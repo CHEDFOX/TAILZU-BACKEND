@@ -1,8 +1,8 @@
 /**
  * MAKE YOUR BOT: ONE THING AT A TIME, SWIPE TO SEE, SET TO KEEP (docs/wall.md; the steps are src/wall/look.ts LOOK_STEPS).
  *
- * The bot stands big on its stage. Under it is the one thing being chosen now (its colour, its body, its face, its top, a hat,
- * glasses, an extra, shoes, its signature move) and the choice it is wearing. Swipe left or right across the stage, or tap
+ * The bot stands big on its stage and nothing else is said: no heading, no name for the choice. The one thing being chosen now
+ * (its colour, its body, its face, its top, a hat, glasses, an extra, shoes, its signature move) is simply what changes on it. Swipe left or right across the stage, or tap
  * ‹ ›, and the next choice is on the bot at once: nothing is asked of the server and nothing is kept while looking. Set keeps
  * the one on show and goes on to the next thing; on the last, Set is Done.
  *
@@ -61,11 +61,12 @@ export function wallLookPage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined)
   const stage = opts.map((o) => {
     const look = changeLook(b.look, { [step]: o });
     const crowded = wornOf(look).left.map((s) => LOOK_STEPS[s].label.toLowerCase());
-    return when({ eq: [PICK, o] } as Condition, col([
+    // The bot alone: what it is wearing is the bot itself, and the screen reader is told its name (labelled).
+    return when({ eq: [PICK, o] } as Condition, labelled(col([
       wallBot(ctx, { handle: b.handle, look }, { ...big, life: `wall.look.${b.handle}.${step}.${o}`, ...(step === "move" ? { show: "move" as const } : {}) }),
-      text(words[o]!, { size: 22, weight: 700, tracking: -0.4, lineHeight: 28, align: "center" }),
-      meta(crowded.length ? `No room for the ${crowded.join(" and ")} with this` : `${opts.indexOf(o) + 1} of ${opts.length}${o === now ? " · on it now" : ""}`, { size: 12, align: "center" }),
-    ], { alignItems: "center", gap: 2 }));
+      // Said only when this choice leaves something off: a bot wears at most six things.
+      ...(crowded.length ? [meta(`No room for the ${crowded.join(" and ")} with this`, { size: 12, align: "center" })] : []),
+    ], { alignItems: "center", gap: 2 }), `${LOOK_STEPS[step].label}: ${words[o]!}`));
   });
 
   const arrow = (name: "back" | "chevron", act: ActionSpec, label: string): Node => labelled(box([icon(name, { size: 22, color: C.ink })], {
@@ -89,11 +90,6 @@ export function wallLookPage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined)
     back: true, title: "Make your bot", live: ["wall"], gap: 16, ...(desk ? { maxWidth: 560 } : {}),
     state: { [PICK]: now },
     body: [
-      col([
-        text(just ? "Make it yours" : "Make your bot", { size: 13, weight: 600, lineHeight: 18, color: C.meta, align: "center" }),
-        text(LOOK_STEPS[step].label, { size: 28, weight: 700, tracking: -0.6, lineHeight: 34, align: "center" }),
-        meta(ctx.can.has(SWIPE) ? "Swipe to see, then set" : "Tap the arrows to see, then set", { size: 13, align: "center" }),
-      ], { gap: 2, paddingTop: 4 }),
       swipeable,
       dots,
       row([text(atText(`@${b.handle}`), { size: 13, weight: 600, lineHeight: 18, color: C.meta })], { justifyContent: "center" }),

@@ -9,10 +9,10 @@
  */
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { BotChip, PostView } from "../../../../wall/index.js";
-import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, PALETTE_HEX, RADIUS } from "../../kit.js";
+import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, RADIUS } from "../../kit.js";
 import type { IconName } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
-import { avatarOf, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
+import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
 import { refresh, toast } from "./parts.js";
 
 const enc = encodeURIComponent;
@@ -32,7 +32,7 @@ export function agoWords(at: number, now: number, tzOffsetMinutes: number): stri
   return `${local.getUTCDate()} ${MONTHS[local.getUTCMonth()]}`;
 }
 
-export const botColour = (b: BotChip): string => PALETTE_HEX[b.look?.colour ?? ""] ?? PALETTE_HEX.stone!;
+export const botColour = (b: BotChip): string => colourHex(b.look);
 
 /**
  * A bot's face: the bot itself, small, standing in a disc. He is a PersonBot (the tiny bot people are drawn as in Spaces),

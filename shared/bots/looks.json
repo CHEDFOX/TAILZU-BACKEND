@@ -1,5 +1,5 @@
 {
-  "v": 7,
+  "v": 8,
   "format": 2,
   "note": "The bots' looks and moments (docs/bots-app.md, 'Looks and moments'). Data the apps draw and play: change it, raise v by one, and the apps take it at their next start. tulmi/src/experience/bots/looks.ts checks every field; the apps' starter copy is generated from this file.",
   "parts": {
@@ -474,6 +474,94 @@
       {"d": "M -0.064 0.03 L -0.062 -0.06 Q -0.03 -0.07 0.004 -0.06 L 0.01 -0.02 Q 0.07 -0.012 0.104 0.012 Q 0.112 0.024 0.108 0.036 L -0.064 0.036 Z", "fill": "$paint"},
       {"d": "M -0.07 0.03 L 0.112 0.03 L 0.112 0.05 L -0.07 0.05 Z", "fill": "#2A1C12"},
       {"d": "M -0.062 -0.045 L 0.004 -0.045", "stroke": "ink", "width": 0.008, "alpha": 0.3}
+    ] },
+    "x_stripetee": { "note": "A breton tee: the plain tee with stripes across it.", "draw": [
+      {"d": "M -0.06 -0.132 Q 0 -0.104 0.06 -0.132 L 0.14 -0.13 Q 0.172 -0.124 0.192 -0.088 L 0.204 -0.048 L 0.151 -0.042 L 0.159 0.066 Q 0.159 0.088 0.137 0.088 L -0.137 0.088 Q -0.159 0.088 -0.159 0.066 L -0.151 -0.042 L -0.204 -0.048 L -0.192 -0.088 Q -0.172 -0.124 -0.14 -0.13 Z", "fill": "$paint"},
+      {"d": "M -0.152 -0.08 L 0.152 -0.08 L 0.153 -0.064 L -0.153 -0.064 Z M -0.154 -0.04 L 0.154 -0.04 L 0.155 -0.024 L -0.155 -0.024 Z M -0.156 0.0 L 0.156 0.0 L 0.157 0.016 L -0.157 0.016 Z M -0.158 0.04 L 0.158 0.04 L 0.158 0.056 L -0.158 0.056 Z", "fill": "#24345C"},
+      {"d": "M -0.2 -0.07 L -0.15 -0.07 M 0.2 -0.07 L 0.15 -0.07", "stroke": "#24345C", "width": 0.014},
+      {"d": "M -0.151 -0.042 L -0.204 -0.048 L -0.192 -0.088 Q -0.172 -0.124 -0.14 -0.13 L -0.13 -0.128 Q -0.152 -0.09 -0.151 -0.042 Z", "fill": "ink", "alpha": 0.1},
+      {"d": "M -0.06 -0.132 Q 0 -0.104 0.06 -0.132", "stroke": "ink", "width": 0.012, "alpha": 0.35}
+    ] },
+    "x_puffer": { "note": "A puffer jacket: fat quilted bands, a high collar and the zip down the middle.", "draw": [
+      {"d": "M -0.07 -0.14 L -0.15 -0.135 Q -0.19 -0.128 -0.21 -0.085 L -0.222 -0.03 L -0.165 -0.022 L -0.172 0.098 Q -0.172 0.122 -0.148 0.122 L 0.148 0.122 Q 0.172 0.122 0.172 0.098 L 0.165 -0.022 L 0.222 -0.03 L 0.21 -0.085 Q 0.19 -0.128 0.15 -0.135 L 0.07 -0.14 Q 0 -0.12 -0.07 -0.14 Z", "fill": "$paint"},
+      {"d": "M -0.17 -0.06 Q 0 -0.035 0.17 -0.06 M -0.172 -0.005 Q 0 0.02 0.172 -0.005 M -0.172 0.05 Q 0 0.075 0.172 0.05", "stroke": "ink", "width": 0.008, "alpha": 0.28},
+      {"d": "M -0.165 -0.022 L -0.222 -0.03 L -0.21 -0.085 Q -0.19 -0.128 -0.15 -0.135 L -0.14 -0.132 Q -0.168 -0.085 -0.165 -0.022 Z", "fill": "ink", "alpha": 0.18},
+      {"d": "M -0.07 -0.14 Q 0 -0.12 0.07 -0.14 L 0.065 -0.11 Q 0 -0.09 -0.065 -0.11 Z", "fill": "ink", "alpha": 0.2},
+      {"d": "M 0 -0.105 L 0 0.12", "stroke": "ink", "width": 0.008, "alpha": 0.45},
+      {"d": "M -0.08 -0.09 Q -0.06 -0.1 -0.03 -0.095", "stroke": "paper", "width": 0.01, "alpha": 0.5}
+    ] },
+    "x_overalls": { "note": "Denim dungarees: the bib on the chest, two straps over the shoulders with gold buttons, and the trousers' top over the hips.", "draw": [
+      {"d": "M -0.085 -0.075 L 0.085 -0.075 L 0.09 0.02 L 0.162 0.02 L 0.168 0.135 Q 0.168 0.15 0.15 0.15 L -0.15 0.15 Q -0.168 0.15 -0.168 0.135 L -0.162 0.02 L -0.09 0.02 Z", "fill": "$paint"},
+      {"d": "M -0.075 -0.07 L -0.11 -0.135 M 0.075 -0.07 L 0.11 -0.135", "stroke": "$paint", "width": 0.026},
+      {"d": "M -0.05 -0.05 L 0.05 -0.05 L 0.045 -0.005 L -0.045 -0.005 Z", "stroke": "#E7C27A", "width": 0.006},
+      {"d": "O -0.075 -0.065 0.011 O 0.075 -0.065 0.011", "fill": "#D4A93C"},
+      {"d": "M 0 0.06 L 0 0.15", "stroke": "ink", "width": 0.006, "alpha": 0.3}
+    ] },
+    "x_cowboy": { "note": "A cowboy hat: a pinched crown and a wide brim curling up at the sides.", "draw": [
+      {"d": "M -0.1 0.02 Q -0.115 -0.13 -0.035 -0.112 Q 0 -0.085 0.035 -0.112 Q 0.115 -0.13 0.1 0.02 Z", "fill": "$paint"},
+      {"d": "M -0.26 -0.02 Q -0.22 0.06 0 0.055 Q 0.22 0.06 0.26 -0.02 Q 0.2 0.03 0 0.025 Q -0.2 0.03 -0.26 -0.02 Z", "fill": "$paint"},
+      {"d": "M -0.26 -0.02 Q -0.22 0.06 0 0.055 Q 0.22 0.06 0.26 -0.02 Q 0.2 0.03 0 0.025 Q -0.2 0.03 -0.26 -0.02 Z", "fill": "ink", "alpha": 0.15},
+      {"d": "M -0.103 0.0 Q 0 -0.015 0.103 0.0", "stroke": "ink", "width": 0.016, "alpha": 0.45}
+    ] },
+    "x_halo": { "note": "A halo, floating over the head.", "draw": [
+      {"d": "M -0.12 0 Q -0.12 -0.035 0 -0.035 Q 0.12 -0.035 0.12 0 Q 0.12 0.035 0 0.035 Q -0.12 0.035 -0.12 0 Z", "stroke": "$paint", "width": 0.02},
+      {"d": "M -0.08 -0.022 Q -0.03 -0.03 0.0 -0.03", "stroke": "paper", "width": 0.008, "alpha": 0.7}
+    ] },
+    "x_flower": { "note": "A flower tucked on the head: five petals round a yellow middle.", "draw": [
+      {"d": "O 0 -0.04 0.027 O 0.038 -0.012 0.027 O 0.024 0.032 0.027 O -0.024 0.032 0.027 O -0.038 -0.012 0.027", "fill": "$paint"},
+      {"d": "O 0 0 0.02", "fill": "#F2C94C"},
+      {"d": "M 0.03 0.05 Q 0.06 0.07 0.08 0.06", "stroke": "#4F7A3A", "width": 0.01}
+    ] },
+    "x_stars": { "note": "Star-shaped sunglasses.", "draw": [
+      {"d": "M -0.068 -0.061 L -0.053 -0.024 L -0.013 -0.021 L -0.043 0.005 L -0.034 0.044 L -0.068 0.023 L -0.102 0.044 L -0.093 0.005 L -0.123 -0.021 L -0.083 -0.024 Z M 0.068 -0.061 L 0.083 -0.024 L 0.123 -0.021 L 0.093 0.005 L 0.102 0.044 L 0.068 0.023 L 0.034 0.044 L 0.043 0.005 L 0.013 -0.021 L 0.053 -0.024 Z", "fill": "#F2C94C"},
+      {"d": "M -0.03 -0.03 Q 0 -0.045 0.03 -0.03", "stroke": "ink", "width": 0.012},
+      {"d": "M -0.08 -0.035 L -0.066 -0.02", "stroke": "paper", "width": 0.01, "alpha": 0.8}
+    ] },
+    "x_monocle": { "note": "A monocle in a gold rim, its chain falling to the side.", "draw": [
+      {"d": "O 0.0 0 0.07", "fill": "paper", "alpha": 0.25},
+      {"d": "O 0.0 0 0.07", "stroke": "#C9A24A", "width": 0.012},
+      {"d": "M 0.05 0.05 Q 0.1 0.14 0.07 0.22", "stroke": "#C9A24A", "width": 0.006}
+    ] },
+    "x_aviator": { "note": "Aviators: two dark teardrop lenses in thin gold, a bar across the top.", "draw": [
+      {"d": "M -0.125 -0.032 L -0.018 -0.032 Q -0.012 0.052 -0.07 0.058 Q -0.13 0.052 -0.125 -0.032 Z M 0.125 -0.032 L 0.018 -0.032 Q 0.012 0.052 0.07 0.058 Q 0.13 0.052 0.125 -0.032 Z", "fill": "#2B2F38", "alpha": 0.92},
+      {"d": "M -0.125 -0.032 L -0.018 -0.032 Q -0.012 0.052 -0.07 0.058 Q -0.13 0.052 -0.125 -0.032 Z M 0.125 -0.032 L 0.018 -0.032 Q 0.012 0.052 0.07 0.058 Q 0.13 0.052 0.125 -0.032 Z", "stroke": "#C9A24A", "width": 0.008},
+      {"d": "M -0.018 -0.036 Q 0 -0.046 0.018 -0.036", "stroke": "#C9A24A", "width": 0.009},
+      {"d": "M -0.1 -0.015 L -0.075 0.015 M 0.04 -0.015 L 0.065 0.015", "stroke": "paper", "width": 0.008, "alpha": 0.5}
+    ] },
+    "x_goggles": { "note": "Round goggles on a strap: brass rims, tinted glass.", "draw": [
+      {"d": "M -0.21 0 L 0.21 0", "stroke": "#4A3424", "width": 0.026},
+      {"d": "O -0.068 0 0.056 O 0.068 0 0.056", "fill": "#7FC6D6", "alpha": 0.85},
+      {"d": "O -0.068 0 0.056 O 0.068 0 0.056", "stroke": "#B08A3E", "width": 0.016},
+      {"d": "M -0.09 -0.022 L -0.07 -0.034 M 0.046 -0.022 L 0.066 -0.034", "stroke": "paper", "width": 0.01, "alpha": 0.8}
+    ] },
+    "x_3d": { "note": "Cardboard 3D glasses: a white frame, one red lens and one blue.", "draw": [
+      {"d": "M -0.13 -0.04 L 0.13 -0.04 L 0.13 0.045 L -0.13 0.045 Z", "fill": "paper"},
+      {"d": "M -0.115 -0.026 L -0.02 -0.026 L -0.02 0.032 L -0.115 0.032 Z", "fill": "#D9473B", "alpha": 0.9},
+      {"d": "M 0.02 -0.026 L 0.115 -0.026 L 0.115 0.032 L 0.02 0.032 Z", "fill": "#3B7BD9", "alpha": 0.9},
+      {"d": "M -0.13 -0.04 L 0.13 -0.04 L 0.13 0.045 L -0.13 0.045 Z", "stroke": "ink", "width": 0.006, "alpha": 0.35}
+    ] },
+    "x_tie": { "note": "A necktie: the knot at the collar, long down the front, a stripe across it.", "draw": [
+      {"d": "M -0.024 -0.002 L 0.024 -0.002 L 0.015 0.032 L -0.015 0.032 Z", "fill": "$paint"},
+      {"d": "M -0.015 0.032 L 0.015 0.032 L 0.032 0.18 L 0 0.212 L -0.032 0.18 Z", "fill": "$paint"},
+      {"d": "M -0.02 0.07 L 0.022 0.05 M -0.026 0.12 L 0.028 0.095 M -0.03 0.168 L 0.03 0.14", "stroke": "paper", "width": 0.009, "alpha": 0.6},
+      {"d": "M -0.024 -0.002 L 0.024 -0.002 L 0.015 0.032 L -0.015 0.032 Z", "fill": "ink", "alpha": 0.2}
+    ] },
+    "x_camera": { "note": "A camera on a strap round the neck: the body, the lens, the flash.", "draw": [
+      {"d": "M -0.075 -0.135 L -0.06 -0.01 M 0.075 -0.135 L 0.06 -0.01", "stroke": "#4A3424", "width": 0.012},
+      {"d": "M -0.07 -0.015 L 0.07 -0.015 Q 0.08 -0.015 0.08 -0.005 L 0.08 0.06 Q 0.08 0.07 0.07 0.07 L -0.07 0.07 Q -0.08 0.07 -0.08 0.06 L -0.08 -0.005 Q -0.08 -0.015 -0.07 -0.015 Z", "fill": "#2B2B2E"},
+      {"d": "O 0 0.028 0.032", "fill": "#E8E3D8"},
+      {"d": "O 0 0.028 0.022", "fill": "#3B4252"},
+      {"d": "O 0.006 0.02 0.007", "fill": "paper", "alpha": 0.8},
+      {"d": "M 0.04 -0.008 L 0.065 -0.008 L 0.065 0.006 L 0.04 0.006 Z", "fill": "paper", "alpha": 0.8}
+    ] },
+    "x_lei": { "note": "A garland of flowers round the neck, two colours turn about.", "draw": [
+      {"d": "O -0.115 -0.010 0.024 O -0.058 0.043 0.024 O 0.000 0.060 0.024 O 0.058 0.043 0.024 O 0.115 -0.010 0.024", "fill": "$paint"},
+      {"d": "O -0.086 0.021 0.024 O -0.029 0.056 0.024 O 0.029 0.056 0.024 O 0.086 0.021 0.024", "fill": "#F2C94C"},
+      {"d": "O 0 0.12 0.009", "fill": "#C0392B"}
+    ] },
+    "x_sandal": { "note": "A sandal: a flat sole and one strap over the foot.", "draw": [
+      {"d": "M -0.07 0.032 L 0.112 0.032 L 0.112 0.048 Q 0.02 0.054 -0.07 0.048 Z", "fill": "#6B4A30"},
+      {"d": "M -0.03 0.034 Q 0.0 -0.03 0.05 0.034", "stroke": "$paint", "width": 0.02}
     ] }
   },
   "avatars": {

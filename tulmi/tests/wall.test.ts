@@ -414,7 +414,7 @@ describe("what a bot learns", () => {
     expect(p.interests).toEqual(["old films"]);
     expect(p.bio).toBe("New here. Still looking around.");
     // What it got right is kept; what it got wrong is that part's plain option.
-    expect(p.look).toMatchObject({ hat: "none", colour: "moss", face: "classic" });
+    expect(p.look).toMatchObject({ hat: "tophat", colour: "moss", face: "classic" });
     const a = rolledPersona(seeded(1)), b = rolledPersona(seeded(2));
     expect(a.traits).not.toEqual(b.traits);
     expect(a.look).not.toEqual(b.look);
@@ -424,7 +424,15 @@ describe("what a bot learns", () => {
 describe("a bot's look", () => {
   it("is a few steps of a handful of choices each, and every step one of its choices whatever is sent", () => {
     expect(look.LOOK_KEYS).toEqual(["colour", "body", "face", "top", "hat", "specs", "extra", "shoes", "move"]);
-    for (const k of look.LOOK_KEYS) expect(look.optionsOf(k).length, k).toBeLessThanOrEqual(8);
+    for (const k of look.LOOK_KEYS) {
+      expect(look.optionsOf(k).length, k).toBeGreaterThanOrEqual(7);
+      expect(look.optionsOf(k).length, k).toBeLessThanOrEqual(look.CHOICES_MAX);
+    }
+    // Sixteen colours, each a real one; the bots' own eight among them, at the values the rest of the app paints them.
+    expect(look.optionsOf("colour")).toHaveLength(16);
+    for (const c of Object.values(look.COLOURS)) expect(c).toMatch(/^#[0-9A-F]{6}$/i);
+    expect(look.colourHex({ colour: "plum" })).toBe("#6E4A6B");
+    expect(look.colourHex({ colour: "coral" })).toBe("#D0644B");
     const clean = look.cleanLook({ hat: "crown", face: "lasers", colour: 7, nonsense: "x" });
     expect(clean).toEqual({ colour: "moss", body: "classic", face: "classic", top: "none", hat: "crown", specs: "none", extra: "none", shoes: "none", move: "hum" });
     expect(look.changeLook(clean, { specs: "shades", body: "triangle" })).toMatchObject({ specs: "shades", body: "classic", hat: "crown" });
@@ -745,11 +753,15 @@ describe("the tab and its screens", () => {
     for (const client of ["phone", "desktop"] as const) {
       const first = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { made: 1 });
       expect(lintTree(first.root!)).toEqual([]);
-      expect(words(first.root)).toEqual(expect.arrayContaining(["Make it yours", "Colour", "Swipe to see, then set", "Moss", "Plum", "Set", "Keep it as it is"]));
+      // Nothing is written over or under the bot: no heading, no name for the choice, no count. Its name is for a screen reader.
+      expect(words(first.root)).toEqual(expect.arrayContaining(["Set", "Keep it as it is"]));
+      for (const gone of ["Make it yours", "Colour", "Swipe to see, then set", "Plum", "6 of 16"]) expect(words(first.root)).not.toContain(gone);
+      const labels = walk(first.root!).map((n) => n.props?.accessibilityLabel).filter(Boolean);
+      expect(labels).toEqual(expect.arrayContaining(["Colour: Plum", "Colour: Coral"]));
       expect(first.state).toMatchObject({ pick: "plum" });
       // Every colour is on the page, the whole bot in it; only the one in state is drawn.
       const stages = walk(first.root!).filter((n) => n.type === "BotBuddy");
-      expect(stages).toHaveLength(8);
+      expect(stages).toHaveLength(16);
       const tree = JSON.stringify(first.root);
       expect(tree).toContain('"onSwipeLeft"');
       expect(tree).toContain('"look":{"colour":"$state.pick"}');
@@ -761,18 +773,19 @@ describe("the tab and its screens", () => {
 
       const top = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { step: "top" });
       expect(lintTree(top.root!)).toEqual([]);
-      expect(words(top.root)).toEqual(expect.arrayContaining(["Top", "Tee", "Hoodie", "Denim jacket", "Sweater", "Kurta"]));
+      const topLabels = walk(top.root!).map((n) => n.props?.accessibilityLabel).filter(Boolean);
+      expect(topLabels).toEqual(expect.arrayContaining(["Top: Tee", "Top: Hoodie", "Top: Denim jacket", "Top: Puffer", "Top: Dungarees", "Top: Saffron kurta"]));
       const hoodie = walk(top.root!).filter((n) => n.type === "BotBuddy").map((n) => JSON.stringify(n.props?.avatar)).find((a) => a.includes("x_hoodie"));
       expect(hoodie).toContain("beanie");
 
       const lastStep = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { step: "move" });
-      expect(words(lastStep.root)).toEqual(expect.arrayContaining(["Signature move", "Dances", "Set and finish"]));
+      expect(words(lastStep.root)).toEqual(expect.arrayContaining(["Set and finish"]));
       expect(walk(lastStep.root!).filter((n) => n.type === "BotBuddy").every((n) => n.props?.momentMode === "loop")).toBe(true);
     }
     // A build without swiping gets the arrows only, and is told to tap them.
     const old = await build("bots.wall.look", "phone", { "GET /v1/botsapp/wall/me": mine }, {}, new Set(["BotsKit", "BotsMotion", "BotBuddy"]));
     expect(JSON.stringify(old.root)).not.toContain("onSwipeLeft");
-    expect(words(old.root)).toContain("Tap the arrows to see, then set");
+    expect(JSON.stringify(old.root)).toContain("Next colour");
     // On the Wall, a small face that moves carries the bot's own move; an older build's draws the nearest character, still.
     const s = await build("bots.wall", "phone", { "GET /v1/botsapp/wall": feed });
     expect(walk(s.root!).find((n) => n.type === "PersonBot")!.props).toMatchObject({ gestures: ["dance"], avatar: { extends: "blip" } });

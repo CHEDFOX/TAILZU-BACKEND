@@ -586,7 +586,7 @@ moment needs no app update: change the catalog, and every app with the `BotMomen
 star / none, tipSize), `ears` { style none / round / bolt / point, size }, `dots` { pattern hex / grid / none, spacing, size, alpha },
 `body` { top, bottom, round }, `limbs` { arm, leg, neck, hand, antenna } (a feeler is drawn as the app icon's: one curve through its joint,
 tapering from 1.4 x `antenna` at the crown to about half at the tip, with an egg-shaped tip along the stalk; its two joints are springs
-that trail the head and wobble as they settle), `paint` { body, dots, eye, pupil, mouth, light, ears } and
+that trail the head and wobble as they settle; the light on a tip has no halo at rest, only while a moment lights it), `paint` { body, dots, eye, pupil, mouth, light, ears } and
 `wear` (up to 6: a part `on` an anchor, x, y, scale, rot, paint, back). `extends` another avatar; its own fields win, lists are whole.
 Every kind wears its own copy of `blip`, whose values are exactly what the core drew before: the phone's tests check today's frames and
 drawing are unchanged, call for call. A node takes `avatar` as an id or a spec of its own (over Blip); none: its kind's.
