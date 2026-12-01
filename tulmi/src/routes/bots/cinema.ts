@@ -269,8 +269,8 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     const got = await watchOn(req, reply);
     if (!got) return reply;
     try {
-      const checks = await got.w.list(got.user.id);
-      return send(reply, { ready: got.w.ready, engagement: getConfig().WATCH_ENGAGEMENT === true, checks: checks.map((c) => watchView(c)) });
+      const [checks, ready] = await Promise.all([got.w.list(got.user.id), got.w.ready()]);
+      return send(reply, { ready, engagement: getConfig().WATCH_ENGAGEMENT === true, checks: checks.map((c) => watchView(c)) });
     } catch (err) { return fail(reply, err); }
   });
 

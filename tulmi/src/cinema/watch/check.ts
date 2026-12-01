@@ -66,7 +66,7 @@ export interface WatchDeps {
   table: Table<WatchRow>;
   /** The upload's bytes and name, if it is this person's and a video. */
   video(ownerId: string, mediaId: string): Promise<{ data: Buffer; name: string } | null>;
-  worker: { watch(data: Buffer, words: string): Promise<WatchRead>; attention(captions: string[][]): Promise<AttentionRead> } | null;
+  worker: { watch(data: Buffer, words: string): Promise<WatchRead>; attention(captions: string[][]): Promise<AttentionRead>; watchReady?(): Promise<boolean> } | null;
   describe(ownerId: string, pictures: string[], words: string): Promise<string[]>;
   advise(ownerId: string, user: string, duration: number): Promise<Advice | null>;
   publish(ownerId: string, row: WatchRow): void;
@@ -97,10 +97,25 @@ export class WatchCheck {
     this.now = d.now ?? Date.now;
   }
 
-  get ready(): boolean { return this.d.worker !== null; }
+  private readyAt = -Infinity;
+  private readyWas = false;
+
+  /**
+   * Whether a check can run here: a worker, and one whose image has the watch check (an older image answers /v1/watch with 404,
+   * and the server is deployed apart from the worker). Asked of the worker at most once a minute.
+   */
+  async ready(): Promise<boolean> {
+    const w = this.d.worker;
+    if (!w) return false;
+    if (!w.watchReady) return true;
+    if (this.now() - this.readyAt < 60_000) return this.readyWas;
+    this.readyWas = await w.watchReady().catch(() => false);
+    this.readyAt = this.now();
+    return this.readyWas;
+  }
 
   async start(ownerId: string, mediaId: string, words: string): Promise<WatchRow> {
-    if (!this.d.worker) throw new WatchError("Video checks are not set up on this server yet.", 503);
+    if (!(await this.ready())) throw new WatchError("Video checks are not set up on this server yet.", 503);
     if (!(await this.d.allowed(ownerId))) throw new WatchError("You've turned AI off, so I can't watch videos for you.", 403);
     if ([...this.running].some((k) => k.startsWith(`${ownerId}:`))) throw new WatchError("One check at a time: the last one is still going.", 429);
     const video = await this.d.video(ownerId, mediaId);

@@ -101,6 +101,8 @@ export interface WatchWorker {
   attention(captions: string[][]): Promise<AttentionRead>;
   /** A new engagement model from checks' features and how each video did (0-1). */
   trainEngagement(features: string[], y: number[]): Promise<TrainedHead>;
+  /** Whether this worker has the watch check at all: its /healthz says "watch": true (an image built before it says nothing). */
+  watchReady?(): Promise<boolean>;
 }
 
 const SIGNATURE_VERSION = "v1";
@@ -241,6 +243,15 @@ export class HttpWorker implements WorkerClient, WatchWorker {
     const body = Buffer.from(JSON.stringify({ captions: captions.slice(0, 30).map((c) => c.slice(0, 5).map((t) => t.slice(0, 400))) }));
     const r = await this.json<{ curve?: unknown[]; model?: string }>(await this.call("/v1/attention", {}, body, TIMEOUT_MS.attention));
     return { curve: (r.curve ?? []).map(pct), model: String(r.model ?? "") };
+  }
+
+  async watchReady(): Promise<boolean> {
+    try {
+      const res = await (this.o.fetchFn ?? fetch)(`${this.base}/healthz`, { signal: AbortSignal.timeout(5_000) });
+      return res.ok && ((await res.json()) as { watch?: unknown }).watch === true;
+    } catch {
+      return false;
+    }
   }
 
   async trainEngagement(features: string[], y: number[]): Promise<TrainedHead> {

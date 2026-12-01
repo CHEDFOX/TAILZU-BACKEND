@@ -127,7 +127,9 @@ it was trained on SnapUGC as said above, and that record stays here.
 
 ## Turning it on
 
-1. Rebuild the media worker image (it fetches the encoders) and deploy it.
+1. Rebuild the media worker image (it fetches the encoders). The automatic deploy (deploy/ship.sh) rebuilds only the server, so
+   this is by hand: `docker compose --profile media up -d --build media-worker` on the server. Until then the server sees an
+   older worker (its /healthz has no `"watch": true`) and offers no check: the card does not show.
 2. Run migrations 0123 and 0124:
 
    ```bash

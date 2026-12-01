@@ -247,3 +247,21 @@ describe("the filmstrip", () => {
     expect(done.result!.stretches.every((s) => s.thumb === undefined)).toBe(true);
   });
 });
+
+describe("whether a check can run here", () => {
+  it("asks the worker whether its image has the check, at most once a minute", async () => {
+    let asked = 0;
+    let has = false;
+    const r = rig({ worker: { watch: async () => READ, attention: async () => ({ curve: [50, 50, 50], model: "" }), watchReady: async () => { asked++; return has; } } });
+    expect(await r.check.ready()).toBe(false);
+    await expect(r.check.start("u1", "m1", "")).rejects.toThrow(/not set up/);
+    has = true;
+    expect(await r.check.ready()).toBe(false);       // remembered for a minute
+    expect(asked).toBe(1);
+  });
+
+  it("is ready with a worker that does not say, and never without one", async () => {
+    expect(await rig().check.ready()).toBe(true);
+    expect(await rig({ worker: null }).check.ready()).toBe(false);
+  });
+});
