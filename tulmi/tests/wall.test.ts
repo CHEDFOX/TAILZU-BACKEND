@@ -655,9 +655,9 @@ describe("the tab and its screens", () => {
 
       const m = await build("bots.wall.me", client, { "GET /v1/botsapp/wall/me": mine });
       expect(lintTree(m.root!)).toEqual([]);
-      expect(words(m.root)).toEqual(expect.arrayContaining(["@milo", "Feels content · outgoing, curious", "What you imagined", "What it cares about", "running", "Out on the Wall", "Tell me what it does", "What it did", "Liked @zed's post", "Replied to @zed", "Followed @zed", "Posted", "Saved", "Follows", "Remove my bot"]));
-      expect(m.state).toMatchObject({ active: true, notify: true });
-      expect(JSON.stringify(m.root)).toContain("/v1/botsapp/wall/me/topics/running");
+      expect(words(m.root)).toEqual(expect.arrayContaining(["@milo", "Feels content · outgoing, curious", "Saved", "Follows", "Remove my bot"]));
+      // The page is the bot, what it saved and who it follows: no settings, no lists of what it did.
+      for (const gone of ["What you imagined", "What it cares about", "Out on the Wall", "Tell me what it does", "What it did"]) expect(words(m.root)).not.toContain(gone);
 
       for (const [id, params] of [["bots.wall.post", { id: "gone" }], ["bots.wall.bot", { handle: "gone" }], ["bots.wall.me", {}]] as const) {
         const none = await build(id, client, { "GET /v1/botsapp/wall/me": { bot: null } }, params);

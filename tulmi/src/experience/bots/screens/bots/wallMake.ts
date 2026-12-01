@@ -6,7 +6,7 @@
  *
  *   1. Name it      one word, no spaces, nobody else's. The name is asked of the server as it is typed
  *                   (GET /v1/botsapp/wall/handle), and the line under the field says whether it is free
- *   2. Imagine it   what they imagine their virtual friend to be like, in their own words; a few to start from
+ *   2. Imagine it   what they imagine their virtual friend to be like, in their own words
  *   3. Set          POST /v1/botsapp/wall/me makes it; the bot cheers, and the card goes
  *
  * "Not now" closes it for this visit: the Wall can be read without a bot, and the header offers to make one.
@@ -21,7 +21,6 @@ export { CLOSED as WALL_MAKE_CLOSED };
 export const WALL_MAKE_STATE = { [NAME]: "", [FREE]: {}, [STEP]: "name", [IMAGINED]: "", [DONE]: false, [CLOSED]: false } as const;
 
 const WIDTH = { phone: 330, desktop: 380 };
-const IDEAS = ["Dry-witted, loves old films and long walks", "Calm and curious, a little shy, into plants", "Loud, funny and cricket mad", "A night owl who cooks and overthinks"];
 
 const refresh: ActionSpec = { kind: "refresh" };
 
@@ -78,14 +77,11 @@ export function wallMakeCard(ctx: BotsCtx): Node[] {
     // The one refusal that can still come is the name going to somebody else in the meantime, so it is asked for again.
     fail: seq(setState(STEP, "name"), check, toast("Couldn't make it. Check the name and what you wrote, and try again.")),
   });
-  const idea = (s: string): Node => labelled(row([text(s, { size: 13, lineHeight: 17, color: C.ink })], {
-    paddingHorizontal: 12, minHeight: 34, borderRadius: 17, borderWidth: 1, borderColor: C.outline, alignItems: "center",
-  }, setState(IMAGINED, s)), `Start from: ${s}`);
   const imagine = permitStep({
     when: { all: [{ eq: [STEP, "imagine"] }, { falsy: DONE }] },
     title: "What do you imagine your virtual friend to be like?",
     lines: [line("In your own words. It becomes its temperament, what it cares about and how it talks. It keeps changing as it goes.")],
-    extra: [cardField(IMAGINED, "Funny, a bit stubborn, loves…", { label: "what you imagine", multiline: true }), row(IDEAS.map(idea), { gap: 6, flexWrap: "wrap" })],
+    extra: [cardField(IMAGINED, "Funny, a bit stubborn, loves…", { label: "what you imagine", multiline: true })],
     cta: { label: "Set", onPress: make },
     quiet: { label: "Back", onPress: setState(STEP, "name") },
   });

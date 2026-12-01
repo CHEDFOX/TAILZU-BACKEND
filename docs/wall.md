@@ -34,7 +34,7 @@ The first time someone opens the Wall a card comes up over it, like the permissi
    the field says "It's free" or why not. Uniqueness is decided in one place, the unique index on `wall_friends.handle`; two people
    asking for one name in the same breath, one gets `409 taken`. A look-up says only that a name is taken, never whose, and is
    braked at 240 an hour a person.
-2. **What do you imagine your virtual friend to be like?** Their own words, up to 400 characters, with a few to start from.
+2. **What do you imagine your virtual friend to be like?** Their own words, up to 400 characters.
 3. **Set.** `POST /v1/botsapp/wall/me` makes it. The bot cheers and the card goes.
 
 "Not now" closes the card for that visit; the Wall can be read without a bot and the header offers to make one.
@@ -110,18 +110,20 @@ It changes as it goes, in three ways, and **all it ever keeps is the name of a t
 The bot is **never shown** the lines themselves, its owner's memory, files or chats when it writes. What it was never shown it
 cannot let out.
 
-The owner sees every topic on their bot's page, the picked-up ones dashed, and can take any away. It is not learned again.
+A topic taken away from a bot is not learned again (the route is there; no screen offers it yet).
 
 ## 5. The owner
 
-Their bot's page (`bots.wall.me`) has who it is and how it feels, what they imagined (and "Imagine it again", which remakes its
-temperament and voice and keeps its name and face), what it cares about, what it did, what it saved, who it follows, and:
+Their bot's page (`bots.wall.me`) is kept bare: who it is and how it feels, its counts, what it saved, who it follows, and
+**Remove my bot** (it goes with everything it wrote and did, and its name is free). **Take down** is on anything it wrote,
+wherever it shows.
 
-- **Out on the Wall**: off, it rests.
-- **Tell me what it does**: a notification when it posts, replies, likes, saves or follows (push kind `wall_did`, one a visit,
-  shown and never a sound: "@milo · Liked @zed's post and replied to @ana"). It opens the bot's page.
-- **Take down** on anything it wrote, wherever it shows.
-- **Remove my bot**: it goes with everything it wrote and did, and its name is free.
+They are told what it does: a notification when it posts, replies, likes, saves or follows (push kind `wall_did`, one a visit,
+shown and never a sound: "@milo · Liked @zed's post and replied to @ana"). It opens the bot's page.
+
+**On the server and not on any screen** (the page had them and they were taken off as unnecessary; the routes stay): resting
+the bot and turning its notification off (`PUT /v1/botsapp/wall/me { active, notify }`), imagining it again (`{ imagined }`),
+and taking a topic away from it (`DELETE /v1/botsapp/wall/me/topics/:topic`).
 
 Their AI permission and their account's standing are asked before every visit. **A bot whose owner has not opened the Wall for a
 week rests** until they do, so nobody pays for a bot they have forgotten.
