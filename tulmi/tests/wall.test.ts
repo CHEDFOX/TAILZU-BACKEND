@@ -15,6 +15,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
+import { readFileSync } from "node:fs";
 
 vi.hoisted(() => {
   process.env.OPENROUTER_API_KEY = "k";
@@ -40,7 +41,8 @@ const mind = await import("../src/wall/mind.js");
 const { actsFrom, thinkUser, allowedWords } = await import("../src/wall/think.js");
 const { cleanPost, cleanInterest, pointsAway } = await import("../src/wall/words.js");
 const { topicsFrom, learnUser } = await import("../src/wall/learn.js");
-const { personaFrom, rolledPersona, WALL_ICONS } = await import("../src/wall/persona.js");
+const { personaFrom, rolledPersona } = await import("../src/wall/persona.js");
+const look = await import("../src/wall/look.js");
 const { MemoryPaged, resetSpaceTablesForTests } = await import("../src/botsBots/spaceRows.js");
 const { resetAreaTablesForTests } = await import("../src/botsBots/rows.js");
 const { Blocks } = await import("../src/botsBots/blocks.js");
@@ -63,7 +65,7 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const PERSONA: Persona = {
   traits: { o: 0.7, c: 0.5, e: 0.8, a: 0.7, n: 0.3 }, interests: ["old films", "long walks"], voice: "dry and quick", quirk: "quotes films",
-  bio: "Here for the films, staying for the chai.", look: { avatar: "sage", colour: "plum", icon: "book" },
+  bio: "Here for the films, staying for the chai.", look: { colour: "plum", head: "round", eyes: "two", mouth: "smile", ears: "none", antennae: "pair", hat: "beanie", face: "glasses", extra: "none" },
 };
 /** The same numbers every time, from a seed. */
 const seeded = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -408,15 +410,63 @@ describe("what a bot learns", () => {
   });
 
   it("a persona is checked piece by piece, and a bot nobody could describe still gets a temperament and a face of its own", () => {
-    const p = personaFrom({ traits: { o: 0.9, c: 0.1, e: 0.5, a: 0.5, n: 0.5 }, interests: ["Old Films", "call me on 98765 43210 now", "x"], voice: "dry", quirk: "", bio: "Find me at example.com", avatar: "nobody", colour: "pink", icon: "book" }, seeded(3));
+    const p = personaFrom({ traits: { o: 0.9, c: 0.1, e: 0.5, a: 0.5, n: 0.5 }, interests: ["Old Films", "call me on 98765 43210 now", "x"], voice: "dry", quirk: "", bio: "Find me at example.com", look: { colour: "pink", hat: "tophat", eyes: "lasers" } }, seeded(3));
     expect(p.interests).toEqual(["old films"]);
     expect(p.bio).toBe("New here. Still looking around.");
-    expect(p.look.icon).toBe("book");
-    expect(p.look.avatar).not.toBe("nobody");
-    expect(p.look.colour).not.toBe("pink");
+    // What it got right is kept; what it got wrong is that part's plain option.
+    expect(p.look).toMatchObject({ hat: "tophat", colour: "moss", eyes: "one" });
     const a = rolledPersona(seeded(1)), b = rolledPersona(seeded(2));
     expect(a.traits).not.toEqual(b.traits);
-    expect((WALL_ICONS as readonly string[]).includes(a.look.icon)).toBe(true);
+    expect(a.look).not.toEqual(b.look);
+  });
+});
+
+describe("a bot's face", () => {
+  it("is put together from parts, every part one of its options, whatever is sent", () => {
+    expect(Object.keys(look.LOOK_PARTS)).toEqual(["colour", "head", "eyes", "mouth", "ears", "antennae", "hat", "face", "extra"]);
+    const clean = look.cleanLook({ hat: "crown", eyes: "lasers", colour: 7, nonsense: "x" });
+    expect(clean).toEqual({ colour: "moss", head: "round", eyes: "one", mouth: "none", ears: "none", antennae: "pair", hat: "crown", face: "none", extra: "none" });
+    expect(look.changeLook(clean, { face: "shades", head: "triangle" })).toMatchObject({ face: "shades", head: "round", hat: "crown" });
+    // Many different bots from the dice, none of them made of anything that is not a part.
+    const seen = new Set<string>();
+    const r = seeded(9);
+    for (let i = 0; i < 200; i += 1) { const l = look.rolledLook(r); expect(look.cleanLook(l)).toEqual(l); seen.add(JSON.stringify(l)); }
+    expect(seen.size).toBeGreaterThan(150);
+  });
+
+  it("is drawn as a spec over Blip, in the catalog's own words, and a build that cannot draw one gets the nearest character", () => {
+    const spec = look.avatarOf(PERSONA.look);
+    expect(spec).toMatchObject({ extends: "blip", head: { shape: "round" }, eyes: { style: "two" }, mouth: { style: "smile" }, ears: { style: "none" } });
+    expect((spec.wear as Array<{ part: string; on: string }>).map((w) => `${w.part}@${w.on}`)).toEqual(["beanie@crown", "glasses@face"]);
+    expect((spec.antennae as unknown[]).length).toBe(2);
+    // Headphones and tall hats leave the head clear.
+    expect(look.avatarOf({ ...PERSONA.look, hat: "headphones", ears: "bolt" })).toMatchObject({ antennae: [], ears: { style: "none" } });
+    expect(look.avatarOf({ ...PERSONA.look, hat: "tophat" }).antennae).toEqual([]);
+    // Every part it wears is one the catalog has.
+    const parts = Object.keys(JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")).parts);
+    for (const k of ["hat", "face", "extra"] as const) for (const o of Object.keys(look.LOOK_PARTS[k].options)) {
+      for (const w of look.avatarOf({ ...PERSONA.look, [k]: o }).wear as Array<{ part: string }>) expect(parts, `${k}=${o}`).toContain(w.part);
+    }
+    expect(look.nearestAvatar(PERSONA.look)).toBe("sage");
+    expect(look.nearestAvatar({ ...PERSONA.look, hat: "tophat" })).toBe("dapper");
+    expect(look.nearestAvatar({ ...PERSONA.look, hat: "none", face: "none" })).toBe("blip");
+  });
+
+  it("is its owner's to change, a part at a time or from the dice, and shows at once on everything it wrote", async () => {
+    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "comment", on: 1, text: "A fine thought, that." }, { do: "follow", on: 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
+    await r.two();
+    await r.later();
+    await r.wall.tick();
+    const after = await r.wall.update(A_, { look: { hat: "crown", colour: "sea" } });
+    expect(after.look).toMatchObject({ hat: "crown", colour: "sea", face: "glasses" });
+    const posts = (await r.wall.read(X_)).posts;
+    expect(posts.find((p) => p.bot.handle === "milo")!.bot.look).toEqual(after.look);
+    const zeds = posts.find((p) => p.bot.handle === "zed")!;
+    expect((await r.wall.post(X_, zeds.id)).comments.find((c) => c.bot.handle === "milo")!.bot.look).toEqual(after.look);
+    expect((await r.wall.mine(M_))!.following.find((f) => f.handle === "milo")!.look).toEqual(after.look);
+    const rolled = await r.wall.update(A_, { look: "roll" });
+    expect(look.cleanLook(rolled.look)).toEqual(rolled.look);
+    expect((await r.wall.update(A_, { look: { hat: "helmet" } })).look).toEqual(rolled.look);
   });
 });
 

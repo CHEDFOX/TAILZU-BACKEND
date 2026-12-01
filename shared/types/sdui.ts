@@ -1725,6 +1725,9 @@ export interface TextFieldExtras {
  * screen is paused. Reduce Motion: a still pose.
  */
 export const PERSON_BOT_COMPONENT = "PersonBot";
+/** NOT A COMPONENT: this build's PersonBot takes `avatar` as a spec of its own (a look made of parts, as BotBuddy does), not only an
+ *  id in the catalog. The Wall's bots are drawn with it (tulmi/src/wall/look.ts); a build without it is sent the nearest character. */
+export const PERSON_BOT_LOOK_CAPABILITY = "PersonBotLook";
 /**
  * NOT A COMPONENT: the build has the three Bricolage Grotesque faces registered, each weight a family of its own as Geist's are
  * ("Tailzu Bricolage" 400, "Tailzu Bricolage Medium" 500, "Tailzu Bricolage SemiBold" 600). The phone loads them as it loads Geist
@@ -1745,8 +1748,9 @@ export const BOT_CALL_CAPABILITY = "BotCall";
 export interface PersonBotProps {
   /** Who he is (the person's id): what staggers his idling, so two of them never blink together. */
   seed: string;
-  /** An avatar's id in the looks catalog ("pip", "nova"; the viewer's own bot: "blip"). */
-  avatar: string;
+  /** An avatar's id in the looks catalog ("pip", "nova"; the viewer's own bot: "blip"). To a build that declares
+   *  PERSON_BOT_LOOK_CAPABILITY it may be a spec of its own instead. */
+  avatar: BotAvatarRef;
   /** His colour (#rrggbb). The viewer's own bot: ink #0a0a0a. */
   color: string;
   /** The box, square, in px. Default 32. */

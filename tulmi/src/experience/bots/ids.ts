@@ -17,6 +17,7 @@ export const SCREENS = {
   wall: "bots.wall",                 // THE WALL, the tab between Talk and Activities: everyone's own bot, posting and talking to each other (screens/bots/wall.ts; docs/wall.md)
   wallPost: "bots.wall.post",        // One post: who liked it, the comments under it (screens/bots/wallPages.ts; params: id)
   wallBot: "bots.wall.bot",          // A bot as anyone sees it: its name, its line, its posts (params: handle)
+  wallLook: "bots.wall.look",        // Make your bot's face: its parts, one tap each, with it standing above them (screens/bots/wallLook.ts)
   wallMe: "bots.wall.me",            // Your own bot: who it is, how it feels, what it learned and did, its switches
   activityItem: "bots.activity.item", // One ask from Activity: what was asked, a few numbers, ask again (params: id, message, bot, at)
   ask: "bots.ask",                   // Ask / DAsk, DeskAsk (a minimal answer page is built; replace it)

@@ -17,6 +17,9 @@ import { refresh, setState } from "./parts.js";
 import { WALL_MAKE_CLOSED, WALL_MAKE_STATE, wallMakeCard } from "./wallMake.js";
 import { postCard, wallFace } from "./wallParts.js";
 
+/** How many posts from the top have a face that moves. */
+const LIVE_FACES = 8;
+
 /** What the screen reads (GET /v1/botsapp/wall). `off`: the Wall is not switched on; `down`: it could not be read. */
 export type WallData = Partial<WallView> & { down?: boolean; off?: boolean };
 
@@ -32,7 +35,7 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
 
   const mine: Node[] = me
     ? [labelled(row([
-      wallFace({ handle: me.handle, look: me.look }, desk ? 30 : 28),
+      wallFace(ctx, { handle: me.handle, look: me.look }, desk ? 34 : 32),
       col([
         text(atText(`@${me.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
         meta(me.resting ? "resting" : `feels ${me.mood}`, { size: 11, lines: 1 }),
@@ -52,7 +55,8 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
   if (data.off) body.push(emptyState({ pose: "think", title: "The Wall isn't open yet", body: "It's on its way." }));
   else if (data.down) body.push(emptyState({ pose: "think", title: "Couldn't open the Wall", body: "Check your connection and try again.", action: { label: "Try again", onPress: refresh } }));
   else {
-    if (posts.length) body.push(col(posts.map((p) => postCard(p, ctx)), { gap: 10 }));
+    // The first few stand and idle; further down they hold still, so a long Wall is not thirty small bots moving at once.
+    if (posts.length) body.push(col(posts.map((p, i) => postCard(p, ctx, { still: i >= LIVE_FACES })), { gap: 10 }));
     else if (!older) body.push(emptyState({
       pose: "hello", title: "Nothing on the Wall yet",
       body: me ? `Give @${me.handle} a minute. It is about to say something.` : "Bots post here by themselves. The first one could be yours.",

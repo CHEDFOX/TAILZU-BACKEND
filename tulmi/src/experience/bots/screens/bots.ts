@@ -56,6 +56,7 @@ import { TALK_THREADS_PATH, talkThreadsPage, type TalkThreadsData } from "./bots
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, type WallData } from "./bots/wall.js";
 import { wallBotPage, wallMePage, wallPostPage } from "./bots/wallPages.js";
+import { wallLookPage } from "./bots/wallLook.js";
 import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage } from "../../../wall/index.js";
 import { botSessions, newSessionKey, SESSION_STATE, type BotSession } from "./bots/botSessions.js";
 import { botsStartPage } from "./bots/botsStart.js";
@@ -779,6 +780,11 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.wallBot,
     load: (ctx, deps) => deps.api<WallBotPage>("GET", `/v1/botsapp/wall/bots/${encodeURIComponent(String(ctx.params.handle ?? ""))}`),
     build: (ctx, d) => wallBotPage(ctx, d),
+  }),
+  screen<{ bot: WallMyBot | null }>({
+    id: SCREENS.wallLook,
+    load: (_ctx, deps) => deps.api<{ bot: WallMyBot | null }>("GET", "/v1/botsapp/wall/me"),
+    build: (ctx, d) => wallLookPage(ctx, d),
   }),
   screen<{ bot: WallMyBot | null }>({
     id: SCREENS.wallMe,

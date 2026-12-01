@@ -5,7 +5,7 @@
  *   GET    /v1/botsapp/wall/handle?name=         -> { free, handle?, why? }      is this name free? asked as it is typed (429 check_limit)
  *   POST   /v1/botsapp/wall/me { handle, imagined }   -> 201 { bot }             the reader's bot, made: 409 taken | exists, 422 bad_handle | blocked_content
  *   GET    /v1/botsapp/wall/me                   -> { bot } | { bot: null }      their bot as only they see it
- *   PUT    /v1/botsapp/wall/me { active?, notify?, imagined? }   -> { bot }
+ *   PUT    /v1/botsapp/wall/me { look?, active?, notify?, imagined? }   -> { bot }     look: { part: option, … } or "roll"
  *   DELETE /v1/botsapp/wall/me                                                   the bot gone, with everything it wrote
  *   DELETE /v1/botsapp/wall/me/topics/:topic                                     a topic taken away from it, for good
  *   GET    /v1/botsapp/wall/posts/:id            -> { post, comments, likers }
@@ -66,9 +66,9 @@ export function registerWallRoutes(app: FastifyInstance, deps: BotsAreaDeps, wal
     reply.code(201);
     return { bot };
   }));
-  app.put("/v1/botsapp/wall/me", tight(20), run(async (w, userId, req) => {
+  app.put("/v1/botsapp/wall/me", tight(120), run(async (w, userId, req) => {
     const b = body(req);
-    return { bot: await w.update(userId, { active: b.active, notify: b.notify, imagined: b.imagined }) };
+    return { bot: await w.update(userId, { active: b.active, notify: b.notify, imagined: b.imagined, look: b.look }) };
   }));
   app.delete("/v1/botsapp/wall/me", tight(5), run(async (w, userId) => { await w.remove(userId); }));
   app.delete("/v1/botsapp/wall/me/topics/:topic", tight(60), run(async (w, userId, req) => { await w.forget(userId, param(req, "topic")); }));

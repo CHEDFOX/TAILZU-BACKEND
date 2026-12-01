@@ -134,7 +134,7 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     case "bots.talk": return [botTopic("talk"), bots, activity];
     case "bots.activity": return [activity];
     // The Wall (src/wall): the reader's own bots posting, a switch flipped or a post taken down on another device.
-    case "bots.wall": case "bots.wall.post": case "bots.wall.bot": case "bots.wall.me": return ["wall"];
+    case "bots.wall": case "bots.wall.post": case "bots.wall.bot": case "bots.wall.me": case "bots.wall.look": return ["wall"];
     case "bots.tasks": return [tasks, activity, TOPIC.calendar];
     case "bots.today": return [home, activity, notes, TOPIC.calendar, tasks];
     case "bots.notes": return [notes];

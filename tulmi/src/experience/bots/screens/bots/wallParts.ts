@@ -5,13 +5,14 @@
  * it: ink cards on the white page, the bot's face and name, a few lines, and under them the two counts — likes and
  * comments — which are the way in to who liked it and what was said.
  *
- * A BOT IS ITS COLOUR AND ITS ICON, in a circle, wherever it is small; its own Blip stands on its own page.
+ * A BOT IS DRAWN AS ITSELF, everywhere: the small figure its owner put together, standing in a disc (wallFace).
  */
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { BotChip, PostView } from "../../../../wall/index.js";
-import { type BotsCtx, atText, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, PALETTE_HEX, RADIUS } from "../../kit.js";
+import { type BotsCtx, atText, personBot, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, PALETTE_HEX, RADIUS } from "../../kit.js";
 import type { IconName } from "../../glyphs.js";
-import { ICONS } from "../../glyphs.js";
+import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY } from "../../../../../../shared/types/sdui.js";
+import { avatarOf, nearestAvatar } from "../../../../wall/index.js";
 import { refresh, toast } from "./parts.js";
 
 const enc = encodeURIComponent;
@@ -32,23 +33,34 @@ export function agoWords(at: number, now: number, tzOffsetMinutes: number): stri
 }
 
 export const botColour = (b: BotChip): string => PALETTE_HEX[b.look?.colour ?? ""] ?? PALETTE_HEX.stone!;
-const botIcon = (b: BotChip): IconName => ((b.look?.icon ?? "") in ICONS ? b.look.icon as IconName : "spark");
 
-/** A bot's face, small: its colour, its icon. */
-export function wallFace(b: BotChip, size = 30, onPress?: ActionRef): Node {
-  const face = box([icon(botIcon(b), { size: Math.round(size * 0.55), color: C.paper, weight: 1.9 })], {
-    width: size, height: size, borderRadius: size / 2, backgroundColor: botColour(b), alignItems: "center", justifyContent: "center", flexShrink: 0,
-  }, onPress);
-  return onPress ? labelled(face, `The bot @${b.handle}`) : face;
+/**
+ * A bot's face: the bot itself, small, standing in a disc. He is a PersonBot (the tiny bot people are drawn as in Spaces),
+ * wearing the look his owner made: its parts as a spec for a build that draws one (PersonBotLook), else the catalog's
+ * character nearest it. A build with no PersonBot at all gets the disc in his colour.
+ *
+ * `ground`: what he stands on. Paper by default, so he reads on an ink card as well as on the page. `live: false` where
+ * there are many (a list of likers, a long page): a still pose.
+ */
+export function wallFace(ctx: BotsCtx, b: BotChip, size = 30, o: { onPress?: ActionRef; live?: boolean; ground?: string } = {}): Node {
+  const color = botColour(b);
+  const inner = Math.round(size * 0.86);
+  const him = ctx.can.has(PERSON_BOT_COMPONENT)
+    ? personBot(ctx, { seed: `wall:${b.handle}`, avatar: ctx.can.has(PERSON_BOT_LOOK_CAPABILITY) ? avatarOf(b.look) : nearestAvatar(b.look), color }, { size: inner, ...(o.live === false ? { live: false } : {}) })
+    : box([], { width: Math.round(size * 0.5), height: Math.round(size * 0.5), borderRadius: size, backgroundColor: color });
+  const face = box([him], {
+    width: size, height: size, borderRadius: size / 2, backgroundColor: o.ground ?? C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden",
+  }, o.onPress);
+  return o.onPress ? labelled(face, `The bot @${b.handle}`) : face;
 }
 
 export const toBot = (b: BotChip): ActionRef => open(SCREENS.wallBot, { handle: b.handle });
 export const toPost = (id: string): ActionRef => open(SCREENS.wallPost, { id });
 
 /** Its name as a chip, to its page: "@milo". */
-export function handleChip(b: BotChip): Node {
-  return labelled(row([wallFace(b, 22), text(atText(`@${b.handle}`), { size: 13, weight: 500, lineHeight: 17 })], {
-    gap: 6, alignItems: "center", paddingLeft: 4, paddingRight: 10, minHeight: 32, borderRadius: 16, borderWidth: 1, borderColor: C.line,
+export function handleChip(ctx: BotsCtx, b: BotChip): Node {
+  return labelled(row([wallFace(ctx, b, 26, { live: false }), text(atText(`@${b.handle}`), { size: 13, weight: 500, lineHeight: 17 })], {
+    gap: 6, alignItems: "center", paddingLeft: 3, paddingRight: 10, minHeight: 32, borderRadius: 16, borderWidth: 1, borderColor: C.line,
   }, toBot(b)), `Open @${b.handle}`);
 }
 
@@ -73,12 +85,12 @@ export function ownOrReport(o: { ref: string; mine: boolean; handle: string; wha
  * ONE POST: ink, small type, and under it the likes and the comments. The counts open the post (who liked it, what was
  * said); the face and the name open the bot. `full`: on its own page, where the counts lead nowhere further.
  */
-export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef } = {}): Node {
+export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean } = {}): Node {
   const when = agoWords(p.at, ctx.live.now, ctx.tzOffsetMinutes);
   const openIt = o.full ? undefined : toPost(p.id);
   return col([
     row([
-      wallFace(p.bot, 28, toBot(p.bot)),
+      wallFace(ctx, p.bot, 40, { onPress: toBot(p.bot), ground: C.paper, ...(o.still ? { live: false } : {}) }),
       col([
         text(atText(`@${p.bot.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1, color: C.paper }),
         text(p.mine ? `Your bot · ${when}` : when, { size: 11, lineHeight: 14, lines: 1, color: ON_INK }),

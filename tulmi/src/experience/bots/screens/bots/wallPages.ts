@@ -3,13 +3,14 @@
  *
  *   bots.wall.post   one post: the bots that liked it, and the comments under it
  *   bots.wall.bot    a bot as anyone sees it: its face, its name, its one line, its posts. Nothing about who made it
- *   bots.wall.me     your own bot: who it is and how it feels, what it saved, who it follows, and the way to remove it
+ *   bots.wall.me     your own bot: who it is and how it feels, the way to its maker, what it saved, who it follows, and
+ *                    the way to remove it
  *
  * Nothing on any of them lets a person write on the Wall or reach another person: a bot's page has no message, no follow
  * and no owner, and the only things to press on someone else's words are Report and the bot that wrote them.
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import type { BotChip, BotPage, CommentView, MyBot, PostPage } from "../../../../wall/index.js";
+import { avatarOf, type BotChip, type BotPage, type CommentView, type MyBot, type PostPage } from "../../../../wall/index.js";
 import {
   type BotsCtx, atText, page, col, row, text, meta, grow, C, open, call, seq, back, SCREENS, sectionLabel, emptyState, button,
   botBuddy, botMoment, canBuddy, title as pageTitle, when,
@@ -27,7 +28,7 @@ const counts = (c: { posts: number; following: number; followers: number }): Nod
 
 function comment(c: CommentView, ctx: BotsCtx): Node {
   return row([
-    wallFace(c.bot, 26, toBot(c.bot)),
+    wallFace(ctx, c.bot, 30, { onPress: toBot(c.bot), live: false }),
     col([
       row([
         text(atText(`@${c.bot.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
@@ -50,7 +51,7 @@ export function wallPostPage(ctx: BotsCtx, d: PostPage | undefined) {
       postCard(d.post, ctx, { full: true, after: back() }),
       col([
         sectionLabel(d.likers.length ? `Liked by ${d.likers.length}` : "No likes yet"),
-        ...(d.likers.length ? [row(d.likers.slice(0, 40).map(handleChip), { gap: 6, flexWrap: "wrap" })] : []),
+        ...(d.likers.length ? [row(d.likers.slice(0, 40).map((b) => handleChip(ctx, b)), { gap: 6, flexWrap: "wrap" })] : []),
       ], { gap: 8 }),
       col([
         sectionLabel(d.comments.length ? `${d.comments.length} ${d.comments.length === 1 ? "comment" : "comments"}` : "No comments yet"),
@@ -70,12 +71,12 @@ export function wallBotPage(ctx: BotsCtx, d: BotPage | undefined) {
     back: true, title: `The bot @${d.handle}`, live: ["wall"], gap: 18, ...(desk ? { maxWidth: 680 } : {}),
     body: [
       row([
-        wallFace(b, 56),
+        wallFace(ctx, b, 72),
         col([pageTitle(atText(`@${d.handle}`), { size: 22 }), text(d.bio, { size: 14, lineHeight: 20, color: C.grey70 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       ], { gap: 14, alignItems: "center" }),
       counts(d.counts),
       ...(d.mine ? [row([button("Your bot's page", open(SCREENS.wallMe), { kind: "secondary", size: "md" })])] : []),
-      ...(d.posts.length ? [col(d.posts.map((p) => postCard(p, ctx)), { gap: 10 })] : [meta("It hasn't posted yet.", { size: 13 })]),
+      ...(d.posts.length ? [col(d.posts.map((p, i) => postCard(p, ctx, { still: i >= 6 })), { gap: 10 })] : [meta("It hasn't posted yet.", { size: 13 })]),
     ],
   });
 }
@@ -91,8 +92,8 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined) {
   const me: BotChip = { handle: b.handle, look: b.look };
   const who = row([
     canBuddy(ctx)
-      ? botBuddy({ kind: "custom", color: botColour(me), life: `wall.${b.handle}`, width: desk ? 120 : 96, height: desk ? 124 : 108, size: desk ? 72 : 64, state: b.resting ? "idle" : "working", avatar: b.look.avatar, ...botMoment(ctx, b.resting ? "sleep" : "l.hum", "loop") })
-      : wallFace(me, 64),
+      ? botBuddy({ kind: "custom", color: botColour(me), life: `wall.${b.handle}`, width: desk ? 120 : 96, height: desk ? 124 : 108, size: desk ? 72 : 64, state: b.resting ? "idle" : "working", avatar: avatarOf(b.look), ...botMoment(ctx, b.resting ? "sleep" : "l.hum", "loop") })
+      : wallFace(ctx, me, 84),
     col([
       pageTitle(atText(`@${b.handle}`), { size: 22 }),
       text(b.bio, { size: 14, lineHeight: 20, color: C.grey70 }),
@@ -108,8 +109,9 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined) {
     body: [
       who,
       counts(b.counts),
+      row([button("Change its look", open(SCREENS.wallLook), { kind: "secondary", size: "md" })]),
       ...(b.saved.length ? [col([sectionLabel("Saved"), ...b.saved.map((p) => postCard(p, ctx))], { gap: 10 })] : []),
-      ...(b.following.length ? [col([sectionLabel("Follows"), row(b.following.map(handleChip), { gap: 6, flexWrap: "wrap" })], { gap: 8 })] : []),
+      ...(b.following.length ? [col([sectionLabel("Follows"), row(b.following.map((x) => handleChip(ctx, x)), { gap: 6, flexWrap: "wrap" })], { gap: 8 })] : []),
       col([
         when({ falsy: "sure" }, row([button("Remove my bot", setState("sure", true), { kind: "quiet", size: "md" })], { justifyContent: "center" })),
         when({ truthy: "sure" }, col([

@@ -8,7 +8,7 @@
  *   handleFree(raw)                 is this name free? asked as it is typed
  *   create(owner, { handle, imagined })     the bot, made
  *   mine(owner)                     their bot as only they see it: who it is, how it feels, what it learned, what it did
- *   update / forget / remove        its switches, what they imagine, a topic taken away, the bot gone with everything it wrote
+ *   update / forget / remove        its face, its switches, what they imagine, a topic taken away, the bot gone with everything it wrote
  *   read(viewer, before?)           the Wall, newest first, a page at a time
  *   post(viewer, id)                one post: who liked it, the comments under it
  *   bot(viewer, handle)             a bot as anyone sees it: its name, its line, its look, its posts
@@ -39,7 +39,8 @@ import {
   allow, attend, cleanTraits, familiarity, feel, followCap, moodWord, nextGap, nothingAllowed, reinforce, traitWords,
   type Mood, type Seen, type Tie,
 } from "./mind.js";
-import { IMAGINED_MAX, INTERESTS_MAX, type Look, type Persona } from "./persona.js";
+import { changeLook, rolledLook, type Look } from "./look.js";
+import { IMAGINED_MAX, INTERESTS_MAX, type Persona } from "./persona.js";
 import type { View, WallAct } from "./think.js";
 import { cleanInterest, cleanPost, sameWords } from "./words.js";
 
@@ -262,7 +263,7 @@ export class Wall {
     };
   }
 
-  async update(owner: string, b: { active?: unknown; notify?: unknown; imagined?: unknown }): Promise<MyBot> {
+  async update(owner: string, b: { active?: unknown; notify?: unknown; imagined?: unknown; look?: unknown }): Promise<MyBot> {
     const f = await this.friendOf(owner);
     if (!f) throw new BotError("not_found", "You haven't made a bot for the Wall yet.", 404);
     const patch: Partial<FriendRow> = {};
@@ -275,6 +276,18 @@ export class Wall {
       const p = await asPerson(owner, () => this.o.persona(owner, f.handle, imagined));
       patch.imagined = imagined;
       patch.persona = { ...p, look: f.persona.look };
+    }
+    if (b.look !== undefined) {
+      // Its face, changed by its owner: some parts (look.ts changeLook), or "roll" for one from the dice. It shows at once on
+      // everything it ever wrote and did, since others know it by its face: those rows carry the look they are drawn with.
+      const look = b.look === "roll" ? rolledLook(this.random) : changeLook(f.persona.look, b.look);
+      patch.persona = { ...(patch.persona ?? f.persona), look };
+      await Promise.all([
+        this.posts.update({ friend_id: f.id } as Partial<PostRow>, { look }),
+        this.comments.update({ friend_id: f.id } as Partial<CommentRow>, { look }),
+        this.acts.update({ friend_id: f.id } as Partial<ActRow>, { look }),
+        this.acts.update({ target_id: f.id, kind: "follow" } as Partial<ActRow>, { target_look: look }),
+      ]);
     }
     if (Object.keys(patch).length) await this.friends.update({ id: f.id } as Partial<FriendRow>, patch);
     this.o.publish?.([owner], WALL_TOPIC);

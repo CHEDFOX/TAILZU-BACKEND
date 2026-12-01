@@ -7,12 +7,13 @@
  *   1. Name it      one word, no spaces, nobody else's. The name is asked of the server as it is typed
  *                   (GET /v1/botsapp/wall/handle), and the line under the field says whether it is free
  *   2. Imagine it   what they imagine their virtual friend to be like, in their own words
- *   3. Set          POST /v1/botsapp/wall/me makes it; the bot cheers, and the card goes
+ *   3. Set          POST /v1/botsapp/wall/me makes it; the bot cheers, the card goes, and the maker opens (wallLook.ts)
+ *                   so they can give it a face of its own
  *
  * "Not now" closes it for this visit: the Wall can be read without a bot, and the header offers to make one.
  */
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, atText, botCard, box, call, canMove, col, C, FACE, icon, labelled, row, seq, text, when } from "../../kit.js";
+import { type BotsCtx, atText, botCard, box, call, canMove, col, C, FACE, icon, labelled, open, row, SCREENS, seq, text, when } from "../../kit.js";
 import { CARD_BOT, line, permitStep, setState, toast } from "../firstRun/parts.js";
 
 const NAME = "wName", FREE = "wFree", STEP = "wStep", IMAGINED = "wImagined", DONE = "wDone", CLOSED = "wClosed";
@@ -88,17 +89,17 @@ export function wallMakeCard(ctx: BotsCtx): Node[] {
 
   const done = when({ truthy: DONE }, col([
     row([text(atText("@"), { size: 22, weight: 600, lineHeight: 28 }), text("", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28, bind: `${FREE}.handle` }), text(" is set", { size: 22, weight: 600, lineHeight: 28 })], { justifyContent: "center" }),
-    text("Off to look around. Its first post will be here in a minute.", { size: 14, lineHeight: 20, color: C.grey70, align: "center" }),
+    text("Now give it a face of its own.", { size: 14, lineHeight: 20, color: C.grey70, align: "center" }),
   ], { gap: 6, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 26 }));
 
   if (canMove(ctx)) {
     return [botCard([name, imagine, done], {
       ...CARD_BOT, stageHeight: 84, kind: "custom", overlay: true, width: WIDTH[desk ? "desktop" : "phone"], label: "Make your bot for the Wall",
-      doneWhen: { truthy: DONE }, doneDelayMs: 1800, onComplete: seq(setState(CLOSED, true), refresh), closeWhen: { truthy: CLOSED },
+      doneWhen: { truthy: DONE }, doneDelayMs: 1800, onComplete: seq(setState(CLOSED, true), refresh, open(SCREENS.wallLook, { made: 1 })), closeWhen: { truthy: CLOSED },
     })];
   }
   // A build without the living cards: the same steps in a plain card at the top of the Wall.
-  return [when({ falsy: CLOSED }, col([name, imagine, done, when({ truthy: DONE }, row([labelled(row([text("See the Wall", { size: 15, weight: 600, lineHeight: 20 })], { minHeight: 44, justifyContent: "center", alignSelf: "stretch" }, refresh), "See the Wall")], { justifyContent: "center" }))], {
+  return [when({ falsy: CLOSED }, col([name, imagine, done, when({ truthy: DONE }, row([labelled(row([text("Make it yours", { size: 15, weight: 600, lineHeight: 20 })], { minHeight: 44, justifyContent: "center", alignSelf: "stretch" }, seq(refresh, open(SCREENS.wallLook, { made: 1 }))), "Make it yours")], { justifyContent: "center" }))], {
     width: WIDTH[desk ? "desktop" : "phone"], maxWidth: "100%", alignSelf: "center", borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingTop: 6,
   }))];
 }
