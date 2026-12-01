@@ -36,6 +36,7 @@ import { toast } from "../firstRun/parts.js";
 import { mailField } from "./mailCards.js";
 import { isDesk, setState } from "./parts.js";
 import { loadScenes, type ScenesData } from "./cinema3dData.js";
+import { loadWatch, type WatchData } from "./cinemaWatch.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
 
@@ -49,14 +50,15 @@ export const abs = (path: string): string => (/^(https?:\/\/|data:)/.test(path) 
 const plain = (s: string | null | undefined): string => String(s ?? "").trim().replace(/^[@\s]+/, "");
 
 /** What the bot's page reads: the overview and their 3D creations, or that it could not be read. */
-export type CinemaData = { overview?: CinemaOverview; scenes?: ScenesData; down?: boolean };
+export type CinemaData = { overview?: CinemaOverview; scenes?: ScenesData; watch?: WatchData; down?: boolean };
 
 export async function loadCinema(_ctx: BotsCtx, deps: Deps): Promise<CinemaData> {
-  const [overview, scenes] = await Promise.all([
+  const [overview, scenes, watch] = await Promise.all([
     deps.api<CinemaOverview>("GET", `${CINEMA}/overview`).catch(() => undefined),
     loadScenes(deps),
+    loadWatch(deps),
   ]);
-  return overview ? { overview, ...(scenes ? { scenes } : {}) } : { down: true };
+  return overview ? { overview, ...(scenes ? { scenes } : {}), ...(watch ? { watch } : {}) } : { down: true };
 }
 
 export const openFilm = (id: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.cinemaFilm, params: { f: id } });

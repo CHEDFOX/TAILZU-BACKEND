@@ -48,7 +48,7 @@ def run(task: str, data: bytes, args: dict[str, Any], *, timeout: int, memory_mb
             "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "2"),
             "TAILZU_LIMIT_AS_MB": str(memory_mb),
             "TAILZU_LIMIT_CPU_S": str(timeout + 10),
-            **{k: v for k, v in os.environ.items() if k in ("DOCLING_ARTIFACTS_PATH", "XDG_CACHE_HOME", "HF_HOME", "TORCH_HOME", "VIRTUAL_ENV")},
+            **{k: v for k, v in os.environ.items() if k in ("DOCLING_ARTIFACTS_PATH", "WATCH_MODELS_DIR", "XDG_CACHE_HOME", "HF_HOME", "TORCH_HOME", "VIRTUAL_ENV")},
         }
         proc = subprocess.Popen(
             [sys.executable, "-E", "-s", "-m", "app.child", task, str(work)],

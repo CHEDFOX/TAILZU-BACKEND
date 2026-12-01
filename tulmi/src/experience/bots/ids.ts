@@ -109,6 +109,7 @@ export const SCREENS = {
   // screens/bots/cinemaScreens.ts: the cinema bot (its page is bots.bot with slug "cinema", screens/bots/cinemaPage.ts)
   cinemaFilm: "bots.cinema.film",    // one film: what it waits for, the script or the storyboard grid, the finished film (params: f)
   cinemaShot: "bots.cinema.shot",    // one shot: its still, its card in full, the takes and what the checker said, change this shot (params: f, n)
+  cinemaWatch: "bots.cinema.watch",  // the watch check: a video picked, where a viewer's attention goes through it, what to change, earlier checks (params: c; screens/bots/cinemaWatch.ts)
   cinemaScene: "bots.cinema.scene",  // one 3D creation: the idea's picture beside the 3D, its sides, how it is coming on, another version (params: s; screens/bots/cinema3d.ts)
   session: "bots.session",           // one conversation with a bot and everything made in it, pickable up any time (params: s)
   spaces: "bots.spaces",             // Spaces / DSpaces

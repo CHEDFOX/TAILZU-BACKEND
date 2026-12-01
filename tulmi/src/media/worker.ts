@@ -62,6 +62,29 @@ export interface WorkerClient {
   video(data: Buffer): Promise<VideoRead>;
 }
 
+/** The watch check's part of the worker (media-worker/app/watch.py, docs/watch-check.md): a short video scored and cut into 3-second stretches. */
+export interface WatchRead {
+  durationSeconds: number;
+  /** The predicted engagement continuation rate (0-1) and where it falls among the training videos (0-100); null when the worker gave none. */
+  engagement: { ecr: number; percentile: number; model: string } | null;
+  sound: { hasAudio: boolean; meanDb: number | null; maxDb: number | null; silentShare: number | null };
+  /** One picture from the middle of each stretch, 512 wide at most, in time order (at most 30). */
+  windows: Array<{ start: number; end: number; data: Buffer }>;
+  notes: string[];
+}
+
+export interface AttentionRead {
+  /** For each stretch, a viewer's predicted attention, 0-100 (a percentile of the brain data's own clips). */
+  curve: number[];
+  model: string;
+}
+
+export interface WatchWorker {
+  watch(data: Buffer, words: string): Promise<WatchRead>;
+  /** For each stretch, the lines that say what it shows. */
+  attention(captions: string[][]): Promise<AttentionRead>;
+}
+
 const SIGNATURE_VERSION = "v1";
 
 /** The lines the signature is made over. */
@@ -90,7 +113,7 @@ export interface HttpWorkerOptions {
   nonce?: () => string;
 }
 
-const TIMEOUT_MS = { convert: 150_000, pdf: 300_000, image: 60_000, video: 330_000 } as const;
+const TIMEOUT_MS = { convert: 150_000, pdf: 300_000, image: 60_000, video: 330_000, watch: 330_000, attention: 90_000 } as const;
 const RESPONSE_MAX = 48 * 1024 * 1024;
 
 const readTable = (t: { name?: unknown; columns?: unknown; rows?: unknown; total_rows?: unknown }): DataTable | null => {
@@ -99,7 +122,10 @@ const readTable = (t: { name?: unknown; columns?: unknown; rows?: unknown; total
   return makeTable(String(t.name ?? "Sheet").slice(0, 80), (t.columns as unknown[]).map(String), rows, Number.isFinite(t.total_rows) ? Number(t.total_rows) : rows.length);
 };
 
-export class HttpWorker implements WorkerClient {
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const pct = (v: unknown): number => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+
+export class HttpWorker implements WorkerClient, WatchWorker {
   private readonly base: string;
 
   constructor(private readonly o: HttpWorkerOptions) {
@@ -171,6 +197,29 @@ export class HttpWorker implements WorkerClient {
       notes: (r.notes ?? []).map(String).slice(0, 10),
     };
   }
+
+  async watch(data: Buffer, words: string): Promise<WatchRead> {
+    const r = await this.json<{
+      duration?: number; engagement?: { ecr?: number; percentile?: number; model?: string } | null;
+      sound?: { has_audio?: boolean; mean_db?: number | null; max_db?: number | null; silent_share?: number | null };
+      windows?: Array<{ start?: number; end?: number; jpeg?: string }>; notes?: unknown[];
+    }>(await this.call("/v1/watch", words ? { words: words.slice(0, 2000) } : {}, data, TIMEOUT_MS.watch));
+    const e = r.engagement;
+    return {
+      durationSeconds: Number(r.duration) || 0,
+      engagement: e && num(e.ecr) !== null ? { ecr: num(e.ecr)!, percentile: pct(e.percentile), model: String(e.model ?? "") } : null,
+      sound: { hasAudio: r.sound?.has_audio === true, meanDb: num(r.sound?.mean_db), maxDb: num(r.sound?.max_db), silentShare: num(r.sound?.silent_share) },
+      windows: (r.windows ?? []).filter((w) => typeof w.jpeg === "string").slice(0, 30)
+        .map((w) => ({ start: Number(w.start) || 0, end: Number(w.end) || 0, data: Buffer.from(w.jpeg!, "base64") })),
+      notes: (r.notes ?? []).map(String).slice(0, 10),
+    };
+  }
+
+  async attention(captions: string[][]): Promise<AttentionRead> {
+    const body = Buffer.from(JSON.stringify({ captions: captions.slice(0, 30).map((c) => c.slice(0, 5).map((t) => t.slice(0, 400))) }));
+    const r = await this.json<{ curve?: unknown[]; model?: string }>(await this.call("/v1/attention", {}, body, TIMEOUT_MS.attention));
+    return { curve: (r.curve ?? []).map(pct), model: String(r.model ?? "") };
+  }
 }
 
 /** The worker as the environment names it, or null when there is none. */
@@ -179,4 +228,9 @@ export function workerFromConfig(fetchFn?: typeof fetch): WorkerClient | null {
   if (!c.MEDIA_WORKER_URL || !c.MEDIA_WORKER_SECRET) return null;
   if (!/^https?:\/\//i.test(c.MEDIA_WORKER_URL)) return null;
   return new HttpWorker({ baseUrl: c.MEDIA_WORKER_URL, secret: c.MEDIA_WORKER_SECRET, ...(fetchFn ? { fetchFn } : {}) });
+}
+
+/** The same worker, for the watch check (src/watchcheck), or null when there is none. */
+export function watchWorkerFromConfig(fetchFn?: typeof fetch): WatchWorker | null {
+  return workerFromConfig(fetchFn) as HttpWorker | null;
 }

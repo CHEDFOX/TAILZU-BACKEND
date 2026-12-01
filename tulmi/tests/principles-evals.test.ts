@@ -88,13 +88,16 @@ const { readProposal } = await import("../src/cinema/propose.js");
 const { normalize: readScript } = await import("../src/cinema/plan.js");
 const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures.js");
 const { parseVerdict } = await import("../src/cinema/qc.js");
+const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
 
 /** The roles that read a picture: their fixtures name one, and they are told it is evidence rather than that it is data. */
 const PICTURE_ROLES: readonly RoleId[] = ["artifact_vision", "artifact_compare", "front_look", "cinema_eye", "cinema_brief",
   // The film half's three eyes: on a finished picture, on a storyboard still, and on a video take.
-  "cinema_picture_check", "cinema_still", "cinema_take"];
+  "cinema_picture_check", "cinema_still", "cinema_take",
+  // The watch check's eye on one picture from each 3-second stretch of a person's video.
+  "watch_describe"];
 
 describe("the fixture files", () => {
   it("are one per role, and nothing else is in evals/ that looks like one", () => {
@@ -452,6 +455,14 @@ describe("a known-good answer for each role", () => {
       text: '{"core":"Easy and wandering. Long run-on sentences, casual fillers dropped in writing.","words":[],"styles":[],"rhythms":[]}',
       reads: (t) => parsePortraitDraft(t).core,
     },
+  watch_describe: {
+    text: '{"lines":["A matte black speaker stands on a pale concrete floor under soft studio light."]}',
+    reads: (t: string) => WatchDescribeReply.parse(JSON.parse(t)).lines,
+  },
+  watch_advice: {
+    text: '{"summary":"It opens slowly, so many people will scroll past before the jump. Lead with the jump and it should hold far better.","tips":[{"at":0,"tip":"Cut the first 6 seconds of walking and open on the jump at 6s."},{"at":15,"tip":"Shorten the empty street shot to one second."}]}',
+    reads: (t: string) => WatchAdviceReply.parse(JSON.parse(t)).tips,
+  },
   lingo_say: {
     text: '{"say":"estoy lleno","means":"I\'m full","note":"After a meal, to say you could not eat more. A woman would say llena.","kind":"phrase"}',
     reads: (t: string) => SaidDraft.parse(JSON.parse(t)),

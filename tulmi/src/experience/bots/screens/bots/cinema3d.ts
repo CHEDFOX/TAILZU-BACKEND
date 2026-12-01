@@ -27,6 +27,7 @@ import { loadScene, sceneLine, SCENES, type SceneView } from "./cinema3dData.js"
 import { type BotPageData, chatBar, isDesk, lookOf, setState } from "./parts.js";
 import type { CinemaPageData } from "./cinemaPage.js";
 import { openMedia } from "../media.js";
+import { watchEntry } from "./cinemaWatch.js";
 
 const DIRECTOR = "director";
 const said = (message: string): ActionSpec => ({ kind: "toast", message, tone: "success" } as ActionSpec);
@@ -118,6 +119,10 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
       row([primaryButton("Show me", show, { size: "md" })]),
       meta(canRender ? "You see it as a picture first. When it looks right, build it in 3D." : "You see it as a picture first. Building in 3D isn't available on this server yet.", { size: 12, lines: 2 }),
     ], { gap: 10 }));
+
+    // A VIDEO OF THEIRS, CHECKED: where a viewer's attention goes through it (screens/bots/cinemaWatch.ts). Only where it can run.
+    const watch = watchEntry(ctx, d.cinema?.watch);
+    if (watch) body.push(watch);
 
     // THEIR IDEAS: each picture, large, with what to do next. One built already opens its 3D instead of building it twice.
     if (o.pictures.length) {

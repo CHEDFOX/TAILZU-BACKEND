@@ -47,6 +47,8 @@ const SPACE_TABLES = [
   "person_names",
   // migration 0122: the Wall (src/wall): each person's bot, and what the bots wrote and did
   "wall_friends", "wall_posts", "wall_comments", "wall_acts",
+  // migration 0123: the cinema bot's watch checks (src/cinema/watch)
+  "watch_checks",
 ] as const;
 export type SpaceTableName = (typeof SPACE_TABLES)[number];
 

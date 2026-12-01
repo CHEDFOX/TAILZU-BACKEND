@@ -27,7 +27,7 @@ def test_signed_lines_are_version_time_nonce_method_path_and_body_hash():
 def test_health_needs_no_secret_and_says_nothing_about_files(client):
     r = client.client.get("/healthz")
     assert r.status_code == 200
-    assert set(r.json()) == {"ok", "version", "markitdown", "docling", "ffmpeg"}
+    assert set(r.json()) == {"ok", "version", "markitdown", "docling", "ffmpeg", "watch"}
     assert r.headers["cache-control"] == "no-store"
 
 

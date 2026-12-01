@@ -1059,6 +1059,14 @@ const EnvSchema = z.object({
    */
   WALL: bool(false),
   /**
+   * THE WATCH CHECK (src/cinema/watch, docs/watch-check.md): in the cinema bot, a person gives a short video and sees where a viewer's
+   * attention rises and falls through it, with what to change. It needs the media worker (MEDIA_WORKER_URL and _SECRET, with an image built
+   * after this change) and migration 0123; without the worker the cinema bot does not offer it.
+   * WATCH_ENGAGEMENT also shows how well the video is likely to hold people (a percentile against real short videos). Off by default: the
+   * terms of the data that score was trained on (SnapUGC) are not settled. Off, the curve and the advice still come.
+   */
+  WATCH_ENGAGEMENT: bool(false),
+  /**
    * SPACES (src/botsBots/spacesSwitch.ts, docs/spaces.md "Turning Spaces off"): family and friends, chats with them, sharing to them, and
    * Work in space on the bots' pages. OFF until it is ready (the owner's call): SPACES_ENABLED=true shows it. Off hides all of it: no Space card or group tiles
    * on Home, no Spaces in You or the window's settings, no Work in space on the bots' pages, nothing to share to, no pushes or invite

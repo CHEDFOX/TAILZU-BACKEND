@@ -6,3 +6,4 @@ requirements-dev.txt
 *.pyc
 .env
 .env.*
+train

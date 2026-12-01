@@ -21,6 +21,10 @@
  *   POST   /v1/cinema/scenes                         { ask?, picture?, creation?, keepBlend? } -> 202 { id, creation, version }
  *                                                     `picture`: one of their pictures, built in 3D from it (docs/cinema-3d.md §2a)
  *   GET    /v1/cinema/scenes/:id                     -> SceneView (status working until the loop stops)
+ * The watch check (src/cinema/watch, docs/watch-check.md) — a short video of theirs, read for where a viewer's attention goes:
+ *   GET    /v1/cinema/watch                          -> { ready, engagement, checks: [WatchView] } newest first
+ *   POST   /v1/cinema/watch                          { media (an upload's id), words? } -> 202 WatchView (state working)
+ *   DELETE /v1/cinema/watch/:id                      -> { ok: true }
  * Anyone with the link (the signature is the key, media.ts):
  *   GET    /v1/cinema/media/<key>?exp=&sig=          a still, a take, a film or its subtitles
  *
@@ -36,6 +40,8 @@ import type { SceneService } from "../../cinema/scene/service.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { filmsOn } from "../../cinema/films.js";
 import { enforceQuota } from "../../usage/metering.js";
+import { WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
+import { getConfig } from "../../config.js";
 
 export interface CinemaRouteDeps {
   rateLimit: unknown;
@@ -47,7 +53,12 @@ export interface CinemaRouteDeps {
   quota?: (user: AuthedUser) => Promise<string | null>;
   /** The same bot's 3D. Null: no renderer here, and the three scene doors answer 404 cinema_off like the rest. */
   scenes?: SceneService | null;
+  /** The watch check. Null: no media service here, and its doors answer 404 cinema_off like the rest. */
+  watch?: WatchCheck | null;
 }
+
+/** A check as the apps read it: no owner id, no upload id. */
+export const watchView = (r: WatchRow) => ({ id: r.id, name: r.name, words: r.words, state: r.state, step: r.step, result: r.result, error: r.error, createdMs: r.created_ms, doneMs: r.done_ms });
 
 const BASE = "/v1/cinema";
 
@@ -237,6 +248,46 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     if (!deps.scenes) { off(reply); return null; }
     return { user: got.user, s: deps.scenes };
   };
+
+  // ------------------------------------------------------------------ the watch check
+  const watchOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; w: WatchCheck } | null> => {
+    const got = await begin(req, reply);
+    if (!got) return null;
+    if (!deps.watch) { off(reply); return null; }
+    return { user: got.user, w: deps.watch };
+  };
+
+  app.get(`${BASE}/watch`, rl, async (req, reply) => {
+    const got = await watchOn(req, reply);
+    if (!got) return reply;
+    try {
+      const checks = await got.w.list(got.user.id);
+      return send(reply, { ready: got.w.ready, engagement: getConfig().WATCH_ENGAGEMENT === true, checks: checks.map(watchView) });
+    } catch (err) { return fail(reply, err); }
+  });
+
+  app.post(`${BASE}/watch`, rl, async (req, reply) => {
+    const got = await watchOn(req, reply);
+    if (!got) return reply;
+    const b = body(req);
+    if (!str(b.media)) return reply.code(400).send({ code: "bad_request", message: "Send a video first." });
+    if (!(await allowed(got.user, reply))) return reply;
+    try {
+      return send(reply, watchView(await got.w.start(got.user.id, str(b.media), str(b.words))), 202);
+    } catch (err) {
+      if (err instanceof WatchError) return reply.code(err.status).send({ code: "watch", message: err.message });
+      return fail(reply, err);
+    }
+  });
+
+  app.delete(`${BASE}/watch/:id`, rl, async (req, reply) => {
+    const got = await watchOn(req, reply);
+    if (!got) return reply;
+    try {
+      if (!(await got.w.remove(got.user.id, idOf(req)))) return reply.code(404).send({ code: "not_found", message: "That check is not there." });
+      return send(reply, { ok: true });
+    } catch (err) { return fail(reply, err); }
+  });
 
   app.get(`${BASE}/scenes`, rl, async (req, reply) => {
     const got = await scenesOn(req, reply);

@@ -55,6 +55,7 @@ const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
 const { WallMindReply } = await import("../src/wall/think.js");
+const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
@@ -356,6 +357,8 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   portrait_usage: 3945,
   lingo_unit: 2100,
   lingo_say: 1700, // 3586 measured
+  watch_describe: 865, // 786 measured
+  watch_advice: 1199, // 1090 measured
 };
 
 describe("the size of a role", () => {
@@ -409,6 +412,8 @@ describe("the contracts say what the parsers read", () => {
   const SCHEMAS: Array<[(typeof ROLE_IDS)[number], unknown]> = [
     ["lingo_unit", UnitDraft],
     ["lingo_say", SaidDraft],
+    ["watch_describe", WatchDescribeReply],
+    ["watch_advice", WatchAdviceReply],
     ["classify", ModelClassification],
     ["locate_terms", SynonymReply],
     ["locate_pick", PickReply],

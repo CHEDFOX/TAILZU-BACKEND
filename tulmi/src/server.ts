@@ -116,6 +116,7 @@ import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
+import { createWatchCheck } from "./cinema/watch/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
 import { cinemaOn } from "./bots/builtin.js";
@@ -774,7 +775,11 @@ const cinema = bots && cinemaOn() ? buildCinemaService() : null;
 // machine can actually render is a question it answers for itself (blender.ts ready): with no Blender here the doors still exist and
 // say so, which is the honest answer and the one a build can show.
 const scenes = cinema ? buildSceneService() : null;
-registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes });
+// The watch check (src/cinema/watch, docs/watch-check.md): a short video read for where a viewer's attention goes. It reads the person's
+// own upload, so it needs the media service; with no media worker it says it is not set up.
+const watch = cinema ? createWatchCheck(media) : null;
+registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch });
+void watch?.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the watch check recovery failed"));
 if (cinema) {
   // TALK MAKES PICTURES (docs/talk-door.md section 3b): "make a poster…" asked in Talk is the cinema bot's picture, with the
   // photos the person attached as its references, read from their own files here (pictures only, four at most).

@@ -49,6 +49,14 @@ def main(argv: list[str]) -> int:
             from .video import read_video
 
             result = read_video(folder / "in.bin", folder, s)
+        elif task == "watch":
+            from .watch import read_watch
+
+            result = read_watch(folder / "in.bin", folder, s, str(args.get("words", ""))[:2000])
+        elif task == "attention":
+            from .watch import attention
+
+            result = attention(json.loads((folder / "in.bin").read_text())["captions"])
         elif task == "selftest":
             # For the tests: proves what a job cannot do (no network, a memory limit).
             from .selftest import run as selftest

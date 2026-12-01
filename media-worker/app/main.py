@@ -5,6 +5,8 @@
     POST /v1/pdf       body: a PDF (scanned or complex)                                       -> {markdown, pages, notes}  pages split by a form feed
     POST /v1/image     ?max=1568&format=auto|webp|png|jpeg&quality=82   body: a picture       -> the picture, with X-Image-Width, -Height, -Format
     POST /v1/video     body: a video                                                          -> {duration, width, height, frames, audio, notes}
+    POST /v1/watch     ?words=<its title and caption>   body: a short video   -> {duration, engagement, sound, windows: [{start, end, jpeg}], notes}
+    POST /v1/attention body: {"captions": [[what stretch 1 shows, ...], ...]}                 -> {curve, raw, model}   (app/watch.py)
 
 Every POST is SIGNED (app/security.py): a timestamp within a minute, a nonce used once, and an HMAC of the method, the path with its query and the body.
 The headers are checked before the body is read, the body is read only up to the endpoint's cap, and a job starts only when a slot is free
@@ -14,6 +16,7 @@ The headers are checked before the body is read, the body is read only up to the
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import threading
 import time
@@ -86,6 +89,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
                 "markitdown": importlib.util.find_spec("markitdown") is not None,
                 "docling": importlib.util.find_spec("docling") is not None,
                 "ffmpeg": shutil.which("ffmpeg") is not None,
+                "watch": watch_ready(),
             },
             headers=HEADERS,
         )
@@ -124,4 +128,29 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
         body = await signed_body(request, "video")
         return JSONResponse(await job("video", "video", body, {}), headers=HEADERS)
 
+    @app.post("/v1/watch")
+    async def watch(request: Request, words: str = Query("", max_length=2000)) -> JSONResponse:
+        body = await signed_body(request, "watch")
+        return JSONResponse(await job("watch", "watch", body, {"words": words}), headers=HEADERS)
+
+    @app.post("/v1/attention")
+    async def attention(request: Request) -> JSONResponse:
+        body = await signed_body(request, "attention")
+        try:
+            caps = json.loads(body)["captions"]
+            assert isinstance(caps, list)
+        except Exception:  # noqa: BLE001
+            raise WorkerError("unsupported", 'Send {"captions": [[...], ...]}.', 400) from None
+        return JSONResponse(await job("attention", "attention", json.dumps({"captions": caps}).encode(), {}), headers=HEADERS)
+
     return app
+
+
+def watch_ready() -> bool:
+    """The watch check's encoders are in the image and both its trained heads are in the code."""
+    from .watch import HEADS, MODELS
+
+    return all(p.exists() for p in (
+        MODELS / "clip-vit-base-patch32" / "vision_model_quantized.onnx", MODELS / "all-MiniLM-L6-v2" / "model_quantized.onnx",
+        MODELS / "all-MiniLM-L6-v2" / "tokenizer.json", HEADS / "engagement.json", HEADS / "attention.json",
+    ))

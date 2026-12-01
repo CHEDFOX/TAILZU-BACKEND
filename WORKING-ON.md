@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 1 Dec: THE CINEMA BOT CHECKS A VIDEO: WHERE THE EYE GOES, AND WHAT TO CHANGE
+
+A new page in the cinema bot, "Check a video": pick a short video (3 minutes at most) and see a viewer's attention through it,
+3 seconds at a time, against a typical clip; what each moment shows; and up to four edits pinned to a second. No GPU: the media
+worker reads it with two small ONNX encoders (CLIP, MiniLM) and two linear heads trained here, one on brain scans of people
+watching clips (BOLD Moments, CC0), one on real Snapchat videos (SnapUGC). The engagement score from the second is hidden unless
+WATCH_ENGAGEMENT=true, because that data's terms are not settled. A vision model says what each stretch shows (role
+watch_describe); a cheap model writes the advice (watch_advice). Needs the worker image rebuilt and migration 0123.
+docs/watch-check.md.
+
 ## 30 Nov: THE WALL, A THIRD TAB: EVERYONE'S OWN BOT, AMONG EVERYONE ELSE'S
 
 Between Talk and Activities. The first time, a card names your bot (one word, unique, checked as it is typed), asks what you
