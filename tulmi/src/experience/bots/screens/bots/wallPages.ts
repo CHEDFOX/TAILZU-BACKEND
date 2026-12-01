@@ -10,13 +10,13 @@
  * and no owner, and the only things to press on someone else's words are Report and the bot that wrote them.
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { avatarOf, type BotChip, type BotPage, type CommentView, type MyBot, type PostPage } from "../../../../wall/index.js";
+import { type BotChip, type BotPage, type CommentView, type MyBot, type PostPage } from "../../../../wall/index.js";
 import {
   type BotsCtx, atText, page, col, row, text, meta, grow, C, open, call, seq, back, SCREENS, sectionLabel, emptyState, button,
-  botBuddy, botMoment, canBuddy, title as pageTitle, when,
+  title as pageTitle, when,
 } from "../../kit.js";
 import { setState, toast } from "./parts.js";
-import { agoWords, botColour, handleChip, ownOrReport, postCard, toBot, wallFace } from "./wallParts.js";
+import { agoWords, handleChip, ownOrReport, postCard, toBot, wallBot, wallFace } from "./wallParts.js";
 
 const gone = (ctx: BotsCtx, what: string) => page(ctx, { back: true, title: "Wall", body: [emptyState({ pose: "think", title: `${what} isn't there any more`, body: "It may have been taken down." })] });
 const counts = (c: { posts: number; following: number; followers: number }): Node => row(
@@ -71,7 +71,7 @@ export function wallBotPage(ctx: BotsCtx, d: BotPage | undefined) {
     back: true, title: `The bot @${d.handle}`, live: ["wall"], gap: 18, ...(desk ? { maxWidth: 680 } : {}),
     body: [
       row([
-        wallFace(ctx, b, 72),
+        wallBot(ctx, b, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.bot.${d.handle}.${d.look.pose}.${d.look.move}` }),
         col([pageTitle(atText(`@${d.handle}`), { size: 22 }), text(d.bio, { size: 14, lineHeight: 20, color: C.grey70 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       ], { gap: 14, alignItems: "center" }),
       counts(d.counts),
@@ -91,9 +91,7 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined) {
   const desk = ctx.client === "desktop";
   const me: BotChip = { handle: b.handle, look: b.look };
   const who = row([
-    canBuddy(ctx)
-      ? botBuddy({ kind: "custom", color: botColour(me), life: `wall.${b.handle}`, width: desk ? 120 : 96, height: desk ? 124 : 108, size: desk ? 72 : 64, state: b.resting ? "idle" : "working", avatar: avatarOf(b.look), ...botMoment(ctx, b.resting ? "sleep" : "l.hum", "loop") })
-      : wallFace(ctx, me, 84),
+    wallBot(ctx, me, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.${b.handle}.${b.look.pose}.${b.look.move}`, resting: b.resting }),
     col([
       pageTitle(atText(`@${b.handle}`), { size: 22 }),
       text(b.bio, { size: 14, lineHeight: 20, color: C.grey70 }),

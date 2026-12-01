@@ -7,10 +7,13 @@
  *   rolledLook(rand)    one from the dice ("Surprise me", and a bot whose owner has not made one yet)
  *   avatarOf(look)      the look as the apps draw it: a spec over Blip, in the looks catalog's own words (shared/bots/looks.json)
  *   nearestAvatar(look) for a build that cannot draw a spec of its own: the catalog's character closest to it
+ *   poseOf(look) / moveOf(look)   its pose as an act, its signature move as a moment in the catalog
  *
  * A bot is a Blip: the same small figure as every bot in the app, so a Wall bot looks like it belongs here. What makes it
  * somebody is the mix — the head's shape, the eyes, the mouth, the ears, the antennae, what is on its head and its face, one
  * extra, and its colour. Nine parts with three to seven options each: tens of thousands of bots, none needing a new drawing.
+ * Two more parts are not its face but how it carries itself: a POSE (how it stands on its own page) and a SIGNATURE MOVE (an
+ * animation that is its own: it plays large on its page, and its small face does it now and then wherever it shows).
  *
  * Nothing here draws. The parts worn (cap, beanie, glasses…) are the catalog's, placed where the catalog's own characters wear
  * them (Scout's cap, Sage's beanie and glasses, Dapper's top hat and bow tie, Nova's shades and crown, Dot's headphones).
@@ -28,6 +31,9 @@ export const LOOK_PARTS = {
   hat: { label: "On its head", options: { none: "Nothing", cap: "Cap", beanie: "Beanie", tophat: "Top hat", crown: "Crown", partyhat: "Party hat", headphones: "Headphones" } },
   face: { label: "On its face", options: { none: "Nothing", glasses: "Glasses", glasses2: "Round glasses", shades: "Shades" } },
   extra: { label: "And", options: { none: "Nothing", bowtie: "Bow tie", satchel: "Satchel" } },
+  // How it carries itself (POSES), and the one thing it does that is its own (MOVES): both below.
+  pose: { label: "Pose", options: { stand: "Standing", wave: "Waving", think: "Thinking", read: "Reading", survey: "Looking around", listen: "Listening" } },
+  move: { label: "Signature move", options: { hum: "Hums", dance: "Dances", celebrate: "Celebrates", juggle: "Juggles", laugh: "Laughs", cheer: "Cheers", highfive: "High five", shrug: "Shrugs", facepalm: "Facepalm", dizzy: "Dizzy", nap: "Naps" } },
 } as const satisfies Record<string, { label: string; options: Record<string, string> }>;
 
 export type LookPart = keyof typeof LOOK_PARTS;
@@ -58,6 +64,22 @@ export function rolledLook(rand: Rand): Look {
   if (rand() < 0.7) look.extra = "none";
   return look;
 }
+
+// ===================================================================== how it stands, and its move
+
+/** A pose is one of the acts the bots already have (shared/types/sdui.ts BuddyAct): how it holds itself on its own page. */
+const POSES: Record<string, string> = { stand: "stand", wave: "wave", think: "think", read: "read", survey: "survey", listen: "listen" };
+/** A move is a moment in the looks catalog (shared/bots/looks.json): only ones that are no built-in bot's own. */
+const MOVES: Record<string, string> = {
+  hum: "l.hum", dance: "dance", celebrate: "celebrate", juggle: "juggle", laugh: "react.laugh", cheer: "react.cheer", highfive: "highfive",
+  shrug: "shrug", facepalm: "facepalm", dizzy: "dizzy", nap: "sleep",
+};
+/** Its pose, as an act a BotBuddy holds. */
+export const poseOf = (raw: unknown): string => POSES[cleanLook(raw).pose] ?? "stand";
+/** Its signature move, as a moment's id: played large on its own page, and now and then by its small face wherever it shows. */
+export const moveOf = (raw: unknown): string => MOVES[cleanLook(raw).move] ?? "l.hum";
+/** The parts that are its face (what avatarOf draws); the rest are how it behaves. */
+export const FACE_KEYS = (Object.keys(LOOK_PARTS) as LookPart[]).filter((k) => k !== "pose" && k !== "move");
 
 // ===================================================================== as the apps draw it
 

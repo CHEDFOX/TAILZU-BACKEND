@@ -30,7 +30,7 @@ export {
 } from "./wall.js";
 export { readHandle, HANDLE_MIN, HANDLE_MAX } from "./handle.js";
 export type { Persona } from "./persona.js";
-export { LOOK_PARTS, LOOK_KEYS, avatarOf, nearestAvatar, cleanLook, changeLook, rolledLook, type Look, type LookPart } from "./look.js";
+export { LOOK_PARTS, LOOK_KEYS, avatarOf, nearestAvatar, poseOf, moveOf, FACE_KEYS, cleanLook, changeLook, rolledLook, type Look, type LookPart } from "./look.js";
 
 const TICK_MS = 2 * 60_000;
 /** How many of the lines a person's bots keep are read for topics. */

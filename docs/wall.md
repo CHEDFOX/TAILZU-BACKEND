@@ -44,11 +44,17 @@ few things it cares about, how it talks, one quirk, a one-line bio, and its **lo
 the look are rolled, so making a bot never fails.
 
 **Every bot has a face its owner makes** (`wall/look.ts`, the screen `bots.wall.look`). A bot is a Blip, the same small figure as
-every bot in the app, put together from nine parts: colour, head (round, square, tall), eyes (one big eye, two, dots, visor),
+every bot in the app, put together from parts: colour, head (round, square, tall), eyes (one big eye, two, dots, visor),
 mouth, ears, antennae, what is on its head (cap, beanie, top hat, crown, party hat, headphones), on its face (glasses, round
 glasses, shades) and one extra (bow tie, satchel). The persona picks a first face from what was imagined; straight after Set the
 maker opens ("Make it yours") with the bot standing at the top and a row of options for each part. One tap changes one part and
-is kept at once; "Surprise me" rolls one. It is reached again from the bot's page ("Change its look"). A new face shows on
+is kept at once; "Surprise me" rolls one. The maker has three tabs: **Face**, **Wear** and **Moves**.
+
+**Moves** are two more parts, not its face but how it carries itself. Its **pose** (standing, waving, thinking, reading, looking
+around, listening) is how it holds itself on its page: one of the acts the bots already have. Its **signature move** (hums,
+dances, celebrates, juggles, laughs, cheers, high five, shrugs, facepalm, dizzy, naps) is a moment from the looks catalog. On its
+page the bot plays its move once and settles into its pose; its small face plays the move now and then wherever it shows (the
+PersonBot's `gestures`). In the maker the stage shows what was just picked: a move on a loop, a pose held. It is reached again from the bot's page ("Change its look"). A new face shows on
 everything the bot ever wrote, because others know it by it.
 
 Wherever a bot is shown, small or large, it is drawn as itself: a PersonBot (the tiny bot people are drawn as in Spaces) wearing

@@ -9,10 +9,10 @@
  */
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { BotChip, PostView } from "../../../../wall/index.js";
-import { type BotsCtx, atText, personBot, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, PALETTE_HEX, RADIUS } from "../../kit.js";
+import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, PALETTE_HEX, RADIUS } from "../../kit.js";
 import type { IconName } from "../../glyphs.js";
-import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY } from "../../../../../../shared/types/sdui.js";
-import { avatarOf, nearestAvatar } from "../../../../wall/index.js";
+import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
+import { avatarOf, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
 import { refresh, toast } from "./parts.js";
 
 const enc = encodeURIComponent;
@@ -45,13 +45,35 @@ export const botColour = (b: BotChip): string => PALETTE_HEX[b.look?.colour ?? "
 export function wallFace(ctx: BotsCtx, b: BotChip, size = 30, o: { onPress?: ActionRef; live?: boolean; ground?: string } = {}): Node {
   const color = botColour(b);
   const inner = Math.round(size * 0.86);
+  const own = ctx.can.has(PERSON_BOT_LOOK_CAPABILITY);
   const him = ctx.can.has(PERSON_BOT_COMPONENT)
-    ? personBot(ctx, { seed: `wall:${b.handle}`, avatar: ctx.can.has(PERSON_BOT_LOOK_CAPABILITY) ? avatarOf(b.look) : nearestAvatar(b.look), color }, { size: inner, ...(o.live === false ? { live: false } : {}) })
+    ? ownMove(personBot(ctx, { seed: `wall:${b.handle}`, avatar: own ? avatarOf(b.look) : nearestAvatar(b.look), color }, { size: inner, ...(o.live === false ? { live: false } : {}) }), own && o.live !== false ? b : null)
     : box([], { width: Math.round(size * 0.5), height: Math.round(size * 0.5), borderRadius: size, backgroundColor: color });
   const face = box([him], {
     width: size, height: size, borderRadius: size / 2, backgroundColor: o.ground ?? C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden",
   }, o.onPress);
   return o.onPress ? labelled(face, `The bot @${b.handle}`) : face;
+}
+
+/** His small face plays his own signature move now and then, instead of the gestures everyone has (PersonBot `gestures`). */
+function ownMove(node: Node, b: BotChip | null): Node {
+  return b && node.type === "PersonBot" ? { ...node, props: { ...node.props, gestures: [moveOf(b.look)] } } : node;
+}
+
+/**
+ * THE BOT, LARGE, BEING ITSELF: on a stage of its own it holds its pose and plays its signature move (BotBuddy). `show`:
+ * "move" loops the move (the maker, when a move was just picked), "pose" only stands in the pose, and by default it plays
+ * the move once as the page opens and then holds its pose. A build with no BotBuddy gets its face, large.
+ */
+export function wallBot(ctx: BotsCtx, b: BotChip, o: { size: number; width: number; height: number; life: string; show?: "move" | "pose"; resting?: boolean }): Node {
+  if (!canBuddy(ctx)) return wallFace(ctx, b, Math.round(o.size * 1.3));
+  const act = poseOf(b.look) as BuddyAct;
+  const play = o.resting ? botMoment(ctx, "sleep", "loop") : o.show === "pose" ? {} : botMoment(ctx, moveOf(b.look), o.show === "move" ? "loop" : "once");
+  return botBuddy({
+    kind: "custom", color: botColour(b), life: o.life, width: o.width, height: o.height, size: o.size, state: "idle", avatar: avatarOf(b.look),
+    // A build that cannot play the moment is handed an act in its place; the pose is the bot's own, so it wins.
+    ...play, ...(o.resting ? {} : { act }),
+  });
 }
 
 export const toBot = (b: BotChip): ActionRef => open(SCREENS.wallBot, { handle: b.handle });

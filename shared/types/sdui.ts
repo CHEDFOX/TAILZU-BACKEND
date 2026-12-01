@@ -1759,6 +1759,9 @@ export interface PersonBotProps {
   live?: boolean;
   /** What a screen reader says (the person's name); none: he is decoration beside the name. */
   label?: string;
+  /** PERSON_BOT_LOOK_CAPABILITY: the moments (ids in the looks catalog) this one plays now and then, instead of the gestures every
+   *  PersonBot has. A Wall bot's signature move. At most 4. */
+  gestures?: string[];
 }
 // MentionFieldProps.people items may carry `bot: { seed, avatar, color }`: a build that declares PersonBot draws that bot in the
 // person's row of the "@" list (size 28), in place of anything else.
