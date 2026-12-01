@@ -287,6 +287,8 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         // A routine is a card to save and not an answer: its sealed draft rides on the turn, so the card is still there
         // when the thread is drawn again (src/routines; the door makes it with no model call).
         ...(shell.routine ? { routine: JSON.stringify(shell.routine).slice(0, 4000) } : {}),
+        // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
+        ...(shell.made && typeof shell.made === "object" ? { made: JSON.stringify(shell.made).slice(0, 6000) } : {}),
       };
       const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
@@ -307,7 +309,7 @@ interface DoorReply {
   answer?: { show?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
-    text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown;
+    text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;
   } | undefined;
 }
 

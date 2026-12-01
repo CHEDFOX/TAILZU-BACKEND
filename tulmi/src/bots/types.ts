@@ -179,8 +179,13 @@ export interface BotAnswer {
   finds?: string;
   /** What is drawn under the words (src/show): a choice, a callout, the steps, a table, a chart... Absent when nothing would help. */
   show?: Shown;
+  /** A bot made from Talk (bots/blueprint/maker.ts): questions to tap, or the bot made. Drawn as a card under the words. */
+  made?: MadeCard;
   ms: number;
 }
+
+/** What making a bot from Talk left: the questions' token and words, or the bot made. */
+export type MadeCard = { kind: "questions"; token: string; asks: string[] } | { kind: "made"; slug: string; name: string; said: string[] };
 
 export type BotEvent =
   | { t: "status"; stage: string }

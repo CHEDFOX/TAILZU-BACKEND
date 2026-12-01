@@ -292,7 +292,7 @@ export interface DoorDeps {
    * message; when it cannot be asked, nobody is guessed at and the normal answer takes the message. `reach` is what Talk's own
    * bot can get at (their apps, their sites).
    */
-  understand?: { reach?: string };
+  understand?: { reach?: string; make?: boolean };
 }
 
 /**
@@ -314,7 +314,7 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 
-export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string } = {}): string {
+export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string; make?: boolean } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
     // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
@@ -327,6 +327,7 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
   return [
     `Bots:\n<<<\n${list}\n>>>`,
     ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
+    ...(o.make ? ["Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\")."] : []),
     ...(said ? [`What they said just before:\n<<<\n${said}\n>>>`] : []),
     `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
   ].join("\n");
@@ -357,10 +358,12 @@ async function pickBotRequest(
     const all = bots.slice(0, 16);
     const r = await askJson(model, {
       tier: "tiny", purpose: "bot.pick", role: "bot_pick",
-      user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}) }),
+      user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
       schema: BotPickReply, maxTokens: 80,
     });
     if (r.ok) {
+      // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
+      if (d.understand.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
       const chosen = r.value.bot ? all.find((b) => b.slug === r.value.bot) : undefined;
       if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood"], message, paise: r.paise };
       return { ...none(["model:none"]), paise: r.paise };

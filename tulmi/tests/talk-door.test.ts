@@ -205,6 +205,16 @@ describe("the Talk door", () => {
     expect(turns[1]).toMatchObject({ text: "", did: { job: TALK_JOB } });
   });
 
+  it("a bot made from Talk keeps its card on the turn: its questions, or the bot made", async () => {
+    const made = { kind: "made", slug: "rent-keeper", name: "Rent keeper", said: ["Made Rent keeper.", "Reminder: on the 1st of every month at 9 am."] };
+    const t = served({
+      answer: () => ({ status: 200, body: { result: { text: "Made Rent keeper.", paise: 3 }, bot: { slug: "talk", name: "Talk" }, answer: { opens: [], approvals: [], made } } }),
+    });
+    await t.say({ message: "make me a bot that reminds me about rent" });
+    const turns = (await t.read()).json().turns as Array<{ did?: { made?: string } }>;
+    expect(JSON.parse(turns[1]!.did!.made!)).toEqual(made);
+  });
+
   it("a refusal keeps NOTHING: the door's own answer goes back and the thread is untouched", async () => {
     const t = served({ answer: () => ({ status: 429, body: { code: "daily_limit", message: "That's all for today." } }) });
     const r = await t.say({ message: "one more thing" });
