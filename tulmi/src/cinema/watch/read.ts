@@ -18,6 +18,8 @@ export interface Stretch {
   attention: number;
   /** What it shows, in words (from the vision model). */
   shows: string;
+  /** Its small picture's key in the cinema files (the filmstrip); the routes turn it into a signed link. */
+  thumb?: string;
 }
 
 export interface CurveRead {
@@ -101,4 +103,11 @@ export function fallbackSummary(r: CurveRead): string {
   if (r.weakOpening) return `The first 3 seconds are where people decide, and this opening is weaker than most clips. Lead with your strongest moment (${sec(r.peak.at)}).`;
   if (r.falls.length) return `It opens well. Attention falls at ${r.falls.map((x) => sec(x.at)).join(", ")}: tighten or cut there.`;
   return "It opens well and holds attention through. Keep it tight.";
+}
+
+/** The check in a few words, the first thing its page says: a slow start beats everything, then where it loses people, else strong. */
+export function verdictOf(r: CurveRead): { word: string; line: string } {
+  if (r.weakOpening) return { word: "Slow start", line: "The first 3 seconds are where people decide, and this opening is weaker than most." };
+  if (r.falls.length) return { word: `Loses them at ${sec(r.falls[0]!.at)}`, line: "It opens well, then attention drops." };
+  return { word: "Strong", line: "It opens well and holds attention through." };
 }

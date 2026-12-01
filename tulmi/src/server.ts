@@ -778,7 +778,7 @@ const scenes = cinema ? buildSceneService() : null;
 // The watch check (src/cinema/watch, docs/watch-check.md): a short video read for where a viewer's attention goes. It reads the person's
 // own upload, so it needs the media service; with no media worker it says it is not set up.
 // It learns from the app too: creators say how their checked videos did, and once a day the engagement model is retrained from that.
-const watching = cinema ? createWatchCheck(media) : null;
+const watching = cinema ? createWatchCheck(media, cinema) : null;
 registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null });
 if (watching) {
   void watching.check.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the watch check recovery failed"));

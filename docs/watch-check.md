@@ -10,6 +10,20 @@ In the cinema bot, a person picks a short video of theirs (3 minutes at most) an
 
 Everything that reads the video runs on a CPU. There is no GPU anywhere in it.
 
+## What the person sees
+
+It is the first card on the cinema bot's page: "Check a video", with the last check's filmstrip and verdict (or "How did it do?"
+when a check is two days old and unanswered). The page (`bots.cinema.watch`) has three states:
+
+* **Start** (`new=1`, or no checks yet): a caption box and Pick a video.
+* **Working**: the video's moments as a filmstrip as soon as the worker has read it, and the five steps ticking off.
+* **Result**: the verdict in a few words, big (Slow start, Loses them at 12s, Strong), with the score small beside it when there
+  is one; the attention curve drawn over the filmstrip, each value over its moment, a dot under each moment where attention drops;
+  what to change, each tip with its moment's picture; every moment in words on a tap; Check another video.
+
+The filmstrip's pictures are 200 pixels on the long side, a few kilobytes each, kept with the cinema bot's other files
+(`u/<person>/cinema/watch/<check>/w<k>.jpg`), shown through its signed links, and removed with the check or the account.
+
 ## How it works
 
 ```

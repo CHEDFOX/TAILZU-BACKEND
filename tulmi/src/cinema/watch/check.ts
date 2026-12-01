@@ -54,6 +54,8 @@ export interface WatchRow {
   features: string | null;
   /** What its creator said about how it did once posted (learn.ts); null until asked and answered. */
   outcome: Outcome | null;
+  /** The filmstrip's picture keys, one for each stretch, as soon as the video is read (the page shows them while the rest runs). */
+  thumbs: string[] | null;
 }
 
 /** Whether a check's page asks its creator how the video did: done, two days on, not yet answered or skipped. */
@@ -71,6 +73,8 @@ export interface WatchDeps {
   engagementOn(): boolean;
   /** The app's own engagement model on a video's features (learn.ts), or null while it has none that earned it. Shown whatever the switch. */
   appScore?(features: string | null): Promise<{ percentile: number; model: string } | null>;
+  /** Where the filmstrip's small pictures are kept (the cinema bot's files), and the key of one. Without it, no filmstrip. */
+  files?: { put(key: string, data: Buffer, type: string): Promise<void>; delete(key: string): Promise<void>; key(ownerId: string, checkId: string, k: number): string };
   allowed(ownerId: string): Promise<boolean>;
   now?: () => number;
 }
@@ -103,7 +107,7 @@ export class WatchCheck {
     if (!video) throw new WatchError("I couldn't find that video. Send it again.", 404);
     const row: WatchRow = {
       id: randomUUID(), owner_id: ownerId, media_id: mediaId.slice(0, 80), name: video.name.slice(0, 120), words: words.trim().slice(0, WORDS_MAX),
-      state: "working", step: "reading", result: null, error: "", created_ms: this.now(), done_ms: 0, features: null, outcome: null,
+      state: "working", step: "reading", result: null, error: "", created_ms: this.now(), done_ms: 0, features: null, outcome: null, thumbs: null,
     };
     await this.d.table.insert(row);
     this.d.publish(ownerId, row);
@@ -118,6 +122,27 @@ export class WatchCheck {
     this.d.publish(row.owner_id, row);
   }
 
+  /** The filmstrip's small pictures, kept; null when there is nowhere to keep them or none came. A failure keeps none. */
+  private async keepThumbs(row: WatchRow, windows: WatchRead["windows"]): Promise<string[] | null> {
+    const f = this.d.files;
+    if (!f || !windows.some((w) => w.thumb)) return null;
+    try {
+      const keys: string[] = [];
+      for (let k = 0; k < windows.length; k++) {
+        const key = f.key(row.owner_id, row.id, k);
+        if (windows[k]!.thumb) await f.put(key, windows[k]!.thumb!, "image/jpeg");
+        keys.push(windows[k]!.thumb ? key : "");
+      }
+      return keys;
+    } catch {
+      return null;
+    }
+  }
+
+  private async dropThumbs(row: WatchRow): Promise<void> {
+    for (const key of row.thumbs ?? []) if (key) await this.d.files?.delete(key).catch(() => undefined);
+  }
+
   /** The steps, in order. Exported through the class for the tests; never throws. */
   async run(row: WatchRow, data: Buffer): Promise<WatchRow> {
     try {
@@ -126,13 +151,17 @@ export class WatchCheck {
       const read = await w.watch(data, row.words);
       row.features = read.features;
       if (!read.windows.length) throw new WatchError("I couldn't get pictures out of that video.");
+      row.thumbs = await this.keepThumbs(row, read.windows);
+      if (row.thumbs) await this.d.table.update({ id: row.id }, { thumbs: row.thumbs }).catch(() => 0);
       await this.step(row, "describing");
       const pictures = read.windows.map((x) => `data:image/jpeg;base64,${x.data.toString("base64")}`);
       const shows = await this.d.describe(row.owner_id, pictures, row.words);
       if (!shows.some(Boolean)) throw new WatchError("I couldn't see what the video shows just now. Try again in a moment.", 502);
       await this.step(row, "attending");
       const att = await w.attention(shows.map((s) => [s || "a blank frame"]));
-      const stretches: Stretch[] = read.windows.map((x, i) => ({ start: x.start, end: x.end, attention: att.curve[i] ?? 0, shows: shows[i] ?? "" }));
+      const stretches: Stretch[] = read.windows.map((x, i) => ({
+        start: x.start, end: x.end, attention: att.curve[i] ?? 0, shows: shows[i] ?? "", ...(row.thumbs?.[i] ? { thumb: row.thumbs[i] } : {}),
+      }));
       const curve = readCurve(stretches)!;
       await this.step(row, "advising");
       // The app's own model first: it learned from this app's videos. Else the shipped one, while its switch is on.
@@ -150,7 +179,9 @@ export class WatchCheck {
     }
     row.step = "";
     row.done_ms = this.now();
-    await this.d.table.update({ id: row.id }, { state: row.state, step: "", result: row.result, error: row.error, done_ms: row.done_ms, features: row.features }).catch(() => 0);
+    await this.d.table.update({ id: row.id }, { state: row.state, step: "", result: row.result, error: row.error, done_ms: row.done_ms }).catch(() => 0);
+    // Apart: a server whose database has not had migration 0124 yet still finishes its checks; it only keeps nothing to learn from.
+    if (row.features) await this.d.table.update({ id: row.id }, { features: row.features }).catch(() => 0);
     this.d.publish(row.owner_id, row);
     return row;
   }
@@ -176,7 +207,16 @@ export class WatchCheck {
   }
 
   async remove(ownerId: string, id: string): Promise<boolean> {
+    const row = await this.get(ownerId, id);
+    if (!row) return false;
+    await this.dropThumbs(row);
     return (await this.d.table.remove({ owner_id: ownerId, id })) > 0;
+  }
+
+  /** The account's delete: every check's pictures, then its rows (the rows would go with the account; the pictures would not). */
+  async forAccountDelete(ownerId: string): Promise<void> {
+    for (const row of await this.d.table.select({ owner_id: ownerId })) await this.dropThumbs(row);
+    await this.d.table.remove({ owner_id: ownerId });
   }
 
   /** At start: a check left 'working' by a stopped server will not finish; say so. */

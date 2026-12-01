@@ -21,7 +21,7 @@ const BOT = {
   skills: { web: false, files: false, artifacts: false, code: false, research: false, connectors: [] },
 };
 
-const stretches = [30, 75, 40].map((a, i) => ({ start: i * 3, end: i * 3 + 3, attention: a, shows: `moment ${i + 1}` }));
+const stretches = [30, 75, 40].map((a, i) => ({ start: i * 3, end: i * 3 + 3, attention: a, shows: `moment ${i + 1}`, thumb: `/v1/cinema/media/u/u1/cinema/watch/w1/w${i}.jpg?exp=1&sig=x` }));
 const DONE = {
   id: "w1", name: "draft.mp4", words: "", state: "done", step: "", error: "", createdMs: 1, doneMs: 2,
   result: {
@@ -29,7 +29,7 @@ const DONE = {
     advice: { summary: "Open with the jump.", tips: [{ at: 3, tip: "Start at the jump." }, { at: null, tip: "Add sound." }] },
   },
 };
-const WORKING = { ...DONE, id: "w2", name: "second.mp4", state: "working", step: "describing", result: null };
+const WORKING = { ...DONE, id: "w2", name: "second.mp4", state: "working", step: "describing", result: null, thumbs: ["/v1/cinema/media/u/u1/cinema/watch/w2/w0.jpg?exp=1&sig=x", ""] };
 const FAILED = { ...DONE, id: "w3", name: "long.mp4", state: "failed", result: null, error: "That video is 400 seconds long." };
 
 type Client = "phone" | "desktop";
@@ -59,6 +59,7 @@ async function build(o: { screen?: string; params?: Record<string, string>; clie
   return {
     lint: lintTree(root),
     texts: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content)),
+    images: nodes.filter((n) => n.type === "Image").map((n) => String((n.props?.source as { url?: string })?.url)),
     acts,
     calls: acts.filter((a) => a.kind === "callEndpoint").map((a) => `${(a as { method: string }).method} ${(a as { path: string }).path}`),
     navs: acts.filter((a) => a.kind === "navigate") as Array<{ screenId: string; params?: Record<string, string> }>,
@@ -80,7 +81,9 @@ describe.each<Client>(["phone", "desktop"])("the watch check on the %s", (client
 
   it("the card says how the last check came out", async () => {
     const p = await build({ client, watch: { ready: true, engagement: false, checks: [DONE] } });
-    expect(p.texts.some((t) => t.startsWith("draft.mp4: Weak opening"))).toBe(true);
+    expect(p.texts).toContain("draft.mp4: Slow start");
+    // its filmstrip, small, opens it
+    expect(p.images.filter((u) => u.includes("/cinema/watch/w1/")).length).toBe(3);
   });
 
   it("picks a video and starts a check with its caption", async () => {
@@ -97,7 +100,9 @@ describe.each<Client>(["phone", "desktop"])("the watch check on the %s", (client
     const p = await build({ client, ...PAGE, watch: { ready: true, engagement: false, checks: [WORKING, DONE] } });
     expect(p.lint).toEqual([]);
     expect(p.texts).toContain("Seeing what each moment shows");
-    expect(p.texts).toContain("Checking…");
+    // the filmstrip is there as soon as the video is read: a picture where there is one, a grey frame where not yet
+    expect(p.images).toEqual(expect.arrayContaining([expect.stringMatching(/^https:\/\/.*\/cinema\/watch\/w2\/w0\.jpg/)]));
+    expect(p.texts).toContain("Slow start");
     expect(p.texts).toContain("Earlier checks");
   });
 
@@ -107,7 +112,10 @@ describe.each<Client>(["phone", "desktop"])("the watch check on the %s", (client
     expect(p.texts).toContain("Open with the jump.");
     expect(p.texts).toContain("Start at the jump.");
     expect(p.texts).toContain("moment 2");
-    expect(p.texts.some((t) => t.includes("under a typical clip"))).toBe(true);
+    expect(p.texts).toContain("Slow start");
+    expect(p.texts).toContain("See every moment");
+    expect(p.images.filter((u) => u.includes("/cinema/watch/w1/")).length).toBeGreaterThanOrEqual(3);
+    expect(p.navs.some((n) => n.screenId === "bots.cinema.watch" && n.params?.new === "1")).toBe(true);
     expect(p.texts.some((t) => t.includes("no sound"))).toBe(true);
     expect(p.texts.some((t) => /in 100 short videos/.test(t))).toBe(false);
   });
@@ -132,13 +140,31 @@ describe.each<Client>(["phone", "desktop"])("the watch check on the %s", (client
     const asking = { ...DONE, asks: true };
     const p = await build({ client, ...PAGE, watch: { ready: true, engagement: false, checks: [asking] } });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toContain("How did draft.mp4 do?");
+    expect(p.texts).toContain("How did it do?");
     expect(p.calls).toContain("POST /v1/cinema/watch/w1/result");
     const bodies = p.acts.filter((a) => a.kind === "callEndpoint" && (a as { path: string }).path.endsWith("/result")).map((a) => (a as { body?: unknown }).body);
     expect(bodies).toContainEqual({ views: "$state.cw_views", watched: "$state.cw_watched" });
     expect(bodies).toContainEqual({ skip: true });
     const home = await build({ client, watch: { ready: true, engagement: false, checks: [asking] } });
     expect(home.texts.some((t) => t.startsWith("How did draft.mp4 do?"))).toBe(true);
+  });
+
+  it("starts fresh on new: the caption and Pick a video, earlier checks below", async () => {
+    const p = await build({ client, screen: "bots.cinema.watch", params: { new: "1" }, watch: { ready: true, engagement: false, checks: [DONE] } });
+    expect(p.lint).toEqual([]);
+    expect(p.texts).toContain("See where people stay, and where they scroll away.");
+    expect(p.texts).not.toContain("Open with the jump.");
+    expect(p.texts).toContain("Earlier checks");
+  });
+
+  it("says where it loses people, or that it is strong", async () => {
+    const loses = [70, 75, 40].map((a, i) => ({ ...stretches[i]!, attention: a }));
+    const strong = [70, 75, 72].map((a, i) => ({ ...stretches[i]!, attention: a }));
+    for (const [st, word] of [[loses, "Loses them at 6s"], [strong, "Strong"]] as const) {
+      const c = { ...DONE, result: { ...DONE.result, stretches: st, curve: readCurve(st) } };
+      const p = await build({ client, ...PAGE, watch: { ready: true, engagement: false, checks: [c] } });
+      expect(p.texts).toContain(word);
+    }
   });
 
   it("says so when it is not set up", async () => {
@@ -153,6 +179,7 @@ describe("the curve", () => {
     const d = (v: number[]) => String(((curveDrawing(v).children as Node[])[2]!.props as { d: string }).d);
     expect(d([50, 50])).toBe(d([50, 50]));
     expect(d([20, 40])).not.toBe(d([40, 80]));
-    expect(d([100, 0])).toMatch(/^M0 6L300 /);
+    // each value over the middle of its moment
+    expect(d([100, 0])).toMatch(/^M75 6L225 /);
   });
 });

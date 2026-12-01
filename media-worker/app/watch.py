@@ -158,6 +158,18 @@ def _frame(path: Path, out: Path, t: float, vf: str) -> Image.Image | None:
     return Image.open(out)
 
 
+THUMB = 200
+
+
+def _thumb(im: Image.Image) -> str:
+    """A small picture of the stretch for the filmstrip on its page: 200 on the long side, a few kilobytes."""
+    t = im.convert("RGB")
+    t.thumbnail((THUMB, THUMB))
+    buf = io.BytesIO()
+    t.save(buf, "JPEG", quality=70, optimize=True)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 def _loudness(path: Path) -> tuple[float | None, float | None, float | None]:
     """Mean and peak loudness (dB), and seconds of silence (below -45 dB for 0.4 s or more), as the training data was measured."""
     r = _run(["ffmpeg", *_COMMON, "-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"], 120)
@@ -215,7 +227,7 @@ def read_watch(path: Path, folder: Path, s: Settings, words: str = "") -> dict[s
         im = _frame(path, out, (a + b) / 2, "scale='min(512\\,iw)':-2")
         if im is None:
             continue
-        windows.append({"start": round(a, 2), "end": round(b, 2), "jpeg": base64.b64encode(out.read_bytes()).decode()})
+        windows.append({"start": round(a, 2), "end": round(b, 2), "jpeg": base64.b64encode(out.read_bytes()).decode(), "thumb": _thumb(im)})
     return {
         "duration": round(duration, 2),
         "engagement": {"ecr": round(min(max(ecr, 0.0), 1.0), 4), "percentile": percentile(h, ecr), "model": h["version"]} if h and ecr is not None else None,

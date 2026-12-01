@@ -16,6 +16,8 @@ import { getConfig } from "../../config.js";
 import { botTopic } from "../../live/topics.js";
 import { livePublish } from "../../live/writes.js";
 import type { MediaService } from "../../media/service.js";
+import type { CinemaService } from "../service.js";
+import { watchKey } from "../media.js";
 import { watchWorkerFromConfig } from "../../media/worker.js";
 import { aiAllowedFor, asPerson } from "../../privacy/aiGate.js";
 import { advise, describe } from "./ask.js";
@@ -40,7 +42,11 @@ async function answered(limit: number): Promise<Answered[]> {
     typeof r.features === "string" && typeof r.outcome?.watched === "number" ? [{ owner_id: r.owner_id, features: r.features, watched: r.outcome.watched }] : []);
 }
 
-export function createWatchCheck(media: MediaService | null): { check: WatchCheck; learner: WatchLearner } | null {
+let shared: WatchCheck | null = null;
+/** The check this server made, for the account's delete (routes/account/account.ts); null when there is none. */
+export const watchCheck = (): WatchCheck | null => shared;
+
+export function createWatchCheck(media: MediaService | null, cinema: CinemaService | null = null): { check: WatchCheck; learner: WatchLearner } | null {
   if (!media) return null;
   const ctx = (userId: string) => ({ userId, budget: { maxPaise: 0 } as const });
   const worker = watchWorkerFromConfig();
@@ -65,7 +71,10 @@ export function createWatchCheck(media: MediaService | null): { check: WatchChec
     engagementOn: () => getConfig().WATCH_ENGAGEMENT === true,
     allowed: (ownerId) => aiAllowedFor(ownerId),
     appScore: (features) => learner.score(features),
+    // The filmstrip's small pictures, with the cinema bot's other files: served by its signed links, gone with its account.
+    ...(cinema ? { files: { put: (k: string, d: Buffer, t: string) => cinema.keepFile(k, d, t), delete: (k: string) => cinema.dropFile(k), key: watchKey } } : {}),
   });
+  shared = check;
   return { check, learner };
 }
 

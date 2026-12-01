@@ -30,7 +30,7 @@ import { animaticPrint, castVoice, characterSheetPrompt, linePrint, spotPrint, s
 import { frameOf } from "./cut.js";
 import { animaticOf, blankShot, cannotMake, prints, refresh, shotOf, stepKey, steps, type Step } from "./flow.js";
 import { stillModel, type CatalogImageModel } from "./imageModels.js";
-import { castKey, filmKey, pictureKey, signMedia } from "./media.js";
+import { castKey, filmKey, isCinemaKey, pictureKey, signMedia } from "./media.js";
 import type { CatalogModel, JobModel } from "./models.js";
 import { makePicture, readAsk } from "./pictures.js";
 import { propose, type Proposal } from "./propose.js";
@@ -550,6 +550,16 @@ export class CinemaService {
     if (!p) throw new CinemaError(404, "There is no such picture.", "not_found");
     await this.d.store.deletePicture(userId, id);
     await this.d.blobs.delete(p.key).catch(() => undefined);
+  }
+
+  /** Keep a file under a cinema key (the watch check's filmstrip pictures); anything but a cinema key is refused. */
+  async keepFile(key: string, data: Buffer, type: string): Promise<void> {
+    if (!isCinemaKey(key)) throw new CinemaError(400, "That is not a cinema file.", "bad_request");
+    await this.d.blobs.put(key, data, type);
+  }
+
+  async dropFile(key: string): Promise<void> {
+    if (isCinemaKey(key)) await this.d.blobs.delete(key).catch(() => undefined);
   }
 
   /** A stored file, for the signed media route (the link was checked there). */

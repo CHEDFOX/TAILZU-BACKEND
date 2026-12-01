@@ -69,7 +69,7 @@ export interface WatchRead {
   engagement: { ecr: number; percentile: number; model: string } | null;
   sound: { hasAudio: boolean; meanDb: number | null; maxDb: number | null; silentShare: number | null };
   /** One picture from the middle of each stretch, 512 wide at most, in time order (at most 30). */
-  windows: Array<{ start: number; end: number; data: Buffer }>;
+  windows: Array<{ start: number; end: number; data: Buffer; thumb: Buffer | null }>;
   /** What the worker read from the video, as float16 numbers in base64 (media-worker/app/watch.py FEATURES): kept to learn from. */
   features: string | null;
   notes: string[];
@@ -220,7 +220,7 @@ export class HttpWorker implements WorkerClient, WatchWorker {
     const r = await this.json<{
       duration?: number; engagement?: { ecr?: number; percentile?: number; model?: string } | null;
       sound?: { has_audio?: boolean; mean_db?: number | null; max_db?: number | null; silent_share?: number | null };
-      windows?: Array<{ start?: number; end?: number; jpeg?: string }>; features?: unknown; notes?: unknown[];
+      windows?: Array<{ start?: number; end?: number; jpeg?: string; thumb?: string }>; features?: unknown; notes?: unknown[];
     }>(await this.call("/v1/watch", words ? { words: words.slice(0, 2000) } : {}, data, TIMEOUT_MS.watch));
     const e = r.engagement;
     return {
@@ -228,7 +228,10 @@ export class HttpWorker implements WorkerClient, WatchWorker {
       engagement: e && num(e.ecr) !== null ? { ecr: num(e.ecr)!, percentile: pct(e.percentile), model: String(e.model ?? "") } : null,
       sound: { hasAudio: r.sound?.has_audio === true, meanDb: num(r.sound?.mean_db), maxDb: num(r.sound?.max_db), silentShare: num(r.sound?.silent_share) },
       windows: (r.windows ?? []).filter((w) => typeof w.jpeg === "string").slice(0, 30)
-        .map((w) => ({ start: Number(w.start) || 0, end: Number(w.end) || 0, data: Buffer.from(w.jpeg!, "base64") })),
+        .map((w) => ({
+          start: Number(w.start) || 0, end: Number(w.end) || 0, data: Buffer.from(w.jpeg!, "base64"),
+          thumb: typeof w.thumb === "string" && w.thumb.length < 60_000 ? Buffer.from(w.thumb, "base64") : null,
+        })),
       features: typeof r.features === "string" && r.features.length <= 8000 ? r.features : null,
       notes: (r.notes ?? []).map(String).slice(0, 10),
     };

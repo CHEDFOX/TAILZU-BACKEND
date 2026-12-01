@@ -58,9 +58,12 @@ export interface CinemaRouteDeps {
   watch?: WatchCheck | null;
 }
 
-/** A check as the apps read it: no owner id, no upload id. */
+/** A check as the apps read it: no owner id, no upload id, no features; its filmstrip's pictures as signed links. */
+const link = (key: string | undefined) => (key && ownerOfKey(key) ? signMedia(key) : "");
 export const watchView = (r: WatchRow, now = Date.now()) => ({
-  id: r.id, name: r.name, words: r.words, state: r.state, step: r.step, result: r.result, error: r.error, createdMs: r.created_ms, doneMs: r.done_ms,
+  id: r.id, name: r.name, words: r.words, state: r.state, step: r.step, error: r.error, createdMs: r.created_ms, doneMs: r.done_ms,
+  result: r.result ? { ...r.result, stretches: r.result.stretches.map(({ thumb, ...s }) => ({ ...s, thumb: link(thumb) })) } : null,
+  thumbs: (r.thumbs ?? []).map((k) => link(k)),
   // a few days on, its page asks how it did (cinema/watch/learn.ts); what was said, if anything
   asks: asksOutcome(r, now), outcome: r.outcome ?? null,
 });

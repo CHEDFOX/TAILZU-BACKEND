@@ -82,7 +82,7 @@ describe("the advice, held to its shape", () => {
 const READ: WatchRead = {
   durationSeconds: 9, engagement: { ecr: 0.71, percentile: 64, model: "engagement-test" },
   sound: { hasAudio: true, meanDb: -20, maxDb: -2, silentShare: 0.05 },
-  windows: [0, 3, 6].map((t) => ({ start: t, end: t + 3, data: Buffer.from([0xff, 0xd8, 0xff]) })), features: "AAAA", notes: [],
+  windows: [0, 3, 6].map((t) => ({ start: t, end: t + 3, data: Buffer.from([0xff, 0xd8, 0xff]), thumb: Buffer.from([0xff, 0xd8, t]) })), features: "AAAA", notes: [],
 };
 
 function rig(over: Partial<WatchDeps> = {}) {
@@ -207,5 +207,43 @@ describe("a check keeps what it learns from", () => {
     expect(a.outcome).toMatchObject({ views: 12400, watched: 38.5 });
     expect((await r.check.answer("u1", row.id, { skip: true })).outcome).toMatchObject({ skipped: true });
     await expect(r.check.answer("u2", row.id, { watched: 40 })).rejects.toThrow(/not there/);
+  });
+});
+
+describe("the filmstrip", () => {
+  function withFiles() {
+    const kept = new Map<string, Buffer>();
+    const files = { put: async (k: string, d: Buffer) => { kept.set(k, d); }, delete: async (k: string) => { kept.delete(k); }, key: (o: string, id: string, k: number) => `u/${o}/cinema/watch/${id}/w${k}.jpg` };
+    return { kept, files };
+  }
+
+  it("keeps one small picture a moment, puts each on its stretch, and drops them with the check", async () => {
+    const { kept, files } = withFiles();
+    const r = rig({ files });
+    const row = await r.check.start("u1", "m1", "");
+    const done = await finished(r);
+    expect(done.thumbs).toEqual([0, 1, 2].map((k) => `u/u1/cinema/watch/${row.id}/w${k}.jpg`));
+    expect(done.result!.stretches.map((s) => s.thumb)).toEqual(done.thumbs);
+    expect(kept.size).toBe(3);
+    await r.check.remove("u1", row.id);
+    expect(kept.size).toBe(0);
+  });
+
+  it("goes with the account: every check's pictures, then its rows", async () => {
+    const { kept, files } = withFiles();
+    const r = rig({ files });
+    await r.check.start("u1", "m1", "");
+    await finished(r);
+    await r.check.forAccountDelete("u1");
+    expect(kept.size).toBe(0);
+    expect(await r.check.list("u1")).toEqual([]);
+  });
+
+  it("is simply missing when there is nowhere to keep it", async () => {
+    const r = rig();
+    await r.check.start("u1", "m1", "");
+    const done = await finished(r);
+    expect(done.thumbs).toBeNull();
+    expect(done.result!.stretches.every((s) => s.thumb === undefined)).toBe(true);
   });
 });

@@ -116,6 +116,7 @@ def test_a_short_video_is_scored_and_cut_into_stretches(client, tmp_path):
     assert 0 <= b["engagement"]["percentile"] <= 100 and 0 <= b["engagement"]["ecr"] <= 1
     assert [(w["start"], w["end"]) for w in b["windows"]] == [(0.0, 3.0), (3.0, b["duration"])]
     assert all(base64.b64decode(w["jpeg"])[:3] == b"\xff\xd8\xff" for w in b["windows"])
+    assert all(base64.b64decode(w["thumb"])[:3] == b"\xff\xd8\xff" and len(base64.b64decode(w["thumb"])) < 20_000 for w in b["windows"])
     assert b["sound"]["has_audio"] is True
 
 
