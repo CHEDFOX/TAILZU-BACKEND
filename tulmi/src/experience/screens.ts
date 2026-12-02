@@ -15,7 +15,7 @@ import type { AssistantView } from "../connectors/list.js";
 import type { StatsForUser } from "../history/stats.js";
 import type { Allowance } from "../usage/allowance.js";
 import { DESK_SCREENS, buildDeskScreen } from "./desk/screens.js";
-import { DESKTOP_LATEST, updateFor } from "./desktopRelease.js";
+import { DESKTOP_LATEST, storeUpdateFor, updateFor } from "./desktopRelease.js";
 import { canOnboard } from "./onboard/screens.js";
 import { neuralField, fieldGrowth, FIELD_SIGNAL_AT_REST } from "./phone/neuralField.js";
 import { PAYWALL_CONFIG } from "./phone/paywall.js";
@@ -118,6 +118,8 @@ export interface ScreenContext {
    *  newer build when one has been published for that OS. */
   appVersion?: string;
   os?: string;
+  /** A Microsoft Store install's word on the update the Store has waiting for it (capabilities.storeUpdate). */
+  storeUpdate?: string;
   /**
    * What the phone says about itself on every screen fetch, for the new
    * onboarding (experience/onboard/): whether the keyboard already has Full
@@ -165,6 +167,8 @@ export function buildScreen(screenId: string, ctx: ScreenContext): ScreenRespons
       // website's installer offered here would put a second copy beside it.
       update: ctx.can?.has("DeskStore") ? undefined : updateFor(ctx.appVersion, ctx.os, DESKTOP_LATEST),
       selfUpdate: ctx.can?.has("DeskSelfUpdate") === true,
+      // Except the one the Store itself has waiting, when the Store will not put it in by itself: asked for from here.
+      storeUpdate: storeUpdateFor(ctx.appVersion, ctx.storeUpdate, ctx.can),
       field: screenId === "desk_train" && ctx.can?.has("DeskField")
         ? neuralField(0.5, fieldGrowth(ctx.personality), undefined, FIELD_SIGNAL_AT_REST)
         : undefined,
