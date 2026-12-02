@@ -490,10 +490,11 @@ describe("Talk's screen", () => {
       expect(s).not.toContain("Getting your picks");
     });
 
-    it("says so, and opens the site, when the read found no orders", async () => {
+    it("gives picks for the hour, never a question, when the read found no orders", async () => {
       const s = JSON.stringify(await build(api({ options: [] }, [])));
-      expect(s).toContain("couldn't find past orders on Swiggy");
-      expect(s).toContain("Open Swiggy");
+      expect(s).toContain("Search Swiggy");
+      expect(s).toContain("swiggy.com/search?query=");
+      expect(s).not.toContain("Getting your picks");
     });
   });
 

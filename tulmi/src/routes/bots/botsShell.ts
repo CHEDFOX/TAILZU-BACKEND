@@ -231,6 +231,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       ...(b.draw === true ? { draw: true } : {}),
       // Talk: every app the person connected, and their sites (docs/talk-door.md section 6b). Only Talk passes it.
       ...(b.everyApp === true ? { everyApp: true } : {}),
+      // What they said just before in the thread (Talk): a follow-up is read with it (POST /v1/ask checks it).
+      ...(Array.isArray(b.recent) && b.recent.length ? { recent: b.recent.slice(-3) } : {}),
     };
     // An ask from the apps' outbox (typed offline) carries the id it got when it was typed: it is answered once, however often it is sent
     // (src/shell/sentAsks.ts). A retry of one that was answered gets that answer; one still out is told so (409) and tries again later.

@@ -298,6 +298,37 @@ export function planFromLogins(logins: readonly string[], ask: OrderAsk): OrderO
   return [{ site, place: name, items: [], search: true, url: `https://www.${site}/`, why: `${name} is ready. What would you like? Name a dish and I'll open it there, or tap to look around.` }];
 }
 
+/**
+ * PICKS BEFORE ANYTHING IS KNOWN OF THEM: an order asked for with no orders read (none yet, or the read found none). Never a
+ * question back: three things that suit the hour, each opening the site's search for it, the first as the card. What they
+ * said narrows it: "veg" (or vegetarian, vegan, jain) keeps to vegetarian dishes; a dish they named is the search itself
+ * (planFromLogins). Said plainly as a first guess, because it is one.
+ */
+const STARTERS: Record<Slot, { veg: string[]; any: string[] }> = {
+  breakfast: { veg: ["Masala dosa", "Idli vada", "Poha"], any: ["Masala dosa", "Egg bhurji pav", "Idli vada"] },
+  lunch: { veg: ["Veg thali", "Paneer butter masala", "Veg biryani"], any: ["Chicken biryani", "Veg thali", "Butter chicken"] },
+  evening: { veg: ["Samosa chaat", "Pav bhaji", "Veg momos"], any: ["Chicken roll", "Pav bhaji", "Momos"] },
+  dinner: { veg: ["Paneer butter masala", "Veg biryani", "Dal makhani"], any: ["Chicken biryani", "Paneer butter masala", "Butter chicken"] },
+  late: { veg: ["Veg fried rice", "Margherita pizza", "Veg sandwich"], any: ["Chicken fried rice", "Pizza", "Burger"] },
+};
+const DIET = new Set(["veg", "vegetarian", "vegan", "jain", "nonveg", "non", "healthy", "light", "spicy", "choose", "anything", "whatever", "decide", "pick", "suggest"]);
+
+export function starterPicks(logins: readonly string[], ask: OrderAsk, now: number, tz: number): OrderOption[] {
+  const named = ask.want.filter((w) => !DIET.has(w));
+  if (named.length || (ask.kind && ask.kind !== "food")) return planFromLogins(logins, { ...ask, want: named.length ? named : ask.want });
+  const hosts = logins.map((l) => l.toLowerCase().replace(/^www\./, ""));
+  const site = (ask.site && hosts.includes(ask.site) ? ask.site : undefined) ?? hosts.find((h) => catalogFor(h)?.search && kindOf(h).kind === "food");
+  if (!site) return planFromLogins(logins, ask);
+  const name = catalogFor(site)?.name ?? site;
+  const slot = ask.slot ?? slotOf(hourOf(localNow(now, tz)) ?? 20);
+  const veg = ask.want.some((w) => w === "veg" || w === "vegetarian" || w === "vegan" || w === "jain");
+  const meal = slot === "late" ? "a late bite" : slot === "evening" ? "a snack" : slot;
+  return STARTERS[slot][veg ? "veg" : "any"].map((dish, i): OrderOption => ({
+    site, place: dish, items: [], search: true, url: startUrl(site, dish),
+    why: i === 0 ? `I don't know your orders on ${name} yet, so here's a first guess for ${meal}${veg ? ", all veg" : ""}. Tap one; it gets better as I learn what you order.` : `${dish} on ${name}`,
+  }));
+}
+
 /** The line Talk says over the card: the first option, said the way a person would. */
 export function planLine(options: readonly OrderOption[]): string {
   const first = options[0];
