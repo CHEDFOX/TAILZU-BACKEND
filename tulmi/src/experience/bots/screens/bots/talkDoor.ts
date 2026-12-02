@@ -46,7 +46,7 @@ import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
 import { orderCards, orderCardsOf } from "../sites/orderCard.js";
 import { historyReaders } from "../sites/forYou.js";
-import { planFromLogins } from "../../../../sites/history/plan.js";
+import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
@@ -166,8 +166,8 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): No
     ], { gap: 10 })];
   }
   const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
-  const looked = !!w && w.turn === t.id;
-  return [...(looked ? [meta(`I couldn't find past orders on ${name} yet, so here it is to pick from.`, { size: 13 })] : []), ...orderCardsOf(ctx, planFromLogins([site], ask))];
+  // The read found no orders: picks for the hour, never a question back (plan.ts starterPicks).
+  return orderCardsOf(ctx, starterPicks([site], ask, Date.now(), ctx.tzOffsetMinutes));
 }
 
 /**

@@ -27,3 +27,20 @@ describe("an order with nothing named, and no orders read yet (plan.ts planFromL
     expect(planFromLogins([], readOrderAsk("order food for me")!)).toEqual([]);
   });
 });
+
+describe("picks before anything is known of them (plan.ts starterPicks)", async () => {
+  const { starterPicks } = await import("../src/sites/history/plan.js");
+  const NIGHT = Date.UTC(2026, 10, 30, 14, 30); // 8 pm IST
+  it("gives three for the hour, never a question; veg keeps them veg", () => {
+    const any = starterPicks(["swiggy.com"], readOrderAsk("what should I eat")!, NIGHT, 330);
+    expect(any).toHaveLength(3);
+    expect(any[0]!.url).toContain("swiggy.com/search?query=");
+    expect(planLine(any)).toContain("first guess for dinner");
+    const veg = starterPicks(["swiggy.com"], readOrderAsk("order something veg for me")!, NIGHT, 330);
+    expect(veg.map((o) => o.place)).toEqual(["Paneer butter masala", "Veg biryani", "Dal makhani"]);
+    expect(planLine(veg)).toContain("all veg");
+  });
+  it("a dish they named is still the search for it", () => {
+    expect(starterPicks(["swiggy.com"], readOrderAsk("order biryani for me")!, NIGHT, 330)[0]!.place).toBe("biryani");
+  });
+});
