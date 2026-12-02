@@ -1910,9 +1910,14 @@ export type ActionSpec =
   | { kind: "connector.connect"; id: string; urlPath?: string; onSuccess?: ActionRef; onError?: ActionRef }
   /** Download, check and install a newer build in place of this one, then
    *  restart on it (desktop/updater.js). `words` are the card's line for each
-   *  step; "{pct}" in `downloading` is filled in by the window. */
-  | { kind: "installUpdate"; version: string; url: string; sha512: string;
-      words?: { downloading?: string; installing?: string; failed?: string; manual?: string } }
+   *  step; "{pct}" in `downloading` is filled in by the window.
+   *  `store`: a Microsoft Store install, which has no file of ours to fetch: the
+   *  Store is asked to put in the version it has waiting (`version`), in its own
+   *  window, and `url` is X0 Bot's page in the Store, opened by the main process
+   *  when the Store cannot be asked; `sha512` is empty. `canceled` is the line
+   *  for a person who said no in the Store's window. */
+  | { kind: "installUpdate"; version: string; url: string; sha512: string; store?: boolean;
+      words?: { downloading?: string; installing?: string; failed?: string; manual?: string; canceled?: string } }
   | { kind: "readClipboard"; assignTo: string }
   | { kind: "sms"; number?: string; body?: string }
   | { kind: "email"; to?: string; subject?: string; body?: string }
@@ -2800,9 +2805,14 @@ export type KeyboardActionSpec =
   | { kind: "notes.allowSystemAudio" }
   /** Download, check and install a newer build in place of this one, then
    *  restart on it (desktop/updater.js). `words` are the card's line for each
-   *  step; "{pct}" in `downloading` is filled in by the window. */
-  | { kind: "installUpdate"; version: string; url: string; sha512: string;
-      words?: { downloading?: string; installing?: string; failed?: string; manual?: string } }
+   *  step; "{pct}" in `downloading` is filled in by the window.
+   *  `store`: a Microsoft Store install, which has no file of ours to fetch: the
+   *  Store is asked to put in the version it has waiting (`version`), in its own
+   *  window, and `url` is X0 Bot's page in the Store, opened by the main process
+   *  when the Store cannot be asked; `sha512` is empty. `canceled` is the line
+   *  for a person who said no in the Store's window. */
+  | { kind: "installUpdate"; version: string; url: string; sha512: string; store?: boolean;
+      words?: { downloading?: string; installing?: string; failed?: string; manual?: string; canceled?: string } }
   | { kind: "readClipboard"; assignTo: string }
   | { kind: "share"; text?: string; url?: string; title?: string }
   // ----- state store (backend scratch dict) -----

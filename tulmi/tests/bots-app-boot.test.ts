@@ -132,6 +132,24 @@ describe("the screen route", () => {
     }
   });
 
+  // A Store install whose Store will not put the update in by itself (automatic updates off, a metered network).
+  it("a Store install is offered only the update the Store has waiting, put in through the Store, never the site's installer", async () => {
+    const store = (v: string, ready: string | undefined, extra: string[] = ["DeskStoreUpdate"]) => post("/v1/app/screen", { screenId: "bots.home",
+      capabilities: { platform: "web", appVersion: v, ...(ready ? { storeUpdate: ready } : {}), components: ["BotsKit", "DeskShell", "DeskSelfUpdate", "DeskStore", ...extra], device: { formFactor: "desktop", os: "win32", width: 1280, height: 800 } } });
+    const r = await store("0.4.1347", "0.4.1350");
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain("X0 Bot 0.4.1350 is ready.");
+    expect(r.body).toContain('"kind":"installUpdate"');
+    expect(r.body).toContain('"store":true');
+    expect(r.body).toContain("ms-windows-store://pdp/?ProductId=9N3GX0XHQ7MX");
+    expect(r.body).not.toContain("/downloads/");
+    // Nothing waiting, nothing newer, a window that cannot ask the Store, or a copy that is not the Store's: no card.
+    expect((await store("0.4.1347", undefined)).body).not.toContain("is ready.");
+    expect((await store("0.4.1350", "0.4.1350")).body).not.toContain("is ready.");
+    expect((await store("0.4.1347", "0.4.1350", [])).body).not.toContain("is ready.");
+    expect((await store("0.4.1347", "not a version")).body).not.toContain("is ready.");
+  });
+
   it("a build that draws the kit is booted into the Bots app", async () => {
     const r = await post("/v1/app/bootstrap", { capabilities: caps(["BotsKit"]) });
     expect(r.statusCode).toBe(200);
