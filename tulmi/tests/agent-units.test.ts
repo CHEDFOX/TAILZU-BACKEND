@@ -172,6 +172,16 @@ describe("the line protocol", () => {
     expect(parseLine("KEY Cmd + K", "win")).toEqual({ verb: "KEY", keys: "ctrl+k" });
     expect(parseLine("SCROLL down e4", "mac")).toEqual({ verb: "SCROLL", dir: "down", id: "e4" });
     expect(parseLine("OPEN Slack", "mac")).toEqual({ verb: "OPEN", app: "Slack" });
+    // A web page by its address, with the site's name for a device that cannot open an address.
+    expect(parseLine("OPEN https://www.youtube.com/results?search_query=lofi+music", "win")).toEqual({
+      verb: "OPEN", app: "Youtube", url: "https://www.youtube.com/results?search_query=lofi+music",
+    });
+    // An address with spaces in it is no address (and no app either).
+    expect(parseLine("OPEN https://www.google.com/search?q=flights to goa", "win")).toBeNull();
+    // Never another kind of address, a name and password in one, or a host that is not one.
+    for (const l of ["OPEN chrome://settings", "OPEN ms-settings:colors", "OPEN file:///C:/x.exe", "OPEN https://user:pw@evil.example/", "OPEN https://localhost/x"]) {
+      expect(parseLine(l, "win"), l).toBeNull();
+    }
     expect(parseLine("DONE", "mac")).toEqual({ verb: "DONE" });
     // Punctuation after the verb is no words: "DONE." used to end the answer
     // with "." in place of all it had said.
@@ -258,6 +268,22 @@ describe("risk", () => {
       t: "action", kind: "key", keys: "enter", risk: "confirm", confirm: "Send to #design: “Ship it”",
     });
     expect(withRisk({ kind: "press", id: "e1" }, scene()).confirm).toBe("Send to #design: “Ship it”");
+  });
+
+  it("what an earlier action of the same step put the cursor in is typed into without a card", () => {
+    // No cursor on the screen the step was sent with: typing would ask, as it always did...
+    const blank = scene({ screen: { elements: [{ id: "e11", role: "field", label: "Search or start a new chat" }] } }, "send hi to rahul on whatsapp");
+    expect(riskOf({ kind: "type", text: "Rahul" }, blank)).toBe("confirm");
+    // ...but after "FOCUS s1" in the same step it goes into that box.
+    expect(riskOf({ kind: "type", text: "Rahul" }, { ...blank, focus: blank.req.screen.elements[0] })).toBe("free");
+  });
+
+  it("closing what they asked to close needs no card; closing unasked still asks", () => {
+    expect(riskOf({ kind: "key", keys: "ctrl+w" }, { ...scene({}, "close this tab"), trusted: true })).toBe("free");
+    expect(riskOf({ kind: "key", keys: "alt+f4" }, { ...scene({}, "quit spotify"), trusted: true })).toBe("free");
+    expect(riskOf({ kind: "key", keys: "ctrl+w" }, { ...scene({}, "open the next video"), trusted: true })).toBe("confirm");
+    expect(riskOf({ kind: "key", keys: "ctrl+w" }, scene({}, "close this tab"))).toBe("confirm");
+    expect(riskOf({ kind: "key", keys: "shift+delete" }, { ...scene({}, "close it"), trusted: true })).toBe("always");
   });
 
   it("keys that send or destroy ask", () => {

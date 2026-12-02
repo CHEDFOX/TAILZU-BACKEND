@@ -53,7 +53,7 @@
  * twice is not going to the third time, and every try is a model call.
  */
 import { randomUUID } from "node:crypto";
-import type { AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
+import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
 import { LineReader, LineSplitter, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
@@ -531,6 +531,10 @@ async function follow(
   // The step's actions, in order: sent together as one action event once the reader has its ending (a batch, to a device
   // that runs one; otherwise there is only ever one).
   const batch: ActionEvent[] = [];
+  // The text box an action of this step has put the cursor in, for the risk of what is typed after it (Scene.focus).
+  let stepFocus: AgentElement | undefined;
+  /** An action the batch already has, word for word: a model that writes "FOCUS e1, TYPE rahul" twice meant it once. */
+  const sameAs = (a: ActionEvent, b: ActionEvent) => a.kind === b.kind && a.id === b.id && a.text === b.text && a.keys === b.keys && a.app === b.app && a.url === b.url;
   const flush = () => {
     if (!batch.length || sink.ended) return;
     const [first, ...more] = batch;
@@ -549,10 +553,17 @@ async function follow(
       if ("emit" in out) sink.emit(out.emit);
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else {
-        const done = await act(out.act, req, deps, f.scene);
+        const done = await act(out.act, req, deps, stepFocus ? { ...f.scene, focus: stepFocus } : f.scene);
         result.words += done.words;
-        if (done.event) batch.push(done.event);
-        else {
+        if (done.event && (done.event.kind === "focus" || done.event.kind === "type" || done.event.kind === "set") && batch.some((b) => sameAs(b, done.event!))) continue;
+        if (done.event) {
+          batch.push(done.event);
+          // The cursor put in a text box (FOCUS, or SET, which leaves it there): what is typed next in this step goes there.
+          if ((done.event.kind === "focus" || done.event.kind === "set") && done.event.id) {
+            const el = req.screen.elements.find((e) => e.id === done.event!.id);
+            if (el && isTextEntry(el)) stepFocus = el;
+          }
+        } else {
           // Nothing to do for this one (a WRITE that wrote nothing): a batch ends with what it has; alone, it is said.
           reader.stop();
           if (!batch.length) { sink.emit({ t: "say", text: done.fail ?? f.nothing }); sink.emit({ t: "done" }); }
@@ -691,7 +702,9 @@ async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scen
     case "TYPE": return { event: withRisk({ kind: "type", text: line.text }, scene), words: 0 };
     case "KEY": return { event: withRisk({ kind: "key", keys: line.keys }, scene), words: 0 };
     case "SCROLL": return { event: withRisk({ kind: "scroll", dir: line.dir, ...(line.id ? { id: line.id } : {}) }, scene), words: 0 };
-    case "OPEN": return { event: withRisk({ kind: "open", app: line.app }, scene), words: 0 };
+    // A web page goes by its address to a device that opens one (capability "OpenUrl"); to any other, by the site's name,
+    // which it opens as an app or the site's home page.
+    case "OPEN": return { event: withRisk({ kind: "open", app: line.app, ...(line.url && req.capabilities?.includes("OpenUrl") ? { url: line.url } : {}) }, scene), words: 0 };
     case "WRITE": {
       const focused = req.screen.elements.find((e) => e.focused);
       const context = isTextEntry(focused) ? focused?.value : undefined;

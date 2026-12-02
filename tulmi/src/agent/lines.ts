@@ -94,7 +94,7 @@ export type ActionLine =
   | { verb: "WRITE" | "REWRITE"; text: string }
   | { verb: "KEY"; keys: string }
   | { verb: "SCROLL"; dir: "up" | "down" | "left" | "right"; id?: string }
-  | { verb: "OPEN"; app: string };
+  | { verb: "OPEN"; app: string; url?: string };
 
 /** How a model writes a place in the picture: x first, as [x,y,w,h] and
  *  (x,y), or y first, as Gemini's [ymin,xmin,ymax,xmax] and [y,x]. */
@@ -157,7 +157,8 @@ export class LineSplitter {
 
 const clip = (s: string, max: number) => s.replace(/\s+/g, " ").trim().slice(0, max).trim();
 /** Markdown a model sometimes wraps its words in, which a caption shows raw. */
-const unmark = (s: string) => s.replace(/\*\*|__|`/g, "").trim();
+// Markdown's marks and stray HTML tags (a model's "<br/>"): words only. Tags only, never a "<" in a sentence.
+const unmark = (s: string) => s.replace(/\*\*|__|`/g, "").replace(/<\/?(?:br|b|i|em|strong|p|span|div)\b[^>]*>/gi, " ").replace(/\s{2,}/g, " ").trim();
 /** One pair of quotes around the whole of it, as a model writes `TYPE "hello"`. */
 const unquote = (s: string) => {
   const m = /^(["“'])([\s\S]*)(["”'])$/.exec(s.trim());
@@ -232,6 +233,30 @@ export function splitSay(raw: string): string[] {
   return out;
 }
 
+/**
+ * A web address the planner may OPEN: http(s) only, a real host, no name and password in it, no spaces. Normalised by
+ * the URL parser (so what the device is sent is what it will open); null for anything else. Which addresses a device
+ * really opens is its own list's to say (desktop openLink.js openableUrl): this only keeps out what is not an address.
+ */
+export function safeWebUrl(raw: string): string | null {
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  if (u.username || u.password) return null;
+  if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(u.hostname)) return null;
+  const out = u.toString();
+  return out.length <= 2000 ? out : null;
+}
+
+/** The site's own name, for a device that cannot open an address: "https://www.youtube.com/results?…" → "YouTube"-ish "Youtube". */
+export function siteName(url: string): string {
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return ""; }
+  const parts = host.replace(/^(?:www|m|web|music|open|mail|docs|drive|en)\./, "").split(".");
+  const name = parts.length > 2 && parts[parts.length - 2]!.length <= 3 ? parts[parts.length - 3]! : parts[0]!;
+  return name ? name[0]!.toUpperCase() + name.slice(1) : "";
+}
+
 export function parseLine(raw: string, platform: Platform, opts: ParseOptions = {}): Line | null {
   let s = raw.trim();
   if (!s || s.startsWith("```")) return null;
@@ -247,7 +272,8 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
 
   switch (verb) {
     case "SAY": {
-      const text = clip(unmark(unquote(arg)), SAY_MAX);
+      // A DONE run on to the end of the sentence ("… rates hold. DONE") is the line after it, never words to say.
+      const text = clip(unmark(unquote(arg)).replace(/\s+DONE\s*$/, ""), SAY_MAX);
       return text ? { verb, text } : null;
     }
     case "POINT": {
@@ -349,8 +375,14 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
       return { verb, dir: d[1]!.toLowerCase() as "up" | "down" | "left" | "right", ...(id ? { id } : {}) };
     }
     case "OPEN": {
-      const app = clip(unquote(arg), 60);
-      return app ? { verb, app } : null;
+      // A web page by its address ("OPEN https://www.google.com/search?q=flights"): the address whole (never cut, a cut
+      // one is another page), and the site's name as the app, which a device that cannot open an address opens instead.
+      const raw = unquote(arg).trim();
+      const web = /^https?:\/\/[^\s"'<>]+$/i.test(raw) && raw.length <= 2000 ? safeWebUrl(raw) : null;
+      if (web) return { verb, app: siteName(web), url: web };
+      // An app by its name; never another kind of address (chrome://, ms-settings:, file:), which no device opens from here.
+      const app = clip(raw, 60);
+      return app && !/^[a-z][a-z0-9+.-]*:/i.test(app) ? { verb, app } : null;
     }
     case "DRAW":
       return { verb, draw: parseDraw(arg, opts) };

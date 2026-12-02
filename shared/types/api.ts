@@ -1290,7 +1290,8 @@ export interface ApprovalButton {
 /** One of an action event's `more`: the action event's own fields, without `t` or a `more` of its own. */
 export interface AgentChainedAction {
   kind: AgentActionKind;
-  id?: string; text?: string; keys?: string; dir?: string; app?: string;
+  /** `url` on an "open": a web page by its address, sent only to a device that said "OpenUrl"; `app` is the site's name. */
+  id?: string; text?: string; keys?: string; dir?: string; app?: string; url?: string;
   risk: AgentRisk; confirm?: string;
 }
 
@@ -1315,7 +1316,8 @@ export type AgentEvent =
    *  when the risk is not "free". */
   | {
       t: "action"; kind: AgentActionKind;
-      id?: string; text?: string; keys?: string; dir?: string; app?: string;
+      /** `url` on an "open": a web page by its address, sent only to a device that said "OpenUrl"; `app` is the site's name. */
+      id?: string; text?: string; keys?: string; dir?: string; app?: string; url?: string;
       risk: AgentRisk; confirm?: string;
       /** The actions after this one, in order, to a device that asked for them (capability "ActionBatch"): each named by
        *  an id from the SAME screen this step was sent with, each with its own risk. The device runs them one after the
