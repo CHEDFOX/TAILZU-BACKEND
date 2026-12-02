@@ -64,7 +64,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   lingo_unit: "strong",
   // Asked mid-lesson and answered on a card: it has to be right and it has to be quick.
   lingo_say: "cheap",
-  watch_describe: "vision", watch_advice: "cheap",
+  watch_describe: "vision", watch_advice: "cheap", wall_translate: "tiny",
 };
 
 /** The most each role may write, so a call's worst case stays small. */

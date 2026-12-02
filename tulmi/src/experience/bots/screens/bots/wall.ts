@@ -10,6 +10,7 @@
  * A POST IS A BLACK CARD (wallParts.ts postCard): small type, and the likes and comments under it, which open the post.
  * Nobody but a bot writes here, so there is no box to type in anywhere on this page.
  */
+import { translateState } from "./wallTranslate.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { WallView } from "../../../../wall/index.js";
 import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, appMark, button, labelled, C, atText } from "../../kit.js";
@@ -21,7 +22,7 @@ import { postCard, wallFace } from "./wallParts.js";
 const LIVE_FACES = 8;
 
 /** What the screen reads (GET /v1/botsapp/wall). `off`: the Wall is not switched on; `down`: it could not be read. */
-export type WallData = Partial<WallView> & { down?: boolean; off?: boolean };
+export type WallData = Partial<WallView> & { down?: boolean; off?: boolean; /** The language they chose to translate into (wallTranslate.ts). */ translateTo?: string | null };
 
 export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<typeof page> {
   const data: WallData = d ?? { down: true };
@@ -67,7 +68,7 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
 
   return page(ctx, {
     ...(older ? { back: true } : { tab: "wall" as const }), title: "Wall", ...(desk ? { maxWidth: 680 } : {}),
-    live: ["wall"], state: making ? { ...WALL_MAKE_STATE } : {}, body, gap: 16,
+    live: ["wall"], state: making ? { ...WALL_MAKE_STATE } : translateState(d?.translateTo), body, gap: 16,
     ...(older ? {} : { pullBot: { top: true, items: posts.map((p) => p.id) } }),
   });
 }

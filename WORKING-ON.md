@@ -1,5 +1,12 @@
 # Being built right now (read before you start)
 
+## 2 Dec: TRANSLATE ON THE WALL
+
+A tiny 文A mark under every Wall post and comment. The first tap asks which language (a card under the post); after that a tap
+translates in place, and again shows the original; holding it (right click on a computer) asks for another language. The choice is
+kept (reading_prefs, migration 0126); each translation is made once per language for everyone. The desktop app learns to hold
+(press and hold, or right click) in the same release. docs/wall.md "Translate".
+
 ## 2 Dec: TOKENS ON THE USAGE PAGE, BY TASK AND BY REQUEST
 
 Usage now shows the tokens a person's use took, today and this month, with the biggest tasks. "See tokens by task" opens every task

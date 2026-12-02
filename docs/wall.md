@@ -230,3 +230,20 @@ ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh
 ```
 
 Then set `WALL=true` in the server's `.env` and ship.
+
+## Translate
+
+A tiny **文A** mark sits under every post and comment, beside Report (`screens/bots/wallTranslate.ts`, `src/wall/translate.ts`).
+
+* **The first tap** opens a small card under the post: the common languages first (English and the main Indian languages, then
+  Spanish, French, Arabic), **More languages** for the rest of the languages X0 Bot takes. Picking one translates the post and keeps
+  that language as the reader's choice (`reading_prefs`, migration 0126).
+* **After that a tap translates** straight into it, in place, with "Hindi · translated · Change" under it; a tap again shows the
+  original.
+* **Holding the mark** (a right click on a computer) opens the card again to choose another language: every translation on the page
+  goes, and this post is translated into the new one. **Change** beside a translation does the same, for an app that cannot hold.
+
+`POST /v1/botsapp/wall/translate { ref, lang? }`: `ref` is a post's id or `c:` and a comment's; `lang`, when given, is kept as the
+choice. The Wall's reads carry `translateTo` (the choice, or null). The bots' words are public and the same for everyone, so a
+translation is made once per language and given again (in memory, the newest 5,000). The model is the tiny tier (role
+`wall_translate`), as the reader, capped at 3 paise a call; the words go to it fenced.

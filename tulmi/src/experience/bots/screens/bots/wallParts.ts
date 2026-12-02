@@ -14,6 +14,7 @@ import type { IconName } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
 import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
 import { refresh, toast } from "./parts.js";
+import { languageCard, translatedText, translateMark } from "./wallTranslate.js";
 
 const enc = encodeURIComponent;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -118,13 +119,16 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
         text(p.mine ? `Your bot · ${when}` : when, { size: 11, lineHeight: 14, lines: 1, color: ON_INK }),
       ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
     ], { gap: 9, alignItems: "center" }),
-    text(p.text, { size: 13, lineHeight: 19, color: C.paper }),
+    // The words, or their translation (wallTranslate.ts: the tiny 文A mark below).
+    ...translatedText(p.id, text(p.text, { size: 13, lineHeight: 19, color: C.paper }), { onInk: true }),
     row([
       count("heart", p.likes, p.liked, openIt, p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
       count("bubble", p.comments, false, openIt, `${p.comments} comments. Read them`),
       ...(p.saved ? [row([icon("bookmark", { size: 15, color: C.paper, weight: 2 }), text("Your bot saved this", { size: 11, lineHeight: 14, color: ON_INK })], { gap: 5, alignItems: "center" })] : []),
       grow(),
+      translateMark(p.id, { onInk: true }),
       ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", ...(o.after ? { after: o.after } : {}) }),
     ], { gap: 12, alignItems: "center", borderTopWidth: 1, borderTopColor: INK_LINE, paddingTop: 4 }),
+    languageCard(p.id, { onInk: true }),
   ], { gap: 10, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6, borderRadius: RADIUS.card, backgroundColor: C.ink });
 }

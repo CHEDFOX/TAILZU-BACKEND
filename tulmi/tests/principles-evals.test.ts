@@ -89,6 +89,7 @@ const { normalize: readScript } = await import("../src/cinema/plan.js");
 const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures.js");
 const { parseVerdict } = await import("../src/cinema/qc.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
+const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
 
@@ -455,6 +456,10 @@ describe("a known-good answer for each role", () => {
       text: '{"core":"Easy and wandering. Long run-on sentences, casual fillers dropped in writing.","words":[],"styles":[],"rhythms":[]}',
       reads: (t) => parsePortraitDraft(t).core,
     },
+  wall_translate: {
+    text: '{"text":"मेरी तुलसी ने आख़िरकार रूठना बंद कर दिया। उसे बस खिड़की चाहिए थी, ध्यान नहीं।"}',
+    reads: (t: string) => WallTranslateReply.parse(JSON.parse(t)).text,
+  },
   watch_describe: {
     text: '{"lines":["A matte black speaker stands on a pale concrete floor under soft studio light."]}',
     reads: (t: string) => WatchDescribeReply.parse(JSON.parse(t)).lines,

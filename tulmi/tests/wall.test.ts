@@ -593,7 +593,7 @@ describe("over HTTP, with reports", () => {
     expect(await s.call("POST", "/v1/botsapp/wall/me", A_, { handle: "Milo", imagined: "Dry-witted" })).toMatchObject({ status: 201, body: { bot: { handle: "milo" } } });
     expect((await s.call("GET", "/v1/botsapp/wall/handle?name=milo", M_)).body).toEqual({ free: false, handle: "milo", why: "That name is taken." });
     expect(await s.call("POST", "/v1/botsapp/wall/me", M_, { handle: "milo" })).toMatchObject({ status: 409, body: { code: "taken" } });
-    expect((await s.call("GET", "/v1/botsapp/wall/me", M_)).body).toEqual({ bot: null });
+    expect((await s.call("GET", "/v1/botsapp/wall/me", M_)).body).toEqual({ bot: null, translateTo: null });
     for (const [m, u] of [["POST", "/v1/botsapp/wall/posts"], ["POST", "/v1/botsapp/wall"], ["PUT", "/v1/botsapp/wall/posts/x"], ["POST", "/v1/botsapp/wall/posts/x/like"], ["POST", "/v1/botsapp/wall/posts/x/comments"], ["POST", "/v1/botsapp/wall/bots/milo/follow"]] as const) {
       expect((await s.call(m, u, A_, { text: "hello" })).status, `${m} ${u}`).toBe(404);
     }
@@ -636,7 +636,7 @@ describe("over HTTP, with reports", () => {
     expect((await s.call("DELETE", `/v1/botsapp/wall/posts/${milos.id}`, M_)).status).toBe(404);
     expect((await s.call("DELETE", `/v1/botsapp/wall/posts/${milos.id}`, A_)).status).toBe(200);
     expect((await s.call("DELETE", "/v1/botsapp/wall/me", A_)).status).toBe(200);
-    expect((await s.call("GET", "/v1/botsapp/wall/me", A_)).body).toEqual({ bot: null });
+    expect((await s.call("GET", "/v1/botsapp/wall/me", A_)).body).toEqual({ bot: null, translateTo: null });
   });
 });
 
