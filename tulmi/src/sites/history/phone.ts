@@ -23,10 +23,22 @@ import { READ_PAGE } from "../phone.js";
 import { imageHosts } from "./pictures.js";
 
 /** The orders page as the server's reader reads it, with the restaurant links put first (orders.ts splitLinks takes them off). */
-export function historyRead(site: string): string {
+export function historyRead(site: string, o: { wait?: boolean } = {}): string {
   const path = catalogFor(site)?.placePath ?? "";
   return `(function () {
   var r = ${READ_PAGE};
+  // A BUILD THAT CAN WAIT (SITE_VIEW_WAIT): an orders page draws its orders a moment after it loads, so until it shows some
+  // (amounts, "Reorder", a date it was delivered), says it has none, or shows a sign-in, this asks to be read again — up to
+  // eight times, two seconds apart — and then answers with whatever is there.
+  if (${o.wait ? "true" : "false"}) {
+    window.__x0reads = (window.__x0reads || 0) + 1;
+    var t0 = String(r.text || "");
+    var amounts = (t0.match(/(?:₹|rs\.?\s?)\s?\d/gi) || []).length;
+    var ready = amounts >= 2 || /\b(?:reorder|delivered on|order (?:id|#|no)|ordered on)\b/i.test(t0)
+      || /\b(?:no (?:past )?orders|haven.?t (?:placed|ordered)|no order history)\b/i.test(t0)
+      || /\b(?:log ?in|sign ?in|enter (?:your )?(?:phone|mobile)|otp)\b/i.test(t0.slice(0, 600));
+    if (!ready && window.__x0reads < 8) return { wait: true };
+  }
   var PATH = ${JSON.stringify(path)};
   var seen = {}, lines = [];
   if (PATH) {

@@ -1291,6 +1291,11 @@ export const OUTBOX_CAPABILITY = "Outbox";
 
 /** Declared in capabilities.components by a build that draws SiteView. */
 export const SITE_VIEW_COMPONENT = "SiteView";
+/**
+ * A build whose SiteView read can wait (TAILZU-FRONTEND SiteView.tsx): a read script that answers { wait: true } is asked
+ * again two seconds on, until it answers with the page or the read gives up. A build without it takes the first answer.
+ */
+export const SITE_VIEW_WAIT = "SiteViewWait";
 
 export interface SiteViewProps {
   mode: "signin" | "read";

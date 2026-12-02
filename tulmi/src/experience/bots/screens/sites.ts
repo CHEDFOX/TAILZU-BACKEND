@@ -29,7 +29,7 @@ import { hostOf, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
 import { oops } from "./keybotParts.js";
-import { loadPortraits, type PortraitsView } from "./sites/data.js";
+import { loadPortraits, type LastRead, type PortraitsView } from "./sites/data.js";
 import { historyReaders, siteCard } from "./sites/forYou.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
 
@@ -83,7 +83,16 @@ function watchCard(w: SiteWatchView, now: number): Node {
  * A row whose slip has stopped working offers the panel instead of "Forget": the thing it needs is a sign-in, and
  * making them forget first and find the site again would be a worse version of the same two taps.
  */
-function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean): Node {
+/** How the last read of its orders went, in words, for its row (0122). */
+export function readWords(r: LastRead | undefined): string {
+  if (!r) return "";
+  if (r.outcome === "learned" || (r.outcome === "same" && r.orders > 0)) return `Your orders: ${r.orders} read`;
+  if (r.outcome === "signed_out") return "Your orders: it asked to sign in again, so I couldn't read them. Trying again soon";
+  if (r.outcome === "failed") return "Your orders: couldn't read them yet. Trying again soon";
+  return "Your orders: nothing new";
+}
+
+function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean, read?: LastRead): Node {
   const { site, who } = l;
   const forget = button("Forget", call("DELETE", signOutPath(site), undefined, {
     ok: seq(toast(`Forgotten ${site}`), refresh),
@@ -98,7 +107,7 @@ function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean
   }), { kind: "secondary", size: "md" }) : undefined;
   return listRow({
     label: catalogFor(site)?.name ?? site,
-    sub: l.needsSignIn ? SIGN_IN_AGAIN : who || (l.onPhone ? "Signed in on this phone" : "Signed in"),
+    sub: [l.needsSignIn ? SIGN_IN_AGAIN : who || (l.onPhone ? "Signed in on this phone" : "Signed in"), readWords(read)].filter(Boolean).join(" · "),
     chevron: false,
     right: l.needsSignIn && (canLive(ctx) || canSiteView(ctx)) ? signInButton(site) : watch ?? forget,
   });
@@ -206,7 +215,7 @@ function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) 
   if (d.logins.length) {
     body.push(sectionLabel("Signed in"));
     const watched = new Set(open.map((w) => w.site));
-    body.push(listCard(d.logins.map((l) => loginRow(ctx, l, watched.has(l.site)))));
+    body.push(listCard(d.logins.map((l) => loginRow(ctx, l, watched.has(l.site), d.portraits?.reads?.find((r) => r.site === l.site)))));
     body.push(meta(d.logins.every((l) => l.onPhone)
       ? "You stay signed in on this phone, as in any browser. Nothing of it leaves the phone — only what a page says, to make the card."
       : "Only the slip that keeps you signed in is kept. Never your password.", { size: 12, color: C.idle, lines: 3 }));

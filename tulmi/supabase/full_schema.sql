@@ -3033,3 +3033,6 @@ create index if not exists bot_records_bot on public.bot_records (bot_id, table_
 alter table public.bot_records enable row level security;
 drop policy if exists "users read own bot records" on public.bot_records;
 create policy "users read own bot records" on public.bot_records for select using (auth.uid() = user_id);
+
+-- 0122: how the last read of a site's orders page went (src/sites/history/service.ts).
+alter table public.site_history add column if not exists last_outcome text;

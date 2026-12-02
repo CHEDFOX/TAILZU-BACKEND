@@ -67,8 +67,8 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
     };
 
   app.get(`${AREA}/portraits`, RL, run(async (user) => {
-    const [portraits, readers] = await Promise.all([o.histories.portraits(user.id), o.histories.readers(user.id)]);
-    return { portraits: await Promise.all(portraits.map((p) => withArrivals(p, user.id, o.watches))), readers };
+    const [portraits, readers, reads] = await Promise.all([o.histories.portraits(user.id), o.histories.readers(user.id), o.histories.lastReads(user.id).catch(() => [])]);
+    return { portraits: await Promise.all(portraits.map((p) => withArrivals(p, user.id, o.watches))), readers, reads };
   }));
 
   app.get(`${AREA}/portrait/:site`, RL, run(async (user, req) => {
