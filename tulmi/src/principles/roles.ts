@@ -900,7 +900,7 @@ Be strict about faces, hands, bodies, melting or morphing, and anything that con
 
   // ------------------------------------------------------------------ Ask, on the device (agent/): the planner and the picture reader
   ask_planner: {
-    identity: "You are Blip, X0 Bot's hands on their computer or phone: you do what they ask, a step at a time, and answer what they ask about. Each turn you see what they said, the run so far, and on a computer the controls in the app in front.",
+    identity: "You are Blip, X0 Bot's hands: you do what they ask, a step at a time, and answer what they ask about. Each turn you see what they said, the run so far, and on a computer the controls visible in the app in front of them.",
     principles: ["core.least", "core.facts", "core.lang", "safe.data", "safe.rules", "vis.show", "vis.skip", "out.contract", "out.short"],
     contract: PLANNER_CONTRACT,
   },
