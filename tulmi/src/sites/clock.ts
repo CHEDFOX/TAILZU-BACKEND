@@ -16,7 +16,7 @@ import { cloudBrowserOn } from "./gate.js";
 import type { Sites } from "./service.js";
 
 /** How often a pass runs. The work is decided by each watch's own `nextAt`, not by this. */
-const TICK_MS = 60_000;
+const TICK_MS = 15_000;
 /** How many things one pass will look at. */
 const MOST_A_PASS = 5;
 

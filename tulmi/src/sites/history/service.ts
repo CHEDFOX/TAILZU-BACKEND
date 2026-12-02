@@ -140,10 +140,28 @@ export class SiteHistories {
     this.allowed(userId, site);
     const login = await this.logins.login(userId, site);
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
+    return this.learn(userId, site, page, { due: () => this.due(userId, site) });
+  }
+
+  /**
+   * THE ORDERS PAGE, READ BY THE SERVER'S OWN BROWSER: the clock's look at a watched orders page (sites/service.ts took)
+   * is handed here, so a login held on the server teaches its orders with the phone off. Held to the watch's own floor
+   * rather than the phone's twelve hours: the page was already opened, and learning from it costs one model call only
+   * when the page changed (the hash below).
+   */
+  async serverRead(userId: string, rawSite: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">): Promise<{ outcome: HistoryOutcome; added: number }> {
+    const site = siteOf(rawSite);
+    this.allowed(userId, site);
+    const login = await this.logins.login(userId, site);
+    if (!login || login.profile.onPhone) throw new SiteError("not_on_server", "That one is not signed in here.", 409);
+    return this.learn(userId, site, page, { due: async () => true });
+  }
+
+  private async learn(userId: string, site: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, o: { due: () => Promise<boolean> }): Promise<{ outcome: HistoryOutcome; added: number }> {
     let host = "";
     try { host = new URL(page.finalUrl).hostname.toLowerCase(); } catch { /* checked below */ }
     if (!(host === site || host.endsWith(`.${site}`))) throw new SiteError("wrong_site", "That page is not from that site.", 400);
-    if (!(await this.due(userId, site))) return { outcome: "early", added: 0 };
+    if (!(await o.due())) return { outcome: "early", added: 0 };
     const now = this.now();
     const mark = await this.store.mark(userId, site);
     // A read that found nothing is tried again in RETRY_MS, not in twelve hours: what it hit (a sign-in, a page that had

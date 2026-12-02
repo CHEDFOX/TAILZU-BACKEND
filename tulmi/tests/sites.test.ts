@@ -309,3 +309,38 @@ describe("signed in on the phone", () => {
     await expect(kept.sites.phoneRead(U, w2.id, PAGE)).rejects.toThrow(/not signed in on your phone/);
   });
 });
+
+describe("looked at with the phone off (a browser of the server's own)", () => {
+  const ORDERS = "https://www.swiggy.com/my-account/orders";
+  const call = (async () => ({ json: { title: "Your orders", line: "Delivered", stages: [], done: true }, paise: 1, model: "fake" })) as never;
+
+  it("a sign-in held here watches its orders page from the start, and the page is never done", async () => {
+    const store = new SiteStore(null);
+    let at = 1_000_000;
+    const learned: string[] = [];
+    const sites = new Sites({ visit: async () => page({ finalUrl: ORDERS, text: "Past orders Behrouz Biryani ₹458 Delivered" }), store, read: { maxPaise: 50, call }, now: () => at });
+    sites.onOrdersPage(async (_u, site) => { learned.push(site); });
+    const { setServerBrowser } = await import("../src/sites/gate.js");
+    setServerBrowser(true);
+    await sites.signIn(U, "swiggy.com", { cookies: [{ name: "sid", value: "x" }] } as never);
+    const w = (await store.watchesOf(U, ["open"]))[0]!;
+    expect(w.url).toBe(ORDERS);
+    expect(w.label).toBe("Your orders");
+    const r = await sites.checkOne(w);
+    expect(r.outcome).toBe("read");
+    expect(learned).toEqual(["swiggy.com"]);
+    // Still open: their next order shows up here.
+    expect((await store.watch(w.id))!.state).toBe("open");
+    setServerBrowser(false);
+  });
+
+  it("can be looked at as often as every 30 seconds when the owner sets it", async () => {
+    const { watchLimits } = await import("../src/sites/gate.js");
+    process.env.CLOUD_BROWSER_EVERY_SEC = "30";
+    resetConfigForTests();
+    expect(watchLimits().every).toBe(30_000);
+    delete process.env.CLOUD_BROWSER_EVERY_SEC;
+    resetConfigForTests();
+    expect(watchLimits().every).toBe(EVERY);
+  });
+});

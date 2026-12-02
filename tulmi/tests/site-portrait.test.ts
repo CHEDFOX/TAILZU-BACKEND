@@ -313,6 +313,17 @@ describe("learning from the orders page, with the watcher's manners", () => {
     expect((await r.h.lastReads(U))[0]).toMatchObject({ outcome: "learned", orders: 1 });
   });
 
+  it("a login held on the server learns its orders from the clock's read, with no twelve-hour wait; a phone one is refused", async () => {
+    const r = await rig();
+    await expect(r.h.serverRead(U, SITE, r.page())).rejects.toMatchObject({ code: "not_on_server" });
+    await r.logins.saveLogin(U, SITE, { cookies: [{ name: "sid", value: "x" }] } as never);
+    expect(await r.h.serverRead(U, SITE, r.page())).toEqual({ outcome: "learned", added: 1 });
+    r.tick(30_000);
+    // The next read straight after: no floor of its own (the watch keeps that), and an unchanged page costs no model call.
+    expect((await r.h.serverRead(U, SITE, r.page())).outcome).toBe("same");
+    expect(r.calls()).toBe(1);
+  });
+
   it("asks to be read again until the orders have drawn, only on a build that can wait", async () => {
     const { historyRead } = await import("../src/sites/history/phone.js");
     expect(historyRead(SITE, { wait: true })).toContain("return { wait: true }");
