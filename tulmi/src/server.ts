@@ -669,7 +669,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     // their order history as the clock reads them (sites/gate.ts serverBrowserOn, sites/service.ts onOrdersPage).
     setServerBrowser(!!visit && !!panels);
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
-    registerSitesRoutes(app, botsAreaDeps, { sites, ...(panels ? { panels } : {}) });
+    registerSitesRoutes(app, botsAreaDeps, {
+      sites, ...(panels ? { panels } : {}),
+      // A site's name we do not know, looked up on Find ("Connect a site", sites/find.ts webSites).
+      webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
+    });
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId) });
     talkOrders = {
       plan: async (userId, words, tz) => {

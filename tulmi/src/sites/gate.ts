@@ -6,14 +6,18 @@
  *
  *   on()            CLOUD_BROWSER. Off by default. Off means no screen, no row, nothing kept
  *   mayUse(userId)  CLOUD_BROWSER_USERS, when it names anyone. Empty means the switch alone decides
- *   siteAllowed()   the catalog (catalog.ts) and CLOUD_BROWSER_SITES. The env list is **EMPTY MEANS NONE**: it adds hosts and
- *                   nothing more, so a blank one adds none. Every other list in this config is "empty means
- *                   everyone"; this one is the other way round on purpose. Nobody should be able to point a
- *                   signed-in browser at an arbitrary host because a setting was left blank
+ *   siteAllowed()   ANY PUBLIC SITE (publicHost): a person connects whatever site they want, by its name or its address.
+ *                   What is refused is anything that is not a public name: an IP address, this machine, the network
+ *                   behind it (".local", ".internal", ".lan"…) and the names set aside for tests and examples. The
+ *                   server's own browser is held to public addresses again where it dials (web/browser/guard.ts), so a
+ *                   public name that answers a private address is refused there too. The catalog (catalog.ts) and
+ *                   CLOUD_BROWSER_SITES still say what a site is KEPT UNDER (siteOf) and which sites are found by name
+ *                   alone (the search); they no longer say which sites exist
  *
  * The key matters too: the session is kept the way a connector's token is (connectors/crypto.ts) or it is not kept
  * at all, so with no CONNECTOR_TOKEN_KEY this is off however the switches are set.
  */
+import net from "node:net";
 import { catalogHosts } from "./catalog.js";
 import { getConfig } from "../config.js";
 
@@ -46,16 +50,33 @@ export function mayUseCloudBrowser(userId: string): boolean {
   return only.length === 0 || only.includes(userId.toLowerCase());
 }
 
+/** Names that are never a public site: this machine, the network behind it, and the names set aside for tests and examples. */
+const NOT_PUBLIC = /(^|\.)(localhost|localdomain|local|internal|intranet|lan|home|corp|private|test|example|invalid|onion|arpa)$/;
+
 /**
- * A HOST THIS SERVER WILL HOLD A SESSION FOR. The named host, or one of its subdomains ("swiggy.com" allows
- * "www.swiggy.com"); never the other way round, so naming "swiggy.com" cannot be read as allowing
- * "swiggy.com.example.net".
+ * A NAME ON THE PUBLIC WEB: letters, digits and hyphens in dotted labels, ending in a real top-level name ("com", "in",
+ * "co.in", an "xn--" one). Never an IP address, in any of its spellings, and never a name that only means something on
+ * a private network. What it resolves to is checked where something dials it (web/browser/guard.ts): this is the name.
+ */
+export function publicHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/\.$/, "");
+  if (!h || h.length > 253 || !h.includes(".") || net.isIP(h) || /[^a-z0-9.-]/.test(h)) return false;
+  const labels = h.split(".");
+  if (labels.some((l) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) return false;
+  // The last label is a name, never a number: "127.1" and "0x7f.1" are addresses however they are written.
+  if (!/^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(labels[labels.length - 1]!)) return false;
+  return !NOT_PUBLIC.test(h);
+}
+
+/**
+ * A HOST A PERSON MAY CONNECT: any public site (publicHost), with the switch on. The allowed lists still matter for what
+ * a host is kept under ("www.swiggy.com" is "swiggy.com", never "swiggy.com.example.net": siteOf), not for whether it is.
  */
 export function siteAllowed(host: string): boolean {
   if (!cloudBrowserOn()) return false;
   const h = host.trim().toLowerCase().replace(/\.$/, "");
   if (!h || h.includes("/") || h.includes(" ")) return false;
-  return allowedSites().some((a) => h === a || h.endsWith(`.${a}`));
+  return allowedSites().some((a) => h === a || h.endsWith(`.${a}`)) || publicHost(h);
 }
 
 /**
@@ -79,7 +100,9 @@ export function allowedSites(): string[] {
 export function siteOf(host: string): string {
   const h = host.trim().toLowerCase().replace(/\.$/, "");
   const hit = allowedSites().filter((a) => h === a || h.endsWith(`.${a}`)).sort((a, b) => b.length - a.length)[0];
-  return hit ?? h;
+  // A site nobody listed is kept under its name without the "www." or "m." in front, so a sign-in at www.myntra.com
+  // and a watch on m.myntra.com are the same site. Only with a name left behind it: "www.com" stays as it is.
+  return hit ?? h.replace(/^(?:www\d?|m|mobile)\.(?=[^.]+\.[^.]+)/, "");
 }
 
 /** The host of a URL, lowercased and without a trailing dot; "" when it is not an http(s) address. */

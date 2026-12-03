@@ -3,9 +3,10 @@
  * while CLOUD_BROWSER is off, which is the default.
  *
  *   GET    /v1/botsapp/bots/sites                      -> SitesView   what they are signed in to, what is being watched
- *   GET    /v1/botsapp/bots/sites/search?q=            -> { results }  the sites they can find by name, each with that site's
- *                                                                      OWN sign-in page (src/sites/catalog.ts). Nothing off the
- *                                                                      catalog is ever answered, so no query reaches the open web
+ *   GET    /v1/botsapp/bots/sites/search?q=&web=1      -> { q, web, results }  any site (src/sites/find.ts): the catalog's by
+ *                                                                      name, each with its OWN sign-in page; what was typed as
+ *                                                                      an address; and, with web=1 (Find), a name looked up on
+ *                                                                      the web. A row off the catalog carries a `note` saying so
  *   POST   /v1/botsapp/bots/sites/connected { site, who? }   -> { view }    signed in on the phone: a host name, never a session
  *   POST   /v1/botsapp/bots/sites/watch/:id/read { url, title, text, elements } -> { outcome, view }
  *                                                     what a watched page said, read on the phone; no sooner than it is due
@@ -47,7 +48,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { SitesView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, watchLimits } from "../../sites/gate.js";
-import { searchSites } from "../../sites/catalog.js";
+import { takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import type { SearchOptions, SearchOutcome } from "../../web/search/engine.js";
 import type { Panels } from "../../sites/panel.js";
 import { SiteError, type Sites } from "../../sites/service.js";
 import { heldFreeUse } from "../../trust/actions.js";
@@ -64,7 +66,11 @@ const body = (req: FastifyRequest): Record<string, unknown> =>
   (req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
 const param = (req: FastifyRequest, k: string): string => String((req.params as Record<string, unknown>)[k] ?? "").trim();
 
-export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: { sites: Sites; panels?: Panels; now?: () => number }): void {
+export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: {
+  sites: Sites; panels?: Panels; now?: () => number;
+  /** Our web search, for a site's name we do not know (Find). Without it, Find answers what typing does. */
+  webSearch?: (q: string, opts: SearchOptions) => Promise<SearchOutcome>;
+}): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
 
@@ -96,17 +102,32 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   app.get(`${AREA}/sites`, RL, run(async (user) => view(user.id)));
 
   /**
-   * The sites somebody can find by typing a name (src/sites/catalog.ts). It answers entries, each with the site's
-   * OWN sign-in page, because the whole point of searching by name is that the name picks the host — a person
-   * reading a domain off a result and deciding whether it is the real one is how phishing works. Nothing that is
-   * not in the catalog is ever answered here, so there is no query that turns this into a way to the open web.
+   * ANY SITE A PERSON WANTS (src/sites/find.ts). As it is typed: the catalog's sites by name, each with its OWN sign-in
+   * page, and what was typed as an address. On Find (web=1), a name we do not know, looked up on the web. The sites we
+   * have checked are found by name alone; every other row shows its address and says it is not one we checked, because
+   * the address is then the thing to look at before signing in.
    */
   app.get(`${AREA}/sites/search`, RL, run(async (user, req) => {
-    const q = str((req.query as Record<string, unknown> | undefined)?.q, 64);
+    const query = (req.query as Record<string, unknown> | undefined) ?? {};
+    const q = str(query.q, 300);
+    const web = query.web === "1" || query.web === "true";
+    const asked = q.replace(/\s+/g, " ").length >= 2;
+    let results: FoundSite[] = asked ? typedSites(q) : [];
+    // The web, only when they pressed Find on a name nothing else answered, and only so often a day.
+    if (web && asked && !results.length && o.webSearch && takeWebFind(user.id, now())) {
+      results = await webSites(q, o.webSearch).catch((err: unknown) => {
+        req.log.warn({ err: (err as Error)?.name }, "sites: the web lookup failed");
+        return [];
+      });
+    }
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
     // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
-    // nothing is searched (searchSites), so it comes back empty: typing the first letter is not "Nothing by that name".
-    return { q: q.replace(/\s+/g, " ").length >= 2 ? q : "", results: searchSites(q).map((e) => ({ id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, connected: signedIn.has(e.host) })) };
+    // nothing is searched, so it comes back empty: typing the first letter is not "Nothing by that name". `web` says
+    // whether the web was asked too, so the screen offers Find only where it has not been.
+    return {
+      q: asked ? q : "", web: web && asked,
+      results: results.slice(0, 8).map((e) => ({ ...e, connected: signedIn.has(e.host) })),
+    };
   }));
 
   // SIGNED IN ON THE PHONE (service.ts connectedOnPhone). A host name and, if the page showed one, a name to call

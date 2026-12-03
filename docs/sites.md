@@ -52,12 +52,15 @@ A shop that shuts a real person's account has cost them more than this feature i
    one look while a parcel is out reads as a person; the same site seeing a heartbeat all day reads as a scraper.
 2. **Never sooner than `CLOUD_BROWSER_EVERY_MIN`** (20), whoever asks.
 3. **At most `CLOUD_BROWSER_WATCHES`** (6) things open per person.
-4. **An arbitrary host is never reachable.** What a signed-in browser may be pointed at is the vetted catalog in
-   `src/sites/catalog.ts` plus whatever an operator added in `CLOUD_BROWSER_SITES` — and that env list keeps its
-   inverted meaning: it *adds* hosts, and empty adds none. Every other list in the config is "empty means
-   everyone"; this one is the other way round on purpose, so a blank setting can never widen anything. The
-   catalog is code rather than configuration for the same reason `web/search/catalog.ts` is: a list that decides
-   where somebody types a password is a reviewed change with a test beside it, not a line on a server.
+4. **Any public site, and nothing that is not one.** A person connects whatever site they want (December: it used
+   to be the catalog's six and `CLOUD_BROWSER_SITES`). What is refused is anything that is not a public name
+   (`sites/gate.ts` `publicHost`): an IP address in any spelling, `localhost`, the names that only mean something on
+   a private network (`.local`, `.internal`, `.lan`, `.corp`…) and the ones set aside for tests and examples. What a
+   public name *resolves to* is checked where the server's own browser dials it (`web/browser/guard.ts`), so a name
+   that answers a private address is refused there too. On the phone the page is the person's own, as in any
+   browser. The catalog and `CLOUD_BROWSER_SITES` still decide what a host is kept under (`siteOf`: "www.swiggy.com"
+   is "swiggy.com", never "swiggy.com.evil.net") and which sites are found by name alone; a site on neither is kept
+   under its own name without a leading "www." or "m.".
 
 ## Being signed out
 
@@ -99,17 +102,22 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
-A person types a name, not an address. The name is what picks the host: searching answers entries from
-`src/sites/catalog.ts` and nothing else, and Sign in opens the page that entry names, so there is no query that
-reaches the open web and no result whose domain the person has to read and judge. That judgement is the one
-phishing relies on them making badly, and the whole value of typing "Swiggy" is that they never have to make it.
+"Connect a site" takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
 
-An entry's `signIn` is the site's own sign-in page, read from the site. The host is shown under the name — not to
-be approved, but so that what they are about to sign in to is never a surprise. A site that moves its sign-in is
-an edit to that file, which is a pull request somebody reads.
+1. **The sites we have checked, by name** (`src/sites/catalog.ts`). Typing "Swiggy" picks the host, and Connect opens
+   that site's own sign-in page, so for these nobody has to read a domain and judge it. A site that moves its sign-in
+   is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
+   which is what the order history and "Watch orders" need.
+2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
+   https exactly as typed. A catalog site typed as its address is the catalog's own row.
+3. **A name we do not know, on Find.** Find (or the return key) looks it up with our web search
+   (`web/search/engine.ts`, "<name> official website"). A result is kept only where its address carries the name
+   ("zepto" finds zeptonow.com), never a site about other sites (an encyclopaedia, a review site, an app store), one
+   row a site, at most three. Held to 30 lookups a person a day; typing never asks the web.
 
-The catalog is short on purpose and grows one reviewed site at a time. A host an operator wants that is not worth
-a catalog entry goes in `CLOUD_BROWSER_SITES` instead.
+**What is not ours says so.** Every row shows its host under its name, and a row off the catalog carries a `note`
+("Not one we've checked. Make sure the address is right." / "Found on the web. Make sure it's the real site."): for
+those, the address is the thing to look at before signing in, and it is never hidden.
 
 ## The panel
 
@@ -230,8 +238,8 @@ the page reader, the `site_read` role, the service and its manners (`service.ts`
 **Not built yet:**
 
 * ~~**The routes and the screens.**~~ Built: `routes/bots/botsSites.ts`, `bots.sites` and the panel screen, and a
-  way to add a site — a search over the catalog (`GET .../sites/search?q=`) that answers vetted entries only,
-  each carrying that site's own sign-in page, reached from Connected apps. The Activity cards from the mock are
+  way to add a site — `GET .../sites/search?q=&web=1` (any site: the catalog's by name, an address, a name looked
+  up on the web; "Finding a site" above), reached from Connected apps. The Activity cards from the mock are
   still to come.
 * **The clock.** `dueNow()` answers which things are due; nothing calls it on a schedule yet.
 * **The phone's half of the panel.** The server side is done (`sites/panel.ts`, `sites/frames.ts`, `engine.hold()`,

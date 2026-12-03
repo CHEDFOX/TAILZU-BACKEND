@@ -146,10 +146,10 @@ describe("the routes", () => {
     await app.close();
   });
 
-  it("refuse a site that is not on the server's list", async () => {
+  it("refuse a site that is not a public one", async () => {
     const { app, sites } = await server();
     await sites.signIn(U, "swiggy.com", { cookies: [] });
-    const bad = await app.inject({ method: "POST", url: "/v1/botsapp/bots/sites/watch", headers: as(U), payload: { url: "https://example.com/x", label: "Dinner" } });
+    const bad = await app.inject({ method: "POST", url: "/v1/botsapp/bots/sites/watch", headers: as(U), payload: { url: "https://intranet.local/x", label: "Dinner" } });
     expect(bad.statusCode).toBe(400);
     const ok = await app.inject({ method: "POST", url: "/v1/botsapp/bots/sites/watch", headers: as(U), payload: { url: "https://swiggy.com/o/1", label: "Behrouz" } });
     expect(ok.statusCode).toBe(200);
@@ -173,8 +173,14 @@ describe("the routes", () => {
     // No model in this server, so no card — but it was taken as a read, and the watch is still open.
     expect(["read", "failed"]).toContain(r.json().outcome);
 
-    const bad = await app.inject({ method: "POST", url: "/v1/botsapp/bots/sites/connected", headers: as(U), payload: { site: "example.com" } });
-    expect(bad.statusCode).toBe(400);
+    // Any public site connects, on no list at all; an address that is not one does not.
+    const any = await app.inject({ method: "POST", url: "/v1/botsapp/bots/sites/connected", headers: as(U), payload: { site: "www.myntra.com" } });
+    expect(any.statusCode).toBe(200);
+    expect(await store.login(U, "myntra.com")).not.toBeNull();
+    for (const site of ["10.0.0.1", "localhost", "printer.lan"]) {
+      const bad = await app.inject({ method: "POST", url: "/v1/botsapp/bots/sites/connected", headers: as(U), payload: { site } });
+      expect(bad.statusCode, site).toBe(400);
+    }
     await app.close();
   });
 
@@ -375,7 +381,18 @@ describe("bots.sites: the way in to a sign-in", () => {
     // As it is typed, not only on Find: a name typed and nothing pressed used to show nothing at all.
     const q = nodes.find((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")!;
     expect(JSON.stringify(q.on?.onChange)).toContain("/v1/botsapp/bots/sites/search?q=$state.q");
-    expect(JSON.stringify(q.on?.onSubmit)).toContain("/v1/botsapp/bots/sites/search?q=$state.q");
+    // Typing never asks the web; Find and the return key do, for a name nothing else answers (sites/find.ts).
+    expect(JSON.stringify(q.on?.onChange)).not.toContain("web=1");
+    expect(JSON.stringify(q.on?.onSubmit)).toContain("/v1/botsapp/bots/sites/search?q=$state.q&web=1");
+    // The Find button: a row whose words are "Find", pressing the same search with the web.
+    const findButton = nodes.find((n) => n.on?.onPress && (n.children ?? []).some((c) => JSON.stringify(c).includes('"Find"')));
+    expect(JSON.stringify(findButton?.on?.onPress ?? null)).toContain("&web=1");
+    // Any site: a name or an address. A row off the catalog says so under its address, and nothing found says what to try.
+    const all = JSON.stringify(on.s);
+    expect(all).toContain("A site's name or address");
+    expect(all).toContain("$state.found.results.0.note".replace("$state.", ""));
+    expect(all).toContain("type its address, like myntra.com");
+    expect(all).not.toContain("the ones we have checked");
     // Each row signs in at the page the catalog names for that site, never at a host typed in here.
     expect(search).toContain("$state.found.results.0.signIn");
     expect((on.s as { state?: Record<string, unknown> }).state).toMatchObject({ q: "" });

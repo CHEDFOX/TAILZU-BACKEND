@@ -1,5 +1,14 @@
 # Being built right now (read before you start)
 
+## 3 Dec: CONNECT ANY SITE, NOT ONLY SIX
+
+"Connect a site" used to find only the catalog's six (Amazon, Flipkart, Swiggy, Zomato, IRCTC, Blue Dart), and every gate
+behind it refused the rest. Now any public site connects (sites/gate.ts publicHost: never an IP, localhost or a private
+name; the server's browser is still held to public addresses by web/browser/guard.ts). The search answers as it is typed:
+the catalog's sites by name, any site typed as its address, and on Find a name we do not know looked up on the web
+(sites/find.ts, 30 a person a day). Rows off the catalog say they are not ones we checked. Server only: the apps draw it
+as they are. docs/sites.md "Finding a site".
+
 ## 3 Dec: TALK IS XOBE; "/" DRAWS EACH BOT, "@" WITH NOBODY ADDS SOMEBODY
 
 The one screen's name is Xobe now (the tab, the pill, "in Xobe"; verbs like "Talk freely" stay). In its bar, "/" draws each bot

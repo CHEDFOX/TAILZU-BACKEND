@@ -5,7 +5,7 @@
  * did not need. Nothing here runs on a clock — frames are pushed by the page and gated, and the panel ends on a
  * signal. These hold that, exactly, with no browser anywhere near them.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 process.env.NODE_ENV = "test";
 // The config is re-parsed whenever a test resets it, and a parse needs these: without them getConfig() throws,
@@ -212,14 +212,17 @@ describe("the panel", () => {
     vi.unstubAllEnvs(); resetConfigForTests();
   });
 
-  it("opens only on a site the server allows", async () => {
+  it("opens on any public site, and never on an address or a private name", async () => {
     envOn();
     const f = fakePage();
     const panels = new Panels({ hold: async () => f.page, store: new SiteStore(null) });
-    // On neither list: not a catalog entry (src/sites/catalog.ts) and not this server's CLOUD_BROWSER_SITES.
-    await expect(panels.open(U, "https://example.com/login")).rejects.toThrow(/can't sign in/i);
-    const v = await panels.open(U, "https://swiggy.com/login");
-    expect(v.site).toBe("swiggy.com");
+    // Not a public site: an IP address, this machine, the network behind it.
+    for (const url of ["https://127.0.0.1/login", "https://10.0.0.5/", "http://localhost:8080/", "https://router.lan/", "https://db.internal/"]) {
+      await expect(panels.open(U, url), url).rejects.toThrow(/can't sign in/i);
+    }
+    expect((await panels.open(U, "https://swiggy.com/login")).site).toBe("swiggy.com");
+    // Any site a person wants, on no list (what it is kept under once signed in is siteOf's: "myntra.com").
+    expect((await panels.open(U, "https://www.myntra.com/login")).site).toBe("www.myntra.com");
     vi.unstubAllEnvs(); resetConfigForTests();
   });
 
@@ -322,6 +325,7 @@ describe("the panel", () => {
 // ===================================================================== the ticket, and the page it is written into
 
 const { registerSitesRoutes: regRoutes } = await import("../src/routes/bots/botsSites.js");
+const { resetWebFindsForTests, WEB_FINDS_DAILY } = await import("../src/sites/find.js");
 const { Sites: SitesSvc } = await import("../src/sites/service.js");
 const { panelPage, PANEL_PAGE_CLOCK } = await import("../src/sites/panelHost.js");
 const { createHash } = await import("node:crypto");
@@ -506,9 +510,9 @@ describe("the page the panel is drawn in", () => {
   });
 });
 
-/** "Connect a site": the screen searches as a name is typed (screens/sites.ts), so one letter must not read as a search. */
-describe("finding a site by name (GET .../sites/search)", () => {
-  it("answers the catalog's own sign-in page; under two letters nothing was searched, so no q comes back", async () => {
+/** "Connect a site" (src/sites/find.ts): any site, by its name or its address; a name we do not know looked up on Find. */
+describe("finding a site (GET .../sites/search)", () => {
+  async function server(webSearch?: (q: string) => Promise<{ results: Array<{ title: string; url: string }> }>) {
     // From a clean slate: a test above leaves CLOUD_BROWSER_USERS naming somebody else.
     vi.unstubAllEnvs();
     vi.stubEnv("CLOUD_BROWSER", "true");
@@ -516,23 +520,78 @@ describe("finding a site by name (GET .../sites/search)", () => {
     vi.stubEnv("CONNECTOR_TOKEN_KEY", Buffer.alloc(32, 3).toString("base64"));
     vi.stubEnv("DEV_SKIP_AUTH", "true");
     resetConfigForTests();
-    try {
-      const store = new SiteStore(null);
-      const app = Fast();
-      regRoutes(app, RL2 as never, { sites: new SitesSvc({ visit: async () => ({ finalUrl: "", title: "", text: "", elements: [], state: { cookies: [] } }), store }) });
-      await app.ready();
-      const get = async (q: string) => (await app.inject({ method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}`, headers: { authorization: `Bearer ${U}` } })).json() as { q: string; results: Array<{ id: string; signIn: string }> };
-      const swi = await get("swi");
-      expect(swi.q).toBe("swi");
-      expect(swi.results[0]).toMatchObject({ id: "swiggy", signIn: "https://www.swiggy.com/auth" });
-      // The first letter: nothing searched, and not "Nothing by that name" either.
-      expect(await get("s")).toEqual({ q: "", results: [] });
-      expect(await get(" ")).toEqual({ q: "", results: [] });
-      // Two letters and nothing there: q comes back, so the screen can say so.
-      expect(await get("myntra")).toEqual({ q: "myntra", results: [] });
-      await app.close();
-    } finally {
-      vi.unstubAllEnvs(); resetConfigForTests();
+    resetWebFindsForTests();
+    const asked: string[] = [];
+    const app = Fast();
+    regRoutes(app, RL2 as never, {
+      sites: new SitesSvc({ visit: async () => ({ finalUrl: "", title: "", text: "", elements: [], state: { cookies: [] } }), store: new SiteStore(null) }),
+      ...(webSearch ? { webSearch: (async (q: string) => { asked.push(q); return { plan: {}, via: [], cached: false, ...(await webSearch(q)) }; }) as never } : {}),
+    });
+    await app.ready();
+    type Row = { id: string; name: string; host: string; signIn: string; checked: boolean; note?: string };
+    const get = async (q: string, web = false) => (await app.inject({
+      method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}${web ? "&web=1" : ""}`, headers: { authorization: `Bearer ${U}` },
+    })).json() as { q: string; web: boolean; results: Row[] };
+    return { app, get, asked };
+  }
+  afterEach(() => { vi.unstubAllEnvs(); resetConfigForTests(); });
+
+  it("the sites we checked by name, at their own sign-in page; under two letters nothing was searched", async () => {
+    const { app, get } = await server();
+    const swi = await get("swi");
+    expect(swi.q).toBe("swi");
+    expect(swi.results[0]).toMatchObject({ id: "swiggy", signIn: "https://www.swiggy.com/auth", checked: true });
+    expect(swi.results[0]!.note).toBeUndefined();
+    // The first letter: nothing searched, and not "Nothing by that name" either.
+    expect(await get("s")).toEqual({ q: "", web: false, results: [] });
+    expect(await get(" ")).toEqual({ q: "", web: false, results: [] });
+    await app.close();
+  });
+
+  it("any site typed as its address: its own row at once, opened as typed, and said not to be one we checked", async () => {
+    const { app, get } = await server();
+    const m = await get("myntra.com");
+    expect(m.results).toEqual([expect.objectContaining({ name: "Myntra", host: "myntra.com", signIn: "https://myntra.com/", checked: false, note: expect.stringMatching(/not one we've checked/i) })]);
+    // Written any way: a path is kept, http becomes https, the "www." is not what it is kept under.
+    expect((await get("http://www.zeptonow.com/login")).results[0]).toMatchObject({ host: "zeptonow.com", signIn: "https://www.zeptonow.com/login" });
+    // A catalog site typed as its address is the catalog's own row, at its own sign-in page.
+    expect((await get("swiggy.com")).results).toEqual([expect.objectContaining({ id: "swiggy", signIn: "https://www.swiggy.com/auth", checked: true })]);
+    // Never an address that is not a public site.
+    for (const q of ["127.0.0.1", "localhost:3000", "router.lan", "https://10.0.0.1/", "user:pw@myntra.com", "javascript:alert(1)", "files.internal"]) {
+      expect((await get(q)).results, q).toEqual([]);
     }
+    await app.close();
+  });
+
+  it("a name we do not know: nothing as it is typed, then its official site from the web on Find", async () => {
+    const { app, get, asked } = await server(async () => ({ results: [
+      { title: "Myntra: Wikipedia", url: "https://en.wikipedia.org/wiki/Myntra" },
+      { title: "Myntra Reviews | Read Customer Service Reviews", url: "https://www.trustpilot.com/review/myntra.com" },
+      { title: "Online Shopping for Women, Men, Kids Fashion & Lifestyle - Myntra", url: "https://www.myntra.com/" },
+      { title: "Myntra - Online Shopping App", url: "https://www.myntra.com/shop/app" },
+      { title: "Cheap shoes sale", url: "https://shoes-deals.example.net/" },
+    ] }));
+    const typed = await get("myntra");
+    expect(typed).toEqual({ q: "myntra", web: false, results: [] });
+    expect(asked).toEqual([]);
+    const found = await get("myntra", true);
+    expect(found.web).toBe(true);
+    // One row a site, only where the address carries the name: never the encyclopaedia, the review site or a stranger.
+    expect(found.results).toEqual([expect.objectContaining({ host: "myntra.com", signIn: "https://www.myntra.com/", checked: false, note: expect.stringMatching(/found on the web/i) })]);
+    expect(asked).toHaveLength(1);
+    // A name the catalog knows never asks the web.
+    await get("swiggy", true);
+    expect(asked).toHaveLength(1);
+    await app.close();
+  });
+
+  it("the web is asked only so often a day, and a lookup that fails is just nothing found", async () => {
+    let n = 0;
+    const { app, get } = await server(async () => { n++; if (n === 1) throw new Error("down"); return { results: [{ title: "Zepto", url: "https://www.zeptonow.com/" }] }; });
+    expect(await get("zepto", true)).toEqual({ q: "zepto", web: true, results: [] });
+    expect((await get("zepto", true)).results[0]).toMatchObject({ host: "zeptonow.com", name: "Zepto" });
+    for (let i = 0; i < 40; i++) await get("zepto", true);
+    expect(n).toBe(WEB_FINDS_DAILY);
+    await app.close();
   });
 });

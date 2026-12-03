@@ -128,20 +128,26 @@ function signInButton(site: string): Node {
   return button("Sign in", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }, { kind: "secondary", size: "md" });
 }
 
+/** Nothing connected yet: where to start (any site can be connected, so "no sites are set up" is never the words). */
+const CONNECT_ONE = "Connect a site below, and what it says shows up here.";
+
 /** How many results the field shows. The catalog is short on purpose, and a long list of sign-ins is not a thing to scroll. */
 const FOUND = 6;
 
 /**
- * FIND A SITE BY ITS NAME, AND SIGN IN AT THAT SITE'S OWN PAGE (src/sites/catalog.ts).
+ * CONNECT ANY SITE: BY ITS NAME, OR BY ITS ADDRESS (src/sites/find.ts).
  *
- * The name is what picks the host. A person who has to read a domain off a result and decide whether it is the
- * real one is doing the job phishing relies on them doing badly, so nothing here is typed in as an address and
- * nothing off the catalog is ever offered: the search answers vetted entries, and Sign in opens the page that
- * entry names. The host is shown under the name — not to be judged, but so that what they are about to sign in
- * to is never a surprise.
+ * As it is typed: the sites we have checked, found by name and signed in to at their own page (catalog.ts), and what was
+ * typed as an address ("myntra.com"), opened as it was typed. Find (or the return key) also looks a name we do not know
+ * up on the web. The host is under every name, and a row that is not one we checked says so under it: for those, the
+ * address is the thing to look at before signing in, and it is never hidden.
  */
 function findBlock(onPhone = false): Node[] {
   const search = call("GET", `${SITES_API}/search?q=$state.q`, undefined, {
+    assignTo: "found", fail: toast("Couldn't search just now."),
+  });
+  // Find: the same, and a name nothing else answers is looked up on the web.
+  const find = call("GET", `${SITES_API}/search?q=$state.q&web=1`, undefined, {
     assignTo: "found", fail: toast("Couldn't search just now."),
   });
   // One row a result, drawn like a list row and filled from the answer. A row with no result behind it is not there.
@@ -153,8 +159,10 @@ function findBlock(onPhone = false): Node[] {
     const line = row([
       col([
         text("", { size: 15, weight: 600, lineHeight: 20, bind: `${at}.name` }),
-        // The host, so what they are about to sign in to is never a surprise — not for them to judge.
+        // The host, so what they are about to sign in to is never a surprise.
         text("", { size: 12, color: C.meta, lineHeight: 16, bind: `${at}.host` }),
+        // A site we have not checked says so: then the address above is the thing to look at.
+        { ...text("", { size: 11.5, color: C.idle, lineHeight: 15, lines: 2, bind: `${at}.note` }), visibleIf: { truthy: `${at}.note` } } as Node,
       ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
       // "Connect", not "Sign in": this is the same act as connecting an app, and the word people meet it by in
       // Connected apps. Signing in is what happens inside it, and the line under the card says so.
@@ -174,14 +182,18 @@ function findBlock(onPhone = false): Node[] {
     sectionLabel("Connect a site"),
     row([
       // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
-      // reads as "nothing found". The server answers nothing under two letters, and Find and the return key still search.
-      inputBox([field("q", "q", "Search for a site, like Swiggy", { onSubmit: search, onChange: search })]),
-      button("Find", search, { kind: "secondary", size: "md" }),
+      // reads as "nothing found". The server answers nothing under two letters. Find and the return key look on the web too.
+      inputBox([field("q", "q", "A site's name or address", { onSubmit: find, onChange: search })]),
+      button("Find", find, { kind: "secondary", size: "md" }),
     ], { gap: 8, alignItems: "center" }),
     results,
     {
-      ...meta("Nothing by that name. The sites you can sign in to here are the ones we have checked.", { size: 13, color: C.idle, lines: 2 }),
-      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }] },
+      ...meta("Not one we know yet. Tap Find to look for it, or type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
+      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { falsy: "found.web" }] },
+    } as Node,
+    {
+      ...meta("Couldn't find that site. Type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
+      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
     } as Node,
     meta(onPhone
       ? "Connecting opens the site's own sign-in, here on your phone. You stay signed in on this phone, and your password never reaches us."
@@ -209,7 +221,7 @@ function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) 
     for (const w of open) body.push(watchCard(w, now));
     body.push(meta(STOPS_LINE, { size: 12, color: C.idle, lines: 2 }));
   } else {
-    body.push(emptyState({ title: NOTHING_WATCHED, body: d.logins.length ? "" : NONE_ALLOWED }));
+    body.push(emptyState({ title: NOTHING_WATCHED, body: d.logins.length ? "" : CONNECT_ONE }));
   }
 
   if (done.length) {
@@ -228,7 +240,7 @@ function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) 
       : "Only the slip that keeps you signed in is kept. Never your password.", { size: 12, color: C.idle, lines: 3 }));
   } else {
     body.push(sectionLabel("Signed in"));
-    body.push(meta(d.canAdd.length ? "Nothing yet." : NONE_ALLOWED, { size: 13, color: C.idle, lines: 2 }));
+    body.push(meta("Nothing yet.", { size: 13, color: C.idle, lines: 2 }));
   }
 
   // Finding a site by name, and signing in at its own page. Only offered to a build that can draw a panel: a
@@ -276,8 +288,8 @@ function reader(w: SiteWatchView): Node {
  * filling itself in; the WebView keeps what the site sets, so they stay signed in there. When the phone sees the
  * sign-in give way to a signed-in page it tells us the host — that, and nothing else, is what "connected" is here.
  *
- * Only a site this server allows: the address comes from the catalog (the search's Connect, or a row's Sign in), and
- * a screen opened with anything else draws a line, not a browser.
+ * Any public site over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
+ * in. Anything else — not https, an IP address, a private name — draws a line, not a browser.
  */
 function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   const host = hostOf(url);
