@@ -102,12 +102,17 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
+**The page is the search and nothing else** (`bots.sites`, 3 Dec 2026). No cards, no checking, no list of what is
+signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
+settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
+(`screens/sites.ts` `connectedSite`). "Any site" under Connect more is the way in to the search.
+
 "Connect a site" takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
 
 1. **The sites we have checked, by name** (`src/sites/catalog.ts`). Typing "Swiggy" picks the host, and Connect opens
    that site's own sign-in page, so for these nobody has to read a domain and judge it. A site that moves its sign-in
    is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
-   which is what the order history and "Watch orders" need.
+   which is what the order history needs.
 2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
    https exactly as typed. A catalog site typed as its address is the catalog's own row.
 3. **A name we do not know, on Find.** Find (or the return key) looks it up with our web search
@@ -215,10 +220,11 @@ on screen, then two quiet looks in a row with no "Sign in" left on the page (`si
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
 (`{ cookies: [], onPhone: true }`), under the site's one name (`gate.ts` `siteOf`: www.swiggy.com is swiggy.com).
 
-**Reading is the phone's too.** Once connected, the sites screen offers "Watch orders" where the catalog knows the
-site's orders page (`orders`). A watch whose turn it is gets an unseen `SiteView` in read mode on the sites screen:
-it opens the page with the session already on the phone, reads it by the server's own walk (`READ_PAGE`, the same
-code), and posts the words to `POST /sites/watch/:id/read`. From there it is the server's read exactly: signed out
+**Reading is the phone's too.** The app no longer offers a watch (3 Dec 2026: the sites page is only the search, and
+"Watch orders" went with its list); the routes remain. A watch whose turn it is was read by an unseen `SiteView` in
+read mode: it opens the page with the session already on the phone, reads it by the server's own walk (`READ_PAGE`,
+the same code), and posts the words to `POST /sites/watch/:id/read`. The order history's own unseen readers are drawn
+by Xobe's door and Your space (`screens/sites/forYou.ts` `historyReaders`), not by this page. From there it is the server's read exactly: signed out
 or not, three strikes, the model's card. **The manners stay here:** a read before the watch is due is answered from
 what the server already has, with no model call, and the screen only draws readers for watches that are due.
 
@@ -226,8 +232,8 @@ what the server already has, with no model call, and the screen only draws reade
 this server deploys. Every message back from the page is untrusted, parsed and capped on the phone and capped again
 by the route; the most a lying page can do is fake a read of itself for the one person looking at it.
 
-**Forget** removes the fact here; the site's own sign-in stays in the phone's WebView until they sign out on the
-site, as in any browser.
+**Disconnect** (in Connected apps) removes the fact here; the site's own sign-in stays in the phone's WebView until
+they sign out on the site, as in any browser.
 
 ## What is built, and what is not
 
@@ -238,8 +244,7 @@ the page reader, the `site_read` role, the service and its manners (`service.ts`
 
 * ~~**The routes and the screens.**~~ Built: `routes/bots/botsSites.ts`, `bots.sites` and the panel screen, and a
   way to add a site — `GET .../sites/search?q=&web=1` (any site: the catalog's by name, an address, a name looked
-  up on the web; "Finding a site" above), reached from Connected apps. The Activity cards from the mock are
-  still to come.
+  up on the web; "Finding a site" above), reached from Connected apps, where what is connected is listed too.
 * **The clock.** `dueNow()` answers which things are due; nothing calls it on a schedule yet.
 * **The phone's half of the panel.** The server side is done (`sites/panel.ts`, `sites/frames.ts`, `engine.hold()`,
   the routes); what is missing is the component that draws the frames and sends the taps. It lives in `app/**`, so

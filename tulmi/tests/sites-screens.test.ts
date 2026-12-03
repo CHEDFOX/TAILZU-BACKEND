@@ -75,16 +75,30 @@ async function draw(client: "phone" | "desktop", api: Record<string, unknown>) {
 }
 
 describe("bots.sites", () => {
-  it("draws the card with the site's own words, lint clean, on the phone and in the window", async () => {
-    for (const client of ["phone", "desktop"] as const) {
-      const d = await draw(client, { "GET /v1/botsapp/bots/sites": VIEW });
-      expect(lintTree(d.s.root!)).toEqual([]);
-      expect(d.texts).toEqual(expect.arrayContaining(["Behrouz Biryani", "Out for delivery, arriving by 9:42 pm", "Rahul is 1.2 km away"]));
-      // The stages are the site's, drawn as it named them.
-      expect(d.texts).toEqual(expect.arrayContaining(["Order placed", "Food ready", "On the way"]));
-      // And every card says where it came from.
-      expect(d.texts.some((t) => t.startsWith("from swiggy.com"))).toBe(true);
+  it("is the search and nothing else: no cards, no checking, no list of what is signed in", async () => {
+    const calls: Array<{ method: string; path: string }> = [];
+    const s = await buildBotsScreen({
+      screenId: "bots.sites", client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
+      can: new Set([...PHONE, "LiveView", "SiteView"]), desk: { pages: false, notes: false },
+    }, fakeDeps({ api: { "GET /v1/botsapp/bots/sites": VIEW }, calls }));
+    expect(lintTree(s.root!)).toEqual([]);
+    const nodes = walk(s.root!);
+    const texts = nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? ""));
+    expect(texts).toContain("Connect a site");
+    expect(nodes.some((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")).toBe(true);
+    // Nothing a watch or a sign-in would have drawn, and nothing read for it: the search asks as it is typed.
+    for (const gone of ["Behrouz Biryani", "Happening now", "Signed in", "For you", "Done", "Nothing to keep an eye on right now.", "Watch orders", "Forget"]) {
+      expect(texts, gone).not.toContain(gone);
     }
+    expect(texts.some((t) => t.startsWith("from swiggy.com"))).toBe(false);
+    expect(nodes.some((n) => n.type === "SiteView")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("the window says where to connect one, lint clean", async () => {
+    const d = await draw("desktop", {});
+    expect(lintTree(d.s.root!)).toEqual([]);
+    expect(d.texts).toContain("Connect a site from X0 Bot on your phone: Connected apps, then Any site.");
   });
 
   it("with the switch off it draws the not-switched-on page rather than failing", async () => {
@@ -93,12 +107,6 @@ describe("bots.sites", () => {
     const d = await draw("phone", {});
     expect(lintTree(d.s.root!)).toEqual([]);
     expect(d.texts).toContain("Not switched on");
-  });
-
-  it("nothing being watched is a plain empty state, not a broken one", async () => {
-    const d = await draw("phone", { "GET /v1/botsapp/bots/sites": { ...VIEW, watches: [] } });
-    expect(lintTree(d.s.root!)).toEqual([]);
-    expect(d.texts).toContain("Nothing to keep an eye on right now.");
   });
 });
 
@@ -340,8 +348,9 @@ describe("bots.site.signin", () => {
   });
 });
 
-describe("bots.sites: the way in to a sign-in", () => {
+describe("connected sites, in Connected apps (bots.apps)", () => {
   const NEEDS = { ...VIEW, logins: [{ site: "swiggy.com", who: "Rahul", usedAt: 1_000_000, needsSignIn: true }] };
+  const APPS = { enabled: true, connected: [], more: [], github: null };
 
   async function drawWith(can: string[], api: Record<string, unknown>) {
     const s = await buildBotsScreen({
@@ -351,19 +360,52 @@ describe("bots.sites: the way in to a sign-in", () => {
     const nodes = walk(s.root!);
     return { s, labels: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? "")) };
   }
+  async function apps(can: string[], sites: unknown, client: "phone" | "desktop" = "phone") {
+    const s = await buildBotsScreen({
+      screenId: "bots.apps", client, params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
+      can: new Set(can), desk: { pages: client === "desktop", notes: false },
+    }, fakeDeps({ api: { "GET /v1/you/apps": APPS, "GET /v1/botsapp/bots/sites": sites } }));
+    const nodes = walk(s.root!);
+    return { s, nodes, labels: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? "")) };
+  }
 
-  it("a slip that stopped working offers the sign-in, not Forget", async () => {
-    const d = await drawWith(PANEL_CAN, { "GET /v1/botsapp/bots/sites": NEEDS });
+  it("each connected site is listed with the apps, with Disconnect, and nothing about checking it", async () => {
+    const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "myntra.com", usedAt: 1, onPhone: true }] });
+    expect(lintTree(d.s.root!)).toEqual([]);
+    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "myntra.com", "Signed in on this phone", "Disconnect"]));
+    expect(d.labels).not.toContain("Behrouz Biryani");
+    expect(d.labels).not.toContain("Watch orders");
+    const acts = JSON.stringify(d.nodes.flatMap((n) => Object.values(n.on ?? {})));
+    expect(acts).toContain('"method":"DELETE","path":"/v1/botsapp/bots/sites/swiggy.com"');
+    // The way to the search, beside the apps there are to connect.
+    expect(d.labels).toContain("Any site");
+    expect(acts).toContain('"screenId":"bots.sites"');
+  });
+
+  it("a slip that stopped working offers the sign-in, not Disconnect", async () => {
+    const d = await apps(PANEL_CAN, NEEDS);
     expect(lintTree(d.s.root!)).toEqual([]);
     expect(d.labels).toContain("Sign in");
     expect(d.labels).toContain(SIGN_IN_AGAIN);
+    expect(d.labels).not.toContain("Disconnect");
   });
 
-  it("a build with no LiveView keeps Forget, because Sign in would open a screen it cannot draw", async () => {
-    const d = await drawWith(PHONE, { "GET /v1/botsapp/bots/sites": NEEDS });
+  it("a build with no LiveView keeps Disconnect, because Sign in would open a screen it cannot draw", async () => {
+    const d = await apps(PHONE, NEEDS);
     expect(lintTree(d.s.root!)).toEqual([]);
     expect(d.labels).not.toContain("Sign in");
-    expect(d.labels).toContain("Forget");
+    expect(d.labels).toContain("Disconnect");
+  });
+
+  it("the window lists them under the apps, and with sites off nothing is read for them", async () => {
+    const d = await apps(DESK, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }] }, "desktop");
+    expect(lintTree(d.s.root!)).toEqual([]);
+    expect(d.labels).toEqual(expect.arrayContaining(["Sites · 1", "Swiggy", "Signed in on your phone"]));
+    vi.stubEnv("CLOUD_BROWSER", "false");
+    resetConfigForTests();
+    const off = await apps(PANEL_CAN, VIEW);
+    expect(off.labels).not.toContain("Swiggy");
+    expect(off.labels).not.toContain("Any site");
   });
 
   it("a site is added by searching for it, and only with the panel", async () => {
@@ -399,7 +441,8 @@ describe("bots.sites: the way in to a sign-in", () => {
     expect((on.s as { state?: Record<string, unknown> }).state).toMatchObject({ q: "" });
 
     const off = await drawWith(PHONE, { "GET /v1/botsapp/bots/sites": fresh });
-    expect(off.labels).not.toContain("Connect a site");
+    expect(walk(off.s.root!).some((n) => n.type === "TextField")).toBe(false);
+    expect(off.labels).toContain("Signing in needs a newer version of the app.");
   });
 });
 
@@ -435,53 +478,6 @@ describe("signed in on the phone (SiteView)", () => {
     expect(d.nodes.some((n) => n.type === "SiteView")).toBe(false);
     const none = await panel(PHONE_CAN, {}, "javascript:alert(1)");
     expect(none.nodes.some((n) => n.type === "SiteView")).toBe(false);
-  });
-
-  const HELD = {
-    most: 6, canAdd: ["swiggy.com"],
-    logins: [{ site: "swiggy.com", usedAt: 1_000_000, onPhone: true }],
-    watches: [
-      { id: "w1", site: "swiggy.com", label: "Your orders", state: "open", url: "https://www.swiggy.com/my-account/orders", due: true },
-      { id: "w2", site: "swiggy.com", label: "Later", state: "open", url: "https://www.swiggy.com/my-account/orders", due: false },
-    ],
-  };
-
-  it("a watch whose turn it is gets an unseen reader on the phone, and its read goes to the server whole", async () => {
-    const s = await buildBotsScreen({
-      screenId: "bots.sites", client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
-      can: new Set(PHONE_CAN), desk: { pages: false, notes: false },
-    }, fakeDeps({ api: { "GET /v1/botsapp/bots/sites": HELD } }));
-    expect(lintTree(s.root!)).toEqual([]);
-    const readers = walk(s.root!).filter((n) => n.type === "SiteView");
-    expect(readers).toHaveLength(1);
-    expect(readers[0]!.props).toMatchObject({ mode: "read", url: "https://www.swiggy.com/my-account/orders", hosts: ["swiggy.com"] });
-    expect(readers[0]!.on?.onResult).toMatchObject({ kind: "callEndpoint", method: "POST", path: "/v1/botsapp/bots/sites/watch/w1/read", body: "$event" });
-  });
-
-  it("no reader for a site held by the server, or for a build without SiteView", async () => {
-    const serverHeld = { ...HELD, logins: [{ site: "swiggy.com", usedAt: 1 }] };
-    const a = await buildBotsScreen({
-      screenId: "bots.sites", client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
-      can: new Set(PHONE_CAN), desk: { pages: false, notes: false },
-    }, fakeDeps({ api: { "GET /v1/botsapp/bots/sites": serverHeld } }));
-    expect(walk(a.root!).some((n) => n.type === "SiteView")).toBe(false);
-    const b = await buildBotsScreen({
-      screenId: "bots.sites", client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
-      can: new Set([...PHONE, "LiveView"]), desk: { pages: false, notes: false },
-    }, fakeDeps({ api: { "GET /v1/botsapp/bots/sites": HELD } }));
-    expect(walk(b.root!).some((n) => n.type === "SiteView")).toBe(false);
-  });
-
-  it("once signed in on the phone, they are offered to keep an eye on their orders, at the site's own orders page", async () => {
-    const s = await buildBotsScreen({
-      screenId: "bots.sites", client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
-      can: new Set(PHONE_CAN), desk: { pages: false, notes: false },
-    }, fakeDeps({ api: { "GET /v1/botsapp/bots/sites": { ...HELD, watches: [] } } }));
-    const nodes = walk(s.root!);
-    const texts = nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? ""));
-    expect(texts).toContain("Watch orders");
-    expect(texts).toContain("Swiggy");
-    expect(JSON.stringify(nodes.flatMap((n) => Object.values(n.on ?? {})))).toContain("https://www.swiggy.com/my-account/orders");
   });
 });
 

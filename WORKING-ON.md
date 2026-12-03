@@ -1,5 +1,14 @@
 # Being built right now (read before you start)
 
+## 3 Dec: THE SITES PAGE IS ONLY THE SEARCH; CONNECTED SITES SIT WITH CONNECTED APPS
+
+The sites page drew For you cards, Happening now, Done, "Nothing to keep an eye on" and a Signed in list. Now it is a
+title and the search, and nothing else (it reads nothing either: `sitesOn` decides, the search asks as it is typed).
+What is connected is listed in Connected apps with the apps (phone: in the Connected list; window: Sites under the
+table, and tiles on the settings card), with Disconnect, or Sign in when the slip stopped working. "Any site" under
+Connect more opens the search. Gone with the list: "Watch orders", "Check with phone off", the orders-read line and the
+page's unseen watch readers (the order history's readers are still drawn by Xobe's door and Your space). Server only.
+
 ## 3 Dec: CONNECT ANY SITE, NOT ONLY SIX
 
 "Connect a site" used to find only the catalog's six (Amazon, Flipkart, Swiggy, Zomato, IRCTC, Blue Dart), and every gate

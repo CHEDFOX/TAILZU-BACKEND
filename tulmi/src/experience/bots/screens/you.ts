@@ -16,7 +16,8 @@
 
 import { loadTokens, tokenScreens, tokensCard, type TokenSummary } from "./you/tokens.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../../sites/gate.js";
-import { sitesScreens } from "./sites.js";
+import { connectedSite, sitesScreens } from "./sites.js";
+import { loadSites, type SiteLoginView } from "../sites.js";
 import { forYouScreens } from "./sites/forYou.js";
 import { orderScreens } from "./sites/order.js";
 import { siteActScreens } from "./sites/act.js";
@@ -78,6 +79,8 @@ interface AppsData {
   connected: Array<{ id: string; name: string; category: string; level: string; lastUsedAt: number | null; usedBy: string[]; needsSignIn?: boolean }>;
   more: Array<{ id: string; name: string; category: string; oneLine: string; usedBy: string[] }>;
   github: { repos: number } | null;
+  /** The sites they connected (src/sites), listed with their apps. Absent while sites are off for them. */
+  sites?: SiteLoginView[];
 }
 interface AppData {
   app: {
@@ -533,6 +536,25 @@ function usedByNode(ctx: BotsCtx, names: string[], extra?: string): Node {
 /** Whether this person gets the row to their own browser: the switch, and the list of who may use it (sites/gate.ts). */
 const browserFor = (ctx: BotsCtx): boolean => cloudBrowserOn() && mayUseCloudBrowser(ctx.user?.id ?? "");
 
+/** A connected site, drawn as a connected app is: its mark, its name, how it is held, and Disconnect (or Sign in). */
+function siteRow(ctx: BotsCtx, l: SiteLoginView): Node {
+  const s = connectedSite(ctx, l);
+  return row([
+    appIcon("Site"),
+    col([text(s.name, { size: 15, lineHeight: 20, lines: 1 }), meta(s.sub, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }),
+    s.action,
+  ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 });
+}
+
+/** The way to the search (bots.sites): any site, by its name or address. The only way in to it from the app. */
+function anySiteRow(): Node {
+  return row([
+    appIcon("Site"),
+    col([text("Any site", { size: 15 }), meta("By its name or address", { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
+    text("Connect", { size: 14, weight: 600 }),
+  ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.sites));
+}
+
 function appsPhone(ctx: BotsCtx, d: AppsData | undefined) {
   const head = [title("Connected apps"), meta("Bots only use what you allowed. Tap one to change it.", { size: 14, color: C.grey70 })];
   if (!d) return page(ctx, { back: true, nav: "you", title: "Connected apps", body: [...head, couldNot("your apps")] });
@@ -544,6 +566,17 @@ function appsPhone(ctx: BotsCtx, d: AppsData | undefined) {
       col([text(a.name, { size: 15, lineHeight: 20 }), usedByNode(ctx, a.usedBy)], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }),
       meta(a.needsSignIn ? "Sign in again" : ago(ctx, a.lastUsedAt), { size: 12 }),
     ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.appConnect, { id: a.id }))),
+    // The sites they connected, listed with the apps (screens/sites.ts connectedSite).
+    ...(d.sites ?? []).map((l) => siteRow(ctx, l)),
+  ];
+  // Any site, beside the apps there are to connect: the search (bots.sites). Only for whom sites are on.
+  const more = [
+    ...(browserFor(ctx) ? [anySiteRow()] : []),
+    ...d.more.slice(0, 4).map((a) => row([
+      appIcon(a.category),
+      col([text(a.name, { size: 15 }), meta(a.oneLine, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
+      text("Connect", { size: 14, weight: 600 }),
+    ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.appConnect, { id: a.id }))),
   ];
   return page(ctx, {
     back: true, nav: "you", title: "Connected apps", gap: 18,
@@ -551,19 +584,7 @@ function appsPhone(ctx: BotsCtx, d: AppsData | undefined) {
       ...head,
       rows.length ? col([sectionLabel(`Connected · ${rows.length}`), listCard(rows)], { gap: 8 })
         : emptyState({ pose: "hello", title: "No apps yet", body: "Connect one and your bots can work in it for you." }),
-      // A shop or a service with no connector to offer: they sign in to it themselves, in a browser that is theirs
-      // (docs/sites.md). This is the only way in to it from the app; without it the screen exists and nothing reaches it.
-      ...(browserFor(ctx) ? [col([sectionLabel("Sites you sign in to"), listCard([listRow({
-        left: appIcon("Shopping"),
-        label: "Sign in to a site",
-        sub: "Shops and services with no app to connect — your orders, bills and parcels",
-        onPress: open(SCREENS.sites),
-      })])], { gap: 8 })] : []),
-      ...(d.more.length ? [col([sectionLabel("Connect more"), listCard(d.more.slice(0, 4).map((a) => row([
-        appIcon(a.category),
-        col([text(a.name, { size: 15 }), meta(a.oneLine, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
-        text("Connect", { size: 14, weight: 600 }),
-      ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.appConnect, { id: a.id }))))], { gap: 8 })] : []),
+      ...(more.length ? [col([sectionLabel("Connect more"), listCard(more)], { gap: 8 })] : []),
       meta("Disconnecting an app stops every bot that uses it.", { size: 12, align: "center" }),
     ],
   });
@@ -587,6 +608,8 @@ function appsDesk(ctx: BotsCtx, d: AppsData | undefined) {
           usedByNode(ctx, a.usedBy, a.extra), a.can, a.last,
         ]), { onRow: (i) => list[i]!.go })
         : emptyState({ pose: "hello", title: "No apps yet", body: "Connect one and your bots can work in it for you." }),
+      // The sites they connected, under the apps: a table's columns (used by, last used) are an app's, not a site's.
+      ...(d.sites?.length ? [col([sectionLabel(`Sites · ${d.sites.length}`), listCard(d.sites.map((l) => siteRow(ctx, l)))], { gap: 8 })] : []),
       ...(d.more.length ? [col([sectionLabel("Connect more"), row(d.more.slice(0, 3).map((a) => card([
         row([appIcon(a.category, 18), col([text(a.name, { size: 14, weight: 500 }), meta(a.oneLine, { size: 12, lines: 2 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 })], { gap: 10, alignItems: "flex-start" }),
         button("Connect", open(SCREENS.appConnect, { id: a.id }), { kind: "secondary", size: "md" }),
@@ -794,7 +817,15 @@ export const youScreens: BotsScreen[] = [
     },
     build: (ctx, d) => (ctx.client === "desktop" ? deleteDesk(ctx, d) : deletePhone(ctx, d)),
   }),
-  screen<AppsData>({ id: SCREENS.apps, load: (_ctx, deps) => deps.api<AppsData>("GET", "/v1/you/apps"), build: (ctx, d) => (ctx.client === "desktop" ? appsDesk(ctx, d) : appsPhone(ctx, d)) }),
+  screen<AppsData>({
+    id: SCREENS.apps,
+    // The apps, and the sites they connected (nothing is read for sites while they are off for this person).
+    load: async (ctx, deps) => {
+      const [apps, sites] = await Promise.all([deps.api<AppsData>("GET", "/v1/you/apps"), loadSites(deps, ctx.user?.id)]);
+      return sites ? { ...apps, sites: sites.logins } : apps;
+    },
+    build: (ctx, d) => (ctx.client === "desktop" ? appsDesk(ctx, d) : appsPhone(ctx, d)),
+  }),
   screen<AppData>({
     id: SCREENS.appConnect,
     load: async (ctx, deps) => {
@@ -809,11 +840,12 @@ export const youScreens: BotsScreen[] = [
     id: SCREENS.settings,
     load: async (ctx, deps) => {
       if (ctx.client !== "desktop") return deps.api<YouData>("GET", `/v1/you?${tz(ctx)}`);
-      const [you, apps] = await Promise.all([
+      const [you, apps, sites] = await Promise.all([
         deps.api<SettingsData["you"]>("GET", `/v1/you?${tz(ctx)}`).catch(() => undefined),
         deps.api<SettingsData["apps"]>("GET", "/v1/you/apps?all=1").catch(() => undefined),
+        loadSites(deps, ctx.user?.id),
       ]);
-      return { you, apps };
+      return { you, apps, ...(sites ? { sites: sites.logins } : {}) };
     },
     build: (ctx, d) => (ctx.client === "desktop" ? settingsCard(ctx, d as SettingsData | undefined) : settingsPage(ctx, d as YouData | undefined)),
   }),

@@ -2,7 +2,7 @@
  * WHAT X0 HAS READY FOR SOMEONE ON A SITE, AND WHAT IT DID FOR THEM THERE (src/sites/history, docs/site-portrait.md §4).
  *
  *   bots.site.forYou (params: site)   one site's page: Ready for you, Done for you, and a way to forget it all
- *   siteCard(p)                       one site in a card, for the Sites page and Your space: a section per site
+ *   siteCard(p)                       one site in a card, for Your space: a section per site
  *   historyReaders(ctx, readers)      the unseen reads of an orders page that is due, drawn by whichever of those is open
  *
  * WHAT IS FOR THEM, NOT HOW IT WAS LEARNED. Everything X0 works out about a person — their taste, their habits, their

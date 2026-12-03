@@ -102,7 +102,7 @@ export class SiteHistories {
     return !m.readAt || this.now() - m.readAt >= HISTORY_EVERY_MS;
   }
 
-  /** How the last read of each signed-in site's orders page went, for the Sites screen (0122). */
+  /** How the last read of each signed-in site's orders page went (0122). Kept; no screen draws it since 3 Dec 2026. */
   async lastReads(userId: string): Promise<Array<{ site: string; outcome: string; at: number; orders: number }>> {
     if (!mayUseCloudBrowser(userId)) return [];
     const out: Array<{ site: string; outcome: string; at: number; orders: number }> = [];
@@ -165,7 +165,7 @@ export class SiteHistories {
     const now = this.now();
     const mark = await this.store.mark(userId, site);
     // A read that found nothing is tried again in RETRY_MS, not in twelve hours: what it hit (a sign-in, a page that had
-    // not drawn its orders yet) is often gone by then. How it went is kept, and the Sites screen says so (0122).
+    // not drawn its orders yet) is often gone by then. How it went is kept (0122).
     const soon = now - HISTORY_EVERY_MS + RETRY_MS;
     if (looksSignedOut({ ...page, state: { cookies: [] } })) {
       await this.store.setMark(userId, site, { readAt: soon, outcome: "signed_out", ...(mark.hash ? { hash: mark.hash } : {}) });

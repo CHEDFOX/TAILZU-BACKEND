@@ -27,7 +27,7 @@ the phone, signed in  →  an unseen SiteView reads the orders page (historyRead
 ```
 
 * **Only the site's own orders page, only on the phone, at most every 12 hours** (`HISTORY_EVERY_MS`). The reader is
-  drawn by the Sites page, Your space and the portrait page when a read is due, so a portrait fills in after a sign-in
+  drawn by Xobe's door, Your space and the portrait page when a read is due, so a portrait fills in after a sign-in
   with nothing else to tap.
 * **The same page twice costs nothing**: its hash is kept, and an unchanged page is not sent to a model.
 * **The page is data.** Fenced for the model, which is told to copy what it shows. The restaurant links the phone read
@@ -140,7 +140,7 @@ a button that opens the site at the restaurant.
 
 Not shown, on purpose: the taste profile, habits, moments, charts, counts, percentages, the list of orders read.
 
-A section per site: on the Sites page ("For you") and in Your space ("From your sites"), a card per site says what is
+A section per site: in Your space ("From your sites"; the Sites page is only the search since 3 Dec 2026), a card per site says what is
 ready there and the last thing done, and opens its page.
 
 ## 4c. Real pictures

@@ -12,7 +12,10 @@
  * small card with all it does and what happens to what X0 Bot reads there, for a window that draws one (HOVER_HINT); any other
  * window gets the tiles without it.
  *
- * Its data: GET /v1/you (plan, usage, settings, the download link, language) and GET /v1/you/apps?all=1 (every app, with its line).
+ * The sites they connected (src/sites) are tiles beside the apps, and "Any site" under them goes to the search (bots.sites).
+ *
+ * Its data: GET /v1/you (plan, usage, settings, the download link, language), GET /v1/you/apps?all=1 (every app, with its line)
+ * and, while sites are on for them, the sites they connected (experience/bots/sites.ts loadSites).
  */
 
 import type { Node, ActionRef } from "../../../../../../shared/types/sdui.js";
@@ -23,6 +26,8 @@ import {
   type BotsCtx, box, icon, C, row, text, open, SCREENS, page, col, meta, secondaryButton, switchMark, when, back, seq, percent, hasSpaces,
 } from "../../kit.js";
 import { kbd } from "../keybotParts.js";
+import { catalogFor } from "../../../../sites/catalog.js";
+import type { SiteLoginView } from "../../sites.js";
 import { glyph, G, openUrl, toast, refresh, oops, exportAction, type Settings } from "./parts.js";
 import { type UsageMeter, meterOf, face, youName, signOut } from "./you.js";
 
@@ -52,6 +57,8 @@ export interface SettingsData {
     more: Array<SettingsApp & { usedBy: string[] }>;
     github: { repos: number } | null;
   };
+  /** The sites they connected, beside the apps. Absent while sites are off for them. */
+  sites?: SiteLoginView[];
 }
 
 const HELP = { mail: "mailto:support@x0bot.com", privacy: "https://x0bot.com/privacy", terms: "https://x0bot.com/terms" };
@@ -195,6 +202,19 @@ function appTile(ctx: BotsCtx, a: SettingsApp, xode = false): Node {
   ], { gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: BOX_LINE, backgroundColor: C.paper, minWidth: 0 });
 }
 
+/** A site they connected, as a tile beside the apps: a link mark, its name, Connected (or Sign in again). Opens Connected apps. */
+function siteTile(l: SiteLoginView): Node {
+  const mark = box([icon("link", { size: 20 })], { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 });
+  const right: Node = l.needsSignIn
+    ? text("Sign in again", { size: 12, color: C.meta })
+    : row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2e9e5b" }), text("Connected", { size: 12, color: C.meta })], { gap: 6 });
+  return row([
+    mark,
+    text(catalogFor(l.site)?.name ?? l.site, { size: 14, weight: 500, lineHeight: 18, lines: 2, style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } }),
+    right,
+  ], { gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: BOX_LINE, backgroundColor: C.paper, minWidth: 0 }, open(SCREENS.apps));
+}
+
 function apps(ctx: BotsCtx, d: SettingsData): Node {
   const a = d.apps;
   if (!a) return part("Connected apps", [line({ label: "Couldn't load your apps", sub: "Close this and open it again in a moment." })]);
@@ -203,9 +223,9 @@ function apps(ctx: BotsCtx, d: SettingsData): Node {
   const hover = ctx.can.has(HOVER_HINT);
   return part("Connected apps", [
     // Three across, every tile the same width (a Grid with columns; the window draws it as a CSS grid).
-    { type: "Grid", props: { columns: 3, gap: 10 }, style: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 }, children: all.map((x) => appTile(ctx, x, !!a.github)) },
-    // Shops and services with no app to connect (src/sites): what is signed in and watched, from the phone or here.
-    line({ label: "Sites you sign in to", sub: "Shops and services with no app to connect — your orders, bills and parcels", onPress: open(SCREENS.sites) }),
+    { type: "Grid", props: { columns: 3, gap: 10 }, style: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 }, children: [...all.map((x) => appTile(ctx, x, !!a.github)), ...(d.sites ?? []).map(siteTile)] },
+    // Any site, with no app to connect (src/sites): the search. Connecting happens on the phone; this page says so.
+    line({ label: "Any site", sub: "Connect one by its name or address, like myntra.com", onPress: open(SCREENS.sites) }),
   ], `Your bots use an app only when you ask.${hover ? " Point at an app's icon to see what it does." : ""}`);
 }
 
