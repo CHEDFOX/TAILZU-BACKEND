@@ -12,7 +12,8 @@ import {
 } from "../../kit.js";
 import { modeHead, pinnedHead } from "../shell/modeHead.js";
 import { askFiles, insertCard, insertKey, INSERT_PATHS, ON_ASK } from "../../ask.js";
-import { uploadChip } from "../../media.js";
+import { pasteAdd, uploadChip } from "../../media.js";
+import { canPasteFiles } from "../../copy.js";
 
 /**
  * THE TWO WAYS TO ANOTHER PROJECT, and they belong on a PROJECT'S OWN PAGE as much as on the overview.
@@ -154,7 +155,7 @@ export function numberDot(n: number | string, kind: "plain" | "done" | "now" | "
 }
 
 /** A text field drawn by the kit's rules (no box of its own: the caller draws the edge). */
-export function field(path: string, placeholder: string, o: { onSubmit?: ActionRef; multiline?: boolean; size?: number; minHeight?: number; label?: string } = {}): Node {
+export function field(path: string, placeholder: string, o: { onSubmit?: ActionRef; onPasteFiles?: ActionRef; multiline?: boolean; size?: number; minHeight?: number; label?: string } = {}): Node {
   const size = o.size ?? 16;
   return {
     type: "TextField", id: path, bind: { value: path },
@@ -163,7 +164,10 @@ export function field(path: string, placeholder: string, o: { onSubmit?: ActionR
       minHeight: o.minHeight ?? 44, color: C.ink, ...(o.multiline ? { multiline: true } : { returnKeyType: o.onSubmit ? "send" : "done" }),
       accessibilityLabel: o.label ?? placeholder,
     },
-    ...(o.onSubmit && !o.multiline ? { on: { onSubmit: o.onSubmit } } : {}),
+    // onPasteFiles: a picture pasted into it goes on the ask (copy.ts; PasteFiles).
+    ...((o.onSubmit && !o.multiline) || o.onPasteFiles ? { on: {
+      ...(o.onSubmit && !o.multiline ? { onSubmit: o.onSubmit } : {}), ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}),
+    } } : {}),
     style: {
       flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: o.minHeight ?? 44, paddingHorizontal: 0, paddingVertical: 0,
       fontFamily: FACE.regular, fontSize: size, lineHeight: Math.round(size * 1.4), color: C.ink, borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none",
@@ -275,7 +279,11 @@ export function taskBar(ctx: BotsCtx, o: { projectId?: string; placeholder?: str
   const withFiles = codeAsk(ctx, "$state.task", { statePath: "task", attachments: true, ...(o.projectId ? { projectId: o.projectId } : {}) });
   const send: ActionRef = key.length ? { kind: "condition", if: ON_ASK, then: withFiles, else: plain } : plain;
   const bar = row([
-    field("task", o.placeholder ?? "Tell Xode what to do…", { onSubmit: send, size: desk ? 15 : 16, label: "Tell Xode what to do" }),
+    field("task", o.placeholder ?? "Tell Xode what to do…", {
+      onSubmit: send, size: desk ? 15 : 16, label: "Tell Xode what to do",
+      // A picture pasted into the box goes on the ask, as an inserted one does (copy.ts).
+      ...(key.length && canPasteFiles(ctx) ? { onPasteFiles: pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, max: INSERT_PATHS.most }) } : {}),
+    }),
     roundInk("send", send, "Send", desk ? 46 : 48),
   ], { gap: 10, borderWidth: 1, borderColor: C.line, borderRadius: desk ? 30 : 28, paddingVertical: 6, paddingRight: 6, paddingLeft: desk ? 20 : 18, flexGrow: 1, flexShrink: 1, minWidth: 0 });
   return col([

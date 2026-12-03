@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 3 Dec: COPY AND PASTE IN EVERY CHAT
+
+Nothing in a chat could be copied, and a picture on the clipboard could not be pasted into the box. Now, in Xobe, the bots'
+chats, Xode, spaces and person chats: words are selectable (TextSelect), a phone that cannot select gets a long press that
+copies the whole message, every answer has Copy beside Share/Report (markdown marks off; works on every build), a picture's
+long press copies it (copyImage, CopyImage; older phones get the share sheet), and the boxes take a pasted picture
+(onPasteFiles, PasteFiles; an uploadFile with pick "clipboard" into the same lists as an inserted photo). The insert card's
+Paste puts a picture on the ask, else the clipboard's words. One place for the rules: experience/bots/copy.ts. Phone: JS
+over the air (a "Paste picture" key over the box, the system's own paste button on iOS 16+). Window: a new installer (paste
+in the box, right-click Copy / Copy Image / Copy Link / Cut / Paste). docs/copy-paste.md.
+
 ## 3 Dec: REAL LOGOS FOR SITES THAT REFUSE US
 
 Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit and most big shops answer this server's honest bot with a 403 or a holding

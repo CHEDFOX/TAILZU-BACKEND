@@ -57,7 +57,7 @@ export function uploadPick(pick: UploadPick, list: string, then?: ActionRef): Ac
  * `max` is the ask door's own limit (routes/bots/botsShell.ts takes 8), and `appendState` drops the oldest past it,
  * so the two lists cannot run past what will be sent or get out of step with each other.
  */
-export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; max?: number; then?: ActionRef }): ActionSpec {
+export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
   const max = o.max ?? 8;
   return {
     kind: "uploadFile", pick, path: "/v1/files", assignTo: "sent", progressTo: "up", maxBytes: UPLOAD_MAX_BYTES,
@@ -69,7 +69,17 @@ export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; ma
       o.then,
     ),
     onError: seq({ kind: "clearState", path: "up" }, toastError("$event")),
+    ...(o.onCancel ? { onCancel: o.onCancel } : {}),
   };
+}
+
+/**
+ * A PICTURE PASTED INTO THE BOX (copy.ts; PasteFiles): it goes on the message as an inserted one does, into the same lists.
+ * The box runs this once for each file the paste carried (uploadFile pick "clipboard" takes it); `onCancel`: nothing was
+ * there to take (a Paste key falls back to the clipboard's words).
+ */
+export function pasteAdd(o: { list: string; shots: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+  return uploadAdd("clipboard", o);
 }
 
 /** Take the sent file off the ask. */

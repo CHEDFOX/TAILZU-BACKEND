@@ -66,7 +66,8 @@ import { ABOUT_PATH } from "../firstRun/aboutCard.js";
 import { arrivalCard, ARRIVAL_PATH } from "../firstRun/arrivalCard.js";
 import { PUSH_ASK_PATH } from "../pushAsk.js";
 import type { About } from "../firstRun/parts.js";
-import { canUpload, uploadChip } from "../../media.js";
+import { canUpload, pasteAdd, uploadChip } from "../../media.js";
+import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
 import { askFiles, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
@@ -273,7 +274,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     })
     : [];
   // The words, as every chat draws them; the lists left out where the drawing already shows them (docs/show.md section 4).
-  const words = answerWords(t, look.color, drawn.length > 0);
+  const words = answerWords(ctx, t, look.color, drawn.length > 0);
   // A routine is not an answer: it is a card to save, and it IS this turn (docs/front-door.md, src/routines).
   const token = t.did?.routine ? openRoutine(t.did.routine) : "";
   const routine = isRoutineToken(token) ? routineCard(ctx, token, "") : [];
@@ -308,9 +309,10 @@ function openRoutine(raw: string): string {
  * none: its card is the answer. Where the drawing already shows the answer's own lists, they are left out of the words
  * so nothing is shown twice (docs/show.md section 4) — the words are kept whole on the turn for Share and Report.
  */
-function answerWords(t: ChatTurn, color: string, drawnLists: boolean): Node[] {
+function answerWords(ctx: BotsCtx, t: ChatTurn, color: string, drawnLists: boolean): Node[] {
   if (!t.text.trim()) return [];
-  return answerBlocks(t.text, color, 15, drawnLists && t.show?.lists === "drawn" ? { lists: false } : {});
+  // `ctx`: each paragraph selectable where the build can (copy.ts), as every chat's are.
+  return answerBlocks(t.text, color, 15, { ctx, ...(drawnLists && t.show?.lists === "drawn" ? { lists: false } : {}) });
 }
 
 /**
@@ -472,6 +474,8 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // A file on its way, then what is on the ask with its own send (ask.ts askFiles): a photo on its own is a message.
   const above = (sendIt: ActionRef): Node[] => (up ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
   const key = insertKey(ctx, box);
+  // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles).
+  const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, max: INSERT_PATHS.most }) : undefined;
   const moment = askMoment(ctx, {
     slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up,
   });
@@ -493,13 +497,14 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
       // Nobody in "@" yet (or nobody by that name): a + and "add people", which opens the card below (addPersonCard).
       ...(canAddPeople(ctx) ? { addPeople: { label: "add people", action: setState(ADDING, true) } } : {}),
     }, send(ctx, { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(up ? { attach: true } : {}) }));
+    if (paste) field.on = { ...(field.on ?? {}), onPasteFiles: paste };
     const filled = col([field], { flexGrow: 1, flexShrink: 1, minWidth: 0 });
     const sendFiles = send(ctx, { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, attach: true });
     return [moment, ...above(sendFiles), withKey(inputBox([filled], { radius: 24, pad: 4, grow: true })), ...insertCard(ctx, box), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
-  const plain = sendField("talk", "talk", "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", grow: key.length > 0 });
+  const plain = sendField("talk", "talk", "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", grow: key.length > 0, ...(paste ? { onPasteFiles: paste } : {}) });
   return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", attach: true })), withKey(plain), ...insertCard(ctx, box)];
 }
 
@@ -589,9 +594,11 @@ function sentFiles(ctx: BotsCtx, files: readonly TurnFile[]): Node {
   const rest = files.filter((f) => !pics.includes(f));
   const size = pics.length === 1 ? 200 : 120;
   return col([
-    ...(pics.length ? [row(pics.map((f) => picture(filePictureUrl(userId, f.id), size, size, {
-      radius: 16, fit: "cover", background: C.surface, label: f.name,
-    })), { gap: 6, flexWrap: "wrap", justifyContent: "flex-end" })] : []),
+    // A long press copies the picture (copy.ts), as a chat's pictures can be.
+    ...(pics.length ? [row(pics.map((f) => {
+      const url = filePictureUrl(userId, f.id);
+      return copyablePicture(ctx, picture(url, size, size, { radius: 16, fit: "cover", background: C.surface, label: f.name }), url, f.name);
+    }), { gap: 6, flexWrap: "wrap", justifyContent: "flex-end" })] : []),
     ...rest.map((f) => row([
       row([icon(f.kind === "image" ? "camera" : "clip", { size: 14, color: C.meta }), text(f.name, { size: 13, lineHeight: 18, lines: 1, style: { flexShrink: 1 } })], {
         gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper,
@@ -614,7 +621,8 @@ function madePictures(ctx: BotsCtx, images: readonly TurnImage[]): Node {
     let url = "";
     try { url = `${publicOrigin()}${signMedia(pictureKey(userId, im.id, im.type))}`; } catch { url = ""; }
     if (!url) return box([], { width: size, height: size, borderRadius: 18, backgroundColor: C.surface });
-    return labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), { kind: "openUrl", url }, "Open the picture");
+    // A tap opens it whole; a long press copies it (copy.ts).
+    return copyablePicture(ctx, labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), { kind: "openUrl", url }, "Open the picture"), url, "Picture");
   }), { gap: 8, flexWrap: "wrap" });
 }
 

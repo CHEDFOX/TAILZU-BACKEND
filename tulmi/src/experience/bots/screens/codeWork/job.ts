@@ -148,12 +148,12 @@ function history(ctx: BotsCtx, turns: readonly ChatTurn[], size: number, budget:
       meta(`Show ${folded.length} earlier ${folded.length === 1 ? "question" : "questions"}`, { size: 13 }),
     ], { gap: 6, alignItems: "center", alignSelf: "center", paddingVertical: 6 }, { kind: "toggleState", path: fold }), "Show earlier questions")));
     out.push(when({ truthy: fold }, col(folded.flatMap((t) => [
-      mine(t.q, size - 1),
+      mine(t.q, size - 1, ctx),
       text(clip(t.a.replace(/[#*`_]/g, "").replace(/\s+/g, " ").trim(), FOLDED_ANSWER), { size: size - 2, lineHeight: Math.round((size - 2) * 1.45), color: C.meta }),
     ]), { gap: 10 })));
   }
   for (const t of full) {
-    out.push(mine(t.q, size), t.a ? reportable(theirs(t.a, { size }), t.a) : meta("Xode didn't send words back.", { size: 13 }));
+    out.push(mine(t.q, size, ctx), t.a ? reportable(theirs(t.a, { size, ctx }), t.a, ctx) : meta("Xode didn't send words back.", { size: 13 }));
     /**
      * What the answer drew under its words (src/show, docs/show.md): a copiable command, a table of files, a severity, and
      * anything the open `part` named. `live: false` because this chat's Send is not the bots chat's: a control that sends
@@ -176,15 +176,15 @@ function conversation(ctx: BotsCtx, d: JobData | undefined, p: { asked?: string;
   const budget = { left: SCREEN_DOTS };
   if (p.before?.length) out.push(...history(ctx, p.before, size, budget, 2, "earlierBefore"));
   if (d) {
-    out.push(mine(d.job.task, size));
+    out.push(mine(d.job.task, size, ctx));
     for (const e of d.log) {
       if (e.kind !== "question") continue;
-      out.push(theirs(e.text, { size }));
-      if (typeof e.data?.answer === "string") out.push(mine(e.data.answer, size));
+      out.push(theirs(e.text, { size, ctx }));
+      if (typeof e.data?.answer === "string") out.push(mine(e.data.answer, size, ctx));
     }
     const w = d.agent?.waiting;
-    if (w?.kind === "question" && w.question && !d.log.some((e) => e.kind === "question" && e.text === w.question)) out.push(theirs(w.question, { size }));
-    if (d.agent?.report?.text) out.push(reportable(theirs(d.agent.report.text, { size }), d.agent.report.text));
+    if (w?.kind === "question" && w.question && !d.log.some((e) => e.kind === "question" && e.text === w.question)) out.push(theirs(w.question, { size, ctx }));
+    if (d.agent?.report?.text) out.push(reportable(theirs(d.agent.report.text, { size, ctx }), d.agent.report.text, ctx));
   }
   const turns = p.turns ?? [];
   // The question just asked is the chat's last turn once it is kept; drawn from the params only when it was not.
@@ -194,8 +194,8 @@ function conversation(ctx: BotsCtx, d: JobData | undefined, p: { asked?: string;
     out.push(...(kept ? history(ctx, turns.slice(0, -1), size, budget, SHOW_TURNS - 1) : history(ctx, turns, size, budget, p.asked ? SHOW_TURNS - 1 : SHOW_TURNS)));
   }
   if (p.asked) {
-    out.push(mine(p.asked, size));
-    out.push(p.answer ? reportable(theirs(p.answer, { size, ...(p.flow ? { flow: p.flow } : {}) }), p.answer) : meta("Xode didn't send words back. Ask again?", { size: 13 }));
+    out.push(mine(p.asked, size, ctx));
+    out.push(p.answer ? reportable(theirs(p.answer, { size, ctx, ...(p.flow ? { flow: p.flow } : {}) }), p.answer, ctx) : meta("Xode didn't send words back. Ask again?", { size: 13 }));
   }
   return out;
 }

@@ -93,7 +93,7 @@ export function attachScreen(ctx: BotsCtx, d: AttachData | undefined) {
     ...(desk ? [meta(`It uses them only for this chat and never shares them outside ${c.projectName}.`, { size: 12 })] : [])], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 })], { gap: 10 });
   const context: Node[] = [
     head({ title: "Xode", size: 17, sub: meta(c.projectName, { size: 12 }), avatar: true }),
-    ...(d?.job ? [mine(d.job.job.task), ...(d.job.agent?.waiting?.question ? [theirs(d.job.agent.waiting.question)] : [])] : []),
+    ...(d?.job ? [mine(d.job.job.task, 15, ctx), ...(d.job.agent?.waiting?.question ? [theirs(d.job.agent.waiting.question, { ctx })] : [])] : []),
   ];
   if (desk) {
     return page(ctx, {

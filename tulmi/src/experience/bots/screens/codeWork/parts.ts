@@ -17,6 +17,7 @@ import {
 } from "../../kit.js";
 import { reportAnswer } from "../../reportAction.js";
 import { toProject } from "../code/parts.js";
+import { copyableWords, copyWords, plainWords as pasteable, selectable } from "../../copy.js";
 
 export const CODE = botLook("code");
 export const MOSS = CODE.color;
@@ -234,33 +235,43 @@ export function askCode(ctx: BotsCtx, c: ChatCtx, message: string, o: { from?: s
   );
 }
 
-/** The person's words: an ink bubble on the right. */
-export function mine(s: string, size = 15): Node {
-  return row([box([text(s, { size, color: C.paper, lineHeight: Math.round(size * 1.4) })], {
+/** The person's words: an ink bubble on the right. Given `ctx`, copyable (copy.ts): selectable, or a long press that copies them. */
+export function mine(s: string, size = 15, ctx?: BotsCtx): Node {
+  const words = text(s, { size, color: C.paper, lineHeight: Math.round(size * 1.4) });
+  const bubble = box([ctx ? selectable(ctx, words) : words], {
     backgroundColor: C.ink, borderRadius: 20, borderBottomRightRadius: 6, paddingVertical: 11, paddingHorizontal: 16, maxWidth: "86%",
-  })], { justifyContent: "flex-end" });
+  });
+  return row([ctx ? copyableWords(ctx, bubble, s) : bubble], { justifyContent: "flex-end" });
 }
 
 
-/** Xode's answer with "Report" under it (App Review 1.2 and 4.7.1: what a bot makes can be reported; reportAction.ts). */
-export function reportable(box: Node, words: string): Node {
-  return col([box, row([text("Report", { size: 12, lineHeight: 16, color: C.meta })], { paddingLeft: 6, minHeight: 24, alignItems: "center" }, reportAnswer({ bot: "Xode", text: words }))], { gap: 2 });
+/**
+ * Xode's answer with "Report" under it (App Review 1.2 and 4.7.1: what a bot makes can be reported; reportAction.ts), and, given
+ * `ctx`, "Copy" before it: the answer's words as a person would paste them (copy.ts), on every build.
+ */
+export function reportable(box: Node, words: string, ctx?: BotsCtx): Node {
+  const under = (label: string, act: ActionRef): Node => row([text(label, { size: 12, lineHeight: 16, color: C.meta })], { paddingLeft: 6, minHeight: 24, alignItems: "center" }, act);
+  const report = under("Report", reportAnswer({ bot: "Xode", text: words }));
+  const said = ctx ? pasteable(words) : "";
+  return col([box, said && ctx ? row([under("Copy", copyWords(ctx, said)), report], { gap: 10 }) : report], { gap: 2 });
 }
 
 /**
  * Xode's words: paragraphs, code in mono, the flow it drew, and the files and lines it rests on. Always in a closed box with a faint
  * border, the mirror of the person's own bubble (its tail corner on the other side), so every reply reads as one piece.
  */
-export function theirs(s: string, o: { flow?: string[]; size?: number } = {}): Node {
+export function theirs(s: string, o: { flow?: string[]; size?: number; ctx?: BotsCtx } = {}): Node {
   const size = o.size ?? 15;
   const blocks = plainWords(s);
   const cites = citations(s);
+  // Given `ctx`, every line of it can be selected and copied (copy.ts), its code too.
+  const sel = (n: Node): Node => (o.ctx ? selectable(o.ctx, n) : n);
   return col([
     ...blocks.map((b) => b.kind === "code"
-      ? box([text(b.text, { size: 12, mono: true, lineHeight: 18 })], { backgroundColor: C.surface, borderRadius: 12, padding: 12 })
+      ? box([sel(text(b.text, { size: 12, mono: true, lineHeight: 18 }))], { backgroundColor: C.surface, borderRadius: 12, padding: 12 })
       : b.kind === "head"
-        ? text(b.text, { size, weight: 600, lineHeight: Math.round(size * 1.35), color: C.ink })
-        : text(b.text, { size, lineHeight: Math.round(size * 1.45), color: C.ink })),
+        ? sel(text(b.text, { size, weight: 600, lineHeight: Math.round(size * 1.35), color: C.ink }))
+        : sel(text(b.text, { size, lineHeight: Math.round(size * 1.45), color: C.ink }))),
     ...(o.flow && o.flow.length >= 2 ? [flowCard(o.flow)] : []),
     ...(cites.length ? [row(cites.map(codeChip), { gap: 6, flexWrap: "wrap" })] : []),
   ], {
@@ -396,7 +407,7 @@ export function donePhone(ctx: BotsCtx, d: DoneData) {
         text(answer ? "Answered." : "Shipped.", { size: 34, weight: 700, tracking: -0.8, lineHeight: 40, align: "center" }),
         row([box([], { width: 10, height: 10, borderRadius: 5, backgroundColor: MOSS }), text(shippedLine(j), { size: 15, lineHeight: 20, style: { flexShrink: 1 } })], { gap: 8 }),
       ], { gap: 12, paddingTop: 8, alignItems: "center" }),
-      ...(answer && j.agent?.report?.text ? [reportable(theirs(j.agent.report.text, { size: 14 }), j.agent.report.text)] : [row(nums.map((n) => numberTile(n.value, n.label.replace(/ changed$/, ""), undefined, 20, true)), { gap: 8 })]),
+      ...(answer && j.agent?.report?.text ? [reportable(theirs(j.agent.report.text, { size: 14, ctx }), j.agent.report.text, ctx)] : [row(nums.map((n) => numberTile(n.value, n.label.replace(/ changed$/, ""), undefined, 20, true)), { gap: 8 })]),
       ...screensOf(j, false),
       ...(note ? [note] : []),
     ],
@@ -423,7 +434,7 @@ export function doneDesk(ctx: BotsCtx, d: DoneData) {
         ], { gap: 10, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
         ...(d.shippedThisWeek ? [col([weekBeads(d.shippedThisWeek, `${d.shippedThisWeek} shipped this week`)], { alignSelf: "flex-end" })] : []),
       ], { gap: 28, alignItems: "center" }),
-      ...(answer && j.agent?.report?.text ? [card([reportable(theirs(j.agent.report.text), j.agent.report.text)], { padding: 20 })]
+      ...(answer && j.agent?.report?.text ? [card([reportable(theirs(j.agent.report.text, { ctx }), j.agent.report.text, ctx)], { padding: 20 })]
         : [labelled(row(nums.flatMap((n, i) => [...(i ? [divider({ vertical: true })] : []), box([numberTile(n.value, n.label, n.sub, 24)], { flexGrow: 1, flexBasis: 0, paddingVertical: 18, paddingHorizontal: 20 })]),
           { borderWidth: 1, borderColor: C.line, borderRadius: 18, alignItems: "stretch" }), "By the numbers")]),
       ...screensOf(j, true),
