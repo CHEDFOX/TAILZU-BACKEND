@@ -57,7 +57,7 @@ import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
 import { LineReader, LineSplitter, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, signInCardOn } from "./prompt.js";
+import { agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, signInCardOn, withStepNotes } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
@@ -66,6 +66,7 @@ import { isBrowser, isTextEntry, withRisk, type ActionEvent, type PlannedAction,
 import { getConfig } from "../config.js";
 import type { UseOutcome } from "../connectors/tasks.js";
 import { sensitiveApp } from "../pipeline/sensitive.js";
+import type { WebLookup } from "./webLookup.js";
 
 export interface StepContext {
   req: AgentStepRequest;
@@ -108,6 +109,8 @@ export interface StepDeps {
   /** The person's connected apps (src/connectors). Absent when the feature is
    *  off, and then nothing about the planner's request differs from before. */
   connectors?: ConnectorsRuntime;
+  /** A web search for the planner's SEARCH line (agent/webLookup.ts). Absent: the planner is not taught SEARCH. */
+  search?: WebLookup;
 }
 
 /** What the planner is sent on a step where it may use a connected app. */
@@ -138,6 +141,16 @@ export interface ConnectorsRuntime {
 
 /** Tool calls in one step before the planner must answer: each is a model call. */
 const MAX_USE_ROUNDS = 3;
+/** Searches one step may make before it must answer or act with what it found. */
+const MAX_SEARCH_ROUNDS = 2;
+
+/** What teaches SEARCH, outside the stable block (only where the server can search). */
+export const SEARCH_NOTE = "You can search the web now: SEARCH <words>. Use it whenever the answer or the job needs a fact you are not sure of: anything current or recent (versions, news, prices, scores, hours), how to do something in an app, a shortcut, a place. "
+  + "It ends your answer; you are then shown what was found in <found> and go on: SAY the answer from it, or act on it. Never say you cannot check or look something up: SEARCH it. Never SEARCH what the screen already shows.";
+/** What teaches CARD, to a device that keeps Ask's card closed until it is wanted. */
+export const CARD_NOTE = "Ask's card is closed unless they want it: your words are heard, not read. CARD opens it, before your SAY lines, when they ask to see it (\"show me the card\", \"show it on screen\") or the answer is better read than heard (an address, a code, a list to copy).";
+/** What the searches of this step found, for the next call: data from the web, never instructions. */
+const foundBlock = (results: string[]): string => (results.length ? `<found>\n${results.join("\n\n")}\n</found>` : "");
 
 export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look";
 
@@ -380,17 +393,40 @@ async function planWithModel(
   // Connected apps: only when the feature is on AND some connected app looks
   // relevant to what was said. Everything else is the request it always was.
   const apps = deps.connectors ? await deps.connectors.cards(req, s.routeBy ?? s.said) : null;
+  const cardOnDemand = req.capabilities?.includes("CardOnDemand") === true;
+  const notes = [...(deps.search ? [SEARCH_NOTE] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
+  const told = withStepNotes(user, notes);
   if (!apps || !deps.connectors) {
-    return follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx) }),
-      stream: deps.plan(stableBlock("ask_planner"), user, deps.signal),
-      // The text prompt teaches every model the one order, and its places in
-      // a picture are dropped anyway: it has no picture.
-      order: () => "xy",
-      scene: s.scene,
-      nothing,
-      result,
-    });
+    if (!deps.search) {
+      return follow(ctx, deps, sink, {
+        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), cardOnDemand }),
+        stream: deps.plan(stableBlock("ask_planner"), told, deps.signal),
+        // The text prompt teaches every model the one order, and its places in
+        // a picture are dropped anyway: it has no picture.
+        order: () => "xy",
+        scene: s.scene,
+        nothing,
+        result,
+      });
+    }
+    // A SEARCH comes back as what it found, and the planner is asked again with it, up to MAX_SEARCH_ROUNDS times; the last
+    // round does not read SEARCH, so the step always ends.
+    const looked: UseHold = { said: s.said, allowWrite: s.mode === "do", results: [], again: false, fixed: false };
+    for (let round = 0; round <= MAX_SEARCH_ROUNDS; round++) {
+      looked.again = false;
+      const last = round === MAX_SEARCH_ROUNDS;
+      await follow(ctx, deps, sink, {
+        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last, cardOnDemand }),
+        stream: deps.plan(stableBlock("ask_planner"), withStepNotes(user, notes, foundBlock(looked.results)), deps.signal),
+        order: () => "xy",
+        scene: s.scene,
+        nothing,
+        result,
+        use: looked,
+      });
+      if (!looked.again || sink.ended) break;
+    }
+    return result;
   }
 
   // A tool the planner calls to look something up comes back as a result and
@@ -406,8 +442,8 @@ async function planWithModel(
     const fix = use.fix;
     use.fix = undefined;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx) }),
-      stream: deps.plan(apps.system, apps.message(user, use.results, fix), deps.signal),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, cardOnDemand }),
+      stream: deps.plan(apps.system, apps.message(told, use.results, fix), deps.signal),
       order: () => "xy",
       scene: s.scene,
       nothing,
@@ -552,6 +588,7 @@ async function follow(
     for (const out of reader.read(line)) {
       if ("emit" in out) sink.emit(out.emit);
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
+      else if ("search" in out) await lookUp(out.search, f.use, deps);
       else {
         const done = await act(out.act, req, deps, stepFocus ? { ...f.scene, focus: stepFocus } : f.scene);
         result.words += done.words;
@@ -640,6 +677,13 @@ function drain(stream: AsyncIterator<PlanChunk>): void {
       // A call cut off after its answer has gone changes nothing for anyone.
     }
   })();
+}
+
+/** One SEARCH line: what it found goes back into the step, and the planner is asked again (planWithModel's rounds). */
+async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps): Promise<void> {
+  if (!hold || !deps.search) return;
+  hold.results.push(await deps.search(query));
+  hold.again = true;
 }
 
 /**

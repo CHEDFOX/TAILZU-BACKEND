@@ -1305,6 +1305,8 @@ export type AgentEvent =
   | { t: "say"; text: string; locale?: string; append?: boolean }
   /** `id` is always one of this request's elements. */
   | { t: "point"; id: string; caption?: string }
+  /** Open Ask's card: they asked to see it written. Sent only to a device that said "CardOnDemand"; display only. */
+  | { t: "card" }
   /** A do-run's plan, ≤ 6 short lines. */
   | { t: "steps"; items: string[] }
   /** A mark on the screen, drawn as the answer explains; display only, in

@@ -73,6 +73,8 @@ const INSTRUCTION_MAX = 500;
 const SAYS_MAX = 12;
 const POINTS_MAX = 6;
 const WHY_MAX = 120;
+/** A SEARCH line's words: a query, not a paragraph. */
+const SEARCH_MAX = 200;
 /** A USE line's arguments, as written: past this it is not an argument list. */
 const USE_ARGS_MAX = 4000;
 /** Marks honoured in a step when the reader is not told (AGENT_DRAW_MAX). */
@@ -115,6 +117,10 @@ export interface UseLine {
 
 export type Line =
   | UseLine
+  /** SEARCH how to export a timeline in davinci resolve: the server looks it up, and the planner is asked again with what it found. */
+  | { verb: "SEARCH"; query: string }
+  /** CARD: they asked to see it written ("show me the card"): the device opens Ask's card. Display only, like a mark. */
+  | { verb: "CARD" }
   | { verb: "SAY"; text: string }
   | { verb: "POINT"; id: string; caption?: string }
   | { verb: "STEPS"; items: string[] }
@@ -329,6 +335,12 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
       const text = clip(unmark(unquote(bar >= 0 ? arg.slice(bar + 1) : arg.replace(/^\S+\s*/, ""))), SAY_MAX);
       return { verb, why, text: text || "Your turn: finish this part, then press Continue." };
     }
+    case "SEARCH": {
+      const query = clip(unmark(unquote(arg)), SEARCH_MAX);
+      return query ? { verb, query } : null;
+    }
+    case "CARD":
+      return { verb };
     case "LOOK": {
       const why = clip(unmark(unquote(arg)), WHY_MAX);
       return why ? { verb, why } : { verb };
@@ -381,7 +393,8 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
       const web = /^https?:\/\/[^\s"'<>]+$/i.test(raw) && raw.length <= 2000 ? safeWebUrl(raw) : null;
       if (web) return { verb, app: siteName(web), url: web };
       // An app by its name; never another kind of address (chrome://, ms-settings:, file:), which no device opens from here.
-      const app = clip(raw, 60);
+      // The contract's own words a model sometimes copies in front of the name ("app by name: WhatsApp") are not the name.
+      const app = clip(raw.replace(/^(?:the\s+)?(?:app|application)(?:\s+by\s+(?:its\s+)?name)?\s*[:\u2013\u2014-]\s*/i, ""), 60);
       return app && !/^[a-z][a-z0-9+.-]*:/i.test(app) ? { verb, app } : null;
     }
     case "DRAW":
@@ -655,7 +668,7 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 }
 
 /** What one line comes to: an event to send now, or the step's action. */
-export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine };
+export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string };
 
 export interface ReaderRules {
   /** The device obeys flow instructions (it asked for them): a BYE may tell it to close the conversation. */
@@ -684,6 +697,11 @@ export interface ReaderRules {
   /** USE lines honoured: the planner was shown a connected app's tools.
    *  Without it a USE line is read and ignored, as any other prose is. */
   connectors?: boolean;
+  /** SEARCH lines honoured: the server can look things up on the web this step (agent/webLookup.ts). Off on the last round,
+   *  so a step always ends. Without it a SEARCH line is read and ignored. */
+  search?: boolean;
+  /** CARD lines honoured: the device keeps Ask's card closed until it is asked for (capability CardOnDemand). */
+  cardOnDemand?: boolean;
 }
 
 /** The text's TeX, as the symbols it stands for. */
@@ -788,6 +806,9 @@ export class LineReader {
   private readonly picture: boolean;
   private readonly places: boolean;
   private readonly connectors: boolean;
+  private readonly search: boolean;
+  private readonly cardOnDemand: boolean;
+  private cardSent = false;
   private readonly saysMax: number;
   private readonly drawsMax: number;
   /** Events this reader has produced. */
@@ -807,6 +828,8 @@ export class LineReader {
     this.picture = rules.picture === true;
     this.places = this.picture && rules.places !== false;
     this.connectors = rules.connectors === true && !this.picture;
+    this.search = rules.search === true && !this.picture;
+    this.cardOnDemand = rules.cardOnDemand === true;
     this.saysMax = rules.says ?? SAYS_MAX;
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
     this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
@@ -880,6 +903,16 @@ export class LineReader {
         if (!this.connectors) return [];
         this.done = true;
         return [{ use: line }];
+      case "SEARCH":
+        // The step's last word too: the run looks it up and asks again with what it found.
+        if (!this.search) return [];
+        this.done = true;
+        return [{ search: line.query }];
+      case "CARD":
+        // Once a step, and only to a device that keeps the card closed: display, so it never ends the step.
+        if (!this.cardOnDemand || this.cardSent) return [];
+        this.cardSent = true;
+        return this.out({ t: "card" });
       default:
         return this.action(line);
     }
