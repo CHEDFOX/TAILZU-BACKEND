@@ -277,6 +277,16 @@ describe("today, on Chamen's page", () => {
     expect(p.state.oracleTodayKnow).toBe(false);
   });
 
+  it("once there is a conversation, it folds to one line so the chat comes first; a tap opens the rest", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY, turns: [turn("t1", "me", "Will I get the Pune job?"), turn("t2", "bot", "Yes, after the 20th.")] });
+    expect(p.texts).toContain("Leave 1:51–3:14 pm alone");
+    const head = p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Today. Open the day's line")!;
+    expect(head.on?.onPress).toEqual({ kind: "toggleState", path: "oracleTodayOpen" });
+    const rest = p.nodes.find((n) => (n.visibleIf as { truthy?: string } | undefined)?.truthy === "oracleTodayOpen" && walk(n).some((x) => x.props?.content === TODAY.line));
+    expect(rest).toBeDefined();
+    expect(p.state.oracleTodayOpen).toBe(false);
+  });
+
   it("nothing in its place while the chart isn't whole, or when the worker had no answer", async () => {
     expect((await oraclePage({ today: TODAY })).texts).not.toContain(TODAY.line);
     const none = await oraclePage({ sky: WHOLE, today: null });

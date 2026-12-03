@@ -81,14 +81,33 @@ export function dayDial(nowHour: number, dead: { startHour: number; endHour: num
 /** Where "How do you know?" is open (client-side: no round trip). */
 const KNOW = "oracleTodayKnow";
 
-/** TODAY: the day's line, the dial and the hour to leave alone, and what it was read from behind a tap. */
-export function todayCard(ctx: BotsCtx, t: OracleToday): Node {
+/** Where the folded Today is open (client-side). */
+const TODAY_OPEN = "oracleTodayOpen";
+
+/** TODAY: the day's line, the dial and the hour to leave alone, and what it was read from behind a tap. Once there is a conversation it
+ *  folds to one line (a small dial, the hour, a chevron) so the chat comes first; a tap opens the rest under it, with no round trip. */
+export function todayCard(ctx: BotsCtx, t: OracleToday, o: { folded?: boolean } = {}): Node {
   const local = new Date(ctx.live.now + ctx.tzOffsetMinutes * 60_000);
   const nowHour = local.getUTCHours() + local.getUTCMinutes() / 60;
-  return card([
-    text("Today", { size: 10, mono: true, upper: true, tracking: 0.6, color: C.meta }),
+  if (o.folded) {
+    const head = labelled(box([row([
+      dayDial(nowHour, t.dead, 28),
+      col([
+        text("Today", { size: 10, mono: true, upper: true, tracking: 0.6, color: C.meta }),
+        text(t.dead ? `Leave ${hourRange(t.dead.start, t.dead.end)} alone` : t.line, { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
+      ], { gap: 1, flexShrink: 1 }),
+      grow(),
+      when({ falsy: TODAY_OPEN }, icon("down", { size: 18, color: C.meta })),
+      when({ truthy: TODAY_OPEN }, shapes([{ d: "M6 15l6-6 6 6", stroke: C.meta, strokeWidth: 1.9, linecap: "round", linejoin: "round" }], { size: 18 })),
+    ], { gap: 10, alignItems: "center" })], {}, { kind: "toggleState", path: TODAY_OPEN } as never), "Today. Open the day's line");
+    return card([head, when({ truthy: TODAY_OPEN }, col(body(false), { gap: 10 }))], { gap: 10, padding: 12 });
+  }
+  return card([text("Today", { size: 10, mono: true, upper: true, tracking: 0.6, color: C.meta }), ...body(true)], { gap: 10, padding: 16 });
+
+  function body(withHour: boolean): Node[] {
+    return [
     text(t.line, { size: 15, weight: 500, lineHeight: 22 }),
-    ...(t.dead ? [row([
+    ...(withHour && t.dead ? [row([
       dayDial(nowHour, t.dead),
       col([
         text(`Leave ${hourRange(t.dead.start, t.dead.end)} alone`, { size: 14, weight: 600, lineHeight: 19 }),
@@ -100,7 +119,8 @@ export function todayCard(ctx: BotsCtx, t: OracleToday): Node {
         { kind: "toggleState", path: KNOW } as never), "How do you know? Show what today was read from"),
       when({ truthy: KNOW }, col(t.receipt.map((l) => meta(l, { size: 12, lineHeight: 17 })), { gap: 4 })),
     ] : []),
-  ], { gap: 10, padding: 16 });
+    ];
+  }
 }
 /** Each character's small story, from the catalog (shared/bots/looks.json): he looks up at the sky, or sweeps the mist off the crystal. */
 const CHARACTERS = [
@@ -178,7 +198,7 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
   const people = circle && known ? [peopleCard(ctx, circle, stageLook), addCards(ctx, stageLook)] : [];
   const talk: Node[] = [
     stage(ctx, look.color, { asked: turns.length > 0, known: !!known, who: active?.name ?? "You" }),
-    ...(known && d.today ? [todayCard(ctx, d.today)] : []),
+    ...(known && d.today ? [todayCard(ctx, d.today, { folded: turns.length > 0 })] : []),
     ...(turns.length
       ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
       : known ? [row(startersOf(ctx).map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })] : []),
@@ -191,6 +211,6 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
     // Nothing to ask until the sky is kept: Chamen reads nothing without it (and oracle/run.ts refuses too).
     footer: known ? [chatBar(ctx, bot.slug, bot.name, "Ask Chamen…")] : [],
     gap: 18,
-    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false },
+    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false, [TODAY_OPEN]: false },
   });
 }

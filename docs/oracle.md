@@ -70,6 +70,8 @@ Chamen's page ──> GET /v1/oracle/today (routes/bots/oracle.ts) ──signed�
   is never needed.
 * **The hour**: Rahu kalam on the real sunrise and sunset at their place (the engine's `get_muhurta`), said "Leave 1:51–3:14 pm alone".
 * **How do you know?**: what it was read from, the only place a technical word appears. Opens on the phone with no round trip.
+* Once there is a conversation, the card folds to one line (a small dial and "Leave 1:51–3:14 pm alone") so the chat comes first; a tap opens
+  the line and "How do you know?" under it, with no round trip.
 * Always their OWN day, whoever is picked to read for; in their app language (English for "auto"). Kept per person and day in the worker and for
   30 minutes on the server. While their chart isn't whole, or when the worker can't answer, the page simply draws without it.
 
