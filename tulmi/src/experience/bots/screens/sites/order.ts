@@ -62,7 +62,7 @@ function orderPage(ctx: BotsCtx): ScreenResponse {
   const token = String(ctx.params.o ?? "");
   const o = readOrderToken(token)[0];
   if (!o || !siteAllowed(o.site)) {
-    return page(ctx, { title: "Order", body: [emptyState({ title: "Couldn't open that order", body: "Ask Talk again and I'll make a fresh one." })], back: back() });
+    return page(ctx, { title: "Order", body: [emptyState({ title: "Couldn't open that order", body: "Ask Xobe again and I'll make a fresh one." })], back: back() });
   }
   const name = siteName(o.site);
   if (!canSiteView(ctx)) {

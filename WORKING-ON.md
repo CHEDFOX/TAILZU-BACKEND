@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 3 Dec: TALK IS XOBE; "/" DRAWS EACH BOT, "@" WITH NOBODY ADDS SOMEBODY
+
+The one screen's name is Xobe now (the tab, the pill, "in Xobe"; verbs like "Talk freely" stay). In its bar, "/" draws each bot
+as its own tiny bot of its kind instead of a dot, and "@" with nobody to show draws "+ add people", which opens a card over Xobe
+to add a person by username (Spaces' search and door). New capability `MentionAdd` (phone registry, window core.js); the window
+also says `MentionCommands` now, which it never did, so it gets Xobe's "/" and "@" field instead of the plain box. Needs a
+desktop installer; the phone gets it over the air. docs/talk-door.md section 2.
+
 ## 2 Dec: TOKENS ON THE USAGE PAGE, BY TASK AND BY REQUEST
 
 Usage now shows the tokens a person's use took, today and this month, with the biggest tasks. "See tokens by task" opens every task

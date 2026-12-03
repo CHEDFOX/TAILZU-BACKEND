@@ -66,9 +66,9 @@ export function talkThreadsPage(ctx: BotsCtx, d: TalkThreadsData | undefined): R
       ...(data.down
         ? [emptyState({ pose: "think", title: "Couldn't open your conversations", body: "Check your connection and try again.", action: { label: "Try again", onPress: refresh } })]
         : []),
-      ...botSessions(ctx, TALK_FACE, list, { label: "In Talk", onPick: carryOn }),
+      ...botSessions(ctx, TALK_FACE, list, { label: "In Xobe", onPick: carryOn }),
       ...(!list.length && !data.down
-        ? [emptyState({ pose: "hello", title: "Only this one so far", body: "Everything you say in Talk is one conversation until you start another." })]
+        ? [emptyState({ pose: "hello", title: "Only this one so far", body: "Everything you say in Xobe is one conversation until you start another." })]
         : []),
     ],
     // The same gesture as Activities' and a bot's page: begin something.

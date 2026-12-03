@@ -657,7 +657,7 @@ describe("the tab and its screens", () => {
     expect(botsWarmScreenIds()).not.toContain("bots.wall");
     vi.stubEnv("WALL", "true");
     resetConfigForTests();
-    expect(botsNav().tabs.map((t) => [t.id, t.title, t.screenId])).toEqual([["talk", "Talk", "bots.talk"], ["wall", "Wall", "bots.wall"], ["activity", "Activities", "bots.activities"]]);
+    expect(botsNav().tabs.map((t) => [t.id, t.title, t.screenId])).toEqual([["talk", "Xobe", "bots.talk"], ["wall", "Wall", "bots.wall"], ["activity", "Activities", "bots.activities"]]);
     expect(botsWarmScreenIds()).toContain("bots.wall");
     const s = await build("bots.wall", "phone", { "GET /v1/botsapp/wall": feed });
     const bar = walk(s.root!).filter((n) => (n.on?.onPress as { kind?: string } | undefined)?.kind === "switchTab").map((n) => (n.on!.onPress as { tabId: string }).tabId);

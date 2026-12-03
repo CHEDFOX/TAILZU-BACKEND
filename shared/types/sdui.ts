@@ -1492,6 +1492,9 @@ export const MENTION_FIELD_COMPONENT = "MentionField";
  *  `commands` rows — what Talk's one thread needs of that field (docs/talk-door.md). A build that does not declare it is
  *  sent the plain message box for Talk instead, which sends through the same door. */
 export const MENTION_COMMANDS_CAPABILITY = "MentionCommands";
+/** NOT A COMPONENT: MentionField's `addPeople` — an "@" list with nobody to show draws a small "+" and the tiny words instead of
+ *  `words.empty`, running the action (Xobe opens its add-a-person card on it). A build that does not declare it gets the words. */
+export const MENTION_ADD_CAPABILITY = "MentionAdd";
 /** The words of the voice session open on this screen, as they are heard: the newest light grey, settling to ink. Nothing else. */
 export const LIVE_WORDS_COMPONENT = "LiveWords";
 /** NOT A COMPONENT: actions voiceLive and voiceStop (live words over /v1/transcribe-stream, a turn ends on a pause). */
@@ -1689,6 +1692,12 @@ export interface MentionFieldProps {
    * have typed — the screen's own door then reads it (botsBots/talkWords.ts TALK_COMMANDS).
    */
   commands?: Array<{ name: string; line?: string }>;
+  /**
+   * NOBODY IN "@" (capability MentionAdd): when the People list has no one to show (none yet, or none by what follows the "@"),
+   * a small "+" and `label` in tiny words, in place of `words.empty`. Picking it takes the "@query" out of the words, closes the
+   * list and runs `action` — Xobe opens its add-a-person card (screens/bots/talkDoor.ts). Sent only to a build that declares it.
+   */
+  addPeople?: { label: string; action: ActionRef };
 }
 // on.onSubmit: Enter / the send button, with the draft in draftPath. Before it runs: text starting with "@word" and no person chip
 // is turned into that person's chip when exactly one person's first name is that word (case-insensitive, the "@word" taken out of

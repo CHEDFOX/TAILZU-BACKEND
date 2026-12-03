@@ -81,7 +81,7 @@ describe("one page", () => {
 
 describe("the lists", () => {
   const bots = [
-    { slug: "talk", name: "Talk", colour: "slate", purpose: "x", builtin: true },
+    { slug: "talk", name: "Xobe", colour: "slate", purpose: "x", builtin: true },
     { slug: "plan", name: "Nudj", colour: "ochre", purpose: "x", builtin: true },
     { slug: "mail", name: "Sribbu", colour: "sand", purpose: "x", builtin: true },
   ];
@@ -93,8 +93,8 @@ describe("the lists", () => {
     const labels = walk(s.root!).filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? ""));
     expect(labels).toContain("Nudj");
     expect(labels).toContain("Sribbu");
-    // Talk is the first tab, once; never again among the bots.
-    expect(labels.filter((l) => l === "Talk")).toHaveLength(1);
+    // Xobe (Talk) is the first tab, once; never again among the bots.
+    expect(labels.filter((l) => l === "Xobe")).toHaveLength(1);
     expect(labels).not.toContain("Notes");
   });
 });

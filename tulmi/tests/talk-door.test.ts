@@ -501,7 +501,7 @@ describe("Talk's screen", () => {
   it("has the two pills, Talk where you are and Xode a tap away", async () => {
     const s = await build(TALK_API as Record<string, unknown>);
     const json = JSON.stringify(s);
-    expect(json).toContain("Talk, where you are");
+    expect(json).toContain("Xobe, where you are");
     expect(json).toContain("Xode, your code");
     // Xode is a screen of its own, not a turn: the pill navigates.
     expect(json).toContain(SCREENS.code);
@@ -517,6 +517,53 @@ describe("Talk's screen", () => {
     expect(s).toContain("names a person");
     // The "@" is the CHARACTER and not a catalog key, so it draws (kit.ts atText).
     expect(s).toContain("\\\\@");
+  });
+
+  it('"@" with nobody in it offers "+ add people", which opens a card over Xobe to add a person by username', async () => {
+    const screen = await build(TALK_EMPTY_API as Record<string, unknown>);
+    const all = walk(screen.root!);
+    const field = all.find((n) => n.type === "MentionField")!;
+    // The + and its tiny words, in place of "Nothing here yet": it opens the card, and that is all it does.
+    expect(field.props?.addPeople).toEqual({ label: "add people", action: { kind: "setState", path: "addingPerson", value: true } });
+    // The card: shut until then, over the thread, its way out at its top, and the person's tiny bot over it.
+    const card = all.find((n) => n.type === "BotCard" && n.props?.label === "Add a person")!;
+    expect(card).toBeTruthy();
+    expect(card.visibleIf).toEqual({ truthy: "addingPerson" });
+    expect(card.props).toMatchObject({ overlay: true, kind: "custom" });
+    expect(screen.state).toMatchObject({ addingPerson: false, addWho: "", addWhoFound: null });
+    const json = JSON.stringify(card);
+    expect(json).toContain("By their username");
+    // Spaces' own search as it is typed, and its own door to add (one to one): a person is added the one way everywhere.
+    expect(json).toContain("/v1/botsapp/bots/people/search?q=$state.addWho");
+    expect(json).toContain('"path":"/v1/botsapp/bots/spaces/people"');
+    expect(json).toContain('"username":"$state.addWho"');
+    expect(json).toContain('"username":"$state.addWhoFound.people.0.username"');
+    // Said in Xobe's words, and shut again once they are added (the refresh redraws "@" with them in it).
+    expect(json).toContain("@ them any time");
+    expect(json).toContain('"path":"addingPerson","value":false');
+    // Phone and window alike keep to the kit.
+    expect(lintTree((await build(TALK_EMPTY_API as Record<string, unknown>, "desktop")).root!)).toEqual([]);
+  });
+
+  it('"+ add people" only where "@" has people at all, for a build that draws the + and an overlay card', async () => {
+    const at = async (o: { can?: (c: string) => boolean; spaces?: boolean }) => {
+      const s = await buildBotsScreen({
+        screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+        can: { has: o.can ?? (() => true) } as unknown as Set<string>, desk: { pages: false, notes: true }, ...(o.spaces === false ? { spaces: false } : {}),
+      }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
+      const all = walk(s.root!);
+      return { field: all.find((n) => n.type === "MentionField"), card: all.some((n) => n.type === "BotCard" && n.props?.label === "Add a person") };
+    };
+    // Spaces off: nobody is connected to anybody, so there is no one to add from here either.
+    const off = await at({ spaces: false });
+    expect(off.field?.props?.addPeople).toBeUndefined();
+    expect(off.card).toBe(false);
+    // An older build: the words it has always drawn, and no card.
+    for (const missing of ["MentionAdd", "BotsMotion"]) {
+      const old = await at({ can: (c) => c !== missing });
+      expect(old.field?.props?.addPeople, missing).toBeUndefined();
+      expect(old.card, missing).toBe(false);
+    }
   });
 
   it("a build without the marks still gets a box that sends to the same door", async () => {

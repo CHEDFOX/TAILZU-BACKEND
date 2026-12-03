@@ -56,7 +56,7 @@ describe("live state from real records", () => {
     expect(l.needs[0]!.choices[0]!.action).toMatchObject({ path: "/v1/tasks/t1/approve", body: { approvalId: "a1" } });
     expect(l.needs[0]!.choices[1]!.action).toMatchObject({ path: "/v1/tasks/t1/deny" });
     // The five built-ins are there even with the bots platform off.
-    expect(l.bots.map((b) => b.name)).toEqual(["Nudj", "Xode", "Keylessbord", "Nomaz", "Talk"]);
+    expect(l.bots.map((b) => b.name)).toEqual(["Nudj", "Xode", "Keylessbord", "Nomaz", "Xobe"]);
     expect(l.spend.budgetPaise).toBe(50_000);
     expect(weekLine(l.week)).toBe("Nothing done yet this week");
   });

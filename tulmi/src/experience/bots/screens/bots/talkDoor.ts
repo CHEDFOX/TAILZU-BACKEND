@@ -27,20 +27,24 @@
  */
 import type { MadeCard } from "../../../../bots/types.js";
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
+import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import type { Card } from "../../../../everyday/index.js";
 import type { ChatTurn } from "../../../../botsBots/chat.js";
 import { TALK_COMMANDS, slashBots } from "../../../../botsBots/talkWords.js";
 import {
   type BotsCtx, page, col, row, text, meta, C, seq, chip, atText,
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
-  mentionField, hasSpaces,
+  mentionField, hasSpaces, botCard, canMove, when, call,
   card, open, SCREENS, primaryButton,
 } from "../../kit.js";
+import { said } from "../../said.js";
+import { cardBack } from "../firstRun/parts.js";
+import { personSearch } from "../spaces/start.js";
+import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
 import { askMoment, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
-import { answerBlocks, answerShare, bubble, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
+import { answerBlocks, answerShare, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
 import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
@@ -397,6 +401,52 @@ function sendWords(ctx: BotsCtx, words: string): ActionRef {
 /** A build that draws the "/" and "@" field as Talk needs it: a bot picked by "/" becomes a chip (MentionCommands). */
 const canMarks = (ctx: BotsCtx): boolean => ctx.can.has(MENTION_FIELD_COMPONENT) && ctx.can.has(MENTION_COMMANDS_CAPABILITY);
 
+// ===================================================================== add a person, from "@"
+
+/** Where the add-a-person card's open/closed lives, what is typed in it, and the usernames found as it is typed. */
+const ADDING = "addingPerson";
+const ADD_WHO = "addWho";
+const ADD_FOUND = "addWhoFound";
+
+/**
+ * "@" WITH NOBODY IN IT offers "+ add people" (MentionFieldProps.addPeople), which opens a card over Xobe to add a person by
+ * their username — Spaces' own search and its own door (POST .../spaces/people, one to one: docs/social.md §3), so a person is
+ * added the one way everywhere. Only where "@" has people at all (Spaces on), for a build that draws the + (MentionAdd) and
+ * an overlay card (motion); anything else keeps the words it has always had.
+ */
+const canAddPeople = (ctx: BotsCtx): boolean => canMarks(ctx) && hasSpaces(ctx) && ctx.can.has(MENTION_ADD_CAPABILITY) && canMove(ctx);
+
+const shutAdd: ActionRef = seq(setState(ADDING, false), clearState(ADD_WHO), clearState(ADD_FOUND));
+
+/** Adding one from Xobe: the same door as Spaces', in Xobe's words. Joined, they are in "@" at once (the refresh redraws the bar). */
+function addFromXobe(username: string): ActionRef {
+  return call("POST", `${BOTS_API}/spaces/people`, { username }, {
+    assignTo: "added",
+    ok: seq(
+      { kind: "condition", if: { eq: ["added.status", "joined"] }, then: toast("You're connected. @ them any time."), else: toast("Asked. Once they say yes, they're in @.") },
+      shutAdd, refresh,
+    ),
+    fail: said("Couldn't add them. Check the username and try again."),
+  });
+}
+
+/** The card itself: over the thread, the way out at its top (firstRun/parts.ts cardBack), as the insert card is (ask.ts). */
+function addPersonCard(ctx: BotsCtx): Node[] {
+  if (!canAddPeople(ctx)) return [];
+  const desk = ctx.client === "desktop";
+  const card = botCard([cardBack(shutAdd, "Close"), col([
+    col([
+      text("Add a person", { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }),
+      meta("By their username. Once they say yes, @ finds them here.", { size: 13 }),
+    ], { gap: 4 }),
+    ...personSearch({ q: ADD_WHO, found: ADD_FOUND, placeholder: "Their username", autoFocus: true, add: addFromXobe }),
+  ], { gap: 14, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18 })], {
+    kind: "custom", color: "#5B7DB1", stageHeight: 72, overlay: true, width: desk ? 380 : 340,
+    label: "Add a person", onLeave: shutAdd,
+  });
+  return [when({ truthy: ADDING }, card)];
+}
+
 /**
  * THE BAR. With the marks: the field that knows "/" and "@", whose draft carries the words and the two chips. Without
  * them: the plain box every build has had, which still sends everything through the same door — the marks are a way of
@@ -428,10 +478,12 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
       thingsPath: "",
       commands: TALK_COMMANDS.map((c) => ({ name: c.name, line: c.line })),
       words: { people: "People", bots: "Ask a bot", empty: "Nothing here yet" },
+      // Nobody in "@" yet (or nobody by that name): a + and "add people", which opens the card below (addPersonCard).
+      ...(canAddPeople(ctx) ? { addPeople: { label: "add people", action: setState(ADDING, true) } } : {}),
     }, send(ctx, { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(up ? { attach: true } : {}) }));
     const filled = col([field], { flexGrow: 1, flexShrink: 1, minWidth: 0 });
     const sendFiles = send(ctx, { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, attach: true });
-    return [moment, ...above(sendFiles), withKey(inputBox([filled], { radius: 24, pad: 4, grow: true })), ...insertCard(ctx, box)];
+    return [moment, ...above(sendFiles), withKey(inputBox([filled], { radius: 24, pad: 4, grow: true })), ...insertCard(ctx, box), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
@@ -455,6 +507,7 @@ function head(ctx: BotsCtx): Node {
 /** What the screen's state starts with: the box empty, nothing on its way, no drawing answered yet. */
 export const TALK_STATE: Record<string, unknown> = {
   [DRAFT]: {}, [BOT]: "", [TO]: "", [ATTACH]: [] as unknown[], [SHOTS]: [] as unknown[], talk: "", fixed: "", asking: false, sent: null, reply: null, stopped: false,
+  [ADDING]: false, [ADD_WHO]: "", [ADD_FOUND]: null,
   [SHOW_STATE]: {},
 };
 
@@ -473,7 +526,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
   const welcome = n.arrival && !data.down && !turns.length;
   const moving = welcome && welcomeMoves(ctx);
   return page(ctx, {
-    tab: "talk", title: "Talk", nav: "talk", ...(ctx.client === "desktop" ? { fixed: true } : {}),
+    tab: "talk", title: "Xobe", nav: "talk", ...(ctx.client === "desktop" ? { fixed: true } : {}),
     state: { ...TALK_STATE, ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? "") : {}) },
     // Opens at the newest turn and stays there as answers come in, as a chat should (only for a build that keeps it).
     // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top.
