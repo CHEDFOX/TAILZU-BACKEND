@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 3 Dec: REAL LOGOS FOR SITES THAT REFUSE US
+
+Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit and most big shops answer this server's honest bot with a 403 or a holding
+page, and Simple Icons has no file for them, so they wore their drawn letter. Now, when a site refuses us or gives only a
+tab's speck (under 64 px), its logo comes from Google's favicon service, asked for the site's bare name only, never with
+a person, held a week like the site's own; its 404 globe and anything under 24 px are never taken, and the bigger of the
+two wins (sites/icon.ts fromService, pictureSide). Of fifteen Indian shops tried from here, thirteen now show their real
+logo; redBus (16 px anywhere) and unknown names keep the mark. `SITE_ICON_SERVICE=off` turns it off. Server only.
+docs/sites.md "Logos".
+
 ## 3 Dec: XOBE SEES YOUR SITES' ORDERS; ORDERS ON ANY SITE; A DRAWN MARK FOR EVERY SITE
 
 Xobe said "I can't see your order history": it was told only which sites you are signed in to and a few habit lines, and

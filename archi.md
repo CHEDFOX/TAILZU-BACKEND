@@ -226,8 +226,9 @@ meet/              the meeting bot: Recall's client, the store, what it says, th
                    live state, a space's admin and their people (docs/meet.md)
 brief/             the brief, the document the bot makes while a meeting runs: the shapes, its role, applying a pass (docs/brief.md)
 sites/             a browser that belongs to the person (CLOUD_BROWSER, off): the vetted sites a person may sign in to, the gate,
-                   the panel and its host, frames, reading a page, the store, finding any site, each site's logo or drawn
-                   mark (icon.ts, logos.ts, mark.ts), and its orders page found on the site itself (ordersPage.ts)
+                   the panel and its host, frames, reading a page, the store, finding any site, each site's logo (a file
+                   here, the site's own, else a favicon service's) or drawn mark (icon.ts, logos.ts, mark.ts), and its
+                   orders page found on the site itself (ordersPage.ts)
                    (docs/sites.md, docs/sign-in.md)
   history/         what X0 has ready for a person on any site they connected, and what it did there: the orders page read into
                    orders, the store, what is counted, the ask, the planner, the card's token, the phone's scripts, and kinds.ts,

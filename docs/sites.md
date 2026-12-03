@@ -126,20 +126,26 @@ there to read. The screen says nothing else about a site: no warning line under 
 ## Logos
 
 Every site in Connected apps, on the window's settings card and on the search's rows wears a face of its own: its
-company's logo, from one of two places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
+company's logo, from one of three places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
 
 1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
    PhonePe, BookMyShow, airlines, hotels, big shops…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
    apps' logos (`experience/appIcons.ts`), and served from `/icons/`. A site matches on its name or a name under it,
    never a look-alike ("swiggy.com.evil.net" is not Swiggy).
 2. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
-   for by the server **from the site itself** — never a favicon service, which would learn which sites people connect
-   — through the same guard as every outbound read (public addresses only), with the honest bot name. An .ico becomes
-   a PNG (a phone's Image does not draw .ico); an SVG is skipped. Held in memory, served at
-   `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the route answers only links this
-   server made and never fetches anything itself.
-
-3. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
+   for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
+   only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.
+   Held in memory, served at `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the
+   route answers only links this server made and never fetches anything itself.
+3. **Google's favicon service**, only when the site refused us or gave only a tab's speck (under 64 px): most big
+   Indian shops refuse a server outright (Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit, Swiggy all answered 403 or a
+   holding page from here), and Simple Icons has no file for them, but the service keeps their real logos (Myntra 180,
+   Nykaa 230, Zepto and Blinkit 256, Meesho 32, Ajio 24). Asked by this server for the site's **bare name and nothing
+   else** (`/s2/favicons?domain=myntra.com&sz=256`): no person, no account, no cookie, and at most once a week a site
+   for everybody together, since what comes back is held like the site's own. So Google can learn that somebody here
+   connected Myntra, never who. Its grey globe for a site it does not know (a 404) and anything under 24 px are never
+   taken; the bigger of the site's own and the service's wins. `SITE_ICON_SERVICE=off` never asks it.
+4. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
    the logos beside it. The letter is the site's name's (the catalog's name, else the first letter of its own name:
    "shop.example.co.in" is E). The colour is the site's own when its page declares one (`<meta name="theme-color">`,
    read on the same look as its icons; a white page's white or a grey does not count), else one of twelve, picked by
@@ -149,8 +155,9 @@ company's logo, from one of two places, or else its own mark, drawn (`src/sites/
 
 **Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes, or for a
 mark this server draws. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
-container): the well-known ones are why the files exist, and the rest wear their mark until their site lets us look —
-when a logo does arrive, its link is a new one, so no app keeps the mark in its cache. When a site is connected its
+container): the well-known ones are why the files exist, the service covers most of the rest, and a site neither has
+(redBus has only a 16 px favicon anywhere) wears its mark — when a logo does arrive, its link is a new one, so no app
+keeps the mark in its cache. When a site is connected its
 logo is looked for at once; Connected apps waits up to a second and a half for any not yet held, and on Find the
 search does the same.
 

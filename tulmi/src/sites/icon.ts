@@ -1,23 +1,27 @@
 /**
  * A SITE'S LOGO, beside its name: in Connected apps, on the settings card, and on the search's rows (docs/sites.md
- * "Logos"). Two places, in this order:
+ * "Logos"). Three places, in this order:
  *
  *   in this image   the well-known sites (sites/logos.ts): a file drawn like the apps' (experience/appIcons.ts), so it
  *                   never depends on the site letting a server read it — big shops often refuse
  *   the site's own  any other site: the logo it serves itself — its apple-touch-icon, the icon its page names, or its
  *                   favicon.ico — looked for here
+ *   a favicon service   when the site refused us, or showed only a speck of a tab icon: Google's public one, which holds
+ *                   the logos of nearly every site (Myntra, Meesho, Nykaa, Zepto, Blinkit… all refuse a server)
  *
- * Neither: its own mark, drawn (sites/mark.ts) — its letter on its colour, the colour its own page declares when it could be
- * read — so every site has a face, and none is a grey link.
+ * None of these: its own mark, drawn (sites/mark.ts) — its letter on its colour, the colour its own page declares when it
+ * could be read — so every site has a face, and none is a grey link.
  *
  *   warmSiteIcons(hosts, { waitMs })   look for the logos not known yet; wait at most waitMs for them
  *   siteIconUrl(host)                  a link to its logo, or to its drawn mark
  *   siteIconNode(host, size)           that, as the Image node appIconNode draws
  *   readSiteIcon(host, sig)            the route's half: the bytes for a link we made, or null
  *
- * FROM THE SITE ITSELF, NEVER A THIRD PARTY. No favicon service: those would learn which sites people connect. The
- * server asks the site, through the same guard every outbound read goes through (web/safeFetch.ts: public addresses
- * only, three redirects, each checked), with a time limit and a size cap, and only for a public name (gate.ts).
+ * THE SITE FIRST; THE SERVICE ONLY FOR WHAT THE SITE WOULD NOT GIVE. The server asks the site, through the same guard every
+ * outbound read goes through (web/safeFetch.ts: public addresses only, three redirects, each checked), with a time limit
+ * and a size cap, and only for a public name (gate.ts). Only when that brought no logo, or one under SHARP_PX, is the
+ * service asked — by this server, for the site's bare name ("myntra.com") and nothing else: no person, no account, no
+ * cookie, and at most once a week a site for everybody here together (held below). SITE_ICON_SERVICE=off: never asked.
  *
  * NEVER A BROKEN PICTURE. A link is handed to a screen only for a logo already held and checked to be a picture (its
  * first bytes), or for a mark this server draws, so a screen never shows a box that failed to load. An .ico is turned into
@@ -38,8 +42,10 @@ import type { Node } from "../../../shared/types/sdui.js";
 
 export const SITE_ICON_PATH = "/v1/site-icon/";
 
-/** A logo held: the picture's bytes and type. `none`: looked, found nothing, until `at` + NONE_MS. */
-/** What was found on a site: its logo, or none; and the colour its page declares (theme-color), for its drawn mark. */
+/**
+ * What was found on a site: its logo, or none (looked, found nothing; looked for again after `at` + NONE_MS); and the colour
+ * its page declares (theme-color), for its drawn mark.
+ */
 type Held = ({ kind: "logo"; type: string; bytes: Buffer; at: number } | { kind: "none"; at: number }) & { color?: string };
 
 const LOGO_MS = 7 * 86_400_000;
@@ -51,6 +57,10 @@ const PAGE_CAP = 3_000_000;
 const ICON_CAP = 400_000;
 const TIMEOUT_MS = 6_000;
 const AT_ONCE = 4;
+/** A logo this many pixels across is sharp in any row; under it (a tab's 16 or 32), the service is asked for a bigger one. */
+const SHARP_PX = 64;
+/** The smallest logo taken from the service: under it, the drawn mark is kept, which is sharper. */
+const SERVICE_MIN_PX = 24;
 
 const held = new Map<string, Held>();
 const looking = new Map<string, Promise<void>>();
@@ -190,8 +200,9 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
 const HEADERS = (accept: string): Record<string, string> => ({ "User-Agent": botUa(), Accept: accept, "Accept-Language": "en;q=0.9, *;q=0.5" });
 
 /**
- * The site's logo: the icons its page names (best first), then the two every browser tries. The first that is a picture.
- * And the colour the page declares for itself (theme-color), which its drawn mark uses when there is no logo.
+ * The site's logo: the icons its page names (best first), then the two every browser tries — the first that is a picture;
+ * then, when that is none or a speck, the service's, if it is bigger. And the colour the page declares for itself
+ * (theme-color), which its drawn mark uses when there is no logo.
  */
 async function find(host: string): Promise<{ logo: { type: string; bytes: Buffer } | null; color?: string }> {
   const fetchPage = pageFetch(), fetchIcon = iconFetch();
@@ -207,8 +218,29 @@ async function find(host: string): Promise<{ logo: { type: string; bytes: Buffer
       color = themeColor(head);
     } else await res.body?.cancel().catch(() => undefined);
   } catch { /* a page that will not open still has a favicon, often */ }
-  const logo = await firstPicture([...named, new URL("/apple-touch-icon.png", base).href, new URL("/favicon.ico", base).href], fetchIcon);
+  const own = await firstPicture([...named, new URL("/apple-touch-icon.png", base).href, new URL("/favicon.ico", base).href], fetchIcon);
+  const ownSide = own ? pictureSide(own.bytes) : 0;
+  const theirs = ownSide >= SHARP_PX ? null : await fromService(host, fetchIcon);
+  const logo = theirs && pictureSide(theirs.bytes) > ownSide ? theirs : own;
   return { logo, ...(color ? { color } : {}) };
+}
+
+/** Whether the favicon service may be asked at all. */
+const serviceOn = (): boolean => !/^(?:off|0|false|no|never)$/i.test(String(process.env.SITE_ICON_SERVICE ?? "").trim());
+
+/** The service's address for a site's logo: its bare name, and the largest size it keeps. */
+export const serviceIconUrl = (host: string): string => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=256`;
+
+/**
+ * The service's logo for this site, when it has one worth showing. A site it knows nothing of comes back as a grey globe
+ * with a "not found" status: never taken.
+ */
+async function fromService(host: string, fetchIcon: Fetch): Promise<{ type: string; bytes: Buffer } | null> {
+  if (!serviceOn()) return null;
+  const got = await fetchIcon(serviceIconUrl(host), { headers: HEADERS("image/*,*/*;q=0.5") })
+    .then(async (r) => (r.ok ? Buffer.from(await r.arrayBuffer()) : (await r.body?.cancel().catch(() => undefined), null))).catch(() => null);
+  const pic = got ? asPicture(got) : null;
+  return pic && pictureSide(pic.bytes) >= SERVICE_MIN_PX ? pic : null;
 }
 
 /** The first of these addresses that is a picture, five tries at most. */
@@ -241,7 +273,6 @@ async function headOf(res: Response): Promise<string> {
   return Buffer.concat(parts).toString("utf8");
 }
 
-/** The icons a page names, best first: an apple-touch-icon (a big square PNG), then icons by size; never an SVG. */
 /** The colour a page declares for itself: <meta name="theme-color" content="#..."> (or Windows' tile colour), as #rrggbb. */
 export function themeColor(html: string): string | undefined {
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
@@ -255,6 +286,7 @@ export function themeColor(html: string): string | undefined {
   return undefined;
 }
 
+/** The icons a page names, best first: an apple-touch-icon (a big square PNG), then icons by size; never an SVG. */
 export function iconLinks(html: string, base: string): string[] {
   const out: Array<{ url: string; score: number }> = [];
   for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
@@ -300,6 +332,32 @@ export function asPicture(b: Buffer): { type: string; bytes: Buffer } | null {
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** The smaller side of a PNG, from its header. */
 const pngSize = (b: Buffer): number => (b.length >= 24 ? Math.min(b.readUInt32BE(16), b.readUInt32BE(20)) : 0);
+
+/** A picture's smaller side in pixels, from its own header (PNG, JPEG, GIF, WebP); 0 when it cannot be told. */
+export function pictureSide(b: Buffer): number {
+  try {
+    if (b.subarray(0, 8).equals(PNG_SIG)) return pngSize(b);
+    if (b.subarray(0, 4).toString("latin1") === "GIF8") return Math.min(b.readUInt16LE(6), b.readUInt16LE(8));
+    if (b[0] === 0xff && b[1] === 0xd8) {
+      // The frame header (SOFn) says the size; markers before it are skipped by their lengths.
+      for (let i = 2; i + 9 < b.length;) {
+        if (b[i] !== 0xff) return 0;
+        const m = b[i + 1]!;
+        if (m === 0xff) { i++; continue; }
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return Math.min(b.readUInt16BE(i + 5), b.readUInt16BE(i + 7));
+        i += 2 + b.readUInt16BE(i + 2);
+      }
+      return 0;
+    }
+    if (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") {
+      const kind = b.subarray(12, 16).toString("latin1");
+      if (kind === "VP8X") return Math.min(b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1);
+      if (kind === "VP8 ") return Math.min(b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff);
+      if (kind === "VP8L") { const v = b.readUInt32LE(21); return Math.min((v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1); }
+    }
+  } catch { /* a header cut short */ }
+  return 0;
+}
 
 /**
  * An .ico's largest image, as a PNG. A modern .ico carries PNGs inside, taken as they are; an older one carries

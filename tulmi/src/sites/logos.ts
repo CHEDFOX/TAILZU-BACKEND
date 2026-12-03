@@ -1,11 +1,12 @@
 /**
  * WHICH SITE IS WHICH LOGO: the well-known sites whose logo is a file in this image (tulmi/icons/<id>.png, drawn by
  * scripts/make-app-icons.ts from Simple Icons, like the apps' — experience/appIcons.ts). A site here never needs the
- * site's own favicon, which big shops often refuse a server (sites/icon.ts looks for that for every other site).
+ * site's own favicon, which big shops often refuse a server (sites/icon.ts looks for that, then a favicon service, for
+ * every other site).
  *
  * Matched on the site's name and any name under it: "in.bookmyshow.com" is BookMyShow, "swiggy.com.evil.net" is not
- * Swiggy. Amazon, Flipkart, IRCTC and Blue Dart are not here: Simple Icons has no glyph for them (their own favicons are
- * looked for instead).
+ * Swiggy. Amazon, Flipkart, IRCTC and Blue Dart are not here: Simple Icons has no glyph for them (their own favicons, or
+ * the favicon service's, are looked for instead).
  */
 const LOGOS: Record<string, readonly string[]> = {
   swiggy: ["swiggy.com"],

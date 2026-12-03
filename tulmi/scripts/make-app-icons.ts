@@ -78,7 +78,8 @@ const SPECS: Spec[] = [
   { id: "youtube-music", slug: "youtubemusic", look: "light" },
   // SITES A PERSON SIGNS IN TO (src/sites/logos.ts says which address is which): the well-known ones, drawn here like
   // the apps, so they never depend on the site letting a server read its favicon. Any other site shows the logo it
-  // serves itself, or its link mark (src/sites/icon.ts). Uber, Booking.com, Spotify and YouTube are above already.
+  // serves itself, a favicon service's, or its drawn mark (src/sites/icon.ts). Uber, Booking.com, Spotify and YouTube are
+  // above already.
   { id: "swiggy", slug: "swiggy", look: "dark" },
   { id: "zomato", slug: "zomato", look: "dark" },
   { id: "bigbasket", slug: "bigbasket", look: "light" },

@@ -2,8 +2,9 @@
  * A SITE'S OWN LOGO (sites/icon.ts, the route in routes/bots/botsSites.ts; docs/sites.md "Logos").
  *
  * What is worth holding: a link is only ever handed out for a picture already held and checked by its bytes (so no
- * screen draws a broken image), the logo comes from the site itself and only for a public name, an .ico becomes a PNG
- * a phone can draw, and the route answers only a link this server signed, from what it holds, fetching nothing.
+ * screen draws a broken image), the logo comes from the site itself first and from the favicon service only for what the
+ * site would not give (asked by the site's bare name alone), only for a public name, an .ico becomes a PNG a phone can
+ * draw, and the route answers only a link this server signed, from what it holds, fetching nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
@@ -195,6 +196,88 @@ describe("looking for a site's logo", () => {
     expect(I.siteIconUrl("myntra.com")).toMatch(/\.png\?v=m/);
     expect(I.siteIconUrl("localhost")).toBeUndefined();
     expect(I.siteIconUrl("10.0.0.1")).toBeUndefined();
+  });
+});
+
+describe("a favicon service, for what the site would not give", () => {
+  const SERVICE = "https://www.google.com/s2/favicons?domain=meesho.com&sz=256";
+  /** A site that refuses a server (as Meesho, Myntra and Zepto do), or serves `own`; the service answers `theirs`. */
+  function refusing(o: { own?: Buffer; theirs?: Buffer | null; status?: number } = {}) {
+    const asked: Array<{ url: string; headers: Record<string, string> }> = [];
+    I.setSiteIconFetchForTests(async (url: string, init?: RequestInit) => {
+      asked.push({ url, headers: { ...(init?.headers as Record<string, string>) } });
+      if (url === SERVICE) return o.theirs ? new Response(new Uint8Array(o.theirs), { status: o.status ?? 200 }) : new Response(new Uint8Array(png(16)), { status: 404 });
+      if (url === "https://meesho.com/favicon.ico" && o.own) return new Response(new Uint8Array(o.own), { status: 200 });
+      return new Response("Access Denied", { status: 403, headers: { "content-type": "text/html" } });
+    });
+    return asked;
+  }
+  const held = () => {
+    const url = I.siteIconUrl("meesho.com")!;
+    return { url, pic: I.readSiteIcon("meesho.com", new URL(url).searchParams.get("sig")!) };
+  };
+
+  it("a site that refuses us wears its real logo from the service, asked for by its bare name and nothing else", async () => {
+    const asked = refusing({ theirs: png(128) });
+    await I.warmSiteIcons(["www.meesho.com"], { waitMs: 2_000 });
+    // The site first, every way a browser would; the service last, once.
+    expect(asked.map((a) => a.url)).toEqual(["https://meesho.com/", "https://meesho.com/apple-touch-icon.png", "https://meesho.com/favicon.ico", SERVICE]);
+    // No person, no account, no cookie: the honest bot name and what it accepts.
+    const sent = asked.at(-1)!;
+    expect(Object.keys(sent.headers).sort()).toEqual(["Accept", "Accept-Language", "User-Agent"]);
+    expect(sent.url).not.toMatch(new RegExp(U));
+    const { url, pic } = held();
+    expect(url).toMatch(/\.png\?v=[\w-]{8}&sig=/);
+    expect(pic?.bytes.equals(png(128))).toBe(true);
+  });
+
+  it("a site's speck of a tab icon gives way to the service's bigger logo; a sharp one of its own never asks", async () => {
+    refusing({ own: png(32), theirs: png(180) });
+    await I.warmSiteIcons(["meesho.com"], { waitMs: 2_000 });
+    expect(I.pictureSide(held().pic!.bytes)).toBe(180);
+
+    I.resetSiteIconsForTests();
+    const asked = refusing({ own: png(96), theirs: png(180) });
+    await I.warmSiteIcons(["meesho.com"], { waitMs: 2_000 });
+    expect(asked.map((a) => a.url)).not.toContain(SERVICE);
+    expect(I.pictureSide(held().pic!.bytes)).toBe(96);
+
+    // The service's is never taken when it is no bigger than the site's own.
+    I.resetSiteIconsForTests();
+    refusing({ own: png(32), theirs: png(32) });
+    await I.warmSiteIcons(["meesho.com"], { waitMs: 2_000 });
+    expect(held().pic!.bytes.equals(png(32))).toBe(true);
+  });
+
+  it("its grey globe for a site it does not know, or a speck, is never shown: the drawn mark is", async () => {
+    refusing({ theirs: null });
+    await I.warmSiteIcons(["meesho.com"], { waitMs: 2_000 });
+    expect(held().url).toMatch(/\.png\?v=m/);
+
+    I.resetSiteIconsForTests();
+    refusing({ theirs: png(16) });
+    await I.warmSiteIcons(["meesho.com"], { waitMs: 2_000 });
+    expect(held().url).toMatch(/\.png\?v=m/);
+  });
+
+  it("SITE_ICON_SERVICE=off: never asked, the site's own or its mark", async () => {
+    vi.stubEnv("SITE_ICON_SERVICE", "off");
+    const asked = refusing({ theirs: png(128) });
+    await I.warmSiteIcons(["meesho.com"], { waitMs: 2_000 });
+    expect(asked.map((a) => a.url)).not.toContain(SERVICE);
+    expect(held().url).toMatch(/\.png\?v=m/);
+  });
+
+  it("knows a picture's size from its own header, whatever it is", () => {
+    expect(I.pictureSide(png(48))).toBe(48);
+    // JPEG: an APP0 segment, then the frame header (180 high, 200 wide).
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0xb4, 0x00, 0xc8, 0x03, ...Array(20).fill(0)]);
+    expect(I.pictureSide(jpeg)).toBe(180);
+    const gif = Buffer.concat([Buffer.from("GIF89a", "latin1"), Buffer.from([64, 0, 32, 0]), Buffer.alloc(20)]);
+    expect(I.pictureSide(gif)).toBe(32);
+    const webp = Buffer.concat([Buffer.from("RIFF", "latin1"), Buffer.alloc(4), Buffer.from("WEBPVP8X", "latin1"), Buffer.alloc(8), Buffer.from([127, 0, 0, 191, 0, 0])]);
+    expect(I.pictureSide(webp)).toBe(128);
+    expect(I.pictureSide(Buffer.from("not a picture at all, just words"))).toBe(0);
   });
 });
 
