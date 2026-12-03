@@ -26,7 +26,7 @@ vi.mock("../src/auth/supabase.js", async (orig) => ({
 const { MemoryTable } = await import("../src/botsBots/rows.js");
 const { WallTranslator, TRANSLATE_LANGS, FIRST_LANGS, langOf } = await import("../src/wall/translate.js");
 const { registerWallRoutes } = await import("../src/routes/bots/botsWall.js");
-const { keyOf, tapAction, translateMark, languageCard, translatedText, translateState } = await import("../src/experience/bots/screens/bots/wallTranslate.js");
+const { keyOf, tapAction, translateMark, translatePicker, translatedText, translateState } = await import("../src/experience/bots/screens/bots/wallTranslate.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
 const { text } = await import("../src/experience/bots/kit.js");
 
@@ -102,45 +102,58 @@ describe("the route", () => {
     expect(r.json().lang).toBe("hi");
     expect((await call("/v1/botsapp/wall", "GET")).json().translateTo).toBe("hi");
     expect((await call("/v1/botsapp/wall/translate", "POST", { ref: COMMENT })).json().lang).toBe("hi");
+    // the card's answer: under the post's key, for the page to take whole
+    const map = (await call("/v1/botsapp/wall/translate", "POST", { ref: POST, lang: "ta", as: "map" })).json();
+    expect(Object.keys(map)).toEqual([POST.replace(/-/g, "_")]);
+    expect(map[POST.replace(/-/g, "_")].lang).toBe("ta");
     expect((await call("/v1/botsapp/wall/translate", "POST", { ref: "../../etc" })).statusCode).toBe(400);
     expect((await call("/v1/botsapp/wall/translate", "POST", { ref: POST }, "nobody")).statusCode).toBe(401);
     await app.close();
   });
 });
 
-describe("the mark, the card and the words", () => {
-  const actionsOf = (n: Node): unknown => n.on;
-  it("taps translate (or ask the first time) and holds ask again", () => {
+describe("the button, the card and the words", () => {
+  it("is a white circle; a tap translates (or asks the first time), a hold asks again", () => {
     const mark = translateMark(POST, { onInk: true });
-    const on = actionsOf(mark) as { onPress: unknown; onLongPress: unknown };
+    expect(mark.style).toMatchObject({ width: 32, height: 32, borderRadius: 16, backgroundColor: "#ffffff" });
+    const on = mark.on as { onPress: unknown; onLongPress: unknown };
     const k = keyOf(POST);
     const press = JSON.stringify(on.onPress);
-    // shown -> hide; made -> show; a language -> translate; none -> the card
-    expect(press).toContain(`"truthy":"wto.${k}"`);
+    // made -> show or hide it; a language -> translate; none -> the card for this post
     expect(press).toContain(`"truthy":"wt.${k}.text"`);
+    expect(press).toContain(`"truthy":"wtoff.${k}"`);
     expect(press).toContain(`"truthy":"wtl"`);
     expect(press).toContain(`"assignTo":"wt.${k}"`);
-    expect(JSON.stringify(on.onLongPress)).toContain(`"value":"${k}"`);
+    expect(press).toContain(`"path":"wtref","value":"${POST}"`);
+    expect(JSON.stringify(on.onLongPress)).toContain(`"path":"wtp","value":true`);
     expect(tapAction(COMMENT)).toBeDefined();
     expect(keyOf(COMMENT)).toMatch(/^[A-Za-z0-9_]+$/);
   });
 
-  it("the card offers the common languages first and the rest under More languages; choosing translates and keeps it", () => {
-    const card = languageCard(POST);
+  it("the card is over the whole screen, the page dimmed behind it, every language in a list that scrolls, the one in use ticked", () => {
+    const card = translatePicker();
+    expect((card as { visibleIf?: unknown }).visibleIf).toEqual({ truthy: "wtp" });
+    expect(card.style).toMatchObject({ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 });
     const all = walk(card);
+    expect(all.some((n) => n.type === "Scroll")).toBe(true);
     const words = all.map((n) => n.props?.content).filter(Boolean);
-    expect(words).toEqual(expect.arrayContaining(["Translate into", "More languages", "Close", "हिन्दी · Hindi", "English"]));
-    expect(JSON.stringify(card)).toContain(`"lang":"hi"`);
-    expect((card as { visibleIf?: unknown }).visibleIf).toEqual({ eq: ["wtp", keyOf(POST)] });
+    expect(words).toEqual(expect.arrayContaining(["Translate into", "हिन्दी", "Hindi", "English", "தமிழ்"]));
+    expect(words.length).toBeGreaterThan(TRANSLATE_LANGS.length);
+    // choosing: the card's post, the new language, the answer taken whole as the page's translations
+    const json = JSON.stringify(card);
+    expect(json).toContain(`"ref":"$state.wtref","lang":"hi","as":"map"`);
+    expect(json).toContain(`"assignTo":"wt"`);
+    expect(json).toContain(`{"eq":["wtl","hi"]}`);
   });
 
   it("the words, or their translation in place with its language and Change; and all of it draws", () => {
     const [orig, tr] = translatedText(POST, text("original", { size: 13, lineHeight: 19 }), { onInk: true });
-    expect((orig as { visibleIf?: unknown }).visibleIf).toEqual({ falsy: `wto.${keyOf(POST)}` });
-    expect(JSON.stringify(tr)).toContain(`"bind":{"content":"wt.${keyOf(POST)}.text"}`);
+    const k = keyOf(POST);
+    expect((orig as { visibleIf?: unknown }).visibleIf).toEqual({ any: [{ falsy: `wt.${k}.text` }, { truthy: `wtoff.${k}` }] });
+    expect(JSON.stringify(tr)).toContain(`"bind":{"content":"wt.${k}.text"}`);
     expect(JSON.stringify(tr)).toContain("Change");
-    const page: Node = { type: "Stack", children: [translateMark(POST), ...translatedText(POST, text("x", { size: 13, lineHeight: 19 })), languageCard(POST)] };
+    const page: Node = { type: "Stack", children: [translateMark(POST), ...translatedText(POST, text("x", { size: 13, lineHeight: 19 })), translatePicker()] };
     expect(lintTree(page)).toEqual([]);
-    expect(translateState("ta")).toMatchObject({ wtl: "ta", wtp: "", wt: {}, wto: {} });
+    expect(translateState("ta")).toMatchObject({ wtl: "ta", wtp: false, wtref: "", wt: {}, wtoff: {} });
   });
 });

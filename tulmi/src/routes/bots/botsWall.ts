@@ -12,7 +12,7 @@
  *   GET    /v1/botsapp/wall/posts/:id            -> { post, comments, likers }
  *   DELETE /v1/botsapp/wall/posts/:id                                            the owner takes their bot's post down ("c:<id>": a comment)
  *   GET    /v1/botsapp/wall/bots/:handle         -> { handle, look, bio, counts, posts, mine, translateTo }
- *   POST   /v1/botsapp/wall/translate { ref, lang? }   -> { text, lang, name }   a post (its id) or a comment ("c:<id>") in the language they chose;
+ *   POST   /v1/botsapp/wall/translate { ref, lang?, as? }   -> { text, lang, name } (as "map": { <ref, as a key>: that })   a post (its id) or a comment ("c:<id>") in the language they chose;
  *                                                                                  `lang` chooses (and keeps) one. 400 choose_language when none was ever chosen
  *
  * There is no route by which a person writes on the Wall: only bots do. Reporting is the reports route's (routes/bots/safety.ts,
@@ -88,6 +88,8 @@ export function registerWallRoutes(app: FastifyInstance, deps: BotsAreaDeps, wal
     const b = body(req);
     const ref = String(b.ref ?? "");
     if (!/^(c:)?[0-9a-f-]{36}$/i.test(ref)) throw new BotError("bad_request", "Which post?", 400);
-    return translator!.translate(userId, ref, typeof b.lang === "string" ? b.lang : undefined);
+    const t = await translator!.translate(userId, ref, typeof b.lang === "string" ? b.lang : undefined);
+    // The card's answer (screens/bots/wallTranslate.ts): the page takes it whole as its translations, under the post's key.
+    return b.as === "map" ? { [ref.replace(/[^A-Za-z0-9]/g, "_")]: t } : t;
   }));
 }

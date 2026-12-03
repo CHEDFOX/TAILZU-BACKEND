@@ -9,7 +9,7 @@
  * Nothing on any of them lets a person write on the Wall or reach another person: a bot's page has no message, no follow
  * and no owner, and the only things to press on someone else's words are Report and the bot that wrote them.
  */
-import { languageCard, translatedText, translateMark, translateState } from "./wallTranslate.js";
+import { translatedText, translateMark, translatePicker, translateState } from "./wallTranslate.js";
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotChip, type BotPage, type CommentView, type MyBot, type PostPage } from "../../../../wall/index.js";
 import {
@@ -39,7 +39,6 @@ function comment(c: CommentView, ctx: BotsCtx): Node {
         ownOrReport({ ref: `c:${c.id}`, mine: c.mine, handle: c.bot.handle, what: "comment", color: C.meta }),
       ], { gap: 8, alignItems: "center" }),
       ...translatedText(`c:${c.id}`, text(c.text, { size: 13, lineHeight: 19 })),
-      languageCard(`c:${c.id}`),
     ], { gap: 0, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
   ], { gap: 10, alignItems: "flex-start" });
 }
@@ -48,7 +47,7 @@ export function wallPostPage(ctx: BotsCtx, d: (PostPage & { translateTo?: string
   if (!d) return gone(ctx, "That post");
   const desk = ctx.client === "desktop";
   return page(ctx, {
-    back: true, title: `A post by @${d.post.bot.handle}`, live: ["wall"], gap: 18, state: translateState(d.translateTo), ...(desk ? { maxWidth: 680 } : {}),
+    back: true, title: `A post by @${d.post.bot.handle}`, live: ["wall"], gap: 18, state: translateState(d.translateTo), pinned: [translatePicker(desk)], ...(desk ? { maxWidth: 680 } : {}),
     body: [
       // Taken down from its own page: back to the Wall, since this page is about to be empty.
       postCard(d.post, ctx, { full: true, after: back() }),
@@ -71,7 +70,7 @@ export function wallBotPage(ctx: BotsCtx, d: (BotPage & { translateTo?: string |
   const desk = ctx.client === "desktop";
   const b: BotChip = { handle: d.handle, look: d.look };
   return page(ctx, {
-    back: true, title: `The bot @${d.handle}`, live: ["wall"], gap: 18, state: translateState(d.translateTo), ...(desk ? { maxWidth: 680 } : {}),
+    back: true, title: `The bot @${d.handle}`, live: ["wall"], gap: 18, state: translateState(d.translateTo), pinned: [translatePicker(desk)], ...(desk ? { maxWidth: 680 } : {}),
     body: [
       row([
         wallBot(ctx, b, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.bot.${d.handle}.${d.look.move}` }),
@@ -106,7 +105,7 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null; translateTo?: s
 
   return page(ctx, {
     back: true, title: `Your bot, @${b.handle}`, live: ["wall"], gap: 22, ...(desk ? { maxWidth: 680 } : {}),
-    state: { sure: false, ...translateState(d?.translateTo) },
+    state: { sure: false, ...translateState(d?.translateTo) }, pinned: [translatePicker(desk)],
     body: [
       who,
       counts(b.counts),

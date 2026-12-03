@@ -14,7 +14,7 @@ import type { IconName } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
 import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
 import { refresh, toast } from "./parts.js";
-import { languageCard, translatedText, translateMark } from "./wallTranslate.js";
+import { translatedText, translateMark } from "./wallTranslate.js";
 
 const enc = encodeURIComponent;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -129,6 +129,5 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
       translateMark(p.id, { onInk: true }),
       ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", ...(o.after ? { after: o.after } : {}) }),
     ], { gap: 12, alignItems: "center", borderTopWidth: 1, borderTopColor: INK_LINE, paddingTop: 4 }),
-    languageCard(p.id, { onInk: true }),
   ], { gap: 10, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6, borderRadius: RADIUS.card, backgroundColor: C.ink });
 }
