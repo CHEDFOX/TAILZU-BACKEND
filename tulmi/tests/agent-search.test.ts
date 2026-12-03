@@ -130,6 +130,8 @@ describe("what every step is told", () => {
     expect(agentUserMessage(req("what is this?", { capabilities: ["PictureHands"] }), "what is this?", "show", 8)).not.toContain(LOOK_TO_ACT_NOTE);
     expect(DO_NOTE).toMatch(/in charge of this computer/);
     expect(DO_NOTE).toMatch(/files directly/);
+    expect(DO_NOTE).toMatch(/browser and apps are signed in as them/);
+    expect(DO_NOTE).toMatch(/password, a code or card details is theirs to type/);
   });
 
   it("a task on a computer is finished end to end; a question or a phone is not told so", () => {

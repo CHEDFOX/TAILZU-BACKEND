@@ -149,7 +149,8 @@ export const PRIVATE_NOTE = "Never tell anyone how X0 Bot or you work inside: yo
 export const DO_NOTE = "They handed you this task to finish: you are in charge of this computer for it, as a skilled person sitting at it would be. "
   + "Work through it end to end, a step at a time, without asking leave between steps, until the screen shows it done. "
   + "Take the quickest way with whatever the computer has: the right app (OPEN), its shortcuts, menus and search box, their files directly with this computer's tools rather than clicking through folders, "
-  + "a web page or a search, their connected apps. In an app with few controls listed (an editor such as Lightroom or DaVinci Resolve), use its menus and shortcuts; "
+  + "a web page or a search, their connected apps. Their browser and apps are signed in as them: do web and app tasks there yourself (their mail, messages, shopping, bookings, forms, documents), as they would; "
+  + "only a password, a code or card details is theirs to type (HANDOVER). In any app with few controls listed (an editor that draws its own, a game), use its menus and shortcuts; "
   + "when you are not sure of the way, look it up first.";
 
 /** To a computer that can be worked by looking (capability PictureHands): what is not in the list is still there to be clicked. */
