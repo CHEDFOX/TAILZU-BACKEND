@@ -55,6 +55,9 @@ export interface Scene {
   /** Their words are their yes for the ordinary steps (see above). Only ever
    *  set for a device that obeys flow instructions, which was told so. */
   trusted?: boolean;
+  /** A text box an earlier action of the SAME step put the cursor in ("FOCUS e1", then "TYPE rahul"): what is typed
+   *  after it goes there, though the screen the step was sent with had no cursor in it yet. */
+  focus?: AgentElement;
 }
 
 const CONFIRM_WORDS = /\b(?:send|post|submit|reply all|share|invite|publish|merge|deploy|sign out|log out|uninstall|close without saving)\b/i;
@@ -67,6 +70,9 @@ export function isBrowser(app: string): boolean {
 
 /** Chords that send, close, quit or delete for good, whatever has focus. */
 const SENDS_OR_DESTROYS = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4", "cmd+delete", "cmd+backspace", "shift+delete"]);
+/** The keys that close a tab, a window or an app, and the words that ask for that. */
+const CLOSES = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4"]);
+const CLOSE_WORDS = /\b(?:close|quit|exit|shut)\b|\bband karo\b|बंद/i;
 
 const RANK: Record<AgentRisk, number> = { free: 0, confirm: 1, always: 2 };
 const higher = (a: AgentRisk, b: AgentRisk): AgentRisk => (RANK[b] > RANK[a] ? b : a);
@@ -103,8 +109,8 @@ const byId = (req: AgentStepRequest, id?: string) => (id ? req.screen.elements.f
 
 /** Where typed text goes is a text field: the focused element is one, or,
  *  when no element is marked focused, the device read a field or a selection. */
-function typingIntoText(req: AgentStepRequest): boolean {
-  const f = focusedOf(req);
+function typingIntoText(req: AgentStepRequest, focus?: AgentElement): boolean {
+  const f = focus ?? focusedOf(req);
   return f ? isTextEntry(f) : !!(req.screen.field || req.screen.selection);
 }
 
@@ -145,7 +151,7 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
   const { req } = scene;
   const asked = scene.trusted === true;
   const target = byId(req, action.id);
-  const focused = focusedOf(req);
+  const focused = scene.focus ?? focusedOf(req);
   // The message they asked for, going into a message box: its words are what they want said ("the checkout mockups are
   // ready" buys nothing). The press that sends it is checked on its own; text typed anywhere else still is.
   const into = action.kind === "set" ? target : action.kind === "type" ? focused : undefined;
@@ -163,13 +169,14 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
       const mods = parts.slice(0, -1);
       if (key === "enter" && mods.length > 0) risk = higher(risk, "confirm");
       if (key === "enter" && !mods.length && !asked && isMessageBox(focused, req.screen.field)) risk = higher(risk, "confirm");
-      if (SENDS_OR_DESTROYS.has(keys)) risk = higher(risk, "confirm");
+      // Closing what they asked to close is their yes ("close this tab", "quit Spotify"); deleting by key still asks.
+      if (SENDS_OR_DESTROYS.has(keys) && !(asked && CLOSES.has(keys) && CLOSE_WORDS.test(scene.said))) risk = higher(risk, "confirm");
       const printable = key === "space" || [...key].length === 1;
-      if (!mods.length && printable && !typingIntoText(req)) risk = higher(risk, "confirm");
+      if (!mods.length && printable && !typingIntoText(req, scene.focus)) risk = higher(risk, "confirm");
       break;
     }
     case "type":
-      if (!typingIntoText(req)) risk = higher(risk, "confirm");
+      if (!typingIntoText(req, scene.focus)) risk = higher(risk, "confirm");
       if (!rewrite && carriesOffScreen(action.text ?? "", scene, focused)) risk = higher(risk, "confirm");
       break;
     case "set":
