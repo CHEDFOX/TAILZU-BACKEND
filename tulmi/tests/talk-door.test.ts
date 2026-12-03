@@ -678,11 +678,33 @@ describe("Talk's files", () => {
   it("the bar shows what is on the ask, with a send of its own, because a photo on its own is a message", async () => {
     const screen = await build(TALK_EMPTY_API as Record<string, unknown>);
     const all = walk(screen.root!);
-    const send = all.find((n) => n.props?.accessibilityLabel === "Send" && JSON.stringify(n.on?.onPress ?? {}).includes('"attachments":"$state.attach"'));
+    const send = all.find((n) => n.props?.accessibilityLabel === "Send" && JSON.stringify(n.on?.onPress ?? {}).includes('"attachments":"$state.sentFiles"'));
     expect(send, "a send beside the files").toBeTruthy();
     // It sends the words too, whatever was typed, through the same door.
     expect(JSON.stringify(send!.on!.onPress)).toContain("/v1/botsapp/talk");
     expect(all.filter((n) => n.props?.accessibilityLabel === "Remove this file").length).toBe(8);
+  });
+
+  it("a photo leaves the box the moment it is sent, goes up with the bubble, and comes back if the send fails", async () => {
+    const screen = await build(TALK_EMPTY_API as Record<string, unknown>);
+    const all = walk(screen.root!);
+    const send = all.find((n) => n.props?.accessibilityLabel === "Send" && JSON.stringify(n.on?.onPress ?? {}).includes('"attachments"'))!;
+    const flat = JSON.stringify(send.on!.onPress);
+    // Off the box BEFORE the call goes out, not when the answer is whole.
+    expect(flat.indexOf('{"kind":"clearState","path":"attach"}')).toBeGreaterThan(-1);
+    expect(flat.indexOf('{"kind":"clearState","path":"attach"}')).toBeLessThan(flat.indexOf('"kind":"callEndpoint"'));
+    expect(flat.indexOf('{"kind":"setState","path":"sentFiles","value":"$state.attach"}')).toBeLessThan(flat.indexOf('{"kind":"clearState","path":"attach"}'));
+    // A failed send puts them back on the box.
+    expect(flat.slice(flat.indexOf('"onError"'))).toContain('{"kind":"setState","path":"attach","value":"$state.sentFiles"}');
+    // What was sent is drawn over the bubble, from its own copy.
+    const sentPics = all.filter((n) => n.type === "Image" && String((n.bind as Record<string, unknown> | undefined)?.source ?? "").startsWith("sentShots."));
+    expect(sentPics.length).toBe(8);
+  });
+
+  it("an answer on its way does not drag the page: the phone's Screen holds while asking", async () => {
+    const screen = await build(TALK_API as Record<string, unknown>);
+    const scr = walk(screen.root!).find((n) => n.type === "Screen")!;
+    expect(scr.props).toMatchObject({ startAtEnd: true, holdEndWhile: "asking" });
   });
 
   it("a build that cannot upload has no strip and sends no files", async () => {

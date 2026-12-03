@@ -94,10 +94,18 @@ export function hostOf(url: string): string {
 }
 
 /** How often the same thing may be looked at, and how many may be watched at once. */
+/**
+ * WHETHER THIS SERVER HAS A BROWSER OF ITS OWN for people's sites (server.ts sets it once its Chrome and panels are up).
+ * Then a site is signed in to HERE, even from a phone that could hold it, so it is looked at with the phone off.
+ */
+let serverBrowser = false;
+export function setServerBrowser(on: boolean): void { serverBrowser = on; }
+export function serverBrowserOn(): boolean { return serverBrowser && cloudBrowserOn(); }
+
 export function watchLimits(): { every: number; most: number } {
   try {
     const c = getConfig();
-    return { every: c.CLOUD_BROWSER_EVERY_MIN * 60_000, most: c.CLOUD_BROWSER_WATCHES };
+    return { every: c.CLOUD_BROWSER_EVERY_SEC ? c.CLOUD_BROWSER_EVERY_SEC * 1000 : c.CLOUD_BROWSER_EVERY_MIN * 60_000, most: c.CLOUD_BROWSER_WATCHES };
   } catch {
     return { every: 20 * 60_000, most: 6 };
   }

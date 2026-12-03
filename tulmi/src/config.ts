@@ -1384,6 +1384,12 @@ const EnvSchema = z.object({
   CLOUD_BROWSER_WATCHES: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(1).max(50).default(6)),
   CLOUD_BROWSER_EVERY_MIN: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(5).max(1440).default(20)),
   /**
+   * CLOUD_BROWSER_EVERY_SEC: the same floor in seconds, from 30, and it wins when set. For an owner who wants their sites
+   * looked at about every half a minute, knowing what that costs: a site that sees a heartbeat may ask them to sign in
+   * again, or lock the account. The clock ticks every 15 seconds, so 30 is kept to within that.
+   */
+  CLOUD_BROWSER_EVERY_SEC: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(30).max(86_400).optional()),
+  /**
    * LEAD AND HELPERS (src/code/team, docs/code-team.md). A goal that is big (a plan over 12 files or 3 features, or one over several projects, or one the
    * person asked a team for) is split into parts with clear file ownership; helpers build the parts in parallel on their own branches, a model of
    * another family reviews each, and the lead merges them and opens one pull request. CODE_TEAM=false switches it off for the server (a job is then always one

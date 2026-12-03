@@ -34,6 +34,8 @@ import { tasteHash, tasteOf, TASTE_MIN_ORDERS, type Taste, type TasteDeps } from
 
 /** How often an orders page may be read. A person orders food a few times a week; twice a day misses nothing. */
 export const HISTORY_EVERY_MS = 12 * 60 * 60_000;
+/** A read that found nothing (signed out, nothing drawn yet) is tried again this soon. */
+export const RETRY_MS = 30 * 60_000;
 /** How often new places are looked for, unless their taste changed: places do not open every hour. */
 export const PICKS_EVERY_MS = 24 * 60 * 60_000;
 /** How long an ask waits for a live look on the web before answering with what it has. */
@@ -100,6 +102,20 @@ export class SiteHistories {
     return !m.readAt || this.now() - m.readAt >= HISTORY_EVERY_MS;
   }
 
+  /** How the last read of each signed-in site's orders page went, for the Sites screen (0122). */
+  async lastReads(userId: string): Promise<Array<{ site: string; outcome: string; at: number; orders: number }>> {
+    if (!mayUseCloudBrowser(userId)) return [];
+    const out: Array<{ site: string; outcome: string; at: number; orders: number }> = [];
+    for (const l of await this.logins.loginsOf(userId)) {
+      if (!historySite(l.site)) continue;
+      const m = await this.store.mark(userId, l.site);
+      if (!m.outcome) continue;
+      const orders = (await this.store.ordersOf(userId, l.site)).filter((o) => !o.cancelled).length;
+      out.push({ site: l.site, outcome: m.outcome, at: m.readAt ?? 0, orders });
+    }
+    return out;
+  }
+
   /**
    * The sites whose orders page this phone should read now: signed in on the phone, a site with a history, due. The
    * screens draw an unseen reader for each (screens/sites/forYou.ts), and the read comes back to phoneRead.
@@ -124,31 +140,52 @@ export class SiteHistories {
     this.allowed(userId, site);
     const login = await this.logins.login(userId, site);
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
+    return this.learn(userId, site, page, { due: () => this.due(userId, site) });
+  }
+
+  /**
+   * THE ORDERS PAGE, READ BY THE SERVER'S OWN BROWSER: the clock's look at a watched orders page (sites/service.ts took)
+   * is handed here, so a login held on the server teaches its orders with the phone off. Held to the watch's own floor
+   * rather than the phone's twelve hours: the page was already opened, and learning from it costs one model call only
+   * when the page changed (the hash below).
+   */
+  async serverRead(userId: string, rawSite: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">): Promise<{ outcome: HistoryOutcome; added: number }> {
+    const site = siteOf(rawSite);
+    this.allowed(userId, site);
+    const login = await this.logins.login(userId, site);
+    if (!login || login.profile.onPhone) throw new SiteError("not_on_server", "That one is not signed in here.", 409);
+    return this.learn(userId, site, page, { due: async () => true });
+  }
+
+  private async learn(userId: string, site: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, o: { due: () => Promise<boolean> }): Promise<{ outcome: HistoryOutcome; added: number }> {
     let host = "";
     try { host = new URL(page.finalUrl).hostname.toLowerCase(); } catch { /* checked below */ }
     if (!(host === site || host.endsWith(`.${site}`))) throw new SiteError("wrong_site", "That page is not from that site.", 400);
-    if (!(await this.due(userId, site))) return { outcome: "early", added: 0 };
+    if (!(await o.due())) return { outcome: "early", added: 0 };
     const now = this.now();
     const mark = await this.store.mark(userId, site);
+    // A read that found nothing is tried again in RETRY_MS, not in twelve hours: what it hit (a sign-in, a page that had
+    // not drawn its orders yet) is often gone by then. How it went is kept, and the Sites screen says so (0122).
+    const soon = now - HISTORY_EVERY_MS + RETRY_MS;
     if (looksSignedOut({ ...page, state: { cookies: [] } })) {
-      await this.store.setMark(userId, site, { readAt: now, ...(mark.hash ? { hash: mark.hash } : {}) });
+      await this.store.setMark(userId, site, { readAt: soon, outcome: "signed_out", ...(mark.hash ? { hash: mark.hash } : {}) });
       return { outcome: "signed_out", added: 0 };
     }
     const hash = createHash("sha256").update(page.text).digest("hex").slice(0, 32);
     if (mark.hash === hash) {
-      await this.store.setMark(userId, site, { readAt: now, hash });
+      await this.store.setMark(userId, site, { readAt: now, hash, outcome: mark.outcome === "learned" ? "learned" : "same" });
       return { outcome: "same", added: 0 };
     }
     const fresh = this.d.read ? await readOrders(userId, site, page, this.d.read, now) : null;
     if (!fresh) {
       // Read, and nothing usable: the floor still holds, and the hash is not kept, so the next read tries again.
-      await this.store.setMark(userId, site, { readAt: now, ...(mark.hash ? { hash: mark.hash } : {}) });
+      await this.store.setMark(userId, site, { readAt: soon, outcome: "failed", ...(mark.hash ? { hash: mark.hash } : {}) });
       return { outcome: "failed", added: 0 };
     }
     const had = await this.store.ordersOf(userId, site);
     const known = new Set(had.map((o) => o.key));
     await this.store.saveOrders(userId, site, mergeOrders(had, fresh));
-    await this.store.setMark(userId, site, { readAt: now, hash });
+    await this.store.setMark(userId, site, { readAt: now, hash, outcome: "learned" });
     // The orders changed, so their taste may have: worked out again behind the answer, never in its way.
     void this.refresh(userId, site);
     return { outcome: "learned", added: fresh.filter((o) => !known.has(o.key)).length };

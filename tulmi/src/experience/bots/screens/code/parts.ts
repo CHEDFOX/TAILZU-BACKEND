@@ -4,7 +4,7 @@
 
 import type { ActionSpec, ActionRef, Node, ScreenResponse, BuddyAct } from "../../../../../../shared/types/sdui.js";
 import type { BrainLite } from "../../../../botsCode/brain.js";
-import { start as momentStart, SENT_WORDS, failed, streamed, askMoment } from "../../askMoment.js";
+import { start as momentStart, SENT_ATTACHMENTS, SENT_WORDS, failed, streamed, askMoment } from "../../askMoment.js";
 import {
   botLook, labelled, box, icon, back, row, text, C, type BotsCtx, col, title, FACE, page, emptyState, seq, call, SCREENS, keptOffline,
   canBuddy, botBuddy, meta, grow, open,
@@ -227,20 +227,21 @@ export function startTask(projectId: string, task: string, statePath?: string): 
  * project is kept there and goes once the connection is back (kit keptOffline).
  */
 export function codeAsk(ctx: BotsCtx, message: string, o: { projectId?: string; statePath?: string; attachments?: boolean } = {}): ActionRef {
+  // The files go up with the bubble and off the box the moment it is sent (askMoment.ts); a failed send puts them back.
+  const files = o.attachments ? { attach: INSERT_PATHS.attach, shots: INSERT_PATHS.shots } : undefined;
   const asked: ActionSpec = {
     kind: "sequence", actions: [
-      ...momentStart({ message, busy: "asking", ...(o.statePath ? { from: o.statePath } : {}) }),
+      ...momentStart({ message, busy: "asking", ...(o.statePath ? { from: o.statePath } : {}), ...(files ? { files } : {}) }),
       streamed(ctx, {
         kind: "callEndpoint", method: "POST", path: "/v1/shell/ask",
         body: {
           message: SENT_WORDS, device: ctx.client, mode: "text", bot: "code", ...(o.projectId ? { projectId: o.projectId } : {}),
           // The files put on the box with the insert key (ask.ts): the door reads them before Xode answers.
-          ...(o.attachments ? { attachments: `$state.${INSERT_PATHS.attach}` } : {}),
+          ...(files ? { attachments: SENT_ATTACHMENTS } : {}),
         },
         assignTo: "asked",
         onSuccess: seq(
           { kind: "setState", path: "asking", value: false },
-          ...(o.attachments ? [{ kind: "clearState", path: INSERT_PATHS.attach } as ActionSpec, { kind: "clearState", path: INSERT_PATHS.shots } as ActionSpec] : []),
           // IT MAY HAVE STARTED A JOB. Asking Xode from outside a project used to be the only thing this box
           // could do, because the roads that work need a project and nobody had named one. The front door picks
           // it from the words now (front/decide.ts), so "fix the cart rounding" comes back with a job on a branch
@@ -251,7 +252,7 @@ export function codeAsk(ctx: BotsCtx, message: string, o: { projectId?: string; 
             else: { kind: "navigate", screenId: SCREENS.ask, params: { message: SENT_WORDS, answer: "$state.asked.result.text", id: "$state.asked.id" } },
           },
         ),
-        onError: failed({ busy: "asking", ...(o.statePath ? { from: o.statePath } : {}), then: toast("Couldn't reach Xode. Try again.") }),
+        onError: failed({ busy: "asking", ...(o.statePath ? { from: o.statePath } : {}), ...(files ? { files } : {}), then: toast("Couldn't reach Xode. Try again.") }),
       }),
     ],
   };
@@ -278,7 +279,7 @@ export function taskBar(ctx: BotsCtx, o: { projectId?: string; placeholder?: str
     roundInk("send", send, "Send", desk ? 46 : 48),
   ], { gap: 10, borderWidth: 1, borderColor: C.line, borderRadius: desk ? 30 : 28, paddingVertical: 6, paddingRight: 6, paddingLeft: desk ? 20 : 18, flexGrow: 1, flexShrink: 1, minWidth: 0 });
   return col([
-    askMoment(ctx, { slug: "code", color: MOSS, kind: "code", busy: o.projectId ? "starting" : "asking", line: o.projectId ? "Making a plan…" : "Asking Xode…" }),
+    askMoment(ctx, { slug: "code", color: MOSS, kind: "code", busy: o.projectId ? "starting" : "asking", line: o.projectId ? "Making a plan…" : "Asking Xode…", files: key.length > 0 }),
     ...(key.length ? [uploadChip(INSERT_PATHS.attach, { wide: true }), askFiles({ desk })] : []),
     key.length ? row([...key, bar], { gap: 10, alignItems: "flex-end" }) : bar,
     ...insertCard(ctx, "task"),

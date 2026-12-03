@@ -89,7 +89,7 @@ describe("Ask sends a picked file", () => {
       expect(s.state).toMatchObject({ up: null, sent: null });
       // The ask carries it.
       const ask = actions(s.root!).find((a) => a.kind === "callEndpoint" && a.path === "/v1/shell/ask") as Extract<ActionSpec, { kind: "callEndpoint" }>;
-      expect(ask.body).toMatchObject({ attachments: "$state.attach" });
+      expect(ask.body).toMatchObject({ attachments: "$state.sentFiles" });
     });
   }
 

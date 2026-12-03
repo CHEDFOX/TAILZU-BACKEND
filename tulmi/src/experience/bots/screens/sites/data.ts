@@ -154,7 +154,9 @@ function readersOf(v: unknown): Reader[] {
   });
 }
 
-export interface PortraitsView { portraits: SitePortrait[]; readers: Reader[] }
+/** How the last read of a site's orders page went (0122): learned, same, signed_out, failed. */
+export interface LastRead { site: string; outcome: string; at: number; orders: number }
+export interface PortraitsView { portraits: SitePortrait[]; readers: Reader[]; reads?: LastRead[] }
 export interface PortraitView { portrait?: SitePortrait; reader?: Reader }
 
 export async function loadPortraits(deps: Pick<BotsDeps, "api">, userId?: string | null): Promise<PortraitsView | undefined> {
@@ -164,6 +166,8 @@ export async function loadPortraits(deps: Pick<BotsDeps, "api">, userId?: string
     return {
       portraits: arr(r.portraits, 8).map(cleanPortrait).filter((p): p is SitePortrait => !!p && p.orders > 0),
       readers: readersOf(r.readers),
+      reads: arr(r.reads, 12).map((x) => rec(x)).filter((x) => typeof x.site === "string" && typeof x.outcome === "string")
+        .map((x) => ({ site: str(x.site, 80), outcome: str(x.outcome, 20), at: num(x.at) ?? 0, orders: num(x.orders) ?? 0 })),
     };
   }).catch(() => undefined);
 }

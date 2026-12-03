@@ -308,6 +308,15 @@ describe("a session and an answer", () => {
     expect(again.json().mark).toMatchObject({ verdict: "right" });
   });
 
+  it("hands back what was being taught once it is marked, so the screen can play it", async () => {
+    const { app } = await start();
+    const res = await call(app, "POST", "/v1/lingo/answer", { target: "es", ref: refOf("u1", "es", "hola"), kind: "write", said: "nope" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().say).toBe("hola");
+    const picked = await call(app, "POST", "/v1/lingo/answer", { target: "es", ref: refOf("u1", "es", "perro"), kind: "reply", picked: -1 });
+    expect(picked.json().say).toBe("perro");
+  });
+
   it("says nothing about a right option for an answer that was typed", async () => {
     const { app } = await start();
     const res = await call(app, "POST", "/v1/lingo/answer", { target: "es", ref: refOf("u1", "es", "hola"), kind: "write", said: "nope" });

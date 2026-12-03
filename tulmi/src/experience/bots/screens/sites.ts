@@ -25,11 +25,11 @@ import {
   type PanelOpened, type SiteCard, type SiteWatchView, type SitesView,
 } from "../sites.js";
 import { SIGN_IN_HANDOFFS, catalogFor, catalogSite } from "../../../sites/catalog.js";
-import { hostOf, siteAllowed, siteOf } from "../../../sites/gate.js";
+import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
 import { oops } from "./keybotParts.js";
-import { loadPortraits, type PortraitsView } from "./sites/data.js";
+import { loadPortraits, type LastRead, type PortraitsView } from "./sites/data.js";
 import { historyReaders, siteCard } from "./sites/forYou.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
 
@@ -83,7 +83,16 @@ function watchCard(w: SiteWatchView, now: number): Node {
  * A row whose slip has stopped working offers the panel instead of "Forget": the thing it needs is a sign-in, and
  * making them forget first and find the site again would be a worse version of the same two taps.
  */
-function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean): Node {
+/** How the last read of its orders went, in words, for its row (0122). */
+export function readWords(r: LastRead | undefined): string {
+  if (!r) return "";
+  if (r.outcome === "learned" || (r.outcome === "same" && r.orders > 0)) return `Your orders: ${r.orders} read`;
+  if (r.outcome === "signed_out") return "Your orders: it asked to sign in again, so I couldn't read them. Trying again soon";
+  if (r.outcome === "failed") return "Your orders: couldn't read them yet. Trying again soon";
+  return "Your orders: nothing new";
+}
+
+function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean, read?: LastRead): Node {
   const { site, who } = l;
   const forget = button("Forget", call("DELETE", signOutPath(site), undefined, {
     ok: seq(toast(`Forgotten ${site}`), refresh),
@@ -96,11 +105,16 @@ function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean
     ok: seq(toast("I'll keep an eye on your orders."), refresh),
     fail: oops("Couldn't start watching just now."),
   }), { kind: "secondary", size: "md" }) : undefined;
+  // HELD ON THE PHONE, WITH A BROWSER HERE: it is only looked at while the app is open. Signing in once more, here, lets
+  // it be looked at with the phone off (the clock, every CLOUD_BROWSER_EVERY_SEC).
+  const move = l.onPhone && !l.needsSignIn && serverBrowserOn() && canLive(ctx)
+    ? button("Check with phone off", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: catalogFor(site)?.signIn ?? `https://www.${site}/` } }, { kind: "secondary", size: "md" })
+    : undefined;
   return listRow({
     label: catalogFor(site)?.name ?? site,
-    sub: l.needsSignIn ? SIGN_IN_AGAIN : who || (l.onPhone ? "Signed in on this phone" : "Signed in"),
+    sub: [l.needsSignIn ? SIGN_IN_AGAIN : who || (l.onPhone ? "Signed in on this phone" : "Signed in"), readWords(read)].filter(Boolean).join(" · "),
     chevron: false,
-    right: l.needsSignIn && (canLive(ctx) || canSiteView(ctx)) ? signInButton(site) : watch ?? forget,
+    right: l.needsSignIn && (canLive(ctx) || canSiteView(ctx)) ? signInButton(site) : move ?? watch ?? forget,
   });
 }
 
@@ -206,7 +220,7 @@ function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) 
   if (d.logins.length) {
     body.push(sectionLabel("Signed in"));
     const watched = new Set(open.map((w) => w.site));
-    body.push(listCard(d.logins.map((l) => loginRow(ctx, l, watched.has(l.site)))));
+    body.push(listCard(d.logins.map((l) => loginRow(ctx, l, watched.has(l.site), d.portraits?.reads?.find((r) => r.site === l.site)))));
     body.push(meta(d.logins.every((l) => l.onPhone)
       ? "You stay signed in on this phone, as in any browser. Nothing of it leaves the phone — only what a page says, to make the card."
       : "Only the slip that keeps you signed in is kept. Never your password.", { size: 12, color: C.idle, lines: 3 }));
@@ -217,7 +231,7 @@ function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) 
 
   // Finding a site by name, and signing in at its own page. Only offered to a build that can draw a panel: a
   // "Sign in" that opens a screen the app cannot render is a dead end with a name on it.
-  if (canLive(ctx) || canSiteView(ctx)) body.push(...findBlock(canSiteView(ctx)));
+  if (canLive(ctx) || canSiteView(ctx)) body.push(...findBlock(signsInOnPhone(ctx)));
   // The window has no browser of its own to sign in with yet: it shows what the phone holds, and says where to add one.
   else if (ctx.client === "desktop") body.push(sectionLabel("Connect a site"), meta("Sign in to a site from X0 Bot on your phone: Connected apps, then Sites. What it reads shows here too.", { size: 13, color: C.idle, lines: 3 }));
 
@@ -303,9 +317,13 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
  * A build with no LiveView is told so in a line. Half a sign-in signs nobody in, and a form of ours that collected
  * the password would throw away the whole reason this happens in the browser that keeps the cookie.
  */
+/** Sign in on the phone (its own WebView), or here in the server's browser so the site is looked at with the phone off. */
+const signsInOnPhone = (ctx: BotsCtx): boolean => canSiteView(ctx) && !(serverBrowserOn() && canLive(ctx));
+
 function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
-  // A build that can hold the sign-in itself does: the session stays on the phone and no browser is held here.
-  if (canSiteView(ctx)) return phoneSignIn(ctx, String(ctx.params.url ?? ""));
+  // A build that can hold the sign-in itself does, unless this server has a browser of its own: then it is held here,
+  // so the site can be looked at with the phone off (sites/gate.ts serverBrowserOn).
+  if (signsInOnPhone(ctx)) return phoneSignIn(ctx, String(ctx.params.url ?? ""));
   if (!canLive(ctx)) return page(ctx, { title: "Sign in", body: [emptyState({ title: "Not on this phone", body: PANEL_NO_DRAW })], back: back() });
   if (!d || !d.ticket) return page(ctx, { title: "Sign in", body: [emptyState({ title: "Couldn't start", body: PANEL_NO_OPEN })], back: back() });
   const made = panelHtml({
@@ -347,7 +365,7 @@ export const sitesScreens: BotsScreen[] = [
     // The load OPENS the browser. Only for a build that can draw it: otherwise the page below says so, and no real
     // Chrome page is held in the cloud for a phone that would show a blank box.
     // A build with SiteView signs in on the phone, so nothing is opened here for it.
-    load: (ctx, deps) => (!canSiteView(ctx) && canLive(ctx) ? loadPanel(deps, ctx.user?.id, String(ctx.params.url ?? "")) : Promise.resolve(undefined)),
+    load: (ctx, deps) => (!signsInOnPhone(ctx) && canLive(ctx) ? loadPanel(deps, ctx.user?.id, String(ctx.params.url ?? "")) : Promise.resolve(undefined)),
     build: (ctx, d) => panelPage(ctx, d),
   }),
 ];

@@ -17,6 +17,7 @@
  * The same page for every site: what differs between Swiggy and Amazon is in history/kinds.ts (the words, the icon).
  * In the app's look: ink on paper; the lead suggestion is the one dark card because it is the one thing to tap.
  */
+import { SITE_VIEW_WAIT } from "../../../../../../shared/types/sdui.js";
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
 import { catalogFor } from "../../../../sites/catalog.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
@@ -117,7 +118,8 @@ export function historyReaders(ctx: BotsCtx, readers: readonly Reader[]): Node[]
   if (!canSiteView(ctx)) return [];
   return readers.slice(0, 2).map((r) => siteView({
     mode: "read", url: r.url, site: r.site, hosts: [r.site],
-    scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: historyRead(r.site) },
+    // A build that can wait is read once the orders have drawn (sites/history/phone.ts historyRead).
+    scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: historyRead(r.site, { wait: ctx.can.has(SITE_VIEW_WAIT) }) },
   }, { onResult: { kind: "callEndpoint", method: "POST", path: historyReadPath(r.site), body: "$event", onSuccess: refresh } as ActionRef }));
 }
 

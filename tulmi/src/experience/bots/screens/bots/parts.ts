@@ -5,7 +5,7 @@
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { PUSH_BUTTON_CAPABILITY, type ActionSpec, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
-import { SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
+import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces,
@@ -281,20 +281,21 @@ export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, 
 /** Sends what is typed at `path` to the bot (POST .../chat/:slug), then shows it. */
 export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean } = {}): ActionRef {
   // The words go up as the person's bubble and the box clears at once (askMoment.ts); the answer is written in as it comes.
+  // The files go up with the bubble and off the box the moment it is sent (askMoment.ts); a failed send puts them back.
+  const files = o.attach ? { attach: INSERT_PATHS.attach, shots: INSERT_PATHS.shots } : undefined;
   const send = call("POST", `${A}/chat/${enc(slug)}`, {
     message: SENT_WORDS,
     // The files the person inserted go with the words; the route reads them before the bot sees them.
-    ...(o.attach ? { attachments: `$state.${INSERT_PATHS.attach}` } : {}),
+    ...(files ? { attachments: SENT_ATTACHMENTS } : {}),
   }, {
     ok: seq(
       setState("sending", false),
-      ...(o.attach ? [{ kind: "clearState", path: INSERT_PATHS.attach } as ActionSpec, { kind: "clearState", path: INSERT_PATHS.shots } as ActionSpec] : []),
       then ?? refresh,
-      ...momentDone(),
+      ...momentDone({ files: !!files }),
     ),
-    fail: failed({ busy: "sending", from: path, then: said("Couldn't send that. Try again.") }),
+    fail: failed({ busy: "sending", from: path, ...(files ? { files } : {}), then: said("Couldn't send that. Try again.") }),
   });
-  return seq(...momentStart({ message: `$state.${path}`, from: path, busy: "sending" }), ctx ? streamed(ctx, send as ActionSpec) : send);
+  return seq(...momentStart({ message: `$state.${path}`, from: path, busy: "sending", ...(files ? { files } : {}) }), ctx ? streamed(ctx, send as ActionSpec) : send);
 }
 /** Sends a fixed line (a suggestion chip) and opens the chat with the answer. */
 export const askBot = (slug: string, message: string): ActionRef => seq(
@@ -317,7 +318,7 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
   const field = sendField("say", "say", placeholder ?? (isDesk(ctx) ? `Ask ${name}…  or hold Fn and speak` : `Ask ${name}…`), sendToBot(slug, "say", then, ctx, { attach: up }), { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0 });
   const key = insertKey(ctx, "say");
   return col([
-    askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…` }),
+    askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…`, files: up }),
     // A file on its way keeps its chip above the row it belongs to, as it does on the ask bar.
     ...(up ? [uploadChip(INSERT_PATHS.attach, { wide: true })] : []),
     key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field,

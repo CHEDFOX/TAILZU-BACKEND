@@ -213,7 +213,7 @@ export function askBar(client: Client, o: { placeholder?: string; path?: string;
   const path = o.path ?? "ask";
   const ctx = o.ctx;
   const inserts = !!ctx && canUpload(ctx);
-  const send = askAction(client, path, ctx, inserts ? { attachments: `$state.${ATTACH}` } : {});
+  const send = askAction(client, path, ctx, inserts ? { files: { attach: ATTACH, shots: SHOTS } } : {});
   const mic: ActionRef = client === "desktop" ? { kind: "dictate" } : { kind: "navigate", screenId: SCREENS.ask, params: { voice: true } };
   const key = ctx ? insertKey(ctx, path) : [];
   const bar: Node = row([
@@ -246,7 +246,7 @@ export function askBar(client: Client, o: { placeholder?: string; path?: string;
     ...(inserts ? [uploadChip(ATTACH, { wide: true }), askFiles({ desk: client === "desktop" })] : []),
     key.length ? row([...key, bar], { gap: 10, alignItems: "flex-end" }) : bar,
     ctx
-      ? askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Asking your bots…", bubble: "surface" })
+      ? askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Asking your bots…", bubble: "surface", files: inserts })
       : when({ truthy: "asking" }, row([statusMark("working", { color: C.ink }), meta("Asking your bots…", { size: 13 })], { gap: 8, paddingLeft: 18 })),
     ...(ctx ? insertCard(ctx, path) : []),
   ], { gap: 8 });

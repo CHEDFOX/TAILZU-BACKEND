@@ -63,7 +63,7 @@ import { registerPlanShareRoutes } from "./routes/bots/botsPlanShare.js";
 import { registerSitesRoutes } from "./routes/bots/botsSites.js";
 import { startSitesClock } from "./sites/clock.js";
 import { Panels } from "./sites/panel.js";
-import { cloudBrowserOn } from "./sites/gate.js";
+import { cloudBrowserOn, setServerBrowser } from "./sites/gate.js";
 import { SITE_READ_PAISE } from "./sites/read.js";
 import { Sites } from "./sites/service.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
@@ -665,6 +665,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
+    // A browser of its own: sites are signed in to HERE, looked at with the phone off, and their orders pages teach
+    // their order history as the clock reads them (sites/gate.ts serverBrowserOn, sites/service.ts onOrdersPage).
+    setServerBrowser(!!visit && !!panels);
+    sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, { sites, ...(panels ? { panels } : {}) });
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId) });
     talkOrders = {

@@ -26,7 +26,7 @@ import { askLingo, ASK_MAX } from "../../lingo/ask.js";
 import { lessonBank, makingUnit, unitFor, type LessonBank, type UnitItem } from "../../lingo/lessons.js";
 import { recall } from "../../lingo/schedule.js";
 import { learned } from "../../lingo/schedule.js";
-import { answered, dayOf, pick, plan, progress, refOf, shapeFor, streakAfter, wire, type Exercise, type SentenceLookup } from "../../lingo/session.js";
+import { answered, dayOf, GAP, pick, plan, progress, refOf, shapeFor, streakAfter, wire, type Exercise, type SentenceLookup } from "../../lingo/session.js";
 import { againAfter } from "../../lingo/order.js";
 import { gestureFor, mastery, performanceOf, readSet, shapeNext, SET_SIZE, type Answered, type SetShape } from "../../lingo/set.js";
 import { sentenceBank, type Sentence, type SentenceBank } from "../../lingo/sentences.js";
@@ -629,6 +629,9 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
       againAfter: againAfter(mark.verdict),
       // What it was actually asked as, which differs from `kind` only when a gap had no sentence to sit in.
       asked: ex.kind,
+      // WHAT IT WAS, in the language they learn, now that it has been answered: Play says it (lingoPage.ts playPill). A gap's whole
+      // sentence, so the word is heard where it lives. Never before the answer, so a "say it" or "write it" gives nothing away.
+      say: ex.kind === "blank" && ex.sentence ? ex.sentence.replace(GAP, item.item) : item.item,
       // WHICH OPTION WAS RIGHT, for a question answered by picking one: the screen lights it and greys the rest
       // before the set moves on (lingoPage.ts choices). Only now, after the pick is marked, so nothing is given away.
       ...(ex.kind === "choose" || ex.kind === "reply" || ex.kind === "listen" || ex.kind === "blank" ? { correct: ex.correct } : {}),
