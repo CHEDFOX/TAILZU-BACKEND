@@ -209,17 +209,17 @@ export function doneScreen(ctx: BotsCtx, d: DoneData, target: string, next?: Nex
   // the start of the next session, with the unit made only once they had asked for it.
   const waiting = !!next && !next.ready;
   // WHERE BABBL LIVES UNDER THE LESSONS, HE IS THE ONE WHO DOES THIS. The bot that was under every lesson is the bot on this screen,
-  // in the same place, and the only one: the unit's gesture is his (lingoDone's foot, lessonFoot with the mark). A second bot at the
-  // top would be a stranger turning up to congratulate them.
-  const bot = canLessonBot(ctx) ? [] : canBuddy(ctx) ? [botBuddy({
+  // in the same place, and the only one: he does the unit's own gesture where he stands (and again now and then, between hums, while
+  // the next unit is being written). A second bot at the top would be a stranger turning up to congratulate them.
+  const staged = canLessonBot(ctx);
+  const bot = staged ? [] : canBuddy(ctx) ? [botBuddy({
     kind: botKind(LINGO_SLUG), color: look(ctx).color, life: `page.${LINGO_SLUG}`,
     height: isDesk(ctx) ? 150 : 132, size: isDesk(ctx) ? 86 : 76,
     state: live?.working ? "working" : "idle", label: "Babbl",
     ...botMoment(ctx, d.mark, waiting ? "loop" : "once"),
   })] : [];
   const earlier = d.canDo.slice(0, -1);
-  return [
-    ...bot,
+  const words: Node[] = [
     meta(`Unit ${d.at} of ${d.of}`, { size: 13 }),
     text(d.goal, { size: 26, weight: 700, lineHeight: 32, tracking: -0.4 }),
     ...(earlier.length
@@ -235,6 +235,13 @@ export function doneScreen(ctx: BotsCtx, d: DoneData, target: string, next?: Nex
       : [primaryButton("Keep going", open(SCREENS.lingoSet, { target }))]),
     quietButton("Stop for now", up(open(SCREENS.lingo))),
   ];
+  if (staged) {
+    return underLesson(ctx, words, {
+      end: [{ when: { truthy: "gesture" }, moment: d.mark }],
+      ...(waiting ? { roam: [d.mark, "l.hum"] } : {}),
+    });
+  }
+  return [...bot, ...words];
 }
 
 // ===================================================================== asking, from anywhere
@@ -649,8 +656,8 @@ const WHY_MOMENT: Record<string, string> = {
 const MISSED: Condition[] = [{ truthy: "mark" }, { neq: ["mark.mark.verdict", "right"] }];
 
 /**
- * BABBL, UNDER THE LESSON. The space under a lesson was empty; now he lives there, on a stage of his own in the page's foot, with room
- * between him and the lesson. He roams and gets on with his own business (hums, mutters conjugations, looks about), and he watches:
+ * BABBL, UNDER THE LESSON. The space under a lesson was empty; now he lives there, on a stage of his own a short gap under it
+ * (underLesson). He roams and gets on with his own business (hums, mutters conjugations, looks about), and he watches:
  * a right answer gets a cheer, a wrong one gets the grader's own moment for WHY it was wrong (he plucks the dropped accent back out of
  * the air, spits out the slipped letter, swaps the two words round, mouths the word slowly), never a buzz or a shake.
  *
@@ -663,7 +670,7 @@ function lessonBot(ctx: BotsCtx, o: { end?: Array<{ when: Condition; moment: str
     type: "BotStage",
     props: {
       life: LESSON_LIFE, kind: botKind(LINGO_SLUG), color: look(ctx).color,
-      size: desk ? 44 : 38, height: desk ? 104 : 88, toys: true,
+      size: desk ? 54 : 50, height: desk ? 116 : 108, toys: true,
       roam: { moments: o.roam ?? ["l.hum", "l.mutter", "react.look"], every: [5, 9], pause: [1.2, 3] },
       playWhen: [
         { when: { eq: ["mark.mark.verdict", "right"] }, moment: "react.cheer" },
@@ -683,9 +690,19 @@ const SET_END: Array<{ when: Condition; moment: string }> = [
   { when: { all: [{ truthy: "done" }, { falsy: "done.gesture.cheer" }] }, moment: "l.hum" },
 ];
 
-/** The foot of a lesson screen: Babbl (where the build keeps him), then the ask box. */
-export function lessonFoot(ctx: BotsCtx, ask: Node, o: { end?: Array<{ when: Condition; moment: string }>; roam?: string[] } = {}): Node[] {
-  return canLessonBot(ctx) ? [lessonBot(ctx, o), ask] : [ask];
+/**
+ * WHERE HE STANDS: a short gap under the lesson, not down at the foot of the page. The lesson gets a room of its own that holds the
+ * tallest of them (a pick-one with its meanings, marked, with Next), so as one lesson fades and the next rises in — taller or shorter —
+ * he does not move. Only a lesson taller than the room pushes him down, and the set's end and a finished unit's screen fit in it, so
+ * he is in the same place on all three. Under him the page is quiet down to the ask box.
+ */
+const LESSON_ROOM = { phone: 430, desk: 420 };
+
+export function underLesson(ctx: BotsCtx, lesson: Node[], o: { end?: Array<{ when: Condition; moment: string }>; roam?: string[] } = {}): Node[] {
+  return [
+    col(lesson, { gap: isDesk(ctx) ? 28 : 22, minHeight: isDesk(ctx) ? LESSON_ROOM.desk : LESSON_ROOM.phone }),
+    col([lessonBot(ctx, o)], { width: "100%" }),
+  ];
 }
 
 /** How long a lesson takes to fade before the next one comes in (Vanish fades over 520 ms; the next starts rising under the end of it). */
@@ -730,7 +747,11 @@ export function setScreen(ctx: BotsCtx, target: string, data: SetData | undefine
    */
   const moving = canLessonBot(ctx);
   // Rising in: the next lesson, and the set's end. A short travel and no scale, so it reads as the next page and not a pop.
-  const rise = (kids: Node[]): Node => (moving ? { type: "Rise", props: { fromY: 18, scaleFrom: 1, damping: 20, stiffness: 170 }, children: kids } : col(kids, { gap: 14 }));
+  // A column with the lesson's own spacing either way: the window draws a Rise as a plain box, so it says flex itself (or a Play pill there
+  // stretched the whole width, and nothing in it had its gap).
+  const rise = (kids: Node[]): Node => (moving
+    ? { type: "Rise", props: { fromY: 18, scaleFrom: 1, damping: 20, stiffness: 170 }, style: { display: "flex", flexDirection: "column", gap: 14 }, children: kids }
+    : col(kids, { gap: 14 }));
   const ended = when({ truthy: "done" }, col([
     rise([
       ...endWords(),
@@ -797,7 +818,8 @@ export function setScreen(ctx: BotsCtx, target: string, data: SetData | undefine
       : lesson(ex, i)),
   ], { gap: 14 }));
 
-  return [...exs.map(step), ended];
+  // Where he is under the lessons, the steps and the set's end share his room above him.
+  return moving ? underLesson(ctx, [...exs.map(step), ended], { end: SET_END }) : [...exs.map(step), ended];
 }
 
 // ===================================================================== the screens
@@ -847,12 +869,9 @@ export const LINGO_SCREENS: BotsScreen[] = [
       back: open(SCREENS.lingo),
       backTitle: "Languages",
       body: setScreen(ctx, String(ctx.params?.target ?? ""), data),
-      // Babbl under the lesson (where the build keeps him), doing the set's gesture at its end; then the ask box. Mid-lesson is exactly
-      // when somebody wants a word, and Continue puts them back on this set. Not while the first unit is still being written: the
-      // waiting screen has its own Babbl, muttering over it.
-      footer: data?.building
-        ? [askBar(ctx, String(ctx.params?.target ?? ""), SCREENS.lingoSet)]
-        : lessonFoot(ctx, askBar(ctx, String(ctx.params?.target ?? ""), SCREENS.lingoSet), { end: SET_END }),
+      // The ask box, mid-lesson too: that is exactly when somebody wants a word, and Continue puts them back on this set. (Babbl is in
+      // the body, a short gap under the lesson: setScreen.)
+      footer: [askBar(ctx, String(ctx.params?.target ?? ""), SCREENS.lingoSet)],
       // ONLY WHILE IT IS WAITING. The screen hears that the unit has settled and reloads into the first exercise,
       // which is what lets the waiting screen have no button on it. Listening at any other time would mean a set
       // could be pulled out from under somebody mid-exercise, so the topic is named on no other screen and at no
@@ -900,12 +919,8 @@ export const LINGO_SCREENS: BotsScreen[] = [
           of: Number(at["of"] ?? 24),
           canDo: Array.isArray(list) ? list.map(String) : String(list ?? "").split("\u0000").filter(Boolean),
         }, target, data),
-        // Babbl, the same one from under the lessons, doing this unit's own gesture where he stands; while the next unit is being
-        // written he does it again now and then, between hums, so the wait is spent being congratulated.
-        footer: lessonFoot(ctx, askBar(ctx, target, SCREENS.lingo), {
-          end: [{ when: { truthy: "gesture" }, moment: String(at["mark"] ?? "celebrate") }],
-          ...(data && !data.ready ? { roam: [String(at["mark"] ?? "celebrate"), "l.hum"] } : {}),
-        }),
+        // Babbl, the same one from under the lessons, is in the body (doneScreen): he does this unit's own gesture where he stands.
+        footer: [askBar(ctx, target, SCREENS.lingo)],
         // Listening only while the next unit is being written, as on the set screen: this is what brings Continue.
         ...(data && !data.ready ? { live: [lingoTopic(target)] } : {}),
         // `gesture`: true from the first draw, so the gesture plays as the screen opens.

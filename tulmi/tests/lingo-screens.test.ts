@@ -753,12 +753,20 @@ describe("Babbl under the lesson", () => {
   const three = setOf(ex("choose", { prompt: "café", options: ["coffee", "dog"] }), ex("write"), ex("say"));
   const stage = (c = stagedCtx()) => nodesOf(def.build(c, three).root, "BotStage")[0];
 
-  it("lives in the page's foot, over the ask box, with room between him and the lesson", () => {
+  it("stands a short gap under the lesson, not down in the foot, on a stage of his own", () => {
     const built = def.build(stagedCtx(), three);
     const st = stage();
     expect(st, "a stage of his own").toBeTruthy();
     expect(st!.props).toMatchObject({ kind: "custom", label: "Babbl" });
     expect(st!.props.height).toBeGreaterThan(st!.props.size + 30);
+    // In the body, straight after the lesson's room; the foot is the ask box alone.
+    const body = setScreen(stagedCtx(), "es", three);
+    expect(body.length).toBe(2);
+    expect(nodesOf(body[0], "BotStage"), "not inside the lesson's room").toEqual([]);
+    expect(nodesOf(body[1], "BotStage").length).toBe(1);
+    // The room holds the tallest lesson, so the next one coming in, taller or shorter, does not move him.
+    expect((body[0] as { style?: { minHeight?: number } }).style?.minHeight).toBeGreaterThanOrEqual(400);
+    expect(nodesOf(built.root, "BotStage").length, "and only once on the page").toBe(1);
     // He roams with his own idlings, and no other bot's props.
     expect(st!.props.roam.moments).toEqual(expect.arrayContaining(["l.hum", "l.mutter"]));
     for (const m of st!.props.roam.moments) expect(["juggle", "w.wave"]).not.toContain(m);
@@ -792,6 +800,8 @@ describe("Babbl under the lesson", () => {
       // A plain fade, keyed to this lesson in this set, gone only while it is the one being left.
       expect(v.props).toMatchObject({ specks: 0, goneWhen: { eq: ["leaving", i] } });
       expect(v.children[0].type).toBe("Rise");
+      // A column with the lesson's spacing on both clients (the window draws a Rise as a plain box unless it says flex).
+      expect(v.children[0].style).toMatchObject({ display: "flex", flexDirection: "column", gap: 14 });
     });
     expect(new Set(fades.map((v) => v.props.key)).size).toBe(3);
     // Next: fade, a beat, then the next one.
@@ -799,7 +809,7 @@ describe("Babbl under the lesson", () => {
     expect(next.indexOf('"path":"leaving","value":0')).toBeGreaterThan(-1);
     expect(next.indexOf('"kind":"delay"')).toBeGreaterThan(next.indexOf('"path":"leaving"'));
     expect(next.indexOf('"incrementState"')).toBeGreaterThan(next.indexOf('"kind":"delay"'));
-    // The bot is not inside any of it: he is in the foot, so nothing that changes over moves him.
+    // The bot is not inside any of it: he is under the lessons' room, so nothing that changes over moves him.
     for (const v of fades) expect(nodesOf(v, "BotStage")).toEqual([]);
     expect(clean(s)).toEqual([]);
   });
@@ -824,6 +834,11 @@ describe("finishing a unit, with Babbl from the lessons", () => {
 
   it("is the same bot, in the same place, and the only one: he does this unit's gesture", () => {
     const s = built(true);
+    // Under the same room as under the lessons, so he is where he was.
+    const body = doneScreen(ctxFor(SCREENS.lingoDone, "phone", live, { can: STAGED }), d, "es", { ready: true });
+    const lessonBody = setScreen(stagedCtx(), "es", setOf(ex("choose")));
+    expect(body.length).toBe(2);
+    expect((body[0] as { style?: unknown }).style).toEqual((lessonBody[0] as { style?: unknown }).style);
     expect(nodesOf(s.root, "BotBuddy"), "no second bot at the top").toEqual([]);
     const st = nodesOf(s.root, "BotStage");
     expect(st.length).toBe(1);
