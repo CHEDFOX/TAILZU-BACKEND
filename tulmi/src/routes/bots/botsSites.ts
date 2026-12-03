@@ -8,6 +8,8 @@
  *                                                                      an address; and, with web=1 (Find), a name looked up on
  *                                                                      the web. Every row carries its host
  *   POST   /v1/botsapp/bots/sites/connected { site, who? }   -> { view }    signed in on the phone: a host name, never a session
+ *   GET    /v1/site-icon/<site>.png?v=&sig=            -> the picture   a site's own logo (sites/icon.ts), for a link this
+ *                                                                      server made; no sign-in, since an Image sends none
  *   POST   /v1/botsapp/bots/sites/watch/:id/read { url, title, text, elements } -> { outcome, view }
  *                                                     what a watched page said, read on the phone; no sooner than it is due
  *   POST   /v1/botsapp/bots/sites/watch { url, label } -> { view }    start watching a thing on a site they are signed in to
@@ -49,6 +51,7 @@ import type { SitesView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, watchLimits } from "../../sites/gate.js";
 import { takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { SITE_ICON_PATH, readSiteIcon, siteIconUrl, warmSiteIcons } from "../../sites/icon.js";
 import type { SearchOptions, SearchOutcome } from "../../web/search/engine.js";
 import type { Panels } from "../../sites/panel.js";
 import { SiteError, type Sites } from "../../sites/service.js";
@@ -103,9 +106,8 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
 
   /**
    * ANY SITE A PERSON WANTS (src/sites/find.ts). As it is typed: the catalog's sites by name, each with its OWN sign-in
-   * page, and what was typed as an address. On Find (web=1), a name we do not know, looked up on the web. The sites we
-   * have checked are found by name alone; every other row shows its address and says it is not one we checked, because
-   * the address is then the thing to look at before signing in.
+   * page, and what was typed as an address. On Find (web=1), a name we do not know, looked up on the web. Every row
+   * shows its address, and its logo (`icon`) when one is held (sites/icon.ts).
    */
   app.get(`${AREA}/sites/search`, RL, run(async (user, req) => {
     const query = (req.query as Record<string, unknown> | undefined) ?? {};
@@ -121,12 +123,20 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
       });
     }
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
+    // LOGOS. As it is typed, the catalog's are looked for in the background (the next letter shows them); a half-typed
+    // address is never fetched. On Find, every row's is looked for, and the answer waits a moment for them.
+    const shown = results.slice(0, 8);
+    if (web) await warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 });
+    else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
     // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
     // nothing is searched, so it comes back empty: typing the first letter is not "Nothing by that name". `web` says
     // whether the web was asked too, so the screen offers Find only where it has not been.
     return {
       q: asked ? q : "", web: web && asked,
-      results: results.slice(0, 8).map((e) => ({ ...e, connected: signedIn.has(e.host) })),
+      results: shown.map((e) => {
+        const icon = siteIconUrl(e.host);
+        return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}) };
+      }),
     };
   }));
 
@@ -136,8 +146,28 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     const b = body(req);
     const site = hostOf(`https://${str(b.site, 120)}/`);
     await o.sites.connectedOnPhone(user.id, site, str(b.who, 60) || undefined);
+    // Its logo, for Connected apps, looked for now so it is there when they get back to it.
+    void warmSiteIcons([site]);
     return { view: await view(user.id) };
   }));
+
+  // A SITE'S LOGO (sites/icon.ts). No sign-in: an app's Image sends none. What makes it safe is the link: signed by this
+  // server for that one site, so nobody can ask which sites anybody connected, and it only ever answers from what is
+  // already held — it never makes the server fetch anything.
+  app.get(`${SITE_ICON_PATH}:file`, RL, async (req, reply) => {
+    if (!cloudBrowserOn()) return reply.code(404).send(OFF);
+    const file = param(req, "file");
+    const host = file.endsWith(".png") ? file.slice(0, -4).toLowerCase() : "";
+    const sig = String(((req.query as Record<string, unknown> | undefined) ?? {}).sig ?? "");
+    const pic = host ? readSiteIcon(host, sig) : null;
+    if (!pic) return reply.code(404).send({ code: "not_found", message: "No such picture." });
+    return reply
+      .header("content-type", pic.type)
+      .header("cache-control", "public, max-age=604800, immutable")
+      .header("x-content-type-options", "nosniff")
+      .header("content-security-policy", "default-src 'none'")
+      .send(pic.bytes);
+  });
 
   // WHAT A PAGE SAID, read on the phone (service.ts phoneRead): its address, its title, its words and its elements,
   // each held to the size the server's own reader keeps.

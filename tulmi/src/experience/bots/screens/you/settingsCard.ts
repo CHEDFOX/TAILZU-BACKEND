@@ -28,6 +28,7 @@ import {
 import { kbd } from "../keybotParts.js";
 import { catalogFor } from "../../../../sites/catalog.js";
 import type { SiteLoginView } from "../../sites.js";
+import { siteIconNode } from "../../../../sites/icon.js";
 import { glyph, G, openUrl, toast, refresh, oops, exportAction, type Settings } from "./parts.js";
 import { type UsageMeter, meterOf, face, youName, signOut } from "./you.js";
 
@@ -202,9 +203,9 @@ function appTile(ctx: BotsCtx, a: SettingsApp, xode = false): Node {
   ], { gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: BOX_LINE, backgroundColor: C.paper, minWidth: 0 });
 }
 
-/** A site they connected, as a tile beside the apps: a link mark, its name, Connected (or Sign in again). Opens Connected apps. */
+/** A site they connected, as a tile beside the apps: its own logo (or a link mark), its name, Connected (or Sign in again). Opens Connected apps. */
 function siteTile(l: SiteLoginView): Node {
-  const mark = box([icon("link", { size: 20 })], { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 });
+  const mark = box([siteIconNode(l.site, 26) ?? icon("link", { size: 20 })], { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 });
   const right: Node = l.needsSignIn
     ? text("Sign in again", { size: 12, color: C.meta })
     : row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2e9e5b" }), text("Connected", { size: 12, color: C.meta })], { gap: 6 });

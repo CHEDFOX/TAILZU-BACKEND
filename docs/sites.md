@@ -123,6 +123,28 @@ settings card), each with its name, how it is held, and Disconnect — or Sign i
 **The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
 there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
 
+## Logos
+
+Every site in Connected apps, on the window's settings card and on the search's rows wears its company's logo, from
+one of two places (`src/sites/icon.ts`), in this order:
+
+1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
+   PhonePe, BookMyShow, airlines, hotels, big shops…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
+   apps' logos (`experience/appIcons.ts`), and served from `/icons/`. A site matches on its name or a name under it,
+   never a look-alike ("swiggy.com.evil.net" is not Swiggy).
+2. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
+   for by the server **from the site itself** — never a favicon service, which would learn which sites people connect
+   — through the same guard as every outbound read (public addresses only), with the honest bot name. An .ico becomes
+   a PNG (a phone's Image does not draw .ico); an SVG is skipped. Held in memory, served at
+   `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the route answers only links this
+   server made and never fetches anything itself.
+
+**Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes; otherwise
+it draws its link mark. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
+container): the well-known ones are why the files exist, and the rest keep the mark until their site lets us look.
+When a site is connected its logo is looked for at once; Connected apps waits up to a second and a half for any not
+yet held, and on Find the search does the same.
+
 ## The panel
 
 The one place a person touches their cloud browser, and it exists for a reason that cannot be designed around:

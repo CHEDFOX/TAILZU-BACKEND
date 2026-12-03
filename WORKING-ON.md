@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 3 Dec: LOGOS ON APPS AND SITES
+
+Connected apps drew a glyph for each app's kind; now each app wears its logo (experience/appIcons.ts, already made, now
+used on bots.apps phone and window and Connect), and each site its own: a file here for 46 well-known sites
+(sites/logos.ts, drawn by scripts/make-app-icons.ts from Simple Icons; the 30 existing logos untouched), else the
+site's own icon fetched from the site through the guard (sites/icon.ts, .ico to PNG, in memory, served signed at
+/v1/site-icon/), else the link mark. The search rows wear them too (an Image bound to the row's `icon`, on Find or
+from what is held). Honest bot name only: Myntra, Swiggy and Zepto refuse it from here, which is what the files are
+for. docs/sites.md "Logos".
+
 ## 3 Dec: THE SITES PAGE IS ONLY THE SEARCH; CONNECTED SITES SIT WITH CONNECTED APPS
 
 The sites page drew For you cards, Happening now, Done, "Nothing to keep an eye on" and a Signed in list. Now it is a

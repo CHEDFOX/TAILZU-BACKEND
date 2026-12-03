@@ -12,7 +12,7 @@
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, RADIUS, back, button, call, canLive, canSiteView, col, divider, emptyState, liveView, meta,
+  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta,
   page, row, SCREENS, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
@@ -79,7 +79,17 @@ function findBlock(onPhone = false): Node[] {
   const slot = (i: number): Node => {
     const at = `found.results.${i}`;
     const signIn = { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: `$state.${at}.signIn` } } as ActionRef;
+    // The site's own logo when the answer carries one (sites/icon.ts), else the link mark: one or the other, never a
+    // picture that failed to load. The Image fills a box of its size, as appIconNode's does, on both clients.
+    const mark = box([
+      { ...icon("link", { size: 18 }), visibleIf: { falsy: `${at}.icon` } } as Node,
+      {
+        type: "Stack", style: { width: 24, height: 24, flexShrink: 0 }, visibleIf: { truthy: `${at}.icon` },
+        children: [{ type: "Image", bind: { source: `${at}.icon` }, props: { contentFit: "contain" }, style: { width: "100%", height: "100%", borderRadius: 4 } }],
+      } as Node,
+    ], { width: 36, height: 36, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 });
     const line = row([
+      mark,
       col([
         text("", { size: 15, weight: 600, lineHeight: 20, bind: `${at}.name` }),
         // The host, so what they are about to sign in to is never a surprise.

@@ -17,6 +17,8 @@
 import { loadTokens, tokenScreens, tokensCard, type TokenSummary } from "./you/tokens.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../../sites/gate.js";
 import { connectedSite, sitesScreens } from "./sites.js";
+import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
+import { appIconNode } from "../../appIcons.js";
 import { loadSites, type SiteLoginView } from "../sites.js";
 import { forYouScreens } from "./sites/forYou.js";
 import { orderScreens } from "./sites/order.js";
@@ -97,8 +99,12 @@ interface AppData {
 const botByName = (ctx: BotsCtx, name: string) => ctx.live.bots.find((b) => b.name === name);
 
 const APP_ICON: Record<string, IconName> = { Calendar: "calendar", Tasks: "check", Docs: "notes", Code: "code", School: "book", Projects: "today", Notes: "notes", "Meeting notes": "notes" };
-function appIcon(category: string, size = 20): Node {
-  return box([category === "Email" ? glyph(G.mail, size) : icon(APP_ICON[category] ?? "link", { size })], {
+/**
+ * An app's mark in its rounded box: its company's logo when there is one (appIcons.ts for an app, sites/icon.ts for a
+ * site), else the glyph for its kind.
+ */
+function appIcon(category: string, size = 20, logo?: Node): Node {
+  return box([logo ?? (category === "Email" ? glyph(G.mail, size) : icon(APP_ICON[category] ?? "link", { size }))], {
     width: size + 16, height: size + 16, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0,
   });
 }
@@ -540,7 +546,7 @@ const browserFor = (ctx: BotsCtx): boolean => cloudBrowserOn() && mayUseCloudBro
 function siteRow(ctx: BotsCtx, l: SiteLoginView): Node {
   const s = connectedSite(ctx, l);
   return row([
-    appIcon("Site"),
+    appIcon("Site", 20, siteIconNode(l.site, 24)),
     col([text(s.name, { size: 15, lineHeight: 20, lines: 1 }), meta(s.sub, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }),
     s.action,
   ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 });
@@ -560,9 +566,9 @@ function appsPhone(ctx: BotsCtx, d: AppsData | undefined) {
   if (!d) return page(ctx, { back: true, nav: "you", title: "Connected apps", body: [...head, couldNot("your apps")] });
   if (!d.enabled) return page(ctx, { back: true, nav: "you", title: "Connected apps", body: [...head, emptyState({ pose: "think", title: "Connected apps aren't on yet", body: "When they are, your bots can use GitHub, Docs and more." })] });
   const rows: Node[] = [
-    ...(d.github ? [listRow({ left: appIcon("Code"), label: "GitHub", sub: `Used by Code · ${plural(d.github.repos, "repo")}`, onPress: open(SCREENS.code) })] : []),
+    ...(d.github ? [listRow({ left: appIcon("Code", 20, appIconNode("github", 24)), label: "GitHub", sub: `Used by Code · ${plural(d.github.repos, "repo")}`, onPress: open(SCREENS.code) })] : []),
     ...d.connected.map((a) => row([
-      appIcon(a.category),
+      appIcon(a.category, 20, appIconNode(a.id, 24)),
       col([text(a.name, { size: 15, lineHeight: 20 }), usedByNode(ctx, a.usedBy)], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }),
       meta(a.needsSignIn ? "Sign in again" : ago(ctx, a.lastUsedAt), { size: 12 }),
     ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.appConnect, { id: a.id }))),
@@ -573,7 +579,7 @@ function appsPhone(ctx: BotsCtx, d: AppsData | undefined) {
   const more = [
     ...(browserFor(ctx) ? [anySiteRow()] : []),
     ...d.more.slice(0, 4).map((a) => row([
-      appIcon(a.category),
+      appIcon(a.category, 20, appIconNode(a.id, 24)),
       col([text(a.name, { size: 15 }), meta(a.oneLine, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
       text("Connect", { size: 14, weight: 600 }),
     ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.appConnect, { id: a.id }))),
@@ -604,14 +610,14 @@ function appsDesk(ctx: BotsCtx, d: AppsData | undefined) {
       head,
       list.length ? table([{ label: `Connected · ${list.length}`, flex: 2 }, { label: "Used by", flex: 2 }, { label: "Bots can", flex: 3 }, { label: "Last used", flex: 1 }],
         list.map((a) => [
-          row([appIcon(a.category, 18), text(a.name, { size: 14, weight: 500, style: { flexShrink: 1 } })], { gap: 10 }),
+          row([appIcon(a.category, 18, appIconNode(a.id || "github", 22)), text(a.name, { size: 14, weight: 500, style: { flexShrink: 1 } })], { gap: 10 }),
           usedByNode(ctx, a.usedBy, a.extra), a.can, a.last,
         ]), { onRow: (i) => list[i]!.go })
         : emptyState({ pose: "hello", title: "No apps yet", body: "Connect one and your bots can work in it for you." }),
       // The sites they connected, under the apps: a table's columns (used by, last used) are an app's, not a site's.
       ...(d.sites?.length ? [col([sectionLabel(`Sites · ${d.sites.length}`), listCard(d.sites.map((l) => siteRow(ctx, l)))], { gap: 8 })] : []),
       ...(d.more.length ? [col([sectionLabel("Connect more"), row(d.more.slice(0, 3).map((a) => card([
-        row([appIcon(a.category, 18), col([text(a.name, { size: 14, weight: 500 }), meta(a.oneLine, { size: 12, lines: 2 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 })], { gap: 10, alignItems: "flex-start" }),
+        row([appIcon(a.category, 18, appIconNode(a.id, 22)), col([text(a.name, { size: 14, weight: 500 }), meta(a.oneLine, { size: 12, lines: 2 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 })], { gap: 10, alignItems: "flex-start" }),
         button("Connect", open(SCREENS.appConnect, { id: a.id }), { kind: "secondary", size: "md" }),
       ], { padding: 16, gap: 12, style: { flexGrow: 1, flexBasis: 0 } })), { gap: 14, alignItems: "stretch" })], { gap: 8 })] : []),
       meta("Disconnecting an app stops every bot that uses it.", { size: 12 }),
@@ -641,7 +647,7 @@ function appHeader(a: AppData["app"]): Node {
     box([shapes([{ circle: [12, 12, 2.2], fill: C.ink }, ...[[12, 4.5], [17.3, 6.7], [19.5, 12], [17.3, 17.3], [12, 19.5], [6.7, 17.3], [4.5, 12], [6.7, 6.7]].map(([x, y]) => ({ circle: [x!, y!, 1.2] as [number, number, number], fill: C.ink }))], { size: 22 })],
       { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" }),
     icon("more", { size: 18, color: C.meta }),
-    appIcon(a.category, 22),
+    appIcon(a.category, 22, appIconNode(a.id, 28)),
   ], { gap: 10 });
 }
 
@@ -822,6 +828,8 @@ export const youScreens: BotsScreen[] = [
     // The apps, and the sites they connected (nothing is read for sites while they are off for this person).
     load: async (ctx, deps) => {
       const [apps, sites] = await Promise.all([deps.api<AppsData>("GET", "/v1/you/apps"), loadSites(deps, ctx.user?.id)]);
+      // Each site's logo (sites/icon.ts): looked for when not held yet, waited on a moment, else drawn next time.
+      if (sites?.logins.length) await warmSiteIcons(sites.logins.map((l) => l.site), { waitMs: 1_500 });
       return sites ? { ...apps, sites: sites.logins } : apps;
     },
     build: (ctx, d) => (ctx.client === "desktop" ? appsDesk(ctx, d) : appsPhone(ctx, d)),
@@ -845,6 +853,7 @@ export const youScreens: BotsScreen[] = [
         deps.api<SettingsData["apps"]>("GET", "/v1/you/apps?all=1").catch(() => undefined),
         loadSites(deps, ctx.user?.id),
       ]);
+      if (sites?.logins.length) await warmSiteIcons(sites.logins.map((l) => l.site), { waitMs: 1_500 });
       return { you, apps, ...(sites ? { sites: sites.logins } : {}) };
     },
     build: (ctx, d) => (ctx.client === "desktop" ? settingsCard(ctx, d as SettingsData | undefined) : settingsPage(ctx, d as YouData | undefined)),

@@ -21,6 +21,9 @@
  * fetches a picture from the app's own site or any third party: a logo is a
  * file in this image or it is not drawn.
  *
+ * SITES USE THESE FILES TOO: the well-known sites a person signs in to (src/sites/logos.ts) have a file here, drawn
+ * the same way. Any other site's logo is its own, looked for by src/sites/icon.ts — not by this file.
+ *
  * blipData.ts's twin: appIconData.ts is the script's output, the version in the
  * URLs (a changed logo is a new URL to the app's cache) and the files made.
  */
