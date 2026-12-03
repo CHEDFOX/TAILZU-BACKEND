@@ -34,6 +34,8 @@ export const linkCodeUrl = (code: string): string => `${LINK_ORIGIN}/s/${LINK_SC
 /** The page a terminal sends the person to (routes/site/devicePage.ts, served at x0bot.com/device through the site's proxy). */
 const DEVICE_PAGE_ORIGIN = (process.env.DEVICE_PAGE_ORIGIN || "https://x0bot.com").replace(/\/+$/, "");
 export const devicePageUrl = (code?: string): string => `${DEVICE_PAGE_ORIGIN}/device${code ? `?c=${code}` : ""}`;
+/** The account's number as the phone shows it: "+919876543210" (Supabase keeps it without the plus). */
+const phoneLabel = (phone: string): string => (phone.startsWith("+") ? phone : `+${phone}`);
 /** How often the window asks again when a held poll comes back with nothing (it holds for up to 25 s). */
 const POLL_MS = 1_500;
 
@@ -110,10 +112,11 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
     const view = await links.view(ref(req.body));
     noStore(reply);
     if (!view) return reply.code(404).send({ code: "not_found" });
-    // The window's session is made from the account's address: without one, the phone says so before anyone presses Approve.
-    // A terminal gets a token of its own, so any real account can approve it.
+    // The window's session is made from the account's address, or a number-only account's own sign-in address (mintSignIn):
+    // whatever account the phone is signed in with, the computer is signed in as it. A terminal gets a token of its own.
     const real = !user.id.startsWith("static-");
-    return { ...view, canApprove: real && (view.kind === "cli" || !!user.email), ...(user.email ? { account: user.email } : {}) };
+    const account = user.email ?? (user.phone ? phoneLabel(user.phone) : undefined);
+    return { ...view, canApprove: real && (view.kind === "cli" || !!user.email || !!user.phone), ...(account ? { account } : {}) };
   });
 
   for (const [path, yes] of [["/v1/auth/link/approve", true], ["/v1/auth/link/deny", false]] as const) {

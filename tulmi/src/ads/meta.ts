@@ -28,6 +28,7 @@
  * or wrote: no event carries a word of it.
  */
 import { createHash } from "node:crypto";
+import { realEmail } from "../auth/signInAddress.js";
 import { isIP } from "node:net";
 import type { FastifyRequest } from "fastify";
 import type { Personality } from "../../../shared/types/api.js";
@@ -325,7 +326,7 @@ async function accountContact(userId: string): Promise<{ email?: string; phone?:
   const sb = supabase();
   if (!sb) return {};
   const { data } = await sb.auth.admin.getUserById(userId);
-  return { email: data.user?.email ?? undefined, phone: data.user?.phone ?? undefined };
+  return { email: realEmail(data.user?.email), phone: data.user?.phone ?? undefined };
 }
 
 /**
