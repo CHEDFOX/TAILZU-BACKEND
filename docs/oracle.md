@@ -90,11 +90,19 @@ page by page (`oracle-worker/server/reels.py`, `src/oracle/reels.ts`, `screens/b
   never "your lifespan" or "the poverty combinations" unasked. No model is asked: suggestions are free.
 * **Paid, and of its time.** A reel is written by the chat model from the item computed from their chart (the engine section, the system's deep
   profile, or the draw laid now) and today's sky against it: a cover and five pages, in their app language. It costs what the model charged (about
-  a rupee), from Chamen's day budget, and is written down in their activity like an answer. Nothing is written until they tap "Write it · ₹1".
+  a rupee), from Chamen's day budget (₹50 a day: a cap on what Chamen may spend, not money taken from them), and is written down in their
+  activity like an answer. Nothing is written until they tap "Write my reading". No price is shown, as none is on a chat answer.
   It is kept: opening it again is free until it stops holding (a moment, a throw or a draw an hour; anything else the end of their day), then a
   new one is written and paid for. Kept per chart: Mom's tarot is not theirs.
-* **The screen.** Server-side, on every build: all pages sent at once, one shown at a time by the screen's state (`reel.at`, an eq condition per
-  page), bars at the top, Back and Next, a tap on the page goes on. The last page offers "Ask Chamen with /vedic" (the item's system).
+* **The list.** "Go deeper" is one quiet card of up to three rows: the name, what it reads in grey, a chevron, hairlines between. When all
+  three are from one system it is named once, over the card ("Go deeper · Vedic (BPHS)"); otherwise each row says its own.
+* **The screen: a vertical reel, like Plutto's.** On a phone with the gesture and motion blocks that said how tall its window is
+  (`ctx.viewport`, from `capabilities.device`): full screen and dark, each page one screen tall. A drag on y follows the finger and snaps to the
+  nearest page on a spring (a flick carries about 240 ms), with a tick on every landing; the neighbouring pages shrink to 0.92 and fade to 0.4
+  (Plutto's numbers); dots down the right light the page in view. Built from the existing blocks: the drag's progress (1 at the cover, 0 at the
+  last page) drives the column's translateY, each page's scale and opacity, and the dots. No scroll view round it, so nothing fights the drag.
+  The window and older phones get the pages one at a time (`reel.at`, an eq condition per page), bars at the top, Back and Next. Either way the
+  last page offers "Ask Chamen with /vedic" (the item's system).
 * **Routes.** `GET /v1/oracle/suggestions`, `GET /v1/oracle/reel?item=&tz=` (reads, never writes), `POST /v1/oracle/reel` (writes and charges).
   Worker: `POST /v1/catalog`, `POST /v1/reel`; `/v1/answer` returns `suggestions`. Migration 0127: `oracle_people.suggest`, `oracle_reels`.
 

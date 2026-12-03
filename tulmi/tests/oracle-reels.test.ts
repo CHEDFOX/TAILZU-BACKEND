@@ -123,12 +123,12 @@ describe("the reel's screen", () => {
     can: new Set(["BotsKit"]), desk: { pages: false, notes: false }, live: { bots: [] }, ...o,
   }) as never;
 
-  it("not written yet: what it is, and Write it with its price, which writes and charges", () => {
+  it("not written yet: what it is, and Write my reading (no price: it comes out of Chamen's day budget, as the chat does)", () => {
     const s = oracleReelPage(ctx(), { item: YOGAS, reel: null, price: 100, whose: "you" });
     const nodes = walk(s.root as never);
     const texts = nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content));
-    expect(texts).toEqual(expect.arrayContaining(["Yogas", "VEDIC (BPHS)"]));
-    expect(JSON.stringify(s.root)).toContain("Write it · ₹1");
+    expect(texts).toEqual(expect.arrayContaining(["Yogas", "VEDIC (BPHS)", "Write my reading"]));
+    expect(JSON.stringify(s.root)).not.toContain("₹");
     expect(JSON.stringify(s.root)).toContain('"path":"/v1/oracle/reel","body":{"item":"bphs.yogas","tz":330}');
   });
 
@@ -147,7 +147,59 @@ describe("the reel's screen", () => {
     const open = (i: typeof YOGAS) => ({ kind: "navigate", screenId: "bots.oracle.reel", params: { item: i.id } }) as never;
     const nodes = suggestionChips([YOGAS, TAROT, YOGAS, TAROT], open).flatMap((n) => walk(n));
     const texts = nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content));
-    expect(texts).toEqual(["Go deeper", "Yogas", "Vedic (BPHS)", "Tarot", "Draws", "Yogas", "Vedic (BPHS)"]);
+    expect(texts).toEqual(["Go deeper", "Yogas", `Vedic (BPHS) · ${YOGAS.line}`, "Tarot", `Draws · ${TAROT.line}`, "Yogas", `Vedic (BPHS) · ${YOGAS.line}`]);
+    // All from one system: named once, over the list.
+    const same = suggestionChips([YOGAS, { ...YOGAS, id: "bphs.dashas", label: "Dashas", line: "Your periods" }], open).flatMap((n) => walk(n));
+    expect(same.filter((n) => n.type === "Text").map((n) => String(n.props?.content))).toEqual(["Go deeper · Vedic (BPHS)", "Yogas", YOGAS.line, "Dashas", "Your periods"]);
+    // One row each, pressable, a hairline between: nothing wraps to a second line of cards.
+    expect(nodes.filter((n) => (n as { on?: { onPress?: unknown } }).on?.onPress).length).toBe(3);
     expect(suggestionChips([], open)).toEqual([]);
+  });
+
+  describe("on a phone with the gesture and motion blocks: the vertical reel, like Plutto's", () => {
+    const H = 844;
+    const phone = (o: Record<string, unknown> = {}) => ctx({ blocks: new Set(["gesture", "motion"]), viewport: { width: 390, height: H }, ...o });
+    const written = { item: YOGAS, reel: { title: "Your Yogas", cover: "What it reads.", pages: PAGES }, freshUntil: Date.now() + 3_600_000 };
+    const pagerOf = (s: { root?: unknown }) => walk(s.root as never).find((n) => Array.isArray((n as { gestures?: unknown }).gestures)) as unknown as
+      { style: Record<string, unknown>; gestures: Array<Record<string, unknown>>; children: Array<{ motion: { drive: Record<string, { by: string; k: number[][] }> }; children: Array<{ style: Record<string, unknown>; motion: { drive: Record<string, { k: number[][] }> } }> }> };
+
+    it("a screen tall, one drag on y that snaps a page at a time and ticks, the pages moved by its progress", () => {
+      const s = oracleReelPage(phone(), written) as unknown as { root: unknown; needs: string[] };
+      const pager = pagerOf(s);
+      const n = PAGES.length;
+      expect(pager.style).toMatchObject({ height: H, overflow: "hidden" });
+      expect(pager.gestures[0]).toMatchObject({ kind: "drag", axis: "y", into: "reel", min: -n * H, max: 0, do: { kind: "haptic", style: "selection" } });
+      expect(pager.gestures[0]!.snap).toEqual(Array.from({ length: n + 1 }, (_, i) => (i ? -i * H : 0)));
+      const track = pager.children[0]!;
+      expect(track.motion.drive.translateY).toEqual({ by: "ui.reel.progress", k: [[0, -n * H], [1, 0]] });
+      // Every page a screen tall; the cover at progress 1 at full size, its neighbour at Plutto's 0.92 and 0.4.
+      expect(track.children.length).toBe(n + 1);
+      for (const f of track.children) expect(f.style.height).toBe(H);
+      expect(track.children[0]!.motion.drive.scale!.k).toEqual([[1 - 1 / n, 0.92], [1, 1]]);
+      expect(track.children[0]!.motion.drive.opacity!.k).toEqual([[1 - 1 / n, 0.4], [1, 1]]);
+      expect(s.needs).toEqual(expect.arrayContaining(["gesture", "motion"]));
+      const json = JSON.stringify(s.root);
+      expect(json).toContain("/vedic tell me more about my yogas");
+      expect(json).toContain("Swipe up to read");
+      expect(json).not.toContain(`{"eq":["${REEL_AT}"`);
+    });
+
+    it("passes the server's lint for vocabulary 2", async () => {
+      const { lintScreen } = await import("../src/experience/sdui2/lint.js");
+      for (const d of [written, { item: YOGAS, reel: null, whose: "you" }]) {
+        const r = lintScreen(oracleReelPage(phone(), d as never) as never);
+        expect(r.errors).toEqual([]);
+      }
+    });
+
+    it("the window, a phone without the blocks, or one that did not say how tall it is: the pages one at a time", async () => {
+      const { canReel } = await import("../src/experience/bots/screens/bots/oracleReel.js");
+      expect(canReel(ctx({ client: "desktop", blocks: new Set(["gesture", "motion"]), viewport: { width: 1280, height: 800 } }))).toBe(false);
+      for (const c of [ctx({ viewport: { width: 390, height: H } }), ctx({ blocks: new Set(["gesture", "motion"]) })]) {
+        const s = oracleReelPage(c, written);
+        expect(pagerOf(s)).toBeUndefined();
+        expect(JSON.stringify(s.root)).toContain(`{"eq":["${REEL_AT}",1]}`);
+      }
+    });
   });
 });

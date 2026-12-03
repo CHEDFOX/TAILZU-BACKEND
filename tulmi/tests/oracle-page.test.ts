@@ -401,7 +401,7 @@ describe("what to open next, under the answer", () => {
   it("the last answer's suggestions as chips, each opening its reel; none before there is a conversation", async () => {
     const turns = [turn("t1", "me", "Will I get the job?"), turn("t2", "bot", "Yes, after a second call.")];
     const p = await oraclePage({ sky: WHOLE, turns, suggestions: [ITEM] });
-    expect(p.texts).toEqual(expect.arrayContaining(["Go deeper", "Your 10th house", "Vedic (BPHS)"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Go deeper · Vedic (BPHS)", "Your 10th house", "Action, career"]));
     expect(p.every().some((a) => a.kind === "navigate" && (a as { screenId?: string }).screenId === "bots.oracle.reel" && JSON.stringify(a).includes("bphs.house_detail:10"))).toBe(true);
     const fresh = await oraclePage({ sky: WHOLE, suggestions: [ITEM] });
     expect(fresh.texts).not.toContain("Go deeper");

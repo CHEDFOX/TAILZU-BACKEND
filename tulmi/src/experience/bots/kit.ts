@@ -87,6 +87,11 @@ export interface BotsCtx {
   desk: { pages: boolean; notes: boolean };
   tzOffsetMinutes: number;
   /**
+   * The asking device's window, in points (capabilities.device, appScreens.ts viewportOf). Absent when it did not say. Only for a
+   * screen whose layout must be a whole screen tall in numbers (Chamen's reel: pages a screen tall, a drag that snaps by one).
+   */
+  viewport?: { width: number; height: number };
+  /**
    * Around whatever page this screen's builder draws, and its state: Work in space's tab on a bot's page (screens/work/workTab.ts),
    * which every page of that bot (Xode's several, Plan's two clients) gets the same way. page() applies it.
    */
