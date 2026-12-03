@@ -8,6 +8,9 @@
  *   the stage      the day's character on a card of his own, with the person it reads for in a circle at its top left (a tap: the people
  *                  card, Yours and Shared with you) and a + at its top right (add someone: oraclePeople.ts). Before the first question it
  *                  says "Ask Chamen anything"; once they have asked, those words go and the card is shorter
+ *   today          once their chart is whole: the day's line for them, a dial of the day with the hour to leave alone marked on it, and
+ *                  "How do you know?" behind a tap (what it was read from: the only place a technical word appears). Their own day,
+ *                  whoever is picked (routes/bots/oracle.ts TODAY, oracle-worker/server/today.py). Drawn only when the worker answered
  *   the chat       the turns, one chat whoever is picked (each question is read for the one picked when it is asked), and before the
  *                  first, a few first questions to start from
  *   the ask bar    the bots' own (parts.ts chatBar): the words stream in as Chamen writes them
@@ -15,8 +18,9 @@
 import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, primaryButton, C,
-  botBuddy, canBuddy, canMoments, botMoment, botAvatar, emptyState,
+  botBuddy, canBuddy, canMoments, botMoment, botAvatar, emptyState, shapes, when,
 } from "../../kit.js";
+import type { OracleToday } from "../../../../oracle/worker.js";
 import type { About } from "../firstRun/parts.js";
 import type { CircleView } from "../../../../oracle/people.js";
 import { cardsDue, cardsState, openCards, oracleCards } from "./oracleCards.js";
@@ -28,13 +32,76 @@ import { type BotPageData, ANSWERING, askBot, chatBar, chatTurns, isDesk, lookOf
 /** What the page reads of Chamen's own store (GET /v1/oracle/sky): the sky once it is whole, the when as soon as it is kept. */
 export interface OracleSkyView { sky: { place: string } | null; line: string | null; place?: string | null; when?: { date: string; time: string; line: string } | null }
 /** And the person's name and gender (the About you card's read, GET /v1/bots/first-run/about). */
-export type OraclePageData = BotPageData & { sky?: OracleSkyView; about?: About; circle?: CircleView };
-const STARTERS = [
-  "What is this year asking of me?",
-  "When will I meet the right person?",
-  "Which work am I built for?",
-  "Pull a tarot card for me",
-];
+export type OraclePageData = BotPageData & { sky?: OracleSkyView; about?: About; circle?: CircleView; today?: OracleToday };
+/** The first questions: one open question and one yes-or-no question (read from the minute it is asked) that change with the day, the blunt
+ *  one, and the shells or a tarot card (one day each). */
+const OPEN = ["What is this year asking of me?", "When will I meet the right person?", "Which work am I built for?", "What am I not seeing about money?"];
+const YES_NO = ["Will this year bring a new job?", "Should I move cities this year?", "Is this the right time to start something?", "Will we get back together?"];
+export function startersOf(ctx: BotsCtx): string[] {
+  const day = Math.floor((ctx.live.now + ctx.tzOffsetMinutes * 60_000) / 86_400_000);
+  return [OPEN[day % OPEN.length]!, YES_NO[day % YES_NO.length]!, "Tell me something I don't want to hear", day % 2 ? "Pull a tarot card for me" : "Throw the shells for me"];
+}
+
+/** "1:51–3:14 pm", or "11:20 am–12:45 pm" across noon, from the worker's 24-hour "13:51". */
+export function hourRange(start: string, end: string): string {
+  const parts = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return { h: h! % 24, m: m! }; };
+  const say = (t: { h: number; m: number }) => `${t.h % 12 || 12}:${String(t.m).padStart(2, "0")}`;
+  const a = parts(start), b = parts(end), half = (t: { h: number }) => (t.h < 12 ? "am" : "pm");
+  return half(a) === half(b) ? `${say(a)}–${say(b)} ${half(b)}` : `${say(a)} ${half(a)}–${say(b)} ${half(b)}`;
+}
+
+/** The day as a dial (midnight at the top, a whole turn in 24 hours): the hours gone in ink, the rest pale, the hour to leave alone cut
+ *  out of the ring, and a hand at now. Plain shapes: every build that draws the kit draws it. */
+export function dayDial(nowHour: number, dead: { startHour: number; endHour: number } | null, size = 60): Node {
+  const c = 30, r = 24, w = 5;
+  const at = (h: number) => { const a = ((h % 24) / 24) * 2 * Math.PI; return [c + r * Math.sin(a), c - r * Math.cos(a)] as const; };
+  const f = (n: number) => String(Math.round(n * 10) / 10);
+  const arc = (h0: number, h1: number) => {
+    const span = ((h1 - h0) % 24 + 24) % 24;
+    if (span <= 0.01) return "";
+    const [x0, y0] = at(h0), [x1, y1] = at(h0 + Math.min(span, 23.99));
+    return `M${f(x0)} ${f(y0)}A${r} ${r} 0 ${span > 12 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`;
+  };
+  const [hx, hy] = (() => { const a = ((nowHour % 24) / 24) * 2 * Math.PI; return [c + (r - 6) * Math.sin(a), c - (r - 6) * Math.cos(a)]; })();
+  const gone = arc(0, nowHour);
+  const tick = (h: number) => {
+    const t = ((h % 24) / 24) * 2 * Math.PI, s = Math.sin(t), k = Math.cos(t);
+    return `M${f(c + (r - w) * s)} ${f(c - (r - w) * k)}L${f(c + (r + w) * s)} ${f(c - (r + w) * k)}`;
+  };
+  return shapes([
+    { circle: [c, c, r], stroke: C.dashed, strokeWidth: w },
+    ...(gone ? [{ d: gone, stroke: C.ink, strokeWidth: w }] : []),
+    // The hour to leave alone, cut out of the ring, a tick across each end.
+    ...(dead ? [{ d: arc(dead.startHour, dead.endHour), stroke: C.paper, strokeWidth: w + 2 }, { d: `${tick(dead.startHour)}${tick(dead.endHour)}`, stroke: C.ink, strokeWidth: 1.6, linecap: "round" as const }] : []),
+    { d: `M${c} ${c}L${f(hx)} ${f(hy)}`, stroke: C.ink, strokeWidth: 2, linecap: "round" },
+    { circle: [c, c, 2.5], fill: C.ink },
+  ], { viewBox: "0 0 60 60", size, label: "The day as a dial, with the hour to leave alone marked on it" });
+}
+
+/** Where "How do you know?" is open (client-side: no round trip). */
+const KNOW = "oracleTodayKnow";
+
+/** TODAY: the day's line, the dial and the hour to leave alone, and what it was read from behind a tap. */
+export function todayCard(ctx: BotsCtx, t: OracleToday): Node {
+  const local = new Date(ctx.live.now + ctx.tzOffsetMinutes * 60_000);
+  const nowHour = local.getUTCHours() + local.getUTCMinutes() / 60;
+  return card([
+    text("Today", { size: 10, mono: true, upper: true, tracking: 0.6, color: C.meta }),
+    text(t.line, { size: 15, weight: 500, lineHeight: 22 }),
+    ...(t.dead ? [row([
+      dayDial(nowHour, t.dead),
+      col([
+        text(`Leave ${hourRange(t.dead.start, t.dead.end)} alone`, { size: 14, weight: 600, lineHeight: 19 }),
+        meta(t.dead.why || "Not a time to begin anything new.", { size: 12, lineHeight: 16 }),
+      ], { gap: 2, flexShrink: 1 }),
+    ], { gap: 12, alignItems: "center" })] : []),
+    ...(t.receipt.length ? [
+      labelled(box([meta("How do you know?", { size: 12, style: { textDecorationLine: "underline" } })], { paddingVertical: 4, alignSelf: "flex-start" },
+        { kind: "toggleState", path: KNOW } as never), "How do you know? Show what today was read from"),
+      when({ truthy: KNOW }, col(t.receipt.map((l) => meta(l, { size: 12, lineHeight: 17 })), { gap: 4 })),
+    ] : []),
+  ], { gap: 10, padding: 16 });
+}
 /** Each character's small story, from the catalog (shared/bots/looks.json): he looks up at the sky, or sweeps the mist off the crystal. */
 const CHARACTERS = [
   { avatar: "wanderer", moment: "w.lookup" },
@@ -111,9 +178,10 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
   const people = circle && known ? [peopleCard(ctx, circle, stageLook), addCards(ctx, stageLook)] : [];
   const talk: Node[] = [
     stage(ctx, look.color, { asked: turns.length > 0, known: !!known, who: active?.name ?? "You" }),
+    ...(known && d.today ? [todayCard(ctx, d.today)] : []),
     ...(turns.length
       ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
-      : known ? [row(STARTERS.map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })] : []),
+      : known ? [row(startersOf(ctx).map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })] : []),
   ];
 
   return page(ctx, {
@@ -123,6 +191,6 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
     // Nothing to ask until the sky is kept: Chamen reads nothing without it (and oracle/run.ts refuses too).
     footer: known ? [chatBar(ctx, bot.slug, bot.name, "Ask Chamen…")] : [],
     gap: 18,
-    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}) },
+    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false },
   });
 }

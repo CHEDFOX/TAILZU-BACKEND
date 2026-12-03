@@ -40,6 +40,42 @@ In the model test (nine deep questions), the engine's part took 3.5 to 8.6 secon
 A draw asked for in the chat ("pull a tarot card") is laid by the worker, seeded, and read as the heart of the answer; the cards come back in the
 answer's notes.
 
+### The moment, and the shells
+
+Two things the worker adds to a turn on its own (`oracle-worker/server/moment.py`, X0's, not Plutto's: `app/` is overwritten by a sync):
+
+* **The moment.** A question that wants a yes or a no ("Will I get the Pune job?", "kya mujhe naukri milegi?", "क्या मुझे नौकरी मिलेगी?") is also read
+  from the chart of the minute it was asked, at their place (Prashna, through Plutto's own `build_prashna`). The verdict goes to the top of what the
+  reply reads, so the answer leads with yes, no or not yet; the birth chart deepens it, and if the two disagree the reply says so. A when/what/why
+  question is not a yes-or-no question, and neither is a request made of Chamen ("can you read my chart?"). The note under the answer: "Read from
+  the minute you asked, 10:42 am." (their clock; India's when the device sent no offset). Plutto's router reaches Prashna only when a birth chart
+  cannot settle a question, so for someone whose chart is known it never did.
+* **The shells.** "Throw the shells" (cowries, kauri, कौड़ी) throws sixteen cowries (Mérìndínlógún), seeded by the conversation, the question and the
+  minute, so a retried message gets the same throw. The number mouth up names one of sixteen odù, read with Plutto's own lines (`talks_back.py`
+  `ODU`) and handed to the reply as the heart of the answer. The note: "Thrown for you: 9 of 16 shells mouth up (Osa)." The answer also carries
+  the sixteen as they fell (`shells`), for a chat that wants to draw them.
+
+### Today
+
+The top of Chamen's page, once their chart is whole: the day's line for them, a dial of the day with the hour to leave alone cut out of it, and
+"How do you know?" behind a tap. It is Plutto Home's first two things (`talks_back.py`: `_knock` and the dead hour), as data, drawn X0's way.
+
+```
+Chamen's page ──> GET /v1/oracle/today (routes/bots/oracle.ts) ──signed──> oracle-worker POST /v1/today (server/today.py)
+```
+
+* **The line**: two or three short sentences from the day (its lunar day, the Moon's star, the weekday) and their chart (their Moon's star and
+  room, their running period). One call on the fast chain with Plutto's prompt; a line that names anything technical or invents something about
+  their day ("that message", "yesterday") is refused by Plutto's guard words, and the written line for the lunar day stands in. A model helps; it
+  is never needed.
+* **The hour**: Rahu kalam on the real sunrise and sunset at their place (the engine's `get_muhurta`), said "Leave 1:51–3:14 pm alone".
+* **How do you know?**: what it was read from, the only place a technical word appears. Opens on the phone with no round trip.
+* Always their OWN day, whoever is picked to read for; in their app language (English for "auto"). Kept per person and day in the worker and for
+  30 minutes on the server. While their chart isn't whole, or when the worker can't answer, the page simply draws without it.
+
+The first questions under it change with the day: one open question, one yes-or-no question (so the moment is found), "Tell me something I
+don't want to hear", and the shells one day, a tarot card the next.
+
 **"Ask any bot"** (`bots/door.ts`) sends a question to the Oracle when it asks for a reading in so many words, with no model asked: a kundli, a
 horoscope, tarot, "when will I get married?", "meri shaadi kab hogi", "मेरी कुंडली" (the `oracle` line in `HINTS`), or names it ("ask the oracle").
 Its purpose is in everyday words (life, love, work, a chart), so those are not counted for it (`NAME_ONLY`): a love letter stays Keybot's and a chart
@@ -106,6 +142,7 @@ Chamen reads for more than the person themselves (`src/oracle/people.ts`, `route
 
 * **The head**: back, the Oracle, its line, and (once there are turns) the day's character, small.
 * **The sky**: the birth-details card until they are kept; then one quiet line ("13 July 1994, 9:30 am, Mumbai") with Change.
+* **Today**: the day's line, the dial and the hour to leave alone, under the stage (section 1, "Today").
 * **The chat**: the turns. Before the first, the day's character big on a stage of his own, and four first questions once the sky is kept. One
   character is on the page, never two: the stage and the head share his life (`page.oracle`), so the first answer moves him up into the head. A build
   that cannot draw him gets the plain empty state. The bots' own ask bar.
@@ -197,15 +234,21 @@ the engine): a change to how Plutto's chat replies belongs there too.
 ## 9. Tests
 
 * `tulmi/tests/oracle-birth.test.ts`: the ways people write a date, a time and a place; Hinglish times; nothing made up.
-* `tulmi/tests/oracle-worker.test.ts`: signed the media worker's way, streamed, failures said in words.
+* `tulmi/tests/oracle-worker.test.ts`: signed the media worker's way, streamed, failures said in words; the shells and the moment handed on;
+  today signed, its hour kept only when it reads as one.
 * `tulmi/tests/oracle-run.test.ts`: listed only where set up; birth details kept from the chat; nothing read, asked or charged without a whole sky;
   name and gender sent with it; the route sent back; the person never named to the worker; the money; down and not configured; "Ask any bot" sends a reading there, and a name, an amount or a plain plan elsewhere.
-* `tulmi/tests/oracle-routes.test.ts`: the cards over HTTP: whole or in parts (the when, then the place), suggestions, what is missing in words.
+* `tulmi/tests/oracle-routes.test.ts`: the cards over HTTP: whole or in parts (the when, then the place), suggestions, what is missing in words;
+  today: nothing until the chart is whole, kept 30 minutes, null when the worker can't answer.
 * `tulmi/tests/oracle-page.test.ts`: the cards (when, where with five suggestion rows, name and gender only when owed; what is kept is passed;
   no putting them off, Cancel only in Change's; the plain card) and the page (no ask bar until the sky is kept; one character, big on his stage,
-  then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer).
+  then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer; today's card, its hour in 12-hour words,
+  "How do you know?" closed until tapped; the first questions changing with the day).
 * `tulmi/tests/oracle-places.test.ts`: Google's suggestions and the picked place in one session, the server's own when Google refuses or there is
   no key, and neither the key nor anything typed in a log line.
+* `oracle-worker/tests/test_moment.py`: yes-or-no questions told apart (English, Hinglish, Hindi) from open ones and requests; the throw
+  (sixteen, the same seed the same, the odù by the number up); the moment and the throw at the top of what the reply reads; today's line passing or
+  refused by the guard, the written line when no model answers, kept for the day.
 * `oracle-worker/tests/`: the signature (the media worker's vector), the answer streamed with the pipeline and the model stood in for, a failure,
   and the server's database and payment keys never reaching the engine.
 

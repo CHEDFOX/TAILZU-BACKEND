@@ -3,6 +3,7 @@
     GET  /healthz      no secret; says that it is up, and whether its model keys arrived (never what they are)
     POST /v1/answer    signed (security.py); a question, the turns before it, the person's birth details if known, and the route the last
                        turn sent back. NDJSON when `stream` (status, text pieces, then the result), else one JSON
+    POST /v1/today     signed (security.py); the person's birth details -> the day's line and the hour to leave alone (today.py)
 
 Run: uvicorn server.main:create_app --factory. It refuses to start without ORACLE_WORKER_SECRET (32 characters or more), and keeps no
 access log: what a person asks is never written down here.
@@ -22,6 +23,7 @@ from . import security
 from .answer import AnswerRequest, answer
 from .config import Settings, load
 from .errors import WorkerError
+from .today import TodayRequest, today
 
 _BUSY = WorkerError("busy", "The oracle is busy. Try again in a moment.", 503)
 
@@ -60,6 +62,24 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             await asyncio.wait_for(gate.acquire(), timeout=s.queue_seconds)
         except asyncio.TimeoutError:
             raise _BUSY from None
+
+    @app.post("/v1/today")
+    async def today_route(request: Request):
+        body = await signed_body(request)
+        try:
+            req = TodayRequest.model_validate_json(body)
+        except ValidationError as e:
+            raise WorkerError("bad_request", "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5]), 400) from None
+        await admit()
+        try:
+            return JSONResponse(await today(req), headers={"cache-control": "no-store"})
+        except WorkerError:
+            raise
+        except Exception as e:  # never the birth details, only the kind of failure
+            print(f"[oracle] today failed: {type(e).__name__}")
+            raise WorkerError("failed", "Today's line couldn't be read just now.", 502) from None
+        finally:
+            gate.release()
 
     @app.post("/v1/answer")
     async def answer_route(request: Request):

@@ -20,6 +20,12 @@
  *   DELETE /v1/oracle/people/:ref      someone they added, taken out (and every share of them)
  *   PUT    /v1/oracle/people/share     { ref, spaceId, on }: their own chart ("me") or someone they added, shared into a space they are in, or not
  *
+ * TODAY (docs/oracle.md "Today"): the top of Chamen's page.
+ *   GET    /v1/oracle/today            { today: { date, line, dead: { start, end, why } | null, sun, receipt } | null }: the day's line for the
+ *                                      person's OWN chart (whoever is picked) and the hour to leave alone, from the worker (oracle-worker/server/
+ *                                      today.py), in their app language. Null while their chart isn't whole or the worker can't be reached: the
+ *                                      page simply draws without it. Kept a while per person and day
+ *
  * The signed-in person's own. With BOTS off, or Chamen not set up (ORACLE_WORKER_URL, ORACLE_WORKER_SECRET), every route is 404 { code: "oracle_off" }.
  * Nothing a person typed is logged.
  */
@@ -34,7 +40,8 @@ import { circleView, isOwnRef, oracleSpaces, parseRef } from "../../oracle/peopl
 import { OTHERS_MAX, type OracleGender } from "../../oracle/store.js";
 import { getProfile } from "../../profile/store.js";
 import { birthPlaces, oracleBirthPlaces, type BirthPlaces } from "../../oracle/places.js";
-import { skyFromWords } from "../../oracle/run.js";
+import { profilePerson, sessionOf, skyFromWords } from "../../oracle/run.js";
+import { oracleWorker, type OracleToday, type OracleWorker } from "../../oracle/worker.js";
 import { oracleStore, type OracleStore } from "../../oracle/store.js";
 
 export interface OracleRouteDeps {
@@ -46,7 +53,19 @@ export interface OracleRouteDeps {
   places?: { place(q: string): Promise<Place | null> };
   /** The birthplace search (oracle/places.ts). Not given: Google's when configured, else `places`. */
   birthPlaces?: BirthPlaces;
+  /** Chamen's worker (today's line). Not given: the configured one. */
+  worker?: OracleWorker | null;
   now?: () => number;
+}
+
+const TODAY = "/v1/oracle/today";
+const TODAY_KEEP_MS = 30 * 60_000;
+const TODAY_KEPT_MAX = 5000;
+
+/** The language today's line is written in: the app's, English for "auto". */
+export function todayLanguage(language: string | null | undefined): string {
+  const l = (language ?? "").trim().toLowerCase();
+  return !l || l === "auto" ? "en" : l.slice(0, 16);
 }
 
 const ROUTE = "/v1/oracle/sky";
@@ -232,6 +251,31 @@ export function registerOracleRoutes(app: FastifyInstance, deps: OracleRouteDeps
     if (!ownsIt || !inSpace) { reply.code(404); return reply.send({ code: "not_found", message: "Couldn't share that there." }); }
     await store().setShare(user.id, ref, spaceId, b.on !== false, now());
     return reply.send(await circleView(user.id, await profileOf(user), store()));
+  });
+
+  // ------------------------------------------------------------------ today
+
+  const kept = new Map<string, { at: number; today: OracleToday }>();
+  app.get(TODAY, rl, async (req, reply) => {
+    const user = await begin(req, reply);
+    if (!user) return reply;
+    const none = () => reply.header("cache-control", "no-store").send({ today: null });
+    const worker = deps.worker !== undefined ? deps.worker : oracleWorker();
+    if (!worker?.today) return none();
+    const row = await store().get(user.id).catch(() => null);
+    if (!isComplete(row?.sky)) return none();
+    const sky = row!.sky as Sky;
+    const profile = await getProfile(user).catch(() => null);
+    const language = todayLanguage(profile?.language);
+    const key = `${user.id}|${skyLine(sky)}|${language}`;
+    const hit = kept.get(key);
+    if (hit && now() - hit.at < TODAY_KEEP_MS) return reply.header("cache-control", "no-store").send({ today: hit.today });
+    const person = await profilePerson(user.id).catch(() => null);
+    const today = await worker.today({ sky, person, session: sessionOf(user.id), language }).catch(() => null);
+    if (!today) return none();
+    kept.set(key, { at: now(), today });
+    if (kept.size > TODAY_KEPT_MAX) kept.delete(kept.keys().next().value!);
+    return reply.header("cache-control", "no-store").send({ today });
   });
 
   app.get(PLACES, rl, async (req, reply) => {

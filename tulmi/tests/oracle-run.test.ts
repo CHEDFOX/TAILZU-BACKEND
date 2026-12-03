@@ -161,3 +161,28 @@ describe("Ask any bot", () => {
     expect(top("what does my kundli say about my marriage?").slug).not.toBe("oracle");
   });
 });
+
+describe("the shells and the moment, said under the answer", () => {
+  const worker = (extra: Record<string, unknown>) => ({
+    async answer() { return { text: "Read.", route: null, cast: null, chart: true, model: "m", usd: 0.02, ...extra }; },
+  });
+
+  it("the throw: how many shells landed mouth up and the odù", async () => {
+    on();
+    const shells = Array.from({ length: 16 }, (_, i) => i < 9);
+    const cast = { deck: "shells", title: "The shells", spread_name: "Sixteen cowries", picks: [{ position: "9 of 16 mouth up", name: "Osa", reversed: false }] };
+    const a = await runOracle(deps(worker({ shells, cast }), await withSky()), req("Throw the shells: should I move?"));
+    expect(a.notes).toContain("Thrown for you: 9 of 16 shells mouth up (Osa).");
+    expect(a.notes.some((n) => n.startsWith("Drawn for you"))).toBe(false);
+  });
+
+  it("a yes-or-no question: the minute it was read from, on their clock (India's when the device sent none)", async () => {
+    on();
+    const atMs = Date.UTC(2026, 11, 3, 5, 12);
+    const a = await runOracle(deps(worker({ moment: { atMs, verdict: "Yes" } }), await withSky()), req("Will I get the Pune job?"));
+    expect(a.notes).toContain("Read from the minute you asked, 10:42 am.");
+    const london = await runOracle(deps(worker({ moment: { atMs, verdict: "Yes" } }), await withSky()), req("Will I get the Pune job?", { tzOffsetMinutes: 0 }));
+    expect(london.notes).toContain("Read from the minute you asked, 5:12 am.");
+  });
+});
+

@@ -57,6 +57,14 @@ export const NEEDS_SKY = "To read this, I need to know when and where you were b
 export const NEEDS_PLACE = "I have the day you were born, but not the town yet. Add it on Chamen's card, then ask me again.";
 export const FOUND_NOT = "I couldn't find that birthplace on the map. Try the nearest city, or pick it on Chamen's card.";
 
+/** "10:42 am" at the asker's clock (India's when the device sent no offset, as everywhere else). */
+export function clockAt(ms: number, tzOffsetMinutes?: number): string {
+  const tz = typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 330;
+  const d = new Date(ms + tz * 60_000);
+  const h = d.getUTCHours(), m = d.getUTCMinutes();
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
 /** The service is told who is asking only as a hash: enough to keep one model for one person's conversation, nothing more. */
 export const sessionOf = (userId: string): string => `oracle:${createHash("sha256").update(`oracle:${userId}`).digest("hex").slice(0, 24)}`;
 
@@ -149,9 +157,13 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   const clean = scrub(answer.text || "I couldn't put an answer together. Ask it a little differently.");
   if (clean.cleaned) { notes.push("Part of the reply was left out: it looked like it held a secret."); r.onReset?.(); }
   const text = clean.text;
-  if (answer.cast?.picks.length) {
+  if (answer.shells) {
+    const up = answer.shells.filter(Boolean).length;
+    notes.push(`Thrown for you: ${up} of 16 shells mouth up${answer.cast?.picks[0]?.name ? ` (${answer.cast.picks[0].name})` : ""}.`);
+  } else if (answer.cast?.picks.length) {
     notes.push(`Drawn for you (${answer.cast.title}): ${answer.cast.picks.map((p) => `${p.position}, ${p.name}${p.reversed ? " reversed" : ""}`).join("; ")}.`);
   }
+  if (answer.moment) notes.push(`Read from the minute you asked, ${clockAt(answer.moment.atMs, r.tzOffsetMinutes)}.`);
   emit({ t: "text", text });
 
   if (remember && !r.signal?.aborted) {

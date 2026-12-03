@@ -26,7 +26,7 @@ const UNKNOWN = { due: false, name: "Aanya Sharma", source: "provider", via: "go
 const WHOLE = { sky: { place: "Mumbai, Maharashtra, India" }, line: "13 July 1994, 9:30 am, Mumbai", when: { date: "13 July 1994", time: "9:30 am", line: "13 July 1994, 9:30 am" } };
 const turn = (id: string, role: "me" | "bot", text: string) => ({ id, role, text, at: FIXED_NOW - 60_000, opens: [], approvals: [], paise: 0 });
 
-async function oraclePage(o: { sky?: unknown; about?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean } = {}) {
+async function oraclePage(o: { sky?: unknown; about?: unknown; today?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean } = {}) {
   const calls: Array<{ method: string; path: string }> = [];
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "oracle", name: "Chamen", colour: "plum", purpose: ORACLE.purpose, builtin: true }], calls,
@@ -36,6 +36,7 @@ async function oraclePage(o: { sky?: unknown; about?: unknown; turns?: ReturnTyp
       "GET /v1/botsapp/bots/chat/oracle?limit=30": { turns: o.turns ?? [] },
       "GET /v1/oracle/sky": o.sky ?? { sky: null, line: null, when: null },
       "GET /v1/bots/first-run/about": o.about ?? KNOWN,
+      ...(o.today !== undefined ? { "GET /v1/oracle/today": { today: o.today } } : {}),
     },
   });
   const s = await buildBotsScreen({
@@ -231,7 +232,11 @@ describe("Chamen's page", () => {
 
   it("once the sky is kept: first questions under the stage", async () => {
     const p = await oraclePage({ sky: WHOLE });
-    expect(p.texts).toContain("Pull a tarot card for me");
+    expect(p.texts).toContain("Tell me something I don't want to hear");
+    // one open question and one yes-or-no question, changing with the day; the shells one day, a tarot card the next
+    expect(p.texts.filter((t) => t === "Throw the shells for me" || t === "Pull a tarot card for me")).toHaveLength(1);
+    const next = await oraclePage({ sky: WHOLE, now: FIXED_NOW + 86_400_000 });
+    expect(next.texts.filter((t) => t.endsWith("?")).join()).not.toBe(p.texts.filter((t) => t.endsWith("?")).join());
     expect(p.texts).not.toContain("Add your birth details");
     expect(p.buddies).toHaveLength(1);
   });
@@ -248,5 +253,49 @@ describe("Chamen's page", () => {
     const p = await oraclePage({ can: ["BotsKit"], sky: WHOLE });
     expect(p.buddies).toHaveLength(0);
     expect(p.texts).toContain("Ask Chamen anything");
+  });
+});
+
+describe("today, on Chamen's page", () => {
+  const TODAY = {
+    date: "2026-10-28", line: "A soft day for asking. Say the thing before lunch.", written: true,
+    dead: { start: "13:51", end: "15:14", startHour: 13.85, endHour: 15.23, why: "Not a time to begin anything new." }, sun: { rise: "06:31", set: "18:05" },
+    receipt: ["The Moon today is in Rohini (ruled by Moon); yours is in Hasta", "Running period: Jupiter-Saturn-Mercury"],
+  };
+
+  it("the day's line, the hour to leave alone in their own clock words, and what it was read from behind a tap", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY });
+    expect(p.calls.some((c) => c.path === "/v1/oracle/today")).toBe(true);
+    expect(p.texts).toContain(TODAY.line);
+    expect(p.texts).toContain("Leave 1:51–3:14 pm alone");
+    expect(p.nodes.some((n) => n.type === "SVG" && (n.props as { accessibilityLabel?: string }).accessibilityLabel?.includes("hour to leave alone"))).toBe(true);
+    // The technical words only behind "How do you know?", closed until tapped, and no round trip to open it.
+    const why = p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel?.startsWith("How do you know?"))!;
+    expect(why.on?.onPress).toEqual({ kind: "toggleState", path: "oracleTodayKnow" });
+    const behind = p.nodes.find((n) => (n.visibleIf as { truthy?: string } | undefined)?.truthy === "oracleTodayKnow")!;
+    expect(walk(behind).some((n) => n.props?.content === TODAY.receipt[0])).toBe(true);
+    expect(p.state.oracleTodayKnow).toBe(false);
+  });
+
+  it("nothing in its place while the chart isn't whole, or when the worker had no answer", async () => {
+    expect((await oraclePage({ today: TODAY })).texts).not.toContain(TODAY.line);
+    const none = await oraclePage({ sky: WHOLE, today: null });
+    expect(none.texts.some((t) => t.startsWith("Leave "))).toBe(false);
+  });
+
+  it("without the hour (the engine had none), the line alone", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: { ...TODAY, dead: null, receipt: [] } });
+    expect(p.texts).toContain(TODAY.line);
+    expect(p.texts.some((t) => t.startsWith("Leave ") || t === "How do you know?")).toBe(false);
+  });
+});
+
+describe("the hours, said", () => {
+  it("in the 12-hour words the rest of Chamen uses", async () => {
+    const { hourRange } = await import("../src/experience/bots/screens/bots/oraclePage.js");
+    expect(hourRange("13:51", "15:14")).toBe("1:51–3:14 pm");
+    expect(hourRange("07:30", "09:00")).toBe("7:30–9:00 am");
+    expect(hourRange("11:20", "12:45")).toBe("11:20 am–12:45 pm");
+    expect(hourRange("00:05", "01:30")).toBe("12:05–1:30 am");
   });
 });

@@ -78,6 +78,25 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
     except llm.ModelsUnavailable:
         raise WorkerError("models_down", "The oracle can't reach a model right now. Nothing was lost; try again in a moment.", 503)
 
+    # X0's own (moment.py): the shells, thrown when asked for; else a yes-or-no question gets the chart of the minute it was asked.
+    # Either is put at the top of what the reply reads, as the pipeline puts a tarot draw.
+    from .moment import moment_brief, shells_cast, wants_moment, wants_shells
+    moment = None
+    if not result.get("cast") and wants_shells(req.message):
+        result["cast"] = shells_cast(req.session, req.message)
+        result["system_prompt"] = result["cast"]["brief"] + "\n\n" + result["system_prompt"]
+    elif req.birth and not result.get("cast") and wants_moment(req.message):
+        try:
+            from app.services.oracle.engine_cache import get_cached_engine
+            from datetime import datetime as _dt
+            b = req.birth
+            eng, _ = get_cached_engine(_dt(b.year, b.month, b.day, b.hour, b.minute), float(b.lat), float(b.lng))
+            moment = moment_brief(eng)
+        except Exception:
+            moment = None
+        if moment:
+            result["system_prompt"] = moment["brief"] + "\n\n" + result["system_prompt"]
+
     emit({"t": "status", "stage": "thinking"})
     intent = result.get("intent") or {}
     role = "deep" if result.get("deep") and llm.has_deep() else "chat"
@@ -142,6 +161,9 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
         "cast": {"deck": cast.get("deck"), "title": cast.get("title"), "spread": cast.get("spread_name"),
                  "picks": [{"position": p.get("label"), "name": p.get("name"), "reversed": bool(p.get("reversed"))} for p in cast.get("picks") or []]}
         if isinstance(cast, dict) else None,
+        # The shells as they fell (True: mouth up), for the chat to show the throw; the moment's time and verdict, for its note.
+        "shells": cast.get("shells") if isinstance(cast, dict) and cast.get("deck") == "shells" else None,
+        "moment": {"at_ms": moment["at_ms"], "verdict": moment["verdict"]} if moment else None,
         "chart": bool(req.birth),
         "tier": result.get("tier"),
         "model": model,

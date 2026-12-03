@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 3 Dec: CHAMEN: TODAY, THE MOMENT YOU ASK, AND THE SHELLS
+
+Three things from Plutto, kept to Chamen's quiet page. Today: a card under the stage with the day's line for them and the hour to leave alone,
+on a small dial, with "How do you know?" behind a tap (GET /v1/oracle/today, worker POST /v1/today). The moment: a yes-or-no question is also
+read from the chart of the minute it was asked, and the answer leads with it ("Read from the minute you asked, 10:42 am."). The shells: "throw
+the shells" casts sixteen cowries in the chat, like tarot today. New first questions change with the day. Needs the oracle worker rebuilt with
+the deploy (it is). docs/oracle.md section 1, "The moment, and the shells" and "Today".
+
 ## 2 Dec: TRANSLATE ON THE WALL
 
 A tiny 文A mark under every Wall post and comment. The first tap asks which language (a card under the post); after that a tap
