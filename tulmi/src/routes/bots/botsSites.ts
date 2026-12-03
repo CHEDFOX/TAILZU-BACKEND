@@ -104,8 +104,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   app.get(`${AREA}/sites/search`, RL, run(async (user, req) => {
     const q = str((req.query as Record<string, unknown> | undefined)?.q, 64);
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
-    // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet.
-    return { q, results: searchSites(q).map((e) => ({ id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, connected: signedIn.has(e.host) })) };
+    // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
+    // nothing is searched (searchSites), so it comes back empty: typing the first letter is not "Nothing by that name".
+    return { q: q.replace(/\s+/g, " ").length >= 2 ? q : "", results: searchSites(q).map((e) => ({ id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, connected: signedIn.has(e.host) })) };
   }));
 
   // SIGNED IN ON THE PHONE (service.ts connectedOnPhone). A host name and, if the page showed one, a name to call

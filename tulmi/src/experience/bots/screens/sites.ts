@@ -173,7 +173,9 @@ function findBlock(onPhone = false): Node[] {
   return [
     sectionLabel("Connect a site"),
     row([
-      inputBox([field("q", "q", "Search for a site, like Swiggy", { onSubmit: search })]),
+      // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
+      // reads as "nothing found". The server answers nothing under two letters, and Find and the return key still search.
+      inputBox([field("q", "q", "Search for a site, like Swiggy", { onSubmit: search, onChange: search })]),
       button("Find", search, { kind: "secondary", size: "md" }),
     ], { gap: 8, alignItems: "center" }),
     results,

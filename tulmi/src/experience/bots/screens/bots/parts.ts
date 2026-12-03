@@ -98,14 +98,15 @@ function dayLabel(ctx: BotsCtx, ms: number): string {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
 /** A text field the kit's way (the ask bar's look): no frame of its own, Geist, 44 tall. Put it in `inputBox`. */
-export function field(id: string, path: string, placeholder: string, o: { onSubmit?: ActionRef; multiline?: boolean; size?: number } = {}): Node {
+export function field(id: string, path: string, placeholder: string, o: { onSubmit?: ActionRef; onChange?: ActionRef; multiline?: boolean; size?: number } = {}): Node {
   return {
     type: "TextField", id, bind: { value: path },
     props: {
       placeholder, placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0,
       minHeight: o.multiline ? 72 : 44, color: C.ink, returnKeyType: o.onSubmit ? "send" : "done", ...(o.multiline ? { multiline: true } : {}),
     },
-    ...(o.onSubmit ? { on: { onSubmit: o.onSubmit } } : {}),
+    // onChange: each keystroke, for a field that answers as it is typed (Sites' "Connect a site").
+    ...(o.onSubmit || o.onChange ? { on: { ...(o.onSubmit ? { onSubmit: o.onSubmit } : {}), ...(o.onChange ? { onChange: o.onChange } : {}) } } : {}),
     style: {
       flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: o.multiline ? 72 : 44, paddingHorizontal: 0, paddingVertical: 0, fontFamily: FACE.regular,
       fontSize: o.size ?? 15, lineHeight: Math.round((o.size ?? 15) * 1.45), color: C.ink, borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none",

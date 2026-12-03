@@ -372,6 +372,10 @@ describe("bots.sites: the way in to a sign-in", () => {
     const search = JSON.stringify(nodes.flatMap((n) => Object.values(n.on ?? {})));
     expect(search).toContain("/v1/botsapp/bots/sites/search?q=$state.q");
     expect(search).toContain('"assignTo":"found"');
+    // As it is typed, not only on Find: a name typed and nothing pressed used to show nothing at all.
+    const q = nodes.find((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")!;
+    expect(JSON.stringify(q.on?.onChange)).toContain("/v1/botsapp/bots/sites/search?q=$state.q");
+    expect(JSON.stringify(q.on?.onSubmit)).toContain("/v1/botsapp/bots/sites/search?q=$state.q");
     // Each row signs in at the page the catalog names for that site, never at a host typed in here.
     expect(search).toContain("$state.found.results.0.signIn");
     expect((on.s as { state?: Record<string, unknown> }).state).toMatchObject({ q: "" });

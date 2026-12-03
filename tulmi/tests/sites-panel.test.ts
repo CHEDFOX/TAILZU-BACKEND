@@ -505,3 +505,34 @@ describe("the page the panel is drawn in", () => {
     expect(none.html).toContain('<img id="f" alt="a.com">');
   });
 });
+
+/** "Connect a site": the screen searches as a name is typed (screens/sites.ts), so one letter must not read as a search. */
+describe("finding a site by name (GET .../sites/search)", () => {
+  it("answers the catalog's own sign-in page; under two letters nothing was searched, so no q comes back", async () => {
+    // From a clean slate: a test above leaves CLOUD_BROWSER_USERS naming somebody else.
+    vi.unstubAllEnvs();
+    vi.stubEnv("CLOUD_BROWSER", "true");
+    vi.stubEnv("CLOUD_BROWSER_SITES", "swiggy.com");
+    vi.stubEnv("CONNECTOR_TOKEN_KEY", Buffer.alloc(32, 3).toString("base64"));
+    vi.stubEnv("DEV_SKIP_AUTH", "true");
+    resetConfigForTests();
+    try {
+      const store = new SiteStore(null);
+      const app = Fast();
+      regRoutes(app, RL2 as never, { sites: new SitesSvc({ visit: async () => ({ finalUrl: "", title: "", text: "", elements: [], state: { cookies: [] } }), store }) });
+      await app.ready();
+      const get = async (q: string) => (await app.inject({ method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}`, headers: { authorization: `Bearer ${U}` } })).json() as { q: string; results: Array<{ id: string; signIn: string }> };
+      const swi = await get("swi");
+      expect(swi.q).toBe("swi");
+      expect(swi.results[0]).toMatchObject({ id: "swiggy", signIn: "https://www.swiggy.com/auth" });
+      // The first letter: nothing searched, and not "Nothing by that name" either.
+      expect(await get("s")).toEqual({ q: "", results: [] });
+      expect(await get(" ")).toEqual({ q: "", results: [] });
+      // Two letters and nothing there: q comes back, so the screen can say so.
+      expect(await get("myntra")).toEqual({ q: "myntra", results: [] });
+      await app.close();
+    } finally {
+      vi.unstubAllEnvs(); resetConfigForTests();
+    }
+  });
+});
