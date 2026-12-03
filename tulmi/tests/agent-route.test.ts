@@ -1246,6 +1246,27 @@ describe("several actions in one step, for a desktop that runs a batch", () => {
     expect(userMessage()).toContain("runs up to 5 actions");
   });
 
+  it("a web page goes by its address to a device that opens one, and by the site's name to any other", async () => {
+    llm.plan = ["OPEN https://www.google.com/search?q=flights+to+goa\n"];
+    const can = await post(step({ utterance: "search google for flights to goa", capabilities: ["OpenUrl"] }));
+    expect(can.evs.at(-1)).toMatchObject({ t: "action", kind: "open", app: "Google", url: "https://www.google.com/search?q=flights+to+goa", risk: "free" });
+    llm.plan = ["OPEN https://www.google.com/search?q=flights+to+goa\n"];
+    const old = await post(step({ utterance: "search google for flights to goa" }));
+    expect(old.evs.at(-1)).toEqual({ t: "action", kind: "open", app: "Google", risk: "free" });
+  });
+
+  it("a chain that types after putting the cursor in a box asks nothing, and a step written twice runs once", async () => {
+    llm.plan = ["FOCUS e11\n", "TYPE Rahul\n", "FOCUS e11\n", "TYPE Rahul\n", "PRESS e12\n"];
+    const res = await post(step({ utterance: "send hi to rahul on whatsapp", app: "WhatsApp", capabilities: ["ActionBatch"],
+      screen: { elements: [{ id: "e11", role: "field", label: "Search or start a new chat" }, { id: "e12", role: "item", label: "Rahul Sharma" }] } }));
+    const last = res.evs.at(-1) as { kind: string; risk: string; more?: Array<{ kind: string; risk: string; id?: string }> };
+    expect(last).toMatchObject({ t: "action", kind: "focus", id: "e11", risk: "free" });
+    expect(last.more).toEqual([
+      expect.objectContaining({ kind: "type", text: "Rahul", risk: "free" }),
+      expect.objectContaining({ kind: "press", id: "e12" }),
+    ]);
+  });
+
   it("without the capability, the first action is the step, as it always was", async () => {
     llm.plan = ["FOCUS e5\n", "TYPE hi\n"];
     const res = await post(step({ utterance: "say hi to design" }));
