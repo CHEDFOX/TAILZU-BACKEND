@@ -24,6 +24,7 @@ const { siteAllowed, allowedSites, hostOf, publicHost, siteOf } = await import("
 const { SITE_CATALOG, catalogHosts, searchSites } = await import("../src/sites/catalog.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { cardOf, looksSignedOut } = await import("../src/sites/read.js");
+const { nameFromTitle } = await import("../src/sites/find.js");
 import type { VisitOptions, VisitedPage } from "../src/web/browser/types.js";
 
 const U = "11111111-1111-4111-8111-111111111111";
@@ -67,6 +68,13 @@ describe("the gates", () => {
     expect(siteOf("m.myntra.com")).toBe("myntra.com");
     expect(siteOf("accounts.myntra.com")).toBe("accounts.myntra.com");
     expect(siteOf("www.com")).toBe("www.com");
+  });
+
+  it("a site found on the web is named by its title's first part, else by its address", () => {
+    expect(nameFromTitle("Zepto: 10-minute grocery delivery", "www.zeptonow.com")).toBe("Zepto");
+    expect(nameFromTitle("Online Shopping for Women, Men, Kids Fashion & Lifestyle - Myntra", "www.myntra.com")).toBe("Myntra");
+    expect(nameFromTitle("Myntra | Fashion", "www.myntra.com")).toBe("Myntra");
+    expect(nameFromTitle("Groceries delivered in minutes", "www.zeptonow.com")).toBe("Zeptonow");
   });
 
   it("the catalog is allowed without anybody listing it, and the env list still only adds", () => {

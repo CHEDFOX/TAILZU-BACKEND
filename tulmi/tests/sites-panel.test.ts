@@ -528,7 +528,7 @@ describe("finding a site (GET .../sites/search)", () => {
       ...(webSearch ? { webSearch: (async (q: string) => { asked.push(q); return { plan: {}, via: [], cached: false, ...(await webSearch(q)) }; }) as never } : {}),
     });
     await app.ready();
-    type Row = { id: string; name: string; host: string; signIn: string; checked: boolean; note?: string };
+    type Row = { id: string; name: string; host: string; signIn: string; checked: boolean };
     const get = async (q: string, web = false) => (await app.inject({
       method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}${web ? "&web=1" : ""}`, headers: { authorization: `Bearer ${U}` },
     })).json() as { q: string; web: boolean; results: Row[] };
@@ -541,17 +541,17 @@ describe("finding a site (GET .../sites/search)", () => {
     const swi = await get("swi");
     expect(swi.q).toBe("swi");
     expect(swi.results[0]).toMatchObject({ id: "swiggy", signIn: "https://www.swiggy.com/auth", checked: true });
-    expect(swi.results[0]!.note).toBeUndefined();
     // The first letter: nothing searched, and not "Nothing by that name" either.
     expect(await get("s")).toEqual({ q: "", web: false, results: [] });
     expect(await get(" ")).toEqual({ q: "", web: false, results: [] });
     await app.close();
   });
 
-  it("any site typed as its address: its own row at once, opened as typed, and said not to be one we checked", async () => {
+  it("any site typed as its address: its own row at once, opened as typed", async () => {
     const { app, get } = await server();
     const m = await get("myntra.com");
-    expect(m.results).toEqual([expect.objectContaining({ name: "Myntra", host: "myntra.com", signIn: "https://myntra.com/", checked: false, note: expect.stringMatching(/not one we've checked/i) })]);
+    expect(m.results).toEqual([expect.objectContaining({ name: "Myntra", host: "myntra.com", signIn: "https://myntra.com/", checked: false })]);
+    expect(m.results[0]).not.toHaveProperty("note");
     // Written any way: a path is kept, http becomes https, the "www." is not what it is kept under.
     expect((await get("http://www.zeptonow.com/login")).results[0]).toMatchObject({ host: "zeptonow.com", signIn: "https://www.zeptonow.com/login" });
     // A catalog site typed as its address is the catalog's own row, at its own sign-in page.
@@ -577,7 +577,8 @@ describe("finding a site (GET .../sites/search)", () => {
     const found = await get("myntra", true);
     expect(found.web).toBe(true);
     // One row a site, only where the address carries the name: never the encyclopaedia, the review site or a stranger.
-    expect(found.results).toEqual([expect.objectContaining({ host: "myntra.com", signIn: "https://www.myntra.com/", checked: false, note: expect.stringMatching(/found on the web/i) })]);
+    expect(found.results).toEqual([expect.objectContaining({ host: "myntra.com", signIn: "https://www.myntra.com/", checked: false })]);
+    expect(found.results[0]).not.toHaveProperty("note");
     expect(asked).toHaveLength(1);
     // A name the catalog knows never asks the web.
     await get("swiggy", true);

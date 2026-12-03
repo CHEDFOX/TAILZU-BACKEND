@@ -9,9 +9,8 @@
  *                  (web/search/engine.ts) for its official site, kept only where the address carries the name they typed,
  *                  so "zepto" finds zeptonow.com and never a review of it on somebody else's site.
  *
- * WHAT IS NOT OURS IS SAID TO BE. A row off the catalog carries `note`, which the screen draws under the address: we have
- * not checked it, and the address is the thing to look at before signing in. That is the whole of the old rule that
- * remains — the name picks the host only for the sites we have checked; for the rest, the address is shown, never hidden.
+ * THE ADDRESS IS ALWAYS SHOWN. Every row carries its host, which the screen draws under the name: the name picks the host
+ * only for the sites we have checked; for the rest, what they are about to sign in to is there to read, never hidden.
  *
  * Every address is a public name (gate.ts publicHost) opened over https. The server's own browser is held to public
  * addresses again where it dials (web/browser/guard.ts); on the phone, the page is the person's own, as in any browser.
@@ -21,7 +20,7 @@ import { hostOf, publicHost, siteOf } from "./gate.js";
 import type { SearchOptions, SearchOutcome } from "../web/search/engine.js";
 import type { SearchPlan } from "../web/search/types.js";
 
-/** One row of the search's answer. `checked`: one of ours (the catalog). `note`: what to say under a row that is not. */
+/** One row of the search's answer. `checked`: one of ours (the catalog). */
 export interface FoundSite {
   id: string;
   name: string;
@@ -29,12 +28,7 @@ export interface FoundSite {
   signIn: string;
   category: string;
   checked: boolean;
-  note?: string;
 }
-
-/** Under a row that is not one of ours: the address is the thing to look at. */
-export const NOT_CHECKED = "Not one we've checked. Make sure the address is right.";
-export const FROM_THE_WEB = "Found on the web. Make sure it's the real site.";
 
 /** Lookups on the web a person may make in a rolling day: each one is a real search, and a runaway is not a person. */
 export const WEB_FINDS_DAILY = 30;
@@ -72,7 +66,7 @@ export function addressSite(q: string): FoundSite | null {
   u.port = "";
   u.hash = "";
   const site = siteOf(host);
-  return { id: `site:${site}`, name: nameOfHost(host), host: site, signIn: u.toString(), category: "Website", checked: false, note: NOT_CHECKED };
+  return { id: `site:${site}`, name: nameOfHost(host), host: site, signIn: u.toString(), category: "Website", checked: false };
 }
 
 /** Sites that are about every other site, and so never one somebody means by its name: an encyclopaedia, a shop's app page, a review. */
@@ -96,9 +90,9 @@ export function carriesName(host: string, q: string): boolean {
   return q.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length >= 4 && body.includes(w));
 }
 
-/** A page's title, as a site's name: the part before " - ", " | " or " : " ("Myntra - Online Shopping…" → "Myntra"). */
+/** A page's title, as a site's name: the part before " - ", " | " or ": " ("Myntra - Online Shopping…" → "Myntra", "Zepto: 10-minute…" → "Zepto"). */
 export function nameFromTitle(title: string, host: string): string {
-  const first = title.split(/\s+[-|–—:·•]\s+|\s*\|\s*/)[0]?.trim() ?? "";
+  const first = title.split(/\s+[-|–—:·•]\s+|\s*\|\s*|:\s+/)[0]?.trim() ?? "";
   return first && first.length <= 40 && carriesName(host, first) ? first : nameOfHost(host);
 }
 
@@ -136,7 +130,7 @@ export async function webSites(q: string, search: SearchFn, o: { signal?: AbortS
     if (seen.has(site)) continue;
     seen.add(site);
     found.push(entry ? fromCatalog(entry) : {
-      id: `site:${site}`, name: nameFromTitle(r.title, host), host: site, signIn: `https://${host}/`, category: "Website", checked: false, note: FROM_THE_WEB,
+      id: `site:${site}`, name: nameFromTitle(r.title, host), host: site, signIn: `https://${host}/`, category: "Website", checked: false,
     });
     if (found.length >= WEB_MOST) break;
   }

@@ -387,10 +387,11 @@ describe("bots.sites: the way in to a sign-in", () => {
     // The Find button: a row whose words are "Find", pressing the same search with the web.
     const findButton = nodes.find((n) => n.on?.onPress && (n.children ?? []).some((c) => JSON.stringify(c).includes('"Find"')));
     expect(JSON.stringify(findButton?.on?.onPress ?? null)).toContain("&web=1");
-    // Any site: a name or an address. A row off the catalog says so under its address, and nothing found says what to try.
+    // Any site: a name or an address. A row shows its address and nothing more about it; nothing found says what to try.
     const all = JSON.stringify(on.s);
     expect(all).toContain("A site's name or address");
-    expect(all).toContain("$state.found.results.0.note".replace("$state.", ""));
+    expect(all).toContain("found.results.0.host");
+    expect(all).not.toContain(".note");
     expect(all).toContain("type its address, like myntra.com");
     expect(all).not.toContain("the ones we have checked");
     // Each row signs in at the page the catalog names for that site, never at a host typed in here.

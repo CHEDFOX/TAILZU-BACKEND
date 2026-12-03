@@ -6,7 +6,7 @@
 behind it refused the rest. Now any public site connects (sites/gate.ts publicHost: never an IP, localhost or a private
 name; the server's browser is still held to public addresses by web/browser/guard.ts). The search answers as it is typed:
 the catalog's sites by name, any site typed as its address, and on Find a name we do not know looked up on the web
-(sites/find.ts, 30 a person a day). Rows off the catalog say they are not ones we checked. Server only: the apps draw it
+(sites/find.ts, 30 a person a day). Each row shows its address, and no warning line under it. Server only: the apps draw it
 as they are. docs/sites.md "Finding a site".
 
 ## 3 Dec: TALK IS XOBE; "/" DRAWS EACH BOT, "@" WITH NOBODY ADDS SOMEBODY

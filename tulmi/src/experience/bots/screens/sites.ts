@@ -161,8 +161,6 @@ function findBlock(onPhone = false): Node[] {
         text("", { size: 15, weight: 600, lineHeight: 20, bind: `${at}.name` }),
         // The host, so what they are about to sign in to is never a surprise.
         text("", { size: 12, color: C.meta, lineHeight: 16, bind: `${at}.host` }),
-        // A site we have not checked says so: then the address above is the thing to look at.
-        { ...text("", { size: 11.5, color: C.idle, lineHeight: 15, lines: 2, bind: `${at}.note` }), visibleIf: { truthy: `${at}.note` } } as Node,
       ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
       // "Connect", not "Sign in": this is the same act as connecting an app, and the word people meet it by in
       // Connected apps. Signing in is what happens inside it, and the line under the card says so.

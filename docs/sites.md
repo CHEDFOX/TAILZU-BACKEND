@@ -115,9 +115,8 @@ is given nothing it could act on even if it were talked into wanting to.
    ("zepto" finds zeptonow.com), never a site about other sites (an encyclopaedia, a review site, an app store), one
    row a site, at most three. Held to 30 lookups a person a day; typing never asks the web.
 
-**What is not ours says so.** Every row shows its host under its name, and a row off the catalog carries a `note`
-("Not one we've checked. Make sure the address is right." / "Found on the web. Make sure it's the real site."): for
-those, the address is the thing to look at before signing in, and it is never hidden.
+**The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
+there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
 
 ## The panel
 

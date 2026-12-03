@@ -6,7 +6,7 @@
  *   GET    /v1/botsapp/bots/sites/search?q=&web=1      -> { q, web, results }  any site (src/sites/find.ts): the catalog's by
  *                                                                      name, each with its OWN sign-in page; what was typed as
  *                                                                      an address; and, with web=1 (Find), a name looked up on
- *                                                                      the web. A row off the catalog carries a `note` saying so
+ *                                                                      the web. Every row carries its host
  *   POST   /v1/botsapp/bots/sites/connected { site, who? }   -> { view }    signed in on the phone: a host name, never a session
  *   POST   /v1/botsapp/bots/sites/watch/:id/read { url, title, text, elements } -> { outcome, view }
  *                                                     what a watched page said, read on the phone; no sooner than it is due
