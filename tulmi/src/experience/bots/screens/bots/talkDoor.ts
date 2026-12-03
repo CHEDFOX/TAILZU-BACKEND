@@ -50,6 +50,7 @@ import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
 import { orderCards, orderCardsOf } from "../sites/orderCard.js";
 import { historyReaders } from "../sites/forYou.js";
+import { loadReaders, type Reader } from "../sites/data.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
@@ -95,7 +96,12 @@ export interface TalkData {
   /** The everyday tools' cards for the newest answer that has any (GET /v1/everyday/finds/:id), as the Ask page reads them. */
   finds?: { turn: string; cards: Card[] } | undefined;
   /** The newest order asked for before any orders were read (did.orderWait): its picks now, and the orders pages to read. */
-  orderWait?: { turn: string; options: OrderOption[]; readers: Array<{ site: string; url: string }> } | undefined;
+  orderWait?: { turn: string; options: OrderOption[]; readers: Reader[] } | undefined;
+  /**
+   * THE ORDERS PAGES DUE A READ ON THIS PHONE, read unseen while the thread is open, so "what did I order on …" is answered
+   * from them (a site held on the phone has nobody else to read it: sites/history/service.ts readers).
+   */
+  readers?: Reader[];
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -127,9 +133,10 @@ export interface TalkNotices {
  * whole thread: an older answer's flights are an old day's prices, and forty turns would be forty calls.
  */
 export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> {
-  const [read, notices] = await Promise.all([
+  const [read, notices, readers] = await Promise.all([
     deps.api<TalkData>("GET", `${TALK_PATH}?limit=${TALK_TURNS}`).catch(() => undefined),
     loadNotices(ctx, deps),
+    loadReaders(deps, ctx.user?.id),
   ]);
   if (!read) return { down: true, notices };
   const newest = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.finds);
@@ -140,14 +147,19 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
   const orderWait = waiting ? await loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined;
-  return { ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}) };
+  // An order waiting on its read draws its own reader; the rest are read here, unseen.
+  const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
+  return {
+    ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
+    ...(rest.length ? { readers: rest } : {}),
+  };
 }
 
 async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise<TalkData["orderWait"]> {
   const [site, words = ""] = (t.did?.orderWait ?? "").split("|");
   const [plan, portraits] = await Promise.all([
     deps.api<{ options?: OrderOption[] }>("POST", "/v1/botsapp/bots/sites/order/plan", { words, tz: ctx.tzOffsetMinutes }).catch(() => undefined),
-    deps.api<{ readers?: Array<{ site: string; url: string }> }>("GET", "/v1/botsapp/bots/sites/portraits").catch(() => undefined),
+    deps.api<{ readers?: Reader[] }>("GET", "/v1/botsapp/bots/sites/portraits").catch(() => undefined),
   ]);
   return { turn: t.id, options: plan?.options ?? [], readers: (portraits?.readers ?? []).filter((r) => r.site === site) };
 }
@@ -550,6 +562,8 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       // With the welcome, the card waits until the box is drawn, so the two never land in the same moment.
       ...(n.arrival ? arrivalCard(ctx, moving ? { after: WELCOME_CARD_AFTER } : {}) : []),
       ...(data.down ? [downNote()] : turns.length ? thread(ctx, data) : starters(ctx, welcome ? { back: nt.back === true } : undefined)),
+      // Unseen: off the screen at a phone's size (forYou.ts historyReaders), so the thread looks as it did.
+      ...(data.readers?.length ? historyReaders(ctx, data.readers, { quiet: true }) : []),
     ],
     footer: moving ? bar(ctx, data).map((x) => fadeInWithBox(x)) : bar(ctx, data),
     gap: 18,

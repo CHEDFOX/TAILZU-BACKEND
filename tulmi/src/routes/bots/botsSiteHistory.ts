@@ -71,6 +71,9 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
     return { portraits: await Promise.all(portraits.map((p) => withArrivals(p, user.id, o.watches))), readers, reads };
   }));
 
+  // Only what this phone should read now (Xobe's thread draws these unseen): no portrait is worked out for it.
+  app.get(`${AREA}/readers`, RL, run(async (user) => ({ readers: await o.histories.readers(user.id) })));
+
   app.get(`${AREA}/portrait/:site`, RL, run(async (user, req) => {
     const site = param(req, "site");
     const [raw, readers] = await Promise.all([o.histories.portrait(user.id, site), o.histories.readers(user.id)]);

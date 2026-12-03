@@ -79,8 +79,9 @@ function findBlock(onPhone = false): Node[] {
   const slot = (i: number): Node => {
     const at = `found.results.${i}`;
     const signIn = { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: `$state.${at}.signIn` } } as ActionRef;
-    // The site's own logo when the answer carries one (sites/icon.ts), else the link mark: one or the other, never a
-    // picture that failed to load. The Image fills a box of its size, as appIconNode's does, on both clients.
+    // The site's face, as the answer carries it (sites/icon.ts): its logo, or its own mark drawn by the server (its letter on
+    // its colour). The link mark only for an answer that carries neither (an older server). The Image fills a box of its
+    // size, as appIconNode's does, on both clients.
     const mark = box([
       { ...icon("link", { size: 18 }), visibleIf: { falsy: `${at}.icon` } } as Node,
       {

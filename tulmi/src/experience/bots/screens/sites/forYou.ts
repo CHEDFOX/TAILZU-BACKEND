@@ -114,13 +114,17 @@ function done(dids: readonly DidView[] | undefined, now: number, site: string): 
  * THE UNSEEN READS: one SiteView for each orders page this phone should read now. What it read goes to the server, which
  * keeps the orders; the screen is read again once it has. Only on a phone that draws one; at most two at once.
  */
-export function historyReaders(ctx: BotsCtx, readers: readonly Reader[]): Node[] {
+export function historyReaders(ctx: BotsCtx, readers: readonly Reader[], o: { quiet?: boolean } = {}): Node[] {
   if (!canSiteView(ctx)) return [];
-  return readers.slice(0, 2).map((r) => siteView({
+  const wait = ctx.can.has(SITE_VIEW_WAIT);
+  // A site whose orders page is not known yet is opened at its home and hops to its own orders link: only a build that can
+  // wait can do that (the hop is a "not yet" while the next page loads).
+  return readers.filter((r) => !r.hop || wait).slice(0, 2).map((r) => siteView({
     mode: "read", url: r.url, site: r.site, hosts: [r.site],
     // A build that can wait is read once the orders have drawn (sites/history/phone.ts historyRead).
-    scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: historyRead(r.site, { wait: ctx.can.has(SITE_VIEW_WAIT) }) },
-  }, { onResult: { kind: "callEndpoint", method: "POST", path: historyReadPath(r.site), body: "$event", onSuccess: refresh } as ActionRef }));
+    scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: historyRead(r.site, { wait, ...(r.hop ? { hop: true } : {}) }) },
+  // `quiet`: the screen is not read again when it lands (Xobe's thread, where a reload could take what is being typed).
+  }, { onResult: { kind: "callEndpoint", method: "POST", path: historyReadPath(r.site), body: "$event", ...(o.quiet ? {} : { onSuccess: refresh }) } as ActionRef }));
 }
 
 /** One site in a card: what is ready there, and the last thing done. A tap opens that site's page. */

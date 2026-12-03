@@ -35,9 +35,10 @@ the phone, signed in  →  an unseen SiteView reads the orders page (historyRead
   its restaurant path (`placePath` in the catalog), never anywhere else.
 * **History grows by reading.** The orders page shows the recent orders; each read adds the new ones (keyed by the
   site's order number), up to 120 a site.
-* Which sites: **any catalog entry with an `orders` page**, whatever its kind: Swiggy, Amazon and Flipkart today.
-  Zomato's orders page has the person's id in its address and IRCTC has none, so neither is read yet; each is one line
-  in `catalog.ts` away when it does.
+* Which sites: **any site they are signed in to.** A catalog entry with an `orders` page (Swiggy, Amazon and Flipkart)
+  is read there; every other site has its orders page found on the site itself, from its own "Your orders" / "My
+  bookings" link, and kept with the login (`src/sites/ordersPage.ts`, docs/sites.md "Orders on any site"). A site that is
+  not in the catalog is read as the shopping kind.
 
 ## 1b. One pipeline, a few words per kind
 

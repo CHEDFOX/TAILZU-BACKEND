@@ -7,10 +7,11 @@
  *   the site's own  any other site: the logo it serves itself — its apple-touch-icon, the icon its page names, or its
  *                   favicon.ico — looked for here
  *
- * Neither: the screen draws its link mark.
+ * Neither: its own mark, drawn (sites/mark.ts) — its letter on its colour, the colour its own page declares when it could be
+ * read — so every site has a face, and none is a grey link.
  *
  *   warmSiteIcons(hosts, { waitMs })   look for the logos not known yet; wait at most waitMs for them
- *   siteIconUrl(host)                  a link to a logo we already hold, or undefined (the screen draws its link mark)
+ *   siteIconUrl(host)                  a link to its logo, or to its drawn mark
  *   siteIconNode(host, size)           that, as the Image node appIconNode draws
  *   readSiteIcon(host, sig)            the route's half: the bytes for a link we made, or null
  *
@@ -19,7 +20,7 @@
  * only, three redirects, each checked), with a time limit and a size cap, and only for a public name (gate.ts).
  *
  * NEVER A BROKEN PICTURE. A link is handed to a screen only for a logo already held and checked to be a picture (its
- * first bytes), so a screen draws the logo or its own mark, and never a box that failed to load. An .ico is turned into
+ * first bytes), or for a mark this server draws, so a screen never shows a box that failed to load. An .ico is turned into
  * a PNG here (its largest image), because a phone's Image does not draw .ico; an SVG is skipped for the same reason.
  *
  * NOT ON DISK, NOT GUESSABLE. Held in memory (a restart looks again), and served at /v1/site-icon/<host>.png?sig=…,
@@ -32,12 +33,14 @@ import { botUa } from "../web/search/http.js";
 import { publicHost, siteOf } from "./gate.js";
 import { bundledLogo } from "./logos.js";
 import { appIconNode, appIconUrl } from "../experience/appIcons.js";
+import { canDrawMarks, drawMark, markColor, markLetter } from "./mark.js";
 import type { Node } from "../../../shared/types/sdui.js";
 
 export const SITE_ICON_PATH = "/v1/site-icon/";
 
 /** A logo held: the picture's bytes and type. `none`: looked, found nothing, until `at` + NONE_MS. */
-type Held = { kind: "logo"; type: string; bytes: Buffer; at: number } | { kind: "none"; at: number };
+/** What was found on a site: its logo, or none; and the colour its page declares (theme-color), for its drawn mark. */
+type Held = ({ kind: "logo"; type: string; bytes: Buffer; at: number } | { kind: "none"; at: number }) & { color?: string };
 
 const LOGO_MS = 7 * 86_400_000;
 const NONE_MS = 12 * 3_600_000;
@@ -87,19 +90,30 @@ const bundledFor = (k: string): string | undefined => {
   return id && appIconUrl(id) ? id : undefined;
 };
 
-/** A link to the site's logo: the one in this image, or one held. A stale one still answers (looked for again later). */
+/** The site's drawn mark (mark.ts): its letter on its colour — its own theme colour once its page was read. */
+function markOf(k: string): { letter: string; color: string } | undefined {
+  if (!k || !canDrawMarks()) return undefined;
+  return { letter: markLetter(k), color: markColor(k, held.get(k)?.color) };
+}
+
+/**
+ * A link to the site's face: the logo in this image, a logo held, or else its drawn mark — so every public site has one. A
+ * stale logo still answers (looked for again later).
+ */
 export function siteIconUrl(host: string): string | undefined {
   const k = keyOf(host);
   const id = bundledFor(k);
   if (id) return appIconUrl(id);
   const h = k ? logoOf(k) : undefined;
-  if (!h) return undefined;
-  // The link changes when the picture does, so an app's own cache never keeps an old one.
-  const v = createHash("sha256").update(h.bytes).digest("base64url").slice(0, 8);
-  return `${origin()}${SITE_ICON_PATH}${encodeURIComponent(k)}.png?v=${v}&sig=${sigOf(k)}`;
+  // The link changes when the picture does, so an app's own cache never keeps an old one: a logo that arrives after its
+  // mark was drawn is a new link.
+  if (h) return `${origin()}${SITE_ICON_PATH}${encodeURIComponent(k)}.png?v=${createHash("sha256").update(h.bytes).digest("base64url").slice(0, 8)}&sig=${sigOf(k)}`;
+  const m = markOf(k);
+  if (!m) return undefined;
+  return `${origin()}${SITE_ICON_PATH}${encodeURIComponent(k)}.png?v=m${createHash("sha256").update(`${m.letter}${m.color}`).digest("base64url").slice(0, 7)}&sig=${sigOf(k)}`;
 }
 
-/** The logo, `size` points square, as appIconNode draws an app's; undefined when there is none. */
+/** The site's face, `size` points square, as appIconNode draws an app's; undefined only for a name that is no public site. */
 export function siteIconNode(host: string, size: number): Node | undefined {
   const id = bundledFor(keyOf(host));
   if (id) return appIconNode(id, size);
@@ -120,7 +134,10 @@ export function readSiteIcon(host: string, sig: string): { type: string; bytes: 
   const got = Buffer.from(String(sig ?? ""));
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
   const h = logoOf(k);
-  return h ? { type: h.type, bytes: h.bytes } : null;
+  if (h) return { type: h.type, bytes: h.bytes };
+  const m = markOf(k);
+  const png = m ? drawMark(m.letter, m.color) : null;
+  return png ? { type: "image/png", bytes: png } : null;
 }
 
 // ------------------------------------------------------------------ looking
@@ -147,7 +164,7 @@ function look(host: string): Promise<void> {
   const on = looking.get(host);
   if (on) return on;
   const p = slot(() => find(host))
-    .then((logo) => keep(host, logo ? { kind: "logo", ...logo, at: Date.now() } : { kind: "none", at: Date.now() }))
+    .then(({ logo, color }) => keep(host, { ...(logo ? { kind: "logo" as const, ...logo } : { kind: "none" as const }), at: Date.now(), ...(color ? { color } : {}) }))
     .catch(() => keep(host, { kind: "none", at: Date.now() }))
     .finally(() => looking.delete(host));
   looking.set(host, p);
@@ -155,8 +172,10 @@ function look(host: string): Promise<void> {
 }
 
 function keep(host: string, h: Held): void {
-  // A failed look never throws away a logo already held: it is kept, and looked for again later.
-  if (h.kind === "none" && held.get(host)?.kind === "logo") { held.set(host, { ...(held.get(host) as Held & { kind: "logo" }), at: h.at }); return; }
+  // A failed look never throws away a logo already held (or a colour already known): kept, and looked for again later.
+  const had = held.get(host);
+  if (h.kind === "none" && had?.kind === "logo") { held.set(host, { ...had, at: h.at, ...(h.color ? { color: h.color } : {}) }); return; }
+  if (!h.color && had?.color) h = { ...h, color: had.color };
   held.delete(host);
   held.set(host, h);
   while (held.size > MOST_HELD) held.delete(held.keys().next().value!);
@@ -170,21 +189,31 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
 
 const HEADERS = (accept: string): Record<string, string> => ({ "User-Agent": botUa(), Accept: accept, "Accept-Language": "en;q=0.9, *;q=0.5" });
 
-/** The site's logo: the icons its page names (best first), then the two every browser tries. The first that is a picture. */
-async function find(host: string): Promise<{ type: string; bytes: Buffer } | null> {
+/**
+ * The site's logo: the icons its page names (best first), then the two every browser tries. The first that is a picture.
+ * And the colour the page declares for itself (theme-color), which its drawn mark uses when there is no logo.
+ */
+async function find(host: string): Promise<{ logo: { type: string; bytes: Buffer } | null; color?: string }> {
   const fetchPage = pageFetch(), fetchIcon = iconFetch();
-  if (!fetchPage || !fetchIcon) return null;
+  if (!fetchPage || !fetchIcon) return { logo: null };
   const home = `https://${host}/`;
-  let base = home, named: string[] = [];
+  let base = home, named: string[] = [], color: string | undefined;
   try {
     const res = await fetchPage(home, { headers: HEADERS("text/html,application/xhtml+xml;q=0.9,*/*;q=0.5") });
     if (res.ok && /html/i.test(res.headers.get("content-type") ?? "html")) {
       base = res.url || home;
-      named = iconLinks(await headOf(res), base);
+      const head = await headOf(res);
+      named = iconLinks(head, base);
+      color = themeColor(head);
     } else await res.body?.cancel().catch(() => undefined);
   } catch { /* a page that will not open still has a favicon, often */ }
-  const tries = [...named, new URL("/apple-touch-icon.png", base).href, new URL("/favicon.ico", base).href];
-  for (const url of [...new Set(tries)].slice(0, 5)) {
+  const logo = await firstPicture([...named, new URL("/apple-touch-icon.png", base).href, new URL("/favicon.ico", base).href], fetchIcon);
+  return { logo, ...(color ? { color } : {}) };
+}
+
+/** The first of these addresses that is a picture, five tries at most. */
+async function firstPicture(urls: readonly string[], fetchIcon: Fetch): Promise<{ type: string; bytes: Buffer } | null> {
+  for (const url of [...new Set(urls)].slice(0, 5)) {
     if (!url.startsWith("https://") && !url.startsWith("data:")) continue;
     const got = url.startsWith("data:") ? fromDataUrl(url) : await fetchIcon(url, { headers: HEADERS("image/*,*/*;q=0.5") })
       .then(async (r) => (r.ok ? Buffer.from(await r.arrayBuffer()) : null)).catch(() => null);
@@ -213,6 +242,19 @@ async function headOf(res: Response): Promise<string> {
 }
 
 /** The icons a page names, best first: an apple-touch-icon (a big square PNG), then icons by size; never an SVG. */
+/** The colour a page declares for itself: <meta name="theme-color" content="#..."> (or Windows' tile colour), as #rrggbb. */
+export function themeColor(html: string): string | undefined {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+    const name = /\bname\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase();
+    if (name !== "theme-color" && name !== "msapplication-tilecolor") continue;
+    // A theme colour for dark mode only is not the brand's everyday one.
+    if (/\bmedia\s*=\s*["'][^"']*dark/i.test(tag)) continue;
+    const c = /\bcontent\s*=\s*["']?\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?)\b/i.exec(tag)?.[1];
+    if (c) return c.length === 4 ? `#${c.slice(1).split("").map((x) => x + x).join("")}`.toUpperCase() : c.toUpperCase();
+  }
+  return undefined;
+}
+
 export function iconLinks(html: string, base: string): string[] {
   const out: Array<{ url: string; score: number }> = [];
   for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {

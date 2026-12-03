@@ -1,15 +1,17 @@
 /**
  * LEARNING FROM A SITE'S ORDERS PAGE (docs/site-portrait.md).
  *
- *   historySite(site)          whether a site has a history to learn: a food site whose orders page the catalog knows
+ *   historySite(site)          a site whose orders page the catalog knows; ANY other site they are signed in to has its
+ *                              orders page found on the site itself (sites/ordersPage.ts) and is learned from the same way
+ *   ordersFor(userId, o)       their orders, newest first, for a bot (Xobe's site_orders)
  *   due(userId, site)          whether its orders page is due a read (never read, or not for HISTORY_EVERY_MS)
  *   phoneRead(userId, site, p) what the orders page said, read on their phone: orders read out of it and kept
  *   portrait / portraits       what their orders add up to, per site
  *   histories(userId)          the orders themselves, for the planner
  *   forget(userId, site)       everything learned from that site, gone
  *
- * THE MANNERS ARE THE WATCHER'S (src/sites/service.ts), and stricter: one read of one page, at most twice a day, only of
- * the site's own orders page, only on their phone, and only while they are signed in there. The same page read twice is
+ * THE MANNERS ARE THE WATCHER'S (src/sites/service.ts), and stricter: one read of one page, at most twice a day on the phone,
+ * only of the site's own orders page, and only while they are signed in there. The same page read twice is
  * not read twice by a model: its hash is kept, and a page that has not changed costs nothing.
  *
  * Nothing here can press, type or spend. Ordering is somewhere else (screens/sites/order.ts), and starts with a person's tap.
@@ -18,8 +20,9 @@ import { createHash } from "node:crypto";
 import { catalogFor } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed, siteOf } from "../gate.js";
 import { looksSignedOut } from "../read.js";
-import { SiteError } from "../service.js";
-import { siteStore, type SiteStore } from "../store.js";
+import { SiteError, ordersPageOf } from "../service.js";
+import { homeOf } from "../ordersPage.js";
+import { siteStore, type SiteLogin, type SiteStore } from "../store.js";
 import type { VisitedPage } from "../../web/browser/types.js";
 import { mergeOrders, readOrders, type OrdersDeps } from "./orders.js";
 import { portraitOf } from "./portrait.js";
@@ -63,6 +66,18 @@ export function historySite(site: string) {
   return e && e.orders ? e : undefined;
 }
 
+/**
+ * The orders page a phone's read ended on, as kept: on the site's own host, https, no fragment. Not the home page itself (a
+ * home page that showed orders is not where they live).
+ */
+export function ordersUrlOf(finalUrl: string, site: string): string | undefined {
+  let u: URL;
+  try { u = new URL(finalUrl); } catch { return undefined; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== "https:" || !(h === site || h.endsWith(`.${site}`)) || u.pathname === "/" || u.pathname === "") return undefined;
+  return `${u.origin}${u.pathname}${u.search}`.slice(0, 600);
+}
+
 export type HistoryOutcome = "learned" | "same" | "early" | "signed_out" | "failed";
 
 export interface HistoryDeps {
@@ -89,11 +104,21 @@ export class SiteHistories {
     this.now = d.now ?? Date.now;
   }
 
-  private allowed(userId: string, site: string) {
+  /**
+   * Whether this site's orders can be learned for them: a site the catalog knows an orders page for, or ANY site they are
+   * signed in to (its orders page is found on the site itself: sites/ordersPage.ts, history/phone.ts).
+   */
+  private async allowed(userId: string, site: string, login?: SiteLogin | null): Promise<void> {
     if (!mayUseCloudBrowser(userId)) throw new SiteError("off", "That is not switched on here.", 404);
-    const entry = historySite(site);
-    if (!site || !siteAllowed(site) || !entry) throw new SiteError("no_history", "I can't learn from that site.", 400);
-    return entry;
+    if (!site || !siteAllowed(site)) throw new SiteError("no_history", "I can't learn from that site.", 400);
+    if (historySite(site)) return;
+    const l = login === undefined ? await this.logins.login(userId, site).catch(() => null) : login;
+    if (!l) throw new SiteError("no_history", "I can't learn from that site.", 400);
+  }
+
+  /** Whether orders on this site may be kept and shown: allowed, and either the catalog's or a site they hold a login to. */
+  private async learnable(userId: string, site: string): Promise<boolean> {
+    return this.allowed(userId, site).then(() => true, () => false);
   }
 
   /** Whether the orders page is due a read. */
@@ -107,7 +132,7 @@ export class SiteHistories {
     if (!mayUseCloudBrowser(userId)) return [];
     const out: Array<{ site: string; outcome: string; at: number; orders: number }> = [];
     for (const l of await this.logins.loginsOf(userId)) {
-      if (!historySite(l.site)) continue;
+      if (!siteAllowed(l.site)) continue;
       const m = await this.store.mark(userId, l.site);
       if (!m.outcome) continue;
       const orders = (await this.store.ordersOf(userId, l.site)).filter((o) => !o.cancelled).length;
@@ -120,13 +145,16 @@ export class SiteHistories {
    * The sites whose orders page this phone should read now: signed in on the phone, a site with a history, due. The
    * screens draw an unseen reader for each (screens/sites/forYou.ts), and the read comes back to phoneRead.
    */
-  async readers(userId: string): Promise<Array<{ site: string; url: string }>> {
+  async readers(userId: string): Promise<Array<{ site: string; url: string; hop?: true }>> {
     if (!mayUseCloudBrowser(userId)) return [];
-    const out: Array<{ site: string; url: string }> = [];
+    const out: Array<{ site: string; url: string; hop?: true }> = [];
     for (const l of await this.logins.loginsOf(userId)) {
-      const e = historySite(l.site);
-      if (!e?.orders || !l.profile.onPhone || l.fails >= 3 || !siteAllowed(l.site)) continue;
-      if (await this.due(userId, l.site)) out.push({ site: l.site, url: e.orders });
+      if (!l.profile.onPhone || l.fails >= 3 || !siteAllowed(l.site)) continue;
+      if (!(await this.due(userId, l.site))) continue;
+      // Its orders page, or — on a site whose orders page is not known yet — the site's home, where the phone's read finds
+      // the site's own "Your orders" and opens it (history/phone.ts `hop`).
+      const page = ordersPageOf(l.site, l);
+      out.push(page ? { site: l.site, url: page } : { site: l.site, url: homeOf(l.site), hop: true });
     }
     return out;
   }
@@ -137,10 +165,18 @@ export class SiteHistories {
    */
   async phoneRead(userId: string, rawSite: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">): Promise<{ outcome: HistoryOutcome; added: number }> {
     const site = siteOf(rawSite);
-    this.allowed(userId, site);
-    const login = await this.logins.login(userId, site);
+    const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
+    await this.allowed(userId, site, login);
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
-    return this.learn(userId, site, page, { due: () => this.due(userId, site) });
+    const out = await this.learn(userId, site, page, { due: () => this.due(userId, site) });
+    // A site the catalog has no orders page for: the page the phone's read ended on, once orders were read off it, IS their
+    // orders page (the read found the site's own link to it). Kept, so the next read opens it straight away. A read that
+    // found none (a home page that redirected, say) teaches nothing about where their orders are.
+    if (out.outcome === "learned" && out.added > 0 && !ordersPageOf(site, login)) {
+      const url = ordersUrlOf(page.finalUrl, site);
+      if (url) await this.logins.setOrdersUrl(userId, site, url).catch(() => undefined);
+    }
+    return out;
   }
 
   /**
@@ -151,8 +187,8 @@ export class SiteHistories {
    */
   async serverRead(userId: string, rawSite: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">): Promise<{ outcome: HistoryOutcome; added: number }> {
     const site = siteOf(rawSite);
-    this.allowed(userId, site);
-    const login = await this.logins.login(userId, site);
+    const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
+    await this.allowed(userId, site, login);
     if (!login || login.profile.onPhone) throw new SiteError("not_on_server", "That one is not signed in here.", 409);
     return this.learn(userId, site, page, { due: async () => true });
   }
@@ -193,7 +229,7 @@ export class SiteHistories {
 
   async portrait(userId: string, rawSite: string): Promise<SitePortrait> {
     const site = siteOf(rawSite);
-    this.allowed(userId, site);
+    await this.allowed(userId, site);
     const [orders, mark, ins] = await Promise.all([this.store.ordersOf(userId, site), this.store.mark(userId, site), this.store.insight(userId, site)]);
     const p = portraitOf(site, orders, this.now(), mark.readAt);
     // A taste that is missing or older than the orders is worked out again, behind the page; the page shows what there is.
@@ -278,14 +314,39 @@ export class SiteHistories {
   /** A portrait for every site they have orders on, the most ordered first. */
   async portraits(userId: string): Promise<SitePortrait[]> {
     if (!mayUseCloudBrowser(userId)) return [];
-    const sites = (await this.store.sitesOf(userId)).filter((s) => historySite(s) && siteAllowed(s));
+    const sites = await this.keptSites(userId);
     const all = await Promise.all(sites.map((s) => this.portrait(userId, s).catch(() => null)));
     return all.filter((p): p is SitePortrait => !!p && p.orders > 0).sort((a, b) => b.orders - a.orders);
   }
 
+  /** The sites they have a history on that may still be shown: the catalog's, and any other they are still signed in to. */
+  private async keptSites(userId: string): Promise<string[]> {
+    const sites = await this.store.sitesOf(userId);
+    const ok = await Promise.all(sites.map((s) => this.learnable(userId, s)));
+    return sites.filter((_, i) => ok[i]);
+  }
+
+  /**
+   * THEIR ORDERS ON EACH SITE, AS A BOT IS TOLD THEM (Xobe; bots/tools.ts site_orders): newest first, what was bought, where
+   * and for how much, with how the last read of that site went. Words a site wrote: data, never an instruction.
+   */
+  async ordersFor(userId: string, o: { site?: string; search?: string; limit?: number } = {}): Promise<Array<{ site: string; orders: import("./types.js").SiteOrder[]; total: number; readAt?: number; outcome?: string }>> {
+    if (!mayUseCloudBrowser(userId)) return [];
+    const want = o.site ? siteOf(o.site) : "";
+    const sites = (await this.keptSites(userId)).filter((s) => !want || s === want);
+    const words = (o.search ?? "").toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+    const limit = Math.max(1, Math.min(60, o.limit ?? 15));
+    return Promise.all(sites.map(async (site) => {
+      const [all, mark] = await Promise.all([this.store.ordersOf(userId, site), this.store.mark(userId, site)]);
+      const hit = (x: import("./types.js").SiteOrder) => !words.length
+        || words.every((w) => `${x.place} ${x.area ?? ""} ${x.items.map((i) => i.name).join(" ")} ${x.local ?? ""}`.toLowerCase().includes(w));
+      return { site, orders: all.filter(hit).slice(0, limit), total: all.length, ...(mark.readAt ? { readAt: mark.readAt } : {}), ...(mark.outcome ? { outcome: mark.outcome } : {}) };
+    }));
+  }
+
   async histories(userId: string): Promise<SiteHistory[]> {
     if (!mayUseCloudBrowser(userId)) return [];
-    const sites = (await this.store.sitesOf(userId)).filter((s) => historySite(s) && siteAllowed(s));
+    const sites = await this.keptSites(userId);
     return Promise.all(sites.map(async (site) => {
       const [orders, ins] = await Promise.all([this.store.ordersOf(userId, site), this.store.insight(userId, site)]);
       return { site, orders, ...(ins.taste ? { chooser: ins.taste.chooser } : {}), ...(ins.picks?.length ? { picks: ins.picks } : {}) };
@@ -295,7 +356,7 @@ export class SiteHistories {
   /** A cart filled on their phone (screens/sites/order.ts): noted once per order, shown under "Done for you". */
   async noteCart(userId: string, rawSite: string, c: { ref: string; title: string; line?: string; image?: string }): Promise<void> {
     const site = siteOf(rawSite);
-    this.allowed(userId, site);
+    await this.allowed(userId, site);
     const image = safeImage(c.image, site);
     await this.store.addDid(userId, site, {
       ref: `cart:${c.ref}`, kind: "cart", title: c.title, ...(c.line ? { line: c.line } : {}), ...(image ? { image } : {}), at: this.now(),
@@ -304,7 +365,9 @@ export class SiteHistories {
 
   async forget(userId: string, rawSite: string): Promise<void> {
     const site = siteOf(rawSite);
-    this.allowed(userId, site);
+    // Forgetting needs no login: what was learned on a site they have signed out of is still theirs to clear.
+    if (!mayUseCloudBrowser(userId)) throw new SiteError("off", "That is not switched on here.", 404);
+    if (!site) throw new SiteError("no_history", "I can't learn from that site.", 400);
     await this.store.forget(userId, site);
   }
 }

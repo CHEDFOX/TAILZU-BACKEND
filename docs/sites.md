@@ -125,8 +125,8 @@ there to read. The screen says nothing else about a site: no warning line under 
 
 ## Logos
 
-Every site in Connected apps, on the window's settings card and on the search's rows wears its company's logo, from
-one of two places (`src/sites/icon.ts`), in this order:
+Every site in Connected apps, on the window's settings card and on the search's rows wears a face of its own: its
+company's logo, from one of two places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
 
 1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
    PhonePe, BookMyShow, airlines, hotels, big shops…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
@@ -139,11 +139,43 @@ one of two places (`src/sites/icon.ts`), in this order:
    `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the route answers only links this
    server made and never fetches anything itself.
 
-**Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes; otherwise
-it draws its link mark. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
-container): the well-known ones are why the files exist, and the rest keep the mark until their site lets us look.
-When a site is connected its logo is looked for at once; Connected apps waits up to a second and a half for any not
-yet held, and on Find the search does the same.
+3. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
+   the logos beside it. The letter is the site's name's (the catalog's name, else the first letter of its own name:
+   "shop.example.co.in" is E). The colour is the site's own when its page declares one (`<meta name="theme-color">`,
+   read on the same look as its icons; a white page's white or a grey does not count), else one of twelve, picked by
+   its name so it is the same on every screen. No font engine and no browser at run time: the letters were drawn once
+   in the app's own face (Geist SemiBold) by `scripts/make-letter-marks.ts` into `icons/letters.bin`, and a tile is
+   that coverage over the colour, written as a PNG and kept. A letter on a colour is nobody's logo.
+
+**Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes, or for a
+mark this server draws. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
+container): the well-known ones are why the files exist, and the rest wear their mark until their site lets us look —
+when a logo does arrive, its link is a new one, so no app keeps the mark in its cache. When a site is connected its
+logo is looked for at once; Connected apps waits up to a second and a half for any not yet held, and on Find the
+search does the same.
+
+## Orders on any site
+
+The catalog names the orders page of the sites it knows (`catalog.ts` `orders`). **Every other site** somebody connects
+has its orders page found on the site itself (`src/sites/ordersPage.ts`), the way a person finds theirs: from the site's
+own links — "Your orders", "My bookings", "Order history", "Purchases", "Trips" — on the site's own host, https only,
+never "Order now", help or the rules. No guessed addresses, no search engine, no model.
+
+- **Held here** (signed in through the panel): at sign-in the server's browser, as them, opens the home page and, if it
+  shows no orders link, the account page it links to — two looks at most (`findOrdersPage`). The page found is kept with
+  the login (`site_profiles.orders_url`, migration 0126; an address, not a secret, so beside the slip and not in it),
+  watched as "Your orders", and what each read of it says goes to their history exactly as a catalog site's does. Not
+  found: looked for again in six hours.
+- **Held on the phone**: the phone's unseen read opens the site's home and follows the same link, chosen by the same
+  rules (`FIND_ORDERS`, the server's lists word for word), once a read, on a build that can wait
+  (`history/phone.ts` `hop`). The page that read ended on, once it held orders, is kept as the orders page, so the next
+  read opens it straight away.
+
+**Xobe answers from them.** In Xobe the bot is told, for each signed-in site, how many orders are kept, when they were
+last read, and the latest five (`bots/run.ts` reachOf), and it has `site_orders` (read only) to search them by site,
+words or month. A site with nothing read yet is read now when asked about (`Sites.readOrdersNow`: held here, its orders
+page is watched and read if its turn has come; on the phone, Xobe's thread reads due orders pages unseen), and the bot
+says so — never "I can't see your history".
 
 ## The panel
 

@@ -1,12 +1,25 @@
 # Being built right now (read before you start)
 
+## 3 Dec: XOBE SEES YOUR SITES' ORDERS; ORDERS ON ANY SITE; A DRAWN MARK FOR EVERY SITE
+
+Xobe said "I can't see your order history": it was told only which sites you are signed in to and a few habit lines, and
+had no way to look. Now it is told each signed-in site's orders (how many, when last read, the latest five) and has
+`site_orders` to search them; a site with nothing read yet is read now when asked about, and it says so (bots/tools.ts,
+bots/run.ts reachOf, Sites.readOrdersNow; Xobe's thread draws due phone reads unseen, without reloading). Orders were
+learned only for the catalog's sites; now any site's orders page is found on the site itself from its own "Your orders" /
+"My bookings" link (sites/ordersPage.ts: the server's browser at sign-in, two looks at most; the phone's read follows the
+same link), kept with the login (migration 0126 `site_profiles.orders_url`), watched and read into history like a catalog
+site's. The server's page reader now gives a link its href. A site with no logo wears its own mark, not the link: its
+letter on its own theme colour (else one of twelve, by name), drawn from icons/letters.bin (scripts/make-letter-marks.ts)
+by sites/mark.ts. Server only. docs/sites.md "Logos" and "Orders on any site".
+
 ## 3 Dec: LOGOS ON APPS AND SITES
 
 Connected apps drew a glyph for each app's kind; now each app wears its logo (experience/appIcons.ts, already made, now
 used on bots.apps phone and window and Connect), and each site its own: a file here for 46 well-known sites
 (sites/logos.ts, drawn by scripts/make-app-icons.ts from Simple Icons; the 30 existing logos untouched), else the
 site's own icon fetched from the site through the guard (sites/icon.ts, .ico to PNG, in memory, served signed at
-/v1/site-icon/), else the link mark. The search rows wear them too (an Image bound to the row's `icon`, on Find or
+/v1/site-icon/), else (since the entry above) its drawn mark. The search rows wear them too (an Image bound to the row's `icon`, on Find or
 from what is held). Honest bot name only: Myntra, Swiggy and Zepto refuse it from here, which is what the files are
 for. docs/sites.md "Logos".
 

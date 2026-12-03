@@ -3036,3 +3036,6 @@ create policy "users read own bot records" on public.bot_records for select usin
 
 -- 0122: how the last read of a site's orders page went (src/sites/history/service.ts).
 alter table public.site_history add column if not exists last_outcome text;
+
+-- 0126: where a person's orders are on a site the catalog does not know (src/sites/ordersPage.ts).
+alter table public.site_profiles add column if not exists orders_url text;

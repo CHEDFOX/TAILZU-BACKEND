@@ -65,6 +65,14 @@ function firstPixel(p: Buffer): number[] {
   return [...raw.subarray(1, 5)];
 }
 
+/** A drawn mark's tile colour: a pixel on its left edge, half way down, where no letter reaches (mark.ts draws 96 square). */
+function drawnColor(p: Buffer): number[] {
+  const len = p.readUInt32BE(33);
+  const raw = inflateSync(p.subarray(41, 41 + len));
+  const o = 48 * (1 + 96 * 4) + 1 + 8 * 4;
+  return [...raw.subarray(o, o + 3)];
+}
+
 beforeEach(() => {
   vi.stubEnv("CLOUD_BROWSER", "true");
   vi.stubEnv("CONNECTOR_TOKEN_KEY", KEY);
@@ -137,9 +145,10 @@ describe("looking for a site's logo", () => {
     return asked;
   }
 
-  it("asks the site itself, keeps the picture, and hands out a signed link only then", async () => {
+  it("asks the site itself, keeps the picture, and hands out a signed link to it", async () => {
     const asked = site();
-    expect(I.siteIconUrl("myntra.com")).toBeUndefined();
+    // Before the look, its drawn mark (mark.ts): a link of its own, never the logo's.
+    expect(I.siteIconUrl("myntra.com")).toMatch(/\.png\?v=m[\w-]{7}&sig=/);
     await I.warmSiteIcons(["www.myntra.com"], { waitMs: 2_000 });
     expect(asked).toEqual(["https://myntra.com/", "https://www.myntra.com/apple.png"]);
     const url = I.siteIconUrl("myntra.com")!;
@@ -160,10 +169,17 @@ describe("looking for a site's logo", () => {
     expect(I.readSiteIcon("myntra.com", sig)?.bytes.subarray(1, 4).toString()).toBe("PNG");
   });
 
-  it("nothing found is no link (the screen draws its mark), and it is not asked again for a while", async () => {
-    const asked = site({ page: "<html><head></head>", files: {} });
+  it("nothing found is its drawn mark, in the colour its page declares, and it is not asked again for a while", async () => {
+    const asked = site({ page: '<html><head><meta name="theme-color" content="#ff3f6c"></head>', files: {} });
+    const before = I.siteIconUrl("myntra.com")!;
     await I.warmSiteIcons(["myntra.com"], { waitMs: 2_000 });
-    expect(I.siteIconUrl("myntra.com")).toBeUndefined();
+    const url = I.siteIconUrl("myntra.com")!;
+    expect(url).toMatch(/\.png\?v=m[\w-]{7}&sig=/);
+    // The colour the site declares makes a new mark, at a new link (an app's cache never keeps the old one).
+    expect(url).not.toBe(before);
+    const pic = I.readSiteIcon("myntra.com", new URL(url).searchParams.get("sig")!)!;
+    expect(pic.type).toBe("image/png");
+    expect(drawnColor(pic.bytes)).toEqual([0xff, 0x3f, 0x6c]);
     const n = asked.length;
     await I.warmSiteIcons(["myntra.com"], { waitMs: 2_000 });
     expect(asked).toHaveLength(n);
@@ -175,7 +191,10 @@ describe("looking for a site's logo", () => {
     expect(asked).toEqual([]);
     I.setSiteIconFetchForTests(null);
     await I.warmSiteIcons(["myntra.com"], { waitMs: 500 });
-    expect(I.siteIconUrl("myntra.com")).toBeUndefined();
+    // Nothing was asked of anybody: its mark is drawn here, from its name alone.
+    expect(I.siteIconUrl("myntra.com")).toMatch(/\.png\?v=m/);
+    expect(I.siteIconUrl("localhost")).toBeUndefined();
+    expect(I.siteIconUrl("10.0.0.1")).toBeUndefined();
   });
 });
 
@@ -205,16 +224,16 @@ describe("the route (GET /v1/site-icon/<site>.png)", () => {
     await app.close();
   });
 
-  it("the search carries a held logo as each row's icon", async () => {
+  it("the search carries each row's face: its drawn mark as it is typed, its logo once found", async () => {
     I.setSiteIconFetchForTests(async (url: string) => (url.endsWith("/apple-touch-icon.png") ? new Response(new Uint8Array(png(64))) : new Response("no", { status: 404 })));
     const app = await server();
     const get = async (q: string, web = false) => (await app.inject({
       method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}${web ? "&web=1" : ""}`, headers: { authorization: `Bearer ${U}` },
     })).json() as { results: Array<{ host: string; icon?: { url: string } }> };
-    // As it is typed, a half-typed address is never fetched; on Find, its logo is looked for and carried.
-    expect((await get("myntra.com")).results[0]!.icon).toBeUndefined();
+    // As it is typed, a half-typed address is never fetched: it carries its drawn mark. On Find, its logo is looked for.
+    expect((await get("myntra.com")).results[0]!.icon?.url).toMatch(/\/v1\/site-icon\/myntra\.com\.png\?v=m/);
     const found = await get("myntra.com", true);
-    expect(found.results[0]!.icon?.url).toContain("/v1/site-icon/myntra.com.png?");
+    expect(found.results[0]!.icon?.url).toMatch(/\/v1\/site-icon\/myntra\.com\.png\?v=[\w-]{8}&/);
     await app.close();
   });
 });
@@ -239,5 +258,49 @@ describe("the well-known sites' logos, in this image (sites/logos.ts)", () => {
     expect(asked).toEqual([]);
     expect(I.siteIconUrl("swiggy.com")).toMatch(/\/icons\/swiggy\.png\?v=\d+$/);
     expect(JSON.stringify(I.siteIconNode("www.zomato.com", 24))).toContain("/icons/zomato.png");
+  });
+});
+
+describe("a site's own mark, drawn (sites/mark.ts)", () => {
+  it("its letter is its name's: the catalog's name, else the first letter of its own name, never its suffix", async () => {
+    const { markLetter } = await import("../src/sites/mark.js");
+    expect(markLetter("myntra.com")).toBe("M");
+    expect(markLetter("www.ajio.com")).toBe("A");
+    expect(markLetter("shop.example.co.in")).toBe("E");
+    expect(markLetter("1mg.com")).toBe("1");
+    expect(markLetter("irctc.co.in")).toBe("I");
+    expect(markLetter("bluedart.com")).toBe("B");
+  });
+
+  it("its colour is its own theme colour when that is a colour, else the same one of the set every time", async () => {
+    const { markColor, MARK_COLORS } = await import("../src/sites/mark.js");
+    expect(markColor("myntra.com", "#ff3f6c")).toBe("#FF3F6C");
+    expect(markColor("myntra.com", "#f3f")).toBe("#FF33FF");
+    expect(markColor("urbancompany.com", "#000000")).toBe("#000000");
+    // A white page's white, or a grey, is no brand's colour.
+    for (const page of ["#ffffff", "#fafafa", "#808080", "nonsense", undefined]) expect(MARK_COLORS).toContain(markColor("ajio.com", page));
+    expect(markColor("ajio.com")).toBe(markColor("www.ajio.com"));
+    const many = new Set(["ajio.com", "meesho.com", "nykaa.com", "zepto.com", "blinkit.com", "tatacliq.com", "croma.com", "lenskart.com"].map((h) => markColor(h)));
+    expect(many.size).toBeGreaterThan(3);
+  });
+
+  it("is a rounded tile, its letter white on a deep colour and near-black on a light one, drawn once", async () => {
+    const { drawMark } = await import("../src/sites/mark.js");
+    const deep = drawMark("M", "#0D74CE")!, light = drawMark("B", "#F8CB46")!;
+    expect(deep.subarray(1, 4).toString()).toBe("PNG");
+    expect(deep.readUInt32BE(16)).toBe(96);
+    expect(drawMark("M", "#0D74CE")).toBe(deep);
+    const px = (p: Buffer, x: number, y: number) => {
+      const raw = inflateSync(p.subarray(41, 41 + p.readUInt32BE(33)));
+      const o = y * (1 + 96 * 4) + 1 + x * 4;
+      return [...raw.subarray(o, o + 4)];
+    };
+    // The corner is see-through; the edge is the colour.
+    expect(px(deep, 0, 0)[3]).toBe(0);
+    expect(px(deep, 8, 48)).toEqual([0x0d, 0x74, 0xce, 255]);
+    // The middle of an "M"'s first stroke is the letter's ink.
+    const stroke = (p: Buffer) => { for (let x = 20; x < 48; x++) { const c = px(p, x, 48); if (c[0] === c[1] && c[1] === c[2]) return c[0]; } return -1; };
+    expect(stroke(deep)).toBe(255);
+    expect(stroke(light)).toBe(17);
   });
 });

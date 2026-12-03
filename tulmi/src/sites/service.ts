@@ -20,7 +20,8 @@
 import { hostOf, mayUseCloudBrowser, serverBrowserOn, siteAllowed, siteOf, watchLimits } from "./gate.js";
 import { looksSignedOut, readCard, type ReadDeps } from "./read.js";
 import { catalogFor } from "./catalog.js";
-import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
+import { findOrdersPage } from "./ordersPage.js";
+import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteLogin, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
 import type { SiteCard } from "../../../shared/types/api.js";
 import type { SiteState, VisitOptions, VisitedPage } from "../web/browser/types.js";
 
@@ -42,9 +43,21 @@ export interface SitesDeps {
   now?: () => number;
 }
 
+/** How long a site whose orders page could not be found is left before it is looked for again. */
+export const ORDERS_LOOK_AGAIN_MS = 6 * 60 * 60_000;
+
+/** Their orders page on this site: the catalog's, else the one found on the site itself (ordersPage.ts). */
+export function ordersPageOf(site: string, login?: Pick<SiteLogin, "ordersUrl"> | null): string | undefined {
+  return catalogFor(site)?.orders ?? login?.ordersUrl;
+}
+
 export class Sites {
   private readonly store: SiteStore;
   private readonly now: () => number;
+  /** Orders pages being looked for, by person and site: one look at a time. */
+  private readonly looking = new Map<string, Promise<string | undefined>>();
+  /** When an orders page was looked for and not found, by person and site. */
+  private readonly missed = new Map<string, number>();
 
   constructor(private readonly d: SitesDeps) {
     this.store = d.store ?? siteStore();
@@ -58,11 +71,76 @@ export class Sites {
     this.allowed(userId, site);
     await this.store.saveLogin(userId, site, state as SiteProfile, who);
     // Held HERE: its orders page is watched from the start, so its new activity is seen with the phone off and its
-    // orders are learned as they come (the clock, sites/clock.ts; history, onOrdersPage).
-    const orders = catalogFor(site)?.orders;
-    if (orders && serverBrowserOn() && !(await this.store.watchesOf(userId, ["open"]).catch(() => [])).some((w) => w.url === orders)) {
-      await this.watch(userId, orders, "Your orders").catch(() => undefined);
-    }
+    // orders are learned as they come (the clock, sites/clock.ts; history, onOrdersPage). A site the catalog has no orders
+    // page for has it found on the site itself, behind the sign-in (ordersPage.ts): two looks, so not in its way.
+    if (catalogFor(site)?.orders) await this.watchOrders(userId, site).catch(() => undefined);
+    else void this.watchOrders(userId, site).catch(() => undefined);
+  }
+
+  /**
+   * THEIR ORDERS PAGE, WATCHED: the catalog's, or the one found on the site (looked for once, kept with the login); a watch
+   * on it unless there is one. What the watch reads is their order history too (took, onOrdersPage). Only for a login held
+   * here: a login on the phone has its orders page found by the phone's own read (history/phone.ts). Undefined: no orders
+   * page known yet.
+   */
+  async watchOrders(userId: string, rawSite: string): Promise<string | undefined> {
+    const site = siteOf(rawSite);
+    this.allowed(userId, site);
+    if (!serverBrowserOn()) return undefined;
+    const login = await this.store.login(userId, site);
+    if (!login || login.profile.onPhone) return undefined;
+    const url = ordersPageOf(site, login) ?? await this.lookForOrders(userId, site, login);
+    if (!url) return undefined;
+    const open = await this.store.watchesOf(userId, ["open"]).catch(() => [] as SiteWatch[]);
+    if (!open.some((w) => w.url === url)) await this.watch(userId, url, "Your orders");
+    return url;
+  }
+
+  /** The server's browser, as them, finds their orders page on a site the catalog does not know. One look at a time. */
+  private lookForOrders(userId: string, site: string, login: SiteLogin): Promise<string | undefined> {
+    const k = `${userId}\u0000${site}`;
+    const running = this.looking.get(k);
+    if (running) return running;
+    const at = this.missed.get(k);
+    if (!this.d.visit || (at && this.now() - at < ORDERS_LOOK_AGAIN_MS)) return Promise.resolve(undefined);
+    const visit = this.d.visit;
+    const run = (async () => {
+      try {
+        const found = await findOrdersPage(visit, login.profile as SiteState, site);
+        if (!found.url) { this.missed.set(k, this.now()); return undefined; }
+        await this.store.setOrdersUrl(userId, site, found.url);
+        this.missed.delete(k);
+        return found.url;
+      } catch {
+        this.missed.set(k, this.now());
+        return undefined;
+      } finally {
+        this.looking.delete(k);
+      }
+    })();
+    this.looking.set(k, run);
+    return run;
+  }
+
+  /**
+   * READ THEIR ORDERS NOW, because somebody asked about them (Xobe, bots/tools.ts site_orders). Held here: the orders page is
+   * watched (found first if it has to be) and, when its turn has come, read now rather than at the clock's next round.
+   * `phone`: held on their phone, which reads it the next time the app is open. `none`: no orders page found on the site.
+   */
+  async readOrdersNow(userId: string, rawSite: string): Promise<"reading" | "phone" | "none" | "signed_out"> {
+    const site = siteOf(rawSite);
+    this.allowed(userId, site);
+    const login = await this.store.login(userId, site);
+    if (!login) return "signed_out";
+    if (login.fails >= FAILS_BEFORE_SIGN_IN) return "signed_out";
+    if (login.profile.onPhone) return "phone";
+    // Watching as much as it can keep up with already (too_many) is the same answer as no orders page: nothing to read now.
+    const url = await this.watchOrders(userId, site).catch(() => undefined);
+    const w = url ? (await this.store.watchesOf(userId, ["open"]).catch(() => [] as SiteWatch[])).find((x) => x.url === url) : undefined;
+    if (!w) return "none";
+    // The floor still holds (rule 2): a page read seconds ago is not read again for asking.
+    if ((w.nextAt ?? 0) <= this.now()) void this.checkOne(w).catch(() => undefined);
+    return "reading";
   }
 
   /** What a read of a site's own orders page is also given to: the person's order history (server.ts, sites/history). */
@@ -97,7 +175,7 @@ export class Sites {
     const login = await this.store.login(userId, w.site);
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
     if (w.nextAt && w.nextAt > this.now()) return { card: w.card ?? null, outcome: "early" as const };
-    return this.took(w, { ...page, state: { cookies: [] } }, { fromPhone: true, who: login.who });
+    return this.took(w, { ...page, state: { cookies: [] } }, { fromPhone: true, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
   }
 
   async signOut(userId: string, site: string): Promise<void> {
@@ -187,14 +265,14 @@ export class Sites {
       await this.store.saveRead(w.id, undefined, "open", this.now() + every);
       return { card: null, outcome: "failed" };
     }
-    return this.took(w, page, { fromPhone: false, who: login.who });
+    return this.took(w, page, { fromPhone: false, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
   }
 
   /**
    * ONE PAGE, AS READ — by the server's browser or the phone's, the same from here on. Whether we are still them is
    * asked before anything is written; three refusals stop the watch; otherwise the model makes the card.
    */
-  private async took(w: SiteWatch, page: VisitedPage, o: { fromPhone: boolean; who?: string }): Promise<{ card: SiteCard | null; outcome: "read" | "done" | "signed_out" | "failed" | "skipped" }> {
+  private async took(w: SiteWatch, page: VisitedPage, o: { fromPhone: boolean; who?: string; ordersUrl?: string | undefined }): Promise<{ card: SiteCard | null; outcome: "read" | "done" | "signed_out" | "failed" | "skipped" }> {
     const { every } = watchLimits();
 
     // WHETHER WE ARE STILL THEM DECIDES EVERYTHING ELSE, so it is asked before anything is written.
@@ -218,7 +296,7 @@ export class Sites {
     else await this.store.saveLogin(w.ownerId, w.site, page.state as SiteProfile, o.who).catch(() => undefined);
 
     // THEIR ORDERS PAGE: what it shows is also their order history, learned from the same read (no second visit).
-    const ordersPage = catalogFor(w.site)?.orders === w.url;
+    const ordersPage = !!o.ordersUrl && o.ordersUrl === w.url;
     if (ordersPage && this.ordersHook) await this.ordersHook(w.ownerId, w.site, page).catch(() => undefined);
     const card = this.d.read ? await readCard(w.ownerId, w.label, page, this.d.read) : null;
     if (!card) {

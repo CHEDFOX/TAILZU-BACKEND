@@ -72,7 +72,7 @@ import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { SiteHistories } from "./sites/history/service.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
-import { portraitLines } from "./sites/history/portrait.js";
+import { orderLine, portraitLines } from "./sites/history/portrait.js";
 import { readOrderAsk } from "./sites/history/ask.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
@@ -662,6 +662,13 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         habits: (await histories.portraits(userId).catch(() => [])).flatMap(portraitLines).slice(0, 12),
       }),
       watch: async (userId, url, label) => { const w = await sites.watch(userId, url, label); return { id: w.id, site: w.site, label: w.label }; },
+      // What Xobe answers "what did I order" from (bots/tools.ts site_orders, bots/run.ts reachOf).
+      orders: async (userId, q) => (await histories.ordersFor(userId, q)).map((h) => ({
+        site: h.site, name: catalogFor(h.site)?.name ?? h.site, count: h.total,
+        lines: h.orders.map((o) => orderLine(o, true)),
+        ...(h.readAt ? { readAt: h.readAt } : {}), ...(h.outcome ? { outcome: h.outcome } : {}),
+      })),
+      readNow: (userId, site) => sites.readOrdersNow(userId, site),
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
