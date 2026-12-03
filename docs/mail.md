@@ -158,7 +158,8 @@ the backend and checks that it answers set up.
   auto-reply put together from the form's flat fields, a bad id, conversation, action or rule refused before the worker hears of it, the
   worker's refusals in its words; the client's signature and its errors; the notice pushed to the right person once (a replay, an old or
   unsigned one refused).
-* `tulmi/tests/mail-page.test.ts`: the set-up cards (the business, then the records with Copy, then the company personality read from the
+* `tulmi/tests/mail-page.test.ts`: the set-up cards only when asked, never over the page by themselves ("Finish setting up" on the page
+  instead), and (the business, then the records with Copy, then the company personality read from the
   website as the records are kept and shown as read, Keep or Change it, its own page going on to the last step, then how it answers; not
   read again when set up again unless asked), the plain card
   for an older build, the page (the search, the folder chips with what is unread, the line of what waits, the mail under its day and today
@@ -202,7 +203,10 @@ in and he catches it, reads who it is from and tucks it away (`m.catch`); in the
 | A domain's addresses (aliases) and its rules | `experience/bots/screens/bots/mailAliases.ts` (bots.mail.addresses, .address, .rules) |
 | Its calls: Calls on the page, one call | `experience/bots/screens/bots/mailCalls.ts` (bots.mail.call), `src/rooms` (docs/rooms.md) |
 
-**Set-up**, one card over the page with its stage on top (the Oracle's way), each step kept as it is answered:
+**Set-up**, one card over the page with its stage on top (the Oracle's way), each step kept as it is answered. It opens **only when
+asked**: "Set it up" on the page (or "Add a domain"), which goes straight on from the business to the other steps; "Finish setting up" on
+the page of a business not set up yet; "Set it up again" in its settings. Never by itself: Sribbu is mail, meetings and notes on one page,
+and a card over it would hide Meetings and Notes behind a mail set-up nobody asked for (its only way out leaves the bot).
 
 1. **The business**: its name and its domain. Its mailbox (`hello@`) is made on our mail server. Nothing to bring.
 2. **Point the domain here**: the four records it needs (MX, SPF, DKIM, DMARC), each with Copy and its live check; Check again. Mail

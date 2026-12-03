@@ -1,5 +1,11 @@
 # Being built right now (read before you start)
 
+## 3 Dec: SRIBBU NO LONGER ASKS FOR A DOMAIN BEFORE ANYTHING ELSE
+
+Sribbu's page opened the mail set-up (business name and domain) over everything when there was no business, and its only way out left
+the bot, so Meetings and Notes could not be reached without setting up mail. The set-up now opens only when asked ("Set it up", "Add a
+domain", "Finish setting up", "Set it up again"); a business not set up yet gets "Finish setting up" on the page. docs/mail.md section 9.
+
 ## 3 Dec: CHAMEN: TODAY, THE MOMENT YOU ASK, AND THE SHELLS
 
 Three things from Plutto, kept to Chamen's quiet page. Today: a card under the stage with the day's line for them and the hour to leave alone,

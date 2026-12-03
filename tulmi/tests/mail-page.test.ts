@@ -84,9 +84,10 @@ async function build(o: {
 }
 const callsOf = (acts: ActionSpec[]) => acts.filter((a) => a.kind === "callEndpoint") as Array<Extract<ActionSpec, { kind: "callEndpoint" }>>;
 
+const ASKED = { add: "1" };
 describe("there is a way off the screen", () => {
   it("draws the Back itself, so a build already out there has one without waiting for a release", async () => {
-    const p = await build();
+    const p = await build({ params: ASKED });
     const back = walk(p.card!).find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Back");
     expect(back).toBeDefined();
     expect(back!.on?.onPress).toEqual({ kind: "navigateBack" });
@@ -95,28 +96,28 @@ describe("there is a way off the screen", () => {
   });
 
   it("the set-up card carries a way back, because a card over the page is a modal with no back and no swipe of its own", async () => {
-    const p = await build();
+    const p = await build({ params: ASKED });
     expect(p.card).toBeDefined();
     expect(p.card!.on?.onDismiss).toEqual({ kind: "navigateBack" });
   });
 
   it("shows a clear only once there is something to clear, so an x is never mistaken for the way out", async () => {
-    const p = await build();
+    const p = await build({ params: ASKED });
     const clears = p.nodes.filter((n) => String((n.props as { accessibilityLabel?: string })?.accessibilityLabel ?? "").startsWith("Clear "));
     expect(clears.length).toBeGreaterThan(0);
     for (const c of clears) expect(c.visibleIf, String((c.props as { accessibilityLabel?: string }).accessibilityLabel)).toBeDefined();
   });
 
   it("leaving keeps what was answered: it does not close the cards or undo a step", async () => {
-    const p = await build();
+    const p = await build({ params: ASKED });
     expect(JSON.stringify(p.card!.on?.onDismiss)).not.toContain("mc_closed");
     expect(JSON.stringify(p.card!.on?.onDismiss)).not.toContain("callEndpoint");
   });
 });
 
 describe("the mail bot's set-up", () => {
-  it("asks for the business first, and makes it on our mail server", async () => {
-    const p = await build();
+  it("asks for the business first (once they tap Set it up), and makes it on our mail server, then goes straight on to the rest", async () => {
+    const p = await build({ params: ASKED });
     expect(p.lint).toEqual([]);
     expect(p.card).toBeTruthy();
     expect(p.texts).toContain("Your business's email");
@@ -126,10 +127,13 @@ describe("the mail bot's set-up", () => {
     expect(p.state.mc_made).toBe(false);
     // Behind the card: what it is, and Set it up.
     expect(p.texts).toContain("Your business's email, answered");
+    // Made: on to its records, personality and how it answers (the business just made is the one shown), and Cancel back to the page.
+    expect(JSON.stringify(p.card)).toContain(JSON.stringify({ kind: "navigate", screenId: "bots.bot", params: { slug: "mail", setup: "1" }, replace: true }));
+    expect(p.texts).toContain("Cancel");
   });
 
   it("then the records with Copy, the company personality, and how it answers, each kept as it is answered", async () => {
-    const p = await build({ overview: { businesses: [BIZ({ ready: false, addresses: [address(1, "hello"), address(2, "support")] })], waiting: [], today: ZERO } });
+    const p = await build({ params: { setup: "1" }, overview: { businesses: [BIZ({ ready: false, addresses: [address(1, "hello"), address(2, "support")] })], waiting: [], today: ZERO } });
     expect(p.lint).toEqual([]);
     expect(p.texts).toContain("Point leafandco.in here");
     // Only the records it needs, each with its live check and Copy; the optional ones are in the records' own screen.
@@ -195,10 +199,36 @@ describe("the mail bot's set-up", () => {
   });
 
   it("gives a build without the living card the same steps in a plain card", async () => {
-    const p = await build({ can: ["BotsKit"], overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
+    const p = await build({ can: ["BotsKit"], params: { setup: "1" }, overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
     expect(p.card).toBeUndefined();
     expect(p.texts).toEqual(expect.arrayContaining(["Point leafandco.in here", "Company personality", "How should it answer?"]));
     expect(p.lint).toEqual([]);
+  });
+});
+
+describe("the set-up never opens by itself (Sribbu is mail, meetings and notes)", () => {
+  it("with no business: the page, its parts and Set it up on it, nothing over it", async () => {
+    const p = await build();
+    expect(p.card).toBeUndefined();
+    expect(p.fields).not.toContain("mc_domain");
+    expect(p.texts).toContain("Your business's email, answered");
+    const setUp = p.every().find((a) => a.kind === "navigate" && (a as { params?: Record<string, string> }).params?.add === "1");
+    expect(setUp).toBeTruthy();
+  });
+
+  it("with a business not set up yet: its inbox, and Finish setting up on the page", async () => {
+    const p = await build({ overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
+    expect(p.card).toBeUndefined();
+    expect(p.texts).not.toContain("Point leafandco.in here");
+    expect(p.texts).toContain("Finish setting up leafandco.in");
+    const finish = p.every().find((a) => a.kind === "navigate" && (a as { params?: Record<string, string> }).params?.setup === "1");
+    expect(finish).toMatchObject({ params: { slug: "mail", b: "leaf-co", setup: "1" } });
+    expect(p.lint).toEqual([]);
+  });
+
+  it("once set up, no Finish setting up", async () => {
+    const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
+    expect(p.texts.some((t) => t.startsWith("Finish setting up"))).toBe(false);
   });
 });
 
@@ -414,7 +444,7 @@ describe("the mail bot's look", () => {
   });
 
   it("wears him on the set-up card (catching the first letter) and in the page's head (stamping one and sending it off)", async () => {
-    const setup = await build({ overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
+    const setup = await build({ params: { setup: "1" }, overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
     expect(setup.card?.props).toMatchObject({ avatar: "postie", moment: "m.catch" });
     const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
     const buddy = p.nodes.find((n) => n.type === "BotBuddy");

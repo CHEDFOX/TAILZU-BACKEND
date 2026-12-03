@@ -6,8 +6,9 @@
  *                  addresses an owner gave them to answer as "Ravi · hello@domain +1". Under the head, a line says whose it is: the admin can see
  *                  and change everything; a handler is told which addresses are theirs. A handler's page has no settings, no set-up cards, and
  *                  a Mailbox of only their addresses' folders (no All mail, no Sent and other folders); Write still writes from their addresses
- *   the cards      the set-up, over the page, while it is due (mailCards.ts): the business, its domain's records, its company personality (read
- *                  from its website, theirs to change), how it answers
+ *   the cards      the set-up, over the page, only when asked (mailCards.ts): the business, its domain's records, its company personality (read
+ *                  from its website, theirs to change), how it answers. Never by themselves: they would hide Meetings and Notes. A business not
+ *                  set up yet gets a "Finish setting up" card on the page instead
  *   the search     one thin round field: what is typed is found in all mail (bots.mail.inbox with q)
  *   the folders    one row of chips (All mail, each address's own, Sent and more) and Write
  *   waiting        one line when replies wait for a person, opening the first
@@ -24,7 +25,7 @@ import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, notice, quietButton, primaryButton, C, botAvatar,
   open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow,
 } from "../../kit.js";
-import { addBusiness, mailCards, mailCardsDue, mailCardsState } from "./mailCards.js";
+import { addBusiness, mailCards, mailCardsDue, mailCardsState, openSetup, unfinished } from "./mailCards.js";
 import { callsSection } from "./mailCalls.js";
 import { mailDays, mailSearch, openCompose, openInbox } from "./mailInbox.js";
 import { plusCircle } from "../spaces/start.js";
@@ -119,6 +120,14 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     const v = m.messages;
     // A handler has no All mail: their list and their search are their first address's.
     const folder = v?.folder.key ?? (accessOf(b) === "handler" ? m.folders?.find((f) => f.kind === "address")?.key : undefined) ?? "inbox";
+    // Not set up yet: a card on the page, never one over it (Meetings and Notes stay a tap away).
+    if (unfinished(ctx, m) && !mailCardsDue(ctx, m)) {
+      body.push(card([
+        text(`Finish setting up ${b.domain}`, { size: 15, weight: 600, lineHeight: 20 }),
+        meta("Point it here, let it read your website, and choose how it answers. A few minutes; you can stop halfway.", { size: 13, lineHeight: 18 }),
+        primaryButton("Finish setting up", openSetup(b.id), { size: "md" }),
+      ], { dashed: true, gap: 8, padding: 16 }));
+    }
     body.push(mailSearch(b.id, folder), folderChips(ctx, b, m.folders));
     if (waiting.length) {
       const first = waiting[0]!;

@@ -79,6 +79,24 @@ describe("one page", () => {
   });
 });
 
+describe("mail is set up only when asked", () => {
+  it("with no business yet, the page opens with Inbox, Meetings and Notes all a tap away, and no set-up card over them", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
+    const s = await buildBotsScreen({
+      screenId: SCREENS.bot, client: "phone", params: { slug: "mail" }, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: { ...API, "GET /v1/mail/overview": { businesses: [], waiting: [], today: { sorted: 0, drafted: 0, sent: 0, waiting: 0 } } }, bots: [{ slug: "mail", name: "Sribbu", colour: "sand", purpose: "x", builtin: true }] }));
+    const nodes = walk(s.root as never);
+    // no card over the page (the set-up's living card is an overlay), and no domain field
+    expect(nodes.some((n) => n.type === "BotCard" && (n.props as { overlay?: boolean })?.overlay)).toBe(false);
+    expect(words(s)).not.toContain("mc_domain");
+    // every part a tap away, and Set it up on the page
+    expect(words(s)).toContain("\"part\":\"meetings\"");
+    expect(words(s)).toContain("\"part\":\"notes\"");
+    expect(words(s)).toContain("Set it up");
+  });
+});
+
 describe("the lists", () => {
   const bots = [
     { slug: "talk", name: "Talk", colour: "slate", purpose: "x", builtin: true },
