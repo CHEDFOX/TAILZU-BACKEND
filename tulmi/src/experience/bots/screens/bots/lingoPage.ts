@@ -19,9 +19,10 @@
  *
  * The phone and the window alike; `page()` picks the frame.
  */
-import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
+import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
+import { BOT_STAGE_COMPONENT, BOT_STAGE_PLAY, VANISH_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import {
-  back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, chip, chips, col, divider, emptyState, grow, icon, listCard,
+  back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, labelled, listCard,
   listRow, meta, meter, notice, open, page, primaryButton, quietButton, RADIUS, roundButton, row, SCREENS, secondaryButton,
   sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
   up,
@@ -31,7 +32,7 @@ import { field, inputBox, isDesk, sendField } from "./parts.js";
 import { searchField, searchLine } from "../keybotParts.js";
 import { LINGO_SLUG } from "../../../../bots/builtin.js";
 import { lingoTopic } from "../../../../live/topics.js";
-import type { Exercise } from "../../../../lingo/session.js";
+import { GAP, type Exercise } from "../../../../lingo/session.js";
 import type { Gesture, Mastery, Performance } from "../../../../lingo/set.js";
 import type { Learner } from "../../../../lingo/types.js";
 import type { Progress } from "../../../../lingo/session.js";
@@ -207,7 +208,10 @@ export function doneScreen(ctx: BotsCtx, d: DoneData, target: string, next?: Nex
   // congratulated instead of staring at a screen with nothing on it, which is where they used to be spent — at
   // the start of the next session, with the unit made only once they had asked for it.
   const waiting = !!next && !next.ready;
-  const bot = canBuddy(ctx) ? [botBuddy({
+  // WHERE BABBL LIVES UNDER THE LESSONS, HE IS THE ONE WHO DOES THIS. The bot that was under every lesson is the bot on this screen,
+  // in the same place, and the only one: the unit's gesture is his (lingoDone's foot, lessonFoot with the mark). A second bot at the
+  // top would be a stranger turning up to congratulate them.
+  const bot = canLessonBot(ctx) ? [] : canBuddy(ctx) ? [botBuddy({
     kind: botKind(LINGO_SLUG), color: look(ctx).color, life: `page.${LINGO_SLUG}`,
     height: isDesk(ctx) ? 150 : 132, size: isDesk(ctx) ? 86 : 76,
     state: live?.working ? "working" : "idle", label: "Babbl",
@@ -468,8 +472,37 @@ function wordChoices(options: readonly string[], answer: (body: Record<string, u
   ];
 }
 
-/** One exercise, drawn by its kind. Every node here is vocabulary 1. */
-function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
+// ===================================================================== hearing it
+
+/** A build that says words out loud: every phone; the window only once it runs `speak` at all (BotStagePlay). */
+const canSpeak = (ctx: BotsCtx): boolean => !isDesk(ctx) || ctx.can.has(BOT_STAGE_PLAY);
+
+/** Say these words in the language being learned (`target`, a BCP-47 tag), on the speaker even with the phone on silent. */
+const sayIt = (words: string, target: string): ActionRef => ({ kind: "speak", text: words, loud: true, ...(target ? { language: target } : {}) });
+
+/**
+ * PLAY: hear what is being taught. On the listening lesson it IS the lesson (bigger, first); everywhere else it is there if they want
+ * it, and only where hearing it gives nothing away — the word on the screen, a gap's sentence, and, once a lesson has been answered,
+ * what the answer was (`mark.say`, the server's, sent only after the mark).
+ */
+function playPill(words: string, target: string, o: { big?: boolean } = {}): Node {
+  const big = !!o.big;
+  return labelled(row([
+    icon("speaker", { size: big ? 19 : 16 }),
+    text("Play", { size: big ? 15 : 14, weight: 600, lineHeight: big ? 20 : 18 }),
+  ], {
+    gap: 8, alignItems: "center", alignSelf: "flex-start", paddingVertical: big ? 12 : 8, paddingHorizontal: big ? 20 : 14,
+    borderRadius: big ? 24 : 18, borderWidth: 1, borderColor: big ? C.ink : C.line,
+  }, sayIt(words, target)), "Play");
+}
+
+/** One exercise, drawn by its kind. Every node here is vocabulary 1 (Play is a row with an icon, and the speak action). */
+function exerciseBody(ctx: BotsCtx, ex: Exercise, target: string, lang: string): Node[] {
+  const speaks = canSpeak(ctx);
+  // The word on the screen, said: before and after it is answered.
+  const hear = (words: string): Node[] => (speaks ? [playPill(words, target)] : []);
+  // What the answer was, said, once it has been marked (for the lessons whose words are not on the screen before).
+  const heardAfter = (): Node[] => (speaks ? [when({ truthy: "mark.say" }, playPill("$state.mark.say", target))] : []);
   // `ref` and never the word: a typed or spoken exercise must not carry its own answer to the client.
   const answer = (body: Record<string, unknown>): ActionRef => call("POST", `${PATH}/answer`, { target, ref: ex.ref, kind: ex.kind, ...body }, {
     assignTo: "mark",
@@ -480,6 +513,7 @@ function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
   if (ex.kind === "choose") {
     return [
       head(ex.prompt),
+      ...hear(ex.prompt),
       meta("What does it mean?", { size: 13 }),
       ...choices(ex.options, answer),
     ];
@@ -491,12 +525,15 @@ function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
       meta("What would you say?", { size: 13 }),
       head(ex.prompt),
       ...choices(ex.options, answer),
+      ...heardAfter(),
     ];
   }
   if (ex.kind === "blank") {
     return [
       meta(ex.prompt, { size: 14 }),
       head(ex.sentence),
+      // The sentence with a pause where the gap is; once answered, the whole sentence with the word in it.
+      ...(speaks ? [when({ falsy: "mark.say" }, playPill(ex.sentence.split(GAP).join("…"), target)), ...heardAfter()] : []),
       ...wordChoices(ex.options, answer),
     ];
   }
@@ -505,14 +542,16 @@ function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
       meta(ex.prompt, { size: 14 }),
       inputBox([field("lingo-chips", "said", "tap the words")], { radius: RADIUS.card }),
       row(ex.chips.map((w) => chip(w, { onPress: { kind: "setState", path: "said", value: `$state.said ${w}` } })), { gap: 8, flexWrap: "wrap" }),
-      primaryButton("Check", answer({ chips: "$state.said" })),
+      when({ falsy: "mark" }, primaryButton("Check", answer({ chips: "$state.said" }))),
+      ...heardAfter(),
     ];
   }
   if (ex.kind === "listen") {
     return [
-      // Heard, then picked out of a few: nothing to type.
+      // Heard, then picked out of a few: nothing to type. Play is the lesson here, so it is the big one, and it says "Play": they
+      // have not heard it yet when they first see it.
       head("Pick what you hear"),
-      secondaryButton("Play it again", { kind: "speak", text: ex.prompt, loud: true }),
+      playPill(ex.prompt, target, { big: true }),
       ...choices(ex.options, answer, ex.meanings ?? []),
     ];
   }
@@ -531,8 +570,9 @@ function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
       when({ truthy: "said" }, col([
         meta("I heard", { size: 12 }),
         text("$state.said", { size: 16 }),
-        primaryButton("That's it", answer({ said: "$state.said" })),
+        when({ falsy: "mark" }, primaryButton("That's it", answer({ said: "$state.said" }))),
       ], { gap: 6 })),
+      ...heardAfter(),
     ];
   }
   // write
@@ -540,7 +580,8 @@ function exerciseBody(ex: Exercise, target: string, lang: string): Node[] {
     meta(ex.prompt, { size: 14 }),
     head("Write it"),
     inputBox([field("lingo-write", "said", lang ? `in ${lang}` : "your answer")], { radius: RADIUS.card }),
-    primaryButton("Check", answer({ said: "$state.said" })),
+    when({ falsy: "mark" }, primaryButton("Check", answer({ said: "$state.said" }))),
+    ...heardAfter(),
   ];
 }
 
@@ -587,6 +628,69 @@ function building(ctx: BotsCtx): Node[] {
   ];
 }
 
+// ===================================================================== Babbl under the lesson
+
+/**
+ * A build that keeps Babbl under a lesson: his stage, the moments, a plain fade, and playing on cue (BotStagePlay). Every other build
+ * gets the lesson as it was, with nobody under it.
+ */
+export const canLessonBot = (ctx: BotsCtx): boolean =>
+  canMoments(ctx) && [BOT_STAGE_COMPONENT, VANISH_COMPONENT, BOT_STAGE_PLAY].every((c) => ctx.can.has(c));
+
+/** He is one bot across the set and the screen after it: the same life and size, so he carries on where he stood. */
+const LESSON_LIFE = `lesson.${LINGO_SLUG}`;
+
+/** The grader's reasons, by the moment Babbl plays for each (shared/bots/looks.json, his own l.* set). */
+const WHY_MOMENT: Record<string, string> = {
+  accent: "l.accent", spelling: "l.swap", order: "l.shuffle", word: "l.mouthit", silence: "l.earcup",
+};
+
+/** When a lesson was answered and not right. */
+const MISSED: Condition[] = [{ truthy: "mark" }, { neq: ["mark.mark.verdict", "right"] }];
+
+/**
+ * BABBL, UNDER THE LESSON. The space under a lesson was empty; now he lives there, on a stage of his own in the page's foot, with room
+ * between him and the lesson. He roams and gets on with his own business (hums, mutters conjugations, looks about), and he watches:
+ * a right answer gets a cheer, a wrong one gets the grader's own moment for WHY it was wrong (he plucks the dropped accent back out of
+ * the air, spits out the slipped letter, swaps the two words round, mouths the word slowly), never a buzz or a shake.
+ *
+ * He stays while the lessons change over him: the lesson fades out, the next rises in, and he is the same bot the whole way. At the
+ * end of the set he is the one who does the gesture, where he is (`end`); a finished unit's screen keeps him too (doneScreen).
+ */
+function lessonBot(ctx: BotsCtx, o: { end?: Array<{ when: Condition; moment: string }>; roam?: string[] } = {}): Node {
+  const desk = isDesk(ctx);
+  return {
+    type: "BotStage",
+    props: {
+      life: LESSON_LIFE, kind: botKind(LINGO_SLUG), color: look(ctx).color,
+      size: desk ? 44 : 38, height: desk ? 104 : 88, toys: true,
+      roam: { moments: o.roam ?? ["l.hum", "l.mutter", "react.look"], every: [5, 9], pause: [1.2, 3] },
+      playWhen: [
+        { when: { eq: ["mark.mark.verdict", "right"] }, moment: "react.cheer" },
+        ...Object.entries(WHY_MOMENT).map(([why, moment]) => ({ when: { all: [...MISSED, { eq: ["mark.mark.why", why] }] }, moment })),
+        { when: { all: [...MISSED, { falsy: "mark.mark.why" }] }, moment: "l.mouthit" },
+        ...(o.end ?? []),
+      ],
+      label: "Babbl",
+    },
+  };
+}
+
+/** The set's own gesture, by what the server made of it (set.ts gestureFor): the big one, a cheer, or warm and unbothered. */
+const SET_END: Array<{ when: Condition; moment: string }> = [
+  { when: { eq: ["done.gesture.moment", "celebrate"] }, moment: "celebrate" },
+  { when: { all: [{ truthy: "done.gesture.cheer" }, { falsy: "done.gesture.moment" }] }, moment: "react.cheer" },
+  { when: { all: [{ truthy: "done" }, { falsy: "done.gesture.cheer" }] }, moment: "l.hum" },
+];
+
+/** The foot of a lesson screen: Babbl (where the build keeps him), then the ask box. */
+export function lessonFoot(ctx: BotsCtx, ask: Node, o: { end?: Array<{ when: Condition; moment: string }>; roam?: string[] } = {}): Node[] {
+  return canLessonBot(ctx) ? [lessonBot(ctx, o), ask] : [ask];
+}
+
+/** How long a lesson takes to fade before the next one comes in (Vanish fades over 520 ms; the next starts rising under the end of it). */
+const LEAVE_MS = 380;
+
 export function setScreen(ctx: BotsCtx, target: string, data: SetData | undefined): Node[] {
   const exs = data?.exercises ?? [];
   if (!exs.length) {
@@ -624,10 +728,15 @@ export function setScreen(ctx: BotsCtx, target: string, data: SetData | undefine
    * keeps the peak-end rule for the exercises; this is the end itself). It used to roll straight into the next
    * set, so a sitting had no end at all — and `setEnd`, written for this moment, had never had a caller.
    */
+  const moving = canLessonBot(ctx);
+  // Rising in: the next lesson, and the set's end. A short travel and no scale, so it reads as the next page and not a pop.
+  const rise = (kids: Node[]): Node => (moving ? { type: "Rise", props: { fromY: 18, scaleFrom: 1, damping: 20, stiffness: 170 }, children: kids } : col(kids, { gap: 14 }));
   const ended = when({ truthy: "done" }, col([
-    ...endWords(),
-    primaryButton("Keep going", { kind: "navigate", screenId: SCREENS.lingoSet, replace: true, params: { target, shape: "$state.done.next" } }),
-    quietButton("Stop for now", up(open(SCREENS.lingo))),
+    rise([
+      ...endWords(),
+      primaryButton("Keep going", { kind: "navigate", screenId: SCREENS.lingoSet, replace: true, params: { target, shape: "$state.done.next" } }),
+      quietButton("Stop for now", up(open(SCREENS.lingo))),
+    ]),
   ], { gap: 14, paddingTop: 8 }));
 
   // THE APP REPORTS NOTHING. Every answer was marked and written into the set by the server as it was given
@@ -664,13 +773,28 @@ export function setScreen(ctx: BotsCtx, target: string, data: SetData | undefine
    * at once (session.ts), so moving to the next is not a trip to the server — it used to refetch the session and
    * draw ITS first exercise, which is why the counter read "1 of 12" for ever and no set ever ended.
    */
-  const step = (ex: Exercise, i: number): Node => when({ all: [{ eq: ["i", i] }, { falsy: "done" }] }, col([
-    row([meta(`${i + 1} of ${exs.length}`, { size: 12 }), grow(), meta("Stop for now", { size: 12 })], { alignItems: "center" }, up(open(SCREENS.lingo))),
-    meter(i + 1, exs.length, { color: look(ctx).color, height: 4 }),
-    ...exerciseBody(ex, target, lang),
+  /**
+   * MOVING ON. Where Babbl is under the lesson, the lesson fades out first (`leaving` holds the one going, so the next is never drawn
+   * gone) and the next rises in under the end of it; he stays where he is the whole time. Elsewhere it changes at once, as it did.
+   */
+  const leave = (i: number, then: ActionRef[]): ActionRef => (moving
+    ? seq({ kind: "setState", path: "leaving", value: i }, { kind: "delay", ms: LEAVE_MS }, ...(then as ActionSpec[]))
+    : seq(...(then as ActionSpec[])));
+  // Each lesson's fade is its own, and this set's own: a lesson seen again in a later set must not be remembered as gone.
+  const run = Date.now().toString(36);
+  const lesson = (ex: Exercise, i: number): Node[] => [
+    ...exerciseBody(ctx, ex, target, lang),
     markRow(),
     when({ truthy: "mark" }, primaryButton(i === last ? "Finish" : "Next",
-      i === last ? finish() : seq(...clear, { kind: "incrementState", path: "i", by: 1 }))),
+      i === last ? leave(i, [finish() as ActionSpec]) : leave(i, [...clear, { kind: "incrementState", path: "i", by: 1 }]))),
+  ];
+  const step = (ex: Exercise, i: number): Node => when({ all: [{ eq: ["i", i] }, { falsy: "done" }] }, col([
+    // Where they are in the set stays put; only the lesson under it changes over.
+    row([meta(`${i + 1} of ${exs.length}`, { size: 12 }), grow(), meta("Stop for now", { size: 12 })], { alignItems: "center" }, up(open(SCREENS.lingo))),
+    meter(i + 1, exs.length, { color: look(ctx).color, height: 4 }),
+    ...(moving
+      ? [{ type: "Vanish", props: { goneWhen: { eq: ["leaving", i] }, key: `lingo.${run}.${i}`, specks: 0 }, children: [rise(lesson(ex, i))] } as Node]
+      : lesson(ex, i)),
   ], { gap: 14 }));
 
   return [...exs.map(step), ended];
@@ -723,8 +847,12 @@ export const LINGO_SCREENS: BotsScreen[] = [
       back: open(SCREENS.lingo),
       backTitle: "Languages",
       body: setScreen(ctx, String(ctx.params?.target ?? ""), data),
-      // Mid-lesson is exactly when somebody wants a word, and Continue puts them back on this set.
-      footer: [askBar(ctx, String(ctx.params?.target ?? ""), SCREENS.lingoSet)],
+      // Babbl under the lesson (where the build keeps him), doing the set's gesture at its end; then the ask box. Mid-lesson is exactly
+      // when somebody wants a word, and Continue puts them back on this set. Not while the first unit is still being written: the
+      // waiting screen has its own Babbl, muttering over it.
+      footer: data?.building
+        ? [askBar(ctx, String(ctx.params?.target ?? ""), SCREENS.lingoSet)]
+        : lessonFoot(ctx, askBar(ctx, String(ctx.params?.target ?? ""), SCREENS.lingoSet), { end: SET_END }),
       // ONLY WHILE IT IS WAITING. The screen hears that the unit has settled and reloads into the first exercise,
       // which is what lets the waiting screen have no button on it. Listening at any other time would mean a set
       // could be pulled out from under somebody mid-exercise, so the topic is named on no other screen and at no
@@ -734,7 +862,8 @@ export const LINGO_SCREENS: BotsScreen[] = [
       // the server's, written as they were marked.
       // `done` is what the finished set came back as: while it is null the exercises are drawn, and once it is
       // there the set's end is (setScreen `ended`).
-      state: { i: 0, said: "", mark: null, say: "", done: null, picked: null },
+      // `leaving`: the lesson fading out on its way to the next (Babbl's lessons only).
+      state: { i: 0, said: "", mark: null, say: "", done: null, picked: null, leaving: null },
     }),
   }),
   screen({
@@ -771,10 +900,16 @@ export const LINGO_SCREENS: BotsScreen[] = [
           of: Number(at["of"] ?? 24),
           canDo: Array.isArray(list) ? list.map(String) : String(list ?? "").split("\u0000").filter(Boolean),
         }, target, data),
-        footer: [askBar(ctx, target, SCREENS.lingo)],
+        // Babbl, the same one from under the lessons, doing this unit's own gesture where he stands; while the next unit is being
+        // written he does it again now and then, between hums, so the wait is spent being congratulated.
+        footer: lessonFoot(ctx, askBar(ctx, target, SCREENS.lingo), {
+          end: [{ when: { truthy: "gesture" }, moment: String(at["mark"] ?? "celebrate") }],
+          ...(data && !data.ready ? { roam: [String(at["mark"] ?? "celebrate"), "l.hum"] } : {}),
+        }),
         // Listening only while the next unit is being written, as on the set screen: this is what brings Continue.
         ...(data && !data.ready ? { live: [lingoTopic(target)] } : {}),
-        state: { say: "" },
+        // `gesture`: true from the first draw, so the gesture plays as the screen opens.
+        state: { say: "", gesture: true },
       });
     },
   }),

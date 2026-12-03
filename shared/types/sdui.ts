@@ -1480,6 +1480,12 @@ export const BOT_STAGE_COMPONENT = "BotStage";
 export const BOT_CROWD_COMPONENT = "BotCrowd";
 /** Its children vaporise (blur, rise, fade, ink specks) when goneWhen turns true, and come back when it turns false. */
 export const VANISH_COMPONENT = "Vanish";
+/**
+ * NOT A COMPONENT — a lesson's bot: BotStage `playWhen` (a moment played once each time its condition turns true), Vanish `specks`
+ * (0: a plain fade), and the speak action's `language` (its words said in that language's voice; the window runs `speak` at all only
+ * with this). Babbl keeps him under its lessons, reacting to each answer, only for a build that says it.
+ */
+export const BOT_STAGE_PLAY = "BotStagePlay";
 /** A message field: "@" picks a person (a chip), "/" picks one of the person's bots, then one of its things (a chip). */
 export const MENTION_FIELD_COMPONENT = "MentionField";
 /** NOT A COMPONENT: MentionField's `pick: "bot"` (a bot picked from "/" becomes the chip, and nothing is fetched) and its
@@ -1601,6 +1607,8 @@ export interface BotStageProps {
   outSide?: "left" | "right";
   /** Each time it turns true he gives a happy hop. */
   cheerWhen?: Condition;
+  /** BOT_STAGE_PLAY: each time one turns true he plays its moment once where he stands (the first draw counts), then roams again. */
+  playWhen?: Array<{ when: Condition; moment: string }>;
   thinkWhen?: Condition;
   /** He stands still and listens (eyes open, head to his thought), his bubbles pulsing with the voice. */
   listenWhen?: Condition;
@@ -1635,6 +1643,8 @@ export interface VanishProps {
   goneWhen: Condition;
   /** Kept per key: drawn gone at once on a repaint, never replayed. */
   key: string;
+  /** BOT_STAGE_PLAY: how many ink specks drift up as it goes (default 12; 0: a plain fade). */
+  specks?: number;
 }
 
 /** What a MentionField writes to its draftPath on every change (empty strings: none). */
@@ -1886,6 +1896,8 @@ export type ActionSpec =
   | { kind: "playMedia"; url: string }
   | { kind: "stopMedia" }
   | { kind: "speak"; text: string; voice?: string;
+      /** BOT_STAGE_PLAY: the words' own language (a BCP-47 tag, "es"), said in that language's voice. Ignored by an older build. */
+      language?: string;
       /** BOT_CALL_CAPABILITY: play on the speaker even with the silent switch on (the audio session set to playback first). */
       loud?: boolean;
       /** BOT_CALL_CAPABILITY: when it has been said, stopped or failed (once). */

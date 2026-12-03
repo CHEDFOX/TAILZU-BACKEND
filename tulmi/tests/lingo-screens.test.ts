@@ -682,3 +682,160 @@ describe("listen is heard and picked, never typed", () => {
     expect(s).toContain("mark.correct");
   });
 });
+
+// ===================================================================== hearing it, and Babbl under the lesson
+
+/** A build with Babbl under its lessons: the living bots, the moments, his stage, the fade, and playing on cue. */
+const STAGED = new Set([...ALIVE, "BotStage", "Vanish", "BotStagePlay"]);
+const stagedCtx = (client: "phone" | "desktop" = "phone") => ctxFor(SCREENS.lingoSet, client, live, { can: STAGED, params: { target: "es" } });
+const setOf = (...exercises: Exercise[]): SetData => ({ exercises, progress: course().progress, mastery: course().mastery });
+const nodesOf = (n: unknown, type: string): Array<Record<string, any>> => {
+  const out: Array<Record<string, any>> = [];
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (x && typeof x === "object") {
+      if ((x as { type?: string }).type === type) out.push(x as Record<string, any>);
+      Object.values(x as Record<string, unknown>).forEach(walk);
+    }
+  };
+  walk(n);
+  return out;
+};
+const speaks = (n: unknown): Array<Record<string, any>> => {
+  const out: Array<Record<string, any>> = [];
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (x && typeof x === "object") {
+      // The speak ACTION (it has words); an answer's body says kind "speak" too, for the exercise.
+      if ((x as { kind?: string }).kind === "speak" && typeof (x as { text?: unknown }).text === "string") out.push(x as Record<string, any>);
+      Object.values(x as Record<string, unknown>).forEach(walk);
+    }
+  };
+  walk(n);
+  return out;
+};
+
+describe("Play: hear what is being taught", () => {
+  it("the listening lesson says Play, not Play it again: they have not heard it yet", () => {
+    const s = setScreen(ctx(), "es", setOf(ex("listen", { prompt: "café", options: ["perro", "café"], meanings: ["dog", "coffee"], correct: 1 })));
+    expect(json(s)).not.toContain("Play it again");
+    expect(nodesOf(s, "Stack").some((n) => n.props?.accessibilityLabel === "Play")).toBe(true);
+    // Said in the language being learned, so a Spanish word gets a Spanish voice.
+    expect(speaks(s)[0]).toMatchObject({ kind: "speak", text: "café", language: "es" });
+  });
+
+  it("every other lesson has one too, where hearing it gives nothing away", () => {
+    // The word on the screen: said before it is answered.
+    const choose = setScreen(ctx(), "es", setOf(ex("choose", { prompt: "café", options: ["coffee", "dog"] })));
+    expect(speaks(choose).map((a) => a.text)).toContain("café");
+    // A gap's sentence: with a pause where the gap is; once answered, the whole sentence (mark.say, the server's).
+    const blank = setScreen(ctx(), "es", setOf(ex("blank", { prompt: "I want a coffee", sentence: "Quiero un ——— con leche", options: ["café", "perro"] })));
+    expect(speaks(blank).map((a) => a.text)).toEqual(expect.arrayContaining(["Quiero un … con leche", "$state.mark.say"]));
+    // Producing it from its meaning: only once it is answered, or Play would BE the answer.
+    for (const k of ["write", "say", "speak", "talk", "reply", "chips"] as const) {
+      const s = setScreen(ctx(), "es", setOf(ex(k, { options: ["café", "perro"], chips: ["un", "café"] })));
+      const said = speaks(s);
+      expect(said.length, k).toBeGreaterThan(0);
+      for (const a of said) expect(a.text, k).toBe("$state.mark.say");
+      expect(json(s), `${k} never carries its answer`).not.toContain('"text":"café"');
+    }
+  });
+
+  it("the window gets Play only once it can say words at all", () => {
+    const listen = setOf(ex("choose", { prompt: "café", options: ["coffee", "dog"] }));
+    expect(speaks(setScreen(ctxFor(SCREENS.lingoSet, "desktop", live), "es", listen))).toEqual([]);
+    expect(speaks(setScreen(stagedCtx("desktop"), "es", listen)).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Babbl under the lesson", () => {
+  const def = LINGO_SCREENS.find((sc) => sc.id === SCREENS.lingoSet)!;
+  const three = setOf(ex("choose", { prompt: "café", options: ["coffee", "dog"] }), ex("write"), ex("say"));
+  const stage = (c = stagedCtx()) => nodesOf(def.build(c, three).root, "BotStage")[0];
+
+  it("lives in the page's foot, over the ask box, with room between him and the lesson", () => {
+    const built = def.build(stagedCtx(), three);
+    const st = stage();
+    expect(st, "a stage of his own").toBeTruthy();
+    expect(st!.props).toMatchObject({ kind: "custom", label: "Babbl" });
+    expect(st!.props.height).toBeGreaterThan(st!.props.size + 30);
+    // He roams with his own idlings, and no other bot's props.
+    expect(st!.props.roam.moments).toEqual(expect.arrayContaining(["l.hum", "l.mutter"]));
+    for (const m of st!.props.roam.moments) expect(["juggle", "w.wave"]).not.toContain(m);
+    expect(lintTree(built.root!)).toEqual([]);
+  });
+
+  it("cheers a right answer, and plays the grader's own moment for why one was wrong", () => {
+    const cues = stage()!.props.playWhen as Array<{ when: unknown; moment: string }>;
+    const forWhy = (why: string) => cues.find((c) => JSON.stringify(c.when).includes(`"mark.mark.why","${why}"`))?.moment;
+    expect(cues.find((c) => JSON.stringify(c.when) === '{"eq":["mark.mark.verdict","right"]}')?.moment).toBe("react.cheer");
+    expect(forWhy("accent")).toBe("l.accent");
+    expect(forWhy("spelling")).toBe("l.swap");
+    expect(forWhy("order")).toBe("l.shuffle");
+    expect(forWhy("word")).toBe("l.mouthit");
+    expect(forWhy("silence")).toBe("l.earcup");
+    // A wrong answer with no reason still gets one, and never a buzz.
+    expect(cues.some((c) => JSON.stringify(c.when).includes('"falsy":"mark.mark.why"') && c.moment === "l.mouthit")).toBe(true);
+  });
+
+  it("does the set's gesture himself at its end, scaled to how it went", () => {
+    const cues = stage()!.props.playWhen as Array<{ when: unknown; moment: string }>;
+    expect(cues.find((c) => JSON.stringify(c.when).includes('"done.gesture.moment","celebrate"'))?.moment).toBe("celebrate");
+    expect(cues.some((c) => JSON.stringify(c.when).includes("done.gesture.cheer") && c.moment === "react.cheer")).toBe(true);
+  });
+
+  it("stays while the lessons change over: each fades out and the next rises in", () => {
+    const s = setScreen(stagedCtx(), "es", three);
+    const fades = nodesOf(s, "Vanish");
+    expect(fades.length).toBe(3);
+    fades.forEach((v, i) => {
+      // A plain fade, keyed to this lesson in this set, gone only while it is the one being left.
+      expect(v.props).toMatchObject({ specks: 0, goneWhen: { eq: ["leaving", i] } });
+      expect(v.children[0].type).toBe("Rise");
+    });
+    expect(new Set(fades.map((v) => v.props.key)).size).toBe(3);
+    // Next: fade, a beat, then the next one.
+    const next = JSON.stringify(nodesOf(s, "Stack").find((n) => JSON.stringify(n.on ?? {}).includes('"incrementState"'))!.on);
+    expect(next.indexOf('"path":"leaving","value":0')).toBeGreaterThan(-1);
+    expect(next.indexOf('"kind":"delay"')).toBeGreaterThan(next.indexOf('"path":"leaving"'));
+    expect(next.indexOf('"incrementState"')).toBeGreaterThan(next.indexOf('"kind":"delay"'));
+    // The bot is not inside any of it: he is in the foot, so nothing that changes over moves him.
+    for (const v of fades) expect(nodesOf(v, "BotStage")).toEqual([]);
+    expect(clean(s)).toEqual([]);
+  });
+
+  it("a build without his stage gets the lesson exactly as before: nobody under it, and Next at once", () => {
+    const built = def.build(ctxFor(SCREENS.lingoSet, "phone", live, { can: ALIVE, params: { target: "es" } }), three);
+    expect(nodesOf(built.root, "BotStage")).toEqual([]);
+    expect(nodesOf(built.root, "Vanish")).toEqual([]);
+    expect(JSON.stringify(built.root)).not.toContain('"kind":"delay"');
+  });
+
+  it("is not under the waiting screen, which has its own Babbl muttering over it", () => {
+    const built = def.build(stagedCtx(), { exercises: [], building: true, progress: course().progress, mastery: course().mastery });
+    expect(nodesOf(built.root, "BotStage")).toEqual([]);
+  });
+});
+
+describe("finishing a unit, with Babbl from the lessons", () => {
+  const d = { unit: "food", goal: "You can order food and drink.", mark: "l.earcup", at: 6, of: 24, canDo: ["You can order food and drink."] };
+  const def = LINGO_SCREENS.find((sc) => sc.id === SCREENS.lingoDone)!;
+  const built = (ready: boolean) => def.build(ctxFor(SCREENS.lingoDone, "phone", live, { can: STAGED, params: { target: "es", done: d } }), { ready });
+
+  it("is the same bot, in the same place, and the only one: he does this unit's gesture", () => {
+    const s = built(true);
+    expect(nodesOf(s.root, "BotBuddy"), "no second bot at the top").toEqual([]);
+    const st = nodesOf(s.root, "BotStage");
+    expect(st.length).toBe(1);
+    const lesson = nodesOf(LINGO_SCREENS.find((sc) => sc.id === SCREENS.lingoSet)!.build(stagedCtx(), setOf(ex("choose"))).root, "BotStage")[0]!;
+    expect(st[0]!.props.life).toBe(lesson.props.life);
+    expect(st[0]!.props.size).toBe(lesson.props.size);
+    expect(st[0]!.props.playWhen).toEqual(expect.arrayContaining([{ when: { truthy: "gesture" }, moment: "l.earcup" }]));
+    expect(s.state).toMatchObject({ gesture: true });
+  });
+
+  it("does it again now and then while the next unit is written", () => {
+    const st = nodesOf(built(false).root, "BotStage")[0]!;
+    expect(st.props.roam.moments).toContain("l.earcup");
+  });
+});
