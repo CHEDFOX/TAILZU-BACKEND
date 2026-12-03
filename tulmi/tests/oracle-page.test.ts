@@ -26,7 +26,7 @@ const UNKNOWN = { due: false, name: "Aanya Sharma", source: "provider", via: "go
 const WHOLE = { sky: { place: "Mumbai, Maharashtra, India" }, line: "13 July 1994, 9:30 am, Mumbai", when: { date: "13 July 1994", time: "9:30 am", line: "13 July 1994, 9:30 am" } };
 const turn = (id: string, role: "me" | "bot", text: string) => ({ id, role, text, at: FIXED_NOW - 60_000, opens: [], approvals: [], paise: 0 });
 
-async function oraclePage(o: { sky?: unknown; about?: unknown; today?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean } = {}) {
+async function oraclePage(o: { blocks?: string[]; client?: "phone" | "desktop"; sky?: unknown; about?: unknown; today?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean } = {}) {
   const calls: Array<{ method: string; path: string }> = [];
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "oracle", name: "Chamen", colour: "plum", purpose: ORACLE.purpose, builtin: true }], calls,
@@ -40,7 +40,7 @@ async function oraclePage(o: { sky?: unknown; about?: unknown; today?: unknown; 
     },
   });
   const s = await buildBotsScreen({
-    screenId: o.screen ?? "bots.bot", client: "phone", params: { slug: "oracle", ...(o.edit ? { edit: "1" } : {}) }, tzOffsetMinutes: IST,
+    screenId: o.screen ?? "bots.bot", client: o.client ?? "phone", ...(o.blocks ? { blocks: new Set(o.blocks) } : {}), params: { slug: "oracle", ...(o.edit ? { edit: "1" } : {}) }, tzOffsetMinutes: IST,
     user: { id: "u1", name: "Aanya" }, can: new Set(o.can ?? DRAWS), desk: { pages: false, notes: false },
   }, deps);
   const root = s.root as Node;
@@ -53,7 +53,7 @@ async function oraclePage(o: { sky?: unknown; about?: unknown; today?: unknown; 
     return [x, ...(x.actions ?? []).flatMap(flat), ...flat(x.then), ...flat(x.else), ...flat(x.onSuccess)];
   };
   return {
-    calls, nodes, card, state: (s as unknown as { state?: Record<string, unknown> }).state ?? {},
+    screen: s, calls, nodes, card, state: (s as unknown as { state?: Record<string, unknown> }).state ?? {}, needs: (s as unknown as { needs?: string[] }).needs ?? [],
     texts: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content)),
     buddies: nodes.filter((n) => n.type === "BotBuddy").map((n) => n.props as Record<string, unknown>),
     every: (n: Node = root) => actions(n).flatMap(flat),
@@ -309,3 +309,67 @@ describe("the hours, said", () => {
     expect(hourRange("00:05", "01:30")).toBe("12:05–1:30 am");
   });
 });
+
+describe("the row: the stage and the cards beside it", () => {
+  const TODAY = { date: "d", line: "A plain day. Finish one thing.", written: true, dead: { start: "13:51", end: "15:14", startHour: 13.85, endHour: 15.23, why: "w" }, sun: { rise: null, set: null }, receipt: [] };
+  const rowOf = (p: Awaited<ReturnType<typeof oraclePage>>) => p.nodes.find((n) => n.type === "Scroll" && (n.props as { horizontal?: boolean })?.horizontal === true);
+
+  it("a phone that scrolls sideways: one row, each card narrower than the screen so the next shows at the edge", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY, can: [...DRAWS, "ScrollX"] });
+    const r = rowOf(p)!;
+    expect(r).toBeDefined();
+    expect(walk(r).some((n) => n.type === "BotBuddy")).toBe(true);
+    expect(walk(r).some((n) => n.props?.content === TODAY.line)).toBe(true);
+    expect(walk(r).filter((n) => n.style?.width === 300)).toHaveLength(2);
+    // no nudge without the motion block: a plain vocabulary-1 screen, byte for byte as before
+    expect(walk(r).some((n) => n.motion)).toBe(false);
+    expect(p.needs).toEqual([]);
+  });
+
+  it("with the motion block: the row leans to show the next card and springs back, two springs that start and end at rest", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY, can: [...DRAWS, "ScrollX"], blocks: ["motion"] });
+    const springs = walk(rowOf(p)!).filter((n) => n.motion).map((n) => (n.motion as { enter: { translateX: { spring: number; from: number; k: number; damp: number } } }).enter.translateX);
+    expect(springs).toHaveLength(2);
+    expect(springs.every((s) => s.from === 0)).toBe(true);
+    expect(springs[0]!.spring + springs[1]!.spring).toBe(0);
+    // the outer (left) one is the faster, so the sum leans left first
+    expect(springs[0]!.spring).toBeLessThan(0);
+    expect(springs[0]!.k).toBeGreaterThan(springs[1]!.k);
+    expect(p.needs).toContain("motion");
+    // and it passes the publish gate (a screen that fails it is never served: the phone would get a waiting screen instead)
+    const { lintScreen } = await import("../src/experience/sdui2/lint.js");
+    expect(lintScreen(p.screen as never).errors).toEqual([]);
+  });
+
+  it("the window: side by side, nothing to scroll; an older phone: one under the other; alone, the stage as it was", async () => {
+    const desk = await oraclePage({ sky: WHOLE, today: TODAY, client: "desktop", blocks: ["motion"] });
+    expect(rowOf(desk)).toBeUndefined();
+    expect(desk.texts).toContain(TODAY.line);
+    expect(desk.needs).toEqual([]);
+    const old = await oraclePage({ sky: WHOLE, today: TODAY });
+    expect(rowOf(old)).toBeUndefined();
+    expect(old.texts).toContain(TODAY.line);
+    expect(rowOf(await oraclePage({ sky: WHOLE, can: [...DRAWS, "ScrollX"], blocks: ["motion"] }))).toBeUndefined();
+  });
+});
+
+describe("the nudge's springs", () => {
+  it("lean about 44 pt in a fifth of a second, pass rest by under 3 pt, and settle within a second and a half", async () => {
+    const { NUDGE } = await import("../src/experience/bots/screens/bots/oraclePage.js");
+    // The device's spring (mass 1, damping 2·damp·√k), stepped the same way.
+    const run = (to: number, s: { k: number; damp: number }) => {
+      let x = 0, v = 0; const out: number[] = [], dt = 1 / 400, c = 2 * s.damp * Math.sqrt(s.k);
+      for (let i = 0; i < 800; i++) { v += (-s.k * (x - to) - c * v) * dt; x += v * dt; out.push(x); }
+      return out;
+    };
+    const a = run(-NUDGE.A, NUDGE.fast), b = run(NUDGE.A, NUDGE.slow);
+    const sum = a.map((x, i) => x + b[i]!);
+    const lo = Math.min(...sum), at = sum.indexOf(lo) / 400;
+    expect(lo).toBeLessThan(-35);
+    expect(lo).toBeGreaterThan(-60);
+    expect(at).toBeLessThan(0.35);
+    expect(Math.max(...sum.slice(sum.indexOf(lo)))).toBeLessThan(3);
+    expect(Math.abs(sum[600]!)).toBeLessThan(1);
+  });
+});
+

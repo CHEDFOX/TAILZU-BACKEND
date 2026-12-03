@@ -8,6 +8,10 @@
  *   the stage      the day's character on a card of his own, with the person it reads for in a circle at its top left (a tap: the people
  *                  card, Yours and Shared with you) and a + at its top right (add someone: oraclePeople.ts). Before the first question it
  *                  says "Ask Chamen anything"; once they have asked, those words go and the card is shorter
+ *   the row        the stage is the first card of a row: on a phone that scrolls sideways, each card a little narrower than the screen so
+ *                  the next one shows at the edge; in the window, side by side. Today is the second; more cards join it the same way (Coming,
+ *                  Receipts...), so the page never grows longer than one card and the chat. A phone build that cannot scroll sideways
+ *                  (no ScrollX) gets them one under the other
  *   today          once their chart is whole: the day's line for them, a dial of the day with the hour to leave alone marked on it, and
  *                  "How do you know?" behind a tap (what it was read from: the only place a technical word appears). Their own day,
  *                  whoever is picked (routes/bots/oracle.ts TODAY, oracle-worker/server/today.py). Drawn only when the worker answered
@@ -18,9 +22,10 @@
 import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, primaryButton, C,
-  botBuddy, canBuddy, canMoments, botMoment, botAvatar, emptyState, shapes, when,
+  botBuddy, canBuddy, canMoments, botMoment, botAvatar, emptyState, shapes, when, canScrollX, scrollRow, hasBlock,
 } from "../../kit.js";
 import type { OracleToday } from "../../../../oracle/worker.js";
+import { vocab2 } from "../../../sdui2/build.js";
 import type { About } from "../firstRun/parts.js";
 import type { CircleView } from "../../../../oracle/people.js";
 import { cardsDue, cardsState, openCards, oracleCards } from "./oracleCards.js";
@@ -76,6 +81,37 @@ export function dayDial(nowHour: number, dead: { startHour: number; endHour: num
     { d: `M${c} ${c}L${f(hx)} ${f(hy)}`, stroke: C.ink, strokeWidth: 2, linecap: "round" },
     { circle: [c, c, 2.5], fill: C.ink },
   ], { viewBox: "0 0 60 60", size, label: "The day as a dial, with the hour to leave alone marked on it" });
+}
+
+/** A phone card in the row: narrower than the screen (20 pt gutters), so the next card shows at the edge and reads as "swipe". */
+export const ROW_CARD_WIDTH = 300;
+
+/**
+ * THE NUDGE: as the page opens, the row leans left far enough to show the next card and springs back, so it reads as "there is more
+ * this way". Pure spring, from two of them: the outer box springs to -A quickly (critically damped), the inner one to +A slowly and a
+ * little under-damped. Their sum starts at 0 and ends at 0: it leans 44 pt by 0.21 s, eases back, passes rest by about 2 pt and settles
+ * by 1.2 s, like a flick let go. Played by the phone's motion block (vocabulary 2) on a build that has it; Reduce Motion folds it to
+ * nothing on the device.
+ */
+export const NUDGE = { A: 160, fast: { k: 120, damp: 1 }, slow: { k: 35, damp: 0.8 } } as const;
+const nudged = (n: Node): Node => {
+  const spring = (to: number, s: { k: number; damp: number }) => ({ enter: { translateX: { spring: to, from: 0, k: s.k, damp: s.damp } } });
+  return { ...box([{ ...box([n]), motion: spring(NUDGE.A, NUDGE.slow) } as Node]), motion: spring(-NUDGE.A, NUDGE.fast) } as Node;
+};
+/** This page plays the nudge: a phone that scrolls sideways and has the motion block, with a card beside the stage. */
+export const canNudge = (ctx: BotsCtx, cards: number): boolean => cards > 1 && !isDesk(ctx) && canScrollX(ctx) && hasBlock(ctx, "motion");
+
+/** The stage and the cards beside it. A card stretches to the row's height, so they line up whatever each one holds. */
+export function cardRow(ctx: BotsCtx, cards: Node[]): Node[] {
+  if (cards.length < 2) return cards;
+  const fill = (n: Node): Node => ({ ...n, style: { ...(n.style ?? {}), flexGrow: 1 } } as Node);
+  if (isDesk(ctx)) return [row(cards.map((n) => box([fill(n)], { flex: 1, flexBasis: 0 })), { gap: 12, alignItems: "stretch" })];
+  if (!canScrollX(ctx)) return cards;
+  const line = cards.map((n) => box([fill(n)], { width: ROW_CARD_WIDTH }));
+  const pad = { marginHorizontal: -20, paddingHorizontal: 20 };
+  return canNudge(ctx, cards.length)
+    ? [scrollRow([nudged(row(line, { gap: 12, alignItems: "stretch" }))], { alignItems: "stretch", ...pad })]
+    : [scrollRow(line, { gap: 12, alignItems: "stretch", ...pad })];
 }
 
 /** Where "How do you know?" is open (client-side: no round trip). */
@@ -196,15 +232,18 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
   const cards = oracleCards(ctx, d, { color: look.color, ...(canMoments(ctx) ? { avatar: c.avatar, moment: botMoment(ctx, c.moment, "once") } : {}) });
   const stageLook = { color: look.color, ...(canMoments(ctx) ? { avatar: c.avatar } : {}) };
   const people = circle && known ? [peopleCard(ctx, circle, stageLook), addCards(ctx, stageLook)] : [];
-  const talk: Node[] = [
+  const rowCards = [
     stage(ctx, look.color, { asked: turns.length > 0, known: !!known, who: active?.name ?? "You" }),
     ...(known && d.today ? [todayCard(ctx, d.today, { folded: turns.length > 0 })] : []),
+  ];
+  const talk: Node[] = [
+    ...cardRow(ctx, rowCards),
     ...(turns.length
       ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
       : known ? [row(startersOf(ctx).map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })] : []),
   ];
 
-  return page(ctx, {
+  const built = page(ctx, {
     back: isDesk(ctx), title: bot.name, nav: bot.slug, ...(isDesk(ctx) ? { maxWidth: 720 } : {}),
     pullBot: { top: true, bottom: true, newAt: "bottom", ...(d.turns ? { items: d.turns.map((t) => t.id) } : {}) },
     body: [...cards, ...people, head, ...talk],
@@ -213,4 +252,6 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
     gap: 18,
     state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false, [TODAY_OPEN]: false },
   });
+  // The nudge is vocabulary-2 motion: the screen says it needs the motion block (only a build that has it is sent one).
+  return canNudge(ctx, rowCards.length) ? vocab2(built) : built;
 }

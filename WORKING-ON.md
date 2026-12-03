@@ -5,7 +5,8 @@
 Three things from Plutto, kept to Chamen's quiet page. Today: a card under the stage with the day's line for them and the hour to leave alone,
 on a small dial, with "How do you know?" behind a tap (GET /v1/oracle/today, worker POST /v1/today). The moment: a yes-or-no question is also
 read from the chart of the minute it was asked, and the answer leads with it ("Read from the minute you asked, 10:42 am."). The shells: "throw
-the shells" casts sixteen cowries in the chat, like tarot today. New first questions change with the day. Needs the oracle worker rebuilt with
+the shells" casts sixteen cowries in the chat, like tarot today. New first questions change with the day. The stage and Today are a row that scrolls sideways on a phone (side by side in the window),
+and as the page opens it leans to show the next card and springs back, so there is room for more cards without a longer page. Needs the oracle worker rebuilt with
 the deploy (it is). docs/oracle.md section 1, "The moment, and the shells" and "Today".
 
 ## 2 Dec: TRANSLATE ON THE WALL

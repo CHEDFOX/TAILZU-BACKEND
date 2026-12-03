@@ -144,7 +144,14 @@ Chamen reads for more than the person themselves (`src/oracle/people.ts`, `route
 
 * **The head**: back, the Oracle, its line, and (once there are turns) the day's character, small.
 * **The sky**: the birth-details card until they are kept; then one quiet line ("13 July 1994, 9:30 am, Mumbai") with Change.
-* **Today**: the day's line, the dial and the hour to leave alone, under the stage (section 1, "Today").
+* **The row**: the stage is the first card of a row, and Today the second (section 1, "Today"); more cards join it the same way (Coming,
+  Receipts...), so the page never grows past one row and the chat. On a phone the row scrolls sideways, each card 300 pt wide so the next
+  shows at the edge; in the window they sit side by side; a phone build without sideways scrolling (`ScrollX`) gets them one under the other.
+* **The nudge**: as the page opens, the row leans left far enough to show the next card and springs back, so it reads as "there is more
+  this way". Pure spring, from two of them on two nested boxes (`NUDGE` in oraclePage.ts): the outer springs to -160 quickly (k 120,
+  critically damped), the inner to +160 slowly (k 35, damping 0.8). Their sum starts and ends at rest: it leans about 44 pt by 0.21 s,
+  eases back, passes rest by about 2 pt and settles by 1.2 s. It is vocabulary-2 motion, so it is sent only to a phone that has the motion
+  block (the screen then says it needs it); Reduce Motion folds it to nothing on the device. Everyone else gets the same row, still.
 * **The chat**: the turns. Before the first, the day's character big on a stage of his own, and four first questions once the sky is kept. One
   character is on the page, never two: the stage and the head share his life (`page.oracle`), so the first answer moves him up into the head. A build
   that cannot draw him gets the plain empty state. The bots' own ask bar.
@@ -245,7 +252,8 @@ the engine): a change to how Plutto's chat replies belongs there too.
 * `tulmi/tests/oracle-page.test.ts`: the cards (when, where with five suggestion rows, name and gender only when owed; what is kept is passed;
   no putting them off, Cancel only in Change's; the plain card) and the page (no ask bar until the sky is kept; one character, big on his stage,
   then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer; today's card, its hour in 12-hour words,
-  "How do you know?" closed until tapped; the first questions changing with the day).
+  "How do you know?" closed until tapped; the first questions changing with the day; the row on a phone, in the window and on an older
+  phone; the nudge's two springs, stepped like the device's, and the nudged screen passing the publish gate).
 * `tulmi/tests/oracle-places.test.ts`: Google's suggestions and the picked place in one session, the server's own when Google refuses or there is
   no key, and neither the key nor anything typed in a log line.
 * `oracle-worker/tests/test_moment.py`: yes-or-no questions told apart (English, Hinglish, Hindi) from open ones and requests; the throw
