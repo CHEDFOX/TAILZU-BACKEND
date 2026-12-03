@@ -74,6 +74,30 @@ Two things the worker adds to a turn on its own (`oracle-worker/server/moment.py
 * **Nothing after it.** "/tarot" alone asks "What do I most need to hear right now?"; a chart system "What do you see for me right now?".
 * **A /name it does not know** gets the list back, before anything is asked or charged. The worker refuses an unknown id too (400).
 
+### Suggestions and reels
+
+Under Chamen's last answer, up to three things to open next ("Go deeper"), each a **reel**: a reading of that one thing, written for the person,
+page by page (`oracle-worker/server/reels.py`, `src/oracle/reels.ts`, `screens/bots/oracleReel.ts`).
+
+* **One loop, every system.** The worker's catalog is one pass over the subsystem index: every engine subsystem (Vedic, KP, Western, BaZi,
+  astrocartography), each of the twelve houses, every whole system (Kabbalah, Mayan, Qi Men, …) and each of its methods (Kabbalah's path letter,
+  sephirah, world), every draw and the shells: about 500. Nothing is listed by hand; a system added to the registry is a suggestion and a reel.
+  Left out: readings of two charts (synastry, compatibility), and the body readings and practices (a palm, a face, tea leaves, a pendulum), which
+  read something no birth chart holds.
+* **From the system asked.** After "/vedic …" the suggestions are Vedic's only; after "/kabbalah" Kabbalah's methods; after "/tarot" the other
+  draws. With no system, they come from the systems the answer was read from (no one system takes every place, and one house at most). Nearest in
+  meaning to the question (the router's own shortlist), or by its words when there is no meaning search; never what the answer already used;
+  never "your lifespan" or "the poverty combinations" unasked. No model is asked: suggestions are free.
+* **Paid, and of its time.** A reel is written by the chat model from the item computed from their chart (the engine section, the system's deep
+  profile, or the draw laid now) and today's sky against it: a cover and five pages, in their app language. It costs what the model charged (about
+  a rupee), from Chamen's day budget, and is written down in their activity like an answer. Nothing is written until they tap "Write it · ₹1".
+  It is kept: opening it again is free until it stops holding (a moment, a throw or a draw an hour; anything else the end of their day), then a
+  new one is written and paid for. Kept per chart: Mom's tarot is not theirs.
+* **The screen.** Server-side, on every build: all pages sent at once, one shown at a time by the screen's state (`reel.at`, an eq condition per
+  page), bars at the top, Back and Next, a tap on the page goes on. The last page offers "Ask Chamen with /vedic" (the item's system).
+* **Routes.** `GET /v1/oracle/suggestions`, `GET /v1/oracle/reel?item=&tz=` (reads, never writes), `POST /v1/oracle/reel` (writes and charges).
+  Worker: `POST /v1/catalog`, `POST /v1/reel`; `/v1/answer` returns `suggestions`. Migration 0127: `oracle_people.suggest`, `oracle_reels`.
+
 ### Today
 
 The top of Chamen's page, once their chart is whole: the day's line for them, a dial of the day with the hour to leave alone cut out of it, and
@@ -276,11 +300,18 @@ the engine): a change to how Plutto's chat replies belongs there too.
 * `tulmi/tests/oracle-systems.test.ts` and the "one system, by name" tests in `oracle-run` and `oracle-page`: the forgiving name (/kalabbah,
   /numerlogy, /human-design), only at the start, never a name chat keeps; the question sent without it, with the system; a draw's own question
   when none was typed; an unknown name answered free; the bar's "/" list on a build that draws it, the plain box elsewhere.
+* `tulmi/tests/oracle-reels.test.ts`, and the reels and suggestions tests in `oracle-worker`, `oracle-routes`, `oracle-run` and `oracle-page`:
+  nothing written or charged until asked; written, charged to Chamen's day, written down and kept; free while it holds, written afresh after (an
+  hour, or the end of their day on their clock); per chart; the budget and a failure charging nothing; the screen's pages under its own state;
+  the chips under the last answer for the chart picked now.
 * `tulmi/tests/oracle-places.test.ts`: Google's suggestions and the picked place in one session, the server's own when Google refuses or there is
   no key, and neither the key nor anything typed in a log line.
 * `oracle-worker/tests/test_moment.py`: yes-or-no questions told apart (English, Hinglish, Hindi) from open ones and requests; the throw
   (sixteen, the same seed the same, the odù by the number up); the moment and the throw at the top of what the reply reads; today's line passing or
   refused by the guard, the written line when no model answers, kept for the day.
+* `oracle-worker/tests/test_reels.py`: the catalog is every system, subsystem and method once (but two-chart, body and practice readings);
+  suggestions from the system asked, else from the answer's; never what was used, never frightening; each kind computed from a chart; the reel
+  endpoint and its cost.
 * `oracle-worker/tests/`: the signature (the media worker's vector), the answer streamed with the pipeline and the model stood in for, a failure,
   and the server's database and payment keys never reaching the engine; one system by name (a lens through its own pipeline, a whole system
   and a draw named to the router, a draw laid when the router laid another, the shells by name, an unknown id refused).

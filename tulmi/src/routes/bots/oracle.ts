@@ -26,6 +26,13 @@
  *                                      today.py), in their app language. Null while their chart isn't whole or the worker can't be reached: the
  *                                      page simply draws without it. Kept a while per person and day
  *
+ * SUGGESTIONS AND REELS (oracle/reels.ts, docs/oracle.md "Suggestions and reels"): what to open after an answer, and a reel of it.
+ *   GET    /v1/oracle/suggestions      { items }: what Chamen offered after its last answer, while the same chart is picked (else none)
+ *   GET    /v1/oracle/reel?item=&tz=   { item, reel | null, freshUntil, price, whose }: the kept reel while it holds; else null and what one costs.
+ *                                      Nothing is written or charged
+ *   POST   /v1/oracle/reel             { item, tz? }: the kept one while it holds (free), else a new one written, charged (Chamen's day budget)
+ *                                      and kept. 429 when the day's budget is used, 409 without a whole chart, 503 when it can't be written
+ *
  * The signed-in person's own. With BOTS off, or Chamen not set up (ORACLE_WORKER_URL, ORACLE_WORKER_SECRET), every route is 404 { code: "oracle_off" }.
  * Nothing a person typed is logged.
  */
@@ -36,13 +43,15 @@ import { places as defaultPlaces } from "../../places/index.js";
 import type { Place } from "../../places/types.js";
 import { randomUUID } from "node:crypto";
 import { dateWords, hasPlace, isComplete, partsOf, readBirth, skyLine, timeWords, whenFromParts, whenLine, whenOf, type BirthWhen, type Sky, type SkyDraft } from "../../oracle/birth.js";
-import { circleView, isOwnRef, oracleSpaces, parseRef } from "../../oracle/people.js";
+import { circleView, isOwnRef, oracleSpaces, parseRef, readFor } from "../../oracle/people.js";
 import { OTHERS_MAX, type OracleGender } from "../../oracle/store.js";
 import { getProfile } from "../../profile/store.js";
 import { birthPlaces, oracleBirthPlaces, type BirthPlaces } from "../../oracle/places.js";
 import { profilePerson, sessionOf, skyFromWords } from "../../oracle/run.js";
 import { oracleWorker, type OracleToday, type OracleWorker } from "../../oracle/worker.js";
 import { oracleStore, type OracleStore } from "../../oracle/store.js";
+import { openReel, type ReelDeps, type ReelMeter } from "../../oracle/reels.js";
+import { eventStore } from "../../shell/events.js";
 
 export interface OracleRouteDeps {
   rateLimit: unknown;
@@ -53,8 +62,10 @@ export interface OracleRouteDeps {
   places?: { place(q: string): Promise<Place | null> };
   /** The birthplace search (oracle/places.ts). Not given: Google's when configured, else `places`. */
   birthPlaces?: BirthPlaces;
-  /** Chamen's worker (today's line). Not given: the configured one. */
+  /** Chamen's worker (today's line, the reels). Not given: the configured one. */
   worker?: OracleWorker | null;
+  /** Where a reel's cost is written down in the person's activity (shell/events.ts). Not given: the server's. */
+  events?: ReelDeps["events"];
   now?: () => number;
 }
 
@@ -69,6 +80,8 @@ export function todayLanguage(language: string | null | undefined): string {
 }
 
 const ROUTE = "/v1/oracle/sky";
+const SUGGESTIONS = "/v1/oracle/suggestions";
+const REEL = "/v1/oracle/reel";
 const PLACES = "/v1/oracle/places";
 const FIELD_MAX = 120;
 
@@ -276,6 +289,41 @@ export function registerOracleRoutes(app: FastifyInstance, deps: OracleRouteDeps
     kept.set(key, { at: now(), today });
     if (kept.size > TODAY_KEPT_MAX) kept.delete(kept.keys().next().value!);
     return reply.header("cache-control", "no-store").send({ today });
+  });
+
+  // ------------------------------------------------------------------ suggestions and reels
+
+  app.get(SUGGESTIONS, rl, async (req, reply) => {
+    const user = await begin(req, reply);
+    if (!user) return reply;
+    const row = await store().get(user.id).catch(() => null);
+    const profile = await profilePerson(user.id).catch(() => null);
+    const who = await readFor(user.id, profile, store()).catch(() => null);
+    const s = row?.suggest;
+    return reply.header("cache-control", "no-store").send({ items: s && who && s.ref === who.ref ? s.items : [] });
+  });
+
+  const reelOf = async (req: FastifyRequest, reply: FastifyReply, item: unknown, tz: unknown, write: boolean) => {
+    const user = await begin(req, reply);
+    if (!user) return reply;
+    if (typeof item !== "string" || !/^[a-z0-9_.:#]{1,80}$/.test(item)) return reply.code(400).send({ code: "bad_request", message: "Which reading?" });
+    const profile = await getProfile(user).catch(() => null);
+    const t = Number(tz);
+    const r = await openReel({
+      worker: deps.worker !== undefined ? deps.worker : oracleWorker(), meter: deps.bots as ReelMeter, store: store(),
+      events: deps.events ?? eventStore(), now,
+    }, { userId: user.id, item, write, language: profile?.language ?? null, ...(Number.isFinite(t) && Math.abs(t) <= 900 ? { tzOffsetMinutes: t } : {}) });
+    if (!r.ok) return reply.code(r.status).header("cache-control", "no-store").send({ code: r.code, message: r.message });
+    const { ok: _ok, ...out } = r;
+    return reply.header("cache-control", "no-store").send(out);
+  };
+  app.get(REEL, rl, async (req, reply) => {
+    const q = (req.query ?? {}) as { item?: unknown; tz?: unknown };
+    return reelOf(req, reply, q.item, q.tz, false);
+  });
+  app.post(REEL, rl, async (req, reply) => {
+    const b = (req.body ?? {}) as { item?: unknown; tz?: unknown };
+    return reelOf(req, reply, b.item, b.tz, true);
   });
 
   app.get(PLACES, rl, async (req, reply) => {

@@ -26,7 +26,7 @@ const UNKNOWN = { due: false, name: "Aanya Sharma", source: "provider", via: "go
 const WHOLE = { sky: { place: "Mumbai, Maharashtra, India" }, line: "13 July 1994, 9:30 am, Mumbai", when: { date: "13 July 1994", time: "9:30 am", line: "13 July 1994, 9:30 am" } };
 const turn = (id: string, role: "me" | "bot", text: string) => ({ id, role, text, at: FIXED_NOW - 60_000, opens: [], approvals: [], paise: 0 });
 
-async function oraclePage(o: { blocks?: string[]; client?: "phone" | "desktop"; sky?: unknown; about?: unknown; today?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean } = {}) {
+async function oraclePage(o: { blocks?: string[]; client?: "phone" | "desktop"; sky?: unknown; about?: unknown; today?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean; suggestions?: unknown[] } = {}) {
   const calls: Array<{ method: string; path: string }> = [];
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "oracle", name: "Chamen", colour: "plum", purpose: ORACLE.purpose, builtin: true }], calls,
@@ -37,6 +37,7 @@ async function oraclePage(o: { blocks?: string[]; client?: "phone" | "desktop"; 
       "GET /v1/oracle/sky": o.sky ?? { sky: null, line: null, when: null },
       "GET /v1/bots/first-run/about": o.about ?? KNOWN,
       ...(o.today !== undefined ? { "GET /v1/oracle/today": { today: o.today } } : {}),
+      ...(o.suggestions ? { "GET /v1/oracle/suggestions": { items: o.suggestions } } : {}),
     },
   });
   const s = await buildBotsScreen({
@@ -392,5 +393,17 @@ describe("the bar's \"/\": one system, by name", () => {
     const p = await oraclePage({ sky: WHOLE });
     expect(p.nodes.some((n) => n.type === "MentionField")).toBe(false);
     expect(p.nodes.some((n) => String(n.props?.placeholder ?? "").includes("/ a system"))).toBe(true);
+  });
+});
+
+describe("what to open next, under the answer", () => {
+  const ITEM = { id: "bphs.house_detail:10", label: "Your 10th house", line: "Action, career", system: "Vedic (BPHS)", group: "bphs", fresh: "day" };
+  it("the last answer's suggestions as chips, each opening its reel; none before there is a conversation", async () => {
+    const turns = [turn("t1", "me", "Will I get the job?"), turn("t2", "bot", "Yes, after a second call.")];
+    const p = await oraclePage({ sky: WHOLE, turns, suggestions: [ITEM] });
+    expect(p.texts).toEqual(expect.arrayContaining(["Go deeper", "Your 10th house", "Vedic (BPHS)"]));
+    expect(p.every().some((a) => a.kind === "navigate" && (a as { screenId?: string }).screenId === "bots.oracle.reel" && JSON.stringify(a).includes("bphs.house_detail:10"))).toBe(true);
+    const fresh = await oraclePage({ sky: WHOLE, suggestions: [ITEM] });
+    expect(fresh.texts).not.toContain("Go deeper");
   });
 });

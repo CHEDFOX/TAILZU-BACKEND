@@ -232,3 +232,14 @@ describe("one system, by name (/vedic, /bazi, /kabbalah, /tarot)", () => {
     expect((f.asked[0] as { system?: string }).system).toBeUndefined();
   });
 });
+
+describe("what to open next, kept for the page", () => {
+  it("the answer's suggestions are kept for the chart the question was read for", async () => {
+    on();
+    const ITEM = { id: "bphs.yogas", label: "Yogas", line: "l", system: "Vedic (BPHS)", group: "bphs", fresh: "day" as const };
+    const store = await withSky();
+    const worker = { async answer(_a: unknown, onEvent: (e: { t: "text"; text: string }) => void) { onEvent({ t: "text", text: "Ok." }); return { text: "Ok.", route: null, cast: null, chart: true, suggestions: [ITEM], model: null, usd: 0.02 }; } };
+    await runOracle(deps(worker, store), req("/vedic what are my gifts?"));
+    expect((await store.get(ALICE))!.suggest).toMatchObject({ ref: "me", items: [ITEM] });
+  });
+});

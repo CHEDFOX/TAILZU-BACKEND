@@ -182,6 +182,13 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
             raise WorkerError("models_down", "The oracle can't reach a model right now. Nothing was lost; try again in a moment.", 503)
         say(again)
 
+    # What to open next (reels.py): from the system asked for, else from what the answer was read from. No model is asked.
+    try:
+        from .reels import suggest
+        suggestions = await suggest(req.message, history, req.system, result.get("route_state"))
+    except Exception:
+        suggestions = []
+
     cast = result.get("cast")
     return {
         "text": text.strip(),
@@ -194,6 +201,7 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
         "moment": {"at_ms": moment["at_ms"], "verdict": moment["verdict"]} if moment else None,
         "chart": bool(req.birth),
         "system": chosen["id"] if chosen else None,
+        "suggestions": suggestions,
         "tier": result.get("tier"),
         "model": model,
         "usd": round((usd or 0.0) + MACHINERY_USD, 5),

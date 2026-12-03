@@ -173,6 +173,8 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
     throw new BotError("model_down", message, 503);
   }
   await store.setRoute(r.userId, answer.route ?? null, now()).catch(() => undefined);
+  // What to open next (reels.ts), kept for the page to show under this answer: for the chart this question was read for.
+  if (remember) await store.setSuggest(r.userId, { ref: who.ref, items: answer.suggestions ?? [], at: now() }, now()).catch(() => undefined);
 
   let paise = usdToPaise(answer.usd, d.oracle?.fx ?? DEFAULT_USD_INR);
   const clean = scrub(answer.text || "I couldn't put an answer together. Ask it a little differently.");

@@ -4,6 +4,8 @@
     POST /v1/answer    signed (security.py); a question, the turns before it, the person's birth details if known, and the route the last
                        turn sent back. NDJSON when `stream` (status, text pieces, then the result), else one JSON
     POST /v1/today     signed (security.py); the person's birth details -> the day's line and the hour to leave alone (today.py)
+    POST /v1/catalog   signed; every suggestion there is (reels.py catalog): what X0 shows of each
+    POST /v1/reel      signed; one item written for one person: a title, a cover line and five pages, and what it cost (reels.py)
 
 Run: uvicorn server.main:create_app --factory. It refuses to start without ORACLE_WORKER_SECRET (32 characters or more), and keeps no
 access log: what a person asks is never written down here.
@@ -24,6 +26,7 @@ from .answer import AnswerRequest, answer
 from .config import Settings, load
 from .errors import WorkerError
 from .today import TodayRequest, today
+from .reels import ReelRequest, catalog, public, reel
 
 _BUSY = WorkerError("busy", "The oracle is busy. Try again in a moment.", 503)
 
@@ -78,6 +81,29 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         except Exception as e:  # never the birth details, only the kind of failure
             print(f"[oracle] today failed: {type(e).__name__}")
             raise WorkerError("failed", "Today's line couldn't be read just now.", 502) from None
+        finally:
+            gate.release()
+
+    @app.post("/v1/catalog")
+    async def catalog_route(request: Request):
+        await signed_body(request)
+        return JSONResponse({"items": [public(c) for c in catalog()]}, headers={"cache-control": "no-store"})
+
+    @app.post("/v1/reel")
+    async def reel_route(request: Request):
+        body = await signed_body(request)
+        try:
+            req = ReelRequest.model_validate_json(body)
+        except ValidationError as e:
+            raise WorkerError("bad_request", "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5]), 400) from None
+        await admit()
+        try:
+            return JSONResponse(await reel(req), headers={"cache-control": "no-store"})
+        except WorkerError:
+            raise
+        except Exception as e:  # never the birth details, only the kind of failure
+            print(f"[oracle] reel failed: {type(e).__name__}")
+            raise WorkerError("failed", "That reading couldn't be written just now. Try again in a moment.", 502) from None
         finally:
             gate.release()
 

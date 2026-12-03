@@ -25,7 +25,7 @@ import { usesLine, apiLine, stateLine, starters, liveOf, botDesk } from "./bots/
 import { type EditData, editParts, type App, editDesk } from "./bots/editDesk.js";
 import { type KeysData, keysParts, snippets, copyAction, codeBlock, type KeyView, type Usage, keysDesk } from "./bots/keysDesk.js";
 import {
-  type BotPageData, type BotView, enc, type Memory, type Linked, type Turn, A, lookOf, plural, ANSWERING, chatTurns, askBot, chatBar, SAY_DRAFT,
+  type BotPageData, type BotView, enc, type Memory, type Linked, type Turn, A, lookOf, plural, ANSWERING, chatTurns, askBot, chatBar,
   isDesk, setState, write, toast, link, refresh, inputBox, field, clockOf, MIN, WEEKDAYS, MONTHS, ifFilled, shortDate, clearState, dotLine,
 } from "./bots/parts.js";
 import {
@@ -62,8 +62,8 @@ import { botSessions, newSessionKey, SESSION_STATE, type BotSession } from "./bo
 import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
 import type { CircleView } from "../../../oracle/people.js";
-import type { OracleToday } from "../../../oracle/worker.js";
-import { PICKER as ORACLE_PICKER } from "../../../oracle/systems.js";
+import type { OracleSuggestion, OracleToday } from "../../../oracle/worker.js";
+import { oracleReelPage, type OracleReelData } from "./bots/oracleReel.js";
 import { mailPage, type MailPageData } from "./bots/mailPage.js";
 import { loadMail, mailScreens } from "./bots/mailScreens.js";
 import { mailInboxScreens } from "./bots/mailInbox.js";
@@ -96,7 +96,7 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   // `o.slug` is for a page that is a TAB: a tab root is fetched with no params, so there is nowhere to read one from.
   const slug = o.slug ?? slugParam(ctx);
   if (!slug) return {};
-  const [bot, memory, linked, chat, sessions, sky, about, mail, meet, cinema, notes, circle, today] = await Promise.all([
+  const [bot, memory, linked, chat, sessions, sky, about, mail, meet, cinema, notes, circle, today, suggestions] = await Promise.all([
     deps.api<{ bot?: BotView }>("GET", `/v1/bots/${enc(slug)}`).then((r) => r.bot).catch(() => undefined),
     deps.api<Memory>("GET", `/v1/bots/${enc(slug)}/memory`).catch(() => undefined),
     deps.api<{ connectors: Linked[] }>("GET", `/v1/bots/${enc(slug)}/connectors`).then((r) => r.connectors).catch(() => undefined),
@@ -121,6 +121,8 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
     slug === "oracle" ? deps.api<CircleView>("GET", "/v1/oracle/people").catch(() => undefined) : Promise.resolve(undefined),
     // Chamen's day: today's line and the hour to leave alone, for their own chart (routes/bots/oracle.ts TODAY).
     slug === "oracle" ? deps.api<{ today: OracleToday | null }>("GET", "/v1/oracle/today").then((r) => r?.today ?? undefined).catch(() => undefined) : Promise.resolve(undefined),
+    // What Chamen offered to open after its last answer (oracle/reels.ts), for the chart picked now.
+    slug === "oracle" ? deps.api<{ items: OracleSuggestion[] }>("GET", "/v1/oracle/suggestions").then((r) => r?.items ?? undefined).catch(() => undefined) : Promise.resolve(undefined),
   ]);
   // THE MOVES COUNTS, on their own route and only for a bot that is counting (docs: perms §4.6). They are asked for after
   // the bot is known, and only then, so a page that can never show them never reads a health row, and nothing on the bot's
@@ -133,7 +135,7 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   return {
     bot, memory, linked, turns: chat, ...(sessions ? { sessions } : {}), ...(moves ? { moves } : {}),
     ...(sky ? { sky } : {}), ...(about ? { about } : {}), ...(mail ? { mail } : {}), ...(meet ? { meet } : {}),
-    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(today ? { today } : {}), ...(made?.blueprint ? { made } : {}),
+    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(today ? { today } : {}), ...(suggestions?.length ? { suggestions } : {}), ...(made?.blueprint ? { made } : {}),
   };
 }
 
@@ -246,11 +248,7 @@ function chatPage(ctx: BotsCtx, d: BotPageData, o: { root?: boolean } = {}) {
         ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
         : [emptyState({ pose: "listen", title: `Ask ${bot.name} anything`, body: bot.purpose })]),
     ],
-    // Chamen's "/" reads through one system (oracle/systems.ts), as on its page.
-    ...(bot.slug === "oracle" ? { state: { [SAY_DRAFT]: {} } } : {}),
-    footer: [bot.slug === "oracle"
-      ? chatBar(ctx, bot.slug, bot.name, "Ask Chamen…  / a system", undefined, { commands: ORACLE_PICKER, commandsTitle: "Read through one system" })
-      : chatBar(ctx, bot.slug, bot.name)],
+    footer: [chatBar(ctx, bot.slug, bot.name)],
     gap: 18,
   });
 }
@@ -818,6 +816,17 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.talkThreads,
     load: (_ctx, deps) => deps.api<TalkThreadsData>("GET", TALK_THREADS_PATH).catch(() => ({ down: true })),
     build: (ctx, d) => talkThreadsPage(ctx, d),
+  }),
+  // One of Chamen's reels (screens/bots/oracleReel.ts): what it is and "Write it", or its pages (oracle/reels.ts).
+  screen<OracleReelData>({
+    id: SCREENS.oracleReel,
+    load: (ctx, deps) => {
+      const item = String(ctx.params.item ?? "");
+      if (!/^[a-z0-9_.:#]{1,80}$/.test(item)) return Promise.resolve({ down: true });
+      return deps.api<OracleReelData>("GET", `/v1/oracle/reel?item=${encodeURIComponent(item)}&tz=${ctx.tzOffsetMinutes}`)
+        .catch((err: unknown) => ({ down: true, ...(typeof (err as { body?: { message?: unknown } } | null)?.body?.message === "string" ? { message: (err as { body: { message: string } }).body.message } : {}) }));
+    },
+    build: (ctx, d) => oracleReelPage(ctx, d),
   }),
   screen<OraclePageData>({
     id: SCREENS.chat,

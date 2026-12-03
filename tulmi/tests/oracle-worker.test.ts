@@ -41,7 +41,7 @@ describe("the oracle's service", () => {
     const w = oracleWorker({ url: "http://oracle-worker:8000/", secret: SECRET, fetchFn, now: () => 1_700_000_000_000 })!;
     const events: unknown[] = [];
     const got = await w.answer(ASK, (e) => events.push(e));
-    expect(got).toEqual({ text: "Yes, and soon.", route: { picks: ["bphs.navamsa"] }, cast: null, shells: null, moment: null, chart: true, model: "anthropic/claude-sonnet-5.5@low", usd: 0.025 });
+    expect(got).toEqual({ text: "Yes, and soon.", route: { picks: ["bphs.navamsa"] }, cast: null, shells: null, moment: null, chart: true, suggestions: [], model: "anthropic/claude-sonnet-5.5@low", usd: 0.025 });
     expect(events).toEqual([{ t: "status", stage: "reading" }, { t: "text", text: "Yes, " }, { t: "text", text: "and soon." }]);
     const s = seen!;
     expect(s.url).toBe("http://oracle-worker:8000/v1/answer");
@@ -111,5 +111,40 @@ describe("the oracle's service", () => {
     expect((await oracleWorker({ url: "http://w", secret: SECRET, fetchFn: noHour })!.today!({ sky: SKY, session: "s" })).dead).toBeNull();
     const down = (async () => new Response(JSON.stringify({ code: "failed" }), { status: 502 })) as unknown as typeof fetch;
     await expect(oracleWorker({ url: "http://w", secret: SECRET, fetchFn: down })!.today!({ sky: SKY, session: "s" })).rejects.toBeInstanceOf(OracleUnavailable);
+  });
+});
+
+describe("suggestions, the catalog and a reel", () => {
+  const ITEM = { id: "kabbalah#path_letter", label: "Path letter", line: "The Hebrew letter of your path", system: "Kabbalah", group: "kabbalah", fresh: "day" };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("hands on the answer's suggestions, held to their shape", async () => {
+    const fetchFn = vi.fn(async () => ndjson([{ t: "result", result: { text: "x", route_state: null, cast: null, chart: true, usd: 0.02,
+      suggestions: [ITEM, { id: "BAD ID", label: "x" }, { ...ITEM, id: "draw.tarot", fresh: "hour" }] } }])) as unknown as typeof fetch;
+    const w = oracleWorker({ url: "http://w", secret: SECRET, fetchFn })!;
+    const got = await w.answer(ASK, () => undefined);
+    expect(got.suggestions!.map((s) => [s.id, s.fresh])).toEqual([["kabbalah#path_letter", "day"], ["draw.tarot", "hour"]]);
+  });
+
+  it("the catalog and a reel, signed, with what it cost; a reel that isn't one is said in words", async () => {
+    let path = "";
+    let sent: Record<string, unknown> = {};
+    const fetchFn = vi.fn(async (url: string, init: RequestInit) => {
+      path = new URL(url).pathname;
+      sent = JSON.parse((init.body as Buffer).toString("utf8"));
+      return path === "/v1/catalog" ? json({ items: [ITEM, { nope: 1 }] })
+        : json({ title: "Aleph", cover: "c", pages: [{ heading: "a", body: "b" }, { heading: "c", body: "d" }, { heading: "e", body: "f" }], item: ITEM, usd: 0.0088 });
+    }) as unknown as typeof fetch;
+    const w = oracleWorker({ url: "http://w", secret: SECRET, fetchFn })!;
+    expect(await w.catalog!()).toEqual([ITEM]);
+    const r = await w.reel!({ item: ITEM.id, sky: ASK.sky!, person: { name: "Aanya" }, session: "oracle:abc", language: "hi" });
+    expect(path).toBe("/v1/reel");
+    expect(sent).toMatchObject({ item: "kabbalah#path_letter", session: "oracle:abc", language: "hi", birth: { lat: 19.07, name: "Aanya" } });
+    expect(r).toMatchObject({ title: "Aleph", usd: 0.0088, item: ITEM });
+    expect(r.pages).toHaveLength(3);
+    const bad = oracleWorker({ url: "http://w", secret: SECRET, fetchFn: (async () => json({ title: "x", pages: [], item: ITEM })) as unknown as typeof fetch })!;
+    await expect(bad.reel!({ item: ITEM.id, sky: ASK.sky!, session: "s" })).rejects.toThrow("couldn't be written");
+    const no = oracleWorker({ url: "http://w", secret: SECRET, fetchFn: (async () => json({ code: "no_data", message: "This reading can't be made from your chart." }, 422)) as unknown as typeof fetch })!;
+    await expect(no.reel!({ item: ITEM.id, sky: ASK.sky!, session: "s" })).rejects.toThrow("This reading can't be made from your chart.");
   });
 });

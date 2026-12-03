@@ -22,9 +22,10 @@
 import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, primaryButton, C,
-  botBuddy, canBuddy, canMoments, botMoment, botAvatar, emptyState, shapes, when, canScrollX, scrollRow, hasBlock,
+  botBuddy, canBuddy, canMoments, botMoment, botAvatar, emptyState, shapes, when, canScrollX, scrollRow, hasBlock, open as openScreen, SCREENS,
 } from "../../kit.js";
-import type { OracleToday } from "../../../../oracle/worker.js";
+import type { OracleSuggestion, OracleToday } from "../../../../oracle/worker.js";
+import { suggestionChips } from "./oracleReel.js";
 import { vocab2 } from "../../../sdui2/build.js";
 import type { About } from "../firstRun/parts.js";
 import type { CircleView } from "../../../../oracle/people.js";
@@ -38,7 +39,7 @@ import { PICKER } from "../../../../oracle/systems.js";
 /** What the page reads of Chamen's own store (GET /v1/oracle/sky): the sky once it is whole, the when as soon as it is kept. */
 export interface OracleSkyView { sky: { place: string } | null; line: string | null; place?: string | null; when?: { date: string; time: string; line: string } | null }
 /** And the person's name and gender (the About you card's read, GET /v1/bots/first-run/about). */
-export type OraclePageData = BotPageData & { sky?: OracleSkyView; about?: About; circle?: CircleView; today?: OracleToday };
+export type OraclePageData = BotPageData & { sky?: OracleSkyView; about?: About; circle?: CircleView; today?: OracleToday; suggestions?: OracleSuggestion[] };
 /** The first questions: one open question and one yes-or-no question (read from the minute it is asked) that change with the day, the blunt
  *  one, and the shells or a tarot card (one day each). */
 const OPEN = ["What is this year asking of me?", "When will I meet the right person?", "Which work am I built for?", "What am I not seeing about money?"];
@@ -240,7 +241,9 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
   const talk: Node[] = [
     ...cardRow(ctx, rowCards),
     ...(turns.length
-      ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
+      ? [...chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 }),
+        // Under the last answer: what to open next, from the system that was asked (oracle/reels.ts), each a reel.
+        ...suggestionChips(d.suggestions ?? [], (i) => openScreen(SCREENS.oracleReel, { item: i.id }))]
       : known ? [row(startersOf(ctx).map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })] : []),
   ];
 

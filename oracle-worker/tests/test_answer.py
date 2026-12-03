@@ -105,6 +105,7 @@ def test_a_lens_is_read_by_its_own_pipeline_without_the_last_route(client, stand
     assert head.startswith("THE SYSTEM — they asked to be read through Vedic astrology alone")
     assert "THE MOMENT" not in head                                   # a yes-or-no question, but they asked for Vedic's answer
     assert ev[-1]["result"]["system"] == "bphs"
+    assert all(x["group"] == "bphs" for x in ev[-1]["result"]["suggestions"])      # what to open next: from Vedic only
 
 
 def test_a_whole_system_is_named_to_the_router_and_the_reply_reads_their_words(client, stand_ins):

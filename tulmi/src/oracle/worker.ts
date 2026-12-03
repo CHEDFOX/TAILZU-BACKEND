@@ -45,6 +45,8 @@ export interface OracleAnswer {
   moment?: { atMs: number; verdict: string } | null;
   /** Whether a chart was read (birth details were known). */
   chart: boolean;
+  /** What to open next (reels.py suggest): from the system asked for, else from what the answer was read from. */
+  suggestions?: OracleSuggestion[];
   model: string | null;
   usd: number;
 }
@@ -62,9 +64,44 @@ export interface OracleToday {
   receipt: string[];
 }
 
+/** One thing to open next, from the worker's catalog (oracle-worker/server/reels.py): every system, subsystem and method there is. */
+export interface OracleSuggestion {
+  id: string;
+  label: string;
+  line: string;
+  /** The system it belongs to, as people say it: "Vedic (BPHS)", "Kabbalah", "Draws". */
+  system: string;
+  /** The worker's group: "bphs", "kabbalah", "draw". */
+  group: string;
+  /** How long a reel of it holds: a moment, a throw or a draw an hour; anything else a day. */
+  fresh: "hour" | "day";
+}
+
+/** One reel, written for one person: a title, a cover line and its pages. */
+export interface OracleReel {
+  title: string;
+  cover: string;
+  pages: Array<{ heading: string; body: string }>;
+  item: OracleSuggestion;
+  usd: number;
+}
+
 export interface OracleWorker {
   answer(ask: OracleAsk, on: (e: OracleEvent) => void, signal?: AbortSignal): Promise<OracleAnswer>;
   today?(o: { sky: Sky; person?: OraclePerson | null; session: string; language?: string }): Promise<OracleToday>;
+  /** Every suggestion there is. */
+  catalog?(): Promise<OracleSuggestion[]>;
+  /** One item written for one person (paid: `usd` is what it cost). */
+  reel?(o: { item: string; sky: Sky; person?: OraclePerson | null; session: string; language?: string }): Promise<OracleReel>;
+}
+
+/** A suggestion as the worker sent it, held to its shape; null when it isn't one. */
+export function suggestionOf(v: unknown): OracleSuggestion | null {
+  const x = (v ?? {}) as Record<string, unknown>;
+  const str = (k: string, max: number) => (typeof x[k] === "string" ? (x[k] as string).slice(0, max) : "");
+  const id = str("id", 80);
+  if (!/^[a-z0-9_.:#]+$/.test(id) || !str("label", 1)) return null;
+  return { id, label: str("label", 60), line: str("line", 140), system: str("system", 60), group: str("group", 40), fresh: x.fresh === "hour" ? "hour" : "day" };
 }
 
 /** The service could not answer: down, busy, or no model reachable on its side. `message` is for the person. */
@@ -74,6 +111,9 @@ export class OracleUnavailable extends Error {
 
 const PATH = "/v1/answer";
 const TODAY = "/v1/today";
+const CATALOG = "/v1/catalog";
+const REEL = "/v1/reel";
+const REEL_TIMEOUT_MS = 120_000;
 const TODAY_TIMEOUT_MS = 30_000;
 const TIMEOUT_MS = 150_000;
 const DOWN = "Chamen couldn't be reached just now. Nothing was lost; try again in a moment.";
@@ -100,7 +140,40 @@ export function oracleWorker(o: { fetchFn?: FetchFn; url?: string; secret?: stri
     return { "content-type": "application/json", "x-tailzu-timestamp": String(timestamp), "x-tailzu-nonce": nonce, "x-tailzu-signature": signature };
   };
 
+  const post = async (path: string, payload: unknown, ms: number): Promise<Record<string, unknown>> => {
+    const body = Buffer.from(JSON.stringify(payload), "utf8");
+    let res: Response;
+    try {
+      res = await fetchFn(`${url}${path}`, { method: "POST", body, headers: headersFor(path, body), signal: AbortSignal.timeout(ms) });
+    } catch {
+      throw new OracleUnavailable("down", DOWN);
+    }
+    const r = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!res.ok || !r) {
+      const code = String((r as { code?: unknown } | null)?.code ?? "down");
+      const message = (r as { message?: unknown } | null)?.message;
+      throw new OracleUnavailable(code, typeof message === "string" && res.status !== 500 ? message.slice(0, 200) : DOWN);
+    }
+    return r;
+  };
+
   return {
+    async catalog() {
+      const r = await post(CATALOG, {}, TODAY_TIMEOUT_MS);
+      return (Array.isArray(r.items) ? r.items : []).map(suggestionOf).filter((x): x is OracleSuggestion => !!x);
+    },
+
+    async reel(o) {
+      const r = await post(REEL, { item: o.item, birth: birthOf(o.sky, o.person), session: o.session, language: (o.language ?? "en").slice(0, 16) }, REEL_TIMEOUT_MS);
+      const item = suggestionOf(r.item);
+      const pages = (Array.isArray(r.pages) ? r.pages : []).flatMap((p) => {
+        const x = (p ?? {}) as { heading?: unknown; body?: unknown };
+        return typeof x.body === "string" && x.body.trim() ? [{ heading: String(x.heading ?? "").slice(0, 80), body: x.body.slice(0, 900) }] : [];
+      }).slice(0, 8);
+      if (!item || typeof r.title !== "string" || pages.length < 3) throw new OracleUnavailable("failed", "That reading couldn't be written just now. Try again in a moment.");
+      return { title: r.title.slice(0, 80), cover: String(r.cover ?? "").slice(0, 240), pages, item, usd: typeof r.usd === "number" && Number.isFinite(r.usd) ? r.usd : 0 };
+    },
+
     async today(o) {
       const body = Buffer.from(JSON.stringify({ birth: birthOf(o.sky, o.person), session: o.session, language: (o.language ?? "en").slice(0, 16) }), "utf8");
       let res: Response;
@@ -166,6 +239,7 @@ export function oracleWorker(o: { fetchFn?: FetchFn; url?: string; secret?: stri
             moment: r.moment && typeof (r.moment as { at_ms?: unknown }).at_ms === "number"
               ? { atMs: (r.moment as { at_ms: number }).at_ms, verdict: String((r.moment as { verdict?: unknown }).verdict ?? "").slice(0, 200) }
               : null,
+            suggestions: (Array.isArray(r.suggestions) ? r.suggestions : []).map(suggestionOf).filter((x): x is OracleSuggestion => !!x).slice(0, 4),
             model: typeof r.model === "string" ? r.model : null, usd: typeof r.usd === "number" && Number.isFinite(r.usd) ? r.usd : 0,
           };
         }

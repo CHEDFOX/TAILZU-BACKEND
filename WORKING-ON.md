@@ -1,5 +1,12 @@
 # Being built right now (read before you start)
 
+## 3 Dec: CHAMEN SUGGESTS WHAT TO OPEN NEXT, AND EACH IS A REEL WRITTEN FOR YOU
+
+Under Chamen's last answer: up to three things to go deeper into, from the system that was asked (/vedic: Vedic only), else from what the
+answer read. Every system, subsystem and method Chamen knows is one (about 500, built in one loop from the worker's index). Each opens a reel:
+a cover and five pages written for the person from their chart and today's sky, paid (about ₹1, from Chamen's day), kept for the hour or the
+day, then written afresh. Migration 0127 (runs with the deploy); the oracle worker is rebuilt with it. docs/oracle.md "Suggestions and reels".
+
 ## 3 Dec: CHAMEN READS THROUGH ONE SYSTEM WHEN ASKED: /vedic, /bazi, /kabbalah, /tarot
 
 Starting a question with "/" and a system's name reads it through that system alone ("/vedic will I move this year?"). Typing "/" in

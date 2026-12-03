@@ -16,12 +16,12 @@ afterEach(() => { for (const k of Object.keys(ON)) delete process.env[k]; resetC
 
 type BirthPlaces = import("../src/oracle/places.js").BirthPlaces;
 
-async function app(o: { on?: boolean; birthPlaces?: BirthPlaces; worker?: unknown; now?: () => number } = {}) {
+async function app(o: { on?: boolean; birthPlaces?: BirthPlaces; worker?: unknown; now?: () => number; bots?: unknown; events?: unknown } = {}) {
   if (o.on !== false) { Object.assign(process.env, ON); resetConfigForTests(); }
   const a = Fastify();
   const store = new MemoryOracleStore();
   registerOracleRoutes(a, {
-    rateLimit: {}, bots: {}, store, places: { place: async (q) => (/mumbai/i.test(q) ? { lat: 19.07, lon: 72.87, label: "Mumbai, Maharashtra, India" } : null) },
+    rateLimit: {}, bots: o.bots ?? {}, store, ...(o.events ? { events: o.events as never } : {}), places: { place: async (q) => (/mumbai/i.test(q) ? { lat: 19.07, lon: 72.87, label: "Mumbai, Maharashtra, India" } : null) },
     ...(o.birthPlaces ? { birthPlaces: o.birthPlaces } : {}),
     ...(o.worker !== undefined ? { worker: o.worker as never } : {}), ...(o.now ? { now: o.now } : {}),
   });
@@ -151,3 +151,37 @@ describe("today, for Chamen's page", () => {
   });
 });
 
+
+describe("suggestions and reels over HTTP", () => {
+  const YOGAS = { id: "bphs.yogas", label: "Yogas", line: "The classical combinations", system: "Vedic (BPHS)", group: "bphs", fresh: "day" };
+  const PAGES = Array.from({ length: 5 }, (_, i) => ({ heading: `P${i}`, body: "b" }));
+
+  it("the suggestions are the last answer's, while the same chart is picked", async () => {
+    const { a, store } = await app();
+    expect((await a.inject({ method: "GET", url: "/v1/oracle/suggestions" })).json()).toEqual({ items: [] });
+    await store.setSuggest("dev-user", { ref: "me", items: [YOGAS as never], at: 1 }, 1);
+    expect((await a.inject({ method: "GET", url: "/v1/oracle/suggestions" })).json()).toEqual({ items: [YOGAS] });
+    await store.setSuggest("dev-user", { ref: "p:m1", items: [YOGAS as never], at: 1 }, 1);
+    expect((await a.inject({ method: "GET", url: "/v1/oracle/suggestions" })).json()).toEqual({ items: [] });
+  });
+
+  it("GET reads and never writes; POST writes, charges Chamen's day and keeps it", async () => {
+    const { resetReelCatalog } = await import("../src/oracle/reels.js");
+    resetReelCatalog();
+    const asked: unknown[] = [];
+    const spent: unknown[] = [];
+    const w = { answer: async () => ({}), catalog: async () => [YOGAS], reel: async (x: unknown) => { asked.push(x); return { title: "Your Yogas", cover: "c", pages: PAGES, item: YOGAS, usd: 0.01 }; } };
+    const { a } = await app({ worker: w, bots: { leftToday: () => 1000, spendToday: (...x: unknown[]) => spent.push(x) }, events: { add: async () => undefined } });
+    await put(a, { date: "13 July 1994", time: "9:30 am", place: "Mumbai" });
+    const look = await a.inject({ method: "GET", url: "/v1/oracle/reel?item=bphs.yogas&tz=330" });
+    expect(look.json()).toMatchObject({ item: YOGAS, reel: null, price: 100 });
+    expect(asked).toHaveLength(0);
+    const wrote = await a.inject({ method: "POST", url: "/v1/oracle/reel", payload: { item: "bphs.yogas", tz: 330 } });
+    expect(wrote.statusCode).toBe(200);
+    expect(wrote.json()).toMatchObject({ reel: { title: "Your Yogas" }, paise: 88 });
+    expect(spent).toEqual([["dev-user", "oracle", 88]]);
+    expect((await a.inject({ method: "GET", url: "/v1/oracle/reel?item=bphs.yogas" })).json()).toMatchObject({ reel: { title: "Your Yogas" }, paise: 0 });
+    expect((await a.inject({ method: "GET", url: "/v1/oracle/reel?item=../x" })).statusCode).toBe(400);
+    expect((await a.inject({ method: "GET", url: "/v1/oracle/reel?item=no.such" })).statusCode).toBe(404);
+  });
+});
