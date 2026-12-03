@@ -108,17 +108,29 @@ describe("the card", () => {
 });
 
 describe("what the ask carries", () => {
-  it("the files ride with the words, in the door's own field", () => {
+  it("the files ride with the words, in the door's own field: the copy that went up with the bubble", () => {
     const send = JSON.stringify(bar().find((n) => n.type === "TextField")!.on!.onSubmit);
-    expect(send).toContain('"attachments":"$state.attach"');
+    expect(send).toContain('"attachments":"$state.sentFiles"');
+    // Copied up before the box is emptied, so the call still has them once the box is clear.
+    expect(send.indexOf('{"kind":"setState","path":"sentFiles","value":"$state.attach"}')).toBeGreaterThan(-1);
+    expect(send.indexOf('{"kind":"setState","path":"sentFiles","value":"$state.attach"}')).toBeLessThan(send.indexOf('{"kind":"clearState","path":"attach"}'));
   });
   it("and a build with no upload sends no attachments at all", () => {
     const send = JSON.stringify(bar("phone", NO_UPLOAD).find((n) => n.type === "TextField")!.on!.onSubmit);
     expect(send).not.toContain("attachments");
   });
-  it("once it is sent, the file comes off the ask: the next one starts empty", () => {
-    const send = JSON.stringify(bar().find((n) => n.type === "TextField")!.on!.onSubmit);
-    expect(send).toContain('{"kind":"clearState","path":"attach"}');
+  it("once it is sent, the file comes off the ask AT ONCE, not when the answer is back: the next one starts empty", () => {
+    const send = bar().find((n) => n.type === "TextField")!.on!.onSubmit as any;
+    const flat = JSON.stringify(send);
+    // Before the call goes out, in the same breath as the words leave the box.
+    expect(flat.indexOf('{"kind":"clearState","path":"attach"}')).toBeLessThan(flat.indexOf('"kind":"callEndpoint"'));
+    expect(flat.indexOf('{"kind":"clearState","path":"shots"}')).toBeLessThan(flat.indexOf('"kind":"callEndpoint"'));
+  });
+  it("a send that fails puts the files back on the box with the words, so trying again is one tap", () => {
+    const flat = JSON.stringify(bar().find((n) => n.type === "TextField")!.on!.onSubmit);
+    const onError = flat.slice(flat.indexOf('"onError"'));
+    expect(onError).toContain('{"kind":"setState","path":"attach","value":"$state.sentFiles"}');
+    expect(onError).toContain('{"kind":"setState","path":"shots","value":"$state.sentShots"}');
   });
   it("the screen starts with the card shut and nothing attached", () => {
     expect(ASK_BAR_STATE).toEqual({ insert: false, attach: [], shots: [], up: null, sent: null });
@@ -162,13 +174,14 @@ describe("the card grows with what you chose", () => {
    * on its way, and nothing outside the card said so.
    */
   it("A PICTURE PER FILE, its source bound to the copy still on the phone", () => {
-    const imgs = bar().filter((n) => n.type === "Image");
+    // (What has been SENT is drawn over the bubble from its own copy, sentShots: askMoment.ts.)
+    const imgs = bar().filter((n) => n.type === "Image" && !String((n.bind as any)?.source).startsWith("sentShots"));
     expect(imgs.length, "eight in the card, eight above the bar").toBe(16);
     expect(imgs.map((n) => (n.bind as any).source)).toEqual(Array.from({ length: 2 }, () => Array.from({ length: 8 }, (_, i) => `shots.${i}`)).flat());
     for (const n of imgs) expect(n.props!.contentFit).toBe("cover");
   });
   it("each one is drawn only once there is a file in its place, so neither grows past what is on the ask", () => {
-    const slots = bar().filter((n) => (n.children ?? []).some((c) => c.type === "Image"));
+    const slots = bar().filter((n) => (n.children ?? []).some((c) => c.type === "Image" && !String((c.bind as any)?.source).startsWith("sentShots")));
     expect(slots.length).toBe(16);
     expect(slots.map((n) => n.visibleIf)).toEqual(Array.from({ length: 2 }, () => Array.from({ length: 8 }, (_, i) => ({ truthy: `attach.${i}` }))).flat());
   });

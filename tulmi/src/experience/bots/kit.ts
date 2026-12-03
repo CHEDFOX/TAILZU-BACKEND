@@ -43,7 +43,7 @@ import { icon, peekKey, statusMark, tabGlyph, tailzuMark, type IconName, type Ma
 import type { BotsLive, LiveBot, NeedsItem } from "./live.js";
 import { C, botLook, type BotLook } from "./palette.js";
 import { botRoute, SCREENS } from "./ids.js";
-import { failed as momentFailed, SENT_WORDS, start as momentStart, streamed as momentStreamed } from "./askMoment.js";
+import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
 export { C, PALETTE_HEX, botLook, BUILTIN_SLUGS, type BotLook } from "./palette.js";
 export { icon, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark, ICONS, type IconName, type Mark, type TabId } from "./glyphs.js";
@@ -1219,7 +1219,7 @@ export const answerParams = (message: string): Record<string, unknown> => ({
   finds: "$state.asked.shell.finds",
 });
 
-export function askAction(client: Client, path = "ask", ctx?: BotsCtx, o: { attachments?: string } = {}): ActionSpec {
+export function askAction(client: Client, path = "ask", ctx?: BotsCtx, o: { files?: MomentFiles } = {}): ActionSpec {
   // Given the screen's ctx: the moment an ask is out (askMoment.ts): the words up as a bubble at once, the box cleared, the answer
   // written in as it comes.
   if (ctx) return askMomentAction(ctx, path, o);
@@ -1249,23 +1249,24 @@ export function askAction(client: Client, path = "ask", ctx?: BotsCtx, o: { atta
 }
 
 /** askAction, the moment's way (askMoment.ts): the same call and answer, the words up as a bubble first, the answer streamed. */
-function askMomentAction(ctx: BotsCtx, path: string, o: { attachments?: string } = {}): ActionSpec {
+function askMomentAction(ctx: BotsCtx, path: string, o: { files?: MomentFiles } = {}): ActionSpec {
   return {
     kind: "condition", if: { falsy: path }, then: { kind: "toast", message: "Type what you need first" }, else: keptOffline(ctx.client, { message: `$state.${path}`, clear: path }, {
       kind: "sequence", actions: [
-        ...momentStart({ message: `$state.${path}`, from: path, busy: "asking" }),
+        // The files go up with the bubble and off the box the moment it is sent (askMoment.ts); a failed send puts them back.
+        ...momentStart({ message: `$state.${path}`, from: path, busy: "asking", ...(o.files ? { files: o.files } : {}) }),
         momentStreamed(ctx, {
           kind: "callEndpoint", method: "POST", path: ASK_PATH,
           // The files the person inserted ride with the words: the ask door reads `attachments` and routes on them
           // (a bot with the `files` skill is worth 3 to the door when one is there).
-          body: { message: SENT_WORDS, device: ctx.client, mode: "text", bot: "any", tz: ctx.tzOffsetMinutes, ...(o.attachments ? { attachments: o.attachments } : {}) },
+          body: { message: SENT_WORDS, device: ctx.client, mode: "text", bot: "any", tz: ctx.tzOffsetMinutes, ...(o.files ? { attachments: SENT_ATTACHMENTS } : {}) },
           assignTo: "asked",
           onSuccess: { kind: "sequence", actions: [
             { kind: "setState", path: "asking", value: false },
-            ...(o.attachments ? [{ kind: "clearState", path: o.attachments.replace(/^\$state\./, "") } as ActionSpec, { kind: "clearState", path: "sent" } as ActionSpec] : []),
+            ...(o.files ? [{ kind: "clearState", path: "sent" } as ActionSpec, { kind: "clearState", path: SENT_ATTACHMENTS.slice("$state.".length) } as ActionSpec] : []),
             { kind: "navigate", screenId: SCREENS.ask, params: answerParams(SENT_WORDS) },
           ] },
-          onError: momentFailed({ busy: "asking", from: path, then: { kind: "toast", message: "Couldn't reach your bots. Try again.", tone: "error" } }),
+          onError: momentFailed({ busy: "asking", from: path, ...(o.files ? { files: o.files } : {}), then: { kind: "toast", message: "Couldn't reach your bots. Try again.", tone: "error" } }),
         }),
       ],
     }),
@@ -1465,6 +1466,12 @@ export interface PageOpts {
    */
   startAtEnd?: boolean;
   /**
+   * With startAtEnd: the state path that holds while an answer is on its way (Talk's `asking`). Meanwhile the phone's page stays
+   * where it is, however the answer written in above the box grows; once it lets go, the page shows the new turn from its start, not
+   * its end (Screen.tsx). A build that does not know it keeps following the end, as before.
+   */
+  holdEndWhile?: string;
+  /**
    * Under the page, outside what scrolls: the phone's footer (as `footer`), the window's foot of the main column (the column becomes
    * the scrolling part and this, at the window's full height). A bot's stage with his thought.
    */
@@ -1566,7 +1573,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
       ...(o.pinned ?? []),
       {
         type: "Screen",
-        props: { paddingBottom: 24, ...(atEnd(ctx, o) ? { startAtEnd: true } : {}) },
+        props: { paddingBottom: 24, ...(atEnd(ctx, o) ? { startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } : {}) },
         style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: o.back ? 8 : 16, gap: o.gap ?? 22 },
         children: [...backNode(o), ...o.body],
       },

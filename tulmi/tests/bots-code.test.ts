@@ -366,7 +366,8 @@ describe("Tell Xode what to do, with a file", () => {
       expect(lint).toEqual([]);
       expect(json, JSON.stringify(params)).toContain("Insert a photo or a file");
       // While a file is on the box the send asks Xode with it; with none it does what it always did.
-      expect(json).toContain('"attachments":"$state.attach"');
+      expect(json).toContain('"attachments":"$state.sentFiles"');
+      expect(json).toContain('{"kind":"setState","path":"sentFiles","value":"$state.attach"}');
       expect(json).toContain('{"any":[{"truthy":"attach.0"}');
     }
     // A build that cannot upload keeps the bar as it was, with no key.
