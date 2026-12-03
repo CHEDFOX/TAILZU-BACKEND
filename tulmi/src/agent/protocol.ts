@@ -340,8 +340,10 @@ export function readFlowAsk(v: unknown, carriesMedia = false): AgentFlowAsk | nu
 /** What the picture is a crop of. Anything but one image on the screen is
  *  taken to be the window, which is the larger claim and the safer one. */
 function readPictureInfo(v: unknown): AgentPicture {
-  const region = v && typeof v === "object" ? (v as Record<string, unknown>).region : undefined;
-  return { region: region === "element" ? "element" : "window" };
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const region = o.region === "element" ? "element" : "window";
+  // Sent to act on: only ever the whole window, whose places are where to click.
+  return region === "window" && o.act === true ? { region, act: true } : { region };
 }
 
 const PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;

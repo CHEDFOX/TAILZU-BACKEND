@@ -347,6 +347,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   site_taste: 3336, // 3033 measured
   site_discover: 1804, // 1640 measured
   ask_planner: 4904, // 4458 measured
+  ask_hands: 3340, // 3033 measured
   ask_vision: 4519, // 4108 measured
   writer: 4322, // 3929 measured
   edit_selection: 1756, // 1596 measured

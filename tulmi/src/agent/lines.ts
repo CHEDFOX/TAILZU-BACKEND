@@ -96,7 +96,12 @@ export type ActionLine =
   | { verb: "WRITE" | "REWRITE"; text: string }
   | { verb: "KEY"; keys: string }
   | { verb: "SCROLL"; dir: "up" | "down" | "left" | "right"; id?: string }
-  | { verb: "OPEN"; app: string; url?: string };
+  | { verb: "OPEN"; app: string; url?: string }
+  /** A click at a place in the step's picture (0–1000 across and down it), or on a thing of the screen list by its id (a line of
+   *  text read off the window included: its middle), on a step that acts by the picture (ask_hands). */
+  | { verb: "CLICK" | "DOUBLECLICK" | "RIGHTCLICK"; at?: [number, number]; id?: string; label: string }
+  /** A drag from one place in the picture to another. */
+  | { verb: "DRAG"; from: [number, number]; to: [number, number]; label: string };
 
 /** How a model writes a place in the picture: x first, as [x,y,w,h] and
  *  (x,y), or y first, as Gemini's [ymin,xmin,ymax,xmax] and [y,x]. */
@@ -105,6 +110,9 @@ export type SpotOrder = "xy" | "yx";
 /** How an answer's lines are read: in the order its model was taught. */
 export interface ParseOptions {
   order?: SpotOrder;
+  /** The hands' places in the picture's own pixels (a model that clicks by pixels, told the picture's size): CLICK and DRAG
+   *  numbers are turned into the 0–1000 every event carries. Absent: they are 0–1000 already. */
+  pixels?: { w: number; h: number };
 }
 
 /** USE notion.search_pages {"query":"launch"}: a tool of a connected app. */
@@ -334,6 +342,28 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
       const why = (HANDOVER_WHY as readonly string[]).includes(kind) ? (kind as AgentHandoverWhy) : "other";
       const text = clip(unmark(unquote(bar >= 0 ? arg.slice(bar + 1) : arg.replace(/^\S+\s*/, ""))), SAY_MAX);
       return { verb, why, text: text || "Your turn: finish this part, then press Continue." };
+    }
+    case "CLICK":
+    case "DOUBLECLICK":
+    case "RIGHTCLICK": {
+      // "CLICK (512, 88) | Export": a place in the picture (a box is clicked at its centre), then what it is.
+      const got = readSpot(inUnits(arg, opts.pixels), opts.order ?? "xy");
+      if (!got) return null;
+      if ("id" in got.spot) return { verb, id: got.spot.id, label: readLabel(got.rest) };
+      const at = centreOf(got.spot);
+      if (!at) return null;
+      return { verb, at, label: readLabel(got.rest) };
+    }
+    case "DRAG": {
+      // "DRAG (300, 640) -> (520, 640) | Exposure slider".
+      const a = readSpot(inUnits(arg, opts.pixels), opts.order ?? "xy");
+      if (!a) return null;
+      const between = /^\s*(?:->|→|to\b|,)\s*/i.exec(a.rest);
+      if (!between) return null;
+      const b = readSpot(inUnits(a.rest.slice(between[0].length), opts.pixels), opts.order ?? "xy");
+      const from = a && centreOf(a.spot), to = b && centreOf(b.spot);
+      if (!from || !to || (from[0] === to[0] && from[1] === to[1])) return null;
+      return { verb, from, to, label: readLabel(b!.rest) };
     }
     case "SEARCH": {
       const query = clip(unmark(unquote(arg)), SEARCH_MAX);
@@ -591,6 +621,27 @@ function readLabel(rest: string): string {
 const sameSpot = (a: AgentSpot, b: AgentSpot) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
+ * The spot at the start of `s`, its numbers turned from the picture's own pixels into thousandths of it (x across its width, y
+ * down its height, alternately: [x,y,w,h] and (x,y) alike). Anything else, and anything with no size given, as it is.
+ */
+function inUnits(s: string, px: ParseOptions["pixels"]): string {
+  if (!px || !(px.w > 0) || !(px.h > 0)) return s;
+  const m = /^(\s*)([[(])([^\])]*)([\])])/.exec(s);
+  if (!m) return s;
+  const nums = m[3]!.split(/[\s,]+/).filter(Boolean);
+  if (!nums.length || nums.length > 4 || !nums.every((n) => /^-?\d+(?:\.\d+)?$/.test(n))) return s;
+  const scaled = nums.map((n, i) => String(Math.round((Number(n) * PICTURE_UNITS) / (i % 2 === 0 ? px.w : px.h))));
+  return `${m[1]}${m[2]}${scaled.join(",")}${m[4]}${s.slice(m[0].length)}`;
+}
+
+/** A place in the picture as one point: a point as it is, a box at its centre; an id is no place in the picture. */
+function centreOf(spot: AgentSpot): [number, number] | null {
+  if ("pt" in spot) return spot.pt;
+  if ("box" in spot) return [Math.round(spot.box[0] + spot.box[2] / 2), Math.round(spot.box[1] + spot.box[3] / 2)];
+  return null;
+}
+
+/**
  * One DRAW line's mark, or null when it cannot be read as one: an unknown
  * kind, a spot missing, a number that is not 1 to 9, a path of fewer than 2
  * or more than PATH_MAX points, a label with no text, an arrow to where it
@@ -702,6 +753,9 @@ export interface ReaderRules {
   search?: boolean;
   /** CARD lines honoured: the device keeps Ask's card closed until it is asked for (capability CardOnDemand). */
   cardOnDemand?: boolean;
+  /** CLICK, DOUBLECLICK, RIGHTCLICK and DRAG honoured: a do-step that acts by its picture (ask_hands, capability PictureHands).
+   *  Without it they are read and ignored. */
+  hands?: boolean;
 }
 
 /** The text's TeX, as the symbols it stands for. */
@@ -808,6 +862,7 @@ export class LineReader {
   private readonly connectors: boolean;
   private readonly search: boolean;
   private readonly cardOnDemand: boolean;
+  private readonly hands: boolean;
   private cardSent = false;
   private readonly saysMax: number;
   private readonly drawsMax: number;
@@ -830,6 +885,7 @@ export class LineReader {
     this.connectors = rules.connectors === true && !this.picture;
     this.search = rules.search === true && !this.picture;
     this.cardOnDemand = rules.cardOnDemand === true;
+    this.hands = rules.hands === true && this.picture;
     this.saysMax = rules.says ?? SAYS_MAX;
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
     this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
@@ -1013,6 +1069,15 @@ export class LineReader {
 
   private action(line: ActionLine): ReaderOut[] {
     const id = "id" in line ? line.id : undefined;
+    // A place in the picture is acted on only by the hands that see (ask_hands), and never in show mode.
+    if (line.verb === "CLICK" || line.verb === "DOUBLECLICK" || line.verb === "RIGHTCLICK" || line.verb === "DRAG") {
+      if (!this.hands || this.mode === "show") return [];
+      // By id: only one of this screen's (a line of text read off it may be clicked, as a person clicks words they see).
+      if (id !== undefined && !this.ids.has(id)) return this.out({ t: "error", code: "bad_target", message: "That isn't on the screen any more." });
+      this.acts += 1;
+      this.done = true;
+      return [{ act: line }];
+    }
     if (this.mode === "show") return id !== undefined ? this.point(id) : [];
     const chained = this.acts > 0;
     if (line.verb !== "SCROLL" && id && isOcrLine(id) && this.ids.has(id)) {

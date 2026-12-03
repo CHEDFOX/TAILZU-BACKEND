@@ -57,7 +57,7 @@ import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
 import { LineReader, LineSplitter, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, signInCardOn, withStepNotes } from "./prompt.js";
+import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, signInCardOn, withStepNotes } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
@@ -67,6 +67,7 @@ import { getConfig } from "../config.js";
 import type { UseOutcome } from "../connectors/tasks.js";
 import { sensitiveApp } from "../pipeline/sensitive.js";
 import type { WebLookup } from "./webLookup.js";
+import { imageSize } from "../media/strip.js";
 
 export interface StepContext {
   req: AgentStepRequest;
@@ -253,7 +254,11 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // Words asked for (a poem, a story, three names) with no text box waiting for them are the answer, said in the card: a show run, which
   // never acts — not a do run that goes looking for a field to type them into (grammar.ts wantsWords).
   const textWaiting = req.screen.elements.some((e) => e.focused && (e.role === "field" || e.role === "area" || e.role === "combo")) || !!req.screen.field;
-  const mode = ctx.image || ctx.video ? "show" : wantsWords(first, names) && !textWaiting ? "show" : modeOf(first, names);
+  // THE HANDS THAT SEE: a picture of the whole window sent to act on (req.picture.act, from a device that said "PictureHands"),
+  // in an app whose controls the list mostly lacks. Its words decide show or do, as a step with no picture's would.
+  const hands = !!ctx.image && req.picture?.act === true && req.picture.region === "window" && req.capabilities?.includes("PictureHands") === true;
+  const mode = hands ? (wantsWords(first, names) && !textWaiting ? "show" : modeOf(first, names))
+    : ctx.image || ctx.video ? "show" : wantsWords(first, names) && !textWaiting ? "show" : modeOf(first, names);
   sink.emit({ t: "heard", text: said, mode });
   // THE FLOW, right after what was heard, to a device that asked for it (agent/flow.ts). A clip or a picture the
   // words want ends the step here, before any model: the device sends the same step again with it.
@@ -266,6 +271,10 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     return { path: "look", mode, words: 0, audioSeconds };
   }
   if (ctx.video) return answerVideo(ctx, deps, sink, { said, video: ctx.video, audioSeconds });
+  if (hands && mode === "do") {
+    const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}) };
+    return actByPicture(ctx, deps, sink, { said, image: ctx.image!, audioSeconds, scene });
+  }
   if (ctx.image) return answerPicture(ctx, deps, sink, { said, image: ctx.image, audioSeconds });
 
   // Trusted only for a device told so: its own lowering then matches this one.
@@ -508,6 +517,36 @@ async function answerPicture(
 }
 
 /**
+ * The hands that see (ask_hands): a do-step with a picture of the whole window, to a model that can see. It acts by the list
+ * where it can and at places in the picture where it must, one action a step; the next step brings a new picture.
+ */
+async function actByPicture(
+  ctx: StepContext,
+  deps: StepDeps,
+  sink: EventSink,
+  s: { said: string; image: AgentImage; audioSeconds: number; scene: Scene },
+): Promise<StepResult> {
+  const { req } = ctx;
+  const maxSteps = req.job && ctx.jobMaxSteps ? Math.max(ctx.maxSteps, ctx.jobMaxSteps) : ctx.maxSteps;
+  const result: StepResult = { path: "picture", mode: "do", words: 0, audioSeconds: s.audioSeconds };
+  // A model that clicks by pixels (every one but Gemini, which is taught thousandths) is told the picture's size and answers in it.
+  const got = imageSize(s.image.data, s.image.mime.replace(/^image\//, "").replace("jpg", "jpeg"));
+  const size = got && got.width > 0 && got.height > 0 ? { w: got.width, h: got.height } : undefined;
+  const pixels = (model: string) => (size && drawOrderFor(model) === "xy" ? size : undefined);
+  return follow(ctx, deps, sink, {
+    reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "do", {
+      picture: true, hands: true, draws: 0, flow: takesFlow(ctx), cardOnDemand: req.capabilities?.includes("CardOnDemand") === true,
+    }),
+    stream: deps.plan(stableBlock("ask_hands"), (model: string) => agentHandsContent(req, s.said, s.image, maxSteps, drawOrderFor(model), pixels(model)), deps.signal, { deep: false }),
+    order: drawOrderFor,
+    pixels,
+    scene: s.scene,
+    nothing: NOT_FOUND,
+    result,
+  });
+}
+
+/**
  * The clip path: the clip and the question to a model that watches, read as
  * the picture path's answer is (one step, show mode, sentences as they come),
  * with two differences. Its marks name ids only (ReaderRules.places): the
@@ -551,6 +590,8 @@ async function follow(
     stream: AsyncIterable<PlanChunk>;
     /** How the model that wrote a line places things in the picture. */
     order: (model: string) => SpotOrder;
+    /** The picture's size, when the model that wrote a line clicks by its pixels (the hands, a model that is not Gemini). */
+    pixels?: (model: string) => { w: number; h: number } | undefined;
     scene: Scene;
     nothing: string;
     result: StepResult;
@@ -581,7 +622,8 @@ async function follow(
     for (const piece of splitSay(raw)) await takeOne(piece, model);
   };
   const takeOne = async (raw: string, model: string) => {
-    let line = parseLine(raw, req.platform, { order: f.order(model) });
+    const px = f.pixels?.(model);
+    let line = parseLine(raw, req.platform, { order: f.order(model), ...(px ? { pixels: px } : {}) });
     if (!line && afterSay && raw.trim() && !raw.trim().startsWith("```")) line = parseLine(`SAY ${raw.trim()}`, req.platform, { order: f.order(model) });
     if (!line) return;
     afterSay = line.verb === "SAY";
@@ -756,6 +798,13 @@ async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scen
       if (!text) return { words: 0, fail: "I couldn't write that." };
       return { event: withRisk({ kind: "type", text }, scene), words: countWords(text) };
     }
+    // A place in the picture, by the hands that see (ask_hands): its risk is read from what the model says it acts on.
+    case "CLICK":
+    case "DOUBLECLICK":
+    case "RIGHTCLICK":
+      return { event: withRisk({ kind: "click", ...(line.id ? { id: line.id } : { at: line.at }), ...(line.verb === "RIGHTCLICK" ? { button: "right" as const } : {}), ...(line.verb === "DOUBLECLICK" ? { count: 2 as const } : {}), ...(line.label ? { label: line.label } : {}) }, scene), words: 0 };
+    case "DRAG":
+      return { event: withRisk({ kind: "drag", at: line.from, to: line.to, ...(line.label ? { label: line.label } : {}) }, scene), words: 0 };
     case "REWRITE": {
       const selection = req.screen.selection?.trim();
       if (!selection) return { words: 0, fail: "Select the text first, then ask me again." };

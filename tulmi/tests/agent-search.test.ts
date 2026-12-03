@@ -123,6 +123,15 @@ describe("what every step is told", () => {
     expect(PRIVATE_NOTE).toMatch(/never generic/);
   });
 
+  it("a computer that can be worked by looking is told to LOOK for what its list lacks", async () => {
+    const { LOOK_TO_ACT_NOTE } = await import("../src/agent/prompt.js");
+    expect(agentUserMessage(req("apply the blue filter", { capabilities: ["PictureHands"] }), "apply the blue filter", "do", 8)).toContain(LOOK_TO_ACT_NOTE);
+    expect(agentUserMessage(req("apply the blue filter"), "apply the blue filter", "do", 8)).not.toContain(LOOK_TO_ACT_NOTE);
+    expect(agentUserMessage(req("what is this?", { capabilities: ["PictureHands"] }), "what is this?", "show", 8)).not.toContain(LOOK_TO_ACT_NOTE);
+    expect(DO_NOTE).toMatch(/in charge of this computer/);
+    expect(DO_NOTE).toMatch(/files directly/);
+  });
+
   it("a task on a computer is finished end to end; a question or a phone is not told so", () => {
     expect(agentUserMessage(req("color grade this clip warmer"), "color grade this clip warmer", "do", 8)).toContain(DO_NOTE);
     expect(agentUserMessage(req("what does deliver do?"), "what does deliver do?", "show", 8)).not.toContain(DO_NOTE);
