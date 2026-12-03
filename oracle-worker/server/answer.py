@@ -51,7 +51,17 @@ class AnswerRequest(BaseModel):
     last_route: Optional[Dict[str, Any]] = None
     session: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9:_\-]+$")
     language: str = Field(default="en", max_length=16)
+    # One system, asked for by name (systems.py): "bphs", "kabbalah", "tarot", "shells", ... None reads through all of them.
+    system: Optional[str] = Field(default=None, max_length=32, pattern=r"^[a-z_]{2,32}$")
     stream: bool = True
+
+    @field_validator("system")
+    @classmethod
+    def _known_system(cls, v):
+        from .systems import of
+        if v is not None and of(v) is None:
+            raise ValueError("unknown system")
+        return v
 
     @field_validator("last_route")
     @classmethod
@@ -69,23 +79,39 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
     from app.core import llm
     from app.services.oracle.pipeline import process_oracle_query
 
+    from . import systems as one
     history = [t.model_dump() for t in req.history]
+    chosen = one.of(req.system)
     emit({"t": "status", "stage": "reading"})
     try:
+        # One system asked for: a lens is Plutto's own single-tradition pipeline; a whole system or a draw is the router asked with
+        # it named. A fresh ask either way, so the last route (picked across traditions) is not reused.
+        lens = chosen["id"] if chosen and chosen["kind"] == "lens" else "plutto"
         result = await process_oracle_query(
-            req.message, req.birth.model_dump() if req.birth else None, history, "plutto",
-            session_id=req.session, last_route=req.last_route)
+            one.routed(chosen, req.message) if chosen else req.message, req.birth.model_dump() if req.birth else None, history, lens,
+            session_id=req.session, last_route=None if chosen else req.last_route)
     except llm.ModelsUnavailable:
         raise WorkerError("models_down", "The oracle can't reach a model right now. Nothing was lost; try again in a moment.", 503)
 
+    if chosen and chosen["kind"] == "draw" and (result.get("cast") or {}).get("deck") != chosen["id"]:
+        # The draw they named, laid here when the router did not lay it.
+        from datetime import datetime as _now
+        from app.services.oracle.cast import cast as lay, seed_for
+        c = lay(chosen["id"], req.message, seed_for(req.session, req.message, chosen["id"], _now.now().strftime("%Y-%m-%d %H:%M")),
+                (result.get("intent") or {}).get("question_type") or "general")
+        if c:
+            result["cast"] = {k: c.get(k) for k in ("deck", "title", "spread", "spread_name", "picks", "extra")}
+            result["system_prompt"] = c["brief"] + "\n\n" + result["system_prompt"]
+
     # X0's own (moment.py): the shells, thrown when asked for; else a yes-or-no question gets the chart of the minute it was asked.
-    # Either is put at the top of what the reply reads, as the pipeline puts a tarot draw.
+    # Either is put at the top of what the reply reads, as the pipeline puts a tarot draw. A named system other than the shells
+    # gets neither: they asked for that system's answer.
     from .moment import moment_brief, shells_cast, wants_moment, wants_shells
     moment = None
-    if not result.get("cast") and wants_shells(req.message):
+    if (chosen["kind"] == "shells") if chosen else (not result.get("cast") and wants_shells(req.message)):
         result["cast"] = shells_cast(req.session, req.message)
         result["system_prompt"] = result["cast"]["brief"] + "\n\n" + result["system_prompt"]
-    elif req.birth and not result.get("cast") and wants_moment(req.message):
+    elif not chosen and req.birth and not result.get("cast") and wants_moment(req.message):
         try:
             from app.services.oracle.engine_cache import get_cached_engine
             from datetime import datetime as _dt
@@ -96,6 +122,8 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
             moment = None
         if moment:
             result["system_prompt"] = moment["brief"] + "\n\n" + result["system_prompt"]
+    if chosen:
+        result["system_prompt"] = one.brief(chosen) + "\n\n" + result["system_prompt"]
 
     emit({"t": "status", "stage": "thinking"})
     intent = result.get("intent") or {}
@@ -165,6 +193,7 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
         "shells": cast.get("shells") if isinstance(cast, dict) and cast.get("deck") == "shells" else None,
         "moment": {"at_ms": moment["at_ms"], "verdict": moment["verdict"]} if moment else None,
         "chart": bool(req.birth),
+        "system": chosen["id"] if chosen else None,
         "tier": result.get("tier"),
         "model": model,
         "usd": round((usd or 0.0) + MACHINERY_USD, 5),

@@ -1,5 +1,11 @@
 # Being built right now (read before you start)
 
+## 3 Dec: CHAMEN READS THROUGH ONE SYSTEM WHEN ASKED: /vedic, /bazi, /kabbalah, /tarot
+
+Starting a question with "/" and a system's name reads it through that system alone ("/vedic will I move this year?"). Typing "/" in
+Chamen's bar lists the main ones. A misspelt name still finds its system (/kalabbah is Kabbalah); a name Chamen doesn't know gets the
+list back, free. Needs the oracle worker rebuilt with the deploy (it is). docs/oracle.md "One system, by name".
+
 ## 3 Dec: SRIBBU NO LONGER ASKS FOR A DOMAIN BEFORE ANYTHING ELSE
 
 Sribbu's page opened the mail set-up (business name and domain) over everything when there was no business, and its only way out left

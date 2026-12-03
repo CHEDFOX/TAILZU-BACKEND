@@ -29,6 +29,8 @@ export interface OracleAsk {
   /** Not the person's id: a hash of it, so the service can keep one model for the whole conversation (core/llm.py on its side). */
   session: string;
   language?: string;
+  /** One system to read through (systems.ts): the worker's id, "bphs", "kabbalah", "tarot", "shells", ... Absent: all of them. */
+  system?: string;
 }
 
 export interface OracleCast { deck: string; title: string; spread: string; picks: Array<{ position: string; name: string; reversed: boolean }> }
@@ -127,6 +129,7 @@ export function oracleWorker(o: { fetchFn?: FetchFn; url?: string; secret?: stri
         message: ask.message, history: ask.history,
         birth: ask.sky ? birthOf(ask.sky, ask.person) : null,
         last_route: ask.route ?? null, session: ask.session, language: (ask.language ?? "en").slice(0, 16), stream: true,
+        ...(ask.system ? { system: ask.system } : {}),
       }), "utf8");
       const timeout = AbortSignal.timeout(TIMEOUT_MS);
       let res: Response;

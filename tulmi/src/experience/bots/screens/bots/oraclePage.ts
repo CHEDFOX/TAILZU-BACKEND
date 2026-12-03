@@ -32,7 +32,8 @@ import { cardsDue, cardsState, openCards, oracleCards } from "./oracleCards.js";
 import { addCards, peopleCard, peopleState, personInitial, PP } from "./oraclePeople.js";
 import { plusCircle } from "../spaces/start.js";
 import { randomUUID } from "node:crypto";
-import { type BotPageData, ANSWERING, askBot, chatBar, chatTurns, isDesk, lookOf } from "./parts.js";
+import { type BotPageData, ANSWERING, SAY_DRAFT, askBot, chatBar, chatTurns, isDesk, lookOf } from "./parts.js";
+import { PICKER } from "../../../../oracle/systems.js";
 
 /** What the page reads of Chamen's own store (GET /v1/oracle/sky): the sky once it is whole, the when as soon as it is kept. */
 export interface OracleSkyView { sky: { place: string } | null; line: string | null; place?: string | null; when?: { date: string; time: string; line: string } | null }
@@ -248,9 +249,10 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
     pullBot: { top: true, bottom: true, newAt: "bottom", ...(d.turns ? { items: d.turns.map((t) => t.id) } : {}) },
     body: [...cards, ...people, head, ...talk],
     // Nothing to ask until the sky is kept: Chamen reads nothing without it (and oracle/run.ts refuses too).
-    footer: known ? [chatBar(ctx, bot.slug, bot.name, "Ask Chamen…")] : [],
+    // "/" reads through one system (oracle/systems.ts): the bar lists the ones people reach for; any of them can be typed.
+    footer: known ? [chatBar(ctx, bot.slug, bot.name, "Ask Chamen…  / a system", undefined, { commands: PICKER, commandsTitle: "Read through one system" })] : [],
     gap: 18,
-    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false, [TODAY_OPEN]: false },
+    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false, [TODAY_OPEN]: false, [SAY_DRAFT]: {} },
   });
   // The nudge is vocabulary-2 motion: the screen says it needs the motion block (only a build that has it is sent one).
   return canNudge(ctx, rowCards.length) ? vocab2(built) : built;

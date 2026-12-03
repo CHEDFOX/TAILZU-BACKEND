@@ -206,7 +206,7 @@ describe("Chamen's page", () => {
   });
 
   it("has nothing to ask with until the sky is kept, and the ask bar once it is", async () => {
-    const bar = (p: Awaited<ReturnType<typeof oraclePage>>) => p.nodes.some((n) => n.type === "TextField" && n.props?.placeholder === "Ask Chamen…");
+    const bar = (p: Awaited<ReturnType<typeof oraclePage>>) => p.nodes.some((n) => n.type === "TextField" && n.props?.placeholder === "Ask Chamen…  / a system");
     expect(bar(await oraclePage({ about: KNOWN }))).toBe(false);
     expect(bar(await oraclePage({ sky: { sky: null, line: null, when: { date: "13 July 1994", time: "", line: "13 July 1994, time not known" } }, about: KNOWN }))).toBe(false);
     expect(bar(await oraclePage({ sky: WHOLE, about: KNOWN }))).toBe(true);
@@ -373,3 +373,24 @@ describe("the nudge's springs", () => {
   });
 });
 
+
+describe("the bar's \"/\": one system, by name", () => {
+  it("lists the systems where the build draws the \"/\" field, and sends what was typed", async () => {
+    const p = await oraclePage({ sky: WHOLE, can: [...DRAWS, "MentionField", "MentionCommands"] });
+    const f = p.nodes.find((n) => n.type === "MentionField")!;
+    expect(f).toBeDefined();
+    const props = f.props as { commands: Array<{ name: string; line?: string }>; bots: unknown[]; people: unknown[]; draftPath: string; placeholder: string };
+    expect(props.commands.slice(0, 2)).toEqual([{ name: "vedic", line: "Vedic astrology, your birth chart" }, { name: "bazi", line: "BaZi, the four pillars" }]);
+    expect(props.bots).toEqual([]);
+    expect(props.people).toEqual([]);
+    expect(props.draftPath).toBe("sayDraft");
+    expect(p.state.sayDraft).toEqual({});
+    expect(p.every(f).some((a) => a.kind === "setState" && a.path === "sent" && a.value === "$state.sayDraft.text")).toBe(true);
+  });
+
+  it("an older build keeps the plain box, where typing /vedic does the same", async () => {
+    const p = await oraclePage({ sky: WHOLE });
+    expect(p.nodes.some((n) => n.type === "MentionField")).toBe(false);
+    expect(p.nodes.some((n) => String(n.props?.placeholder ?? "").includes("/ a system"))).toBe(true);
+  });
+});

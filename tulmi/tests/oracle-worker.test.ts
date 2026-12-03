@@ -57,6 +57,11 @@ describe("the oracle's service", () => {
     expect(JSON.parse((seen!.init.body as Buffer).toString("utf8")).birth).toMatchObject({ name: "Aanya Sharma", gender: "female", place: "Mumbai" });
     await w.answer({ ...ASK, sky: null, person: { name: "Aanya Sharma", gender: "female" } }, () => undefined);
     expect(JSON.parse((seen!.init.body as Buffer).toString("utf8")).birth).toBeNull();
+
+    // One system, by name: sent only when asked for.
+    expect(sent.system).toBeUndefined();
+    await w.answer({ ...ASK, system: "kabbalah" }, () => undefined);
+    expect(JSON.parse((seen!.init.body as Buffer).toString("utf8")).system).toBe("kabbalah");
   });
 
   it("says in words when the service cannot answer", async () => {

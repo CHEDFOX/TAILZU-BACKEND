@@ -25,7 +25,7 @@ import { usesLine, apiLine, stateLine, starters, liveOf, botDesk } from "./bots/
 import { type EditData, editParts, type App, editDesk } from "./bots/editDesk.js";
 import { type KeysData, keysParts, snippets, copyAction, codeBlock, type KeyView, type Usage, keysDesk } from "./bots/keysDesk.js";
 import {
-  type BotPageData, type BotView, enc, type Memory, type Linked, type Turn, A, lookOf, plural, ANSWERING, chatTurns, askBot, chatBar,
+  type BotPageData, type BotView, enc, type Memory, type Linked, type Turn, A, lookOf, plural, ANSWERING, chatTurns, askBot, chatBar, SAY_DRAFT,
   isDesk, setState, write, toast, link, refresh, inputBox, field, clockOf, MIN, WEEKDAYS, MONTHS, ifFilled, shortDate, clearState, dotLine,
 } from "./bots/parts.js";
 import {
@@ -63,6 +63,7 @@ import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
 import type { CircleView } from "../../../oracle/people.js";
 import type { OracleToday } from "../../../oracle/worker.js";
+import { PICKER as ORACLE_PICKER } from "../../../oracle/systems.js";
 import { mailPage, type MailPageData } from "./bots/mailPage.js";
 import { loadMail, mailScreens } from "./bots/mailScreens.js";
 import { mailInboxScreens } from "./bots/mailInbox.js";
@@ -245,7 +246,11 @@ function chatPage(ctx: BotsCtx, d: BotPageData, o: { root?: boolean } = {}) {
         ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
         : [emptyState({ pose: "listen", title: `Ask ${bot.name} anything`, body: bot.purpose })]),
     ],
-    footer: [chatBar(ctx, bot.slug, bot.name)],
+    // Chamen's "/" reads through one system (oracle/systems.ts), as on its page.
+    ...(bot.slug === "oracle" ? { state: { [SAY_DRAFT]: {} } } : {}),
+    footer: [bot.slug === "oracle"
+      ? chatBar(ctx, bot.slug, bot.name, "Ask Chamen…  / a system", undefined, { commands: ORACLE_PICKER, commandsTitle: "Read through one system" })
+      : chatBar(ctx, bot.slug, bot.name)],
     gap: 18,
   });
 }

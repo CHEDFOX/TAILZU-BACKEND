@@ -9,6 +9,8 @@
  *                    gender from the profile (the About you card's, or Chamen's last card). Not known yet and the message holds it ("13 July
  *                    1994, 9:30 am, Mumbai")? It is read (birth.ts), the place found (places/), kept, and said back in the notes. Still no whole
  *                    sky: there is no reading. The engine is not asked, nothing is charged, and the answer sends them to the cards
+ *   1b. one system   "/vedic will I move?" (systems.ts): the question goes to the service with that system, which reads through it alone. A
+ *                    /name Chamen does not know is answered with the ones it does, before anything is asked or charged
  *   2. the turns     what the bot's thread kept (memory.ts), as for any bot; an API caller sends its own
  *   3. the answer    the service (worker.ts), streamed: its words go out as they come, then the route is kept for the next turn
  *   4. memory        after an owner's chat turn, as for any bot
@@ -27,6 +29,7 @@ import type { AuthedUser } from "../auth/supabase.js";
 import { getProfile } from "../profile/store.js";
 import { isComplete, readBirth, skyLine, skyOf, type Sky } from "./birth.js";
 import { readFor } from "./people.js";
+import { bareAsk, isDrawn, labelOf, menuText, systemOf } from "./systems.js";
 import { oracleStore, type OracleStore } from "./store.js";
 import { oracleWorker, OracleUnavailable, type OraclePerson, type OracleWorker } from "./worker.js";
 
@@ -93,6 +96,22 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   const remember = r.surface === "chat" || r.surface === "command";
   const notes: string[] = [];
 
+  // "/vedic will I move?" reads through that one system (systems.ts). A /name Chamen does not know is answered with the ones it does: no charge.
+  const asked = systemOf(r.message);
+  if (asked && "unknown" in asked) {
+    const text = menuText(asked.unknown);
+    r.onText?.(text);
+    emit({ t: "text", text });
+    const out: BotAnswer = {
+      bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null },
+      text, paise: 0, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: now() - t0,
+    };
+    emit({ t: "result", result: out });
+    return out;
+  }
+  const chosen = asked && "system" in asked ? asked.system : null;
+  const question = chosen ? asked!.rest || bareAsk(chosen) : r.message;
+
   emit({ t: "status", stage: "reading" });
   const [row, mem, profile] = await Promise.all([
     store.get(r.userId).catch(() => null),
@@ -144,7 +163,9 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   const history = r.history?.length ? r.history : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
   let answer;
   try {
-    answer = await worker.answer({ message: r.message, history, sky, person, route, session: sessionOf(who.own ? r.userId : `${r.userId}:${who.ref}`) },
+    answer = await worker.answer({
+      message: question, history, sky, person, route, session: sessionOf(who.own ? r.userId : `${r.userId}:${who.ref}`), ...(chosen ? { system: chosen.id } : {}),
+    },
       (e) => { if (e.t === "status") emit(e); else r.onText?.(e.text); }, r.signal);
   } catch (err) {
     if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
@@ -163,6 +184,7 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   } else if (answer.cast?.picks.length) {
     notes.push(`Drawn for you (${answer.cast.title}): ${answer.cast.picks.map((p) => `${p.position}, ${p.name}${p.reversed ? " reversed" : ""}`).join("; ")}.`);
   }
+  if (chosen && !isDrawn(chosen)) notes.push(`Read only through ${labelOf(chosen)}.`);
   if (answer.moment) notes.push(`Read from the minute you asked, ${clockAt(answer.moment.atMs, r.tzOffsetMinutes)}.`);
   emit({ t: "text", text });
 

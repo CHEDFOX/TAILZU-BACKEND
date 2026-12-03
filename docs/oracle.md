@@ -55,6 +55,25 @@ Two things the worker adds to a turn on its own (`oracle-worker/server/moment.py
   `ODU`) and handed to the reply as the heart of the answer. The note: "Thrown for you: 9 of 16 shells mouth up (Osa)." The answer also carries
   the sixteen as they fell (`shells`), for a chat that wants to draw them.
 
+### One system, by name
+
+"/vedic will I move this year?" reads through Vedic astrology alone; "/bazi", "/kabbalah", "/tarot", "/shells" the same for theirs
+(`src/oracle/systems.ts` on X0, `oracle-worker/server/systems.py` on the worker).
+
+* **The bar.** On a build that draws the "/" field (MentionField with MentionCommands), typing "/" in Chamen's bar (its page and its chat) lists
+  the ones people reach for, each with a line: vedic, bazi, western, kp, kabbalah, numerology, tarot, iching, runes, shells, humandesign, mayan,
+  places. Picking one puts "/name " in the words. Any older build keeps the plain box, where typing "/vedic …" does the same. More can be typed than
+  are listed (/saju, /tibetan, /ziwei, /lenormand, /qimen, …).
+* **The name forgives.** Its own spelling, its other names (/jyotish, /chinese, /cards), the same letters in another order (/kalabbah), or up to
+  two letters off (one for a short name). Only one nearest match is taken. The names chat keeps (/help, /new, …) are never a system.
+* **What it does.** The question goes without its /name, with `system` (the worker's id). A tradition the engine reads (bphs, kp, western,
+  chinese, mandala) runs Plutto's own single-tradition pipeline, which searches and picks inside it. A whole system (kabbalah, numerology, …)
+  or a draw is Plutto's router asked with it named, so it is shortlisted and kept to. A draw the router did not lay is laid by the worker. The
+  shells are X0's throw. The reply reads THE SYSTEM at the top: only this one, in its own terms. A named system gets no Prashna moment and does
+  not reuse the last route. The note: "Read only through Vedic astrology." (a draw has its own note, of what fell).
+* **Nothing after it.** "/tarot" alone asks "What do I most need to hear right now?"; a chart system "What do you see for me right now?".
+* **A /name it does not know** gets the list back, before anything is asked or charged. The worker refuses an unknown id too (400).
+
 ### Today
 
 The top of Chamen's page, once their chart is whole: the day's line for them, a dial of the day with the hour to leave alone cut out of it, and
@@ -254,13 +273,17 @@ the engine): a change to how Plutto's chat replies belongs there too.
   then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer; today's card, its hour in 12-hour words,
   "How do you know?" closed until tapped; the first questions changing with the day; the row on a phone, in the window and on an older
   phone; the nudge's two springs, stepped like the device's, and the nudged screen passing the publish gate).
+* `tulmi/tests/oracle-systems.test.ts` and the "one system, by name" tests in `oracle-run` and `oracle-page`: the forgiving name (/kalabbah,
+  /numerlogy, /human-design), only at the start, never a name chat keeps; the question sent without it, with the system; a draw's own question
+  when none was typed; an unknown name answered free; the bar's "/" list on a build that draws it, the plain box elsewhere.
 * `tulmi/tests/oracle-places.test.ts`: Google's suggestions and the picked place in one session, the server's own when Google refuses or there is
   no key, and neither the key nor anything typed in a log line.
 * `oracle-worker/tests/test_moment.py`: yes-or-no questions told apart (English, Hinglish, Hindi) from open ones and requests; the throw
   (sixteen, the same seed the same, the odù by the number up); the moment and the throw at the top of what the reply reads; today's line passing or
   refused by the guard, the written line when no model answers, kept for the day.
 * `oracle-worker/tests/`: the signature (the media worker's vector), the answer streamed with the pipeline and the model stood in for, a failure,
-  and the server's database and payment keys never reaching the engine.
+  and the server's database and payment keys never reaching the engine; one system by name (a lens through its own pipeline, a whole system
+  and a draw named to the router, a draw laid when the router laid another, the shells by name, an unknown id refused).
 
 **Needs a live check**: the worker built and running on the VPS with the real keys; an answer from the real models; the card and the chat on a
 phone; the characters drawn by a build that plays looks.
