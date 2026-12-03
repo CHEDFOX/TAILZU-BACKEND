@@ -23,7 +23,7 @@ This holds for every chat: Xobe, each bot's own chat, Xode, a space, a person.
 | Your words, a bot's words | long press: the system's own select and Copy | select and Ctrl/⌘ C, or right-click → Copy |
 | A whole answer | **Copy** under it (beside Share and Report) | the same |
 | A picture | long press: the picture is copied | right-click → Copy Image |
-| A picture on the clipboard | a **Paste picture** key over the box | Ctrl/⌘ V in the box |
+| A picture on the clipboard | long press in the box → **Paste** (as in the Claude app; on an older build, a **Paste picture** key over the box) | Ctrl/⌘ V in the box |
 | Files copied in Finder or Explorer | — | Ctrl/⌘ V in the box (up to 8, one upload each) |
 | The insert card's Paste | the picture if there is one, else the words | the same |
 
@@ -69,20 +69,35 @@ their pictures, the composer), `ask.ts` (the ask bar, the insert card).
 
 ## 4. The phone
 
-The phone's JavaScript ships over the air (expo-updates); expo-clipboard is already in the binary.
+The phone's JavaScript ships over the air (expo-updates); expo-clipboard is already in the binary. The box's own Paste
+taking a picture is native code (`modules/tulmi-paste`), so it comes with the next app build; until then the Paste key does
+the same job.
 
 * **Text** (`src/sdui/components/Text.tsx`): `selectable={props.selectable === true}`.
 * **copyImage** (`src/sdui/actions.ts`): downloads the picture to the cache, reads it as base64, `Clipboard.setImageAsync`,
   says "Picture copied" (knob `toast.pictureCopied`), and deletes the file.
-* **The Paste key** (`src/sdui/components/pasteKey.tsx`). A phone's text box cannot take a picture through its own Paste
-  (iOS offers Paste only for words; Android pastes a picture as nothing), so a box whose node has `on.onPasteFiles` shows a
-  small **Paste picture** key while it has the keyboard and a picture is on the clipboard. Asking whether there is a picture
+* **The box's own Paste** (`modules/tulmi-paste`, armed from `src/sdui/components/pasteKey.tsx`). React Native's text box
+  takes only words through its Paste: iOS shows no Paste at all with only a picture copied, and Android pastes a picture as
+  nothing. So the box whose node has `on.onPasteFiles` is armed while it has the keyboard (`armPaste`), and then:
+  * **iOS** hooks React Native's two boxes (`RCTUITextField`, `RCTUITextView`, `canPerformAction:` and `paste:`): the armed
+    box offers Paste when a picture is copied, and a Paste with no words on the clipboard takes the pictures (a GIF stays a
+    GIF, a PNG a PNG, anything else a JPEG). Asking whether a picture is there shows no prompt, and reading it inside a Paste
+    the person chose shows no "Allow Paste". Every other box, and a Paste with words, goes on to React Native unchanged.
+  * **Android** gives the armed box a content receiver for pictures and videos (`ViewCompat.setOnReceiveContentListener`):
+    the long press's Paste hands them over, and so do the keyboard's picture, GIF and clipboard keys. An item with words of
+    its own stays words.
+
+  Each picture is copied into the app's cache as "Pasted picture[ n].ext" (at most 8) and sent to JavaScript ("onPasted");
+  the box runs its `on.onPasteFiles` once per file, one after the other (`pasteCore.ts sendPasted`), as a picked photo goes.
+  On such a binary the Paste key is not shown.
+* **The Paste key** (`src/sdui/components/pasteKey.tsx`), on a binary without `tulmi-paste`: a box whose node has
+  `on.onPasteFiles` shows a small **Paste picture** key while it has the keyboard and a picture is on the clipboard. Asking whether there is a picture
   (`hasImageAsync`) shows no prompt. On iOS 16 and later the key is the system's own paste button (`ClipboardPasteButton`,
   UIPasteControl), which hands the picture over with the press and shows no "Allow Paste" prompt; elsewhere it is ours, and
   the upload reads the clipboard. Pressed, the key goes until the clipboard changes or the person comes back to the app.
   Used by `TextField.tsx` and `MentionField.tsx`.
-* **pick "clipboard"** (`src/media/media.ts fromClipboard`): the picture the system button handed over (`event.data`), else
-  `getImageAsync`; written to the cache as "Pasted picture.jpg|png" and sent like any picked file. None: `onCancel`.
+* **pick "clipboard"** (`src/media/media.ts fromClipboard`): the file the box's own Paste handed over (`event.file`, a
+  `file://` in the cache), else the picture the system button handed over (`event.data`), else `getImageAsync`; written to the cache as "Pasted picture.jpg|png" and sent like any picked file. None: `onCancel`.
 
 ## 5. The window
 
@@ -106,7 +121,8 @@ menu. Copy under answers works on today's build as soon as the server is deploye
 
 A build that declares none of the three gets the tree it always had, plus the **Copy** link under answers (its action is one
 every build runs). A phone without TextSelect also gets the long press that copies a whole message; a phone without CopyImage
-gets the share sheet on a picture's long press if it has MediaSave, else nothing.
+gets the share sheet on a picture's long press if it has MediaSave, else nothing. A phone binary without `tulmi-paste` takes a
+pasted picture through the **Paste picture** key instead of the box's own Paste; the server sends both the same tree.
 
 ## 7. Where everything is
 
@@ -115,16 +131,21 @@ gets the share sheet on a picture's long press if it has MediaSave, else nothing
 | The rules | `tulmi/src/experience/bots/copy.ts` |
 | The contract | `shared/types/sdui.ts` "Copy and paste in a chat", `UploadPick`, `NodeEvent` `onPasteFiles`, `ActionSpec` `copyImage` |
 | A pasted file's upload | `tulmi/src/experience/bots/media.ts pasteAdd` |
-| Phone | `app/src/sdui/components/{Text,TextField,MentionField,pasteKey}.tsx`, `app/src/sdui/actions.ts`, `app/src/media/media.ts`, `app/src/sdui/registry.ts` |
+| Phone | `app/src/sdui/components/{Text,TextField,MentionField,pasteKey}.tsx`, `app/src/sdui/components/pasteCore.ts`, `app/src/sdui/actions.ts`, `app/src/media/media.ts`, `app/src/sdui/registry.ts` |
+| Phone, native | `app/modules/tulmi-paste/` (`ios/TulmiPasteModule.swift`, `android/…/TulmiPasteModule.kt`), reached through `app/src/device/natives.ts tulmiPaste()` |
 | Window | `src/app/media.js`, `src/app/sdui/{nodes,navigation,mention}.js`, `src/main/contextMenu.js`, `src/main/main.js`, `src/main/preload.js` |
 
 ## 8. Tests, and what needs a live check
 
 * Server: `tulmi/tests/chat-copy-paste.test.ts` (words, answers, Xode, pictures, the boxes, the insert card, older builds).
-* Phone: `app/src/media/mediaCore.test.ts` (a pasted file's name).
+* Phone: `app/src/media/mediaCore.test.ts` (a pasted file's name), `app/src/sdui/components/pasteCore.test.ts` (what the
+  native Paste hands over: kept, dropped, at most 8, one upload after another). The native code is type-checked by CI:
+  `keyboard-ios.yml` job `paste` (Swift) and `keyboard-android.yml` (the Kotlin, in the full compile).
 * Window: `src/app/media.test.js` (paste, Finder's files, words left alone, the insert card's Paste),
   `src/app/bots.test.js` and `src/app/mention.test.js` (the wiring), `src/main/contextMenu.test.js` (the menu).
 
-Needs a real device: the iOS paste button's look over the box; a long press on a selectable answer on Android (the system's
+Needs a real device: a long press in the box → Paste with a screenshot copied, on an iPhone and on Android (and Gboard's
+clipboard chip and a GIF from its keyboard), and that a Paste with words still pastes words; the iOS paste button's look over
+the box on an older build; a long press on a selectable answer on Android (the system's
 selection handles); Copy Image from the right-click on Windows and macOS; pasting a screenshot and Finder/Explorer files into
 the window's box.
