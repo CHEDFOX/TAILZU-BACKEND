@@ -535,6 +535,8 @@ const EnvSchema = z.object({
    * tidied there. Needs no account, key or migration, so it is on whether CONNECTORS is or not; false turns it off.
    */
   AGENT_DEVICE_FILES: bool(true),
+  /** Ask may look things up on the web in the middle of a step (its SEARCH line, agent/webLookup.ts). Each general web search counts against WEB_SEARCH_DAILY. */
+  AGENT_WEB_SEARCH: bool(true),
   /**
    * Which catalog apps (src/connectors/catalog.ts) people may connect, comma
    * separated ("notion,linear"). Every catalog entry ships disabled because its

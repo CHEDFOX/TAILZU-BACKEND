@@ -20,9 +20,9 @@ export const W = {
   welcomeP: "Everything here is a bot. Tell them what you need; they do the work.",
   start: "Start",
   phoneH: "Your phone number",
-  phoneP: "We text you a 6-digit code. New here? This makes your account.",
+  phoneP: "Sign in to your account, or make a new one. We text you a 6-digit code.",
   emailH: "Your email",
-  emailP: "We email you a 6-digit code. New here? This makes your account.",
+  emailP: "Sign in to your account, or make a new one. We email you a 6-digit code.",
   sendCode: "Send code",
   trustH: "Your bots never act for you in secret",
   trustP: "They never post, send or message anyone without asking you first.",
@@ -128,12 +128,14 @@ export interface DeskOpts {
   main: Node[];
   foot?: Node;
   state?: Record<string, unknown>;
+  /** The mark and the name top left. Off on the sign-in steps (Welcome, Sign in, Code): nothing above them but the step. */
+  brand?: boolean;
 }
 
-/** The window's header: the mark and Tailzu, and something on the right. */
-export function deskHeader(right: Node | null): Node {
+/** The window's header: the mark and X0 Bot (unless `brand` is off), and something on the right. */
+export function deskHeader(right: Node | null, brand = true): Node {
   return row([
-    row([tailzuMark(26), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3, lineHeight: 22 })], { gap: 10 }),
+    ...(brand ? [row([tailzuMark(26), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3, lineHeight: 22 })], { gap: 10 })] : []),
     grow(),
     ...(right ? [right] : []),
   ], { minHeight: 44, gap: 12, width: "100%", maxWidth: 1080, alignSelf: "center" });
@@ -142,7 +144,7 @@ export function deskHeader(right: Node | null): Node {
 /** The window's two columns: Blip and the words on the left, the thing to do on the right. */
 export function deskBody(o: DeskOpts): Node[] {
   return [
-    deskHeader(o.right ?? null),
+    deskHeader(o.right ?? null, o.brand !== false),
     row([
       // Bases as lengths: the window reads a bare number in a flex property as a ratio.
       col(o.left, { flexGrow: 1, flexShrink: 1, flexBasis: "300px", minWidth: 0, gap: 16 }),

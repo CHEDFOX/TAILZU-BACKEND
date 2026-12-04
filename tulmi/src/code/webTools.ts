@@ -109,6 +109,10 @@ export class DailyCounter {
 
 const shared = new DailyCounter();
 export function resetWebCountersForTests(): void { shared.reset(); }
+/** One general web search for this person, if their day has one left (WEB_SEARCH_DAILY): Ask's SEARCH (agent/webLookup.ts) counts here too. */
+export function takeWebSearch(userId: string, now = Date.now()): boolean {
+  return shared.take(userId, "search", getConfig().WEB_SEARCH_DAILY, now);
+}
 
 // ------------------------------------------------------------------- the deps
 

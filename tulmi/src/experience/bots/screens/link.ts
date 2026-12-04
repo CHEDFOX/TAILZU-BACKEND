@@ -33,7 +33,7 @@ export interface LinkData {
   status: "pending" | "approved" | "denied" | "used" | "expired";
   createdAt: number;
   expiresAt: number;
-  /** The account can approve (it has an address to sign the computer in with). */
+  /** The account can approve: any real account (one with an address or a number; a number-only one is given a sign-in address). */
   canApprove: boolean;
   /** Which account the computer would be signed in as. */
   account?: string;
@@ -219,7 +219,7 @@ function link(ctx: BotsCtx, d: LinkData | undefined) {
   if (!d.canApprove) {
     return cli
       ? gone(ctx, "This account can't approve it", "Sign in to X0 Bot with your own account, then try again.")
-      : gone(ctx, "Sign in with your number there", "This account uses a phone number to sign in. On the computer, choose Phone and type your number.");
+      : gone(ctx, "This account can't approve it", "Sign in to X0 Bot on this phone with your own account, then scan the code again.");
   }
   return approve(ctx, d, ref);
 }

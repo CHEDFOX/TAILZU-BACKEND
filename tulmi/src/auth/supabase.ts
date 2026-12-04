@@ -9,6 +9,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getConfig } from "../config.js";
 import { digest, sameSecret } from "./secret.js";
 import { DEVICE_TOKEN_PREFIX, deviceTokens } from "./deviceTokens.js";
+import { realEmail } from "./signInAddress.js";
 
 let client: SupabaseClient | null = null;
 let verifier: SupabaseClient | null = null;
@@ -183,10 +184,12 @@ export async function resolveUser(
   const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
   const metaName = [meta.full_name, meta.name].find((v): v is string => typeof v === "string" && !!v.trim());
   const provider = typeof data.user.app_metadata?.provider === "string" ? data.user.app_metadata.provider : undefined;
+  // A number-only account's sign-in address (auth/signInAddress.ts) is no one's address: the account has none.
+  const email = realEmail(data.user.email);
   const user: AuthedUser = {
     id: data.user.id,
-    email: data.user.email ?? undefined,
-    emailConfirmed: !!data.user.email_confirmed_at,
+    email,
+    emailConfirmed: !!email && !!data.user.email_confirmed_at,
     phone: data.user.phone ?? undefined,
     token,
     createdAt: data.user.created_at ?? undefined,

@@ -439,6 +439,10 @@ describe("a known-good answer for each role", () => {
       text: "SAY Captions is this switch on the right.\nPOINT e40 | Captions\nDONE",
       reads: (t) => (t.split("\n").every((l) => parseLine(l, "mac")) ? t : null),
     },
+    ask_hands: {
+      text: "SAY Raising the exposure.\nDRAG (900,300) -> (925,300) | Exposure slider",
+      reads: (t) => (t.split("\n").every((l) => parseLine(l, "win")) ? t : null),
+    },
     ask_vision: {
       text: "SAY It says energy equals mass times the speed of light squared.\nSAY E is energy, m is mass, and c is the speed of light.\nDONE",
       reads: (t) => (t.split("\n").every((l) => parseLine(l, "mac")) ? t : null),
