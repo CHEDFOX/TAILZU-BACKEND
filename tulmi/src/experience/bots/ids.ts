@@ -92,6 +92,7 @@ export const SCREENS = {
   travelPlace: "bots.travel.place",  // One place from the feed, in full (params: slug; screens/discoverFeed.ts)
   travelFelt: "bots.travel.felt",    // What people who went say about it (params: slug; screens/discoverFeed.ts)
   chat: "bots.chat",                 // Chat (params: slug)
+  oracleReel: "bots.oracle.reel",    // one of Chamen's reels: "Write it", then its pages one at a time (screens/bots/oracleReel.ts; params: item)
   // screens/bots/mailScreens.ts: the mail bot (its page is bots.bot with slug "mail", screens/bots/mailPage.ts; no board)
   // screens/media.ts: one file, seen or played in the app, saved or shared (params: u the address, n its name, m its type)
   media: "bots.media",

@@ -40,6 +40,98 @@ In the model test (nine deep questions), the engine's part took 3.5 to 8.6 secon
 A draw asked for in the chat ("pull a tarot card") is laid by the worker, seeded, and read as the heart of the answer; the cards come back in the
 answer's notes.
 
+### The moment, and the shells
+
+Two things the worker adds to a turn on its own (`oracle-worker/server/moment.py`, X0's, not Plutto's: `app/` is overwritten by a sync):
+
+* **The moment.** A question that wants a yes or a no ("Will I get the Pune job?", "kya mujhe naukri milegi?", "क्या मुझे नौकरी मिलेगी?") is also read
+  from the chart of the minute it was asked, at their place (Prashna, through Plutto's own `build_prashna`). The verdict goes to the top of what the
+  reply reads, so the answer leads with yes, no or not yet; the birth chart deepens it, and if the two disagree the reply says so. A when/what/why
+  question is not a yes-or-no question, and neither is a request made of Chamen ("can you read my chart?"). The note under the answer: "Read from
+  the minute you asked, 10:42 am." (their clock; India's when the device sent no offset). Plutto's router reaches Prashna only when a birth chart
+  cannot settle a question, so for someone whose chart is known it never did.
+* **The shells.** "Throw the shells" (cowries, kauri, कौड़ी) throws sixteen cowries (Mérìndínlógún), seeded by the conversation, the question and the
+  minute, so a retried message gets the same throw. The number mouth up names one of sixteen odù, read with Plutto's own lines (`talks_back.py`
+  `ODU`) and handed to the reply as the heart of the answer. The note: "Thrown for you: 9 of 16 shells mouth up (Osa)." The answer also carries
+  the sixteen as they fell (`shells`), for a chat that wants to draw them.
+
+### One system, by name
+
+"/vedic will I move this year?" reads through Vedic astrology alone; "/bazi", "/kabbalah", "/tarot", "/shells" the same for theirs
+(`src/oracle/systems.ts` on X0, `oracle-worker/server/systems.py` on the worker).
+
+* **The bar.** On a build that draws the "/" field (MentionField with MentionCommands), typing "/" in Chamen's bar (its page and its chat) lists
+  the ones people reach for, each with a line: vedic, bazi, western, kp, kabbalah, numerology, tarot, iching, runes, shells, humandesign, mayan,
+  places. Picking one puts "/name " in the words. Any older build keeps the plain box, where typing "/vedic …" does the same. More can be typed than
+  are listed (/saju, /tibetan, /ziwei, /lenormand, /qimen, …).
+* **The name forgives.** Its own spelling, its other names (/jyotish, /chinese, /cards), the same letters in another order (/kalabbah), or up to
+  two letters off (one for a short name). Only one nearest match is taken. The names chat keeps (/help, /new, …) are never a system.
+* **What it does.** The question goes without its /name, with `system` (the worker's id). A tradition the engine reads (bphs, kp, western,
+  chinese, mandala) runs Plutto's own single-tradition pipeline, which searches and picks inside it. A whole system (kabbalah, numerology, …)
+  or a draw is Plutto's router asked with it named, so it is shortlisted and kept to. A draw the router did not lay is laid by the worker. The
+  shells are X0's throw. The reply reads THE SYSTEM at the top: only this one, in its own terms. A named system gets no Prashna moment and does
+  not reuse the last route. The note: "Read only through Vedic astrology." (a draw has its own note, of what fell).
+* **Nothing after it.** "/tarot" alone asks "What do I most need to hear right now?"; a chart system "What do you see for me right now?".
+* **A /name it does not know** gets the list back, before anything is asked or charged. The worker refuses an unknown id too (400).
+
+### Suggestions and reels
+
+Under Chamen's last answer, up to three things to open next ("Go deeper"), each a **reel**: a reading of that one thing, written for the person,
+page by page (`oracle-worker/server/reels.py`, `src/oracle/reels.ts`, `screens/bots/oracleReel.ts`).
+
+* **One loop, every system.** The worker's catalog is one pass over the subsystem index: every engine subsystem (Vedic, KP, Western, BaZi,
+  astrocartography), each of the twelve houses, every whole system (Kabbalah, Mayan, Qi Men, …) and each of its methods (Kabbalah's path letter,
+  sephirah, world), every draw and the shells: about 500. Nothing is listed by hand; a system added to the registry is a suggestion and a reel.
+  Left out: readings of two charts (synastry, compatibility), and the body readings and practices (a palm, a face, tea leaves, a pendulum), which
+  read something no birth chart holds.
+* **From the system asked.** After "/vedic …" the suggestions are Vedic's only; after "/kabbalah" Kabbalah's methods; after "/tarot" the other
+  draws. With no system, they come from the systems the answer was read from (no one system takes every place, and one house at most). Nearest in
+  meaning to the question (the router's own shortlist), or by its words when there is no meaning search; never what the answer already used;
+  never "your lifespan" or "the poverty combinations" unasked. No model is asked: suggestions are free.
+* **Paid, and of its time.** A reel is written by the chat model from the item computed from their chart (the engine section, the system's deep
+  profile, or the draw laid now) and today's sky against it: a cover and five pages, in their app language. It costs what the model charged (about
+  a rupee), from Chamen's day budget (₹50 a day: a cap on what Chamen may spend, not money taken from them), and is written down in their
+  activity like an answer. Nothing is written until they tap "Write my reading". No price is shown, as none is on a chat answer.
+  It is kept: opening it again is free until it stops holding (a moment, a throw or a draw an hour; anything else the end of their day), then a
+  new one is written and paid for. Kept per chart: Mom's tarot is not theirs.
+* **The list.** "Go deeper" is one quiet card of up to three rows: the name, what it reads in grey, a chevron, hairlines between. When all
+  three are from one system it is named once, over the card ("Go deeper · Vedic (BPHS)"); otherwise each row says its own.
+* **The screen: a vertical reel, like Plutto's.** On a phone with the gesture and motion blocks that said how tall its window is
+  (`ctx.viewport`, from `capabilities.device`): full screen and dark, each page one screen tall. A drag on y follows the finger; a flick or a
+  drag past half a screen moves exactly one page, on a spring, as Plutto's paging does, with a tick on every landing; the neighbouring pages
+  shrink to 0.92 and fade to 0.4 (Plutto's numbers); dots down the right light the page in view. Built from the existing blocks: every page
+  carries the same drag on the same value (the whole run, so its progress reads alike), whose snaps are only itself and its neighbours, so no
+  flick lands two pages on; the drag's progress (1 at the cover, 0 at the last page) drives the column's translateY, each page's scale and
+  opacity, and the dots. No scroll view round it, so nothing fights the drag. A reel of more than 11 pages (the device's 12 gestures a
+  screen) would get the one-at-a-time view; the worker writes at most 8.
+  The window and older phones get the pages one at a time (`reel.at`, an eq condition per page), bars at the top, Back and Next. Either way the
+  last page offers "Ask Chamen with /vedic" (the item's system).
+* **Routes.** `GET /v1/oracle/suggestions`, `GET /v1/oracle/reel?item=&tz=` (reads, never writes), `POST /v1/oracle/reel` (writes and charges).
+  Worker: `POST /v1/catalog`, `POST /v1/reel`; `/v1/answer` returns `suggestions`. Migration 0127: `oracle_people.suggest`, `oracle_reels`.
+
+### Today
+
+The top of Chamen's page, once their chart is whole: the day's line for them, a dial of the day with the hour to leave alone cut out of it, and
+"How do you know?" behind a tap. It is Plutto Home's first two things (`talks_back.py`: `_knock` and the dead hour), as data, drawn X0's way.
+
+```
+Chamen's page ──> GET /v1/oracle/today (routes/bots/oracle.ts) ──signed──> oracle-worker POST /v1/today (server/today.py)
+```
+
+* **The line**: two or three short sentences from the day (its lunar day, the Moon's star, the weekday) and their chart (their Moon's star and
+  room, their running period). One call on the fast chain with Plutto's prompt; a line that names anything technical or invents something about
+  their day ("that message", "yesterday") is refused by Plutto's guard words, and the written line for the lunar day stands in. A model helps; it
+  is never needed.
+* **The hour**: Rahu kalam on the real sunrise and sunset at their place (the engine's `get_muhurta`), said "Leave 1:51–3:14 pm alone".
+* **How do you know?**: what it was read from, the only place a technical word appears. Opens on the phone with no round trip.
+* Once there is a conversation, the card folds to one line (a small dial and "Leave 1:51–3:14 pm alone") so the chat comes first; a tap opens
+  the line and "How do you know?" under it, with no round trip.
+* Always their OWN day, whoever is picked to read for; in their app language (English for "auto"). Kept per person and day in the worker and for
+  30 minutes on the server. While their chart isn't whole, or when the worker can't answer, the page simply draws without it.
+
+The first questions under it change with the day: one open question, one yes-or-no question (so the moment is found), "Tell me something I
+don't want to hear", and the shells one day, a tarot card the next.
+
 **"Ask any bot"** (`bots/door.ts`) sends a question to the Oracle when it asks for a reading in so many words, with no model asked: a kundli, a
 horoscope, tarot, "when will I get married?", "meri shaadi kab hogi", "मेरी कुंडली" (the `oracle` line in `HINTS`), or names it ("ask the oracle").
 Its purpose is in everyday words (life, love, work, a chart), so those are not counted for it (`NAME_ONLY`): a love letter stays Keybot's and a chart
@@ -106,6 +198,14 @@ Chamen reads for more than the person themselves (`src/oracle/people.ts`, `route
 
 * **The head**: back, the Oracle, its line, and (once there are turns) the day's character, small.
 * **The sky**: the birth-details card until they are kept; then one quiet line ("13 July 1994, 9:30 am, Mumbai") with Change.
+* **The row**: the stage is the first card of a row, and Today the second (section 1, "Today"); more cards join it the same way (Coming,
+  Receipts...), so the page never grows past one row and the chat. On a phone the row scrolls sideways, each card 300 pt wide so the next
+  shows at the edge; in the window they sit side by side; a phone build without sideways scrolling (`ScrollX`) gets them one under the other.
+* **The nudge**: as the page opens, the row leans left far enough to show the next card and springs back, so it reads as "there is more
+  this way". Pure spring, from two of them on two nested boxes (`NUDGE` in oraclePage.ts): the outer springs to -160 quickly (k 120,
+  critically damped), the inner to +160 slowly (k 35, damping 0.8). Their sum starts and ends at rest: it leans about 44 pt by 0.21 s,
+  eases back, passes rest by about 2 pt and settles by 1.2 s. It is vocabulary-2 motion, so it is sent only to a phone that has the motion
+  block (the screen then says it needs it); Reduce Motion folds it to nothing on the device. Everyone else gets the same row, still.
 * **The chat**: the turns. Before the first, the day's character big on a stage of his own, and four first questions once the sky is kept. One
   character is on the page, never two: the stage and the head share his life (`page.oracle`), so the first answer moves him up into the head. A build
   that cannot draw him gets the plain empty state. The bots' own ask bar.
@@ -197,17 +297,35 @@ the engine): a change to how Plutto's chat replies belongs there too.
 ## 9. Tests
 
 * `tulmi/tests/oracle-birth.test.ts`: the ways people write a date, a time and a place; Hinglish times; nothing made up.
-* `tulmi/tests/oracle-worker.test.ts`: signed the media worker's way, streamed, failures said in words.
+* `tulmi/tests/oracle-worker.test.ts`: signed the media worker's way, streamed, failures said in words; the shells and the moment handed on;
+  today signed, its hour kept only when it reads as one.
 * `tulmi/tests/oracle-run.test.ts`: listed only where set up; birth details kept from the chat; nothing read, asked or charged without a whole sky;
   name and gender sent with it; the route sent back; the person never named to the worker; the money; down and not configured; "Ask any bot" sends a reading there, and a name, an amount or a plain plan elsewhere.
-* `tulmi/tests/oracle-routes.test.ts`: the cards over HTTP: whole or in parts (the when, then the place), suggestions, what is missing in words.
+* `tulmi/tests/oracle-routes.test.ts`: the cards over HTTP: whole or in parts (the when, then the place), suggestions, what is missing in words;
+  today: nothing until the chart is whole, kept 30 minutes, null when the worker can't answer.
 * `tulmi/tests/oracle-page.test.ts`: the cards (when, where with five suggestion rows, name and gender only when owed; what is kept is passed;
   no putting them off, Cancel only in Change's; the plain card) and the page (no ask bar until the sky is kept; one character, big on his stage,
-  then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer).
+  then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer; today's card, its hour in 12-hour words,
+  "How do you know?" closed until tapped; the first questions changing with the day; the row on a phone, in the window and on an older
+  phone; the nudge's two springs, stepped like the device's, and the nudged screen passing the publish gate).
+* `tulmi/tests/oracle-systems.test.ts` and the "one system, by name" tests in `oracle-run` and `oracle-page`: the forgiving name (/kalabbah,
+  /numerlogy, /human-design), only at the start, never a name chat keeps; the question sent without it, with the system; a draw's own question
+  when none was typed; an unknown name answered free; the bar's "/" list on a build that draws it, the plain box elsewhere.
+* `tulmi/tests/oracle-reels.test.ts`, and the reels and suggestions tests in `oracle-worker`, `oracle-routes`, `oracle-run` and `oracle-page`:
+  nothing written or charged until asked; written, charged to Chamen's day, written down and kept; free while it holds, written afresh after (an
+  hour, or the end of their day on their clock); per chart; the budget and a failure charging nothing; the screen's pages under its own state;
+  the chips under the last answer for the chart picked now.
 * `tulmi/tests/oracle-places.test.ts`: Google's suggestions and the picked place in one session, the server's own when Google refuses or there is
   no key, and neither the key nor anything typed in a log line.
+* `oracle-worker/tests/test_moment.py`: yes-or-no questions told apart (English, Hinglish, Hindi) from open ones and requests; the throw
+  (sixteen, the same seed the same, the odù by the number up); the moment and the throw at the top of what the reply reads; today's line passing or
+  refused by the guard, the written line when no model answers, kept for the day.
+* `oracle-worker/tests/test_reels.py`: the catalog is every system, subsystem and method once (but two-chart, body and practice readings);
+  suggestions from the system asked, else from the answer's; never what was used, never frightening; each kind computed from a chart; the reel
+  endpoint and its cost.
 * `oracle-worker/tests/`: the signature (the media worker's vector), the answer streamed with the pipeline and the model stood in for, a failure,
-  and the server's database and payment keys never reaching the engine.
+  and the server's database and payment keys never reaching the engine; one system by name (a lens through its own pipeline, a whole system
+  and a draw named to the router, a draw laid when the router laid another, the shells by name, an unknown id refused).
 
 **Needs a live check**: the worker built and running on the VPS with the real keys; an answer from the real models; the card and the chat on a
 phone; the characters drawn by a build that plays looks.

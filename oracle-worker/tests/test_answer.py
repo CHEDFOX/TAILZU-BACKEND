@@ -92,3 +92,55 @@ def test_when_no_model_answers_the_stream_says_so(client, stand_ins, monkeypatch
     ev = _events(client, {"message": "hi", "session": "u4:oracle"})
     assert ev[-1] == {"t": "error", "code": "models_down",
                       "message": "The oracle can't reach a model right now. Nothing was lost; try again in a moment."}
+
+
+# ─── One system, by name (server/systems.py) ───
+
+def test_a_lens_is_read_by_its_own_pipeline_without_the_last_route(client, stand_ins):
+    seen, _ = stand_ins
+    ev = _events(client, {"message": "Will I move this year?", "session": "u3:oracle", "birth": BIRTH, "system": "bphs",
+                          "last_route": {"picks": ["western.aspects"]}})
+    assert seen["system"] == "bphs" and seen["message"] == "Will I move this year?" and seen["last_route"] is None
+    head = seen["payload"]["messages"][0]["content"]
+    assert head.startswith("THE SYSTEM — they asked to be read through Vedic astrology alone")
+    assert "THE MOMENT" not in head                                   # a yes-or-no question, but they asked for Vedic's answer
+    assert ev[-1]["result"]["system"] == "bphs"
+    assert all(x["group"] == "bphs" for x in ev[-1]["result"]["suggestions"])      # what to open next: from Vedic only
+
+
+def test_a_whole_system_is_named_to_the_router_and_the_reply_reads_their_words(client, stand_ins):
+    seen, _ = stand_ins
+    ev = _events(client, {"message": "What is my path?", "session": "u4:oracle", "birth": BIRTH, "system": "kabbalah"})
+    assert seen["system"] == "plutto" and seen["message"] == "Read this only through Kabbalah (kabbalah), nothing else: What is my path?"
+    assert seen["payload"]["messages"][-1] == {"role": "user", "content": "What is my path?"}
+    assert "through Kabbalah alone" in seen["payload"]["messages"][0]["content"] and ev[-1]["result"]["system"] == "kabbalah"
+
+
+def test_a_named_draw_is_laid_when_the_router_lays_another(client, stand_ins):
+    seen, _ = stand_ins                                               # the stand-in pipeline always lays tarot
+    ev = _events(client, {"message": "Should I stay?", "session": "u5:oracle", "system": "iching"})
+    assert seen["message"].startswith("Draw I Ching for me (iching)")
+    assert ev[-1]["result"]["cast"]["deck"] == "iching"
+    assert seen["payload"]["messages"][0]["content"].startswith("THE SYSTEM — they asked for I Ching")
+
+
+def test_the_shells_by_name_throw_even_over_a_draw(client, stand_ins):
+    seen, _ = stand_ins
+    ev = _events(client, {"message": "What should I do?", "session": "u6:oracle", "system": "shells"})
+    r = ev[-1]["result"]
+    assert r["cast"]["deck"] == "shells" and len(r["shells"]) == 16 and r["system"] == "shells"
+    assert "THE THROW" in seen["payload"]["messages"][0]["content"]
+
+
+def test_an_unknown_system_is_refused_at_the_door(client, stand_ins):
+    raw, headers = signed("/v1/answer", {"message": "hi", "session": "u7:oracle", "system": "kalabbah"})
+    r = client.post("/v1/answer", content=raw, headers=headers)
+    assert r.status_code == 400 and "unknown system" in r.text
+
+
+def test_every_system_has_a_label_and_a_kind():
+    from server.systems import known
+    k = known()
+    assert k["chinese"] == {"kind": "lens", "label": "BaZi"} and k["kabbalah"] == {"kind": "whole", "label": "Kabbalah"}
+    assert k["tarot"]["kind"] == "draw" and k["shells"]["kind"] == "shells" and len(k) > 100
+    assert all(v["label"] and "|" not in v["label"] and "(birth" not in v["label"] for v in k.values())

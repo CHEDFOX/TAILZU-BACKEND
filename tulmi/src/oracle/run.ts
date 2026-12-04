@@ -9,6 +9,8 @@
  *                    gender from the profile (the About you card's, or Chamen's last card). Not known yet and the message holds it ("13 July
  *                    1994, 9:30 am, Mumbai")? It is read (birth.ts), the place found (places/), kept, and said back in the notes. Still no whole
  *                    sky: there is no reading. The engine is not asked, nothing is charged, and the answer sends them to the cards
+ *   1b. one system   "/vedic will I move?" (systems.ts): the question goes to the service with that system, which reads through it alone. A
+ *                    /name Chamen does not know is answered with the ones it does, before anything is asked or charged
  *   2. the turns     what the bot's thread kept (memory.ts), as for any bot; an API caller sends its own
  *   3. the answer    the service (worker.ts), streamed: its words go out as they come, then the route is kept for the next turn
  *   4. memory        after an owner's chat turn, as for any bot
@@ -27,6 +29,7 @@ import type { AuthedUser } from "../auth/supabase.js";
 import { getProfile } from "../profile/store.js";
 import { isComplete, readBirth, skyLine, skyOf, type Sky } from "./birth.js";
 import { readFor } from "./people.js";
+import { bareAsk, isDrawn, labelOf, menuText, systemOf } from "./systems.js";
 import { oracleStore, type OracleStore } from "./store.js";
 import { oracleWorker, OracleUnavailable, type OraclePerson, type OracleWorker } from "./worker.js";
 
@@ -57,6 +60,14 @@ export const NEEDS_SKY = "To read this, I need to know when and where you were b
 export const NEEDS_PLACE = "I have the day you were born, but not the town yet. Add it on Chamen's card, then ask me again.";
 export const FOUND_NOT = "I couldn't find that birthplace on the map. Try the nearest city, or pick it on Chamen's card.";
 
+/** "10:42 am" at the asker's clock (India's when the device sent no offset, as everywhere else). */
+export function clockAt(ms: number, tzOffsetMinutes?: number): string {
+  const tz = typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 330;
+  const d = new Date(ms + tz * 60_000);
+  const h = d.getUTCHours(), m = d.getUTCMinutes();
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
 /** The service is told who is asking only as a hash: enough to keep one model for one person's conversation, nothing more. */
 export const sessionOf = (userId: string): string => `oracle:${createHash("sha256").update(`oracle:${userId}`).digest("hex").slice(0, 24)}`;
 
@@ -84,6 +95,22 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   const find = (d.oracle?.places ?? defaultPlaces()).place.bind(d.oracle?.places ?? defaultPlaces());
   const remember = r.surface === "chat" || r.surface === "command";
   const notes: string[] = [];
+
+  // "/vedic will I move?" reads through that one system (systems.ts). A /name Chamen does not know is answered with the ones it does: no charge.
+  const asked = systemOf(r.message);
+  if (asked && "unknown" in asked) {
+    const text = menuText(asked.unknown);
+    r.onText?.(text);
+    emit({ t: "text", text });
+    const out: BotAnswer = {
+      bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null },
+      text, paise: 0, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: now() - t0,
+    };
+    emit({ t: "result", result: out });
+    return out;
+  }
+  const chosen = asked && "system" in asked ? asked.system : null;
+  const question = chosen ? asked!.rest || bareAsk(chosen) : r.message;
 
   emit({ t: "status", stage: "reading" });
   const [row, mem, profile] = await Promise.all([
@@ -136,7 +163,9 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   const history = r.history?.length ? r.history : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
   let answer;
   try {
-    answer = await worker.answer({ message: r.message, history, sky, person, route, session: sessionOf(who.own ? r.userId : `${r.userId}:${who.ref}`) },
+    answer = await worker.answer({
+      message: question, history, sky, person, route, session: sessionOf(who.own ? r.userId : `${r.userId}:${who.ref}`), ...(chosen ? { system: chosen.id } : {}),
+    },
       (e) => { if (e.t === "status") emit(e); else r.onText?.(e.text); }, r.signal);
   } catch (err) {
     if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
@@ -144,14 +173,21 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
     throw new BotError("model_down", message, 503);
   }
   await store.setRoute(r.userId, answer.route ?? null, now()).catch(() => undefined);
+  // What to open next (reels.ts), kept for the page to show under this answer: for the chart this question was read for.
+  if (remember) await store.setSuggest(r.userId, { ref: who.ref, items: answer.suggestions ?? [], at: now() }, now()).catch(() => undefined);
 
   let paise = usdToPaise(answer.usd, d.oracle?.fx ?? DEFAULT_USD_INR);
   const clean = scrub(answer.text || "I couldn't put an answer together. Ask it a little differently.");
   if (clean.cleaned) { notes.push("Part of the reply was left out: it looked like it held a secret."); r.onReset?.(); }
   const text = clean.text;
-  if (answer.cast?.picks.length) {
+  if (answer.shells) {
+    const up = answer.shells.filter(Boolean).length;
+    notes.push(`Thrown for you: ${up} of 16 shells mouth up${answer.cast?.picks[0]?.name ? ` (${answer.cast.picks[0].name})` : ""}.`);
+  } else if (answer.cast?.picks.length) {
     notes.push(`Drawn for you (${answer.cast.title}): ${answer.cast.picks.map((p) => `${p.position}, ${p.name}${p.reversed ? " reversed" : ""}`).join("; ")}.`);
   }
+  if (chosen && !isDrawn(chosen)) notes.push(`Read only through ${labelOf(chosen)}.`);
+  if (answer.moment) notes.push(`Read from the minute you asked, ${clockAt(answer.moment.atMs, r.tzOffsetMinutes)}.`);
   emit({ t: "text", text });
 
   if (remember && !r.signal?.aborted) {

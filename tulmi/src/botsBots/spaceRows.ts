@@ -51,6 +51,8 @@ const SPACE_TABLES = [
   "watch_checks",
   // migration 0124: the engagement models the app trains from its own checks (src/cinema/watch/learn.ts)
   "watch_heads",
+  // migration 0126: what a person chose to read things in (wall/translate.ts)
+  "reading_prefs",
 ] as const;
 export type SpaceTableName = (typeof SPACE_TABLES)[number];
 

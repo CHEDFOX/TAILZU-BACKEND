@@ -177,6 +177,8 @@ export interface BotsRequest {
   spaces?: boolean;
   /** Is reading files on (MEDIA_INGEST)? Absent: the server's switch. */
   files?: boolean;
+  /** The device's window in points (capabilities.device), when it said. */
+  viewport?: BotsCtx["viewport"];
 }
 
 /**
@@ -196,6 +198,7 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
   const ctx: BotsCtx = {
     screenId, client: req.client, params: away ? {} : req.params ?? {}, live, user: req.user, can: req.can,
     ...(req.blocks?.size ? { blocks: req.blocks } : {}), desk: req.desk, tzOffsetMinutes: tz, ...(req.platform ? { platform: req.platform } : {}), ...(spaces ? {} : { spaces: false }), ...(files ? {} : { files: false }),
+    ...(req.viewport ? { viewport: req.viewport } : {}),
   };
   const def = BOTS_SCREENS.get(screenId);
   // An id nobody built. With SCREEN_DRAW on and a door to a model, it is drawn from the blocks a bot draws under its

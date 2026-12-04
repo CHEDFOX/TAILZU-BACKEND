@@ -4,11 +4,11 @@
 
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import type { Moves } from "../../../../bots/healthDays.js";
-import { PUSH_BUTTON_CAPABILITY, type ActionSpec, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
+import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
-  botKind, icon, labelled, hasSpaces,
+  botKind, icon, labelled, hasSpaces, mentionField,
 } from "../../kit.js";
 import { shareTo } from "../../shareAction.js";
 import { reportAnswer } from "../../reportAction.js";
@@ -294,7 +294,7 @@ export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, 
 }
 
 /** Sends what is typed at `path` to the bot (POST .../chat/:slug), then shows it. */
-export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean } = {}): ActionRef {
+export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean; words?: string } = {}): ActionRef {
   // The words go up as the person's bubble and the box clears at once (askMoment.ts); the answer is written in as it comes.
   // The files go up with the bubble and off the box the moment it is sent (askMoment.ts); a failed send puts them back.
   const files = o.attach ? { attach: INSERT_PATHS.attach, shots: INSERT_PATHS.shots } : undefined;
@@ -310,7 +310,7 @@ export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: Bo
     ),
     fail: failed({ busy: "sending", from: path, ...(files ? { files } : {}), then: said("Couldn't send that. Try again.") }),
   });
-  return seq(...momentStart({ message: `$state.${path}`, from: path, busy: "sending", ...(files ? { files } : {}) }), ctx ? streamed(ctx, send as ActionSpec) : send);
+  return seq(...momentStart({ message: o.words ?? `$state.${path}`, from: path, busy: "sending", ...(files ? { files } : {}) }), ctx ? streamed(ctx, send as ActionSpec) : send);
 }
 /** Sends a fixed line (a suggestion chip) and opens the chat with the answer. */
 export const askBot = (slug: string, message: string): ActionRef => seq(
@@ -328,18 +328,43 @@ export const askBot = (slug: string, message: string): ActionRef => seq(
  * `attachments` rides with the words (`$state.attach`), and the chat route reads the files the front door's way
  * before the bot sees them (routes/bots/botsBots.ts) — a bot's own chat never read a file before this.
  */
-export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: string, then?: ActionRef): Node {
+/** The draft of a bar that offers "/" commands (chatBar's `commands`): the words, as the "/" field keeps them. */
+export const SAY_DRAFT = "sayDraft";
+
+/** A build that draws the "/" field with a screen's own commands (MentionField + MentionCommands). */
+export const canSlash = (ctx: BotsCtx): boolean => ctx.can.has(MENTION_FIELD_COMPONENT) && ctx.can.has(MENTION_COMMANDS_CAPABILITY);
+
+export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: string, then?: ActionRef,
+  o: { commands?: ReadonlyArray<{ name: string; line?: string }>; commandsTitle?: string } = {}): Node {
   const up = canUpload(ctx);
   // A picture pasted into the box goes on the message like an inserted one (copy.ts).
-  const paste = up && canPasteFiles(ctx) ? { onPasteFiles: pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, max: INSERT_PATHS.most }) } : {};
-  const field = sendField("say", "say", placeholder ?? (isDesk(ctx) ? `Ask ${name}…  or hold Fn and speak` : `Ask ${name}…`), sendToBot(slug, "say", then, ctx, { attach: up }), { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...paste });
-  const key = insertKey(ctx, "say");
+  const pasteAct = up && canPasteFiles(ctx) ? pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, max: INSERT_PATHS.most }) : undefined;
+  const hint = placeholder ?? (isDesk(ctx) ? `Ask ${name}…  or hold Fn and speak` : `Ask ${name}…`);
+  // "/" COMMANDS, where the build draws them: the field that knows "/", listing only this bot's commands (no bots, no people). Picking one puts
+  // "/name " in the words, so what is sent is what they could have typed; the bot's own door reads it. Elsewhere the plain box, where typing
+  // "/name" does the same.
+  const slash = !!o.commands?.length && canSlash(ctx);
+  const box = slash ? `${SAY_DRAFT}.text` : "say";
+  let field: Node;
+  if (slash) {
+    const words = mentionField({
+      life: `chat.${slug}`, placeholder: hint, draftPath: SAY_DRAFT, maxLength: 2000, pick: "bot", people: [], bots: [], thingsPath: "",
+      commands: o.commands!.map((c) => ({ name: c.name, ...(c.line ? { line: c.line } : {}) })),
+      words: { people: "People", bots: o.commandsTitle ?? "Commands", empty: "Nothing here yet" },
+    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text` }));
+    if (pasteAct) words.on = { ...(words.on ?? {}), onPasteFiles: pasteAct };
+    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 })], { radius: 24, pad: 4, grow: true });
+  } else {
+    field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up }),
+      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}) });
+  }
+  const key = insertKey(ctx, box);
   return col([
     askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…`, files: up }),
     // A file on its way keeps its chip above the row it belongs to, as it does on the ask bar.
     ...(up ? [uploadChip(INSERT_PATHS.attach, { wide: true })] : []),
     key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field,
-    ...insertCard(ctx, "say"),
+    ...insertCard(ctx, box),
   ], { gap: 8 });
 }
 

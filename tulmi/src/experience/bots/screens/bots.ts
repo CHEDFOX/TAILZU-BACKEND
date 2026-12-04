@@ -62,6 +62,8 @@ import { botSessions, newSessionKey, SESSION_STATE, type BotSession } from "./bo
 import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
 import type { CircleView } from "../../../oracle/people.js";
+import type { OracleSuggestion, OracleToday } from "../../../oracle/worker.js";
+import { oracleReelPage, type OracleReelData } from "./bots/oracleReel.js";
 import { mailPage, type MailPageData } from "./bots/mailPage.js";
 import { loadMail, mailScreens } from "./bots/mailScreens.js";
 import { mailInboxScreens } from "./bots/mailInbox.js";
@@ -94,7 +96,7 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   // `o.slug` is for a page that is a TAB: a tab root is fetched with no params, so there is nowhere to read one from.
   const slug = o.slug ?? slugParam(ctx);
   if (!slug) return {};
-  const [bot, memory, linked, chat, sessions, sky, about, mail, meet, cinema, notes, circle] = await Promise.all([
+  const [bot, memory, linked, chat, sessions, sky, about, mail, meet, cinema, notes, circle, today, suggestions] = await Promise.all([
     deps.api<{ bot?: BotView }>("GET", `/v1/bots/${enc(slug)}`).then((r) => r.bot).catch(() => undefined),
     deps.api<Memory>("GET", `/v1/bots/${enc(slug)}/memory`).catch(() => undefined),
     deps.api<{ connectors: Linked[] }>("GET", `/v1/bots/${enc(slug)}/connectors`).then((r) => r.connectors).catch(() => undefined),
@@ -117,6 +119,10 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
     slug === "mail" && o.mail && sribbuPart(ctx) === "notes" ? notesLoad(ctx, deps).catch(() => undefined) : Promise.resolve(undefined),
     // Chamen's people: who it reads for, the people added, and the charts shared with them (oracle/people.ts).
     slug === "oracle" ? deps.api<CircleView>("GET", "/v1/oracle/people").catch(() => undefined) : Promise.resolve(undefined),
+    // Chamen's day: today's line and the hour to leave alone, for their own chart (routes/bots/oracle.ts TODAY).
+    slug === "oracle" ? deps.api<{ today: OracleToday | null }>("GET", "/v1/oracle/today").then((r) => r?.today ?? undefined).catch(() => undefined) : Promise.resolve(undefined),
+    // What Chamen offered to open after its last answer (oracle/reels.ts), for the chart picked now.
+    slug === "oracle" ? deps.api<{ items: OracleSuggestion[] }>("GET", "/v1/oracle/suggestions").then((r) => r?.items ?? undefined).catch(() => undefined) : Promise.resolve(undefined),
   ]);
   // THE MOVES COUNTS, on their own route and only for a bot that is counting (docs: perms §4.6). They are asked for after
   // the bot is known, and only then, so a page that can never show them never reads a health row, and nothing on the bot's
@@ -129,7 +135,7 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   return {
     bot, memory, linked, turns: chat, ...(sessions ? { sessions } : {}), ...(moves ? { moves } : {}),
     ...(sky ? { sky } : {}), ...(about ? { about } : {}), ...(mail ? { mail } : {}), ...(meet ? { meet } : {}),
-    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(made?.blueprint ? { made } : {}),
+    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(today ? { today } : {}), ...(suggestions?.length ? { suggestions } : {}), ...(made?.blueprint ? { made } : {}),
   };
 }
 
@@ -810,6 +816,17 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.talkThreads,
     load: (_ctx, deps) => deps.api<TalkThreadsData>("GET", TALK_THREADS_PATH).catch(() => ({ down: true })),
     build: (ctx, d) => talkThreadsPage(ctx, d),
+  }),
+  // One of Chamen's reels (screens/bots/oracleReel.ts): what it is and "Write it", or its pages (oracle/reels.ts).
+  screen<OracleReelData>({
+    id: SCREENS.oracleReel,
+    load: (ctx, deps) => {
+      const item = String(ctx.params.item ?? "");
+      if (!/^[a-z0-9_.:#]{1,80}$/.test(item)) return Promise.resolve({ down: true });
+      return deps.api<OracleReelData>("GET", `/v1/oracle/reel?item=${encodeURIComponent(item)}&tz=${ctx.tzOffsetMinutes}`)
+        .catch((err: unknown) => ({ down: true, ...(typeof (err as { body?: { message?: unknown } } | null)?.body?.message === "string" ? { message: (err as { body: { message: string } }).body.message } : {}) }));
+    },
+    build: (ctx, d) => oracleReelPage(ctx, d),
   }),
   screen<OraclePageData>({
     id: SCREENS.chat,

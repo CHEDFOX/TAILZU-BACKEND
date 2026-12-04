@@ -26,7 +26,7 @@ const UNKNOWN = { due: false, name: "Aanya Sharma", source: "provider", via: "go
 const WHOLE = { sky: { place: "Mumbai, Maharashtra, India" }, line: "13 July 1994, 9:30 am, Mumbai", when: { date: "13 July 1994", time: "9:30 am", line: "13 July 1994, 9:30 am" } };
 const turn = (id: string, role: "me" | "bot", text: string) => ({ id, role, text, at: FIXED_NOW - 60_000, opens: [], approvals: [], paise: 0 });
 
-async function oraclePage(o: { sky?: unknown; about?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean } = {}) {
+async function oraclePage(o: { blocks?: string[]; client?: "phone" | "desktop"; sky?: unknown; about?: unknown; today?: unknown; turns?: ReturnType<typeof turn>[]; can?: string[]; now?: number; screen?: string; edit?: boolean; suggestions?: unknown[] } = {}) {
   const calls: Array<{ method: string; path: string }> = [];
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "oracle", name: "Chamen", colour: "plum", purpose: ORACLE.purpose, builtin: true }], calls,
@@ -36,10 +36,12 @@ async function oraclePage(o: { sky?: unknown; about?: unknown; turns?: ReturnTyp
       "GET /v1/botsapp/bots/chat/oracle?limit=30": { turns: o.turns ?? [] },
       "GET /v1/oracle/sky": o.sky ?? { sky: null, line: null, when: null },
       "GET /v1/bots/first-run/about": o.about ?? KNOWN,
+      ...(o.today !== undefined ? { "GET /v1/oracle/today": { today: o.today } } : {}),
+      ...(o.suggestions ? { "GET /v1/oracle/suggestions": { items: o.suggestions } } : {}),
     },
   });
   const s = await buildBotsScreen({
-    screenId: o.screen ?? "bots.bot", client: "phone", params: { slug: "oracle", ...(o.edit ? { edit: "1" } : {}) }, tzOffsetMinutes: IST,
+    screenId: o.screen ?? "bots.bot", client: o.client ?? "phone", ...(o.blocks ? { blocks: new Set(o.blocks) } : {}), params: { slug: "oracle", ...(o.edit ? { edit: "1" } : {}) }, tzOffsetMinutes: IST,
     user: { id: "u1", name: "Aanya" }, can: new Set(o.can ?? DRAWS), desk: { pages: false, notes: false },
   }, deps);
   const root = s.root as Node;
@@ -52,7 +54,7 @@ async function oraclePage(o: { sky?: unknown; about?: unknown; turns?: ReturnTyp
     return [x, ...(x.actions ?? []).flatMap(flat), ...flat(x.then), ...flat(x.else), ...flat(x.onSuccess)];
   };
   return {
-    calls, nodes, card, state: (s as unknown as { state?: Record<string, unknown> }).state ?? {},
+    screen: s, calls, nodes, card, state: (s as unknown as { state?: Record<string, unknown> }).state ?? {}, needs: (s as unknown as { needs?: string[] }).needs ?? [],
     texts: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content)),
     buddies: nodes.filter((n) => n.type === "BotBuddy").map((n) => n.props as Record<string, unknown>),
     every: (n: Node = root) => actions(n).flatMap(flat),
@@ -205,7 +207,7 @@ describe("Chamen's page", () => {
   });
 
   it("has nothing to ask with until the sky is kept, and the ask bar once it is", async () => {
-    const bar = (p: Awaited<ReturnType<typeof oraclePage>>) => p.nodes.some((n) => n.type === "TextField" && n.props?.placeholder === "Ask Chamen…");
+    const bar = (p: Awaited<ReturnType<typeof oraclePage>>) => p.nodes.some((n) => n.type === "TextField" && n.props?.placeholder === "Ask Chamen…  / a system");
     expect(bar(await oraclePage({ about: KNOWN }))).toBe(false);
     expect(bar(await oraclePage({ sky: { sky: null, line: null, when: { date: "13 July 1994", time: "", line: "13 July 1994, time not known" } }, about: KNOWN }))).toBe(false);
     expect(bar(await oraclePage({ sky: WHOLE, about: KNOWN }))).toBe(true);
@@ -231,7 +233,11 @@ describe("Chamen's page", () => {
 
   it("once the sky is kept: first questions under the stage", async () => {
     const p = await oraclePage({ sky: WHOLE });
-    expect(p.texts).toContain("Pull a tarot card for me");
+    expect(p.texts).toContain("Tell me something I don't want to hear");
+    // one open question and one yes-or-no question, changing with the day; the shells one day, a tarot card the next
+    expect(p.texts.filter((t) => t === "Throw the shells for me" || t === "Pull a tarot card for me")).toHaveLength(1);
+    const next = await oraclePage({ sky: WHOLE, now: FIXED_NOW + 86_400_000 });
+    expect(next.texts.filter((t) => t.endsWith("?")).join()).not.toBe(p.texts.filter((t) => t.endsWith("?")).join());
     expect(p.texts).not.toContain("Add your birth details");
     expect(p.buddies).toHaveLength(1);
   });
@@ -248,5 +254,156 @@ describe("Chamen's page", () => {
     const p = await oraclePage({ can: ["BotsKit"], sky: WHOLE });
     expect(p.buddies).toHaveLength(0);
     expect(p.texts).toContain("Ask Chamen anything");
+  });
+});
+
+describe("today, on Chamen's page", () => {
+  const TODAY = {
+    date: "2026-10-28", line: "A soft day for asking. Say the thing before lunch.", written: true,
+    dead: { start: "13:51", end: "15:14", startHour: 13.85, endHour: 15.23, why: "Not a time to begin anything new." }, sun: { rise: "06:31", set: "18:05" },
+    receipt: ["The Moon today is in Rohini (ruled by Moon); yours is in Hasta", "Running period: Jupiter-Saturn-Mercury"],
+  };
+
+  it("the day's line, the hour to leave alone in their own clock words, and what it was read from behind a tap", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY });
+    expect(p.calls.some((c) => c.path === "/v1/oracle/today")).toBe(true);
+    expect(p.texts).toContain(TODAY.line);
+    expect(p.texts).toContain("Leave 1:51–3:14 pm alone");
+    expect(p.nodes.some((n) => n.type === "SVG" && (n.props as { accessibilityLabel?: string }).accessibilityLabel?.includes("hour to leave alone"))).toBe(true);
+    // The technical words only behind "How do you know?", closed until tapped, and no round trip to open it.
+    const why = p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel?.startsWith("How do you know?"))!;
+    expect(why.on?.onPress).toEqual({ kind: "toggleState", path: "oracleTodayKnow" });
+    const behind = p.nodes.find((n) => (n.visibleIf as { truthy?: string } | undefined)?.truthy === "oracleTodayKnow")!;
+    expect(walk(behind).some((n) => n.props?.content === TODAY.receipt[0])).toBe(true);
+    expect(p.state.oracleTodayKnow).toBe(false);
+  });
+
+  it("once there is a conversation, it folds to one line so the chat comes first; a tap opens the rest", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY, turns: [turn("t1", "me", "Will I get the Pune job?"), turn("t2", "bot", "Yes, after the 20th.")] });
+    expect(p.texts).toContain("Leave 1:51–3:14 pm alone");
+    const head = p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Today. Open the day's line")!;
+    expect(head.on?.onPress).toEqual({ kind: "toggleState", path: "oracleTodayOpen" });
+    const rest = p.nodes.find((n) => (n.visibleIf as { truthy?: string } | undefined)?.truthy === "oracleTodayOpen" && walk(n).some((x) => x.props?.content === TODAY.line));
+    expect(rest).toBeDefined();
+    expect(p.state.oracleTodayOpen).toBe(false);
+  });
+
+  it("nothing in its place while the chart isn't whole, or when the worker had no answer", async () => {
+    expect((await oraclePage({ today: TODAY })).texts).not.toContain(TODAY.line);
+    const none = await oraclePage({ sky: WHOLE, today: null });
+    expect(none.texts.some((t) => t.startsWith("Leave "))).toBe(false);
+  });
+
+  it("without the hour (the engine had none), the line alone", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: { ...TODAY, dead: null, receipt: [] } });
+    expect(p.texts).toContain(TODAY.line);
+    expect(p.texts.some((t) => t.startsWith("Leave ") || t === "How do you know?")).toBe(false);
+  });
+});
+
+describe("the hours, said", () => {
+  it("in the 12-hour words the rest of Chamen uses", async () => {
+    const { hourRange } = await import("../src/experience/bots/screens/bots/oraclePage.js");
+    expect(hourRange("13:51", "15:14")).toBe("1:51–3:14 pm");
+    expect(hourRange("07:30", "09:00")).toBe("7:30–9:00 am");
+    expect(hourRange("11:20", "12:45")).toBe("11:20 am–12:45 pm");
+    expect(hourRange("00:05", "01:30")).toBe("12:05–1:30 am");
+  });
+});
+
+describe("the row: the stage and the cards beside it", () => {
+  const TODAY = { date: "d", line: "A plain day. Finish one thing.", written: true, dead: { start: "13:51", end: "15:14", startHour: 13.85, endHour: 15.23, why: "w" }, sun: { rise: null, set: null }, receipt: [] };
+  const rowOf = (p: Awaited<ReturnType<typeof oraclePage>>) => p.nodes.find((n) => n.type === "Scroll" && (n.props as { horizontal?: boolean })?.horizontal === true);
+
+  it("a phone that scrolls sideways: one row, each card narrower than the screen so the next shows at the edge", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY, can: [...DRAWS, "ScrollX"] });
+    const r = rowOf(p)!;
+    expect(r).toBeDefined();
+    expect(walk(r).some((n) => n.type === "BotBuddy")).toBe(true);
+    expect(walk(r).some((n) => n.props?.content === TODAY.line)).toBe(true);
+    expect(walk(r).filter((n) => n.style?.width === 300)).toHaveLength(2);
+    // no nudge without the motion block: a plain vocabulary-1 screen, byte for byte as before
+    expect(walk(r).some((n) => n.motion)).toBe(false);
+    expect(p.needs).toEqual([]);
+  });
+
+  it("with the motion block: the row leans to show the next card and springs back, two springs that start and end at rest", async () => {
+    const p = await oraclePage({ sky: WHOLE, today: TODAY, can: [...DRAWS, "ScrollX"], blocks: ["motion"] });
+    const springs = walk(rowOf(p)!).filter((n) => n.motion).map((n) => (n.motion as { enter: { translateX: { spring: number; from: number; k: number; damp: number } } }).enter.translateX);
+    expect(springs).toHaveLength(2);
+    expect(springs.every((s) => s.from === 0)).toBe(true);
+    expect(springs[0]!.spring + springs[1]!.spring).toBe(0);
+    // the outer (left) one is the faster, so the sum leans left first
+    expect(springs[0]!.spring).toBeLessThan(0);
+    expect(springs[0]!.k).toBeGreaterThan(springs[1]!.k);
+    expect(p.needs).toContain("motion");
+    // and it passes the publish gate (a screen that fails it is never served: the phone would get a waiting screen instead)
+    const { lintScreen } = await import("../src/experience/sdui2/lint.js");
+    expect(lintScreen(p.screen as never).errors).toEqual([]);
+  });
+
+  it("the window: side by side, nothing to scroll; an older phone: one under the other; alone, the stage as it was", async () => {
+    const desk = await oraclePage({ sky: WHOLE, today: TODAY, client: "desktop", blocks: ["motion"] });
+    expect(rowOf(desk)).toBeUndefined();
+    expect(desk.texts).toContain(TODAY.line);
+    expect(desk.needs).toEqual([]);
+    const old = await oraclePage({ sky: WHOLE, today: TODAY });
+    expect(rowOf(old)).toBeUndefined();
+    expect(old.texts).toContain(TODAY.line);
+    expect(rowOf(await oraclePage({ sky: WHOLE, can: [...DRAWS, "ScrollX"], blocks: ["motion"] }))).toBeUndefined();
+  });
+});
+
+describe("the nudge's springs", () => {
+  it("lean about 44 pt in a fifth of a second, pass rest by under 3 pt, and settle within a second and a half", async () => {
+    const { NUDGE } = await import("../src/experience/bots/screens/bots/oraclePage.js");
+    // The device's spring (mass 1, damping 2·damp·√k), stepped the same way.
+    const run = (to: number, s: { k: number; damp: number }) => {
+      let x = 0, v = 0; const out: number[] = [], dt = 1 / 400, c = 2 * s.damp * Math.sqrt(s.k);
+      for (let i = 0; i < 800; i++) { v += (-s.k * (x - to) - c * v) * dt; x += v * dt; out.push(x); }
+      return out;
+    };
+    const a = run(-NUDGE.A, NUDGE.fast), b = run(NUDGE.A, NUDGE.slow);
+    const sum = a.map((x, i) => x + b[i]!);
+    const lo = Math.min(...sum), at = sum.indexOf(lo) / 400;
+    expect(lo).toBeLessThan(-35);
+    expect(lo).toBeGreaterThan(-60);
+    expect(at).toBeLessThan(0.35);
+    expect(Math.max(...sum.slice(sum.indexOf(lo)))).toBeLessThan(3);
+    expect(Math.abs(sum[600]!)).toBeLessThan(1);
+  });
+});
+
+
+describe("the bar's \"/\": one system, by name", () => {
+  it("lists the systems where the build draws the \"/\" field, and sends what was typed", async () => {
+    const p = await oraclePage({ sky: WHOLE, can: [...DRAWS, "MentionField", "MentionCommands"] });
+    const f = p.nodes.find((n) => n.type === "MentionField")!;
+    expect(f).toBeDefined();
+    const props = f.props as { commands: Array<{ name: string; line?: string }>; bots: unknown[]; people: unknown[]; draftPath: string; placeholder: string };
+    expect(props.commands.slice(0, 2)).toEqual([{ name: "vedic", line: "Vedic astrology, your birth chart" }, { name: "bazi", line: "BaZi, the four pillars" }]);
+    expect(props.bots).toEqual([]);
+    expect(props.people).toEqual([]);
+    expect(props.draftPath).toBe("sayDraft");
+    expect(p.state.sayDraft).toEqual({});
+    expect(p.every(f).some((a) => a.kind === "setState" && a.path === "sent" && a.value === "$state.sayDraft.text")).toBe(true);
+  });
+
+  it("an older build keeps the plain box, where typing /vedic does the same", async () => {
+    const p = await oraclePage({ sky: WHOLE });
+    expect(p.nodes.some((n) => n.type === "MentionField")).toBe(false);
+    expect(p.nodes.some((n) => String(n.props?.placeholder ?? "").includes("/ a system"))).toBe(true);
+  });
+});
+
+describe("what to open next, under the answer", () => {
+  const ITEM = { id: "bphs.house_detail:10", label: "Your 10th house", line: "Action, career", system: "Vedic (BPHS)", group: "bphs", fresh: "day" };
+  it("the last answer's suggestions as chips, each opening its reel; none before there is a conversation", async () => {
+    const turns = [turn("t1", "me", "Will I get the job?"), turn("t2", "bot", "Yes, after a second call.")];
+    const p = await oraclePage({ sky: WHOLE, turns, suggestions: [ITEM] });
+    expect(p.texts).toEqual(expect.arrayContaining(["Go deeper · Vedic (BPHS)", "Your 10th house", "Action, career"]));
+    expect(p.every().some((a) => a.kind === "navigate" && (a as { screenId?: string }).screenId === "bots.oracle.reel" && JSON.stringify(a).includes("bphs.house_detail:10"))).toBe(true);
+    const fresh = await oraclePage({ sky: WHOLE, suggestions: [ITEM] });
+    expect(fresh.texts).not.toContain("Go deeper");
   });
 });

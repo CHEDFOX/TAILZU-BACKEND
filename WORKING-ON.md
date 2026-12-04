@@ -70,6 +70,44 @@ to add a person by username (Spaces' search and door). New capability `MentionAd
 also says `MentionCommands` now, which it never did, so it gets Xobe's "/" and "@" field instead of the plain box. Needs a
 desktop installer; the phone gets it over the air. docs/talk-door.md section 2.
 
+## 3 Dec: CHAMEN SUGGESTS WHAT TO OPEN NEXT, AND EACH IS A REEL WRITTEN FOR YOU
+
+Under Chamen's last answer: up to three things to go deeper into, from the system that was asked (/vedic: Vedic only), else from what the
+answer read. Every system, subsystem and method Chamen knows is one (about 500, built in one loop from the worker's index). Each opens a reel:
+a cover and five pages written for the person from their chart and today's sky, paid (about ₹1, from Chamen's day), kept for the hour or the
+day, then written afresh. Migration 0127 (runs with the deploy); the oracle worker is rebuilt with it. docs/oracle.md "Suggestions and reels".
+On a phone the reel scrolls vertically like Plutto's: full screen, a page a screen tall, a drag that snaps a page at a time (the gesture and
+motion blocks, sized from the phone's own window height, now passed to Bots screens as ctx.viewport), one page per flick however hard. No price on the button: the cost is
+Chamen's day budget, as a chat answer's is. "Go deeper" is one quiet list of rows.
+
+## 3 Dec: CHAMEN READS THROUGH ONE SYSTEM WHEN ASKED: /vedic, /bazi, /kabbalah, /tarot
+
+Starting a question with "/" and a system's name reads it through that system alone ("/vedic will I move this year?"). Typing "/" in
+Chamen's bar lists the main ones. A misspelt name still finds its system (/kalabbah is Kabbalah); a name Chamen doesn't know gets the
+list back, free. Needs the oracle worker rebuilt with the deploy (it is). docs/oracle.md "One system, by name".
+
+## 3 Dec: SRIBBU NO LONGER ASKS FOR A DOMAIN BEFORE ANYTHING ELSE
+
+Sribbu's page opened the mail set-up (business name and domain) over everything when there was no business, and its only way out left
+the bot, so Meetings and Notes could not be reached without setting up mail. The set-up now opens only when asked ("Set it up", "Add a
+domain", "Finish setting up", "Set it up again"); a business not set up yet gets "Finish setting up" on the page. docs/mail.md section 9.
+
+## 3 Dec: CHAMEN: TODAY, THE MOMENT YOU ASK, AND THE SHELLS
+
+Three things from Plutto, kept to Chamen's quiet page. Today: a card under the stage with the day's line for them and the hour to leave alone,
+on a small dial, with "How do you know?" behind a tap (GET /v1/oracle/today, worker POST /v1/today). The moment: a yes-or-no question is also
+read from the chart of the minute it was asked, and the answer leads with it ("Read from the minute you asked, 10:42 am."). The shells: "throw
+the shells" casts sixteen cowries in the chat, like tarot today. New first questions change with the day. The stage and Today are a row that scrolls sideways on a phone (side by side in the window),
+and as the page opens it leans to show the next card and springs back, so there is room for more cards without a longer page. Needs the oracle worker rebuilt with
+the deploy (it is). docs/oracle.md section 1, "The moment, and the shells" and "Today".
+
+## 2 Dec: TRANSLATE ON THE WALL
+
+A tiny 文A mark under every Wall post and comment. The first tap asks which language (a card under the post); after that a tap
+translates in place, and again shows the original; holding it (right click on a computer) asks for another language. The choice is
+kept (reading_prefs, migration 0126); each translation is made once per language for everyone. The desktop app learns to hold
+(press and hold, or right click) in the same release. docs/wall.md "Translate".
+
 ## 2 Dec: TOKENS ON THE USAGE PAGE, BY TASK AND BY REQUEST
 
 Usage now shows the tokens a person's use took, today and this month, with the biggest tasks. "See tokens by task" opens every task

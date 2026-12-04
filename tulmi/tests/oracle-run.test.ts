@@ -161,3 +161,85 @@ describe("Ask any bot", () => {
     expect(top("what does my kundli say about my marriage?").slug).not.toBe("oracle");
   });
 });
+
+describe("the shells and the moment, said under the answer", () => {
+  const worker = (extra: Record<string, unknown>) => ({
+    async answer() { return { text: "Read.", route: null, cast: null, chart: true, model: "m", usd: 0.02, ...extra }; },
+  });
+
+  it("the throw: how many shells landed mouth up and the odù", async () => {
+    on();
+    const shells = Array.from({ length: 16 }, (_, i) => i < 9);
+    const cast = { deck: "shells", title: "The shells", spread_name: "Sixteen cowries", picks: [{ position: "9 of 16 mouth up", name: "Osa", reversed: false }] };
+    const a = await runOracle(deps(worker({ shells, cast }), await withSky()), req("Throw the shells: should I move?"));
+    expect(a.notes).toContain("Thrown for you: 9 of 16 shells mouth up (Osa).");
+    expect(a.notes.some((n) => n.startsWith("Drawn for you"))).toBe(false);
+  });
+
+  it("a yes-or-no question: the minute it was read from, on their clock (India's when the device sent none)", async () => {
+    on();
+    const atMs = Date.UTC(2026, 11, 3, 5, 12);
+    const a = await runOracle(deps(worker({ moment: { atMs, verdict: "Yes" } }), await withSky()), req("Will I get the Pune job?"));
+    expect(a.notes).toContain("Read from the minute you asked, 10:42 am.");
+    const london = await runOracle(deps(worker({ moment: { atMs, verdict: "Yes" } }), await withSky()), req("Will I get the Pune job?", { tzOffsetMinutes: 0 }));
+    expect(london.notes).toContain("Read from the minute you asked, 5:12 am.");
+  });
+});
+
+
+describe("one system, by name (/vedic, /bazi, /kabbalah, /tarot)", () => {
+  it("sends the question without its /name, with the system, and says which system read it", async () => {
+    on();
+    const f = fakeWorker(() => ({ text: "Saturn's period says wait." }));
+    const a = await runOracle(deps(f.worker, await withSky()), req("/vedic will I move this year?"));
+    expect(f.asked[0]).toMatchObject({ message: "will I move this year?", system: "bphs" });
+    expect(a.notes).toContain("Read only through Vedic astrology.");
+  });
+
+  it("forgives the spelling: /kalabbah is Kabbalah, /chinese is BaZi, /Human-Design is Human Design", async () => {
+    on();
+    const f = fakeWorker(() => ({ text: "Ok." }));
+    const d = deps(f.worker, await withSky());
+    await runOracle(d, req("/kalabbah what is my path"));
+    await runOracle(d, req("/chinese my year?"));
+    await runOracle(d, req("/Human-Design what am I"));
+    expect(f.asked.map((x) => (x as { system?: string }).system)).toEqual(["kabbalah", "chinese", "humandesign"]);
+  });
+
+  it("a draw by name asks the draw, with a question of its own when none was typed, and adds no system note", async () => {
+    on();
+    const f = fakeWorker(() => ({ text: "The Star." }));
+    const a = await runOracle(deps(f.worker, await withSky()), req("/tarot"));
+    expect(f.asked[0]).toMatchObject({ message: "What do I most need to hear right now?", system: "tarot" });
+    expect(a.notes.some((n) => n.startsWith("Read only through"))).toBe(false);
+  });
+
+  it("a /name it does not know is answered with the ones it does: the service is not asked and nothing is charged", async () => {
+    on();
+    const f = fakeWorker(() => ({ text: "never" }));
+    const a = await runOracle(deps(f.worker, await withSky()), req("/astrolgy-of-dogs will I win?"));
+    expect(f.asked).toHaveLength(0);
+    expect(a.paise).toBe(0);
+    expect(a.text).toContain("I don't read by /astrolgy-of-dogs.");
+    expect(a.text).toContain("/vedic");
+  });
+
+  it("a message with no /name goes as it was typed, with no system", async () => {
+    on();
+    const f = fakeWorker(() => ({ text: "Ok." }));
+    await runOracle(deps(f.worker, await withSky()), req("When will I marry? / soon?"));
+    expect(f.asked[0]!.message).toBe("When will I marry? / soon?");
+    expect((f.asked[0] as { system?: string }).system).toBeUndefined();
+  });
+});
+
+describe("what to open next, kept for the page", () => {
+  it("the answer's suggestions are kept for the chart the question was read for", async () => {
+    on();
+    const ITEM = { id: "bphs.yogas", label: "Yogas", line: "l", system: "Vedic (BPHS)", group: "bphs", fresh: "day" as const };
+    const store = await withSky();
+    const worker = { async answer(_a: unknown, onEvent: (e: { t: "text"; text: string }) => void) { onEvent({ t: "text", text: "Ok." }); return { text: "Ok.", route: null, cast: null, chart: true, suggestions: [ITEM], model: null, usd: 0.02 }; } };
+    await runOracle(deps(worker, store), req("/vedic what are my gifts?"));
+    expect((await store.get(ALICE))!.suggest).toMatchObject({ ref: "me", items: [ITEM] });
+  });
+});

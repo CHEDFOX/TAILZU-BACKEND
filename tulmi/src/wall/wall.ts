@@ -350,6 +350,21 @@ export class Wall {
     };
   }
 
+  /**
+   * The words of a post (its id) or a comment ("c:" and its id) that is up and that the viewer may see, for translating
+   * (wall/translate.ts); null otherwise.
+   */
+  async textOf(viewer: string, ref: string): Promise<string | null> {
+    const comment = ref.startsWith("c:");
+    const id = comment ? ref.slice(2) : ref;
+    if (!UUID.test(id)) return null;
+    const [row] = comment
+      ? await this.comments.select({ id } as Partial<CommentRow>, { limit: 1 })
+      : await this.posts.select({ id } as Partial<PostRow>, { limit: 1 });
+    if (!row || row.state !== "up" || (await this.hidden(viewer)).has(row.owner_id)) return null;
+    return row.text;
+  }
+
   async post(viewer: string, id: string): Promise<PostPage> {
     const [row] = UUID.test(id) ? await this.posts.select({ id } as Partial<PostRow>, { limit: 1 }) : [];
     const hidden = await this.hidden(viewer);

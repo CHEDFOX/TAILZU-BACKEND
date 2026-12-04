@@ -18,8 +18,10 @@
  *                     matters, complaints and anything unsure still wait): PUT each address's mode
  *   then              "All set.", the bot's happy moment, and the page
  *
- * Steps 2 to 4 are due while the business shown is not set up, or when its settings ask (params setup=1). A build without the living card
- * gets the same steps in a plain card at the top.
+ * The cards open only when asked: "Set it up" or "Add a domain" (params add=1), then straight on to steps 2 to 4 (params setup=1), and
+ * "Finish setting up" on the page or "Set it up again" in the settings (setup=1). Never by themselves: Sribbu is mail, meetings and notes,
+ * and a card over the page would hide the other two behind a mail set-up nobody asked for. A build without the living card gets the same
+ * steps in a plain card at the top.
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, back, botCard, box, C, call, canMove, col, FACE, icon, labelled, row, SCREENS, seq, statusMark, text, when } from "../../kit.js";
@@ -34,13 +36,18 @@ export const MC = {
 } as const;
 const WIDTH = { phone: 340, desktop: 380 };
 
-/** The first step is due: no business yet, or another asked for. */
-export const needsBusiness = (ctx: BotsCtx, d: MailData): boolean => !d.down && (!!d.overview && (!d.overview.businesses.length || ctx.params.add === "1"));
-/** The other steps are due: the business shown is not set up yet, or its settings asked for them again. */
-export const needsSetup = (ctx: BotsCtx, d: MailData): boolean => {
+/** The first step is due: a business asked for ("Set it up", "Add a domain"). */
+export const needsBusiness = (ctx: BotsCtx, d: MailData): boolean => !d.down && !!d.overview && ctx.params.add === "1";
+/** The business shown is the owner's and not set up yet: the page offers "Finish setting up" (the cards are not opened for it). */
+export const unfinished = (ctx: BotsCtx, d: MailData): boolean => {
   const b = shownBusiness(ctx, d.overview);
   // Set-up is the owner's: a handler is given addresses to answer, never the business's records, personality or rules.
-  return !!b && b.access !== "handler" && !needsBusiness(ctx, d) && (!b.ready || ctx.params.setup === "1");
+  return !!b && b.access !== "handler" && !b.ready;
+};
+/** The other steps are due: asked for (straight after the business is made, "Finish setting up", or "Set it up again" in its settings). */
+export const needsSetup = (ctx: BotsCtx, d: MailData): boolean => {
+  const b = shownBusiness(ctx, d.overview);
+  return !!b && b.access !== "handler" && !needsBusiness(ctx, d) && ctx.params.setup === "1";
 };
 export const mailCardsDue = (ctx: BotsCtx, d: MailData): boolean => needsBusiness(ctx, d) || needsSetup(ctx, d);
 
@@ -58,7 +65,10 @@ export function mailCardsState(ctx: BotsCtx, d: MailData): Record<string, unknow
 }
 
 /** The mail bot's page again, as it is now (the business made, or the set-up done). */
-const again = (business?: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, ...(business ? { b: business } : {}) }, replace: true });
+const again = (business?: string, more: Record<string, string> = {}): ActionSpec =>
+  ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, ...(business ? { b: business } : {}), ...more }, replace: true });
+/** Made: on to its records, personality and how it answers, for the business just made (the newest is the one shown). */
+const onToSetup = (): ActionSpec => again(undefined, { setup: "1" });
 /** Opens the cards again for a business (its settings' "Set it up again"), or for a new domain ("Add a domain"). */
 export const openSetup = (business: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, b: business, setup: "1" } });
 /** The set-up's last step (how it answers), after the personality was changed on its own page: that page is replaced, so nothing stale is behind. */
@@ -140,7 +150,7 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: { color: string; avat
       kind: "condition", if: { all: [{ truthy: MC.name }, { truthy: MC.domain }] },
       then: seq(setState(MC.busy, true), call("POST", `${MAIL}/businesses`, { name: `$state.${MC.name}`, domain: `$state.${MC.domain}` }, {
         // The living card cheers, then goes back to the page (frame's onComplete); the plain one goes at once.
-        ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(MC.busy, false), setState(MC.made, true), ...(living ? [] : [again()])),
+        ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(MC.busy, false), setState(MC.made, true), ...(living ? [] : [onToSetup()])),
         fail: seq(setState(MC.busy, false), toast("Couldn't set that up. Check the domain (like leafandco.in) and try again.")),
       })),
       else: toast("Add the business's name and its domain."),
@@ -155,9 +165,9 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: { color: string; avat
         when({ truthy: MC.busy }, line("Making its mailbox…")),
       ],
       cta: { label: "Next", onPress: make },
-      ...(ctx.params.add === "1" ? { quiet: { label: "Cancel", onPress: again() } } : {}),
+      quiet: { label: "Cancel", onPress: again() },
     });
-    return frame([step], { living, desk, look, done: { truthy: MC.made } });
+    return frame([step], { living, desk, look, done: { truthy: MC.made }, next: onToSetup() });
   }
 
   const id = b!.id;
@@ -238,7 +248,7 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: { color: string; avat
 }
 
 /** The living card over the page (the page blurred behind it), or the plain one at the top for a build without it. */
-function frame(steps: Node[], o: { living: boolean; desk: boolean; look: { color: string; avatar?: string; moment?: Record<string, unknown> }; done: Condition; business?: string }): Node[] {
+function frame(steps: Node[], o: { living: boolean; desk: boolean; look: { color: string; avatar?: string; moment?: Record<string, unknown> }; done: Condition; business?: string; next?: ActionSpec }): Node[] {
   const doneLine = when(o.done, row([text(o.business ? "All set." : "Made.", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 })], { justifyContent: "center", paddingTop: 18, paddingBottom: 26 }));
   if (o.living) {
     // The Back is drawn here, as a part of the card, so every build that is already out has one; the apps add the swipe and
@@ -246,7 +256,7 @@ function frame(steps: Node[], o: { living: boolean; desk: boolean; look: { color
     return [botCard([cardBack(back()), ...steps, doneLine], {
       kind: "custom", color: o.look.color, stageHeight: 96, overlay: true, width: WIDTH[o.desk ? "desktop" : "phone"], label: "The mail bot",
       ...(o.look.avatar ? { avatar: o.look.avatar } : {}), ...(o.look.moment ?? {}),
-      doneWhen: o.done, doneDelayMs: 1600, onComplete: seq(setState(MC.closed, true), again(o.business)), closeWhen: { truthy: MC.closed },
+      doneWhen: o.done, doneDelayMs: 1600, onComplete: seq(setState(MC.closed, true), o.next ?? again(o.business)), closeWhen: { truthy: MC.closed },
       // A way off the screen: the card is a modal over the page, so without this there is no back and no swipe on either phone.
       // Every step is kept as it is answered, so leaving halfway loses nothing and the cards carry on from there.
       onLeave: back(),

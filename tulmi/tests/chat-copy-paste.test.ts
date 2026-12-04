@@ -125,6 +125,14 @@ describe("a picture pasted into the box", () => {
     expect(pasteOf(walk(chatBar(ctx(), "plan", "Nudj")))).toMatchObject({ kind: "uploadFile", pick: "clipboard" });
     expect(pasteOf(walk(taskBar(ctx(), { projectId: "p1" })))).toMatchObject({ kind: "uploadFile", pick: "clipboard" });
   });
+  it("a bot's chat bar with \"/\" commands takes it too, on the field that knows \"/\"", () => {
+    const c = ctx("phone", [...NEW, "MentionCommands"]);
+    const ns = walk(chatBar(c, "chamen", "Chamen", undefined, undefined, { commands: [{ name: "tarot", line: "Read through the tarot" }] }));
+    const words = ns.find((n) => n.type === "MentionField");
+    expect(words?.props?.commands).toBeTruthy();
+    expect(words?.on?.onPasteFiles).toMatchObject({ kind: "uploadFile", pick: "clipboard" });
+    expect(words?.on?.onSubmit).toBeTruthy();
+  });
   it("only where the build says it can, and only where the server takes files", () => {
     expect(pasteOf(walk(askBar("phone", { ctx: ctx("phone", NEW.filter((c) => c !== PASTE_FILES_CAPABILITY)) })))).toBeUndefined();
     expect(pasteOf(walk(chatBar(ctx("phone", NEW.filter((c) => c !== "FileUpload")), "plan", "Nudj")))).toBeUndefined();

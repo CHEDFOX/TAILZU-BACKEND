@@ -612,6 +612,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
         // The name they are greeted by: their own, else the one Google or Apple gave (botsFirstRun.ts greetingName).
         user: user ? { id: user.id, ...(greetingName(user, profile?.fullName) ? { name: greetingName(user, profile?.fullName) } : {}), ...(user.email ? { email: user.email } : {}) } : null,
         desk: { pages: comps.has("DeskShell"), notes: comps.has("DeskNotes") },
+        ...(viewportOf(body.capabilities?.device) ? { viewport: viewportOf(body.capabilities?.device) } : {}),
       }, deps);
       const screen = drawn === botsId ? built : { ...built, screenId: botsId };
       // THE UPDATE CARD, IN THE BOTS APP TOO. It was only ever added to the old desk pages (buildDeskScreen), so a window

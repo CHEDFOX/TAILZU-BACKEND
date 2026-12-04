@@ -8,6 +8,9 @@
  * were born), which one Chamen reads for now (`active`: "me", an added person's "p:<id>", or a chart shared with them, "s:<owner>:<ref>"),
  * and the gender Chamen reads their OWN chart with when they switched it there (`gender`; the profile is left as it is).
  *
+ * SUGGESTIONS AND REELS (migration 0127): `suggest` on the person's row (what Chamen offered to open after its last answer, for whom), and
+ *   oracle_reels    one row a reel written for them: whose chart, which item, which language, the reel, what it cost, until when it holds
+ *
  *   oracle_shares   one row a chart shared into a space (their own "me", or "p:<id>"): its members can pick it and ask about it, never
  *                   seeing when or where the person was born (oracle/people.ts)
  *
@@ -17,6 +20,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
 import type { SkyDraft } from "./birth.js";
+import { suggestionOf, type OracleSuggestion } from "./worker.js";
 
 export type OracleGender = "male" | "female" | "other";
 
@@ -26,11 +30,26 @@ export interface OtherPerson { id: string; name: string; gender: OracleGender | 
 /** The people they read for, which one is picked, and the gender Chamen reads their own chart with. */
 export interface Circle { others: OtherPerson[]; active: string | null; gender: OracleGender | null }
 
+/** What Chamen offered to open after its last answer, and whose chart it was read for. */
+export interface Suggested { ref: string; items: OracleSuggestion[]; at: number }
+
 export interface OracleRow extends Circle {
   /** When and where they were born; while the cards are filled in, the when alone (birth.ts isComplete tells). */
   sky: SkyDraft | null;
   route: unknown;
+  suggest?: Suggested | null;
   updatedAt: number;
+}
+
+/** A reel as it is kept: what the person reads, what it cost, until when it holds. */
+export interface KeptReel {
+  who: string;
+  item: string;
+  language: string;
+  body: { title: string; cover: string; pages: Array<{ heading: string; body: string }>; item: OracleSuggestion };
+  paise: number;
+  freshUntil: number;
+  at: number;
 }
 
 /** A chart shared into a space: the owner's own ("me") or someone they added ("p:<id>"). */
@@ -40,6 +59,9 @@ export interface OracleStore {
   get(userId: string): Promise<OracleRow | null>;
   setSky(userId: string, sky: SkyDraft | null, now: number): Promise<void>;
   setRoute(userId: string, route: unknown, now: number): Promise<void>;
+  setSuggest(userId: string, suggest: Suggested | null, now: number): Promise<void>;
+  getReel(userId: string, who: string, item: string, language: string): Promise<KeptReel | null>;
+  putReel(userId: string, reel: KeptReel): Promise<void>;
   /** The people, the pick and their Chamen gender: only what is given changes. */
   setCircle(userId: string, patch: Partial<Circle>, now: number): Promise<void>;
   sharesOf(ownerId: string): Promise<OracleShare[]>;
@@ -49,7 +71,7 @@ export interface OracleStore {
 }
 
 /** The tables a person's account owns, for deleting an account and their data. */
-export const ORACLE_USER_TABLES = ["oracle_people", "oracle_shares"] as const;
+export const ORACLE_USER_TABLES = ["oracle_people", "oracle_shares", "oracle_reels"] as const;
 /** How many people one person can add. */
 export const OTHERS_MAX = 20;
 const SHARES_MAX = 200;
@@ -60,6 +82,7 @@ const MEMORY_MAX = 20_000;
 export class MemoryOracleStore implements OracleStore {
   private readonly rows = new Map<string, OracleRow>();
   private shares: OracleShare[] = [];
+  private readonly reels = new Map<string, KeptReel>();
 
   async get(userId: string): Promise<OracleRow | null> {
     const r = this.rows.get(userId);
@@ -76,6 +99,17 @@ export class MemoryOracleStore implements OracleStore {
   async setSky(userId: string, sky: SkyDraft | null, now: number): Promise<void> { this.put(userId, { sky, route: null }, now); }
   async setRoute(userId: string, route: unknown, now: number): Promise<void> { this.put(userId, { route: route ?? null }, now); }
   async setCircle(userId: string, patch: Partial<Circle>, now: number): Promise<void> { this.put(userId, patch, now); }
+  async setSuggest(userId: string, suggest: Suggested | null, now: number): Promise<void> { this.put(userId, { suggest }, now); }
+  async getReel(userId: string, who: string, item: string, language: string): Promise<KeptReel | null> {
+    const r = this.reels.get(`${userId}|${who}|${item}|${language}`);
+    return r ? { ...r } : null;
+  }
+  async putReel(userId: string, reel: KeptReel): Promise<void> {
+    const k = `${userId}|${reel.who}|${reel.item}|${reel.language}`;
+    this.reels.delete(k);
+    this.reels.set(k, { ...reel });
+    while (this.reels.size > MEMORY_MAX) this.reels.delete(this.reels.keys().next().value!);
+  }
   async sharesOf(ownerId: string): Promise<OracleShare[]> { return this.shares.filter((x) => x.ownerId === ownerId).map((x) => ({ ...x })); }
   async sharesIn(spaceIds: readonly string[]): Promise<OracleShare[]> { return this.shares.filter((x) => spaceIds.includes(x.spaceId)).map((x) => ({ ...x })); }
   async setShare(ownerId: string, ref: string, spaceId: string, on: boolean, now: number): Promise<void> {
@@ -83,7 +117,11 @@ export class MemoryOracleStore implements OracleStore {
     if (on) this.shares.push({ ownerId, ref, spaceId, at: now });
     if (this.shares.length > MEMORY_MAX) this.shares.shift();
   }
-  async forget(userId: string): Promise<void> { this.rows.delete(userId); this.shares = this.shares.filter((x) => x.ownerId !== userId); }
+  async forget(userId: string): Promise<void> {
+    this.rows.delete(userId);
+    this.shares = this.shares.filter((x) => x.ownerId !== userId);
+    for (const k of [...this.reels.keys()]) if (k.startsWith(`${userId}|`)) this.reels.delete(k);
+  }
 }
 
 const genderOf = (v: unknown): OracleGender | null => (v === "male" || v === "female" || v === "other" ? v : null);
@@ -97,6 +135,14 @@ export function othersOf(v: unknown): OtherPerson[] {
   });
 }
 
+/** What was kept of the last suggestions, read back defensively. */
+export function suggestedOf(v: unknown): Suggested | null {
+  const x = (v ?? null) as { ref?: unknown; items?: unknown; at?: unknown } | null;
+  if (!x || typeof x.ref !== "string" || !Array.isArray(x.items)) return null;
+  const items = x.items.map(suggestionOf).filter((i): i is OracleSuggestion => !!i).slice(0, 4);
+  return { ref: x.ref.slice(0, 120), items, at: Number(x.at) || 0 };
+}
+
 export class SupabaseOracleStore implements OracleStore {
   constructor(private readonly db: SupabaseClient) {}
 
@@ -108,6 +154,7 @@ export class SupabaseOracleStore implements OracleStore {
       sky: (data.sky as SkyDraft | null) ?? null, route: data.last_route ?? null, updatedAt: Date.parse(String(data.updated_at)) || 0,
       // Read with select("*") so a server ahead of migration 0119 still reads the row it always did (no such columns: the empty circle).
       others: othersOf(data.others), active: typeof data.active === "string" ? data.active : null, gender: genderOf(data.chamen_gender),
+      suggest: suggestedOf(data.suggest),
     };
   }
 
@@ -120,6 +167,27 @@ export class SupabaseOracleStore implements OracleStore {
   async setRoute(userId: string, route: unknown, now: number): Promise<void> {
     const { error } = await this.db.from("oracle_people").upsert({ user_id: userId, last_route: route ?? null, updated_at: new Date(now).toISOString() }, { onConflict: "user_id" });
     if (error) throw new Error("oracle_people write failed");
+  }
+
+  async setSuggest(userId: string, suggest: Suggested | null, now: number): Promise<void> {
+    const { error } = await this.db.from("oracle_people").upsert({ user_id: userId, suggest, updated_at: new Date(now).toISOString() }, { onConflict: "user_id" });
+    if (error) throw new Error("oracle_people write failed");
+  }
+
+  async getReel(userId: string, who: string, item: string, language: string): Promise<KeptReel | null> {
+    const { data, error } = await this.db.from("oracle_reels").select("*").eq("user_id", userId).eq("who", who).eq("item", item).eq("language", language).maybeSingle();
+    if (error || !data) return null;
+    const body = data.body as KeptReel["body"] | null;
+    if (!body || !Array.isArray(body.pages)) return null;
+    return { who, item, language, body, paise: Number(data.paise) || 0, freshUntil: Date.parse(String(data.fresh_until)) || 0, at: Date.parse(String(data.created_at)) || 0 };
+  }
+
+  async putReel(userId: string, r: KeptReel): Promise<void> {
+    const { error } = await this.db.from("oracle_reels").upsert({
+      user_id: userId, who: r.who, item: r.item, language: r.language, body: r.body, paise: Math.max(0, Math.round(r.paise)),
+      fresh_until: new Date(r.freshUntil).toISOString(), created_at: new Date(r.at).toISOString(),
+    }, { onConflict: "user_id,who,item,language" });
+    if (error) throw new Error("oracle_reels write failed");
   }
 
   async setCircle(userId: string, patch: Partial<Circle>, now: number): Promise<void> {
@@ -160,6 +228,7 @@ export class SupabaseOracleStore implements OracleStore {
     const { error } = await this.db.from("oracle_people").delete().eq("user_id", userId);
     if (error) throw new Error("oracle_people delete failed");
     await this.db.from("oracle_shares").delete().eq("user_id", userId);
+    await this.db.from("oracle_reels").delete().eq("user_id", userId);
   }
 }
 
