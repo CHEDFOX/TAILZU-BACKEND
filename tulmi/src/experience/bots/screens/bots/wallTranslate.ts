@@ -4,13 +4,18 @@
  *   FIRST TAP    no language chosen yet: a card comes up over the screen, the page dimmed behind it, with every language in a list that
  *                scrolls (the one in use ticked). Picking one translates the post and is kept as their choice.
  *   AFTER THAT   a tap translates into that language at once; a tap again shows the original.
- *   HOLD         (a right click on a computer) the card again, to choose another language: every translation on the page goes, and
- *                this post is translated into the new one. "Change" beside a translation opens it too, for an app that cannot hold.
+ *   HOLD         the card again, to choose another language: every translation on the page goes, and this post is translated into the
+ *                new one. "Change" beside a translation opens it too.
+ *   DOUBLE-CLICK the same card, on a computer (the window has no hold). Done with what the window already runs: the first click marks
+ *                the button (`wtc.<k>`) and waits DOUBLE_MS; a second click inside that clears the mark and opens the card; else the wait
+ *                ends with the mark still there and the click is a tap. No gestures, so no cap of twelve a screen: every post's button
+ *                has it. Only the window waits; a phone's tap is at once and it keeps the hold.
  *
  * All of it is page state, so the apps need nothing new:
  *   wtl              the chosen language                       wtp      the card is up
  *   wtref            the post or comment the card is for       wt.<k>   its translation (the route's answer: text, lang, name)
  *   wtoff.<k>        the original shown again over a translation made
+ *   wtc.<k>          the window: a first click, waiting to see if a second comes
  * The card is one for the whole page (translatePicker, in the page's `pinned`, drawn over everything). Choosing in it asks the route for
  * the answer shaped { <k>: translation } (`as: "map"`) and takes it as the page's whole `wt`: a new language drops every old one anyway.
  */
@@ -24,7 +29,7 @@ const PATH = "/v1/botsapp/wall/translate";
 export const keyOf = (ref: string): string => ref.replace(/[^A-Za-z0-9]/g, "_");
 
 /** The page state the translate button reads: the chosen language from the server, nothing else yet. */
-export const translateState = (lang: string | null | undefined): Record<string, unknown> => ({ wtl: lang ?? "", wtp: false, wtref: "", wt: {}, wtoff: {} });
+export const translateState = (lang: string | null | undefined): Record<string, unknown> => ({ wtl: lang ?? "", wtp: false, wtref: "", wt: {}, wtoff: {}, wtc: {} });
 
 const toast = (message: string): ActionSpec => ({ kind: "toast", message, tone: "error" } as ActionSpec);
 const cond = (path: string, then: ActionRef, otherwise: ActionRef): ActionSpec => ({ kind: "condition", if: { truthy: path }, then, else: otherwise } as ActionSpec);
@@ -50,14 +55,26 @@ export function chooseAction(code: string): ActionRef {
   );
 }
 
-/** The button: a small white circle with 文A. Tap translates; hold asks for a language. */
-export function translateMark(ref: string, o: { onInk?: boolean } = {}): Node {
+/** How long the window waits after a click for a second one (a computer's double-click is quicker than this). */
+export const DOUBLE_MS = 350;
+
+/** The window's click: a second one inside DOUBLE_MS opens the card; one alone, once the wait is over, is the tap. */
+export function clickAction(ref: string): ActionRef {
+  const mark = `wtc.${keyOf(ref)}`;
+  return cond(mark,
+    seq(setState(mark, false), openPicker(ref)),
+    seq(setState(mark, true), { kind: "delay", ms: DOUBLE_MS } as ActionSpec,
+      { kind: "condition", if: { truthy: mark }, then: seq(setState(mark, false), tapAction(ref)) } as ActionSpec));
+}
+
+/** The button: a small white circle with 文A. Tap translates; hold (double-click on a computer) asks for a language. */
+export function translateMark(ref: string, o: { onInk?: boolean; desk?: boolean } = {}): Node {
   const node = labelled(box([text("文A", { size: 10, weight: 600, lineHeight: 13, color: C.ink })], {
     width: 32, height: 32, borderRadius: 16, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0,
     // On paper (a comment) a hairline, so the white circle is seen at all.
     ...(o.onInk ? {} : { borderWidth: 1, borderColor: C.outline }),
-  }), "Translate. Hold to choose the language");
-  return { ...node, on: { onPress: tapAction(ref), onLongPress: openPicker(ref) } } as Node;
+  }), o.desk ? "Translate. Double-click to choose the language" : "Translate. Hold to choose the language");
+  return { ...node, on: o.desk ? { onPress: clickAction(ref) } : { onPress: tapAction(ref), onLongPress: openPicker(ref) } } as Node;
 }
 
 /** The words, or their translation when it is shown, with what language and a way to change it. */

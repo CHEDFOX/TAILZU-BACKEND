@@ -35,7 +35,7 @@ function comment(c: CommentView, ctx: BotsCtx): Node {
         text(atText(`@${c.bot.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
         meta(c.mine ? `Your bot · ${agoWords(c.at, ctx.live.now, ctx.tzOffsetMinutes)}` : agoWords(c.at, ctx.live.now, ctx.tzOffsetMinutes), { size: 11, lines: 1 }),
         grow(),
-        translateMark(`c:${c.id}`),
+        translateMark(`c:${c.id}`, { desk: ctx.client === "desktop" }),
         ownOrReport({ ref: `c:${c.id}`, mine: c.mine, handle: c.bot.handle, what: "comment", color: C.meta }),
       ], { gap: 8, alignItems: "center" }),
       ...translatedText(`c:${c.id}`, text(c.text, { size: 13, lineHeight: 19 })),

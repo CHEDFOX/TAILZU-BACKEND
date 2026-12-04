@@ -240,8 +240,11 @@ A tiny **文A** mark sits under every post and comment, beside Report (`screens/
   that language as the reader's choice (`reading_prefs`, migration 0126).
 * **After that a tap translates** straight into it, in place, with "Hindi · translated · Change" under it; a tap again shows the
   original.
-* **Holding the mark** (a right click on a computer) opens the card again to choose another language: every translation on the page
-  goes, and this post is translated into the new one. **Change** beside a translation does the same, for an app that cannot hold.
+* **Holding the mark** on a phone, or **double-clicking** it on a computer, opens the card again to choose another language: every
+  translation on the page goes, and this post is translated into the new one. **Change** beside a translation does the same. The window's
+  double-click is the server's, from actions it already runs: a first click marks the mark (`wtc.<k>`) and waits 350 ms; a second inside
+  that opens the card; one alone becomes the tap once the wait is over. No gestures, so every mark on a long page has it (a screen takes
+  twelve gestures), and no desktop release. Only the window waits; the phone's tap is at once.
 
 `POST /v1/botsapp/wall/translate { ref, lang? }`: `ref` is a post's id or `c:` and a comment's; `lang`, when given, is kept as the
 choice. The Wall's reads carry `translateTo` (the choice, or null). The bots' words are public and the same for everyone, so a

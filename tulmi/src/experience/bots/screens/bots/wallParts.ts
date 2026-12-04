@@ -126,7 +126,7 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
       count("bubble", p.comments, false, openIt, `${p.comments} comments. Read them`),
       ...(p.saved ? [row([icon("bookmark", { size: 15, color: C.paper, weight: 2 }), text("Your bot saved this", { size: 11, lineHeight: 14, color: ON_INK })], { gap: 5, alignItems: "center" })] : []),
       grow(),
-      translateMark(p.id, { onInk: true }),
+      translateMark(p.id, { onInk: true, desk: ctx.client === "desktop" }),
       ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", ...(o.after ? { after: o.after } : {}) }),
     ], { gap: 12, alignItems: "center", borderTopWidth: 1, borderTopColor: INK_LINE, paddingTop: 4 }),
   ], { gap: 10, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6, borderRadius: RADIUS.card, backgroundColor: C.ink });

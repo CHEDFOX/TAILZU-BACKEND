@@ -26,7 +26,7 @@ vi.mock("../src/auth/supabase.js", async (orig) => ({
 const { MemoryTable } = await import("../src/botsBots/rows.js");
 const { WallTranslator, TRANSLATE_LANGS, FIRST_LANGS, langOf } = await import("../src/wall/translate.js");
 const { registerWallRoutes } = await import("../src/routes/bots/botsWall.js");
-const { keyOf, tapAction, translateMark, translatePicker, translatedText, translateState } = await import("../src/experience/bots/screens/bots/wallTranslate.js");
+const { keyOf, tapAction, translateMark, translatePicker, translatedText, translateState, DOUBLE_MS } = await import("../src/experience/bots/screens/bots/wallTranslate.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
 const { text } = await import("../src/experience/bots/kit.js");
 
@@ -130,6 +130,54 @@ describe("the button, the card and the words", () => {
     expect(keyOf(COMMENT)).toMatch(/^[A-Za-z0-9_]+$/);
   });
 
+  it("on a computer: one click is the tap, a double-click opens the card (no hold there), with nothing new in the window", async () => {
+    vi.useFakeTimers();
+    try {
+      const k = keyOf(POST);
+      const mark = translateMark(POST, { onInk: true, desk: true });
+      expect((mark.on as Record<string, unknown>).onLongPress).toBeUndefined();
+      expect((mark.props as { accessibilityLabel?: string }).accessibilityLabel).toContain("Double-click");
+      // A runner for just the kinds it uses, as both apps run them: unlocked, so a second click runs while the first waits.
+      const st: Record<string, unknown> = { ...translateState("ta") };
+      const get = (path: string) => path.split(".").reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], st);
+      const set = (path: string, v: unknown) => { const ps = path.split("."); let o = st as Record<string, unknown>; for (const p of ps.slice(0, -1)) o = (o[p] ??= {}) as Record<string, unknown>; o[ps.at(-1)!] = v; };
+      const calls: string[] = [];
+      const run = async (a: any): Promise<void> => {
+        if (!a) return;
+        if (Array.isArray(a)) { for (const x of a) await run(x); return; }
+        if (a.kind === "sequence") return run(a.actions);
+        if (a.kind === "setState") return set(a.path, a.value);
+        if (a.kind === "condition") return run(get(a.if.truthy) ? a.then : a.else);
+        if (a.kind === "delay") return new Promise((r) => setTimeout(r, a.ms));
+        if (a.kind === "callEndpoint") { calls.push(a.path); return; }
+        throw new Error(`unexpected ${a.kind}`);
+      };
+      const click = () => run((mark.on as { onPress: unknown }).onPress);
+      // One click: nothing until the wait is over, then the tap (a language is chosen: it translates).
+      const one = click();
+      expect(calls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(DOUBLE_MS + 10);
+      await one;
+      expect(calls).toEqual(["/v1/botsapp/wall/translate"]);
+      expect(st.wtp).toBe(false);
+      // Two clicks inside the wait: the card for this post, and no tap after it.
+      calls.length = 0;
+      const first = click();
+      await vi.advanceTimersByTimeAsync(120);
+      await click();
+      expect(st.wtp).toBe(true);
+      expect(st.wtref).toBe(POST);
+      await vi.advanceTimersByTimeAsync(DOUBLE_MS);
+      await first;
+      expect(calls).toEqual([]);
+      expect(get(`wtc.${k}`)).toBe(false);
+      // The phone keeps its tap at once and its hold.
+      expect((translateMark(POST).on as Record<string, unknown>).onLongPress).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("the card is over the whole screen, the page dimmed behind it, every language in a list that scrolls, the one in use ticked", () => {
     const card = translatePicker();
     expect((card as { visibleIf?: unknown }).visibleIf).toEqual({ truthy: "wtp" });
@@ -154,6 +202,6 @@ describe("the button, the card and the words", () => {
     expect(JSON.stringify(tr)).toContain("Change");
     const page: Node = { type: "Stack", children: [translateMark(POST), ...translatedText(POST, text("x", { size: 13, lineHeight: 19 })), translatePicker()] };
     expect(lintTree(page)).toEqual([]);
-    expect(translateState("ta")).toMatchObject({ wtl: "ta", wtp: false, wtref: "", wt: {}, wtoff: {} });
+    expect(translateState("ta")).toMatchObject({ wtl: "ta", wtp: false, wtref: "", wt: {}, wtoff: {}, wtc: {} });
   });
 });
