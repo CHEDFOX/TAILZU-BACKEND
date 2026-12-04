@@ -32,7 +32,7 @@ export function meet(ctx: BotsCtx, d: MeetData | undefined): ScreenResponse {
   if (!desk) {
     return page(ctx, {
       title: "Xode", nav: "code",
-      // The Talk/Xode switch over the scroll, where Talk has it (shell/modeHead.ts). With his stage he stands in the top slot's
+      // The bot switcher over the scroll, where Talk has it (shell/modeHead.ts). With his stage he stands in the top slot's
       // place, as on every getting-started step.
       ...(stage ? {} : { pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] }),
       body: [

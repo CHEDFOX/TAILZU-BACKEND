@@ -70,8 +70,9 @@ const posts = (nodes: Node[]) => actions(nodes).filter((a) => a.kind === "callEn
 
 describe("the screens, from the boards' day", () => {
   const CASES: Array<[string, Record<string, string>, string[]]> = [
-    // The bot's page is its CONVERSATIONS now, not the last turns of one running chat (screens/bots/botSessions.ts).
-    ["bots.bot", { slug: "gym-bot" }, ["Gym bot", "Rules · 3", "Remembers · 4 things", "Your conversations", "Plan my next week", "Swap Thursday for a run"]],
+    // ONE CHAT EACH (docs/talk-door.md): the bot's page has no list of conversations and no "+", and its foot is the way into
+    // its one chat, on Talk with the bot chosen (screens/bots/botSessions.ts talkKey).
+    ["bots.bot", { slug: "gym-bot" }, ["Gym bot", "Rules · 3", "Remembers · 4 things", "Message Gym bot…"]],
     ["bots.chat", { slug: "gym-bot" }, ["Gym bot", "Legs done, 40 minutes"]],
     ["bots.make", {}, ["Make a bot", "Make it", "Keep my shop's stock"]],
     ["bots.edit", { slug: "gym-bot" }, ["Never plan on days I'm travelling", "In Find a bot", "Delete this bot"]],
@@ -104,21 +105,23 @@ describe("the screens, from the boards' day", () => {
     }
   });
 
-  it("wires the bot page to a new conversation, its edit page and its keys — and has no box of its own", async () => {
-    const { nodes } = await build("bots.bot", "phone", { slug: "gym-bot" });
-    // THE PAGE ASKS THE BOT NOTHING: it has no box of its own, because a box at the foot of a list asks "add to
-    // which one?" (screens/bots/botSessions.ts).
-    expect(posts(nodes)).not.toContain(`POST ${AREA}/chat/gym-bot`);
-    // The "+" on a build whose phone cannot fill a "$state.x" param opens the chat, which carries on the last
-    // conversation — where that button has always landed.
-    const plain = actions(nodes).filter((a) => a.kind === "navigate").map((a) => a.screenId);
-    expect(plain).toContain("bots.chat");
-    // Where it CAN, the "+" makes a new one and opens the id it gets back.
-    const rich = await build("bots.bot", "phone", { slug: "gym-bot" }, undefined, new Set(["BotsKit", "ActionParams"]));
-    expect(posts(rich.nodes)).toContain(`POST ${AREA}/sessions/gym-bot`);
-    expect(actions(rich.nodes).filter((a) => a.kind === "navigate").map((a) => a.screenId)).toContain("bots.session");
-    const navs = actions(nodes).filter((a) => a.kind === "navigate").map((a) => a.screenId);
-    expect(navs).toEqual(expect.arrayContaining(["bots.edit", "bots.keys"]));
+  it("wires the bot page to its ONE chat on Talk, its edit page and its keys — and starts no new conversation", async () => {
+    for (const client of ["phone", "desktop"] as const) {
+      const { nodes } = await build("bots.bot", client, { slug: "gym-bot" });
+      // No new conversation, anywhere: every bot keeps one chat throughout (docs/talk-door.md "One chat each").
+      expect(posts(nodes), client).not.toContain(`POST ${AREA}/sessions/gym-bot`);
+      expect(texts(nodes).join("\n"), client).not.toMatch(/Your conversations|Start a new chat/);
+      // The way in: the Talk tab, then Talk with this bot chosen, in its place (shell/modeHead.ts openTalkTo).
+      const all = actions(nodes);
+      expect(all.some((a) => a.kind === "switchTab" && a.tabId === "talk"), client).toBe(true);
+      expect(all.some((a) => a.kind === "navigate" && a.screenId === "bots.talk" && (a.params as Record<string, unknown>)?.in === "gym-bot" && a.replace === true), client).toBe(true);
+      const navs = all.filter((a) => a.kind === "navigate").map((a) => a.screenId);
+      expect(navs, client).toEqual(expect.arrayContaining(["bots.edit", "bots.keys"]));
+    }
+    // A thing to say (a bot with nothing said yet) is sent to its one chat, which then opens on Talk.
+    const fresh = { ...(await sampleApi()), [`GET ${AREA}/chat/gym-bot?limit=30`]: { turns: [] } };
+    const { nodes } = await build("bots.bot", "phone", { slug: "gym-bot" }, fresh);
+    expect(posts(nodes)).toContain(`POST ${AREA}/chat/gym-bot`);
   });
 
   it("wires Make a bot to the maker: questions to the next step, the made bot to its page", async () => {

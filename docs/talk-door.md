@@ -16,7 +16,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 * [1. The screen](#1-the-screen)
 * [2. The two marks: "/" and "@"](#2-the-two-marks--and-)
 * [3. What draws in the chat](#3-what-draws-in-the-chat)
-* [4. Xode is a pill, not a turn](#4-xode-is-a-pill-not-a-turn)
+* [4. The switcher: one chat each](#4-the-switcher-one-chat-each)
 * [5. The thread](#5-the-thread)
 * [6. The door](#6-the-door)
 * [7. The asks that moved with the landing](#7-the-asks-that-moved-with-the-landing)
@@ -29,7 +29,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 
 ```
 ┌──────────────────────────────────────────┐
-│  ◉   [ Talk ][ Xode ]            ⌕   ◯   │   the mark, the two pills, search, you
+│  ◉   ( Xobe ⌄ )                  ⌕   ◯   │   the mark, the switcher, search, you
 ├──────────────────────────────────────────┤
 │                      what's on tomorrow? │   your words
 │  ● Plan Ease  2:32 pm                    │   WHO answered — one thread, every bot
@@ -108,8 +108,9 @@ by their username: Spaces' own search as it is typed, and Spaces' own door to ad
 screen refreshes; asked, once they say yes. Only where Spaces is on, and for a build that declares `MentionAdd` and draws an
 overlay card (`BotsMotion`); anything else keeps the words (`talkDoor.ts` `addPersonCard`).
 
-**Talk's own names.** `/new` starts a fresh thread. It is answered here, never sent to a model, and no bot can take the
-name. That is the whole list (`TALK_COMMANDS`).
+**Talk's own names.** None are offered now (`TALK_COMMANDS` is empty): every chat is one chat throughout (section 4), so
+there is nothing to start afresh. `/new`, typed from habit, is still Talk's own (`TALK_KEPT`) — never sent to a model, never
+read as a bot — and it starts nothing.
 
 ## 3. What draws in the chat
 
@@ -179,19 +180,35 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
 * **Off with the cinema bot** (`CINEMA`): with no engine, an ask for a picture goes through the door like anything else.
 * The door is not asked for these, so a picture has no Activity row.
 
-## 4. Xode is a pill, not a turn
+## 4. The switcher: one chat each
 
-Everything else answers with words and a card. Xode answers with a project, a branch, a plan, a job and a pull request,
-and it has to know **which project** before it can do anything. That is a place, not a message — so it sits beside Talk
-on a pill and keeps its own page.
+**Every bot keeps one chat, throughout.** Nobody starts a new one anywhere — not in Talk, not on a bot's page. A session
+still begins and ends underneath (`botsBots/sessions.ts`), and the chat draws **a dotted line where one began**, with when
+("Today, 5:40 pm"), in the language a cinema session already draws its silences in. That is all a session is to the person
+now (`screens/bots/parts.ts threadBreak`: a turn of another session than the one before it, or one after a silence longer
+than `GAP_MS`; a plain day rule where the day changes).
 
-The pills are not a `segmented` control. A segmented control picks a value on the page you are on; these cross between
-two **screens**, each with its own load, its own cache and its own state. Drawing both trees into one screen behind a
-`visibleIf` would make every open of Talk fetch Xode's projects too. So the pill you are on is filled and does nothing,
-and the other navigates (`kit.ts pillSwitch`).
+**Talk opens on Xobe.** Beside the mark is the switcher (`shell/modeHead.ts`): who you are talking to and a chevron. A tap
+opens a card — over the screen where the build draws an overlay card, under the head elsewhere — of **Xobe** (every bot,
+one chat), **each of the person's bots**, and **Xode**:
 
-Asking Xode in plain language still works from Talk: the door routes a code task to it, and the answer is the job card,
-which opens the job.
+* **A bot**: Talk again, in its own place, with that bot chosen (`navigate bots.talk { in: slug }`, `root` + `replace`).
+  The screen is then that bot's own chat — the whole of it, its name on the page, its empty state, and the same box:
+  **"/" names another bot**, which answers *in this chat* (its turn says who), and **"@" names a person** as it does on
+  Xobe. A tab root takes no params, so the bot rides on this one screen; tapping the Talk tab is always Xobe's.
+* **Xobe**: the Talk tab (`switchTab`), alone on the stack.
+* **Xode**: its own page, in Talk's place. Xode answers with a project, a branch, a plan, a job and a pull request, and has
+  to know which project first: a place, not a chat. Asking Xode in plain language still works from Talk — the door routes
+  a code task to it, and the answer is the job card.
+
+Switching swaps, never stacks, so Back is never a way from one to another. Xode's own pages wear the same switcher with
+Xode where you are.
+
+**A bot's page is the doorway, not a list.** It used to be the bot's conversations and a round "+"; now it says what the bot
+is for, a few things to say (each sent to its chat, which then opens), and at its foot **"Message Nudj… / or @"**, which
+opens Talk on that bot (`botSessions.ts talkKey`, `openTalkTo`: the Talk tab first, then the bot). The window's page shows
+the chat's last few turns above it. The head's balloons ("Your conversations") went with the lists; `bots.talk.threads`
+still answers an old link, with a line that says so and the way to Xobe.
 
 ## 5. The thread
 
@@ -210,33 +227,18 @@ All three are read back through a checker, because a kept row is data like anyth
 `didOf`). **A turn with no words is still kept** when it has a card: a job started or a payment filled in *is* the
 answer. A turn with neither words nor anything done is the one case there is nothing to keep.
 
-Sessions work as they do everywhere (`botsBots/sessions.ts`): a message joins the one last touched, `/new` opens
-another, and nothing is deleted. Clearing is the person's own to do.
+Sessions work as they do everywhere (`botsBots/sessions.ts`): a message joins the one last touched, and nothing is
+deleted. Clearing is the person's own to do.
 
-**Talk shows one conversation, not everything ever said.** The read is `chat.ofSession` — the session asked for, else
-the one last touched. It was `chat.recent`, which selects on `{ user_id, bot }` and knows nothing of sessions, so
-every turn came back whatever conversation it belonged to and `/new` only *looked* fresh: its own answer carries no
-turns, and the very next read put the old ones back. A new thread you cannot see is not a new thread.
-
-### Your conversations (`bots.talk.threads`, `screens/bots/talkThreads.ts`)
-
-The balloons in Talk's head. Every Talk conversation, newest first, each openable where it stopped — because one
-conversation at a time only works if there is a way to put one down and pick it up again, and `/new` was the only way
-to start another with nothing anywhere saying so.
-
-Nothing new is drawn: the rows are `botSessions.ts`, the same ones a bot's page uses, with the same picture, the same
-"today / yesterday / Tue", and the same round `+`. Sessions were already served at `GET AREA/sessions/:slug`; what was
-missing was only ever the way in.
-
-**Carrying one on does not push a screen.** Talk is a TAB ROOT and a tab root is reached by switching to it, which
-carries no params (`ids.ts`). So a row makes its session the one last touched (`POST AREA/session/:id/here`) and
-switches to Talk, which reads whatever is current — the same rule that decides where new words land.
+**The read is the whole chat** (`chat.recent`, every session of it, oldest first, the last forty turns), and the screen
+draws a line where each session began (section 4). `?session=` still reads one session alone, for a link to it.
 
 ## 6. The door
 
 ```
-POST /v1/botsapp/talk { message | picks, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt? }
-   │  readTalk: "/" → a bot of theirs, "@" → an id checked against their own people, "/new" → answered here
+POST /v1/botsapp/talk { message | picks, in?, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt? }
+   │  in: a bot of theirs (else 404) — and no other bot named → POST /v1/botsapp/bots/chat/:in, that bot's own chat
+   │  readTalk: "/" → a bot of theirs, "@" → an id checked against their own people, "/new" → starts nothing
    ▼
 POST /v1/shell/ask  (unchanged: the routine draft, the Activity row, the outbox's answer-once)  + draw: true
    ▼
@@ -249,12 +251,17 @@ chat.keepDoor       both turns on the thread, with `by`, `did` and the drawing
 
 | Route | |
 |---|---|
-| `GET /v1/botsapp/talk?limit=&session=` | one conversation oldest first — the one named, else the one last touched — who "@" offers, and Talk's own commands |
-| `POST /v1/botsapp/talk` | one message, done, and kept |
-| `POST /v1/botsapp/talk/new` | a fresh thread; nothing is deleted |
-| `DELETE /v1/botsapp/talk` | start it over |
-| `GET /v1/botsapp/bots/sessions/talk` | the conversations, newest first (the shared sessions route) |
-| `POST /v1/botsapp/bots/session/:id/here` | carry that one on: it becomes the one last touched. Nothing made, nothing closed |
+| `GET /v1/botsapp/talk?limit=&in=&session=` | the whole chat oldest first — Xobe's, or with `in` that bot's own (`in` comes back: the bot, or null for one that is not theirs) — and who "@" offers |
+| `POST /v1/botsapp/talk` | one message, done, and kept: in Xobe's chat, or with `in` in that bot's |
+| `DELETE /v1/botsapp/talk` | start Xobe's over |
+
+**With `in`** (the switcher's bot): it is checked against the person's own bots — one that is not theirs, or Xode, is 404,
+never quietly put in Xobe's chat. With no other bot named, the message goes to **that bot's own chat route** (`POST
+/v1/botsapp/bots/chat/:slug`, the one its page uses: its history, its tools, its budget, its "/" commands, its words as
+they are written), carrying the words as typed (`shown`), who it was for (`forName`) and the files, so the person's turn
+reads as they sent it. "/" naming another bot goes through the front door below with that bot, and is kept in this chat
+with `by`. A drawing on its turns is answered by that bot's own route too. Xobe's own paths (a picture, an order) are
+Xobe's alone.
 
 **A refusal keeps nothing.** When the door says no — the day's allowance spent, overloaded, stopped — its own answer
 goes back as it is and the thread is untouched. A thread holding the person's words with no answer under them reads as
@@ -327,7 +334,7 @@ the only one that is a judgement rather than a build.
    shape for "open the thing"; what it has no way to express is "take me to the thing I was in yesterday". A short
    **recents** row above the box would cover it — the last two or three pages, not a list of every bot.
 2. **Making a bot.** `bots.make` is only reachable from the grid's last tile. It wants a "/" row of its own
-   (`/new-bot`, beside `/new`), which is a few lines once the commands list is a real list.
+   (`/new-bot`), which is a few lines once the commands list is a real list.
 3. **A bot that needs you.** Home's `needsCard` and the working state are read off `ctx.live`; Talk shows neither. A
    needs card belongs at the top of the thread, above the turns, and should go there before the grid does — it is the
    one thing the grid says that nothing else says.
@@ -348,7 +355,9 @@ four above say otherwise.
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
-| the pills | `tulmi/src/experience/bots/kit.ts` `pillSwitch` |
+| the switcher and its card | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
+| the line where a session began | `tulmi/src/experience/bots/screens/bots/parts.ts` `threadBreak` |
+| a bot page's doorway to its chat | `tulmi/src/experience/bots/screens/bots/botSessions.ts` `talkKey` |
 | the job / pay / waits cards, shared with Ask | `tulmi/src/experience/bots/screens/shell/doorCards.ts` |
 | the tabs, Talk first | `tulmi/src/experience/bots/index.ts` `botsNav`, `kit.ts` `TABS` |
 | the field | `TAILZU-FRONTEND app/src/sdui/components/{MentionField.tsx,mentionCore.ts}`, `TAILZU-DESKTOP src/app/sdui/mention.js` |
@@ -358,10 +367,14 @@ four above say otherwise.
 ## 11. Tests, and what needs a live check
 
 `tests/talk-door.test.ts`: the two marks (a `/slug` of theirs, a `/word` that is not left alone, the chip winning, the
-"@" line last, a name cut down, `/new`); the door (both turns kept with `by` and the drawing, `/plan` routing for
+"@" line last, a name cut down, `/new` starting nothing); the door (both turns kept with `by` and the drawing, `/plan` routing for
 nothing while the thread keeps what was typed, "@Mom" with the name read off their own people and a stranger's id
-simply not found, a job-only turn, a refusal keeping nothing, picks going back through the door); the screen (who
-answered, the cards in the chat, the pills, the empty thread, an older build's box, the thread that would not read).
+simply not found, a job-only turn, a refusal keeping nothing, picks going back through the door, the whole chat read across
+sessions); the screen (who answered, the cards in the chat, the switcher and its card, the empty thread, an older build's
+box, the thread that would not read). `tests/talk-one-chat.test.ts`: a bot's own chat on Talk — a message to the bot's own
+route and kept there, "@" riding along, "/" naming another bot answering in this chat, an `in` that is not theirs refused,
+the whole chat in order; the screen on a bot with its dotted session line. `tests/nav-up.test.ts`: the switcher in the same
+place on Talk and Xode, and its card swapping. `tests/bots-bots.test.ts`: a bot's page with no "+" and its way into Talk.
 The welcome and the line of the day: the hello by name and what it changes to, the card waiting on `cardDue`, welcome
 back, no hello over a thread, the still build, the line for each part of the day and the next day's line.
 Files: a photo on its own, words with files, a gap in the list skipped, refs that are not refs refused, the photo drawn by its

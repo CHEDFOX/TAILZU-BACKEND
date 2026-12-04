@@ -243,7 +243,8 @@ export class BotChat {
    * `o.picks`: the person answered a drawing of one of this bot's turns instead of typing; their message is what they picked, in words.
    */
   async send(userId: string, slug: string, message: unknown, signal?: AbortSignal, attached: Array<{ name: string; kind: string; text: string }> = [],
-    live: Pick<AskInput, "onText" | "onReset" | "emit"> = {}, o: { call?: boolean; picks?: Picks; session?: string | null } = {}): Promise<{ answer: BotAnswer; turns: ChatTurn[] }> {
+    live: Pick<AskInput, "onText" | "onReset" | "emit"> = {},
+    o: { call?: boolean; picks?: Picks; session?: string | null; shown?: string; forName?: string; files?: unknown } = {}): Promise<{ answer: BotAnswer; turns: ChatTurn[] }> {
     const check = (m: unknown): string => {
       if (typeof m !== "string" || !m.trim()) throw new BotError("bad_request", "Type what you want to ask first.");
       if (m.length > LIMITS.message) throw new BotError("too_large", `A message may be ${LIMITS.message} characters at most.`, 413);
@@ -259,7 +260,16 @@ export class BotChat {
     const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
-    const mine: ChatTurnRow = { id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "me", text: said, extra: {}, at_ms: at };
+    // THE PERSON'S OWN TURN AS THEY SENT IT, when this came through Talk with the bot chosen (routes/bots/botsTalk.ts `in`): the
+    // words they typed (`shown`, without the line "@" adds for the bot), who it was for, and what they sent with it. The bot
+    // was asked with `said`; the thread shows what they said.
+    const forName = String(o.forName ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const files = filesOf(o.files);
+    const shown = String(o.shown ?? "").trim().slice(0, LIMITS.message);
+    const mine: ChatTurnRow = {
+      id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "me", text: shown || said,
+      extra: { ...(forName ? { forName } : {}), ...(files.length ? { files } : {}) }, at_ms: at,
+    };
     const theirs: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "bot", text: answer.text, at_ms: at + 1,
       extra: {

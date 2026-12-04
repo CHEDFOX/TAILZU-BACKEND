@@ -37,19 +37,29 @@ describe("up", () => {
   });
 });
 
-describe("Talk and Xode: one switch, in one place, swapping", () => {
-  it("both heads open with the mark and the same two pills; Xode replaces Talk (root), Talk is the Talk tab", async () => {
-    const { modeHead, toXode, toTalk } = await import("../src/experience/bots/screens/shell/modeHead.js");
+describe("Talk and Xode: one switcher, in one place, swapping", () => {
+  it("both heads open with the mark and the switcher in the same place; its card swaps, never stacks", async () => {
+    const { modeHead, toXode, toTalk, talkTo, openTalkTo, SWITCHING } = await import("../src/experience/bots/screens/shell/modeHead.js");
     expect(toXode).toEqual({ kind: "navigate", screenId: SCREENS.code, root: true, replace: true });
     expect(toTalk).toEqual({ kind: "switchTab", tabId: "talk" });
+    // A bot: Talk again, in its own place, with that bot chosen (a tab root takes no params, so the bot rides on this screen).
+    expect(talkTo("plan")).toEqual({ kind: "navigate", screenId: SCREENS.talk, params: { in: "plan" }, root: true, replace: true });
+    // From a bot's page on another tab: the Talk tab first, so Back is no way out of Talk to where you came from.
+    expect(openTalkTo("plan")).toMatchObject({ kind: "sequence", actions: [toTalk, talkTo("plan")] });
     for (const client of ["phone", "desktop"] as const) {
       const ctx = ctxFor(SCREENS.talk, client);
       const talk = modeHead(ctx, "talk"), code = modeHead(ctx, "code");
-      // The mark and the switch are the first two children of both, at the same sizes: the switch never moves.
-      expect(JSON.stringify(talk.children![0])).toBe(JSON.stringify(code.children![0]));
-      expect(talk.children![1]!.style).toEqual(code.children![1]!.style);
-      expect(actions(talk.children![1])).toEqual([toXode]);
-      expect(actions(code.children![1])).toEqual([toTalk]);
+      const [tRow, cRow] = [talk.children![0]!, code.children![0]!];
+      // The mark and the switcher are the first two children of both rows, in the same place: the switcher never moves.
+      expect(JSON.stringify(tRow.children![0])).toBe(JSON.stringify(cRow.children![0]));
+      for (const k of ["marginLeft", "minHeight", "borderRadius"]) expect(tRow.children![1]!.style?.[k], k).toEqual(cRow.children![1]!.style?.[k]);
+      // A tap on it opens the card of every bot.
+      expect(actions(tRow.children![1])).toEqual([{ kind: "setState", path: SWITCHING, value: true }]);
+      // From Talk the card reaches Xode (in Talk's place) and every bot; from Xode it reaches Xobe (the Talk tab).
+      const reach = (n: unknown) => JSON.stringify(actions(n));
+      expect(reach(talk)).toContain(JSON.stringify(toXode));
+      expect(reach(talk)).toContain(JSON.stringify(talkTo("plan")));
+      expect(reach(code)).toContain(JSON.stringify(toTalk));
     }
   });
 });

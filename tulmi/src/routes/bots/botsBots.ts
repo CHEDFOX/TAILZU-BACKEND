@@ -275,7 +275,14 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
         // front door's way and handed to the bot as `attached`, beside what the person's spaces shared — a bot without
         // the `files` skill is given none, and nothing is read for it.
         const files = o.readFiles && found?.def.skills.files ? await readChatFiles(o.readFiles, s.user.id, req.body, String(body.message ?? ""), stop) : [];
-        const r = await parts.chat!.send(s.user.id, slug, body.message, stop, [...shared, ...files], live, { ...(picks ? { picks } : {}), ...(session ? { session } : {}) });
+        // SENT FROM TALK WITH THIS BOT CHOSEN (routes/bots/botsTalk.ts `in`): the words as typed, who they were for, and the
+        // files' refs, so the person's turn reads as they sent it. Their own turn on their own thread, and nothing more.
+        const kept = {
+          ...(typeof body.shown === "string" ? { shown: body.shown } : {}),
+          ...(typeof body.forName === "string" ? { forName: body.forName } : {}),
+          ...(Array.isArray(body.attachments) ? { files: body.attachments } : {}),
+        };
+        const r = await parts.chat!.send(s.user.id, slug, body.message, stop, [...shared, ...files], live, { ...(picks ? { picks } : {}), ...(session ? { session } : {}), ...kept });
         const said = r.turns.find((t) => t.role === "me")?.text ?? String(body.message);
         // Activity: written down as an answer through Ask is (shell/events.ts), once per answer: a repeat is replayed, not run again.
         await (o.events ?? eventStore()).add(s.user.id, { kind: "ask", bot: slug, title: said, paise: r.answer.paise, amountPaise: 0, payee: "" }, Date.now())

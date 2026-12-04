@@ -1,5 +1,17 @@
 # Being built right now (read before you start)
 
+## 4 Dec: ONE CHAT EACH, AND A SWITCHER ON TALK
+
+Every bot kept conversations: a list on its page, a round "+" to begin another, "/new" and a balloons button for Xobe's
+own. Now every bot has ONE chat throughout, with a dotted line (a time on it) where each session began or after six hours
+quiet (parts.ts threadBreak; sessions are still kept, only as lines). Talk opens on Xobe; the Xobe/Xode pills and the
+balloons are gone, and beside the mark a switcher ("Xobe ⌄") opens a card of Xobe, each of the person's bots and Xode
+(shell/modeHead.ts). Pick a bot and Talk is that bot's own chat (navigate bots.talk {in: slug}; the door POSTs to the
+bot's own chat route, botsTalk.ts `own`), with the same box: "/" names another bot, kept in this chat with its `by`, "@" a
+person. A bot's page has no "+" and no list: what it does, its starters, and "Message Nudj…" at the foot, which opens Talk on
+it (botSessions.ts talkKey, openTalkTo). "/new" and POST /v1/botsapp/talk/new are gone. Xode's job threads keep their own
+"New chat". Server only. docs/talk-door.md "The switcher: one chat each".
+
 ## 3 Dec: COPY AND PASTE IN EVERY CHAT
 
 Nothing in a chat could be copied, and a picture on the clipboard could not be pasted into the box. Now, in Xobe, the bots'

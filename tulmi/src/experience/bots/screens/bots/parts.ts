@@ -15,7 +15,7 @@ import { reportAnswer } from "../../reportAction.js";
 import { said } from "../../said.js";
 import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
-import type { BotSession } from "./botSessions.js";
+import { GAP_MS } from "../../../../botsBots/sessions.js";
 import { insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import { canUpload, pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
@@ -47,6 +47,8 @@ export interface Turn {
   id: string; role: "me" | "bot"; text: string; at: number; opens: Array<{ label: string; url: string }>; approvals: Array<{ taskId: string; connector: string; preview: string }>; paise: number;
   /** What the bot drew under its words (src/show). */
   show?: Shown;
+  /** The session it was said in (botsBots/sessions.ts); null for a turn from before sessions. A line marks where one begins. */
+  session?: string | null;
 }
 
 // ===================================================================== small helpers
@@ -252,6 +254,43 @@ export function botTurn(ctx: BotsCtx, look: { color: string; icon: Parameters<ty
 
 const dayRule = (label: string): Node => row([box([], { height: 1, flexGrow: 1, backgroundColor: C.divider }), meta(label, { size: 12 }), box([], { height: 1, flexGrow: 1, backgroundColor: C.divider })], { gap: 10 });
 
+/** Longer than any column is wide: the dots are clipped to each side's room. */
+const DOTS_W = 2400;
+
+/**
+ * THE LINE WHERE A SESSION BEGINS: dotted, edge to edge, with when in the middle — the language a cinema session already draws
+ * its silences in (cinemaSession.ts pickedUp), so a break reads as one thing in every chat.
+ */
+function sessionLine(label: string): Node {
+  const dots = (): Node => shapes([{ d: `M1 1 H ${DOTS_W}`, stroke: C.outline, strokeWidth: 2, dash: "1 7", linecap: "round" }], { viewBox: `0 0 ${DOTS_W} 2`, width: DOTS_W, height: 2 });
+  const side = (end: "flex-start" | "flex-end"): Node => row([dots()], { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, overflow: "hidden", justifyContent: end, alignItems: "center", height: 2 });
+  return row([side("flex-end"), meta(label, { size: 11, lines: 1, style: { flexShrink: 0 } }), side("flex-start")], { gap: 10, alignItems: "center", marginVertical: 6 });
+}
+
+/** When a session began, on its line: "Today, 4:12 pm", "Yesterday, 9:03 am", "Mon 1 Dec, 9:03 am". */
+function whenLabel(ctx: BotsCtx, ms: number): string {
+  const k = dayKeyOf(ctx, ms);
+  const clock = clockOf(ctx, ms);
+  if (k === dayKeyOf(ctx, ctx.live.now)) return `Today, ${clock}`;
+  if (k === dayKeyOf(ctx, ctx.live.now - DAY)) return `Yesterday, ${clock}`;
+  const d = localDate(ctx, ms);
+  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${clock}`;
+}
+
+/**
+ * THE LINE ACROSS A CHAT, above turn `t` (docs/talk-door.md "One chat each"). Every bot keeps one chat throughout, so a
+ * session is not a page of its own any more: it is a line where one begins — a turn of another session than the one before
+ * it, or one said after a silence longer than GAP_MS (the same session, picked up again: botsBots/sessions.ts). Where `days`
+ * asks for them (the window, a long chat), a new day draws one too, and the oldest turn on the screen says its day. Null
+ * where no line goes.
+ */
+export function threadBreak(ctx: BotsCtx, prev: Pick<Turn, "at" | "session"> | undefined, t: Pick<Turn, "at" | "session">, o: { days?: boolean } = {}): Node | null {
+  if (!prev) return o.days ? dayRule(dayLabel(ctx, t.at)) : null;
+  if ((t.session ?? null) !== (prev.session ?? null) || t.at - prev.at > GAP_MS) return sessionLine(whenLabel(ctx, t.at));
+  if (o.days && dayKeyOf(ctx, t.at) !== dayKeyOf(ctx, prev.at)) return dayRule(dayLabel(ctx, t.at));
+  return null;
+}
+
 /**
  * Under a bot's answer: Copy (its words, as a person would paste them: copy.ts), "Share" to a space or a person, as a copy
  * (screens/spaces.ts bots.share), and Report. Copy only where there are words: a card with none (a job started) has nothing
@@ -284,10 +323,10 @@ export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, 
     drawn.set(i, col([botTurn(ctx, look, t, o.big, draw), answerShare(ctx, bot.slug, t, name)], { gap: 4 }));
   }
   const out: Node[] = [];
-  let lastDay = "";
   turns.forEach((t, i) => {
-    const day = dayKeyOf(ctx, t.at);
-    if (o.days && day !== lastDay) { out.push(dayRule(dayLabel(ctx, t.at))); lastDay = day; }
+    // A line where a session begins, and where the day changes when `days` asks (threadBreak).
+    const line = threadBreak(ctx, turns[i - 1], t, { days: o.days });
+    if (line) out.push(line);
     out.push(t.role === "me" ? bubble(ctx, t.text, o.big) : drawn.get(i)!);
   });
   return out;
@@ -371,8 +410,6 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
 // ===================================================================== bots.bot and bots.chat
 export interface BotPageData {
   bot?: BotView; memory?: Memory; linked?: Linked[]; turns?: Turn[];
-  /** This bot's conversations, newest first: what its page is (screens/bots/botSessions.ts). */
-  sessions?: BotSession[];
   /** Counts for the Moves line, from GET /v1/bots/:slug; only the owner's own fitness bot with its switch on has one. */
   moves?: Moves;
 }

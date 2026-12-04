@@ -22,7 +22,7 @@ Ask (Windows and Mac)
 - Pictures are sent when needed. To be asked first, use the tray: Pictures sent without asking › Ask again for all of them.
 
 The window
-- Sidebar: Talk (one chat every bot answers in; "/" picks a bot, "@" a person, "/new" starts fresh), Activities (Schedules, Now, Done; "+" is Start something), Your bots, Make a bot, Today, Notes, and Settings at the bottom. Talk's top bar has the Talk/Xode switch, Your conversations, Search everything, and Profile and settings.
+- Sidebar: Talk (Xobe's one chat, which every bot answers in; "/" picks a bot, "@" a person), Activities (Schedules, Now, Done; "+" is Start something), Your bots, Make a bot, Today, Notes, and Settings at the bottom. Talk's top bar has the bot switcher (tap the name to talk to Xobe, any one of your bots in its own chat, or Xode), Search everything, and Profile and settings. Every bot keeps one chat throughout: there are no new chats, and a dotted line marks where each session began.
 - Settings: Account (Sign out, Plan and billing, Usage); This computer (your key and switches); Talking and writing (Languages, How it writes, Your words, What you call it); Notifications (What pings you); Privacy and your data (Your space, Privacy, Blocked people, Terminal sign-ins, Download my data, Delete account); Help (Write to us: support@x0bot.com); Connected apps (Connect for each app, Sites you sign in to).
 - Xode can run its tests on this computer: tray "Use this computer for Xode" and "Xode activity…", where you Allow or Don't allow each project.
 

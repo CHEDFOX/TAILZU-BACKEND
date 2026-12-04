@@ -65,14 +65,14 @@ export function overview(ctx: BotsCtx, d: OverviewData | undefined, setup = fals
         ...(facts.length ? [row(facts.map((f) => meta(f)), { gap: 14, flexWrap: "wrap" })] : []),
       ], { borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, gap: 8 }, open(SCREENS.code, { project: p.id }));
     });
-    // Xode's home opens with the Talk/Xode switch where Talk has it (shell/modeHead.ts): that is the way back to Talk, and
+    // Xode's home opens with the bot switcher where Talk has it (shell/modeHead.ts): that is the way back to Talk, and
     // there is no back arrow out to Bots any more.
     const head = row([botAvatar(CODE, 40), col([text("Xode", { size: 20, weight: 600, tracking: -0.3, lineHeight: 25 }), text(statusLine, { size: 12, weight: 500, color: working.length ? MOSS : C.meta, lineHeight: 16 })], { gap: 2, flexGrow: 1, flexShrink: 1 }),
       ...(stage ? [] : headerBuddy(ctx, "code", { lookTo: "down", thinkWhen: CODE_BUSY }))], { gap: 10 });
     return page(ctx, {
       back: false, nav: "code", title: "Xode",
       // With his stage (getting started), the switch rides in the top slot so he stands where he does on every step.
-      // The Talk/Xode switch over the scroll, where Talk has it (shell/modeHead.ts). While getting started (his stage) it rides in
+      // The bot switcher over the scroll, where Talk has it (shell/modeHead.ts). While getting started (his stage) it rides in
       // the steps' top slot instead, so he stands in the same place on every step.
       ...(stage ? {} : { pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] }),
       body: [
