@@ -1,5 +1,22 @@
 # Being built right now (read before you start)
 
+## 4 Dec: FILMS AND CLIPS ARE BACK, MADE BY A CREW
+
+Video was switched off (CINEMA_FILMS). It is on again, reworked so a request is made the way a real unit would make it
+(docs/cinema.md "The crew"). A PRODUCER lanes each request (cinema/producer.ts): a clip of up to 15 s is made straight
+through with nobody asked, a short of up to 45 s asks once at the storyboard, a film asks at the script and the storyboard;
+the producer's go passes the same quotes, caps, allowance and consent as the person's, and waits with the reason when one
+says no. The director is told what it is writing. The HEADS OF DEPARTMENT read the draft through before anything is drawn
+(plan.ts prep, role cinema_prep: DP, design, script supervisor, editor, sound), held in code to the same shots, people,
+places, lines and voice-over (plan.ts merge). The DP works out each shot's camera before the STORYBOARD ARTIST draws it, so
+a Seedance shot's still is drawn by Seedream (ByteDance refuses a face it did not make: models.ts faceFrom, route.ts
+frameBy, service.ts artistFor; a refusal blames the model at once). The EDITOR cuts each take in once it moves and out once
+it is done (ffmpeg.ts deadEnds with freezedetect, cut.ts editWindow), and shots are filmed with a one-second handle for it.
+A first LIVE RUN on OpenRouter (still, Veo take, Lyria music: all worked) found that sound comes back only as a stream (the
+music and the sounds had never worked; fixed), the face rule, and JPEG stills sent as PNG (now typed by their bytes). The
+tick no longer moves films while films are off. The OpenRouter account is nearly out of credit (about $0.62 left): every
+film, clip and picture fails at the provider until it is topped up. Server only.
+
 ## 3 Dec: COPY AND PASTE IN EVERY CHAT
 
 Nothing in a chat could be copied, and a picture on the clipboard could not be pasted into the box. Now, in Xobe, the bots'

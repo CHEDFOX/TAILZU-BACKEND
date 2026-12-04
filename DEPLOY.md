@@ -1444,9 +1444,10 @@ by a vision model and retaken when it fails; the takes are cut together with the
    ```bash
    ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/ship.sh'
    ```
-4. **Check.** In X0 Bot, "Cinema" is among the bots. Write "a 15 second vertical ad for a chai stall in the rain" and tap Write the script; in about
-   a minute the script is there. Make the storyboard, then Film it. A push says when the storyboard is ready and when the film is. `docker
-   compose logs backend` shows a failed step by its kind, never a prompt.
+4. **Check.** In X0 Bot, "Cinema" is among the bots. Write "a 12 second vertical clip of a chai stall in the rain" and tap Make it: a clip is
+   made straight through, and a push says when it is ready. A 30-second ad stops once, at the storyboard (Film it); anything longer stops at
+   the script first (docs/cinema.md "The crew"). `docker compose logs backend` shows a failed step by its kind, never a prompt.
+   Films and clips are on with the bot (`CINEMA_FILMS`, on by default); `CINEMA_FILMS=false` leaves it pictures and 3D.
 5. **Add to the privacy policy.** What a person types for a film or a picture, and the photos they send for an edit, go to OpenRouter and the
    model's maker to make it; video generation is not covered by zero data retention. A push never carries a word of the film but its title.
 6. **Back out:** remove `CINEMA=true` and `./deploy/ship.sh` (the bot leaves X0 Bot, films in progress stop where they are). The rows and the

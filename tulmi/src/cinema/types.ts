@@ -68,6 +68,10 @@ export const filmShape = (want: Aspect): Aspect => nearestShape(FILMABLE, want) 
 export type Tier = "draft" | "standard" | "premium";
 export const TIERS: readonly Tier[] = ["draft", "standard", "premium"];
 
+/** How much asking a request gets (producer.ts): a clip none, a short the storyboard, a film the script and the storyboard. */
+export type Lane = "clip" | "short" | "film";
+export const LANES: readonly Lane[] = ["clip", "short", "film"];
+
 export type FilmStatus = "writing" | "script" | "boarding" | "board" | "rendering" | "cutting" | "done" | "failed" | "stopped";
 
 /** Why a film that should be moving is waiting: for more money, or for the person to look at a shot we could not get right. */
@@ -254,6 +258,10 @@ export interface Take {
   video: string | null;
   /** What its picture measures (ffmpeg signalstats), kept so the grade is worked out once and every later cut is free. */
   levels?: { y: number; u: number; v: number } | null;
+  /** How long the clip really is, in seconds, as it came back (the model may round what it was asked for). */
+  len?: number;
+  /** How long its picture stands frozen at its head and its tail (ffmpeg.ts deadEnds), for the editor's in and out (cut.ts editWindow). */
+  dead?: { head: number; tail: number } | null;
   /** Media key of its last frame (the next shot's first, when it continues). */
   lastFrame: string | null;
   verdict: Verdict | null;
@@ -273,6 +281,8 @@ export interface ShotState {
   stillVerdict: Verdict | null;
   /** The card's fingerprint when its still was made (compile.ts stillPrint): a change to what is seen makes a new still. */
   stillOf: string | null;
+  /** The image model that drew the still: some video models take a face only from their own maker's pictures (models.ts faceFrom). */
+  stillBy?: string | null;
   /** The take that made the cut. */
   take: string | null;
   /** The take print the chosen take was made for (compile.ts takePrint): a change to what moves makes a new take. */
@@ -362,6 +372,8 @@ export interface Film {
   tier: Tier;
   /** How long they want it, in seconds. */
   length: number;
+  /** How much the person is asked along the way (producer.ts). Absent on a film made before lanes: asked at both gates. */
+  lane?: Lane;
   /** The voice the voice-over is read in (experience/ttsVoices.ts). */
   voice: string;
   /** What they agreed to spend, in paise (0 until the price is approved). */

@@ -21,6 +21,7 @@ vi.hoisted(() => {
 
 import { CinemaService, type CinemaDeps, type MediaPorts } from "../src/cinema/service.js";
 import { MemoryCinemaStore } from "../src/cinema/store.js";
+import { resetConfigForTests } from "../src/config.js";
 import type { Think } from "../src/cinema/plan.js";
 import { imageModels, jobModels, videoModels } from "./cinema-rig.js";
 
@@ -54,12 +55,18 @@ function rig(o: {
   failImages?: number;
   /** The catalog lists no picture models for its first this many reads. */
   noImagesFor?: number;
+  /** What the crew's read-through answers (plan.ts prep); absent, an answer it cannot use, and the director's draft stands. */
+  prep?: unknown;
+  /** Where the takes stand frozen (ffmpeg.ts deadEnds); absent, the takes are not measured. */
+  deadEnds?: { head: number; tail: number };
+  /** A maker that refuses the face in our frame, as ByteDance does for a still it did not make. */
+  refuseFace?: (model: string, first: string) => boolean;
 } = {}) {
   const store = new MemoryCinemaStore();
   const blobs = new Map<string, Buffer>();
   const charged: number[] = [];
   const pushes: string[] = [];
-  const calls = { images: 0, videos: [] as { model: string; prompt: string; last: boolean; voice: boolean; source: string | null }[], tts: 0, cuts: 0, music: 0, holds: [] as { seconds: number; w: number; drift: number }[], sfx: [] as { words: string; secs: number }[], mixes: [] as { tone: boolean; spots: number }[] };
+  const calls = { images: 0, videos: [] as { model: string; prompt: string; last: boolean; voice: boolean; source: string | null }[], tts: 0, cuts: 0, music: 0, holds: [] as { seconds: number; w: number; drift: number }[], sfx: [] as { words: string; secs: number }[], mixes: [] as { tone: boolean; spots: number }[], windows: [] as ({ from: number; to: number } | null)[][], stillModels: [] as string[] };
   const clock = { t: 1_800_000_000_000 };
   let ids = 0;
   let takeChecks = 0;
@@ -78,6 +85,7 @@ function rig(o: {
       }
       return { json: o.script ?? SCRIPT, text: "", usd: 0.05 };
     }
+    if (q.purpose === "cinema.prep") return { json: o.prep ?? good, text: "", usd: 0.05 };
     if (q.purpose === "cinema.check.take") {
       takeChecks++;
       // The shot's facts are in the MESSAGE now, not a prompt built per shot: who the model is and how to score are the
@@ -97,13 +105,15 @@ function rig(o: {
     return { json: good, text: "", usd: 0.001 };
   };
   const media: MediaPorts = {
-    image: async () => {
+    image: async (a) => {
+      calls.stillModels.push(a.model);
       if (o.failImages && imageFails < o.failImages) { imageFails++; throw Object.assign(new Error("provider busy"), { code: "busy" }); }
       calls.images++; return { bytes: Buffer.from(`png${calls.images}`), type: "image/png", usd: 0.04 }; },
     startVideo: async (a) => {
       if (o.refuseJob?.(a.model)) throw Object.assign(new Error("that model does not take a clip"), { code: "bad_request" });
       const source = a.source ? ("job" in a.source ? `job:${a.source.job}` : "bytes") : null;
       calls.videos.push({ model: a.model, prompt: a.prompt, last: !!a.last, voice: !!a.voice, source });
+      if (o.refuseFace?.(a.model, a.first)) throw Object.assign(new Error("HTTP 400: The request failed because the input image 'content[1]' may contain real person."), { code: "bad_request" });
       return `job${calls.videos.length}`;
     },
     videoStatus: async (job) => ({ status: "done", url: `https://openrouter.ai/api/v1/videos/${job}/content`, usd: 0.5 }),
@@ -113,10 +123,12 @@ function rig(o: {
     frames: async () => ({ frames: [Buffer.from("f1"), Buffer.from("f2")], last: Buffer.from("last"), seconds: 4 }),
     slice: async (_b, starts) => starts.map((_s, i) => ({ video: Buffer.from(`piece${i}`), last: Buffer.from(`last${i}`), seconds: 4 })),
     seconds: async () => 9.4,
+    ...(o.deadEnds ? { deadEnds: async () => o.deadEnds! } : {}),
     hold: async (bytes, h) => { calls.holds.push({ seconds: h.seconds, w: h.width, drift: h.drift ?? 0 }); return Buffer.from(`held:${bytes.toString("utf8")}`); },
     sfx: async (words, secs) => { calls.sfx.push({ words, secs }); return { bytes: Buffer.from(`sfx:${words.slice(0, 20)}`), usd: 0.02 }; },
     cut: async (input) => {
       calls.cuts++;
+      calls.windows.push(input.shots.map((x) => x.use ?? null));
       calls.mixes.push({ tone: !!input.tone, spots: input.spots?.length ?? 0 });
       return { video: Buffer.from(`film of ${input.shots.length} at ${input.aspect}`), srt: "1\n00:00:00,000 --> 00:00:01,000\nHi\n", seconds: 14, ...(input.captions ? { captions: true } : {}) };
     },
@@ -157,7 +169,7 @@ function rig(o: {
 describe("a whole film", () => {
   it("goes from an idea to a finished cut, asking twice before spending", async () => {
     const r = rig({ failFirstTakeOf: 3 });
-    const made = await r.svc.create("u1", { idea: "a 12 second ad for my chai stall in the rain", length: 12, aspect: "9:16" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12, aspect: "9:16" });
     expect(made.film.status).toBe("writing");
     await r.svc.idle();
     let v = await r.svc.film("u1", made.film.id);
@@ -215,7 +227,7 @@ describe("a whole film", () => {
     const script = structuredClone(SCRIPT) as typeof SCRIPT & { shots: Record<string, unknown>[] };
     script.shots[2] = { size: "close", cast: ["ravi"], place: "stall", action: "Ravi holds out the glass", frame: "Ravi at the counter", seconds: 4, move: "static", lines: [{ who: "ravi", text: "Lo, garam chai." }] };
     const r = rig({ script });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "9:16" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "9:16" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     const boarded = await r.until("u1", made.film.id, "board");
@@ -240,7 +252,7 @@ describe("a whole film", () => {
     const script = structuredClone(SCRIPT) as typeof SCRIPT & { shots: Record<string, unknown>[] };
     script.shots[2] = { size: "close", cast: ["ravi"], place: "stall", action: "Ravi holds out the glass", frame: "Ravi at the counter", seconds: 4, move: "static", lines: [{ who: "ravi", text: "Lo, garam chai." }] };
     const r = rig({ script, refuseJob: (m) => m === "heygen/avatar-iv" });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "9:16" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "9:16" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -258,7 +270,7 @@ describe("a whole film", () => {
         ? { scores: { identity: 8, action: 8, camera: 8, quality: 8, continuity: 8 }, issues: [{ kind: "text", major: true, note: "the sign reads CHIA" }], fix: "the sign reads CHAI" }
         : good),
     });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "9:16" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "9:16" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -283,7 +295,7 @@ describe("a whole film", () => {
         ? { scores: { identity: 8, action: 8, camera: 8, quality: 8, continuity: 8 }, issues: [{ kind: "text", major: true, note: "the sign reads CHIA" }], fix: "the sign reads CHAI" }
         : good),
     });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "9:16" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "9:16" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -298,7 +310,7 @@ describe("a whole film", () => {
 
   it("cuts the same film to another shape, and to captions, without spending again", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "16:9" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "16:9" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -327,7 +339,7 @@ describe("a whole film", () => {
 
   it("makes the film bigger, and refuses one too long to be worth it", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "16:9" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "16:9" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -350,7 +362,7 @@ describe("a whole film", () => {
 
     // A film whose pixels would cost more than the film may ever spend is told so, not left to pause.
     const small = rig({ filmMaxPaise: 30_000 });
-    const tiny = await small.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const tiny = await small.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await small.svc.idle();
     await small.svc.approveScript("u1", tiny.film.id);
     await small.until("u1", tiny.film.id, "board");
@@ -367,7 +379,7 @@ describe("a whole film", () => {
       { size: "close", cast: ["ravi"], place: "stall", action: "He sets the glass down", frame: "the glass", seconds: 4, link: "continue", move: "static" },
     ];
     const r = rig({ script });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12, aspect: "16:9" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "16:9" });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -391,7 +403,7 @@ describe("a whole film", () => {
 
   it("does not pay for the music twice when a film is cut again", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -406,7 +418,7 @@ describe("a whole film", () => {
 
   it("pauses a film for today when it would need more than the plan allows, and says nothing of money", async () => {
     const r = rig({ failFirstTakeOf: 3, allowance: "You've reached this stretch's limit." });
-    const made = await r.svc.create("u1", { idea: "a 12 second ad for my chai stall", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -432,7 +444,7 @@ describe("a whole film", () => {
 
   it("redraws a storyboard after a change to it, and shows it again", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -446,7 +458,7 @@ describe("a whole film", () => {
 
   it("never sends a model, a prompt, a provider's job or a blamed model to the app", async () => {
     const r = rig({ failFirstTakeOf: 3 });
-    const made = await r.svc.create("u1", { idea: "a 12 second ad for my chai stall", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -460,31 +472,31 @@ describe("a whole film", () => {
 
   it("is its owner's alone", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad" });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad" });
     await expect(r.svc.film("u2", made.film.id)).rejects.toMatchObject({ status: 404 });
     await expect(r.svc.approveScript("u2", made.film.id)).rejects.toMatchObject({ status: 404 });
   });
 
   it("asks for consent first", async () => {
     const r = rig({ consent: false });
-    await expect(r.svc.create("u1", { idea: "a chai ad" })).rejects.toMatchObject({ status: 403, code: "ai_consent_needed" });
+    await expect(r.svc.create("u1", { lane: "film", idea: "a chai ad" })).rejects.toMatchObject({ status: 403, code: "ai_consent_needed" });
   });
 
   it("refuses a film past the film's cap or the day's, in words without a price", async () => {
     const r = rig({ filmMaxPaise: 100 });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await expect(r.svc.approveScript("u1", made.film.id)).rejects.toMatchObject({ code: "cinema_film_cap" });
     await expect(r.svc.approveScript("u1", made.film.id)).rejects.toThrow(/^[^₹]*$/);
     const day = rig({ dailyPaise: 100 });
-    const m2 = await day.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const m2 = await day.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await day.svc.idle();
     await expect(day.svc.approveScript("u1", m2.film.id)).rejects.toMatchObject({ code: "cinema_day" });
   });
 
   it("holds the storyboard to time so the film can be watched before a second of it is filmed", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     const board = await r.until("u1", made.film.id, "board");
@@ -513,7 +525,7 @@ describe("a whole film", () => {
 
   it("puts the film in a room and lays the sounds of what is seen where they happen", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -548,7 +560,7 @@ describe("a whole film", () => {
 
   it("keeps the people and places a film drew, so the next film is the same world", async () => {
     const r = rig();
-    const first = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const first = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", first.film.id);
     await r.until("u1", first.film.id, "board");
@@ -564,7 +576,7 @@ describe("a whole film", () => {
     expect(cast.find((c) => c.key === "ravi")!.look).toBe("fifties");
 
     // The next film is told about them, and keeps their looks and sheets rather than inventing them again.
-    await r.svc.create("u1", { idea: "another chai ad", length: 12 });
+    await r.svc.create("u1", { lane: "film", idea: "another chai ad", length: 12 });
     await r.svc.idle();
     const asked = r.directed.at(-1) ?? "";
     expect(asked).toContain("Places the person already has");
@@ -573,7 +585,7 @@ describe("a whole film", () => {
 
   it("deletes a film's files with it", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     await r.until("u1", made.film.id, "board");
@@ -587,7 +599,7 @@ describe("a whole film", () => {
 
   it("does not give up on a storyboard over a short outage: a failed step rests, and longer each time", async () => {
     const r = rig({ failImages: 3 });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     // A tick every five seconds, as the server runs it: three failures in fifteen seconds used to fail the film for good.
@@ -605,7 +617,7 @@ describe("a whole film", () => {
 
   it("does not count an empty catalog against a step: it is asked again, not given up on", async () => {
     const r = rig({ noImagesFor: 8 });
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     const done = await r.until("u1", made.film.id, "board");
@@ -615,7 +627,7 @@ describe("a whole film", () => {
 
   it("tries again what made it give up, once the person changes the shot or asks again", async () => {
     const r = rig();
-    const made = await r.svc.create("u1", { idea: "a chai ad", length: 12 });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12 });
     await r.svc.idle();
     await r.svc.approveScript("u1", made.film.id);
     // The storyboard gave up on shot 2's still after three refusals, as the tick would have counted them.
@@ -658,5 +670,142 @@ describe("a picture", () => {
     expect((await r.svc.overview("u1")).pictures).toHaveLength(1);
     await r.svc.deletePicture("u1", p.id);
     expect(r.blobs.size).toBe(0);
+  });
+});
+
+describe("the crew (docs/cinema.md, The crew)", () => {
+  it("makes a clip straight through: the producer says go at both gates, and the person hears when it is ready", async () => {
+    const r = rig();
+    const made = await r.svc.create("u1", { idea: "a 12 second clip of my chai stall in the rain", length: 12, aspect: "9:16" });
+    expect(made.film.lane).toBe("clip");
+    await r.svc.idle();
+    expect(r.directed[0]).toContain("FORMAT: a clip");
+    const done = await r.until("u1", made.film.id, "done");
+    expect(done.status).toBe("done");
+    expect(r.pushes).not.toContain("cinema_board");
+    expect(r.pushes).toContain("cinema_ready");
+    expect(r.charged.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+  });
+
+  it("asks a short once, at the storyboard, and never for its script", async () => {
+    const r = rig();
+    const made = await r.svc.create("u1", { idea: "a 30 second ad for my chai stall in the rain", length: 30, aspect: "9:16" });
+    expect(made.film.lane).toBe("short");
+    await r.svc.idle();
+    expect((await r.svc.film("u1", made.film.id)).film.status).toBe("boarding");
+    const board = await r.until("u1", made.film.id, "board");
+    expect(board.status).toBe("board");
+    await r.svc.tick();
+    await r.svc.idle();
+    expect((await r.svc.film("u1", made.film.id)).film.status).toBe("board");
+    expect(r.pushes).toContain("cinema_board");
+  });
+
+  it("asks a film at both gates, and anything the person asks to read first", async () => {
+    const r = rig();
+    const long = await r.svc.create("u1", { idea: "a 90 second film about the first monsoon at my stall", length: 90 });
+    const read = await r.svc.create("u1", { idea: "a 12 second clip of my stall", length: 12, review: true });
+    await r.svc.idle();
+    expect((await r.svc.film("u1", long.film.id)).film.status).toBe("script");
+    expect((await r.svc.film("u1", read.film.id)).film.status).toBe("script");
+  });
+
+  it("stops the producer's go at the same caps the person's go meets, and waits with the reason", async () => {
+    const r = rig({ filmMaxPaise: 100 });
+    const made = await r.svc.create("u1", { idea: "a 12 second clip of my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    const f = (await r.svc.film("u1", made.film.id)).film;
+    expect(f.status).toBe("script");
+    expect(f.notes[0]).toMatch(/^Waiting for you: This film is bigger than one film can be/);
+    expect(r.calls.images).toBe(0);
+  });
+
+  it("holds the director's draft to the crew's read-through, but never lets it touch the lines, the people or the places", async () => {
+    const read = structuredClone(SCRIPT) as typeof SCRIPT & { shots: Record<string, unknown>[] };
+    read.shots[1]!.camera = "a slow push-in on his hands at 85mm, focus racking from the kettle to his face";
+    read.shots[2]!.lines = [{ who: "ravi", text: "Something else entirely." }];
+    const r = rig({ prep: read });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    const f = (await r.svc.film("u1", made.film.id)).film;
+    expect(f.script!.shots[1]!.camera).toContain("85mm");
+    expect(f.script!.shots[2]!.lines[0]!.text).toBe("Lo, garam chai.");
+
+    const moved = structuredClone(SCRIPT);
+    moved.shots[1]!.cast = ["meera"];
+    const r2 = rig({ prep: moved });
+    const m2 = await r2.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r2.svc.idle();
+    expect((await r2.svc.film("u1", m2.film.id)).film.script!.shots[1]!.cast).toEqual(["ravi"]);
+  });
+
+  it("draws a shot's still with the maker's own picture model when its camera takes a face only from those", async () => {
+    const r = rig();
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    await r.svc.retry("u1", made.film.id, 2, { model: "bytedance/seedance-2.0" });
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    const f = await r.store.getFilm("u1", made.film.id);
+    expect(f!.shots.find((s) => s.n === 2)!.stillBy).toBe("bytedance-seed/seedream-5-5");
+    expect(f!.shots.find((s) => s.n === 3)!.stillBy).toBe("google/gemini-nano-banana-2.1");
+    await r.svc.approveBoard("u1", made.film.id);
+    await r.until("u1", made.film.id, "done");
+    expect(r.calls.videos.some((v) => v.model === "bytedance/seedance-2.0")).toBe(true);
+  });
+
+  it("never sends a face-checking maker a still it did not make, and blames it at once when it refuses one", async () => {
+    const r = rig({ refuseFace: (m) => m.startsWith("bytedance/") });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    // Pinned after the stills were drawn by another model: the router keeps the shot away from the maker that would refuse it.
+    await r.svc.retry("u1", made.film.id, 3, { model: "bytedance/seedance-2.0" });
+    await r.svc.approveBoard("u1", made.film.id);
+    const done = await r.until("u1", made.film.id, "done");
+    expect(done.status).toBe("done");
+    expect(r.calls.videos.filter((v) => v.model.startsWith("bytedance/")).length).toBe(0);
+
+    // Drawn by the maker's own model, and refused all the same: one refusal, then the next camera, not the same one twice.
+    const r2 = rig({ refuseFace: (m) => m.startsWith("bytedance/") });
+    const m2 = await r2.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r2.svc.idle();
+    await r2.svc.retry("u1", m2.film.id, 2, { model: "bytedance/seedance-2.0" });
+    await r2.svc.approveScript("u1", m2.film.id);
+    await r2.until("u1", m2.film.id, "board");
+    await r2.svc.approveBoard("u1", m2.film.id);
+    await r2.until("u1", m2.film.id, "done");
+    expect(r2.calls.videos.filter((v) => v.model.startsWith("bytedance/")).length).toBe(1);
+  });
+
+  it("cuts each take from where it comes alive: the frozen head off, a spoken shot only a breath", async () => {
+    const r = rig({ deadEnds: { head: 0.8, tail: 0 } });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    await r.svc.approveBoard("u1", made.film.id);
+    await r.until("u1", made.film.id, "done");
+    const last = r.calls.windows.at(-1)!;
+    // Shot 1's voice-over needs every second the take has; shot 2 starts once it moves; shot 3 speaks, so it loses a breath at most.
+    expect(last).toEqual([null, { from: 0.8, to: 4 }, { from: 0.3, to: 4 }]);
+  });
+
+  it("does not move a film forward while films are switched off", async () => {
+    const r = rig();
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    await r.svc.approveScript("u1", made.film.id);
+    process.env.CINEMA_FILMS = "false";
+    resetConfigForTests();
+    try {
+      await r.svc.tick();
+      await r.svc.idle();
+      expect(r.calls.images).toBe(0);
+    } finally {
+      delete process.env.CINEMA_FILMS;
+      resetConfigForTests();
+    }
   });
 });

@@ -141,7 +141,7 @@ const MEET = /\b(?:(?:join|attend|sit\s+in\s+on|record)\s+(?:my|our|this|the)\s+
 
 /** The cinema bot's: making a film, a video, an ad, a reel or an animation, or a picture (a poster, a logo, a product shot), in so many words.
  *  Never "send me the video" or "edit my photo caption", which are no ask to make one. */
-const CINEMA = /\b(?:(?:make|create|generate|shoot|produce|direct|animate|render)\s+(?:me\s+|us\s+)?(?:a|an|my|our|the|some|\d+)?\s*(?:\w+\s+){0,3}?(?:film|movie|video|short\s+film|reel|trailer|teaser|ad\s+film|video\s+ad|commercial|music\s+video|animation|cartoon|storyboard|poster|logo|thumbnail|product\s+shot|portrait|illustration|image|picture)s?|(?:video|film|movie|reel|ad|poster|logo|photo|image|picture|tasveer|animation)\s+(?:bana(?:o|do|a\s+do|na\s+hai)|banake\s+do)|(?:text|image|photo)[-\s]to[-\s]video|cinema\s+bot)\b/i;
+const CINEMA = /\b(?:(?:make|create|generate|shoot|produce|direct|animate|render)\s+(?:me\s+|us\s+)?(?:a|an|my|our|the|some|\d+)?\s*(?:\w+\s+){0,3}?(?:film|movie|video|video\s+clip|clip|short\s+film|reel|trailer|teaser|ad\s+film|video\s+ad|commercial|music\s+video|animation|cartoon|storyboard|poster|logo|thumbnail|product\s+shot|portrait|illustration|image|picture)s?|(?:video|clip|film|movie|reel|ad|poster|logo|photo|image|picture|tasveer|animation)\s+(?:bana(?:o|do|a\s+do|na\s+hai)|banake\s+do)|(?:text|image|photo)[-\s]to[-\s]video|cinema\s+bot)\b/i;
 const CINEMA_HI = hindi(["वीडियो\\s*बना", "(?:फ़|फ)िल्म\\s*बना", "पोस्टर\\s*बना", "तस्वीर\\s*बना", "(?:फ़|फ)ोटो\\s*बना", "विज्ञापन\\s*बना"]);
 
 /** Babbl's: learning a language, or how something is said in one, in so many words. "Translate this" stays Keylessbord's. */

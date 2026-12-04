@@ -53,7 +53,7 @@ const PURPOSE = {
   mail: "Keeps your working life written down: sorts your business's email and drafts the replies in your voice, joins your video calls, and keeps every meeting's notes, decisions and to-dos.",
   meet: "Joins your video calls: takes the notes, answers what people ask in the chat and out loud, and turns what was agreed into your to-dos.",
   lingo: "Teaches you a language by talking with you, and brings each word back exactly when you are about to forget it.",
-  cinema: "Makes films and videos shot by shot from your idea, and pictures: posters, product shots, portraits and logos.",
+  cinema: "Makes clips, films and videos from your idea with a whole crew behind each shot, and pictures: posters, product shots, portraits and logos.",
   // While films are off (CINEMA_FILMS, cinema/films.ts): the bot is pictures, and those pictures built in 3D.
   cinema3d: "Shows your idea as a picture, then builds it in 3D in Blender: products, props, rooms and titles you can see from every side.",
 } as const;
@@ -229,8 +229,8 @@ const CINEMA: BotDef = {
   purpose: PURPOSE.cinema,
   principles: [
     "Answer from their own films and pictures; never invent a shot or a detail.",
-    "Say first what is waiting for them: a script, a storyboard, a shot.",
-    "Never say a film was made or approved: that is done on the cinema page, by them.",
+    "Say first what is waiting for them: a script, a storyboard, a shot, or a clip that is ready.",
+    "Never say a film was made, started or approved: they start it from the card or the cinema page; a short clip then makes itself.",
     "To make or change a film or a picture, point them to the cinema page.",
     "Never name the AI models or services behind a film or a picture, nor what anything costs.",
   ],

@@ -5,13 +5,14 @@ storyboard is drawn and agreed, each shot is filmed by the camera that suits it,
 cuts it together with the voice-over, the music and the subtitles. It makes pictures too: posters, product shots, portraits, logos and edits of
 a photo the person sends. Every model is reached through OpenRouter (`OPENROUTER_API_KEY`), the key the server already has.
 
-**Films are off for now** (`CINEMA_FILMS`, off by default; `cinema/films.ts`): nobody can start a film or move one forward,
-the page and the chat offer none, and films already made stay. The bot is pictures and 3D: an idea is shown as a picture,
-and the picture is built in 3D in Blender (docs/cinema-3d.md §2a). `CINEMA_FILMS=true` brings everything below back.
+**Films and clips are on** with the bot (`CINEMA_FILMS`, on by default; `cinema/films.ts`). `CINEMA_FILMS=false` turns the film
+half off: nobody can start a film or move one forward (the routes answer `films_off` and the tick leaves every film where it is), the
+page and the chat offer none, films already made stay, and the bot is pictures and 3D (docs/cinema-3d.md §2a).
 
 Code: `tulmi/src/cinema/`, the doors `tulmi/src/routes/bots/cinema.ts`, the screens `tulmi/src/experience/bots/screens/bots/cinemaPage.ts` and
 `cinemaScreens.ts`, migration `0101_cinema.sql`. Off unless `CINEMA=true` (and `BOTS`).
 
+* [0. The crew](#0-the-crew)
 * [1. Why it works better](#1-why-it-works-better)
 * [2. A film, from idea to cut](#2-a-film-from-idea-to-cut)
 * [3. The models and the router](#3-the-models-and-the-router)
@@ -26,6 +27,76 @@ Code: `tulmi/src/cinema/`, the doors `tulmi/src/routes/bots/cinema.ts`, the scre
 * [12. Tests](#12-tests)
 * [13. Still to come](#13-still-to-come)
 * [14. Ideas borrowed](#14-ideas-borrowed)
+
+## 0. The crew
+
+Every request is made by the same crew, each doing the one job a real unit gives that person, in the order a production runs:
+
+| Who | What they do | Where |
+| --- | --- | --- |
+| **Producer** | decides how much ceremony the request deserves (the lane, below), and says go at the gates the person is not asked at - through the same caps, quotes and allowance a person's go meets | `producer.ts`, `service.ts producer` |
+| **Director** | writes the bible and the shot list, told what kind of thing it is writing (a clip is one moment, not a story) | `plan.ts direct`, role `cinema_direct` |
+| **Heads of department** | the prep meeting: the cinematographer, production designer, script supervisor, editor and sound designer read the draft and rewrite what would go wrong on the day | `plan.ts prep`, role `cinema_prep` |
+| **Casting and design** | a reference sheet per person and place, a look frame for the whole film | `service.ts sheet` |
+| **DP, then storyboard artist** | the camera each shot is likely to get is worked out first, and the still is drawn with the picture model that camera needs | `service.ts artistFor`, `route.ts` |
+| **Camera** | each shot filmed by the model that suits it, with a handle to cut in on | `route.ts`, `service.ts render`, `withHandle` |
+| **Dailies** | every still and take looked at; mended, retaken, or moved to another camera | `qc.ts` |
+| **Editor** | cuts each take in once it is alive and out once it is done, then the film | `cut.ts editWindow`, `cut.ts`, `ffmpeg.ts` |
+| **Sound** | voice-over heard back, the room, the sounds of what is seen, the music, the mix | `voiceCheck.ts`, `service.ts tone/spots/music`, `cut.ts` |
+| **Colourist** | every take pulled towards the middle of its own film | `cut.ts gradeOf` |
+
+### The producer's lanes
+
+A real production does not hold a script read-through for five seconds of rain on a window, and does not shoot three minutes without
+anyone reading the script. So the producer decides, from the request (`producer.ts laneFor`), before anyone else starts:
+
+| Lane | When | The person is asked |
+| --- | --- | --- |
+| `clip` | 15 seconds or less | nothing: it is written, drawn, filmed, checked and cut, and they are told when it is ready |
+| `short` | up to 45 seconds | once, at the storyboard and its animatic (the script is in the storyboard) |
+| `film` | longer, or when they ask to read it first (`review: true`) | twice, the script and then the storyboard |
+
+Asking is a gate on money, never on the work: the same crew works on all three. A gate the producer skips runs every check the person's
+own go would have run (the board's and the film's quotes, the caps per film and per day, the plan's allowance, the AI consent); when one of
+them says no, the film waits at that step for the person, with the reason in its notes (`Waiting for you: ...`). A change to a clip or a
+short goes through on its own too. A film made before lanes has no lane, and is asked at both gates as it always was.
+
+### The prep meeting
+
+A director's draft is a draft: a lens that does not suit its size, light from the left in one shot of the stall and the right in the next,
+"a kurta" in the bible and "a blue shirt" in shot 4, three actions in four seconds. The heads of department catch that at the read-through
+(`plan.ts prep`, one strong-tier call in the role `cinema_prep`), and rewrite only the fields that need it - including writing around what AI
+video does badly (two people touching, fine hand work in a close-up, long readable text, two actions in one shot). What has already had the
+person's attention is held in code, not only asked for (`plan.ts merge`): the same shots in the same order, the same people in the same
+places, the lines and the voice-over word for word, the same keys, names and title. A read-through that breaks any of that, or no answer at
+all, leaves the director's draft as it was: it can only improve a film, never stop one.
+
+### The DP before the storyboard artist
+
+ByteDance's video models (Seedance) refuse a first frame that "may contain a real person" unless the picture was made by ByteDance's own
+image models on OpenRouter and sent unmodified - a live run found it, on a Gemini still of a man pouring chai. So the catalog knows which
+makers check where a face came from (`models.ts faceFrom`), every still records which model drew it (`ShotState.stillBy`), and:
+
+- **before a still is drawn**, the router is asked which camera the shot is likely to get, as if any frame were fine; when that camera takes
+  a face only from its maker's pictures, the still is drawn with one of those (Seedream 5.5), so the best camera for the shot can film it
+  (`service.ts artistFor`);
+- **when a take is filmed**, a maker that checks faces is used for a live-action shot with people only when the frame it opens on was drawn
+  by one it accepts (`route.ts can`, `frameBy`) - a continuing shot opens on another model's last frame, so it never is;
+- **a refusal for a face** blames that model at once rather than after two failures (`service.ts afterFailure`).
+
+Pictures are typed by their bytes when they are sent (`service.ts imageType`): the image models answer in JPEG as often as PNG, and a data
+URL that calls a JPEG a PNG is a lie a provider may refuse.
+
+### The editor's in and out
+
+A model animating a still sits on it for a moment before anything moves - a freeze a viewer reads as the film catching - and some go still
+again once the action is spent. Every take is measured as it comes in (`ffmpeg.ts deadEnds`: ffmpeg's `freezedetect`, how long the picture
+stands frozen at its head and its tail; a live Veo take measured clean, a take with a frozen second and a half measured 1.52) and the editor
+cuts it in once it is alive and out once it is done (`cut.ts editWindow`): at most 1.2 seconds off either end; never the head of a shot that
+continues the one before, nor the tail of one the next continues (those frames are the join); only a breath off a spoken shot; never below
+the voice-over over it. So the cut does not lose seconds to it, a shot is filmed **with a handle**, a second longer than it runs
+(`service.ts withHandle`, not for a draft, a spoken shot or either side of a join), and what is left over after the freezes comes off the head
+first, then the tail. Measured once and kept on the take (`Take.dead`, `Take.len`), so every other cut of the same takes trims for nothing.
 
 ## 1. Why it works better
 
@@ -517,6 +588,7 @@ what is waiting and why, and points to the page to make or change anything.
 | Setting | |
 | --- | --- |
 | `CINEMA` | `true` puts the bot among the bots (needs `BOTS`) |
+| `CINEMA_FILMS` | films and clips, on by default; `false` leaves the bot as pictures and 3D, and stops every film where it is |
 | `CINEMA_MEDIA_SECRET` | signs the media links (secret); not set, a secret is made at each start |
 | `CINEMA_FILM_MAX_PAISE`, `CINEMA_DAILY_PAISE` | the caps (above) |
 | `R2_*` | where the files live; without R2 they are kept in memory and a restart forgets them |
@@ -551,12 +623,12 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "C
 
 ## 13. Still to come
 
-* A live run against OpenRouter with a real key (`tulmi/e2e`-style), to tune the craft scores and the eye's thresholds on real takes. This is
-  now the one thing the bot most needs: the craft scores are judgments from each model's published capabilities, not from takes we have
-  watched, and three of the paths (the mend, the lip sync, the enlargement) use request fields OpenRouter documents but does not say those
-  models read. Each has a fallback, so a live run can only improve them - but until it has run, treat the scores as a starting point.
-* The music call (Lyria through OpenRouter's chat API with sound out) is written from the docs and not yet run live; without music the film is
-  cut without it.
+* **A first live run** (December 2026) proved the paths end to end on the real API: a still (Gemini 3.1 Flash Lite, 4 seconds, $0.03,
+  JPEG), a take from it (Veo 3.1 Lite, 4 seconds of 720p with sound, 43 seconds to make, $0.20, the pour, the steam and the face held), and
+  music (Lyria clip, 30.8 seconds of MP3 in 16 seconds, $0.04). It found three things the code did not know, all fixed: sound comes back
+  **only as a stream** (`openrouter.ts soundOut`, `parseAudioStream`: the music and the sounds had never worked), **ByteDance's face rule**
+  (above), and stills that are JPEG. It stopped at the account's credit, so the craft scores and the eye's thresholds are still to be
+  tuned on a run of real films, and the mend, the lip sync and the enlargement are still to be tried live.
 * Seedance's draft-then-final mode where OpenRouter offers it, and its cheaper rate with a video input (`video_tokens_with_video_input`),
   which would make a mend cheaper still on that family.
 * A hook score for the first two seconds. The research here is real but narrow: engagement is predictable as **one number** - the chance a

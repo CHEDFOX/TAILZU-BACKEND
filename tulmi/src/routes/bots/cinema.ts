@@ -127,6 +127,9 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
         // The session the card was in: the talk and the film it made are one thing (botsBots/sessions.ts).
         ...(str(b.session) ? { session: str(b.session) } : {}),
         ...(Array.isArray(b.cast) ? { cast: b.cast.filter((k): k is string => typeof k === "string").slice(0, 6) } : {}),
+        // How much they are asked along the way (cinema/producer.ts): by its length unless they say ("lane", or "review" to read the script).
+        ...(str(b.lane) ? { lane: str(b.lane) } : {}),
+        ...(b.review === true || b.review === "true" ? { review: true } : {}),
       });
       return send(reply, view, 201);
     } catch (err) { return fail(reply, err); }

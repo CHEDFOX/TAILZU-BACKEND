@@ -79,7 +79,17 @@ export interface RouteInput {
   tier: Tier;
   models: readonly CatalogModel[];
   blamed?: readonly string[];
+  /**
+   * The model that made the frame the take opens on: the still's image model, or the video model whose last frame a continuing shot starts
+   * from. Absent while planning (which camera the shot is likely to get, before the still is drawn): then nothing is ruled out for it.
+   * Null when nobody knows. A model that checks where a face came from (models.ts faceFrom) is used for a shot with people only when this
+   * is one of the makers it accepts.
+   */
+  frameBy?: string | null;
 }
+
+/** Whether a shot shows people a maker might take for real ones: live action with someone in it. */
+export const showsPeople = (card: Pick<ShotCard, "cast" | "crowd">, style: Style): boolean => style === "live" && (card.cast.length > 0 || card.crowd);
 
 /** Every model that can do the shot, best first. Empty when none can (the caller says why: see `whyNone`). */
 export function route(i: RouteInput): Choice[] {
@@ -115,6 +125,7 @@ function can(m: CatalogModel, i: RouteInput): boolean {
   if (tierRank(m.tier) > tierRank(i.tier) && m.id !== i.card.pin) return false;
   if (i.card.link === "continue" && !m.last) return false;
   if (i.card.lines.length && !m.audio) return false;
+  if (m.faceFrom && i.frameBy !== undefined && showsPeople(i.card, i.style) && !(i.frameBy && m.faceFrom.includes(i.frameBy))) return false;
   return true;
 }
 
@@ -150,6 +161,8 @@ export interface RunInput {
   models: readonly CatalogModel[];
   /** Whether a shot has any take of its own for the card as it stands: a run is only tried before anything is filmed. */
   filmed: (n: number) => boolean;
+  /** What made the frame the run opens on (RouteInput.frameBy). */
+  frameBy?: string | null;
 }
 
 export interface Run {
@@ -183,7 +196,7 @@ export function runFrom(i: RunInput): Run | null {
   const seconds = run.reduce((n, c) => n + c.seconds, 0);
   // One model for the whole run: it must reach the length, land on a last frame, and be the best of those that can.
   const whole: ShotCard = { ...first, seconds, motion: Math.max(...run.map((c) => c.motion)) as ShotCard["motion"], physics: run.some((c) => c.physics), crowd: run.some((c) => c.crowd) };
-  const pick = route({ card: whole, style: i.style, aspect: i.aspect, tier: i.tier, models: i.models })
+  const pick = route({ card: whole, style: i.style, aspect: i.aspect, tier: i.tier, models: i.models, ...(i.frameBy !== undefined ? { frameBy: i.frameBy } : {}) })
     .find((p) => p.model.last && p.model.durations.some((d) => d >= seconds) && Math.abs(p.seconds - seconds) < 1.5);
   if (!pick) return null;
   const starts: number[] = [];

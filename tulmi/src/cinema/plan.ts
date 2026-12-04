@@ -16,7 +16,8 @@
  * tested without a model.
  */
 import type { RoleId } from "../principles/roles.js";
-import { ANGLES, LINKS, MOVES, SHOT_SIZES, type Angle, type Aspect, type Bible, type Character, type Line, type Link, type Move, type Place, type Script, type ShotCard, type ShotSize } from "./types.js";
+import { laneBrief } from "./producer.js";
+import { ANGLES, LINKS, MOVES, SHOT_SIZES, type Angle, type Aspect, type Bible, type Lane, type Character, type Line, type Link, type Move, type Place, type Script, type ShotCard, type ShotSize } from "./types.js";
 
 /** One model call. The service turns it into callModel with json: true. */
 export type Think = (o: {
@@ -47,6 +48,10 @@ export interface DirectAsk {
   cast?: Character[];
   /** The person's places, kept across films so a world holds together from one to the next. */
   places?: Place[];
+  /** What kind of thing this is (producer.ts): a clip, a short, a film. */
+  lane?: Lane;
+  /** Whether the crew reads the draft through before it is used (`prep`). On unless a caller turns it off. */
+  prep?: boolean;
 }
 
 export class DirectorError extends Error {
@@ -63,21 +68,88 @@ export async function direct(think: Think, a: DirectAsk): Promise<{ script: Scri
   const user = [
     `Request: <<<${a.idea.slice(0, 4000)}>>>`,
     `Length: about ${a.length} seconds. Frame: ${a.aspect}. Language unless the request says otherwise: ${a.language}.`,
+    a.lane ? laneBrief(a.lane) : "",
     a.cast?.length ? `People the person already has and wants kept exactly as they are (use their keys): ${JSON.stringify(a.cast.map((c) => ({ key: c.key, name: c.name, look: c.look, wardrobe: c.wardrobe, voice: c.voice })))}` : "",
     a.places?.length ? `Places the person already has, which must stay the same place (use their keys): ${JSON.stringify(a.places.map((x) => ({ key: x.key, name: x.name, look: x.look })))}` : "",
   ].filter(Boolean).join("\n");
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await think({ purpose: "cinema.direct", tier: "strong", role: "cinema_direct", user: attempt ? `${user}\n\nYour last answer was not usable JSON in the required shape. Answer again with JSON only.` : user, maxTokens: 8000, capPaise: 3000 });
     try {
-      const out = normalize(r.json ?? r.text, { length: a.length, language: a.language });
+      let out = normalize(r.json ?? r.text, { length: a.length, language: a.language });
       keepCast(out.script.bible, a.cast ?? []);
       keepPlaces(out.script.bible, a.places ?? []);
+      if (a.prep !== false) {
+        const read = await prep(think, out.script, { length: a.length, lane: a.lane ?? "film" }).catch(() => null);
+        if (read) {
+          keepCast(read.script.bible, a.cast ?? []);
+          keepPlaces(read.script.bible, a.places ?? []);
+          out = read;
+        }
+      }
       return { script: out.script, notes: [...out.notes, ...lint(out.script)] };
     } catch {
       /* one more try */
     }
   }
   throw new DirectorError("The director could not write this film. Try saying it another way.");
+}
+
+/**
+ * THE PREP MEETING. A director's first draft is a draft: the lens does not suit the size, the light comes from the left in one shot of
+ * the stall and the right in the next, the wardrobe is "a kurta" in the bible and "a blue shirt" in shot 4, a shot asks for three actions in
+ * four seconds. On a real production the heads of department catch that at the read-through, before a day is shot. Here it is one more
+ * call (the strong tier, the `cinema_prep` role): the cinematographer, the production designer, the script supervisor, the editor and the
+ * sound designer read the draft and rewrite only the fields that would go wrong - and the parts that already cost the person's attention
+ * are protected in code, not only asked for:
+ *
+ *   - the same shots, in the same order, with the same people in the same places, their lines and voice-over word for word
+ *   - the same people and places in the bible, under the same keys and names (only how they are described may be sharpened)
+ *   - the length the director brought the film to
+ *
+ * Anything else comes back from the same `normalize` every draft goes through. An answer that breaks the rules above, or no answer at
+ * all, leaves the director's draft as it was: the read-through can only improve a film, never stop one.
+ */
+export async function prep(think: Think, script: Script, o: { length: number; lane: Lane }): Promise<{ script: Script; notes: string[] } | null> {
+  const user = `${laneBrief(o.lane)}\nThe director's draft: ${JSON.stringify(script)}`;
+  const r = await think({ purpose: "cinema.prep", tier: "strong", role: "cinema_prep", user, maxTokens: REVISE_TOKENS, capPaise: 3000 });
+  let read: { script: Script; notes: string[] };
+  try {
+    read = normalize(r.json ?? r.text, { length: o.length, language: script.bible.language, keepLength: true });
+  } catch {
+    return null;
+  }
+  return merge(script, read);
+}
+
+/** The crew's read of the draft, held to what it may change (see `prep`). Null when it changed what it may not. */
+export function merge(draft: Script, read: { script: Script; notes: string[] }): { script: Script; notes: string[] } | null {
+  const a = draft.shots;
+  const b = read.script.shots;
+  if (a.length !== b.length) return null;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.place !== b[i]!.place || a[i]!.cast.join(",") !== b[i]!.cast.join(",")) return null;
+  }
+  const byKey = <T extends { key: string }>(list: T[], k: string): T | undefined => list.find((x) => x.key === k);
+  const bible: Bible = {
+    ...read.script.bible,
+    title: draft.bible.title,
+    language: draft.bible.language,
+    style: draft.bible.style,
+    lookRef: draft.bible.lookRef,
+    characters: draft.bible.characters.map((c) => {
+      const n = byKey(read.script.bible.characters, c.key);
+      return { ...c, look: n?.look || c.look, wardrobe: n?.wardrobe || c.wardrobe, voice: n?.voice || c.voice };
+    }),
+    places: draft.bible.places.map((p) => {
+      const n = byKey(read.script.bible.places, p.key);
+      return { ...p, look: n?.look || p.look };
+    }),
+  };
+  const shots: ShotCard[] = b.map((c, i) => {
+    const was = a[i]!;
+    return { ...c, n: was.n, cast: was.cast, place: was.place, lines: was.lines, vo: was.vo, pin: was.pin };
+  });
+  return { script: { bible, shots }, notes: read.notes };
 }
 
 /** Revises the film from a note. `n`: only that shot may change. */
