@@ -33,7 +33,8 @@ import {
 } from "./kit.js";
 import { askMoment } from "./askMoment.js";
 import { cardBack } from "./screens/firstRun/parts.js";
-import { canUpload, uploadAdd, uploadChip } from "./media.js";
+import { canUpload, pasteAdd, uploadAdd, uploadChip } from "./media.js";
+import { canPasteFiles } from "./copy.js";
 
 /** Where the insert card's open/closed lives, and where a picked file's ref goes. */
 const INSERT = "insert";
@@ -163,7 +164,11 @@ export function insertCard(ctx: BotsCtx, path: string): Node[] {
     ...(desk ? [] : [wayIn("Camera", "camera", add("camera"))]),
     wayIn("File", "folder", add("file")),
     wayIn("Screenshot", "computer", add("screenshot")),
-    wayIn("Paste", "keyboard", seq(shut, { kind: "readClipboard", assignTo: path })),
+    // Paste: a picture on the clipboard goes on the ask, as a pasted one does in the box; with none there, the clipboard's
+    // words go into the box as they always did (copy.ts; pick "clipboard" runs onCancel when it finds no picture).
+    wayIn("Paste", "keyboard", canPasteFiles(ctx)
+      ? pasteAdd({ list: ATTACH, shots: SHOTS, max: MOST, then: shut, onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
+      : seq(shut, { kind: "readClipboard", assignTo: path })),
   ];
   // What is on the ask, above the ways in: it grows the card as it fills.
   const strip = when(anyOnAsk, col([
@@ -216,6 +221,8 @@ export function askBar(client: Client, o: { placeholder?: string; path?: string;
   const send = askAction(client, path, ctx, inserts ? { files: { attach: ATTACH, shots: SHOTS } } : {});
   const mic: ActionRef = client === "desktop" ? { kind: "dictate" } : { kind: "navigate", screenId: SCREENS.ask, params: { voice: true } };
   const key = ctx ? insertKey(ctx, path) : [];
+  // A picture pasted into the box goes on the ask (copy.ts).
+  const paste = inserts && ctx && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, max: MOST }) : undefined;
   const bar: Node = row([
     {
       type: "TextField", id: "ask", bind: { value: path },
@@ -224,7 +231,7 @@ export function askBar(client: Client, o: { placeholder?: string; path?: string;
         placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0, minHeight: 44,
         returnKeyType: "send", color: C.ink,
       },
-      on: { onSubmit: send },
+      on: { onSubmit: send, ...(paste ? { onPasteFiles: paste } : {}) },
       style: {
         flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 0, paddingVertical: 0,
         fontFamily: FACE.regular, fontSize: 16, color: C.ink, borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none",

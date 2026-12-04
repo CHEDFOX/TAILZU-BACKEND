@@ -27,25 +27,30 @@
  */
 import type { MadeCard } from "../../../../bots/types.js";
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
+import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import type { Card } from "../../../../everyday/index.js";
 import type { ChatTurn } from "../../../../botsBots/chat.js";
 import { TALK_COMMANDS, slashBots } from "../../../../botsBots/talkWords.js";
 import {
   type BotsCtx, page, col, row, text, meta, C, seq, chip, atText,
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
-  mentionField, hasSpaces,
+  mentionField, hasSpaces, botCard, canMove, when, call,
   card, open, SCREENS, primaryButton,
 } from "../../kit.js";
+import { said } from "../../said.js";
+import { cardBack } from "../firstRun/parts.js";
+import { personSearch } from "../spaces/start.js";
+import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
 import { askMoment, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
-import { answerBlocks, answerShare, bubble, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
+import { answerBlocks, answerShare, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
 import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
 import { orderCards, orderCardsOf } from "../sites/orderCard.js";
 import { historyReaders } from "../sites/forYou.js";
+import { loadReaders, type Reader } from "../sites/data.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
@@ -61,7 +66,8 @@ import { ABOUT_PATH } from "../firstRun/aboutCard.js";
 import { arrivalCard, ARRIVAL_PATH } from "../firstRun/arrivalCard.js";
 import { PUSH_ASK_PATH } from "../pushAsk.js";
 import type { About } from "../firstRun/parts.js";
-import { canUpload, uploadChip } from "../../media.js";
+import { canUpload, pasteAdd, uploadChip } from "../../media.js";
+import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
 import { askFiles, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
@@ -91,7 +97,12 @@ export interface TalkData {
   /** The everyday tools' cards for the newest answer that has any (GET /v1/everyday/finds/:id), as the Ask page reads them. */
   finds?: { turn: string; cards: Card[] } | undefined;
   /** The newest order asked for before any orders were read (did.orderWait): its picks now, and the orders pages to read. */
-  orderWait?: { turn: string; options: OrderOption[]; readers: Array<{ site: string; url: string }> } | undefined;
+  orderWait?: { turn: string; options: OrderOption[]; readers: Reader[] } | undefined;
+  /**
+   * THE ORDERS PAGES DUE A READ ON THIS PHONE, read unseen while the thread is open, so "what did I order on …" is answered
+   * from them (a site held on the phone has nobody else to read it: sites/history/service.ts readers).
+   */
+  readers?: Reader[];
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -123,9 +134,10 @@ export interface TalkNotices {
  * whole thread: an older answer's flights are an old day's prices, and forty turns would be forty calls.
  */
 export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> {
-  const [read, notices] = await Promise.all([
+  const [read, notices, readers] = await Promise.all([
     deps.api<TalkData>("GET", `${TALK_PATH}?limit=${TALK_TURNS}`).catch(() => undefined),
     loadNotices(ctx, deps),
+    loadReaders(deps, ctx.user?.id),
   ]);
   if (!read) return { down: true, notices };
   const newest = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.finds);
@@ -136,14 +148,19 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
   const orderWait = waiting ? await loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined;
-  return { ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}) };
+  // An order waiting on its read draws its own reader; the rest are read here, unseen.
+  const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
+  return {
+    ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
+    ...(rest.length ? { readers: rest } : {}),
+  };
 }
 
 async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise<TalkData["orderWait"]> {
   const [site, words = ""] = (t.did?.orderWait ?? "").split("|");
   const [plan, portraits] = await Promise.all([
     deps.api<{ options?: OrderOption[] }>("POST", "/v1/botsapp/bots/sites/order/plan", { words, tz: ctx.tzOffsetMinutes }).catch(() => undefined),
-    deps.api<{ readers?: Array<{ site: string; url: string }> }>("GET", "/v1/botsapp/bots/sites/portraits").catch(() => undefined),
+    deps.api<{ readers?: Reader[] }>("GET", "/v1/botsapp/bots/sites/portraits").catch(() => undefined),
   ]);
   return { turn: t.id, options: plan?.options ?? [], readers: (portraits?.readers ?? []).filter((r) => r.site === site) };
 }
@@ -257,7 +274,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     })
     : [];
   // The words, as every chat draws them; the lists left out where the drawing already shows them (docs/show.md section 4).
-  const words = answerWords(t, look.color, drawn.length > 0);
+  const words = answerWords(ctx, t, look.color, drawn.length > 0);
   // A routine is not an answer: it is a card to save, and it IS this turn (docs/front-door.md, src/routines).
   const token = t.did?.routine ? openRoutine(t.did.routine) : "";
   const routine = isRoutineToken(token) ? routineCard(ctx, token, "") : [];
@@ -292,9 +309,10 @@ function openRoutine(raw: string): string {
  * none: its card is the answer. Where the drawing already shows the answer's own lists, they are left out of the words
  * so nothing is shown twice (docs/show.md section 4) — the words are kept whole on the turn for Share and Report.
  */
-function answerWords(t: ChatTurn, color: string, drawnLists: boolean): Node[] {
+function answerWords(ctx: BotsCtx, t: ChatTurn, color: string, drawnLists: boolean): Node[] {
   if (!t.text.trim()) return [];
-  return answerBlocks(t.text, color, 15, drawnLists && t.show?.lists === "drawn" ? { lists: false } : {});
+  // `ctx`: each paragraph selectable where the build can (copy.ts), as every chat's are.
+  return answerBlocks(t.text, color, 15, { ctx, ...(drawnLists && t.show?.lists === "drawn" ? { lists: false } : {}) });
 }
 
 /**
@@ -397,6 +415,52 @@ function sendWords(ctx: BotsCtx, words: string): ActionRef {
 /** A build that draws the "/" and "@" field as Talk needs it: a bot picked by "/" becomes a chip (MentionCommands). */
 const canMarks = (ctx: BotsCtx): boolean => ctx.can.has(MENTION_FIELD_COMPONENT) && ctx.can.has(MENTION_COMMANDS_CAPABILITY);
 
+// ===================================================================== add a person, from "@"
+
+/** Where the add-a-person card's open/closed lives, what is typed in it, and the usernames found as it is typed. */
+const ADDING = "addingPerson";
+const ADD_WHO = "addWho";
+const ADD_FOUND = "addWhoFound";
+
+/**
+ * "@" WITH NOBODY IN IT offers "+ add people" (MentionFieldProps.addPeople), which opens a card over Xobe to add a person by
+ * their username — Spaces' own search and its own door (POST .../spaces/people, one to one: docs/social.md §3), so a person is
+ * added the one way everywhere. Only where "@" has people at all (Spaces on), for a build that draws the + (MentionAdd) and
+ * an overlay card (motion); anything else keeps the words it has always had.
+ */
+const canAddPeople = (ctx: BotsCtx): boolean => canMarks(ctx) && hasSpaces(ctx) && ctx.can.has(MENTION_ADD_CAPABILITY) && canMove(ctx);
+
+const shutAdd: ActionRef = seq(setState(ADDING, false), clearState(ADD_WHO), clearState(ADD_FOUND));
+
+/** Adding one from Xobe: the same door as Spaces', in Xobe's words. Joined, they are in "@" at once (the refresh redraws the bar). */
+function addFromXobe(username: string): ActionRef {
+  return call("POST", `${BOTS_API}/spaces/people`, { username }, {
+    assignTo: "added",
+    ok: seq(
+      { kind: "condition", if: { eq: ["added.status", "joined"] }, then: toast("You're connected. @ them any time."), else: toast("Asked. Once they say yes, they're in @.") },
+      shutAdd, refresh,
+    ),
+    fail: said("Couldn't add them. Check the username and try again."),
+  });
+}
+
+/** The card itself: over the thread, the way out at its top (firstRun/parts.ts cardBack), as the insert card is (ask.ts). */
+function addPersonCard(ctx: BotsCtx): Node[] {
+  if (!canAddPeople(ctx)) return [];
+  const desk = ctx.client === "desktop";
+  const card = botCard([cardBack(shutAdd, "Close"), col([
+    col([
+      text("Add a person", { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }),
+      meta("By their username. Once they say yes, @ finds them here.", { size: 13 }),
+    ], { gap: 4 }),
+    ...personSearch({ q: ADD_WHO, found: ADD_FOUND, placeholder: "Their username", autoFocus: true, add: addFromXobe }),
+  ], { gap: 14, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18 })], {
+    kind: "custom", color: "#5B7DB1", stageHeight: 72, overlay: true, width: desk ? 380 : 340,
+    label: "Add a person", onLeave: shutAdd,
+  });
+  return [when({ truthy: ADDING }, card)];
+}
+
 /**
  * THE BAR. With the marks: the field that knows "/" and "@", whose draft carries the words and the two chips. Without
  * them: the plain box every build has had, which still sends everything through the same door — the marks are a way of
@@ -410,6 +474,8 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // A file on its way, then what is on the ask with its own send (ask.ts askFiles): a photo on its own is a message.
   const above = (sendIt: ActionRef): Node[] => (up ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
   const key = insertKey(ctx, box);
+  // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles).
+  const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, max: INSERT_PATHS.most }) : undefined;
   const moment = askMoment(ctx, {
     slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up,
   });
@@ -428,14 +494,17 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
       thingsPath: "",
       commands: TALK_COMMANDS.map((c) => ({ name: c.name, line: c.line })),
       words: { people: "People", bots: "Ask a bot", empty: "Nothing here yet" },
+      // Nobody in "@" yet (or nobody by that name): a + and "add people", which opens the card below (addPersonCard).
+      ...(canAddPeople(ctx) ? { addPeople: { label: "add people", action: setState(ADDING, true) } } : {}),
     }, send(ctx, { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(up ? { attach: true } : {}) }));
+    if (paste) field.on = { ...(field.on ?? {}), onPasteFiles: paste };
     const filled = col([field], { flexGrow: 1, flexShrink: 1, minWidth: 0 });
     const sendFiles = send(ctx, { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, attach: true });
-    return [moment, ...above(sendFiles), withKey(inputBox([filled], { radius: 24, pad: 4, grow: true })), ...insertCard(ctx, box)];
+    return [moment, ...above(sendFiles), withKey(inputBox([filled], { radius: 24, pad: 4, grow: true })), ...insertCard(ctx, box), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
-  const plain = sendField("talk", "talk", "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", grow: key.length > 0 });
+  const plain = sendField("talk", "talk", "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", grow: key.length > 0, ...(paste ? { onPasteFiles: paste } : {}) });
   return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", attach: true })), withKey(plain), ...insertCard(ctx, box)];
 }
 
@@ -455,6 +524,7 @@ function head(ctx: BotsCtx): Node {
 /** What the screen's state starts with: the box empty, nothing on its way, no drawing answered yet. */
 export const TALK_STATE: Record<string, unknown> = {
   [DRAFT]: {}, [BOT]: "", [TO]: "", [ATTACH]: [] as unknown[], [SHOTS]: [] as unknown[], talk: "", fixed: "", asking: false, sent: null, reply: null, stopped: false,
+  [ADDING]: false, [ADD_WHO]: "", [ADD_FOUND]: null,
   [SHOW_STATE]: {},
 };
 
@@ -473,7 +543,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
   const welcome = n.arrival && !data.down && !turns.length;
   const moving = welcome && welcomeMoves(ctx);
   return page(ctx, {
-    tab: "talk", title: "Talk", nav: "talk", ...(ctx.client === "desktop" ? { fixed: true } : {}),
+    tab: "talk", title: "Xobe", nav: "talk", ...(ctx.client === "desktop" ? { fixed: true } : {}),
     state: { ...TALK_STATE, ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? "") : {}) },
     // Opens at the newest turn and stays there as answers come in, as a chat should (only for a build that keeps it).
     // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top.
@@ -497,6 +567,8 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       // With the welcome, the card waits until the box is drawn, so the two never land in the same moment.
       ...(n.arrival ? arrivalCard(ctx, moving ? { after: WELCOME_CARD_AFTER } : {}) : []),
       ...(data.down ? [downNote()] : turns.length ? thread(ctx, data) : starters(ctx, welcome ? { back: nt.back === true } : undefined)),
+      // Unseen: off the screen at a phone's size (forYou.ts historyReaders), so the thread looks as it did.
+      ...(data.readers?.length ? historyReaders(ctx, data.readers, { quiet: true }) : []),
     ],
     footer: moving ? bar(ctx, data).map((x) => fadeInWithBox(x)) : bar(ctx, data),
     gap: 18,
@@ -522,9 +594,11 @@ function sentFiles(ctx: BotsCtx, files: readonly TurnFile[]): Node {
   const rest = files.filter((f) => !pics.includes(f));
   const size = pics.length === 1 ? 200 : 120;
   return col([
-    ...(pics.length ? [row(pics.map((f) => picture(filePictureUrl(userId, f.id), size, size, {
-      radius: 16, fit: "cover", background: C.surface, label: f.name,
-    })), { gap: 6, flexWrap: "wrap", justifyContent: "flex-end" })] : []),
+    // A long press copies the picture (copy.ts), as a chat's pictures can be.
+    ...(pics.length ? [row(pics.map((f) => {
+      const url = filePictureUrl(userId, f.id);
+      return copyablePicture(ctx, picture(url, size, size, { radius: 16, fit: "cover", background: C.surface, label: f.name }), url, f.name);
+    }), { gap: 6, flexWrap: "wrap", justifyContent: "flex-end" })] : []),
     ...rest.map((f) => row([
       row([icon(f.kind === "image" ? "camera" : "clip", { size: 14, color: C.meta }), text(f.name, { size: 13, lineHeight: 18, lines: 1, style: { flexShrink: 1 } })], {
         gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper,
@@ -547,7 +621,8 @@ function madePictures(ctx: BotsCtx, images: readonly TurnImage[]): Node {
     let url = "";
     try { url = `${publicOrigin()}${signMedia(pictureKey(userId, im.id, im.type))}`; } catch { url = ""; }
     if (!url) return box([], { width: size, height: size, borderRadius: 18, backgroundColor: C.surface });
-    return labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), { kind: "openUrl", url }, "Open the picture");
+    // A tap opens it whole; a long press copies it (copy.ts).
+    return copyablePicture(ctx, labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), { kind: "openUrl", url }, "Open the picture"), url, "Picture");
   }), { gap: 8, flexWrap: "wrap" });
 }
 

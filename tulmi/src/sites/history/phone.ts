@@ -19,13 +19,29 @@
  * above the page.
  */
 import { catalogFor } from "../catalog.js";
+import { FIND_ORDERS } from "../ordersPage.js";
 import { READ_PAGE } from "../phone.js";
 import { imageHosts } from "./pictures.js";
 
 /** The orders page as the server's reader reads it, with the restaurant links put first (orders.ts splitLinks takes them off). */
-export function historyRead(site: string, o: { wait?: boolean } = {}): string {
+export function historyRead(site: string, o: { wait?: boolean; hop?: boolean } = {}): string {
   const path = catalogFor(site)?.placePath ?? "";
   return `(function () {
+  // A SITE WHOSE ORDERS PAGE IS NOT KNOWN YET (hop; only on a build that can wait): opened at its home page, signed in, it
+  // shows its own "Your orders" / "My bookings" link (sites/ordersPage.ts FIND_ORDERS). That link is opened in this same view,
+  // once a read, and the page it lands on is the one read. The server keeps where it was (service.ts phoneRead).
+  if (${o.hop && o.wait ? "true" : "false"}) {
+    var go = "";
+    try { go = (${FIND_ORDERS})(${JSON.stringify(site)}); } catch (e) {}
+    var at = location.origin + location.pathname + location.search;
+    var hopped = false;
+    try { hopped = sessionStorage.getItem("x0-orders-hop") === "1"; } catch (e) {}
+    if (go && go !== at && !hopped) {
+      try { sessionStorage.setItem("x0-orders-hop", "1"); } catch (e) {}
+      location.href = go;
+      return { wait: true };
+    }
+  }
   var r = ${READ_PAGE};
   // A BUILD THAT CAN WAIT (SITE_VIEW_WAIT): an orders page draws its orders a moment after it loads, so until it shows some
   // (amounts, "Reorder", a date it was delivered), says it has none, or shows a sign-in, this asks to be read again — up to

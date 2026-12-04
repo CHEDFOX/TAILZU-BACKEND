@@ -95,6 +95,8 @@ export interface VisitElement {
   /** Never a password's, and never a tickbox's "on": `checked` says that. */
   value?: string;
   checked?: boolean;
+  /** A link's address (http or https only), as the page resolved it. */
+  href?: string;
 }
 
 export interface VisitOptions {

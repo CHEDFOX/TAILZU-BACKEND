@@ -507,6 +507,12 @@ the person's order history.
 The phone needs no update: the sign-in panel is a page this server writes,
 drawn in the `LiveView` node the app already has.
 
+A site's logo comes from the site itself; when the site refuses this server
+(most big shops do) it comes from Google's favicon service, asked for the
+site's bare name only and held for a week (docs/sites.md "Logos").
+`SITE_ICON_SERVICE=off` never asks it: those sites then wear their drawn
+letter mark.
+
 ### Apps people add by link
 
 Off by default (`CUSTOM_CONNECTORS=false`). When on, a person can paste any

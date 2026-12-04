@@ -20,10 +20,11 @@ process.env.CONNECTOR_TOKEN_KEY = Buffer.alloc(32, 7).toString("base64");
 
 const { Sites, SiteError } = await import("../src/sites/service.js");
 const { SiteStore } = await import("../src/sites/store.js");
-const { siteAllowed, allowedSites, hostOf } = await import("../src/sites/gate.js");
+const { siteAllowed, allowedSites, hostOf, publicHost, siteOf } = await import("../src/sites/gate.js");
 const { SITE_CATALOG, catalogHosts, searchSites } = await import("../src/sites/catalog.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { cardOf, looksSignedOut } = await import("../src/sites/read.js");
+const { nameFromTitle } = await import("../src/sites/find.js");
 import type { VisitOptions, VisitedPage } from "../src/web/browser/types.js";
 
 const U = "11111111-1111-4111-8111-111111111111";
@@ -43,15 +44,37 @@ function rig(visit: (o: VisitOptions) => Promise<VisitedPage>, card: unknown = {
 }
 
 describe("the gates", () => {
-  it("a site is allowed by name or as a subdomain of one, never the other way round", () => {
+  it("any public site may be connected; never an address, this machine, or a private name", () => {
     expect(siteAllowed("swiggy.com")).toBe(true);
     expect(siteAllowed("www.swiggy.com")).toBe(true);
     expect(siteAllowed("SWIGGY.COM")).toBe(true);
-    // The trick this is here to stop.
-    expect(siteAllowed("swiggy.com.evil.net")).toBe(false);
-    // On neither list: not the catalog's, and not this server's own.
-    expect(siteAllowed("example.com")).toBe(false);
-    expect(siteAllowed("zomato.com.evil.net")).toBe(false);
+    // On no list at all: a person connects whatever site they want.
+    expect(siteAllowed("myntra.com")).toBe(true);
+    expect(siteAllowed("shop.example.co.in")).toBe(true);
+    expect(siteAllowed("xn--h2brj9c.com")).toBe(true);
+    // Not a public site, however it is written.
+    for (const h of ["127.0.0.1", "10.0.0.5", "0x7f.1", "127.1", "[::1]", "::1", "localhost", "my.localhost", "nas.local", "db.internal",
+      "router.lan", "files.corp", "intranet", "evil.example", "a.test", "x.invalid", "1.0.0.127.in-addr.arpa", "abc.onion", "bad_name.com", "-x.com", ""]) {
+      expect(publicHost(h), h).toBe(false);
+      expect(siteAllowed(h), h).toBe(false);
+    }
+  });
+
+  it("a site is kept under the listed name it belongs to, else its own name without the www.", () => {
+    // "swiggy.com.evil.net" is its own site, never Swiggy: a listed name only covers its own subdomains.
+    expect(siteOf("www.swiggy.com")).toBe("swiggy.com");
+    expect(siteOf("swiggy.com.evil.net")).toBe("swiggy.com.evil.net");
+    expect(siteOf("www.myntra.com")).toBe("myntra.com");
+    expect(siteOf("m.myntra.com")).toBe("myntra.com");
+    expect(siteOf("accounts.myntra.com")).toBe("accounts.myntra.com");
+    expect(siteOf("www.com")).toBe("www.com");
+  });
+
+  it("a site found on the web is named by its title's first part, else by its address", () => {
+    expect(nameFromTitle("Zepto: 10-minute grocery delivery", "www.zeptonow.com")).toBe("Zepto");
+    expect(nameFromTitle("Online Shopping for Women, Men, Kids Fashion & Lifestyle - Myntra", "www.myntra.com")).toBe("Myntra");
+    expect(nameFromTitle("Myntra | Fashion", "www.myntra.com")).toBe("Myntra");
+    expect(nameFromTitle("Groceries delivered in minutes", "www.zeptonow.com")).toBe("Zeptonow");
   });
 
   it("the catalog is allowed without anybody listing it, and the env list still only adds", () => {
@@ -181,18 +204,18 @@ describe("one look", () => {
     expect((await sites.logins(U))[0]?.needsSignIn).toBe(true);
   });
 
-  it("a watch whose site was taken off the list, or whose switch went off, stops rather than carries on", async () => {
+  it("a watch whose owner may no longer use it, or whose switch went off, stops rather than carries on", async () => {
     const { sites, store } = rig(async () => page());
     await sites.signIn(U, "example.org", { cookies: [] });
     const w = await sites.watch(U, "https://example.org/a", "Thing");
-    process.env.CLOUD_BROWSER_SITES = "swiggy.com";
+    process.env.CLOUD_BROWSER_USERS = "somebody-else";
     resetConfigForTests();
     try {
       const out = await sites.checkOne({ ...w, state: "open" });
       expect(out.outcome).toBe("skipped");
       expect((await store.watch(w.id))?.state).toBe("stopped");
     } finally {
-      process.env.CLOUD_BROWSER_SITES = "swiggy.com, example.org";
+      delete process.env.CLOUD_BROWSER_USERS;
       resetConfigForTests();
     }
   });

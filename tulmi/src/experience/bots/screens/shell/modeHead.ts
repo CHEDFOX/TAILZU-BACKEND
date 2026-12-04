@@ -25,7 +25,7 @@ export const toTalk: ActionSpec = toTab("talk");
 /** The two pills, `here` the one you are on. */
 export function modeSwitch(here: Mode): Node {
   return pillSwitch([
-    { label: "Talk", here: here === "talk", onPress: toTalk, label2: here === "talk" ? "Talk, where you are" : "Talk" },
+    { label: "Xobe", here: here === "talk", onPress: toTalk, label2: here === "talk" ? "Xobe, where you are" : "Xobe" },
     // Xode keeps its own page: a project, a branch and a job are a place, not a message.
     { label: "Xode", here: here === "code", onPress: toXode, label2: here === "code" ? "Xode, where you are" : "Xode, your code" },
   // A little clear of the mark: against it the track read as one lump with the logo.

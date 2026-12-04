@@ -157,7 +157,7 @@ describe("the frames", () => {
     const words = JSON.stringify(side);
     // Two tabs now (docs/talk-door.md). The window keeps a line per bot under "Your bots", so losing the Bots TAB
     // costs the sidebar nothing: every bot is still one click away.
-    for (const w of ["Talk", "Activities", "Your bots", "Xode", "Gym bot", "Make a bot", "Today", "Notes", "Settings"]) expect(words).toContain(w);
+    for (const w of ["Xobe", "Activities", "Your bots", "Xode", "Gym bot", "Make a bot", "Today", "Notes", "Settings"]) expect(words).toContain(w);
     // Settings is the Bots app's own card (screens/you/settingsCard.ts), not the old desk page.
     expect(words).toContain('"screenId":"bots.settings"');
     expect(main!.style).toMatchObject({ overflowY: "auto", flexGrow: 1 });

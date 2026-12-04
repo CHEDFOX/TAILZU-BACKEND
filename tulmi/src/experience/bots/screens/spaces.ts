@@ -21,6 +21,7 @@ import {
 } from "../kit.js";
 import { lookOf } from "../../../botsBots/personLook.js";
 import { canUpload, uploadChip, uploadPick } from "../media.js";
+import { canPasteFiles, copyableWords, selectable } from "../copy.js";
 import { type BotsScreen, screen } from "../registry.js";
 import { invitePage } from "./spaces/invitePage.js";
 import { idParam, memberPage } from "./spaces/memberPage.js";
@@ -438,13 +439,15 @@ function linedMessage(ctx: BotsCtx, r: ThreadRead, m: Message): Node {
   // A message to one person, read by its sender or the space's admin: say who it went to, so it never reads as one for everyone.
   if (m.to && !m.to.you) over.push(setIn(m.to.gone ? goneLine(`To ${m.to.name}`) : overLine(`To ${m.to.name}`), mine));
   const parts: Node[] = [];
-  for (const f of m.files) parts.push(fileNode(f, desk, true));
+  for (const f of m.files) parts.push(fileNode(f, desk, true, ctx));
   if (m.item) parts.push(sharedItemNode(m.item, true));
-  if (m.text) parts.push(messageText(ctx, m.text));
+  // The words can be copied (copy.ts): selectable where the build can, else a long press copies them.
+  // The words can be copied (copy.ts): selectable where the build can, else a long press on the message copies them.
+  if (m.text) parts.push(selectable(ctx, messageText(ctx, m.text)));
   const color = mine ? C.ink
     : m.from.gone ? GONE_COLOR
       : (m.from.userId ? r.thread.people.find((p) => p.userId === m.from.userId)?.bot?.color ?? lookOf(m.from.userId).color : C.idle);
-  return row([col([...over, lined(parts, mine, color), setIn(underMessage(ctx, r, m), mine)], {
+  return row([col([...over, copyableWords(ctx, lined(parts, mine, color), m.text), setIn(underMessage(ctx, r, m), mine)], {
     gap: 4, maxWidth: desk ? "78%" : "82%", alignItems: mine ? "flex-end" : "flex-start", minWidth: 0,
   })], { justifyContent: mine ? "flex-end" : "flex-start" });
 }
@@ -475,14 +478,15 @@ function messageNodes(ctx: BotsCtx, r: ThreadRead): Node[] {
         ? row([meta(`To ${m.to.name}`, { size: 12, color: C.idle }), meta(`\u00b7 ${GONE_HINT}`, { size: 11, color: C.idle })], { gap: 4, alignItems: "center", opacity: GONE_FADE })
         : small(`To ${m.to.name}`));
     }
-    for (const f of m.files) parts.push(fileNode(f, desk));
+    for (const f of m.files) parts.push(fileNode(f, desk, false, ctx));
     if (m.item) parts.push(sharedItemNode(m.item));
     if (m.text) {
-      parts.push(box([text(m.text, { size: 15, lineHeight: 21, color: mine ? C.paper : C.ink })], {
+      // Copyable as every chat's words are (copy.ts).
+      parts.push(copyableWords(ctx, box([selectable(ctx, text(m.text, { size: 15, lineHeight: 21, color: mine ? C.paper : C.ink }))], {
         // Your own words white on black in the window as on the phone (parts.ts bubble).
         backgroundColor: mine ? C.ink : desk ? C.paper : C.surface, ...(desk && !mine ? { borderWidth: 1, borderColor: C.line } : {}),
         paddingVertical: 10, paddingHorizontal: 14, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderBottomLeftRadius: mine ? 18 : 6, borderBottomRightRadius: mine ? 6 : 18,
-      }));
+      }), m.text));
     }
     parts.push(underMessage(ctx, r, m));
     out.push(row([col(parts, { gap: 4, maxWidth: desk ? "78%" : "82%", alignItems: mine ? "flex-end" : "flex-start" })], { justifyContent: mine ? "flex-end" : "flex-start" }));
@@ -502,7 +506,8 @@ function composer(ctx: BotsCtx, t: Thread): Node {
     ...(canUpload(ctx) ? [uploadChip("files")] : []),
     row([
       ...(canUpload(ctx) ? [iconButton("clip", uploadPick(isDesk(ctx) ? "file" : "photo", "files"), "Send a photo or file", 44)] : []),
-      box([inputBox([field("say", "say", `Message ${t.name}`, { onSubmit: send }), labelled(box([icon("send", { size: 20, color: C.paper })], { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", flexShrink: 0, backgroundColor: C.ink }, send), "Send")], { radius: 28, pad: 18 })], { flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+      // A picture pasted into the box goes on the message, as a picked one does (copy.ts).
+      box([inputBox([field("say", "say", `Message ${t.name}`, { onSubmit: send, ...(canUpload(ctx) && canPasteFiles(ctx) ? { onPasteFiles: uploadPick("clipboard", "files") } : {}) }), labelled(box([icon("send", { size: 20, color: C.paper })], { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", flexShrink: 0, backgroundColor: C.ink }, send), "Send")], { radius: 28, pad: 18 })], { flexGrow: 1, flexShrink: 1, minWidth: 0 }),
     ], { gap: 6, alignItems: "center" }),
   ], { gap: 8 });
 }

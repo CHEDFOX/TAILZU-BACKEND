@@ -7,7 +7,7 @@ import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
-  call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
+  call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces, mentionField,
 } from "../../kit.js";
 import { shareTo } from "../../shareAction.js";
@@ -17,7 +17,8 @@ import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import type { BotSession } from "./botSessions.js";
 import { insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
-import { canUpload, uploadChip } from "../../media.js";
+import { canUpload, pasteAdd, uploadChip } from "../../media.js";
+import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
 
 /** This area's routes (routes/bots/botsBots.ts). */
 export const A = "/v1/botsapp/bots";
@@ -98,14 +99,18 @@ function dayLabel(ctx: BotsCtx, ms: number): string {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
 /** A text field the kit's way (the ask bar's look): no frame of its own, Geist, 44 tall. Put it in `inputBox`. */
-export function field(id: string, path: string, placeholder: string, o: { onSubmit?: ActionRef; multiline?: boolean; size?: number } = {}): Node {
+export function field(id: string, path: string, placeholder: string, o: { onSubmit?: ActionRef; onChange?: ActionRef; onPasteFiles?: ActionRef; multiline?: boolean; size?: number } = {}): Node {
   return {
     type: "TextField", id, bind: { value: path },
     props: {
       placeholder, placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0,
       minHeight: o.multiline ? 72 : 44, color: C.ink, returnKeyType: o.onSubmit ? "send" : "done", ...(o.multiline ? { multiline: true } : {}),
     },
-    ...(o.onSubmit ? { on: { onSubmit: o.onSubmit } } : {}),
+    // onChange: each keystroke, for a field that answers as it is typed (Sites' "Connect a site").
+    // onPasteFiles: a picture pasted into it goes on the message (copy.ts; PasteFiles).
+    ...(o.onSubmit || o.onChange || o.onPasteFiles ? { on: {
+      ...(o.onSubmit ? { onSubmit: o.onSubmit } : {}), ...(o.onChange ? { onChange: o.onChange } : {}), ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}),
+    } } : {}),
     style: {
       flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: o.multiline ? 72 : 44, paddingHorizontal: 0, paddingVertical: 0, fontFamily: FACE.regular,
       fontSize: o.size ?? 15, lineHeight: Math.round((o.size ?? 15) * 1.45), color: C.ink, borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none",
@@ -129,10 +134,10 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
  * it fills the rest of it (inputBox `grow`); without it the box was as wide as its placeholder and the bar stopped a third
  * of the way across the window.
  */
-export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean } = {}): Node {
+export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef } = {}): Node {
   const go = ifFilled(path, send);
   return inputBox([
-    field(id, path, placeholder, { onSubmit: go }),
+    field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}) }),
     roundButton("send", go, { size: 40, label: "Send" }),
   ], { radius: o.radius ?? 28, pad: o.desk ? 22 : 18, grow: o.grow });
 }
@@ -157,8 +162,10 @@ export function colourDot(name: string, o: { chosen: boolean; taken?: string; on
  * A bot's text as blocks: paragraphs, and runs of "- " lines as a card with the bot's colour on its edge (the boards' plan table).
  * `lists: false`: the lists are left out, because what the bot drew shows them (a choice, a table, the steps: show/types.ts lists).
  */
-export function answerBlocks(textIn: string, color: string, size = 14, o: { lists?: boolean } = {}): Node[] {
+export function answerBlocks(textIn: string, color: string, size = 14, o: { lists?: boolean; ctx?: BotsCtx } = {}): Node[] {
   const out: Node[] = [];
+  // With the screen's ctx, each paragraph and line can be selected and copied where the build can (copy.ts).
+  const text = (s: string, t: Parameters<typeof kitText>[1]): Node => (o.ctx ? selectable(o.ctx, kitText(s, t)) : kitText(s, t));
   const lines = textIn.replace(/\r/g, "").split("\n");
   let para: string[] = [];
   let list: string[] = [];
@@ -207,11 +214,13 @@ function turnActions(ctx: BotsCtx, t: Turn): Node[] {
 export function bubble(ctx: BotsCtx, s: string, big = false): Node {
   const desk = isDesk(ctx);
   // White on black in the window as on the phone: the grey the window had read as one more card beside the bot's.
+  // Copyable (copy.ts): its words selectable, or a long press that copies them on a phone that cannot select.
+  const words = selectable(ctx, text(s, { size: big ? 15 : 14, lineHeight: big ? 21 : 20, color: C.paper }));
   return row([
-    box([text(s, { size: big ? 15 : 14, lineHeight: big ? 21 : 20, color: C.paper })], {
+    copyableWords(ctx, box([words], {
       maxWidth: desk ? "82%" : "80%", backgroundColor: C.ink, paddingVertical: 10, paddingHorizontal: 14,
       borderTopLeftRadius: 18, borderTopRightRadius: 18, borderBottomLeftRadius: 18, borderBottomRightRadius: 6,
-    }),
+    }), s),
   ], { justifyContent: "flex-end" });
 }
 
@@ -235,7 +244,7 @@ export function botTurn(ctx: BotsCtx, look: { color: string; icon: Parameters<ty
   const drawn = t.show && draw
     ? showNodes(ctx, t.show, { slug: draw.slug, turn: t.id, live: draw.live, fresh, ...(draw.picked !== undefined ? { picked: draw.picked } : {}), ...(draw.budget ? { budget: draw.budget } : {}) })
     : [];
-  const words = answerBlocks(t.text, look.color, big ? 15 : 14, drawn.length && t.show?.lists === "drawn" ? { lists: false } : {});
+  const words = answerBlocks(t.text, look.color, big ? 15 : 14, { ctx, ...(drawn.length && t.show?.lists === "drawn" ? { lists: false } : {}) });
   const blocks = [...words, ...drawn, ...turnActions(ctx, t)];
   if (!isDesk(ctx)) return col(blocks, { gap: 12 });
   return row([botAvatar(look, 26), col(blocks, { gap: 10, flexGrow: 1, flexShrink: 1, minWidth: 0 })], { gap: 10, alignItems: "flex-start", maxWidth: "92%" });
@@ -243,11 +252,17 @@ export function botTurn(ctx: BotsCtx, look: { color: string; icon: Parameters<ty
 
 const dayRule = (label: string): Node => row([box([], { height: 1, flexGrow: 1, backgroundColor: C.divider }), meta(label, { size: 12 }), box([], { height: 1, flexGrow: 1, backgroundColor: C.divider })], { gap: 10 });
 
-/** "Share" under a bot's answer: to a space or a person, as a copy (screens/spaces.ts bots.share); only Report while Spaces is off. */
+/**
+ * Under a bot's answer: Copy (its words, as a person would paste them: copy.ts), "Share" to a space or a person, as a copy
+ * (screens/spaces.ts bots.share), and Report. Copy only where there are words: a card with none (a job started) has nothing
+ * to copy.
+ */
 export function answerShare(ctx: BotsCtx, slug: string, t: Turn, botName = slug): Node {
   const first = t.text.replace(/[*#>`]/g, "").split("\n").map((l) => l.trim()).find(Boolean) ?? "Answer";
+  const words = plainWords(t.text);
   // Report: App Review 1.2 and 4.7.1, what a bot makes can be reported (reportAction.ts).
   return row([
+    ...(words ? [link("Copy", copyWords(ctx, words))] : []),
     ...(hasSpaces(ctx) ? [link("Share", shareTo({ kind: "answer", title: first.length > 60 ? `${first.slice(0, 59)}…` : first, text: t.text, bot: slug }))] : []),
     link("Report", reportAnswer({ bot: botName, text: t.text, ...(t.id ? { id: t.id } : {}) })),
   ], { paddingLeft: 0, gap: 16 });
@@ -322,20 +337,27 @@ export const canSlash = (ctx: BotsCtx): boolean => ctx.can.has(MENTION_FIELD_COM
 export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: string, then?: ActionRef,
   o: { commands?: ReadonlyArray<{ name: string; line?: string }>; commandsTitle?: string } = {}): Node {
   const up = canUpload(ctx);
+  // A picture pasted into the box goes on the message like an inserted one (copy.ts).
+  const pasteAct = up && canPasteFiles(ctx) ? pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, max: INSERT_PATHS.most }) : undefined;
   const hint = placeholder ?? (isDesk(ctx) ? `Ask ${name}…  or hold Fn and speak` : `Ask ${name}…`);
   // "/" COMMANDS, where the build draws them: the field that knows "/", listing only this bot's commands (no bots, no people). Picking one puts
   // "/name " in the words, so what is sent is what they could have typed; the bot's own door reads it. Elsewhere the plain box, where typing
   // "/name" does the same.
   const slash = !!o.commands?.length && canSlash(ctx);
   const box = slash ? `${SAY_DRAFT}.text` : "say";
-  const field = slash
-    ? inputBox([col([mentionField({
+  let field: Node;
+  if (slash) {
+    const words = mentionField({
       life: `chat.${slug}`, placeholder: hint, draftPath: SAY_DRAFT, maxLength: 2000, pick: "bot", people: [], bots: [], thingsPath: "",
       commands: o.commands!.map((c) => ({ name: c.name, ...(c.line ? { line: c.line } : {}) })),
       words: { people: "People", bots: o.commandsTitle ?? "Commands", empty: "Nothing here yet" },
-    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text` }))], { flexGrow: 1, flexShrink: 1, minWidth: 0 })],
-    { radius: 24, pad: 4, grow: true })
-    : sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up }), { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0 });
+    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text` }));
+    if (pasteAct) words.on = { ...(words.on ?? {}), onPasteFiles: pasteAct };
+    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 })], { radius: 24, pad: 4, grow: true });
+  } else {
+    field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up }),
+      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}) });
+  }
   const key = insertKey(ctx, box);
   return col([
     askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…`, files: up }),

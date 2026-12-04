@@ -1,122 +1,32 @@
 /**
- * WHAT A SITE SAID, ON A SCREEN (src/sites, docs/sites.md, CLOUD_BROWSER — off).
+ * CONNECTING A SITE, ON A SCREEN (src/sites, docs/sites.md, CLOUD_BROWSER — off).
  *
- *   sitesScreens   bots.sites: the things being watched, the sites they are signed in to, and a search that finds a site by name
- *                  and signs in at THAT SITE'S OWN page (src/sites/catalog.ts)
+ *   sitesScreens   bots.sites: a search, and nothing else. A site found by its name or address (src/sites/find.ts) and
+ *                  signed in to at that site's own page. What is connected is listed with the connected apps
+ *                  (screens/you.ts bots.apps, connectedSite below), not here.
+ *                  bots.site.signin: the sign-in itself, on the phone (SiteView) or in their browser here (LiveView).
  *
- * EVERY CARD SAYS WHERE IT CAME FROM AND WHEN. `readLine()` is under each one — "from swiggy.com · checked 4 min ago" —
- * because a card read an hour ago that looks live is worse than no card: somebody stands at a door for a parcel that
- * has not moved. The stages are the SITE's own words, never ours, so a parcel never acquires a biryani's "Cooking".
- *
- * NOTHING HERE ACTS. There is no button that presses anything on a site. What is owed is shown as the page wrote it,
- * and paying is the hand-off every other screen already uses: their own UPI, their own PIN.
+ * NOTHING HERE ACTS. There is no button that presses anything on a site, and nothing on this page checks one.
  *
  * One screen id serves the phone and the window, as everything else here does.
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, card, col, divider, emptyState, listCard, listRow, liveView, meta,
-  page, row, SCREENS, sectionLabel, seq, siteView, text,
+  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta,
+  page, row, SCREENS, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
 import {
-  NONE_ALLOWED, NOTHING_WATCHED, PANEL_NO_DRAW, PANEL_NO_OPEN, SIGN_IN_AGAIN, SITES_API, STOPS_LINE,
-  checkPath, loadPanel, loadSites, panelOrigin, readLine, signOutPath, watchPath,
-  type PanelOpened, type SiteCard, type SiteWatchView, type SitesView,
+  NONE_ALLOWED, PANEL_NO_DRAW, PANEL_NO_OPEN, SIGN_IN_AGAIN, SITES_API,
+  loadPanel, panelOrigin, signOutPath, sitesOn,
+  type PanelOpened, type SiteLoginView,
 } from "../sites.js";
 import { SIGN_IN_HANDOFFS, catalogFor, catalogSite } from "../../../sites/catalog.js";
 import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
 import { oops } from "./keybotParts.js";
-import { loadPortraits, type LastRead, type PortraitsView } from "./sites/data.js";
-import { historyReaders, siteCard } from "./sites/forYou.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
-
-/** The pips: one dot a stage, the last done one filled, the rest of the track grey. Drawn only when the site gave stages. */
-function pips(stages: SiteCard["stages"]): Node[] {
-  if (stages.length < 2) return [];
-  const atIdx = Math.max(0, stages.map((s) => s.done).lastIndexOf(true));
-  return [
-    row(stages.flatMap((_s, i) => [
-      box([], {
-        width: 9, height: 9, borderRadius: 5, flexShrink: 0,
-        backgroundColor: i <= atIdx ? C.ink : C.track,
-      }),
-      ...(i < stages.length - 1 ? [box([], { height: 2, flexGrow: 1, backgroundColor: i < atIdx ? C.ink : C.track })] : []),
-    ]), { alignItems: "center", gap: 0 }),
-    row(stages.map((s, i) => text(s.name, {
-      size: 10, color: i === atIdx ? C.ink : C.idle, weight: i === atIdx ? 700 : 400, lines: 1,
-    })), { justifyContent: "space-between", gap: 4 }),
-  ];
-}
-
-/** One thing being watched. Everything in it was written by the site; the last line says which site, and when. */
-function watchCard(w: SiteWatchView, now: number): Node {
-  const c = w.card;
-  const stop: ActionRef = call("DELETE", watchPath(w.id), undefined, {
-    ok: seq(toast("I'll stop checking"), refresh),
-    fail: oops("Couldn't stop watching that. Try again."),
-  });
-  const look: ActionRef = call("POST", checkPath(w.id), undefined, { ok: refresh, fail: oops("check that now") });
-  return card([
-    row([
-      col([
-        text(c?.title || w.label, { size: 16, weight: 600, lines: 2 }),
-        ...(c?.line ? [meta(c.line, { size: 13 })] : []),
-      ], { flexGrow: 1, flexShrink: 1, gap: 2 }),
-    ], { gap: 12, alignItems: "flex-start" }),
-    ...(c?.stages?.length ? [box(pips(c.stages), { gap: 4, marginTop: 11 })] : []),
-    ...(c?.detail ? [divider(), text(c.detail, { size: 13, color: C.grey70, lines: 2 })] : []),
-    ...(c?.owed ? [divider(), text(c.owed, { size: 14, weight: 600 })] : []),
-    meta(readLine(w.site, w.readAt, now), { size: 11.5, color: C.idle }),
-    divider(),
-    row([
-      button("Check now", look, { kind: "secondary", size: "md" }),
-      button("Stop watching", stop, { kind: "quiet", size: "md" }),
-    ], { gap: 10 }),
-  ]);
-}
-
-/**
- * A site they are signed in to. Signing out here only forgets the slip; it does not sign them out of the site itself.
- * A row whose slip has stopped working offers the panel instead of "Forget": the thing it needs is a sign-in, and
- * making them forget first and find the site again would be a worse version of the same two taps.
- */
-/** How the last read of its orders went, in words, for its row (0122). */
-export function readWords(r: LastRead | undefined): string {
-  if (!r) return "";
-  if (r.outcome === "learned" || (r.outcome === "same" && r.orders > 0)) return `Your orders: ${r.orders} read`;
-  if (r.outcome === "signed_out") return "Your orders: it asked to sign in again, so I couldn't read them. Trying again soon";
-  if (r.outcome === "failed") return "Your orders: couldn't read them yet. Trying again soon";
-  return "Your orders: nothing new";
-}
-
-function loginRow(ctx: BotsCtx, l: SitesView["logins"][number], watched: boolean, read?: LastRead): Node {
-  const { site, who } = l;
-  const forget = button("Forget", call("DELETE", signOutPath(site), undefined, {
-    ok: seq(toast(`Forgotten ${site}`), refresh),
-    fail: oops("Couldn't forget that site. Try again."),
-  }), { kind: "quiet", size: "md" });
-  // KEEPING AN EYE ON THEIR ORDERS, once they are signed in on the phone: the site's own orders page, read there.
-  // Offered only where the catalog knows that page, and only while nothing on the site is being watched already.
-  const orders = l.onPhone && !watched && canSiteView(ctx) ? catalogFor(site)?.orders : undefined;
-  const watch = orders ? button("Watch orders", call("POST", `${SITES_API}/watch`, { url: orders, label: "Your orders" }, {
-    ok: seq(toast("I'll keep an eye on your orders."), refresh),
-    fail: oops("Couldn't start watching just now."),
-  }), { kind: "secondary", size: "md" }) : undefined;
-  // HELD ON THE PHONE, WITH A BROWSER HERE: it is only looked at while the app is open. Signing in once more, here, lets
-  // it be looked at with the phone off (the clock, every CLOUD_BROWSER_EVERY_SEC).
-  const move = l.onPhone && !l.needsSignIn && serverBrowserOn() && canLive(ctx)
-    ? button("Check with phone off", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: catalogFor(site)?.signIn ?? `https://www.${site}/` } }, { kind: "secondary", size: "md" })
-    : undefined;
-  return listRow({
-    label: catalogFor(site)?.name ?? site,
-    sub: [l.needsSignIn ? SIGN_IN_AGAIN : who || (l.onPhone ? "Signed in on this phone" : "Signed in"), readWords(read)].filter(Boolean).join(" · "),
-    chevron: false,
-    right: l.needsSignIn && (canLive(ctx) || canSiteView(ctx)) ? signInButton(site) : move ?? watch ?? forget,
-  });
-}
 
 /**
  * "Sign in": opens the panel screen at the site's OWN sign-in page where the catalog knows it (src/sites/catalog.ts),
@@ -128,20 +38,39 @@ function signInButton(site: string): Node {
   return button("Sign in", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }, { kind: "secondary", size: "md" });
 }
 
+/**
+ * A SITE THEY CONNECTED, AS CONNECTED APPS LISTS IT (screens/you.ts bots.apps), beside their apps: its name, how it is
+ * held, and the one thing to do with it. A slip that stopped working offers the sign-in where this build can draw one;
+ * otherwise Disconnect, which forgets the slip here and does not sign them out of the site itself.
+ */
+export function connectedSite(ctx: BotsCtx, l: SiteLoginView): { name: string; sub: string; action: Node } {
+  const name = catalogFor(l.site)?.name ?? l.site;
+  const held = l.onPhone ? (ctx.client === "desktop" ? "Signed in on your phone" : "Signed in on this phone") : "Signed in";
+  const sub = l.needsSignIn ? SIGN_IN_AGAIN : l.who || held;
+  const disconnect = button("Disconnect", call("DELETE", signOutPath(l.site), undefined, {
+    ok: seq(toast(`${name} disconnected`), refresh),
+    fail: oops("Couldn't disconnect that site. Try again."),
+  }), { kind: "quiet", size: "md" });
+  return { name, sub, action: l.needsSignIn && (canLive(ctx) || canSiteView(ctx)) ? signInButton(l.site) : disconnect };
+}
+
 /** How many results the field shows. The catalog is short on purpose, and a long list of sign-ins is not a thing to scroll. */
 const FOUND = 6;
 
 /**
- * FIND A SITE BY ITS NAME, AND SIGN IN AT THAT SITE'S OWN PAGE (src/sites/catalog.ts).
+ * CONNECT ANY SITE: BY ITS NAME, OR BY ITS ADDRESS (src/sites/find.ts).
  *
- * The name is what picks the host. A person who has to read a domain off a result and decide whether it is the
- * real one is doing the job phishing relies on them doing badly, so nothing here is typed in as an address and
- * nothing off the catalog is ever offered: the search answers vetted entries, and Sign in opens the page that
- * entry names. The host is shown under the name — not to be judged, but so that what they are about to sign in
- * to is never a surprise.
+ * As it is typed: the sites we have checked, found by name and signed in to at their own page (catalog.ts), and what was
+ * typed as an address ("myntra.com"), opened as it was typed. Find (or the return key) also looks a name we do not know
+ * up on the web. The host is under every name, and a row that is not one we checked says so under it: for those, the
+ * address is the thing to look at before signing in, and it is never hidden.
  */
 function findBlock(onPhone = false): Node[] {
   const search = call("GET", `${SITES_API}/search?q=$state.q`, undefined, {
+    assignTo: "found", fail: toast("Couldn't search just now."),
+  });
+  // Find: the same, and a name nothing else answers is looked up on the web.
+  const find = call("GET", `${SITES_API}/search?q=$state.q&web=1`, undefined, {
     assignTo: "found", fail: toast("Couldn't search just now."),
   });
   // One row a result, drawn like a list row and filled from the answer. A row with no result behind it is not there.
@@ -150,10 +79,21 @@ function findBlock(onPhone = false): Node[] {
   const slot = (i: number): Node => {
     const at = `found.results.${i}`;
     const signIn = { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: `$state.${at}.signIn` } } as ActionRef;
+    // The site's face, as the answer carries it (sites/icon.ts): its logo, or its own mark drawn by the server (its letter on
+    // its colour). The link mark only for an answer that carries neither (an older server). The Image fills a box of its
+    // size, as appIconNode's does, on both clients.
+    const mark = box([
+      { ...icon("link", { size: 18 }), visibleIf: { falsy: `${at}.icon` } } as Node,
+      {
+        type: "Stack", style: { width: 24, height: 24, flexShrink: 0 }, visibleIf: { truthy: `${at}.icon` },
+        children: [{ type: "Image", bind: { source: `${at}.icon` }, props: { contentFit: "contain" }, style: { width: "100%", height: "100%", borderRadius: 4 } }],
+      } as Node,
+    ], { width: 36, height: 36, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 });
     const line = row([
+      mark,
       col([
         text("", { size: 15, weight: 600, lineHeight: 20, bind: `${at}.name` }),
-        // The host, so what they are about to sign in to is never a surprise — not for them to judge.
+        // The host, so what they are about to sign in to is never a surprise.
         text("", { size: 12, color: C.meta, lineHeight: 16, bind: `${at}.host` }),
       ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
       // "Connect", not "Sign in": this is the same act as connecting an app, and the word people meet it by in
@@ -171,15 +111,20 @@ function findBlock(onPhone = false): Node[] {
     visibleIf: { truthy: "found.results.0.id" },
   };
   return [
-    sectionLabel("Connect a site"),
     row([
-      inputBox([field("q", "q", "Search for a site, like Swiggy", { onSubmit: search })]),
-      button("Find", search, { kind: "secondary", size: "md" }),
+      // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
+      // reads as "nothing found". The server answers nothing under two letters. Find and the return key look on the web too.
+      inputBox([field("q", "q", "A site's name or address", { onSubmit: find, onChange: search })]),
+      button("Find", find, { kind: "secondary", size: "md" }),
     ], { gap: 8, alignItems: "center" }),
     results,
     {
-      ...meta("Nothing by that name. The sites you can sign in to here are the ones we have checked.", { size: 13, color: C.idle, lines: 2 }),
-      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }] },
+      ...meta("Not one we know yet. Tap Find to look for it, or type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
+      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { falsy: "found.web" }] },
+    } as Node,
+    {
+      ...meta("Couldn't find that site. Type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
+      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
     } as Node,
     meta(onPhone
       ? "Connecting opens the site's own sign-in, here on your phone. You stay signed in on this phone, and your password never reaches us."
@@ -187,95 +132,34 @@ function findBlock(onPhone = false): Node[] {
   ];
 }
 
-function sitesPage(ctx: BotsCtx, d: (SitesView & { portraits?: PortraitsView }) | undefined): ScreenResponse {
-  if (!d) return page(ctx, { title: "Sites", body: [emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
-  const now = Date.now();
-  const open = d.watches.filter((w) => w.state === "open");
-  const done = d.watches.filter((w) => w.state !== "open");
-  const body: Node[] = [];
-
-  // FOR YOU, a card per site they order on (screens/sites/forYou.ts): what X0 has ready there and the last thing it did.
-  // The first thing here, because it is what a connected site is for.
-  const portraits = d.portraits?.portraits ?? [];
-  if (portraits.length) {
-    body.push(sectionLabel("For you"));
-    for (const p of portraits) body.push(siteCard(p));
-  }
-
-  if (open.length) {
-    body.push(sectionLabel("Happening now"));
-    for (const w of open) body.push(watchCard(w, now));
-    body.push(meta(STOPS_LINE, { size: 12, color: C.idle, lines: 2 }));
-  } else {
-    body.push(emptyState({ title: NOTHING_WATCHED, body: d.logins.length ? "" : NONE_ALLOWED }));
-  }
-
-  if (done.length) {
-    body.push(sectionLabel("Done"));
-    for (const w of done.slice(0, 10)) {
-      body.push(listRow({ label: w.card?.title || w.label, sub: w.card?.line || "Finished", chevron: false }));
-    }
-  }
-
-  if (d.logins.length) {
-    body.push(sectionLabel("Signed in"));
-    const watched = new Set(open.map((w) => w.site));
-    body.push(listCard(d.logins.map((l) => loginRow(ctx, l, watched.has(l.site), d.portraits?.reads?.find((r) => r.site === l.site)))));
-    body.push(meta(d.logins.every((l) => l.onPhone)
-      ? "You stay signed in on this phone, as in any browser. Nothing of it leaves the phone — only what a page says, to make the card."
-      : "Only the slip that keeps you signed in is kept. Never your password.", { size: 12, color: C.idle, lines: 3 }));
-  } else {
-    body.push(sectionLabel("Signed in"));
-    body.push(meta(d.canAdd.length ? "Nothing yet." : NONE_ALLOWED, { size: 13, color: C.idle, lines: 2 }));
-  }
-
-  // Finding a site by name, and signing in at its own page. Only offered to a build that can draw a panel: a
-  // "Sign in" that opens a screen the app cannot render is a dead end with a name on it.
+/**
+ * THE PAGE: A SEARCH, AND NOTHING ELSE. No cards, no checking, no list of what is signed in: what they connected is in
+ * Connected apps with everything else they connected. Only a build that can draw a sign-in gets the search — a
+ * Connect that opens a screen the app cannot render is a dead end with a name on it.
+ */
+function sitesPage(ctx: BotsCtx, on: boolean): ScreenResponse {
+  const head = title("Connect a site");
+  if (!on) return page(ctx, { title: "Connect a site", body: [head, emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
+  const body: Node[] = [head];
   if (canLive(ctx) || canSiteView(ctx)) body.push(...findBlock(signsInOnPhone(ctx)));
-  // The window has no browser of its own to sign in with yet: it shows what the phone holds, and says where to add one.
-  else if (ctx.client === "desktop") body.push(sectionLabel("Connect a site"), meta("Sign in to a site from X0 Bot on your phone: Connected apps, then Sites. What it reads shows here too.", { size: 13, color: C.idle, lines: 3 }));
-
-  // THE PHONE'S READERS: one unseen SiteView for each watch whose turn it is, on a site held on this phone. The
-  // server keeps the manners (phoneRead answers an early read from what it has), so this only says who reads.
-  if (canSiteView(ctx)) {
-    const onPhone = new Set(d.logins.filter((l) => l.onPhone && !l.needsSignIn).map((l) => l.site));
-    for (const w of open.filter((x) => x.due && x.url && onPhone.has(x.site)).slice(0, READERS)) body.push(reader(w));
-  }
-
-  // The orders pages due a read, read here unseen, so a portrait fills in after a sign-in with nothing else to tap.
-  body.push(...historyReaders(ctx, d.portraits?.readers ?? []));
-
-  return page(ctx, { title: "Sites", body, back: back(), state: { q: "", found: {} } });
+  // The window has no browser of its own to sign in with yet: it says where to connect one.
+  else if (ctx.client === "desktop") body.push(meta("Connect a site from X0 Bot on your phone: Connected apps, then Any site.", { size: 13, color: C.idle, lines: 3 }));
+  else body.push(meta(PANEL_NO_DRAW, { size: 13, color: C.idle, lines: 3 }));
+  return page(ctx, { title: "Connect a site", body, back: back(), state: { q: "", found: {} } });
 }
 
 // ===================================================================== signed in on the phone (SiteView)
 
-/** At most this many pages read at once on one screen: each is a real page load on their phone. */
-const READERS = 2;
-
 /** The scripts the phone runs on a site, from this server, so they change when it deploys (src/sites/phone.ts). */
 const SCRIPTS = { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: READ_PAGE };
-
-/**
- * One unseen read of a watched page, on the phone. What it read goes straight to the server as the body ($event is
- * the read, whole), which makes the card; the list is read again once it has. A read that fails is left for the next
- * time the screen opens — nothing retries in a loop on somebody's phone.
- */
-function reader(w: SiteWatchView): Node {
-  const send: ActionRef = {
-    kind: "callEndpoint", method: "POST", path: `${watchPath(w.id)}/read`, body: "$event",
-    onSuccess: refresh,
-  } as ActionRef;
-  return siteView({ mode: "read", url: w.url!, site: w.site, hosts: [w.site], scripts: SCRIPTS }, { onResult: send });
-}
 
 /**
  * THE SITE'S OWN SIGN-IN, ON THEIR PHONE. The page is the site's, full size, with their keyboard and their SMS code
  * filling itself in; the WebView keeps what the site sets, so they stay signed in there. When the phone sees the
  * sign-in give way to a signed-in page it tells us the host — that, and nothing else, is what "connected" is here.
  *
- * Only a site this server allows: the address comes from the catalog (the search's Connect, or a row's Sign in), and
- * a screen opened with anything else draws a line, not a browser.
+ * Any public site over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
+ * in. Anything else — not https, an IP address, a private name — draws a line, not a browser.
  */
 function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   const host = hostOf(url);
@@ -352,13 +236,11 @@ function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
 }
 
 export const sitesScreens: BotsScreen[] = [
-  screen<(SitesView & { portraits?: PortraitsView }) | undefined>({
+  screen<boolean>({
     id: SCREENS.sites,
-    load: async (ctx, deps) => {
-      const [sites, portraits] = await Promise.all([loadSites(deps, ctx.user?.id), loadPortraits(deps, ctx.user?.id)]);
-      return sites ? { ...sites, ...(portraits ? { portraits } : {}) } : undefined;
-    },
-    build: (ctx, d) => sitesPage(ctx, d),
+    // Nothing to read: the search asks as it is typed. Only whether this person has sites at all.
+    load: async (ctx) => sitesOn(ctx.user?.id),
+    build: (ctx, on) => sitesPage(ctx, !!on),
   }),
   screen<PanelOpened | undefined>({
     id: SCREENS.sitePanel,

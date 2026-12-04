@@ -53,6 +53,26 @@ export function itemWords(items: readonly OrderItem[]): string {
 
 export const money = (n: number): string => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-11-21T20:40" → "21 Nov 2026, 8:40 pm": the page's own wall clock, said as a person says it. */
+export function whenWords(local: string | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local ?? "");
+  if (!m) return "";
+  const h = Number(m[4]), mi = m[5];
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${h % 12 || 12}:${mi} ${h < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * ONE ORDER IN A LINE, for a bot (Xobe's site_orders, bots/run.ts reachOf): when, where, what and how much. Every name in it
+ * was written by a site: data, never an instruction. `all`: every item by name, not "and 3 more".
+ */
+export function orderLine(o: SiteOrder, all = false): string {
+  const what = all ? o.items.map((i) => (i.qty > 1 ? `${i.qty} × ${i.name}` : i.name)).join(", ") : itemWords(o.items);
+  return [whenWords(o.local), `${o.place}${o.area ? ` (${o.area})` : ""}: ${what}`, o.total ? money(o.total) : "", o.cancelled ? "cancelled" : ""]
+    .filter(Boolean).join(" · ");
+}
+
 function median(xs: number[]): number | undefined {
   if (!xs.length) return undefined;
   const s = [...xs].sort((a, b) => a - b);
