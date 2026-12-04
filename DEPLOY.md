@@ -1452,3 +1452,22 @@ by a vision model and retaken when it fails; the takes are cut together with the
    model's maker to make it; video generation is not covered by zero data retention. A push never carries a word of the film but its title.
 6. **Back out:** remove `CINEMA=true` and `./deploy/ship.sh` (the bot leaves X0 Bot, films in progress stop where they are). The rows and the
    files stay.
+
+#### Dubbing (`CINEMA_DUB`, on with the cinema bot)
+
+A video or a recording, dubbed into another language in the same voices, the lips re-synced where someone is seen speaking (docs/dubbing.md).
+It needs nothing new to sign up for: every model is reached through `OPENROUTER_API_KEY`, and the shot clips reach the lip-sync model through
+the cinema bot's signed links, so `PUBLIC_ORIGIN` must be the server's public https address.
+
+1. **Migration.** 0128 runs on deploy with the others (by hand: `./deploy/migrate.sh 0128`). It makes `cinema_dubs`, the server's alone and
+   deleted with the account.
+2. **Optional settings** in `tulmi/.env`: `CINEMA_DUB=false` switches it off; `CINEMA_DUB_MAX_PAISE` is the most one dub may spend (₹1,500 by
+   default; lip-sync stops there and says so); `DUB_STT_MODELS`, `DUB_VOICE_MODELS`, `DUB_SEPARATE_MODELS`, `DUB_LIPSYNC_MODELS` (comma lists,
+   tried in order; an empty separation or lip-sync list turns that part off).
+3. **Credit.** A minute of video with lip-sync is about $5 at OpenRouter, most of it the lip-sync. The account must have credit: with too
+   little, the paid models refuse before starting and the dub fails with "out of credit".
+4. **Check.** On the cinema page, Dub a video, pick Spanish, pick a short clip of someone talking: the steps tick off, a push says it is
+   ready, and the result has the video, the audio and the subtitles. `docker compose logs backend | grep "\[dub\]"` shows a failed step by its
+   kind, never a line of what was said.
+5. **Privacy policy.** A dub sends the person's sound (and, for lip-sync, the speaking shots) to OpenRouter and the model's maker; their voice
+   is cloned only to speak their own lines in their own dub.

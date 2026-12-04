@@ -30,7 +30,7 @@ import { CINEMA_SLUG } from "./types.js";
 
 type EngineMsg = Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1];
 
-const thinkAs = (userId: string): Think => async (o) => {
+export const thinkAs = (userId: string): Think => async (o) => {
   const r = await callModel({
     tier: o.tier,
     userId,

@@ -28,6 +28,7 @@ import { type BotPageData, chatBar, isDesk, lookOf, setState } from "./parts.js"
 import type { CinemaPageData } from "./cinemaPage.js";
 import { openMedia } from "../media.js";
 import { watchEntry } from "./cinemaWatch.js";
+import { dubEntry } from "./cinemaDub.js";
 
 const DIRECTOR = "director";
 const said = (message: string): ActionSpec => ({ kind: "toast", message, tone: "success" } as ActionSpec);
@@ -107,6 +108,9 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
     // A VIDEO OF THEIRS, CHECKED, FIRST: where people stay and where they scroll away (screens/bots/cinemaWatch.ts). Only where it can run.
     const watch = watchEntry(ctx, d.cinema?.watch);
     if (watch) body.push(watch);
+    // A VIDEO OF THEIRS IN ANOTHER LANGUAGE, same voices, lips re-synced (screens/bots/cinemaDub.ts). Only where dubbing is on.
+    const dub = dubEntry(ctx, d.cinema?.dubs);
+    if (dub) body.push(dub);
 
     // AN IDEA: words in, a picture out. Nothing is built until they have seen it.
     const show = {

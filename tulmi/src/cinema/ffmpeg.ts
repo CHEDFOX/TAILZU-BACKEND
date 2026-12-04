@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { assOf, cutArgs, frameOf, PEAK_CEILING, readLoudness, readPeak, srtOf, type CutPlan, type CutShot, type Levels } from "./cut.js";
 
 const FORMATS_OK = new Set(["mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska", "webm", "mp3", "wav", "ogg", "aac", "flac", "image2", "png_pipe", "jpeg_pipe", "webp_pipe"]);
-const COMMON = ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"];
+export const COMMON = ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"];
 
 export class CutError extends Error {
   readonly status = 502;
@@ -29,7 +29,7 @@ export class CutError extends Error {
   }
 }
 
-function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: Buffer; stderr: string }> {
+export function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
@@ -42,7 +42,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: nu
   });
 }
 
-async function inFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
+export async function inFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "cinema-"));
   try {
     return await work(dir);
@@ -53,7 +53,7 @@ async function inFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
 
 export interface Probe { format: string; seconds: number; width: number; height: number; hasAudio: boolean }
 
-async function probeFile(path: string): Promise<Probe> {
+export async function probeFile(path: string): Promise<Probe> {
   const r = await run("ffprobe", ["-v", "error", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", path], 30_000);
   if (r.code !== 0) throw new CutError("That clip could not be read.");
   let info: { format?: { format_name?: string; duration?: string }; streams?: { codec_type?: string; width?: number; height?: number; duration?: string }[] };

@@ -118,6 +118,7 @@ import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
+import { createDubService } from "./cinema/dub/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
 import { cinemaOn } from "./bots/builtin.js";
@@ -803,7 +804,15 @@ const scenes = cinema ? buildSceneService() : null;
 // own upload, so it needs the media service; with no media worker it says it is not set up.
 // It learns from the app too: creators say how their checked videos did, and once a day the engagement model is retrained from that.
 const watching = cinema ? createWatchCheck(media, cinema) : null;
-registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null });
+// Dubbing (src/cinema/dub, docs/dubbing.md): a person's video or recording in another language, in the voices of the people in it, with
+// the mouths re-synced where they are seen speaking. It reads their own upload, so it needs the media service. A dub that was going
+// when the server stopped carries on from its step a minute after it starts.
+const dubbing = cinema ? createDubService(media, cinema) : null;
+registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing });
+if (dubbing) {
+  const resume = setTimeout(() => { void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed")); }, 60_000);
+  resume.unref?.();
+}
 if (watching) {
   void watching.check.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the watch check recovery failed"));
   const stopLearning = startWatchLearning(watching.learner, app.log);

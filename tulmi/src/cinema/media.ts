@@ -36,6 +36,9 @@ export const filmKey = (userId: string, filmId: string, name: string, type: stri
 export const pictureKey = (userId: string, id: string, type: string): string => `u/${safe(userId)}/cinema/pictures/${safe(id)}.${extOf(type)}`;
 export const castKey = (userId: string, key: string, n: string, type: string): string => `u/${safe(userId)}/cinema/cast/${safe(key)}-${safe(n)}.${extOf(type)}`;
 
+/** One file of a dub (cinema/dub): its takes, samples, stems, shots and what the person gets. */
+export const dubKey = (userId: string, dubId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/dubs/${safe(dubId)}/${safe(name)}.${extOf(type)}`;
+
 /** One stretch's small picture in a watch check's filmstrip (cinema/watch). */
 export const watchKey = (userId: string, checkId: string, k: number): string => `u/${safe(userId)}/cinema/watch/${safe(checkId)}/w${Math.max(0, Math.floor(k))}.jpg`;
 

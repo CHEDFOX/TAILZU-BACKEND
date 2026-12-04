@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 4 Dec: DUBBING, WITH THE LIPS RE-SYNCED
+
+The cinema bot dubs a video (5 min) or a recording (10 min) into any of 35 languages, in the voices of the people in it, over its own
+music and sound, with the mouths re-synced where someone is seen speaking (docs/dubbing.md, src/cinema/dub). A crew, each step saved
+so a restart carries on: the sound split into speech and bed (Seed Audio), every word with its speaker (Scribe, diarized), the speaking
+shots spotted by a vision model (role dub_spot), the whole script adapted at once to each line's time and, when seen, its mouth (role
+dub_adapt), each voice cloned from the person's own solo lines (Fish S2.1), every take fitted (sped up a little, or back to the adapter
+once to be shortened) and heard back (a line said wrong is recorded again), mixed to -16 LUFS, then each ON shot lip-synced (HeyGen
+Avatar 6) within the dub's spending limit and kept only when it is still the same picture (SSIM) and the right length. No separation:
+the original is ducked under each line instead. Screen bots.cinema.dub and a card on the cinema page; routes /v1/cinema/dubs; push
+cinema_dub_ready; migration 0128 cinema_dubs. Tested over fake ports and with real ffmpeg; the free speech models were tried live, the
+paid ones and lip-sync could not be (the OpenRouter account is nearly out of credit). Server only.
+
 ## 4 Dec: FILMS AND CLIPS ARE BACK, MADE BY A CREW
 
 Video was switched off (CINEMA_FILMS). It is on again, reworked so a request is made the way a real unit would make it

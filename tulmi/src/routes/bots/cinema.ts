@@ -26,6 +26,11 @@
  *   POST   /v1/cinema/watch                          { media (an upload's id), words? } -> 202 WatchView (state working)
  *   POST   /v1/cinema/watch/:id/result               { views?, watched (0-100) } or { skip: true }: how it did once posted -> WatchView
  *   DELETE /v1/cinema/watch/:id                      -> { ok: true }
+ * Dubbing (src/cinema/dub, docs/dubbing.md) — their video or recording in another language, in the voices of the people in it:
+ *   GET    /v1/cinema/dubs                           -> { languages: [{ code, name }], dubs: [DubView] } newest first
+ *   POST   /v1/cinema/dubs                           { media (an upload's id), language, lipSync? } -> 202 DubView (state working)
+ *   GET    /v1/cinema/dubs/:id                       -> DubView
+ *   DELETE /v1/cinema/dubs/:id                       the dub and its files -> { ok: true }
  * Anyone with the link (the signature is the key, media.ts):
  *   GET    /v1/cinema/media/<key>?exp=&sig=          a still, a take, a film or its subtitles
  *
@@ -43,6 +48,7 @@ import { filmsOn } from "../../cinema/films.js";
 import { enforceQuota } from "../../usage/metering.js";
 import { asksOutcome, WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
 import { getConfig } from "../../config.js";
+import { DubError, LANGUAGES, DUB_STEPS, languageOf, type DubRow, type DubService } from "../../cinema/dub/index.js";
 
 export interface CinemaRouteDeps {
   rateLimit: unknown;
@@ -56,6 +62,8 @@ export interface CinemaRouteDeps {
   scenes?: SceneService | null;
   /** The watch check. Null: no media service here, and its doors answer 404 cinema_off like the rest. */
   watch?: WatchCheck | null;
+  /** Dubbing. Null: no media service here, and its doors answer 404 cinema_off like the rest. */
+  dubs?: DubService | null;
 }
 
 /** A check as the apps read it: no owner id, no upload id, no features; its filmstrip's pictures as signed links. */
@@ -67,6 +75,26 @@ export const watchView = (r: WatchRow, now = Date.now()) => ({
   // a few days on, its page asks how it did (cinema/watch/learn.ts); what was said, if anything
   asks: asksOutcome(r, now), outcome: r.outcome ?? null,
 });
+
+/**
+ * A dub as the apps read it: no owner id, no upload id, no model names, no file keys; the voices by their labels, every line in both
+ * languages, and what the person gets as signed links.
+ */
+export const dubView = (r: DubRow) => {
+  const p = r.plan;
+  const label = new Map((p?.speakers ?? []).map((s) => [s.id, s.label]));
+  return {
+    id: r.id, name: r.name, language: r.language, languageName: LANGUAGES[r.language]?.name ?? r.language, lipSync: r.lip_sync,
+    state: r.state, step: r.step, stepIndex: Math.max(0, (DUB_STEPS as readonly string[]).indexOf(r.step)), steps: DUB_STEPS.length,
+    error: r.error, createdMs: r.created_ms, doneMs: r.done_ms, paise: r.paise,
+    seconds: p?.source.seconds ?? 0, video: p?.source.video ?? false, from: p?.source.language ?? "",
+    voices: (p?.speakers ?? []).map((s) => ({ label: s.label, seconds: s.seconds, cloned: !!s.sample })),
+    lines: (p?.lines ?? []).map((l) => ({ n: l.n, who: label.get(l.speaker) ?? l.speaker, start: l.start, end: l.end, text: l.text, dub: l.dub ?? "", on: l.on, ok: l.take?.ok ?? null, recorded: !!l.take })),
+    shots: { total: p?.shots.length ?? 0, on: (p?.shots ?? []).filter((s) => s.on).length, synced: (p?.shots ?? []).filter((s) => s.sync?.state === "done").length },
+    notes: p?.notes ?? [],
+    out: p?.out ? { audio: link(p.out.audio), video: link(p.out.video), srt: link(p.out.srt) } : null,
+  };
+};
 
 const BASE = "/v1/cinema";
 
@@ -309,6 +337,61 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       if (!(await got.w.remove(got.user.id, idOf(req)))) return reply.code(404).send({ code: "not_found", message: "That check is not there." });
       return send(reply, { ok: true });
     } catch (err) { return fail(reply, err); }
+  });
+
+  // ------------------------------------------------------------------ dubbing
+  const dubsOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; d: DubService } | null> => {
+    const got = await begin(req, reply);
+    if (!got) return null;
+    if (!deps.dubs) { off(reply); return null; }
+    if (!getConfig().CINEMA_DUB) { reply.code(404).send({ code: "dub_off", message: "Dubbing is switched off for now." }); return null; }
+    return { user: got.user, d: deps.dubs };
+  };
+  const dubFail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof DubError) return reply.code(err.status).send({ code: "dub", message: err.message });
+    return fail(reply, err);
+  };
+  const LANGUAGE_LIST = Object.entries(LANGUAGES).map(([code, l]) => ({ code, name: l.name }));
+
+  app.get(`${BASE}/dubs`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    try {
+      return send(reply, { languages: LANGUAGE_LIST, dubs: (await got.d.list(got.user.id)).map(dubView) });
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  app.post(`${BASE}/dubs`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    const b = body(req);
+    if (!str(b.media)) return reply.code(400).send({ code: "bad_request", message: "Send a video or a recording first." });
+    if (!str(b.language)) return reply.code(400).send({ code: "bad_request", message: "Say which language to dub it into." });
+    if (!(await allowed(got.user, reply))) return reply;
+    try {
+      const language = languageOf(b.language);
+      if (!language) return reply.code(400).send({ code: "dub", message: "I can't dub into that language yet." });
+      return send(reply, dubView(await got.d.start(got.user.id, { media: str(b.media), language, lipSync: b.lipSync !== false })), 202);
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  app.get(`${BASE}/dubs/:id`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    try {
+      const r = await got.d.get(got.user.id, idOf(req));
+      if (!r) return reply.code(404).send({ code: "not_found", message: "That dub is not there." });
+      return send(reply, dubView(r));
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  app.delete(`${BASE}/dubs/:id`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    try {
+      await got.d.remove(got.user.id, idOf(req));
+      return send(reply, { ok: true });
+    } catch (err) { return dubFail(reply, err); }
   });
 
   app.get(`${BASE}/scenes`, rl, async (req, reply) => {

@@ -1035,6 +1035,22 @@ const EnvSchema = z.object({
   CINEMA_MEDIA_SECRET: z.string().optional(),
   CINEMA_FILM_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(150_000),
   CINEMA_DAILY_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(300_000),
+  /**
+   * DUBBING (src/cinema/dub, docs/dubbing.md): a person's audio or video in another language, in the voices of the people in it, with
+   * their mouths re-synced where they are seen speaking. ON with the cinema bot; false hides it and its routes answer 404 dub_off.
+   * CINEMA_DUB_MAX_PAISE is the most one dub may spend (lip-sync is most of it, and stops at this, keeping the rest of the shots as they are).
+   * The models, tried in order, each a comma list of OpenRouter ids (docs/dubbing.md "Models"):
+   *   DUB_STT_MODELS        who said what and when (word times and speakers)
+   *   DUB_VOICE_MODELS      the voice actor: each line in the person's own voice, cloned from a clip of it
+   *   DUB_SEPARATE_MODELS   the voices lifted out of the original, keeping its music and effects; empty to dub over the original instead
+   *   DUB_LIPSYNC_MODELS    a shot and its new voice in, the same shot with its mouth saying the new words out; empty for no lip-sync
+   */
+  CINEMA_DUB: bool(true),
+  CINEMA_DUB_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(150_000),
+  DUB_STT_MODELS: orDefault("elevenlabs/scribe-v2,microsoft/mai-transcribe-2.5,fish-audio/transcribe-1-pro"),
+  DUB_VOICE_MODELS: orDefault("fish-audio/s2.1-pro,fish-audio/s2-pro"),
+  DUB_SEPARATE_MODELS: z.string().default("bytedance-seed/seed-audio-1-5"),
+  DUB_LIPSYNC_MODELS: z.string().default("heygen/heygen-avatar-6,heygen/heygen-avatar-6-turbo"),
   CINEMA_BLENDER: orDefault("blender"),
   CINEMA_WORK: orDefault(""),
   CINEMA_CAP_PAISE: z.coerce.number().int().min(10).max(20_000).default(400),

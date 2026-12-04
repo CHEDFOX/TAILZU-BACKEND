@@ -148,6 +148,10 @@ const CINEMA_HI = hindi(["वीडियो\\s*बना", "(?:फ़|फ)ि�
 const LANGS = String.raw`(?:spanish|french|german|italian|portuguese|japanese|korean|chinese|mandarin|arabic|russian|hindi|tamil|telugu|kannada|malayalam|marathi|bengali|gujarati|punjabi|urdu|dutch|turkish|greek|thai|vietnamese|indonesian)`;
 const LINGO = new RegExp(String.raw`\b(?:(?:teach|learn|practi[cs]e|study|improve)\s+(?:me\s+)?(?:my\s+|some\s+|basic\s+)?${LANGS}|how\s+(?:do\s+(?:i|you)|to)\s+say\b.{0,60}\bin\s+${LANGS}|what\s+(?:does|is)\b.{0,40}\b(?:mean|in)\s+(?:in\s+)?${LANGS}|${LANGS}\s+(?:lesson|class|practice|words?|vocab(?:ulary)?)|language\s+(?:bot|lesson|practice)|${LANGS}\s+(?:sikh(?:na|ao|ni)|seekh(?:na|ao)))\b`, "i");
 
+/** Kutt's dubbing (cinema/dub): a video or a recording of theirs in another language, or its lips re-synced, in so many words.
+ *  Never "dubstep" or "translate this text", which stays Keylessbord's. */
+const CINEMA_DUB = /\b(?:dub(?:bing|bed)?\s+(?:it|this|that|my|our|the|a|an)\b|dub(?:bing|bed)?\s+(?:\w+\s+){0,3}?(?:in|into|to)\s+[a-z]+|(?:video|reel|clip|film|movie|podcast|recording|audio)\s+(?:\w+\s+){0,2}?(?:in|into)\s+(?:another|other|a\s+different)\s+language|lip[-\s]?sync(?:ed|ing)?|(?:video|audio|reel)\s+(?:ko\s+)?(?:\w+\s+)?(?:me\s+)?dub\s+(?:karo|kar\s+do|kardo))/i;
+
 /** Kutt's 3D, while films are off (cinema/films.ts): a thing built in 3D, in so many words. */
 const CINEMA_3D = /\b(?:3d\s+(?:model|object|scene|version|render|print|asset)s?|(?:make|turn|build|convert)\s+(?:it|this|that|a|an|the|my)?\s*(?:\w+\s+){0,3}?(?:in|into)\s+3d|in\s+3d\b)/i;
 
@@ -176,7 +180,8 @@ const HINTS: Readonly<Record<string, ReadonlyArray<{ re: RegExp; points: number;
   mail: [{ re: MAIL, points: 8, id: "mail:business_mail" }, { re: MEET, points: 13, id: "mail:meetings" }, { re: INBOX, points: 8, id: "mail:inbox" }],
   lingo: [{ re: LINGO, points: 9, id: "lingo:learn" }],
   meet: [{ re: MEET, points: 8, id: "meet:meetings" }],
-  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" }],
+  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" },
+    { re: CINEMA_DUB, points: 9, id: "cinema:dub" }],
 };
 
 // ------------------------------------------------------------------ the rules
@@ -309,7 +314,7 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   mail: { for: "their own mailbox and meetings: checking, reading or sorting their email, replies waiting, joining a call, what was said, decided or agreed in a meeting", not: "writing a one-off message they will send themselves" },
   meet: { for: "their video calls: joining one, and the notes, decisions and to-dos from one", not: "scheduling a meeting" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
-  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, and building a thing in 3D", not: "finding a picture or a video that exists" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D, and dubbing their video or recording into another language with the lips re-synced", not: "finding a picture or a video that exists" },
 };
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;

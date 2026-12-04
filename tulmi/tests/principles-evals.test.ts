@@ -89,6 +89,7 @@ const { normalize: readScript } = await import("../src/cinema/plan.js");
 const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures.js");
 const { parseVerdict } = await import("../src/cinema/qc.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
+const { readAdapted, readSpotted } = await import("../src/cinema/dub/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
@@ -98,7 +99,9 @@ const PICTURE_ROLES: readonly RoleId[] = ["artifact_vision", "artifact_compare",
   // The film half's three eyes: on a finished picture, on a storyboard still, and on a video take.
   "cinema_picture_check", "cinema_still", "cinema_take",
   // The watch check's eye on one picture from each 3-second stretch of a person's video.
-  "watch_describe"];
+  "watch_describe",
+  // The dubbing spotter's eye on one frame of each shot.
+  "dub_spot"];
 
 describe("the fixture files", () => {
   it("are one per role, and nothing else is in evals/ that looks like one", () => {
@@ -467,6 +470,22 @@ describe("a known-good answer for each role", () => {
   wall_translate: {
     text: '{"text":"मेरी तुलसी ने आख़िरकार रूठना बंद कर दिया। उसे बस खिड़की चाहिए थी, ध्यान नहीं।"}',
     reads: (t: string) => WallTranslateReply.parse(JSON.parse(t)).text,
+  },
+  dub_adapt: {
+    text: '{"lines":[{"n":1,"text":"नमस्ते, मैं रवि हूँ।","direction":"warm, unhurried"},{"n":2,"text":"ये चाय मेरी दुकान की सबसे ख़ास चीज़ है।","direction":"proud, smiling"}]}',
+    reads: (t: string) => {
+      const out = readAdapted(JSON.parse(t), [{ n: 1, speaker: "0", start: 0, end: 1.2, text: "Hello, I'm Ravi.", on: true }, { n: 2, speaker: "0", start: 1.4, end: 4, text: "This tea is the most special thing at my stall.", on: true }]);
+      if (out.some((l) => !l.direction)) throw new Error("no direction");
+      return out;
+    },
+  },
+  dub_spot: {
+    text: '{"shots":[{"n":1,"speaking":true,"mouth":true},{"n":2,"speaking":false,"mouth":false}]}',
+    reads: (t: string) => {
+      const on = readSpotted(JSON.parse(t), [1, 2]);
+      if (!on.has(1) || on.has(2)) throw new Error("misread");
+      return [...on];
+    },
   },
   watch_describe: {
     text: '{"lines":["A matte black speaker stands on a pale concrete floor under soft studio light."]}',

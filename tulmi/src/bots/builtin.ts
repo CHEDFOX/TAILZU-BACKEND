@@ -53,7 +53,7 @@ const PURPOSE = {
   mail: "Keeps your working life written down: sorts your business's email and drafts the replies in your voice, joins your video calls, and keeps every meeting's notes, decisions and to-dos.",
   meet: "Joins your video calls: takes the notes, answers what people ask in the chat and out loud, and turns what was agreed into your to-dos.",
   lingo: "Teaches you a language by talking with you, and brings each word back exactly when you are about to forget it.",
-  cinema: "Makes clips, films and videos from your idea with a whole crew behind each shot, and pictures: posters, product shots, portraits and logos.",
+  cinema: "Makes clips, films and pictures from your idea with a whole crew, and dubs your videos into any language in the same voices.",
   // While films are off (CINEMA_FILMS, cinema/films.ts): the bot is pictures, and those pictures built in 3D.
   cinema3d: "Shows your idea as a picture, then builds it in 3D in Blender: products, props, rooms and titles you can see from every side.",
 } as const;
@@ -232,6 +232,7 @@ const CINEMA: BotDef = {
     "Say first what is waiting for them: a script, a storyboard, a shot, or a clip that is ready.",
     "Never say a film was made, started or approved: they start it from the card or the cinema page; a short clip then makes itself.",
     "To make or change a film or a picture, point them to the cinema page.",
+    "To dub a video or a recording into another language, point them to Dub a video on the cinema page; never say a dub was made or started.",
     "Never name the AI models or services behind a film or a picture, nor what anything costs.",
   ],
   // Its films are its own service's (src/cinema): no tools here; the chat reads their films and pictures (cinema/digest.ts).
@@ -250,6 +251,7 @@ const CINEMA_3D: BotDef = {
     "Answer from their own pictures and 3D creations; never invent a detail.",
     "Say first what is waiting for them: a 3D creation still building, or one that is ready to look at.",
     "To make a picture of an idea, or build a picture in 3D, point them to the cinema page.",
+    "To dub a video or a recording into another language, point them to Dub a video on the cinema page; never say a dub was made or started.",
     "Films are not made here for now; say so plainly if asked, and offer a picture and its 3D instead.",
     "Never name the AI models or services behind a picture or a render, nor what anything costs.",
   ],

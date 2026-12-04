@@ -17,7 +17,7 @@ import { imageCatalog, parseImageLive, type CatalogImageModel } from "./imageMod
 import { allJobs, catalog, parseLive, type CatalogModel, type JobModel } from "./models.js";
 import type { Aspect } from "./types.js";
 
-const BASE = "https://openrouter.ai/api/v1";
+export const BASE = "https://openrouter.ai/api/v1";
 export const LIST_TTL_MS = 6 * 3_600_000;
 /** The largest clip we take: a 30-second 1080p clip is far under it. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -29,7 +29,7 @@ export class MediaError extends Error {
   }
 }
 
-function headers(json = true): Record<string, string> {
+export function headers(json = true): Record<string, string> {
   const c = getConfig();
   return {
     Authorization: `Bearer ${c.OPENROUTER_API_KEY}`,
@@ -52,7 +52,7 @@ async function call(path: string, init: RequestInit & { timeoutMs?: number } = {
   return body;
 }
 
-function fromStatus(status: number, body: unknown): MediaError {
+export function fromStatus(status: number, body: unknown): MediaError {
   const msg = (body as { error?: { message?: unknown } } | null)?.error?.message;
   const said = typeof msg === "string" ? msg.slice(0, 300) : `OpenRouter answered ${status}`;
   if (status === 400 || status === 422) return new MediaError("bad_request", said, 400);
