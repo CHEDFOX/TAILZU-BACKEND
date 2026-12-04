@@ -255,9 +255,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
             : undefined,
           write: (instruction, context) => assist(instruction, { ...writer, context }),
           rewrite: (selection, instruction) => editSelection(selection, instruction, writer, { spoken: true }),
-          plan: (system, userMessage, signal, picture) => planStream(system, userMessage, {
+          plan: (system, userMessage, signal, picture, think) => planStream(system, userMessage, {
             signal,
             picture,
+            ...(think ? { think } : {}),
             // One line per model call: which model, how soon it started, what it
             // cost, and whether a picture went with it. Never the prompt, the
             // picture or the answer. The ledger keeps the same, per run.

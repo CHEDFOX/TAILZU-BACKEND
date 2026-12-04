@@ -153,6 +153,36 @@ export const DO_NOTE = "They handed you this task to finish: you are in charge o
   + "only a password, a code or card details is theirs to type (HANDOVER). In any app with few controls listed (an editor that draws its own, a game), use its menus and shortcuts; "
   + "when you are not sure of the way, look it up first.";
 
+/**
+ * WHAT IS NOT ON THE SCREEN YET: X0 Bot's own line in a do-step's message on a computer, beside DO_NOTE. Most of an app is out of
+ * sight at any moment (in its menus, panels, other pages or modes, settings, further down a list), and a person who knows the app
+ * goes there; a planner that knows only the screen gives up or presses what is nearest. A do-step on a computer is given time
+ * to think (run.ts thinkFor), more after a step that failed or changed nothing, which this line is for.
+ */
+export const FIND_NOTE = "What you need is often not on this screen yet; it is still there. Work out where from what you know of this app "
+  + "(and of its version, when the screen shows one) before you move: a menu or submenu (open it and its items show), a right-click menu, "
+  + "a panel, tab or sidebar to open, another page, mode or workspace of the app, its settings or preferences, further along a list or page (SCROLL), a section to expand; "
+  + "the computer's own options (dark mode, display, sound, default apps) are in its Settings app. "
+  + "Its shortcut, or the app's own search or command box, often goes straight there; on a Mac, the Help menu's search finds any menu command. "
+  + "OPEN takes an app's name or a web address only: a browser's own pages (chrome://…, edge://…) are typed into its address bar. "
+  + "Take the likeliest way; if it is not there, go back and take the next; never the same way twice. Not sure of the way? Look it up first, then do it yourself. "
+  + "On a job, keep where you found it (PROGRESS).";
+
+/** A do-step after one that failed or changed nothing: the way was wrong, so another is taken, not the same again. */
+export const STUCK_NOTE = "Your last step did not work (<history>: failed or nochange). Do not repeat it. Think again where this app keeps what you need, and take another way.";
+
+/** The run has acted on nothing yet: the task's first move is still to be worked out. */
+export function firstTry(req: Pick<AgentStepRequest, "history">): boolean {
+  return !(req.history ?? []).some((t) => !!t.did);
+}
+
+/** The last thing this run did failed or changed nothing. A "declined" is their no, not a wrong way. */
+export function stuckOn(req: Pick<AgentStepRequest, "history">): boolean {
+  const tried = (req.history ?? []).filter((t) => !!t.did);
+  const last = tried[tried.length - 1];
+  return last?.result === "failed" || last?.result === "nochange";
+}
+
 /** To a computer that can be worked by looking (capability PictureHands): what is not in the list is still there to be clicked. */
 export const LOOK_TO_ACT_NOTE = "When what you need to work is not in the screen list, LOOK: you are then shown the whole window and can click, drag and type anywhere in it, as they would.";
 
@@ -319,7 +349,7 @@ export function agentUserMessage(
   const doing = mode === "do" && !onAPhone(req.platform);
   const about = aboutX0(req, said);
   const sees = doing && req.capabilities?.includes("PictureHands") === true;
-  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), TALK_NOTE, PRIVATE_NOTE, ...(doing ? [DO_NOTE] : []), ...(sees ? [LOOK_TO_ACT_NOTE] : []), ...(about ? [X0_NOTE] : []), ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : [])];
+  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), TALK_NOTE, PRIVATE_NOTE, ...(doing ? [DO_NOTE, FIND_NOTE] : []), ...(doing && stuckOn(req) ? [STUCK_NOTE] : []), ...(sees ? [LOOK_TO_ACT_NOTE] : []), ...(about ? [X0_NOTE] : []), ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : [])];
   if (about) parts.push(`<x0bot>\n${X0_GUIDE}\n</x0bot>`);
   if (kept) parts.push(`<context>\n${fenced(kept)}\n</context>`);
   if (page) parts.push(`<page>\n${fenced(page)}\n</page>`);
@@ -445,7 +475,7 @@ export function agentHandsMessage(req: AgentStepRequest, said: string, maxSteps:
     ? `What you act on: its id from the screen list when it is there (a line of text read off the window, o…, too: CLICK o12 | Email). Otherwise the box around it in the picture, [x,y,w,h], in the picture's own pixels from its top-left corner (it is ${pixels.w}×${pixels.h}): CLICK [x,y,w,h] | …, DRAG [x,y,w,h] -> [x,y,w,h] | …, tight around just that thing; it is clicked at its centre.`
     : "What you act on: its id from the screen list when it is there (a line of text read off the window, o…, too: CLICK o12 | Email). Otherwise the box around it in the picture, [x,y,w,h], in numbers from 0 to 1000 across from its left edge and down from its top: CLICK [x,y,w,h] | …, DRAG [x,y,w,h] -> [x,y,w,h] | …, tight around just that thing; it is clicked at its centre.";
   const job = !!req.job;
-  const parts = [head.join(" "), TALK_NOTE, PRIVATE_NOTE, DO_NOTE, ...(job ? [JOB_NOTE] : []), where, `<screen>\n${screenLines(req).join("\n")}\n</screen>`];
+  const parts = [head.join(" "), TALK_NOTE, PRIVATE_NOTE, DO_NOTE, FIND_NOTE, ...(stuckOn(req) ? [STUCK_NOTE] : []), ...(job ? [JOB_NOTE] : []), where, `<screen>\n${screenLines(req).join("\n")}\n</screen>`];
   if (job && req.job) parts.push(`<job>\n${jobLines(req.job).join("\n")}\n</job>`);
   const history = req.history ?? [];
   if (history.length) parts.push(`<history>\n${history.map((t, i) => historyLine(i + 1, t)).join("\n")}\n</history>`);

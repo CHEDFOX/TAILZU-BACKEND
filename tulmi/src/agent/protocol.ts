@@ -486,6 +486,8 @@ export class EventSink {
   private finished = false;
   private sent = 0;
   private says = 0;
+  /** The card was opened this step: one card event a step, whoever asked for it (their words, run.ts, or the planner's CARD). */
+  private carded = false;
   /** How the step ended, for the log: "action", "done", "error:private"… */
   ending: string | undefined;
   /** The run's mode, from its heard event: in show mode nothing acts. */
@@ -506,6 +508,10 @@ export class EventSink {
   emit(e: AgentEvent): void {
     if (this.finished) return;
     if (e.t === "heard") this.mode = e.mode;
+    if (e.t === "card") {
+      if (this.carded) return;
+      this.carded = true;
+    }
     // The planner never builds an action in show mode; this is what makes that
     // a guarantee and not a habit.
     if (e.t === "action" && this.mode === "show") e = { t: "done" };

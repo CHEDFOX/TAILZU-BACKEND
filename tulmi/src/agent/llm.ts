@@ -65,7 +65,7 @@ import { getConfig } from "../config.js";
 import { modelBreakerKeys, sharedBreakers, type Breakers } from "../guard/breaker.js";
 import { openrouter } from "../pipeline/openrouter.js";
 import { addCostUsd, openRouterUsd } from "../usage/cost.js";
-import { isReasoningRequiredError, learnReasoningRequired, lowestEffort, maxTokensWithReasoning, reasoningRequired, type Effort } from "./reasoning.js";
+import { allowedEffort, EFFORTS, isReasoningRequiredError, learnReasoningRequired, lowestEffort, maxTokensWithReasoning, reasoningRequired, type Effort } from "./reasoning.js";
 
 /** Room for a chat-sized answer (twelve SAY lines), not only a where-question's one line. Spent only when the answer needs it. */
 export const AGENT_MAX_TOKENS = 800;
@@ -130,6 +130,8 @@ export interface CallRecord {
   provider?: string;
   served?: string;
   status?: number;
+  /** It was asked to think first, at this effort. */
+  think?: Effort;
   /** A picture path call: one picture went with it. */
   picture?: true;
   /** A clip path call: one clip went with it (picture is set too). */
@@ -151,6 +153,8 @@ export interface PlanOptions {
   providerSort?: string;
   /** The circuit breakers (guard/breaker.ts): the process's shared ones when left out, none at all when null. */
   breakers?: Breakers | null;
+  /** This call thinks first, at this effort (run.ts thinkFor): it may then take AGENT_THINK_TIMEOUT_MS to write. */
+  think?: Effort;
 }
 
 /** Thrown when every model in the ladder failed before writing anything. */
@@ -206,7 +210,12 @@ const isGemini3Up = (model: string) => geminiMajor(model) >= 3;
  * false`: OpenRouter refuses both before a word is written, and the step paid
  * for that call before its fallback. It is sent its lowest allowed effort.
  */
-export function reasoningFor(model: string): { effort: "none" | Effort; enabled?: false } {
+export function reasoningFor(model: string, think?: Effort): { effort: "none" | Effort; enabled?: false } {
+  // A step that is to think (run.ts thinkFor) asks for that effort, made one the model takes, and never below its lowest.
+  if (think) {
+    const lo = reasoningRequired(model) ? lowestEffort(model) : think;
+    return { effort: allowedEffort(model, EFFORTS.indexOf(think) < EFFORTS.indexOf(lo) ? lo : think) };
+  }
   if (reasoningRequired(model)) return { effort: lowestEffort(model) };
   if (isAnthropic(model)) return { effort: "none", enabled: false };
   return { effort: "none" };
@@ -248,12 +257,13 @@ export function plannerRequest(
   system: string,
   user: UserContent,
   maxTokens = AGENT_MAX_TOKENS,
-  opts: { providerSort?: string; bigger?: boolean } = {},
+  opts: { providerSort?: string; bigger?: boolean; think?: Effort } = {},
 ): Record<string, unknown> {
   const anthropic = isAnthropic(model);
-  const temperature = temperatureFor(model);
+  // An Anthropic model that thinks takes only its default temperature, as every Anthropic call already does.
+  const temperature = opts.think ? undefined : temperatureFor(model);
   const sort = providerSortOf(opts.providerSort);
-  const reasoning = reasoningFor(model);
+  const reasoning = reasoningFor(model, opts.think);
   return {
     model,
     // OpenRouter's provider routing: among the providers serving this model,
@@ -307,7 +317,10 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
   const cfg = getConfig();
   const picture = opts.picture;
   const models = ladder(opts.models ?? (picture?.video ? videoLadder() : picture ? visionLadder(picture.deep) : modelLadder()));
-  const timeoutMs = opts.timeoutMs ?? (picture?.video ? cfg.AGENT_VIDEO_TIMEOUT_MS : picture ? cfg.AGENT_VISION_TIMEOUT_MS : cfg.AGENT_TIMEOUT_MS);
+  const baseTimeoutMs = opts.timeoutMs ?? (picture?.video ? cfg.AGENT_VIDEO_TIMEOUT_MS : picture ? cfg.AGENT_VISION_TIMEOUT_MS : cfg.AGENT_TIMEOUT_MS);
+  // Thinking comes before the first written word, so a call that thinks is given the time for it.
+  const think = opts.think;
+  const timeoutMs = think ? Math.max(baseTimeoutMs, cfg.AGENT_THINK_TIMEOUT_MS) : baseTimeoutMs;
   const maxTokens = !picture ? AGENT_MAX_TOKENS : picture.deep ? VISION_DEEP_MAX_TOKENS : VISION_MAX_TOKENS;
   // Only the picture path asks for a provider: the text path's calls are
   // short and its models were never measured slow to start.
@@ -353,11 +366,12 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
     if (picture) call.picture = true;
     if (picture?.deep) call.deep = true;
     if (picture?.video) call.video = true;
+    if (think) call.think = think;
     let wrote = false;
     let ranOut = false;
     try {
       const open = () => openrouter().chat.completions.create(
-        plannerRequest(model, system, userFor(model), maxTokens, { providerSort, bigger }) as never,
+        plannerRequest(model, system, userFor(model), maxTokens, { providerSort, bigger, ...(think ? { think } : {}) }) as never,
         { signal: ctrl.signal, maxRetries: 0, timeout: timeoutMs },
       );
       let opened: unknown;
