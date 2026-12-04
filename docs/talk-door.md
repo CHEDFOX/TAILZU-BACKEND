@@ -96,6 +96,18 @@ space with and reads the **name off that list** — never off the body. The name
 With Spaces switched off nobody is connected to anybody, so the "@" list is empty and the mark offers nothing
 ([spaces.md](spaces.md)).
 
+**How the two lists look.** Each bot in the "/" list is drawn as **its own tiny bot**, in the look its kind wears and in its
+colour (the same tiny figure a person is in "@"), never a dot: the list sends each bot's `kind`, and the clients draw it with
+PersonBot's engine (`personBotCore.ts` / `personBot.js`, `kind`).
+
+**"@" with nobody in it adds somebody.** When the People list has no one to show (nobody yet, or nobody by what follows the
+"@"), it draws a small ink **+** and **"add people"** in tiny type instead of "Nothing here yet" (`MentionFieldProps.addPeople`,
+capability **`MentionAdd`**). Picking it takes the "@query" out of the words and opens **a card over Xobe** to add a person
+by their username: Spaces' own search as it is typed, and Spaces' own door to add (`POST .../spaces/people`, one to one,
+[social.md](social.md) section 3), so a person is added the one way everywhere. Connected at once, they are in "@" as the
+screen refreshes; asked, once they say yes. Only where Spaces is on, and for a build that declares `MentionAdd` and draws an
+overlay card (`BotsMotion`); anything else keeps the words (`talkDoor.ts` `addPersonCard`).
+
 **Talk's own names.** `/new` starts a fresh thread. It is answered here, never sent to a model, and no bot can take the
 name. That is the whole list (`TALK_COMMANDS`).
 
@@ -286,7 +298,9 @@ Talk's bar wants `MentionField` with `pick: "bot"` and `commands`, which is the 
 default is the opposite — "/" then a bot opens that bot's **things** to share, which is what a space's composer is for —
 so a build that does not declare it and were sent Talk's field would answer `/plan` by fetching things nobody asked for.
 
-A build that does not declare it is sent **the plain message box** instead, which sends through the same door.
+A build that does not declare it is sent **the plain message box** instead, which sends through the same door. (The
+window's `mention.js` drew Talk's field from the start, but `sdui/core.js` never said `MentionCommands`, so the window had
+the plain box until it did, in December.)
 **Plain language is the whole way in there, and everywhere**: the marks are a faster way of saying something, never the
 only way, and nothing is out of reach without them.
 

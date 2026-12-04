@@ -45,11 +45,12 @@ function actions(root: unknown): Array<Record<string, unknown>> {
 /**
  * Actions only one app runs (TAILZU-FRONTEND/app/src/sdui/actions.ts, TAILZU-DESKTOP/src/app/sdui/ `run`): sent to the other, they do nothing.
  * The window's own: its clipboard (copyText), dictation, its settings and recorder, its connect flow. The phone's: Settings, the mic into
- * a field, its clipboard (copyToClipboard), Face ID, the share sheet, the permissions it asks for, a setting kept on the phone.
+ * a field, its clipboard (copyToClipboard), a picture onto it (copyImage: the window copies one from its right-click menu), Face ID,
+ * the share sheet, the permissions it asks for, a setting kept on the phone.
  */
 const ONLY: Record<"phone" | "desktop", ReadonlySet<string>> = {
   desktop: new Set(["copyText", "dictate", "desktop.config", "notes.toggle", "notes.stop", "connector.connect"]),
-  phone: new Set(["openSettings", "recordVoice", "copyToClipboard", "biometricPrompt", "share", "checkPermission", "requestPushPermission", "devicePref"]),
+  phone: new Set(["openSettings", "recordVoice", "copyToClipboard", "copyImage", "biometricPrompt", "share", "checkPermission", "requestPushPermission", "devicePref"]),
 };
 
 /** A path as the server would see it: template parts ($state.x, {x}) become a plain segment. */

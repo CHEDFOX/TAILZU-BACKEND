@@ -197,7 +197,7 @@ describe("the screens, for the phone and the window", () => {
       // The list is Xode's home: it opens with the Talk/Xode switch where Talk has it (shell/modeHead.ts), and no back arrow
       // out to Bots. Talk is the Talk tab; Xode is itself, as a place of its own.
       const list = await build("bots.code", client, {});
-      expect(list.words).toEqual(expect.arrayContaining(["Talk", "Xode"]));
+      expect(list.words).toEqual(expect.arrayContaining(["Xobe", "Xode"]));
       expect(list.json).toContain('{"kind":"switchTab","tabId":"talk"}');
       expect(list.json, "nothing leads out to Bots").not.toContain('"screenId":"bots.home"');
       const inside = await build("bots.code", client, { project: P });

@@ -755,7 +755,10 @@ export type NodeEvent =
   | "onDismiss"
   | "onComplete"
   | "onResult" // async component produced a value (e.g. VoiceButton transcript)
-  | "onError"; // async component failed
+  | "onError" // async component failed
+  /** PASTE_FILES_CAPABILITY, on a TextField or a MentionField: a picture (or a file) pasted into the box. Runs once a file;
+   *  the action is an uploadFile with pick "clipboard", which takes what the paste carried. Words pasted stay words. */
+  | "onPasteFiles";
 
 /**
  * THIS LIST IS HISTORY, NOT THE CONTRACT. It was written when every name here had an implementation; commit
@@ -1249,8 +1252,28 @@ export const AUDIO_PLAY_CAPABILITY = "AudioPlay";
 export const VOICE_RECORD_CAPABILITY = "VoiceRecord";
 
 /** What uploadFile asks the person to pick. photo: a picture · screenshot: a picture (the window: drag over an area or a
- *  window where it can, else a picture file) · video: a video (a screen recording) · file: any file · camera: take one. */
-export type UploadPick = "photo" | "screenshot" | "video" | "file" | "camera";
+ *  window where it can, else a picture file) · video: a video (a screen recording) · file: any file · camera: take one ·
+ *  clipboard (PASTE_FILES_CAPABILITY): nothing to pick — what a paste into the box carried (onPasteFiles), else the
+ *  picture on the clipboard now; none there runs onCancel (so a Paste key can fall back to the clipboard's words). */
+export type UploadPick = "photo" | "screenshot" | "video" | "file" | "camera" | "clipboard";
+
+// ---------------------------------------------------------------------------
+// Copy and paste in a chat (docs/copy-paste.md)
+// ---------------------------------------------------------------------------
+//
+//   TextSelect   a Text's `selectable: true`: its words can be selected and copied with the system's own menu (a long press on
+//                the phone). A build without it ignores the prop, so the server gives such a build a long press that copies.
+//   CopyImage    the action copyImage: a picture's bytes (an https address) on the clipboard, as a picture.
+//   PasteFiles   a picture or a file pasted into a TextField or a MentionField runs its on.onPasteFiles (an uploadFile, pick
+//                "clipboard"), and uploadFile's pick "clipboard". The phone's box cannot take a picture through its own
+//                Paste, so it shows a Paste key of its own while a picture is on the clipboard.
+
+/** Declared by a build that honours a Text's `selectable`. */
+export const TEXT_SELECT_CAPABILITY = "TextSelect";
+/** Declared by a build that runs copyImage. */
+export const COPY_IMAGE_CAPABILITY = "CopyImage";
+/** Declared by a build whose boxes take a pasted picture (on.onPasteFiles) and whose uploadFile knows pick "clipboard". */
+export const PASTE_FILES_CAPABILITY = "PasteFiles";
 
 // ---------------------------------------------------------------------------
 // 3e. A live page, and the outbox (docs/bots-app.md, "Live views" and "Offline")
@@ -1492,6 +1515,9 @@ export const MENTION_FIELD_COMPONENT = "MentionField";
  *  `commands` rows — what Talk's one thread needs of that field (docs/talk-door.md). A build that does not declare it is
  *  sent the plain message box for Talk instead, which sends through the same door. */
 export const MENTION_COMMANDS_CAPABILITY = "MentionCommands";
+/** NOT A COMPONENT: MentionField's `addPeople` — an "@" list with nobody to show draws a small "+" and the tiny words instead of
+ *  `words.empty`, running the action (Xobe opens its add-a-person card on it). A build that does not declare it gets the words. */
+export const MENTION_ADD_CAPABILITY = "MentionAdd";
 /** The words of the voice session open on this screen, as they are heard: the newest light grey, settling to ink. Nothing else. */
 export const LIVE_WORDS_COMPONENT = "LiveWords";
 /** NOT A COMPONENT: actions voiceLive and voiceStop (live words over /v1/transcribe-stream, a turn ends on a pause). */
@@ -1689,6 +1715,12 @@ export interface MentionFieldProps {
    * have typed — the screen's own door then reads it (botsBots/talkWords.ts TALK_COMMANDS).
    */
   commands?: Array<{ name: string; line?: string }>;
+  /**
+   * NOBODY IN "@" (capability MentionAdd): when the People list has no one to show (none yet, or none by what follows the "@"),
+   * a small "+" and `label` in tiny words, in place of `words.empty`. Picking it takes the "@query" out of the words, closes the
+   * list and runs `action` — Xobe opens its add-a-person card (screens/bots/talkDoor.ts). Sent only to a build that declares it.
+   */
+  addPeople?: { label: string; action: ActionRef };
 }
 // on.onSubmit: Enter / the send button, with the draft in draftPath. Before it runs: text starting with "@word" and no person chip
 // is turned into that person's chip when exactly one person's first name is that word (case-insensitive, the "@word" taken out of
@@ -1907,6 +1939,8 @@ export type ActionSpec =
   | { kind: "share"; text?: string; url?: string; title?: string }
   | { kind: "shareFile"; path: string; mimeType?: string }
   | { kind: "copyToClipboard"; text: string; toastMessage?: string }
+  /** COPY_IMAGE_CAPABILITY: the picture at `url` (https) on the clipboard as a picture, then `message` said. */
+  | { kind: "copyImage"; url: string; message?: string }
   // --- the desktop window only (desktop src/app/sdui/) ---
   /** Put text on the clipboard and say so. */
   | { kind: "copyText"; text: string; message?: string }

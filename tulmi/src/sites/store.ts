@@ -35,6 +35,11 @@ export interface SiteLogin {
   who?: string;
   usedAt?: number;
   fails: number;
+  /**
+   * THEIR ORDERS PAGE ON THIS SITE, found on the site itself (sites/ordersPage.ts) for a site the catalog has no orders page
+   * for (0126). An address on the site's own host, never a secret: kept beside the slip, not inside it.
+   */
+  ordersUrl?: string;
 }
 
 export interface SiteWatch {
@@ -64,10 +69,21 @@ export class SiteStore {
 
   // ------------------------------------------------------------------ the slip
 
+  /**
+   * The columns a login is read with. `orders_url` came with 0126: until a database has it, the read is asked again without
+   * it, so a server that ran ahead of its migration still knows who is signed in (and only forgets their orders page).
+   */
+  private async profileRows<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+    const r = await q("site, blob, who, used_at, fails, orders_url");
+    if (!r.error) return r.data;
+    return (await q("site, blob, who, used_at, fails")).data;
+  }
+
   async login(ownerId: string, site: string): Promise<SiteLogin | null> {
     if (!this.db) return this.logins.get(this.key(ownerId, site)) ?? null;
-    const { data } = await this.db.from("site_profiles")
-      .select("site, blob, who, used_at, fails").eq("owner_id", ownerId).eq("site", site).maybeSingle();
+    const db = this.db;
+    const data = await this.profileRows<Record<string, unknown>>((cols) => db.from("site_profiles")
+      .select(cols).eq("owner_id", ownerId).eq("site", site).maybeSingle() as unknown as PromiseLike<{ data: Record<string, unknown> | null; error: unknown }>);
     if (!data?.blob) return null;
     let profile: SiteProfile;
     // A slip we cannot read is a slip we do not have: a changed key must not look like a signed-in person.
@@ -75,6 +91,7 @@ export class SiteStore {
     return {
       site: String(data.site), profile, fails: Number(data.fails ?? 0),
       ...(data.who ? { who: String(data.who) } : {}), ...(ms(data.used_at as string) ? { usedAt: ms(data.used_at as string) } : {}),
+      ...(data.orders_url ? { ordersUrl: String(data.orders_url) } : {}),
     };
   }
 
@@ -84,8 +101,9 @@ export class SiteStore {
       return [...this.logins.entries()].filter(([k]) => k.startsWith(`${ownerId}\u0000`)).map(([, v]) => v)
         .sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0));
     }
-    const { data } = await this.db.from("site_profiles")
-      .select("site, blob, who, used_at, fails").eq("owner_id", ownerId).order("used_at", { ascending: false });
+    const db = this.db;
+    const data = await this.profileRows<Array<Record<string, unknown>>>((cols) => db.from("site_profiles")
+      .select(cols).eq("owner_id", ownerId).order("used_at", { ascending: false }) as unknown as PromiseLike<{ data: Array<Record<string, unknown>> | null; error: unknown }>);
     // Only whether it is held on the phone is kept from the slip: the list never carries cookies anywhere.
     const onPhone = (blob: unknown): boolean => {
       try { return (JSON.parse(decrypt(String(blob))) as SiteProfile).onPhone === true; } catch { return false; }
@@ -93,6 +111,7 @@ export class SiteStore {
     return (data ?? []).map((r) => ({
       site: String(r.site), profile: { cookies: [], ...(onPhone(r.blob) ? { onPhone: true as const } : {}) }, fails: Number(r.fails ?? 0),
       ...(r.who ? { who: String(r.who) } : {}), ...(ms(r.used_at as string) ? { usedAt: ms(r.used_at as string) } : {}),
+      ...(r.orders_url ? { ordersUrl: String(r.orders_url) } : {}),
     }));
   }
 
@@ -101,7 +120,9 @@ export class SiteStore {
     const blob = encrypt(JSON.stringify(profile));
     const now = Date.now();
     if (!this.db) {
-      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now, ...(who ? { who } : {}) });
+      // The orders page found for this login stays with it: a fresh slip is the same person on the same site.
+      const had = this.logins.get(this.key(ownerId, site))?.ordersUrl;
+      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now, ...(who ? { who } : {}), ...(had ? { ordersUrl: had } : {}) });
       return;
     }
     await this.db.from("site_profiles").upsert({
@@ -123,6 +144,16 @@ export class SiteStore {
     await this.db.from("site_profiles").update({ fails, failed_at: new Date().toISOString() })
       .eq("owner_id", ownerId).eq("site", site);
     return fails;
+  }
+
+  /** Where their orders are on this site (sites/ordersPage.ts), once found. Only on a login that is there. */
+  async setOrdersUrl(ownerId: string, site: string, url: string): Promise<void> {
+    if (!this.db) {
+      const got = this.logins.get(this.key(ownerId, site));
+      if (got) got.ordersUrl = url;
+      return;
+    }
+    await this.db.from("site_profiles").update({ orders_url: url }).eq("owner_id", ownerId).eq("site", site);
   }
 
   async forgetLogin(ownerId: string, site: string): Promise<void> {

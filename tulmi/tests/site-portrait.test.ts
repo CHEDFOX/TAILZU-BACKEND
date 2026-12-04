@@ -300,7 +300,7 @@ describe("learning from the orders page, with the watcher's manners", () => {
     expect(r.calls()).toBe(0);
   });
 
-  it("a read that found nothing is tried again in half an hour, and how it went is kept for the Sites screen", async () => {
+  it("a read that found nothing is tried again in half an hour, and how it went is kept", async () => {
     const { RETRY_MS } = await import("../src/sites/history/service.js");
     const r = await rig();
     const out = await r.h.phoneRead(U, SITE, { ...r.page("Login Enter your phone number"), finalUrl: "https://www.swiggy.com/auth", title: "Login" });
@@ -329,10 +329,6 @@ describe("learning from the orders page, with the watcher's manners", () => {
     expect(historyRead(SITE, { wait: true })).toContain("return { wait: true }");
     expect(historyRead(SITE, { wait: true })).toContain("if (true)");
     expect(historyRead(SITE)).toContain("if (false)");
-    const { readWords } = await import("../src/experience/bots/screens/sites.js");
-    expect(readWords({ site: SITE, outcome: "learned", at: 1, orders: 23 })).toBe("Your orders: 23 read");
-    expect(readWords({ site: SITE, outcome: "signed_out", at: 1, orders: 0 })).toMatch(/asked to sign in again/);
-    expect(readWords({ site: SITE, outcome: "failed", at: 1, orders: 0 })).toMatch(/couldn't read them yet/);
   });
 
   it("refuses a page from another site, a site with no history, and a login not held on the phone", async () => {

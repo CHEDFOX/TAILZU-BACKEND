@@ -15,9 +15,10 @@ export const PORTRAITS_PATH = `${SITES_API}/portraits`;
 export const portraitPath = (site: string): string => `${SITES_API}/portrait/${encodeURIComponent(site)}`;
 export const historyReadPath = (site: string): string => `${SITES_API}/history/${encodeURIComponent(site)}/read`;
 export const forgetHistoryPath = (site: string): string => `${SITES_API}/history/${encodeURIComponent(site)}`;
+export const READERS_PATH = `${SITES_API}/readers`;
 
-/** An orders page this phone should read now, by an unseen SiteView. */
-export interface Reader { site: string; url: string }
+/** An orders page this phone should read now, by an unseen SiteView; `hop`: the site's home, where the read finds the site's own orders link first. */
+export interface Reader { site: string; url: string; hop?: true }
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
@@ -150,7 +151,7 @@ function readersOf(v: unknown): Reader[] {
   return arr(v, 4).flatMap((x) => {
     const r = rec(x);
     const site = str(r.site, 120).toLowerCase(), url = https(r.url);
-    return site && url ? [{ site, url }] : [];
+    return site && url ? [{ site, url, ...(r.hop === true ? { hop: true as const } : {}) }] : [];
   });
 }
 
@@ -170,6 +171,12 @@ export async function loadPortraits(deps: Pick<BotsDeps, "api">, userId?: string
         .map((x) => ({ site: str(x.site, 80), outcome: str(x.outcome, 20), at: num(x.at) ?? 0, orders: num(x.orders) ?? 0 })),
     };
   }).catch(() => undefined);
+}
+
+/** Only the orders pages this phone should read now: no portraits worked out (Xobe's thread, which reads them unseen). */
+export async function loadReaders(deps: Pick<BotsDeps, "api">, userId?: string | null): Promise<Reader[]> {
+  if (!sitesOn(userId)) return [];
+  return deps.api<unknown>("GET", READERS_PATH).then((raw) => readersOf(rec(raw).readers)).catch(() => []);
 }
 
 export async function loadPortrait(deps: Pick<BotsDeps, "api">, userId: string | null | undefined, site: string): Promise<PortraitView | undefined> {

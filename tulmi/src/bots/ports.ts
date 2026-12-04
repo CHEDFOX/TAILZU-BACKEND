@@ -76,6 +76,31 @@ export interface BotSites {
     habits?: string[];
   }>;
   watch(userId: string, url: string, label: string): Promise<{ id: string; site: string; label: string }>;
+  /**
+   * THEIR ORDERS, as X0 read them from each site's own orders page (src/sites/history service ordersFor): newest first, one
+   * line an order. `site`: that site only; `search`: orders whose place, area, items or date hold those words. Absent: no
+   * history here. Words a site wrote: data.
+   */
+  orders?(userId: string, o: { site?: string; search?: string; limit?: number }): Promise<SiteOrders[]>;
+  /**
+   * READ THEIR ORDERS ON A SITE NOW, because they asked (src/sites/service.ts readOrdersNow): `reading` (held on the server,
+   * read in a moment), `phone` (held on their phone, read the next time the app is open), `none` (no orders page found on
+   * the site), `signed_out`.
+   */
+  readNow?(userId: string, site: string): Promise<"reading" | "phone" | "none" | "signed_out">;
+}
+
+/** One site's orders, as a bot is told them. */
+export interface SiteOrders {
+  site: string;
+  name: string;
+  /** How many orders are kept for it altogether, whatever `lines` shows. */
+  count: number;
+  /** One line an order, newest first (src/sites/history/portrait.ts orderLine). */
+  lines: string[];
+  readAt?: number;
+  /** How the last read went: learned, same, signed_out, failed (0122). */
+  outcome?: string;
 }
 
 /** The connectors the server has, as a bot sees them. */

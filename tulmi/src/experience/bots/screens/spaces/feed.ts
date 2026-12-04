@@ -33,6 +33,7 @@ import {
 } from "./parts.js";
 import { KIND_WORD } from "./sharePage.js";
 import { mediaKind, openMedia } from "../media.js";
+import { copyablePicture, copyableWords, selectable } from "../../copy.js";
 import { clockOf, dayKeyOf, dayWords, link, payRow, plural, taskRow } from "./spaceDetail.js";
 
 // ===================================================================== what it reads (src/botsBots/spaceFeed.ts, as the route answers)
@@ -76,10 +77,14 @@ const cardGround = (bare?: boolean) => (bare ? {} : { borderWidth: 1, borderColo
  * A file in a message, opened in the app's viewer (screens/media.ts): a photo by its signed link in a sized box, a video with a play
  * mark, a sound with a play mark and its length, any other file as a row.
  */
-export function fileNode(f: FeedMessage["files"][number], desk: boolean, bare?: boolean): Node {
+export function fileNode(f: FeedMessage["files"][number], desk: boolean, bare?: boolean, ctx?: BotsCtx): Node {
   const go: ActionSpec = openMedia({ url: f.url, name: f.name, mime: f.mime, size: kb(f.bytes) });
   const kind = mediaKind(f.mime, f.name);
-  if (kind === "image") return box([picture(f.url, desk ? 280 : 220, desk ? 200 : 160, { radius: 14, fit: "cover", background: C.surface, label: f.name })], {}, go);
+  // A tap opens it; with the screen's ctx, a long press copies the picture (copy.ts).
+  if (kind === "image") {
+    const pic = box([picture(f.url, desk ? 280 : 220, desk ? 200 : 160, { radius: 14, fit: "cover", background: C.surface, label: f.name })], {}, go);
+    return ctx ? copyablePicture(ctx, pic, f.url, f.name) : pic;
+  }
   const mark = kind === "video" || kind === "audio"
     ? box([text("▶", { size: 11, color: C.paper, lineHeight: 14 })], { width: 26, height: 26, borderRadius: 13, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0 })
     : icon("clip", { size: 16 });
@@ -183,15 +188,18 @@ function feedRow(ctx: BotsCtx, f: FeedRead, m: FeedMessage): Node {
   if (m.to && (mine || f.space.admin) && !m.to.you) over.push(setIn(m.to.gone ? goneLine(`To ${m.to.name}`) : toLine(m.to.name), mine));
   const parts: Node[] = [];
   if (m.thing) parts.push(...thingParts(f, m, m.thing));
-  for (const x of m.files) parts.push(fileNode(x, desk, true));
+  for (const x of m.files) parts.push(fileNode(x, desk, true, ctx));
   if (m.item) parts.push(sharedItemNode(m.item, true));
-  if (m.text) parts.push(messageText(ctx, m.text));
+  // The words can be copied (copy.ts): selectable where the build can, else a long press copies them.
+  if (m.text) parts.push(selectable(ctx, messageText(ctx, m.text)));
   // Someone else's message can be reported, right under it (App Review 1.2), as in every chat.
   const under = setIn(mine ? meta(clockOf(ctx, m.at), { size: 11 }) : row([
     meta(clockOf(ctx, m.at), { size: 11 }),
     row([meta("Report", { size: 11 })], { minHeight: 20, paddingHorizontal: 4 }, open(SCREENS.report, { kind: "message", id: m.id, thread: f.space.threadId })),
   ], { gap: 6 }), mine);
-  const message = col([...over, lined(parts, mine, mine ? C.ink : m.from.gone ? GONE_COLOR : colourOf(f.people, m.from.userId)), under], {
+  // The words can be copied (copy.ts): selectable where the build can, else a long press on the message copies them.
+  const body = copyableWords(ctx, lined(parts, mine, mine ? C.ink : m.from.gone ? GONE_COLOR : colourOf(f.people, m.from.userId)), m.text);
+  const message = col([...over, body, under], {
     gap: 4, maxWidth: desk ? "72%" : "84%", alignItems: mine ? "flex-end" : "flex-start", minWidth: 0,
   });
   return row([message], { justifyContent: mine ? "flex-end" : "flex-start" });

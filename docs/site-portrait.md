@@ -27,7 +27,7 @@ the phone, signed in  →  an unseen SiteView reads the orders page (historyRead
 ```
 
 * **Only the site's own orders page, only on the phone, at most every 12 hours** (`HISTORY_EVERY_MS`). The reader is
-  drawn by the Sites page, Your space and the portrait page when a read is due, so a portrait fills in after a sign-in
+  drawn by Xobe's door, Your space and the portrait page when a read is due, so a portrait fills in after a sign-in
   with nothing else to tap.
 * **The same page twice costs nothing**: its hash is kept, and an unchanged page is not sent to a model.
 * **The page is data.** Fenced for the model, which is told to copy what it shows. The restaurant links the phone read
@@ -35,9 +35,10 @@ the phone, signed in  →  an unseen SiteView reads the orders page (historyRead
   its restaurant path (`placePath` in the catalog), never anywhere else.
 * **History grows by reading.** The orders page shows the recent orders; each read adds the new ones (keyed by the
   site's order number), up to 120 a site.
-* Which sites: **any catalog entry with an `orders` page**, whatever its kind: Swiggy, Amazon and Flipkart today.
-  Zomato's orders page has the person's id in its address and IRCTC has none, so neither is read yet; each is one line
-  in `catalog.ts` away when it does.
+* Which sites: **any site they are signed in to.** A catalog entry with an `orders` page (Swiggy, Amazon and Flipkart)
+  is read there; every other site has its orders page found on the site itself, from its own "Your orders" / "My
+  bookings" link, and kept with the login (`src/sites/ordersPage.ts`, docs/sites.md "Orders on any site"). A site that is
+  not in the catalog is read as the shopping kind.
 
 ## 1b. One pipeline, a few words per kind
 
@@ -140,7 +141,7 @@ a button that opens the site at the restaurant.
 
 Not shown, on purpose: the taste profile, habits, moments, charts, counts, percentages, the list of orders read.
 
-A section per site: on the Sites page ("For you") and in Your space ("From your sites"), a card per site says what is
+A section per site: in Your space ("From your sites"; the Sites page is only the search since 3 Dec 2026), a card per site says what is
 ready there and the last thing done, and opens its page.
 
 ## 4c. Real pictures

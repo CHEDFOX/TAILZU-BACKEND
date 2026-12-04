@@ -131,6 +131,8 @@ export const READ_PAGE = `function () {
         var noValue = ty2 === "password" || ty2 === "checkbox" || ty2 === "radio";
         if (!noValue && typeof el.value === "string" && el.value) item.value = clean(el.value);
         if (el.checked === true) item.checked = true;
+        // Where a link goes, http(s) only: how a site's own "Your orders" is found (src/sites/ordersPage.ts).
+        if (role === "link" && typeof el.href === "string" && /^https?:/i.test(el.href)) item.href = el.href.slice(0, 400);
         els.push(item); seen++;
       }
     }

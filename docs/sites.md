@@ -52,12 +52,15 @@ A shop that shuts a real person's account has cost them more than this feature i
    one look while a parcel is out reads as a person; the same site seeing a heartbeat all day reads as a scraper.
 2. **Never sooner than `CLOUD_BROWSER_EVERY_MIN`** (20), whoever asks.
 3. **At most `CLOUD_BROWSER_WATCHES`** (6) things open per person.
-4. **An arbitrary host is never reachable.** What a signed-in browser may be pointed at is the vetted catalog in
-   `src/sites/catalog.ts` plus whatever an operator added in `CLOUD_BROWSER_SITES` — and that env list keeps its
-   inverted meaning: it *adds* hosts, and empty adds none. Every other list in the config is "empty means
-   everyone"; this one is the other way round on purpose, so a blank setting can never widen anything. The
-   catalog is code rather than configuration for the same reason `web/search/catalog.ts` is: a list that decides
-   where somebody types a password is a reviewed change with a test beside it, not a line on a server.
+4. **Any public site, and nothing that is not one.** A person connects whatever site they want (December: it used
+   to be the catalog's six and `CLOUD_BROWSER_SITES`). What is refused is anything that is not a public name
+   (`sites/gate.ts` `publicHost`): an IP address in any spelling, `localhost`, the names that only mean something on
+   a private network (`.local`, `.internal`, `.lan`, `.corp`…) and the ones set aside for tests and examples. What a
+   public name *resolves to* is checked where the server's own browser dials it (`web/browser/guard.ts`), so a name
+   that answers a private address is refused there too. On the phone the page is the person's own, as in any
+   browser. The catalog and `CLOUD_BROWSER_SITES` still decide what a host is kept under (`siteOf`: "www.swiggy.com"
+   is "swiggy.com", never "swiggy.com.evil.net") and which sites are found by name alone; a site on neither is kept
+   under its own name without a leading "www." or "m.".
 
 ## Being signed out
 
@@ -99,17 +102,87 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
-A person types a name, not an address. The name is what picks the host: searching answers entries from
-`src/sites/catalog.ts` and nothing else, and Sign in opens the page that entry names, so there is no query that
-reaches the open web and no result whose domain the person has to read and judge. That judgement is the one
-phishing relies on them making badly, and the whole value of typing "Swiggy" is that they never have to make it.
+**The page is the search and nothing else** (`bots.sites`, 3 Dec 2026). No cards, no checking, no list of what is
+signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
+settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
+(`screens/sites.ts` `connectedSite`). "Any site" under Connect more is the way in to the search.
 
-An entry's `signIn` is the site's own sign-in page, read from the site. The host is shown under the name — not to
-be approved, but so that what they are about to sign in to is never a surprise. A site that moves its sign-in is
-an edit to that file, which is a pull request somebody reads.
+"Connect a site" takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
 
-The catalog is short on purpose and grows one reviewed site at a time. A host an operator wants that is not worth
-a catalog entry goes in `CLOUD_BROWSER_SITES` instead.
+1. **The sites we have checked, by name** (`src/sites/catalog.ts`). Typing "Swiggy" picks the host, and Connect opens
+   that site's own sign-in page, so for these nobody has to read a domain and judge it. A site that moves its sign-in
+   is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
+   which is what the order history needs.
+2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
+   https exactly as typed. A catalog site typed as its address is the catalog's own row.
+3. **A name we do not know, on Find.** Find (or the return key) looks it up with our web search
+   (`web/search/engine.ts`, "<name> official website"). A result is kept only where its address carries the name
+   ("zepto" finds zeptonow.com), never a site about other sites (an encyclopaedia, a review site, an app store), one
+   row a site, at most three. Held to 30 lookups a person a day; typing never asks the web.
+
+**The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
+there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
+
+## Logos
+
+Every site in Connected apps, on the window's settings card and on the search's rows wears a face of its own: its
+company's logo, from one of three places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
+
+1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
+   PhonePe, BookMyShow, airlines, hotels, big shops…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
+   apps' logos (`experience/appIcons.ts`), and served from `/icons/`. A site matches on its name or a name under it,
+   never a look-alike ("swiggy.com.evil.net" is not Swiggy).
+2. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
+   for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
+   only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.
+   Held in memory, served at `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the
+   route answers only links this server made and never fetches anything itself.
+3. **Google's favicon service**, only when the site refused us or gave only a tab's speck (under 64 px): most big
+   Indian shops refuse a server outright (Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit, Swiggy all answered 403 or a
+   holding page from here), and Simple Icons has no file for them, but the service keeps their real logos (Myntra 180,
+   Nykaa 230, Zepto and Blinkit 256, Meesho 32, Ajio 24). Asked by this server for the site's **bare name and nothing
+   else** (`/s2/favicons?domain=myntra.com&sz=256`): no person, no account, no cookie, and at most once a week a site
+   for everybody together, since what comes back is held like the site's own. So Google can learn that somebody here
+   connected Myntra, never who. Its grey globe for a site it does not know (a 404) and anything under 24 px are never
+   taken; the bigger of the site's own and the service's wins. `SITE_ICON_SERVICE=off` never asks it.
+4. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
+   the logos beside it. The letter is the site's name's (the catalog's name, else the first letter of its own name:
+   "shop.example.co.in" is E). The colour is the site's own when its page declares one (`<meta name="theme-color">`,
+   read on the same look as its icons; a white page's white or a grey does not count), else one of twelve, picked by
+   its name so it is the same on every screen. No font engine and no browser at run time: the letters were drawn once
+   in the app's own face (Geist SemiBold) by `scripts/make-letter-marks.ts` into `icons/letters.bin`, and a tile is
+   that coverage over the colour, written as a PNG and kept. A letter on a colour is nobody's logo.
+
+**Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes, or for a
+mark this server draws. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
+container): the well-known ones are why the files exist, the service covers most of the rest, and a site neither has
+(redBus has only a 16 px favicon anywhere) wears its mark — when a logo does arrive, its link is a new one, so no app
+keeps the mark in its cache. When a site is connected its
+logo is looked for at once; Connected apps waits up to a second and a half for any not yet held, and on Find the
+search does the same.
+
+## Orders on any site
+
+The catalog names the orders page of the sites it knows (`catalog.ts` `orders`). **Every other site** somebody connects
+has its orders page found on the site itself (`src/sites/ordersPage.ts`), the way a person finds theirs: from the site's
+own links — "Your orders", "My bookings", "Order history", "Purchases", "Trips" — on the site's own host, https only,
+never "Order now", help or the rules. No guessed addresses, no search engine, no model.
+
+- **Held here** (signed in through the panel): at sign-in the server's browser, as them, opens the home page and, if it
+  shows no orders link, the account page it links to — two looks at most (`findOrdersPage`). The page found is kept with
+  the login (`site_profiles.orders_url`, migration 0126; an address, not a secret, so beside the slip and not in it),
+  watched as "Your orders", and what each read of it says goes to their history exactly as a catalog site's does. Not
+  found: looked for again in six hours.
+- **Held on the phone**: the phone's unseen read opens the site's home and follows the same link, chosen by the same
+  rules (`FIND_ORDERS`, the server's lists word for word), once a read, on a build that can wait
+  (`history/phone.ts` `hop`). The page that read ended on, once it held orders, is kept as the orders page, so the next
+  read opens it straight away.
+
+**Xobe answers from them.** In Xobe the bot is told, for each signed-in site, how many orders are kept, when they were
+last read, and the latest five (`bots/run.ts` reachOf), and it has `site_orders` (read only) to search them by site,
+words or month. A site with nothing read yet is read now when asked about (`Sites.readOrdersNow`: held here, its orders
+page is watched and read if its turn has come; on the phone, Xobe's thread reads due orders pages unseen), and the bot
+says so — never "I can't see your history".
 
 ## The panel
 
@@ -208,10 +281,11 @@ on screen, then two quiet looks in a row with no "Sign in" left on the page (`si
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
 (`{ cookies: [], onPhone: true }`), under the site's one name (`gate.ts` `siteOf`: www.swiggy.com is swiggy.com).
 
-**Reading is the phone's too.** Once connected, the sites screen offers "Watch orders" where the catalog knows the
-site's orders page (`orders`). A watch whose turn it is gets an unseen `SiteView` in read mode on the sites screen:
-it opens the page with the session already on the phone, reads it by the server's own walk (`READ_PAGE`, the same
-code), and posts the words to `POST /sites/watch/:id/read`. From there it is the server's read exactly: signed out
+**Reading is the phone's too.** The app no longer offers a watch (3 Dec 2026: the sites page is only the search, and
+"Watch orders" went with its list); the routes remain. A watch whose turn it is was read by an unseen `SiteView` in
+read mode: it opens the page with the session already on the phone, reads it by the server's own walk (`READ_PAGE`,
+the same code), and posts the words to `POST /sites/watch/:id/read`. The order history's own unseen readers are drawn
+by Xobe's door and Your space (`screens/sites/forYou.ts` `historyReaders`), not by this page. From there it is the server's read exactly: signed out
 or not, three strikes, the model's card. **The manners stay here:** a read before the watch is due is answered from
 what the server already has, with no model call, and the screen only draws readers for watches that are due.
 
@@ -219,8 +293,8 @@ what the server already has, with no model call, and the screen only draws reade
 this server deploys. Every message back from the page is untrusted, parsed and capped on the phone and capped again
 by the route; the most a lying page can do is fake a read of itself for the one person looking at it.
 
-**Forget** removes the fact here; the site's own sign-in stays in the phone's WebView until they sign out on the
-site, as in any browser.
+**Disconnect** (in Connected apps) removes the fact here; the site's own sign-in stays in the phone's WebView until
+they sign out on the site, as in any browser.
 
 ## What is built, and what is not
 
@@ -230,9 +304,8 @@ the page reader, the `site_read` role, the service and its manners (`service.ts`
 **Not built yet:**
 
 * ~~**The routes and the screens.**~~ Built: `routes/bots/botsSites.ts`, `bots.sites` and the panel screen, and a
-  way to add a site — a search over the catalog (`GET .../sites/search?q=`) that answers vetted entries only,
-  each carrying that site's own sign-in page, reached from Connected apps. The Activity cards from the mock are
-  still to come.
+  way to add a site — `GET .../sites/search?q=&web=1` (any site: the catalog's by name, an address, a name looked
+  up on the web; "Finding a site" above), reached from Connected apps, where what is connected is listed too.
 * **The clock.** `dueNow()` answers which things are due; nothing calls it on a schedule yet.
 * **The phone's half of the panel.** The server side is done (`sites/panel.ts`, `sites/frames.ts`, `engine.hold()`,
   the routes); what is missing is the component that draws the frames and sends the taps. It lives in `app/**`, so

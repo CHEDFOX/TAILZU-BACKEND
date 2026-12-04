@@ -1335,7 +1335,7 @@ export function seq(...actions: Array<ActionRef | undefined>): ActionRef {
  * where you are, and the first tap on the tab you appear to be on does nothing.
  */
 const ALL_TABS: Array<{ id: TabId; title: string }> = [
-  { id: "talk", title: "Talk" }, { id: "wall", title: "Wall" }, { id: "activity", title: "Activities" },
+  { id: "talk", title: "Xobe" }, { id: "wall", title: "Wall" }, { id: "activity", title: "Activities" },
 ];
 /** The Wall's tab is there only while the Wall is on (WALL), exactly as in botsNav. */
 const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS : ALL_TABS.filter((t) => t.id !== "wall"));

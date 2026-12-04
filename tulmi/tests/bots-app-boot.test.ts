@@ -35,7 +35,7 @@ describe("the bootstrap", () => {
       // YOU EITHER SAY SOMETHING OR YOU LOOK AT SOMETHING (docs/talk-door.md). There is no Bots tab: a list of bots
       // had one job left once nobody picks one to get an answer — showing what you can start — and that is the "+"
       // on Activities (bots.start), not a room. You is not a tab either: it is the person button in the header.
-      ["talk", "Talk", "bots.talk"], ["activity", "Activities", "bots.activities"],
+      ["talk", "Xobe", "bots.talk"], ["activity", "Activities", "bots.activities"],
     ]);
     expect(on.initialScreenId).toBe("bots.talk");
     expect(on.flags?.["bots.app"]).toBe(true);

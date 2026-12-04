@@ -1,5 +1,75 @@
 # Being built right now (read before you start)
 
+## 3 Dec: COPY AND PASTE IN EVERY CHAT
+
+Nothing in a chat could be copied, and a picture on the clipboard could not be pasted into the box. Now, in Xobe, the bots'
+chats, Xode, spaces and person chats: words are selectable (TextSelect), a phone that cannot select gets a long press that
+copies the whole message, every answer has Copy beside Share/Report (markdown marks off; works on every build), a picture's
+long press copies it (copyImage, CopyImage; older phones get the share sheet), and the boxes take a pasted picture
+(onPasteFiles, PasteFiles; an uploadFile with pick "clipboard" into the same lists as an inserted photo). The insert card's
+Paste puts a picture on the ask, else the clipboard's words. One place for the rules: experience/bots/copy.ts. Phone: JS
+over the air (a "Paste picture" key over the box, the system's own paste button on iOS 16+). Window: a new installer (paste
+in the box, right-click Copy / Copy Image / Copy Link / Cut / Paste). docs/copy-paste.md.
+
+## 3 Dec: REAL LOGOS FOR SITES THAT REFUSE US
+
+Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit and most big shops answer this server's honest bot with a 403 or a holding
+page, and Simple Icons has no file for them, so they wore their drawn letter. Now, when a site refuses us or gives only a
+tab's speck (under 64 px), its logo comes from Google's favicon service, asked for the site's bare name only, never with
+a person, held a week like the site's own; its 404 globe and anything under 24 px are never taken, and the bigger of the
+two wins (sites/icon.ts fromService, pictureSide). Of fifteen Indian shops tried from here, thirteen now show their real
+logo; redBus (16 px anywhere) and unknown names keep the mark. `SITE_ICON_SERVICE=off` turns it off. Server only.
+docs/sites.md "Logos".
+
+## 3 Dec: XOBE SEES YOUR SITES' ORDERS; ORDERS ON ANY SITE; A DRAWN MARK FOR EVERY SITE
+
+Xobe said "I can't see your order history": it was told only which sites you are signed in to and a few habit lines, and
+had no way to look. Now it is told each signed-in site's orders (how many, when last read, the latest five) and has
+`site_orders` to search them; a site with nothing read yet is read now when asked about, and it says so (bots/tools.ts,
+bots/run.ts reachOf, Sites.readOrdersNow; Xobe's thread draws due phone reads unseen, without reloading). Orders were
+learned only for the catalog's sites; now any site's orders page is found on the site itself from its own "Your orders" /
+"My bookings" link (sites/ordersPage.ts: the server's browser at sign-in, two looks at most; the phone's read follows the
+same link), kept with the login (migration 0126 `site_profiles.orders_url`), watched and read into history like a catalog
+site's. The server's page reader now gives a link its href. A site with no logo wears its own mark, not the link: its
+letter on its own theme colour (else one of twelve, by name), drawn from icons/letters.bin (scripts/make-letter-marks.ts)
+by sites/mark.ts. Server only. docs/sites.md "Logos" and "Orders on any site".
+
+## 3 Dec: LOGOS ON APPS AND SITES
+
+Connected apps drew a glyph for each app's kind; now each app wears its logo (experience/appIcons.ts, already made, now
+used on bots.apps phone and window and Connect), and each site its own: a file here for 46 well-known sites
+(sites/logos.ts, drawn by scripts/make-app-icons.ts from Simple Icons; the 30 existing logos untouched), else the
+site's own icon fetched from the site through the guard (sites/icon.ts, .ico to PNG, in memory, served signed at
+/v1/site-icon/), else (since the entry above) its drawn mark. The search rows wear them too (an Image bound to the row's `icon`, on Find or
+from what is held). Honest bot name only: Myntra, Swiggy and Zepto refuse it from here, which is what the files are
+for. docs/sites.md "Logos".
+
+## 3 Dec: THE SITES PAGE IS ONLY THE SEARCH; CONNECTED SITES SIT WITH CONNECTED APPS
+
+The sites page drew For you cards, Happening now, Done, "Nothing to keep an eye on" and a Signed in list. Now it is a
+title and the search, and nothing else (it reads nothing either: `sitesOn` decides, the search asks as it is typed).
+What is connected is listed in Connected apps with the apps (phone: in the Connected list; window: Sites under the
+table, and tiles on the settings card), with Disconnect, or Sign in when the slip stopped working. "Any site" under
+Connect more opens the search. Gone with the list: "Watch orders", "Check with phone off", the orders-read line and the
+page's unseen watch readers (the order history's readers are still drawn by Xobe's door and Your space). Server only.
+
+## 3 Dec: CONNECT ANY SITE, NOT ONLY SIX
+
+"Connect a site" used to find only the catalog's six (Amazon, Flipkart, Swiggy, Zomato, IRCTC, Blue Dart), and every gate
+behind it refused the rest. Now any public site connects (sites/gate.ts publicHost: never an IP, localhost or a private
+name; the server's browser is still held to public addresses by web/browser/guard.ts). The search answers as it is typed:
+the catalog's sites by name, any site typed as its address, and on Find a name we do not know looked up on the web
+(sites/find.ts, 30 a person a day). Each row shows its address, and no warning line under it. Server only: the apps draw it
+as they are. docs/sites.md "Finding a site".
+
+## 3 Dec: TALK IS XOBE; "/" DRAWS EACH BOT, "@" WITH NOBODY ADDS SOMEBODY
+
+The one screen's name is Xobe now (the tab, the pill, "in Xobe"; verbs like "Talk freely" stay). In its bar, "/" draws each bot
+as its own tiny bot of its kind instead of a dot, and "@" with nobody to show draws "+ add people", which opens a card over Xobe
+to add a person by username (Spaces' search and door). New capability `MentionAdd` (phone registry, window core.js); the window
+also says `MentionCommands` now, which it never did, so it gets Xobe's "/" and "@" field instead of the plain box. Needs a
+desktop installer; the phone gets it over the air. docs/talk-door.md section 2.
+
 ## 3 Dec: CHAMEN SUGGESTS WHAT TO OPEN NEXT, AND EACH IS A REEL WRITTEN FOR YOU
 
 Under Chamen's last answer: up to three things to go deeper into, from the system that was asked (/vedic: Vedic only), else from what the

@@ -129,7 +129,7 @@ export function botsNav(): NavigationShell {
   return {
     kind: "tabs",
     tabs: [
-      { id: "talk", title: "Talk", screenId: "bots.talk", glyph: STILL.talk },
+      { id: "talk", title: "Xobe", screenId: "bots.talk", glyph: STILL.talk },
       // The Wall (docs/wall.md), while it is on: everyone's own bot, among everyone else's.
       ...(wallOn() ? [{ id: "wall", title: "Wall", screenId: "bots.wall", glyph: STILL.wall }] : []),
       { id: "activity", title: "Activities", screenId: "bots.activities", glyph: STILL.activity },

@@ -190,16 +190,18 @@ function addPersonAction(username: string, q: string, after?: ActionRef): Action
 
 /**
  * A username field that lists, as it is typed, the usernames that start with it (GET .../people/search, from three letters): each
- * row its @name and Add. Submitting adds the name exactly as typed.
+ * row its @name and Add. Submitting adds the name exactly as typed. `add` is what adding one does (Spaces' own by default; Xobe's
+ * card says its own words, screens/bots/talkDoor.ts).
  */
-function personSearch(o: { q: string; found: string; placeholder: string; autoFocus?: boolean; after?: ActionRef }): Node[] {
+export function personSearch(o: { q: string; found: string; placeholder: string; autoFocus?: boolean; after?: ActionRef; add?: (username: string) => ActionRef }): Node[] {
+  const add = o.add ?? ((username: string) => addPersonAction(username, o.q, o.after));
   // A refusal (searched a lot this hour) says the server's words; an ordinary search says nothing.
   const search = call("GET", `${A}/people/search?q=$state.${o.q}`, undefined, { assignTo: o.found, fail: said("Couldn't search right now. Type their whole username and tap Add.") });
-  const typed = ifFilled(o.q, addPersonAction(`$state.${o.q}`, o.q, o.after), "Type their username first");
+  const typed = ifFilled(o.q, add(`$state.${o.q}`), "Type their username first");
   const hit = (i: number): Node => when({ all: [{ truthy: o.q }, { truthy: `${o.found}.people.${i}` }] }, row([
     box([icon("person", { size: 16, color: C.ink })], { width: 32, height: 32, borderRadius: 16, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
     text("", { size: 15, weight: 600, lineHeight: 20, lines: 1, bind: `${o.found}.people.${i}.username`, style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } }),
-    button("Add", addPersonAction(`$state.${o.found}.people.${i}.username`, o.q, o.after), { kind: "secondary", size: "md" }),
+    button("Add", add(`$state.${o.found}.people.${i}.username`), { kind: "secondary", size: "md" }),
   ], { gap: 10, minHeight: 48, paddingHorizontal: 4 }));
   return [
     row([

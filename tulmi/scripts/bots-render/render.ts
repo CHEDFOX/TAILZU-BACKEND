@@ -198,7 +198,7 @@ const USER = { id: "00000000-0000-4000-8000-00000000aaaa", name: "Aanya Sharma",
 export const SPACES_COMPONENTS = ["BotMoments", "BotStage", "BotCrowd", "Vanish", "MentionField", "LiveWords", "VoiceLive", "DoubleTap", "KitExtras", "BotPeek", "BotMark"];
 /** People as their own tiny bots, and a space's messages in Bricolage (shared/types/sdui.ts 3j): both builds say these now. */
 export const LOOK_COMPONENTS = ["PersonBot", "FontBricolage"];
-export const DESKTOP_COMPONENTS = ["DeskShell", "DeskNotes", "DeskConnectors", "BotsKit", "BotsMotion", "BotTilesStrip", "BotTilesStage", "BotBuddy", "WriteOn", "LiveMark", "HeadBar", "FileUpload", "AudioPlay", "Outbox", ...SPACES_COMPONENTS, ...LOOK_COMPONENTS, "DeskTalkTo"];
+export const DESKTOP_COMPONENTS = ["DeskShell", "DeskNotes", "DeskConnectors", "BotsKit", "BotsMotion", "BotTilesStrip", "BotTilesStage", "BotBuddy", "WriteOn", "LiveMark", "HeadBar", "FileUpload", "AudioPlay", "Outbox", ...SPACES_COMPONENTS, ...LOOK_COMPONENTS, "DeskTalkTo", "MentionCommands", "MentionAdd"];
 /** What the phone build declares beyond BotsKit, for the screens drawn here: the living tiles, the media actions, the new Spaces (and the
  *  "$state" params their navigation needs, ActionParams), and the call screen's pieces (BotCall: --without BotCall draws its record). */
 // "ScrollX" is here because the real phone build declares it (TAILZU-FRONTEND app/src/sdui/registry.ts): without it the
@@ -207,7 +207,7 @@ export const DESKTOP_COMPONENTS = ["DeskShell", "DeskNotes", "DeskConnectors", "
 // "MentionField" and "MentionCommands" are here for ScrollX's reason, which Talk proved again: the real phone build
 // declares both, and without them the check drew Talk's bar in its PLAIN fallback shape — so the bar every real phone
 // actually gets was never once looked at, and shipped with the field not filling the row beside the "+".
-export const PHONE_COMPONENTS = ["BotsMotion", "BotTilesStrip", "BotTilesStage", "BotBuddy", "WriteOn", "LiveMark", "HeadBar", "FileUpload", "AudioPlay", "VoiceRecord", "Outbox", "ActionParams", "Scroll", "ScrollX", "MentionField", "MentionCommands", ...SPACES_COMPONENTS, ...LOOK_COMPONENTS, "BotCall"];
+export const PHONE_COMPONENTS = ["BotsMotion", "BotTilesStrip", "BotTilesStage", "BotBuddy", "WriteOn", "LiveMark", "HeadBar", "FileUpload", "AudioPlay", "VoiceRecord", "Outbox", "ActionParams", "Scroll", "ScrollX", "MentionField", "MentionCommands", "MentionAdd", ...SPACES_COMPONENTS, ...LOOK_COMPONENTS, "BotCall"];
 
 /**
  * The builder the stand-in server uses. `misses` collects the api calls the target screen made that had no answer
@@ -241,13 +241,18 @@ export function withState<T>(screen: T, state: Record<string, unknown>): T {
   return { ...s, state: { ...(s.state ?? {}), ...state } };
 }
 
-/** Fonts and Blip, from tulmi/fonts and tulmi/blip, for https://api.local. */
+/** Fonts, Blip and the app and site logos, from tulmi/fonts, tulmi/blip and tulmi/icons, for https://api.local; a site's own logo from what this process holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function serveAssets(route: any): Promise<void> | void {
+async function serveAssets(route: any): Promise<void> {
   const u = new URL(route.request().url());
   const file = path.join(TULMI, u.pathname);
-  if (/^\/(fonts|blip)\//.test(u.pathname) && fs.existsSync(file)) {
+  if (/^\/(fonts|blip|icons)\//.test(u.pathname) && !u.pathname.includes("..") && fs.existsSync(file)) {
     return route.fulfill({ body: fs.readFileSync(file), contentType: file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp" : "font/ttf" });
+  }
+  if (u.pathname.startsWith("/v1/site-icon/")) {
+    const { readSiteIcon } = await import("../../src/sites/icon.js");
+    const pic = readSiteIcon(decodeURIComponent(u.pathname.slice("/v1/site-icon/".length).replace(/\.png$/, "")), u.searchParams.get("sig") ?? "");
+    if (pic) return route.fulfill({ body: pic.bytes, contentType: pic.type });
   }
   return route.fulfill({ status: 404, body: "" });
 }

@@ -139,7 +139,7 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
       ], { gap: 12 })] : []),
       ...(empty && !data.down ? [emptyState({
         pose: "hello", title: "Nothing on yet",
-        body: "Ask for something in Talk and it shows up here, with the bots that did it.",
+        body: "Ask for something in Xobe and it shows up here, with the bots that did it.",
       })] : []),
     ],
     // THE "+" IS THE BOTS: the roster, as the place you go to start something.
