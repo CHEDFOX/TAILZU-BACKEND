@@ -8,9 +8,10 @@
  *   written            the cover, then its pages
  *
  * THE PHONE: A VERTICAL REEL, LIKE PLUTTO'S. Full screen and dark; each page is one screen tall; a drag up or down follows the finger and
- * snaps to the nearest page on its spring, a flick carrying it on; the neighbours shrink and fade as they go (Plutto's 0.92 and 0.4); dots
- * down the right say where they are, and every page they land on ticks. It is the gesture block (a drag on y with a snap per page) and the
- * motion block (the pages, their dip and the dots driven by the drag's progress), so nothing new on the device: only a phone with both,
+ * a flick or a drag past half a screen moves exactly one page, on a spring; the neighbours shrink and fade as they go (Plutto's 0.92 and
+ * 0.4); dots down the right say where they are, and every page they land on ticks. It is the gesture block (each page the same drag on y,
+ * settling only on itself or a neighbour) and the motion block (the pages, their dip and the dots driven by the drag's progress), so
+ * nothing new on the device: only a phone with both,
  * and that said how tall its window is (ctx.viewport), gets it. The drag runs from 0 (the cover) down to -(pages) screens; its progress
  * runs 1 at the cover to 0 at the last page, which is the number every driven key reads (a driven key cannot be below 0).
  *
@@ -136,13 +137,15 @@ function unwritten(ctx: BotsCtx, d: Required<Pick<OracleReelData, "item">> & Ora
 /** The reel's ground and its words: dark, as Plutto's reels are (its "ink" tone). */
 const R = { ground: "#0b0b0c", ink: "#f5f2ea", body: "#f5f2ead6", dim: "#f5f2ea8c", line: "#f5f2ea33" } as const;
 /** Plutto's feel: a neighbouring page at 0.92 of its size and 0.4 of its light; a flick carries about a quarter second. */
-export const REEL_FEEL = { dipScale: 0.92, dipFade: 0.4, projectMs: 240, springK: 260, springDamp: 0.92 } as const;
+export const REEL_FEEL = { dipScale: 0.92, dipFade: 0.4, projectMs: 500, springK: 260, springDamp: 0.92 } as const;
+/** At most this many pages get a drag each (the device takes 12 live gestures on a screen); a longer reel gets the one-at-a-time view. */
+const MAX_REEL_FACES = 12;
 /** The drag's own name: its values are `ui.reel.y` and `ui.reel.progress`. */
 const INTO = "reel";
 const BY = `ui.${INTO}.progress`;
 
 /** A phone that gets the vertical reel: it has the gesture and the motion blocks, and said how tall it is. */
-export const canReel = (ctx: BotsCtx): boolean =>
+export const canReel = (ctx: BotsCtx, pages = 0): boolean => pages + 1 <= MAX_REEL_FACES &&
   !isDesk(ctx) && !!ctx.viewport && ctx.viewport.height >= 480 && hasBlock(ctx, "gesture") && hasBlock(ctx, "motion");
 
 /** Keys for a value that peaks at `at` (1 there, `low` one step either side), inside 0..1, in order. */
@@ -213,20 +216,22 @@ function reelScroller(ctx: BotsCtx, d: Required<Pick<OracleReelData, "item">> & 
     ]);
   });
   const faces = [cover, ...pages];
+  // ONE PAGE PER FLICK, as Plutto's paging is. Every page carries the same drag on the same value (`ui.reel`, the whole run, so its
+  // progress means the same thing whichever page is held), but may only settle on itself or the page either side of it. A drag starts
+  // from wherever the value is, so the page under the finger is the one in view, and however hard it is flicked it lands one page on.
+  const at0 = (i: number) => (i ? -i * h : 0);
+  const drag = (i: number) => ({
+    kind: "drag", into: INTO, axis: "y", min: -last * h, max: 0,
+    snap: [i - 1, i, i + 1].filter((j) => j >= 0 && j <= last).map(at0), rubber: false,
+    projectMs: REEL_FEEL.projectMs, springK: REEL_FEEL.springK, springDamp: REEL_FEEL.springDamp,
+    do: { kind: "haptic", style: "selection" },
+  });
   // The column of pages, moved by the drag: progress 1 is the cover in view (0), progress 0 the last page (-last screens).
   const track: Node = {
-    ...col(faces.map((f, i) => dip(i, f)), { gap: 0 }),
+    ...col(faces.map((f, i) => ({ ...dip(i, f), gestures: [drag(i)] } as Node)), { gap: 0 }),
     motion: { drive: { translateY: { by: BY, k: [[0, -last * h], [1, 0]] } } },
   } as Node;
-  const pager: Node = {
-    ...box([track], { height: h, overflow: "hidden" }),
-    gestures: [{
-      kind: "drag", into: INTO, axis: "y", min: -last * h, max: 0,
-      snap: faces.map((_, i) => (i ? -i * h : 0)), rubber: false,
-      projectMs: REEL_FEEL.projectMs, springK: REEL_FEEL.springK, springDamp: REEL_FEEL.springDamp,
-      do: { kind: "haptic", style: "selection" },
-    }],
-  } as Node;
+  const pager: Node = box([track], { height: h, overflow: "hidden" });
   // The dots down the right: the one in view lit, its neighbours fading in and out as the page goes.
   const dots: Node = {
     ...col(faces.map((_, i) => ({
@@ -256,7 +261,7 @@ function unwrittenReel(ctx: BotsCtx, d: Required<Pick<OracleReelData, "item">> &
 export function oracleReelPage(ctx: BotsCtx, d: OracleReelData | undefined) {
   const item = d?.item;
   const state = { reel: { at: 0, writing: false } };                   // nested, as the paths read it: "reel.at" is reel → at
-  if (item && !d?.down && canReel(ctx)) {
+  if (item && !d?.down && canReel(ctx, d?.reel?.pages.length ?? 0)) {
     const base = page(ctx, { title: item.label, nav: "oracle", body: [], state });
     return vocab2({ ...base, root: d!.reel ? reelScroller(ctx, { ...d!, item }) : unwrittenReel(ctx, { ...d!, item }) });
   }

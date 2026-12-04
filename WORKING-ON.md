@@ -7,7 +7,7 @@ answer read. Every system, subsystem and method Chamen knows is one (about 500, 
 a cover and five pages written for the person from their chart and today's sky, paid (about ₹1, from Chamen's day), kept for the hour or the
 day, then written afresh. Migration 0127 (runs with the deploy); the oracle worker is rebuilt with it. docs/oracle.md "Suggestions and reels".
 On a phone the reel scrolls vertically like Plutto's: full screen, a page a screen tall, a drag that snaps a page at a time (the gesture and
-motion blocks, sized from the phone's own window height, now passed to Bots screens as ctx.viewport). No price on the button: the cost is
+motion blocks, sized from the phone's own window height, now passed to Bots screens as ctx.viewport), one page per flick however hard. No price on the button: the cost is
 Chamen's day budget, as a chat answer's is. "Go deeper" is one quiet list of rows.
 
 ## 3 Dec: CHAMEN READS THROUGH ONE SYSTEM WHEN ASKED: /vedic, /bazi, /kabbalah, /tarot

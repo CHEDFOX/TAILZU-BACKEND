@@ -163,20 +163,25 @@ describe("the reel's screen", () => {
     const pagerOf = (s: { root?: unknown }) => walk(s.root as never).find((n) => Array.isArray((n as { gestures?: unknown }).gestures)) as unknown as
       { style: Record<string, unknown>; gestures: Array<Record<string, unknown>>; children: Array<{ motion: { drive: Record<string, { by: string; k: number[][] }> }; children: Array<{ style: Record<string, unknown>; motion: { drive: Record<string, { k: number[][] }> } }> }> };
 
-    it("a screen tall, one drag on y that snaps a page at a time and ticks, the pages moved by its progress", () => {
+    it("a screen tall; every page the same drag on y, settling only one page on, ticking; the pages moved by its progress", () => {
       const s = oracleReelPage(phone(), written) as unknown as { root: unknown; needs: string[] };
-      const pager = pagerOf(s);
       const n = PAGES.length;
-      expect(pager.style).toMatchObject({ height: H, overflow: "hidden" });
-      expect(pager.gestures[0]).toMatchObject({ kind: "drag", axis: "y", into: "reel", min: -n * H, max: 0, do: { kind: "haptic", style: "selection" } });
-      expect(pager.gestures[0]!.snap).toEqual(Array.from({ length: n + 1 }, (_, i) => (i ? -i * H : 0)));
-      const track = pager.children[0]!;
-      expect(track.motion.drive.translateY).toEqual({ by: "ui.reel.progress", k: [[0, -n * H], [1, 0]] });
-      // Every page a screen tall; the cover at progress 1 at full size, its neighbour at Plutto's 0.92 and 0.4.
-      expect(track.children.length).toBe(n + 1);
-      for (const f of track.children) expect(f.style.height).toBe(H);
-      expect(track.children[0]!.motion.drive.scale!.k).toEqual([[1 - 1 / n, 0.92], [1, 1]]);
-      expect(track.children[0]!.motion.drive.opacity!.k).toEqual([[1 - 1 / n, 0.4], [1, 1]]);
+      const all = walk(s.root as never) as unknown as Array<{ style?: Record<string, unknown>; gestures?: Array<Record<string, unknown>>; motion?: { drive?: Record<string, { by: string; k: number[][] }> }; children?: unknown[] }>;
+      const pager = all.find((x) => x.style?.overflow === "hidden" && x.style?.height === H)!;
+      const track = pager.children![0] as (typeof all)[number];
+      expect(track.motion!.drive!.translateY).toEqual({ by: "ui.reel.progress", k: [[0, -n * H], [1, 0]] });
+      const faces = track.children as typeof all;
+      expect(faces.length).toBe(n + 1);
+      faces.forEach((f, i) => {
+        expect(f.style!.height).toBe(H);
+        expect(f.gestures).toHaveLength(1);
+        // The same run on every page (so its progress reads the same), but only itself and its neighbours to land on.
+        expect(f.gestures![0]).toMatchObject({ kind: "drag", axis: "y", into: "reel", min: -n * H, max: 0, do: { kind: "haptic", style: "selection" } });
+        expect(f.gestures![0]!.snap).toEqual([i - 1, i, i + 1].filter((j) => j >= 0 && j <= n).map((j) => (j ? -j * H : 0)));
+      });
+      // The cover at progress 1 at full size, its neighbour at Plutto's 0.92 and 0.4.
+      expect(faces[0]!.motion!.drive!.scale!.k).toEqual([[1 - 1 / n, 0.92], [1, 1]]);
+      expect(faces[0]!.motion!.drive!.opacity!.k).toEqual([[1 - 1 / n, 0.4], [1, 1]]);
       expect(s.needs).toEqual(expect.arrayContaining(["gesture", "motion"]));
       const json = JSON.stringify(s.root);
       expect(json).toContain("/vedic tell me more about my yogas");

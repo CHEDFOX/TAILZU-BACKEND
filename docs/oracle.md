@@ -97,10 +97,13 @@ page by page (`oracle-worker/server/reels.py`, `src/oracle/reels.ts`, `screens/b
 * **The list.** "Go deeper" is one quiet card of up to three rows: the name, what it reads in grey, a chevron, hairlines between. When all
   three are from one system it is named once, over the card ("Go deeper · Vedic (BPHS)"); otherwise each row says its own.
 * **The screen: a vertical reel, like Plutto's.** On a phone with the gesture and motion blocks that said how tall its window is
-  (`ctx.viewport`, from `capabilities.device`): full screen and dark, each page one screen tall. A drag on y follows the finger and snaps to the
-  nearest page on a spring (a flick carries about 240 ms), with a tick on every landing; the neighbouring pages shrink to 0.92 and fade to 0.4
-  (Plutto's numbers); dots down the right light the page in view. Built from the existing blocks: the drag's progress (1 at the cover, 0 at the
-  last page) drives the column's translateY, each page's scale and opacity, and the dots. No scroll view round it, so nothing fights the drag.
+  (`ctx.viewport`, from `capabilities.device`): full screen and dark, each page one screen tall. A drag on y follows the finger; a flick or a
+  drag past half a screen moves exactly one page, on a spring, as Plutto's paging does, with a tick on every landing; the neighbouring pages
+  shrink to 0.92 and fade to 0.4 (Plutto's numbers); dots down the right light the page in view. Built from the existing blocks: every page
+  carries the same drag on the same value (the whole run, so its progress reads alike), whose snaps are only itself and its neighbours, so no
+  flick lands two pages on; the drag's progress (1 at the cover, 0 at the last page) drives the column's translateY, each page's scale and
+  opacity, and the dots. No scroll view round it, so nothing fights the drag. A reel of more than 11 pages (the device's 12 gestures a
+  screen) would get the one-at-a-time view; the worker writes at most 8.
   The window and older phones get the pages one at a time (`reel.at`, an eq condition per page), bars at the top, Back and Next. Either way the
   last page offers "Ask Chamen with /vedic" (the item's system).
 * **Routes.** `GET /v1/oracle/suggestions`, `GET /v1/oracle/reel?item=&tz=` (reads, never writes), `POST /v1/oracle/reel` (writes and charges).
