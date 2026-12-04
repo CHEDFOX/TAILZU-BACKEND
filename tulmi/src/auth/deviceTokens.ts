@@ -22,6 +22,7 @@
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { supabase, type AuthedUser } from "./supabase.js";
+import { realEmail } from "./signInAddress.js";
 
 export const DEVICE_TOKEN_PREFIX = "xdt_";
 /** A token as the server makes them: the prefix, then 32 random bytes in base64url. */
@@ -266,7 +267,7 @@ async function accountOf(userId: string): Promise<Account> {
   const name = [meta.full_name, meta.name].find((v): v is string => typeof v === "string" && !!v.trim());
   const provider = typeof u.app_metadata?.provider === "string" ? u.app_metadata.provider : undefined;
   return {
-    ...(u.email ? { email: u.email } : {}),
+    ...(realEmail(u.email) ? { email: u.email } : {}),
     ...(u.phone ? { phone: u.phone } : {}),
     ...(u.created_at ? { createdAt: u.created_at } : {}),
     ...(provider ? { provider } : {}),

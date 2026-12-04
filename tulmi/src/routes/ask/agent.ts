@@ -37,6 +37,7 @@
  * the context read for it too, but nothing of it is kept.
  */
 
+import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowed } from "../../privacy/aiGate.js";
 import type { AudioFormat } from "../../../../shared/types/api.js";
@@ -266,6 +267,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
             },
           }),
           signal: gone.signal,
+          // A static bearer is nobody's: its searches would all count against one made-up person, so it gets none.
+          ...(cfg.AGENT_WEB_SEARCH && !user.id.startsWith("static-") ? { search: webLookupFor(user.id) } : {}),
           ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) }
             // Connected apps off: "This computer" still is (deviceRuntime), since it needs nothing they do.
             // Loaded on first use, so a server with the apps off does not load them all at start.

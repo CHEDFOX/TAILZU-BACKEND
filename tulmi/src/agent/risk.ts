@@ -182,6 +182,14 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
     case "set":
       if (carriesOffScreen(action.text ?? "", scene, target)) risk = higher(risk, "confirm");
       break;
+    case "click":
+    case "drag":
+      // A place in the picture has no control behind it to read: what the model says it acts on is all there is (and, clicked
+      // by id, the words on it too). A send, buy, delete or export-over in those words asks; so does any click in a browser
+      // they did not ask for in so many words.
+      risk = higher(risk, wordsRisk(action.label, asked));
+      if (isBrowser(req.app) && !asked) risk = higher(risk, "confirm");
+      break;
     case "open":
       // Opening an app changes nothing in it; what the run does there next is checked like any other step. An app whose
       // own name uninstalls, deletes or pays still asks (the words above). AGENT_CONFIRM_OPEN brings the old card back.
@@ -232,6 +240,10 @@ function confirmText(action: PlannedAction, scene: Scene): string {
       return label ? `Put “${short(action.text ?? "")}” in “${short(label, 40)}”?` : `Type “${short(action.text ?? "", 80)}”?`;
     case "open":
       return `Open ${action.app}?`;
+    case "click":
+      return action.label ? `${action.button === "right" ? "Right-click" : action.count === 2 ? "Double-click" : "Click"} “${short(action.label)}”?` : "Click here?";
+    case "drag":
+      return action.label ? `Drag “${short(action.label)}”?` : "Drag this?";
     case "scroll":
       return `Scroll ${action.dir}?`;
     case "focus":

@@ -18,6 +18,7 @@
  * Supabase with the service key when the server has one, else memory (tests, and a server with none), as the other stores do.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { realEmail } from "../auth/signInAddress.js";
 import { supabase } from "../auth/supabase.js";
 import { emailKey } from "./email.js";
 import { trustMode } from "./mode.js";
@@ -436,7 +437,7 @@ export async function tombstoneAccount(userId: string, o: { now?: number; store?
   let email = o.email;
   if (email === undefined) {
     const sb = supabase();
-    if (sb) email = (await sb.auth.admin.getUserById(userId).catch(() => null))?.data?.user?.email ?? undefined;
+    if (sb) email = realEmail((await sb.auth.admin.getUserById(userId).catch(() => null))?.data?.user?.email);
   }
   const key = email ? emailKey(email) : null;
   if (key) await store.tombstone(key, "email", now);

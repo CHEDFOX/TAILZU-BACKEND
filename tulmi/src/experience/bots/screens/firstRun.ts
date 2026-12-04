@@ -236,7 +236,7 @@ function welcomePhone(start: ActionRef, fig: Figure): { body: Node[]; footer: No
  */
 function welcomeDeskBody(start: ActionRef, fig: Figure): Node[] {
   return [
-    deskHeader(meta("About a minute", { size: 13 })),
+    deskHeader(meta("About a minute", { size: 13 }), false),
     col([
       row([fig("wave", 196)], { justifyContent: "center" }),
       col([
@@ -288,7 +288,7 @@ function signInDesk(mode: Mode, o: BotsAuthOpts, backTo: ActionRef, fig: Figure)
   ];
   const card = { borderRadius: 18, borderWidth: 1, borderColor: C.line };
   return {
-    title: "Sign in", right: meta("About a minute", { size: 13 }),
+    title: "Sign in", right: meta("About a minute", { size: 13 }), brand: false,
     left: [
       deskFig(fig, "listen", 140),
       ...byMethod(deskHeading("Sign in", W.phoneH, W.phoneP), deskHeading("Sign in", W.emailH, W.emailP)),
@@ -387,7 +387,7 @@ function codePhone(mode: Mode, fig: Figure): { body: Node[]; footer: Node[] } {
 
 function codeDesk(mode: Mode, fig: Figure): DeskOpts {
   return {
-    title: "Enter the code", right: meta("About a minute", { size: 13 }),
+    title: "Enter the code", right: meta("About a minute", { size: 13 }), brand: false,
     left: [
       box([codeFigure(mode, fig, 140)], { alignSelf: "flex-start", marginLeft: -10 }),
       deskHeading("Sign in", W.codeH, "Type the 6-digit code we sent you."),
