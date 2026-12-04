@@ -2,8 +2,8 @@
  * The server-driven app: POST /v1/app/bootstrap, POST /v1/app/screen, and the screens' cache version.
  */
 
-import { updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
-import { DESKTOP_LATEST, desktopOs, publishedRelease, updateFor } from "../../experience/desktopRelease.js";
+import { storeUpdateCard as deskStoreUpdateCard, updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
+import { DESKTOP_LATEST, desktopOs, publishedRelease, storeUpdateFor, updateFor } from "../../experience/desktopRelease.js";
 import { greetingName, providerNameToSave } from "../bots/botsFirstRun.js";
 import type { FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
@@ -535,6 +535,9 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
           keyboardReady?: boolean; locale?: string;
         };
         appVersion?: string;
+        /** A Microsoft Store install: the version the Store has waiting for it, when the Store will not put it in
+         *  by itself (desktop storeUpdate.js). Only read with "DeskStore" and "DeskStoreUpdate". */
+        storeUpdate?: string;
         /** What this bundle can render. Absence is the only honest signal that a
          *  screen needing something new must not be sent to it. */
         components?: string[];
@@ -619,6 +622,12 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       if (screenFormFactor === "desktop" && screen.root && BOTS_UPDATE_PAGES.has(botsId) && !comps.has("DeskStore")) {
         const u = updateFor(body.capabilities?.appVersion, body.capabilities?.device?.os, DESKTOP_LATEST);
         if (u) screen.root.children = [deskUpdateCard(u, comps.has("DeskSelfUpdate")), ...(screen.root.children ?? [])];
+      }
+      // A Store install's own: only the version the Store has waiting, and only when the Store will not put it in by
+      // itself (its automatic updates are off, or the network is metered). The card asks the Store from here.
+      if (screenFormFactor === "desktop" && screen.root && BOTS_UPDATE_PAGES.has(botsId)) {
+        const v = storeUpdateFor(body.capabilities?.appVersion, body.capabilities?.storeUpdate, comps);
+        if (v) screen.root.children = [deskStoreUpdateCard(v), ...(screen.root.children ?? [])];
       }
       // Vocabulary 2's one door: a screen that states `needs` is checked with the device's own compiler and
       // served only to a client that declared every block it needs (experience/sdui2). A screen that says
@@ -844,6 +853,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       tzOffsetMinutes: typeof body.tzOffsetMinutes === "number" ? body.tzOffsetMinutes : undefined,
       appVersion: typeof body.capabilities?.appVersion === "string" ? body.capabilities.appVersion : undefined,
       os: typeof body.capabilities?.device?.os === "string" ? body.capabilities.device.os : undefined,
+      storeUpdate: typeof body.capabilities?.storeUpdate === "string" ? body.capabilities.storeUpdate.slice(0, 40) : undefined,
       keyboardReady: body.capabilities?.device?.keyboardReady === true,
       locale: typeof body.capabilities?.device?.locale === "string" ? body.capabilities.device.locale.slice(0, 35) : undefined,
       // The keyboard's handoff screens are drawn in the Bots app's look for it.

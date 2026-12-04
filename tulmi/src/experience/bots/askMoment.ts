@@ -8,7 +8,8 @@
  * `stream`, capability AskStream) he sets the bag down and walks off and the words flow in where he was. What happens when the
  * answer is whole is the chat's own, as before (it opens the answer, or the chat fills in). Stopped: what was written stays, marked.
  *
- *   start(...)           the actions before the call: the bubble, the box cleared, the stream reset, busy
+ *   start(...)           the actions before the call: the bubble, the box cleared, the stream reset, busy; with `files`, what was
+ *                        put on the box goes with the bubble and off the box at once (SENT_ATTACHMENTS is what the call sends)
  *   streamed(ctx, call)  the call, its answer streamed where the build can
  *   failed(...)          the call's onError: stopped, it stays; else the words go back in the box and the chat's own words say why
  *   askMoment(ctx, o)    the nodes, for above the box
@@ -18,7 +19,7 @@
  */
 import type { ActionRef, ActionSpec, BotTileKind, Condition, Node } from "../../../../shared/types/sdui.js";
 import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types/sdui.js";
-import { botBuddy, canBuddy, C, col, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
+import { botBuddy, canBuddy, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
 /** A build whose BotBuddy carries an ask (a lane under it). */
 const canCarry = (ctx: BotsCtx): boolean => canBuddy(ctx) && ctx.can.has(BOT_BUDDY_CARRY);
@@ -32,9 +33,29 @@ const STOPPED = "stopped";
 /** The person's words, as the call sends them (the box is cleared before it goes). */
 export const SENT_WORDS = `$state.${SENT}`;
 
+/**
+ * THE FILES THAT WENT WITH THEM. A photo put on the box stayed on it until the answer was whole — a minute of "did that send?",
+ * with the picture still sitting above the box as if it had not. Now it goes the way the words go: copied up beside the bubble
+ * the moment it is sent, the box's own list emptied, and the call sends the copy (the box is cleared before it goes, exactly as
+ * for the words). A send that fails puts them back on the box.
+ */
+const SENT_FILES = "sentFiles";
+const SENT_SHOTS = "sentShots";
+export const SENT_ATTACHMENTS = `$state.${SENT_FILES}`;
+/** Where the box keeps what is on it: the files (sent) and their pictures on this phone (drawn). ask.ts INSERT_PATHS. */
+export interface MomentFiles { attach: string; shots: string }
+/** As many as the box takes (ask.ts MOST). */
+const MOST_FILES = 8;
+
 /** Before the call: `message` (often "$state.<box>") up as the bubble, the box emptied, the last answer's words gone, busy. */
-export function start(o: { message: string; from?: string; busy: string }): ActionSpec[] {
+export function start(o: { message: string; from?: string; busy: string; files?: MomentFiles }): ActionSpec[] {
   return [
+    ...(o.files ? [
+      { kind: "setState", path: SENT_FILES, value: `$state.${o.files.attach}` },
+      { kind: "setState", path: SENT_SHOTS, value: `$state.${o.files.shots}` },
+      { kind: "clearState", path: o.files.attach },
+      { kind: "clearState", path: o.files.shots },
+    ] as ActionSpec[] : []),
     { kind: "setState", path: SENT, value: o.message },
     { kind: "setState", path: STOPPED, value: false },
     { kind: "setState", path: REPLY, value: null },
@@ -48,14 +69,17 @@ export function streamed(ctx: BotsCtx, call: ActionSpec): ActionSpec {
   return call.kind === "callEndpoint" && canStream(ctx) ? { ...call, stream: REPLY } : call;
 }
 
-/** After the chat has its answer in place (a refresh): the bubble and the streamed words go; the chat shows them now. */
-export const done = (): ActionSpec[] => [{ kind: "clearState", path: SENT }, { kind: "clearState", path: REPLY }];
+/** After the chat has its answer in place (a refresh): the bubble and the streamed words go; the chat shows them now (and the files). */
+export const done = (o: { files?: boolean } = {}): ActionSpec[] => [
+  { kind: "clearState", path: SENT }, { kind: "clearState", path: REPLY },
+  ...(o.files ? [{ kind: "clearState", path: SENT_FILES }, { kind: "clearState", path: SENT_SHOTS }] as ActionSpec[] : []),
+];
 
 /**
  * The call's onError. Stopped by the person: no longer busy, and what was written stays with "Stopped". Otherwise the words go
  * back in the box (`from`), the bubble goes, and `then` says why (the chat's own toast).
  */
-export function failed(o: { busy: string; from?: string; then: ActionRef }): ActionSpec {
+export function failed(o: { busy: string; from?: string; files?: MomentFiles; then: ActionRef }): ActionSpec {
   return {
     kind: "condition", if: { truthy: STOPPED },
     then: { kind: "setState", path: o.busy, value: false },
@@ -63,6 +87,13 @@ export function failed(o: { busy: string; from?: string; then: ActionRef }): Act
       kind: "sequence", actions: [
         { kind: "setState", path: o.busy, value: false },
         ...(o.from ? [{ kind: "setState", path: o.from, value: SENT_WORDS } as ActionSpec] : []),
+        // The files back on the box with the words, so trying again is one tap.
+        ...(o.files ? [
+          { kind: "setState", path: o.files.attach, value: SENT_ATTACHMENTS },
+          { kind: "setState", path: o.files.shots, value: `$state.${SENT_SHOTS}` },
+          { kind: "clearState", path: SENT_FILES },
+          { kind: "clearState", path: SENT_SHOTS },
+        ] as ActionSpec[] : []),
         { kind: "clearState", path: SENT },
         { kind: "clearState", path: REPLY },
         o.then,
@@ -92,6 +123,8 @@ export interface MomentOpts {
   bubble?: "ink" | "surface";
   /** The words' size (15 a chat, 14 a bar). */
   size?: number;
+  /** Files can go with the words here (start's `files`): what went is drawn over the bubble. */
+  files?: boolean;
 }
 
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */
@@ -123,10 +156,40 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
     ], { gap: 10, minHeight: 32 }))]
     : [];
   return col([
+    ...(o.files ? [sentFiles(desk)] : []),
     when({ truthy: SENT }, bubble),
     when({ truthy: `${REPLY}.text` }, words),
     when(busy, lane),
     ...doing,
     when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),
   ], { gap: 10 });
+}
+
+/**
+ * What went with the words, over the bubble at the right, as the box showed it: the picture where this phone has one, the
+ * kind's glyph where it does not, and on the window (which draws a picture only from the tree) a chip with the file's name.
+ * Nothing at all until something is sent with files (SENT_FILES is empty otherwise).
+ */
+function sentFiles(desk: boolean): Node {
+  const one = (i: number): Node => when({ truthy: `${SENT_FILES}.${i}` }, desk
+    ? row([
+      icon("clip", { size: 14, color: C.meta }),
+      text("File", { size: 13, lineHeight: 17, lines: 1, bind: `${SENT_FILES}.${i}.name`, style: { flexShrink: 1 } }),
+    ], {
+      gap: 6, height: 32, maxWidth: 180, paddingHorizontal: 12, borderRadius: 12, backgroundColor: C.surface,
+      borderWidth: 1, borderColor: C.line, alignItems: "center", flexShrink: 0,
+    })
+    : box([
+      icon("clip", { size: 15, color: C.meta }),
+      {
+        type: "Image", bind: { source: `${SENT_SHOTS}.${i}` }, props: { contentFit: "cover" },
+        style: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, width: "100%", height: "100%" },
+      },
+    ], {
+      width: 56, height: 56, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line,
+      alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0,
+    }));
+  return when({ truthy: `${SENT_FILES}.0` }, row(Array.from({ length: MOST_FILES }, (_, i) => one(i)), {
+    gap: 6, flexWrap: "wrap", justifyContent: "flex-end",
+  }));
 }

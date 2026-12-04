@@ -712,6 +712,21 @@ describe("a newer build, said in the window", () => {
       expect(c).not.toContain('"kind":"openUrl"');
     });
 
+    it("a Store install gets the Store's own update, asked for from the card, and never the site's", () => {
+      const storeCopy = (appVersion: string, storeUpdate?: string, can = ["DeskShell", "DeskSelfUpdate", "DeskStore", "DeskStoreUpdate"]) =>
+        ({ ...sampleCtx, formFactor: "desktop", can: new Set(can), appVersion, os: "windows", ...(storeUpdate ? { storeUpdate } : {}) }) as never;
+      const c = JSON.stringify((buildScreen("desk_today", storeCopy("0.2.1", "0.2.2")) as { root: { children: unknown[] } }).root.children[0]);
+      expect(c).toContain('"kind":"installUpdate"');
+      expect(c).toContain('"store":true');
+      expect(c).toContain('"version":"0.2.2"');
+      expect(c).toContain("ms-windows-store://pdp/");
+      expect(c).toContain('"visibleIf":{"falsy":"upd.busy"}');
+      expect(c).not.toContain("/downloads/");
+      // The site has a newer build, but the Store has nothing waiting: no card at all on a Store install.
+      expect(JSON.stringify(buildScreen("desk_today", storeCopy("0.2.1")))).not.toContain("is ready.");
+      expect(JSON.stringify(buildScreen("desk_today", storeCopy("0.2.1", "0.2.2", ["DeskShell", "DeskStore"])))).not.toContain("is ready.");
+    });
+
     it("an older build keeps the download link", () => {
       expect(card(buildScreen("desk_today", at("0.2.1", "windows")))).toContain('"kind":"openUrl"');
     });

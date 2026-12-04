@@ -39,6 +39,9 @@ export interface DeskContext {
   update?: { version: string; url: string; sha512?: string } | null;
   /** This build installs its own update in place (it said "DeskSelfUpdate"). */
   selfUpdate?: boolean;
+  /** A Microsoft Store install: the version the Store has waiting for it, which the card asks the Store to put in
+   *  (desktopRelease.ts storeUpdateFor). Only when the Store will not do it by itself. */
+  storeUpdate?: string | null;
   /** The Notes page's list, newest first. */
   notes?: NoteSummary[];
   /** The note page's note; null when it is gone. */

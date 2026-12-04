@@ -1291,6 +1291,11 @@ export const OUTBOX_CAPABILITY = "Outbox";
 
 /** Declared in capabilities.components by a build that draws SiteView. */
 export const SITE_VIEW_COMPONENT = "SiteView";
+/**
+ * A build whose SiteView read can wait (TAILZU-FRONTEND SiteView.tsx): a read script that answers { wait: true } is asked
+ * again two seconds on, until it answers with the page or the read gives up. A build without it takes the first answer.
+ */
+export const SITE_VIEW_WAIT = "SiteViewWait";
 
 export interface SiteViewProps {
   mode: "signin" | "read";
@@ -1475,6 +1480,12 @@ export const BOT_STAGE_COMPONENT = "BotStage";
 export const BOT_CROWD_COMPONENT = "BotCrowd";
 /** Its children vaporise (blur, rise, fade, ink specks) when goneWhen turns true, and come back when it turns false. */
 export const VANISH_COMPONENT = "Vanish";
+/**
+ * NOT A COMPONENT — a lesson's bot: BotStage `playWhen` (a moment played once each time its condition turns true), Vanish `specks`
+ * (0: a plain fade), and the speak action's `language` (its words said in that language's voice; the window runs `speak` at all only
+ * with this). Babbl keeps him under its lessons, reacting to each answer, only for a build that says it.
+ */
+export const BOT_STAGE_PLAY = "BotStagePlay";
 /** A message field: "@" picks a person (a chip), "/" picks one of the person's bots, then one of its things (a chip). */
 export const MENTION_FIELD_COMPONENT = "MentionField";
 /** NOT A COMPONENT: MentionField's `pick: "bot"` (a bot picked from "/" becomes the chip, and nothing is fetched) and its
@@ -1596,6 +1607,8 @@ export interface BotStageProps {
   outSide?: "left" | "right";
   /** Each time it turns true he gives a happy hop. */
   cheerWhen?: Condition;
+  /** BOT_STAGE_PLAY: each time one turns true he plays its moment once where he stands (the first draw counts), then roams again. */
+  playWhen?: Array<{ when: Condition; moment: string }>;
   thinkWhen?: Condition;
   /** He stands still and listens (eyes open, head to his thought), his bubbles pulsing with the voice. */
   listenWhen?: Condition;
@@ -1630,6 +1643,8 @@ export interface VanishProps {
   goneWhen: Condition;
   /** Kept per key: drawn gone at once on a repaint, never replayed. */
   key: string;
+  /** BOT_STAGE_PLAY: how many ink specks drift up as it goes (default 12; 0: a plain fade). */
+  specks?: number;
 }
 
 /** What a MentionField writes to its draftPath on every change (empty strings: none). */
@@ -1881,6 +1896,8 @@ export type ActionSpec =
   | { kind: "playMedia"; url: string }
   | { kind: "stopMedia" }
   | { kind: "speak"; text: string; voice?: string;
+      /** BOT_STAGE_PLAY: the words' own language (a BCP-47 tag, "es"), said in that language's voice. Ignored by an older build. */
+      language?: string;
       /** BOT_CALL_CAPABILITY: play on the speaker even with the silent switch on (the audio session set to playback first). */
       loud?: boolean;
       /** BOT_CALL_CAPABILITY: when it has been said, stopped or failed (once). */
@@ -1910,9 +1927,14 @@ export type ActionSpec =
   | { kind: "connector.connect"; id: string; urlPath?: string; onSuccess?: ActionRef; onError?: ActionRef }
   /** Download, check and install a newer build in place of this one, then
    *  restart on it (desktop/updater.js). `words` are the card's line for each
-   *  step; "{pct}" in `downloading` is filled in by the window. */
-  | { kind: "installUpdate"; version: string; url: string; sha512: string;
-      words?: { downloading?: string; installing?: string; failed?: string; manual?: string } }
+   *  step; "{pct}" in `downloading` is filled in by the window.
+   *  `store`: a Microsoft Store install, which has no file of ours to fetch: the
+   *  Store is asked to put in the version it has waiting (`version`), in its own
+   *  window, and `url` is X0 Bot's page in the Store, opened by the main process
+   *  when the Store cannot be asked; `sha512` is empty. `canceled` is the line
+   *  for a person who said no in the Store's window. */
+  | { kind: "installUpdate"; version: string; url: string; sha512: string; store?: boolean;
+      words?: { downloading?: string; installing?: string; failed?: string; manual?: string; canceled?: string } }
   | { kind: "readClipboard"; assignTo: string }
   | { kind: "sms"; number?: string; body?: string }
   | { kind: "email"; to?: string; subject?: string; body?: string }
@@ -2800,9 +2822,14 @@ export type KeyboardActionSpec =
   | { kind: "notes.allowSystemAudio" }
   /** Download, check and install a newer build in place of this one, then
    *  restart on it (desktop/updater.js). `words` are the card's line for each
-   *  step; "{pct}" in `downloading` is filled in by the window. */
-  | { kind: "installUpdate"; version: string; url: string; sha512: string;
-      words?: { downloading?: string; installing?: string; failed?: string; manual?: string } }
+   *  step; "{pct}" in `downloading` is filled in by the window.
+   *  `store`: a Microsoft Store install, which has no file of ours to fetch: the
+   *  Store is asked to put in the version it has waiting (`version`), in its own
+   *  window, and `url` is X0 Bot's page in the Store, opened by the main process
+   *  when the Store cannot be asked; `sha512` is empty. `canceled` is the line
+   *  for a person who said no in the Store's window. */
+  | { kind: "installUpdate"; version: string; url: string; sha512: string; store?: boolean;
+      words?: { downloading?: string; installing?: string; failed?: string; manual?: string; canceled?: string } }
   | { kind: "readClipboard"; assignTo: string }
   | { kind: "share"; text?: string; url?: string; title?: string }
   // ----- state store (backend scratch dict) -----

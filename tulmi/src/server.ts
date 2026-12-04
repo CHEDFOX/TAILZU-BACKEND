@@ -63,7 +63,7 @@ import { registerPlanShareRoutes } from "./routes/bots/botsPlanShare.js";
 import { registerSitesRoutes } from "./routes/bots/botsSites.js";
 import { startSitesClock } from "./sites/clock.js";
 import { Panels } from "./sites/panel.js";
-import { cloudBrowserOn } from "./sites/gate.js";
+import { cloudBrowserOn, setServerBrowser } from "./sites/gate.js";
 import { SITE_READ_PAISE } from "./sites/read.js";
 import { Sites } from "./sites/service.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
@@ -77,7 +77,7 @@ import { readOrderAsk } from "./sites/history/ask.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
 import { catalogFor } from "./sites/catalog.js";
-import { planFromLogins, planLine, planOrder, wantsNew } from "./sites/history/plan.js";
+import { planLine, planOrder, starterPicks, wantsNew } from "./sites/history/plan.js";
 import { SITE_TASTE_PAISE } from "./sites/history/taste/profile.js";
 import { SITE_DISCOVER_PAISE } from "./sites/history/taste/discover.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
@@ -665,6 +665,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
+    // A browser of its own: sites are signed in to HERE, looked at with the phone off, and their orders pages teach
+    // their order history as the clock reads them (sites/gate.ts serverBrowserOn, sites/service.ts onOrdersPage).
+    setServerBrowser(!!visit && !!panels);
+    sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, { sites, ...(panels ? { panels } : {}) });
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId) });
     talkOrders = {
@@ -673,15 +677,18 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         if (!ask) return null;
         const had = await histories.histories(userId);
         // No orders read yet: the site they are signed in to, opened for them, rather than the door's "I can't".
-        if (!had.length) {
+        // "A record with no orders in it" is nothing to plan from either (the read ran and found none): the same road.
+        if (!had.some((h) => h.orders.some((o) => !o.cancelled))) {
           const logins = (await sites.logins(userId).catch(() => [])).filter((l) => !l.needsSignIn);
           // A site held on this phone whose orders can be read: read them now, on the phone, and answer with the picks then.
           const readable = logins.find((l) => l.onPhone && historySite(l.site) && (!ask.site || ask.site === l.site) && (!ask.kind || kindOf(l.site).kind === ask.kind));
-          if (readable) {
+          // Only while that read is really due: one that ran and found nothing is not waited on again.
+          if (readable && (await histories.due(userId, readable.site).catch(() => false))) {
             const name = catalogFor(readable.site)?.name ?? readable.site;
             return { options: [], wait: { site: readable.site, words }, line: `Let me look at what you order on ${name}.` };
           }
-          const opened = planFromLogins(logins.map((l) => l.site), ask);
+          // Nothing known of them: picks for the hour, never a question back (plan.ts starterPicks).
+          const opened = starterPicks(logins.map((l) => l.site), ask, Date.now(), tz);
           return opened.length ? { options: opened, line: planLine(opened) } : null;
         }
         // Something they have never ordered: a live look on the web for it, read through their taste, held to seconds.

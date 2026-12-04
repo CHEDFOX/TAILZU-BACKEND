@@ -16,6 +16,8 @@ const {
   createDeviceLinks, memoryLinkStore, normalizeCode, showCode, cleanDeviceName, hashOf, LINK_TTL_MS, EXCHANGE_GRACE_MS, TOKEN_RE,
 } = await import("../src/auth/deviceLink.js");
 const { registerDeviceLinkRoutes, linkUrl } = await import("../src/routes/account/deviceLink.js");
+const { mintSignIn } = await import("../src/auth/deviceLink.js");
+const { realEmail, isSignInAddress, signInAddressFor } = await import("../src/auth/signInAddress.js");
 const { logUrl } = await import("../src/observability.js");
 const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
@@ -132,11 +134,14 @@ describe("the link request", () => {
     expect(await links.view({ code: old.code })).toBeNull();
   });
 
-  it("only a real account with an address can approve; a sign-in that cannot be made says so", async () => {
+  it("any real account can approve, by address or by number; a sign-in that cannot be made says so", async () => {
     const { links } = service();
     const r = await links.create({});
     expect(await links.decide({ token: r.token }, { id: "static-abc123" }, true)).toEqual({ ok: false, error: "not_allowed" });
     expect(await links.decide({ token: r.token }, { id: AANYA.id }, true)).toEqual({ ok: false, error: "no_email" });
+    // A number-only account approves too: the computer is signed in as it (mintSignIn gives it a sign-in address).
+    const byNumber = await links.create({});
+    expect(await links.decide({ token: byNumber.token }, { id: AANYA.id, phone: "919876543210" }, true)).toMatchObject({ ok: true });
     expect(await links.decide({ token: "nope" }, AANYA, true)).toEqual({ ok: false, error: "not_found" });
     expect(await links.decide({}, AANYA, true)).toEqual({ ok: false, error: "not_found" });
     const failing = service({ mint: async () => ({ error: "failed" }) });
@@ -157,7 +162,7 @@ describe("the routes", () => {
   async function server(o: { links?: ReturnType<typeof service>["links"] | null; who?: Record<string, { id: string; email?: string }> } = {}) {
     const app = Fastify();
     const s = service();
-    const who = o.who ?? { "Bearer aanya": AANYA, "Bearer ravi": RAVI, "Bearer phone-only": { id: "33333333-3333-4333-8333-333333333333" } };
+    const who = o.who ?? { "Bearer aanya": AANYA, "Bearer ravi": RAVI, "Bearer nobody": { id: "33333333-3333-4333-8333-333333333333" }, "Bearer by-number": { id: "44444444-4444-4444-8444-444444444444", phone: "919876543210" } };
     registerDeviceLinkRoutes(app, { links: o.links === undefined ? s.links : o.links, limits: false, resolve: async (h) => (h && who[h]) || null });
     await app.ready();
     return { app, s };
@@ -190,9 +195,11 @@ describe("the routes", () => {
     // Typed, the same request.
     expect((await post(app, "/v1/auth/link/view", { code: made.code }, "aanya")).json().deviceName).toBe("Office PC");
     expect((await post(app, "/v1/auth/link/view", { code: "ZZZZ-ZZZZ" }, "aanya")).statusCode).toBe(404);
-    // A number-only account is told before it can press anything, and refused if it does.
-    expect((await post(app, "/v1/auth/link/view", { token: made.token }, "phone-only")).json().canApprove).toBe(false);
-    expect((await post(app, "/v1/auth/link/approve", { token: made.token }, "phone-only")).statusCode).toBe(409);
+    // An account with neither an address nor a number is told before it can press anything, and refused if it does.
+    expect((await post(app, "/v1/auth/link/view", { token: made.token }, "nobody")).json().canApprove).toBe(false);
+    expect((await post(app, "/v1/auth/link/approve", { token: made.token }, "nobody")).statusCode).toBe(409);
+    // A number-only account can approve, and sees its number as the account the computer signs in as.
+    expect((await post(app, "/v1/auth/link/view", { token: made.token }, "by-number")).json()).toMatchObject({ canApprove: true, account: "+919876543210" });
     // The window, before: pending. Then approved; then the sign-in, once.
     expect((await post(app, "/v1/auth/link/poll", { token: made.token, secret: made.secret })).json().status).toBe("pending");
     expect((await post(app, "/v1/auth/link/approve", { token: made.token }, "aanya")).json()).toEqual({ ok: true, deviceName: "Office PC" });
@@ -290,7 +297,7 @@ describe("bots.link on the phone", () => {
     expect(texts((await build("phone", { c: "AAAA-AAAA" })).root!)).toContain("That code didn't work");
     expect(texts((await build("phone", { l: TOKEN }, { ...VIEW, status: "used" })).root!)).toContain("Already approved");
     const phoneOnly = await build("phone", { l: TOKEN }, { ...VIEW, canApprove: false, account: undefined });
-    expect(texts(phoneOnly.root!)).toContain("Sign in with your number there");
+    expect(texts(phoneOnly.root!)).toContain("This account can't approve it");
     expect(texts(phoneOnly.root!)).not.toContain("Approve");
   });
 
@@ -323,5 +330,68 @@ describe("held polls", () => {
     expect(Date.now() - started).toBeLessThan(500);
     await links.decide({ token: r.token }, AANYA, true);
     expect(await held).toMatchObject({ status: "approved" });
+  });
+});
+
+describe("the computer's sign-in, minted for whatever account the phone is signed in with", () => {
+  /** Supabase's admin API, as mintSignIn uses it: the accounts, and what was asked of it. */
+  function admin(users: Record<string, { email?: string | null; phone?: string | null }>, o: { updateFails?: boolean } = {}) {
+    const asked: Array<[string, unknown]> = [];
+    const sb = {
+      auth: {
+        admin: {
+          getUserById: async (id: string) => (users[id] ? { data: { user: { id, ...users[id] } }, error: null } : { data: { user: null }, error: { message: "no" } }),
+          updateUserById: async (id: string, attrs: { email?: string }) => {
+            asked.push(["update", { id, ...attrs }]);
+            if (o.updateFails) return { data: { user: null }, error: { message: "nope" } };
+            users[id] = { ...users[id], email: attrs.email };
+            return { data: { user: { id, ...users[id] } }, error: null };
+          },
+          generateLink: async (p: { type: string; email: string }) => {
+            asked.push(["link", p]);
+            return { data: { properties: { hashed_token: `hash-of-${p.email}` } }, error: null };
+          },
+        },
+      },
+    };
+    return { sb: sb as never, asked };
+  }
+  const ID = "44444444-4444-4444-8444-444444444444";
+
+  it("an account with an address: a magic link for it, and nothing about the account changes", async () => {
+    const { sb, asked } = admin({ [ID]: { email: "aanya@example.in" } });
+    expect(await mintSignIn(ID, sb)).toEqual({ tokenHash: "hash-of-aanya@example.in", type: "magiclink" });
+    expect(asked.map((a) => a[0])).toEqual(["link"]);
+  });
+
+  it("a number-only account: given its own sign-in address once (confirmed, so no mail), then the same magic link", async () => {
+    const users = { [ID]: { email: null, phone: "919876543210" } };
+    const { sb, asked } = admin(users);
+    const address = signInAddressFor(ID);
+    expect(address).toBe(`phone-${ID}@signin.x0bot.com`);
+    expect(await mintSignIn(ID, sb)).toEqual({ tokenHash: `hash-of-${address}`, type: "magiclink" });
+    expect(asked).toEqual([["update", { id: ID, email: address, email_confirm: true }], ["link", { type: "magiclink", email: address }]]);
+    // The next computer: the address is there already, so nothing is changed again.
+    asked.length = 0;
+    expect(await mintSignIn(ID, sb)).toEqual({ tokenHash: `hash-of-${address}`, type: "magiclink" });
+    expect(asked.map((a) => a[0])).toEqual(["link"]);
+  });
+
+  it("neither an address nor a number, or the address not set: no sign-in", async () => {
+    expect(await mintSignIn(ID, admin({ [ID]: {} }).sb)).toEqual({ error: "no_email" });
+    const failing = admin({ [ID]: { phone: "919876543210" } }, { updateFails: true });
+    expect(await mintSignIn(ID, failing.sb)).toEqual({ error: "failed" });
+    expect(failing.asked.map((a) => a[0])).toEqual(["update"]);
+    expect(await mintSignIn(ID, null)).toEqual({ error: "failed" });
+  });
+
+  it("the sign-in address is no one's: the server reads it as no address at all", () => {
+    expect(isSignInAddress(signInAddressFor(ID))).toBe(true);
+    expect(isSignInAddress("PHONE-X@SIGNIN.X0BOT.COM")).toBe(true);
+    expect(realEmail(signInAddressFor(ID))).toBeUndefined();
+    expect(realEmail("aanya@example.in")).toBe("aanya@example.in");
+    expect(realEmail("someone@x0bot.com")).toBe("someone@x0bot.com");
+    expect(realEmail(null)).toBeUndefined();
+    expect(realEmail("")).toBeUndefined();
   });
 });

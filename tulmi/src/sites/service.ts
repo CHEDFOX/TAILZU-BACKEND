@@ -17,8 +17,9 @@
  * A failed read is not a blank card. The watch keeps what it had, because an empty card reads as "nothing is
  * happening", which is a lie about a parcel that is merely on a page we misread.
  */
-import { hostOf, mayUseCloudBrowser, siteAllowed, siteOf, watchLimits } from "./gate.js";
+import { hostOf, mayUseCloudBrowser, serverBrowserOn, siteAllowed, siteOf, watchLimits } from "./gate.js";
 import { looksSignedOut, readCard, type ReadDeps } from "./read.js";
+import { catalogFor } from "./catalog.js";
 import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
 import type { SiteCard } from "../../../shared/types/api.js";
 import type { SiteState, VisitOptions, VisitedPage } from "../web/browser/types.js";
@@ -56,7 +57,17 @@ export class Sites {
   async signIn(userId: string, site: string, state: SiteState, who?: string): Promise<void> {
     this.allowed(userId, site);
     await this.store.saveLogin(userId, site, state as SiteProfile, who);
+    // Held HERE: its orders page is watched from the start, so its new activity is seen with the phone off and its
+    // orders are learned as they come (the clock, sites/clock.ts; history, onOrdersPage).
+    const orders = catalogFor(site)?.orders;
+    if (orders && serverBrowserOn() && !(await this.store.watchesOf(userId, ["open"]).catch(() => [])).some((w) => w.url === orders)) {
+      await this.watch(userId, orders, "Your orders").catch(() => undefined);
+    }
   }
+
+  /** What a read of a site's own orders page is also given to: the person's order history (server.ts, sites/history). */
+  private ordersHook: ((userId: string, site: string, page: VisitedPage) => Promise<unknown>) | null = null;
+  onOrdersPage(fn: (userId: string, site: string, page: VisitedPage) => Promise<unknown>): void { this.ordersHook = fn; }
 
   /**
    * SIGNED IN ON THE PHONE. The app's WebView saw the site's sign-in give way to a signed-in page, and says so. Nothing
@@ -206,12 +217,16 @@ export class Sites {
     if (o.fromPhone) await this.store.saveLogin(w.ownerId, w.site, { cookies: [], onPhone: true }, o.who).catch(() => undefined);
     else await this.store.saveLogin(w.ownerId, w.site, page.state as SiteProfile, o.who).catch(() => undefined);
 
+    // THEIR ORDERS PAGE: what it shows is also their order history, learned from the same read (no second visit).
+    const ordersPage = catalogFor(w.site)?.orders === w.url;
+    if (ordersPage && this.ordersHook) await this.ordersHook(w.ownerId, w.site, page).catch(() => undefined);
     const card = this.d.read ? await readCard(w.ownerId, w.label, page, this.d.read) : null;
     if (!card) {
       await this.store.saveRead(w.id, undefined, "open", this.now() + every);
       return { card: null, outcome: "failed" };
     }
-    const done = card.done === true;
+    // An orders page is never "done": it is where their next order shows up, so it is looked at for as long as they are signed in.
+    const done = card.done === true && !ordersPage;
     await this.store.saveRead(w.id, card, done ? "done" : "open", done ? undefined : this.now() + every);
     return { card, outcome: done ? "done" : "read" };
   }

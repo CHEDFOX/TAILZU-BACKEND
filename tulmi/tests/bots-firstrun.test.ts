@@ -395,6 +395,27 @@ describe("the gate: Welcome, Sign in, Code on the sign-in the app already runs",
       expect(actions(t)).toEqual(expect.arrayContaining([{ kind: "setState", path: "signing", value: true }, { kind: "setState", path: "signing", value: false }]));
     }
   });
+  it("the window's sign-in steps have no mark and name on top, and the line says it signs in or makes an account", async () => {
+    const mark = (n: Node) => walk(n).some((x) => x.props?.accessibilityLabel === "X0 Bot");
+    const t = botsAuthTree({ ...opts, desktop: true }) as unknown as Node;
+    expect(texts(t)).not.toContain("X0 Bot");
+    expect(mark(t)).toBe(false);
+    for (const page of ["bots.welcome", "bots.sign-in", "bots.sign-code"]) {
+      const s = await build(page, "desktop");
+      expect(texts(s.root!), page).not.toContain("X0 Bot");
+      expect(mark(s.root!), page).toBe(false);
+    }
+    // The pages after sign-in keep it.
+    expect(mark((await build("bots.language", "desktop")).root!)).toBe(true);
+    for (const desktop of [false, true]) {
+      const lines = texts(botsAuthTree({ ...opts, desktop }) as unknown as Node);
+      expect(lines).toEqual(expect.arrayContaining([
+        "Sign in to your account, or make a new one. We text you a 6-digit code.",
+        "Sign in to your account, or make a new one. We email you a 6-digit code.",
+      ]));
+      expect(lines.some((l) => /This makes your account/.test(l))).toBe(false);
+    }
+  });
   it("leaves out what the build cannot serve", () => {
     const t = botsAuthTree({ ...opts, googleHidden: true, appleHidden: true }) as unknown as Node;
     const types = walk(t).map((n) => n.type);

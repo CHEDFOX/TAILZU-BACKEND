@@ -121,6 +121,25 @@ export function updateFor(appVersion: unknown, os: unknown, fallbackLatest = "")
   return { version: latest, url: `${origin}/downloads/${FILES[o]}`, ...(sha512 ? { sha512 } : {}) };
 }
 
+/** X0 Bot's page in the Microsoft Store app, where its own Update button is. */
+export const STORE_PRODUCT_URL = "ms-windows-store://pdp/?ProductId=9N3GX0XHQ7MX";
+
+/**
+ * THE UPDATE A MICROSOFT STORE INSTALL HAS WAITING, as that install reports it: the version the Store holds for it,
+ * when the window says it can put it in from the card ("DeskStoreUpdate") and it is newer than the build asking.
+ *
+ * Not the site's latest: the Store certifies each build a couple of hours after the site has it, and a Store copy can
+ * only be offered what the Store really has. The window says so only when the Store will not put it in by itself
+ * (its automatic updates are off, or the network is metered); otherwise the copy updates itself and no card is needed.
+ */
+export function storeUpdateFor(appVersion: unknown, ready: unknown, can: ReadonlySet<string> | undefined): string | null {
+  if (!can?.has("DeskStore") || !can.has("DeskStoreUpdate")) return null;
+  const current = String(appVersion ?? "").trim();
+  const next = String(ready ?? "").trim();
+  if (!VERSION.test(current) || !VERSION.test(next) || compareVersions(current, next) >= 0) return null;
+  return next;
+}
+
 /** The direct installer link for this OS, for the tray's notification. */
 export function installerUrl(os: unknown): string | null {
   const o = desktopOs(os);

@@ -1100,6 +1100,8 @@ export interface AgentJob {
 
 export interface AgentPicture {
   region: "element" | "window";
+  /** The whole window, sent to be acted on, not only asked about (capability "PictureHands"): the step's places are where to click. */
+  act?: boolean;
 }
 
 /** What a step's clip is: always of the whole window. `seconds` as the device recorded it (1–30, rounded), `sound`
@@ -1109,7 +1111,8 @@ export interface AgentVideo {
   sound: boolean;
 }
 
-export type AgentActionKind = "press" | "set" | "type" | "key" | "scroll" | "focus" | "open";
+/** "click" and "drag" act at places in the step's picture: sent only to a device that said "PictureHands", on a step that carried one. */
+export type AgentActionKind = "press" | "set" | "type" | "key" | "scroll" | "focus" | "open" | "click" | "drag";
 export type AgentRisk = "free" | "confirm" | "always";
 
 /** What a mark is: box, circle, underline and highlight go around or under
@@ -1290,7 +1293,8 @@ export interface ApprovalButton {
 /** One of an action event's `more`: the action event's own fields, without `t` or a `more` of its own. */
 export interface AgentChainedAction {
   kind: AgentActionKind;
-  id?: string; text?: string; keys?: string; dir?: string; app?: string;
+  /** `url` on an "open": a web page by its address, sent only to a device that said "OpenUrl"; `app` is the site's name. */
+  id?: string; text?: string; keys?: string; dir?: string; app?: string; url?: string;
   risk: AgentRisk; confirm?: string;
 }
 
@@ -1304,6 +1308,8 @@ export type AgentEvent =
   | { t: "say"; text: string; locale?: string; append?: boolean }
   /** `id` is always one of this request's elements. */
   | { t: "point"; id: string; caption?: string }
+  /** Open Ask's card: they asked to see it written. Sent only to a device that said "CardOnDemand"; display only. */
+  | { t: "card" }
   /** A do-run's plan, ≤ 6 short lines. */
   | { t: "steps"; items: string[] }
   /** A mark on the screen, drawn as the answer explains; display only, in
@@ -1315,7 +1321,11 @@ export type AgentEvent =
    *  when the risk is not "free". */
   | {
       t: "action"; kind: AgentActionKind;
-      id?: string; text?: string; keys?: string; dir?: string; app?: string;
+      /** `url` on an "open": a web page by its address, sent only to a device that said "OpenUrl"; `app` is the site's name. */
+      id?: string; text?: string; keys?: string; dir?: string; app?: string; url?: string;
+      /** A "click" or "drag": where, as 0–1000 across and down the picture this step was sent with (`at` is a drag's start, `to`
+       *  its end); `button` "right" and `count` 2 for a right or double click; `label` what it acts on, in the app's words. */
+      at?: [number, number]; to?: [number, number]; button?: "left" | "right"; count?: 1 | 2; label?: string;
       risk: AgentRisk; confirm?: string;
       /** The actions after this one, in order, to a device that asked for them (capability "ActionBatch"): each named by
        *  an id from the SAME screen this step was sent with, each with its own risk. The device runs them one after the

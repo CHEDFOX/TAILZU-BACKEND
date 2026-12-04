@@ -24,7 +24,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError, type Bots } from "../../bots/index.js";
-import type { BotChat, TurnBy, TurnDid, TurnFile } from "../../botsBots/chat.js";
+import type { BotChat, ChatTurn, TurnBy, TurnDid, TurnFile } from "../../botsBots/chat.js";
 import { filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
@@ -233,10 +233,22 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // AN ORDER, ASKED FOR: what they usually have, from their own orders on a food site, as a card to tap (src/sites/history).
       // Read off the words alone (no model) and answered with no model either; nothing is spent, and the card only opens the
       // site with the cart filled — they still check it and pay there. With no history to go on, the door answers as before.
+      // What was said just before in this thread: so a follow-up is read as one, by the order path and by the door alike.
+      const before = await (session ? s.chat.ofSession(s.user.id, session, 6) : s.chat.recent(s.user.id, TALK_SLUG, 6)).catch(() => [] as ChatTurn[]);
+      const recent = before.filter((t) => t.role === "me" && t.text).slice(-3).map((t) => ({ said: t.text.slice(0, 500) }));
       const orders = parts.orders?.() ?? null;
       if (orders && !files.length) {
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
-        const plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
+        let plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
+        // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light"): read with the order it answers, so the thread
+        // carries on instead of starting over. Only right after Talk's own order turn.
+        if (!plan && said.split(/\s+/).length <= 6) {
+          const lastBot = [...before].reverse().find((t) => t.role === "bot");
+          const lastMe = [...before].reverse().find((t) => t.role === "me");
+          if (lastBot && (lastBot.did?.order || lastBot.did?.orderWait) && lastMe?.text) {
+            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz).catch(() => null);
+          }
+        }
         if (plan) {
           const did: TurnDid = plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
@@ -257,6 +269,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           message, bot: read.bot, device: b.device === "desktop" ? "desktop" : "phone", mode: b.mode === "voice" ? "voice" : "text", draw: true,
           // Talk's bot, whichever answers, may use every app they connected and knows their signed-in sites.
           everyApp: true,
+          ...(recent.length ? { recent } : {}),
           ...(typeof b.tz === "number" ? { tz: b.tz } : {}),
           ...(sent.length ? { attachments: sent } : {}),
           ...(typeof b.streamId === "string" && b.streamId ? { streamId: b.streamId } : {}),

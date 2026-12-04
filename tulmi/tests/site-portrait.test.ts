@@ -300,6 +300,41 @@ describe("learning from the orders page, with the watcher's manners", () => {
     expect(r.calls()).toBe(0);
   });
 
+  it("a read that found nothing is tried again in half an hour, and how it went is kept for the Sites screen", async () => {
+    const { RETRY_MS } = await import("../src/sites/history/service.js");
+    const r = await rig();
+    const out = await r.h.phoneRead(U, SITE, { ...r.page("Login Enter your phone number"), finalUrl: "https://www.swiggy.com/auth", title: "Login" });
+    expect(out.outcome).toBe("signed_out");
+    expect(await r.h.readers(U)).toEqual([]);
+    expect((await r.h.lastReads(U))[0]).toMatchObject({ site: SITE, outcome: "signed_out", orders: 0 });
+    r.tick(RETRY_MS);
+    expect(await r.h.readers(U)).toHaveLength(1);
+    expect(await r.h.phoneRead(U, SITE, r.page())).toEqual({ outcome: "learned", added: 1 });
+    expect((await r.h.lastReads(U))[0]).toMatchObject({ outcome: "learned", orders: 1 });
+  });
+
+  it("a login held on the server learns its orders from the clock's read, with no twelve-hour wait; a phone one is refused", async () => {
+    const r = await rig();
+    await expect(r.h.serverRead(U, SITE, r.page())).rejects.toMatchObject({ code: "not_on_server" });
+    await r.logins.saveLogin(U, SITE, { cookies: [{ name: "sid", value: "x" }] } as never);
+    expect(await r.h.serverRead(U, SITE, r.page())).toEqual({ outcome: "learned", added: 1 });
+    r.tick(30_000);
+    // The next read straight after: no floor of its own (the watch keeps that), and an unchanged page costs no model call.
+    expect((await r.h.serverRead(U, SITE, r.page())).outcome).toBe("same");
+    expect(r.calls()).toBe(1);
+  });
+
+  it("asks to be read again until the orders have drawn, only on a build that can wait", async () => {
+    const { historyRead } = await import("../src/sites/history/phone.js");
+    expect(historyRead(SITE, { wait: true })).toContain("return { wait: true }");
+    expect(historyRead(SITE, { wait: true })).toContain("if (true)");
+    expect(historyRead(SITE)).toContain("if (false)");
+    const { readWords } = await import("../src/experience/bots/screens/sites.js");
+    expect(readWords({ site: SITE, outcome: "learned", at: 1, orders: 23 })).toBe("Your orders: 23 read");
+    expect(readWords({ site: SITE, outcome: "signed_out", at: 1, orders: 0 })).toMatch(/asked to sign in again/);
+    expect(readWords({ site: SITE, outcome: "failed", at: 1, orders: 0 })).toMatch(/couldn't read them yet/);
+  });
+
   it("refuses a page from another site, a site with no history, and a login not held on the phone", async () => {
     const r = await rig();
     await expect(r.h.phoneRead(U, SITE, { ...r.page(), finalUrl: "https://evil.example/orders" })).rejects.toMatchObject({ code: "wrong_site" });

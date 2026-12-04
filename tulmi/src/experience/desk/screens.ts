@@ -25,6 +25,7 @@
 import type { NavigationShell, Node, ActionRef, ScreenResponse } from "../../../../shared/types/sdui.js";
 import { en as w } from "../../connectors/words.js";
 import { sw as say } from "../settingsWords.js";
+import { STORE_PRODUCT_URL } from "../desktopRelease.js";
 import { HEADING_FACE } from "../touches.js";
 import { deskApp } from "./app.js";
 import { deskAssistantName } from "./assistantName.js";
@@ -130,6 +131,38 @@ export function updateCard(u: { version: string; url: string; sha512?: string },
   ], { borderBottom: "1px solid var(--d-rule)" });
 }
 
+/**
+ * THE UPDATE, FROM THE MICROSOFT STORE, PUT IN FROM HERE.
+ *
+ * A Store install updates itself when the Store lets it (desktop storeUpdate.js). When the Store will not do it by
+ * itself (its automatic updates are off, or the network is metered), the window says which version is waiting, and
+ * this card asks for it: the Store's own small window comes up over this one to confirm and install, and X0 Bot opens
+ * again on the new version. Where the Store cannot be asked from here, the Store opens on X0 Bot's page, at its
+ * Update button. Never the site's installer: on a Store install that would put a second copy beside it.
+ */
+export function storeUpdateCard(version: string): Node {
+  const install: ActionRef = {
+    kind: "installUpdate", store: true, version, url: STORE_PRODUCT_URL, sha512: "",
+    words: {
+      downloading: "Asking the Microsoft Store. Confirm in its window.",
+      installing: "Installing. X0 Bot opens again in a moment.",
+      failed: "The update didn't finish. Try again.",
+      manual: "The Microsoft Store is open on X0 Bot. Press Update there.",
+      canceled: "Not updated. It's here whenever you want it.",
+    },
+  };
+  return stack([
+    row([
+      stack([
+        text("Update", "d-eyebrow"),
+        text(`X0 Bot ${version} is ready.`, "d-written", { marginTop: 4 }),
+        { ...text("From the Microsoft Store. It installs and opens again. You stay signed in.", "d-lede", { marginTop: 2 }), bind: { content: "upd.line" } },
+      ], { flex: 1, minWidth: 0 }),
+      { ...link("Update now", install, "d-btn"), visibleIf: { falsy: "upd.busy" } },
+    ], { align: "center", gap: 24, justify: "between", flexWrap: "wrap", paddingTop: 18, paddingBottom: 18 }, "d-room-inner"),
+  ], { borderBottom: "1px solid var(--d-rule)" });
+}
+
 function deskPage(screenId: string, ctx: DeskContext): ScreenResponse | null {
   switch (screenId) {
     case "desk_today": return deskToday(ctx);
@@ -175,5 +208,6 @@ export function buildDeskScreen(screenId: string, ctx: DeskContext): ScreenRespo
   const s = deskPage(screenId, ctx);
   if (s && ctx.onboard) headingFace(s.root);
   if (s?.root && ctx.update) s.root.children = [updateCard(ctx.update, !!ctx.selfUpdate), ...(s.root.children ?? [])];
+  else if (s?.root && ctx.storeUpdate) s.root.children = [storeUpdateCard(ctx.storeUpdate), ...(s.root.children ?? [])];
   return s;
 }

@@ -3,7 +3,7 @@
  */
 
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { streamed, SENT_WORDS, failed, start as momentStart, askMoment } from "../../askMoment.js";
+import { streamed, SENT_ATTACHMENTS, SENT_WORDS, failed, start as momentStart, askMoment } from "../../askMoment.js";
 import {
   type BotsCtx, seq, SCREENS, keptOffline, row, text, C, box, col, when, labelled, meta, listCard, listRow, type LiveBot, open, icon, page,
   roundButton, back, divider, sectionLabel, grow, primaryButton, statusMark,
@@ -56,10 +56,12 @@ function candidates(ctx: BotsCtx): string[] {
 
 /** Send what is in `ask` to the bot in `route` (or let the front door pick), then open the answer. */
 function sendAsk(ctx: BotsCtx): ActionRef {
-  // The words go up as the person's bubble and the box clears at once (askMoment.ts); the answer is written in as it comes.
+  // The words go up as the person's bubble and the box clears at once (askMoment.ts); the answer is written in as it comes. The
+  // files go with them, off the box at once, and back on it if the send fails.
+  const files = ctx.params.file || canUpload(ctx) ? { attach: "attach", shots: "shots" } : undefined;
   const ask = (bot: string): ActionSpec => streamed(ctx, {
     kind: "callEndpoint", method: "POST", path: "/v1/shell/ask",
-    body: { message: SENT_WORDS, bot, device: ctx.client, mode: "text", tz: ctx.tzOffsetMinutes, ...(ctx.params.file || canUpload(ctx) ? { attachments: "$state.attach" } : {}) },
+    body: { message: SENT_WORDS, bot, device: ctx.client, mode: "text", tz: ctx.tzOffsetMinutes, ...(files ? { attachments: SENT_ATTACHMENTS } : {}) },
     assignTo: "asked",
     onSuccess: seq(
       { kind: "setState", path: "asking", value: false },
@@ -68,10 +70,10 @@ function sendAsk(ctx: BotsCtx): ActionRef {
         params: { message: SENT_WORDS, answer: "$state.asked.shell.text", bot: "$state.asked.shell.bot.slug", upi: "$state.asked.shell.upi", needs: "$state.asked.shell.needs", job: "$state.asked.shell.job", routine: "$state.asked.shell.routine.token", finds: "$state.asked.shell.finds" },
       },
     ),
-    onError: failed({ busy: "asking", from: "ask", then: toast("Couldn't reach your bots. Try again.", "error") }),
+    onError: failed({ busy: "asking", from: "ask", ...(files ? { files } : {}), then: toast("Couldn't reach your bots. Try again.", "error") }),
   });
   return seq(
-    ...momentStart({ message: "$state.ask", from: "ask", busy: "asking" }),
+    ...momentStart({ message: "$state.ask", from: "ask", busy: "asking", ...(files ? { files } : {}) }),
     { kind: "condition", if: { truthy: "route.slug" }, then: ask("$state.route.slug"), else: ask("any") },
   );
 }
@@ -179,7 +181,7 @@ export function askCompose(ctx: BotsCtx, pre: Route | undefined) {
     when({ truthy: "route.slug" }, text("", { size: 13, color: C.meta, lineHeight: 17, align: "center", bind: "route.hint" })),
   ]);
   // The ask out: their words as a bubble, Tailzu carrying it (askMoment.ts).
-  const asking = askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Asking…", bubble: "surface" });
+  const asking = askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Asking…", bubble: "surface", files: !!ctx.params.file || canUpload(ctx) });
   const fileChip = canUpload(ctx) ? [uploadChip("attach")] : fileName ? [row([icon("clip", { size: 16 }), text(fileName, { size: 13, lineHeight: 17, lines: 1, style: { flexShrink: 1 } })], {
     gap: 8, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.surface, alignSelf: "flex-start",
   })] : [];

@@ -38,7 +38,7 @@ import {
   card, open, SCREENS, primaryButton,
 } from "../../kit.js";
 import type { BotsDeps } from "../../live.js";
-import { askMoment, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
+import { askMoment, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
 import { answerBlocks, answerShare, bubble, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
 import { findsCards } from "../finds.js";
@@ -46,7 +46,7 @@ import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
 import { orderCards, orderCardsOf } from "../sites/orderCard.js";
 import { historyReaders } from "../sites/forYou.js";
-import { planFromLogins } from "../../../../sites/history/plan.js";
+import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
@@ -166,8 +166,8 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): No
     ], { gap: 10 })];
   }
   const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
-  const looked = !!w && w.turn === t.id;
-  return [...(looked ? [meta(`I couldn't find past orders on ${name} yet, so here it is to pick from.`, { size: 13 })] : []), ...orderCardsOf(ctx, planFromLogins([site], ask))];
+  // The read found no orders: picks for the hour, never a question back (plan.ts starterPicks).
+  return orderCardsOf(ctx, starterPicks([site], ask, Date.now(), ctx.tzOffsetMinutes));
 }
 
 /**
@@ -364,8 +364,10 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
     // said "$state.draft.bot" would resolve it AFTER the clear, find nothing, and send "/plan …" to no bot at all,
     // silently. So the two marks are copied beside the words first, exactly as the words themselves are (`sent`).
     ...(o.bot ? { bot: `$state.${BOT}` } : {}), ...(o.to ? { to: `$state.${TO}` } : {}),
-    ...(o.attach ? { attachments: `$state.${ATTACH}` } : {}),
+    // The files go up with the bubble and off the box at once (askMoment.ts), so the call sends the copy that went up.
+    ...(o.attach ? { attachments: SENT_ATTACHMENTS } : {}),
   };
+  const files = o.attach ? { attach: ATTACH, shots: SHOTS } : undefined;
   const clear = (p: string): ActionSpec => ({ kind: "clearState", path: p });
   const call: ActionSpec = {
     // No `assignTo`: the answer that matters is the kept turn, which the refresh below brings with everything drawn
@@ -374,16 +376,15 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
     onSuccess: seq(
       setState("asking", false),
       ...(o.bot ? [clear(BOT)] : []), ...(o.to ? [clear(TO)] : []),
-      ...(o.attach ? [clear(ATTACH), clear(SHOTS)] : []),
       refresh,
-      ...momentDone(),
+      ...momentDone({ files: !!files }),
     ),
-    // A send that failed puts the words back in the box; the marks go with them, so the chips are not lost either.
-    onError: momentFailed({ busy: "asking", from: o.from, then: toast("Couldn't reach your bots. Try again.", true) }),
+    // A send that failed puts the words back in the box, and the files; the marks go with them, so the chips are not lost either.
+    onError: momentFailed({ busy: "asking", from: o.from, ...(files ? { files } : {}), then: toast("Couldn't reach your bots. Try again.", true) }),
   };
   return seq(
     ...(o.bot ? [setState(BOT, o.bot)] : []), ...(o.to ? [setState(TO, o.to)] : []),
-    ...momentStart({ message: o.words, from: o.from, busy: "asking" }),
+    ...momentStart({ message: o.words, from: o.from, busy: "asking", ...(files ? { files } : {}) }),
     streamed(ctx, call),
   );
 }
@@ -410,7 +411,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   const above = (sendIt: ActionRef): Node[] => (up ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
   const key = insertKey(ctx, box);
   const moment = askMoment(ctx, {
-    slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15,
+    slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up,
   });
   const withKey = (field: Node): Node => (key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field);
   if (canMarks(ctx)) {
@@ -477,6 +478,8 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
     // Opens at the newest turn and stays there as answers come in, as a chat should (only for a build that keeps it).
     // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top.
     startAtEnd: !moving,
+    // But an answer on its way does not drag it: the page holds still while it is written in, and then shows it from its start.
+    holdEndWhile: "asking",
     // Pull-a-bot at both ends; what is new is a turn, and new turns land at the bottom.
     pullBot: { top: true, bottom: true, newAt: "bottom", items: turns.map((t) => t.id) },
     // The topics are live/topics.ts's, where every screen's are: this thread, every bot, and Activity.

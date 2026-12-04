@@ -33,6 +33,7 @@
  */
 import { getConfig } from "../config.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { signInAddressFor } from "./signInAddress.js";
 import { supabase } from "./supabase.js";
 import { deviceTokens } from "./deviceTokens.js";
 
@@ -171,7 +172,7 @@ const base64url = (b: Buffer): string => b.toString("base64").replace(/\+/g, "-"
 export interface DeviceLinks {
   create(o: { kind?: LinkKind; deviceName?: unknown; platform?: unknown; ip?: string | null; userAgent?: string | null }): Promise<Created>;
   view(ref: LinkRef): Promise<LinkView | null>;
-  decide(ref: LinkRef, user: { id: string; email?: string }, yes: boolean): Promise<Decision>;
+  decide(ref: LinkRef, user: { id: string; email?: string; phone?: string }, yes: boolean): Promise<Decision>;
   poll(token: string, secret: string, waitMs: number): Promise<PollAnswer | null>;
 }
 
@@ -242,12 +243,13 @@ export function createDeviceLinks(deps: DeviceLinkDeps): DeviceLinks {
     },
 
     async decide(ref, user, yes) {
-      // A real account: a static bearer is nobody's. The window's session is minted from the address, so approving a window
-      // needs one; a terminal gets a token of its own, so any account can approve it.
+      // A real account: a static bearer is nobody's. The window's session is minted from the address, or for an account that
+      // signs in with its number from a sign-in address of its own (mintSignIn), so it needs one or the other; a terminal
+      // gets a token of its own, so any account can approve it.
       if (!user.id || user.id.startsWith("static-")) return { ok: false, error: "not_allowed" };
       const r = await rowOf(ref);
       if (!r) return { ok: false, error: "not_found" };
-      if (yes && r.kind === "app" && !user.email) return { ok: false, error: "no_email" };
+      if (yes && r.kind === "app" && !user.email && !user.phone) return { ok: false, error: "no_email" };
       const at = now();
       if (r.status === "pending" && r.expiresAt <= at) return { ok: false, error: "expired" };
       if (r.status !== "pending") return { ok: false, error: "decided" };
@@ -411,15 +413,23 @@ export async function blankOldDeviceLinks(before: number, store?: LinkStore): Pr
 /**
  * A one-time sign-in for the account: Supabase's admin API makes a magic link for its address without sending it, and
  * only the link's hashed token comes back (the window redeems it at /auth/v1/verify with its own anon key). An account
- * with no address (a number-only sign-in) cannot be linked this way.
+ * that signs in with its number has no address, so it is given its own sign-in address first (auth/signInAddress.ts):
+ * whatever account the phone is signed in with, the computer is signed in as it.
  */
-async function mintSignIn(userId: string): Promise<Minted> {
-  const sb = supabase();
+export async function mintSignIn(userId: string, sbIn?: ReturnType<typeof supabase>): Promise<Minted> {
+  const sb = sbIn === undefined ? supabase() : sbIn;
   if (!sb) return { error: "failed" };
   const { data: got, error: readErr } = await sb.auth.admin.getUserById(userId);
   if (readErr || !got?.user) return { error: "failed" };
-  const email = got.user.email;
-  if (!email) return { error: "no_email" };
+  let email = got.user.email;
+  if (!email) {
+    if (!got.user.phone) return { error: "no_email" };
+    // Confirmed by the admin API: no mail goes out, and the number stays the way they sign in.
+    const address = signInAddressFor(userId);
+    const { error: setErr } = await sb.auth.admin.updateUserById(userId, { email: address, email_confirm: true });
+    if (setErr) return { error: "failed" };
+    email = address;
+  }
   const { data, error } = await sb.auth.admin.generateLink({ type: "magiclink", email });
   const tokenHash = data?.properties?.hashed_token;
   if (error || !tokenHash) return { error: "failed" };

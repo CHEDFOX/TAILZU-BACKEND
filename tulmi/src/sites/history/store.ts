@@ -12,7 +12,7 @@ import type { Discovery } from "./taste/discover.js";
 /** The most orders kept per site: two years of a weekly habit, and a portrait never needs more. */
 export const ORDERS_KEPT = 120;
 
-export interface HistoryMark { readAt?: number; hash?: string }
+export interface HistoryMark { readAt?: number; hash?: string; /** How the last read went (0122). */ outcome?: string }
 
 /** Something X0 did for them on a site: a cart it filled, new places it found. */
 export interface Did { ref: string; kind: "cart" | "found"; title: string; line?: string; at: number; image?: string }
@@ -64,15 +64,16 @@ export class HistoryStore {
 
   async mark(ownerId: string, site: string): Promise<HistoryMark> {
     if (!this.db) return { ...(this.marks.get(this.key(ownerId, site)) ?? {}) };
-    const { data } = await this.db.from("site_history").select("read_at, hash").eq("owner_id", ownerId).eq("site", site).maybeSingle();
+    const { data } = await this.db.from("site_history").select("read_at, hash, last_outcome").eq("owner_id", ownerId).eq("site", site).maybeSingle();
     const readAt = ms(data?.read_at);
-    return { ...(readAt ? { readAt } : {}), ...(data?.hash ? { hash: String(data.hash) } : {}) };
+    return { ...(readAt ? { readAt } : {}), ...(data?.hash ? { hash: String(data.hash) } : {}), ...(data?.last_outcome ? { outcome: String(data.last_outcome) } : {}) };
   }
 
   async setMark(ownerId: string, site: string, m: HistoryMark): Promise<void> {
     if (!this.db) { this.marks.set(this.key(ownerId, site), { ...m }); return; }
     await this.db.from("site_history").upsert({
       owner_id: ownerId, site, read_at: m.readAt ? new Date(m.readAt).toISOString() : null, hash: m.hash ?? null,
+      ...(m.outcome ? { last_outcome: m.outcome } : {}),
     }, { onConflict: "owner_id,site" });
   }
 

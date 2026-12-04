@@ -492,6 +492,17 @@ The other three:
   person; the same site seeing a heartbeat all day reads as a scraper, and a
   shop that shuts a real person's account has cost them more than this feature
   is worth.
+* `CLOUD_BROWSER_EVERY_SEC` — the same floor in seconds, from 30; it wins when
+  set. `30` looks at each watched page (orders, a parcel) about every half a
+  minute, which is the owner's call with the risk above. The clock ticks every
+  15 seconds and looks at one page at a time.
+
+With `WEB_BROWSER=local` on, sites are signed in to in this server's browser,
+even from a phone that could hold the sign-in itself, so they are looked at
+with the phone off. A site signed in on a phone before shows "Check with phone
+off" on the Sites screen: signing in once more moves it here. Each site's
+orders page is watched from its sign-in on, and every look at it also teaches
+the person's order history.
 
 The phone needs no update: the sign-in panel is a page this server writes,
 drawn in the `LiveView` node the app already has.
