@@ -101,6 +101,23 @@ export function wantsWords(said: string, names: string[] = []): boolean {
 }
 
 /**
+ * THEY ASKED TO SEE ASK'S CARD: "show me the card", "open the card", "put it on the card", "show it on screen", "card dikhao".
+ * A device that keeps the card closed (CardOnDemand) is sent the card at once, before any model (run.ts): the planner was
+ * found answering "I can't show a card here" when asked exactly this. Another kind of card named (a credit card, a SIM card, a
+ * Trello card) is not Ask's.
+ */
+const CARD_WANTED = [
+  /\b(?:show|open|bring up|pull up|put up|display|see)\b(?:\s+[\w']+){0,3}?\s+(?:the|your|ask'?s|that|this|a)\s+card\b/,
+  /\b(?:show|put|write|display|keep|give)\b(?:\s+[\w']+){0,4}?\s+on\s+(?:the\s+|your\s+|a\s+|my\s+)?(?:card|screen)\b/,
+  /\bcard\s+(?:dikhao|dikha\s*do|kholo|khol\s*do)\b/,
+];
+const OTHER_CARD = /\b(?:credit|debit|gift|sim|business|visiting|id|sd|memory|graphics|video|sound|report|trello|playing|greeting|birthday|boarding|loyalty|key|bank|atm|aadhaar|pan|ration|metro)\s+card\b/;
+export function wantsCard(said: string, names: string[] = []): boolean {
+  const clean = commandText(said, names);
+  return CARD_WANTED.some((re) => re.test(clean)) && !OTHER_CARD.test(clean);
+}
+
+/**
  * A question that goes on into a request: "find my resume and open it", "where's the invoice, move it to Taxes",
  * "show me my screenshots then delete the old ones". Opening as a question, it asks for something to be done after the
  * finding, so it is a command; the safe side still holds for everything else that opens as one.

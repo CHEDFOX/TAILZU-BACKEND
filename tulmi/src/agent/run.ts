@@ -54,7 +54,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
-import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
+import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsCard, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
 import { LineReader, LineSplitter, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
 import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
@@ -171,7 +171,8 @@ export const SEARCH_NOTE = "You can search the web now: SEARCH <words>. Use it w
   + "It ends your answer; you are then shown what was found in <found> and go on: SAY the answer from it, or act on it. Never say you cannot check or look something up: SEARCH it. Never SEARCH what the screen already shows. "
   + "To learn how to do something, SEARCH rather than opening a search page in their browser.";
 /** What teaches CARD, to a device that keeps Ask's card closed until it is wanted. */
-export const CARD_NOTE = "Ask's card is closed unless they want it: your words are heard, not read. CARD opens it, before your SAY lines, when they ask to see it (\"show me the card\", \"show it on screen\") or the answer is better read than heard (an address, a code, a list to copy).";
+export const CARD_NOTE = "You can open Ask's card now: CARD, a line of its own, before your SAY lines. The card is your own box on their screen, closed unless they want it, so your words are heard, not read. "
+  + "Open it when they ask to see it (\"show me the card\", \"show it on screen\") or the answer is better read than heard (an address, a code, a list to copy), then SAY what goes on it. Never say you cannot show the card.";
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
 const foundBlock = (results: string[]): string => (results.length ? `<found>\n${results.join("\n\n")}\n</found>` : "");
 
@@ -288,6 +289,8 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     ? decideFlow(ctx.flow, { req, said, first, mode, all: everythingSaid(req, said), names, media: !!(ctx.image || ctx.video) })
     : null;
   if (flow) sink.emit({ t: "flow", ...flow });
+  // They asked to see the card: it opens now, whatever the planner then writes (grammar.ts wantsCard).
+  if (req.capabilities?.includes("CardOnDemand") && wantsCard(said, names)) sink.emit({ t: "card" });
   if (flow?.media === "clip" || flow?.media === "picture") {
     sink.emit({ t: "look", why: flow.media === "clip" ? "something moving" : "something drawn" });
     return { path: "look", mode, words: 0, audioSeconds };

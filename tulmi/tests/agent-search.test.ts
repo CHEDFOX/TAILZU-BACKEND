@@ -12,6 +12,7 @@ process.env.NODE_ENV = "test";
 
 const { EventSink } = await import("../src/agent/protocol.js");
 const { runStep, SEARCH_NOTE, CARD_NOTE } = await import("../src/agent/run.js");
+const { wantsCard } = await import("../src/agent/grammar.js");
 const { LineReader, parseLine } = await import("../src/agent/lines.js");
 const { PRIVATE_NOTE, DO_NOTE, agentUserMessage } = await import("../src/agent/prompt.js");
 const { aboutX0, X0_NOTE } = await import("../src/agent/x0Guide.js");
@@ -111,6 +112,29 @@ describe("CARD", () => {
     expect(on.messages[0]).toContain(CARD_NOTE);
     expect(on.sent.filter((e) => e.t === "card")).toHaveLength(1);
     expect(on.sent.map((e) => e.t)).toEqual(expect.arrayContaining(["card", "say", "done"]));
+  });
+
+  it("opens when they ask to see it, before any model and whatever it writes; once, with the planner's CARD too", async () => {
+    const silent = await step(req("show me the card with the steps to make a folder", { capabilities: ["CardOnDemand"] }), ["SAY Open the folder, then New folder.\nDONE\n"]);
+    const kinds = silent.sent.map((e) => e.t);
+    expect(kinds.filter((t) => t === "card")).toHaveLength(1);
+    expect(kinds.indexOf("card")).toBeLessThan(kinds.indexOf("say"));
+    const both = await step(req("open the card", { capabilities: ["CardOnDemand"] }), ["CARD\nSAY Here it is.\nDONE\n"]);
+    expect(both.sent.filter((e) => e.t === "card")).toHaveLength(1);
+    const notAsked = await step(req("where is deliver", { capabilities: ["CardOnDemand"] }), ["POINT e2\nSAY Here.\nDONE\n"]);
+    expect(notAsked.sent.some((e) => e.t === "card")).toBe(false);
+    const oldDevice = await step(req("show me the card"), ["SAY ok\nDONE\n"]);
+    expect(oldDevice.sent.some((e) => e.t === "card")).toBe(false);
+  });
+
+  it("knows Ask's card from other cards", () => {
+    for (const s of ["show me the card with the steps", "open the card", "can you show it on screen", "put the steps on the card", "card dikhao", "X0, show me your card"]) expect(wantsCard(s, ["X0"]), s).toBe(true);
+    for (const s of ["show me my credit card details", "open the trello card for the login bug", "add a card", "what's on my screen", "show me the screen recording settings", "show me the cards on this board"]) expect(wantsCard(s, ["X0"]), s).toBe(false);
+  });
+
+  it("the note says CARD is a line it can write, and never to say it cannot show the card", () => {
+    expect(CARD_NOTE).toMatch(/You can open Ask's card now: CARD/);
+    expect(CARD_NOTE).toMatch(/Never say you cannot show the card/);
   });
 });
 
