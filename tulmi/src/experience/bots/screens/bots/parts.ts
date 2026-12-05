@@ -136,12 +136,15 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
  * it fills the rest of it (inputBox `grow`); without it the box was as wide as its placeholder and the bar stopped a third
  * of the way across the window.
  */
-export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef } = {}): Node {
+export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[] } = {}): Node {
   const go = ifFilled(path, send);
+  // `lead`: a key inside the box at its left (Talk's insert key), so the box can run the whole width.
+  const lead = o.lead ?? [];
   return inputBox([
+    ...lead,
     field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}) }),
     roundButton("send", go, { size: 40, label: "Send" }),
-  ], { radius: o.radius ?? 28, pad: o.desk ? 22 : 18, grow: o.grow });
+  ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow });
 }
 
 export const link = (label: string, onPress: ActionRef): Node => row([text(label, { size: 13, weight: 500, lineHeight: 18 })], { minHeight: 32, paddingHorizontal: 4 }, onPress);

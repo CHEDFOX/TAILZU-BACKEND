@@ -45,9 +45,9 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 │  │ ● Xode is on it         Watch  ›   │  │
 │  └────────────────────────────────────┘  │
 ├──────────────────────────────────────────┤
-│  (+)  [ Say what you need…          ↑ ]  │   / a bot, @ someone, or just say it
+│  [ (+) Say it…                      ↑ ]  │   the box runs the width, a small + in it; / a bot, @ someone
 └──────────────────────────────────────────┘
-│   Talk        Bots        Activity       │
+│      Xobe              Activities        │
 ```
 
 `bots.talk` is the first tab and `initialTabId`, so it is what the app opens on. The **Bots** tab keeps the grid,

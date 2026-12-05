@@ -528,14 +528,14 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   const box = canMarks(ctx) ? `${DRAFT}.text` : "talk";
   // A file on its way, then what is on the ask with its own send (ask.ts askFiles): a photo on its own is a message.
   const above = (sendIt: ActionRef): Node[] => (up ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
-  const key = insertKey(ctx, box);
+  // The insert key sits INSIDE the box, small, at its left: the box runs the whole width of the bar.
+  const key = insertKey(ctx, box, { inside: true });
   // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles).
   const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, max: INSERT_PATHS.most }) : undefined;
   const moment = bot
     ? askMoment(ctx, { slug: bot.slug, color: colorOf(ctx, bot.slug), kind: botKind(bot.slug), busy: "asking", line: `${bot.name} is on it…`, size: 15, files: up })
     : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up });
   const marks = { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(inSlug ? { in: inSlug } : {}) };
-  const withKey = (field: Node): Node => (key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field);
   if (canMarks(ctx)) {
     const field = mentionField({
       // SHORT ENOUGH FOR ONE LINE. The field is multiline, so a placeholder that does not fit wraps and the bar stands
@@ -557,13 +557,16 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
     if (paste) field.on = { ...(field.on ?? {}), onPasteFiles: paste };
     const filled = col([field], { flexGrow: 1, flexShrink: 1, minWidth: 0 });
     const sendFiles = send(ctx, { ...marks, attach: true });
-    return [moment, ...above(sendFiles), withKey(inputBox([filled], { radius: 24, pad: 4, grow: true })), ...insertCard(ctx, box), ...addPersonCard(ctx)];
+    // The key keeps to the foot of the box as the words grow, level with send (the phone's field is 52 tall on one line, the
+    // window's 40 and never more), so on one line it sits in the middle.
+    const lead = key.length ? [col(key, { alignSelf: "flex-end", paddingBottom: ctx.client === "desktop" ? 3 : 9 })] : [];
+    return [moment, ...above(sendFiles), inputBox([...lead, filled], { radius: 24, pad: key.length ? 7 : 4, grow: true }), ...insertCard(ctx, box), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
   const inIt = inSlug ? { in: inSlug } : {};
-  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", grow: key.length > 0, ...(paste ? { onPasteFiles: paste } : {}) });
-  return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), withKey(plain), ...insertCard(ctx, box)];
+  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}) });
+  return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), plain, ...insertCard(ctx, box)];
 }
 
 // ===================================================================== the head

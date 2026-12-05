@@ -409,9 +409,10 @@ describe("Talk's screen", () => {
     }
   });
 
-  it("in the window, fills the width: a wide column, and the plain box stretching beside the insert key", async () => {
+  it("in the window, fills the width: a wide column, and the plain box running across it with the insert key inside", async () => {
     // A build without the "/" field (no MentionCommands) draws the plain box. Beside the + key it was as wide as its
-    // placeholder, and the column stopped at 760 — the bar sat a third of the way across a wide window.
+    // placeholder, and the column stopped at 760 — the bar sat a third of the way across a wide window. The key is in the
+    // box now, small, at its left, and the box runs the whole width.
     const { MENTION_COMMANDS_CAPABILITY } = await import("../../shared/types/sdui.js");
     const can = { has: (c: string) => c !== MENTION_COMMANDS_CAPABILITY } as unknown as Set<string>;
     const s = await buildBotsScreen({
@@ -427,6 +428,7 @@ describe("Talk's screen", () => {
     walk(s.root as N, []);
     expect(parents.length).toBe(1);
     expect(parents[0]!.style?.flexGrow).toBe(1);
+    expect(JSON.stringify(parents[0])).toContain("Insert a photo or a file");
     expect(JSON.stringify(s.root)).toContain('"maxWidth":1400');
   });
 

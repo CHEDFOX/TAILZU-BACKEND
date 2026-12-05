@@ -188,21 +188,25 @@ export function insertCard(ctx: BotsCtx, path: string): Node[] {
 }
 
 /**
- * THE INSERT KEY: the round + outside the box, and what it opens. Talk's bar draws the same one (screens/bots/talkDoor.ts),
+ * THE INSERT KEY: the round + beside the box (`inside`: a small one in it, at its left, as Talk's bar has it — the box then
+ * runs the whole width), and what it opens. Talk's bar draws the same one (screens/bots/talkDoor.ts),
  * because inserting a file is the same act wherever you are saying something — two keys that opened two different cards
  * would be the same thing twice. `path` is the box the clipboard pastes into.
  *
  * Nothing where the build cannot upload at all: then there is no key, as there has never been.
  */
-export function insertKey(ctx: BotsCtx, path: string): Node[] {
+export function insertKey(ctx: BotsCtx, path: string, o: { inside?: boolean } = {}): Node[] {
   if (!canUpload(ctx)) return [];
   // The card where a living one can be drawn, else the attach screen the Ask screen has always fallen back on.
   const go: ActionRef = canMove(ctx)
     ? { kind: "setState", path: INSERT, value: true }
     : open(SCREENS.attach, { kind: "photo", from: "ask", message: `$state.${path}` });
-  return [labelled(box([icon("plus", { size: 21 })], {
-    width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
+  // `inside`: small, in the box itself, on a light fill and with no ring of its own, so the box runs the whole width.
+  const look = o.inside
+    ? { width: 34, height: 34, borderRadius: 17, backgroundColor: C.surface }
+    : { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper };
+  return [labelled(box([icon("plus", { size: o.inside ? 18 : 21 })], {
+    ...look, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, go), "Insert a photo or a file")];
 }
 
