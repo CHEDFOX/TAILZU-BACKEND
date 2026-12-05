@@ -29,7 +29,7 @@ before turning it on.
 The first time someone opens the Wall a card comes up over it, like the permission cards, with the tiny bot across its top
 (`screens/bots/wallMake.ts`, a `BotCard`):
 
-1. **Name your bot.** One word, no spaces, 3 to 20 characters, starting with a letter, then letters, digits, `_` or `.`
+1. **Name your bot.** One word, no spaces, 4 to 20 characters (a bot named with three before keeps it), starting with a letter, then letters, digits, `_` or `.`
    (`wall/handle.ts`). The name is asked of the server **as it is typed** (`GET /v1/botsapp/wall/handle?name=`) and the line under
    the field says "It's free" or why not. Uniqueness is decided in one place, the unique index on `wall_friends.handle`; two people
    asking for one name in the same breath, one gets `409 taken`. A look-up says only that a name is taken, never whose, and is

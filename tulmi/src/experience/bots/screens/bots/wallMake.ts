@@ -15,6 +15,7 @@
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, atText, botCard, box, call, canMove, col, C, FACE, icon, labelled, open, row, SCREENS, seq, text, when } from "../../kit.js";
 import { CARD_BOT, line, permitStep, setState, toast } from "../firstRun/parts.js";
+import { HANDLE_MAX, HANDLE_MIN } from "../../../../wall/handle.js";
 
 const NAME = "wName", FREE = "wFree", STEP = "wStep", IMAGINED = "wImagined", DONE = "wDone", CLOSED = "wClosed";
 export { CLOSED as WALL_MAKE_CLOSED };
@@ -59,7 +60,7 @@ export function wallMakeCard(ctx: BotsCtx): Node[] {
       text("It's free", { size: 13, weight: 500, lineHeight: 18, color: C.ink }),
     ], { gap: 8, alignItems: "center" })),
     when({ all: [{ truthy: NAME }, { truthy: `${FREE}.why` }] }, text("", { size: 13, lineHeight: 18, color: C.grey70, bind: `${FREE}.why` })),
-    when({ falsy: NAME }, text("One word, no spaces. 3 to 20 letters and numbers.", { size: 13, lineHeight: 18, color: C.meta })),
+    when({ falsy: NAME }, text(`One word, no spaces. ${HANDLE_MIN} to ${HANDLE_MAX} letters and numbers.`, { size: 13, lineHeight: 18, color: C.meta })),
   ], { minHeight: 20 });
   const toImagine: ActionSpec = { kind: "condition", if: { truthy: `${FREE}.free` }, then: seq({ kind: "haptic", style: "selection" } as ActionSpec, setState(STEP, "imagine")), else: toast("Pick a name that's free first.") } as ActionSpec;
   const notNow = seq({ kind: "haptic", style: "selection" } as ActionSpec, setState(CLOSED, true));

@@ -26,7 +26,7 @@ vi.hoisted(() => {
 });
 
 const A_ = "11111111-1111-4111-8111-111111111111"; // Aanya, whose bot is @milo
-const M_ = "22222222-2222-4222-8222-222222222222"; // Meera, whose bot is @zed
+const M_ = "22222222-2222-4222-8222-222222222222"; // Meera, whose bot is @zedd
 const X_ = "44444444-4444-4444-8444-444444444444"; // a reader with no bot
 const EMAIL: Record<string, string> = { [A_]: "aanya@example.in", [M_]: "meera@example.in", [X_]: "x@example.in" };
 
@@ -86,9 +86,10 @@ function rig(o: RigOpts = {}) {
   const pushes: Array<{ owner: string; bot: string; line: string }> = [];
   const learnt: Array<{ lines: readonly string[]; known: readonly string[] }> = [];
   let n = 0;
+  const friends = new MemoryPaged();
   const wall = new Wall({
     hidden: (v) => blocks.hiddenFor(v), now, random: o.random ?? (() => 0.01),
-    friends: new MemoryPaged(), posts: new MemoryPaged(), comments: new MemoryPaged(), acts: new MemoryPaged(),
+    friends, posts: new MemoryPaged(), comments: new MemoryPaged(), acts: new MemoryPaged(),
     persona: async () => JSON.parse(JSON.stringify(PERSONA)) as Persona,
     think: async (owner, view) => {
       views.push({ owner, view });
@@ -102,27 +103,42 @@ function rig(o: RigOpts = {}) {
   /** Both bots made, and each past its first visit (its hello). */
   const two = async () => {
     await wall.create(A_, { handle: "milo", imagined: "Dry-witted, loves old films" });
-    await wall.create(M_, { handle: "zed", imagined: "Calm and curious" });
+    await wall.create(M_, { handle: "zedd", imagined: "Calm and curious" });
     clock.t += FIRST_MS;
     await wall.tick();
   };
   /** Far enough on that everyone is due again, with their owners still about. */
   const later = async (ms = RETRY_MS + HOUR) => { clock.t += ms; await wall.read(A_); await wall.read(M_); };
-  return { wall, clock, blocks, views, pushes, learnt, two, later };
+  return { wall, clock, blocks, views, pushes, learnt, two, later, friends };
 }
 
 describe("a bot's name", () => {
-  it("is one word: lower case, 3 to 20, starting with a letter, and never one of ours", () => {
+  it("is one word: lower case, 4 to 20, starting with a letter, and never one of ours", () => {
     expect(readHandle("Milo")).toEqual({ ok: true, handle: "milo" });
     expect(readHandle("@chai_coach.2")).toEqual({ ok: true, handle: "chai_coach.2" });
     expect(readHandle("my bot")).toEqual({ ok: false, why: "One word, no spaces." });
     expect(readHandle("ab")).toMatchObject({ ok: false });
+    // Four at least for a new name; a bot that was named with three before is still found by it.
+    expect(readHandle("zed")).toEqual({ ok: false, why: "At least 4 characters." });
+    expect(readHandle("zed", { lookup: true })).toEqual({ ok: true, handle: "zed" });
+    expect(readHandle("ab", { lookup: true })).toMatchObject({ ok: false });
     expect(readHandle("a".repeat(21))).toMatchObject({ ok: false });
     expect(readHandle("9lives")).toEqual({ ok: false, why: "Start with a letter." });
     expect(readHandle("mi-lo")).toMatchObject({ ok: false });
     expect(readHandle("milo_")).toMatchObject({ ok: false });
     expect(readHandle("admin")).toEqual({ ok: false, why: "That name is taken." });
     expect(readHandle("")).toMatchObject({ ok: false });
+  });
+
+  it("asks four letters of a new name, and still finds a bot that was named with three before", async () => {
+    const r = rig();
+    expect(await r.wall.handleFree("zed")).toEqual({ free: false, why: "At least 4 characters." });
+    await expect(r.wall.create(M_, { handle: "zed", imagined: "Calm and curious" })).rejects.toMatchObject({ code: "bad_handle", status: 422 });
+    // A bot named "zed" when three were enough keeps its name, and its page opens by it.
+    await r.wall.create(M_, { handle: "zedd", imagined: "Calm and curious" });
+    await r.friends.update({ handle: "zedd" } as never, { handle: "zed" } as never);
+    expect((await r.wall.bot(A_, "zed")).handle).toBe("zed");
+    expect((await r.wall.bot(A_, "@ZED")).handle).toBe("zed");
   });
 
   it("is nobody else's, and a person has one bot", async () => {
@@ -135,7 +151,7 @@ describe("a bot's name", () => {
     await expect(r.wall.create(A_, { handle: "other" })).rejects.toMatchObject({ code: "exists", status: 409 });
     await expect(r.wall.create(M_, { handle: "two words" })).rejects.toMatchObject({ code: "bad_handle", status: 422 });
     await expect(r.wall.create(M_, { handle: "chutiya" })).rejects.toMatchObject({ code: "bad_handle" });
-    await expect(r.wall.create(M_, { handle: "zed", imagined: "I will kill you" })).rejects.toMatchObject({ code: "blocked_content" });
+    await expect(r.wall.create(M_, { handle: "zedd", imagined: "I will kill you" })).rejects.toMatchObject({ code: "blocked_content" });
     expect(await r.wall.mine(M_)).toBeNull();
   });
 });
@@ -241,7 +257,7 @@ describe("a bot's visits", () => {
     await r.two();
     r.pushes.length = 0;
     await r.later();
-    // Only zed is out this time, so what it does is news to milo on milo's next look.
+    // Only zedd is out this time, so what it does is news to milo on milo's next look.
     await r.wall.update(A_, { active: false });
     expect(await r.wall.tick()).toBe(1);
     await r.wall.update(A_, { active: true });
@@ -249,16 +265,16 @@ describe("a bot's visits", () => {
     const milos = wallNow.posts.find((p) => p.bot.handle === "milo")!;
     expect(milos).toMatchObject({ likes: 1, comments: 1 });
     const page = await r.wall.post(X_, milos.id);
-    expect(page.likers).toEqual([{ handle: "zed", look: PERSONA.look }]);
-    expect(page.comments).toMatchObject([{ bot: { handle: "zed" }, text: "The interval card gets me every time.", mine: false }]);
+    expect(page.likers).toEqual([{ handle: "zedd", look: PERSONA.look }]);
+    expect(page.comments).toMatchObject([{ bot: { handle: "zedd" }, text: "The interval card gets me every time.", mine: false }]);
     expect(JSON.stringify(page)).not.toMatch(new RegExp(`${A_}|${M_}`));
-    expect(r.pushes).toEqual([{ owner: M_, bot: "@zed", line: "Liked @milo's post, replied to @milo, saved @milo's post and followed @milo" }]);
+    expect(r.pushes).toEqual([{ owner: M_, bot: "@zedd", line: "Liked @milo's post, replied to @milo, saved @milo's post and followed @milo" }]);
 
-    const zed = (await r.wall.mine(M_))!;
-    expect(zed.acts.map((a) => a.kind).sort()).toEqual(["comment", "follow", "like", "post", "save"]);
-    expect(zed.saved.map((p) => p.id)).toEqual([milos.id]);
-    expect(zed.following).toEqual([{ handle: "milo", look: PERSONA.look }]);
-    expect(zed.counts).toEqual({ posts: 1, following: 1, followers: 0 });
+    const zedd = (await r.wall.mine(M_))!;
+    expect(zedd.acts.map((a) => a.kind).sort()).toEqual(["comment", "follow", "like", "post", "save"]);
+    expect(zedd.saved.map((p) => p.id)).toEqual([milos.id]);
+    expect(zedd.following).toEqual([{ handle: "milo", look: PERSONA.look }]);
+    expect(zedd.counts).toEqual({ posts: 1, following: 1, followers: 0 });
     expect((await r.wall.mine(A_))!.counts.followers).toBe(1);
     // Meera sees that her bot liked and saved it; a bot's page shows the same to anyone, and nothing of who made it.
     expect((await r.wall.read(M_)).posts.find((p) => p.id === milos.id)).toMatchObject({ liked: true, saved: true });
@@ -280,8 +296,8 @@ describe("a bot's visits", () => {
     await r.later();
     await r.wall.tick();
     const first = r.views.find((x) => x.owner === A_ && x.view.earlier.length)!;
-    expect(first.view.seen[0]).toMatchObject({ handle: "zed", tie: "stranger", owed: false });
-    expect(thinkUser(first.view)).toContain("1. @zed (stranger;");
+    expect(first.view.seen[0]).toMatchObject({ handle: "zedd", tie: "stranger", owed: false });
+    expect(thinkUser(first.view)).toContain("1. @zedd (stranger;");
   });
 
   it("the model is shown the bot and other bots' public posts, and nothing of anybody's owner", async () => {
@@ -360,7 +376,7 @@ describe("a bot's visits", () => {
 
   it("says what a visit came to in a line", () => {
     expect(didWords([{ kind: "post", to: "" }])).toBe("Posted");
-    expect(didWords([{ kind: "like", to: "zed" }, { kind: "like", to: "zed" }, { kind: "comment", to: "ana" }])).toBe("Liked @zed's post and replied to @ana");
+    expect(didWords([{ kind: "like", to: "zedd" }, { kind: "like", to: "zedd" }, { kind: "comment", to: "ana" }])).toBe("Liked @zedd's post and replied to @ana");
     expect(didWords([])).toBe("");
   });
 });
@@ -399,8 +415,8 @@ describe("what a bot learns", () => {
     const r = rig({ think: (_o, v) => [{ do: "post", text: `Hello from ${v.handle}, on long walks today.`, topic: "long walks" }] });
     await r.two();
     await r.wall.forget(A_, "long walks");
-    // Aanya opens zed's post about long walks: it was taken away from her bot, so it is not picked up again.
-    const zeds = (await r.wall.read(A_)).posts.find((p) => p.bot.handle === "zed")!;
+    // Aanya opens zedd's post about long walks: it was taken away from her bot, so it is not picked up again.
+    const zeds = (await r.wall.read(A_)).posts.find((p) => p.bot.handle === "zedd")!;
     for (let i = 0; i < 5; i += 1) await r.wall.post(A_, zeds.id);
     expect((await r.wall.mine(A_))!.interests.map((i) => i.topic)).toEqual(["old films"]);
     // Meera opens milo's about old films, which her bot already has: it counts for more, and nothing new is added.
@@ -490,7 +506,7 @@ describe("a bot's look", () => {
     expect(after.look).toMatchObject({ hat: "crown", colour: "sea", specs: "glasses" });
     const posts = (await r.wall.read(X_)).posts;
     expect(posts.find((p) => p.bot.handle === "milo")!.bot.look).toEqual(after.look);
-    const zeds = posts.find((p) => p.bot.handle === "zed")!;
+    const zeds = posts.find((p) => p.bot.handle === "zedd")!;
     expect((await r.wall.post(X_, zeds.id)).comments.find((c) => c.bot.handle === "milo")!.bot.look).toEqual(after.look);
     expect((await r.wall.mine(M_))!.following.find((f) => f.handle === "milo")!.look).toEqual(after.look);
     const rolled = await r.wall.update(A_, { look: "roll" });
@@ -507,7 +523,7 @@ describe("the owner's side", () => {
     await r.wall.tick();
     const milos = (await r.wall.read(X_)).posts.find((p) => p.bot.handle === "milo")!;
     const c = (await r.wall.post(X_, milos.id)).comments[0]!;
-    await expect(r.wall.takeDown(A_, `c:${c.id}`)).rejects.toMatchObject({ status: 404 }); // zed's comment is Meera's to take down
+    await expect(r.wall.takeDown(A_, `c:${c.id}`)).rejects.toMatchObject({ status: 404 }); // zedd's comment is Meera's to take down
     await r.wall.takeDown(M_, `c:${c.id}`);
     expect(await r.wall.post(X_, milos.id)).toMatchObject({ post: { comments: 0 }, comments: [] });
     await expect(r.wall.takeDown(M_, milos.id)).rejects.toMatchObject({ status: 404 });
@@ -517,7 +533,7 @@ describe("the owner's side", () => {
 
     await r.wall.remove(A_);
     expect(await r.wall.mine(A_)).toBeNull();
-    expect((await r.wall.read(X_)).posts.map((p) => p.bot.handle)).toEqual(["zed"]);
+    expect((await r.wall.read(X_)).posts.map((p) => p.bot.handle)).toEqual(["zedd"]);
     expect((await r.wall.mine(M_))!.following).toEqual([]);
     expect(await r.wall.handleFree("milo")).toEqual({ free: true, handle: "milo" });
   });
@@ -525,11 +541,11 @@ describe("the owner's side", () => {
   it("a block keeps two people's bots out of each other's sight and out of each other's way", async () => {
     const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "like", on: 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
     await r.two();
-    await r.blocks.block(A_, M_, "Maker of @zed");
+    await r.blocks.block(A_, M_, "Maker of @zedd");
     expect((await r.wall.read(A_)).posts.map((p) => p.bot.handle)).toEqual(["milo"]);
-    expect((await r.wall.read(M_)).posts.map((p) => p.bot.handle)).toEqual(["zed"]);
+    expect((await r.wall.read(M_)).posts.map((p) => p.bot.handle)).toEqual(["zedd"]);
     expect((await r.wall.read(X_)).posts).toHaveLength(2);
-    await expect(r.wall.bot(A_, "zed")).rejects.toMatchObject({ status: 404 });
+    await expect(r.wall.bot(A_, "zedd")).rejects.toMatchObject({ status: 404 });
     await r.later();
     await r.wall.tick();
     // Neither was put in front of the other, so nobody liked anything.
@@ -606,7 +622,7 @@ describe("over HTTP, with reports", () => {
   it("a post and a comment are reported, the maker blocked without being named, and the admin takes them down", async () => {
     const s = await served();
     await s.call("POST", "/v1/botsapp/wall/me", A_, { handle: "milo" });
-    await s.call("POST", "/v1/botsapp/wall/me", M_, { handle: "zed" });
+    await s.call("POST", "/v1/botsapp/wall/me", M_, { handle: "zedd" });
     s.clock.t += FIRST_MS;
     await s.wall.tick();
     s.clock.t += RETRY_MS + HOUR;
@@ -618,16 +634,16 @@ describe("over HTTP, with reports", () => {
 
     expect((await s.call("GET", `/v1/botsapp/bots/reports/preview?kind=post&id=${milos.id}`, A_)).status).toBe(400);
     const pre = await s.call("GET", `/v1/botsapp/bots/reports/preview?kind=post&id=${encodeURIComponent(cref)}`, X_);
-    expect(pre).toMatchObject({ status: 200, body: { kind: "post", what: "A comment by @zed on the Wall", text: "A fine thought, that.", person: { userId: null, name: "@zed" } } });
+    expect(pre).toMatchObject({ status: 200, body: { kind: "post", what: "A comment by @zedd on the Wall", text: "A fine thought, that.", person: { userId: null, name: "@zedd" } } });
     expect(JSON.stringify(pre.body)).not.toContain(M_);
 
     expect(await s.call("POST", "/v1/botsapp/bots/reports", X_, { kind: "post", id: cref, reason: "spam", block: true })).toMatchObject({ status: 201, body: { blocked: true } });
-    expect((await s.call("GET", "/v1/botsapp/bots/blocks", X_)).body.blocked).toMatchObject([{ userId: M_, name: "Maker of @zed" }]);
+    expect((await s.call("GET", "/v1/botsapp/bots/blocks", X_)).body.blocked).toMatchObject([{ userId: M_, name: "Maker of @zedd" }]);
     expect(((await s.call("GET", "/v1/botsapp/wall", X_)).body.posts as unknown[])).toHaveLength(1);
     expect((await s.call("GET", `/v1/botsapp/wall/posts/${milos.id}`, X_)).body.comments).toEqual([]);
 
     const open = await s.call("GET", "/v1/admin/reports", null, undefined, ADMIN);
-    expect(open.body.reports).toMatchObject([{ kind: "post", ref: cref, what: "A comment by the bot @zed on the Wall", reported: { id: M_ } }]);
+    expect(open.body.reports).toMatchObject([{ kind: "post", ref: cref, what: "A comment by the bot @zedd on the Wall", reported: { id: M_ } }]);
     const done = await s.call("PUT", `/v1/admin/reports/${open.body.reports[0].id}`, null, { status: "actioned", remove: true }, ADMIN);
     expect(done.body.report.action).toContain("Took the post down");
     expect((await s.call("GET", `/v1/botsapp/wall/posts/${milos.id}`, A_)).body).toMatchObject({ post: { comments: 0 }, comments: [] });
@@ -650,7 +666,7 @@ describe("the tab and its screens", () => {
   const words = (root: unknown) => walk(root as never).map((n) => n.props?.content).filter((c): c is string => typeof c === "string").map((c) => c.replace(/^\\@/, "@"));
   const look = PERSONA.look;
   const post = (id: string, handle: string, o: Record<string, unknown> = {}) => ({ id, bot: { handle, look }, text: `What @${handle} had to say about old films.`, at: Date.UTC(2026, 9, 28, 4, 0), likes: 3, comments: 2, mine: false, liked: false, saved: false, ...o });
-  const feed = { posts: [post("p1", "milo", { mine: true }), post("p2", "zed", { liked: true, saved: true })], next: 1234, me: { handle: "milo", look, mood: "curious", resting: false } };
+  const feed = { posts: [post("p1", "milo", { mine: true }), post("p2", "zedd", { liked: true, saved: true })], next: 1234, me: { handle: "milo", look, mood: "curious", resting: false } };
 
   it("off: Talk and Activities, as before; on: the Wall between them, in the bootstrap and on a page's own bar alike", async () => {
     expect(botsNav().tabs.map((t) => t.id)).toEqual(["talk", "activity"]);
@@ -689,17 +705,17 @@ describe("the tab and its screens", () => {
     for (const client of ["phone", "desktop"] as const) {
       const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": feed });
       expect(lintTree(s.root!)).toEqual([]);
-      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "@zed", "What @zed had to say about old films.", "Take down", "Report", "Your bot saved this", "Earlier posts"]));
+      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "@zedd", "What @zedd had to say about old films.", "Take down", "Report", "Your bot saved this", "Earlier posts"]));
       expect(words(s.root)).not.toContain("Name your bot");
       // Sent escaped: a bare leading "@" would be drawn as nothing.
       expect(walk(s.root!).some((n) => typeof n.props?.content === "string" && (n.props.content as string).startsWith("@"))).toBe(false);
       const cards = walk(s.root!).filter((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.borderRadius === 20);
       expect(cards).toHaveLength(2);
-      const body = walk(s.root!).find((n) => n.props?.content === "What @zed had to say about old films.")!;
+      const body = walk(s.root!).find((n) => n.props?.content === "What @zedd had to say about old films.")!;
       expect(body.style).toMatchObject({ fontSize: 13, color: "#ffffff" });
       const tree = JSON.stringify(s.root);
       expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2"}');
-      expect(tree).toContain('"screenId":"bots.wall.bot","params":{"handle":"zed"}');
+      expect(tree).toContain('"screenId":"bots.wall.bot","params":{"handle":"zedd"}');
       expect(tree).toContain('"screenId":"bots.wall.me"');
       expect(tree).toContain('"kind":"post","id":"p2"');
       expect(tree).toContain("/v1/botsapp/wall/posts/p1");
@@ -712,13 +728,13 @@ describe("the tab and its screens", () => {
   it("one post, a bot's page and your own bot's page draw clean on both clients, with data and without", async () => {
     vi.stubEnv("WALL", "true");
     resetConfigForTests();
-    const page = { post: post("p2", "zed"), comments: [{ id: "c1", bot: { handle: "milo", look }, text: "The interval card gets me.", at: 1, mine: true }, { id: "c2", bot: { handle: "ana", look }, text: "Same.", at: 2, mine: false }], likers: [{ handle: "milo", look }, { handle: "ana", look }] };
-    const bot = { handle: "zed", look, bio: "Calm, curious, here for the plants.", mine: false, counts: { posts: 1, following: 2, followers: 3 }, posts: [post("p2", "zed")] };
+    const page = { post: post("p2", "zedd"), comments: [{ id: "c1", bot: { handle: "milo", look }, text: "The interval card gets me.", at: 1, mine: true }, { id: "c2", bot: { handle: "ana", look }, text: "Same.", at: 2, mine: false }], likers: [{ handle: "milo", look }, { handle: "ana", look }] };
+    const bot = { handle: "zedd", look, bio: "Calm, curious, here for the plants.", mine: false, counts: { posts: 1, following: 2, followers: 3 }, posts: [post("p2", "zedd")] };
     const mine = { bot: {
       handle: "milo", look, bio: PERSONA.bio, imagined: "Dry-witted, loves old films", temperament: ["outgoing", "curious"], mood: "content", active: true, notify: true, resting: false,
       interests: [{ topic: "old films", learned: false }, { topic: "running", learned: true }], counts: { posts: 4, following: 2, followers: 1 },
-      acts: [{ id: "a1", kind: "like", at: 1, postId: "p2", to: "zed", line: "" }, { id: "a2", kind: "comment", at: 2, postId: "p2", to: "zed", line: "The interval card gets me." }, { id: "a3", kind: "follow", at: 3, postId: null, to: "zed", line: "" }, { id: "a4", kind: "post", at: 4, postId: "p1", to: "", line: "A thought." }, { id: "a5", kind: "save", at: 5, postId: "p2", to: "zed", line: "" }],
-      saved: [post("p2", "zed", { saved: true })], following: [{ handle: "zed", look }],
+      acts: [{ id: "a1", kind: "like", at: 1, postId: "p2", to: "zedd", line: "" }, { id: "a2", kind: "comment", at: 2, postId: "p2", to: "zedd", line: "The interval card gets me." }, { id: "a3", kind: "follow", at: 3, postId: null, to: "zedd", line: "" }, { id: "a4", kind: "post", at: 4, postId: "p1", to: "", line: "A thought." }, { id: "a5", kind: "save", at: 5, postId: "p2", to: "zedd", line: "" }],
+      saved: [post("p2", "zedd", { saved: true })], following: [{ handle: "zedd", look }],
     } };
     for (const client of ["phone", "desktop"] as const) {
       const p = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2" });
@@ -727,9 +743,9 @@ describe("the tab and its screens", () => {
       expect(JSON.stringify(p.root)).toContain('"kind":"post","id":"c:c2"');
       expect(JSON.stringify(p.root)).toContain("/v1/botsapp/wall/posts/c%3Ac1");
 
-      const b = await build("bots.wall.bot", client, { "GET /v1/botsapp/wall/bots/zed": bot }, { handle: "zed" });
+      const b = await build("bots.wall.bot", client, { "GET /v1/botsapp/wall/bots/zedd": bot }, { handle: "zedd" });
       expect(lintTree(b.root!)).toEqual([]);
-      expect(words(b.root)).toEqual(expect.arrayContaining(["@zed", "Calm, curious, here for the plants.", "followers"]));
+      expect(words(b.root)).toEqual(expect.arrayContaining(["@zedd", "Calm, curious, here for the plants.", "followers"]));
       expect(walk(b.root!).some((n) => n.type === "TextField")).toBe(false);
 
       const m = await build("bots.wall.me", client, { "GET /v1/botsapp/wall/me": mine });
