@@ -188,8 +188,8 @@ still begins and ends underneath (`botsBots/sessions.ts`), and the chat draws **
 now (`screens/bots/parts.ts threadBreak`: a turn of another session than the one before it, or one after a silence longer
 than `GAP_MS`; a plain day rule where the day changes).
 
-**Talk opens on Xobe.** Beside the mark is the switcher (`shell/modeHead.ts`): who you are talking to and a chevron. A tap
-opens a card — over the screen where the build draws an overlay card, under the head elsewhere — of **Xobe** (every bot,
+**Talk opens on Xobe.** Beside the mark is the switcher (`shell/modeHead.ts`): who you are talking to, its Blip (Xobe's own
+black head, `head-tailzu.png`, the one under its answers; a bot's or Xode's their own) and a chevron. A tap opens a card — over the screen where the build draws an overlay card, under the head elsewhere — of **Xobe** (every bot,
 one chat), **each of the person's bots**, and **Xode**:
 
 * **A bot**: Talk again, in its own place, with that bot chosen (`navigate bots.talk { in: slug }`, `root` + `replace`).

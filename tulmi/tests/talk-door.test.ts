@@ -518,6 +518,19 @@ describe("Talk's screen", () => {
     expect(json).toContain("Talking to Xobe. Switch to another bot");
     expect(json).toContain('"path":"switchingBot","value":true');
     expect(json).toContain("Xobe, where you are");
+    // Xobe wears its own Blip, the black head, on the switcher and on its line of the card — as a bot and Xode wear theirs.
+    const labelledAs = (n: unknown, label: string): unknown => {
+      if (!n || typeof n !== "object") return undefined;
+      // The label sits in the node's own props, one level down: the node is the one that holds them.
+      if (Object.values(n).some((v) => v && typeof v === "object" && !Array.isArray(v) && Object.values(v).includes(label))) return n;
+      for (const v of Object.values(n)) { const hit = labelledAs(v, label); if (hit) return hit; }
+      return undefined;
+    };
+    for (const label of ["Talking to Xobe. Switch to another bot", "Xobe, where you are"]) {
+      const node = labelledAs(s, label);
+      expect(node, label).toBeTruthy();
+      expect(JSON.stringify(node)).toContain("/blip/bots/head-tailzu.png");
+    }
     // Each of the person's bots: Talk again, in its own place, with that bot chosen.
     expect(json).toContain("Talk to Nudj");
     expect(json).toContain('{"kind":"navigate","screenId":"bots.talk","params":{"in":"plan"},"root":true,"replace":true}');

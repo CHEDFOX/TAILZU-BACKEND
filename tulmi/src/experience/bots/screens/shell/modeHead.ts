@@ -19,7 +19,7 @@ import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types
 import { slashBots } from "../../../../botsBots/talkWords.js";
 import {
   type BotsCtx, C, DESK_COLUMN, SCREENS, appMark, botCard, canMove, canScroll, card, col, grow, icon, labelled, meta, open, roundButton, row,
-  scrollBox, seq, tailzuMark, text, toTab, when,
+  scrollBox, seq, text, toTab, when,
 } from "../../kit.js";
 import { cardBack } from "../firstRun/parts.js";
 import { avatarOf } from "./parts.js";
@@ -55,20 +55,22 @@ export function pinnedHead(ctx: BotsCtx, head: Node): Node {
 /** Who the head says you are talking to: Xode, the bot chosen, or Xobe. */
 export interface HeadOn { mode: Mode; bot?: { slug: string; name: string } | null | undefined }
 
+/** Xobe's own Blip: the black head ("tailzu", art.ts BOT_INK), the one under every answer Xobe gives itself. */
+const XOBE = "tailzu";
+
 /**
- * THE SWITCHER: who you are talking to, and a chevron. Xobe has no face of its own here — the mark beside it is Xobe's — a bot
- * and Xode wear theirs.
+ * THE SWITCHER: who you are talking to, its Blip, and a chevron. Xobe wears its own black head, a bot and Xode theirs, so
+ * the one you are on is a face as well as a name.
  */
 function switcher(ctx: BotsCtx, on: HeadOn): Node {
-  const slug = on.mode === "code" ? "code" : on.bot?.slug ?? "";
+  const slug = on.mode === "code" ? "code" : on.bot?.slug ?? XOBE;
   const name = on.mode === "code" ? "Xode" : on.bot?.name ?? "Xobe";
-  const face = slug ? [avatarOf(ctx, slug, 24)] : [];
   return labelled(row([
-    ...face,
+    avatarOf(ctx, slug, 24),
     text(name, { size: 16, weight: 600, lineHeight: 20, lines: 1, style: { flexShrink: 1 } }),
     icon("down", { size: 16, color: C.meta }),
   ], {
-    gap: 7, alignItems: "center", minHeight: 36, paddingLeft: face.length ? 6 : 12, paddingRight: 10, borderRadius: 18,
+    gap: 7, alignItems: "center", minHeight: 36, paddingLeft: 6, paddingRight: 10, borderRadius: 18,
     borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, marginLeft: 8, flexShrink: 1, minWidth: 0,
   }, { kind: "setState", path: SWITCHING, value: true }), `Talking to ${name}. Switch to another bot`);
 }
@@ -89,14 +91,14 @@ function choice(face: Node, name: string, line: string, here: boolean, go: Actio
 }
 
 /**
- * THE CARD OF EVERY BOT: Xobe first (the default, every bot in one chat), then each of the person's own, then Xode. Over the
+ * THE CARD OF EVERY BOT, each with its Blip: Xobe first (the default, every bot in one chat), then each of the person's own, then Xode. Over the
  * screen where the build draws an overlay card (motion), with its way out at the top (firstRun/parts.ts cardBack); under the
  * head in a plain card elsewhere, so every build can switch.
  */
 function switchCard(ctx: BotsCtx, on: HeadOn): Node[] {
   const xobe = on.mode === "talk" && !on.bot;
   const lines: Node[] = [
-    choice(tailzuMark(32), "Xobe", "Every bot, one chat", xobe, toTalk),
+    choice(avatarOf(ctx, XOBE, 32), "Xobe", "Every bot, one chat", xobe, toTalk),
     ...slashBots(ctx.live.bots).map((b) => choice(avatarOf(ctx, b.slug, 32), b.name, b.purpose, on.mode === "talk" && on.bot?.slug === b.slug, talkTo(b.slug))),
     choice(avatarOf(ctx, "code", 32), "Xode", "Your code: projects and jobs", on.mode === "code", toXode),
   ];
