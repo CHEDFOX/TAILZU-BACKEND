@@ -201,11 +201,12 @@ export function insertKey(ctx: BotsCtx, path: string, o: { inside?: boolean } = 
   const go: ActionRef = canMove(ctx)
     ? { kind: "setState", path: INSERT, value: true }
     : open(SCREENS.attach, { kind: "photo", from: "ask", message: `$state.${path}` });
-  // `inside`: small, in the box itself, on a light fill and with no ring of its own, so the box runs the whole width.
+  // `inside`: in the box itself, on a light fill and with no ring of its own, so the box runs the whole width — as big as the
+  // box's send (36), so the two keys at its ends are a pair.
   const look = o.inside
-    ? { width: 34, height: 34, borderRadius: 17, backgroundColor: C.surface }
+    ? { width: 36, height: 36, borderRadius: 18, backgroundColor: C.surface }
     : { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper };
-  return [labelled(box([icon("plus", { size: o.inside ? 18 : 21 })], {
+  return [labelled(box([icon("plus", { size: o.inside ? 19 : 21 })], {
     ...look, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, go), "Insert a photo or a file")];
 }

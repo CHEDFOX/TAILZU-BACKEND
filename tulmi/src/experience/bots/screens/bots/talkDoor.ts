@@ -557,10 +557,14 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
     if (paste) field.on = { ...(field.on ?? {}), onPasteFiles: paste };
     const filled = col([field], { flexGrow: 1, flexShrink: 1, minWidth: 0 });
     const sendFiles = send(ctx, { ...marks, attach: true });
-    // The key keeps to the foot of the box as the words grow, level with send (the phone's field is 52 tall on one line, the
-    // window's 40 and never more), so on one line it sits in the middle.
-    const lead = key.length ? [col(key, { alignSelf: "flex-end", paddingBottom: ctx.client === "desktop" ? 3 : 9 })] : [];
-    return [moment, ...above(sendFiles), inputBox([...lead, filled], { radius: 24, pad: key.length ? 7 : 4, grow: true }), ...insertCard(ctx, box), ...addPersonCard(ctx)];
+    // THE + AND SEND ARE A PAIR: the same size (36), the same way in from either end of the box, level. Send is the field's own
+    // (MentionField: 8 in from its right on the phone, the window's 2), so the box's sides are set to match it. On the phone the
+    // + keeps to the foot as the words grow, as send does (the field is 52 tall on one line, so 8 under a 36 key is level with
+    // it); the window's field is one line, always, so there it is simply centred.
+    const desk = ctx.client === "desktop";
+    const lead = key.length ? [col(key, desk ? { alignSelf: "center" } : { alignSelf: "flex-end", paddingBottom: 8 })] : [];
+    const sides = key.length ? (desk ? { pad: 8, padRight: 6, gap: 0 } : { pad: 10, padRight: 2, gap: 0 }) : { pad: 4 };
+    return [moment, ...above(sendFiles), inputBox([...lead, filled], { radius: 24, ...sides, grow: true }), ...insertCard(ctx, box), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
