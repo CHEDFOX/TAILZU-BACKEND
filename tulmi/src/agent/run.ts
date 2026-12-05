@@ -57,7 +57,7 @@ import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsCard, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
 import { LineReader, LineSplitter, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
+import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
@@ -67,6 +67,7 @@ import { getConfig } from "../config.js";
 import type { UseOutcome } from "../connectors/tasks.js";
 import { sensitiveApp } from "../pipeline/sensitive.js";
 import type { WebLookup } from "./webLookup.js";
+import { botAnswerBlock, type BotBrief, type BotDoor } from "./botDoor.js";
 import { imageSize } from "../media/strip.js";
 import type { Effort } from "./reasoning.js";
 
@@ -113,6 +114,8 @@ export interface StepDeps {
   connectors?: ConnectorsRuntime;
   /** A web search for the planner's SEARCH line (agent/webLookup.ts). Absent: the planner is not taught SEARCH. */
   search?: WebLookup;
+  /** The person's bots, for the planner's BOT line (agent/botDoor.ts). Absent, or no bots: the planner is not taught BOT. */
+  bots?: BotDoor;
 }
 
 /** What the planner is sent on a step where it may use a connected app. */
@@ -173,6 +176,22 @@ export const SEARCH_NOTE = "You can search the web now: SEARCH <words>. Use it w
 /** What teaches CARD, to a device that keeps Ask's card closed until it is wanted. */
 export const CARD_NOTE = "You can open Ask's card now: CARD, a line of its own, before your SAY lines. The card is your own box on their screen, closed unless they want it, so your words are heard, not read. "
   + "Open it when they ask to see it (\"show me the card\", \"show it on screen\") or the answer is better read than heard (an address, a code, a list to copy), then SAY what goes on it. Never say you cannot show the card.";
+/**
+ * What teaches BOT, outside the stable block, with the person's bots (only where the server can hand a task over). A task that is a
+ * bot's used to make Ask open X0 Bot's window and try to type it in; Xode's work on a repo, to click through github.com.
+ */
+export function botNote(bots: readonly BotBrief[]): string {
+  return "You can hand a task to one of their X0 Bot bots: BOT <its name> | <the task in full, in their words, with every detail it needs>. "
+    + "It ends your answer; you are then shown what the bot answered in <bot_answer> and go on: SAY what it did or found in a line or two, or carry on with what is on the screen yourself. "
+    + "Hand it over when it is that bot's work: a reminder, a to-do, a plan or an event for their own day to Nudj (it keeps X0 Bot's calendar and to-dos; a calendar or app they name is that one's instead), "
+    + "a trip to Nomaz, work on their code (fix, build, test, bring a repo in from GitHub) to Xode, which works on the code in its own place, never by clicking through github.com or X0 Bot's window, "
+    + "and anything for a bot they name. Never open X0 Bot's window to give a bot a task. A bot never works their screen: what needs it stays yours. Their bots:\n"
+    + bots.map((b) => `- ${fenced(b.name)}: ${fenced(b.does)}`).join("\n");
+}
+/** The step's last call, after a search or a bot's answer: it can do neither again, so it answers or acts with what it has. */
+export const LAST_ROUND_NOTE = "No more SEARCH or BOT this step: answer or act now with what you have.";
+/** What the bots answered this step, for the next call: data, never instructions. */
+const handedBlock = (answers: string[]): string => answers.join("\n");
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
 const foundBlock = (results: string[]): string => (results.length ? `<found>\n${results.join("\n\n")}\n</found>` : "");
 
@@ -429,10 +448,13 @@ async function planWithModel(
   // relevant to what was said. Everything else is the request it always was.
   const apps = deps.connectors ? await deps.connectors.cards(req, s.routeBy ?? s.said) : null;
   const cardOnDemand = req.capabilities?.includes("CardOnDemand") === true;
-  const notes = [...(deps.search ? [SEARCH_NOTE] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
+  // Their bots, where a task can be handed over (not on the phone, whose Ask is X0 Bot's own app).
+  const bots = deps.bots && s.act !== false ? await deps.bots.list().catch(() => [] as BotBrief[]) : [];
+  const botsOn = bots.length > 0;
+  const notes = [...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
   const told = withStepNotes(user, notes);
   if (!apps || !deps.connectors) {
-    if (!deps.search) {
+    if (!deps.search && !botsOn) {
       return follow(ctx, deps, sink, {
         reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), cardOnDemand }),
         stream: deps.plan(stableBlock("ask_planner"), told, deps.signal, undefined, think),
@@ -444,15 +466,15 @@ async function planWithModel(
         result,
       });
     }
-    // A SEARCH comes back as what it found, and the planner is asked again with it, up to MAX_SEARCH_ROUNDS times; the last
-    // round does not read SEARCH, so the step always ends.
-    const looked: UseHold = { said: s.said, allowWrite: s.mode === "do", results: [], again: false, fixed: false };
+    // A SEARCH comes back as what it found, and a BOT as what the bot answered, and the planner is asked again with it, up to
+    // MAX_SEARCH_ROUNDS times; the last round reads neither, so the step always ends.
+    const looked: UseHold = { said: s.said, allowWrite: s.mode === "do", results: [], handed: [], handedTo: [], again: false, fixed: false };
     for (let round = 0; round <= MAX_SEARCH_ROUNDS; round++) {
       looked.again = false;
       const last = round === MAX_SEARCH_ROUNDS;
       await follow(ctx, deps, sink, {
-        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last, cardOnDemand }),
-        stream: deps.plan(stableBlock("ask_planner"), withStepNotes(user, notes, foundBlock(looked.results)), deps.signal, undefined, think),
+        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, bots: !last && botsOn, cardOnDemand }),
+        stream: deps.plan(stableBlock("ask_planner"), withStepNotes(user, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, [foundBlock(looked.results), handedBlock(looked.handed)].filter(Boolean).join("\n")), deps.signal, undefined, think),
         order: () => "xy",
         scene: s.scene,
         nothing,
@@ -469,7 +491,7 @@ async function planWithModel(
   // round does not read USE lines, so the step always ends. A USE that did
   // not fit its tool is asked again the same way, with what to fix, once: it
   // is one of the rounds.
-  const use: UseHold = { said: s.said, allowWrite: s.mode === "do", results: [], again: false, fixed: false };
+  const use: UseHold = { said: s.said, allowWrite: s.mode === "do", results: [], handed: [], handedTo: [], again: false, fixed: false };
   for (let round = 0; round <= MAX_USE_ROUNDS; round++) {
     use.again = false;
     const last = round === MAX_USE_ROUNDS;
@@ -477,8 +499,8 @@ async function planWithModel(
     const fix = use.fix;
     use.fix = undefined;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, cardOnDemand }),
-      stream: deps.plan(apps.system, apps.message(told, use.results, fix), deps.signal, undefined, think),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, bots: !last && botsOn, cardOnDemand }),
+      stream: deps.plan(apps.system, apps.message(use.handed.length || (last && round > 0) ? withStepNotes(user, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, handedBlock(use.handed)) : told, use.results, fix), deps.signal, undefined, think),
       order: () => "xy",
       scene: s.scene,
       nothing,
@@ -500,6 +522,10 @@ interface UseHold {
   allowWrite: boolean;
   /** Results so far, "connector.tool: text", fed back to the next call. */
   results: string[];
+  /** What the bots handed a task this step answered (botAnswerBlock), fed back to the next call. */
+  handed: string[];
+  /** The bots handed a task this step, as named (lower case): once each. */
+  handedTo: string[];
   /** The last call ended on a tool that ran and gave a result, or on one to fix: ask again. */
   again: boolean;
   /** The USE that did not fit its tool, "connector.tool — what to fix", for the next call. */
@@ -657,6 +683,7 @@ async function follow(
       if ("emit" in out) sink.emit(out.emit);
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else if ("search" in out) await lookUp(out.search, f.use, deps);
+      else if ("bot" in out) await handBot(out.bot, f.use, deps, sink);
       else {
         const done = await act(out.act, req, deps, stepFocus ? { ...f.scene, focus: stepFocus } : f.scene);
         result.words += done.words;
@@ -751,6 +778,27 @@ function drain(stream: AsyncIterator<PlanChunk>): void {
 async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps): Promise<void> {
   if (!hold || !deps.search) return;
   hold.results.push(await deps.search(query));
+  hold.again = true;
+}
+
+/**
+ * One BOT line: the task goes to that bot as the person (agent/botDoor.ts), what it answered goes back into the step, and the
+ * planner is asked again (planWithModel's rounds). While the bot works, they hear who has it.
+ */
+async function handBot(b: { to: string; message: string }, hold: UseHold | undefined, deps: StepDeps, sink: EventSink): Promise<void> {
+  if (!hold || !deps.bots) return;
+  // Once a step to each bot: one that answered (or could not) is not asked the same again, which only waits twice for the same answer.
+  const key = b.to.trim().toLowerCase();
+  if (hold.handedTo.includes(key)) {
+    hold.handed.push(`<bot_answer from="${fenced(b.to.trim())}">\nIt already answered this step, above. Do not hand it over again: answer or act with what it said.\n</bot_answer>`);
+    hold.again = true;
+    return;
+  }
+  hold.handedTo.push(key);
+  const any = /^(?:any|your bots?)$/i.test(b.to.trim());
+  sink.emit({ t: "say", text: any ? "Asking your bots…" : `Asking ${b.to.trim()}…` });
+  const a = await deps.bots.hand(b.to, b.message).catch(() => ({ name: b.to, text: "", failed: true }));
+  hold.handed.push(botAnswerBlock(a));
   hold.again = true;
 }
 

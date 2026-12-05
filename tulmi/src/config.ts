@@ -537,6 +537,8 @@ const EnvSchema = z.object({
   AGENT_DEVICE_FILES: bool(true),
   /** Ask may look things up on the web in the middle of a step (its SEARCH line, agent/webLookup.ts). Each general web search counts against WEB_SEARCH_DAILY. */
   AGENT_WEB_SEARCH: bool(true),
+  /** Ask may hand a task to one of the person's bots (its BOT line, agent/botDoor.ts), through the front door, as the one key's dictation does. Needs BOTS and FRONT_DOOR. */
+  AGENT_BOTS: bool(true),
   /**
    * Ask THINKS on a task on a computer (agent/run.ts thinkFor): the way through an app (where it keeps what is needed, often
    * not on the screen yet) is worked out, not guessed. Each do-step is given AGENT_THINK_EFFORT; a step after one that failed

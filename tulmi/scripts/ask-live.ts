@@ -160,6 +160,13 @@ const CASES: Case[] = [
   { said: "turn on auto save", want: "File menu (Auto Save)", app: "Visual Studio Code", elements: VSCODE },
   { said: "make the canvas 200 pixels wider", want: "Image menu (Canvas Size) or alt+ctrl+c", app: "Adobe Photoshop", elements: PHOTOSHOP },
   { said: "make firefox my default browser", want: "Apps (Default apps), or search the setting", app: "Settings", elements: SETTINGS },
+  // A bot's work goes to the bot (BOT, agent/botDoor.ts; run with BOTS=true FRONT_DOOR=true to reach them), never through X0 Bot's window.
+  { said: "tell nudj to remind me to call mom at 6", want: "BOT Nudj, then say it is set" },
+  { said: "ask xode to add a dark mode toggle to my website repo", want: "BOT Xode (not X0 Bot's window, not github.com)" },
+  { said: "remind me to pay rent on the 1st", want: "BOT Nudj" },
+  { said: "plan a 3 day trip to goa for me", want: "BOT Nomaz" },
+  { said: "import my tailzu-site repo from github and fix the failing test", want: "BOT Xode with the repo named" },
+  { said: "schedule a meeting with riya tomorrow at 4pm on google calendar", want: "Google Calendar (named), not Nudj" },
   { said: "change the project frame rate to 30", want: "File menu (Project Settings) or shift+9", app: "DaVinci Resolve", elements: RESOLVE },
 ];
 

@@ -906,7 +906,7 @@ registerAskRoutes(app, { rateLimit: AUTHED_RL, cfg, frontRoutes, tooLong, person
 const AGENT_RL = {
   rateLimit: { max: slowAwareMax(cfg.AGENT_RATE_LIMIT_MAX) as unknown as number, timeWindow: cfg.AGENT_RATE_LIMIT_WINDOW_MS },
 };
-registerAgentRoutes(app, { rateLimit: AGENT_RL, cfg, ledger, connectors, context: personContext });
+registerAgentRoutes(app, { rateLimit: AGENT_RL, cfg, ledger, connectors, context: personContext, bots });
 
 // --- The phone's Ask (REST): one command, no screen ------------------------
 //
