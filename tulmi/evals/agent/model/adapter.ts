@@ -60,6 +60,7 @@ export function userText(user: UserPrompt, models: string[] = []): string {
   if (typeof user === "string") return user;
   return user.map((p) => (p.type === "text" ? p.text
     : p.type === "video_url" ? `[clip ${sha256(p.video_url.url).slice(0, 16)}]`
+    : p.type === "input_audio" ? `[sound ${sha256(p.input_audio.data).slice(0, 16)}]`
     : `[picture ${sha256(p.image_url.url).slice(0, 16)}]`)).join("\n␞\n");
 }
 

@@ -25,7 +25,7 @@ export type Think = (o: {
   tier: "strong" | "cheap" | "vision";
   /** Who the model is for this call (principles/roles.ts). The door composes it; no caller writes a system prompt. */
   role: RoleId;
-  user: string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[];
+  user: string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "input_audio"; input_audio: { data: string; format: "mp3" | "wav" } })[];
   maxTokens: number;
   capPaise: number;
 }) => Promise<{ json: unknown; text: string; usd?: number }>;

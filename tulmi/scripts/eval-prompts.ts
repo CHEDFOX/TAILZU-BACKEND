@@ -49,7 +49,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   bot_builder: "cheap", bot_pick: "tiny", bot_brief: "tiny", wall_persona: "cheap", wall_learn: "tiny", wall_mind: "tiny", bot_blueprint: "cheap", ask_decide: "tiny", talk_reply: "cheap", bot_run: "cheap", bot_memory: "tiny", bot_show: "tiny", screen_draw: "cheap", cinema_scene: "code", cinema_eye: "vision", cinema_brief: "vision",
   // The cinema bot's film half, at the tier each of its call sites asks: the director and a revision are the whole film's
   // shape, the two eyes on a still and a take look at pictures, and the rest are cheap reads.
-  cinema_propose: "cheap", cinema_direct: "strong", cinema_revise: "strong", cinema_prep: "strong", dub_adapt: "strong", dub_spot: "vision", cinema_picture_read: "cheap",
+  cinema_propose: "cheap", cinema_direct: "strong", cinema_revise: "strong", cinema_prep: "strong", dub_adapt: "strong", dub_spot: "vision", dub_listen: "vision", cinema_picture_read: "cheap",
   cinema_picture_check: "vision", cinema_still: "vision", cinema_take: "vision",
   widget_digest: "tiny",
   site_read: "tiny",

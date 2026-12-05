@@ -67,15 +67,17 @@ export interface Said { bytes: Buffer; usd: number }
 
 /**
  * One line in a cloned voice. `ref` is the person's own voice and what it says; `direction` goes in square brackets before the words, which
- * Fish Audio performs rather than says. `perChar` prices it (OpenRouter bills speech by the character and says nothing in the answer).
+ * Fish Audio performs rather than says. `speed` asks for a faster (or slower) natural delivery, which sounds like a person talking faster
+ * where speeding a recording up afterwards does not. `perChar` prices it (OpenRouter bills speech by the character and says nothing).
  */
-export async function speak(model: string, o: { text: string; ref?: { audio: Buffer; text: string } | null; direction?: string; perChar: number }): Promise<Said> {
-  const direction = (o.direction ?? "").replace(/[[\]]/g, "").trim().slice(0, 60);
+export async function speak(model: string, o: { text: string; ref?: { audio: Buffer; text: string } | null; direction?: string; speed?: number; perChar: number }): Promise<Said> {
+  const direction = (o.direction ?? "").replace(/[[\]]/g, "").trim().slice(0, 80);
   const input = direction ? `[${direction}] ${o.text}` : o.text;
   const body = {
     model,
     input,
     response_format: "mp3",
+    ...(o.speed && Math.abs(o.speed - 1) >= 0.02 ? { speed: Math.round(Math.max(0.8, Math.min(1.3, o.speed)) * 100) / 100 } : {}),
     ...(o.ref ? {
       input_references: [
         { type: "input_audio", input_audio: { data: `data:audio/mpeg;base64,${o.ref.audio.toString("base64")}` } },

@@ -89,7 +89,7 @@ const { normalize: readScript } = await import("../src/cinema/plan.js");
 const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures.js");
 const { parseVerdict } = await import("../src/cinema/qc.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
-const { readAdapted, readSpotted } = await import("../src/cinema/dub/ask.js");
+const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
@@ -477,6 +477,14 @@ describe("a known-good answer for each role", () => {
       const out = readAdapted(JSON.parse(t), [{ n: 1, speaker: "0", start: 0, end: 1.2, text: "Hello, I'm Ravi.", on: true }, { n: 2, speaker: "0", start: 1.4, end: 4, text: "This tea is the most special thing at my stall.", on: true }]);
       if (out.some((l) => !l.direction)) throw new Error("no direction");
       return out;
+    },
+  },
+  dub_listen: {
+    text: '{"lines":[{"n":1,"emotion":"angry","intensity":4,"delivery":"loud and clipped","sound":""},{"n":2,"emotion":"amused","intensity":2,"delivery":"smiling while speaking","sound":"laughs"}]}',
+    reads: (t: string) => {
+      const feel = readListened(JSON.parse(t), [1, 2]);
+      if (feel.get(1)?.emotion !== "angry" || feel.get(2)?.sound !== "laughs") throw new Error("misread");
+      return [...feel.values()];
     },
   },
   dub_spot: {

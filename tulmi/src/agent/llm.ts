@@ -91,7 +91,9 @@ export type UserPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string } }
   // OpenRouter's part for a video, a data: URL of the WebM or MP4 (the clip path).
-  | { type: "video_url"; video_url: { url: string } };
+  | { type: "video_url"; video_url: { url: string } }
+  // OpenRouter's part for a sound, base64 with its format (the dubbing director listening to a line: cinema/dub/ask.ts).
+  | { type: "input_audio"; input_audio: { data: string; format: "mp3" | "wav" } };
 
 /** A user message: text, or parts when it carries a picture. */
 export type UserContent = string | UserPart[];

@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 5 Dec: DUBBING THAT NEVER CHANGES THE CLIP, IN VOICES THAT SOUND LIKE THEM
+
+The dub now changes only the voices and, where lip-synced, the mouths (docs/dubbing.md "The clip is never changed"). Picture: a
+lip-sync result is read against its clip (cinema/dub/signal.ts readSync) and used only if it changed one mouth-sized region and nothing
+else; only that box, feathered, is laid over the original frames (size, fps, timestamps, rotation and colour from the original); with no
+synced shot the picture is copied. Sound: the original track is kept sample for sample outside the original voices, the separated bed
+is lined up and level-matched under them (or carve when it does not match), no loudness change, FLAC master. Voice: a new listening
+step (role dub_listen, a model that hears audio) writes down each line's emotion and delivery; each line is cloned from the same
+speaker's own matching speech (the line itself first), directed with that feel, spoken faster by the voice model rather than stretched,
+and put back at the original line's level and tone. Measured with real ffmpeg; the paid models are still untried live. Server only.
+
 ## 4 Dec: DUBBING, WITH THE LIPS RE-SYNCED
 
 The cinema bot dubs a video (5 min) or a recording (10 min) into any of 35 languages, in the voices of the people in it, over its own
@@ -7,7 +18,7 @@ music and sound, with the mouths re-synced where someone is seen speaking (docs/
 so a restart carries on: the sound split into speech and bed (Seed Audio), every word with its speaker (Scribe, diarized), the speaking
 shots spotted by a vision model (role dub_spot), the whole script adapted at once to each line's time and, when seen, its mouth (role
 dub_adapt), each voice cloned from the person's own solo lines (Fish S2.1), every take fitted (sped up a little, or back to the adapter
-once to be shortened) and heard back (a line said wrong is recorded again), mixed to -16 LUFS, then each ON shot lip-synced (HeyGen
+once to be shortened) and heard back (a line said wrong is recorded again), mixed, then each ON shot lip-synced (HeyGen
 Avatar 6) within the dub's spending limit and kept only when it is still the same picture (SSIM) and the right length. No separation:
 the original is ducked under each line instead. Screen bots.cinema.dub and a card on the cinema page; routes /v1/cinema/dubs; push
 cinema_dub_ready; migration 0128 cinema_dubs. Tested over fake ports and with real ffmpeg; the free speech models were tried live, the

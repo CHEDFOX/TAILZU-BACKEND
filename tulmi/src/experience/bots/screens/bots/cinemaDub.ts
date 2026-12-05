@@ -49,6 +49,7 @@ export async function loadDubs(deps: Api): Promise<DubData | undefined> {
 /** The crew's steps, in the words the person reads (the same order as cinema/dub/types.ts DUB_STEPS). */
 const STEPS: Array<[string, string]> = [
   ["reading", "Opening it"], ["separating", "Lifting the voices off the music and sound"], ["transcribing", "Writing down who says what, and when"],
+  ["listening", "Listening to how each line was said"],
   ["spotting", "Seeing who is on screen speaking"], ["adapting", "Translating each line to fit its time"], ["casting", "Learning each voice"],
   ["recording", "Recording the lines in their voices"], ["mixing", "Mixing the voices back over the sound"], ["syncing", "Re-syncing the lips"],
   ["finishing", "Putting it together"],

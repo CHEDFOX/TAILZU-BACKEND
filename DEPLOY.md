@@ -1463,11 +1463,13 @@ the cinema bot's signed links, so `PUBLIC_ORIGIN` must be the server's public ht
    deleted with the account.
 2. **Optional settings** in `tulmi/.env`: `CINEMA_DUB=false` switches it off; `CINEMA_DUB_MAX_PAISE` is the most one dub may spend (₹1,500 by
    default; lip-sync stops there and says so); `DUB_STT_MODELS`, `DUB_VOICE_MODELS`, `DUB_SEPARATE_MODELS`, `DUB_LIPSYNC_MODELS` (comma lists,
-   tried in order; an empty separation or lip-sync list turns that part off).
+   tried in order; an empty separation or lip-sync list turns that part off). The listening step (how each line was said) uses the vision tier's model,
+   which must hear audio (Gemini 2.5 Flash, the default, does); if it fails, the dub goes on without it.
 3. **Credit.** A minute of video with lip-sync is about $5 at OpenRouter, most of it the lip-sync. The account must have credit: with too
    little, the paid models refuse before starting and the dub fails with "out of credit".
 4. **Check.** On the cinema page, Dub a video, pick Spanish, pick a short clip of someone talking: the steps tick off, a push says it is
-   ready, and the result has the video, the audio and the subtitles. `docker compose logs backend | grep "\[dub\]"` shows a failed step by its
+   ready, and the result has the video, the audio and the subtitles. Outside the spoken lines the sound should be the original exactly, and in a
+   lip-synced shot only the mouth should differ. `docker compose logs backend | grep "\[dub\]"` shows a failed step by its
    kind, never a line of what was said.
 5. **Privacy policy.** A dub sends the person's sound (and, for lip-sync, the speaking shots) to OpenRouter and the model's maker; their voice
    is cloned only to speak their own lines in their own dub.

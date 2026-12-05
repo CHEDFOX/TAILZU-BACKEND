@@ -33,7 +33,12 @@ interface Opts {
   lengths?: Record<string, number>;
   /** Hearing back: these texts are not heard the first time. */
   mumble?: string[];
-  likeness?: number;
+  /** The lip-sync model redrew the whole frame instead of only the mouth. */
+  reframed?: boolean;
+  /** The finished picture's likeness to the original (the last check). */
+  verify?: number;
+  /** The separated bed is nothing like the original. */
+  badBed?: boolean;
   maxPaise?: number;
   noCredit?: boolean;
   tightTo?: string;
@@ -42,7 +47,7 @@ interface Opts {
 function rig(o: Opts = {}) {
   const table = new MemoryTable<DubRow>();
   const files = new Map<string, Buffer>();
-  const calls = { transcribe: 0, heardBack: 0, speak: [] as string[], adapt: 0, tighten: 0, spot: 0, mixDown: [] as Array<{ bed: boolean; original: boolean }>, splice: 0, mux: [] as boolean[], sync: 0, published: 0, notified: 0, charged: 0 };
+  const calls = { transcribe: 0, heardBack: 0, speak: [] as string[], adapt: 0, tighten: 0, spot: 0, mixDown: [] as Array<{ bed: boolean; speech: number }>, finish: [] as number[], listen: 0, shaped: [] as number[], speeds: [] as number[], sync: 0, published: 0, notified: 0, charged: 0 };
   const mumbled = new Set<string>();
   const seconds = 10;
   const video = (o.kind ?? "audio") === "video";
@@ -73,7 +78,12 @@ function rig(o: Opts = {}) {
         });
         return { raw: { words }, usd: 0.001 };
       },
-      speak: async (_m, a) => { calls.speak.push(a.text); return { bytes: Buffer.from(a.text), usd: 0.002 }; },
+      speak: async (_m, a) => {
+        calls.speak.push(a.text);
+        if (a.speed) calls.speeds.push(a.speed);
+        // Asked to speak faster, the voice says it faster: a shorter take.
+        return { bytes: Buffer.from(a.speed ? `${a.text}|fast` : a.text), usd: 0.002 };
+      },
       separate: async () => {
         if (!o.separate) throw new MediaError("failed", "no", 500);
         return { voice: Buffer.from("voices"), others: [Buffer.from("music"), Buffer.from("effects")], usd: 0.01 };
@@ -84,20 +94,43 @@ function rig(o: Opts = {}) {
         const s = tell(b);
         const m = /^(?:clip|synced):([0-9.]+)$/.exec(s);
         if (m) return { format: "mp4", seconds: Number(m[1]), width: 640, height: 360, hasAudio: false };
+        if (s.startsWith("final:")) return { format: "mp4", seconds, width: 640, height: 360, hasAudio: true };
         return { format: video ? "mp4" : "mp3", seconds, width: video ? 640 : 0, height: video ? 360 : 0, hasAudio: true };
       },
       soundOf: async () => Buffer.from("mix"),
       forEars: async (b) => Buffer.from(`ears:${tell(b)}`),
+      pcm: async (b, _ext, rate = 16000) => {
+        // A sound whose loudness rises and falls (so envelopes can be lined up); the bed's parts add up to the original.
+        const s = tell(b);
+        const n = Math.round((/^take|^[a-z ]+(\|fast)?$/.test(s) && !["upload", "voices", "music", "effects", "mix"].includes(s) ? 1 : seconds) * rate);
+        const out = new Float32Array(n);
+        const part = s === "music" || s === "effects" ? 0.5 : 1;
+        for (let i = 0; i < n; i++) {
+          const t = i / rate;
+          // The separated voices are silent between the lines, as a real voice track is.
+          const quiet = s === "voices" && !ORIGINAL.words.some((w) => t >= w.start - 0.05 && t <= w.end + 0.05);
+          out[i] = quiet ? 0 : o.badBed && part < 1 ? Math.sin(i * 12.9898) * 0.1 : part * 0.1 * (1 + Math.sin(2 * Math.PI * 0.7 * t)) * Math.sin(2 * Math.PI * 220 * t);
+        }
+        return out;
+      },
+      pieces: async (_b, list) => list.map(() => Buffer.from("piece")),
+      shape: async (b, gain) => { calls.shaped.push(gain); return b; },
       spans: async (b, list) => Buffer.from(`${tell(b)}@${list.map((x) => `${x.from}-${x.to}`).join(",")}`),
-      tidy: async (b, tempo = 1) => ({ bytes: Buffer.from(tell(b)), seconds: (o.lengths?.[tell(b)] ?? 1) / tempo }),
+      tidy: async (b, tempo = 1) => {
+        const [text, fast] = tell(b).split("|");
+        const base = o.lengths?.[text!] ?? 1;
+        return { bytes: Buffer.from(text!), seconds: (fast ? base * 0.8 : base) / tempo };
+      },
       track: async (placed) => Buffer.from(JSON.stringify(placed.map((p) => ({ t: tell(p.bytes), at: p.at })))),
-      mixDown: async (a) => { calls.mixDown.push({ bed: !!a.bed?.length, original: !!a.original }); return Buffer.from("mixed"); },
+      mixDown: async (a) => { calls.mixDown.push({ bed: !!a.bed?.length, speech: a.speech.length }); return { master: Buffer.from("master"), mp3: Buffer.from("mixed") }; },
       cuts: async () => [5],
       stills: async (_v, times) => times.map(() => Buffer.from("frame")),
       clipOf: async (_v, from, to) => Buffer.from(`clip:${to - from}`),
-      likeness: async () => o.likeness ?? 0.9,
-      splice: async () => { calls.splice += 1; return Buffer.from("spliced"); },
-      mux: async (_v, _a, m) => { calls.mux.push(m.copy); return Buffer.from("muxed"); },
+      analyse: async () => (o.reframed
+        ? { offset: 0, box: { x: 0, y: 0, w: 1, h: 1 }, outside: 0, stray: 0, noise: 20 }
+        : { offset: 1, box: { x: 0.4, y: 0.55, w: 0.2, h: 0.2 }, outside: 0.8, stray: 0.01, noise: 1 }),
+      likeness: async () => o.verify ?? 0.99,
+      finish: async (_v, a, m) => { calls.finish.push(m.mouths.length); return Buffer.from(`final:${tell(a)}:${m.mouths.length}`); },
     },
     video: {
       start: async (a) => {
@@ -109,6 +142,12 @@ function rig(o: Opts = {}) {
       fetch: async (url) => Buffer.from(url),
     },
     think: () => async (q) => {
+      if (q.role === "dub_listen") {
+        calls.listen += 1;
+        const parts = q.user as Array<{ type: string; text?: string }>;
+        const ns = parts.filter((p) => p.type === "text" && /^Line \d+:$/.test(p.text ?? "")).map((p) => Number(/\d+/.exec(p.text!)![0]));
+        return { json: { lines: ns.map((n) => ({ n, emotion: n === 2 ? "angry" : "warm", intensity: n === 2 ? 5 : 3, delivery: n === 2 ? "loud and fast" : "unhurried", sound: n === 3 ? "laughs" : "" })) }, text: "", usd: 0.001 };
+      }
       if (q.role === "dub_spot") {
         calls.spot += 1;
         return { json: { shots: [{ n: 1, speaking: true, mouth: true }, { n: 2, speaking: false }] }, text: "", usd: 0.001 };
@@ -160,8 +199,25 @@ describe("an audio dub", () => {
     expect(p.speakers.map((s) => s.label)).toEqual(["Voice 1", "Voice 2"]);
     expect(p.speakers.every((s) => s.sample?.key)).toBe(true);
     expect(p.lines.every((l) => l.take?.ok === true)).toBe(true);
-    expect(r.calls.mixDown).toEqual([{ bed: true, original: false }]);
+    expect(r.calls.mixDown).toHaveLength(1);
+    expect(r.calls.mixDown[0]!.bed).toBe(true);
+    // The original voices are replaced only where they are: at least the three lines, never the whole clip.
+    expect(p.speech!.length).toBeGreaterThanOrEqual(3);
+    expect(p.speech!.every((s) => s.to - s.from < 9)).toBe(true);
+    expect(p.stems?.match?.corr).toBeGreaterThan(0.9);
     expect(r.files.get(p.out!.srt!)!.toString()).toContain("hola mi amigo");
+    expect(r.files.get(p.out!.master!)!.toString()).toBe("master");
+    // Heard: each line performed as it was said, and directed with it.
+    expect(r.calls.listen).toBe(1);
+    expect(p.lines.map((l) => l.feel?.emotion)).toEqual(["warm", "angry", "warm"]);
+    expect(p.lines[2]!.feel?.sound).toBe("laughs");
+    // Cloned from how they said the line itself, and put back at its level.
+    // (Voice 2 says only 1.5 s in the whole clip: too little for a reference of its own, so their casting sample is used.)
+    expect(p.lines.filter((l) => l.speaker === "0").every((l) => l.take?.ref?.length)).toBe(true);
+    expect(p.lines[1]!.take?.ref).toBeUndefined();
+    expect(p.lines[0]!.take!.ref!.some((x) => x.from <= 0 && x.to >= 1.8)).toBe(true);
+    expect(p.lines.every((l) => typeof l.take?.gain === "number")).toBe(true);
+    expect(p.speakers.every((s) => Array.isArray(s.eq))).toBe(true);
     expect(p.out!.video).toBeUndefined();
     expect(r.calls.spot).toBe(0);
     expect(d.paise).toBeGreaterThan(0);
@@ -179,7 +235,8 @@ describe("an audio dub", () => {
     expect(d.state).toBe("done");
     expect(d.plan!.stems?.mode).toBe("carve");
     expect(d.plan!.notes.join(" ")).toContain("could not be lifted out");
-    expect(r.calls.mixDown).toEqual([{ bed: false, original: true }]);
+    expect(r.calls.mixDown).toEqual([{ bed: false, speech: 3 }]);
+    expect(d.plan!.speakers.every((s) => s.eq === undefined)).toBe(true);
   });
 
   it("sends a line too long to fit back to the adapter once, and records the shorter one", async () => {
@@ -190,7 +247,9 @@ describe("an audio dub", () => {
     expect(d.plan!.tightened).toEqual([1]);
     expect(d.plan!.lines[0]!.dub).toBe("hola");
     expect(d.plan!.lines[0]!.take?.tries).toBe(1);
-    expect(r.calls.speak.filter((t) => t === "hola mi amigo")).toHaveLength(1);
+    // Asked once to say it faster before it went back to the adapter.
+    expect(r.calls.speak.filter((t) => t === "hola mi amigo")).toHaveLength(2);
+    expect(r.calls.speeds).toContain(1.3);
   });
 
   it("keeps a line still too long after tightening, sped up as far as it goes", async () => {
@@ -198,6 +257,25 @@ describe("an audio dub", () => {
     const d = await dub(r);
     expect(d.state).toBe("done");
     expect(d.plan!.lines[0]!.take?.tempo).toBe(1.25);
+  });
+
+  it("ducks the original instead when the separated bed is not the same sound as the original", async () => {
+    const r = rig({ separate: true, badBed: true });
+    const d = await dub(r);
+    expect(d.state).toBe("done");
+    expect(d.plan!.stems?.mode).toBe("carve");
+    expect(r.calls.mixDown[0]!.bed).toBe(false);
+  });
+
+  it("keeps a line that could not be recorded in its original voice rather than silencing it", async () => {
+    const r = rig({ separate: true });
+    const speak = r.deps.speech.speak;
+    r.deps.speech.speak = async (m, a) => { if (a.text === "que bueno verte") throw new Error("refused"); return speak(m, a); };
+    const d = await dub(r);
+    expect(d.state).toBe("done");
+    expect(d.plan!.lines[1]!.take).toBeUndefined();
+    expect(d.plan!.speech!.some((s) => s.from < 3.5 && s.to > 3)).toBe(false);
+    expect(d.plan!.notes.join(" ")).toContain("could not be recorded");
   });
 
   it("records a line heard wrong once more", async () => {
@@ -220,23 +298,34 @@ describe("a video with lip-sync", () => {
     expect(p.shots.map((s) => [s.start, s.end, s.on])).toEqual([[0, 5, true], [5, 10, false]]);
     expect(p.lines.map((l) => l.on)).toEqual([true, true, false]);
     expect(p.shots[0]!.sync?.state).toBe("done");
-    expect(p.shots[0]!.sync?.likeness).toBe(0.9);
+    expect(p.shots[0]!.sync?.box).toEqual({ x: 0.4, y: 0.55, w: 0.2, h: 0.2 });
+    expect(p.shots[0]!.sync?.offset).toBe(1);
+    expect(p.shots[0]!.sync?.span).toEqual({ from: 0, to: 5 });
     expect(p.shots[1]!.sync).toBeUndefined();
     expect(r.calls.sync).toBe(1);
-    expect(r.calls.splice).toBe(1);
-    expect(r.calls.mux).toEqual([false]);
-    expect(r.files.get(p.out!.video!)!.toString()).toBe("muxed");
+    // One finished file, the mouth laid over the original, made from the lossless master.
+    expect(r.calls.finish).toEqual([1]);
+    expect(r.files.get(p.out!.video!)!.toString()).toBe("final:master:1");
     expect(p.usd.syncing).toBe(0.5);
   });
 
-  it("keeps the original picture when the synced shot is a different picture", async () => {
-    const r = rig({ kind: "video", likeness: 0.2 });
+  it("keeps the original picture when the lip-sync redrew more than the mouth", async () => {
+    const r = rig({ kind: "video", reframed: true });
     const d = await dub(r);
     expect(d.state).toBe("done");
     expect(d.plan!.shots[0]!.sync?.state).toBe("kept");
-    expect(d.plan!.notes.join(" ")).toContain("did not match");
-    expect(r.calls.splice).toBe(0);
-    expect(r.calls.mux).toEqual([true]);
+    expect(d.plan!.notes.join(" ")).toContain("changed the whole picture");
+    expect(r.calls.finish).toEqual([0]);
+  });
+
+  it("leaves the mouths out when the finished picture is not the original's but for them", async () => {
+    const r = rig({ kind: "video", verify: 0.6 });
+    const d = await dub(r);
+    expect(d.state).toBe("done");
+    expect(r.calls.finish).toEqual([1, 0]);
+    expect(d.plan!.shots[0]!.sync?.state).toBe("kept");
+    expect(d.plan!.notes.join(" ")).toContain("lip-sync was left out");
+    expect(r.files.get(d.plan!.out!.video!)!.toString()).toBe("final:master:0");
   });
 
   it("does not sync past the dub's spending limit, and says so", async () => {
@@ -254,7 +343,7 @@ describe("a video with lip-sync", () => {
     expect(d.state).toBe("done");
     expect(r.calls.sync).toBe(0);
     expect(r.calls.spot).toBe(1);
-    expect(r.calls.mux).toEqual([true]);
+    expect(r.calls.finish).toEqual([0]);
   });
 });
 

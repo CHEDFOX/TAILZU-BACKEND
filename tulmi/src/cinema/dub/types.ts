@@ -8,7 +8,7 @@
  */
 
 /** The crew's steps, in order. A step that has nothing to do for this dub (an audio file has no shots to spot) passes straight through. */
-export const DUB_STEPS = ["reading", "separating", "transcribing", "spotting", "adapting", "casting", "recording", "mixing", "syncing", "finishing"] as const;
+export const DUB_STEPS = ["reading", "separating", "transcribing", "listening", "spotting", "adapting", "casting", "recording", "mixing", "syncing", "finishing"] as const;
 export type DubStep = (typeof DUB_STEPS)[number];
 
 /** One word of the original, when it was said, and by whom (the recogniser's speaker label, as text). */
@@ -29,6 +29,24 @@ export interface Take {
   /** What the dubbing director heard it say, when it was checked, and whether that passed. */
   heard?: string;
   ok?: boolean;
+  /** The level it is put back at, dB, so it sits exactly where the original line sat (set when the voice track is laid down). */
+  gain?: number;
+  /** The stretches of the original voice it was cloned from (the line itself, and the same person's lines around it), and the speaking
+   *  speed asked of the voice model, when it was asked to speak faster rather than be sped up afterwards. */
+  ref?: { from: number; to: number }[];
+  speed?: number;
+}
+
+/** How a line was said, as the dubbing director heard it in the original (cinema/dub/ask.ts listen). */
+export interface Feel {
+  /** One or two words: "angry", "tender", "amused". */
+  emotion: string;
+  /** 1 (barely) to 5 (as strong as it gets). */
+  intensity: number;
+  /** How it is delivered, in a few words for the voice actor: "whispering, slow, a catch in the voice". */
+  delivery: string;
+  /** A sound made in the line besides words: "laughs", "sighs", "sobs", or "". */
+  sound: string;
 }
 
 /** One line of the dubbing script: a stretch of one person speaking. */
@@ -47,6 +65,8 @@ export interface Line {
   dub?: string;
   /** How it is performed, for the voice actor: a few English words ("tired, half-laughing"). */
   direction?: string;
+  /** How it was said in the original, heard (video and audio alike). */
+  feel?: Feel;
   take?: Take;
 }
 
@@ -59,6 +79,8 @@ export interface Speaker {
   seconds: number;
   /** The clip of their own voice the actor's voice is cloned from, and what it says. */
   sample?: { key: string; text: string; seconds: number };
+  /** The colour of their recorded voice given to their cloned takes (signal.ts eqMatch, per third-octave band, dB). */
+  eq?: number[];
 }
 
 /** Where a lip-synced shot has got to. */
@@ -78,6 +100,14 @@ export interface Shot {
     key?: string;
     /** How alike the synced shot is to the original, 0 to 1 (ffmpeg's SSIM): what tells a re-sync from a new picture. */
     likeness?: number;
+    /** The frame offset that lines the synced shot up with the original, and the mouth box (fractions of the frame) that is the only
+     *  part of it put back into the clip (signal.ts readSync). */
+    offset?: number;
+    box?: { x: number; y: number; w: number; h: number };
+    /** The mean difference outside the box, in grey levels: what showed the model kept the footage. */
+    outside?: number;
+    /** The stretch of the clip that was sent and is replaced (its mouth only). */
+    span?: { from: number; to: number };
     usd?: number;
     /** Why the original was kept, in words for the person. */
     why?: string;
@@ -88,12 +118,22 @@ export interface Shot {
 export interface DubPlan {
   source: { seconds: number; video: boolean; width: number; height: number; hasAudio: boolean; ext: string; language?: string };
   /** The original's sound, read once: the whole mix, and when it could be split, the voices alone and everything else (the M&E bed). */
-  stems?: { mix: string; voice?: string; bed?: string[]; mode: "stems" | "carve" };
+  stems?: {
+    mix: string; voice?: string; bed?: string[]; mode: "stems" | "carve";
+    /** How the separated bed lines up with the original where nobody speaks: its lag (seconds, positive when late), the level that
+     *  matches it to the original (dB), and how alike they are there (correlation): a bed unlike its original is not used. */
+    match?: { lag: number; gain: number; corr: number };
+  };
+  /** Sounds the recogniser heard that are not words (a laugh, a sigh), kept from the original as they were. */
+  events?: { text: string; start: number; end: number }[];
+  /** Where the original voices are replaced: the lines, and any longer stretch of voice the recogniser did not write down. Everywhere
+   *  else the original sound plays untouched. */
+  speech?: { from: number; to: number }[];
   speakers: Speaker[];
   lines: Line[];
   shots: Shot[];
   /** What the person gets. */
-  out?: { video?: string; audio: string; srt?: string; voice?: string };
+  out?: { video?: string; audio: string; srt?: string; voice?: string; master?: string };
   /** The dubbed voices alone, laid at their places (what the mix and the lip-sync are made from). */
   voiceTrack?: string;
   /** Lines already sent back to the adapter to be shortened, so a line is tightened once at most. */

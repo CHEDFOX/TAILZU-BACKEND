@@ -10,8 +10,10 @@
  *   samplesFor       the casting director's clip of each person's own voice, for the actor's voice to be cloned from: their longest lines
  *                    where nobody talks over them, up to SAMPLE_SECONDS
  *   fit              the sync editor's call on a take: as it is, sped up a little, or back to the adapter because it is too long to save
- *   carveExpr        when the voices could not be lifted out of the original, the gain that pulls the original down under each dubbed
- *                    line and lets it back up between them
+ *   referenceFor     what a line's take is cloned from: the person saying that very line, and their lines around it (the same emotion,
+ *                    the same microphone), so the clone carries how they said it, not just what they sound like
+ *   directionOf      the voice actor's direction, from how the original line was heard performed
+ *   speechSpans      where the original voices are replaced in the mix; everywhere else the clip's own sound plays untouched
  *   shotsFrom        the cuts into shots; assignShots puts each line in its shot and marks it ON when its shot shows a mouth speaking
  *   syncSpan         the stretch of a shot sent to the lip-sync model: the shot, or around its lines when the shot is long
  *   srtOf            the subtitles, timed to where the dubbed lines are placed
@@ -38,7 +40,6 @@ export const ON_SPILL = 1.12;
 export const BREATH = 0.08;
 /** How far the original is pulled down under a dubbed line when its voices could not be lifted out (0.12 is about -18 dB). */
 export const CARVE_GAIN = 0.12;
-export const CARVE_RAMP = 0.15;
 
 const round = (x: number, d = 3): number => Math.round(x * 10 ** d) / 10 ** d;
 const SENTENCE_END = /[.?!।॥。？！…]["'”’)]*$/;
@@ -48,7 +49,7 @@ const EVENT = /^[([].*[)\]]$/;
 
 // --------------------------------------------------------------------------------------------------------------- the transcript
 
-export interface Transcript { words: Word[]; language: string; text: string }
+export interface Transcript { words: Word[]; language: string; text: string; events: { text: string; start: number; end: number }[] }
 
 type RawWord = { word?: unknown; text?: unknown; start?: unknown; end?: unknown; speaker?: unknown; speaker_label?: unknown; speaker_id?: unknown };
 type RawSegment = { text?: unknown; start?: unknown; end?: unknown; speaker?: unknown; speaker_label?: unknown };
@@ -99,7 +100,7 @@ export function readTranscript(raw: unknown): Transcript {
         at += d;
       }
     }
-    return { words: out.filter((w) => w.text), language, text: text.replace(TAG, " ").replace(/\s+/g, " ").trim() };
+    return { words: out.filter((w) => w.text), language, text: text.replace(TAG, " ").replace(/\s+/g, " ").trim(), events: [] };
   }
 
   const segSpeaker = (t: number): string | null => {
@@ -111,11 +112,17 @@ export function readTranscript(raw: unknown): Transcript {
     return null;
   };
   const out: Word[] = [];
+  const events: Transcript["events"] = [];
   for (const w of words) {
     const t = String(w.word ?? w.text ?? "").trim();
     const a = num(w.start);
     const b = num(w.end);
-    if (!t || a === null || EVENT.test(t)) continue;
+    if (!t || a === null) continue;
+    if (EVENT.test(t)) {
+      const what = t.slice(1, -1).trim().toLowerCase().slice(0, 40);
+      if (what && b !== null && b > a) events.push({ text: what, start: a, end: b });
+      continue;
+    }
     const end = Math.max(a, b ?? a);
     out.push({ text: t, start: a, end, speaker: who(w) ?? segSpeaker((a + end) / 2) ?? "0" });
   }
@@ -130,7 +137,7 @@ export function readTranscript(raw: unknown): Transcript {
     }
   }
   out.sort((x, y) => x.start - y.start);
-  return { words: out, language, text: text || out.map((w) => w.text).join(" ") };
+  return { words: out, language, text: text || out.map((w) => w.text).join(" "), events };
 }
 
 // ------------------------------------------------------------------------------------------------------------------- the lines
@@ -212,8 +219,13 @@ export type Fit = { tempo: number; fits: true } | { tempo: number; fits: false; 
  * close to where the mouth does; an OFF line may use the silence after it. Too long to speed up unnoticed: back to the adapter, with how
  * many seconds too long it is. Much shorter than an ON slot: slowed a touch, so the voice does not stop while the mouth goes on.
  */
+/** The longest a take may run unhurried: an ON line to just past where the mouth stops, an OFF line into the silence after it. */
+export function targetOf(o: { slot: number; room: number; on: boolean }): number {
+  return o.on ? Math.min(o.room, o.slot * ON_SPILL) : o.room;
+}
+
 export function fit(seconds: number, o: { slot: number; room: number; on: boolean }): Fit {
-  const target = o.on ? Math.min(o.room, o.slot * ON_SPILL) : o.room;
+  const target = targetOf(o);
   const max = o.on ? MAX_TEMPO_ON : MAX_TEMPO_OFF;
   if (seconds <= target) {
     if (o.on && seconds < o.slot * 0.7) return { tempo: round(Math.max(0.9, seconds / (o.slot * 0.85))), fits: true };
@@ -245,23 +257,75 @@ export function samplesFor(speaker: string, lines: readonly Line[]): { spans: { 
   };
 }
 
+// ------------------------------------------------------------------------------------------------------------ the performance
+
+/** The least of a person's own voice a take is cloned from, and the most. */
+export const REF_MIN = 6;
+export const REF_MAX = 14;
+/** How far from the line the same person's lines may be taken from for its reference (the same scene, the same mood). */
+export const REF_REACH = 25;
+
 /**
- * The gain on the original when its voices could not be lifted out: 1 between lines, CARVE_GAIN under each, ramping over CARVE_RAMP so it
- * never clicks. An ffmpeg `volume` expression in `t`; spans closer than a ramp are merged so the expression stays short.
+ * The reference a line's take is cloned from: the line itself (how they said THIS line: the emotion, the energy, the microphone), then
+ * the same person's nearest other lines, nearest first, until there is REF_MIN seconds of them, never more than REF_MAX. Lines with
+ * somebody else over them are passed over: a reference must be one voice. Spans in the order said, with what they say.
  */
-export function carveExpr(spans: readonly { from: number; to: number }[]): string {
-  const s = [...spans].filter((x) => x.to > x.from).sort((a, b) => a.from - b.from);
-  const merged: { from: number; to: number }[] = [];
-  for (const x of s) {
-    const p = merged[merged.length - 1];
-    if (p && x.from - p.to < CARVE_RAMP * 2) p.to = Math.max(p.to, x.to);
-    else merged.push({ ...x });
+export function referenceFor(line: Line, lines: readonly Line[]): { spans: { from: number; to: number }[]; text: string; seconds: number } {
+  const clear = (l: Line): boolean => !lines.some((o) => o.speaker !== l.speaker && o.start < l.end && o.end > l.start);
+  const near = lines
+    .filter((l) => l.speaker === line.speaker && clear(l) && Math.abs(l.start - line.start) <= REF_REACH)
+    .sort((a, b) => (a === line ? -1 : b === line ? 1 : Math.abs(a.start - line.start) - Math.abs(b.start - line.start)));
+  const picked: Line[] = [];
+  let total = 0;
+  for (const l of near) {
+    if (total >= REF_MIN) break;
+    const len = l.end - l.start;
+    if (total > 0 && total + len > REF_MAX) continue;
+    picked.push(l);
+    total += len;
   }
-  if (merged.length === 0) return "1";
-  const r = CARVE_RAMP;
-  const terms = merged.map((x) => `clip((t-${round(x.from - r)})/${r},0,1)*clip((${round(x.to + r)}-t)/${r},0,1)`);
-  const max = terms.reduce((acc, t) => (acc ? `max(${acc},${t})` : t), "");
-  return `1-${round(1 - CARVE_GAIN)}*${max}`;
+  picked.sort((a, b) => a.start - b.start);
+  return {
+    spans: picked.map((l) => ({ from: round(Math.max(0, l.start - 0.05)), to: round(l.end + 0.1) })),
+    text: picked.map((l) => l.text).join(" "),
+    seconds: round(total, 2),
+  };
+}
+
+/**
+ * The voice actor's direction for a take: how the original line was heard said (its emotion at its strength, its delivery, a sound made
+ * in it), or the adapter's note when it was not heard. Words only, short: the voice model reads it in square brackets before the line.
+ */
+export function directionOf(line: Pick<Line, "feel" | "direction">): string {
+  const f = line.feel;
+  if (!f || !f.emotion) return (line.direction ?? "").slice(0, 60);
+  const strength = f.intensity >= 5 ? "very " : f.intensity <= 1 ? "slightly " : "";
+  const parts = [`${strength}${f.emotion}`, f.delivery, f.sound ? `${f.sound}` : ""].map((x) => x.trim()).filter(Boolean);
+  return parts.join(", ").replace(/[[\]<>]/g, "").slice(0, 80);
+}
+
+/** A stretch of voice the recogniser wrote nothing for and no sound tag explains, longer than this, is speech it missed: replaced too. */
+export const UNHEARD_MIN = 0.8;
+
+/**
+ * Where the original voices are replaced: every line (a little either side, for the ends of words), and every longer stretch of voice
+ * that no line and no sound tag covers. Everything else - a breath, a laugh, a gasp between the lines, the music, the room - plays from
+ * the original untouched. Merged and in order.
+ */
+export function speechSpans(lines: readonly Line[], active: readonly { from: number; to: number }[], events: readonly { start: number; end: number }[]): { from: number; to: number }[] {
+  const pad = 0.04;
+  const covered = (s: { from: number; to: number }, list: readonly { from: number; to: number }[]): boolean => list.some((x) => x.from < s.to && x.to > s.from);
+  const lineSpans = lines.map((l) => ({ from: Math.max(0, l.start - pad), to: l.end + pad }));
+  const evs = events.map((e) => ({ from: e.start, to: e.end }));
+  const missed = active.filter((a) => a.to - a.from >= UNHEARD_MIN && !covered(a, lineSpans) && !covered(a, evs));
+  const all = [...lineSpans, ...missed].sort((a, b) => a.from - b.from);
+  const out: { from: number; to: number }[] = [];
+  for (const s of all) {
+    const last = out[out.length - 1];
+    if (last && s.from <= last.to + 0.05) last.to = Math.max(last.to, s.to);
+    else out.push({ ...s });
+  }
+  return out.map((s) => ({ from: round(s.from), to: round(s.to) }));
 }
 
 // -------------------------------------------------------------------------------------------------------------------- shots

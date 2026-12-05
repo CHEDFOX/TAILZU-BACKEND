@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  readTranscript, toLines, speakersOf, roomOf, budgetOf, fit, samplesFor, carveExpr, shotsFrom, assignShots, syncSpan, srtOf, heardFor,
+  readTranscript, toLines, speakersOf, roomOf, budgetOf, fit, samplesFor, shotsFrom, referenceFor, directionOf, speechSpans, targetOf, REF_MIN, REF_MAX, assignShots, syncSpan, srtOf, heardFor,
   estimateUsd, DEFAULT_PRICES, MAX_TEMPO_ON, MAX_TEMPO_OFF, LINE_MAX,
 } from "../src/cinema/dub/script.js";
 import { readCuts, readSsim, isAudioExt } from "../src/cinema/dub/sound.js";
@@ -135,25 +135,47 @@ describe("casting", () => {
   });
 });
 
-describe("carve", () => {
-  it("is 1 with nothing to carve, and merges spans closer than two ramps", () => {
-    expect(carveExpr([])).toBe("1");
-    const one = carveExpr([{ from: 1, to: 2 }, { from: 2.1, to: 3 }]);
-    expect(one.match(/clip\(/g)!.length).toBe(2);
-    expect(one.startsWith("1-0.88*")).toBe(true);
-    const two = carveExpr([{ from: 1, to: 2 }, { from: 5, to: 6 }]);
-    expect(two).toContain("max(");
+describe("the performance", () => {
+  it("keeps a recogniser's sound tags as events with their times, not as words", () => {
+    const t = readTranscript({ words: [{ word: "Ha", start: 0, end: 0.3 }, { word: "(laughs)", start: 0.3, end: 1.1 }, { word: "no", start: 1.2, end: 1.4 }] });
+    expect(t.words.map((x) => x.text)).toEqual(["Ha", "no"]);
+    expect(t.events).toEqual([{ text: "laughs", start: 0.3, end: 1.1 }]);
   });
 
-  it("evaluates to the carve gain inside a line and 1 well away from it", () => {
-    const expr = carveExpr([{ from: 1, to: 2 }]);
-    const at = (t: number): number => {
-      const js = expr.replace(/\bmax\(/g, "MAX(").replace(/\bt\b/g, String(t));
-      return Function("MAX", "clip", `return ${js}`)(Math.max, (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))) as number;
-    };
-    expect(at(1.5)).toBeCloseTo(0.12, 5);
-    expect(at(5)).toBe(1);
-    expect(at(0.5)).toBe(1);
+  it("clones a line from that very line first, then the same person's nearest clear lines, within bounds", () => {
+    const ls = [
+      line({ n: 1, speaker: "A", start: 0, end: 3, text: "far" }),
+      line({ n: 2, speaker: "A", start: 20, end: 22, text: "this" }),
+      line({ n: 3, speaker: "B", start: 22.5, end: 24, text: "other" }),
+      line({ n: 4, speaker: "A", start: 25, end: 28, text: "next" }),
+      line({ n: 5, speaker: "A", start: 29, end: 31, text: "overlapped" }),
+      line({ n: 6, speaker: "B", start: 30, end: 30.5, text: "over" }),
+      line({ n: 7, speaker: "A", start: 60, end: 70, text: "too far" }),
+    ];
+    const r = referenceFor(ls[1]!, ls);
+    expect(r.text).toBe("far this next");
+    expect(r.seconds).toBeGreaterThanOrEqual(REF_MIN);
+    expect(r.seconds).toBeLessThanOrEqual(REF_MAX);
+    expect(r.spans[1]).toEqual({ from: 19.95, to: 22.1 });
+  });
+
+  it("directs from how the line was heard, else from the adapter's note", () => {
+    expect(directionOf({ feel: { emotion: "angry", intensity: 5, delivery: "loud and clipped", sound: "" } })).toBe("very angry, loud and clipped");
+    expect(directionOf({ feel: { emotion: "amused", intensity: 3, delivery: "", sound: "laughs" } })).toBe("amused, laughs");
+    expect(directionOf({ direction: "warm" })).toBe("warm");
+    expect(directionOf({ feel: { emotion: "sad [x]", intensity: 1, delivery: "", sound: "" } })).toBe("slightly sad x");
+  });
+
+  it("replaces the original voice only on the lines and on long unwritten speech, never on a laugh or a breath", () => {
+    const ls = [line({ start: 1, end: 2 }), line({ start: 2.05, end: 3 }), line({ start: 8, end: 9 })];
+    const active = [{ from: 0.9, to: 3.1 }, { from: 4, to: 4.3 }, { from: 5, to: 6.5 }, { from: 10, to: 11.5 }];
+    const out = speechSpans(ls, active, [{ start: 10, end: 11.5 }]);
+    expect(out).toEqual([{ from: 0.96, to: 3.04 }, { from: 5, to: 6.5 }, { from: 7.96, to: 9.04 }]);
+  });
+
+  it("gives an ON line only a little past its slot and an OFF line its room", () => {
+    expect(targetOf({ slot: 2, room: 5, on: true })).toBeCloseTo(2.24, 5);
+    expect(targetOf({ slot: 2, room: 5, on: false })).toBe(5);
   });
 });
 
