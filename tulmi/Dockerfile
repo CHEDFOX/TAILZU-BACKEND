@@ -63,12 +63,19 @@ FROM node:22-slim AS runtime
 #
 # Off by default and on for a deploy (docker-compose.yml), as Blender is. With it off the server says so at boot
 # ("CLOUD_BROWSER is on but there is no local browser") and every sites route answers 404; nothing else changes.
+#
+# WITH_CAPTION_FONTS=1 installs the Noto fonts for every script a subtitle can be in (Devanagari, Tamil, Bengali, Arabic, Thai, ... and
+# Chinese, Japanese, Korean), which is what drawing subtitles into a video needs (src/cinema/subs/render.ts burnIn, libass through
+# fontconfig). Without them the subtitle files and the video with subtitle tracks are unchanged, but subtitles drawn into the picture in a
+# script the image has no font for come out as boxes. Off by default and on for a deploy (docker-compose.yml), as Blender is.
 ARG WITH_BLENDER=0
 ARG WITH_BROWSER=0
+ARG WITH_CAPTION_FONTS=0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends wget ffmpeg \
  && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender fonts-dejavu-core; fi \
  && if [ "$WITH_BROWSER" = "1" ]; then apt-get install -y --no-install-recommends chromium chromium-sandbox fonts-liberation; fi \
+ && if [ "$WITH_CAPTION_FONTS" = "1" ]; then apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk; fi \
  && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production

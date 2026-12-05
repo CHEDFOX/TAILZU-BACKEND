@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 5 Dec: SUBTITLES IN ANY LANGUAGE, TIMED TO THE WORDS
+
+The cinema bot subtitles a recording (1 h) or a video (30 min) in any of the 35 languages or as spoken (docs/subtitles.md,
+src/cinema/subs). Every time comes from the recogniser's word times and the sound, never a model. The words become cues by the broadcast
+rules (2×42 characters, 7 s, 17 cps, breaks at sentence ends, edges snapped to the voice, two-frame gaps, frame-accurate). They are
+proofread (role sub_proof, corrections only) and translated on the original's timing (role sub_translate, condensed to what can be read).
+Out come .srt and .vtt, plus a video with subtitle tracks (picture and sound copied) and a captioned video (drawn in, a vertical clip's
+higher). The result screen says how to use each in an editor, on YouTube, in a Reel. Screen bots.cinema.subtitles, routes
+/v1/cinema/subtitles, push cinema_subs_ready, migration 0129 cinema_subtitles, the Noto fonts in the image (WITH_CAPTION_FONTS). Tested
+over fake ports and with real ffmpeg; the models could not be tried live (no credit). Server only.
+
 ## 5 Dec: DUBBING THAT NEVER CHANGES THE CLIP, IN VOICES THAT SOUND LIKE THEM
 
 The dub now changes only the voices and, where lip-synced, the mouths (docs/dubbing.md "The clip is never changed"). Picture: a

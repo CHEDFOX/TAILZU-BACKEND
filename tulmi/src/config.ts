@@ -1051,6 +1051,14 @@ const EnvSchema = z.object({
   DUB_VOICE_MODELS: orDefault("fish-audio/s2.1-pro,fish-audio/s2-pro"),
   DUB_SEPARATE_MODELS: z.string().default("bytedance-seed/seed-audio-1-5"),
   DUB_LIPSYNC_MODELS: z.string().default("heygen/heygen-avatar-6,heygen/heygen-avatar-6-turbo"),
+  /**
+   * SUBTITLES (src/cinema/subs, docs/subtitles.md): a person's recording or video, subtitled in the language they want, timed to the
+   * words, as .srt and .vtt and (for a video) the video with subtitle tracks and with them drawn in. ON with the cinema bot; false hides
+   * it and its routes answer 404 subs_off. The recogniser is the dubbing studio's (DUB_STT_MODELS). CINEMA_SUBS_MAX_PAISE is the most one
+   * job may spend (an hour of sound, proofread and translated, is far under the default).
+   */
+  CINEMA_SUBS: bool(true),
+  CINEMA_SUBS_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
   CINEMA_BLENDER: orDefault("blender"),
   CINEMA_WORK: orDefault(""),
   CINEMA_CAP_PAISE: z.coerce.number().int().min(10).max(20_000).default(400),

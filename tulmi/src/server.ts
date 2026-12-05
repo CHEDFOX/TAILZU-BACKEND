@@ -119,6 +119,7 @@ import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
+import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
 import { cinemaOn } from "./bots/builtin.js";
@@ -808,9 +809,15 @@ const watching = cinema ? createWatchCheck(media, cinema) : null;
 // the mouths re-synced where they are seen speaking. It reads their own upload, so it needs the media service. A dub that was going
 // when the server stopped carries on from its step a minute after it starts.
 const dubbing = cinema ? createDubService(media, cinema) : null;
-registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing });
-if (dubbing) {
-  const resume = setTimeout(() => { void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed")); }, 60_000);
+// Subtitles (src/cinema/subs, docs/subtitles.md): a person's recording or video subtitled in the language they want, timed to the words.
+// Like dubbing it reads their own upload, and a job that was going when the server stopped carries on a minute after it starts.
+const subtitling = cinema ? createSubtitleService(media, cinema) : null;
+registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing, subs: subtitling });
+if (dubbing || subtitling) {
+  const resume = setTimeout(() => {
+    if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));
+    if (subtitling) void subtitling.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the subtitle recovery failed"));
+  }, 60_000);
   resume.unref?.();
 }
 if (watching) {

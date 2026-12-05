@@ -90,6 +90,7 @@ const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures
 const { parseVerdict } = await import("../src/cinema/qc.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
+const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
@@ -485,6 +486,23 @@ describe("a known-good answer for each role", () => {
       const feel = readListened(JSON.parse(t), [1, 2]);
       if (feel.get(1)?.emotion !== "angry" || feel.get(2)?.sound !== "laughs") throw new Error("misread");
       return [...feel.values()];
+    },
+  },
+  sub_proof: {
+    text: '{"cues":[{"n":2,"text":"Then Riya said we should meet at 5 o\'clock."}]}',
+    reads: (t: string) => {
+      const fixed = readProofed(JSON.parse(t), [{ n: 2, start: 2, end: 4, text: "Then rear said we should meet at five o\'clock.", speaker: "0", said: { from: 2, to: 4 } }]);
+      if (!fixed.get(2)?.includes("Riya")) throw new Error("misread");
+      return [...fixed.values()];
+    },
+  },
+  sub_translate: {
+    text: '{"cues":[{"n":1,"text":"हम सुबह जल्दी बाज़ार गए।"},{"n":2,"text":"सच कहूँ तो वहाँ हर तरफ़ लोग थे"},{"n":3,"text":"और ताज़ी ब्रेड की खुशबू।"}]}',
+    reads: (t: string) => {
+      const asked = [1, 2, 3].map((n) => ({ n, start: n, end: n + 2, text: "x", speaker: "0", said: { from: n, to: n + 2 } }));
+      const out = readTranslated(JSON.parse(t), asked);
+      if (out.size !== 3) throw new Error("misread");
+      return [...out.values()];
     },
   },
   dub_spot: {

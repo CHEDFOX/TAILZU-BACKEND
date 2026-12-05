@@ -22,7 +22,7 @@ export const LINK_TTL_MS = 24 * 3_600_000;
 export const MEDIA_PATH = "/v1/cinema/media/";
 
 const EXT: Record<string, string> = {
-  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt",
+  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv",
 };
 export const extOf = (type: string): string => EXT[type] ?? "bin";
 export const typeOfKey = (key: string): string => {
@@ -37,6 +37,9 @@ export const pictureKey = (userId: string, id: string, type: string): string => 
 export const castKey = (userId: string, key: string, n: string, type: string): string => `u/${safe(userId)}/cinema/cast/${safe(key)}-${safe(n)}.${extOf(type)}`;
 
 /** One file of a dub (cinema/dub): its takes, samples, stems, shots and what the person gets. */
+/** One file of a subtitle job (cinema/subs): the sound the recogniser heard, the subtitle files, the subtitled videos. */
+export const subsKey = (userId: string, jobId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/subtitles/${safe(jobId)}/${safe(name)}.${extOf(type)}`;
+
 export const dubKey = (userId: string, dubId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/dubs/${safe(dubId)}/${safe(name)}.${extOf(type)}`;
 
 /** One stretch's small picture in a watch check's filmstrip (cinema/watch). */

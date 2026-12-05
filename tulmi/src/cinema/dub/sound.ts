@@ -340,9 +340,9 @@ export function readSsim(log: string): number | null {
 }
 
 /** What the picture is: its size as shown (rotation applied), its frame rate, pixel format and colour tags. */
-interface Picture { width: number; height: number; fps: string; pixFmt: string; colour: string[] }
+export interface Picture { width: number; height: number; fps: string; pixFmt: string; colour: string[] }
 
-async function pictureOf(path: string): Promise<Picture> {
+export async function pictureOf(path: string): Promise<Picture> {
   const r = await run("ffprobe", ["-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0", "-print_format", "json", "-show_streams", path], 30_000);
   if (r.code !== 0) throw new CutError("The picture could not be read.");
   const st = ((JSON.parse(r.stdout.toString("utf8") || "{}") as { streams?: Record<string, unknown>[] }).streams ?? [])[0] ?? {};
@@ -388,7 +388,7 @@ export async function analyse(clip: Buffer, synced: Buffer): Promise<SyncRead | 
 }
 
 /** ISO 639-2 for the tracks' language tags. */
-const ISO3: Record<string, string> = { en: "eng", hi: "hin", hinglish: "hin", bn: "ben", ta: "tam", te: "tel", mr: "mar", gu: "guj", kn: "kan", ml: "mal", pa: "pan", ur: "urd", es: "spa", fr: "fra", de: "deu", it: "ita", pt: "por", ru: "rus", ar: "ara", ja: "jpn", ko: "kor", zh: "zho", tr: "tur", id: "ind", vi: "vie", th: "tha", nl: "nld", pl: "pol" };
+export const ISO3: Record<string, string> = { en: "eng", hi: "hin", hinglish: "hin", bn: "ben", ta: "tam", te: "tel", mr: "mar", gu: "guj", kn: "kan", ml: "mal", pa: "pan", ur: "urd", es: "spa", fr: "fra", de: "deu", it: "ita", pt: "por", ru: "rus", ar: "ara", ja: "jpn", ko: "kor", zh: "zho", tr: "tur", id: "ind", vi: "vie", th: "tha", nl: "nld", pl: "pol", or: "ori", ne: "nep", sv: "swe", uk: "ukr", fa: "fas", sw: "swa", fil: "fil" };
 
 /** A mouth laid back over the clip: the stretch of the original it covers, the synced shot, its frame offset and its box (fractions). */
 export interface Mouth { from: number; to: number; bytes: Buffer; offset: number; box: { x: number; y: number; w: number; h: number } }

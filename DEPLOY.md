@@ -1453,6 +1453,23 @@ by a vision model and retaken when it fails; the takes are cut together with the
 6. **Back out:** remove `CINEMA=true` and `./deploy/ship.sh` (the bot leaves X0 Bot, films in progress stop where they are). The rows and the
    files stay.
 
+#### Subtitles (`CINEMA_SUBS`, on with the cinema bot)
+
+A recording or a video subtitled in any language, timed to the words (docs/subtitles.md). Nothing new to sign up for: the recogniser
+is the dubbing studio's (`DUB_STT_MODELS`, through `OPENROUTER_API_KEY`).
+
+1. **Migration.** 0129 runs on deploy with the others (by hand: `./deploy/migrate.sh 0129`). It makes `cinema_subtitles`, the server's
+   alone and deleted with the account.
+2. **Fonts.** docker-compose.yml builds with `WITH_CAPTION_FONTS=1`, which installs `fonts-noto-core` and `fonts-noto-cjk` (a few hundred
+   MB) so subtitles drawn into a video read in every script. A build without them still makes every subtitle file and the video with
+   subtitle tracks; only drawn-in subtitles in a script the image has no font for come out as boxes.
+3. **Optional settings** in `tulmi/.env`: `CINEMA_SUBS=false` switches it off; `CINEMA_SUBS_MAX_PAISE` is the most one job may spend
+   (₹300 by default).
+4. **Check.** On the cinema page, Subtitle a video, pick Hindi, pick a short clip of someone talking: the steps tick off, a push says it
+   is ready, and the result has the .srt, the .vtt, the video with subtitles and the captioned video. Open the .srt in any editor: each
+   line should start as its words are said. `docker compose logs backend | grep "\[subs\]"` shows a failed step by its kind, never a
+   line of what was said.
+
 #### Dubbing (`CINEMA_DUB`, on with the cinema bot)
 
 A video or a recording, dubbed into another language in the same voices, the lips re-synced where someone is seen speaking (docs/dubbing.md).

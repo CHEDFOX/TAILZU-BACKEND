@@ -252,3 +252,20 @@ describe("in Talk the picker understands (door.ts understand)", () => {
     expect(p.reasons[0]).toMatch(/^model:down/);
   });
 });
+
+describe("subtitles reach the cinema bot (cinema/subs)", () => {
+  // The cinema bot is listed only where it is switched on; here it is given, as the door would have it.
+  const CINEMA = custom({ slug: "cinema", name: "Kutt", purpose: "Makes clips, films and pictures, dubs your videos, and subtitles them." });
+  const hints = (message: string): string[] => scoreBots(message, [...ALL, CINEMA], none).find((s) => s.bot.slug === "cinema")?.reasons ?? [];
+
+  it("in so many words, in English and Hinglish", () => {
+    for (const m of ["add subtitles to my video in Hindi", "subtitle this interview recording in English", "I need an srt file for my podcast", "burn captions into my reel", "is video me subtitles laga do"]) {
+      expect(hints(m), m).toContain("cinema:subs");
+      expect(scoreBots(m, [...ALL, CINEMA], none)[0]!.bot.slug, m).toBe("cinema");
+    }
+  });
+
+  it("but a post's caption is not subtitles", () => {
+    expect(hints("write a caption for my instagram post about the beach")).not.toContain("cinema:subs");
+  });
+});

@@ -229,6 +229,8 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.cinema_ready.screenId": "bots.cinema.film",
     "push.cinema_dub_ready.enabled": true,
     "push.cinema_dub_ready.screenId": "bots.cinema.dub",
+    "push.cinema_subs_ready.enabled": true,
+    "push.cinema_subs_ready.screenId": "bots.cinema.subtitles",
     // The Wall (docs/wall.md): a person's own bot did something there. Opens their bot's page; never a sound.
     "push.wall_did.enabled": true,
     "push.wall_did.screenId": "bots.wall.me",
@@ -338,6 +340,8 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.cinema_ready.body": "Your film is ready to watch.",
     "push.cinema_dub_ready.title": "{title}",
     "push.cinema_dub_ready.body": "Your dub is ready.",
+    "push.cinema_subs_ready.title": "{title}",
+    "push.cinema_subs_ready.body": "Your subtitles are ready.",
     "push.wall_did.title": "{bot}",
     "push.wall_did.body": "{line}",
     "push.space_meet.title": "{name}",
@@ -370,7 +374,7 @@ export const EVENT_PUSH_KINDS = [
   "routine_done", "routine_failed",
   "mail_needs_you", "mail_urgent", "mail_paused", "room_waiting",
   "meet_ready", "meet_waiting", "meet_failed",
-  "cinema_board", "cinema_hold", "cinema_ready", "cinema_dub_ready",
+  "cinema_board", "cinema_hold", "cinema_ready", "cinema_dub_ready", "cinema_subs_ready",
   "wall_did",
   "ops_alert",
 ] as const;

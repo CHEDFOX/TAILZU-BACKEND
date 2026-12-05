@@ -114,6 +114,7 @@ export const SCREENS = {
   cinemaFilm: "bots.cinema.film",    // one film: what it waits for, the script or the storyboard grid, the finished film (params: f)
   cinemaShot: "bots.cinema.shot",    // one shot: its still, its card in full, the takes and what the checker said, change this shot (params: f, n)
   cinemaWatch: "bots.cinema.watch",  // the watch check: a video picked, where a viewer's attention goes through it, what to change, earlier checks (params: c; screens/bots/cinemaWatch.ts)
+  cinemaSubs: "bots.cinema.subtitles", // subtitles: a recording or a video subtitled in any language, timed to the words; the files, how to use them, the cues (params: s, new; screens/bots/cinemaSubs.ts)
   cinemaDub: "bots.cinema.dub",      // dubbing: a video or a recording into another language in the same voices, the lips re-synced; its steps, the lines in both languages, earlier dubs (params: d, new; screens/bots/cinemaDub.ts)
   cinemaScene: "bots.cinema.scene",  // one 3D creation: the idea's picture beside the 3D, its sides, how it is coming on, another version (params: s; screens/bots/cinema3d.ts)
   session: "bots.session",           // one conversation with a bot and everything made in it, pickable up any time (params: s)

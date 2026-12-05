@@ -152,6 +152,10 @@ const LINGO = new RegExp(String.raw`\b(?:(?:teach|learn|practi[cs]e|study|improv
  *  Never "dubstep" or "translate this text", which stays Keylessbord's. */
 const CINEMA_DUB = /\b(?:dub(?:bing|bed)?\s+(?:it|this|that|my|our|the|a|an)\b|dub(?:bing|bed)?\s+(?:\w+\s+){0,3}?(?:in|into|to)\s+[a-z]+|(?:video|reel|clip|film|movie|podcast|recording|audio)\s+(?:\w+\s+){0,2}?(?:in|into)\s+(?:another|other|a\s+different)\s+language|lip[-\s]?sync(?:ed|ing)?|(?:video|audio|reel)\s+(?:ko\s+)?(?:\w+\s+)?(?:me\s+)?dub\s+(?:karo|kar\s+do|kardo))/i;
 
+/** Kutt's subtitles (cinema/subs): subtitles for a video or a recording of theirs, in so many words. "Captions" only when they are put ON
+ *  a video ("add captions to my reel"): "write a caption for my post" is a post's text, and stays with whoever writes it. */
+const CINEMA_SUBS = /\b(?:(?:add|make|create|generate|get|write|put|burn|need|want)\s+(?:\w+\s+){0,2}?(?:subtitles?|srt)\b|(?:add|put|burn)\s+(?:\w+\s+){0,2}?captions?\s+(?:to|on|in|into)\b|closed\s+captions?|subtitle\s+(?:my|this|the|our|a|an|it)\b|(?:subtitles?|srt(?:\s+file)?)\s+(?:for|to|on)\s+(?:my|this|the|our|a|an|it)\b|(?:subtitles?|captions?)\s+(?:lagao|laga\s+do|daalo|dalo|bana\s+do|banao))/i;
+
 /** Kutt's 3D, while films are off (cinema/films.ts): a thing built in 3D, in so many words. */
 const CINEMA_3D = /\b(?:3d\s+(?:model|object|scene|version|render|print|asset)s?|(?:make|turn|build|convert)\s+(?:it|this|that|a|an|the|my)?\s*(?:\w+\s+){0,3}?(?:in|into)\s+3d|in\s+3d\b)/i;
 
@@ -181,7 +185,7 @@ const HINTS: Readonly<Record<string, ReadonlyArray<{ re: RegExp; points: number;
   lingo: [{ re: LINGO, points: 9, id: "lingo:learn" }],
   meet: [{ re: MEET, points: 8, id: "meet:meetings" }],
   cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" },
-    { re: CINEMA_DUB, points: 9, id: "cinema:dub" }],
+    { re: CINEMA_DUB, points: 9, id: "cinema:dub" }, { re: CINEMA_SUBS, points: 9, id: "cinema:subs" }],
 };
 
 // ------------------------------------------------------------------ the rules
@@ -314,7 +318,7 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   mail: { for: "their own mailbox and meetings: checking, reading or sorting their email, replies waiting, joining a call, what was said, decided or agreed in a meeting", not: "writing a one-off message they will send themselves" },
   meet: { for: "their video calls: joining one, and the notes, decisions and to-dos from one", not: "scheduling a meeting" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
-  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D, and dubbing their video or recording into another language with the lips re-synced", not: "finding a picture or a video that exists" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D, dubbing their video or recording into another language with the lips re-synced, and subtitling it in any language", not: "finding a picture or a video that exists" },
 };
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;

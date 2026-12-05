@@ -53,7 +53,7 @@ const PURPOSE = {
   mail: "Keeps your working life written down: sorts your business's email and drafts the replies in your voice, joins your video calls, and keeps every meeting's notes, decisions and to-dos.",
   meet: "Joins your video calls: takes the notes, answers what people ask in the chat and out loud, and turns what was agreed into your to-dos.",
   lingo: "Teaches you a language by talking with you, and brings each word back exactly when you are about to forget it.",
-  cinema: "Makes clips, films and pictures from your idea with a whole crew, and dubs your videos into any language in the same voices.",
+  cinema: "Makes clips, films and pictures from your idea with a whole crew, dubs your videos into any language in the same voices, and subtitles them.",
   // While films are off (CINEMA_FILMS, cinema/films.ts): the bot is pictures, and those pictures built in 3D.
   cinema3d: "Shows your idea as a picture, then builds it in 3D in Blender: products, props, rooms and titles you can see from every side.",
 } as const;
