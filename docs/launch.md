@@ -1,10 +1,14 @@
 # The phone's launch: motion from the server
 
 > **Only builds before the visor icon play this.** From the visor icon on, the app's launch is the splash (the head in
-> deep black with its red visor, on white) whose white turns to the head's own black, so only the visor is left
-> (TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx`; its three beats are the knobs `app.splash.holdMs`, `turnMs` and
-> `visorMs`). Those builds neither read `"app.launch"` nor carry its compiler. The server still sends it, for the builds
-> in the field: leave `shared/launch/launch.json` as it is. What follows is how those builds play it.
+> deep black with its red visor, big on white): the head takes one push, its antennas swing by physics and the light
+> slides on its glass, then the white cuts to the head's own black at once, so only the visor is left (TAILZU-FRONTEND
+> `app/src/launch/LaunchCurtain.tsx`, the physics in `launchCore.ts`; its three beats are the knobs
+> `app.splash.holdMs` (still, before the push), `moveMs` (the swing on white, till the cut) and `visorMs` (the visor
+> alone on black); builds of the visor icon before the swing had `turnMs` in place of `moveMs` and fall back to their
+> own value now that the server no longer sends it). Those builds neither read `"app.launch"` nor carry its compiler.
+> The server still sends it, for the builds in the field: leave `shared/launch/launch.json` as it is. What follows is
+> how those builds play it.
 
 The launch is what plays when the app opens: the splash's bot pulls himself up over his bar and is gone, hands and all;
 half a second later his hands come back and grab the bar's middle, one from above and one from below, and twist as the

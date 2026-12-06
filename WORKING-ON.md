@@ -2,8 +2,9 @@
 
 ## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
 
-The phone's new launch is the visor turn (TAILZU-FRONTEND LaunchCurtain.tsx: the splash's white turning to the head's
-black, only the visor left); its beats are the knobs app.splash.holdMs, turnMs, visorMs (appKnobsData.ts, synced). New
+The phone's new launch is the visor swing (TAILZU-FRONTEND LaunchCurtain.tsx: the splash's head takes a push, its
+antennas swing by physics and the light slides on the glass, then the white cuts to the head's black, only the visor
+left); its beats are the knobs app.splash.holdMs, moveMs, visorMs (appKnobsData.ts, synced; moveMs replaced turnMs). New
 builds neither read "app.launch" nor carry a compiler, so the side-by-side test that compiled shared/launch/launch.json
 with the app's compiler is gone, and so is scripts/gen-launch-starter.mjs. The launch is still served for older builds:
 leave launch.json as it is. docs/launch.md.
