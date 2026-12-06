@@ -62,7 +62,7 @@ import { isGemini, type UserPart } from "./llm.js";
 import type { AgentClip, AgentImage } from "./protocol.js";
 import { reducePage } from "../talk/page.js";
 
-const AGENT_TAG_NAMES = "screen|said|history|job|context|page";
+const AGENT_TAG_NAMES = "screen|said|history|job|context|page|bot_answer";
 const AGENT_TAGS = fenceTags(AGENT_TAG_NAMES);
 
 /** The "<" of anything a model would read as one of the fences' tags. */

@@ -75,6 +75,9 @@ const POINTS_MAX = 6;
 const WHY_MAX = 120;
 /** A SEARCH line's words: a query, not a paragraph. */
 const SEARCH_MAX = 200;
+/** A BOT line's bot name, and the task it is handed in full. */
+const BOT_NAME_MAX = 40;
+const BOT_TASK_MAX = 1500;
 /** A USE line's arguments, as written: past this it is not an argument list. */
 const USE_ARGS_MAX = 4000;
 /** Marks honoured in a step when the reader is not told (AGENT_DRAW_MAX). */
@@ -127,6 +130,8 @@ export type Line =
   | UseLine
   /** SEARCH how to export a timeline in davinci resolve: the server looks it up, and the planner is asked again with what it found. */
   | { verb: "SEARCH"; query: string }
+  /** BOT Nudj | remind me to call mom at 6: the task goes to one of their bots (agent/botDoor.ts), and the planner is asked again with what it answered. */
+  | { verb: "BOT"; to: string; message: string }
   /** CARD: they asked to see it written ("show me the card"): the device opens Ask's card. Display only, like a mark. */
   | { verb: "CARD" }
   | { verb: "SAY"; text: string }
@@ -368,6 +373,14 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
     case "SEARCH": {
       const query = clip(unmark(unquote(arg)), SEARCH_MAX);
       return query ? { verb, query } : null;
+    }
+    case "BOT": {
+      // "BOT Nudj | remind me to call mom at 6": the bot's name (or "any"), a bar, then the task in full. No bar, no task: not a line.
+      const at = arg.indexOf("|");
+      if (at < 0) return null;
+      const to = clip(unmark(unquote(arg.slice(0, at))).trim(), BOT_NAME_MAX);
+      const message = clip(unmark(unquote(arg.slice(at + 1))).trim(), BOT_TASK_MAX);
+      return to && message ? { verb, to, message } : null;
     }
     case "CARD":
       return { verb };
@@ -719,7 +732,7 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 }
 
 /** What one line comes to: an event to send now, or the step's action. */
-export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string };
+export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { bot: { to: string; message: string } };
 
 export interface ReaderRules {
   /** The device obeys flow instructions (it asked for them): a BYE may tell it to close the conversation. */
@@ -751,6 +764,8 @@ export interface ReaderRules {
   /** SEARCH lines honoured: the server can look things up on the web this step (agent/webLookup.ts). Off on the last round,
    *  so a step always ends. Without it a SEARCH line is read and ignored. */
   search?: boolean;
+  /** BOT lines honoured: the person's bots can be handed a task this step (agent/botDoor.ts). Off on the last round, as SEARCH is. */
+  bots?: boolean;
   /** CARD lines honoured: the device keeps Ask's card closed until it is asked for (capability CardOnDemand). */
   cardOnDemand?: boolean;
   /** CLICK, DOUBLECLICK, RIGHTCLICK and DRAG honoured: a do-step that acts by its picture (ask_hands, capability PictureHands).
@@ -861,6 +876,7 @@ export class LineReader {
   private readonly places: boolean;
   private readonly connectors: boolean;
   private readonly search: boolean;
+  private readonly bots: boolean;
   private readonly cardOnDemand: boolean;
   private readonly hands: boolean;
   private cardSent = false;
@@ -884,6 +900,7 @@ export class LineReader {
     this.places = this.picture && rules.places !== false;
     this.connectors = rules.connectors === true && !this.picture;
     this.search = rules.search === true && !this.picture;
+    this.bots = rules.bots === true && !this.picture;
     this.cardOnDemand = rules.cardOnDemand === true;
     this.hands = rules.hands === true && this.picture;
     this.saysMax = rules.says ?? SAYS_MAX;
@@ -964,6 +981,11 @@ export class LineReader {
         if (!this.search) return [];
         this.done = true;
         return [{ search: line.query }];
+      case "BOT":
+        // The step's last word as well: the run hands the task over and asks again with what the bot answered.
+        if (!this.bots) return [];
+        this.done = true;
+        return [{ bot: { to: line.to, message: line.message } }];
       case "CARD":
         // Once a step, and only to a device that keeps the card closed: display, so it never ends the step.
         if (!this.cardOnDemand || this.cardSent) return [];
