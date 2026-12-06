@@ -82,7 +82,7 @@ These are the rules a broadcaster checks (`cues.ts`), all applied in code:
 
 | Config | Default | Notes |
 |---|---|---|
-| `CINEMA_SUBS` | true | Off: `/v1/cinema/subtitles` answers `404 subs_off`. |
+| `CINEMA_SUBS` | true | Off: the card is not shown, the bot does not offer subtitles, and `/v1/cinema/subtitles` answers `404 subs_off` (`cinema/switches.ts` subsOn). Independent of dubbing, which is off for now. |
 | `CINEMA_SUBS_MAX_PAISE` | 30000 (₹300) | The most one job may spend. An hour of sound, proofread and translated, is far under it. |
 | `DUB_STT_MODELS` | shared with dubbing | Tried in order, with speakers first, then without. |
 

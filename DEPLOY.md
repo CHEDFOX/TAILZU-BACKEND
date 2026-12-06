@@ -1470,15 +1470,17 @@ is the dubbing studio's (`DUB_STT_MODELS`, through `OPENROUTER_API_KEY`).
    line should start as its words are said. `docker compose logs backend | grep "\[subs\]"` shows a failed step by its kind, never a
    line of what was said.
 
-#### Dubbing (`CINEMA_DUB`, on with the cinema bot)
+#### Dubbing (`CINEMA_DUB`, off for now)
 
 A video or a recording, dubbed into another language in the same voices, the lips re-synced where someone is seen speaking (docs/dubbing.md).
+**It is off by default for now**: nothing offers it and its routes answer `404 dub_off`. Subtitles stay on. To turn dubbing on, set
+`CINEMA_DUB=true` in `tulmi/.env` and restart; the steps below are for then.
 It needs nothing new to sign up for: every model is reached through `OPENROUTER_API_KEY`, and the shot clips reach the lip-sync model through
 the cinema bot's signed links, so `PUBLIC_ORIGIN` must be the server's public https address.
 
 1. **Migration.** 0128 runs on deploy with the others (by hand: `./deploy/migrate.sh 0128`). It makes `cinema_dubs`, the server's alone and
    deleted with the account.
-2. **Optional settings** in `tulmi/.env`: `CINEMA_DUB=false` switches it off; `CINEMA_DUB_MAX_PAISE` is the most one dub may spend (₹1,500 by
+2. **Optional settings** in `tulmi/.env`: `CINEMA_DUB=true` switches it on (off by default); `CINEMA_DUB_MAX_PAISE` is the most one dub may spend (₹1,500 by
    default; lip-sync stops there and says so); `DUB_STT_MODELS`, `DUB_VOICE_MODELS`, `DUB_SEPARATE_MODELS`, `DUB_LIPSYNC_MODELS` (comma lists,
    tried in order; an empty separation or lip-sync list turns that part off). The listening step (how each line was said) uses the vision tier's model,
    which must hear audio (Gemini 2.5 Flash, the default, does); if it fails, the dub goes on without it.

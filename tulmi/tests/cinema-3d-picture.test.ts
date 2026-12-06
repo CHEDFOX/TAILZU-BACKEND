@@ -97,7 +97,8 @@ describe("films are off for now", () => {
     const { builtinBot } = await import("../src/bots/builtin.js");
     const bot = builtinBot("cinema")!;
     expect(bot.purpose).toContain("3D");
-    expect(bot.purpose).not.toMatch(/film|video/i);
+    expect(bot.purpose).not.toMatch(/film|dub/i);
+    expect(bot.purpose).toContain("Subtitles your videos");
     expect(bot.principles.join(" ")).toContain("Films are not made here for now");
     delete process.env.CINEMA;
     resetConfigForTests();

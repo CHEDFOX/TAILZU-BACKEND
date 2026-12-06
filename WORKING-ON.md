@@ -1,5 +1,12 @@
 # Being built right now (read before you start)
 
+## 6 Dec: DUBBING OFF FOR NOW, SUBTITLES ON
+
+CINEMA_DUB defaults to false. One place answers each switch (src/cinema/switches.ts dubOn, subsOn), read by the routes (404 dub_off),
+the cinema bot's purpose and rules (built in builtin.ts cinemaDef: no dub words when off, a rule offering subtitles instead when asked to
+dub), and the front door (no cinema:dub hint, no dubbing in the cinema brief). The dub card hides itself since its list answers 404. The
+dubbing code is untouched; CINEMA_DUB=true brings it all back. Server only.
+
 ## 5 Dec: SUBTITLES IN ANY LANGUAGE, TIMED TO THE WORDS
 
 The cinema bot subtitles a recording (1 h) or a video (30 min) in any of the 35 languages or as spoken (docs/subtitles.md,

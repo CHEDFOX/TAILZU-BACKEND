@@ -54,6 +54,7 @@ import { filmsOn } from "../../cinema/films.js";
 import { enforceQuota } from "../../usage/metering.js";
 import { asksOutcome, WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
 import { getConfig } from "../../config.js";
+import { dubOn, subsOn } from "../../cinema/switches.js";
 import { DubError, LANGUAGES, DUB_STEPS, languageOf, type DubRow, type DubService } from "../../cinema/dub/index.js";
 import { SubError, SUB_STEPS, type SubRow, type SubtitleService } from "../../cinema/subs/index.js";
 
@@ -376,7 +377,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     const got = await begin(req, reply);
     if (!got) return null;
     if (!deps.dubs) { off(reply); return null; }
-    if (!getConfig().CINEMA_DUB) { reply.code(404).send({ code: "dub_off", message: "Dubbing is switched off for now." }); return null; }
+    if (!dubOn()) { reply.code(404).send({ code: "dub_off", message: "Dubbing is switched off for now." }); return null; }
     return { user: got.user, d: deps.dubs };
   };
   const dubFail = (reply: FastifyReply, err: unknown) => {
@@ -427,11 +428,11 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   });
 
   // ------------------------------------------------------------------ subtitles
-  const subsOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; s: SubtitleService } | null> => {
+  const subsBegin = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; s: SubtitleService } | null> => {
     const got = await begin(req, reply);
     if (!got) return null;
     if (!deps.subs) { off(reply); return null; }
-    if (!getConfig().CINEMA_SUBS) { reply.code(404).send({ code: "subs_off", message: "Subtitles are switched off for now." }); return null; }
+    if (!subsOn()) { reply.code(404).send({ code: "subs_off", message: "Subtitles are switched off for now." }); return null; }
     return { user: got.user, s: deps.subs };
   };
   const subsFail = (reply: FastifyReply, err: unknown) => {
@@ -440,7 +441,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   };
 
   app.get(`${BASE}/subtitles`, rl, async (req, reply) => {
-    const got = await subsOn(req, reply);
+    const got = await subsBegin(req, reply);
     if (!got) return reply;
     try {
       return send(reply, { languages: LANGUAGE_LIST, jobs: (await got.s.list(got.user.id)).map(subView) });
@@ -448,7 +449,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   });
 
   app.post(`${BASE}/subtitles`, rl, async (req, reply) => {
-    const got = await subsOn(req, reply);
+    const got = await subsBegin(req, reply);
     if (!got) return reply;
     const b = body(req);
     if (!str(b.media)) return reply.code(400).send({ code: "bad_request", message: "Send a video or a recording first." });
@@ -466,7 +467,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   });
 
   app.get(`${BASE}/subtitles/:id`, rl, async (req, reply) => {
-    const got = await subsOn(req, reply);
+    const got = await subsBegin(req, reply);
     if (!got) return reply;
     try {
       const r = await got.s.get(got.user.id, idOf(req));
@@ -476,7 +477,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   });
 
   app.delete(`${BASE}/subtitles/:id`, rl, async (req, reply) => {
-    const got = await subsOn(req, reply);
+    const got = await subsBegin(req, reply);
     if (!got) return reply;
     try {
       await got.s.remove(got.user.id, idOf(req));

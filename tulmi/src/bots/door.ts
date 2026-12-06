@@ -27,6 +27,7 @@ import { readByRules } from "../front/rules.js";
 import type { FrontCtx } from "../front/types.js";
 import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
+import { dubOn, subsOn } from "../cinema/switches.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
 
@@ -238,7 +239,11 @@ export function scoreBots(
     }
 
     let hinted = false;
-    for (const h of HINTS[bot.slug] ?? []) if (h.re.test(text)) { add(h.points, h.id); hinted = true; }
+    for (const h of HINTS[bot.slug] ?? []) {
+      // A part switched off sends nobody to its bot (cinema/switches.ts).
+      if ((h.id === "cinema:dub" && !dubOn()) || (h.id === "cinema:subs" && !subsOn())) continue;
+      if (h.re.test(text)) { add(h.points, h.id); hinted = true; }
+    }
 
     // Its purpose and its name against the message. A built-in that its own words already named is not counted twice.
     const vocab = vocabs[at]!;
@@ -318,16 +323,24 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   mail: { for: "their own mailbox and meetings: checking, reading or sorting their email, replies waiting, joining a call, what was said, decided or agreed in a meeting", not: "writing a one-off message they will send themselves" },
   meet: { for: "their video calls: joining one, and the notes, decisions and to-dos from one", not: "scheduling a meeting" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
-  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D, dubbing their video or recording into another language with the lips re-synced, and subtitling it in any language", not: "finding a picture or a video that exists" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D", not: "finding a picture or a video that exists" },
 };
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
+
+/** A built-in's brief, with what the cinema bot does with a video of theirs as switched on (cinema/switches.ts). */
+function builtinBrief(slug: string): { for: string; not?: string } | undefined {
+  const b = BRIEF[slug];
+  if (!b || slug !== "cinema") return b;
+  const more = [dubOn() ? "dubbing their video or recording into another language with the lips re-synced" : "", subsOn() ? "subtitling their video or recording in any language" : ""].filter(Boolean);
+  return more.length ? { ...b, for: `${b.for}, ${more.join(", ")}` } : b;
+}
 
 export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string; make?: boolean } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
     // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
-    const brief = b.ownerId === null ? BRIEF[b.slug] : b.brief;
+    const brief = b.ownerId === null ? builtinBrief(b.slug) : b.brief;
     // A bot of their own: its purpose and the first of its owner's rules, which are their words for what it is for.
     const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
     return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;

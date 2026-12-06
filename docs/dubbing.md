@@ -13,6 +13,11 @@ language:
 
 There are 35 languages (`cinema/dub/types.ts` LANGUAGES), Hinglish among them. Code: `tulmi/src/cinema/dub/`.
 
+**Off for now** (`CINEMA_DUB=false`, the default since 6 Dec). Off, nothing offers a dub: the card is not shown, the bot neither
+describes nor offers dubbing (asked to dub, it says so and offers subtitles in that language), the front door sends nobody to it for a
+dub, and `/v1/cinema/dubs` answers `404 dub_off`. Dubs already made stay in their rows. `CINEMA_DUB=true` turns all of it back on
+(`cinema/switches.ts` dubOn is the one place that answers).
+
 ## What the person sees
 
 The cinema bot's page has a "Dub a video" card. Its screen (`bots.cinema.dub`, `screens/bots/cinemaDub.ts`) has three states:
@@ -108,7 +113,7 @@ Everything goes through OpenRouter (`OPENROUTER_API_KEY`):
 | `DUB_SEPARATE_MODELS` | `bytedance-seed/seed-audio-1-5` | `separate_tracks`. Empty: always carve. |
 | `DUB_LIPSYNC_MODELS` | `heygen/heygen-avatar-6,heygen/heygen-avatar-6-turbo` | Through `/videos` with the shot and its voice as signed HTTPS links (data URLs are refused). Empty: no lip-sync. |
 | `CINEMA_DUB_MAX_PAISE` | 150000 (₹1,500) | The most one dub may spend. Lip-sync stops at it. |
-| `CINEMA_DUB` | true | Off: `/v1/cinema/dubs` answers `404 dub_off`. |
+| `CINEMA_DUB` | false (off for now) | Off: nothing offers a dub and `/v1/cinema/dubs` answers `404 dub_off`. `true` turns it on. |
 
 Prices are read from OpenRouter's model lists every 6 hours (`dub/index.ts` dubPrices). As a rough guide, a 1-minute video with lip-sync
 costs about $5, almost all of it lip-sync at about $0.10 a second of synced picture. Without lip-sync it costs about $0.25. Every call is
