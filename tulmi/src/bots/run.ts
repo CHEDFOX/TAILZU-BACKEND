@@ -179,7 +179,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const history = r.history?.length ? r.history : thread.length ? thread : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
   // The talk before those turns (Talk sends its outline): handed over as it is when small, read in layers by the tiny
   // tier when heavy (thread.ts). Started now, so it is read while the files and the digests below are.
-  const earlierRead = ctx.earlier?.length && !r.history?.length
+  const earlierRead = ctx.earlier?.length
     ? earlierOf({ call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, budget: { maxPaise: Math.max(1, Math.min(THREAD_CAP_PAISE, meter.left())) }, ...(r.signal ? { signal: r.signal } : {}) }, ctx.earlier, r.message)
       .catch(() => ({ text: "", paise: 0, layers: 0 }))
     : null;

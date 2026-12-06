@@ -21,6 +21,7 @@
  * drawing instead of typing: `picks` names the turn and carries what they picked and typed in it, which becomes their message in
  * plain words (show/answer.ts), so the bot, the history and the chat read it like anything typed.
  */
+import { outlineOfTurns } from "../bots/thread.js";
 import { randomUUID } from "node:crypto";
 import { BotError, LIMITS, type AskInput, type BotAnswer, type Bots } from "../bots/index.js";
 import { wordsOf } from "../show/answer.js";
@@ -280,9 +281,13 @@ export class BotChat {
     if (!found) throw new BotError("not_found", "There is no such bot.", 404);
     if (found.def.slug === "code") throw new BotError("code_bot", "Xode answers on its own page.", 409);
     const said = check(o.picks ? await this.picked(userId, found.def.slug, o.picks) : message).trim();
-    const before = await this.recent(userId, found.def.slug, LIMITS.history.turns);
+    // The whole chat is read once: its last turns go to the bot as they are, and everything before them as an outline
+    // that the tiny tier reads in layers when it is long (bots/thread.ts), so a long chat is covered, not cut off.
+    const all = await this.recent(userId, found.def.slug, CHAT_KEEP);
+    const before = all.slice(-LIMITS.history.turns);
+    const earlier = outlineOfTurns(all, before.length);
     const history = before.map((t) => ({ role: t.role === "me" ? "user" as const : "assistant" as const, content: t.text.slice(0, LIMITS.history.chars) }));
-    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
+    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
     const mine: ChatTurnRow = { id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "me", text: said, extra: {}, at_ms: at };

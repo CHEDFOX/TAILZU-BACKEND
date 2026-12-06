@@ -51,9 +51,25 @@ export function outlineOf(exchanges: ReadonlyArray<{ said: string; by?: string; 
   const lines = exchanges.map((t, i) => {
     const said = oneLine(forModel(t.said), SAID_CHARS);
     const answer = t.answer ? oneLine(forModel(t.answer), ANSWER_CHARS) : "";
-    return `${i + 1}. ${said}${t.by || answer ? ` -> ${t.by ?? "no bot"}${answer ? `: ${answer}` : ""}` : ""}`;
+    return `${i + 1}. ${said}${t.by ? ` -> ${t.by}${answer ? `: ${answer}` : ""}` : answer ? ` -> ${answer}` : ""}`;
   });
   return lines.slice(-OUTLINE_MAX);
+}
+
+/**
+ * The outline of a chat's turns BEFORE its last `shown` turns, which the bot is given whole: each of the person's
+ * messages with the answer under it. Any chat with a bot is covered this way (botsBots/chat.ts), not only Talk.
+ */
+export function outlineOfTurns(turns: ReadonlyArray<{ role: "me" | "bot"; text: string; by?: { slug: string } }>, shown: number): string[] {
+  const older = shown > 0 ? turns.slice(0, -shown) : turns;
+  const pairs: Array<{ said: string; by?: string; answer?: string }> = [];
+  older.forEach((me, i) => {
+    if (me.role !== "me" || !me.text.trim()) return;
+    const next = older[i + 1];
+    const bot = next?.role === "bot" ? next : undefined;
+    pairs.push({ said: me.text, ...(bot?.by?.slug ? { by: bot.by.slug } : {}), ...(bot?.text.trim() ? { answer: bot.text } : {}) });
+  });
+  return outlineOf(pairs);
 }
 
 /** What the small model is sent for one layer: the new message, then the layer's lines, each fenced as data. */

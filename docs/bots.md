@@ -98,6 +98,8 @@ The **strong tier** is asked once, and only when the cheap one could not make a 
 
 **Where to look** (`look.ts`). Each turn the bot is told, in one short line for each source it really has on this turn, which kind of question that source answers: what is in front of it first (the attachment, the history, memory, their documents), then the person's own things (the connected apps, their sites, its own tables), then the world (weather and money tools, the web). The last line is the rule the rest serve: what is in none of them is said to be missing, never filled in. Lines, never examples; a source it does not have is never named. It rides in `<bot>`, and the role's own principle (`core.look`) tells it to follow them.
 
+**The whole chat** (`thread.ts`). The bot gets its last ten turns whole. Everything before them (up to the 200 turns a chat keeps) goes as an outline, one short numbered line an exchange, in `<earlier>`; when the outline is too long for its room the tiny tier reads it in layers beside the new message and hands on one line for each stretch plus the lines the message needs, word for word (docs/talk-door.md 6d). The same in Xobe and in every bot's own chat; a routine, an API caller and a call send none.
+
 **Memory** (`memory.ts`) is **per bot and per owner**: a small store of stable facts, and a rolling summary of the talk.
 
 * "Remember that I train at six" / "yaad rakhna ki ..." keeps the sentence **for nothing**, no model asked.

@@ -312,8 +312,9 @@ Three exchanges are not a conversation. Everything before them is covered in two
 
 It rides in `<earlier>`, and the bot's "where to look" lines name it. Tried on a made-up talk of 75 exchanges with the
 answer in the 12th: 11,168 characters became about 800, the right line was handed over, in 1.2 seconds, for well under
-a paisa. If the small model is down, the newest lines that fit are sent. Only Talk sends an outline; a bot's own chat
-keeps its rolling summary (`bots/memory.ts`).
+a paisa. If the small model is down, the newest lines that fit are sent. Every bot's own chat is covered the same way
+(`botsBots/chat.ts send`, `outlineOfTurns`): its last ten turns whole, everything before them as the outline, beside the
+rolling summary it already keeps (`bots/memory.ts`).
 
 **What an answer leaves to do is drawn here too.** A change waiting for a yes, and a link to finish in another app, were
 dropped on the way into the thread, so in Xobe a bot could say "I've got that ready" with nothing to press. The door's

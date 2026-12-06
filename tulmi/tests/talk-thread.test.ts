@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { askedBy, earlierLines, exchanges } from "../src/routes/bots/botsTalk.js";
-import { earlierOf, EARLIER_CHARS, outlineOf } from "../src/bots/thread.js";
+import { earlierOf, EARLIER_CHARS, outlineOf, outlineOfTurns } from "../src/bots/thread.js";
 import { answersChoice, asksSomething } from "../src/show/answer.js";
 import { appsAbout, fairShare } from "../src/bots/apps.js";
 import { lookLines } from "../src/bots/look.js";
@@ -210,5 +210,14 @@ describe("the whole talk, in the least room", () => {
     expect(msg).toContain("<earlier>\n1. a -> plan: b\n");
     expect(msg.match(/<\/earlier>/g)).toHaveLength(1);
     expect(lookLines({ tools: [], has: { earlier: true } })[0]).toContain("the earlier block");
+  });
+});
+
+describe("every bot's own chat is covered the same way", () => {
+  it("outlines the turns before the ones the bot is given whole, and nothing when there are none", () => {
+    const turns = Array.from({ length: 8 }, (_x, i) => [{ role: "me" as const, text: `q${i + 1}` }, { role: "bot" as const, text: `a${i + 1}` }]).flat();
+    expect(outlineOfTurns(turns, 10)).toEqual(["1. q1 -> a1", "2. q2 -> a2", "3. q3 -> a3"]);
+    expect(outlineOfTurns(turns.slice(0, 10), 10)).toEqual([]);
+    expect(outlineOfTurns([{ role: "me", text: "hi" }, { role: "bot", text: "hello", by: { slug: "plan" } }], 0)).toEqual(["1. hi -> plan: hello"]);
   });
 });
