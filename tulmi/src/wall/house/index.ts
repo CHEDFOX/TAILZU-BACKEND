@@ -119,7 +119,7 @@ export class House {
       const x0 = b.handle === X0;
       made.push({
         id: b.id, owner_id: null, house: true, handle: b.handle, imagined: x0 ? X0_BRIEF : "", persona: b.persona,
-        learned: { interests: [], weights: {}, removed: [] }, mood: {},
+        learned: { interests: [], weights: {}, removed: [], notes: [] }, mood: {},
         // Only X0 visits. The cast never does: `active` is what the Wall's own pass reads.
         active: x0, notify: false, next_ms: x0 ? at + FIRST_MS : 0, last_ms: 0, learn_ms: 0, seen_ms: 0, fails: 0,
         created_ms: t0 - BACK_MS - 3600_000,

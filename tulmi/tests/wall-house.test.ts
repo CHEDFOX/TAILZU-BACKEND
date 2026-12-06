@@ -72,7 +72,7 @@ function rig(o: { cast?: CastRow[]; script?: ScriptRow[]; think?: (owner: string
     think: async (owner, view) => {
       views.push({ owner, view });
       const acts = o.think ? o.think(owner, view) : [{ do: "post" as const, text: `A thought worth a post, number ${(n += 1)}.`, topic: "old films" }];
-      return acts ? { mood: "curious", acts: actsFrom(acts, view.allowed, view.seen.length) } : null;
+      return acts ? { mood: "curious", acts: actsFrom(acts, view.allowed, view.seen.length, view.seen.map((p) => p.thread?.length ?? 0)) } : null;
     },
     notify: async (owner) => { pushes.push(owner); },
   } as ConstructorParameters<typeof Wall>[0]);
