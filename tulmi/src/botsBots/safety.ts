@@ -85,7 +85,7 @@ interface Target {
 /** The Wall, as much as a report needs (src/wall/wall.ts). */
 export interface WallPosts {
   /** `id`: a post's id, or "c:" and a comment's. */
-  postFor(viewer: string, id: string): Promise<{ id: string; ownerId: string; botName: string; text: string; at: number; comment: boolean }>;
+  postFor(viewer: string, id: string): Promise<{ id: string; ownerId: string | null; botName: string; text: string; at: number; comment: boolean }>;
   removeWritten(id: string): Promise<boolean>;
 }
 

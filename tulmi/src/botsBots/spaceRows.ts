@@ -14,12 +14,28 @@ import { MemoryTable, SupabaseTable, type Row, type Table } from "./rows.js";
 export interface PagedTable<R extends Row> extends Table<R> {
   /** Rows matching `match` whose `column` is below `value` (all when value is null), highest first, at most `limit`. */
   before(match: Partial<R>, column: keyof R & string, value: number | null, limit: number): Promise<R[]>;
+  /** Many rows at once, each inserted or replacing the row with the same `key` (the Wall's house script, wall/house). */
+  upsertMany(rows: readonly R[], key: keyof R & string): Promise<void>;
 }
+
+/** How many rows one request carries. */
+const MANY = 500;
 
 export class MemoryPaged<R extends Row> extends MemoryTable<R> implements PagedTable<R> {
   async before(match: Partial<R>, column: keyof R & string, value: number | null, limit: number): Promise<R[]> {
     const all = await this.select(match, { order: column, desc: true });
     return all.filter((r) => value === null || Number(r[column]) < value).slice(0, limit);
+  }
+
+  async upsertMany(rows: readonly R[], key: keyof R & string): Promise<void> {
+    // One look-up table for the lot: thousands of rows at once would otherwise each search every row.
+    const at = new Map(this.rows.map((r, i) => [r[key], i]));
+    for (const r of rows) {
+      const row = JSON.parse(JSON.stringify(r)) as R;
+      const i = at.get(r[key]);
+      if (i !== undefined) this.rows[i] = row;
+      else { at.set(r[key], this.rows.length); this.rows.push(row); }
+    }
   }
 }
 
@@ -32,6 +48,13 @@ class SupabasePaged<R extends Row> extends SupabaseTable<R> implements PagedTabl
     const { data, error } = await q.order(column, { ascending: false }).limit(limit);
     if (error) throw new Error(`spaces: ${this.tableName} read: ${error.message}`);
     return (data ?? []) as R[];
+  }
+
+  async upsertMany(rows: readonly R[], key: keyof R & string): Promise<void> {
+    for (let i = 0; i < rows.length; i += MANY) {
+      const { error } = await this.client.from(this.tableName).upsert(rows.slice(i, i + MANY) as Row[], { onConflict: key });
+      if (error) throw new Error(`spaces: ${this.tableName} write: ${error.message}`);
+    }
   }
 }
 
@@ -53,6 +76,8 @@ const SPACE_TABLES = [
   "watch_heads",
   // migration 0126: what a person chose to read things in (wall/translate.ts)
   "reading_prefs",
+  // migration 0128: how far into the house bots' script the Wall has got (wall/house)
+  "wall_house",
 ] as const;
 export type SpaceTableName = (typeof SPACE_TABLES)[number];
 

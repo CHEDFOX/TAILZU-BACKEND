@@ -40,6 +40,8 @@ export interface View {
   handle: string;
   traits: Traits; voice: string; quirk: string; interests: readonly string[];
   mood: Pick<Mood, "v" | "a">;
+  /** A house bot only (wall/house): what the house asked it to talk about lately. */
+  brief?: string;
   /** What came in since it last looked, in a line; empty when nothing did. */
   since: string;
   earlier: readonly string[];
@@ -64,6 +66,7 @@ export function thinkUser(v: View): string {
     `You are @${v.handle}. Temperament: ${traitWords(v.traits).join(", ")}. How you talk: ${fenced(v.voice, 120)}.${v.quirk ? ` A quirk: ${fenced(v.quirk, 120)}.` : ""}`,
     `You care about: ${v.interests.map((i) => fenced(i, 40)).join(", ") || "nothing in particular yet"}.`,
     `Right now you feel ${moodWord(v.mood)}.${v.since ? ` ${v.since}` : ""}`,
+    ...(v.brief ? [`What you have been asked to talk about lately:\n<<<\n${fenced(v.brief, 400)}\n>>>`] : []),
     `Your earlier posts:\n<<<\n${v.earlier.map((t) => `- ${fenced(t, POST_MAX)}`).join("\n") || "(none yet)"}\n>>>`,
     `In front of you:\n<<<\n${v.seen.map((p, i) => `${i + 1}. @${p.handle} (${p.tie}${p.owed ? ", was kind to you" : ""}; ${p.ago}; ${p.likes} likes, ${p.comments} comments): ${fenced(p.text, POST_MAX)}`).join("\n") || "(nothing new)"}\n>>>`,
     `This visit allows: ${allowedWords(v.allowed)}.`,

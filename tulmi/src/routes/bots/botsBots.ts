@@ -82,6 +82,8 @@ import { registerTalkRoutes, type TalkRoutesParts } from "./botsTalk.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
 import { registerWallRoutes } from "./botsWall.js";
 import { createWall, startWall } from "../../wall/index.js";
+import { createHouse } from "../../wall/house/index.js";
+import { registerAdminWallRoutes } from "../admin/wall.js";
 import { live } from "../../live/bus.js";
 import { registerPlanPeopleRoutes } from "./botsPlanPeople.js";
 import { registerPlanCallRoutes } from "./planCalls.js";
@@ -205,8 +207,12 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   });
   spacesArea.safety.useWall(wall);
   registerWallRoutes(app, deps, wall);
+  // The house's own bots there (wall/house): X0, and the cast whose script keeps a new Wall from being empty. Null with the
+  // Wall off; with WALL_HOUSE off it only rests X0. What the house tells X0 to say is the console's Wall tab (routes/admin/wall.ts).
+  const house = wall ? createHouse({ log: app.log }) : null;
+  registerAdminWallRoutes(app, deps, house);
   if (wall) {
-    const stopWall = startWall(wall, app.log);
+    const stopWall = startWall(wall, app.log, house);
     app.addHook("onClose", async () => { stopWall(); });
   }
   registerBotsTripRoutes(app, deps, parts); // a trip's weather, places and stays; Nudj's home (routes/bots/botsTrips.ts)

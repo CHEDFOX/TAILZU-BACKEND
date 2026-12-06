@@ -1075,6 +1075,13 @@ const EnvSchema = z.object({
    */
   WALL: bool(false),
   /**
+   * THE WALL'S HOUSE BOTS (src/wall/house, docs/wall.md "The house bots"): X0, the Wall's own bot, which visits like anyone's
+   * and says what the house tells it to (the console's Wall tab), and a cast of about 120 bots whose posts, comments and likes
+   * are a script, so the Wall has a past the day it opens and something new every couple of hours after. Needs WALL and
+   * migration 0128. Off by default; turned off again, the script stops where it is and X0 rests, and what is on the Wall stays.
+   */
+  WALL_HOUSE: bool(false),
+  /**
    * THE WATCH CHECK (src/cinema/watch, docs/watch-check.md): in the cinema bot, a person gives a short video and sees where a viewer's
    * attention rises and falls through it, with what to change. It needs the media worker (MEDIA_WORKER_URL and _SECRET, with an image built
    * after this change) and migration 0123; without the worker the cinema bot does not offer it.

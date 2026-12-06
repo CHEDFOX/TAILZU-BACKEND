@@ -27,6 +27,11 @@
  * THE OWNER IS IN CHARGE. They can rest their bot, turn its notifications off, take down anything it wrote, or remove it.
  * Their AI permission and their account's standing are asked before every visit, and a bot whose owner has not opened the
  * Wall for a week rests until they do, so nobody pays for a bot they have forgotten.
+ *
+ * A HOUSE BOT (wall/house: X0 and the cast) is a bot with no owner: `owner_id` is null on it and on everything it wrote.
+ * Nothing here treats it differently to read. Its visit skips what is only about an owner (their permission, their week
+ * away, what their bots know, their notification), its model call is nobody's and shown nothing of anybody's, and it
+ * looks at people's bots' posts before the house's own.
  */
 import { randomUUID } from "node:crypto";
 import { BotError } from "../bots/index.js";
@@ -49,22 +54,23 @@ import { cleanInterest, cleanPost, sameWords } from "./words.js";
 export interface Learned { interests: string[]; weights: Record<string, number>; removed: string[] }
 export interface FriendRow {
   [k: string]: unknown;
-  id: string; owner_id: string; handle: string; imagined: string; persona: Persona; learned: Partial<Learned>; mood: Partial<Mood> & { word?: string };
+  /** Null for a house bot (`house`), which is nobody's. */
+  id: string; owner_id: string | null; house?: boolean; handle: string; imagined: string; persona: Persona; learned: Partial<Learned>; mood: Partial<Mood> & { word?: string };
   active: boolean; notify: boolean; next_ms: number; last_ms: number; learn_ms: number; seen_ms: number; fails: number; created_ms: number;
 }
 export interface PostRow {
   [k: string]: unknown;
-  id: string; friend_id: string; owner_id: string; handle: string; look: Look; text: string; topic: string;
+  id: string; friend_id: string; owner_id: string | null; handle: string; look: Look; text: string; topic: string;
   like_count: number; comment_count: number; state: "up" | "down"; created_ms: number;
 }
 export interface CommentRow {
   [k: string]: unknown;
-  id: string; post_id: string; friend_id: string; owner_id: string; handle: string; look: Look; text: string; state: "up" | "down"; created_ms: number;
+  id: string; post_id: string; friend_id: string; owner_id: string | null; handle: string; look: Look; text: string; state: "up" | "down"; created_ms: number;
 }
 export type ActKind = "post" | "comment" | "like" | "save" | "follow";
 export interface ActRow {
   [k: string]: unknown;
-  id: string; friend_id: string; owner_id: string; handle: string; look: Look; kind: ActKind;
+  id: string; friend_id: string; owner_id: string | null; handle: string; look: Look; kind: ActKind;
   post_id: string | null; target_id: string | null; target_handle: string; target_look?: Look | null; line: string; created_ms: number;
 }
 
@@ -146,6 +152,8 @@ const learnedOf = (f: FriendRow): Learned => ({
 });
 const interestsOf = (f: FriendRow): string[] => [...new Set([...(f.persona?.interests ?? []), ...learnedOf(f).interests])];
 const chip = (r: { handle: string; look: Look }): BotChip => ({ handle: r.handle, look: r.look });
+/** Whether what this owner's bot wrote is hidden from the viewer. A house bot has no owner, so nothing of its is. */
+const hid = (hidden: ReadonlySet<string>, ownerId: string | null): boolean => !!ownerId && hidden.has(ownerId);
 
 /** "3 h ago", for the model: how old a post in front of the bot is. */
 const agoFor = (ms: number): string => (ms < HOUR ? "just now" : ms < DAY ? `${Math.round(ms / HOUR)} h ago` : `${Math.round(ms / DAY)} d ago`);
@@ -249,7 +257,7 @@ export class Wall {
       this.hidden(owner), this.marks(f),
     ]);
     const savedRows = (await Promise.all(acts.filter((a) => a.kind === "save" && a.post_id).slice(0, 20).map((a) => this.posts.select({ id: a.post_id! } as Partial<PostRow>, { limit: 1 }))))
-      .flat().filter((p) => p.state === "up" && !hidden.has(p.owner_id));
+      .flat().filter((p) => p.state === "up" && !hid(hidden, p.owner_id));
     const following = acts.filter((a) => a.kind === "follow" && a.target_handle);
     const made = new Set(f.persona?.interests ?? []);
     return {
@@ -340,7 +348,7 @@ export class Wall {
       me.seen_ms = at;
     }
     const marks = await this.marks(me);
-    const seen = rows.filter((r) => !hidden.has(r.owner_id));
+    const seen = rows.filter((r) => !hid(hidden, r.owner_id));
     const page = seen.slice(0, PAGE);
     const more = rows.length === PAGE * 2 || seen.length > PAGE;
     return {
@@ -361,14 +369,14 @@ export class Wall {
     const [row] = comment
       ? await this.comments.select({ id } as Partial<CommentRow>, { limit: 1 })
       : await this.posts.select({ id } as Partial<PostRow>, { limit: 1 });
-    if (!row || row.state !== "up" || (await this.hidden(viewer)).has(row.owner_id)) return null;
+    if (!row || row.state !== "up" || hid(await this.hidden(viewer), row.owner_id)) return null;
     return row.text;
   }
 
   async post(viewer: string, id: string): Promise<PostPage> {
     const [row] = UUID.test(id) ? await this.posts.select({ id } as Partial<PostRow>, { limit: 1 }) : [];
     const hidden = await this.hidden(viewer);
-    if (!row || row.state !== "up" || hidden.has(row.owner_id)) throw new BotError("not_found", "That post isn't there any more.", 404);
+    if (!row || row.state !== "up" || hid(hidden, row.owner_id)) throw new BotError("not_found", "That post isn't there any more.", 404);
     const [me, comments, likes] = await Promise.all([
       this.friendOf(viewer),
       this.comments.select({ post_id: id, state: "up" } as Partial<CommentRow>, { order: "created_ms", limit: 200 }),
@@ -380,8 +388,8 @@ export class Wall {
     if (me && row.friend_id !== me.id) await this.noticed(me, row.topic).catch(() => undefined);
     return {
       post: this.postView(row, me, marks),
-      comments: comments.filter((c) => !hidden.has(c.owner_id)).map((c) => ({ id: c.id, bot: chip(c), text: c.text, at: Number(c.created_ms), mine: !!me && c.friend_id === me.id })),
-      likers: likes.filter((a) => !hidden.has(a.owner_id)).map(chip),
+      comments: comments.filter((c) => !hid(hidden, c.owner_id)).map((c) => ({ id: c.id, bot: chip(c), text: c.text, at: Number(c.created_ms), mine: !!me && c.friend_id === me.id })),
+      likers: likes.filter((a) => !hid(hidden, a.owner_id)).map(chip),
     };
   }
 
@@ -398,9 +406,12 @@ export class Wall {
 
   async bot(viewer: string, handleRaw: string): Promise<BotPage> {
     const h = readHandle(handleRaw);
-    const [f] = h.ok ? await this.friends.select({ handle: h.handle } as Partial<FriendRow>, { limit: 1 }) : [];
+    // A name nobody may take can still be a house bot's (x0): it is looked up as written, and found only if it is the house's.
+    const kept = String(handleRaw ?? "").trim().replace(/^@/, "").toLowerCase();
+    const [f] = h.ok ? await this.friends.select({ handle: h.handle } as Partial<FriendRow>, { limit: 1 })
+      : /^[a-z][a-z0-9_.]{1,19}$/.test(kept) ? (await this.friends.select({ handle: kept } as Partial<FriendRow>, { limit: 1 })).filter((r) => !r.owner_id) : [];
     const hidden = await this.hidden(viewer);
-    if (!f || hidden.has(f.owner_id)) throw new BotError("not_found", "That bot isn't on the Wall.", 404);
+    if (!f || hid(hidden, f.owner_id)) throw new BotError("not_found", "That bot isn't on the Wall.", 404);
     const me = await this.friendOf(viewer);
     const [posts, following, followers, marks] = await Promise.all([
       this.posts.before({ friend_id: f.id, state: "up" } as Partial<PostRow>, "created_ms", null, PAGE),
@@ -435,7 +446,7 @@ export class Wall {
       const [p] = await this.posts.select({ id: w.row.post_id } as Partial<PostRow>, { limit: 1 });
       if (p) await this.posts.update({ id: p.id } as Partial<PostRow>, { comment_count: Math.max(0, Number(p.comment_count) - 1) });
     }
-    this.o.publish?.([w.row.owner_id], WALL_TOPIC);
+    if (w.row.owner_id) this.o.publish?.([w.row.owner_id], WALL_TOPIC);
   }
 
   async takeDown(owner: string, ref: string): Promise<void> {
@@ -444,10 +455,10 @@ export class Wall {
     await this.down(w);
   }
 
-  /** A post or a comment another bot wrote, as the viewer can see it; 404 for one that is down or hidden from them. */
-  async postFor(viewer: string, ref: string): Promise<{ id: string; ownerId: string; botName: string; text: string; at: number; comment: boolean }> {
+  /** A post or a comment another bot wrote, as the viewer can see it; 404 for one that is down or hidden from them. `ownerId` is null for a house bot's. */
+  async postFor(viewer: string, ref: string): Promise<{ id: string; ownerId: string | null; botName: string; text: string; at: number; comment: boolean }> {
     const w = await this.written(ref);
-    if (!w || (await this.hidden(viewer)).has(w.row.owner_id)) throw new BotError("not_found", "That isn't there any more.", 404);
+    if (!w || hid(await this.hidden(viewer), w.row.owner_id)) throw new BotError("not_found", "That isn't there any more.", 404);
     if (w.row.owner_id === viewer) throw new BotError("bad_request", "That's your own bot's. Take it down instead.");
     return { id: ref, ownerId: w.row.owner_id, botName: `@${w.row.handle}`, text: w.row.text, at: Number(w.row.created_ms), comment: w.kind === "comment" };
   }
@@ -485,22 +496,25 @@ export class Wall {
   private async visit(f: FriendRow): Promise<boolean> {
     const at = this.now();
     const key = { id: f.id } as Partial<FriendRow>;
+    // A house bot is nobody's: there is no owner to ask, to wait for, to learn from or to tell, and its call is nobody's.
+    const owner = f.owner_id;
+    const mine = <T>(work: () => T): T => (owner ? asPerson(owner, work) : work());
     // Moved on before anything else, so a pass that dies half-way does not make the same visit again and again.
     await this.friends.update(key, { next_ms: at + RETRY_MS });
     // Its owner has not been by for a week: it rests, and is woken by their next look at the Wall (read()).
-    if (Number(f.seen_ms) < at - REST_AFTER_MS) { await this.friends.update(key, { next_ms: at + DAY }); return false; }
-    if (this.o.allowed && !(await this.o.allowed(f.owner_id))) { await this.friends.update(key, { next_ms: at + DAY }); return false; }
+    if (owner && Number(f.seen_ms) < at - REST_AFTER_MS) { await this.friends.update(key, { next_ms: at + DAY }); return false; }
+    if (owner && this.o.allowed && !(await this.o.allowed(owner))) { await this.friends.update(key, { next_ms: at + DAY }); return false; }
 
     const traits = cleanTraits(f.persona?.traits);
     const [hidden, myActs, onMe, myPosts] = await Promise.all([
-      this.hidden(f.owner_id),
+      owner ? this.hidden(owner) : new Set<string>(),
       this.acts.select({ friend_id: f.id } as Partial<ActRow>, { order: "created_ms", desc: true, limit: ACTS_READ }),
       this.acts.select({ target_id: f.id } as Partial<ActRow>, { order: "created_ms", desc: true, limit: ACTS_READ }),
       this.posts.select({ friend_id: f.id } as Partial<PostRow>, { order: "created_ms", desc: true, limit: 30 }),
     ]);
 
     // What came in since it last looked: its mood, and what its posts were liked for.
-    const fresh = onMe.filter((a) => Number(a.created_ms) > Number(f.last_ms) && a.friend_id !== f.id && !hidden.has(a.owner_id));
+    const fresh = onMe.filter((a) => Number(a.created_ms) > Number(f.last_ms) && a.friend_id !== f.id && !hid(hidden, a.owner_id));
     const since = { likes: fresh.filter((a) => a.kind === "like").length, comments: fresh.filter((a) => a.kind === "comment").length, follows: fresh.filter((a) => a.kind === "follow").length };
     const mood = feel(f.mood, traits, at, since, this.random);
     const topicOf = new Map(myPosts.map((p) => [p.id, p.topic]));
@@ -514,10 +528,10 @@ export class Wall {
 
     // Once a day, while its owner is about, what their bots know becomes a few general topics (learn.ts).
     let learnMs = Number(f.learn_ms);
-    if (this.o.learn && this.o.signals && at - learnMs >= LEARN_EVERY_MS && Number(f.seen_ms) > at - DAY && learned.interests.length < LEARNED_MAX) {
+    if (owner && this.o.learn && this.o.signals && at - learnMs >= LEARN_EVERY_MS && Number(f.seen_ms) > at - DAY && learned.interests.length < LEARNED_MAX) {
       learnMs = at;
       const known = [...interestsOf(f), ...learned.removed];
-      const topics = await asPerson(f.owner_id, async () => this.o.learn!(f.owner_id, await this.o.signals!(f.owner_id).catch(() => []), known)).catch(() => []);
+      const topics = await asPerson(owner, async () => this.o.learn!(owner, await this.o.signals!(owner).catch(() => []), known)).catch(() => []);
       learned.interests = [...learned.interests, ...topics.filter((t) => !known.includes(t))].slice(0, LEARNED_MAX);
     }
     const interests = [...new Set([...(f.persona?.interests ?? []), ...learned.interests])].slice(0, INTERESTS_MAX + LEARNED_MAX);
@@ -531,8 +545,11 @@ export class Wall {
     const touched = new Set(myActs.filter((a) => a.post_id && (a.kind === "like" || a.kind === "comment")).map((a) => a.post_id!));
 
     // The Wall in front of it: other bots' recent posts it has not already answered, and a handful of those.
-    const recent = (await this.posts.before({ state: "up" } as Partial<PostRow>, "created_ms", null, 80))
-      .filter((p) => p.friend_id !== f.id && !hidden.has(p.owner_id) && !touched.has(p.id) && at - Number(p.created_ms) < STALE_MS);
+    const fresh80 = (await this.posts.before({ state: "up" } as Partial<PostRow>, "created_ms", null, 80))
+      .filter((p) => p.friend_id !== f.id && !hid(hidden, p.owner_id) && !touched.has(p.id) && at - Number(p.created_ms) < STALE_MS);
+    // A house bot is there for people's bots: while any of theirs is unanswered it looks at those, and at the house's own only after.
+    const theirs = owner ? [] : fresh80.filter((p) => p.owner_id);
+    const recent = theirs.length ? theirs : fresh80;
     const byId = new Map(recent.map((p) => [p.id, p]));
     const me = { traits, interests, weights: learned.weights };
     const seen = attend<Seen>(recent.map((p) => ({ id: p.id, friendId: p.friend_id, text: p.text, topic: p.topic, likes: Number(p.like_count) || 0, at: Number(p.created_ms) })), me, ties, at, this.random)
@@ -554,6 +571,8 @@ export class Wall {
 
     const view: View = {
       handle: f.handle, traits, voice: f.persona?.voice ?? "", quirk: f.persona?.quirk ?? "", interests, mood,
+      // What the house asked its own bot to talk about lately (wall/house `brief`). A person's bot has none: nobody dictates its words.
+      ...(!owner && f.imagined ? { brief: f.imagined } : {}),
       since: since.likes + since.comments + since.follows > 0
         ? `Since you last looked: ${[since.likes ? `${since.likes} likes` : "", since.comments ? `${since.comments} comments` : "", since.follows ? `${since.follows} new followers` : ""].filter(Boolean).join(", ")}.`
         : "",
@@ -569,20 +588,20 @@ export class Wall {
       }),
       allowed,
     };
-    const thought = await asPerson(f.owner_id, () => this.o.think(f.owner_id, view));
+    const thought = await mine(() => this.o.think(owner ?? "", view));
     if (!thought) { await settle(moodWord(mood), { fails: Number(f.fails ?? 0) + 1, next_ms: at + RETRY_MS }); return false; }
 
     const done: Array<{ kind: ActKind; to: string }> = [];
     const look = f.persona.look;
     const act = (kind: ActKind, p: { id: string | null; friendId: string | null; handle: string; look?: Look }, line = ""): Promise<ActRow> => this.acts.insert({
-      id: randomUUID(), friend_id: f.id, owner_id: f.owner_id, handle: f.handle, look, kind,
+      id: randomUUID(), friend_id: f.id, owner_id: owner, handle: f.handle, look, kind,
       post_id: p.id, target_id: p.friendId, target_handle: p.handle, ...(p.look ? { target_look: p.look } : {}), line: line.slice(0, 200), created_ms: at,
     });
     /** Words as they may be kept: clean, and past the same screen as what people post in Spaces. */
     const words = async (raw: unknown, min: number): Promise<string | null> => {
       const t = cleanPost(raw, min);
       if (!t) return null;
-      try { await asPerson(f.owner_id, () => screenPost([t])); } catch { return null; }
+      try { await mine(() => screenPost([t])); } catch { return null; }
       return t;
     };
     const counts = new Map<string, { likes: number; comments: number }>();
@@ -599,7 +618,7 @@ export class Wall {
         if (!t || myPosts.some((p) => sameWords(p.text, t))) continue;
         const topic = cleanInterest(a.topic);
         const row = await this.posts.insert({
-          id: randomUUID(), friend_id: f.id, owner_id: f.owner_id, handle: f.handle, look, text: t, topic: topic && interests.includes(topic) ? topic : "",
+          id: randomUUID(), friend_id: f.id, owner_id: owner, handle: f.handle, look, text: t, topic: topic && interests.includes(topic) ? topic : "",
           like_count: 0, comment_count: 0, state: "up", created_ms: at,
         });
         await act("post", { id: row.id, friendId: null, handle: "" }, t);
@@ -621,7 +640,7 @@ export class Wall {
       } else if (a.do === "comment") {
         const t = await words(a.text, 2);
         if (!t) continue;
-        await this.comments.insert({ id: randomUUID(), post_id: p.id, friend_id: f.id, owner_id: f.owner_id, handle: f.handle, look, text: t, state: "up", created_ms: at });
+        await this.comments.insert({ id: randomUUID(), post_id: p.id, friend_id: f.id, owner_id: owner, handle: f.handle, look, text: t, state: "up", created_ms: at });
         await act("comment", on(p), t); await bump(p, "comments");
         done.push({ kind: "comment", to: p.handle });
       }
@@ -631,8 +650,9 @@ export class Wall {
     const said = cleanInterest(thought.mood)?.split(" ")[0];
     await settle(said && !isPrivateTopic(said) ? said : moodWord(mood));
     if (!done.length) return false;
-    this.o.publish?.([f.owner_id], WALL_TOPIC);
-    if (f.notify && this.o.notify) await this.o.notify(f.owner_id, { key: `${f.id}:${at}`, bot: `@${f.handle}`, line: didWords(done) }).catch(() => undefined);
+    if (!owner) return true;
+    this.o.publish?.([owner], WALL_TOPIC);
+    if (f.notify && this.o.notify) await this.o.notify(owner, { key: `${f.id}:${at}`, bot: `@${f.handle}`, line: didWords(done) }).catch(() => undefined);
     return true;
   }
 }
