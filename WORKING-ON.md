@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
+
+The phone's new launch is the visor turn (TAILZU-FRONTEND LaunchCurtain.tsx: the splash's white turning to the head's
+black, only the visor left); its beats are the knobs app.splash.holdMs, turnMs, visorMs (appKnobsData.ts, synced). New
+builds neither read "app.launch" nor carry a compiler, so the side-by-side test that compiled shared/launch/launch.json
+with the app's compiler is gone, and so is scripts/gen-launch-starter.mjs. The launch is still served for older builds:
+leave launch.json as it is. docs/launch.md.
+
 ## 4 Dec: ONE CHAT EACH, AND A SWITCHER ON TALK
 
 Every bot kept conversations: a list on its page, a round "+" to begin another, "/new" and a balloons button for Xobe's
