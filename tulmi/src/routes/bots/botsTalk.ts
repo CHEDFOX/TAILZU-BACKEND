@@ -25,7 +25,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError, type Bots } from "../../bots/index.js";
 import type { BotChat, ChatTurn, TurnBy, TurnDid, TurnFile } from "../../botsBots/chat.js";
-import { filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
+import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
+import { outlineOf } from "../../bots/thread.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
@@ -98,6 +99,14 @@ const BOT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * the conversation so far, so "and Saturday?" has its subject even when another bot spoke last.
  */
 export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
+  return everyExchange(before).slice(-RECENT_EXCHANGES);
+}
+
+/** How many exchanges go to the door and the bot whole; the ones before them go as an outline (bots/thread.ts). */
+export const RECENT_EXCHANGES = 3;
+
+/** Every exchange of the turns given, oldest first: what they said, who answered, and the answer cut short. */
+export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
   const out: Array<{ said: string; by?: string; answer?: string }> = [];
   before.forEach((me, i) => {
     if (me.role !== "me" || !me.text.trim()) return;
@@ -107,7 +116,12 @@ export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; by
     const answer = bot?.text.replace(/\s+/g, " ").trim().slice(0, TOLD_CHARS) ?? "";
     out.push({ said: me.text.slice(0, TOLD_CHARS), ...(by ? { by } : {}), ...(answer ? { answer } : {}) });
   });
-  return out.slice(-3);
+  return out;
+}
+
+/** The thread before its last few exchanges, one short numbered line each: what the answering bot is shown of a long talk. */
+export function earlierLines(all: readonly ChatTurn[]): string[] {
+  return outlineOf(everyExchange(all).slice(0, -RECENT_EXCHANGES));
 }
 
 /**
@@ -235,7 +249,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const person = to ? (await peopleList(s.user.id)).find((p) => p.id === to) : undefined;
       const read = readTalk(said, { bots: mine, bot: b.bot, to: person?.name });
       // What was said just before in this thread: so a follow-up is read as one, by the order path and by the door alike.
-      const before = await (session ? s.chat.ofSession(s.user.id, session, 6) : s.chat.recent(s.user.id, TALK_SLUG, 6)).catch(() => [] as ChatTurn[]);
+      // The whole thread is read once: its last turns as they are, and all of it for the outline a long talk is covered by.
+      const all = await (session ? s.chat.ofSession(s.user.id, session, CHAT_KEEP) : s.chat.recent(s.user.id, TALK_SLUG, CHAT_KEEP)).catch(() => [] as ChatTurn[]);
+      const before = all.slice(-6);
       // AN ANSWER TO A BOT'S OWN QUESTION GOES BACK TO THAT BOT, unless they named another with "/" or the chip.
       const asker = read.by === "any" && !read.command ? askedBy(before, said, picksTurn, mine) : "";
 
@@ -278,6 +294,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // Read off the words alone (no model) and answered with no model either; nothing is spent, and the card only opens the
       // site with the cart filled — they still check it and pay there. With no history to go on, the door answers as before.
       const recent = exchanges(before);
+      const earlier = earlierLines(all);
       const orders = parts.orders?.() ?? null;
       if (orders && !files.length && !asker) {
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
@@ -312,6 +329,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           // Talk's bot, whichever answers, may use every app they connected and knows their signed-in sites.
           everyApp: true,
           ...(recent.length ? { recent } : {}),
+          ...(earlier.length ? { earlier } : {}),
           ...(typeof b.tz === "number" ? { tz: b.tz } : {}),
           ...(sent.length ? { attachments: sent } : {}),
           ...(typeof b.streamId === "string" && b.streamId ? { streamId: b.streamId } : {}),

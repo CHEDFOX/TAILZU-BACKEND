@@ -129,7 +129,7 @@ export interface AskInput {
   history?: Turn[];
   signal?: AbortSignal;
   emit?: (e: BotEvent) => void;
-  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode">;
+  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier">;
   pickedBy?: BotAnswer["pickedBy"];
   /** Files attached to the message, already read, and what that cost (the front door reads them): see run.ts. */
   attached?: Attached[];

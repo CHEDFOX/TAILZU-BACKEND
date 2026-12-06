@@ -19,7 +19,7 @@
 export interface LookInput {
   /** The names of the tools offered this turn (tools.ts). */
   tools: readonly string[];
-  has: { memory?: boolean; history?: boolean; attached?: boolean; files?: boolean; digest?: boolean; reach?: boolean };
+  has: { memory?: boolean; history?: boolean; earlier?: boolean; attached?: boolean; files?: boolean; digest?: boolean; reach?: boolean };
   /** The connected apps whose tools are offered, by name. */
   apps?: readonly string[];
 }
@@ -32,6 +32,7 @@ export function lookLines(i: LookInput): string[] {
   const out: string[] = [];
   if (i.has.attached) out.push("what they just sent: the attachment block");
   if (i.has.history) out.push("what this talk is about: the history block");
+  if (i.has.earlier) out.push("what was said before that: the earlier block, numbered, oldest first");
   if (i.has.memory) out.push("who they are and what they like: the memory block");
   if (i.has.files) out.push(`their documents: the knowledge block${t.has("search_knowledge") ? ", then search_knowledge" : ""}`);
   if (i.has.digest) out.push("their own mail, meetings, course or films: the lines in the knowledge block");

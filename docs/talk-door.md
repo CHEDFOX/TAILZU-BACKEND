@@ -297,6 +297,24 @@ Xobe is one thread, but each message used to be routed and answered as if it wer
   before; still nothing gives every app. The room for tools (24) is shared between the apps (`fairShare`), so the first
   app in the list can no longer take all of it.
 
+### 6d. The whole talk, in the least room (6 Dec)
+
+Three exchanges are not a conversation. Everything before them is covered in two steps (`bots/thread.ts`):
+
+1. **The outline, for nothing.** Each earlier exchange is one numbered line: what they said, who answered, how the answer
+   began (`botsTalk.ts earlierLines`, up to the newest 120). When the outline fits its room (2,400 characters, about ten
+   exchanges) the bot is shown it as it is, and no model is asked.
+2. **Read in layers, when it is heavy.** The outline is cut into layers of 30 lines. The tiny tier reads each layer once,
+   beside the new message, all layers at the same time (`thread_read`), and gives back one line on what that stretch was
+   about and the numbers of the lines the message needs. The bot is shown every layer's line, so the whole talk is still
+   covered, and the needed lines word for word. The small model only chooses and sums up: the lines the bot reads are
+   the talk's own.
+
+It rides in `<earlier>`, and the bot's "where to look" lines name it. Tried on a made-up talk of 75 exchanges with the
+answer in the 12th: 11,168 characters became about 800, the right line was handed over, in 1.2 seconds, for well under
+a paisa. If the small model is down, the newest lines that fit are sent. Only Talk sends an outline; a bot's own chat
+keeps its rolling summary (`bots/memory.ts`).
+
 **What an answer leaves to do is drawn here too.** A change waiting for a yes, and a link to finish in another app, were
 dropped on the way into the thread, so in Xobe a bot could say "I've got that ready" with nothing to press. The door's
 reply now keeps them (`chat.ts keepDoor`, `opensOf`, `approvalsOf`) and the turn draws the same buttons a bot's own chat

@@ -28,6 +28,7 @@
  * The bytes of an attachment come in the body (`data`, base64) the first time; after that its ref alone is enough, because what was read is
  * kept by its SHA-256. The route's body limit is FRONT_BODY_LIMIT, because a 4 MB picture is about 5.5 MB of base64.
  */
+import { OUTLINE_MAX } from "../../bots/thread.js";
 import { builtinBot } from "../../bots/builtin.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
 import type { MakeResult } from "../../bots/service.js";
@@ -151,6 +152,13 @@ export function readAsk(body: unknown): AskRead {
     }
   }
 
+  // Talk's thread before `recent`, outlined: short lines, cut here and never refused for their length (bots/thread.ts).
+  const earlier: string[] = [];
+  if (b.earlier !== undefined) {
+    if (!Array.isArray(b.earlier) || b.earlier.some((l) => typeof l !== "string")) return bad("earlier is a list of lines.");
+    earlier.push(...(b.earlier as string[]).slice(-OUTLINE_MAX).map((l) => l.replace(/\s+/g, " ").slice(0, 300)).filter(Boolean));
+  }
+
   return {
     ok: true,
     input: {
@@ -158,7 +166,7 @@ export function readAsk(body: unknown): AskRead {
       ...(b.draw === true ? { draw: true as const } : {}),
       ...(b.everyApp === true ? { everyApp: true as const } : {}),
       ctx: {
-        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments,
+        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}),
         ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), ...(typeof b.threadId === "string" ? { threadId: b.threadId } : {}),
         ...(b.visual !== undefined ? { takeOffer: b.visual as VisualKind } : {}),
       },
@@ -316,7 +324,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             const shared = deps.sharedFor ? await deps.sharedFor(user.id, target.bot.slug).catch(() => []) : [];
             const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
             const answer = await bots.ask(user.id, target.bot.id, {
-              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode },
+              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}) },
               ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
               // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
               emit: (e) => { if (e.t === "result") return; if (e.t === "text") words?.whole(e.text); else toWords(e); emitOut(e); },

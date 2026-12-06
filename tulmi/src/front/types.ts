@@ -92,6 +92,8 @@ export interface FrontCtx {
   threadId?: string;
   /** The last three turns at most, summarised. */
   recent: Turn[];
+  /** Talk only: the thread before `recent`, one short numbered line an exchange (bots/thread.ts outlineOf). */
+  earlier?: string[];
   attachments: AttachmentRef[];
   /** A visual the person took an offer of ("show this as a table"): made whatever their preference. */
   takeOffer?: VisualKind;

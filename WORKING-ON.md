@@ -11,6 +11,8 @@ of thing is this turn and to say so when it is in none of them (bots/look.ts, co
 first for pictures, so every picture question paid a failed call; it is replaced everywhere by
 `google/gemini-3.1-flash-lite`. tiny now starts with `deepseek/deepseek-v4.1-flash-1017`, cheap with `tencent/hy4-flash`,
 picked on our own evals (docs/code-brain.md). Price estimates are left alone on purpose (the note in tiers.ts says why).
+The whole talk now reaches the bot: an outline of every earlier exchange, and when that is too long the tiny tier reads
+it in layers and hands on a line for each stretch plus the lines the message needs (bots/thread.ts, docs/talk-door.md 6d).
 Server only.
 
 ## 3 Dec: COPY AND PASTE IN EVERY CHAT

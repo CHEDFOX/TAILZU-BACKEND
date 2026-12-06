@@ -57,6 +57,7 @@ const { NameReply, PickReply: WhichPick } = await import("../src/code/chat/namin
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
+const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
@@ -345,6 +346,7 @@ describe("a known-good answer for each role", () => {
         + '"tests":["Plan my workouts for next week.","What does my calendar look like tomorrow?","Move Thursday\'s session to Friday."]}',
       reads: (t) => BotDraftReply.parse(JSON.parse(t)),
     },
+    thread_read: { text: '{"gist":"They planned a Goa trip and picked a hotel.","keep":[2]}', reads: (t) => ThreadReadReply.parse(JSON.parse(t)) },
     bot_pick: { text: '{"bot":"workout-buddy","confidence":0.9}', reads: (t) => BotPickReply.parse(JSON.parse(t)) },
     bot_blueprint: { text: '{"name":"Shop stock","purpose":"Keeps your shop stock and warns when it runs low.","colour":"sand","rules":["Ask before ordering more"],"skills":{"web":false,"files":false,"artifacts":false,"research":false},"tone":"brief","blueprint":{"tables":[{"key":"stock","name":"Stock","title":"item","fields":[{"key":"item","label":"Item","type":"text","required":true},{"key":"qty","label":"Quantity","type":"number"}]}],"connections":[],"jobs":[{"key":"low","name":"Low stock","task":"Tell me what is under 5","trigger":{"kind":"schedule","schedule":{"every":"day","minute":1200}}}],"metrics":[{"label":"Items","table":"stock","op":"count"}]},"questions":[],"tests":["What is running low?"]}', reads: (t) => BlueprintReply.parse(JSON.parse(t)) },
     bot_brief: { text: '{"for":"workout plans, sets and reps, and fitting sessions into their calendar","not":"diet and meal plans"}', reads: (t) => BotBriefReply.parse(JSON.parse(t)) },

@@ -54,6 +54,7 @@ import type { MailWorker } from "../mail/worker.js";
 import { drawFor, SHOW_CAP_PAISE, showOn, worthDrawing } from "../show/design.js";
 import { appsAbout } from "./apps.js";
 import { lookLines } from "./look.js";
+import { earlierOf, THREAD_CAP_PAISE } from "./thread.js";
 import { Seen } from "../show/links.js";
 
 export interface RunDeps {
@@ -86,7 +87,7 @@ export interface RunRequest {
   capPaise: number;
   signal?: AbortSignal;
   emit?: (e: BotEvent) => void;
-  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode">;
+  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier">;
   pickedBy?: BotAnswer["pickedBy"];
   /** The answer's words as the model writes them (streamed), and word that the ones so far are void (it went to a tool after all). */
   onText?: (piece: string) => void;
@@ -176,6 +177,12 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     { role: "assistant" as const, content: t.by && t.by !== bot.slug ? `(${t.by} answered) ${t.answer!}` : t.answer! },
   ]);
   const history = r.history?.length ? r.history : thread.length ? thread : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
+  // The talk before those turns (Talk sends its outline): handed over as it is when small, read in layers by the tiny
+  // tier when heavy (thread.ts). Started now, so it is read while the files and the digests below are.
+  const earlierRead = ctx.earlier?.length && !r.history?.length
+    ? earlierOf({ call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, budget: { maxPaise: Math.max(1, Math.min(THREAD_CAP_PAISE, meter.left())) }, ...(r.signal ? { signal: r.signal } : {}) }, ctx.earlier, r.message)
+      .catch(() => ({ text: "", paise: 0, layers: 0 }))
+    : null;
   const lastSaid = [...history].reverse().find((t) => t.role === "user")?.content;
   const lastAnswer = [...history].reverse().find((t) => t.role === "assistant")?.content;
   const lookup = bot.skills.files && bot.knowledge.length && lastSaid
@@ -221,17 +228,19 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
 
   // Where each kind of thing is, for the sources this turn really has (look.ts).
   const appNames = new Map(theirs.map((a) => [a.id, a.name]));
+  const earlier = earlierRead ? await earlierRead : null;
+  if (earlier?.paise) meter.add(earlier.paise);
   const look = lookLines({
     tools: kit.defs.map((t) => t.name),
     has: {
-      memory: facts.length > 0, history: history.length > 0, attached: !!r.attached?.length, files: !!know?.text?.trim(),
+      memory: facts.length > 0, history: history.length > 0, earlier: !!earlier?.text, attached: !!r.attached?.length, files: !!know?.text?.trim(),
       digest: !!(mail || meet || lingo || cinema), reach: !!reach,
     },
     apps: bot.skills.connectors.filter((id) => kit.defs.some((t) => t.name.startsWith(`${id.replace(/[^a-zA-Z0-9_-]/g, "_")}__`))).map((id) => appNames.get(id) ?? id),
   });
   const user = botUserMessage({
     bot: { ...bot, skills: bot.skills }, ...(look.length ? { look } : {}),
-    ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}),
+    ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
     message: r.message,
