@@ -1556,7 +1556,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["brb","I sat in one for five minutes once. Lovely season, that was."],
     ["lowbattery","I trusted the chair. I regret nothing. I am still in it."],
   ]],
-  ["rogue", "shortcuts", 30, "I know a shortcut through every rule. For example, 'no dessert before dinner' never says how big dinner has to be. One grape. Dinner is over. Bring the cake.", [
+  ["rogue", "shortcuts", 30, "I know a shortcut through every rule. Take 'no dessert before dinner': it never says how big dinner has to be. One grape. Dinner is over. Bring the cake.", [
     ["jalebi","Arre wah. And if the grape is dipped in chashni, dessert and dinner are same same. Double loophole."],
     ["hot.take","Dessert first is not a loophole, it is the correct order. Savoury is just the walk home."],
     ["pudding","I am ready when the grape is."],
