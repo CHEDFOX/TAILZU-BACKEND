@@ -2,12 +2,16 @@
 
 ## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
 
-The phone's new launch is the visor swing (TAILZU-FRONTEND LaunchCurtain.tsx: the splash's head takes a push, its
-antennas swing by physics and the light slides on the glass, then the white cuts to the head's black, only the visor
-left); its beats are the knobs app.splash.holdMs, moveMs, visorMs (appKnobsData.ts, synced; moveMs replaced turnMs). New
-builds neither read "app.launch" nor carry a compiler, so the side-by-side test that compiled shared/launch/launch.json
-with the app's compiler is gone, and so is scripts/gen-launch-starter.mjs. The launch is still served for older builds:
-leave launch.json as it is. docs/launch.md.
+The phone's launch is now the glasses (TAILZU-FRONTEND LaunchCurtain.tsx: the red visor alone on black, the light on
+the glass swaying, then the glass opening onto the first screen's own ground); its beats are the knobs
+app.splash.holdMs, moveMs, openMs (appKnobsData.ts, synced; openMs replaced visorMs, which builds of the swinging head
+still read and now fall back on). The app reads the ground from the first screen it is sent: the Screen node's
+`style.background` / `backgroundColor` (a plain #RGB or #RRGGBB, or a "$color.name" of the theme), else the theme's
+`color.bg`. So a screen that wants the launch to open onto its colour says that colour on its Screen node; a ground
+decided by a condition, a gradient or a transparent one gets a plain fade.
+New builds neither read "app.launch" nor carry a compiler, so the side-by-side test that compiled
+shared/launch/launch.json with the app's compiler is gone, and so is scripts/gen-launch-starter.mjs. The launch is
+still served for older builds: leave launch.json as it is. docs/launch.md.
 
 ## 4 Dec: ONE CHAT EACH, AND A SWITCHER ON TALK
 

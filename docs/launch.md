@@ -1,14 +1,21 @@
 # The phone's launch: motion from the server
 
-> **Only builds before the visor icon play this.** From the visor icon on, the app's launch is the splash (the head in
-> deep black with its red visor, big on white): the head takes one push, its antennas swing by physics and the light
-> slides on its glass, then the white cuts to the head's own black at once, so only the visor is left (TAILZU-FRONTEND
-> `app/src/launch/LaunchCurtain.tsx`, the physics in `launchCore.ts`; its three beats are the knobs
-> `app.splash.holdMs` (still, before the push), `moveMs` (the swing on white, till the cut) and `visorMs` (the visor
-> alone on black); builds of the visor icon before the swing had `turnMs` in place of `moveMs` and fall back to their
-> own value now that the server no longer sends it). Those builds neither read `"app.launch"` nor carry its compiler.
-> The server still sends it, for the builds in the field: leave `shared/launch/launch.json` as it is. What follows is
-> how those builds play it.
+> **Only builds before the visor icon play this.** From the visor icon on, the app's launch is its own. Today's is the
+> glasses: the bot's red visor alone in the middle of a black screen, the light on its glass swaying, and then the glass
+> opening onto the app: the first screen's own ground comes on in the glass, in the glass's shape, and grows to the
+> whole screen, so black reaches a white screen through white (TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx`, the
+> numbers in `launchCore.ts`). Its beats are the knobs `app.splash.holdMs` (still), `moveMs` (one pass of the light
+> across the glass) and `openMs` (the opening). The build before it (the head on white, its antennas swinging) read
+> `visorMs` in place of `openMs`, and the one before that `turnMs` in place of `moveMs`: each falls back to its own
+> value now that the server no longer sends those.
+>
+> **What the server decides in today's launch is the colour it opens onto**, by what the first screen says its ground
+> is: the Screen node's `style.background` or `backgroundColor` (a plain opaque `#RGB`/`#RRGGBB`, or a `$color.name` from
+> the theme), else the theme's `color.bg`. A ground as dark as the launch itself (every channel under 32), a
+> conditional or transparent one, or no screen at all (the sign-in, the offline card) gets a plain fade.
+>
+> These builds neither read `"app.launch"` nor carry its compiler. The server still sends it, for the builds in the
+> field: leave `shared/launch/launch.json` as it is. What follows is how those builds play it.
 
 The launch is what plays when the app opens: the splash's bot pulls himself up over his bar and is gone, hands and all;
 half a second later his hands come back and grab the bar's middle, one from above and one from below, and twist as the
