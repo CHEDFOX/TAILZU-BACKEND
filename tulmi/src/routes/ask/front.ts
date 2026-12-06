@@ -141,10 +141,13 @@ export function readAsk(body: unknown): AskRead {
   if (b.recent !== undefined) {
     if (!Array.isArray(b.recent) || b.recent.length > 3) return bad("recent is the last three turns at most.");
     for (const t of b.recent) {
-      const o = t as { said?: unknown; did?: unknown } | null;
+      const o = t as { said?: unknown; did?: unknown; by?: unknown; answer?: unknown } | null;
       if (!o || typeof o !== "object" || typeof o.said !== "string" || o.said.length > TURN_CHARS) return bad(`A turn's said is up to ${TURN_CHARS} characters.`);
       if (o.did !== undefined && (typeof o.did !== "string" || o.did.length > TURN_CHARS)) return bad(`A turn's did is up to ${TURN_CHARS} characters.`);
-      recent.push({ said: o.said, ...(o.did ? { did: o.did } : {}) });
+      if (o.by !== undefined && (typeof o.by !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(o.by) || o.by.length > 40)) return bad("A turn's by is a bot's slug.");
+      if (o.answer !== undefined && typeof o.answer !== "string") return bad("A turn's answer is what the bot said.");
+      // Who answered and with what (Talk's thread): the answer is cut here, never refused for its length.
+      recent.push({ said: o.said, ...(o.did ? { did: o.did } : {}), ...(o.by ? { by: o.by } : {}), ...(o.answer ? { answer: o.answer.slice(0, TURN_CHARS) } : {}) });
     }
   }
 

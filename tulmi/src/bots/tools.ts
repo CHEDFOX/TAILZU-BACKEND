@@ -35,6 +35,7 @@ import { makeWebTools, type WebToolDeps } from "../code/webTools.js";
 import type { CallFn } from "../code/work/model.js";
 import { withoutAmounts } from "../shell/parse.js";
 import { isBuiltinSlug } from "./builtin.js";
+import { fairShare } from "./apps.js";
 import { retrieve } from "./knowledge.js";
 import type { Meter } from "./meter.js";
 import type { BotPorts } from "./ports.js";
@@ -326,11 +327,10 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     const live = (status ?? []).filter((s) => s.status === "connected");
     const lists = await Promise.all(live.map(async (s) => ({ s, tools: (await timed(conn.tools(userId, s.id), TOOLS_WAIT_MS)) ?? [] })));
     const taken = new Set<string>();
-    let offered = 0;
-    for (const { s, tools } of lists) {
-      for (const t of tools) {
-        if (offered >= CONNECTOR_TOOLS_MAX) break;
-        offered += 1;
+    // The room is shared between the apps (apps.ts): filled app by app, the first took all of it and the last had no tools at all.
+    const share = fairShare(lists.map((l) => l.tools.length), CONNECTOR_TOOLS_MAX);
+    for (const [at, { s, tools }] of lists.entries()) {
+      for (const t of tools.slice(0, share[at])) {
         const name = toolName(s.id, t.name, taken);
         taken.add(name);
         const schema = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };

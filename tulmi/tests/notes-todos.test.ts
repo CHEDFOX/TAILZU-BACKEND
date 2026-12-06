@@ -152,7 +152,7 @@ describe("a meeting's to-dos, through the routes", () => {
     const id = await meeting();
     await finish(id);
     expect(router.calls).toHaveLength(1);
-    expect(router.calls[0]!.model).toBe("deepseek/deepseek-v4.1-flash");
+    expect(router.calls[0]!.model).toBe("tencent/hy4-flash");
     const system = router.calls[0]!.messages[0]!.content;
     expect(system.length).toBeLessThan(2000);
     expect(system).toContain("never translate");

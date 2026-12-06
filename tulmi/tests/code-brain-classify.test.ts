@@ -357,7 +357,7 @@ describe("the model fallback", () => {
     const got = await classifyRequest("make it better", { repoEmpty: false }, { cache: false, deps: { client, ledger: null, log: { info() {}, warn() {} }, fx: 88 } });
     expect(got).toMatchObject({ type: "bug_fix", confidence: 0.77 });
     expect(bodies).toHaveLength(2);
-    expect(bodies[0].model).toBe("openai/gpt-6-luna");
+    expect(bodies[0].model).toBe("deepseek/deepseek-v4.1-flash-1017");
     expect(bodies[0].response_format).toEqual({ type: "json_object" });
     expect(bodies[0].provider).toEqual({ data_collection: "deny" });
   });

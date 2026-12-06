@@ -58,6 +58,9 @@ export interface AttachmentRef {
 export interface Turn {
   said: string;
   did?: string;
+  /** Talk's thread (docs/talk-door.md section 6c): the bot that answered this turn, by slug, and its answer cut short. */
+  by?: string;
+  answer?: string;
 }
 
 /** Everything about the person and the moment that is not in the message. */

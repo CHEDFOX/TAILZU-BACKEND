@@ -314,7 +314,7 @@ back thin (`ENOUGH`, four items) writes nothing, because a thin unit kept now is
 it SAYS which of those it was, because all three look the same from the screen ("nothing to learn yet").
 
 **The cheap tier writes it**, not the strong one: a unit is eight to fourteen pairs of a word and its meaning, which
-deepseek-v4.1-flash or gemini-2.5-flash does as well as anything slower and in a fraction of the time. Somebody is
+hy4-flash or deepseek-v4.1-flash does as well as anything slower and in a fraction of the time. Somebody is
 waiting on it — the first-lesson screen, or the celebration holding its Continue — so seconds are what matter here.
 It costs about 90 paise in the worst case against a 400 cap, where the strong tier came to 320 and failed silently
 on the day it tipped over.

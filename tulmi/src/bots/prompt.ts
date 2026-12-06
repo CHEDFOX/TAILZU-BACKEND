@@ -56,6 +56,8 @@ export interface PromptParts {
   attached?: readonly Attached[];
   /** Connected apps the owner gave the bot that this person has not connected yet: the bot can say how to. */
   notConnected?: readonly string[];
+  /** Where each kind of thing is, for the sources this turn has (look.ts): one short line each. */
+  look?: readonly string[];
   /** Now, and the person's offset from UTC in minutes (India's 330 when not known): a model left to itself takes its training's
    *  year for today, and "next Friday" becomes a day long gone. */
   now?: number;
@@ -89,7 +91,8 @@ export function botUserMessage(p: PromptParts): string {
   const missing = (p.notConnected ?? []).slice(0, LIMITS.connectors).map((n) => oneLine(n, 40)).filter(Boolean);
   const parts: string[] = [
     `${todayLine(p.now ?? Date.now(), p.tzOffsetMinutes)}\n<bot>\nName: ${oneLine(b.name, 40)}\nPurpose: ${oneLine(b.purpose, LIMITS.purpose)}\nTone: ${oneLine(b.tone || "plain and friendly", LIMITS.tone)}\nSkills: ${skillsLine(b.skills)}`
-    + `${missing.length ? `\nNot connected yet: ${missing.join(", ")}` : ""}\n</bot>`,
+    + `${missing.length ? `\nNot connected yet: ${missing.join(", ")}` : ""}`
+    + `${p.look?.length ? `\nWhere to look:\n${p.look.slice(0, 10).map((l) => `- ${oneLine(l, 160)}`).join("\n")}` : ""}\n</bot>`,
   ];
   if (b.principles.length) parts.push(`<owner_rules>\n${rulesBlock(b.principles)}\n</owner_rules>`);
   const facts = (p.facts ?? []).slice(-MEMORY_SHOWN).map((f) => oneLine(forModel(f), LIMITS.facts.fact)).filter(Boolean);

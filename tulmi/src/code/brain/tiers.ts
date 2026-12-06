@@ -65,17 +65,23 @@ export interface TierSettings {
   usdPerMOut: number;
 }
 
-/** haiku-5.5 is on most ladders and is the dearest rung of the cheap ones, so its price is the cheap tiers' estimate. */
+/**
+ * The cheap tiers' estimate. It is ABOVE what any rung costs today (haiku-5.5, the dearest, was $0.10 / $0.50 on
+ * OpenRouter's list on 6 December 2026), and it is left there on purpose: the front door's budgets and its choice of
+ * a visual are worked out from these numbers (front/path.ts, front/decide.ts), so lowering them is a change to what
+ * every answer may spend, to be made on its own and measured, not slipped in with a change of ladder.
+ * The ladders were ranked on this repo's own evals that day: docs/code-brain.md has the numbers.
+ */
 const HAIKU_IN = 1;
 const HAIKU_OUT = 5;
 
 export const DEFAULT_TIERS: Readonly<Record<Exclude<ModelTier, "indic">, Readonly<TierSettings>>> = {
   tiny: {
-    models: ["openai/gpt-6-luna", "anthropic/claude-haiku-5.5"],
+    models: ["deepseek/deepseek-v4.1-flash-1017", "openai/gpt-6-luna", "anthropic/claude-haiku-5.5"],
     maxTokens: 600, reasoning: "none", timeoutMs: 15_000, usdPerMIn: HAIKU_IN, usdPerMOut: HAIKU_OUT,
   },
   cheap: {
-    models: ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"],
+    models: ["tencent/hy4-flash", "deepseek/deepseek-v4.1-flash-1017", "anthropic/claude-haiku-5.5"],
     maxTokens: 2_000, reasoning: "none", timeoutMs: 45_000, usdPerMIn: HAIKU_IN, usdPerMOut: HAIKU_OUT,
   },
   code: {
@@ -87,11 +93,11 @@ export const DEFAULT_TIERS: Readonly<Record<Exclude<ModelTier, "indic">, Readonl
     maxTokens: 16_000, reasoning: "high", timeoutMs: 120_000, usdPerMIn: 3, usdPerMOut: 15,
   },
   review: {
-    models: ["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash", "anthropic/claude-sonnet-5.5"],
+    models: ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite", "deepseek/deepseek-v4.1-flash", "anthropic/claude-sonnet-5.5"],
     maxTokens: 4_000, reasoning: "low", timeoutMs: 90_000, usdPerMIn: 3, usdPerMOut: 15,
   },
   vision: {
-    models: ["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"],
+    models: ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"],
     maxTokens: 2_000, reasoning: "none", timeoutMs: 60_000, usdPerMIn: HAIKU_IN, usdPerMOut: HAIKU_OUT,
   },
 };

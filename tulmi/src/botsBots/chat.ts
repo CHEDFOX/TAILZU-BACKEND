@@ -123,6 +123,32 @@ export function imagesOf(v: unknown): TurnImage[] {
   return out;
 }
 
+/** Links read off a door's reply: a label and an address each, cut to what a button holds, at most six (as `send` keeps). */
+export function opensOf(v: unknown): Array<{ label: string; url: string }> {
+  if (!Array.isArray(v)) return [];
+  const out: Array<{ label: string; url: string }> = [];
+  for (const x of v) {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    if (typeof o.url !== "string" || !o.url.trim() || o.url.length > 2000 || typeof o.label !== "string" || !o.label.trim()) continue;
+    out.push({ label: o.label.trim().slice(0, 80), url: o.url.trim() });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/** Changes waiting for a yes, read off a door's reply: the task, its app and its words, at most six. */
+export function approvalsOf(v: unknown): Array<{ taskId: string; connector: string; preview: string }> {
+  if (!Array.isArray(v)) return [];
+  const out: Array<{ taskId: string; connector: string; preview: string }> = [];
+  for (const x of v) {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    if (typeof o.taskId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(o.taskId)) continue;
+    out.push({ taskId: o.taskId, connector: String(o.connector ?? "").slice(0, 80), preview: String(o.preview ?? "").slice(0, 400) });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 /** A file the person sent with their words: the ref the upload gave back, so the chat can draw it (never its bytes). */
 export interface TurnFile { id: string; name: string; kind: string; mime: string; bytes: number }
 
@@ -293,6 +319,9 @@ export class BotChat {
     files?: unknown;
     /** Pictures the bot made as its answer. */
     images?: unknown;
+    /** The links to finish in another app, and the changes waiting for a yes: kept as a bot's own chat keeps them (`send`). */
+    opens?: unknown;
+    approvals?: unknown;
   }): Promise<ChatTurn[]> {
     const said = String(o.said ?? "").trim().slice(0, LIMITS.message);
     const files = filesOf(o.files);
@@ -307,13 +336,18 @@ export class BotChat {
     const by = byOf(o.by);
     const did = didOf(o.did);
     const images = imagesOf(o.images);
+    const opens = opensOf(o.opens);
+    const approvals = approvalsOf(o.approvals);
     const mine: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot, session_id: session, role: "me", text: said,
       extra: { ...(forName ? { forName } : {}), ...(files.length ? { files } : {}) }, at_ms: at,
     };
     const theirs: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot, session_id: session, role: "bot", text: String(o.text ?? "").slice(0, LIMITS.message), at_ms: at + 1,
-      extra: { ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}), ...(forName ? { forName } : {}), ...(images.length ? { images } : {}) },
+      extra: {
+        ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}), ...(forName ? { forName } : {}), ...(images.length ? { images } : {}),
+        ...(opens.length ? { opens } : {}), ...(approvals.length ? { approvals } : {}),
+      },
     };
     await this.turns.insert(mine);
     // The answer's turn is kept even when it has no words of its own: a job started or a payment filled in IS the answer,

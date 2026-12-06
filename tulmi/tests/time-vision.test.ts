@@ -65,7 +65,7 @@ import type { Run } from "../scripts/time-vision.js";
 /** OpenRouter's model list as it answers, for the models these tests use. */
 const MODEL_LIST = {
   data: [
-    { id: "google/gemini-2.5-flash", pricing: { prompt: "0.0000003", completion: "0.0000025", image: "0.0000003", input_cache_read: "0.00000003", internal_reasoning: "0.0000025" } },
+    { id: "google/gemini-3.1-flash-lite", pricing: { prompt: "0.0000003", completion: "0.0000025", image: "0.0000003", input_cache_read: "0.00000003", internal_reasoning: "0.0000025" } },
     {
       id: "anthropic/claude-haiku-5.5",
       pricing: { prompt: "0.0000001", completion: "0.0000005", input_cache_read: "0.00000001", overrides: [{ min_prompt_tokens: 100000, prompt: "0.0000005", completion: "0.0000025", input_cache_read: "0.00000005" }] },
@@ -125,7 +125,7 @@ describe("prices, from a mocked fetch", () => {
     expect(vi.mocked(okFetch).mock.calls[0]![0]).toBe("https://openrouter.ai/api/v1/models");
     // No key goes to the public list.
     expect(JSON.stringify(vi.mocked(okFetch).mock.calls[0])).not.toContain(SECRET);
-    expect(prices!.get("google/gemini-2.5-flash")).toEqual({ prompt: 0.0000003, completion: 0.0000025, cacheRead: 0.00000003 });
+    expect(prices!.get("google/gemini-3.1-flash-lite")).toEqual({ prompt: 0.0000003, completion: 0.0000025, cacheRead: 0.00000003 });
     expect(prices!.get("anthropic/claude-haiku-5.5")).toEqual({
       prompt: 0.0000001, completion: 0.0000005, cacheRead: 0.00000001,
       tiers: [{ min: 100000, prompt: 0.0000005, completion: 0.0000025, cacheRead: 0.00000005 }],
@@ -143,7 +143,7 @@ describe("prices, from a mocked fetch", () => {
 
   it("cost: the prompt, its cached part at the cache's price, the answer, at the tier the prompt reaches", async () => {
     const prices = (await tv.fetchPrices(okFetch))!;
-    const gemini = prices.get("google/gemini-2.5-flash");
+    const gemini = prices.get("google/gemini-3.1-flash-lite");
     expect(tv.costOf(gemini, { promptTokens: 3412, completionTokens: 181 })).toBeCloseTo(3412 * 0.0000003 + 181 * 0.0000025, 12);
     expect(tv.costOf(gemini, { promptTokens: 3412, completionTokens: 181, cachedTokens: 2000 }))
       .toBeCloseTo(1412 * 0.0000003 + 2000 * 0.00000003 + 181 * 0.0000025, 12);
@@ -259,14 +259,14 @@ describe("a whole run, through the server's own planStream", () => {
   }
 
   it("asks each model in turn, one call at a time, with the picture path's real request", async () => {
-    llm.answers.set("google/gemini-2.5-flash", GEMINI_ANSWER);
+    llm.answers.set("google/gemini-3.1-flash-lite", GEMINI_ANSWER);
     llm.answers.set("anthropic/claude-haiku-5.5", "SAY It's 5.\nDRAW CIRCLE [160,790,50,50]\nDONE");
-    const { code } = await run(["--runs", "2", "--models", "google/gemini-2.5-flash,anthropic/claude-haiku-5.5,google/gemini-3.8-flash"]);
+    const { code } = await run(["--runs", "2", "--models", "google/gemini-3.1-flash-lite,anthropic/claude-haiku-5.5,google/gemini-3.8-flash"]);
     expect(code).toBe(0);
     expect(llm.most).toBe(1);
     expect(okFetch).toHaveBeenCalledTimes(1);
     expect(llm.calls.map((c) => c.model)).toEqual([
-      "google/gemini-2.5-flash", "google/gemini-2.5-flash",
+      "google/gemini-3.1-flash-lite", "google/gemini-3.1-flash-lite",
       "anthropic/claude-haiku-5.5", "anthropic/claude-haiku-5.5",
       "google/gemini-3.8-flash", "google/gemini-3.8-flash",
     ]);
@@ -287,7 +287,7 @@ describe("a whole run, through the server's own planStream", () => {
     expect(gemini!.messages[1].content[1].text.split("\n")[1]).toBe(placesNote("yx"));
     expect(haiku!.messages[1].content[1].text.split("\n")[1]).toBe(placesNote("xy"));
     expect(gemini!.reasoning).toEqual({ effort: "none" });
-    expect(gemini!.temperature).toBe(0);
+    expect(gemini!.temperature).toBeUndefined();
     expect(haiku!.messages[0].content).toEqual([{ type: "text", text: VISION, cache_control: { type: "ephemeral" } }]);
     expect(haiku!.reasoning).toEqual({ effort: "none", enabled: false });
     expect("temperature" in haiku!).toBe(false);
@@ -297,10 +297,10 @@ describe("a whole run, through the server's own planStream", () => {
   });
 
   it("prints a table per model with times, tokens, cost and the marks read in that model's order, then the two closing lines", async () => {
-    llm.answers.set("google/gemini-2.5-flash", GEMINI_ANSWER);
+    llm.answers.set("google/gemini-3.1-flash-lite", GEMINI_ANSWER);
     llm.answers.set("anthropic/claude-haiku-5.5", "SAY It's 5.\nDRAW CIRCLE [160,790,50,50]\nDONE");
-    const { out } = await run(["--runs", "2", "--models", "google/gemini-2.5-flash,anthropic/claude-haiku-5.5"]);
-    const gemini = out.slice(out.indexOf("google/gemini-2.5-flash, providers sorted by latency"));
+    const { out } = await run(["--runs", "2", "--models", "google/gemini-3.1-flash-lite,anthropic/claude-haiku-5.5"]);
+    const gemini = out.slice(out.indexOf("google/gemini-3.1-flash-lite, providers sorted by latency"));
     expect(gemini[1]).toBe("  run     first byte  first sentence     done  tokens in/out  thinking      cost  marks  served by");
     // 3,000 in with 1,000 of them cached, 200 out (50 of them thinking), at
     // the mocked list's prices; two marks kept, the one at an unknown id dropped.
@@ -313,37 +313,37 @@ describe("a whole run, through the server's own planStream", () => {
     const haiku = out.slice(out.indexOf("anthropic/claude-haiku-5.5, providers sorted by latency"));
     expect(haiku[2]).toMatch(/ 1\/0 {4}Fake Cloud$/);
     expect(haiku.find((l) => l.startsWith("  first sentence"))).toBe('  first sentence: "It\'s 5."');
-    expect(out.at(-2)).toMatch(/^Fastest to its first sentence: (google\/gemini-2\.5-flash|anthropic\/claude-haiku-5\.5), \d+\.\d\d s median, \d+\.\d\d s at worst\. Under about 1\.5 s feels instant\.$/);
-    expect(out.at(-1)).toBe(`Cost per 1,000 picture questions: google/gemini-2.5-flash $${(cost * 1000).toFixed(2)}, anthropic/claude-haiku-5.5 $${((2000 * 0.0000001 + 1000 * 0.00000001 + 200 * 0.0000005) * 1000).toFixed(2)}.`);
+    expect(out.at(-2)).toMatch(/^Fastest to its first sentence: (google\/gemini-3\.1-flash-lite|anthropic\/claude-haiku-5\.5), \d+\.\d\d s median, \d+\.\d\d s at worst\. Under about 1\.5 s feels instant\.$/);
+    expect(out.at(-1)).toBe(`Cost per 1,000 picture questions: google/gemini-3.1-flash-lite $${(cost * 1000).toFixed(2)}, anthropic/claude-haiku-5.5 $${((2000 * 0.0000001 + 1000 * 0.00000001 + 200 * 0.0000005) * 1000).toFixed(2)}.`);
   });
 
   it("a model that fails says why, and the others go on; the exit is still 0", async () => {
     llm.answers.set("openai/gpt-6-luna", "throw");
-    const { code, out } = await run(["--runs", "2", "--models", "openai/gpt-6-luna,google/gemini-2.5-flash"]);
+    const { code, out } = await run(["--runs", "2", "--models", "openai/gpt-6-luna,google/gemini-3.1-flash-lite"]);
     expect(code).toBe(0);
     expect(out).toContain("    1     failed: 503 No endpoints available for this model");
     expect(out).toContain("  none of 2 answered");
-    expect(llm.calls.map((c) => c.model)).toEqual(["openai/gpt-6-luna", "openai/gpt-6-luna", "google/gemini-2.5-flash", "google/gemini-2.5-flash"]);
-    expect(out.at(-2)).toMatch(/^Fastest to its first sentence: google\/gemini-2\.5-flash/);
-    expect(out.at(-1)).toMatch(/^Cost per 1,000 picture questions: openai\/gpt-6-luna \?, google\/gemini-2\.5-flash \$\d+\.\d\d\.$/);
+    expect(llm.calls.map((c) => c.model)).toEqual(["openai/gpt-6-luna", "openai/gpt-6-luna", "google/gemini-3.1-flash-lite", "google/gemini-3.1-flash-lite"]);
+    expect(out.at(-2)).toMatch(/^Fastest to its first sentence: google\/gemini-3\.1-flash-lite/);
+    expect(out.at(-1)).toMatch(/^Cost per 1,000 picture questions: openai\/gpt-6-luna \?, google\/gemini-3\.1-flash-lite \$\d+\.\d\d\.$/);
   });
 
   it("--route none sends no provider preference; by default it is the server's", async () => {
-    await run(["--runs", "1", "--models", "google/gemini-2.5-flash", "--route", "none"]);
+    await run(["--runs", "1", "--models", "google/gemini-3.1-flash-lite", "--route", "none"]);
     expect(llm.calls[0]!.provider).toEqual({ data_collection: "deny" });
     llm.calls.length = 0;
-    const { out } = await run(["--runs", "1", "--models", "google/gemini-2.5-flash"]);
+    const { out } = await run(["--runs", "1", "--models", "google/gemini-3.1-flash-lite"]);
     expect(llm.calls[0]!.provider).toEqual({ data_collection: "deny", sort: "latency" });
-    expect(out).toContain("google/gemini-2.5-flash, providers sorted by latency");
+    expect(out).toContain("google/gemini-3.1-flash-lite, providers sorted by latency");
   });
 
   it("a server setting OpenRouter would not understand is measured, and headed, as no preference", async () => {
     process.env.AGENT_VISION_PROVIDER_SORT = "none";
     resetConfigForTests();
     try {
-      const { out } = await run(["--runs", "1", "--models", "google/gemini-2.5-flash"]);
+      const { out } = await run(["--runs", "1", "--models", "google/gemini-3.1-flash-lite"]);
       expect(llm.calls[0]!.provider).toEqual({ data_collection: "deny" });
-      expect(out).toContain("google/gemini-2.5-flash, OpenRouter's default routing");
+      expect(out).toContain("google/gemini-3.1-flash-lite, OpenRouter's default routing");
     } finally {
       delete process.env.AGENT_VISION_PROVIDER_SORT;
       resetConfigForTests();
@@ -352,13 +352,13 @@ describe("a whole run, through the server's own planStream", () => {
 
   it("with no --models it measures the server's vision models, then the two for comparison", async () => {
     await run(["--runs", "1"]);
-    expect(llm.calls.map((c) => c.model)).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5", "google/gemini-3.8-flash", "openai/gpt-6-luna"]);
+    expect(llm.calls.map((c) => c.model)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5", "google/gemini-3.8-flash", "openai/gpt-6-luna"]);
   });
 
   it("prints no key, no picture and no answer beyond its first sentence, cut to 80", async () => {
-    llm.answers.set("google/gemini-2.5-flash", GEMINI_ANSWER);
+    llm.answers.set("google/gemini-3.1-flash-lite", GEMINI_ANSWER);
     llm.answers.set("openai/gpt-6-luna", "throw");
-    const { text } = await run(["--runs", "1", "--models", "google/gemini-2.5-flash,openai/gpt-6-luna"]);
+    const { text } = await run(["--runs", "1", "--models", "google/gemini-3.1-flash-lite,openai/gpt-6-luna"]);
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain(PICTURE_BASE64.slice(0, 40));
     expect(text).not.toContain("c = √25.");
@@ -368,12 +368,12 @@ describe("a whole run, through the server's own planStream", () => {
 
   it("costs show ? when the prices cannot be fetched, and the runs still happen", async () => {
     const out: string[] = [];
-    const code = await tv.main(["--runs", "1", "--models", "google/gemini-2.5-flash"], {
+    const code = await tv.main(["--runs", "1", "--models", "google/gemini-3.1-flash-lite"], {
       fetch: (async () => { throw new Error("offline"); }) as unknown as typeof fetch, out: (l) => out.push(l),
     });
     expect(code).toBe(0);
     expect(out[0]).toContain("OpenRouter's prices could not be fetched, so costs show ?");
     expect(out.find((l) => l.startsWith("    1 "))).toMatch(/ 50 {9}\?  0\/0 {4}Fake Cloud$/);
-    expect(out.at(-1)).toBe("Cost per 1,000 picture questions: google/gemini-2.5-flash ?.");
+    expect(out.at(-1)).toBe("Cost per 1,000 picture questions: google/gemini-3.1-flash-lite ?.");
   });
 });

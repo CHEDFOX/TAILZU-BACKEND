@@ -197,9 +197,9 @@ export function answerBlocks(textIn: string, color: string, size = 14, o: { list
 }
 
 /** What a bot turn leaves to do: the changes waiting for the person's yes (still waiting), and the links to finish in another app. */
-function turnActions(ctx: BotsCtx, t: Turn): Node[] {
+export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">): Node[] {
   const out: Node[] = [];
-  for (const a of t.approvals) {
+  for (const a of t.approvals ?? []) {
     const need = ctx.live.needs.find((n) => n.id === `task:${a.taskId}`);
     if (need) out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
@@ -207,7 +207,7 @@ function turnActions(ctx: BotsCtx, t: Turn): Node[] {
   const go = (o: { url: string }): ActionRef => (o.url.startsWith(SITE_ACT_SCHEME)
     ? open(SCREENS.siteAct, { t: o.url.slice(SITE_ACT_SCHEME.length) })
     : { kind: "openUrl", url: o.url, handoff: true } as ActionRef);
-  if (t.opens.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
+  if (t.opens?.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
   return out;
 }
 

@@ -407,8 +407,16 @@ const EnvSchema = z.object({
    * at worst), and drew more marks. One that reads pictures better took
    * 4.2 s, and 15 s at worst. It can turn its thinking off, so it starts
    * writing at once.
+   *
+   * 6 December 2026: that model (google/gemini-2.5-flash) was retired by
+   * OpenRouter (404), so every picture question was paying one failed call
+   * before the fallback answered. It is replaced by the same family's live
+   * small model (google/gemini-3.1-flash-lite), which also turns its thinking
+   * off: asked a picture question four times from a dev box it reached its
+   * first word in 0.5 to 0.8 s and was right each time. The numbers above are
+   * the old model's; run scripts/time-vision.ts on the VPS to measure this one.
    */
-  AGENT_VISION_MODEL: z.string().default("google/gemini-2.5-flash"),
+  AGENT_VISION_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /** Comma-separated. */
   AGENT_VISION_FALLBACK_MODELS: z.string().default("anthropic/claude-haiku-5.5"),
   /**
@@ -418,7 +426,7 @@ const EnvSchema = z.object({
    * answer is still read as it arrives, and a slower model would make its
    * first sentence wait.
    */
-  AGENT_VISION_DEEP_MODEL: z.string().default("google/gemini-2.5-flash"),
+  AGENT_VISION_DEEP_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /**
    * OpenRouter's provider routing for picture questions: among the providers
    * serving the model, ask the one that sorts first. "latency" is the one
@@ -457,7 +465,7 @@ const EnvSchema = z.object({
    */
   AGENT_VIDEO_MODEL: z.string().default("google/gemini-3.8-flash"),
   /** Comma-separated; each must list "video" in its input modalities. */
-  AGENT_VIDEO_FALLBACK_MODELS: z.string().default("google/gemini-2.5-flash"),
+  AGENT_VIDEO_FALLBACK_MODELS: z.string().default("google/gemini-3.1-flash-lite"),
   /**
    * Per clip call, to its first written character and then chunk to chunk,
    * as AGENT_VISION_TIMEOUT_MS is for a picture. Longer: a model reads every

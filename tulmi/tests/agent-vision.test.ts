@@ -91,11 +91,11 @@ describe("reasoning and sampling, per family", () => {
   const USER = "u";
   it.each([
     ["anthropic/claude-haiku-5.5", { effort: "none", enabled: false }, undefined],
-    ["google/gemini-2.5-flash", { effort: "none" }, 0],
+    ["google/gemini-3.1-flash-lite", { effort: "none" }, undefined],
     ["google/gemini-2.5-flash-lite", { effort: "none" }, 0],
     ["google/gemini-2.5-pro", { effort: "low" }, 0],
     ["google/gemini-3.8-flash", { effort: "low" }, undefined],
-    ["google/gemini-3.1-flash-lite", { effort: "low" }, undefined],
+    ["google/gemini-3.5-flash-lite", { effort: "low" }, undefined],
     ["google/gemini-4-argon", { effort: "low" }, undefined],
     ["openai/gpt-6-luna", { effort: "none" }, 0],
     ["openai/gpt-5.4-mini", { effort: "none" }, 0],
@@ -109,7 +109,7 @@ describe("reasoning and sampling, per family", () => {
   });
 
   it("the system bytes are what they were given, for every family, cache-marked only for anthropic", () => {
-    for (const model of ["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash", "google/gemini-3.8-flash", "openai/gpt-6-luna"]) {
+    for (const model of ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite", "google/gemini-3.8-flash", "openai/gpt-6-luna"]) {
       for (const system of [PLANNER, VISION]) {
         const content = (plannerRequest(model, system, "u") as Record<string, any>).messages[0].content;
         const text = typeof content === "string" ? content : content[0].text;
@@ -136,23 +136,23 @@ describe("reasoning and sampling, per family", () => {
 
 describe("the ladder, as production configures it", () => {
   it("defaults: the Gemini model, the anthropic one behind it; the deep model is the same model, so it is not tried twice", () => {
-    expect(visionLadder()).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
-    expect(visionLadder(true)).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
+    expect(visionLadder()).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
+    expect(visionLadder(true)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
   });
 
   it("with CLEANUP_MODEL the same as the primary, as it is in production, each model is tried once, in its first place", async () => {
-    withEnv({ CLEANUP_MODEL: "google/gemini-2.5-flash" });
-    expect(visionLadder()).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"]);
-    expect(visionLadder(true)).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"]);
+    withEnv({ CLEANUP_MODEL: "google/gemini-3.1-flash-lite" });
+    expect(visionLadder()).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]);
+    expect(visionLadder(true)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]);
     llm.plan = "throw";
     const { sent } = await pictureStep();
-    expect(llm.calls.map((c) => c.model)).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"]);
+    expect(llm.calls.map((c) => c.model)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]);
     expect(sent.at(-1)).toMatchObject({ t: "error", code: "model_unavailable" });
   });
 
   it("a model named twice in the env is still tried once", () => {
-    withEnv({ AGENT_VISION_FALLBACK_MODELS: " google/gemini-2.5-flash , anthropic/claude-haiku-5.5,anthropic/claude-haiku-5.5" });
-    expect(visionLadder()).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
+    withEnv({ AGENT_VISION_FALLBACK_MODELS: " google/gemini-3.1-flash-lite , anthropic/claude-haiku-5.5,anthropic/claude-haiku-5.5" });
+    expect(visionLadder()).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
   });
 });
 
@@ -197,13 +197,13 @@ describe("provider routing", () => {
     expect(llm.calls[0]!.provider).toEqual({ data_collection: "deny", sort: "latency" });
     expect(providerSortOf("price")).toBe("price");
     expect(providerSortOf(undefined)).toBe("");
-    expect(plannerRequest("google/gemini-2.5-flash", VISION, "u", 450, { providerSort: "none" })).toHaveProperty("provider", { data_collection: "deny" });
+    expect(plannerRequest("google/gemini-3.1-flash-lite", VISION, "u", 450, { providerSort: "none" })).toHaveProperty("provider", { data_collection: "deny" });
   });
 
   it("the call's log line says who served it and what it spent thinking", async () => {
     llm.plan = ["SAY Five.\nDONE"];
     const { calls } = await pictureStep();
-    expect(calls).toEqual([expect.objectContaining({ model: "google/gemini-2.5-flash", outcome: "ok", provider: "Fake Cloud", promptTokens: 3200, completionTokens: 140, reasoningTokens: 40, picture: true })]);
+    expect(calls).toEqual([expect.objectContaining({ model: "google/gemini-3.1-flash-lite", outcome: "ok", provider: "Fake Cloud", promptTokens: 3200, completionTokens: 140, reasoningTokens: 40, picture: true })]);
   });
 });
 
@@ -241,7 +241,7 @@ describe("Gemini's order for places in the picture", () => {
   });
 
   it("which order is whose: Gemini models are taught y first and read y first; every other model x first", () => {
-    for (const m of ["google/gemini-2.5-flash", "google/gemini-3.8-flash", "google/gemini-4-argon"]) expect(drawOrderFor(m)).toBe("yx");
+    for (const m of ["google/gemini-3.1-flash-lite", "google/gemini-3.8-flash", "google/gemini-4-argon"]) expect(drawOrderFor(m)).toBe("yx");
     for (const m of ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna", "openai/gpt-5.4-mini"]) expect(drawOrderFor(m)).toBe("xy");
   });
 });
@@ -264,12 +264,12 @@ describe("one stable block, and a note for each family", () => {
     llm.plan = ["SAY Five.\nDONE"];
     await pictureStep();
     await pictureStep({ ...REQ, app: "Microsoft Edge", platform: "win", language: "es", utterance: "¿qué es esto?", picture: { region: "window" } });
-    llm.plans.set("google/gemini-2.5-flash", "throw");
+    llm.plans.set("google/gemini-3.1-flash-lite", "throw");
     await pictureStep();
     await pictureStep({ ...REQ, app: "Notes", utterance: "walk me through this step by step" });
     const system = (c: Record<string, any>) => (typeof c.messages[0].content === "string" ? c.messages[0].content : c.messages[0].content[0].text);
     const text = (c: Record<string, any>) => String(c.messages[1].content.find((p: Record<string, any>) => p.type === "text").text);
-    const gemini = llm.calls.filter((c) => c.model === "google/gemini-2.5-flash");
+    const gemini = llm.calls.filter((c) => c.model === "google/gemini-3.1-flash-lite");
     const haiku = llm.calls.filter((c) => c.model === "anthropic/claude-haiku-5.5");
     expect(gemini).toHaveLength(4);
     expect(haiku).toHaveLength(2);
@@ -284,7 +284,7 @@ describe("one answer, one model's order", () => {
   it("a Gemini answer's marks are read y first", async () => {
     llm.plan = ["SAY The long side is 5.\nDRAW CIRCLE [790,160,840,210] \"90°\"\nDRAW ARROW o1 -> [620,450]\nDONE"];
     const { sent, result } = await pictureStep();
-    expect(result.model).toBe("google/gemini-2.5-flash");
+    expect(result.model).toBe("google/gemini-3.1-flash-lite");
     expect(sent.filter((e) => e.t === "draw")).toEqual([
       { t: "draw", kind: "circle", target: { box: [160, 790, 50, 50] }, text: "90°" },
       { t: "draw", kind: "arrow", from: { id: "o1" }, to: { pt: [450, 620] } },
@@ -292,10 +292,10 @@ describe("one answer, one model's order", () => {
   });
 
   it("a Haiku answer after a Gemini failure is read x first, with the generic prompt", async () => {
-    llm.plans.set("google/gemini-2.5-flash", "throw");
+    llm.plans.set("google/gemini-3.1-flash-lite", "throw");
     llm.plan = ["SAY The long side is 5.\nDRAW CIRCLE [160,790,50,50] \"90°\"\nDRAW ARROW o1 -> (450,620)\nDONE"];
     const { sent, result, calls } = await pictureStep();
-    expect(calls.map((c) => [c.model, c.outcome])).toEqual([["google/gemini-2.5-flash", "failed"], ["anthropic/claude-haiku-5.5", "ok"]]);
+    expect(calls.map((c) => [c.model, c.outcome])).toEqual([["google/gemini-3.1-flash-lite", "failed"], ["anthropic/claude-haiku-5.5", "ok"]]);
     expect(result.model).toBe("anthropic/claude-haiku-5.5");
     expect(llm.calls[1]!.messages[0].content).toEqual([{ type: "text", text: VISION, cache_control: { type: "ephemeral" } }]);
     expect(sent.filter((e) => e.t === "draw")).toEqual([
@@ -316,7 +316,7 @@ describe("one answer, one model's order", () => {
     llm.plan = ["SAY It's a picture.\nDRAW CIRCLE e6\nDRAW CIRCLE [790,160,840,210]\nDONE"];
     const result = await runStep({ req, maxSteps: 8 }, {
       write: async () => "", rewrite: async () => "",
-      plan: (system, user, signal, picture) => planStream(system, user, { signal, picture, models: ["google/gemini-2.5-flash"] }),
+      plan: (system, user, signal, picture) => planStream(system, user, { signal, picture, models: ["google/gemini-3.1-flash-lite"] }),
     }, new EventSink((l) => sent.push(JSON.parse(l))));
     expect(llm.calls[0]!.messages[0].content).toBe(PLANNER);
     expect(sent.filter((e) => e.t === "draw")).toEqual([{ t: "draw", kind: "circle", target: { id: "e6" } }]);

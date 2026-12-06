@@ -280,6 +280,31 @@ marks its messages `everyApp` (`botsTalk.ts` → `/v1/shell/ask` → `/v1/ask`),
 
 Outside Talk nothing changes: a bot keeps to its own list, and no site is offered.
 
+### 6c. The thread, as the working side reads it (6 Dec)
+
+Xobe is one thread, but each message used to be routed and answered as if it were the first. Four things now ride with it:
+
+* **Who answered goes to the door** (`botsTalk.ts exchanges`): the last three exchanges, each with the bot that answered
+  and how its answer began. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so a
+  follow-up ("and Saturday?") goes where the last ask went.
+* **An answer to a bot's own question goes back to that bot** (`askedBy`): when the newest turn is a bot's drawing and the
+  message is its picks, or the label of one of its options, no model is asked who should answer. Only a bot of theirs or
+  Talk's own, never Xode. Anything else typed is routed on its merits.
+* **The answering bot is given the thread** (`bots/run.ts`): those exchanges become its history, with another bot's answer
+  marked as that bot's, so "the second one" means something.
+* **Only the apps the message is about** (`bots/apps.ts appsAbout`): an app named ("my gmail"), or the kind of thing
+  asked for (mail, calendar), picks the apps whose tools are offered; words that say nothing are read with the message
+  before; still nothing gives every app. The room for tools (24) is shared between the apps (`fairShare`), so the first
+  app in the list can no longer take all of it.
+
+**What an answer leaves to do is drawn here too.** A change waiting for a yes, and a link to finish in another app, were
+dropped on the way into the thread, so in Xobe a bot could say "I've got that ready" with nothing to press. The door's
+reply now keeps them (`chat.ts keepDoor`, `opensOf`, `approvalsOf`) and the turn draws the same buttons a bot's own chat
+draws (`parts.ts turnActions`).
+
+**Cards under an answer** (a choice to tap, steps, a table) are the drawing step, which is off until `BOT_SHOW=true`
+(docs/show.md). With it off, Xobe answers in words only; that is a setting, not a fault.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have

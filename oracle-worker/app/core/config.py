@@ -253,7 +253,7 @@ PROFILES = {
         "ORACLE_FOLLOW_HOOKS": True,
         "LLM_CHAIN_CHAT": "anthropic/claude-sonnet-5.5@low,google/gemini-3.8-flash@low,openai:gpt-6.1-sol@low",
         "LLM_CHAIN_DEEP": "anthropic/claude-sonnet-5.5@low,google/gemini-3.8-flash@low,openai:gpt-6.1-sol@low",
-        "LLM_CHAIN_FAST": "google/gemini-2.5-flash,anthropic/claude-haiku-5.5,openai:gpt-6-luna",
+        "LLM_CHAIN_FAST": "anthropic/claude-haiku-5.5,openai:gpt-6-luna,google/gemini-3.1-flash-lite",
     },
 }
 

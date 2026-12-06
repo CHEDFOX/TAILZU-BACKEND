@@ -268,7 +268,7 @@ describe("the review", () => {
     const r = await teamRig();
     allGood(r);
     r.models.p1 = "anthropic/claude-haiku-5.5";
-    r.models.p2 = "google/gemini-2.5-flash";
+    r.models.p2 = "google/gemini-3.1-flash-lite";
     const { job } = await r.startLead();
     const { s, job: j } = await run(r, job.id);
     expect(j.state, s.report?.text).toBe("done");

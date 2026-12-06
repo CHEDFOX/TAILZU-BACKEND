@@ -29,6 +29,8 @@ import { filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
+import { answersChoice } from "../../show/answer.js";
+import { upiOf } from "../../shell/parse.js";
 import { spacesOn } from "../../botsBots/spacesSwitch.js";
 import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
@@ -84,6 +86,43 @@ export interface TalkPictures {
 
 /** Who answers with a picture: the cinema bot, as itself. */
 const PICTURE_BY: TurnBy = { slug: "cinema", name: "Kutt", color: botLook("cinema").color };
+
+/** How much of a turn the door is told: enough to know what was asked and answered, never the whole of a long answer. */
+const TOLD_CHARS = 500;
+const BOT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * THE THREAD'S LAST EXCHANGES, AS THE DOOR IS TOLD THEM (docs/talk-door.md section 6c): what they said, WHICH BOT answered
+ * and what it said, cut short. The picker's own rule is "a follow-up goes where the last ask went", and it could not
+ * keep it: it was told the person's words and never who had answered them. And the bot that answers reads these as
+ * the conversation so far, so "and Saturday?" has its subject even when another bot spoke last.
+ */
+export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
+  const out: Array<{ said: string; by?: string; answer?: string }> = [];
+  before.forEach((me, i) => {
+    if (me.role !== "me" || !me.text.trim()) return;
+    const next = before[i + 1];
+    const bot = next?.role === "bot" ? next : undefined;
+    const by = bot?.by?.slug && BOT_SLUG.test(bot.by.slug) && bot.by.slug.length <= 40 ? bot.by.slug : "";
+    const answer = bot?.text.replace(/\s+/g, " ").trim().slice(0, TOLD_CHARS) ?? "";
+    out.push({ said: me.text.slice(0, TOLD_CHARS), ...(by ? { by } : {}), ...(answer ? { answer } : {}) });
+  });
+  return out.slice(-3);
+}
+
+/**
+ * WHOSE QUESTION THIS MESSAGE ANSWERS, or "" (docs/talk-door.md section 6c). The newest turn is a bot's, it drew a choice
+ * or a form, and the message is that drawing answered: its picks, or the label of an option tapped. Then it goes back to
+ * the bot that asked — "Friday" on its own belongs to nobody, and the bot that asked "Which day?" is the only one that
+ * knows what it is the answer to. Only one of their own bots, or Talk's; never Xode, whose questions are its job's.
+ */
+export function askedBy(before: readonly ChatTurn[], said: string, picksTurn: string, mine: ReadonlyArray<{ slug: string }>): string {
+  const last = before[before.length - 1];
+  if (!last || last.role !== "bot" || !last.show) return "";
+  const slug = last.by?.slug ?? "";
+  if (!slug || !(slug === TALK_SLUG || mine.some((b) => b.slug === slug))) return "";
+  return picksTurn === last.id || answersChoice(last.show, said) ? slug : "";
+}
 
 /** A person as the "@" list draws it: their own tiny bot, never initials (docs/spaces.md personLook.ts). */
 interface TalkPersonOut { id: string; name: string; bot?: unknown }
@@ -177,6 +216,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     // person's words here and then go through the door like anything typed — so what they picked is routed on its own
     // merits, and not handed back to whichever bot happened to draw the choice.
     let said = typeof b.message === "string" ? b.message.trim() : "";
+    const picksTurn = b.picks && typeof b.picks === "object" && typeof (b.picks as { turn?: unknown }).turn === "string" ? (b.picks as { turn: string }).turn : "";
     if (b.picks && typeof b.picks === "object") {
       try { said = await s.chat.wordsOfPicks(s.user.id, TALK_SLUG, b.picks as Parameters<BotChat["wordsOfPicks"]>[2]); } catch (err) { return fail(req, reply, err); }
     }
@@ -194,6 +234,10 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const to = typeof b.to === "string" && b.to ? b.to : "";
       const person = to ? (await peopleList(s.user.id)).find((p) => p.id === to) : undefined;
       const read = readTalk(said, { bots: mine, bot: b.bot, to: person?.name });
+      // What was said just before in this thread: so a follow-up is read as one, by the order path and by the door alike.
+      const before = await (session ? s.chat.ofSession(s.user.id, session, 6) : s.chat.recent(s.user.id, TALK_SLUG, 6)).catch(() => [] as ChatTurn[]);
+      // AN ANSWER TO A BOT'S OWN QUESTION GOES BACK TO THAT BOT, unless they named another with "/" or the chip.
+      const asker = read.by === "any" && !read.command ? askedBy(before, said, picksTurn, mine) : "";
 
       // "/new": a fresh thread, and nothing is asked. The person said it, so it is answered here and not by a model.
       if (read.command === "new") {
@@ -208,7 +252,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // Read off the words alone (botsBots/pictureAsk.ts, no model), and narrowly, because a picture costs money.
       const engine = parts.pictures?.() ?? null;
       const photoIds = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
-      if (engine && isPictureAsk(read.message || said, { photos: photoIds.length })) {
+      if (engine && !asker && isPictureAsk(read.message || said, { photos: photoIds.length })) {
         let text: string, images: Array<{ id: string; type: string }> = [];
         try {
           const made = await engine.make(s.user.id, { words: read.message || said, photoIds });
@@ -233,11 +277,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // AN ORDER, ASKED FOR: what they usually have, from their own orders on a food site, as a card to tap (src/sites/history).
       // Read off the words alone (no model) and answered with no model either; nothing is spent, and the card only opens the
       // site with the cart filled — they still check it and pay there. With no history to go on, the door answers as before.
-      // What was said just before in this thread: so a follow-up is read as one, by the order path and by the door alike.
-      const before = await (session ? s.chat.ofSession(s.user.id, session, 6) : s.chat.recent(s.user.id, TALK_SLUG, 6)).catch(() => [] as ChatTurn[]);
-      const recent = before.filter((t) => t.role === "me" && t.text).slice(-3).map((t) => ({ said: t.text.slice(0, 500) }));
+      const recent = exchanges(before);
       const orders = parts.orders?.() ?? null;
-      if (orders && !files.length) {
+      if (orders && !files.length && !asker) {
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
         let plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
         // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light"): read with the order it answers, so the thread
@@ -266,7 +308,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const r = await app.inject({
         method: "POST", url: "/v1/shell/ask",
         payload: {
-          message, bot: read.bot, device: b.device === "desktop" ? "desktop" : "phone", mode: b.mode === "voice" ? "voice" : "text", draw: true,
+          message, bot: asker || read.bot, device: b.device === "desktop" ? "desktop" : "phone", mode: b.mode === "voice" ? "voice" : "text", draw: true,
           // Talk's bot, whichever answers, may use every app they connected and knows their signed-in sites.
           everyApp: true,
           ...(recent.length ? { recent } : {}),
@@ -303,9 +345,14 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
         ...(shell.made && typeof shell.made === "object" ? { made: JSON.stringify(shell.made).slice(0, 6000) } : {}),
       };
+      // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
+      // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
+      const opens = (Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url));
       const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
         said, text: String(shell.text ?? j.result?.text ?? ""), by, did,
+        ...(opens.length ? { opens } : {}),
+        ...(Array.isArray(j.answer?.approvals) && j.answer.approvals.length ? { approvals: j.answer.approvals } : {}),
         ...(j.answer?.show ? { show: j.answer.show } : {}),
         ...(read.forName ? { forName: read.forName } : {}),
         ...(session ? { session } : {}),
@@ -319,7 +366,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 /** What the shell's door answers, as much of it as Talk reads (routes/bots/botsShell.ts). */
 interface DoorReply {
   result?: { text?: string } | undefined;
-  answer?: { show?: unknown } | undefined;
+  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[] } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;

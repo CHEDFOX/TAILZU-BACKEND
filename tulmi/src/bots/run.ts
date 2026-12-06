@@ -52,6 +52,8 @@ import { mailDigest } from "../mail/digest.js";
 import { lingoDigest } from "../lingo/digest.js";
 import type { MailWorker } from "../mail/worker.js";
 import { drawFor, SHOW_CAP_PAISE, showOn, worthDrawing } from "../show/design.js";
+import { appsAbout } from "./apps.js";
+import { lookLines } from "./look.js";
 import { Seen } from "../show/links.js";
 
 export interface RunDeps {
@@ -130,10 +132,12 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   // Chamen's words are its own service's (src/oracle/run.ts): the sky, the turns, the route; no tool loop.
   if (r.bot.ownerId === null && r.bot.slug === ORACLE_SLUG) return runOracle(d, r);
   const t0 = (d.now ?? Date.now)();
-  // In Talk, every app they connected (the bot's own list first, then the rest, each once).
-  const connected = r.everyApp && d.ports.connectors
-    ? (await d.ports.connectors.catalog(r.userId).catch(() => [])).filter((a) => a.connected).map((a) => a.id)
+  // In Talk, the apps they connected that this message is about (the bot's own list first, then those, each once); every
+  // one of them only when the words do not say which (apps.ts).
+  const theirs = r.everyApp && d.ports.connectors
+    ? (await d.ports.connectors.catalog(r.userId).catch(() => [])).filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }))
     : [];
+  const connected = appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "");
   const bot = connected.length
     ? { ...r.bot, skills: { ...r.bot.skills, connectors: [...new Set([...r.bot.skills.connectors, ...connected])] } }
     : r.bot;
@@ -165,7 +169,13 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const facts = [...own.slice(-Math.max(0, MEMORY_SHOWN - extra.length)), ...extra];
   // The bot's files are searched with the message made complete: "and Saturday?" finds what "trains on Saturday?" would (front/complete.ts).
   // The turns just before: the caller's, or (a chat in the app sends none) the latest ones the bot kept in its thread.
-  const history = r.history?.length ? r.history : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
+  // In Talk the conversation is the THREAD's, whoever answered in it (routes/bots/botsTalk.ts exchanges): another bot's answer
+  // is said to be that bot's, so this one does not take it for something it said itself.
+  const thread: Turn[] = ctx.recent.filter((t) => t.answer).flatMap((t) => [
+    { role: "user" as const, content: t.said },
+    { role: "assistant" as const, content: t.by && t.by !== bot.slug ? `(${t.by} answered) ${t.answer!}` : t.answer! },
+  ]);
+  const history = r.history?.length ? r.history : thread.length ? thread : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
   const lastSaid = [...history].reverse().find((t) => t.role === "user")?.content;
   const lastAnswer = [...history].reverse().find((t) => t.role === "assistant")?.content;
   const lookup = bot.skills.files && bot.knowledge.length && lastSaid
@@ -209,8 +219,18 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   notes.push(...record.notes.splice(0));
   if (kit.notConnected.length) notes.push(`Not connected yet: ${kit.notConnected.join(", ")}. Connect ${kit.notConnected.length === 1 ? "it" : "them"} in X0 Bot to let this bot use ${kit.notConnected.length === 1 ? "it" : "them"}.`);
 
+  // Where each kind of thing is, for the sources this turn really has (look.ts).
+  const appNames = new Map(theirs.map((a) => [a.id, a.name]));
+  const look = lookLines({
+    tools: kit.defs.map((t) => t.name),
+    has: {
+      memory: facts.length > 0, history: history.length > 0, attached: !!r.attached?.length, files: !!know?.text?.trim(),
+      digest: !!(mail || meet || lingo || cinema), reach: !!reach,
+    },
+    apps: bot.skills.connectors.filter((id) => kit.defs.some((t) => t.name.startsWith(`${id.replace(/[^a-zA-Z0-9_-]/g, "_")}__`))).map((id) => appNames.get(id) ?? id),
+  });
   const user = botUserMessage({
-    bot: { ...bot, skills: bot.skills },
+    bot: { ...bot, skills: bot.skills }, ...(look.length ? { look } : {}),
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),

@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 6 Dec: XOBE KEEPS ITS THREAD; BOTS TOLD WHERE TO LOOK; LIVE MODELS
+
+Xobe routed and answered every message as if it were the first, and dropped an answer's buttons. Now: the picker is told
+who answered last, a tapped option goes back to the bot that asked, the answering bot is given the last exchanges, only
+the apps a message is about are offered (and they share the room for tools), and a waiting change or a link draws its
+buttons in Xobe as it does in a bot's own chat (docs/talk-door.md 6c). Every bot is told, in a few lines, where each kind
+of thing is this turn and to say so when it is in none of them (bots/look.ts, core.look). Cards under answers still need
+`BOT_SHOW=true` on the server (docs/show.md). Models: `google/gemini-2.5-flash` is retired on OpenRouter (404) and was
+first for pictures, so every picture question paid a failed call; it is replaced everywhere by
+`google/gemini-3.1-flash-lite`. tiny now starts with `deepseek/deepseek-v4.1-flash-1017`, cheap with `tencent/hy4-flash`,
+picked on our own evals (docs/code-brain.md). Price estimates are left alone on purpose (the note in tiers.ts says why).
+Server only.
+
 ## 3 Dec: COPY AND PASTE IN EVERY CHAT
 
 Nothing in a chat could be copied, and a picture on the clipboard could not be pasted into the box. Now, in Xobe, the bots'

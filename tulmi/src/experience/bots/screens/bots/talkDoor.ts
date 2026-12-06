@@ -44,7 +44,7 @@ import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
 import { askMoment, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
-import { answerBlocks, answerShare, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
+import { answerBlocks, answerShare, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, toast, type Turn } from "./parts.js";
 import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
@@ -290,7 +290,11 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     ...orderCards(ctx, t.did?.order),
     ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait) : []),
     ...(t.did?.made ? madeCards(t.did.made) : []),
-    ...didCards(ctx, t.did, slug),
+    // What the answer left to do, IN PLACE, as the bot's own chat draws it: the yes and no of a change that is waiting,
+    // and the links to finish in another app. A turn that kept its approvals draws them here, so the row that sends
+    // the person to Activity to find them is left out; a turn from before they were kept still gets that row.
+    ...turnActions(ctx, t),
+    ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
     answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
   ], { gap: 10 });
 }

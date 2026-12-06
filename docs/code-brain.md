@@ -20,19 +20,43 @@ The brain never names a model at a call site. It names a **tier**, the kind of j
 
 | Tier | For | Default ladder (tried in this order) | Thinks | Writes at most |
 | --- | --- | --- | --- | --- |
-| `tiny` | classify and route | `openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` | none | 600 |
-| `cheap` | search, summarise, index | `deepseek/deepseek-v4.1-flash`, `google/gemini-2.5-flash`, `anthropic/claude-haiku-5.5` | none | 2,000 |
+| `tiny` | classify and route | `deepseek/deepseek-v4.1-flash-1017`, `openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` | none | 600 |
+| `cheap` | search, summarise, index | `tencent/hy4-flash`, `deepseek/deepseek-v4.1-flash-1017`, `anthropic/claude-haiku-5.5` | none | 2,000 |
 | `code` | normal code writing | `deepseek/deepseek-v4.1-flash`, `z-ai/glm-5.3-flash`, `anthropic/claude-haiku-5.5` | medium | 8,000 |
 | `strong` | plans, architecture, hard or risky changes | `anthropic/claude-sonnet-5.5`, `openai/gpt-6.1-sol` | high | 16,000 |
 | `review` | a second opinion on code | a **pool**, below | low | 4,000 |
-| `vision` | reading a picture | `google/gemini-2.5-flash`, `anthropic/claude-haiku-5.5` | none | 2,000 |
+| `vision` | reading a picture | `anthropic/claude-haiku-5.5`, `google/gemini-3.1-flash-lite` | none | 2,000 |
 | `indic` | wording in Indian languages | `CODE_INDIC_MODEL` if set (the cheap ladder behind it), else the cheap ladder | none | 2,000 |
 
 **The slugs must be checked against OpenRouter's live model list before launch.** They are the intended picks, and so are the prices below; neither is a promise. A slug OpenRouter does not know fails with a 4xx before any output and the ladder moves on to the next, so a wrong name is slow and a little wasteful, never wrong.
 
-Each tier also carries a timeout (15 s for tiny up to 120 s for strong) and a price estimate in US dollars per million tokens in and out, set to the **dearest model on the ladder** ($1 / $5 for the Haiku-class tiers, $3 / $15 for strong and review). The estimate is only for deciding, before a call, whether the job can afford it. What a call really cost is read off OpenRouter's answer.
+Each tier also carries a timeout (15 s for tiny up to 120 s for strong) and a price estimate in US dollars per million tokens in and out, set to the **dearest model on the ladder** ($1 / $5 for the Haiku-class tiers, $3 / $15 for strong and review). On 6 December 2026 OpenRouter listed Haiku at $0.10 / $0.50 and Sonnet at $2 / $10, so these are well above the real prices; they are left as they are because the front door's budgets are worked out from them, and lowering them changes what every answer may spend. The estimate is only for deciding, before a call, whether the job can afford it. What a call really cost is read off OpenRouter's answer.
 
-**The review pool.** Review is always a different model family from the writer's, because two models of one family share blind spots. The pool is `anthropic/claude-haiku-5.5`, `google/gemini-2.5-flash`, `deepseek/deepseek-v4.1-flash`, `anthropic/claude-sonnet-5.5`, and the reviewer is the first whose family (the vendor prefix of the slug) differs from the writer's: a DeepSeek or GLM writer is reviewed by Haiku, a Haiku or Sonnet writer by Gemini, a Gemini writer by Haiku. If the pool has nothing of another family, the router answers `{ stop: "no_reviewer" }` and `callModel` throws `ModelUnavailable`; it never falls back to the writer's own kin.
+**The review pool.** Review is always a different model family from the writer's, because two models of one family share blind spots. The pool is `anthropic/claude-haiku-5.5`, `google/gemini-3.1-flash-lite`, `deepseek/deepseek-v4.1-flash`, `anthropic/claude-sonnet-5.5`, and the reviewer is the first whose family (the vendor prefix of the slug) differs from the writer's: a DeepSeek or GLM writer is reviewed by Haiku, a Haiku or Sonnet writer by Gemini, a Gemini writer by Haiku. If the pool has nothing of another family, the router answers `{ stop: "no_reviewer" }` and `callModel` throws `ModelUnavailable`; it never falls back to the writer's own kin.
+
+### How the ladders were picked (6 December 2026)
+
+Each candidate ran this repo's own prompt checks (`tulmi/scripts/eval-prompts.ts`, every role of its tier, two runs), with the price OpenRouter charged and the middle time of a call. Open-weight models are marked *open*.
+
+| Tier | Model | Passed | Cost of the run | Middle call |
+| --- | --- | --- | --- | --- |
+| tiny | `deepseek/deepseek-v4.1-flash-1017` *open* | 280 / 292 | $0.003 | 0.8 s |
+| tiny | `meta/muse-ember` | 276 / 292 | $0.048 | 1.8 s |
+| tiny | `google/gemini-3.1-flash-lite` | 272 / 292 | $0.053 | 1.4 s |
+| tiny | `openai/gpt-6-luna` (first before) | 268 / 292 | $0.010 | 0.7 s |
+| tiny | `tencent/hy4-flash` *open* | 264 / 292 | $0.007 | 0.6 s |
+| tiny | `anthropic/claude-haiku-5.5` | 250 / 292 | $0.015 | 0.8 s |
+| cheap | `tencent/hy4-flash` *open* | 248 / 272 | $0.013 | 0.9 s |
+| cheap | `meta/muse-ember` | 240 / 272 | $0.047 | 1.5 s |
+| cheap | `qwen/qwen3.8-flash` *open* | 238 / 272 | $0.026 | 1.2 s |
+| cheap | `deepseek/deepseek-v4.1-flash-1017` *open* | 234 / 272 | $0.006 | 0.9 s |
+| cheap | `deepseek/deepseek-v4.1-flash` (first before) | 226 / 272 | $0.014 | 0.8 s |
+| cheap | `anthropic/claude-haiku-5.5` | 226 / 272 | $0.028 | 0.9 s |
+| vision | `anthropic/claude-haiku-5.5` | 80 / 84 | $0.008 | 1.1 s |
+| vision | `z-ai/glm-5.3-flash` *open* | 78 / 84 | $0.002 | 1.0 s |
+| vision | `google/gemini-3.1-flash-lite` | 76 / 84 | $0.028 | 1.7 s |
+
+The first rung is the best score for the money; the next rungs are other families, so one vendor's outage does not take a tier down; Haiku stays last on the cheap ladders as the steady one. Vision keeps Haiku first: it scored best, and GLM, though cheaper, cannot turn its thinking off, which makes a picture question reserve more than one message may spend. `google/gemini-2.5-flash` was on four of these lists and OpenRouter has retired it (a 404 on every call), so it is gone from all of them. The `code` and `strong` ladders were not re-run: these checks do not write code.
 
 ### Changing them without a deploy
 

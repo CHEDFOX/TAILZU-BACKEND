@@ -289,7 +289,7 @@ const PICTURE = [
   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//2Q==",
 ].join("");
 
-const DEFAULT_MODELS = ["google/gemini-3.8-flash", "anthropic/claude-haiku-5.5", "openai/gpt-6-luna", "google/gemini-2.5-flash"];
+const DEFAULT_MODELS = ["google/gemini-3.8-flash", "anthropic/claude-haiku-5.5", "openai/gpt-6-luna", "google/gemini-3.1-flash-lite"];
 const MAX_TOKENS = 450;          // VISION_MAX_TOKENS
 const TIMEOUT_MS = 30000;        // generous: this measures, it does not fall back
 

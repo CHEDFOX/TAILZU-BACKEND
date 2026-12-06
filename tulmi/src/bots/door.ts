@@ -314,7 +314,7 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 
-export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string }>; reach?: string; make?: boolean } = {}): string {
+export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string; by?: string; answer?: string }>; reach?: string; make?: boolean } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
     // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
@@ -323,12 +323,13 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
     const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
     return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
   }).join("\n");
-  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}`).join("\n");
+  // Who answered each, and how its answer began (Talk's thread): "a follow-up goes where the last ask went" needs to know where that was.
+  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}${t.by || t.answer ? ` -> ${t.by ?? "no bot"}${t.answer ? `: ${neutral(oneLine(forModel(t.answer), 160))}` : ""}` : ""}`).join("\n");
   return [
     `Bots:\n<<<\n${list}\n>>>`,
     ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
     ...(o.make ? ["Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\")."] : []),
-    ...(said ? [`What they said just before:\n<<<\n${said}\n>>>`] : []),
+    ...(said ? [`What they said just before, and who answered:\n<<<\n${said}\n>>>`] : []),
     `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
   ].join("\n");
 }
