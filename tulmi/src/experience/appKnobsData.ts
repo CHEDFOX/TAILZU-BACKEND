@@ -826,7 +826,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "app.splash.maxHoldMs": 7000,
   "app.splash.mediaWaitMs": 1500,
   "app.splash.moveMs": 1400,
-  "app.splash.openMs": 1100,
+  "app.splash.openMs": 700,
   "app.tabs.dockPaddingTop": 10,
   "app.tabs.iconSize": 26,
   "app.tabs.lift": 6,

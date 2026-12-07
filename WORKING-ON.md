@@ -3,7 +3,7 @@
 ## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
 
 The phone's launch is now the glasses (TAILZU-FRONTEND LaunchCurtain.tsx: the red visor alone on black, the light on
-the glass swaying, then the glass opening onto the first screen's own ground); its beats are the knobs
+the glass swaying, then the glasses dissolving into the black and the app there at once; openMs default 700); its beats are the knobs
 app.splash.holdMs, moveMs, openMs (appKnobsData.ts, synced; openMs replaced visorMs, which builds of the swinging head
 still read and now fall back on). The app reads the ground from the first screen it is sent: the Screen node's
 `style.background` / `backgroundColor` (a plain #RGB or #RRGGBB, or a "$color.name" of the theme), else the theme's

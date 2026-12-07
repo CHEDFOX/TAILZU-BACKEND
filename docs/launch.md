@@ -1,15 +1,14 @@
 # The phone's launch: motion from the server
 
 > **Only builds before the visor icon play this.** From the visor icon on, the app's launch is its own. Today's is the
-> glasses: the bot's red visor alone in the middle of a black screen, the light on its glass swaying, and then the glass
-> opening onto the app: the first screen's own ground comes on in the glass, in the glass's shape, and grows to the
-> whole screen, so black reaches a white screen through white (TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx`, the
+> glasses: the bot's red visor alone in the middle of a black screen, the light on its glass swaying, and then the
+> glasses dissolving into the black and, a beat later, the app there at once (TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx`, the
 > numbers in `launchCore.ts`). Its beats are the knobs `app.splash.holdMs` (still), `moveMs` (one pass of the light
 > across the glass) and `openMs` (the opening). The build before it (the head on white, its antennas swinging) read
 > `visorMs` in place of `openMs`, and the one before that `turnMs` in place of `moveMs`: each falls back to its own
 > value now that the server no longer sends those.
 >
-> **What the server decides in today's launch is the colour it opens onto**, by what the first screen says its ground
+> **The build before this dissolve opened onto a colour the server decided** (this build keeps reading it but does not use it), by what the first screen says its ground
 > is: the Screen node's `style.background` or `backgroundColor` (a plain opaque `#RGB`/`#RRGGBB`, or a `$color.name` from
 > the theme), else the theme's `color.bg`. A ground as dark as the launch itself (every channel under 32), a
 > conditional or transparent one, or no screen at all (the sign-in, the offline card) gets a plain fade.
