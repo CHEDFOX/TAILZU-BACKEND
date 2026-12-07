@@ -537,6 +537,20 @@ const EnvSchema = z.object({
   AGENT_DEVICE_FILES: bool(true),
   /** Ask may look things up on the web in the middle of a step (its SEARCH line, agent/webLookup.ts). Each general web search counts against WEB_SEARCH_DAILY. */
   AGENT_WEB_SEARCH: bool(true),
+  /** Ask may hand a task to one of the person's bots (its BOT line, agent/botDoor.ts), through the front door, as the one key's dictation does. Needs BOTS and FRONT_DOOR. */
+  AGENT_BOTS: bool(true),
+  /**
+   * Ask THINKS on a task on a computer (agent/run.ts thinkFor): the way through an app (where it keeps what is needed, often
+   * not on the screen yet) is worked out, not guessed. Each do-step is given AGENT_THINK_EFFORT; a step after one that failed
+   * or changed nothing, AGENT_STUCK_EFFORT. AGENT_THINK_STEPS "first" gives AGENT_THINK_EFFORT only to a task's first move
+   * (the rest are written at once, as before). "none" turns either effort off. Questions about the screen and the phone never
+   * think. A step that thinks may take up to AGENT_THINK_TIMEOUT_MS before the ladder moves on, in place of AGENT_TIMEOUT_MS
+   * (or the picture path's own).
+   */
+  AGENT_THINK_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("low"),
+  AGENT_STUCK_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("medium"),
+  AGENT_THINK_STEPS: z.enum(["all", "first"]).default("all"),
+  AGENT_THINK_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(25_000),
   /**
    * Which catalog apps (src/connectors/catalog.ts) people may connect, comma
    * separated ("notion,linear"). Every catalog entry ships disabled because its

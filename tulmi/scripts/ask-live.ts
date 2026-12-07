@@ -8,6 +8,7 @@
  *   ASK_LIVE_MODEL=anthropic/claude-haiku-5.5 npx tsx scripts/ask-live.ts   another planner
  *
  * It costs money (one or two planner calls a case) and needs OPENROUTER_API_KEY, so it is never part of CI.
+ * AGENT_THINK_EFFORT=none AGENT_STUCK_EFFORT=none runs it as the planner was before it thought (run.ts thinkFor).
  */
 export {};
 process.env.DEV_SKIP_AUTH = "true";
@@ -62,6 +63,53 @@ const EXPLORER = [
   { id: "e5", role: "button", label: "Sort", region: "t" },
 ];
 
+/** Lightroom Classic in its Library module: the menus and module names are listed, nothing of Export. */
+const LIGHTROOM = [
+  ...["File", "Edit", "Library", "Photo", "Metadata", "View", "Window", "Help"].map((label, i) => ({ id: `e${i + 1}`, role: "menu", label, region: "t" })),
+  { id: "e9", role: "tab", label: "Library", region: "tr", selected: true },
+  { id: "e10", role: "tab", label: "Develop", region: "tr" },
+  { id: "e11", role: "tab", label: "Map", region: "tr" },
+  { id: "e12", role: "heading", label: "Folders", region: "l" },
+  { id: "e13", role: "item", label: "IMG_2041.CR3", region: "c", selected: true },
+];
+/** Notepad on Windows 11: its three menus and the text. */
+const NOTEPAD = [
+  { id: "e1", role: "menu", label: "File", region: "tl" },
+  { id: "e2", role: "menu", label: "Edit", region: "tl" },
+  { id: "e3", role: "menu", label: "View", region: "tl" },
+  { id: "e4", role: "area", label: "Text editor", region: "c" },
+];
+/** Word with the Home tab up. */
+const WORD = [
+  ...["File", "Home", "Insert", "Draw", "Design", "Layout", "References", "Review", "View"].map((label, i) => ({ id: `e${i + 1}`, role: "tab", label, region: "t", ...(label === "Home" ? { selected: true } : {}) })),
+  { id: "e10", role: "button", label: "Bold", region: "t" },
+  { id: "e11", role: "button", label: "Styles", region: "t" },
+  { id: "e12", role: "area", label: "Page 1 content", region: "c" },
+];
+/** DaVinci Resolve on the Edit page. */
+const RESOLVE = [
+  ...["DaVinci Resolve", "File", "Edit", "Trim", "Timeline", "Clip", "Mark", "View", "Playback", "Fusion", "Color", "Fairlight", "Workspace", "Help"].map((label, i) => ({ id: `e${i + 1}`, role: "menu", label, region: "t" })),
+  ...["Media", "Cut", "Edit", "Fusion", "Color", "Fairlight", "Deliver"].map((label, i) => ({ id: `e${i + 15}`, role: "tab", label, region: "b", ...(label === "Edit" ? { selected: true } : {}) })),
+];
+
+const EXCEL = [
+  ...["File", "Home", "Insert", "Page Layout", "Formulas", "Data", "Review", "View", "Help"].map((label, i) => ({ id: `e${i + 1}`, role: "tab", label, region: "t", ...(label === "Home" ? { selected: true } : {}) })),
+  { id: "e10", role: "button", label: "Paste", region: "tl" }, { id: "e11", role: "button", label: "Conditional Formatting", region: "t" },
+  { id: "e12", role: "field", label: "Name Box", region: "tl", value: "A1" }, { id: "e13", role: "item", label: "Sheet1", region: "bl", selected: true },
+];
+const VSCODE = [
+  ...["File", "Edit", "Selection", "View", "Go", "Run", "Terminal", "Help"].map((label, i) => ({ id: `e${i + 1}`, role: "menu", label, region: "tl" })),
+  { id: "e9", role: "tab", label: "index.ts", region: "t", selected: true }, { id: "e10", role: "area", label: "Editor", region: "c" },
+];
+const PHOTOSHOP = [
+  ...["File", "Edit", "Image", "Layer", "Type", "Select", "Filter", "3D", "View", "Plugins", "Window", "Help"].map((label, i) => ({ id: `e${i + 1}`, role: "menu", label, region: "tl" })),
+];
+const SETTINGS = [
+  { id: "e1", role: "field", label: "Find a setting", region: "tl" },
+  ...["System", "Bluetooth & devices", "Network & internet", "Personalization", "Apps", "Accounts", "Time & language", "Gaming", "Accessibility", "Privacy & security", "Windows Update"].map((label, i) => ({ id: `e${i + 2}`, role: "item", label, region: "l", ...(label === "System" ? { selected: true } : {}) })),
+  { id: "e13", role: "item", label: "Display", region: "c" }, { id: "e14", role: "item", label: "Sound", region: "c" },
+];
+
 interface Case { said: string; want: string; app?: string; elements?: typeof BROWSER; step?: number; history?: Array<Record<string, string>> }
 const CASES: Case[] = [
   { said: "open spotify", want: "OPEN Spotify" },
@@ -99,6 +147,27 @@ const CASES: Case[] = [
   { said: "how do i export this timeline as mp4", want: "SEARCH first or the Deliver page; then act", app: "DaVinci Resolve", elements: [{ id: "e1", role: "menu", label: "File", region: "tl" }, { id: "e2", role: "menu", label: "Workspace", region: "t" }] },
   { said: "what is the latest version of davinci resolve", want: "SEARCH, then SAY the version" },
   { said: "show me the card with the steps to make a folder", want: "CARD, then SAY the steps" },
+  // Not on the screen yet: the way there is the app's, known or looked up (FIND_NOTE, and the first step thinks).
+  { said: "export this photo as a jpeg, 2048 pixels on the long side", want: "File menu or ctrl+shift+e toward Export, no giving up", app: "Adobe Lightroom Classic", elements: LIGHTROOM },
+  { said: "turn on word wrap", want: "the View menu (word wrap lives there), not Edit", app: "Notepad", elements: NOTEPAD },
+  { said: "turn on word wrap", want: "step 2 after Edit changed nothing: View, not Edit again", app: "Notepad", elements: NOTEPAD, step: 1,
+    history: [{ said: "turn on word wrap", did: "PRESS e2", result: "nochange" }] },
+  { said: "add page numbers at the bottom", want: "the Insert tab", app: "Microsoft Word", elements: WORD },
+  { said: "change the project frame rate to 30", want: "step 2, wrong menu open: Esc or File, not a guess in this menu", app: "DaVinci Resolve", step: 1,
+    elements: [...RESOLVE, ...["About DaVinci Resolve", "Preferences...", "Keyboard Customization...", "Check for Updates", "Quit DaVinci Resolve"].map((label, i) => ({ id: `e${i + 30}`, role: "menuitem", label, region: "tl" }))],
+    history: [{ said: "change the project frame rate to 30", did: "PRESS e1", result: "ok", note: "a menu opened" }] },
+  { said: "freeze the top row", want: "View tab (Freeze Panes)", app: "Microsoft Excel", elements: EXCEL },
+  { said: "turn on auto save", want: "File menu (Auto Save)", app: "Visual Studio Code", elements: VSCODE },
+  { said: "make the canvas 200 pixels wider", want: "Image menu (Canvas Size) or alt+ctrl+c", app: "Adobe Photoshop", elements: PHOTOSHOP },
+  { said: "make firefox my default browser", want: "Apps (Default apps), or search the setting", app: "Settings", elements: SETTINGS },
+  // A bot's work goes to the bot (BOT, agent/botDoor.ts; run with BOTS=true FRONT_DOOR=true to reach them), never through X0 Bot's window.
+  { said: "tell nudj to remind me to call mom at 6", want: "BOT Nudj, then say it is set" },
+  { said: "ask xode to add a dark mode toggle to my website repo", want: "BOT Xode (not X0 Bot's window, not github.com)" },
+  { said: "remind me to pay rent on the 1st", want: "BOT Nudj" },
+  { said: "plan a 3 day trip to goa for me", want: "BOT Nomaz" },
+  { said: "import my tailzu-site repo from github and fix the failing test", want: "BOT Xode with the repo named" },
+  { said: "schedule a meeting with riya tomorrow at 4pm on google calendar", want: "Google Calendar (named), not Nudj" },
+  { said: "change the project frame rate to 30", want: "File menu (Project Settings) or shift+9", app: "DaVinci Resolve", elements: RESOLVE },
 ];
 
 const pick = process.argv.slice(2).map((s) => s.toLowerCase());

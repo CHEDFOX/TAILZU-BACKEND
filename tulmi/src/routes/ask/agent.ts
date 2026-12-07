@@ -60,6 +60,8 @@ import { getProfile } from "../../profile/store.js";
 import type { RunLedger } from "../../runs/ledger.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordPicture, recordUsage } from "../../usage/metering.js";
 import { unauthorized } from "../../http/helpers.js";
+import type { Bots } from "../../bots/index.js";
+import { botDoor } from "../../agent/botDoor.js";
 
 export interface AgentRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -68,6 +70,8 @@ export interface AgentRouteDeps {
   connectors: Connectors | null;
   /** The person's context; null or absent when CONTEXT is off. */
   context?: PersonContext | null;
+  /** The bots platform: with the front door on, Ask may hand a task to one of the person's bots (agent/botDoor.ts). Null or absent: it may not. */
+  bots?: Bots | null;
 }
 
 export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps): void {
@@ -255,9 +259,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
             : undefined,
           write: (instruction, context) => assist(instruction, { ...writer, context }),
           rewrite: (selection, instruction) => editSelection(selection, instruction, writer, { spoken: true }),
-          plan: (system, userMessage, signal, picture) => planStream(system, userMessage, {
+          plan: (system, userMessage, signal, picture, think) => planStream(system, userMessage, {
             signal,
             picture,
+            ...(think ? { think } : {}),
             // One line per model call: which model, how soon it started, what it
             // cost, and whether a picture went with it. Never the prompt, the
             // picture or the answer. The ledger keeps the same, per run.
@@ -269,6 +274,22 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           signal: gone.signal,
           // A static bearer is nobody's: its searches would all count against one made-up person, so it gets none.
           ...(cfg.AGENT_WEB_SEARCH && !user.id.startsWith("static-") ? { search: webLookupFor(user.id) } : {}),
+          // A bot's task goes the way the one key's dictation sends one: POST /v1/shell/ask as the person (and, for Xode, the repo
+          // brought in first). Not for a static bearer, which is nobody.
+          ...(deps.bots && cfg.FRONT_DOOR && cfg.AGENT_BOTS && !user.id.startsWith("static-") ? {
+            bots: botDoor({
+              bots: () => deps.bots!.list(user.id),
+              post: async (method, url, body) => {
+                const r = await app.inject({
+                  method, url, ...(body ? { payload: body } : {}),
+                  headers: { authorization: String(req.headers["authorization"] ?? ""), ...(body ? { "content-type": "application/json" } : {}) },
+                });
+                let parsed: unknown = null;
+                try { parsed = JSON.parse(r.body); } catch { /* not JSON: its status says enough */ }
+                return { status: r.statusCode, body: parsed };
+              },
+            }),
+          } : {}),
           ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) }
             // Connected apps off: "This computer" still is (deviceRuntime), since it needs nothing they do.
             // Loaded on first use, so a server with the apps off does not load them all at start.
