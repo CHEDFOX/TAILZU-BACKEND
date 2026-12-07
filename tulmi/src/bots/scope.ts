@@ -38,7 +38,7 @@ const SAYS: Readonly<Record<SkillName, string>> = {
   web: "look things up on the web", research: "research from several sources", files: "read files", artifacts: "make pages, charts or diagrams", code: "look at your code",
 };
 
-export function scopeMessage(bot: Pick<BotDef, "skills">, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode"> = { attachments: [], recent: [], mode: "text" }): Scope {
+export function scopeMessage(bot: Pick<BotDef, "skills">, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode"> = { attachments: [], recent: [], mode: "text" }, o: { filesRead?: boolean } = {}): Scope {
   const rules = readByRules(message, ctx);
   const reasons = [...rules.signals];
   const notes: string[] = [];
@@ -56,7 +56,8 @@ export function scopeMessage(bot: Pick<BotDef, "skills">, message: string, ctx: 
   }
   let needs = NEEDS[intent] ?? null;
   if (needs === "research" && !bot.skills.research && bot.skills.web) needs = "web";
-  if (needs && !bot.skills[needs]) {
+  // The attached files' text was already read for this message (the caller's `filesRead`): a bot without the Files skill is not told it can't read them.
+  if (needs && !bot.skills[needs] && !(needs === "files" && o.filesRead)) {
     notes.push(`This bot can't ${SAYS[needs]}, so it answered from what it knows.`);
     reasons.push(`skill:${needs}:off`);
     intent = "answer";

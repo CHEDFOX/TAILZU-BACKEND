@@ -173,6 +173,10 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
 * **The engine is the cinema bot's** (`cinema/service.ts picture`): it reads the ask, picks the model for what the picture needs
   (words to spell, a face to keep, a logo), makes it, checks it, charges it to the person and keeps it, under the bot's own
   daily cap and the AI permission. The photos they attached go as its references (`server.ts` reads them from their files).
+* **The photo may be the one just sent** (7 Dec): "turn it into a cartoon" a message after the photo sends none of its own, so
+  the newest photo on the person's last few turns is the reference (`botsTalk.ts threadPhotos`).
+* **A file is read for whichever bot answers** (7 Dec, `routes/ask/front.ts`): in Talk the answering bot need not have the Files
+  skill, and it is not told it cannot read what was already read for it (`bots/scope.ts filesRead`).
 * **Its refusals are the answer** (no AI permission yet, today's pictures used up), so the thread says why there is no picture.
 * **The turn keeps the picture's id and type** (`extra.images`); the thread draws it by a signed link made fresh each time
   (`cinema/media.ts`).

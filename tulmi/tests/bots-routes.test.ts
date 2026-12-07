@@ -73,7 +73,7 @@ async function served(o: {
   await app.ready();
   const call = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, user: string | null, payload?: unknown, headers: Record<string, string> = {}) =>
     app.inject({ method, url, headers: { ...(user ? who(user) : {}), ...headers }, ...(payload !== undefined ? { payload: payload as object } : {}) });
-  return { app, r, logs, guard, h, call, get: (url: string, user: string | null = ALICE) => call("GET", url, user), post: (url: string, user: string | null, payload?: unknown, headers: Record<string, string> = {}) => call("POST", url, user, payload ?? {}, headers) };
+  return { app, r, logs, guard, h, front, call, get: (url: string, user: string | null = ALICE) => call("GET", url, user), post: (url: string, user: string | null, payload?: unknown, headers: Record<string, string> = {}) => call("POST", url, user, payload ?? {}, headers) };
 }
 
 describe("off unless BOTS", () => {
@@ -621,6 +621,28 @@ describe("Ask any bot (POST /v1/ask with a bot)", () => {
     const none = await s.post("/v1/ask", ALICE, { ...BODY, message: "how many lines are in this?", bot: "no-files", attachments: [att] });
     expect(none.json().result.notes).toContain("This bot can't read files, so it answered from what it knows.");
     expect(s.r.model.of("bot.run")[1]!.user).not.toContain("<attachment");
+  });
+
+  it("in Talk (everyApp) the attached file is read for whichever bot answers, though it has no Files skill; outside Talk it is not read", async () => {
+    const s = await served({ answer: (x) => (x.purpose === "bot.run" ? "It has two lines." : "ok") });
+    await s.post("/v1/bots", ALICE, def({ slug: "no-files", name: "No files" }));
+    const f = fileInput("notes.txt", "Line one.\nLine two.\n");
+    const att = { id: f.ref.id, name: f.ref.name, mime: f.ref.mime, bytes: f.ref.bytes, sha256: f.ref.sha256, data: f.data!.toString("base64") };
+    const read = vi.spyOn(s.front!, "readFiles");
+    const talk = await s.post("/v1/ask", ALICE, { ...BODY, message: "how many lines are in this?", bot: "no-files", attachments: [att], everyApp: true });
+    expect(talk.statusCode).toBe(200);
+    expect(read).toHaveBeenCalledTimes(1);
+    const u = s.r.model.of("bot.run")[0]!.user;
+    expect(u).toContain('<attachment name="notes.txt" kind="text">');
+    expect(u).toContain("Line one.");
+    expect(talk.json().result.notes).not.toContain("This bot can't read files, so it answered from what it knows.");
+    // outside Talk the same bot reads nothing, as before
+    read.mockClear();
+    const plain = await s.post("/v1/ask", ALICE, { ...BODY, message: "how many lines are in this?", bot: "no-files", attachments: [att] });
+    expect(plain.statusCode).toBe(200);
+    expect(read).not.toHaveBeenCalled();
+    expect(s.r.model.of("bot.run")[1]!.user).not.toContain("<attachment");
+    read.mockRestore();
   });
 
   it("counts the picker's and the bot's money against the front door's day, and stops when it is spent", async () => {

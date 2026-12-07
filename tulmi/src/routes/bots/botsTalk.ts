@@ -267,7 +267,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // A PICTURE, ASKED FOR: made by the picture engine and kept as the cinema bot's answer, with the picture on its turn.
       // Read off the words alone (botsBots/pictureAsk.ts, no model), and narrowly, because a picture costs money.
       const engine = parts.pictures?.() ?? null;
-      const photoIds = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
+      // A follow-up about the photo they just sent ("turn it into a cartoon") sends no photo of its own: the thread's last one is meant.
+      const own = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
+      const photoIds = own.length ? own : threadPhotos(before);
       if (engine && !asker && isPictureAsk(read.message || said, { photos: photoIds.length })) {
         let text: string, images: Array<{ id: string; type: string }> = [];
         try {
@@ -398,4 +400,14 @@ export function filesLine(files: readonly TurnFile[]): string {
   const pics = files.every((f) => f.kind === "image" || f.mime.startsWith("image/"));
   if (files.length === 1) return pics ? "Have a look at this photo." : `Have a look at this file: ${files[0]!.name}`;
   return pics ? `Have a look at these ${files.length} photos.` : `Have a look at these ${files.length} files.`;
+}
+
+/** The photos a follow-up means when it sends none: those on the newest of the last few turns of the person's that carried any. */
+export function threadPhotos(turns: readonly ChatTurn[]): string[] {
+  for (const t of [...turns.slice(-4)].reverse()) {
+    if (t.role !== "me") continue;
+    const ids = (t.files ?? []).filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
+    if (ids.length) return ids.slice(0, 4);
+  }
+  return [];
 }

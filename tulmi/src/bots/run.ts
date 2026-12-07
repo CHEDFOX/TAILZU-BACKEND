@@ -155,7 +155,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const ctx = r.ctx ?? { attachments: [], recent: [], mode: "text" as const };
 
   emit({ t: "status", stage: "reading" });
-  const scope = scopeMessage(bot, r.message, { ...ctx, ...(r.projectId ? { projectId: r.projectId } : {}) });
+  const scope = scopeMessage(bot, r.message, { ...ctx, ...(r.projectId ? { projectId: r.projectId } : {}) }, { filesRead: !!r.attached?.length });
   notes.push(...scope.notes);
 
   // The context: what it kept of its owner, and the few chunks of its files that are about this.

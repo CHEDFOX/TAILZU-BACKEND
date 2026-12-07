@@ -2055,4 +2055,6 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   nodes. Say here when `SDUI_V2` goes on and I will do it.
 - Calls, server side, are **on main** (`docs/rooms.md`, migration **0091**, settings `SFU_APP_ID` / `SFU_APP_SECRET` / `ROOM_*`, all
   off). Cloudflare's Realtime SFU carries the media: $0.05/GB out with the first 1,000 GB free, no per-minute charge, no webhook, and the
-  App Secret never leaves the server. Joining from the apps is L1 above.
+  App Secret never leaves the server. Joining from the apps is L1 above.- **7 Dec, Xobe from the owner's screenshots:** a picture ask about the photo sent one message earlier now uses that photo
+  (`threadPhotos`); a file sent in Talk is read for whichever bot answers; Kutt answers what was asked and no longer opens with
+  "nothing is waiting" or sends people to the cinema page for a picture. `docs/talk-door.md` 3b.

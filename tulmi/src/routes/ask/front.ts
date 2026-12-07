@@ -315,8 +315,9 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             if (daily && daily.leftPaise(user.id) <= 0) throw new FrontError("daily_limit", "You've used what X0 Bot may spend on your messages today. It starts again tomorrow.", 429);
             emit({ t: "bot", bot: tagOf(target.bot, target.by) });
             // Files attached to the message are read the front door's way, once, for a bot that can read files; a bot that can't is told so (its note), and nothing is read.
+            // In Talk (everyApp) the file is read for whichever bot answers.
             let read: Awaited<ReturnType<Front["readFiles"]>> | null = null;
-            if (front && ctx.attachments.length && target.bot.skills.files) {
+            if (front && ctx.attachments.length && (target.bot.skills.files || input.everyApp === true)) {
               emit({ t: "status", stage: "reading" });
               read = await front.readFiles(user.id, ctx.attachments, input.data, target.message, { maxPaise: Math.max(1, Math.min(60, Math.floor(target.bot.budgets.perRequestPaise / 2))), signal: stop });
             }

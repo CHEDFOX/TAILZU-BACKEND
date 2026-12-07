@@ -7,7 +7,8 @@
  *   a bot is told where each kind of thing is, for the sources it has this turn (bots/look.ts)
  */
 import { describe, expect, it } from "vitest";
-import { askedBy, earlierLines, exchanges } from "../src/routes/bots/botsTalk.js";
+import { askedBy, earlierLines, exchanges, threadPhotos } from "../src/routes/bots/botsTalk.js";
+import { isPictureAsk } from "../src/botsBots/pictureAsk.js";
 import { earlierOf, EARLIER_CHARS, outlineOf, outlineOfTurns } from "../src/bots/thread.js";
 import { answersChoice, asksSomething } from "../src/show/answer.js";
 import { appsAbout, fairShare } from "../src/bots/apps.js";
@@ -219,5 +220,49 @@ describe("every bot's own chat is covered the same way", () => {
     expect(outlineOfTurns(turns, 10)).toEqual(["1. q1 -> a1", "2. q2 -> a2", "3. q3 -> a3"]);
     expect(outlineOfTurns(turns.slice(0, 10), 10)).toEqual([]);
     expect(outlineOfTurns([{ role: "me", text: "hi" }, { role: "bot", text: "hello", by: { slug: "plan" } }], 0)).toEqual(["1. hi -> plan: hello"]);
+  });
+});
+
+describe("threadPhotos", () => {
+  const img = (id: string) => ({ id, name: `${id}.jpg`, kind: "image", mime: "image/jpeg", bytes: 1 });
+  const doc = (id: string) => ({ id, name: `${id}.pdf`, kind: "file", mime: "application/pdf", bytes: 1 });
+
+  it("returns the photo on the previous person's turn when a follow-up sends none", () => {
+    const turns = [
+      turn({ id: "a", role: "me", text: "here", files: [img("p1")] }),
+      turn({ id: "b", role: "bot", text: "nice photo" }),
+      turn({ id: "c", role: "me", text: "turn it into ghibli art" }),
+    ];
+    expect(threadPhotos(turns)).toEqual(["p1"]);
+  });
+
+  it("ignores non-image files", () => {
+    const turns = [turn({ id: "a", role: "me", text: "see", files: [doc("d1"), img("p2"), doc("d2")] })];
+    expect(threadPhotos(turns)).toEqual(["p2"]);
+    expect(threadPhotos([turn({ id: "a", role: "me", text: "see", files: [doc("d1")] })])).toEqual([]);
+  });
+
+  it("does not return a photo older than the last 4 turns", () => {
+    const turns = [
+      turn({ id: "a", role: "me", text: "old", files: [img("old")] }),
+      turn({ id: "b", role: "bot", text: "ok" }),
+      turn({ id: "c", role: "me", text: "x" }),
+      turn({ id: "d", role: "bot", text: "y" }),
+      turn({ id: "e", role: "me", text: "z" }),
+      turn({ id: "f", role: "bot", text: "w" }),
+    ];
+    expect(threadPhotos(turns)).toEqual([]);
+  });
+
+  it("returns [] when there are no files", () => {
+    expect(threadPhotos([])).toEqual([]);
+    expect(threadPhotos([turn({ id: "a", role: "me", text: "hi" })])).toEqual([]);
+  });
+});
+
+describe("a follow-up about a photo is a picture ask", () => {
+  it("is a picture ask when a photo is in the thread, and not without one", () => {
+    expect(isPictureAsk("turn it into gibili art", { photos: 1 })).toBe(true);
+    expect(isPictureAsk("turn it into gibili art", { photos: 0 })).toBe(false);
   });
 });
