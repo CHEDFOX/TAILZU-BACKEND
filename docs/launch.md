@@ -2,7 +2,8 @@
 
 ## Today's launch: the glasses (`"app.splash.look"`)
 
-The visor builds open on the bot's red visor alone on black (the native splash, in the binary), the light moving on its
+The visor builds open on black. From 8.9.3 the native splash is plain black on both platforms and commits the launch
+to nothing, so every launch starts from black and can be anything. Today's: the bot's red visor fading in, the light moving on its
 glass while the app gets ready, then the glasses dissolving into the black and, a beat later, the app. **Everything
 past the native splash is the server's: what is drawn, and how it moves.** The app is a player: it compiles the
 look's formulas, samples them and plays them on the native driver. It carries a copy of `glasses.json`
@@ -61,12 +62,9 @@ A field left out is at rest (light 0, scale 1, shown 1, curtain 1). A value past
 
 * `art`: three PNGs drawn the way `tools/media/brand/visor-icon/gen.mjs` draws `glass.png`, `streaks.png` and
   `frame.png` (the glass's paint, its light, and a black frame with the glass's shape cut out). https URLs, or paths on
-  this server. Needs `rig`, the art's geometry (the shape of the app's `launchRig.ts`). **Keep `rig.points` at the native
-  splash's `imageWidth` (180 from 8.9.3; 300 before) and the art matching `splash.png`, or iOS's first frame will not
-  join the launch**: the native splash is in the binary and changes only with a store build. Server art fades in
-  (`enterMs`) for that reason.
-* The wait's first frame (t = 0) should be where the native splash leaves the glasses: light at the rig's sway start
-  (-44 for the shipped art), scale 1, shown 1.
+  this server. Needs `rig`, the art's geometry (the shape of the app's `launchRig.ts`); `rig.points` is how wide the
+  picture is drawn. From 8.9.3 the native splash is plain black, so any art and any size join it: the picture fades in
+  from black (`enterMs`).
 * The shipped art is in `shared/launch/art/*-v1.png` (the app's own, byte for byte; a test holds them together).
   **Version every art name**: a phone keeps a file by its URL, so a changed picture needs a new name.
 * Builds 8.9.2 and before do not read `"app.splash.look"`: they play the launch built into them. 8.9.3 is the first
