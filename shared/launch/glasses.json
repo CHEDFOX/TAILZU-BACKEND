@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "note": "The visor builds' launch: the build's own art (the native splash exactly), the light swaying, the glasses dissolving into the black, a beat of black, then the app. Push a higher v with PUT /v1/admin/launch/glasses; docs/launch.md.",
+  "opening": "dissolve",
+  "breath": 1.022,
+  "blackMs": 120,
+  "enterMs": 420
+}

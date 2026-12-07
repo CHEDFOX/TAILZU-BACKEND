@@ -6,9 +6,9 @@
  * bootstrap carries it whole as "app.launch"; the app keeps it with the rest of the bootstrap and plays it from the next
  * start. A launch the app cannot compile is not played: the copy the build carries is. docs/launch.md has the format.
  *
- * ONLY OLDER BUILDS PLAY IT. From the visor icon on, the app's launch is the splash's white turning to the head's black
- * (TAILZU-FRONTEND app/src/launch/LaunchCurtain.tsx), and the app no longer reads "app.launch" or carries a compiler.
- * It is still sent, for the builds in the field; leave it as it is.
+ * ONLY OLDER BUILDS PLAY IT. From the visor icon on, the app's launch is the glasses (below: "app.splash.look"), and
+ * the app no longer reads "app.launch" or carries a compiler. It is still sent, for the builds in the field; leave it
+ * as it is.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -153,13 +153,218 @@ export function dropPushedLaunch(): void {
   pushed = null;
 }
 
-/** A phone's bootstrap flag: the launch, whole (a few KB), kept by the app and played from its next start. */
+// ---------------------------------------------------------------- the glasses: today's launch, on the same path
+
+/**
+ * TODAY'S LAUNCH (the visor builds: the bot's red visor alone on black, the light on its glass swaying, the glasses
+ * dissolving into the black, then the app). Everything it draws and how it moves, past the native splash, which is in
+ * the binary: the file shared/launch/glasses.json, or one pushed since (PUT /v1/admin/launch/glasses) with a higher v,
+ * the same way as the motion above. Every phone's bootstrap carries it as "app.splash.look" (a flag of its own: the
+ * builds that play "app.launch" turn away any field they do not know). The app reads it through launchCore readLook,
+ * which holds every field to the same bounds as checkGlasses below, and draws the build's own wherever a field is
+ * unusable. docs/launch.md has the fields.
+ *
+ * Art is three PNG URLs: https, or a path on this server (/v1/launch/art/<name>.png, a file in shared/launch/art or one
+ * pushed with PUT /v1/admin/launch/art/<name>.png). The app downloads them and draws them from the launch after the one
+ * that fetched them; with none, it draws the build's own, which is the native splash exactly.
+ */
+export interface GlassesSpec {
+  v: number;
+  note?: string;
+  art?: { glass: string; light: string; frame: string };
+  rig?: Record<string, unknown>;
+  sway?: { from?: number; by?: number };
+  breath?: number;
+  opening?: "dissolve" | "fade" | "cut";
+  blackMs?: number;
+  enterMs?: number;
+  off?: boolean;
+}
+
+const GLASSES_TOP = ["v", "note", "art", "rig", "sway", "breath", "opening", "blackMs", "enterMs", "off"];
+/** An art URL the app will fetch (launchCore artUrl): https, or a path on this server; no spaces, at most 512. */
+export const artUrlOk = (u: unknown): boolean =>
+  typeof u === "string" && u.length > 0 && u.length <= 512 && !/\s/.test(u) && (/^https:\/\/[^/]+\//i.test(u) || /^\/[^/]/.test(u));
+const num = (v: unknown, lo: number, hi: number): boolean => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+
+/** Every way `spec` is not a glasses look the app would draw as written; empty when it is. */
+export function checkGlasses(spec: unknown): string[] {
+  const errs: string[] = [];
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return ["a glasses look is an object"];
+  const c = spec as Record<string, unknown>;
+  for (const k of Object.keys(c)) if (!GLASSES_TOP.includes(k)) errs.push(`${k}: not something the glasses have`);
+  if (!Number.isInteger(c.v) || (c.v as number) < 1) errs.push("v: a whole number, 1 or more");
+  if (c.note !== undefined && typeof c.note !== "string") errs.push("note: words");
+  if (c.opening !== undefined && !["dissolve", "fade", "cut"].includes(c.opening as string)) errs.push('opening: "dissolve", "fade" or "cut"');
+  if (c.breath !== undefined && !num(c.breath, 1, 1.1)) errs.push("breath: 1 to 1.1");
+  if (c.blackMs !== undefined && !num(c.blackMs, 0, 1000)) errs.push("blackMs: 0 to 1000");
+  if (c.enterMs !== undefined && !num(c.enterMs, 0, 2000)) errs.push("enterMs: 0 to 2000");
+  if (c.off !== undefined && typeof c.off !== "boolean") errs.push("off: true or false");
+  const size = c.rig && typeof c.rig === "object" ? (c.rig as Record<string, unknown>).size : undefined;
+  const lim = typeof size === "number" && size > 0 ? size : 8192;
+  if (c.sway !== undefined) {
+    const sw = c.sway as Record<string, unknown>;
+    if (!sw || typeof sw !== "object") errs.push("sway: { from, by }");
+    else {
+      if (sw.from !== undefined && !num(sw.from, -lim, lim)) errs.push("sway.from: picture pixels, inside the picture");
+      if (sw.by !== undefined && !num(sw.by, 0, lim)) errs.push("sway.by: picture pixels, 0 or more");
+    }
+  }
+  if (c.art !== undefined) {
+    const a = c.art as Record<string, unknown>;
+    if (!a || typeof a !== "object") errs.push("art: { glass, light, frame }");
+    else {
+      for (const k of ["glass", "light", "frame"]) if (!artUrlOk(a[k])) errs.push(`art.${k}: an https URL or a path on this server`);
+      for (const k of Object.keys(a)) if (!["glass", "light", "frame"].includes(k)) errs.push(`art.${k}: not one of glass, light, frame`);
+    }
+    if (c.rig === undefined) errs.push("rig: art needs its own geometry (launchRig.ts's shape)");
+  }
+  if (c.rig !== undefined) errs.push(...checkRig(c.rig));
+  return errs;
+}
+
+/** The art's geometry, as the app reads it (launchCore rigOf). */
+function checkRig(v: unknown): string[] {
+  if (!v || typeof v !== "object") return ["rig: { size, points, box, light, glass, sway }"];
+  const r = v as Record<string, unknown>, errs: string[] = [];
+  if (!num(r.size, 16, 8192)) errs.push("rig.size: 16 to 8192 px");
+  if (!num(r.points, 16, 2000)) errs.push("rig.points: 16 to 2000 pt (the native splash's imageWidth, for a seamless start)");
+  const size = typeof r.size === "number" ? r.size : 8192;
+  for (const k of ["box", "light", "glass"]) {
+    const b = r[k] as Record<string, unknown> | undefined;
+    if (!b || typeof b !== "object" || !num(b.x, -size, size) || !num(b.y, -size, size) || !num(b.w, 1, 2 * size) || !num(b.h, 1, 2 * size)) errs.push(`rig.${k}: { x, y, w, h } inside the picture`);
+  }
+  const g = r.glass as Record<string, unknown> | undefined;
+  if (g && typeof g === "object" && (!num(g.rTop, 0, size) || !num(g.rBottom, 0, size))) errs.push("rig.glass: rTop and rBottom, px");
+  const sw = r.sway as Record<string, unknown> | undefined;
+  if (!sw || typeof sw !== "object" || !num(sw.from, -size, size) || !num(sw.by, 0, size)) errs.push("rig.sway: { from, by }, px");
+  return errs;
+}
+
+function sharedFile(...parts: string[]): string | null {
+  let here = "";
+  try { here = dirname(fileURLToPath(import.meta.url)); } catch { /* a bundle without a file address: no file */ }
+  const candidates = [
+    process.env.TULMI_SHARED_DIR && resolve(process.env.TULMI_SHARED_DIR, ...parts),
+    here && resolve(here, "..", "..", "..", "..", "shared", ...parts),
+    here && resolve(here, "..", "..", "..", "..", "..", "..", "shared", ...parts),
+    resolve(process.cwd(), "..", "shared", ...parts),
+    resolve(process.cwd(), "shared", ...parts),
+  ].filter(Boolean) as string[];
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+/** Where a pushed glasses look is kept (beside a pushed launch). */
+export function pushedGlassesFile(): string {
+  return join(process.env.CONTROL_DIR || "/data/control", "glasses.json");
+}
+
+let fileGlasses: GlassesSpec | null | undefined;
+let pushedGlasses: GlassesSpec | null | undefined;
+
+function glassesFileSpec(): GlassesSpec | null {
+  if (fileGlasses !== undefined) return fileGlasses;
+  try {
+    const p = sharedFile("launch", "glasses.json");
+    const c = p ? (JSON.parse(readFileSync(p, "utf8")) as GlassesSpec) : null;
+    fileGlasses = c && !checkGlasses(c).length ? c : null;
+  } catch { fileGlasses = null; }
+  return fileGlasses;
+}
+
+function pushedGlassesSpec(): GlassesSpec | null {
+  if (pushedGlasses !== undefined) return pushedGlasses;
+  try {
+    const p = pushedGlassesFile();
+    const c = existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as GlassesSpec) : null;
+    pushedGlasses = c && !checkGlasses(c).length ? c : null;
+  } catch { pushedGlasses = null; }
+  return pushedGlasses;
+}
+
+/** The glasses look served now: one pushed since the deploy while its v is higher than the file's, else the file's. */
+export function activeGlasses(): GlassesSpec | null {
+  const f = glassesFileSpec(), p = pushedGlassesSpec();
+  if (p && (!f || p.v > f.v)) return p;
+  return f;
+}
+
+/** Push a glasses look without a deploy (PUT /v1/admin/launch/glasses): checked as the app reads it; v above the one served. */
+export function pushGlasses(spec: unknown, o: { dry?: boolean } = {}): { ok: true; v: number } | { ok: false; status: number; errors: string[] } {
+  const errors = checkGlasses(spec);
+  if (errors.length) return { ok: false, status: 400, errors };
+  const c = spec as GlassesSpec, now = activeGlasses();
+  if (now && c.v <= now.v) return { ok: false, status: 409, errors: [`v must be above ${now.v}, the one served now`] };
+  if (o.dry) return { ok: true, v: c.v };
+  const p = pushedGlassesFile();
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(`${p}.tmp`, JSON.stringify(c));
+  renameSync(`${p}.tmp`, p);
+  pushedGlasses = c;
+  return { ok: true, v: c.v };
+}
+
+/** Take a pushed glasses look back: the file's is served again. */
+export function dropPushedGlasses(): void {
+  rmSync(pushedGlassesFile(), { force: true });
+  pushedGlasses = null;
+}
+
+// ---------------------------------------------------------------- the glasses' art, served from here
+
+/** An art file's name: lowercase letters, digits and dashes, .png. Put a version in it: phones keep a file by its URL. */
+export const ART_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.png$/;
+/** The largest art file this server keeps or the app downloads (launchCore ART_MAX_BYTES), bytes. */
+export const ART_MAX_BYTES = 2 * 1024 * 1024;
+const PNG = [137, 80, 78, 71, 13, 10, 26, 10];
+export const isPng = (b: Uint8Array): boolean => b.length > 8 && PNG.every((v, i) => b[i] === v);
+
+const pushedArtDir = (): string => join(process.env.CONTROL_DIR || "/data/control", "launch-art");
+
+/** An art file's bytes: one pushed, else one in shared/launch/art; null for a name that is not one. */
+export function launchArt(name: string): Buffer | null {
+  if (!ART_NAME.test(name)) return null;
+  try {
+    const pushedPath = join(pushedArtDir(), name);
+    if (existsSync(pushedPath)) return readFileSync(pushedPath);
+    const shipped = sharedFile("launch", "art", name);
+    return shipped ? readFileSync(shipped) : null;
+  } catch { return null; }
+}
+
+/** Keep an art file (PUT /v1/admin/launch/art/<name>.png): a PNG, not too big, under a name that is one. */
+export function pushArt(name: string, body: unknown): { ok: true; bytes: number } | { ok: false; status: number; errors: string[] } {
+  if (!ART_NAME.test(name)) return { ok: false, status: 400, errors: ["name: lowercase letters, digits and dashes, ending .png"] };
+  if (!Buffer.isBuffer(body) || !isPng(body)) return { ok: false, status: 400, errors: ["body: a PNG (content-type image/png)"] };
+  if (body.length > ART_MAX_BYTES) return { ok: false, status: 413, errors: [`body: at most ${ART_MAX_BYTES} bytes`] };
+  const dir = pushedArtDir(), p = join(dir, name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(`${p}.tmp`, body);
+  renameSync(`${p}.tmp`, p);
+  return { ok: true, bytes: body.length };
+}
+
+/** Drop a pushed art file. */
+export function dropArt(name: string): boolean {
+  if (!ART_NAME.test(name)) return false;
+  rmSync(join(pushedArtDir(), name), { force: true });
+  return true;
+}
+
+// ---------------------------------------------------------------- the bootstrap
+
+/**
+ * A phone's bootstrap flags: the motion, whole, as "app.launch" (the builds before the visor play it), and the glasses
+ * look as "app.splash.look" (the visor builds draw it). Each kept by the app and played from its next start.
+ */
 export function launchFlags(): Record<string, unknown> {
-  const c = activeLaunch();
-  return c ? { "app.launch": c } : {};
+  const c = activeLaunch(), g = activeGlasses();
+  return { ...(c ? { "app.launch": c } : {}), ...(g ? { "app.splash.look": g } : {}) };
 }
 
 export function resetLaunchForTests(): void {
   fileLaunch = undefined;
   pushed = undefined;
+  fileGlasses = undefined;
+  pushedGlasses = undefined;
 }

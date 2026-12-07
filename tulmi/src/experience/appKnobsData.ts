@@ -2520,6 +2520,7 @@ export const APP_KNOB_DYNAMIC: readonly string[] = [
   "app.offline.devConnection",
   "app.offline.muted",
   "app.offline.text",
+  "app.splash.look",
   "boot.firstRun",
   "desktop.agent.doWords",
   "desktop.agent.handoverMs",

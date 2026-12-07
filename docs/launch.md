@@ -1,4 +1,58 @@
-# The phone's launch: motion from the server
+# The phone's launch: from the server
+
+## Today's launch: the glasses (`"app.splash.look"`)
+
+The visor builds open on the bot's red visor alone on black (the native splash, in the binary), the light on its glass
+swaying, then the glasses dissolving into the black and, a beat later, the app. **Everything past the native splash is
+the server's**, on the same path as the older motion below:
+
+| Piece | Where |
+| --- | --- |
+| The look | `shared/launch/glasses.json` (the build's own art, the dissolve) |
+| Checks, the served look, a pushed one, the art | `tulmi/src/experience/phone/launch.ts` (`checkGlasses`, `activeGlasses`, `pushGlasses`, `launchArt`, `pushArt`) |
+| Routes | `tulmi/src/routes/app/launchMotion.ts` |
+| The bootstrap's word | `"app.splash.look"`: the look, whole (phones only). A flag of its own: the builds that play `"app.launch"` turn away any field they do not know |
+| The app's reader | TAILZU-FRONTEND `app/src/launch/launchCore.ts` `readLook`, drawn by `LaunchCurtain.tsx`, art kept by `launchArt.ts` |
+
+The launch plays before anything is fetched, so the app draws the look it kept from the last bootstrap: **a change
+shows from the start after the one that received it** (and new art one start later still: it is downloaded after a
+launch, then drawn from the phone). A field the app cannot use is the build's own; art is used only whole.
+
+```json
+{
+  "v": 2,
+  "opening": "dissolve",          // "dissolve" | "fade" | "cut"
+  "blackMs": 120,                 // black alone after a dissolve, 0..1000
+  "enterMs": 420,                 // glasses fading in where the native splash had none (Android; any server art), 0..2000
+  "breath": 1.022,                // how much bigger at the far side of each sway, 1..1.1
+  "sway": { "from": -44, "by": 120 },   // where the light starts and how far it moves, picture px
+  "off": false,                   // true: no launch, the native splash goes when the app is ready
+  "art": { "glass": "/v1/launch/art/glass-v2.png", "light": "/v1/launch/art/streaks-v2.png", "frame": "/v1/launch/art/frame-v2.png" },
+  "rig": { "size": 1200, "points": 300, "box": {...}, "light": {...}, "glass": {..., "rTop": 36.6, "rBottom": 206.6}, "sway": {...} }
+}
+```
+
+* `art`: three PNGs drawn the way `tools/media/brand/visor-icon/gen.mjs` draws `glass.png`, `streaks.png` and
+  `frame.png` (the glass's paint, its light, and a black frame with the glass's shape cut out). https URLs, or paths on
+  this server. Needs `rig`, the art's geometry (the shape of the app's `launchRig.ts`). **Keep `rig.points` at the native
+  splash's `imageWidth` (300) and the art matching `splash.png`, or iOS's first frame will not join the launch**: the
+  native splash is in the binary and changes only with a store build. Server art fades in (`enterMs`) for that reason.
+* Timings stay knobs: `app.splash.holdMs`, `moveMs`, `openMs` (the opening's length), `maxHoldMs`.
+* The shipped art is in `shared/launch/art/*-v1.png` (the app's own, byte for byte; a test holds them together).
+  **Version every art name**: a phone keeps a file by its URL, so a changed picture needs a new name.
+
+```
+curl -X PUT "https://api.x0bot.com/v1/admin/launch/glasses?dry=1" -H "x-admin-secret: $ADMIN_SECRET" \
+     -H "content-type: application/json" --data @glasses.json       # only checks it
+curl -X PUT "https://api.x0bot.com/v1/admin/launch/glasses" -H "x-admin-secret: $ADMIN_SECRET" \
+     -H "content-type: application/json" --data @glasses.json       # serves it (v above the one served)
+curl -X DELETE "https://api.x0bot.com/v1/admin/launch/glasses" -H "x-admin-secret: $ADMIN_SECRET"   # back to the file's
+curl -X PUT "https://api.x0bot.com/v1/admin/launch/art/glass-v2.png" -H "x-admin-secret: $ADMIN_SECRET" \
+     -H "content-type: image/png" --data-binary @glass.png          # keep an art file (a PNG, at most 2 MB)
+curl https://api.x0bot.com/v1/launch/glasses                         # what is served now
+```
+
+## The older motion (`"app.launch"`)
 
 > **Only builds before the visor icon play this.** From the visor icon on, the app's launch is its own. Today's is the
 > glasses: the bot's red visor alone in the middle of a black screen, the light on its glass swaying, and then the
