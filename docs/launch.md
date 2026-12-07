@@ -2,44 +2,75 @@
 
 ## Today's launch: the glasses (`"app.splash.look"`)
 
-The visor builds open on the bot's red visor alone on black (the native splash, in the binary), the light on its glass
-swaying, then the glasses dissolving into the black and, a beat later, the app. **Everything past the native splash is
-the server's**, on the same path as the older motion below:
+The visor builds open on the bot's red visor alone on black (the native splash, in the binary), the light moving on its
+glass while the app gets ready, then the glasses dissolving into the black and, a beat later, the app. **Everything
+past the native splash is the server's: what is drawn, and how it moves.** The app is a player: it compiles the
+look's formulas, samples them and plays them on the native driver. It carries a copy of `glasses.json`
+(`app/src/launch/launchStarter.ts`, a test holds them equal) for a phone's very first start and for a look it cannot
+compile, and no motion of its own.
 
 | Piece | Where |
 | --- | --- |
-| The look | `shared/launch/glasses.json` (the build's own art, the dissolve) |
+| The look | `shared/launch/glasses.json` (the build's own art; the light's sway; the dissolve) |
 | Checks, the served look, a pushed one, the art | `tulmi/src/experience/phone/launch.ts` (`checkGlasses`, `activeGlasses`, `pushGlasses`, `launchArt`, `pushArt`) |
 | Routes | `tulmi/src/routes/app/launchMotion.ts` |
 | The bootstrap's word | `"app.splash.look"`: the look, whole (phones only). A flag of its own: the builds that play `"app.launch"` turn away any field they do not know |
-| The app's reader | TAILZU-FRONTEND `app/src/launch/launchCore.ts` `readLook`, drawn by `LaunchCurtain.tsx`, art kept by `launchArt.ts` |
+| The app's player | TAILZU-FRONTEND `app/src/launch/launchCore.ts` `compileMotion`/`readLook`, played by `LaunchCurtain.tsx`, art kept by `launchArt.ts` |
 
-The launch plays before anything is fetched, so the app draws the look it kept from the last bootstrap: **a change
+The launch plays before anything is fetched, so the app plays the look it kept from the last bootstrap: **a change
 shows from the start after the one that received it** (and new art one start later still: it is downloaded after a
-launch, then drawn from the phone). A field the app cannot use is the build's own; art is used only whole.
+launch, then drawn from the phone). A look that does not compile whole is not played; the build's copy is. Art is used
+only whole.
+
+### Format 2
+
+Two phases. Each field is a number or a formula in the bots' motion language (the same as `"app.launch"`: arithmetic,
+`sin cos clamp smooth lerp …`, the constants `pi tau e`) of **`t`**, the ms into the phase, and **`L`**, its length,
+and of the phase's own `let`s, in order. A let may not be called `pi`, `tau` or `e`.
 
 ```json
 {
   "v": 2,
-  "opening": "dissolve",          // "dissolve" | "fade" | "cut"
-  "blackMs": 120,                 // black alone after a dissolve, 0..1000
-  "enterMs": 420,                 // glasses fading in where the native splash had none (Android; any server art), 0..2000
-  "breath": 1.022,                // how much bigger at the far side of each sway, 1..1.1
-  "sway": { "from": -44, "by": 120 },   // where the light starts and how far it moves, picture px
-  "off": false,                   // true: no launch, the native splash goes when the app is ready
+  "format": 2,
+  "enterMs": 420,                  // glasses fading in where the native splash had none (Android; any server art), 0..2000
+  "wait": {                        // a loop while the app gets ready
+    "length": 2800,                // one loop, 120..20000 ms
+    "hold": 200,                   // still this long first, 0..5000
+    "first": 1600,                 // the app opens no sooner, 0..10000 (knob app.splash.maxHoldMs caps the whole wait)
+    "let": [["s", "(1 - cos(tau*t/L))/2"]],
+    "light": "-44 + 120*s",        // the light's offset across the glass, picture px (the rig's), ±4096
+    "scale": "1 + 0.022*s",        // the glasses' size, 0.05..20
+    "shown": 1                     // their opacity, 0..1
+  },
+  "open": {                        // the opening, on top of where the wait left them
+    "length": 700,                 // 0..5000 ms (0: a cut)
+    "after": 120,                  // black alone after it, 0..2000
+    "let": [["u", "clamp(t/L, 0, 1)"], ["ease", "u*u*u*(u*(u*6 - 15) + 10)"]],
+    "shown": "1 - ease",           // times the wait's
+    "scale": 1,                    // times the wait's
+    "light": 0,                    // added px
+    "curtain": 1                   // the whole launch's opacity (the app shows through as it falls)
+  },
+  "off": false,                    // true: no launch, the native splash goes when the app is ready
   "art": { "glass": "/v1/launch/art/glass-v2.png", "light": "/v1/launch/art/streaks-v2.png", "frame": "/v1/launch/art/frame-v2.png" },
-  "rig": { "size": 1200, "points": 300, "box": {...}, "light": {...}, "glass": {..., "rTop": 36.6, "rBottom": 206.6}, "sway": {...} }
+  "rig": { "size": 1200, "points": 180, "box": {...}, "light": {...}, "glass": {..., "rTop": 36.6, "rBottom": 206.6} }
 }
 ```
+
+A field left out is at rest (light 0, scale 1, shown 1, curtain 1). A value past its bounds is held to them.
 
 * `art`: three PNGs drawn the way `tools/media/brand/visor-icon/gen.mjs` draws `glass.png`, `streaks.png` and
   `frame.png` (the glass's paint, its light, and a black frame with the glass's shape cut out). https URLs, or paths on
   this server. Needs `rig`, the art's geometry (the shape of the app's `launchRig.ts`). **Keep `rig.points` at the native
-  splash's `imageWidth` (300) and the art matching `splash.png`, or iOS's first frame will not join the launch**: the
-  native splash is in the binary and changes only with a store build. Server art fades in (`enterMs`) for that reason.
-* Timings stay knobs: `app.splash.holdMs`, `moveMs`, `openMs` (the opening's length), `maxHoldMs`.
+  splash's `imageWidth` (180 from 8.9.3; 300 before) and the art matching `splash.png`, or iOS's first frame will not
+  join the launch**: the native splash is in the binary and changes only with a store build. Server art fades in
+  (`enterMs`) for that reason.
+* The wait's first frame (t = 0) should be where the native splash leaves the glasses: light at the rig's sway start
+  (-44 for the shipped art), scale 1, shown 1.
 * The shipped art is in `shared/launch/art/*-v1.png` (the app's own, byte for byte; a test holds them together).
   **Version every art name**: a phone keeps a file by its URL, so a changed picture needs a new name.
+* Builds 8.9.2 and before do not read `"app.splash.look"`: they play the launch built into them. 8.9.3 is the first
+  player.
 
 ```
 curl -X PUT "https://api.x0bot.com/v1/admin/launch/glasses?dry=1" -H "x-admin-secret: $ADMIN_SECRET" \
@@ -54,11 +85,9 @@ curl https://api.x0bot.com/v1/launch/glasses                         # what is s
 
 ## The older motion (`"app.launch"`)
 
-> **Only builds before the visor icon play this.** From the visor icon on, the app's launch is its own. Today's is the
-> glasses: the bot's red visor alone in the middle of a black screen, the light on its glass swaying, and then the
-> glasses dissolving into the black and, a beat later, the app there at once (TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx`, the
-> numbers in `launchCore.ts`). Its beats are the knobs `app.splash.holdMs` (still), `moveMs` (one pass of the light
-> across the glass) and `openMs` (the opening). The build before it (the head on white, its antennas swinging) read
+> **Only builds before the visor icon play this.** From the visor icon on, the launch is the glasses, above. The
+> visor builds up to 8.9.2 timed theirs with the knobs `app.splash.holdMs` (still), `moveMs` (one pass of the light
+> across the glass) and `openMs` (the opening); later ones take every timing from the look. The build before it (the head on white, its antennas swinging) read
 > `visorMs` in place of `openMs`, and the one before that `turnMs` in place of `moveMs`: each falls back to its own
 > value now that the server no longer sends those.
 >

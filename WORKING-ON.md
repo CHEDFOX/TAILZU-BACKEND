@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 7 Dec: THE GLASSES' MOTION IS FORMULAS (format 2)
+
+shared/launch/glasses.json is now format 2: `wait` and `open` phases whose fields (light, scale, shown, curtain) are
+numbers or formulas of t and L with lets, checked by checkGlasses with the bots' checkLets/checkNumber (phone/launch.ts).
+The app (8.9.3 on) is only a player and carries a copy of this file (launchStarter.ts; keep them equal). The old
+format-1 fields (opening, breath, sway, blackMs) are gone; no shipped build read them. rig.points is 180 from 8.9.3.
+docs/launch.md "Format 2".
+
 ## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
 
 The phone's launch is now the glasses (TAILZU-FRONTEND LaunchCurtain.tsx: the red visor alone on black, the light on

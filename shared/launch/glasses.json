@@ -1,8 +1,24 @@
 {
-  "v": 1,
-  "note": "The visor builds' launch: the build's own art (the native splash exactly), the light swaying, the glasses dissolving into the black, a beat of black, then the app. Push a higher v with PUT /v1/admin/launch/glasses; docs/launch.md.",
-  "opening": "dissolve",
-  "breath": 1.022,
-  "blackMs": 120,
-  "enterMs": 420
+  "v": 2,
+  "format": 2,
+  "note": "The visor builds' launch, played by the app (TAILZU-FRONTEND app/src/launch). wait: while the app gets ready, a loop `length` ms long, after `hold` ms still; the app opens no sooner than `first` ms. open: the opening, `length` ms, then `after` ms of black. Every field is a number or a formula of t (ms into the phase) and L (the phase's length). docs/launch.md.",
+  "enterMs": 420,
+  "wait": {
+    "length": 2800,
+    "hold": 200,
+    "first": 1600,
+    "let": [["s", "(1 - cos(tau*t/L))/2"]],
+    "light": "-44 + 120*s",
+    "scale": "1 + 0.022*s",
+    "shown": 1
+  },
+  "open": {
+    "length": 700,
+    "after": 120,
+    "let": [["u", "clamp(t/L, 0, 1)"], ["ease", "u*u*u*(u*(u*6 - 15) + 10)"]],
+    "shown": "1 - ease",
+    "scale": 1,
+    "light": 0,
+    "curtain": 1
+  }
 }

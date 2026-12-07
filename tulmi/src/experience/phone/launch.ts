@@ -156,13 +156,17 @@ export function dropPushedLaunch(): void {
 // ---------------------------------------------------------------- the glasses: today's launch, on the same path
 
 /**
- * TODAY'S LAUNCH (the visor builds: the bot's red visor alone on black, the light on its glass swaying, the glasses
- * dissolving into the black, then the app). Everything it draws and how it moves, past the native splash, which is in
- * the binary: the file shared/launch/glasses.json, or one pushed since (PUT /v1/admin/launch/glasses) with a higher v,
- * the same way as the motion above. Every phone's bootstrap carries it as "app.splash.look" (a flag of its own: the
- * builds that play "app.launch" turn away any field they do not know). The app reads it through launchCore readLook,
- * which holds every field to the same bounds as checkGlasses below, and draws the build's own wherever a field is
- * unusable. docs/launch.md has the fields.
+ * TODAY'S LAUNCH (the visor builds: the bot's red visor alone on black, the light moving on its glass while the app
+ * gets ready, then the opening). THE MOTION IS THE SERVER'S: the app is a player. Everything it draws and how it moves,
+ * past the native splash (which is in the binary): the file shared/launch/glasses.json, or one pushed since
+ * (PUT /v1/admin/launch/glasses) with a higher v, the same way as the motion above. Every phone's bootstrap carries it
+ * as "app.splash.look" (a flag of its own: the builds that play "app.launch" turn away any field they do not know).
+ *
+ * Format 2: two phases, `wait` (a loop while the app gets ready) and `open` (the opening), each a set of fields that are
+ * numbers or formulas in the bots' motion language (the same as "app.launch") of t, the ms into the phase, and L, its
+ * length, with lets of their own. The app (launchCore compileMotion) samples each field into keys and plays them on the
+ * native driver; a look that does not compile whole is not played, the build's own copy is. docs/launch.md has the
+ * fields.
  *
  * Art is three PNG URLs: https, or a path on this server (/v1/launch/art/<name>.png, a file in shared/launch/art or one
  * pushed with PUT /v1/admin/launch/art/<name>.png). The app downloads them and draws them from the launch after the one
@@ -170,45 +174,52 @@ export function dropPushedLaunch(): void {
  */
 export interface GlassesSpec {
   v: number;
+  format?: 2;
   note?: string;
+  enterMs?: number;
+  wait: Record<string, unknown>;
+  open: Record<string, unknown>;
   art?: { glass: string; light: string; frame: string };
   rig?: Record<string, unknown>;
-  sway?: { from?: number; by?: number };
-  breath?: number;
-  opening?: "dissolve" | "fade" | "cut";
-  blackMs?: number;
-  enterMs?: number;
   off?: boolean;
 }
 
-const GLASSES_TOP = ["v", "note", "art", "rig", "sway", "breath", "opening", "blackMs", "enterMs", "off"];
+const GLASSES_FORMAT = 2;
+const GLASSES_TOP = ["v", "format", "note", "enterMs", "wait", "open", "art", "rig", "off"];
+/** Each phase: its timings, its lets, and the fields the app plays (launchCore compileMotion). */
+const PHASES: Record<string, { times: Record<string, [number, number, boolean]>; fields: string[] }> = {
+  wait: { times: { length: [120, 20000, true], hold: [0, 5000, false], first: [0, 10000, false] }, fields: ["light", "scale", "shown"] },
+  open: { times: { length: [0, 5000, true], after: [0, 2000, false] }, fields: ["light", "scale", "shown", "curtain"] },
+};
+/** Names the formulas already mean something by (pi, tau, and e = 2.718…): a let may not take them. */
+const RESERVED = ["pi", "tau", "e"];
 /** An art URL the app will fetch (launchCore artUrl): https, or a path on this server; no spaces, at most 512. */
 export const artUrlOk = (u: unknown): boolean =>
   typeof u === "string" && u.length > 0 && u.length <= 512 && !/\s/.test(u) && (/^https:\/\/[^/]+\//i.test(u) || /^\/[^/]/.test(u));
 const num = (v: unknown, lo: number, hi: number): boolean => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
-/** Every way `spec` is not a glasses look the app would draw as written; empty when it is. */
+/** Every way `spec` is not a glasses look the app would play as written; empty when it is. */
 export function checkGlasses(spec: unknown): string[] {
   const errs: string[] = [];
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) return ["a glasses look is an object"];
   const c = spec as Record<string, unknown>;
   for (const k of Object.keys(c)) if (!GLASSES_TOP.includes(k)) errs.push(`${k}: not something the glasses have`);
   if (!Number.isInteger(c.v) || (c.v as number) < 1) errs.push("v: a whole number, 1 or more");
+  if (c.format !== undefined && c.format !== GLASSES_FORMAT) errs.push(`format: ${GLASSES_FORMAT}`);
   if (c.note !== undefined && typeof c.note !== "string") errs.push("note: words");
-  if (c.opening !== undefined && !["dissolve", "fade", "cut"].includes(c.opening as string)) errs.push('opening: "dissolve", "fade" or "cut"');
-  if (c.breath !== undefined && !num(c.breath, 1, 1.1)) errs.push("breath: 1 to 1.1");
-  if (c.blackMs !== undefined && !num(c.blackMs, 0, 1000)) errs.push("blackMs: 0 to 1000");
   if (c.enterMs !== undefined && !num(c.enterMs, 0, 2000)) errs.push("enterMs: 0 to 2000");
   if (c.off !== undefined && typeof c.off !== "boolean") errs.push("off: true or false");
-  const size = c.rig && typeof c.rig === "object" ? (c.rig as Record<string, unknown>).size : undefined;
-  const lim = typeof size === "number" && size > 0 ? size : 8192;
-  if (c.sway !== undefined) {
-    const sw = c.sway as Record<string, unknown>;
-    if (!sw || typeof sw !== "object") errs.push("sway: { from, by }");
-    else {
-      if (sw.from !== undefined && !num(sw.from, -lim, lim)) errs.push("sway.from: picture pixels, inside the picture");
-      if (sw.by !== undefined && !num(sw.by, 0, lim)) errs.push("sway.by: picture pixels, 0 or more");
+  for (const [name, ph] of Object.entries(PHASES)) {
+    const p = c[name];
+    if (!p || typeof p !== "object" || Array.isArray(p)) { errs.push(`${name}: { ${[...Object.keys(ph.times), "let", ...ph.fields].join(", ")} }`); continue; }
+    const q = p as Record<string, unknown>;
+    for (const k of Object.keys(q)) if (!(k in ph.times) && k !== "let" && !ph.fields.includes(k)) errs.push(`${name}.${k}: not something ${name} has`);
+    for (const [k, [lo, hi, must]] of Object.entries(ph.times)) {
+      if (q[k] === undefined ? must : !num(q[k], lo, hi)) errs.push(`${name}.${k}: ${lo} to ${hi} ms`);
     }
+    if (Array.isArray(q.let)) for (const pair of q.let) if (Array.isArray(pair) && RESERVED.includes(pair[0])) errs.push(`${name}.let: ${String(pair[0])} is a constant (pi, tau, e)`);
+    const names = checkLets(q.let, ["t", "L"], {}, errs, name);
+    for (const f of ph.fields) if (q[f] !== undefined) checkNumber(q[f], names, {}, errs, `${name}.${f}`);
   }
   if (c.art !== undefined) {
     const a = c.art as Record<string, unknown>;
@@ -225,7 +236,7 @@ export function checkGlasses(spec: unknown): string[] {
 
 /** The art's geometry, as the app reads it (launchCore rigOf). */
 function checkRig(v: unknown): string[] {
-  if (!v || typeof v !== "object") return ["rig: { size, points, box, light, glass, sway }"];
+  if (!v || typeof v !== "object") return ["rig: { size, points, box, light, glass }"];
   const r = v as Record<string, unknown>, errs: string[] = [];
   if (!num(r.size, 16, 8192)) errs.push("rig.size: 16 to 8192 px");
   if (!num(r.points, 16, 2000)) errs.push("rig.points: 16 to 2000 pt (the native splash's imageWidth, for a seamless start)");
@@ -236,8 +247,6 @@ function checkRig(v: unknown): string[] {
   }
   const g = r.glass as Record<string, unknown> | undefined;
   if (g && typeof g === "object" && (!num(g.rTop, 0, size) || !num(g.rBottom, 0, size))) errs.push("rig.glass: rTop and rBottom, px");
-  const sw = r.sway as Record<string, unknown> | undefined;
-  if (!sw || typeof sw !== "object" || !num(sw.from, -size, size) || !num(sw.by, 0, size)) errs.push("rig.sway: { from, by }, px");
   return errs;
 }
 

@@ -134,44 +134,55 @@ describe("served, pushed and carried", () => {
 
 const GLASSES = new URL("../../shared/launch/glasses.json", import.meta.url);
 const glasses = () => JSON.parse(readFileSync(GLASSES, "utf8")) as Record<string, unknown> & { v: number };
-const RIG = { size: 1200, points: 300, box: { x: 32, y: 378, w: 1136, h: 444 }, light: { x: 48, y: 339, w: 797, h: 518 },
-  sway: { from: -44, by: 120 }, glass: { x: 40, y: 387, w: 1120, h: 426.1, rTop: 36.6, rBottom: 206.6 } };
+const RIG = { size: 1200, points: 180, box: { x: 32, y: 378, w: 1136, h: 444 }, light: { x: 48, y: 339, w: 797, h: 518 },
+  glass: { x: 40, y: 387, w: 1120, h: 426.1, rTop: 36.6, rBottom: 206.6 } };
+/** A look with the least a look needs: both phases, timed. */
+const bare = (v: number, more: Record<string, unknown> = {}) => ({ v, wait: { length: 2000 }, open: { length: 500 }, ...more });
 const ART = { glass: "/v1/launch/art/glass-v1.png", light: "/v1/launch/art/streaks-v1.png", frame: "/v1/launch/art/frame-v1.png" };
 
 describe("the glasses: today's launch, on the same path", () => {
-  it("the file passes and is the build's own launch: no art, the dissolve", () => {
+  it("the file passes and is the build's own launch: no art; the motion as formulas, the dissolve", () => {
     const g = glasses();
     expect(checkGlasses(g)).toEqual([]);
     expect(g.art).toBeUndefined();
-    expect(g).toMatchObject({ opening: "dissolve", blackMs: 120, enterMs: 420, breath: 1.022 });
+    expect(g).toMatchObject({ format: 2, enterMs: 420, wait: { length: 2800, hold: 200, first: 1600 }, open: { length: 700, after: 120, shown: "1 - ease" } });
     expect(activeGlasses()?.v).toBe(g.v);
   });
 
   it("finds what the app would not draw as written", () => {
     const v = 2;
-    expect(checkGlasses({ v, opening: "explode" })).toEqual(['opening: "dissolve", "fade" or "cut"']);
-    expect(checkGlasses({ v, colour: "red" })).toEqual(["colour: not something the glasses have"]);
-    expect(checkGlasses({ v, breath: 2, blackMs: -1, enterMs: 5000, off: "yes" })).toHaveLength(4);
-    expect(checkGlasses({ v, art: ART })).toEqual(["rig: art needs its own geometry (launchRig.ts's shape)"]);
-    expect(checkGlasses({ v, art: { ...ART, frame: "http://plain.example.com/f.png" }, rig: RIG })).toEqual(["art.frame: an https URL or a path on this server"]);
-    expect(checkGlasses({ v, art: ART, rig: { ...RIG, box: { x: 0, y: 0, w: 0, h: 1 } } })).toEqual(["rig.box: { x, y, w, h } inside the picture"]);
-    expect(checkGlasses({ v, art: ART, rig: RIG, sway: { by: 40 } })).toEqual([]);
-    expect(checkGlasses({ v: 0 })).toEqual(["v: a whole number, 1 or more"]);
+    expect(checkGlasses(bare(v))).toEqual([]);
+    expect(checkGlasses({ v, wait: { length: 2000 } })).toEqual(["open: { length, after, let, light, scale, shown, curtain }"]);
+    expect(checkGlasses(bare(v, { colour: "red" }))).toEqual(["colour: not something the glasses have"]);
+    expect(checkGlasses(bare(v, { format: 1 }))).toEqual(["format: 2"]);
+    expect(checkGlasses(bare(v, { enterMs: 5000, off: "yes" }))).toHaveLength(2);
+    expect(checkGlasses(bare(v, { wait: { length: 50 } }))).toEqual(["wait.length: 120 to 20000 ms"]);
+    expect(checkGlasses(bare(v, { open: { length: 500, curtain: "1 - u" } }))).toHaveLength(1);
+    expect(checkGlasses(bare(v, { open: { length: 500, wobble: 1 } }))).toEqual(["open.wobble: not something open has"]);
+    expect(checkGlasses(bare(v, { open: { length: 500, let: [["e", "t/L"]], shown: "1 - e" } }))).toEqual(["open.let: e is a constant (pi, tau, e)"]);
+    expect(checkGlasses(bare(v, { wait: { length: 2000, let: [["s", "sin(tau*t/L)"]], light: "40*s", scale: "1 + 0.02*s" } }))).toEqual([]);
+    expect(checkGlasses(bare(v, { wait: { length: 2000, light: "require('fs')" } }))).not.toEqual([]);
+    expect(checkGlasses(bare(v, { art: ART }))).toEqual(["rig: art needs its own geometry (launchRig.ts's shape)"]);
+    expect(checkGlasses(bare(v, { art: { ...ART, frame: "http://plain.example.com/f.png" }, rig: RIG }))).toEqual(["art.frame: an https URL or a path on this server"]);
+    expect(checkGlasses(bare(v, { art: ART, rig: { ...RIG, box: { x: 0, y: 0, w: 0, h: 1 } } }))).toEqual(["rig.box: { x, y, w, h } inside the picture"]);
+    expect(checkGlasses(bare(v, { art: ART, rig: RIG }))).toEqual([]);
+    expect(checkGlasses(bare(0))).toEqual(["v: a whole number, 1 or more"]);
     expect(checkGlasses([])).toEqual(["a glasses look is an object"]);
   });
 
   it("a pushed look with a higher v is served and carried by a phone's bootstrap, beside the motion; a desktop's has neither", () => {
     const g = glasses();
-    expect(pushGlasses({ v: g.v, off: true })).toMatchObject({ ok: false, status: 409 });
-    expect(pushGlasses({ v: g.v + 1, opening: "fade" }, { dry: true })).toEqual({ ok: true, v: g.v + 1 });
+    const fade = { ...g, v: g.v + 1, open: { length: 300, shown: "1 - t/L" } };
+    expect(pushGlasses({ ...g, off: true })).toMatchObject({ ok: false, status: 409 });
+    expect(pushGlasses(fade, { dry: true })).toEqual({ ok: true, v: g.v + 1 });
     expect(activeGlasses()?.v).toBe(g.v);
-    expect(pushGlasses({ v: g.v + 1, opening: "fade" })).toEqual({ ok: true, v: g.v + 1 });
+    expect(pushGlasses(fade)).toEqual({ ok: true, v: g.v + 1 });
     resetLaunchForTests();
-    expect(activeGlasses()).toMatchObject({ v: g.v + 1, opening: "fade" });
-    expect(launchFlags()["app.splash.look"]).toMatchObject({ opening: "fade" });
+    expect(activeGlasses()).toMatchObject({ v: g.v + 1, open: { length: 300 } });
+    expect(launchFlags()["app.splash.look"]).toMatchObject({ open: { shown: "1 - t/L" } });
     expect(launchFlags()["app.launch"]).toEqual(activeLaunch());
     const flags = (formFactor?: "desktop") => (buildBootstrap({ onboarded: true, ...(formFactor ? { formFactor } : {}) }).flags ?? {}) as Record<string, unknown>;
-    expect(flags()["app.splash.look"]).toMatchObject({ v: g.v + 1, opening: "fade" });
+    expect(flags()["app.splash.look"]).toMatchObject({ v: g.v + 1, open: { length: 300 } });
     expect(flags("desktop")["app.splash.look"]).toBeUndefined();
   });
 
@@ -184,8 +195,8 @@ describe("the glasses: today's launch, on the same path", () => {
     expect(got.json()).toMatchObject({ v: g.v });
     expect((await app.inject({ method: "GET", url: "/v1/launch/glasses", headers: { "if-none-match": String(got.headers.etag) } })).statusCode).toBe(304);
     expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/glasses", payload: { v: g.v + 1 } })).statusCode).toBe(401);
-    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/glasses", headers: admin, payload: { v: g.v + 1, opening: "x" } })).statusCode).toBe(400);
-    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/glasses", headers: admin, payload: { v: g.v + 1, art: ART, rig: RIG } })).json()).toMatchObject({ ok: true, v: g.v + 1 });
+    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/glasses", headers: admin, payload: { ...g, v: g.v + 1, open: { length: 300, shown: "x(" } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/glasses", headers: admin, payload: { ...g, v: g.v + 1, art: ART, rig: RIG } })).json()).toMatchObject({ ok: true, v: g.v + 1 });
     expect((await app.inject({ method: "GET", url: "/v1/launch/glasses" })).json().art).toEqual(ART);
     expect((await app.inject({ method: "DELETE", url: "/v1/admin/launch/glasses", headers: admin })).json()).toMatchObject({ ok: true, v: g.v });
     // The art: the shipped files, served as PNGs; a pushed one over them; nothing that is not a name or not a PNG.
