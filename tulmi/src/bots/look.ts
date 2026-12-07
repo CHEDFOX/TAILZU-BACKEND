@@ -38,8 +38,8 @@ export function lookLines(i: LookInput): string[] {
   if (i.has.digest) out.push("their own mail, meetings, course or films: the lines in the knowledge block");
   const apps = (i.apps ?? []).slice(0, 6);
   if (apps.length) out.push(`their own things in ${apps.join(", ")}: that app's tools, read before any change`);
-  const sites = any("site_orders", "site_watch");
-  if (sites.length) out.push(`orders, parcels and bills on sites they are signed in to: ${sites.join(", ")}${i.has.reach ? ", and what the knowledge block says is watched" : ""}`);
+  const sites = any("site_orders", "site_places", "site_watch");
+  if (sites.length) out.push(`orders, parcels, bills and where each page is on sites they are signed in to: ${sites.join(", ")}${i.has.reach ? ", and what the knowledge block says is watched" : ""}`);
   const made = i.tools.filter((n) => /^(?:rows?|table|record|made)_/.test(n));
   if (made.length) out.push("what you keep for them: your own tables' tools");
   const live = any("weather", "currency_convert", "flights_search", "hotels_search");

@@ -184,6 +184,38 @@ words or month. A site with nothing read yet is read now when asked about (`Site
 page is watched and read if its turn has come; on the phone, Xobe's thread reads due orders pages unseen), and the bot
 says so — never "I can't see your history".
 
+## The map of a site
+
+The orders page was the one page of a site X0 knew. So "how do I return this on Myntra", "open my wishlist", "where do I
+change my address" were answered from what a model remembers of the site, which is how somebody gets sent to a page
+that moved two redesigns ago. Now each connected site has a **map** (`src/sites/map.ts`): the address of their orders,
+account, cart, wishlist, saved addresses, payment methods, returns and refunds, order tracking, offers, membership,
+settings and help.
+
+- **Read off the site itself, as them.** A link is a place only by the site's own words and path ("Saved Addresses",
+  `/account/addresses`), on the site's own host, https only; never the small print, never a line of prose, never a
+  guessed address, no search engine, no model. One place a kind: the surest link, then the shortest address.
+- **Every page read while they are signed in adds to it.** The phone's read gathers the page's links with the server's
+  own lists (`MAP_PLACES`) and writes them as a block above the words; the server takes the block off, so the model that
+  reads the orders never sees an address, and judges each line again (`splitNav`), so a page cannot name its own links.
+  The server's own browser gives its links on the page's elements.
+- **The first read passes through their account page** (`history/phone.ts`, `FIND_ACCOUNT`; the server's two looks do the
+  same, `findOrdersPage`): home, then account, then orders. A phone-sized home page keeps most links behind a menu, and
+  the account page is where the rest are. Tried in a real phone-sized browser on a three-page shop: nine places from
+  three pages, an off-site "Cart" ignored.
+- **Kept with the login** (`site_profiles.places`, migration **0128**; addresses, not secrets, so beside the slip). It
+  grows page by page; a place found again takes the newer address. Until the migration is run, sites work as before and
+  the map is simply not kept.
+- **The bot is told it in the least room** (`bots/run.ts` reachOf, `placesTold`): a site the message names gets its
+  places with their addresses, every other site only the names of what is known, and `site_places` (read only) gives any
+  site's full list. It is told to give the page from the map, and to say so when a page is not on it, never to make up
+  an address.
+
+**What it does not do yet.** It maps where pages are, not what is on each one (the steps of a return form, say). A site
+whose menus are buttons rather than links shows little on its home page, so its map fills in from the account and
+orders pages. Shops that refuse a data-centre address could not be tried from a dev box (seven of eighteen opened);
+they are read on the person's own phone, where they do open.
+
 ## The panel
 
 The one place a person touches their cloud browser, and it exists for a reason that cannot be designed around:

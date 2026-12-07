@@ -1,5 +1,14 @@
 # Being built right now (read before you start)
 
+## 7 Dec: A MAP OF EVERY CONNECTED SITE
+
+X0 knew one page of a site, its orders. Now each site they connect is mapped while they are signed in: the address of
+their account, cart, wishlist, addresses, payments, returns, tracking, offers, membership, settings and help, each read
+off the site's own links (never guessed, no model). The phone's first read goes home, account, orders and gathers on
+each; the server's browser does the same. Kept with the login (**migration 0128**, `site_profiles.places`: run it; until
+then nothing breaks and no map is kept). Xobe's bot is told the map for the site a message names and has `site_places`
+for the rest, so "how do I return this on Myntra" gets the real page. Server only. docs/sites.md "The map of a site".
+
 ## 6 Dec: XOBE KEEPS ITS THREAD; BOTS TOLD WHERE TO LOOK; LIVE MODELS
 
 Xobe routed and answered every message as if it were the first, and dropped an answer's buttons. Now: the picker is told

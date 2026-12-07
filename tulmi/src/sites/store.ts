@@ -10,6 +10,7 @@
  *
  * Supabase with the service key when the server has one, else memory (a restart forgets it, as the other stores here).
  */
+import { placesFrom, type Place } from "./map.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { supabase } from "../auth/supabase.js";
@@ -40,6 +41,11 @@ export interface SiteLogin {
    * for (0126). An address on the site's own host, never a secret: kept beside the slip, not inside it.
    */
   ordersUrl?: string;
+  /**
+   * WHERE THINGS ARE ON THIS SITE (sites/map.ts): their cart, their addresses, returns, help… as the site's own links said
+   * while they were signed in (0128). Addresses on the site's own host, never a secret: kept beside the slip.
+   */
+  places?: Place[];
 }
 
 export interface SiteWatch {
@@ -74,6 +80,8 @@ export class SiteStore {
    * it, so a server that ran ahead of its migration still knows who is signed in (and only forgets their orders page).
    */
   private async profileRows<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+    const all = await q("site, blob, who, used_at, fails, orders_url, places");
+    if (!all.error) return all.data;
     const r = await q("site, blob, who, used_at, fails, orders_url");
     if (!r.error) return r.data;
     return (await q("site, blob, who, used_at, fails")).data;
@@ -92,6 +100,7 @@ export class SiteStore {
       site: String(data.site), profile, fails: Number(data.fails ?? 0),
       ...(data.who ? { who: String(data.who) } : {}), ...(ms(data.used_at as string) ? { usedAt: ms(data.used_at as string) } : {}),
       ...(data.orders_url ? { ordersUrl: String(data.orders_url) } : {}),
+      ...(placesFrom(data.places, String(data.site)).length ? { places: placesFrom(data.places, String(data.site)) } : {}),
     };
   }
 
@@ -112,6 +121,7 @@ export class SiteStore {
       site: String(r.site), profile: { cookies: [], ...(onPhone(r.blob) ? { onPhone: true as const } : {}) }, fails: Number(r.fails ?? 0),
       ...(r.who ? { who: String(r.who) } : {}), ...(ms(r.used_at as string) ? { usedAt: ms(r.used_at as string) } : {}),
       ...(r.orders_url ? { ordersUrl: String(r.orders_url) } : {}),
+      ...(placesFrom(r.places, String(r.site)).length ? { places: placesFrom(r.places, String(r.site)) } : {}),
     }));
   }
 
@@ -121,8 +131,9 @@ export class SiteStore {
     const now = Date.now();
     if (!this.db) {
       // The orders page found for this login stays with it: a fresh slip is the same person on the same site.
-      const had = this.logins.get(this.key(ownerId, site))?.ordersUrl;
-      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now, ...(who ? { who } : {}), ...(had ? { ordersUrl: had } : {}) });
+      const was = this.logins.get(this.key(ownerId, site));
+      const had = was?.ordersUrl;
+      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now, ...(who ? { who } : {}), ...(had ? { ordersUrl: had } : {}), ...(was?.places ? { places: was.places } : {}) });
       return;
     }
     await this.db.from("site_profiles").upsert({
@@ -154,6 +165,16 @@ export class SiteStore {
       return;
     }
     await this.db.from("site_profiles").update({ orders_url: url }).eq("owner_id", ownerId).eq("site", site);
+  }
+
+  /** The map of this site (sites/map.ts), as it now stands. Only on a login that is there. */
+  async setPlaces(ownerId: string, site: string, places: Place[]): Promise<void> {
+    if (!this.db) {
+      const got = this.logins.get(this.key(ownerId, site));
+      if (got) got.places = places;
+      return;
+    }
+    await this.db.from("site_profiles").update({ places }).eq("owner_id", ownerId).eq("site", site);
   }
 
   async forgetLogin(ownerId: string, site: string): Promise<void> {

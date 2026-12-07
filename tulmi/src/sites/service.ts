@@ -17,6 +17,7 @@
  * A failed read is not a blank card. The watch keeps what it had, because an empty card reads as "nothing is
  * happening", which is a lie about a parcel that is merely on a page we misread.
  */
+import { mergePlaces, placesOf } from "./map.js";
 import { hostOf, mayUseCloudBrowser, serverBrowserOn, siteAllowed, siteOf, watchLimits } from "./gate.js";
 import { looksSignedOut, readCard, type ReadDeps } from "./read.js";
 import { catalogFor } from "./catalog.js";
@@ -107,6 +108,9 @@ export class Sites {
     const run = (async () => {
       try {
         const found = await findOrdersPage(visit, login.profile as SiteState, site);
+        // The map of the site, off the same two looks (sites/map.ts): their cart, addresses, returns, help…
+        const places = mergePlaces(login.places ?? [], placesOf(found.links, site));
+        if (places.length && JSON.stringify(places) !== JSON.stringify(login.places ?? [])) await this.store.setPlaces(userId, site, places).catch(() => undefined);
         if (!found.url) { this.missed.set(k, this.now()); return undefined; }
         await this.store.setOrdersUrl(userId, site, found.url);
         this.missed.delete(k);
@@ -190,6 +194,8 @@ export class Sites {
       ...(r.fails >= FAILS_BEFORE_SIGN_IN ? { needsSignIn: true } : {}),
       // Held on their phone: the phone reads it, and the screen gives it a reader there.
       ...(r.profile.onPhone ? { onPhone: true } : {}),
+      // Where things are on it, as its own links said (sites/map.ts).
+      ...(r.places?.length ? { places: r.places } : {}),
     }));
   }
 

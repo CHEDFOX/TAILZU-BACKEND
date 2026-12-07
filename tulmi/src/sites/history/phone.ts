@@ -19,7 +19,8 @@
  * above the page.
  */
 import { catalogFor } from "../catalog.js";
-import { FIND_ORDERS } from "../ordersPage.js";
+import { FIND_ACCOUNT, FIND_ORDERS } from "../ordersPage.js";
+import { MAP_PLACES, NAV_END, NAV_START } from "../map.js";
 import { READ_PAGE } from "../phone.js";
 import { imageHosts } from "./pictures.js";
 
@@ -27,6 +28,11 @@ import { imageHosts } from "./pictures.js";
 export function historyRead(site: string, o: { wait?: boolean; hop?: boolean } = {}): string {
   const path = catalogFor(site)?.placePath ?? "";
   return `(function () {
+  // THE MAP OF THE SITE (sites/map.ts): this page's own links to their cart, addresses, returns, help and the rest. Gathered
+  // on every page this read passes through (the home page before a hop too, kept in the tab until the read is sent).
+  var nav = [];
+  try { nav = (${MAP_PLACES})(${JSON.stringify(site)}); } catch (e) {}
+  try { var was = JSON.parse(sessionStorage.getItem("x0-nav") || "[]"); if (was && was.length) nav = was.concat(nav).slice(0, 60); } catch (e) {}
   // A SITE WHOSE ORDERS PAGE IS NOT KNOWN YET (hop; only on a build that can wait): opened at its home page, signed in, it
   // shows its own "Your orders" / "My bookings" link (sites/ordersPage.ts FIND_ORDERS). That link is opened in this same view,
   // once a read, and the page it lands on is the one read. The server keeps where it was (service.ts phoneRead).
@@ -34,10 +40,22 @@ export function historyRead(site: string, o: { wait?: boolean; hop?: boolean } =
     var go = "";
     try { go = (${FIND_ORDERS})(${JSON.stringify(site)}); } catch (e) {}
     var at = location.origin + location.pathname + location.search;
-    var hopped = false;
-    try { hopped = sessionStorage.getItem("x0-orders-hop") === "1"; } catch (e) {}
+    var hopped = false, beenToAccount = false;
+    try { hopped = sessionStorage.getItem("x0-orders-hop") === "1"; beenToAccount = sessionStorage.getItem("x0-acct-hop") === "1"; } catch (e) {}
+    // THROUGH THEIR ACCOUNT PAGE FIRST, once: a phone-sized home page keeps most of its links behind a menu, and the account
+    // page is where the orders link and the rest of the map are (sites/map.ts). The orders link the home page showed is
+    // remembered, in case the account page shows none.
+    if (!hopped && !beenToAccount) {
+      var acct = "";
+      try { acct = (${FIND_ACCOUNT})(${JSON.stringify(site)}); } catch (e) {}
+      if (acct && acct !== at && acct !== go) {
+        try { sessionStorage.setItem("x0-acct-hop", "1"); sessionStorage.setItem("x0-orders-go", go); sessionStorage.setItem("x0-nav", JSON.stringify(nav)); } catch (e) { acct = ""; }
+        if (acct) { location.href = acct; return { wait: true }; }
+      }
+    }
+    if (!go) { try { go = sessionStorage.getItem("x0-orders-go") || ""; } catch (e) {} }
     if (go && go !== at && !hopped) {
-      try { sessionStorage.setItem("x0-orders-hop", "1"); } catch (e) {}
+      try { sessionStorage.setItem("x0-orders-hop", "1"); sessionStorage.setItem("x0-nav", JSON.stringify(nav)); } catch (e) {}
       location.href = go;
       return { wait: true };
     }
@@ -91,6 +109,8 @@ export function historyRead(site: string, o: { wait?: boolean; hop?: boolean } =
     pics.push(said + "\\t" + src);
   }
   if (pics.length) r.text = "[x0-images]\\n" + pics.join("\\n") + "\\n[/x0-images]\\n" + (r.text || "");
+  if (nav.length) r.text = ${JSON.stringify(NAV_START)} + "\\n" + nav.join("\\n") + "\\n" + ${JSON.stringify(NAV_END)} + "\\n" + (r.text || "");
+  try { sessionStorage.removeItem("x0-nav"); } catch (e) {}
   r.text = String(r.text || "").slice(0, 20000);
   return r;
 })()`;

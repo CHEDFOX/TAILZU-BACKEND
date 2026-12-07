@@ -70,7 +70,7 @@ export interface BotPorts {
 /** A person's signed-in sites, as a bot sees them (read only). */
 export interface BotSites {
   snapshot(userId: string): Promise<{
-    logins: Array<{ site: string; onPhone?: boolean; needsSignIn?: boolean }>;
+    logins: Array<{ site: string; onPhone?: boolean; needsSignIn?: boolean; places?: Array<{ kind: string; label: string; url: string }> }>;
     watches: Array<{ id: string; site: string; label: string; state: string; card?: { title: string; line: string; detail?: string; done?: boolean }; readAt?: number }>;
     /** What their orders on a food site say about them (src/sites/history/portrait.ts portraitLines). Words a site wrote: data. */
     habits?: string[];

@@ -102,16 +102,17 @@ export const homeOf = (site: string): string => `https://${site}/`;
  */
 export async function findOrdersPage(
   visit: (o: VisitOptions) => Promise<VisitedPage>, state: SiteState, site: string,
-): Promise<{ url?: string; state: SiteState }> {
+): Promise<{ url?: string; state: SiteState; links: Link[] }> {
+  // `links`: every link the looks passed, for the map of the site (sites/map.ts): nothing is opened twice to draw it.
   const home = await visit({ url: homeOf(site), state });
   const first = bestOrdersLink(linksOf(home), site);
-  if (first) return { url: first, state: home.state };
   const acct = accountLink(linksOf(home), site);
-  if (!acct) return { state: home.state };
+  // The account page is opened even when the home page had the orders link: it is where addresses, payments and the rest are.
+  if (!acct) return { ...(first ? { url: first } : {}), state: home.state, links: linksOf(home) };
   const page = await visit({ url: acct, state: home.state });
   // The account page may itself be where orders are listed ("Your account · Your orders · …").
-  const found = bestOrdersLink(linksOf(page), site);
-  return { ...(found ? { url: found } : {}), state: page.state };
+  const found = first ?? bestOrdersLink(linksOf(page), site);
+  return { ...(found ? { url: found } : {}), state: page.state, links: [...linksOf(home), ...linksOf(page)] };
 }
 
 /**
@@ -138,4 +139,23 @@ export const FIND_ORDERS = `function (site) {
     if (n >= 7 && n > top) { top = n; best = u.origin + u.pathname + u.search; }
   }
   return best;
+}`;
+
+/**
+ * THEIR ACCOUNT PAGE, AS THE PHONE FINDS IT: accountLink above, word for word. The phone's first read of a site passes
+ * through it on the way to their orders (history/phone.ts), as the server's two looks do: it is where the orders link
+ * hides on a phone-sized page, and where their addresses, payments and the rest are linked from (sites/map.ts).
+ */
+export const FIND_ACCOUNT = `function (site) {
+  var ACCOUNT = new RegExp(${JSON.stringify(ACCOUNT)}, "i"), ACCOUNT_PATH = new RegExp(${JSON.stringify(ACCOUNT_PATH)}, "i"), NOT_PATH = new RegExp(${JSON.stringify(NOT_PATH)}, "i");
+  var as = document.querySelectorAll("a[href]");
+  for (var i = 0; i < as.length && i < 600; i++) {
+    var a = as[i], u;
+    try { u = new URL(a.href); } catch (e) { continue; }
+    var h = u.hostname.toLowerCase();
+    if (u.protocol !== "https:" || !(h === site || h.slice(-site.length - 1) === "." + site) || NOT_PATH.test(u.pathname)) continue;
+    var said = String(a.innerText || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 120);
+    if (ACCOUNT.test(said) || ACCOUNT_PATH.test(u.pathname)) return u.origin + u.pathname + u.search;
+  }
+  return "";
 }`;
