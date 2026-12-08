@@ -110,7 +110,9 @@ export function lintTree(root: Node, opts: LintOpts = {}): string[] {
     // An image needs a source neither client has to guess at: a literal `{ url }`, or `bind: { source }` — a path to
     // one in the screen's state, which the renderer writes into the prop before the component ever sees it (the
     // insert card draws the file still on the phone that way, since nothing serves an uploaded one back).
-    if (n.type === "Image" && !(n.props?.source as { url?: string } | undefined)?.url
+    // A picture the build carries (`{ asset }`, the bot's face in Xobe's header) needs no address either.
+    const src = n.props?.source as { url?: string; asset?: string } | undefined;
+    if (n.type === "Image" && !src?.url && !src?.asset
       && typeof (n.bind as Record<string, unknown> | undefined)?.source !== "string") bad.push("an image without a { url } source");
     // VOCABULARY-2 SYNTAX, not just vocabulary-2 node types. A screen that says no `needs` skips the publish gate
     // and lint altogether (sdui2/gate.ts isVocab1), which is what keeps today's screens costing nothing — so the

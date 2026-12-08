@@ -72,6 +72,10 @@ An empty thread opens on the bot in a dashed box. **One bot, in one place:**
 Only on an empty thread: someone who already has turns gets their thread and no hello over it. A build that cannot
 move (no `BotsMotion`) draws the hello still, inside the box. Closing the card ends the welcome on Talk and Home alike.
 
+Xobe's header face: for a phone that declares `LaunchFace` (and when a face look and `face-rig.json` are served) the pinned head
+draws the bot's face (`{asset:"LaunchFace"}`, bundled) in place of the dotted mark, over the same 30 pt slot and with the same tap, so the
+launch can fly onto it (docs/launch.md "Format 3"). The first-run welcome and Xode's non-pinned setup keep the dots (`dots:true`).
+
 ## 2. The two marks: "/" and "@"
 
 Both are read **for nothing** (`botsBots/talkWords.ts`, pure, no model), and neither is taken on the client's word.
