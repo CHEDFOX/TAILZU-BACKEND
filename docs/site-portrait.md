@@ -167,8 +167,8 @@ real sites; the addresses in the sample are on the real image hosts so they pass
 
 ## 4b. Money and manners
 
-* One tiny model call per changed orders page, capped at `SITE_ORDERS_PAISE` (60). The taste profile, once per change
-  of orders (`SITE_TASTE_PAISE`, 90). New places, at most once a day and per live ask (`SITE_DISCOVER_PAISE`, 160). The
+* One tiny model call per changed orders page, capped at `SITE_ORDERS_PAISE` (150: at 60 it was under the call's own worst case and every read was refused). The taste profile, once per change
+  of orders (`SITE_TASTE_PAISE`, 140). New places, at most once a day and per live ask (`SITE_DISCOVER_PAISE`, 160). The
   portrait, the ask and the plan cost nothing.
 * Nothing is spent: the cart is the site's, and paying is the person's own tap on the site.
 * "Forget what I learned" deletes the orders and the read marks (`DELETE /sites/history/:site`).

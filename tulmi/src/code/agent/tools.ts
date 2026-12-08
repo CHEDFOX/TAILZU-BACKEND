@@ -850,7 +850,10 @@ export class Tools {
     const tail = out.outputTail.length > RESULT_MAX_CHARS - 400 ? out.outputTail.slice(-(RESULT_MAX_CHARS - 400)) : out.outputTail;
     await this.log(call, "command", short(cmd, 200), undefined, { exitCode: out.exitCode, durationMs: out.ms ?? out.minutes * 60_000, summary: short(out.outputTail.trim().split("\n").at(-1) ?? "", 140) });
     const took = out.ms !== undefined && out.ms < 60_000 ? `${(out.ms / 1000).toFixed(1)} seconds` : `${out.minutes} minute${out.minutes === 1 ? "" : "s"}`;
-    return { ok: true, content: `Exit code ${out.exitCode}${out.exitCode === 0 ? " (it passed)" : " (it failed)"}, ${took}. The end of what it printed:`, data: tail, label: short(commands[0]!, 80) };
+    // A formatter or a fixer told to write (prettier --write, eslint --fix, black, gofmt -w): it wrote on the copy, and the copy is not the change.
+    // Said here, at the moment it matters: a job otherwise "fixes" the style check this way, sees it pass in the run, and fails it at the commit.
+    const wrote = writesInPlace(cmd) ? " That command rewrote files on the copy only, and what a command writes is not kept: see what it changed with `git diff` in a run, and make those changes with edit_file or write_file." : "";
+    return { ok: true, content: `Exit code ${out.exitCode}${out.exitCode === 0 ? " (it passed)" : " (it failed)"}, ${took}.${wrote} The end of what it printed:`, data: tail, label: short(commands[0]!, 80) };
   }
 
   // ---------------------------------------------------------------- the web
@@ -937,6 +940,15 @@ export function maskSecretLines(path: string, numbered: readonly string[]): { li
   });
   if (!held || unnamed || scanForSecrets([{ path, content: lines.join("\n") }]).length > 0) return null;
   return { lines, held };
+}
+
+/** Whether a command runs a formatter or a fixer that rewrites files where they are. */
+export function writesInPlace(cmd: string): boolean {
+  // One command at a time: a "--check" belongs to the command it is on.
+  return cmd.split(/\n|;|&&|\|\|?/).some((c) => {
+    if (/--check\b|--diff\b|--list-different\b|\s-l\b/.test(c)) return false;
+    return /\bprettier\b.*\s(?:--write|-w)\b|\beslint\b.*\s--fix\b|\bbiome\b.*\s(?:--write|--fix)\b|\bruff\b.*\s(?:--fix|format)\b|\bgofmt\b.*\s-w\b|\bcargo\s+fmt\b|\b(?:black|isort)\s|\bnpm\s+run\s+(?:format|lint:fix|fix)\b/.test(c);
+  });
 }
 
 /** A line of grep output that looks like it holds a secret is replaced by a note, as read_file withholds a file's text. */

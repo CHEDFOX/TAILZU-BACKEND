@@ -410,7 +410,7 @@ describe("the budget", () => {
     expect(r.fake.pulls(r.repo)).toHaveLength(0);
     expect(s.work.staged.map((f) => f.path)).toEqual(["src/util.ts"]);
     expect(s.verify).toMatchObject({ ran: true, ok: false });
-    expect(j.spentPaise).toBe(306);
+    expect(j.spentPaise).toBe(206);
     const told = r.toldOf("needs_you");
     expect(told).toHaveLength(1);
     // Honest about why: what is left is NOT nothing, it is less than the next step's reservation, and the report says so, in usage words.

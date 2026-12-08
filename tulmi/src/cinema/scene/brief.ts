@@ -18,7 +18,7 @@ import { askJson, cut, fence, type ModelCtx } from "../../code/work/model.js";
 import { asDataUrl } from "./eye.js";
 
 /** What reading one picture may cost, in paise: a look and a short answer. */
-export const BRIEF_CAP_PAISE = 30;
+export const BRIEF_CAP_PAISE = 90;
 
 export const BriefReply = z.object({
   subject: z.string(),

@@ -125,7 +125,7 @@ Now and then Blip, the app's little bot, stands beside the first picture (or cal
 
 ## 9. Money
 
-The call goes through the request's meter, so it comes off the bot's own request and day like every other call of the turn: at most `SHOW_CAP_PAISE` (40, as the memory note), never with under 4 paise left, and the memory step is given what is left after the drawing's share. The input is capped (600 characters of the ask, 2,400 of the answer, 8 links) and the answer at 600 tokens.
+The call goes through the request's meter, so it comes off the bot's own request and day like every other call of the turn: at most `SHOW_CAP_PAISE` (70, as the memory note), never with under 4 paise left, and the memory step is given what is left after the drawing's share. The input is capped (600 characters of the ask, 2,400 of the answer, 8 links) and the answer at 600 tokens.
 
 ## 10. Adding a block
 

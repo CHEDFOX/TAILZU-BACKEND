@@ -824,7 +824,10 @@ async function modelTurn(r: Run): Promise<void> {
   const money = await r.money();
   const route = await planRoute("write_code", s.classification!, {
     failures: w.badTurns + w.fixRounds, ...(w.lastTier ? { lastTier: w.lastTier as never } : {}), filesTouched: r.tools.changes.size,
-  }, { ...(d.routeStats ? { store: d.routeStats } : {}), budget: { remainingPaise: money.remaining, inputChars: ctx.chars, maxTokens: WORK_TOKENS }, tiers: tiersForTurn(r) });
+  }, { ...(d.routeStats ? { store: d.routeStats } : {}), budget: { remainingPaise: money.remaining, inputChars: ctx.chars }, tiers: tiersForTurn(r) });
+  // No `maxTokens` in that budget: tiersForTurn already holds each tier to what a work turn asks of it (workTokens: the answer AND the room a thinking
+  // tier is given). Capped at the answer alone, the router found the strong tier affordable, the gateway then counted the thinking too and refused the
+  // very call the router had chosen, and the job stopped for money with a third of its budget unspent instead of going on on a tier it could pay for.
   if (route.stop) throw new BudgetStop(route.needPaise ?? 0);
 
   const call = d.call ?? callModel;

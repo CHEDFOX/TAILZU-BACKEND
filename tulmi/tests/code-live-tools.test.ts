@@ -3,7 +3,7 @@
  * (a fake room that uses the real search code) when it has one, and from GitHub's API as they always were when it has not.
  */
 import { describe, expect, it } from "vitest";
-import { Tools, AGENT_TOOLS, AGENT_TOOL_NAMES, nameForms } from "../src/code/agent/tools.js";
+import { Tools, AGENT_TOOLS, AGENT_TOOL_NAMES, nameForms, writesInPlace } from "../src/code/agent/tools.js";
 import { initialState } from "../src/code/agent/types.js";
 import type { ViewerEvent } from "../src/code/live/protocol.js";
 import { FakeRoom, FakeWorkspace, fakeLog } from "./live-fakes.js";
@@ -407,5 +407,12 @@ describe("progress for the app's live view", () => {
       runStep: async () => ({ status: "cancelled", reason: "x" }), closedSource: false, now: () => 1, progress: () => { throw new Error("the view is down"); },
     });
     expect(await tools.exec({ id: "c", name: "note", arguments: '{"text":"fine"}' })).toMatchObject({ ok: true });
+  });
+});
+
+describe("a formatter told to write", () => {
+  it("is known for what it is: it rewrites the copy, which is not the change", () => {
+    for (const c of ["npx prettier --write lib/a.js >/dev/null; npm run check", "eslint . --fix", "black src/", "gofmt -w .", "cargo fmt", "npm run format", "ruff format x.py"]) expect(writesInPlace(c), c).toBe(true);
+    for (const c of ["npx prettier --check lib", "npm test", "black --check src", "gofmt -l .", "cargo fmt --check", "ruff check .", "ruff format --check ."]) expect(writesInPlace(c), c).toBe(false);
   });
 });

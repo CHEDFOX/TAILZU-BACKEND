@@ -26,7 +26,7 @@ import type { Shown } from "./types.js";
 export const ShowReply = z.object({ blocks: z.array(z.unknown()), lists: z.unknown().optional(), blip: z.unknown().optional() });
 
 /** The most one drawing may cost, in paise (the bot's memory note has the same). */
-export const SHOW_CAP_PAISE = 40;
+export const SHOW_CAP_PAISE = 70;
 /** Below this left on the request, no drawing is asked for. */
 const SHOW_MIN_PAISE = 4;
 const SHOW_TOKENS = 600;

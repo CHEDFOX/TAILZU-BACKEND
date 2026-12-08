@@ -13,8 +13,8 @@
  *   - the global fetch, for POST openrouter.ai/api/v1/chat/completions (the e2e harness's own door) and GET /key.
  *
  * The product keeps its own ladders and prices: Claude answers IN PLACE of the model it asks for (the small Claude model
- * for the small tiers, the big one for code, strong and review), priced as that model, so budgets and ceilings behave as
- * in production. What Claude really charged is printed when the process ends. A request that asks for a stream gets
+ * for the small tiers, the big one for code, strong and review), priced as that model is on OpenRouter's own price list,
+ * so budgets and ceilings behave as in production. What Claude really charged is printed when the process ends. A request that asks for a stream gets
  * one, built from the whole answer. Everything else (the price list, speech, pictures) goes out untouched.
  * DOOR_DUMP=<file> writes every request and answer to it, a JSON line each, to read what a model was really told.
  * Without a Claude key, or with a real OpenRouter key, loading this does nothing.
@@ -24,6 +24,7 @@ import OpenAI from "openai";
 import { claudeClient, claudeKey } from "./claude-client.js";
 
 const KEY = claudeKey();
+const realFetch = globalThis.fetch;
 const hasRouter = !!process.env.OPENROUTER_API_KEY && !/placeholder|unused|claude-door/.test(process.env.OPENROUTER_API_KEY);
 
 /** The calls made through the door, for a script that wants to report them. */
@@ -51,7 +52,28 @@ async function standIn(asked: string): Promise<{ claude: string; usdPerMIn?: num
       for (const m of t.models) if (!standIns.has(m)) standIns.set(m, { claude: big ? BIG : SMALL, usdPerMIn: t.usdPerMIn, usdPerMOut: t.usdPerMOut });
     }
   }
-  return standIns.get(asked) ?? { claude: /sonnet|opus/.test(asked) ? BIG : SMALL };
+  const tier = standIns.get(asked) ?? { claude: /sonnet|opus/.test(asked) ? BIG : SMALL };
+  // What the asked-for model itself costs on OpenRouter, from its public price list: that, not the tier's worst rung, is what the product is
+  // charged in production (the gateway reads the charge off the answer), so a job's budget lasts here as long as it lasts there.
+  const live = (await catalog()).get(asked);
+  return live ? { claude: tier.claude, ...live } : tier;
+}
+
+let prices: Promise<Map<string, { usdPerMIn: number; usdPerMOut: number }>> | null = null;
+function catalog(): Promise<Map<string, { usdPerMIn: number; usdPerMOut: number }>> {
+  prices ??= (async () => {
+    const out = new Map<string, { usdPerMIn: number; usdPerMOut: number }>();
+    try {
+      const res = await realFetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(15_000) });
+      const j = (await res.json()) as { data?: Array<{ id?: string; pricing?: { prompt?: string; completion?: string } }> };
+      for (const m of j.data ?? []) {
+        const i = Number(m.pricing?.prompt) * 1e6, o = Number(m.pricing?.completion) * 1e6;
+        if (m.id && Number.isFinite(i) && Number.isFinite(o) && i > 0) out.set(m.id, { usdPerMIn: i, usdPerMOut: o });
+      }
+    } catch { /* no price list: the tier's own prices stand */ }
+    return out;
+  })();
+  return prices;
 }
 
 type Completion = { model: string; choices: Array<{ message: { content: string; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }> }; finish_reason: string }>; usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number; cost: number } };
@@ -96,7 +118,6 @@ if (KEY && !hasRouter) {
     return whole.then((r) => ({ async *[Symbol.asyncIterator]() { yield* pieces(r); } }));
   };
 
-  const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (/^https:\/\/openrouter\.ai\/api\/v1\/key\b/.test(url)) return Response.json({ data: { label: "claude-door" } });

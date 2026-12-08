@@ -401,7 +401,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       const changes = glanceChanges(input, payload);
       if (changes.length >= Math.max(1, k.flag("x0.digest.min", 3))) {
         digest = await digestFor(user.id, changes, hg, before.digest, {
-          ...(o.digest?.call ? { call: o.digest.call } : {}), waitMs: k.flag("x0.digest.waitMs", 2500), maxPaise: k.flag("x0.digest.maxPaise", 5), now,
+          ...(o.digest?.call ? { call: o.digest.call } : {}), waitMs: k.flag("x0.digest.waitMs", 2500), maxPaise: k.flag("x0.digest.maxPaise", 20), now,
           save: (d) => store.update(user.id, (s) => ({ ...s, digest: d })),
         });
       }

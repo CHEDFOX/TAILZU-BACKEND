@@ -21,7 +21,8 @@ export const BotBriefReply = z.object({
   not: z.string().max(300),
 }).strict();
 
-const BRIEF_CAP_PAISE = 10;
+// At least the call's worst case on its tier (tests/call-ceilings.test.ts): at 10 the gateway refused every brief before it was asked.
+const BRIEF_CAP_PAISE = 30;
 export const BRIEF_MAX = 240;
 
 export interface BriefDeps { call?: CallFn; gateway?: GatewayDeps; signal?: AbortSignal }
