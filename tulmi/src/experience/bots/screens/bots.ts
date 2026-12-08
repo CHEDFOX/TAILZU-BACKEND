@@ -52,13 +52,14 @@ import { homeOn, planOn } from "../../../botsBots/planSwitch.js";
 import { planHomeDesk, planHomePhone, planDayQuery, type PlanDayData } from "./bots/planHome.js";
 import { planMakeScreens } from "./bots/planMake.js";
 import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
-import { TALK_THREADS_PATH, talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
+import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, type WallData } from "./bots/wall.js";
 import { wallBotPage, wallMePage, wallPostPage } from "./bots/wallPages.js";
 import { wallLookPage } from "./bots/wallLook.js";
 import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage } from "../../../wall/index.js";
-import { botSessions, newSessionKey, SESSION_STATE, type BotSession } from "./bots/botSessions.js";
+import { talkKey } from "./bots/botSessions.js";
+import { openTalkTo } from "./shell/modeHead.js";
 import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
 import type { CircleView } from "../../../oracle/people.js";
@@ -96,14 +97,11 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   // `o.slug` is for a page that is a TAB: a tab root is fetched with no params, so there is nowhere to read one from.
   const slug = o.slug ?? slugParam(ctx);
   if (!slug) return {};
-  const [bot, memory, linked, chat, sessions, sky, about, mail, meet, cinema, notes, circle, today, suggestions] = await Promise.all([
+  const [bot, memory, linked, chat, sky, about, mail, meet, cinema, notes, circle, today, suggestions] = await Promise.all([
     deps.api<{ bot?: BotView }>("GET", `/v1/bots/${enc(slug)}`).then((r) => r.bot).catch(() => undefined),
     deps.api<Memory>("GET", `/v1/bots/${enc(slug)}/memory`).catch(() => undefined),
     deps.api<{ connectors: Linked[] }>("GET", `/v1/bots/${enc(slug)}/connectors`).then((r) => r.connectors).catch(() => undefined),
     deps.api<{ turns: Turn[] }>("GET", `${A}/chat/${enc(slug)}?limit=${turnsLimit}`).then((r) => r.turns).catch(() => undefined),
-    // THIS BOT'S CONVERSATIONS: what its page is now (screens/bots/botSessions.ts). The store was built before any
-    // screen drew it (botsBots/sessions.ts), so this is the first read of it.
-    deps.api<{ sessions: BotSession[] }>("GET", `${A}/sessions/${enc(slug)}`).then((r) => r.sessions).catch(() => undefined),
     // Chamen's own card: when and where they were born (routes/bots/oracle.ts).
     slug === "oracle" ? deps.api<OracleSkyView>("GET", "/v1/oracle/sky").catch(() => undefined) : Promise.resolve(undefined),
     // And whether its last card is owed: the person's name and gender, as the About you card reads them.
@@ -133,7 +131,7 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
     ? await deps.api<{ moves: Moves | null }>("GET", `/v1/bots/${enc(slug)}/health/moves`).then((r) => r.moves).catch(() => undefined)
     : undefined;
   return {
-    bot, memory, linked, turns: chat, ...(sessions ? { sessions } : {}), ...(moves ? { moves } : {}),
+    bot, memory, linked, turns: chat, ...(moves ? { moves } : {}),
     ...(sky ? { sky } : {}), ...(about ? { about } : {}), ...(mail ? { mail } : {}), ...(meet ? { meet } : {}),
     ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(today ? { today } : {}), ...(suggestions?.length ? { suggestions } : {}), ...(made?.blueprint ? { made } : {}),
   };
@@ -191,26 +189,23 @@ function botPhone(ctx: BotsCtx, d: BotPageData) {
       mono(apiLine(bot.slug)),
     ], { gap: 8, paddingVertical: 14, paddingHorizontal: 16 }, open(SCREENS.keys, { slug: bot.slug }))]),
   ];
-  // THE PAGE IS THIS BOT'S CONVERSATIONS, not one running chat with a box under it (screens/bots/botSessions.ts).
-  // A box at the foot of a list asks "add to which one?"; the one way to begin is the round "+", and a conversation
-  // is carried on by tapping it. With none yet, what the bot is FOR and a few things to say, as before.
-  const sessions = botSessions(ctx, look, d.sessions);
+  // ONE CHAT WITH EACH BOT, talked to on Talk with the bot chosen (screens/bots/botSessions.ts talkKey): the page says what
+  // the bot is FOR and a few things to say — each sent to its chat, which then opens — and its foot is the way in.
+  const say = (words: string) => call("POST", `${A}/chat/${enc(bot.slug)}`, { message: words }, { ok: openTalkTo(bot.slug), fail: toast("Couldn't send that. Try again.", true) });
   return page(ctx, {
     title: bot.name, nav: bot.slug,
-    state: { ...SESSION_STATE, ...(bot.skills.health ? HEALTH_PAGE_STATE : {}) },
+    state: { ...(bot.skills.health ? HEALTH_PAGE_STATE : {}) },
     // A page that draws a health number is never kept on the device (kit page keep), so none of it reaches the phone's
     // AsyncStorage cache and from there the device backup and iCloud (docs: perms §4.6).
     ...(bot.skills.health ? { keep: false as const } : {}),
     body: [
       phoneHead(look, bot.name, stateLine(ctx, bot), undefined, headerBuddy(ctx, bot.slug, { color: look.color, lookTo: "down", thinkWhen: ANSWERING })),
-      ...(sessions.length
-        ? sessions
-        : [col([body(bot.purpose, { color: C.grey70 }), row(starters(bot.slug, bot.purpose).map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })], { gap: 12 })]),
+      col([body(bot.purpose, { color: C.grey70 }), row(starters(bot.slug, bot.purpose).filter((s) => s.trim()).map((s) => chip(s, { onPress: seq(toast("Asking…"), say(s)) })), { gap: 8, flexWrap: "wrap" })], { gap: 12 }),
       listCard([...movesLine(ctx, bot, d.moves), ...info]),
       // The numbers come in while the page is open, and only then: ask: false never prompts (docs: perms §4.3).
       ...healthRefresh(ctx, bot),
     ],
-    footer: [newSessionKey(ctx, bot.slug)],
+    footer: [talkKey(ctx, { slug: bot.slug, name: bot.name, look })],
   });
 }
 
@@ -814,7 +809,8 @@ export const botsScreens: BotsScreen[] = [
   }),
   screen<TalkThreadsData>({
     id: SCREENS.talkThreads,
-    load: (_ctx, deps) => deps.api<TalkThreadsData>("GET", TALK_THREADS_PATH).catch(() => ({ down: true })),
+    // No list to read: every chat is one now, and this only points to it (talkThreads.ts).
+    load: () => Promise.resolve({}),
     build: (ctx, d) => talkThreadsPage(ctx, d),
   }),
   // One of Chamen's reels (screens/bots/oracleReel.ts): what it is and "Write it", or its pages (oracle/reels.ts).

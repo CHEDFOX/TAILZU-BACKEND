@@ -199,7 +199,7 @@ export function withAside(resp: ScreenResponse, aside: Node[], width = 380): Scr
 
 /**
  * The failure page: what could not be read, and the way back. `home`: it IS Xode's home (the list could not be read), which has
- * the Talk/Xode switch over it and no back arrow, like the home it stands in for (shell/modeHead.ts).
+ * the bot switcher over it and no back arrow, like the home it stands in for (shell/modeHead.ts).
  */
 export function unreachable(ctx: BotsCtx, what: string, o: { nav?: string; home?: boolean } = {}): ScreenResponse {
   return page(ctx, {
@@ -344,7 +344,7 @@ export const CODE_BUSY = { any: [{ truthy: "starting" }, { truthy: "asking" }] }
 
 /**
  * The window's top line on the getting-started pages: back (the step before), "Xode", the steps. `null`: no back — the last step
- * is Xode's own home, and Xode's home has no way back out (the Talk/Xode switch is how you leave it: shell/modeHead.ts).
+ * is Xode's own home, and Xode's home has no way back out (the bot switcher is how you leave it: shell/modeHead.ts).
  */
 export const enterTop = (to: ActionRef | null, current: number): Node =>
   row([...(to ? [backButton(to)] : []), meta("Xode", { size: 13 }), grow(), enterSteps(current)], { gap: 6 });

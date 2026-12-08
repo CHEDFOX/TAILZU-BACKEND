@@ -4,8 +4,11 @@
  *
  * It is the file shared/launch/launch.json, or one pushed since (PUT /v1/admin/launch) with a higher v. Every phone's
  * bootstrap carries it whole as "app.launch"; the app keeps it with the rest of the bootstrap and plays it from the next
- * start (TAILZU-FRONTEND app/src/launch/launchMotion.ts). A launch the app cannot compile is not played: the copy the
- * build carries is. docs/launch.md has the format.
+ * start. A launch the app cannot compile is not played: the copy the build carries is. docs/launch.md has the format.
+ *
+ * ONLY OLDER BUILDS PLAY IT. From the visor icon on, the app's launch is the splash's white turning to the head's black
+ * (TAILZU-FRONTEND app/src/launch/LaunchCurtain.tsx), and the app no longer reads "app.launch" or carries a compiler.
+ * It is still sent, for the builds in the field; leave it as it is.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

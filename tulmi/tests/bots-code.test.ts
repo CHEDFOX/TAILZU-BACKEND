@@ -255,7 +255,8 @@ describe("the screens, for the phone and the window", () => {
       if (client === "phone") expect(new Set(seen.map((x) => x.path)).size).toBe(1);
       // Meet: he is the one there, not the Blip; a build without BotBuddy keeps the Blip.
       const meet = await build("bots.code.start", client, { step: "meet" }, meetApi, BUDDY);
-      expect(meet.json).not.toContain("/blip/");
+      // The bots' faces in the head's switcher (shell/modeHead.ts) are their heads, not the Blip: left out of the look.
+      expect(meet.json.replace(/\/blip\/bots\/head-[a-z0-9-]+\.png/g, "")).not.toContain("/blip/");
       const plain = await build("bots.code.start", client, { step: "meet" }, meetApi, ["BotsKit", "BotsMotion"]);
       expect(plain.json).toContain("/blip/");
       expect(plain.json).not.toContain("BotBuddy");

@@ -558,6 +558,7 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "media.noAudio": "I didn't hear anything. Try again.",
   "media.noWords": "I didn't catch that. Try again.",
   "media.onCall": "Not while you're on a call.",
+  "media.pastedName": "Pasted picture",
   "media.pickFailed": "Couldn't open your files. Try again.",
   "media.playFailed": "Couldn't play that. Try again.",
   "media.sendFailed": "Couldn't send that file. Try again.",
@@ -605,6 +606,7 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "toast.photosDenied": "Photos permission denied",
   "toast.photosFailed": "Couldn't save",
   "toast.photosSaved": "Saved to Photos",
+  "toast.pictureCopied": "Picture copied",
   "toast.shareFailed": "Couldn't open share sheet",
   "toast.shareFileFailed": "Couldn't share file",
   "toast.smsFailed": "Couldn't open Messages",
@@ -620,6 +622,8 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "ui.MentionField.backToBots": "Back to bots",
   "ui.MentionField.remove": "Remove",
   "ui.MentionField.send": "Send",
+  "ui.PasteHold.a11y": "Paste picture",
+  "ui.PasteHold.label": "Paste",
   "ui.VoiceButton.errorMic": "Couldn't start the microphone. Try again.",
   "ui.VoiceButton.errorNoAudio": "No audio captured",
   "ui.VoiceButton.errorPermission": "Microphone permission denied",
@@ -818,8 +822,11 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   ],
   "app.quickActions.max": 4,
   "app.splash.firstRunMediaWaitMs": 4500,
+  "app.splash.holdMs": 200,
   "app.splash.maxHoldMs": 7000,
   "app.splash.mediaWaitMs": 1500,
+  "app.splash.moveMs": 1400,
+  "app.splash.openMs": 700,
   "app.tabs.dockPaddingTop": 10,
   "app.tabs.iconSize": 26,
   "app.tabs.lift": 6,
@@ -1498,6 +1505,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.page.treeBudgetMs": 1200,
   "desktop.page.treeChars": 40000,
   "desktop.paste.delayMs": 120,
+  "desktop.paste.mostFiles": 8,
   "desktop.paste.restoreClipboard": true,
   "desktop.paste.restoreMs": 400,
   "desktop.pauseFlush.default": true,
@@ -2287,6 +2295,9 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "ui.MorphOut.fadeAt": 0.82,
   "ui.MorphOut.size": 128,
   "ui.MorphOut.windup": 0.16,
+  "ui.PasteHold.height": 36,
+  "ui.PasteHold.stayMs": 8000,
+  "ui.PasteHold.width": 84,
   "ui.PersonBot.everyS": [
     16,
     36
@@ -2556,5 +2567,6 @@ export const APP_KNOB_DYNAMIC: readonly string[] = [
   "motion.sharedDamp",
   "motion.sharedK",
   "motion.sharedMs",
-  "postLanguageScreenId"
+  "postLanguageScreenId",
+  "ui.PasteHold.holdMs"
 ];

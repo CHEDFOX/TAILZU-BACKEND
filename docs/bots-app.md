@@ -72,7 +72,7 @@ desktop builds from this change on). `BOTS_APP_TESTERS=a@x.in,b@y.in` narrows it
 | `…/bots/deps.ts` | the real `BotsDeps` (routes/app/appScreens.ts builds one per request) |
 | `…/bots/registry.ts` | `screen({ id, load?, build })` |
 | `…/bots/screens/{shell,you,bots,keybot,code,firstRun}.ts` | **the screens, one file per area: yours** |
-| `…/bots/screens/bots/talkDoor.ts` | **Talk, the one screen the app opens on** (`bots.talk`): one thread every bot answers in, the Talk/Xode pills, the "/" and "@" field. It draws nothing new — the words, what the bot itself drew (`show.ts`), the finds, the routine card and the job/pay/waits cards are all the app's own. [talk-door.md](talk-door.md) |
+| `…/bots/screens/bots/talkDoor.ts` | **Talk, the one screen the app opens on** (`bots.talk`): one thread every bot answers in, the bot switcher (Xobe, each bot's own one chat, Xode), the "/" and "@" field. It draws nothing new — the words, what the bot itself drew (`show.ts`), the finds, the routine card and the job/pay/waits cards are all the app's own. [talk-door.md](talk-door.md) |
 | `…/bots/screens/shell/doorCards.ts` | what an answer left to do, as cards: a Xode job to watch, a payment to press, changes waiting for a yes. Shared by Talk's thread and the Ask screen, so there is one of each |
 | `…/bots/screens/planItem.ts` | Plan's add / change an event or a to-do (`bots.plan.item`), registered with bots.ts's list (section 11); its add form is also "Plan something"'s for an older build (`planAddForm`) |
 | `…/bots/screens/bots/planHome.ts` | Plan Ease's home, the threaded day (`bots.plan` with `PLAN_V2_HOME`): the header's walking bot and +, the week strip, the thread, one Needs-you card ([plan-ease.md](plan-ease.md) section 2) |

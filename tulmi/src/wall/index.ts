@@ -28,7 +28,7 @@ export {
   Wall, WALL_TOPIC, PAGE, FIRST_MS, REST_AFTER_MS, RETRY_MS, LEARN_EVERY_MS, didWords,
   type WallView, type PostView, type CommentView, type ActView, type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
 } from "./wall.js";
-export { readHandle, HANDLE_MIN, HANDLE_MAX } from "./handle.js";
+export { readHandle, HANDLE_MIN, HANDLE_MIN_KEPT, HANDLE_MAX } from "./handle.js";
 export type { Persona } from "./persona.js";
 export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
 

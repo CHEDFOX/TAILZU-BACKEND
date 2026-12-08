@@ -5,7 +5,7 @@
  * not; the routes serve it and only the admin pushes or takes one back. When the app's repo sits beside this one, its
  * own compiler plays the same file.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
@@ -124,13 +124,5 @@ describe("served, pushed and carried", () => {
     expect((await app.inject({ method: "GET", url: "/v1/launch" })).json().v).toBe(c.v + 1);
     expect((await app.inject({ method: "DELETE", url: "/v1/admin/launch", headers: admin })).json()).toMatchObject({ ok: true, v: c.v });
     await app.close();
-  });
-
-  it("the app's own compiler plays the same file (when the app's repo sits beside this one)", async () => {
-    const core = new URL("../../../TAILZU-FRONTEND/app/src/launch/launchCore.ts", import.meta.url);
-    if (!existsSync(core)) return;
-    const { launchMotion } = (await import(core.href)) as { launchMotion: (s: unknown) => { v: number; length: number } };
-    const pushed = { ...launch(), v: launch().v + 7 };
-    expect(launchMotion(pushed).v, "compiles: a launch that did not would play the build's own v").toBe(pushed.v);
   });
 });

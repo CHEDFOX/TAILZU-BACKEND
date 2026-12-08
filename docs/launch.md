@@ -1,5 +1,21 @@
 # The phone's launch: motion from the server
 
+> **Only builds before the visor icon play this.** From the visor icon on, the app's launch is its own. Today's is the
+> glasses: the bot's red visor alone in the middle of a black screen, the light on its glass swaying, and then the
+> glasses dissolving into the black and, a beat later, the app there at once (TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx`, the
+> numbers in `launchCore.ts`). Its beats are the knobs `app.splash.holdMs` (still), `moveMs` (one pass of the light
+> across the glass) and `openMs` (the opening). The build before it (the head on white, its antennas swinging) read
+> `visorMs` in place of `openMs`, and the one before that `turnMs` in place of `moveMs`: each falls back to its own
+> value now that the server no longer sends those.
+>
+> **The build before this dissolve opened onto a colour the server decided** (this build keeps reading it but does not use it), by what the first screen says its ground
+> is: the Screen node's `style.background` or `backgroundColor` (a plain opaque `#RGB`/`#RRGGBB`, or a `$color.name` from
+> the theme), else the theme's `color.bg`. A ground as dark as the launch itself (every channel under 32), a
+> conditional or transparent one, or no screen at all (the sign-in, the offline card) gets a plain fade.
+>
+> These builds neither read `"app.launch"` nor carry its compiler. The server still sends it, for the builds in the
+> field: leave `shared/launch/launch.json` as it is. What follows is how those builds play it.
+
 The launch is what plays when the app opens: the splash's bot pulls himself up over his bar and is gone, hands and all;
 half a second later his hands come back and grab the bar's middle, one from above and one from below, and twist as the
 bar is pulled in to them. Its motion is **data the server sends**: a change reaches every phone without an app update.
@@ -10,9 +26,7 @@ bar is pulled in to them. Its motion is **data the server sends**: a change reac
 | Checks, the served launch, a pushed one | `tulmi/src/experience/phone/launch.ts` |
 | Routes | `tulmi/src/routes/app/launchMotion.ts`: `GET /v1/launch`, `PUT /v1/admin/launch[?dry=1]`, `DELETE /v1/admin/launch` |
 | The bootstrap's word | `"app.launch"`: the launch, whole (phones only) |
-| The app's compiler | TAILZU-FRONTEND `app/src/launch/launchMotion.ts` (the bots' motion language: `botTiles/core.ts` `compileWith`) |
-| Playing it | TAILZU-FRONTEND `app/src/launch/LaunchCurtain.tsx` |
-| The copy each build carries | TAILZU-FRONTEND `app/src/launch/launchStarter.ts`, written by `tulmi/scripts/gen-launch-starter.mjs` |
+| The app's compiler, player and own copy | in the older builds only (TAILZU-FRONTEND git history: `app/src/launch/launchMotion.ts`, `launchCore.ts`, `launchStarter.ts`, `LaunchCurtain.tsx`) |
 
 ## How it flows
 
@@ -65,8 +79,7 @@ curl -X DELETE "https://api.x0bot.com/v1/admin/launch" -H "x-admin-secret: $ADMI
 ```
 
 Its `v` must be above the one served now. It is kept on the control volume, so a restart keeps it, until a deploy brings
-a file with a higher `v`. For a release, change `shared/launch/launch.json` and run `node tulmi/scripts/gen-launch-starter.mjs`,
-so the build carries it too (the app's test checks the two match).
+a file with a higher `v`. (No build carries a copy any more: the script that wrote it is gone with the app's player.)
 
 ## What still needs an app update
 

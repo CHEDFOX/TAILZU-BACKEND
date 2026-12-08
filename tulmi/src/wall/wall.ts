@@ -397,7 +397,8 @@ export class Wall {
   }
 
   async bot(viewer: string, handleRaw: string): Promise<BotPage> {
-    const h = readHandle(handleRaw);
+    // A bot already named: three letters were enough before four were asked of a new name (handle.ts HANDLE_MIN_KEPT).
+    const h = readHandle(handleRaw, { lookup: true });
     const [f] = h.ok ? await this.friends.select({ handle: h.handle } as Partial<FriendRow>, { limit: 1 }) : [];
     const hidden = await this.hidden(viewer);
     if (!f || hidden.has(f.owner_id)) throw new BotError("not_found", "That bot isn't on the Wall.", 404);

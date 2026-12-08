@@ -2,12 +2,13 @@
  * TALK: THE ONE SCREEN, AND ITS ONE THREAD (docs/talk-door.md).
  *
  *   the two marks, read for nothing (botsBots/talkWords.ts): "/" names a bot, "@" names a person, a "/word" that is not
- *     one of the person's own bots is left in the words for that bot's own commands, and "/new" is Talk's own
+ *     one of the person's own bots is left in the words for that bot's own commands, and "/new" is Talk's own (it starts nothing)
  *   the door (routes/bots/botsTalk.ts): every message goes through the one that already exists (POST /v1/shell/ask),
  *     and BOTH turns are kept on one thread with `by` saying which bot answered and `did` what it left to do
  *   a refusal keeps NOTHING: a thread holding the person's words with no answer under them reads as an answer that was lost
  *   a drawing answered instead of typed goes back through the door, not to the bot that drew it (docs/show.md section 3)
- *   the screen (experience/bots/screens/bots/talkDoor.ts): who answered on every turn, the cards in the chat, the pills
+ *   the screen (experience/bots/screens/bots/talkDoor.ts): who answered on every turn, the cards in the chat, the switcher
+ *   (talk-one-chat.test.ts has a bot's own chat on Talk: the door with `in`, and the lines between sessions)
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
@@ -102,9 +103,10 @@ describe("the two marks", () => {
     expect(readTalk("hi", { bots: MINE, to: "" }).message).toBe("hi");
   });
 
-  it('"/new" is Talk\'s own and is never sent to a model, and no bot can take the name', () => {
+  it('"/new" is still Talk\'s own — never sent to a model, never a bot — though nothing offers it now', () => {
     expect(read("/new")).toMatchObject({ command: "new", message: "" });
-    expect(TALK_COMMANDS.map((c) => c.name)).toContain("new");
+    // ONE CHAT EACH: there is nothing to start afresh, so "/" offers no commands of Talk's (docs/talk-door.md).
+    expect(TALK_COMMANDS).toEqual([]);
     // With words after it, it is not the command: it is a message that happens to start that way.
     expect(read("/new plan for the week").command).toBe("");
   });
@@ -142,7 +144,9 @@ describe("the Talk door", () => {
     const bots = { list: async () => MINE.map((b) => ({ ...b, colour: "ochre" })) } as never;
     // The shell's door gets the platform too: it only forwards a NAMED bot to /v1/ask while the bots platform is on.
     registerBotsShellRoutes(app, { rateLimit: RL, ...NONE, bots } as never, { events });
-    const parts = botsAreaParts({ bots, connectors: null });
+    // A clock that moves a second each time it is read, so two messages in one test are never in the same millisecond.
+    let clock = Date.UTC(2026, 10, 2, 9, 0, 0);
+    const parts = botsAreaParts({ bots, connectors: null, now: () => (clock += 1000) });
     const threads = { contacts: async () => ({ people: [{ userId: "u-mom", name: "Mom", spaces: ["s1"], bot: null }] }) } as never;
     registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}) });
     const say = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: who, payload });
@@ -151,7 +155,7 @@ describe("the Talk door", () => {
       method: "GET", headers: who,
       url: `/v1/botsapp/talk?limit=40${o.session ? `&session=${encodeURIComponent(o.session)}` : ""}`,
     });
-    return { app, asked, say, read, chat: parts.chat! };
+    return { app, asked, say, read, chat: parts.chat!, sessions: parts.sessions };
   }
 
   it("keeps both turns on ONE thread, with who answered and what it drew", async () => {
@@ -223,27 +227,36 @@ describe("the Talk door", () => {
     expect((await t.read()).json().turns).toEqual([]);
   });
 
-  it('"/new" starts a fresh thread and asks nothing — and the thread really is fresh', async () => {
+  it('"/new" starts nothing and asks nothing: the chat stays one', async () => {
     const t = served();
     await t.say({ message: "first" });
-    const before = (await t.read()).json().session;
     const asked = t.asked.length;
     const r = await t.say({ message: "/new" });
-    expect(r.json()).toMatchObject({ started: true });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ turns: [], session: null });
     expect(t.asked).toHaveLength(asked);
-    expect(r.json().session).not.toBe(before);
+    await t.say({ message: "second" });
+    const texts = ((await t.read()).json().turns as Array<{ text: string }>).map((x) => x.text);
+    expect(texts).toEqual(["first", "Three things tomorrow.", "second", "Three things tomorrow."]);
+    // And there is no door to a new one any more.
+    expect((await t.app.inject({ method: "POST", url: "/v1/botsapp/talk/new", headers: who })).statusCode).toBe(404);
+  });
 
-    // THE FRESH THREAD IS EMPTY. This asserted 2 — the turns of the conversation just put down — because the read was
-    // chat.recent, which knows nothing of sessions and handed back every turn whatever it belonged to. So "/new" only
-    // LOOKED fresh: its own answer carries no turns, and the very next read put the old ones back.
-    const now = (await t.read()).json();
-    expect(now.turns).toEqual([]);
-    expect(now.session).not.toBe(before);
-
-    // AND NOTHING WAS DELETED: the conversation put down is still there, named.
-    const old = (await t.read({ session: before })).json();
-    expect((old.turns as unknown[]).length).toBe(2);
-    expect(old.session).toBe(before);
+  it("reads the WHOLE chat, every session of it — a session is a line on the screen, not a page", async () => {
+    const t = served();
+    await t.say({ message: "first" });
+    // A second session (an older build's "+" made them): its turns are read with the first's, in order.
+    const second = await t.sessions.open(U, TALK_SLUG);
+    await t.say({ message: "second", session: second.id });
+    const j = (await t.read()).json();
+    expect((j.turns as Array<{ text: string }>).map((x) => x.text)).toEqual(["first", "Three things tomorrow.", "second", "Three things tomorrow."]);
+    expect(new Set((j.turns as Array<{ session: string }>).map((x) => x.session)).size).toBe(2);
+    expect(j.session).toBeNull();
+    expect(j.in).toBeNull();
+    // One session alone still reads, for a link to it; nothing was deleted or moved.
+    const one = (await t.read({ session: second.id })).json();
+    expect((one.turns as unknown[]).length).toBe(2);
+    expect(one.session).toBe(second.id);
   });
 
   it("an empty message is refused, and the thread and the people come back together", async () => {
@@ -412,9 +425,10 @@ describe("Talk's screen", () => {
     }
   });
 
-  it("in the window, fills the width: a wide column, and the plain box stretching beside the insert key", async () => {
+  it("in the window, fills the width: a wide column, and the plain box running across it with the insert key inside", async () => {
     // A build without the "/" field (no MentionCommands) draws the plain box. Beside the + key it was as wide as its
-    // placeholder, and the column stopped at 760 — the bar sat a third of the way across a wide window.
+    // placeholder, and the column stopped at 760 — the bar sat a third of the way across a wide window. The key is in the
+    // box now, small, at its left, and the box runs the whole width.
     const { MENTION_COMMANDS_CAPABILITY } = await import("../../shared/types/sdui.js");
     const can = { has: (c: string) => c !== MENTION_COMMANDS_CAPABILITY } as unknown as Set<string>;
     const s = await buildBotsScreen({
@@ -430,6 +444,7 @@ describe("Talk's screen", () => {
     walk(s.root as N, []);
     expect(parents.length).toBe(1);
     expect(parents[0]!.style?.flexGrow).toBe(1);
+    expect(JSON.stringify(parents[0])).toContain("Insert a photo or a file");
     expect(JSON.stringify(s.root)).toContain('"maxWidth":1400');
   });
 
@@ -514,14 +529,47 @@ describe("Talk's screen", () => {
     });
   });
 
-  it("has the two pills, Talk where you are and Xode a tap away", async () => {
+  it("has the bot switcher: Xobe where you are, every bot a tap away in its own chat, and Xode on its own page", async () => {
     const s = await build(TALK_API as Record<string, unknown>);
     const json = JSON.stringify(s);
+    // The head says who you are talking to, and a tap opens the card of every bot (shell/modeHead.ts).
+    expect(json).toContain("Talking to Xobe. Switch to another bot");
+    expect(json).toContain('"path":"switchingBot","value":true');
     expect(json).toContain("Xobe, where you are");
-    expect(json).toContain("Xode, your code");
-    // Xode is a screen of its own, not a turn: the pill navigates.
+    // Xobe wears its own Blip, the black head, on the switcher and on its line of the card — as a bot and Xode wear theirs.
+    const labelledAs = (n: unknown, label: string): unknown => {
+      if (!n || typeof n !== "object") return undefined;
+      // The label sits in the node's own props, one level down: the node is the one that holds them.
+      if (Object.values(n).some((v) => v && typeof v === "object" && !Array.isArray(v) && Object.values(v).includes(label))) return n;
+      for (const v of Object.values(n)) { const hit = labelledAs(v, label); if (hit) return hit; }
+      return undefined;
+    };
+    for (const label of ["Talking to Xobe. Switch to another bot", "Xobe, where you are"]) {
+      const node = labelledAs(s, label);
+      expect(node, label).toBeTruthy();
+      expect(JSON.stringify(node)).toContain("/blip/bots/head-tailzu.png");
+    }
+    // Each of the person's bots: Talk again, in its own place, with that bot chosen.
+    expect(json).toContain("Talk to Nudj");
+    expect(json).toContain('{"kind":"navigate","screenId":"bots.talk","params":{"in":"plan"},"root":true,"replace":true}');
+    // Xode keeps its own page: a project, a branch and a job are a place, not a chat.
+    expect(json).toContain("Talk to Xode");
     expect(json).toContain(SCREENS.code);
+    // The old pills and the conversations button are gone: there is one chat each.
+    expect(json).not.toContain("Xode, your code");
+    expect(json).not.toContain("Your conversations");
+    expect(json).not.toContain(SCREENS.talkThreads);
     expect(s.screenId).toBe(SCREENS.talk);
+  });
+
+  it("Xode's pages wear the same switcher, with Xode where you are", async () => {
+    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const ctx = { client: "phone", can: { has: () => true }, live: { bots: [{ slug: "plan", name: "Nudj", purpose: "Your days", color: "#c90", working: false }], now: 0 }, user: { id: U } };
+    const json = JSON.stringify(modeHead(ctx as never, "code"));
+    expect(json).toContain("Talking to Xode. Switch to another bot");
+    expect(json).toContain("Xode, where you are");
+    expect(json).toContain("Talk to Xobe");
+    expect(json).toContain("Talk to Nudj");
   });
 
   it("an empty thread offers things to say and the two marks, never a list of bots", async () => {

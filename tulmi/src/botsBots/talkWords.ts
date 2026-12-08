@@ -22,10 +22,18 @@
 /** A bot as this module needs it: what the person's own list of bots gives (experience/bots/live.ts, bots/types.ts). */
 export interface TalkBotRef { slug: string; name: string }
 
-/** Names Talk keeps for itself, which are therefore never read as a bot or passed on as words. */
-export const TALK_COMMANDS: ReadonlyArray<{ name: TalkCommand; line: string }> = [
-  { name: "new", line: "Start a new thread" },
-];
+/**
+ * The commands Talk OFFERS on "/". None now: every bot keeps one chat throughout (docs/talk-door.md "One chat each"), and a
+ * line marks where each session begins, so there is nothing to start afresh and nothing to list.
+ */
+export const TALK_COMMANDS: ReadonlyArray<{ name: TalkCommand; line: string }> = [];
+
+/**
+ * Names Talk still keeps for itself, though it offers none of them: "/new" started a fresh thread before every chat became
+ * one. Typed from habit it is still Talk's own — never read as a bot, never passed on to a model as words — and it starts
+ * nothing (routes/bots/botsTalk.ts).
+ */
+export const TALK_KEPT: readonly TalkCommand[] = ["new"];
 
 export type TalkCommand = "new";
 
@@ -81,8 +89,8 @@ export function readTalk(raw: unknown, o: { bots: readonly TalkBotRef[]; bot?: u
   // Talk's own commands first, so a bot named "new" could never take one, and so a command is never sent to a model.
   const cmd = SLASH.exec(words);
   const named = cmd ? cmd[1]!.toLowerCase() : "";
-  const kept = TALK_COMMANDS.find((c) => c.name === named);
-  if (kept && !words.slice(cmd![0].length).trim()) return { message: "", bot: "any", command: kept.name, by: "any", forName: "" };
+  const kept = TALK_COMMANDS.find((c) => c.name === named)?.name ?? TALK_KEPT.find((n) => n === named);
+  if (kept && !words.slice(cmd![0].length).trim()) return { message: "", bot: "any", command: kept, by: "any", forName: "" };
 
   // The field's chip: the person picked this bot off a list, so nothing in the words can move it.
   const picked = typeof o.bot === "string" && SLUG.test(o.bot) && has(o.bot) ? o.bot : "";

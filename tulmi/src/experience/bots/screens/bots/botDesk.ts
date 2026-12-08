@@ -5,12 +5,13 @@
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, type LiveBot, col, row, sectionLabel, grow, C, open, SCREENS, text, meta, mono, body, chip, box, page, botAvatar, title,
-  headerBuddy, quietButton, secondaryButton,
+  headerBuddy, quietButton, secondaryButton, call,
 } from "../../kit.js";
 import {
-  type BotView, type Linked, link, type BotPageData, lookOf, dotLine, plural, askBot, ANSWERING, write, A, enc,
+  type BotView, type Linked, link, type BotPageData, lookOf, dotLine, plural, ANSWERING, write, A, enc, toast, chatTurns,
 } from "./parts.js";
-import { botSessions, newSessionKey, SESSION_STATE } from "./botSessions.js";
+import { talkKey } from "./botSessions.js";
+import { openTalkTo } from "../shell/modeHead.js";
 
 export const liveOf = (ctx: BotsCtx, slug: string): LiveBot | undefined => ctx.live.bots.find((b) => b.slug === slug);
 
@@ -71,20 +72,20 @@ export function botDesk(ctx: BotsCtx, d: BotPageData) {
       meta("Same rules as here. Your memory stays with you.", { size: 12 }),
     ], true)]),
   ], { width: 300, flexShrink: 0, paddingLeft: 24, borderLeftWidth: 1, borderLeftColor: C.divider, gap: 18 });
-  // THE MAIN COLUMN IS THIS BOT'S CONVERSATIONS, as it is on the phone (screens/bots/botSessions.ts): a list of what
-  // you have talked to it about, and the round "+" to begin another. No box at the foot — on a list, a box asks "add
-  // to which one?".
-  const sessions = botSessions(ctx, look, d.sessions);
+  // THE MAIN COLUMN IS THIS BOT'S ONE CHAT, as far as it has gone: its last few turns, a line where each session began
+  // (parts.ts chatTurns), and at the foot the way in — Talk with this bot chosen (botSessions.ts talkKey). With nothing said
+  // yet, what the bot is FOR and a few things to say, each sent to its chat, which then opens.
+  const say = (words: string) => call("POST", `${A}/chat/${enc(bot.slug)}`, { message: words }, { ok: openTalkTo(bot.slug), fail: toast("Couldn't send that. Try again.", true) });
   const chat = col([
-    col(sessions.length
-      ? sessions
-      : [col([body(bot.purpose, { color: C.grey70 }), row(starters(bot.slug, bot.purpose).map((s) => chip(s, { onPress: askBot(bot.slug, s) })), { gap: 8, flexWrap: "wrap" })], { gap: 12 })],
+    col(turns.length
+      ? chatTurns(ctx, bot, turns.slice(-6), { days: true })
+      : [col([body(bot.purpose, { color: C.grey70 }), row(starters(bot.slug, bot.purpose).filter((s) => s.trim()).map((s) => chip(s, { onPress: say(s) })), { gap: 8, flexWrap: "wrap" })], { gap: 12 })],
     { gap: 16, maxWidth: 640, width: "100%" }),
     grow(),
-    box([newSessionKey(ctx, bot.slug)], { maxWidth: 640, width: "100%" }),
+    box([talkKey(ctx, { slug: bot.slug, name: bot.name, look })], { maxWidth: 640, width: "100%" }),
   ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 20, minHeight: 520 });
   return page(ctx, {
-    title: bot.name, nav: bot.slug, maxWidth: 1040, state: { ...SESSION_STATE },
+    title: bot.name, nav: bot.slug, maxWidth: 1040,
     body: [
       row([
         botAvatar(look, 48),
