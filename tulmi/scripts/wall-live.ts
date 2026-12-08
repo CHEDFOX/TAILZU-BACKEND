@@ -39,12 +39,15 @@ const claude = {
       headers: { "content-type": "application/json", "x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model: CLAUDE_MODEL, max_tokens: Number(body.max_tokens) || 1024,
+        // These tiers ask for no thinking (tiers.ts reasoning "none"). Left on, the model spends all it may write thinking and says nothing.
+        thinking: { type: "disabled" },
         system: messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n\n"),
         messages: messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: textOf(m.content) })),
       }),
     });
     const j = (await res.json()) as { content?: Array<{ type: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number }; stop_reason?: string; error?: { message?: string } };
     if (!res.ok) throw Object.assign(new Error(`claude: ${res.status} ${j.error?.message ?? ""}`.slice(0, 300)), { status: res.status });
+    if (process.env.LIVE_DEBUG) console.log("claude said", JSON.stringify(j).slice(0, 600));
     const tin = j.usage?.input_tokens ?? 0, tout = j.usage?.output_tokens ?? 0;
     return {
       model: `anthropic/${CLAUDE_MODEL}`, provider: "Anthropic",
