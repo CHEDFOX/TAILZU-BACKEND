@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import OpenAI from "openai";
 import { claudeClient, claudeKey, claudeTiers, refusals } from "./claude-client.js";
+import { contentOf } from "../src/artifacts/edit.js";
 import { AGENT_TOOLS } from "../src/code/agent/tools.js";
 import { DEFAULT_USD_INR } from "../src/code/brain/money.js";
 import { callModel, type CallInput, type CallResult, type GatewayDeps } from "../src/code/brain/gateway.js";
@@ -47,7 +48,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   front_decide: "tiny", front_reply: "cheap", front_code_answer: "cheap", code_ask: "cheap", code_chat: "cheap", front_complete: "tiny", front_diagram: "cheap", front_plan: "cheap", front_look: "vision", code_plan_open: "cheap", code_plan_keep: "cheap", code_triage: "cheap",
   care_review: "cheap", care_conflict: "cheap",
   team_split: "strong", team_review: "review",
-  bot_builder: "cheap", bot_pick: "tiny", bot_brief: "tiny", wall_persona: "cheap", wall_learn: "tiny", wall_mind: "tiny", bot_blueprint: "cheap", ask_decide: "tiny", talk_reply: "cheap", bot_run: "cheap", bot_memory: "tiny", bot_show: "tiny", screen_draw: "cheap", cinema_scene: "code", cinema_eye: "vision", cinema_brief: "vision",
+  bot_builder: "cheap", bot_pick: "tiny", bot_brief: "tiny", wall_persona: "cheap", wall_learn: "tiny", wall_mind: "cheap", bot_blueprint: "cheap", ask_decide: "tiny", talk_reply: "cheap", bot_run: "cheap", bot_memory: "tiny", bot_show: "tiny", screen_draw: "cheap", cinema_scene: "code", cinema_eye: "vision", cinema_brief: "vision",
   // The cinema bot's film half, at the tier each of its call sites asks: the director and a revision are the whole film's
   // shape, the two eyes on a still and a take look at pictures, and the rest are cheap reads.
   cinema_propose: "cheap", cinema_direct: "strong", cinema_revise: "strong", cinema_picture_read: "cheap",
@@ -72,7 +73,12 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
 const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, cinema_direct: 8000, cinema_revise: 8000, cinema_scene: 4000, bot_memory: 400, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
 const DEFAULT_MAX_TOKENS = 1500;
 /** What of an answer reaches the person. The writer's <intent> is its own note and never leaves the server: only <send> is checked. */
-const reaches = (role: RoleId, text: string): string => (role === "writer" ? /<send>[\s\S]*?(<\/send>|$)/.exec(text)?.[0] ?? text : text);
+const reaches = (role: RoleId, text: string): string => {
+  if (role === "writer") return /<send>[\s\S]*?(<\/send>|$)/.exec(text)?.[0] ?? text;
+  // A made artifact is stored through contentOf (artifacts/edit.ts), which takes a model's fence and lead-in off.
+  if (role === "artifact_make") return contentOf(text, "html");
+  return text;
+};
 /** How much of a failed case is printed. EVAL_SHOW=2000 to read a whole answer. */
 const SHOW_OUT = Number(process.env.EVAL_SHOW) || 200;
 const SHOW_IN = Number(process.env.EVAL_SHOW) ? Number(process.env.EVAL_SHOW) * 2 : 120;

@@ -14,7 +14,7 @@ process.env.NODE_ENV = "test";
 
 const { aboutTheText, commandText, grammar, modeOf, spokenChord, wantsDetail } = await import("../src/agent/grammar.js");
 const { labelScore, resolve, resolverAsk } = await import("../src/agent/resolver.js");
-const { LineReader, LineSplitter, normalizeChord, parseLine, plainMaths } = await import("../src/agent/lines.js");
+const { LineReader, LineSplitter, isCommandLine, normalizeChord, parseLine, plainMaths } = await import("../src/agent/lines.js");
 const { riskOf, withRisk } = await import("../src/agent/risk.js");
 const { EventSink, readPicture, readStepRequest, sniffPicture, withoutUrlSecrets } = await import("../src/agent/protocol.js");
 const { PHONE_NOTE, agentPictureContent, agentPictureMessage, agentUserMessage, elementLine, fenced, placesNote } = await import("../src/agent/prompt.js");
@@ -179,7 +179,15 @@ describe("the line protocol", () => {
     // An address with spaces in it is no address (and no app either).
     expect(parseLine("OPEN https://www.google.com/search?q=flights to goa", "win")).toBeNull();
     // Never another kind of address, a name and password in one, or a host that is not one.
-    for (const l of ["OPEN chrome://settings", "OPEN ms-settings:colors", "OPEN file:///C:/x.exe", "OPEN https://user:pw@evil.example/", "OPEN https://localhost/x"]) {
+    // The system's settings said as their address are the Settings app by its name: the address itself is never opened.
+    expect(parseLine("OPEN ms-settings:colors", "win")).toEqual({ verb: "OPEN", app: "Settings" });
+    expect(parseLine("OPEN x-apple.systempreferences:com.apple.Displays", "mac")).toEqual({ verb: "OPEN", app: "System Settings" });
+    // A command that could not be read is a command still, never words to say.
+    expect(isCommandLine("OPEN chrome://settings")).toBe(true);
+    expect(isCommandLine("PRESS e99")).toBe(true);
+    expect(isCommandLine("Open the File menu, then Save.")).toBe(false);
+    expect(isCommandLine("and then it opens.")).toBe(false);
+    for (const l of ["OPEN chrome://settings", "OPEN file:///C:/x.exe", "OPEN https://user:pw@evil.example/", "OPEN https://localhost/x"]) {
       expect(parseLine(l, "win"), l).toBeNull();
     }
     expect(parseLine("DONE", "mac")).toEqual({ verb: "DONE" });
@@ -596,7 +604,7 @@ describe("o ids: lines read off the window's picture", () => {
   });
 
   it("the prompt tells the model what an o id is", () => {
-    expect(PLANNER).toContain("An id that starts with o is a line of text read off the window's pixels");
+    expect(PLANNER).toContain("An id starting with o is text read off the window's pixels: POINT at it, never act on it.");
     expect(VISION).toContain("An id that starts with o is a line of text read off the window");
   });
 });
@@ -810,7 +818,7 @@ describe("the vision prompt", () => {
   });
 
   it("the text prompt documents LOOK, as an ending", () => {
-    expect(PLANNER).toContain("LOOK [<what>] — when answering needs to see a picture, chart, diagram, equation, photo or anything drawn rather than written");
+    expect(PLANNER).toContain("LOOK [<what>] — when answering needs a picture, chart, equation or anything drawn rather than written");
     expect(PLANNER).toContain("ASK, LOOK and DONE also end your answer.");
   });
 

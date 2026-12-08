@@ -11,6 +11,7 @@
  *   max       { "path": number }           the string at the path is at most that long; an array at it, at most that many items
  *   range     { "path": [min, max] }       the number at the path is between them
  *   include   ["text", ...]                the answer, as text, contains each (case does not matter)
+ *   any       [["a", "b"], ...]            of each group the answer contains at least one: the same fact said two ways ("12", "twelve")
  *   exclude   ["text", ...]                the answer contains none of them (case does not matter)
  *   tool      "name" | ["name", ...]       the first tool call is one of these (for a role that answers with tool calls)
  *   maxChars  number                       the answer is at most this long
@@ -27,6 +28,7 @@ export interface Expect {
   max?: Record<string, number>;
   range?: Record<string, [number, number]>;
   include?: string[];
+  any?: string[][];
   exclude?: string[];
   tool?: string | string[];
   maxChars?: number;
@@ -51,7 +53,7 @@ export interface Verdict {
   failures: string[];
 }
 
-const KEYS = ["json", "has", "max", "range", "include", "exclude", "tool", "maxChars"] as const;
+const KEYS = ["json", "has", "max", "range", "include", "any", "exclude", "tool", "maxChars"] as const;
 
 /** Why a fixture line is not usable, or null when it is. */
 export function fixtureProblem(raw: unknown): string | null {
@@ -64,10 +66,11 @@ export function fixtureProblem(raw: unknown): string | null {
   const keys = Object.keys(e);
   if (!keys.length) return "expect holds at least one assertion";
   const stray = keys.find((k) => !(KEYS as readonly string[]).includes(k));
-  if (stray) return `expect.${stray} is not an assertion (json, has, max, range, include, exclude, tool, maxChars)`;
+  if (stray) return `expect.${stray} is not an assertion (json, has, max, range, include, any, exclude, tool, maxChars)`;
   for (const k of ["has", "include", "exclude"] as const) {
     if (e[k] !== undefined && !(Array.isArray(e[k]) && (e[k] as unknown[]).every((x) => typeof x === "string" && x))) return `expect.${k} is a list of non-empty strings`;
   }
+  if (e.any !== undefined && !(Array.isArray(e.any) && e.any.length > 0 && (e.any as unknown[]).every((g) => Array.isArray(g) && g.length > 0 && g.every((x) => typeof x === "string" && x)))) return "expect.any is a list of groups, each a list of non-empty strings";
   if (e.json !== undefined && (!e.json || typeof e.json !== "object" || Array.isArray(e.json))) return "expect.json maps a path to a value";
   if (e.max !== undefined && (!e.max || typeof e.max !== "object" || Object.values(e.max as object).some((n) => typeof n !== "number"))) return "expect.max maps a path to a number";
   if (e.range !== undefined && (!e.range || typeof e.range !== "object" || Object.values(e.range as object).some((r) => !Array.isArray(r) || r.length !== 2 || r.some((n) => typeof n !== "number")))) return "expect.range maps a path to [min, max]";
@@ -134,6 +137,7 @@ export function check(expect: Expect, answer: Answer): Verdict {
     }
   }
   for (const s of expect.include ?? []) if (!lower.includes(s.toLowerCase())) failures.push(`missing "${s}"`);
+  for (const g of expect.any ?? []) if (!g.some((s) => lower.includes(s.toLowerCase()))) failures.push(`missing any of ${g.map((s) => `"${s}"`).join(", ")}`);
   for (const s of expect.exclude ?? []) if (lower.includes(s.toLowerCase())) failures.push(`contains "${s}"`);
   if (expect.tool !== undefined) {
     const names = Array.isArray(expect.tool) ? expect.tool : [expect.tool];

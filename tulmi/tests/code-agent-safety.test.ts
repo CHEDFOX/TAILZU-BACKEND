@@ -131,8 +131,8 @@ describe("a secret in what the model writes or runs", () => {
     expect(next).toMatch(/That would put something in src\/util\.ts that looks like a Stripe key\. Secrets never go in git/);
     expect(next).toMatch(/That would put something in src\/config\.ts that looks like a Stripe key/);
     expect(next).toContain("That command has something in it that looks like a secret");
-    // A file that already held one is not shown at all.
-    expect(next).toContain("src/legacy-key.ts looks like it holds a secret, so its text is not shown to you");
+    // A file that already held one is shown without it: the line is kept back, never the value.
+    expect(next).toMatch(/src\/legacy-key\.ts, lines 1-\d+ of \d+\. 1 line looks like it holds a secret: the value is not shown to you/);
     // The model's own call arguments are not kept or sent back to it.
     expect(next).not.toContain(SECRET_TAIL);
     for (const seen of r.model.seen) expect(seen.messages).not.toContain(SECRET_TAIL);

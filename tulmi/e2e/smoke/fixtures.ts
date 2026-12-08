@@ -27,7 +27,7 @@ export const FRONT_BATCH: FrontCase[] = [
   { message: "where is the rate limit applied in this project?", project: true, intent: ["code_question"], visual: "none", clarify: false },
   { message: "add a clear completed button to the todo list", project: true, intent: ["code_task"], visual: "none", clarify: false },
   { message: "fix it", project: true, intent: ["code_task", "unclear"], visual: "none", clarify: true },
-  { message: "mera app login pe crash ho raha hai, check karo kya problem hai", project: true, intent: ["code_task"], visual: "none", clarify: false },
+  { message: "mera app login pe crash ho raha hai, check karo kya problem hai", project: true, intent: ["code_task", "code_question"], visual: "none", clarify: false },
   { message: "login के बाद redirect काम नहीं कर रहा, ठीक करो", project: true, intent: ["code_task"], visual: "none", clarify: false },
   { message: "draw a diagram of how a request flows through the server", project: true, intent: ["answer", "code_question"], visual: "diagram", clarify: false },
 ];

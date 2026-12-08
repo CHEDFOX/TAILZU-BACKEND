@@ -534,7 +534,17 @@ export class Tools {
     const withheld = scanForSecrets([{ path, content: out.join("\n") }]).length > 0;
     const note = last < total ? ` Cut at line ${last} of ${total}; ask for the rest with from=${last + 1}.` : "";
     await this.log(call, "read", `Read ${path} (lines ${first}-${last} of ${total}).`, [path]);
-    if (withheld) return { ok: true, content: `${path} looks like it holds a secret, so its text is not shown to you. You can still edit around it if you know the text.`, label: path };
+    if (withheld) {
+      // The lines that hold the secret are kept back, not the file: a settings file with one key in it still says which settings there are
+      // (a job that documents them, or adds one, needs their names), and the value is never shown. A secret that is not on a line of its
+      // own (a key block, an .env file) keeps the whole text back, as before.
+      const masked = maskSecretLines(path, out);
+      if (!masked) return { ok: true, content: `${path} looks like it holds a secret, so its text is not shown to you. You can still edit around it if you know the text.`, label: path };
+      return {
+        ok: true, label: path, data: masked.lines.join("\n"),
+        content: `${path}, lines ${first}-${last} of ${total}.${note}${staged ? " (with your staged edits)" : ""} ${masked.held} line${masked.held === 1 ? " looks" : "s look"} like ${masked.held === 1 ? "it holds" : "they hold"} a secret: the value is not shown to you, and is never written anywhere.`,
+      };
+    }
     return { ok: true, content: `${path}, lines ${first}-${last} of ${total}.${note}${staged ? " (with your staged edits)" : ""}`, data: out.join("\n"), label: path };
   }
 
@@ -905,6 +915,28 @@ function partialWhy(o: GrepOk & { searched?: number; candidates?: number }): str
     case "files": return `only ${o.searched ?? "some"} of ${o.candidates ?? "many"} files were searched, because the code is being read from GitHub one file at a time. Narrow it with path or glob, or use search_code.`;
     default: return "not everything was searched.";
   }
+}
+
+/**
+ * A file's numbered lines (`12: text`) with each line that looks like it holds a secret replaced by its setting's name and a note. Null when
+ * no single line is the secret, when a line that is one is not a named setting's value, or when what is left still looks like one: then
+ * nothing of the file can be shown.
+ */
+export function maskSecretLines(path: string, numbered: readonly string[]): { lines: string[]; held: number } | null {
+  let held = 0;
+  let unnamed = false;
+  const lines = numbered.map((row) => {
+    const m = /^(\d+: )([\s\S]*)$/.exec(row);
+    const body = m ? m[2]! : row;
+    if (scanForSecrets([{ path: "line.txt", content: body }]).length === 0) return row;
+    held += 1;
+    const name = /^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?["']?([A-Za-z_][\w.$-]{0,59})["']?\s*[:=]/.exec(body)?.[1];
+    // Not the value of a named setting (the first line of a key block, a bare token): the lines around it may be the rest of it.
+    if (!name) unnamed = true;
+    return `${m ? m[1] : ""}${/^\s*/.exec(body)![0]}${name}: [value withheld: it looks like a secret]`;
+  });
+  if (!held || unnamed || scanForSecrets([{ path, content: lines.join("\n") }]).length > 0) return null;
+  return { lines, held };
 }
 
 /** A line of grep output that looks like it holds a secret is replaced by a note, as read_file withholds a file's text. */

@@ -106,11 +106,21 @@ describe("read_file and list_dir", () => {
     }
   });
 
-  it("withhold a file that looks like it holds a secret, as before", async () => {
-    const repo = { ...REPO, "src/conf.ts": `export const key = "${FAKE_STRIPE}";\n` };
+  it("keep back the line that holds a secret, and show the rest of the file with the setting's name", async () => {
+    const repo = { ...REPO, "config/local.json": `{\n  "port": 8080,\n  "apiKey": "${FAKE_STRIPE}"\n}\n` };
     const t = rig({ repo });
-    const read = await t.run("read_file", { path: "src/conf.ts" });
-    expect(read.content).toMatch(/looks like it holds a secret/);
+    const read = await t.run("read_file", { path: "config/local.json" });
+    expect(read.content).toMatch(/1 line looks like it holds a secret: the value is not shown/);
+    expect(read.data).toContain('2:   "port": 8080,');
+    expect(read.data).toContain("3:   apiKey: [value withheld: it looks like a secret]");
+    expect(read.data).not.toContain(FAKE_STRIPE);
+  });
+
+  it("withhold the whole text when the secret is not one line of it (a key block)", async () => {
+    const pem = ["-----BEGIN RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEAx7vq0aZ8l2kq3yq1r5m8sT0p4cV9w2nYb6dKfLhJ3uQeRtYi", "Zx9c8v7b6n5m4l3k2j1h0g9f8d7s6a5p4o3i2u1y0t9r8e7w6q5Z4X3C2V1B0N9M", "-----END RSA PRIVATE KEY-----"].join("\n");
+    const t = rig({ repo: { ...REPO, "keys/id.txt": `${pem}\n` } });
+    const read = await t.run("read_file", { path: "keys/id.txt" });
+    expect(read.content).toMatch(/looks like it holds a secret, so its text is not shown/);
     expect(read.data).toBeUndefined();
   });
 
