@@ -69,8 +69,13 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
 };
 
 /** The most each role may write, so a call's worst case stays small. */
-const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
+const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, cinema_direct: 8000, cinema_revise: 8000, cinema_scene: 4000, bot_memory: 400, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
 const DEFAULT_MAX_TOKENS = 1500;
+/** What of an answer reaches the person. The writer's <intent> is its own note and never leaves the server: only <send> is checked. */
+const reaches = (role: RoleId, text: string): string => (role === "writer" ? /<send>([\s\S]*?)(<\/send>|$)/.exec(text)?.[1] ?? text : text);
+/** How much of a failed case is printed. EVAL_SHOW=2000 to read a whole answer. */
+const SHOW_OUT = Number(process.env.EVAL_SHOW) || 200;
+const SHOW_IN = Number(process.env.EVAL_SHOW) ? Number(process.env.EVAL_SHOW) * 2 : 120;
 /** The most one call may cost in the worst case, in paise. */
 /** EVAL_CALL_PAISE raises it for a dearer model (a Claude key puts Sonnet on the code and strong tiers). */
 const CALL_CAP_PAISE = Number(process.env.EVAL_CALL_PAISE) || 150;
@@ -159,7 +164,7 @@ export async function runRole(role: RoleId, fixtures: readonly Fixture[], o: Run
         report.paise += r.paise;
         spent.paise += r.paise;
         const first = r.toolCalls[0]?.name;
-        const verdict = check(f.expect, { text: r.text, ...(first ? { tool: first } : {}) });
+        const verdict = check(f.expect, { text: reaches(role, r.text), ...(first ? { tool: first } : {}) });
         if (verdict.ok) report.passed += 1;
         else report.failures.push({ input: f.input, why: verdict.failures, answer: r.text || (first ? `(tool call ${first})` : "") });
       } catch (err) {
@@ -242,7 +247,7 @@ async function main(): Promise<number> {
   console.log(formatReport(reports));
   for (const r of reports) {
     for (const f of r.failures) {
-      console.log(`\n${r.role}: ${f.why.join("; ")}\n  input:  ${JSON.stringify(f.input.slice(0, 120))}\n  answer: ${JSON.stringify(f.answer.slice(0, 200))}`);
+      console.log(`\n${r.role}: ${f.why.join("; ")}\n  input:  ${JSON.stringify(f.input.slice(0, SHOW_IN))}\n  answer: ${JSON.stringify(f.answer.slice(0, SHOW_OUT))}`);
     }
   }
   if (refusals.length) console.log(`\nClaude refused ${refusals.length} call(s) outright: ${[...new Set(refusals)].join(", ")}`);

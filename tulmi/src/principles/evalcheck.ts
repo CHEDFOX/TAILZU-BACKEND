@@ -116,7 +116,8 @@ export function check(expect: Expect, answer: Answer): Verdict {
   if (parsed !== undefined) {
     for (const [path, want] of Object.entries(expect.json ?? {})) {
       const got = at(parsed, path);
-      const ok = Array.isArray(want) ? want.some((w) => same(w, got)) : same(want, got);
+      // A list is "any of these"; an EMPTY list is the value itself (the field must be []).
+      const ok = Array.isArray(want) && want.length ? want.some((w) => same(w, got)) : same(want, got);
       if (!ok) failures.push(`${path} is ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
     }
     for (const path of expect.has ?? []) if (empty(at(parsed, path))) failures.push(`${path} is missing or empty`);
