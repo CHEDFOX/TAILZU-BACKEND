@@ -26,6 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import OpenAI from "openai";
+import { claudeClient, claudeKey, claudeTiers, refusals } from "./claude-client.js";
 import { AGENT_TOOLS } from "../src/code/agent/tools.js";
 import { DEFAULT_USD_INR } from "../src/code/brain/money.js";
 import { callModel, type CallInput, type CallResult, type GatewayDeps } from "../src/code/brain/gateway.js";
@@ -219,7 +220,10 @@ async function main(): Promise<number> {
     console.log("CI is set: the prompt evals call real models, cost money and are never part of CI. Nothing was run.");
     return 0;
   }
-  const key = process.env.OPENROUTER_API_KEY;
+  // With a Claude API key set, the evals go straight to Claude's own API, one Claude model a tier (scripts/claude-client.ts).
+  const claude = claudeKey();
+  if (claude) { process.env.CODE_MODEL_TIERS = claudeTiers(); process.env.OPENROUTER_API_KEY ??= "unused"; process.env.DEV_SKIP_AUTH ??= "true"; }
+  const key = claude ? "unused" : process.env.OPENROUTER_API_KEY;
   if (!key) {
     const n = loaded.reduce((t, l) => t + l.fixtures.length, 0);
     console.log(`OPENROUTER_API_KEY is not set, so nothing was run (${n} fixtures in ${loaded.length} roles; --list shows them).`);
@@ -228,7 +232,8 @@ async function main(): Promise<number> {
 
   const runs = Math.max(1, Number(process.env.EVAL_RUNS ?? 1));
   const maxPaise = Number(process.env.EVAL_MAX_PAISE ?? 500);
-  const call = realCall(key);
+  const call = claude ? realCall(key, claudeClient(claude) as unknown as GatewayDeps["client"]) : realCall(key);
+  if (claude) console.log("Calls go to Claude's own API.");
   const spent = { paise: 0 };
   console.log(`\nPrompt evals: ${loaded.length} role(s), ${runs} run(s) each, stopping at ${maxPaise} paise\n`);
   const reports: Report[] = [];
@@ -239,6 +244,7 @@ async function main(): Promise<number> {
       console.log(`\n${r.role}: ${f.why.join("; ")}\n  input:  ${JSON.stringify(f.input.slice(0, 120))}\n  answer: ${JSON.stringify(f.answer.slice(0, 200))}`);
     }
   }
+  if (refusals.length) console.log(`\nClaude refused ${refusals.length} call(s) outright: ${[...new Set(refusals)].join(", ")}`);
   return reports.some((r) => r.failures.length) || problems.length ? 1 : 0;
 }
 

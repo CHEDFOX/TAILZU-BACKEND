@@ -8,7 +8,7 @@
  * were told, what every visit cost and the thinking behind it.
  *
  * WHICH MODEL. With ANTROPIC_API_KEY (as it is spelled in the cloud environment), ANTHROPIC_API_KEY or TAILZU_ANTHROPIC_KEY
- * set, every call goes straight to Claude's own API (CLAUDE_MODEL, default claude-haiku-5-5) through a stand-in client
+ * set, every call goes straight to Claude's own API through a stand-in client (scripts/claude-client.ts)
  * handed to the gateway: the app itself is not changed and still only knows OpenRouter. Otherwise the tiers' own ladders on
  * OPENROUTER_API_KEY, as in production. The stubbed tests cannot see what this can: a call refused by its own ceiling, a
  * model that will not keep to the contract, words the guardrail drops.
@@ -18,46 +18,16 @@ import { resolve } from "node:path";
 process.env.NODE_ENV ??= "development";
 process.env.GROQ_API_KEY ??= "k";
 process.env.DEV_SKIP_AUTH = "true";
-const CLAUDE_KEY = process.env.ANTROPIC_API_KEY ?? process.env.TAILZU_ANTHROPIC_KEY ?? process.env.ANTHROPIC_API_KEY ?? "";
-const CLAUDE_MODEL = process.env.CLAUDE_MODEL ?? "claude-haiku-5-5";
-/** Dollars a million tokens in and out, for the paise a call is said to cost (the tiers' own estimate for Haiku). */
-const CLAUDE_USD = { in: Number(process.env.CLAUDE_USD_IN ?? 1), out: Number(process.env.CLAUDE_USD_OUT ?? 5) };
+const { claudeClient, claudeKey, claudeTiers } = await import("./claude-client.js");
+const CLAUDE_KEY = claudeKey();
 if (CLAUDE_KEY) {
   process.env.OPENROUTER_API_KEY ??= "unused";
-  process.env.CODE_MODEL_TIERS = JSON.stringify({ cheap: { models: [`anthropic/${CLAUDE_MODEL}`] }, tiny: { models: [`anthropic/${CLAUDE_MODEL}`] } });
+  process.env.CODE_MODEL_TIERS = claudeTiers();
 }
 const OUT = resolve(process.env.OUT ?? "tmp/wall-live");
 mkdirSync(OUT, { recursive: true });
-
-/** Claude's own Messages API, shaped as the gateway's client: what it is sent in OpenRouter's form, and answers in it. */
-const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("") : "");
-const claude = {
-  chat: { completions: { create: async (body: Record<string, unknown>, opts?: { signal?: AbortSignal }) => {
-    const messages = (body.messages as Array<{ role: string; content: unknown }>) ?? [];
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", ...(opts?.signal ? { signal: opts.signal } : {}),
-      headers: { "content-type": "application/json", "x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: CLAUDE_MODEL, max_tokens: Number(body.max_tokens) || 1024,
-        // These tiers ask for no thinking (tiers.ts reasoning "none"). Left on, the model spends all it may write thinking and says nothing.
-        thinking: { type: "disabled" },
-        system: messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n\n"),
-        messages: messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: textOf(m.content) })),
-      }),
-    });
-    const j = (await res.json()) as { content?: Array<{ type: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number }; stop_reason?: string; error?: { message?: string } };
-    if (!res.ok) throw Object.assign(new Error(`claude: ${res.status} ${j.error?.message ?? ""}`.slice(0, 300)), { status: res.status });
-    if (process.env.LIVE_DEBUG) console.log("claude said", JSON.stringify(j).slice(0, 600));
-    const tin = j.usage?.input_tokens ?? 0, tout = j.usage?.output_tokens ?? 0;
-    return {
-      model: `anthropic/${CLAUDE_MODEL}`, provider: "Anthropic",
-      choices: [{ message: { role: "assistant", content: (j.content ?? []).map((p) => p.text ?? "").join("") }, finish_reason: j.stop_reason === "max_tokens" ? "length" : "stop" }],
-      usage: { prompt_tokens: tin, completion_tokens: tout, total_tokens: tin + tout, cost: (tin * CLAUDE_USD.in + tout * CLAUDE_USD.out) / 1e6 },
-    };
-  } } },
-};
-const GW = CLAUDE_KEY ? { client: claude } : undefined;
-console.log(CLAUDE_KEY ? `calls go to Claude's own API (${CLAUDE_MODEL})` : "calls go through OpenRouter, on the tiers' own ladders");
+const GW = CLAUDE_KEY ? { client: claudeClient() as never } : undefined;
+console.log(CLAUDE_KEY ? "calls go to Claude's own API" : "calls go through OpenRouter, on the tiers' own ladders");
 const { Wall, Rooms } = await import("../src/wall/index.js");
 const { makePersona } = await import("../src/wall/persona.js");
 const { think } = await import("../src/wall/think.js");
