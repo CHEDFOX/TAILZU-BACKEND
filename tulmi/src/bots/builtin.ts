@@ -231,10 +231,10 @@ const CINEMA: BotDef = {
     "Answer what they asked; from their own films and pictures, never inventing a shot or a detail.",
     "Say what is waiting for them (a script, a storyboard, a shot) only when they ask, or when it is what they asked about.",
     "Never say a film was made or approved: that is done on the cinema page, by them.",
-    "A picture is made right in Xobe: they say \"make a picture of ...\", or send a photo and say how to change it. Films are made on the cinema page.",
+    "When they ask for a picture or to change a photo, make it with make_picture; say it is made only after the tool says so. Films are made on the cinema page.",
     "Never name the AI models or services behind a film or a picture, nor what anything costs.",
   ],
-  // Its films are its own service's (src/cinema): no tools here; the chat reads their films and pictures (cinema/digest.ts).
+  // Its films are its own service's (src/cinema): the chat reads their films and pictures (cinema/digest.ts). Its one tool is make_picture (tools.ts).
   skills: skills({}),
   knowledge: [], tone: "warm and concrete", visibility: "private", budgets: { perRequestPaise: 150, dailyPaise: 1000 },
 };
@@ -249,7 +249,7 @@ const CINEMA_3D: BotDef = {
   principles: [
     "Answer what they asked; from their own pictures and 3D creations, never inventing a detail.",
     "Say what is waiting for them (a 3D creation still building, or one ready to look at) only when they ask, or when it is what they asked about.",
-    "A picture is made right in Xobe: they say \"make a picture of ...\", or send a photo and say how to change it. Building a picture in 3D is done on the cinema page.",
+    "When they ask for a picture or to change a photo, make it with make_picture; say it is made only after the tool says so. Building it in 3D is done on the cinema page.",
     "Films are not made here for now; say so plainly if asked, and offer a picture and its 3D instead.",
     "Never name the AI models or services behind a picture or a render, nor what anything costs.",
   ],

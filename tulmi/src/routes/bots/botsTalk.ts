@@ -26,6 +26,7 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError, type Bots } from "../../bots/index.js";
 import type { BotChat, ChatTurn, TurnBy, TurnDid, TurnFile } from "../../botsBots/chat.js";
 import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
+import type { PicturePort } from "../../bots/ports.js";
 import { outlineOf } from "../../bots/thread.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
@@ -81,9 +82,7 @@ export interface TalkOrders {
 const ORDER_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
 
 /** What Talk needs of the picture engine: one picture from the words, with the person's attached photos as references. */
-export interface TalkPictures {
-  make(userId: string, o: { words: string; photoIds: string[] }): Promise<{ id: string; type: string; note: string | null }>;
-}
+export type TalkPictures = PicturePort;
 
 /** Who answers with a picture: the cinema bot, as itself. */
 const PICTURE_BY: TurnBy = { slug: "cinema", name: "Kutt", color: botLook("cinema").color };
@@ -332,6 +331,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           everyApp: true,
           ...(recent.length ? { recent } : {}),
           ...(earlier.length ? { earlier } : {}),
+          ...(photoIds.length ? { photos: photoIds } : {}),
           ...(typeof b.tz === "number" ? { tz: b.tz } : {}),
           ...(sent.length ? { attachments: sent } : {}),
           ...(typeof b.streamId === "string" && b.streamId ? { streamId: b.streamId } : {}),
@@ -368,12 +368,17 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
       // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
       const opens = (Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url));
+      // The pictures the bot made with its make_picture tool (bots/tools.ts): kept on the turn like the quick road's.
+      const images = (Array.isArray(j.answer?.images) ? j.answer.images : [])
+        .filter((i): i is { id: string; type: string } => !!i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string" && typeof (i as { type?: unknown }).type === "string")
+        .slice(0, 4).map((i) => ({ id: i.id, type: i.type }));
       const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
         said, text: String(shell.text ?? j.result?.text ?? ""), by, did,
         ...(opens.length ? { opens } : {}),
         ...(Array.isArray(j.answer?.approvals) && j.answer.approvals.length ? { approvals: j.answer.approvals } : {}),
         ...(j.answer?.show ? { show: j.answer.show } : {}),
+        ...(images.length ? { images } : {}),
         ...(read.forName ? { forName: read.forName } : {}),
         ...(session ? { session } : {}),
         ...(files.length ? { files } : {}),
@@ -386,7 +391,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 /** What the shell's door answers, as much of it as Talk reads (routes/bots/botsShell.ts). */
 interface DoorReply {
   result?: { text?: string } | undefined;
-  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[] } | undefined;
+  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;

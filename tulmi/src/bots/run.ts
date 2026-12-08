@@ -88,7 +88,7 @@ export interface RunRequest {
   capPaise: number;
   signal?: AbortSignal;
   emit?: (e: BotEvent) => void;
-  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier">;
+  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier" | "photos">;
   pickedBy?: BotAnswer["pickedBy"];
   /** The answer's words as the model writes them (streamed), and word that the ones so far are void (it went to a tool after all). */
   onText?: (piece: string) => void;
@@ -219,9 +219,13 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   for (const a of r.attached ?? []) read.add(a.text);
   read.add(knowledge);
 
+  // The photos make_picture works from: this message's own, else the one sent just before it (Talk sends those as ctx.photos).
+  const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
+  const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
   const kit = await buildTools({
     bot, userId: r.userId, runId, ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
     ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
+    ...(photoIds.length ? { photoIds } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}),
   });
   notes.push(...record.notes.splice(0));
@@ -330,6 +334,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   // What the everyday tools found: kept for the answer's page, which draws them as cards.
   const finds = record.cards.length && d.ports.everyday ? d.ports.everyday.keep(r.userId, record.cards) : "";
   if (finds) answer.finds = finds;
+  if (record.images.length) answer.images = record.images;
   emit({ t: "result", result: answer });
   return answer;
 }

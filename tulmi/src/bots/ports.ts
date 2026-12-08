@@ -63,8 +63,18 @@ export interface BotPorts {
    * watching one more page. Nothing here presses, types or pays. Absent, or null: no sites.
    */
   sites?: () => BotSites | null;
+  /**
+   * The picture engine (cinema/service.ts picture), asked for at each run because the server builds it after the bots. The
+   * make_picture tool is the cinema bot's and Talk's. Absent, or null: no picture tool.
+   */
+  pictures?: () => PicturePort | null;
   /** A made bot's blueprint at work (src/bots/blueprint): its rows, changing itself, steps on a site. Absent: no blueprint tools. */
   made?: MadePort | null;
+}
+
+/** One picture from the words, with the person's photos as references. Its refusals carry a `status` and a message written for a person. */
+export interface PicturePort {
+  make(userId: string, o: { words: string; photoIds: string[] }): Promise<{ id: string; type: string; note: string | null }>;
 }
 
 /** A person's signed-in sites, as a bot sees them (read only). */

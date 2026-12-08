@@ -21,7 +21,7 @@ import type { CallFn } from "../code/work/model.js";
 import type { Connectors } from "../connectors/index.js";
 import type { MediaService } from "../media/service.js";
 import { calendar, withOwnDays } from "../calendar/index.js";
-import { connectorsPort, type BotPorts, type BotSites, type CodeAsk } from "./ports.js";
+import { connectorsPort, type BotPorts, type BotSites, type CodeAsk, type PicturePort } from "./ports.js";
 import { everyday } from "../everyday/index.js";
 import { discover } from "../discover/server.js";
 
@@ -34,6 +34,8 @@ export interface WireOptions {
   gateway?: GatewayDeps;
   /** The person's signed-in sites, built after the bots (server.ts): asked for at each run. */
   sites?: () => BotSites | null;
+  /** The picture engine, built after the bots (server.ts): asked for at each run. */
+  pictures?: () => PicturePort | null;
 }
 
 /** A question about a person's project, answered by Xode's chat: the cheap tier, a short answer, nothing kept. Null while Xode or its brain is off. */
@@ -64,5 +66,6 @@ export function botPorts(o: WireOptions): BotPorts {
     // Babbl's own: writing down a word somebody reached for, mid-conversation. buildTools gives it to Babbl alone.
     lingo: lingoWords(),
     ...(o.sites ? { sites: o.sites } : {}),
+    ...(o.pictures ? { pictures: o.pictures } : {}),
   };
 }

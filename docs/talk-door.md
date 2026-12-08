@@ -175,6 +175,11 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
   daily cap and the AI permission. The photos they attached go as its references (`server.ts` reads them from their files).
 * **The photo may be the one just sent** (7 Dec): "turn it into a cartoon" a message after the photo sends none of its own, so
   the newest photo on the person's last few turns is the reference (`botsTalk.ts threadPhotos`).
+* **The model can ask for one too** (8 Dec, `bots/tools.ts make_picture`): the words rule above is the fast road. Whenever the
+  Cinema bot or Talk answers and the model sees an ask for a picture the rule missed, it makes it with the `make_picture` tool:
+  the same engine, the same caps and refusals (a refusal comes back as the tool's words, so the bot can say why). The photo is
+  this message's own, else the one just sent (`photos` on `/v1/shell/ask`, from `botsTalk.ts`). One picture an answer; it rides
+  on the answer as `answer.images` and is kept on the turn like the quick road's. No other bot has the tool.
 * **A file is read for whichever bot answers** (7 Dec, `routes/ask/front.ts`): in Talk the answering bot need not have the Files
   skill, and it is not told it cannot read what was already read for it (`bots/scope.ts filesRead`).
 * **Its refusals are the answer** (no AI permission yet, today's pictures used up), so the thread says why there is no picture.

@@ -2058,3 +2058,5 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   App Secret never leaves the server. Joining from the apps is L1 above.- **7 Dec, Xobe from the owner's screenshots:** a picture ask about the photo sent one message earlier now uses that photo
   (`threadPhotos`); a file sent in Talk is read for whichever bot answers; Kutt answers what was asked and no longer opens with
   "nothing is waiting" or sends people to the cinema page for a picture. `docs/talk-door.md` 3b.
+- **8 Dec, bots get hands in chat (first: Kutt):** the cinema bot and Talk make a picture themselves with the `make_picture` tool
+  (`bots/tools.ts`), the photo being this message's or the one just sent. Next: the same for Sribbu, an honest picker, a test set of real asks.

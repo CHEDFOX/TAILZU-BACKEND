@@ -159,6 +159,13 @@ export function readAsk(body: unknown): AskRead {
     earlier.push(...(b.earlier as string[]).slice(-OUTLINE_MAX).map((l) => l.replace(/\s+/g, " ").slice(0, 300)).filter(Boolean));
   }
 
+  // The photos a Talk follow-up means ("make it a cartoon"): file ids, four at most, for the make_picture tool.
+  const photos: string[] = [];
+  if (b.photos !== undefined) {
+    if (!Array.isArray(b.photos) || b.photos.some((x) => typeof x !== "string" || !UUID.test(x))) return bad("photos is a list of file ids.");
+    photos.push(...(b.photos as string[]).slice(0, 4));
+  }
+
   return {
     ok: true,
     input: {
@@ -166,7 +173,7 @@ export function readAsk(body: unknown): AskRead {
       ...(b.draw === true ? { draw: true as const } : {}),
       ...(b.everyApp === true ? { everyApp: true as const } : {}),
       ctx: {
-        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}),
+        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}), ...(photos.length ? { photos } : {}),
         ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), ...(typeof b.threadId === "string" ? { threadId: b.threadId } : {}),
         ...(b.visual !== undefined ? { takeOffer: b.visual as VisualKind } : {}),
       },
@@ -325,7 +332,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             const shared = deps.sharedFor ? await deps.sharedFor(user.id, target.bot.slug).catch(() => []) : [];
             const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
             const answer = await bots.ask(user.id, target.bot.id, {
-              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}) },
+              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}) },
               ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
               // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
               emit: (e) => { if (e.t === "result") return; if (e.t === "text") words?.whole(e.text); else toWords(e); emitOut(e); },

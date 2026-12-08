@@ -291,6 +291,8 @@ export class BotChat {
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
     const mine: ChatTurnRow = { id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "me", text: said, extra: {}, at_ms: at };
+    // What the bot's make_picture tool made: kept on its turn as keepDoor keeps the quick road's picture.
+    const made = imagesOf(answer.images);
     const theirs: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "bot", text: answer.text, at_ms: at + 1,
       extra: {
@@ -298,6 +300,7 @@ export class BotChat {
         ...(answer.approvals.length ? { approvals: answer.approvals.slice(0, 6).map((a) => ({ taskId: a.taskId, connector: a.connector, preview: a.preview })) } : {}),
         paise: answer.paise,
         ...(answer.show ? { show: answer.show } : {}),
+        ...(made.length ? { images: made } : {}),
       },
     };
     await this.turns.insert(mine);

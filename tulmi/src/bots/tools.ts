@@ -11,6 +11,7 @@
  *   files      search_knowledge                 the bot's own files, by the question's words (knowledge.ts)
  *   everyday   flights_search, hotels_search, currency_convert, weather   src/everyday: live, free, no sign-in of the person's; Nomaz
  *                                               and any bot that searches the web get all four, Nudj currency and weather (everyday/tools.ts)
+ *   pictures   make_picture                     the picture engine (cinema/service.ts), for the cinema bot and Talk only: one picture an answer
  *   connectors <app>__<tool> for each tool of each connected app the owner gave the bot, through connectors/tasks.ts use(): the assistant's own permission tiers;
  *                                               each may carry x0_widget {question, private}: the bot's own words for the yes on the owner's phone
  *
@@ -46,6 +47,7 @@ import { LINGO_TOOL, runLingoNote } from "../lingo/tool.js";
 import { LINGO_SLUG } from "./builtin.js";
 import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
+import { CINEMA_SLUG } from "../cinema/types.js";
 
 /** Everything the tools of one request write down, for the answer. */
 export interface ToolRecord {
@@ -56,9 +58,11 @@ export interface ToolRecord {
   artifacts: Array<{ id: string; version?: number }>;
   opens: Array<{ label: string; url: string }>;
   notes: string[];
+  /** The pictures make_picture made, shown under the answer. */
+  images: Array<{ id: string; type: string }>;
 }
 
-export const newRecord = (): ToolRecord => ({ cards: [], tools: [], approvals: [], artifacts: [], opens: [], notes: [] });
+export const newRecord = (): ToolRecord => ({ cards: [], tools: [], approvals: [], artifacts: [], opens: [], notes: [], images: [] });
 
 export interface ToolEnv {
   bot: Pick<BotDef, "id" | "name" | "skills" | "knowledge" | "blueprint">;
@@ -79,7 +83,28 @@ export interface ToolEnv {
   allow?: (name: string) => boolean;
   /** Offer the person's signed-in sites (read only: watching a page). Talk's runs, where the bot may use everything they connected. */
   sites?: boolean;
+  /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
+  photoIds?: string[];
 }
+
+/** Talk's own id: a person's bot has a uuid, and the slug is reserved (types.ts), so this is only ever the built-in. */
+const TALK_BOT = "talk";
+
+/**
+ * A picture, made by the same engine (and the same daily caps) as Talk's quick road for "make a poster of ...". The model decides it was
+ * asked for; the one tool call takes most of a minute, which run() waits for: no call here has a timeout of its own.
+ */
+export const MAKE_PICTURE_TOOL: ToolDef = {
+  name: "make_picture",
+  description:
+    "Make a picture, or change a photo they sent: a poster, portrait, product shot, logo, illustration, or their photo in another style. "
+    + "Takes most of a minute and costs them money, so only when they asked for a picture. words: everything the picture should show or "
+    + "how the photo should change, in full.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["words"],
+    properties: { words: { type: "string", minLength: 2, maxLength: 2000, description: "Everything the picture should show, or how the photo should change." } },
+  },
+};
 
 /** Watching one more page on a site they are signed in to: the one thing a bot does with a site, and it only reads. */
 export const SITE_WATCH_TOOL: ToolDef = {
@@ -250,6 +275,30 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     const port = ports.lingo;
     defs.push(LINGO_TOOL);
     handlers.set(LINGO_TOOL.name, (a) => runLingoNote(port, userId, a, Date.now()));
+  }
+
+  // ---- a picture: the cinema bot's, and Talk's when the quick road did not catch the ask (src/cinema, docs/talk-door.md 3b)
+  const pictureNow = bot.id === CINEMA_SLUG || bot.id === TALK_BOT ? ports.pictures?.() ?? null : null;
+  if (pictureNow) {
+    const engine = pictureNow;
+    defs.push(MAKE_PICTURE_TOOL);
+    handlers.set(MAKE_PICTURE_TOOL.name, async (a) => {
+      const words = typeof a.words === "string" ? a.words.trim().slice(0, 2000) : "";
+      if (words.length < 2) return { content: "make_picture needs the words for the picture.", ok: false };
+      // One picture an answer: a second would be a second charge for an ask that was answered.
+      if (env.record.images.length) return { content: "One picture an answer.", ok: false };
+      try {
+        const made = await engine.make(userId, { words, photoIds: (env.photoIds ?? []).slice(0, 4) });
+        env.record.images.push({ id: made.id, type: made.type });
+        return { content: `The picture is made and is shown under your answer.${made.note ? ` Note: ${made.note}` : ""} Say so in one short line; do not describe it at length.`, ok: true };
+      } catch (err) {
+        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
+        // The engine's own refusals are written for a person (no AI permission yet, today's pictures used up): passed on as they are.
+        const e = err as { status?: unknown; message?: unknown } | null;
+        if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
+        return { content: "The picture could not be made just now.", ok: false };
+      }
+    });
   }
 
   // ---- the everyday tools: flights, hotels, currency, weather (src/everyday/tools.ts says who gets which)

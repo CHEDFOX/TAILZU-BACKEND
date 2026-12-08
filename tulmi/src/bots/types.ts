@@ -177,6 +177,8 @@ export interface BotAnswer {
   pickedBy?: "name" | "rules" | "model" | "chosen";
   /** What the everyday tools found, kept for the answer's page: GET /v1/everyday/finds/:id (src/everyday). */
   finds?: string;
+  /** Pictures the bot made as its answer (the make_picture tool), by id and type. */
+  images?: Array<{ id: string; type: string }>;
   /** What is drawn under the words (src/show): a choice, a callout, the steps, a table, a chart... Absent when nothing would help. */
   show?: Shown;
   /** A bot made from Talk (bots/blueprint/maker.ts): questions to tap, or the bot made. Drawn as a card under the words. */

@@ -538,7 +538,9 @@ const front = createFront({ artifacts, code, jobs: codeJobs, agent: codeAgent, l
 // apps (same permission tiers), the files, the artifact core, Xode's chat and the web; migration 0038 keeps the bots, their keys (hashed), commands and memory.
 // The person's signed-in sites, for the bots (read only): built further down, with the sites themselves.
 let botSites: BotSites | null = null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, sites: () => botSites }), ...(front ? { guard: front.guard } : {}) });
+// The picture engine is the cinema bot's, built further down: Talk and the bots' make_picture tool ask for it at each message.
+let talkPictures: TalkPictures | null = null;
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
 // A fitness bot's days, on their own, away from the file that hosts POST .../ask (docs: perms §4.6).
 registerBotHealthRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -602,8 +604,6 @@ routineChat = botsParts.chat;
 // `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
 // chat message's files are simply ignored and its words asked as before.
-// Talk's pictures are the cinema bot's engine, which is built further down: Talk asks for it at each message.
-let talkPictures: TalkPictures | null = null;
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {

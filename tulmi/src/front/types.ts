@@ -94,6 +94,8 @@ export interface FrontCtx {
   recent: Turn[];
   /** Talk only: the thread before `recent`, one short numbered line an exchange (bots/thread.ts outlineOf). */
   earlier?: string[];
+  /** Talk only: the photos this message means when it sends none (the one just before it), as file ids, four at most. */
+  photos?: string[];
   attachments: AttachmentRef[];
   /** A visual the person took an offer of ("show this as a table"): made whatever their preference. */
   takeOffer?: VisualKind;

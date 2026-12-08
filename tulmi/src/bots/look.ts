@@ -44,6 +44,7 @@ export function lookLines(i: LookInput): string[] {
   if (made.length) out.push("what you keep for them: your own tables' tools");
   const live = any("weather", "currency_convert", "flights_search", "hotels_search");
   if (live.length) out.push(`weather, money, flights and stays: ${live.join(", ")}, never from memory`);
+  if (t.has("make_picture")) out.push("a picture they ask for: make_picture");
   if (t.has("code_ask")) out.push("their project's code: code_ask");
   const web = any("web_search", "read_page", "research");
   if (web.length) out.push(`anything that changes or that you are not sure of: ${web.join(", then ")}`);
