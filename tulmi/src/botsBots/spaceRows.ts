@@ -72,6 +72,10 @@ const SPACE_TABLES = [
   "wall_friends", "wall_posts", "wall_comments", "wall_acts",
   // migration 0123: the cinema bot's watch checks (src/cinema/watch)
   "watch_checks",
+  // migration 0128: the cinema bot's dubs (src/cinema/dub)
+  "cinema_dubs",
+  // migration 0129: the cinema bot's subtitles (src/cinema/subs)
+  "cinema_subtitles",
   // migration 0124: the engagement models the app trains from its own checks (src/cinema/watch/learn.ts)
   "watch_heads",
   // migration 0126: what a person chose to read things in (wall/translate.ts)

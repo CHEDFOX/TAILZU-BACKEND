@@ -27,6 +27,7 @@ import { readByRules } from "../front/rules.js";
 import type { FrontCtx } from "../front/types.js";
 import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
+import { dubOn, subsOn } from "../cinema/switches.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
 
@@ -141,12 +142,20 @@ const MEET = /\b(?:(?:join|attend|sit\s+in\s+on|record)\s+(?:my|our|this|the)\s+
 
 /** The cinema bot's: making a film, a video, an ad, a reel or an animation, or a picture (a poster, a logo, a product shot), in so many words.
  *  Never "send me the video" or "edit my photo caption", which are no ask to make one. */
-const CINEMA = /\b(?:(?:make|create|generate|shoot|produce|direct|animate|render)\s+(?:me\s+|us\s+)?(?:a|an|my|our|the|some|\d+)?\s*(?:\w+\s+){0,3}?(?:film|movie|video|short\s+film|reel|trailer|teaser|ad\s+film|video\s+ad|commercial|music\s+video|animation|cartoon|storyboard|poster|logo|thumbnail|product\s+shot|portrait|illustration|image|picture)s?|(?:video|film|movie|reel|ad|poster|logo|photo|image|picture|tasveer|animation)\s+(?:bana(?:o|do|a\s+do|na\s+hai)|banake\s+do)|(?:text|image|photo)[-\s]to[-\s]video|cinema\s+bot)\b/i;
+const CINEMA = /\b(?:(?:make|create|generate|shoot|produce|direct|animate|render)\s+(?:me\s+|us\s+)?(?:a|an|my|our|the|some|\d+)?\s*(?:\w+\s+){0,3}?(?:film|movie|video|video\s+clip|clip|short\s+film|reel|trailer|teaser|ad\s+film|video\s+ad|commercial|music\s+video|animation|cartoon|storyboard|poster|logo|thumbnail|product\s+shot|portrait|illustration|image|picture)s?|(?:video|clip|film|movie|reel|ad|poster|logo|photo|image|picture|tasveer|animation)\s+(?:bana(?:o|do|a\s+do|na\s+hai)|banake\s+do)|(?:text|image|photo)[-\s]to[-\s]video|cinema\s+bot)\b/i;
 const CINEMA_HI = hindi(["वीडियो\\s*बना", "(?:फ़|फ)िल्म\\s*बना", "पोस्टर\\s*बना", "तस्वीर\\s*बना", "(?:फ़|फ)ोटो\\s*बना", "विज्ञापन\\s*बना"]);
 
 /** Babbl's: learning a language, or how something is said in one, in so many words. "Translate this" stays Keylessbord's. */
 const LANGS = String.raw`(?:spanish|french|german|italian|portuguese|japanese|korean|chinese|mandarin|arabic|russian|hindi|tamil|telugu|kannada|malayalam|marathi|bengali|gujarati|punjabi|urdu|dutch|turkish|greek|thai|vietnamese|indonesian)`;
 const LINGO = new RegExp(String.raw`\b(?:(?:teach|learn|practi[cs]e|study|improve)\s+(?:me\s+)?(?:my\s+|some\s+|basic\s+)?${LANGS}|how\s+(?:do\s+(?:i|you)|to)\s+say\b.{0,60}\bin\s+${LANGS}|what\s+(?:does|is)\b.{0,40}\b(?:mean|in)\s+(?:in\s+)?${LANGS}|${LANGS}\s+(?:lesson|class|practice|words?|vocab(?:ulary)?)|language\s+(?:bot|lesson|practice)|${LANGS}\s+(?:sikh(?:na|ao|ni)|seekh(?:na|ao)))\b`, "i");
+
+/** Kutt's dubbing (cinema/dub): a video or a recording of theirs in another language, or its lips re-synced, in so many words.
+ *  Never "dubstep" or "translate this text", which stays Keylessbord's. */
+const CINEMA_DUB = /\b(?:dub(?:bing|bed)?\s+(?:it|this|that|my|our|the|a|an)\b|dub(?:bing|bed)?\s+(?:\w+\s+){0,3}?(?:in|into|to)\s+[a-z]+|(?:video|reel|clip|film|movie|podcast|recording|audio)\s+(?:\w+\s+){0,2}?(?:in|into)\s+(?:another|other|a\s+different)\s+language|lip[-\s]?sync(?:ed|ing)?|(?:video|audio|reel)\s+(?:ko\s+)?(?:\w+\s+)?(?:me\s+)?dub\s+(?:karo|kar\s+do|kardo))/i;
+
+/** Kutt's subtitles (cinema/subs): subtitles for a video or a recording of theirs, in so many words. "Captions" only when they are put ON
+ *  a video ("add captions to my reel"): "write a caption for my post" is a post's text, and stays with whoever writes it. */
+const CINEMA_SUBS = /\b(?:(?:add|make|create|generate|get|write|put|burn|need|want)\s+(?:\w+\s+){0,2}?(?:subtitles?|srt)\b|(?:add|put|burn)\s+(?:\w+\s+){0,2}?captions?\s+(?:to|on|in|into)\b|closed\s+captions?|subtitle\s+(?:my|this|the|our|a|an|it)\b|(?:subtitles?|srt(?:\s+file)?)\s+(?:for|to|on)\s+(?:my|this|the|our|a|an|it)\b|(?:subtitles?|captions?)\s+(?:lagao|laga\s+do|daalo|dalo|bana\s+do|banao))/i;
 
 /** Kutt's 3D, while films are off (cinema/films.ts): a thing built in 3D, in so many words. */
 const CINEMA_3D = /\b(?:3d\s+(?:model|object|scene|version|render|print|asset)s?|(?:make|turn|build|convert)\s+(?:it|this|that|a|an|the|my)?\s*(?:\w+\s+){0,3}?(?:in|into)\s+3d|in\s+3d\b)/i;
@@ -176,7 +185,8 @@ const HINTS: Readonly<Record<string, ReadonlyArray<{ re: RegExp; points: number;
   mail: [{ re: MAIL, points: 8, id: "mail:business_mail" }, { re: MEET, points: 13, id: "mail:meetings" }, { re: INBOX, points: 8, id: "mail:inbox" }],
   lingo: [{ re: LINGO, points: 9, id: "lingo:learn" }],
   meet: [{ re: MEET, points: 8, id: "meet:meetings" }],
-  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" }],
+  cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" },
+    { re: CINEMA_DUB, points: 9, id: "cinema:dub" }, { re: CINEMA_SUBS, points: 9, id: "cinema:subs" }],
 };
 
 // ------------------------------------------------------------------ the rules
@@ -229,7 +239,11 @@ export function scoreBots(
     }
 
     let hinted = false;
-    for (const h of HINTS[bot.slug] ?? []) if (h.re.test(text)) { add(h.points, h.id); hinted = true; }
+    for (const h of HINTS[bot.slug] ?? []) {
+      // A part switched off sends nobody to its bot (cinema/switches.ts).
+      if ((h.id === "cinema:dub" && !dubOn()) || (h.id === "cinema:subs" && !subsOn())) continue;
+      if (h.re.test(text)) { add(h.points, h.id); hinted = true; }
+    }
 
     // Its purpose and its name against the message. A built-in that its own words already named is not counted twice.
     const vocab = vocabs[at]!;
@@ -309,16 +323,24 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   mail: { for: "questions about their own business mailbox and meetings: what came, what is waiting for a reply, what was said, decided or agreed in a meeting", not: "writing, sending or sorting a message, joining a call, or anything to be done in their inbox (those are done on its page; a message they will send is keybot's)" },
   meet: { for: "questions about their video calls: the notes, decisions and to-dos from one", not: "scheduling a meeting, or joining a call now (that is done on its page)" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
-  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, and building a thing in 3D", not: "finding a picture or a video that exists" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D", not: "finding a picture or a video that exists" },
 };
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
+
+/** A built-in's brief, with what the cinema bot does with a video of theirs as switched on (cinema/switches.ts). */
+function builtinBrief(slug: string): { for: string; not?: string } | undefined {
+  const b = BRIEF[slug];
+  if (!b || slug !== "cinema") return b;
+  const more = [dubOn() ? "dubbing their video or recording into another language with the lips re-synced" : "", subsOn() ? "subtitling their video or recording in any language" : ""].filter(Boolean);
+  return more.length ? { ...b, for: `${b.for}, ${more.join(", ")}` } : b;
+}
 
 export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string; by?: string; answer?: string }>; reach?: string; make?: boolean } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
     // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
-    const brief = b.ownerId === null ? BRIEF[b.slug] : b.brief;
+    const brief = b.ownerId === null ? builtinBrief(b.slug) : b.brief;
     // A bot of their own: its purpose and the first of its owner's rules, which are their words for what it is for.
     const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
     return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;

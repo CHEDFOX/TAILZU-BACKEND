@@ -76,6 +76,64 @@ that never ask a model anything: 512 posts with about 1,500 comments and 16,000 
 (`wall/house/script.ts`), 320 of them laid over the three weeks before the house starts and the rest one about every two hours
 after. Nothing is written twice (ids are made from what a row is). Off unless `WALL_HOUSE=true`; needs migration 0128 (runs
 with the deploy). Server only. docs/wall.md section 11.
+## 6 Dec: DUBBING OFF FOR NOW, SUBTITLES ON
+
+CINEMA_DUB defaults to false. One place answers each switch (src/cinema/switches.ts dubOn, subsOn), read by the routes (404 dub_off),
+the cinema bot's purpose and rules (built in builtin.ts cinemaDef: no dub words when off, a rule offering subtitles instead when asked to
+dub), and the front door (no cinema:dub hint, no dubbing in the cinema brief). The dub card hides itself since its list answers 404. The
+dubbing code is untouched; CINEMA_DUB=true brings it all back. Server only.
+
+## 5 Dec: SUBTITLES IN ANY LANGUAGE, TIMED TO THE WORDS
+
+The cinema bot subtitles a recording (1 h) or a video (30 min) in any of the 35 languages or as spoken (docs/subtitles.md,
+src/cinema/subs). Every time comes from the recogniser's word times and the sound, never a model. The words become cues by the broadcast
+rules (2×42 characters, 7 s, 17 cps, breaks at sentence ends, edges snapped to the voice, two-frame gaps, frame-accurate). They are
+proofread (role sub_proof, corrections only) and translated on the original's timing (role sub_translate, condensed to what can be read).
+Out come .srt and .vtt, plus a video with subtitle tracks (picture and sound copied) and a captioned video (drawn in, a vertical clip's
+higher). The result screen says how to use each in an editor, on YouTube, in a Reel. Screen bots.cinema.subtitles, routes
+/v1/cinema/subtitles, push cinema_subs_ready, migration 0129 cinema_subtitles, the Noto fonts in the image (WITH_CAPTION_FONTS). Tested
+over fake ports and with real ffmpeg; the models could not be tried live (no credit). Server only.
+
+## 5 Dec: DUBBING THAT NEVER CHANGES THE CLIP, IN VOICES THAT SOUND LIKE THEM
+
+The dub now changes only the voices and, where lip-synced, the mouths (docs/dubbing.md "The clip is never changed"). Picture: a
+lip-sync result is read against its clip (cinema/dub/signal.ts readSync) and used only if it changed one mouth-sized region and nothing
+else; only that box, feathered, is laid over the original frames (size, fps, timestamps, rotation and colour from the original); with no
+synced shot the picture is copied. Sound: the original track is kept sample for sample outside the original voices, the separated bed
+is lined up and level-matched under them (or carve when it does not match), no loudness change, FLAC master. Voice: a new listening
+step (role dub_listen, a model that hears audio) writes down each line's emotion and delivery; each line is cloned from the same
+speaker's own matching speech (the line itself first), directed with that feel, spoken faster by the voice model rather than stretched,
+and put back at the original line's level and tone. Measured with real ffmpeg; the paid models are still untried live. Server only.
+
+## 4 Dec: DUBBING, WITH THE LIPS RE-SYNCED
+
+The cinema bot dubs a video (5 min) or a recording (10 min) into any of 35 languages, in the voices of the people in it, over its own
+music and sound, with the mouths re-synced where someone is seen speaking (docs/dubbing.md, src/cinema/dub). A crew, each step saved
+so a restart carries on: the sound split into speech and bed (Seed Audio), every word with its speaker (Scribe, diarized), the speaking
+shots spotted by a vision model (role dub_spot), the whole script adapted at once to each line's time and, when seen, its mouth (role
+dub_adapt), each voice cloned from the person's own solo lines (Fish S2.1), every take fitted (sped up a little, or back to the adapter
+once to be shortened) and heard back (a line said wrong is recorded again), mixed, then each ON shot lip-synced (HeyGen
+Avatar 6) within the dub's spending limit and kept only when it is still the same picture (SSIM) and the right length. No separation:
+the original is ducked under each line instead. Screen bots.cinema.dub and a card on the cinema page; routes /v1/cinema/dubs; push
+cinema_dub_ready; migration 0128 cinema_dubs. Tested over fake ports and with real ffmpeg; the free speech models were tried live, the
+paid ones and lip-sync could not be (the OpenRouter account is nearly out of credit). Server only.
+
+## 4 Dec: FILMS AND CLIPS ARE BACK, MADE BY A CREW
+
+Video was switched off (CINEMA_FILMS). It is on again, reworked so a request is made the way a real unit would make it
+(docs/cinema.md "The crew"). A PRODUCER lanes each request (cinema/producer.ts): a clip of up to 15 s is made straight
+through with nobody asked, a short of up to 45 s asks once at the storyboard, a film asks at the script and the storyboard;
+the producer's go passes the same quotes, caps, allowance and consent as the person's, and waits with the reason when one
+says no. The director is told what it is writing. The HEADS OF DEPARTMENT read the draft through before anything is drawn
+(plan.ts prep, role cinema_prep: DP, design, script supervisor, editor, sound), held in code to the same shots, people,
+places, lines and voice-over (plan.ts merge). The DP works out each shot's camera before the STORYBOARD ARTIST draws it, so
+a Seedance shot's still is drawn by Seedream (ByteDance refuses a face it did not make: models.ts faceFrom, route.ts
+frameBy, service.ts artistFor; a refusal blames the model at once). The EDITOR cuts each take in once it moves and out once
+it is done (ffmpeg.ts deadEnds with freezedetect, cut.ts editWindow), and shots are filmed with a one-second handle for it.
+A first LIVE RUN on OpenRouter (still, Veo take, Lyria music: all worked) found that sound comes back only as a stream (the
+music and the sounds had never worked; fixed), the face rule, and JPEG stills sent as PNG (now typed by their bytes). The
+tick no longer moves films while films are off. The OpenRouter account is nearly out of credit (about $0.62 left): every
+film, clip and picture fails at the provider until it is topped up. Server only.
 
 ## 3 Dec: COPY AND PASTE IN EVERY CHAT
 

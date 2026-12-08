@@ -252,3 +252,60 @@ describe("in Talk the picker understands (door.ts understand)", () => {
     expect(p.reasons[0]).toMatch(/^model:down/);
   });
 });
+
+describe("subtitles reach the cinema bot (cinema/subs)", () => {
+  // The cinema bot is listed only where it is switched on; here it is given, as the door would have it.
+  const CINEMA = custom({ slug: "cinema", name: "Kutt", purpose: "Makes clips, films and pictures, dubs your videos, and subtitles them." });
+  const hints = (message: string): string[] => scoreBots(message, [...ALL, CINEMA], none).find((s) => s.bot.slug === "cinema")?.reasons ?? [];
+
+  it("in so many words, in English and Hinglish", () => {
+    for (const m of ["add subtitles to my video in Hindi", "subtitle this interview recording in English", "I need an srt file for my podcast", "burn captions into my reel", "is video me subtitles laga do"]) {
+      expect(hints(m), m).toContain("cinema:subs");
+      expect(scoreBots(m, [...ALL, CINEMA], none)[0]!.bot.slug, m).toBe("cinema");
+    }
+  });
+
+  it("but a post's caption is not subtitles", () => {
+    expect(hints("write a caption for my instagram post about the beach")).not.toContain("cinema:subs");
+  });
+});
+
+describe("dubbing is off for now (cinema/switches.ts)", () => {
+  const CINEMA = custom({ slug: "cinema", name: "Kutt", purpose: "Makes clips, films and pictures, and subtitles your videos." });
+  const hints = (message: string): string[] => scoreBots(message, [...ALL, CINEMA], none).find((s) => s.bot.slug === "cinema")?.reasons ?? [];
+
+  async function withDub<T>(on: boolean, run: () => Promise<T>): Promise<T> {
+    const { resetConfigForTests } = await import("../src/config.js");
+    process.env.CINEMA = "true";
+    if (on) process.env.CINEMA_DUB = "true"; else delete process.env.CINEMA_DUB;
+    resetConfigForTests();
+    try { return await run(); } finally { delete process.env.CINEMA; delete process.env.CINEMA_DUB; resetConfigForTests(); }
+  }
+
+  it("off: asking to dub sends nobody to the cinema bot for it, and the bot offers subtitles instead", async () => {
+    await withDub(false, async () => {
+      expect(hints("dub my video into Hindi")).not.toContain("cinema:dub");
+      expect(hints("add subtitles to my video in Hindi")).toContain("cinema:subs");
+      const { builtinBot } = await import("../src/bots/builtin.js");
+      const bot = builtinBot("cinema")!;
+      expect(bot.purpose).not.toMatch(/dub/i);
+      expect(bot.purpose).toContain("Subtitles your videos");
+      const rules = bot.principles.join(" ");
+      expect(rules).not.toContain("Dub a video on the cinema page");
+      expect(rules).toContain("Dubbing is not offered for now");
+      expect(rules).toContain("Subtitle a video on the cinema page");
+      expect(bot.principles[bot.principles.length - 1]).toMatch(/Never name the AI models|Films are not made/);
+    });
+  });
+
+  it("on (CINEMA_DUB=true): dubbing is offered again", async () => {
+    await withDub(true, async () => {
+      expect(hints("dub my video into Hindi")).toContain("cinema:dub");
+      const { builtinBot } = await import("../src/bots/builtin.js");
+      const bot = builtinBot("cinema")!;
+      expect(bot.purpose).toContain("Dubs your videos");
+      expect(bot.principles.join(" ")).toContain("Dub a video on the cinema page");
+      expect(bot.principles.join(" ")).not.toContain("Dubbing is not offered");
+    });
+  });
+});

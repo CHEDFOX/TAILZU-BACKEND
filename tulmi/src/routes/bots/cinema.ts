@@ -26,6 +26,17 @@
  *   POST   /v1/cinema/watch                          { media (an upload's id), words? } -> 202 WatchView (state working)
  *   POST   /v1/cinema/watch/:id/result               { views?, watched (0-100) } or { skip: true }: how it did once posted -> WatchView
  *   DELETE /v1/cinema/watch/:id                      -> { ok: true }
+ * Dubbing (src/cinema/dub, docs/dubbing.md) — their video or recording in another language, in the voices of the people in it:
+ *   GET    /v1/cinema/dubs                           -> { languages: [{ code, name }], dubs: [DubView] } newest first
+ *   POST   /v1/cinema/dubs                           { media (an upload's id), language, lipSync? } -> 202 DubView (state working)
+ *   GET    /v1/cinema/dubs/:id                       -> DubView
+ *   DELETE /v1/cinema/dubs/:id                       the dub and its files -> { ok: true }
+ * Subtitles (src/cinema/subs, docs/subtitles.md) — their recording or video subtitled in any language, timed to the words:
+ *   GET    /v1/cinema/subtitles                      -> { languages: [{ code, name }], jobs: [SubView] } newest first
+ *   POST   /v1/cinema/subtitles                      { media, language? ("" or absent: the language spoken), spoken?, burn?, terms? }
+ *                                                    -> 202 SubView (state working)
+ *   GET    /v1/cinema/subtitles/:id                  -> SubView
+ *   DELETE /v1/cinema/subtitles/:id                  the subtitles and their files -> { ok: true }
  * Anyone with the link (the signature is the key, media.ts):
  *   GET    /v1/cinema/media/<key>?exp=&sig=          a still, a take, a film or its subtitles
  *
@@ -43,6 +54,9 @@ import { filmsOn } from "../../cinema/films.js";
 import { enforceQuota } from "../../usage/metering.js";
 import { asksOutcome, WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
 import { getConfig } from "../../config.js";
+import { dubOn, subsOn } from "../../cinema/switches.js";
+import { DubError, LANGUAGES, DUB_STEPS, languageOf, type DubRow, type DubService } from "../../cinema/dub/index.js";
+import { SubError, SUB_STEPS, type SubRow, type SubtitleService } from "../../cinema/subs/index.js";
 
 export interface CinemaRouteDeps {
   rateLimit: unknown;
@@ -56,6 +70,10 @@ export interface CinemaRouteDeps {
   scenes?: SceneService | null;
   /** The watch check. Null: no media service here, and its doors answer 404 cinema_off like the rest. */
   watch?: WatchCheck | null;
+  /** Dubbing. Null: no media service here, and its doors answer 404 cinema_off like the rest. */
+  dubs?: DubService | null;
+  /** Subtitles. Null: no media service here, and its doors answer 404 cinema_off like the rest. */
+  subs?: SubtitleService | null;
 }
 
 /** A check as the apps read it: no owner id, no upload id, no features; its filmstrip's pictures as signed links. */
@@ -67,6 +85,49 @@ export const watchView = (r: WatchRow, now = Date.now()) => ({
   // a few days on, its page asks how it did (cinema/watch/learn.ts); what was said, if anything
   asks: asksOutcome(r, now), outcome: r.outcome ?? null,
 });
+
+/**
+ * A dub as the apps read it: no owner id, no upload id, no model names, no file keys; the voices by their labels, every line in both
+ * languages, and what the person gets as signed links.
+ */
+export const dubView = (r: DubRow) => {
+  const p = r.plan;
+  const label = new Map((p?.speakers ?? []).map((s) => [s.id, s.label]));
+  return {
+    id: r.id, name: r.name, language: r.language, languageName: LANGUAGES[r.language]?.name ?? r.language, lipSync: r.lip_sync,
+    state: r.state, step: r.step, stepIndex: Math.max(0, (DUB_STEPS as readonly string[]).indexOf(r.step)), steps: DUB_STEPS.length,
+    error: r.error, createdMs: r.created_ms, doneMs: r.done_ms, paise: r.paise,
+    seconds: p?.source.seconds ?? 0, video: p?.source.video ?? false, from: p?.source.language ?? "",
+    voices: (p?.speakers ?? []).map((s) => ({ label: s.label, seconds: s.seconds, cloned: !!s.sample })),
+    lines: (p?.lines ?? []).map((l) => ({ n: l.n, who: label.get(l.speaker) ?? l.speaker, start: l.start, end: l.end, text: l.text, dub: l.dub ?? "", on: l.on, ok: l.take?.ok ?? null, recorded: !!l.take })),
+    shots: { total: p?.shots.length ?? 0, on: (p?.shots ?? []).filter((s) => s.on).length, synced: (p?.shots ?? []).filter((s) => s.sync?.state === "done").length },
+    notes: p?.notes ?? [],
+    out: p?.out ? { audio: link(p.out.audio), video: link(p.out.video), srt: link(p.out.srt) } : null,
+  };
+};
+
+/**
+ * A subtitle job as the apps read it: no owner id, no upload id, no model names, no file keys; every cue with its times, in the language
+ * spoken and (when translated) the language asked; the files as signed links.
+ */
+export const subView = (r: SubRow) => {
+  const p = r.plan;
+  const target = r.language || p?.source.language || "";
+  return {
+    id: r.id, name: r.name, language: target, languageName: LANGUAGES[target]?.name ?? target,
+    spoken: p?.source.language ?? r.spoken, spokenName: LANGUAGES[p?.source.language ?? r.spoken]?.name ?? (p?.source.language ?? r.spoken),
+    translated: !!r.language && r.language !== p?.source.language, burn: r.burn,
+    state: r.state, step: r.step, stepIndex: Math.max(0, (SUB_STEPS as readonly string[]).indexOf(r.step)), steps: SUB_STEPS.length,
+    error: r.error, createdMs: r.created_ms, doneMs: r.done_ms, paise: r.paise,
+    seconds: p?.source.seconds ?? 0, video: p?.source.video ?? false, tall: !!p && p.source.video && p.source.height > p.source.width * 1.1,
+    cues: (p?.cues ?? []).slice(0, 2000).map((c) => ({ n: c.n, start: c.start, end: c.end, text: c.text, tr: c.tr ?? "", corrected: !!c.heard })),
+    check: p?.check ?? null,
+    notes: p?.notes ?? [],
+    out: p?.out ? {
+      srt: link(p.out.srt), vtt: link(p.out.vtt), original: link(p.out.original), originalVtt: link(p.out.originalVtt), video: link(p.out.video), burned: link(p.out.burned),
+    } : null,
+  };
+};
 
 const BASE = "/v1/cinema";
 
@@ -127,6 +188,9 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
         // The session the card was in: the talk and the film it made are one thing (botsBots/sessions.ts).
         ...(str(b.session) ? { session: str(b.session) } : {}),
         ...(Array.isArray(b.cast) ? { cast: b.cast.filter((k): k is string => typeof k === "string").slice(0, 6) } : {}),
+        // How much they are asked along the way (cinema/producer.ts): by its length unless they say ("lane", or "review" to read the script).
+        ...(str(b.lane) ? { lane: str(b.lane) } : {}),
+        ...(b.review === true || b.review === "true" ? { review: true } : {}),
       });
       return send(reply, view, 201);
     } catch (err) { return fail(reply, err); }
@@ -308,6 +372,119 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     } catch (err) { return fail(reply, err); }
   });
 
+  // ------------------------------------------------------------------ dubbing
+  const dubsOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; d: DubService } | null> => {
+    const got = await begin(req, reply);
+    if (!got) return null;
+    if (!deps.dubs) { off(reply); return null; }
+    if (!dubOn()) { reply.code(404).send({ code: "dub_off", message: "Dubbing is switched off for now." }); return null; }
+    return { user: got.user, d: deps.dubs };
+  };
+  const dubFail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof DubError) return reply.code(err.status).send({ code: "dub", message: err.message });
+    return fail(reply, err);
+  };
+  const LANGUAGE_LIST = Object.entries(LANGUAGES).map(([code, l]) => ({ code, name: l.name }));
+
+  app.get(`${BASE}/dubs`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    try {
+      return send(reply, { languages: LANGUAGE_LIST, dubs: (await got.d.list(got.user.id)).map(dubView) });
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  app.post(`${BASE}/dubs`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    const b = body(req);
+    if (!str(b.media)) return reply.code(400).send({ code: "bad_request", message: "Send a video or a recording first." });
+    if (!str(b.language)) return reply.code(400).send({ code: "bad_request", message: "Say which language to dub it into." });
+    if (!(await allowed(got.user, reply))) return reply;
+    try {
+      const language = languageOf(b.language);
+      if (!language) return reply.code(400).send({ code: "dub", message: "I can't dub into that language yet." });
+      return send(reply, dubView(await got.d.start(got.user.id, { media: str(b.media), language, lipSync: b.lipSync !== false })), 202);
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  app.get(`${BASE}/dubs/:id`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    try {
+      const r = await got.d.get(got.user.id, idOf(req));
+      if (!r) return reply.code(404).send({ code: "not_found", message: "That dub is not there." });
+      return send(reply, dubView(r));
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  app.delete(`${BASE}/dubs/:id`, rl, async (req, reply) => {
+    const got = await dubsOn(req, reply);
+    if (!got) return reply;
+    try {
+      await got.d.remove(got.user.id, idOf(req));
+      return send(reply, { ok: true });
+    } catch (err) { return dubFail(reply, err); }
+  });
+
+  // ------------------------------------------------------------------ subtitles
+  const subsBegin = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; s: SubtitleService } | null> => {
+    const got = await begin(req, reply);
+    if (!got) return null;
+    if (!deps.subs) { off(reply); return null; }
+    if (!subsOn()) { reply.code(404).send({ code: "subs_off", message: "Subtitles are switched off for now." }); return null; }
+    return { user: got.user, s: deps.subs };
+  };
+  const subsFail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof SubError) return reply.code(err.status).send({ code: "subs", message: err.message });
+    return fail(reply, err);
+  };
+
+  app.get(`${BASE}/subtitles`, rl, async (req, reply) => {
+    const got = await subsBegin(req, reply);
+    if (!got) return reply;
+    try {
+      return send(reply, { languages: LANGUAGE_LIST, jobs: (await got.s.list(got.user.id)).map(subView) });
+    } catch (err) { return subsFail(reply, err); }
+  });
+
+  app.post(`${BASE}/subtitles`, rl, async (req, reply) => {
+    const got = await subsBegin(req, reply);
+    if (!got) return reply;
+    const b = body(req);
+    if (!str(b.media)) return reply.code(400).send({ code: "bad_request", message: "Send a video or a recording first." });
+    if (!(await allowed(got.user, reply))) return reply;
+    try {
+      const said = str(b.language).trim();
+      const language = !said || /^(same|original|spoken)$/i.test(said) ? "" : languageOf(said);
+      if (language === null) return reply.code(400).send({ code: "subs", message: "I can't write subtitles in that language yet." });
+      const spokenSaid = str(b.spoken).trim();
+      const spoken = spokenSaid ? languageOf(spokenSaid) : "";
+      if (spoken === null) return reply.code(400).send({ code: "subs", message: "I don't know the language you said it's in." });
+      const terms = Array.isArray(b.terms) ? b.terms.filter((t): t is string => typeof t === "string") : str(b.terms).split(/[,\n]/);
+      return send(reply, subView(await got.s.start(got.user.id, { media: str(b.media), language, spoken, burn: b.burn !== false, terms })), 202);
+    } catch (err) { return subsFail(reply, err); }
+  });
+
+  app.get(`${BASE}/subtitles/:id`, rl, async (req, reply) => {
+    const got = await subsBegin(req, reply);
+    if (!got) return reply;
+    try {
+      const r = await got.s.get(got.user.id, idOf(req));
+      if (!r) return reply.code(404).send({ code: "not_found", message: "Those subtitles are not there." });
+      return send(reply, subView(r));
+    } catch (err) { return subsFail(reply, err); }
+  });
+
+  app.delete(`${BASE}/subtitles/:id`, rl, async (req, reply) => {
+    const got = await subsBegin(req, reply);
+    if (!got) return reply;
+    try {
+      await got.s.remove(got.user.id, idOf(req));
+      return send(reply, { ok: true });
+    } catch (err) { return subsFail(reply, err); }
+  });
+
   app.get(`${BASE}/scenes`, rl, async (req, reply) => {
     const got = await scenesOn(req, reply);
     if (!got) return reply;
@@ -363,13 +540,20 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   app.get(`${MEDIA_PATH}*`, rl, async (req, reply) => {
     if (!deps.bots || !deps.service) return off(reply);
     const key = String((req.params as { "*"?: unknown })["*"] ?? "");
-    const q = req.query as { exp?: string; sig?: string };
+    const q = req.query as { exp?: string; sig?: string; dl?: string; as?: string };
     if (!ownerOfKey(key) || !verifyMedia(key, q.exp, q.sig)) return reply.code(403).send({ code: "bad_link", message: "This link has expired. Open it again from the app." });
     const bytes = await deps.service.file(key);
     if (!bytes) return reply.code(404).send({ code: "not_found", message: "That file is gone." });
     const type = typeOfKey(key);
+    // A subtitle file, or any file asked for with dl=1, is saved rather than shown: what an editor or a platform is given is the file.
+    // `as` names it (letters, digits, dashes only; the key's own extension is always kept).
+    const ext = key.split(".").pop() ?? "bin";
+    if (ext === "srt" || ext === "vtt" || q.dl === "1") {
+      const name = (typeof q.as === "string" ? q.as.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60) : "") || "x0bot";
+      reply.header("content-disposition", `attachment; filename="${name}.${ext}"`);
+    }
     return reply
-      .header("content-type", type === "text/plain" ? "text/plain; charset=utf-8" : type)
+      .header("content-type", type === "text/plain" || ext === "srt" ? "text/plain; charset=utf-8" : type === "text/vtt" ? "text/vtt; charset=utf-8" : type)
       .header("cache-control", "private, max-age=3600")
       .header("x-content-type-options", "nosniff")
       .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'")

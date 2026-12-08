@@ -1046,16 +1046,42 @@ const EnvSchema = z.object({
    * nothing breaks). CINEMA_FILM_MAX_PAISE is the most one film may be agreed at, and CINEMA_DAILY_PAISE what one person may spend on
    * films and pictures in a day (both on top of their plan's allowance). R2 keeps the films; needs BOTS=true to appear among the bots.
    *
-   * CINEMA_FILMS: films (video) are OFF FOR NOW. The bot is pictures and 3D: an idea is shown as a picture, and the picture is built in
-   * 3D in Blender (docs/cinema-3d.md §2a). With this off nobody can start or move a film forward (those routes answer 404 films_off),
-   * the page and the chat offer none, and films already made stay where they are. true brings the whole film half back as it was.
+   * CINEMA_FILMS: films (video and clips), ON with the cinema bot. The producer decides how much each request is asked (src/cinema/
+   * producer.ts: a clip nothing, a short its storyboard, a film its script and its storyboard), and the crew makes it. false turns the
+   * film half off and leaves the bot as pictures and 3D (docs/cinema-3d.md §2a): nobody can start a film or move one forward (those
+   * routes answer 404 films_off, and the tick leaves every film where it is), the page and the chat offer none, and films already made stay.
    */
   CINEMA: bool(false),
-  CINEMA_FILMS: bool(false),
+  CINEMA_FILMS: bool(true),
   CINEMA_USERS: orDefault(""),
   CINEMA_MEDIA_SECRET: z.string().optional(),
   CINEMA_FILM_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(150_000),
   CINEMA_DAILY_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(300_000),
+  /**
+   * DUBBING (src/cinema/dub, docs/dubbing.md): a person's audio or video in another language, in the voices of the people in it, with
+   * their mouths re-synced where they are seen speaking. OFF for now (true turns it on): off, nothing offers a dub and its routes answer
+   * 404 dub_off (cinema/switches.ts dubOn).
+   * CINEMA_DUB_MAX_PAISE is the most one dub may spend (lip-sync is most of it, and stops at this, keeping the rest of the shots as they are).
+   * The models, tried in order, each a comma list of OpenRouter ids (docs/dubbing.md "Models"):
+   *   DUB_STT_MODELS        who said what and when (word times and speakers)
+   *   DUB_VOICE_MODELS      the voice actor: each line in the person's own voice, cloned from a clip of it
+   *   DUB_SEPARATE_MODELS   the voices lifted out of the original, keeping its music and effects; empty to dub over the original instead
+   *   DUB_LIPSYNC_MODELS    a shot and its new voice in, the same shot with its mouth saying the new words out; empty for no lip-sync
+   */
+  CINEMA_DUB: bool(false),
+  CINEMA_DUB_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(150_000),
+  DUB_STT_MODELS: orDefault("elevenlabs/scribe-v2,microsoft/mai-transcribe-2.5,fish-audio/transcribe-1-pro"),
+  DUB_VOICE_MODELS: orDefault("fish-audio/s2.1-pro,fish-audio/s2-pro"),
+  DUB_SEPARATE_MODELS: z.string().default("bytedance-seed/seed-audio-1-5"),
+  DUB_LIPSYNC_MODELS: z.string().default("heygen/heygen-avatar-6,heygen/heygen-avatar-6-turbo"),
+  /**
+   * SUBTITLES (src/cinema/subs, docs/subtitles.md): a person's recording or video, subtitled in the language they want, timed to the
+   * words, as .srt and .vtt and (for a video) the video with subtitle tracks and with them drawn in. ON with the cinema bot; false hides
+   * it and its routes answer 404 subs_off. The recogniser is the dubbing studio's (DUB_STT_MODELS). CINEMA_SUBS_MAX_PAISE is the most one
+   * job may spend (an hour of sound, proofread and translated, is far under the default).
+   */
+  CINEMA_SUBS: bool(true),
+  CINEMA_SUBS_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
   CINEMA_BLENDER: orDefault("blender"),
   CINEMA_WORK: orDefault(""),
   CINEMA_CAP_PAISE: z.coerce.number().int().min(10).max(20_000).default(400),

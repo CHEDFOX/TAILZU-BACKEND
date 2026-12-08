@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { assOf, cutArgs, frameOf, PEAK_CEILING, readLoudness, readPeak, srtOf, type CutPlan, type CutShot, type Levels } from "./cut.js";
 
 const FORMATS_OK = new Set(["mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska", "webm", "mp3", "wav", "ogg", "aac", "flac", "image2", "png_pipe", "jpeg_pipe", "webp_pipe"]);
-const COMMON = ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"];
+export const COMMON = ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"];
 
 export class CutError extends Error {
   readonly status = 502;
@@ -29,7 +29,7 @@ export class CutError extends Error {
   }
 }
 
-function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: Buffer; stderr: string }> {
+export function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
@@ -42,7 +42,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: nu
   });
 }
 
-async function inFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
+export async function inFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "cinema-"));
   try {
     return await work(dir);
@@ -53,7 +53,7 @@ async function inFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
 
 export interface Probe { format: string; seconds: number; width: number; height: number; hasAudio: boolean }
 
-async function probeFile(path: string): Promise<Probe> {
+export async function probeFile(path: string): Promise<Probe> {
   const r = await run("ffprobe", ["-v", "error", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", path], 30_000);
   if (r.code !== 0) throw new CutError("That clip could not be read.");
   let info: { format?: { format_name?: string; duration?: string }; streams?: { codec_type?: string; width?: number; height?: number; duration?: string }[] };
@@ -212,9 +212,46 @@ export async function frames(bytes: Buffer, n: number): Promise<{ frames: Buffer
   });
 }
 
+/**
+ * HOW LONG A TAKE STANDS STILL AT EACH END: the frozen stretch at its head (a model sitting on the still before anything moves) and at its
+ * tail, in seconds, for the editor's in and out (cut.ts editWindow). ffmpeg's freezedetect at a threshold a held shot of a still life
+ * still passes (grain and light flicker are movement), for a quarter of a second or more. Zero where it does not stand still; null when
+ * the take cannot be read, and then the take is used whole.
+ */
+export async function deadEnds(bytes: Buffer): Promise<{ head: number; tail: number } | null> {
+  return inFolder(async (dir) => {
+    const src = join(dir, "take.mp4");
+    await writeFile(src, bytes);
+    const info = await probeFile(src);
+    const r = await run("ffmpeg", ["-hide_banner", "-nostats", "-i", src, "-map", "0:v:0", "-vf", "freezedetect=n=-55dB:d=0.25", "-f", "null", "-"], 120_000);
+    if (r.code !== 0) return null;
+    return freezeEnds(r.stderr, info.seconds);
+  }).catch(() => null);
+}
+
+/** The frozen head and tail from freezedetect's log (pure). A freeze that never ends runs to the end of the take. */
+export function freezeEnds(log: string, seconds: number): { head: number; tail: number } {
+  const spans: { start: number; end: number }[] = [];
+  let open: number | null = null;
+  for (const m of log.matchAll(/freeze_(start|end):\s*([0-9.]+)/g)) {
+    const t = Number.parseFloat(m[2]!);
+    if (!Number.isFinite(t)) continue;
+    if (m[1] === "start") open = t;
+    else if (open !== null) { spans.push({ start: open, end: t }); open = null; }
+  }
+  if (open !== null) spans.push({ start: open, end: seconds });
+  const head = spans.find((x) => x.start <= 0.05)?.end ?? 0;
+  const last = spans.at(-1);
+  const tail = last && last.end >= seconds - 0.05 && last.start > 0.05 ? seconds - last.start : 0;
+  const r2 = (n: number) => Math.round(Math.max(0, n) * 100) / 100;
+  return { head: r2(Math.min(head, seconds)), tail: r2(tail) };
+}
+
 export interface CutInput {
-  shots: (Omit<CutShot, "video" | "seconds" | "hasAudio" | "vo"> & {
+  shots: (Omit<CutShot, "video" | "seconds" | "hasAudio" | "vo" | "from"> & {
     video: Buffer;
+    /** The editor's window on the take, in seconds (cut.ts editWindow). Absent: the whole take. */
+    use?: { from: number; to: number } | null;
     vo: { audio: Buffer; text: string; seconds: number; words?: { word: string; start: number; end: number }[] } | null;
   })[];
   music: Buffer | null;
@@ -260,7 +297,11 @@ export async function cut(input: CutInput): Promise<{ video: Buffer; srt: string
         await writeFile(file, s.vo.audio);
         vo = { file, text: s.vo.text, seconds: s.vo.seconds, ...(s.vo.words?.length ? { words: s.vo.words } : {}) };
       }
-      shots.push({ video, seconds: Math.max(0.5, info.seconds), hasAudio: info.hasAudio, link: s.link, vo, lines: s.lines, ...(s.bias ? { bias: s.bias } : {}), ...(s.levels ? { levels: s.levels } : {}) });
+      // The editor's window, held inside what the take really is: a window past its end is the take to its end.
+      const len = Math.max(0.5, info.seconds);
+      const from = s.use ? Math.min(Math.max(0, s.use.from), Math.max(0, len - 0.5)) : 0;
+      const to = s.use ? Math.min(len, Math.max(from + 0.5, s.use.to)) : len;
+      shots.push({ video, seconds: Math.round((to - from) * 1000) / 1000, ...(from > 0 ? { from } : {}), hasAudio: info.hasAudio, link: s.link, vo, lines: s.lines, ...(s.bias ? { bias: s.bias } : {}), ...(s.levels ? { levels: s.levels } : {}) });
     }
     let music: string | null = null;
     if (input.music) {

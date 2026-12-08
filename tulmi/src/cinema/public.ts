@@ -6,7 +6,7 @@
  * ours to change from one day to the next; what the person needs is their film, where it stands, and what the checker said in plain words.
  *
  *   publicFilm(film)       the film with each take reduced to where it stands and what the checker said, each shot's progress without the
- *                          models it blamed, the fix line or the checker's marks on its still, each card without a pinned model, and
+ *                          models it blamed, the fix line, the checker's marks on its still and the model that drew it, each card without a pinned model, and
  *                          no budget or spend
  *   publicPicture(picture) a picture without its model, its storage key or its cost
  */
@@ -25,7 +25,7 @@ export interface TakeView {
   endedAt: number | null;
 }
 
-export type ShotView = Omit<ShotState, "blamed" | "fix" | "stillVerdict">;
+export type ShotView = Omit<ShotState, "blamed" | "fix" | "stillVerdict" | "stillBy">;
 export type CardView = Omit<ShotCard, "pin">;
 export type FilmPublic = Omit<Film, "takes" | "shots" | "script" | "budgetPaise" | "spentPaise"> & {
   script: (Omit<NonNullable<Film["script"]>, "shots"> & { shots: CardView[] }) | null;
@@ -44,7 +44,7 @@ export function publicFilm(f: Film): FilmPublic {
   return {
     ...rest,
     script: script ? { ...script, shots: script.shots.map(({ pin: _pin, ...card }) => card) } : null,
-    shots: shots.map(({ blamed: _blamed, fix: _fix, stillVerdict: _seen, ...s }) => s),
+    shots: shots.map(({ blamed: _blamed, fix: _fix, stillVerdict: _seen, stillBy: _by, ...s }) => s),
     takes: takes.map(takeView),
   };
 }

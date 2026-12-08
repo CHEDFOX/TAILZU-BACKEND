@@ -51,6 +51,13 @@ export interface Craft {
   s: Record<Trait, number>;
   /** The longest prompt it reads well, in characters: Veo about 200 words; Kling tighter and motion-led; Seedance its full labelled timeline. */
   maxPrompt: number;
+  /**
+   * A MAKER THAT CHECKS WHERE A FACE CAME FROM. ByteDance refuses a first frame that "may contain a real person" unless the picture was
+   * made by its own image models on OpenRouter and sent unmodified (a live run: a 400 on a Gemini still of an old man pouring chai). So a
+   * shot with people in it goes to such a model only when its opening frame was drawn by one of these; the storyboard artist draws it with
+   * one of them when this is the camera the shot is likely to get (service.ts artistFor), and the router keeps to it (route.ts can).
+   */
+  faceFrom?: readonly string[];
 }
 
 /** A model we will use: OpenRouter's facts and our judgment together. */
@@ -63,6 +70,9 @@ const s = (realism: number, faces: number, motion: number, physics: number, came
  * Our judgment, model by model. Order is not preference: the router decides per shot.
  *                                  realism faces motion physics camera stylized dialogue text consistency
  */
+/** The pictures ByteDance's video models accept a face from: its own image models (Craft.faceFrom). */
+export const SEEDREAM: readonly string[] = ["bytedance-seed/seedream-5-5", "bytedance-seed/seedream-5-0-lite"];
+
 export const CRAFT: Readonly<Record<string, Craft>> = {
   "google/veo-3.1": { tier: "premium", dialect: "veo", s: s(5, 5, 4, 5, 4, 3, 5, 3, 4), maxPrompt: 1500 },
   "google/veo-3.1-fast": { tier: "standard", dialect: "veo", s: s(4, 4, 4, 4, 4, 3, 4, 3, 4), maxPrompt: 1500 },
@@ -73,10 +83,12 @@ export const CRAFT: Readonly<Record<string, Craft>> = {
   "kwaivgi/kling-v3.0-pro": { tier: "premium", dialect: "kling", s: s(4, 4, 5, 4, 5, 4, 3, 2, 4), maxPrompt: 1000 },
   "kwaivgi/kling-v3.0-std": { tier: "standard", dialect: "kling", s: s(4, 4, 4, 3, 4, 4, 3, 2, 4), maxPrompt: 1000 },
   "kwaivgi/kling-video-o1": { tier: "standard", dialect: "kling", s: s(4, 4, 4, 4, 4, 4, 3, 2, 5), maxPrompt: 1000 },
-  "bytedance/seedance-2.5": { tier: "premium", dialect: "seedance", s: s(4, 4, 5, 4, 5, 4, 4, 3, 5), maxPrompt: 2000 },
-  "bytedance/seedance-2.0": { tier: "standard", dialect: "seedance", s: s(4, 4, 4, 4, 4, 4, 3, 3, 5), maxPrompt: 2000 },
-  "bytedance/seedance-2.0-fast": { tier: "draft", dialect: "seedance", s: s(3, 3, 4, 3, 4, 4, 3, 2, 4), maxPrompt: 2000 },
-  "bytedance/seedance-2.0-mini": { tier: "draft", dialect: "seedance", s: s(3, 3, 3, 3, 3, 3, 2, 2, 4), maxPrompt: 2000 },
+  "bytedance/seedance-2.5": { tier: "premium", dialect: "seedance", s: s(4, 4, 5, 4, 5, 4, 4, 3, 5), maxPrompt: 2000, faceFrom: SEEDREAM },
+  // Seedance 2.5's quicker cut: its timeline and its first and last frames at 480p and 720p, at the 2.0 price.
+  "bytedance/seedance-2.5-flash": { tier: "standard", dialect: "seedance", s: s(4, 4, 4, 4, 4, 4, 3, 3, 5), maxPrompt: 2000, faceFrom: SEEDREAM },
+  "bytedance/seedance-2.0": { tier: "standard", dialect: "seedance", s: s(4, 4, 4, 4, 4, 4, 3, 3, 5), maxPrompt: 2000, faceFrom: SEEDREAM },
+  "bytedance/seedance-2.0-fast": { tier: "draft", dialect: "seedance", s: s(3, 3, 4, 3, 4, 4, 3, 2, 4), maxPrompt: 2000, faceFrom: SEEDREAM },
+  "bytedance/seedance-2.0-mini": { tier: "draft", dialect: "seedance", s: s(3, 3, 3, 3, 3, 3, 2, 2, 4), maxPrompt: 2000, faceFrom: SEEDREAM },
   "alibaba/wan-3.0-prime": { tier: "standard", dialect: "wan", s: s(4, 4, 4, 4, 4, 4, 3, 3, 4), maxPrompt: 1300 },
   "alibaba/wan-3.0": { tier: "standard", dialect: "wan", s: s(4, 4, 4, 4, 4, 4, 3, 3, 4), maxPrompt: 1300 },
   "alibaba/wan-2.7": { tier: "draft", dialect: "wan", s: s(3, 3, 3, 3, 3, 4, 2, 2, 3), maxPrompt: 1300 },

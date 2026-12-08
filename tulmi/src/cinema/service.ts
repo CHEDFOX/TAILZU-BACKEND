@@ -23,11 +23,12 @@
  * Never a word of the film in a push: its title only.
  */
 import { filmsOn } from "./films.js";
+import { asksBoard, asksScript, laneFor, laneOf } from "./producer.js";
 import { randomUUID } from "node:crypto";
 import { usdToPaise } from "../code/brain/money.js";
 import { asPerson } from "../privacy/aiGate.js";
 import { animaticPrint, castVoice, characterSheetPrompt, linePrint, spotPrint, spotPrompt, tonePrint, tonePrompt, lipSyncPrompt, lookPrompt, motionPrompt, musicPrint, placeSheetPrompt, runPrompt, stillPrompt, stillRefs, subjectBias, takePrint, voicePrint } from "./compile.js";
-import { frameOf } from "./cut.js";
+import { editWindow, frameOf } from "./cut.js";
 import { animaticOf, blankShot, cannotMake, prints, refresh, shotOf, stepKey, steps, type Step } from "./flow.js";
 import { stillModel, type CatalogImageModel } from "./imageModels.js";
 import { castKey, filmKey, isCinemaKey, pictureKey, signMedia } from "./media.js";
@@ -39,12 +40,14 @@ import { publicFilm, publicPicture, type FilmPublic, type PictureView } from "./
 import { direct, revise, type Think } from "./plan.js";
 import { afterCheck, MAX_TRIES, parseVerdict, PROVIDER_FAILS, shotFacts } from "./qc.js";
 import { boardQuote, candidatesFor, filmQuote } from "./quote.js";
-import { editUsd, editable, pickJob, route, runFrom, wantsLipSync, whyNone } from "./route.js";
+import { editUsd, editable, pickJob, route, runFrom, showsPeople, wantsLipSync, whyNone } from "./route.js";
 import { upscaleUsd } from "./models.js";
 import { filmKeys, type Picture, type CinemaStore } from "./store.js";
 import { ASPECTS, filmShape, TIERS, type Aspect, type Character, type Film, type FilmRow, type ShotCard, type Take, type Tier, type Verdict } from "./types.js";
 
 export const TICK_MS = 5_000;
+/** How much longer than it runs a shot is filmed, for the editor's in and out (`withHandle`). */
+export const HANDLE_SECONDS = 1;
 /**
  * How long a sheet, a still or a voice-over that just failed is left before it is asked for again: this after the first failure, twice
  * this after the second. The tick comes every five seconds, so without it three strikes (flow.ts STEP_TRIES) took fifteen: a provider's
@@ -120,6 +123,8 @@ export interface MediaPorts {
       bias?: number;
       /** What the take's picture measures, so the cut can match the shots to each other (cut.ts gradeOf). */
       levels?: { y: number; u: number; v: number } | null;
+      /** The editor's window on the take (cut.ts editWindow). Absent: the whole take. */
+      use?: { from: number; to: number } | null;
     }[];
     music: Buffer | null;
     /** The room the film is in, under the whole of it. */
@@ -137,6 +142,8 @@ export interface MediaPorts {
   sheet?: (frames: readonly Buffer[]) => Promise<Buffer | null>;
   /** A storyboard frame held for a length of time, with a slow drift across it (ffmpeg.ts stillClip). Absent: no animatic. */
   hold?: (bytes: Buffer, o: { seconds: number; width: number; height: number; drift?: -1 | 0 | 1 }) => Promise<Buffer>;
+  /** How long a take stands frozen at its head and its tail (ffmpeg.ts deadEnds), for the editor's in and out. Absent: takes are used whole. */
+  deadEnds?: (bytes: Buffer) => Promise<{ head: number; tail: number } | null>;
   /** What a take's picture measures, for the grade that makes one film of shots from several models. Absent: the takes are left as they came. */
   levels?: (bytes: Buffer) => Promise<{ y: number; u: number; v: number } | null>;
   /** A sound that is not music: the room a film is in, or the sound of what is seen in a shot. Absent: the film keeps only what the takes came with. */
@@ -197,6 +204,19 @@ export interface CinemaOverview {
 type CutShots = Parameters<MediaPorts["cut"]>[0]["shots"];
 
 const dataUrl = (bytes: Buffer, type: string): string => `data:${type};base64,${bytes.toString("base64")}`;
+
+/**
+ * What kind of picture some bytes are, from their first bytes. The image models answer in JPEG as often as PNG (a live run: Gemini's stills
+ * come back as JPEG), and a data URL that calls a JPEG a PNG is a lie some providers refuse or decode wrongly. PNG when it cannot tell.
+ */
+export function imageType(b: Buffer): string {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  return "image/png";
+}
+
+/** A picture of ours as a data URL, typed by what it really is. */
+const imageUrl = (bytes: Buffer): string => dataUrl(bytes, imageType(bytes));
 const dayOf = (ms: number): number => Math.floor(ms / 86_400_000);
 
 export class CinemaService {
@@ -232,7 +252,7 @@ export class CinemaService {
   }
 
   /** A new film from an idea. `language` is the one the person writes in: the director writes in it unless the idea says otherwise. */
-  async create(userId: string, o: { idea: string; length?: number; aspect?: string; tier?: string; voice?: string; cast?: string[]; language?: string; session?: string | null }): Promise<FilmView> {
+  async create(userId: string, o: { idea: string; length?: number; aspect?: string; tier?: string; voice?: string; cast?: string[]; language?: string; session?: string | null; lane?: string; review?: boolean }): Promise<FilmView> {
     const idea = o.idea.trim();
     if (idea.length < 3) throw new CinemaError(400, "Say what the film is about.", "bad_request");
     if (idea.length > 4000) throw new CinemaError(400, "That is too long for one film. Keep it under 4,000 characters.", "bad_request");
@@ -241,8 +261,9 @@ export class CinemaService {
     const aspect = (ASPECTS as readonly string[]).includes(o.aspect ?? "") ? (o.aspect as Aspect) : "16:9";
     const tier = (TIERS as readonly string[]).includes(o.tier ?? "") ? (o.tier as Tier) : "standard";
     const length = Math.max(5, Math.min(180, Math.round(o.length ?? 30)));
+    const lane = laneFor({ length, lane: o.lane, review: o.review === true });
     const film: Film = {
-      id: this.id(), ownerId: userId, status: "writing", hold: null, idea, aspect, tier, length, voice: o.voice || "nova",
+      id: this.id(), ownerId: userId, status: "writing", hold: null, idea, aspect, tier, length, lane, voice: o.voice || "nova",
       ...(o.session ? { session: o.session } : {}),
       budgetPaise: 0, spentPaise: 0, script: null, shots: [], takes: [], cut: { video: null, srt: null, seconds: 0, of: null }, notes: [], error: null,
       createdAt: now, updatedAt: now,
@@ -256,13 +277,14 @@ export class CinemaService {
     this.writing.add(film.id);
     this.track(film.id, async () => {
       try {
-        const r = await asPerson(userId, () => direct(this.d.think(userId), { idea, length, aspect, language, cast, places }));
+        const r = await asPerson(userId, () => direct(this.d.think(userId), { idea, length, aspect, language, cast, places, lane }));
         await this.update(userId, film.id, (f) => {
           f.script = r.script;
           f.shots = r.script.shots.map((s) => blankShot(s.n));
           f.notes = r.notes;
           f.status = "script";
         });
+        await this.producer(userId, film.id);
       } catch (err) {
         await this.update(userId, film.id, (f) => {
           f.status = "failed";
@@ -296,6 +318,7 @@ export class CinemaService {
     const out = await this.update(userId, id, (x) => {
       x.status = "boarding";
       x.budgetPaise = Math.max(x.budgetPaise, x.spentPaise + budget);
+      x.notes = x.notes.filter((n) => !n.startsWith("Waiting for you:"));
     });
     this.addDay(userId, budget);
     return this.view(out);
@@ -317,6 +340,7 @@ export class CinemaService {
       x.status = "rendering";
       x.hold = null;
       x.budgetPaise = x.spentPaise + q.paise;
+      x.notes = x.notes.filter((n) => !n.startsWith("Waiting for you:"));
     });
     this.addDay(userId, q.paise);
     return this.view(out);
@@ -347,7 +371,37 @@ export class CinemaService {
       // A change to the storyboard redraws what it touched, then shows the storyboard again (the tick moves only films being made).
       if (x.status === "board") x.status = "boarding";
     });
+    if (out.status === "script" && !asksScript(laneOf(out))) {
+      await this.producer(userId, id);
+      return this.view(await this.mine(userId, id));
+    }
     return this.view(out);
+  }
+
+  /**
+   * THE PRODUCER SAYS GO where the person is not asked (producer.ts): a clip is never stopped for its script or its storyboard, a short
+   * only for its storyboard. It goes through the very same doors the person's own Go goes through - the quotes, the caps per film and per
+   * day, the plan's allowance, the consent - so skipping a question never skips a check. When one of them says no, the film waits at that
+   * step for the person with the reason in its notes, as any film would. True when the film went on.
+   */
+  private async producer(userId: string, id: string): Promise<boolean> {
+    const f = await this.mine(userId, id).catch(() => null);
+    if (!f || f.hold) return false;
+    const lane = laneOf(f);
+    try {
+      if (f.status === "script" && !asksScript(lane)) {
+        await this.approveScript(userId, id);
+        return true;
+      }
+      if (f.status === "board" && !asksBoard(lane)) {
+        await this.approveBoard(userId, id);
+        return true;
+      }
+    } catch (err) {
+      const said = err instanceof CinemaError ? err.message : "It is waiting for you to say go.";
+      await this.update(userId, id, (x) => { x.notes = [`Waiting for you: ${said}`, ...x.notes.filter((n) => !n.startsWith("Waiting for you:"))].slice(0, 20); }).catch(() => undefined);
+    }
+    return false;
   }
 
   /** Try a shot that gave up again. (`model` pins one for it: for an operator, never offered on a screen.) */
@@ -516,7 +570,7 @@ export class CinemaService {
       for (const key of ask.cast) {
         const c = cast.find((x) => x.key === key);
         const bytes = c?.ref ? await this.d.blobs.get(c.ref) : null;
-        if (c && bytes) refs.push({ url: dataUrl(bytes, "image/png"), role: `the face, hair, build and clothes of ${c.name}` });
+        if (c && bytes) refs.push({ url: imageUrl(bytes), role: `the face, hair, build and clothes of ${c.name}` });
       }
       const models = await this.d.models();
       return { out: await makePicture({ think: counted, make: this.d.media.image, models: models.image, dataUrl }, { words, tier, refs, ask }), kind: ask.kind };
@@ -582,7 +636,9 @@ export class CinemaService {
 
   /** One look at every film with work to do. Exported for tests, which run it by hand. */
   async tick(): Promise<void> {
-    if (this.ticking) return;
+    // Films switched off means none moves forward either, not only that none can be started: a film left mid-way would otherwise go on
+    // spending with nothing on any screen to stop it.
+    if (this.ticking || !filmsOn()) return;
     this.ticking = true;
     try {
       const films = await this.d.store.working(200);
@@ -625,7 +681,7 @@ export class CinemaService {
           const mend = st?.mend ? f.takes.find((t) => t.id === st.mend!.take) : undefined;
           const editor = st?.mend ? pickJob(models.jobs, "edit") : null;
           if (mend && editor) return usdToPaise(editUsd(editor, mend.seconds), this.d.fx);
-          const best = route({ card, style: f.script.bible.style, aspect: this.shot(f), tier: f.tier, models: models.video, blamed: st?.blamed ?? [] })[0];
+          const best = route({ card: this.withHandle(f, card), style: f.script.bible.style, aspect: this.shot(f), tier: f.tier, models: models.video, blamed: st?.blamed ?? [], frameBy: this.frameBy(f, s.n) })[0];
           return best ? usdToPaise(best.usd * best.seconds, this.d.fx) : null;
         }
         default: return 0;
@@ -699,6 +755,8 @@ export class CinemaService {
     const title = out.script?.bible.title || "Your film";
     const data = { f: out.id };
     if (status === "board" && before.status !== "board") await this.remember(out);
+    // A clip's storyboard is not shown to anyone: the producer says go, and the person hears about the film when it is ready.
+    if (status === "board" && before.status !== "board" && !asksBoard(laneOf(out)) && (await this.producer(out.ownerId, out.id))) return;
     if (status === "board" && before.status !== "board") await this.push(out.ownerId, { kind: "cinema_board", key: `${out.id}:board:${out.shots.map((s) => s.still ?? "").join(",").slice(-400)}`, vars: { title }, data });
     if (status === "done" && before.status !== "done") await this.push(out.ownerId, { kind: "cinema_ready", key: `${out.id}:ready:${out.cut.of ?? ""}`, vars: { title }, data });
     if (hold && hold !== before.hold) await this.push(out.ownerId, { kind: "cinema_hold", key: `${out.id}:hold:${hold}:${out.updatedAt}`, vars: { title }, data });
@@ -707,7 +765,7 @@ export class CinemaService {
   private async run(f: Film, s: Step, models: { video: CatalogModel[]; image: CatalogImageModel[]; jobs: JobModel[] }): Promise<void> {
     switch (s.kind) {
       case "sheet": return this.sheet(f, s.of, s.key, models.image);
-      case "still": return this.still(f, s.n, models.image);
+      case "still": return this.still(f, s.n, models.image, models.video);
       case "voice": return this.voice(f, s.n);
       case "render": return this.render(f, s.n, models.video, models.jobs);
       case "cover": return this.render(f, s.n, models.video, models.jobs, true);
@@ -751,16 +809,16 @@ export class CinemaService {
     });
   }
 
-  private async still(f: Film, n: number, images: CatalogImageModel[]): Promise<void> {
+  private async still(f: Film, n: number, images: CatalogImageModel[], video: CatalogModel[] = []): Promise<void> {
     const card = f.script!.shots.find((c) => c.n === n)!;
     const b = f.script!.bible;
-    const m = stillModel(images, 3);
+    const m = this.artistFor(f, card, images, video);
     if (!m) throw new CinemaError(503, "Pictures can't be made just now. Try again in a few minutes.", "no_model");
     const refs = stillRefs(card, b, m.maxRefs);
     const refUrls: string[] = [];
     for (const r of refs) {
       const bytes = await this.d.blobs.get(r.key);
-      if (bytes) refUrls.push(dataUrl(bytes, "image/png"));
+      if (bytes) refUrls.push(imageUrl(bytes));
     }
     const think = this.d.think(f.ownerId);
     let usd = 0;
@@ -795,7 +853,7 @@ export class CinemaService {
       const p = prints(x);
       if (!st || !x.script) return;
       if (st.still && st.still !== mediaKey) void this.d.blobs.delete(st.still).catch(() => undefined);
-      Object.assign(st, { still: mediaKey, stillVerdict: made.verdict, stillOf: p.still.get(n) ?? null });
+      Object.assign(st, { still: mediaKey, stillVerdict: made.verdict, stillOf: p.still.get(n) ?? null, stillBy: m.id });
     });
   }
 
@@ -896,7 +954,7 @@ export class CinemaService {
     try {
       job = await this.d.media.startVideo({
         model: m.id, prompt, seconds: 0, res: f.tier === "draft" ? "720p" : "1080p", aspect: this.shot(f),
-        first: dataUrl(still, "image/png"), audio: false, voice: dataUrl(audio, "audio/mpeg"),
+        first: imageUrl(still), audio: false, voice: dataUrl(audio, "audio/mpeg"),
       });
     } catch (err) {
       const code = (err as { code?: string }).code;
@@ -930,6 +988,7 @@ export class CinemaService {
     const run = runFrom({
       cards, at, style: script.bible.style, aspect: this.shot(f), tier: f.tier, models: video,
       filmed: (k) => f.takes.some((t) => t.n === k && t.of === p.take.get(k)),
+      frameBy: this.runFrameBy(f, n),
     });
     if (!run) return false;
     const usd = run.pick.usd * run.seconds;
@@ -942,13 +1001,13 @@ export class CinemaService {
       lastShot?.still ? this.d.blobs.get(lastShot.still) : null,
     ]);
     if (!openOn || !landOn) return false;
-    let first = dataUrl(openOn, "image/png");
+    let first = imageUrl(openOn);
     if (run.cards[0]!.link === "continue" && at > 0) {
       const prevCard = cards[at - 1]!;
       const prevTake = f.takes.find((t) => t.id === shotOf(f, prevCard.n)?.take);
       const lf = prevTake?.lastFrame ? await this.d.blobs.get(prevTake.lastFrame) : null;
       if (!lf) return false;
-      first = dataUrl(lf, "image/png");
+      first = imageUrl(lf);
     }
     const prompt = runPrompt(run.cards, script.bible, { starts: run.starts, seconds: run.seconds, maxChars: run.pick.model.maxPrompt, audio: run.pick.audio });
     // The other shots of the run are ours for as long as it takes, so the tick does not start them too.
@@ -961,7 +1020,7 @@ export class CinemaService {
       try {
         job = await this.d.media.startVideo({
           model: run.pick.model.id, prompt, seconds: run.pick.seconds, res: run.pick.res, aspect: run.pick.filmedAs,
-          first, last: dataUrl(landOn, "image/png"), audio: run.pick.audio,
+          first, last: imageUrl(landOn), audio: run.pick.audio,
         });
       } catch (err) {
         const code = (err as { code?: string }).code;
@@ -1023,6 +1082,66 @@ export class CinemaService {
    * everything except how close the camera is, filmed beside the first take so the eye can choose between them. A covering take never
    * mends, never lip-syncs and never joins a run - those are about the take that is being kept, and this one is a choice, not a repair.
    */
+  /**
+   * A HANDLE: the shot filmed a second longer than it runs, so the editor has room to cut in once it is alive (cut.ts editWindow) without
+   * the film losing that second. Only where the in and out can move: not on a shot that carries on from the one before or into the next
+   * (those frames are where the join is), not on a spoken shot (the words are timed to it), not on a draft (the price is the point there),
+   * and only where the takes are measured at all. The router snaps it to what the model can film, like any length.
+   */
+  private withHandle(f: Film, card: ShotCard): ShotCard {
+    const cards = f.script?.shots ?? [];
+    const next = cards[cards.indexOf(card) + 1];
+    if (!this.d.media.deadEnds || f.tier === "draft" || card.link === "continue" || next?.link === "continue" || card.lines.length) return card;
+    return { ...card, seconds: Math.min(15, card.seconds + HANDLE_SECONDS) };
+  }
+
+  /**
+   * WHO MADE THE FRAME A TAKE OPENS ON (route.ts frameBy): the video model whose last frame a continuing shot starts from, or the image
+   * model that drew the still. A take that opens on one frame and lands on another (a continuing shot lands on its own still) counts as made
+   * by both, so a maker that checks faces must have made both.
+   */
+  private frameBy(f: Film, n: number): string | null {
+    const cards = f.script?.shots ?? [];
+    const at = cards.findIndex((c) => c.n === n);
+    const card = cards[at];
+    const still = shotOf(f, n)?.stillBy ?? null;
+    if (card?.link === "continue" && at > 0) {
+      const prevTake = f.takes.find((t) => t.id === shotOf(f, cards[at - 1]!.n)?.take);
+      if (prevTake?.lastFrame) return prevTake.model === still ? still : null;
+    }
+    return still;
+  }
+
+  /** The same for a run of shots filmed as one take: it opens on the first shot's frame and lands on the last one's still. */
+  private runFrameBy(f: Film, n: number): string | null {
+    const opens = this.frameBy(f, n);
+    const cards = f.script?.shots ?? [];
+    const at = cards.findIndex((c) => c.n === n);
+    let end = at;
+    while (end + 1 < cards.length && cards[end + 1]!.link === "continue") end++;
+    const lands = end > at ? shotOf(f, cards[end]!.n)?.stillBy ?? null : opens;
+    return opens === lands ? opens : null;
+  }
+
+  /**
+   * THE STORYBOARD ARTIST ASKS THE DP FIRST. The still is drawn with the film's still model, unless the camera this shot is likely to get
+   * takes a face only from its own maker's pictures (models.ts faceFrom): then it is drawn with one of those, so the camera that suits the
+   * shot best can film it. Asked of the router as if the frame could be anyone's (frameBy absent), so it says which camera is best, not
+   * which is allowed.
+   */
+  private artistFor(f: Film, card: ShotCard, images: CatalogImageModel[], video: CatalogModel[]): CatalogImageModel | null {
+    const base = stillModel(images, 3);
+    const style = f.script!.bible.style;
+    if (!video.length || !showsPeople(card, style) || card.link === "continue") return base;
+    const likely = route({ card, style, aspect: this.shot(f), tier: f.tier, models: video, blamed: shotOf(f, card.n)?.blamed ?? [] })[0];
+    if (!likely?.model.faceFrom) return base;
+    for (const id of likely.model.faceFrom) {
+      const m = images.find((x) => x.id === id);
+      if (m && m.maxRefs >= 1) return m;
+    }
+    return base;
+  }
+
   private async render(f: Film, n: number, video: CatalogModel[], jobs: JobModel[] = [], cover = false): Promise<void> {
     const script = f.script!;
     const written = script.shots.find((c) => c.n === n)!;
@@ -1039,7 +1158,7 @@ export class CinemaService {
       // Shots that carry one moment on: filmed as one unbroken take and cut apart, so there is no join between them.
       if (this.d.media.slice && (await this.runTake(f, n, video))) return;
     }
-    const pick = route({ card, style: script.bible.style, aspect: this.shot(f), tier: f.tier, models: video, blamed: st.blamed })[0];
+    const pick = route({ card: this.withHandle(f, card), style: script.bible.style, aspect: this.shot(f), tier: f.tier, models: video, blamed: st.blamed, frameBy: this.frameBy(f, n) })[0];
     if (!pick) {
       await this.update(f.ownerId, f.id, (x) => {
         const s = shotOf(x, n);
@@ -1049,15 +1168,15 @@ export class CinemaService {
     }
     const stillBytes = st.still ? await this.d.blobs.get(st.still) : null;
     if (!stillBytes) throw new CinemaError(500, "The shot's still is missing.", "still_missing");
-    let first = dataUrl(stillBytes, "image/png");
+    let first = imageUrl(stillBytes);
     let last: string | null = null;
     if (card.link === "continue") {
       const prevCard = script.shots[script.shots.indexOf(card) - 1];
       const prevTake = prevCard ? f.takes.find((t) => t.id === shotOf(f, prevCard.n)?.take) : undefined;
       const lf = prevTake?.lastFrame ? await this.d.blobs.get(prevTake.lastFrame) : null;
       if (lf) {
-        first = dataUrl(lf, "image/png");
-        last = pick.model.last ? dataUrl(stillBytes, "image/png") : null;
+        first = imageUrl(lf);
+        last = pick.model.last ? imageUrl(stillBytes) : null;
       }
     }
     const prompt = motionPrompt(card, script.bible, { dialect: pick.model.dialect, maxChars: pick.model.maxPrompt, audio: pick.audio, seconds: pick.seconds, fix: st.fix });
@@ -1125,7 +1244,9 @@ export class CinemaService {
     if (!st) return;
     const failed = x.takes.filter((t) => t.n === n && t.of === of && t.status === "failed");
     const last = failed.at(-1);
-    if (last && failed.filter((t) => t.model === last.model).length >= PROVIDER_FAILS && !st.blamed.includes(last.model)) st.blamed.push(last.model);
+    // A maker that refused the face in our frame will refuse it every time: blamed at once, not after PROVIDER_FAILS.
+    const refusedFace = !!last?.error && /real person|contain[s]? (a )?(real )?(person|face)/i.test(last.error);
+    if (last && (refusedFace || failed.filter((t) => t.model === last.model).length >= PROVIDER_FAILS) && !st.blamed.includes(last.model)) st.blamed.push(last.model);
     if (failed.length >= PROVIDER_FAILS * 2) Object.assign(st, { failedOf: of, error: `Shot ${n} couldn't be made just now. Try again, or change its words.` });
   }
 
@@ -1148,6 +1269,8 @@ export class CinemaService {
     }
     const bytes = await this.d.media.fetchVideo(state.url);
     const shots = await this.d.media.frames(bytes, EYE_FRAMES);
+    // Measured once, as it comes in: where the picture stands still at each end, for the editor's in and out at every cut of it.
+    const dead = this.d.media.deadEnds ? await this.d.media.deadEnds(bytes).catch(() => null) : null;
     const videoKey = filmKey(f.ownerId, f.id, `take-${takeId}`, "video/mp4");
     const lastKey = filmKey(f.ownerId, f.id, `last-${takeId}`, "image/png");
     await this.d.blobs.put(videoKey, bytes, "video/mp4");
@@ -1158,7 +1281,7 @@ export class CinemaService {
       const y = x.takes.find((k) => k.id === takeId);
       if (!y) return;
       this.spend(f, x, usd);
-      Object.assign(y, { status: "done", video: videoKey, lastFrame: lastKey, endedAt: this.now(), paise: usdToPaise(usd, this.d.fx) });
+      Object.assign(y, { status: "done", video: videoKey, lastFrame: lastKey, endedAt: this.now(), paise: usdToPaise(usd, this.d.fx), ...(shots.seconds > 0 ? { len: shots.seconds } : {}), ...(dead ? { dead } : {}) });
     });
   }
 
@@ -1186,10 +1309,10 @@ export class CinemaService {
       : "Check this take.";
     const facts = shotFacts(card, script.bible, "take");
     const user: Exclude<Parameters<Think>[0]["user"], string> = [{ type: "text", text: `${facts}\n${how}${prevLast ? " The last image is the previous shot's last frame." : ""}` }];
-    if (still) user.push({ type: "image_url", image_url: { url: dataUrl(still, "image/png") } });
+    if (still) user.push({ type: "image_url", image_url: { url: imageUrl(still) } });
     if (sheet) user.push({ type: "image_url", image_url: { url: dataUrl(sheet, "image/jpeg") } });
     else for (const fr of frameBytes) user.push({ type: "image_url", image_url: { url: dataUrl(fr, "image/jpeg") } });
-    if (prevLast) user.push({ type: "image_url", image_url: { url: dataUrl(prevLast, "image/png") } });
+    if (prevLast) user.push({ type: "image_url", image_url: { url: imageUrl(prevLast) } });
     let verdict: Verdict | null = null;
     let usd = 0;
     for (let i = 0; i < 2 && !verdict; i++) {
@@ -1250,8 +1373,18 @@ export class CinemaService {
         levels = await this.d.media.levels(video).catch(() => null);
         if (levels) await this.update(f.ownerId, f.id, (x) => { const t = x.takes.find((y) => y.id === take.id); if (t) t.levels = levels; });
       }
+      // The editor's in and out (cut.ts editWindow): the frozen ends and the handle off, never the frame a continuing shot hangs on.
+      const next = script.shots[script.shots.indexOf(card) + 1];
+      const use = take?.len
+        ? editWindow({
+          seconds: take.len, head: take.dead?.head ?? 0, tail: take.dead?.tail ?? 0, want: card.seconds,
+          holdIn: card.link === "continue", holdOut: next?.link === "continue", spoken: card.lines.length > 0,
+          floor: card.vo && audio ? st.voiceSeconds + 0.5 : 2,
+        })
+        : null;
       shots.push({
         video, link: card.link, lines: card.lines.map((l) => `${who(l.who)}: ${l.text}`),
+        ...(use && (use.from > 0 || use.to < take!.len!) ? { use } : {}),
         vo: card.vo && audio ? { audio, text: card.vo, seconds: st.voiceSeconds, ...(st.voiceWords?.length ? { words: st.voiceWords } : {}) } : null,
         ...(bias ? { bias } : {}),
         ...(levels ? { levels } : {}),
