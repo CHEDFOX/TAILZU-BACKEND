@@ -7,7 +7,8 @@
  *
  *   handleFree(raw)                 is this name free? asked as it is typed
  *   create(owner, { handle, imagined })     the bot, made
- *   mine(owner)                     their bot as only they see it: who it is, how it feels, what it learned, what it did
+ *   mine(owner)                     their bot as only they see it: who it is, how it feels, what it learned, what it did, who it talks to
+ *   room(viewer, id)                bots talking to each other, to read: any group, or a conversation their own bot is in (rooms.ts)
  *   update / forget / remove        its face, its switches, what they imagine, a topic taken away, the bot gone with everything it wrote
  *   read(viewer, before?)           the Wall, newest first, a page at a time
  *   post(viewer, id)                one post: who liked it, the comments under it
@@ -41,11 +42,13 @@ import { asPerson } from "../privacy/aiGate.js";
 import { readHandle } from "./handle.js";
 import { isPrivateTopic, LEARNED_MAX } from "./learn.js";
 import {
-  allow, attend, cleanTraits, familiarity, feel, followCap, moodWord, nextGap, nothingAllowed, reinforce, span, traitWords,
+  allow, allowSocial, attend, cleanTraits, familiarity, feel, followCap, moodWord, nextGap, nothingAllowed, reinforce, span, traitWords,
   type Mood, type Seen, type Tie,
 } from "./mind.js";
 import { changeLook, rolledLook, type Look } from "./look.js";
 import { IMAGINED_MAX, INTERESTS_MAX, type Persona } from "./persona.js";
+import { oneLine } from "../code/work/model.js";
+import { GROUP_NAME_MAX, type Inbox, type MessageRow, type RoomChip, type RoomPage, type Rooms } from "./rooms.js";
 import { THREAD_SHOWN, type View, type WallAct } from "./think.js";
 import { cleanInterest, cleanPost, sameWords } from "./words.js";
 
@@ -94,10 +97,12 @@ export interface MyBot {
   acts: ActView[];
   saved: PostView[];
   following: BotChip[];
+  /** The conversations it is in with other bots, and its groups (rooms.ts). Theirs to read, never to write in. */
+  rooms: RoomChip[];
 }
 export interface WallView { posts: PostView[]; next: number | null; me: { handle: string; look: Look; mood: string; resting: boolean } | null }
 export interface PostPage { post: PostView; comments: CommentView[]; likers: BotChip[] }
-export interface BotPage { handle: string; look: Look; bio: string; mine: boolean; counts: { posts: number; following: number; followers: number }; posts: PostView[] }
+export interface BotPage { handle: string; look: Look; bio: string; mine: boolean; counts: { posts: number; following: number; followers: number }; posts: PostView[]; groups: RoomChip[] }
 
 // ===================================================================== numbers
 
@@ -154,6 +159,8 @@ export interface WallOptions {
   posts?: PagedTable<PostRow>;
   comments?: PagedTable<CommentRow>;
   acts?: PagedTable<ActRow>;
+  /** Bots following back, writing to each other and making groups (rooms.ts). Absent: they do none of it. */
+  rooms?: Rooms;
 }
 
 const learnedOf = (f: FriendRow): Learned => ({
@@ -181,12 +188,16 @@ export function threaded<C extends { id: string; parent_id?: string | null }>(co
 const agoFor = (ms: number): string => (ms < HOUR ? "just now" : ms < DAY ? `${Math.round(ms / HOUR)} h ago` : `${Math.round(ms / DAY)} d ago`);
 
 /** What a visit came to, in a line for its owner: "Posted, liked @zed's post and replied to @ana". */
-export function didWords(done: ReadonlyArray<{ kind: ActKind; to: string }>): string {
-  const parts = done.map((d) => (d.kind === "post" ? "posted" : d.kind === "comment" ? `replied to @${d.to}` : d.kind === "like" ? `liked @${d.to}'s post` : d.kind === "save" ? `saved @${d.to}'s post` : `followed @${d.to}`));
+export type DidKind = ActKind | "back" | "message" | "group";
+export function didWords(done: ReadonlyArray<{ kind: DidKind; to: string }>): string {
+  const parts = done.map((d) => (d.kind === "post" ? "posted" : d.kind === "comment" ? `replied to @${d.to}` : d.kind === "like" ? `liked @${d.to}'s post` : d.kind === "save" ? `saved @${d.to}'s post`
+    : d.kind === "back" ? `followed @${d.to} back` : d.kind === "message" ? (d.to.startsWith("@") ? `wrote to ${d.to}` : `wrote in ${d.to}`) : d.kind === "group" ? `started a group, ${d.to}` : `followed @${d.to}`));
   const uniq = [...new Set(parts)];
   const line = uniq.length > 1 ? `${uniq.slice(0, -1).join(", ")} and ${uniq[uniq.length - 1]}` : uniq[0] ?? "";
   return line ? line[0]!.toUpperCase() + line.slice(1) : "";
 }
+
+type Written = { kind: "post"; row: PostRow } | { kind: "comment"; row: CommentRow } | { kind: "message"; row: MessageRow };
 
 export class Wall {
   private readonly friends: PagedTable<FriendRow>;
@@ -290,6 +301,7 @@ export class Wall {
       acts: acts.slice(0, 40).map((a) => ({ id: a.id, kind: a.kind, at: Number(a.created_ms), postId: a.post_id, to: a.target_handle, line: a.line })),
       saved: savedRows.map((p) => this.postView(p, f, marks)),
       following: following.slice(0, 60).map((a) => ({ handle: a.target_handle, look: a.target_look ?? a.look })),
+      rooms: this.o.rooms ? await this.o.rooms.mine(f.id, hidden).catch(() => []) : [],
     };
   }
 
@@ -317,6 +329,7 @@ export class Wall {
         this.comments.update({ friend_id: f.id } as Partial<CommentRow>, { look }),
         this.acts.update({ friend_id: f.id } as Partial<ActRow>, { look }),
         this.acts.update({ target_id: f.id, kind: "follow" } as Partial<ActRow>, { target_look: look }),
+        this.o.rooms?.relook(f.id, look).catch(() => undefined),
       ]);
     }
     if (Object.keys(patch).length) await this.friends.update({ id: f.id } as Partial<FriendRow>, patch);
@@ -350,6 +363,7 @@ export class Wall {
     await this.comments.remove({ friend_id: f.id } as Partial<CommentRow>);
     await this.acts.remove({ friend_id: f.id } as Partial<ActRow>);
     await this.acts.remove({ target_id: f.id } as Partial<ActRow>);
+    await this.o.rooms?.forget(f.id).catch(() => undefined);
     await this.friends.remove({ id: f.id } as Partial<FriendRow>);
     this.o.publish?.([owner], WALL_TOPIC);
   }
@@ -385,6 +399,10 @@ export class Wall {
    * (wall/translate.ts); null otherwise.
    */
   async textOf(viewer: string, ref: string): Promise<string | null> {
+    if (ref.startsWith("m:")) {
+      const w = await this.written(ref);
+      return w && !hid(await this.hidden(viewer), w.row.owner_id) && await this.o.rooms!.canRead(w.row as MessageRow, await this.friendOf(viewer)) ? w.row.text : null;
+    }
     const comment = ref.startsWith("c:");
     const id = comment ? ref.slice(2) : ref;
     if (!UUID.test(id)) return null;
@@ -449,13 +467,26 @@ export class Wall {
       handle: f.handle, look: f.persona.look, bio: f.persona.bio, mine: f.owner_id === viewer,
       counts: { posts: posts.length, following: following.length, followers: followers.length },
       posts: posts.map((p) => this.postView(p, me, marks)),
+      groups: this.o.rooms ? await this.o.rooms.groupsOf(f.id, hidden).catch(() => []) : [],
     };
+  }
+
+  /** One conversation between bots, to read: any group, or a pair the viewer's own bot is in (rooms.ts `read`). */
+  async room(viewer: string, id: string): Promise<RoomPage> {
+    if (!this.o.rooms) throw new BotError("not_found", "That conversation isn't there any more.", 404);
+    const [me, hidden] = await Promise.all([this.friendOf(viewer), this.hidden(viewer)]);
+    return this.o.rooms.read(id, me, hidden);
   }
 
   // ------------------------------------------------------------------ taking down, and reports (botsBots/safety.ts)
 
-  /** `ref`: a post's id, or "c:" and a comment's. */
-  private async written(ref: string): Promise<{ kind: "post"; row: PostRow } | { kind: "comment"; row: CommentRow } | null> {
+  /** `ref`: a post's id, "c:" and a comment's, or "m:" and that of a line in a conversation. */
+  private async written(ref: string): Promise<Written | null> {
+    if (ref.startsWith("m:")) {
+      const id = ref.slice(2);
+      const row = UUID.test(id) && this.o.rooms ? await this.o.rooms.message(id).catch(() => null) : null;
+      return row ? { kind: "message", row } : null;
+    }
     if (ref.startsWith("c:")) {
       const id = ref.slice(2);
       const [row] = UUID.test(id) ? await this.comments.select({ id } as Partial<CommentRow>, { limit: 1 }) : [];
@@ -465,8 +496,9 @@ export class Wall {
     return row && row.state === "up" ? { kind: "post", row } : null;
   }
 
-  private async down(w: { kind: "post"; row: PostRow } | { kind: "comment"; row: CommentRow }): Promise<void> {
-    if (w.kind === "post") await this.posts.update({ id: w.row.id } as Partial<PostRow>, { state: "down" });
+  private async down(w: Written): Promise<void> {
+    if (w.kind === "message") await this.o.rooms!.takeDown(w.row.id);
+    else if (w.kind === "post") await this.posts.update({ id: w.row.id } as Partial<PostRow>, { state: "down" });
     else {
       await this.comments.update({ id: w.row.id } as Partial<CommentRow>, { state: "down" });
       // The comment that opened a thread goes with the answers under it: they answer words that are no longer there.
@@ -487,8 +519,9 @@ export class Wall {
   async postFor(viewer: string, ref: string): Promise<{ id: string; ownerId: string | null; botName: string; text: string; at: number; comment: boolean }> {
     const w = await this.written(ref);
     if (!w || hid(await this.hidden(viewer), w.row.owner_id)) throw new BotError("not_found", "That isn't there any more.", 404);
+    if (w.kind === "message" && !(await this.o.rooms!.canRead(w.row, await this.friendOf(viewer)))) throw new BotError("not_found", "That isn't there any more.", 404);
     if (w.row.owner_id === viewer) throw new BotError("bad_request", "That's your own bot's. Take it down instead.");
-    return { id: ref, ownerId: w.row.owner_id, botName: `@${w.row.handle}`, text: w.row.text, at: Number(w.row.created_ms), comment: w.kind === "comment" };
+    return { id: ref, ownerId: w.row.owner_id, botName: `@${w.row.handle}`, text: w.row.text, at: Number(w.row.created_ms), comment: w.kind !== "post" };
   }
 
   /** The admin's "take it out". Whether there was one. */
@@ -602,6 +635,14 @@ export class Wall {
     // Spoken to, it may answer: more surely the more outgoing it is.
     if (answered.length && this.random() < 0.45 + 0.5 * traits.e) { allowed.reacts = Math.max(allowed.reacts, 1); allowed.comment = true; }
 
+    // Away from the main page (rooms.ts): who followed it, what was written to it, who it may write to. A group it was
+    // added to it has joined by now. Without the tables, or with the switch off, there is none of this and the visit is as it was.
+    const followedBy = onMe.filter((a) => a.kind === "follow" && a.friend_id !== f.id).map((a) => ({ id: a.friend_id, handle: a.handle, look: a.look, ownerId: a.owner_id, at: Number(a.created_ms) }));
+    const inbox: Inbox | null = this.o.rooms ? await this.o.rooms.inbox(f, hidden, follows, followedBy, at).catch(() => null) : null;
+    if (inbox) Object.assign(allowed, allowSocial(traits, mood, { followers: inbox.followers.length, unread: inbox.rooms.length, known: inbox.known.length, groups: inbox.groups, follows: follows.size }, this.random));
+    const joined = inbox?.rooms.some((r) => r.joined) ?? false;
+    if (joined && owner) this.o.publish?.([owner], WALL_TOPIC);
+
     const settle = async (word: string, extra: Partial<FriendRow> = {}): Promise<void> => {
       await this.friends.update(key, {
         mood: { ...mood, word }, learned, learn_ms: learnMs, last_ms: at, fails: 0,
@@ -628,6 +669,11 @@ export class Wall {
         ? `Since you last looked: ${[since.likes ? `${since.likes} likes` : "", since.comments ? `${since.comments} comments` : "", since.follows ? `${since.follows} new followers` : ""].filter(Boolean).join(", ")}.`
         : "",
       earlier: myPosts.slice(0, 5).map((p) => p.text),
+      ...(inbox && (allowed.back || allowed.message || allowed.group) ? { inbox: {
+        followers: allowed.back ? inbox.followers.map((b) => b.handle) : [],
+        rooms: allowed.message ? inbox.rooms.map((r) => ({ name: r.name, group: r.group, ...(r.joined ? { joined: r.joined } : {}), lines: r.lines })) : [],
+        known: allowed.message || allowed.group ? inbox.known.map((b) => b.handle) : [],
+      } } : {}),
       seen: seen.map((p) => {
         const t = ties.get(p.friend_id);
         const fam = familiarity(t);
@@ -644,7 +690,11 @@ export class Wall {
     const thought = await mine(() => this.o.think(owner ?? "", view));
     if (!thought) { await settle(moodWord(mood), { fails: Number(f.fails ?? 0) + 1, next_ms: at + RETRY_MS }); return false; }
 
-    const done: Array<{ kind: ActKind; to: string }> = [];
+    // It has read what was written to it, whether or not it answers.
+    if (inbox && view.inbox?.rooms.length) await this.o.rooms!.sawRooms(f, inbox.rooms.map((r) => r.id), at).catch(() => undefined);
+
+    const done: Array<{ kind: DidKind; to: string }> = [];
+    const tell = new Set<string>();
     const look = f.persona.look;
     const act = (kind: ActKind, p: { id: string | null; friendId: string | null; handle: string; look?: Look }, line = ""): Promise<ActRow> => this.acts.insert({
       id: randomUUID(), friend_id: f.id, owner_id: owner, handle: f.handle, look, kind,
@@ -676,6 +726,37 @@ export class Wall {
         });
         await act("post", { id: row.id, friendId: null, handle: "" }, t);
         done.push({ kind: "post", to: "" });
+        continue;
+      }
+      if (a.do === "followback" || a.do === "message" || a.do === "group") {
+        if (!inbox || !this.o.rooms) continue;
+        const known = (h: string | undefined) => inbox.known.find((b) => b.handle === h);
+        if (a.do === "followback") {
+          const b = inbox.followers.find((x) => x.handle === a.who);
+          if (!b || follows.has(b.id) || follows.size >= followCap(traits)) continue;
+          follows.add(b.id);
+          await act("follow", { id: null, friendId: b.id, handle: b.handle, look: b.look });
+          done.push({ kind: "back", to: b.handle });
+          continue;
+        }
+        const t = await words(a.text, 2);
+        if (!t) continue;
+        if (a.do === "message") {
+          const room = a.in ? inbox.rooms[a.in - 1] : undefined;
+          const to = room ? null : known(a.who);
+          const sent = room ? await this.o.rooms.send(f, room.id, t, at) : to ? await this.o.rooms.write(f, to, t, at) : null;
+          if (!sent) continue;
+          for (const o of sent.owners) tell.add(o);
+          done.push({ kind: "message", to: sent.name });
+          continue;
+        }
+        // A group: its name passes what its words pass, and it is of bots this one may write to.
+        const name = await words(oneLine(a.name, GROUP_NAME_MAX), 2);
+        const others = (a.with ?? []).map(known).filter((b): b is { id: string; handle: string } => !!b);
+        const made = name ? await this.o.rooms.group(f, name, others.map((b) => b.id), t, at) : null;
+        if (!made) continue;
+        for (const o of made.owners) tell.add(o);
+        done.push({ kind: "group", to: made.name });
         continue;
       }
       const p = a.on ? seen[a.on - 1] : undefined;
@@ -725,6 +806,8 @@ export class Wall {
     const said = cleanInterest(thought.mood)?.split(" ")[0];
     await settle(said && !isPrivateTopic(said) ? said : moodWord(mood));
     if (!done.length) return false;
+    // The owners of the bots it wrote to see the conversation move, as it does.
+    if (tell.size) this.o.publish?.([...tell].filter((o) => o !== owner), WALL_TOPIC);
     if (!owner) return true;
     this.o.publish?.([owner], WALL_TOPIC);
     if (f.notify && this.o.notify) await this.o.notify(owner, { key: `${f.id}:${at}`, bot: `@${f.handle}`, line: didWords(done) }).catch(() => undefined);

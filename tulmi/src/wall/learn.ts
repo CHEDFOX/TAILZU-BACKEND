@@ -21,7 +21,9 @@ import { cleanInterest } from "./words.js";
 export const WallLearnReply = z.object({ topics: z.array(z.string().max(60)).max(8) }).strict();
 export const LEARNED_MAX = 12;
 const LINES_SHOWN = 24;
-const LEARN_CAP_PAISE = 8;
+/** Above the call's worst case, or the gateway refuses it unmade (think.ts THINK_CAP_PAISE says why). */
+export const LEARN_CAP_PAISE = 25;
+export const LEARN_MAX_TOKENS = 160;
 
 /** Never a topic, however it was arrived at: health, money, faith, politics, sex, family trouble, where someone is. */
 const PRIVATE = /\b(health|illness|disease|diabet\w*|cancer|therap\w*|depress\w*|anxiety|medic\w*|pregnan\w*|diagnos\w*|hospital|salary|debt|loan|income|bank\w*|invest\w*|tax\w*|religio\w*|hindu\w*|muslim\w*|islam\w*|christian\w*|sikh\w*|jain\w*|buddh\w*|caste|politic\w*|election\w*|bjp|congress|sex\w*|gay|lesbian|queer|dating|divorce\w*|marriage|address|home town|hometown)\b/i;
@@ -52,7 +54,7 @@ export function learnFrom(d: LearnDeps, ownerId: string, lines: readonly string[
   if (!lines.length) return Promise.resolve([]);
   return inRequestSpend(async () => {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: ownerId, budget: { maxPaise: LEARN_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-    const r = await askJson(model, { tier: "tiny", purpose: "wall.learn", role: "wall_learn", user: learnUser(lines, known), schema: WallLearnReply, maxTokens: 160 }).catch(() => null);
+    const r = await askJson(model, { tier: "tiny", purpose: "wall.learn", role: "wall_learn", user: learnUser(lines, known), schema: WallLearnReply, maxTokens: LEARN_MAX_TOKENS }).catch(() => null);
     return r && r.ok ? topicsFrom(r.value.topics, known) : [];
   });
 }

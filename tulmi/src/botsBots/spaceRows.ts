@@ -82,6 +82,8 @@ const SPACE_TABLES = [
   "reading_prefs",
   // migration 0128: how far into the house bots' script the Wall has got (wall/house)
   "wall_house",
+  // migration 0130: bots talking to each other, two at a time or in a group (wall/rooms.ts)
+  "wall_rooms", "wall_room_members", "wall_room_messages",
 ] as const;
 export type SpaceTableName = (typeof SPACE_TABLES)[number];
 
