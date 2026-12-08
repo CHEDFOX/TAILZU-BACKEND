@@ -79,6 +79,9 @@ const { CardReply } = await import("../src/sites/read.js");
 const { OrdersReply } = await import("../src/sites/history/orders.js");
 const { TasteReply } = await import("../src/sites/history/taste/profile.js");
 const { DiscoverReply } = await import("../src/sites/history/taste/discover.js");
+const { FactsReply } = await import("../src/sites/dossier/facts.js");
+const { CandidatesReply } = await import("../src/sites/research/candidates.js");
+const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { parseLine } = await import("../src/agent/lines.js");
 const { readSend } = await import("../src/pipeline/assistPrompt.js");
 const { parsePortraitDraft } = await import("../src/pipeline/portraitDimensions.js");
@@ -444,6 +447,18 @@ describe("a known-good answer for each role", () => {
     site_discover: {
       text: '{"picks":[{"place":"Shah Ghouse","item":"Mutton Haleem","why":"You love slow-cooked, rich biryani; this haleem is cooked overnight","said":"the haleem here is cooked overnight and it shows","from":1,"hunch":1}]}',
       reads: (t) => DiscoverReply.parse(JSON.parse(t)),
+    },
+    site_facts: {
+      text: '{"addresses":[{"label":"Home","area":"Indiranagar","city":"Bengaluru","pin":"560038","default":true},{"label":"Work","area":"HSR Layout","city":"Bengaluru","pin":"560102"}],"items":[]}',
+      reads: (t) => FactsReply.parse(JSON.parse(t)),
+    },
+    site_candidates: {
+      text: '{"candidates":[{"name":"Nimbus Desk Lamp, warm white","by":"Nimbus Home","price":"1299","rating":"4.4","ratings":"2310","link":1,"note":"Bestseller"},{"name":"Glowlite Study Lamp","by":"Glowlite","price":"849","rating":"4.1","ratings":"612","link":2}]}',
+      reads: (t) => CandidatesReply.parse(JSON.parse(t)),
+    },
+    site_verdict: {
+      text: '{"order":[1,2],"verdicts":[{"pick":1,"why":"Buyers like the light and it is within your budget, with a rating from thousands","said":"the light is easy on the eyes","from":1,"caveat":"The base is a bit wobbly","caveatFrom":1},{"pick":2,"why":"Cheaper, but a buyer says the switch failed after four months","caveat":"the switch stopped working after four months","caveatFrom":2}]}',
+      reads: (t) => VerdictReply.parse(JSON.parse(t)),
     },
     // The main assistant (agent/, pipeline/). Ask's lines are read by the device's parser, the writer's answer by readSend, the portrait by parsePortraitDraft.
     ask_planner: {

@@ -1,0 +1,82 @@
+/**
+ * THREE TO LOOK AT CLOSELY, CHOSEN BY RULES (docs/sites.md). Pure: the same page gives the same three every time.
+ *
+ *   shortlist(brief, candidates, n)   the best n of what the site offered, for this brief
+ *   ruleWhy(brief, c, siteName)       the honest line for an option when no review was read, built from facts in hand
+ *
+ * WHAT A RATING IS WORTH DEPENDS ON HOW MANY GAVE IT. A 4.8 from six people is a hope; a 4.4 from nine thousand is a fact. So
+ * a rating is pulled toward the middle (3.8) by fifty imaginary raters before it is weighed, and a result nobody rated
+ * scores as the middle with no weight at all. Fit comes first (the words they asked for, their budget, the narrowing words
+ * they said), then the damped rating, then, among equals, their lean: the lower price for value, the higher for premium.
+ */
+import type { Brief, Candidate } from "./types.js";
+
+const MIDDLE = 3.8, WEIGHT = 50;
+const MEAT = /\b(?:chicken|mutton|lamb|goat|egg|eggs|fish|prawns?|shrimp|crab|beef|pork|keema|gosht|murg|seafood)\b/i;
+const MEAT_FREE = new Set(["veg", "vegan", "jain", "eggless"]);
+
+const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, " ").replace(/\s+/g, " ").trim();
+const wordsOf = (s: string): string[] => norm(s).split(" ").filter((w) => w.length >= 2);
+const keyOf = (c: Candidate): string => `${norm(c.name)}|${norm(c.by ?? "")}`;
+
+/** A rating pulled toward the middle by how few gave it. */
+export const damped = (rating: number, ratings: number): number => (rating * ratings + MIDDLE * WEIGHT) / (ratings + WEIGHT);
+
+function fit(brief: Brief, c: Candidate): number {
+  const want = wordsOf(brief.want);
+  if (!want.length) return 0;
+  const name = new Set(wordsOf(c.name)), by = new Set(wordsOf(c.by ?? ""));
+  return (want.filter((w) => name.has(w) || by.has(w)).length / want.length) * 10;
+}
+
+function money(brief: Brief, c: Candidate): number {
+  const p = c.price, b = brief.budget;
+  if (!p || !b) return 0;
+  if (b.max !== undefined && p > b.max) return -Math.min(12, ((p - b.max) / b.max) * 8);
+  if (b.min !== undefined && p < b.min) return -Math.min(6, ((b.min - p) / b.min) * 4);
+  return 1.5;
+}
+
+function musts(brief: Brief, c: Candidate): number {
+  const said = `${c.name} ${c.by ?? ""} ${c.note ?? ""}`;
+  let s = 0;
+  for (const m of brief.musts) {
+    if (MEAT_FREE.has(m) && MEAT.test(c.name) && !(m === "eggless" && !/\beggs?\b/i.test(c.name))) { s -= 8; continue; }
+    const re = new RegExp(`(?<!non[\\s-])\\b${m.replace(/ /g, "[\\s-]?")}\\b`, "i");
+    if (re.test(said)) s += 0.5;
+  }
+  return s;
+}
+
+/** The best n, one for each distinct name and seller, in the page's order among equals. */
+export function shortlist(brief: Brief, candidates: readonly Candidate[], n = 3): Candidate[] {
+  const seen = new Set<string>();
+  const uniq = candidates.filter((c) => { const k = keyOf(c); if (seen.has(k)) return false; seen.add(k); return true; });
+  const prices = uniq.map((c) => c.price).filter((p): p is number => !!p);
+  const lo = Math.min(...prices), hi = Math.max(...prices);
+  const lean = (c: Candidate): number => {
+    if (!brief.lean || !c.price || hi <= lo) return 0;
+    const cheap = (hi - c.price) / (hi - lo);
+    return brief.lean === "value" ? cheap : 1 - cheap;
+  };
+  return uniq
+    .map((c, i) => ({
+      c, i,
+      score: fit(brief, c) + (c.rating ? (damped(c.rating, c.ratings ?? 0) - MIDDLE) * 4 : 0) + money(brief, c) + musts(brief, c) + lean(c) * 0.8,
+    }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, n)
+    .map((x) => x.c);
+}
+
+/** One honest line from facts in hand, for an option no review was read for. */
+export function ruleWhy(brief: Brief, c: Candidate, siteName: string): string {
+  const b = brief.budget;
+  const spend = !c.price || !b ? "" : b.max !== undefined && c.price > b.max ? "but over your budget"
+    : b.by === "orders" ? "and within what you usually spend" : "and within your budget";
+  if (c.rating) {
+    const who = c.ratings ? `${c.ratings.toLocaleString("en-IN")} people` : "its buyers";
+    return `Rated ${c.rating} by ${who} on ${siteName}${spend ? `, ${spend}` : ""}.`;
+  }
+  return `The closest match on ${siteName}${spend ? `, ${spend}` : ""}; I found no reviews to go on.`;
+}

@@ -15,7 +15,7 @@ export const ORDERS_KEPT = 120;
 export interface HistoryMark { readAt?: number; hash?: string; /** How the last read went (0122). */ outcome?: string }
 
 /** Something X0 did for them on a site: a cart it filled, new places it found. */
-export interface Did { ref: string; kind: "cart" | "found"; title: string; line?: string; at: number; image?: string }
+export interface Did { ref: string; kind: "cart" | "found" | "placed"; title: string; line?: string; at: number; image?: string }
 
 /** What was worked out from the orders (taste/profile.ts) and found for it on the web (taste/discover.ts). */
 export interface Insight { taste?: Taste; picks?: Discovery[]; picksAt?: number }

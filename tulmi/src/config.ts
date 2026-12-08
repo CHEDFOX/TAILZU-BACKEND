@@ -1447,6 +1447,19 @@ const EnvSchema = z.object({
    */
   CLOUD_BROWSER_EVERY_SEC: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(30).max(86_400).optional()),
   /**
+   * PLACING A CASH ON DELIVERY ORDER (src/sites/history/checkout.ts). After the cart is filled on the phone, the checkout
+   * walks to the site's payment page. With pay online it always stops there, for the person. With Cash on Delivery it may
+   * press the site's own "Place order" itself, and only when all of these hold on that very page: Cash on Delivery reads
+   * as chosen, nothing prepaid does, and the total the page shows is within the cap they confirmed.
+   *
+   *   SITE_COD_PLACE       off by default. Off, the checkout chooses Cash on Delivery and stops with the order ready: the
+   *                        person presses "Place order" themselves. It also needs CLOUD_BROWSER for them
+   *   SITE_COD_MAX_RUPEES  the most any order placed this way may total, in rupees (3000; 100 to 50,000). An order quoted
+   *                        above it is never placed for them, and a cap worked out from a quote never goes past it
+   */
+  SITE_COD_PLACE: bool(false),
+  SITE_COD_MAX_RUPEES: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(100).max(50_000).default(3000)),
+  /**
    * LEAD AND HELPERS (src/code/team, docs/code-team.md). A goal that is big (a plan over 12 files or 3 features, or one over several projects, or one the
    * person asked a team for) is split into parts with clear file ownership; helpers build the parts in parallel on their own branches, a model of
    * another family reviews each, and the lead merges them and opens one pull request. CODE_TEAM=false switches it off for the server (a job is then always one

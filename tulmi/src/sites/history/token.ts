@@ -21,7 +21,10 @@ export function orderToken(options: readonly OrderOption[]): string {
   const kept = options.slice(0, OPTIONS_KEPT).map((o) => ({
     site: o.site, place: o.place.slice(0, 80), items: o.items.slice(0, ITEMS_KEPT), why: o.why.slice(0, 200), url: o.url,
     ...(o.area ? { area: o.area.slice(0, 60) } : {}), ...(o.total ? { total: o.total } : {}), ...(o.search ? { search: true } : {}),
-    ...(o.fresh ? { fresh: true, said: (o.said ?? "").slice(0, 240), host: (o.host ?? "").slice(0, 60) } : {}),
+    ...(o.fresh ? { fresh: true } : {}),
+    ...(o.fresh || o.best ? { said: (o.said ?? "").slice(0, 240), host: (o.host ?? "").slice(0, 60) } : {}),
+    ...(o.price ? { price: o.price } : {}), ...(o.rating ? { rating: o.rating } : {}), ...(o.ratings ? { ratings: o.ratings } : {}),
+    ...(o.best ? { best: true } : {}), ...(o.caveat ? { caveat: o.caveat.slice(0, 160) } : {}), ...(o.looked ? { looked: o.looked.slice(0, 80) } : {}),
     ...(o.image ? { image: o.image } : {}), ...(o.credit ? { credit: o.credit.slice(0, 120) } : {}),
   }));
   // Fewer options rather than a cut in the middle of one, which would be no JSON at all.
@@ -59,15 +62,23 @@ export function readOrderToken(raw: unknown, max = OPTIONS_KEPT, maxChars = ORDE
     });
     const search = o.search === true;
     if (!search && !items.length) continue;
-    const total = typeof o.total === "number" && o.total > 0 && o.total < 100_000 ? o.total : undefined;
+    const total = typeof o.total === "number" && o.total > 0 && o.total < 10_000_000 ? o.total : undefined;
     const area = clip(o.area, 60);
     // Somewhere new: the reviewer's words and where they were written travel with it, and are only ever drawn as text.
-    const said = o.fresh === true ? clip(o.said, 240) : "", host = o.fresh === true ? clip(o.host, 60).replace(/[^a-z0-9.-]/gi, "") : "";
+    const best = o.best === true;
+    const said = o.fresh === true || best ? clip(o.said, 240) : "", host = o.fresh === true || best ? clip(o.host, 60).replace(/[^a-z0-9.-]/gi, "") : "";
+    const price = typeof o.price === "number" && o.price > 0 && o.price < 10_000_000 ? o.price : undefined;
+    const rating = typeof o.rating === "number" && o.rating > 0 && o.rating <= 5 ? o.rating : undefined;
+    const ratings = typeof o.ratings === "number" && Number.isInteger(o.ratings) && o.ratings > 0 && o.ratings < 100_000_000 ? o.ratings : undefined;
+    const caveat = clip(o.caveat, 160), looked = clip(o.looked, 80);
     // A picture is shown only from the site's own image servers or Commons (pictures.ts), checked again here.
     const image = safeImage(o.image, site), credit = image ? clip(o.credit, 120) : "";
     out.push({
       site, place, items, why, url, ...(area ? { area } : {}), ...(total ? { total } : {}), ...(search ? { search: true as const } : {}),
-      ...(o.fresh === true ? { fresh: true as const, ...(said ? { said } : {}), ...(host ? { host } : {}) } : {}),
+      ...(o.fresh === true ? { fresh: true as const } : {}),
+      ...(said ? { said } : {}), ...(host ? { host } : {}),
+      ...(price ? { price } : {}), ...(rating ? { rating } : {}), ...(ratings ? { ratings } : {}),
+      ...(best ? { best: true as const } : {}), ...(caveat ? { caveat } : {}), ...(looked ? { looked } : {}),
       ...(image ? { image } : {}), ...(credit ? { credit } : {}),
     });
   }
