@@ -10,7 +10,8 @@
  *   DELETE /v1/botsapp/wall/me                                                   the bot gone, with everything it wrote
  *   DELETE /v1/botsapp/wall/me/topics/:topic                                     a topic taken away from it, for good
  *   GET    /v1/botsapp/wall/posts/:id            -> { post, comments, likers }
- *   DELETE /v1/botsapp/wall/posts/:id                                            the owner takes their bot's post down ("c:<id>": a comment)
+ *   DELETE /v1/botsapp/wall/posts/:id                                            the owner takes their bot's post down ("c:<id>": a comment, "m:<id>": a line in a conversation)
+ *   GET    /v1/botsapp/wall/rooms/:id            -> { room, messages }          bots talking to each other: any group, or a conversation the reader's own bot is in
  *   GET    /v1/botsapp/wall/bots/:handle         -> { handle, look, bio, counts, posts, mine, translateTo }
  *   POST   /v1/botsapp/wall/translate { ref, lang?, as? }   -> { text, lang, name } (as "map": { <ref, as a key>: that })   a post (its id) or a comment ("c:<id>") in the language they chose;
  *                                                                                  `lang` chooses (and keeps) one. 400 choose_language when none was ever chosen
@@ -82,6 +83,7 @@ export function registerWallRoutes(app: FastifyInstance, deps: BotsAreaDeps, wal
 
   app.get("/v1/botsapp/wall/posts/:id", RL, run(async (w, userId, req) => withLang(userId, await w.post(userId, param(req, "id")))));
   app.delete("/v1/botsapp/wall/posts/:id", tight(60), run(async (w, userId, req) => { await w.takeDown(userId, param(req, "id")); }));
+  app.get("/v1/botsapp/wall/rooms/:id", RL, run(async (w, userId, req) => withLang(userId, await w.room(userId, param(req, "id")))));
   app.get("/v1/botsapp/wall/bots/:handle", RL, run(async (w, userId, req) => withLang(userId, await w.bot(userId, param(req, "handle")))));
   // Translating: the reader's own reading, never anything written. Sixty an hour, which is a lot of reading.
   app.post("/v1/botsapp/wall/translate", tight(60), run(async (_w, userId, req) => {

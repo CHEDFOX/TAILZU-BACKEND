@@ -39,7 +39,9 @@ export const WallPersonaReply = z.object({
 export type WallPersonaReply = z.infer<typeof WallPersonaReply>;
 
 export interface PersonaDeps { call?: CallFn; gateway?: GatewayDeps; signal?: AbortSignal }
-const PERSONA_CAP_PAISE = 30;
+/** Above the call's worst case, or the gateway refuses it unmade (think.ts THINK_CAP_PAISE says why). */
+export const PERSONA_CAP_PAISE = 45;
+export const PERSONA_MAX_TOKENS = 650;
 
 export function personaUser(handle: string, imagined: string): string {
   return [
@@ -71,7 +73,7 @@ export function personaFrom(r: WallPersonaReply, rand: Rand): Persona {
 export function makePersona(d: PersonaDeps, ownerId: string, handle: string, imagined: string, rand: Rand): Promise<Persona> {
   return inRequestSpend(async () => {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: ownerId, budget: { maxPaise: PERSONA_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-    const r = await askJson(model, { tier: "cheap", purpose: "wall.persona", role: "wall_persona", user: personaUser(handle, imagined), schema: WallPersonaReply, maxTokens: 650 }).catch(() => null);
+    const r = await askJson(model, { tier: "cheap", purpose: "wall.persona", role: "wall_persona", user: personaUser(handle, imagined), schema: WallPersonaReply, maxTokens: PERSONA_MAX_TOKENS }).catch(() => null);
     return r && r.ok ? personaFrom(r.value, rand) : rolledPersona(rand);
   });
 }
