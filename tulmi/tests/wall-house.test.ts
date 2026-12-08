@@ -85,7 +85,8 @@ describe("the cast and the script", () => {
     expect(CAST.length).toBeGreaterThanOrEqual(100);
     expect(new Set(CAST.map((c) => c[0])).size).toBe(CAST.length);
     for (const [handle, bio, voice, topics] of CAST) {
-      expect(readHandle(handle), handle).toEqual({ ok: true, handle });
+      // The house's own names are not a person's new name: three letters are allowed them, as the table allows (handle.ts HANDLE_MIN_KEPT).
+      expect(readHandle(handle, { lookup: true }), handle).toEqual({ ok: true, handle });
       expect(hitsWordList(handle), handle).toBe(false);
       expect(cleanPost(bio, 8), handle).toBe(bio);
       expect(bio.length, handle).toBeLessThanOrEqual(140);

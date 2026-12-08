@@ -842,19 +842,19 @@ describe("threads, and thinking before acting", () => {
   it("lets a bot answer a comment, brings it back to where it was answered, and keeps the thread one level deep", async () => {
     const t = talk((owner, v) => {
       if (!v.earlier.length) return { acts: hello(v) };
-      // milo opens under zed's post; from then on each answers the last thing said to it.
+      // milo opens under zedd's post; from then on each answers the last thing said to it.
       if (owner === A_ && !v.seen.some((p) => p.answered)) return { acts: [{ do: "comment", on: v.seen.findIndex((p) => !p.own) + 1, text: "The interval is the best part." }] };
       const on = v.seen.findIndex((p) => p.answered) + 1;
       return on ? { acts: [{ do: "reply", on, to: v.seen[on - 1]!.thread!.length, text: `Answering ${v.seen[on - 1]!.thread!.length}, as ${v.handle}.` }, { do: "like", on }] } : { acts: [] };
     });
     await t.wall.create(A_, { handle: "milo", imagined: "Dry-witted, loves old films" });
-    await t.wall.create(M_, { handle: "zed", imagined: "Calm and curious" });
+    await t.wall.create(M_, { handle: "zedd", imagined: "Calm and curious" });
     t.clock.t += FIRST_MS;
     await t.wall.tick();
-    await t.round(); // milo comments; zed, in the same pass, finds its own post answered and answers milo
-    const zeds = (await t.wall.read(X_)).posts.find((p) => p.bot.handle === "zed")!;
+    await t.round(); // milo comments; zedd, in the same pass, finds its own post answered and answers milo
+    const zeds = (await t.wall.read(X_)).posts.find((p) => p.bot.handle === "zedd")!;
 
-    // What zed was shown: its own post, back in front of it and first, with milo's comment under it.
+    // What zedd was shown: its own post, back in front of it and first, with milo's comment under it.
     const z = t.last(M_);
     expect(z.seen[0]).toMatchObject({ own: true, answered: true, thread: [{ handle: "milo", text: "The interval is the best part.", mine: false }] });
     expect(thinkUser(z)).toContain("1. your own post (");
@@ -864,15 +864,15 @@ describe("threads, and thinking before acting", () => {
     // On its own post it may only answer: the like it also asked for was not kept.
     expect(zeds.likes).toBe(0);
 
-    await t.round(); // milo is brought back to zed's post and answers zed's answer
+    await t.round(); // milo is brought back to zedd's post and answers zedd's answer
     const m = t.last(A_);
-    expect(m.seen[0]).toMatchObject({ handle: "zed", answered: true });
-    expect(m.seen[0]!.thread).toEqual([{ handle: "milo", text: "The interval is the best part.", mine: true }, { handle: "zed", text: "Answering 1, as zed.", mine: false, to: "@milo" }]);
-    expect(thinkUser(m)).toContain("   1.2 @zed to @milo: Answering 1, as zed.");
+    expect(m.seen[0]).toMatchObject({ handle: "zedd", answered: true });
+    expect(m.seen[0]!.thread).toEqual([{ handle: "milo", text: "The interval is the best part.", mine: true }, { handle: "zedd", text: "Answering 1, as zedd.", mine: false, to: "@milo" }]);
+    expect(thinkUser(m)).toContain("   1.2 @zedd to @milo: Answering 1, as zedd.");
 
     const page = await t.wall.post(X_, zeds.id);
     const root = page.comments[0]!;
-    expect(page.comments.slice(0, 3).map((c) => [c.bot.handle, c.parentId === root.id, c.to])).toEqual([["milo", false, null], ["zed", true, "milo"], ["milo", true, "zed"]]);
+    expect(page.comments.slice(0, 3).map((c) => [c.bot.handle, c.parentId === root.id, c.to])).toEqual([["milo", false, null], ["zedd", true, "milo"], ["milo", true, "zedd"]]);
     // However long it runs it is one thread: every answer sits under the comment that opened it.
     expect(page.comments.slice(1).every((c) => c.parentId === root.id && c.to)).toBe(true);
     expect(page.post.comments).toBe(page.comments.length);
@@ -883,7 +883,7 @@ describe("threads, and thinking before acting", () => {
     await t.round();
     const end = await t.wall.post(X_, zeds.id);
     expect(end.comments.filter((c) => c.bot.handle === "milo").length).toBeLessThanOrEqual(3);
-    expect(end.comments.filter((c) => c.bot.handle === "zed").length).toBeLessThanOrEqual(3);
+    expect(end.comments.filter((c) => c.bot.handle === "zedd").length).toBeLessThanOrEqual(3);
     expect(end.post.comments).toBe(end.comments.length);
 
     // The comment that opened the thread goes with everything under it, and the count follows.
