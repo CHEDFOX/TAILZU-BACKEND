@@ -101,11 +101,17 @@ function run() {
   function pressOnce(key, el) {
     st.pr = st.pr || {};
     if (st.pr[key]) return false;
-    st.pr[key] = 1; st.presses = (st.presses || 0) + 1;
+    st.pr[key] = 1; st.presses = (st.presses || 0) + 1; st.idle = 0;
     if (!save()) return false;
     click(el); return true;
   }
   function stop(why) { st.stop = why; save(); return false; }
+  // A page with nothing on it this knows how to press: said after fifteen looks at it, not at the end of five minutes.
+  function idle() {
+    if (st.iu !== url) { st.iu = url; st.idle = 0; }
+    st.idle = (st.idle || 0) + 1; save();
+    return st.idle > 15 ? stop("lost") : false;
+  }
   function up(el, d, f) { for (var n = el, i = 0; n && n !== B && i <= d; n = n.parentElement, i++) { var v = f(n); if (v) return v; } return null; }
 
   // THE STEPS, in this order, each page answered by the first that fits.
@@ -274,15 +280,15 @@ function run() {
   function address() {
     st.ph = "addr";
     var L = ["deliver to this address", "deliver here", "use this address", "save and deliver here", "continue", "proceed"];
-    if (st.pr && st.pr["a" + url]) return false;
+    if (st.pr && st.pr["a" + url]) return idle();
     for (var i = 0; i < L.length; i++) {
       var b = btns(function (t) { return t === L[i]; }, 30).filter(on)[0];
       if (b) { pressOnce("a" + url, b); return false; }
     }
-    return false;
+    return idle();
   }
 
-  // THE CART: its checkout button, each once on each page. "Place order" only on a cart that says nothing of paying.
+  // THE CART: its checkout button, each once on each page. "Place order" only on a cart that says nothing of paying, and for Cash on Delivery only within the cap.
   function cart(isCart) {
     st.ph = "go";
     var L = ["proceed to checkout", "proceed to buy", "checkout", "check out", "continue to checkout", "proceed", "continue", "proceed to pay"];
@@ -292,8 +298,17 @@ function run() {
       var b = exact(L[i]);
       if (b && pressOnce("c" + url + "|" + L[i], b)) return false;
     }
-    if (isCart && !payText() && !st.cod) { var po = exact("place order"); if (po) pressOnce("cpo", po); }
-    return false;
+    // A cart whose way in is called "Place order". Paying online it can cost nothing, for the paying is still theirs. For
+    // Cash on Delivery it is held to the cap like the last press, in case this shop's cart button is the last press.
+    if (isCart && !payText() && !st.cod) {
+      var po = exact("place order");
+      if (po) {
+        var t0 = C.pay === "cod" ? total() : 0;
+        if (C.pay === "cod" && !(C.cap > 0 && t0 > 0 && t0 <= C.cap)) return stop("ready");
+        if (pressOnce("cpo", po)) return false;
+      }
+    }
+    return idle();
   }
 
   function money(x) { return "₹" + Number(x).toLocaleString("en-IN", { maximumFractionDigits: 2 }); }

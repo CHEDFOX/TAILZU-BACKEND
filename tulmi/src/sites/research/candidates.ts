@@ -1,5 +1,5 @@
 /**
- * WHAT A SITE OFFERS FOR WHAT THEY ASKED, COPIED OFF ITS OWN SEARCH PAGE AND HELD TO IT (docs/sites.md).
+ * WHAT A SITE OFFERS FOR WHAT THEY ASKED, COPIED OFF ITS OWN SEARCH PAGE AND HELD TO IT (docs/site-research.md).
  *
  *   readCandidates(userId, brief, page, deps)   a small model copies the results out of the page the phone read; never throws
  *   candidatesFrom(reply, page, site)           what the model said, held to the page: a name, a price or a rating the page
@@ -84,6 +84,23 @@ function written(page: string, n: number): boolean {
   return new RegExp(`(?<!\\d)${String(n).replace(".", "\\.")}(?!\\d)`).test(digits);
 }
 
+/**
+ * Whether a count of ratings is written on the page: in full ("9,120"), or the short way a shop writes a big one ("9.1K",
+ * "1.2 lakh", "2M"), which the full figure has to round to.
+ */
+function counted(page: string, n: number): boolean {
+  if (written(page, n)) return true;
+  const digits = page.replace(/(\d),(?=\d)/g, "$1").toLowerCase();
+  for (const m of digits.matchAll(/(?<![\d.])(\d{1,3}(?:\.\d{1,2})?)\s?(k|m|lakh|lac|l|cr|crore)\b/g)) {
+    const unit = m[2] === "k" ? 1_000 : m[2] === "m" ? 1_000_000 : m[2] === "cr" || m[2] === "crore" ? 10_000_000 : 100_000;
+    const shown = Number(m[1]) * unit;
+    // "9.1K" stands for anything from 9,050 to 9,199: the figure the page rounds to this.
+    const step = unit / (m[1]!.includes(".") ? 10 ** (m[1]!.split(".")[1]!.length) : 1);
+    if (Math.abs(n - shown) < step) return true;
+  }
+  return false;
+}
+
 function onSite(url: string, site: string): string | undefined {
   try {
     const u = new URL(url);
@@ -110,7 +127,7 @@ export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: Sea
     const p = figureOf(r.price), g = figureOf(r.rating), n = figureOf(r.ratings);
     const price = p !== undefined && p > 0 && p < 10_000_000 && written(page.text, p) ? p : undefined;
     const rating = g !== undefined && g > 0 && g <= 5 && written(page.text, g) ? g : undefined;
-    const ratings = n !== undefined && n >= 1 && n < 100_000_000 ? Math.round(n) : undefined;
+    const ratings = n !== undefined && n >= 1 && n < 100_000_000 && counted(page.text, Math.round(n)) ? Math.round(n) : undefined;
     const no = figureOf(r.link);
     const link = no !== undefined && Number.isInteger(no) ? page.links[no - 1] : undefined;
     const url = link ? onSite(link.url, site) : undefined;

@@ -4,7 +4,8 @@ A person connects a site once (docs/sites.md, "Signed in on the phone"): Swiggy,
 learns from that site's own orders page, works out what they like and why, and keeps something ready: their usual,
 what is about to run out, something new it found for them with what people who had it say. "Order my usual", "khana
 mangwa do", "reorder my detergent" in Talk is answered with that, and one tap opens the site on their phone with the
-cart filled in. They check it and pay.
+cart filled in. On a phone they choose how to pay: cash on delivery, where X0 takes the order through the site's checkout
+(and, if the owner has allowed it, places it), or pay online, where X0 takes them to the payment and they pay (§3b).
 
 **What a person sees is what X0 has for them and what it did for them, never how it learned them.** The analysis is
 real and deep (§2b), and all of it is used to choose; none of it is shown, because showing the workings reads as being
@@ -17,7 +18,11 @@ filling a cart are the same code for a restaurant and a shop. What differs by ki
 Code: `tulmi/src/sites/history/` (and `taste/`), routes `tulmi/src/routes/bots/botsSiteHistory.ts`, screens
 `tulmi/src/experience/bots/screens/sites/` (`forYou.ts`, `orderCard.ts`, `order.ts`, `data.ts`), the order branch in
 `routes/bots/botsTalk.ts`, migrations **0114**, **0115**, **0116**, tests `tulmi/tests/site-portrait.test.ts`, render
-sample `scripts/bots-render/samples/sitePortrait.ts`. Behind `CLOUD_BROWSER`, like everything in sites: off, nothing runs.
+sample `scripts/bots-render/samples/sitePortrait.ts`. The checkout is `sites/history/checkout.ts` with the switch in
+`sites/gate.ts` (`mayPlaceCod`, `codMaxRupees`), `POST /sites/placed` in `botsSiteHistory.ts`, `notePlaced` in
+`history/service.ts`, tests `tests/site-checkout.test.ts` and `sites-order-screens.test.ts`. What is known of the site,
+shown beside this on a site's page, is docs/sites.md "Knowing the site"; what Talk does for a thing they have never
+ordered is docs/site-research.md. Behind `CLOUD_BROWSER`, like everything in sites: off, nothing runs.
 
 ## 1. Learning
 
@@ -112,19 +117,151 @@ place or product on their page and in Talk, with why it is for them and what som
    first; "the usual" is the usual for anyone. A dish they have never ordered is a live find on the web, said through
    their taste, else the site's search. No history: no plan, and the door answers as before.
 3. **Talk answers with the card** (`orderCard.ts`): the place, the dishes, about what it costs, why ("Your usual
-   Saturday dinner"), one "Order this", and the line "I fill the cart on Swiggy while you watch. You check it and pay
+   Saturday dinner"), and how to order. On a phone that draws a site, for a site with a cart, that is the two choices of §3b.
+   Anywhere else it is one "Order this" and the line "I fill the cart on Swiggy while you watch. You check it and pay
    there." The options ride on the turn (`did.order`, `token.ts`) and are checked again whenever they are read back:
    every address https, on a site this server allows, the site the option names.
 4. **The order screen** (`bots.site.order`): the plan in a card, and under it Swiggy's own page, signed in as them. The
    step (`phone.ts orderStep`) opens the restaurant from the search, presses "Add" by each dish once (the nearest block
-   round the dish's name that holds exactly one "Add"), then "View cart". **It never presses pay**, never types, never
-   leaves the site. What it pressed is kept in the tab's sessionStorage under the order's id (one a day), so a reload
-   adds nothing twice. A dish it cannot find is left to the person.
+   round the dish's name that holds exactly one "Add"), then "View cart". On this road, with no payment chosen, **it never
+   presses pay**, never types, never leaves the site, and stops at the cart for them. What it pressed is kept in the tab's
+   sessionStorage under the order's id (one a day), so a reload adds nothing twice. A dish it cannot find is left to the
+   person. With a payment chosen it goes on from the cart (§3b); a product site adds only the first item.
 
 **Why it needs no new app build.** Installed phones draw a SiteView in "signin" mode, which runs `shape` every two
 seconds and `findLogin` once on each new page, both scripts from this server. An order is that mode with a `shape`
 that always says "not a sign-in" and the step in `findLogin`. The window, or a phone without SiteView, gets the card and
 a button that opens the site at the restaurant.
+
+## 3b. The checkout
+
+Filling the cart used to end the job. Now a person on a phone says how they will pay, and X0 takes the order as far as that
+allows. The script is `sites/history/checkout.ts`, and everything below is what it does, not what it hopes to.
+
+**The choice, on the card** (`orderCard.ts` `paid`). For an option that is a thing to order (not "open the site and search"), on a
+phone that draws a SiteView, on a site that has a cart, the card has two buttons: **Cash on delivery** (the main one) and
+**Pay online**, and one grey line under them. With `SITE_COD_PLACE` off: "Cash on delivery: I get it ready and you press
+Place order. Pay online: I take you to the payment and you pay." With it on, cash on delivery says "I place the order for
+you." Anywhere else the card keeps its one button and its old line, and the order screen fills the cart and stops at "View cart".
+
+**The confirm step, for cash on delivery** (`order.ts` `confirm`). Before anything is pressed, the order screen shows "Before I
+start": the items one to a line, "Cash on delivery", where it will deliver ("Delivers to Home · Koramangala, Bengaluru",
+from what is known of the site, docs/sites.md "Knowing the site", or "To the address chosen on Swiggy" when it is not known),
+and, when there is a cap, "Only if the total is ₹720 or less". One button: **Place this order** when this person may have an
+order placed for them and there is a cap to hold it to, otherwise **Get it ready**, with the line "I'll choose cash on
+delivery and stop. You press Place order." Tapping it starts the page. Pay online has no confirm step: X0 spends nothing on
+that road, so the page starts at once and Back stops it.
+
+**The cap** (`capFor`). The most an order may total for the last press: the quote on the card, a fifth more, and ₹120 for
+delivery and the site's fees, rounded up, and never above `SITE_COD_MAX_RUPEES`. A quote of ₹500 gives ₹720. No quote, or a
+quote that is itself above the most, gives no cap, and then that order is never placed for them: it is got ready.
+
+**How it runs.** The page is the site's own, in a SiteView, signed in as them. The script is a heartbeat: the phone runs it
+every two seconds and on every page load, each run is one look at the page and at most one small thing done (one press or one
+scroll), and the next look sees what that did. It keeps its place in the tab's sessionStorage under the order's id, so a
+reload carries on where it was and nothing is pressed twice, and every press is made once on each page. It starts only when
+the cart filler has finished and added **every** item it was given; one missed, or fewer added, is a stop (`partial`). It
+then waits 2.5 seconds for the page to settle.
+
+* **At the cart** it presses the site's checkout button, by its exact words: "Proceed to checkout", "Proceed to buy", "Checkout",
+  "Check out", "Continue to checkout", "Proceed", "Continue", or "Proceed to pay" (not on a page that is already speaking of
+  paying). A count on the button, "(3 items)", is ignored. A button reading exactly "Place order" on a *cart* that says nothing
+  of paying, before cash on delivery has been chosen, is the way into checkout on some sites. Paying online it is pressed,
+  for the paying is still theirs. For cash on delivery it is pressed only when the cart shows a total and that total is
+  within the cap, in case this shop's cart button is the last press; otherwise it stops with `ready`. A cart or address
+  page with nothing left it knows how to press stops with `lost` after fifteen looks (about half a minute).
+* **At the address** (a page that asks to select or choose a delivery address) it presses the button that delivers to the one
+  saved: "Deliver to this address", "Deliver here", "Use this address", "Save and deliver here", "Continue" or "Proceed". It never
+  adds an address and never edits one.
+* **At the payment page** (two or more ways to pay on it, or a heading about payment, or a final button on a page that talks
+  of payment). Pay online: it stops there and hands over, "Choose how to pay and finish here." Cash on delivery: it finds the
+  choice by its words ("Cash on delivery", "Pay on delivery", "COD", "Cash or UPI on delivery", "Pay by cash"), scrolling the
+  page a few times to find it, and chooses it by pressing its own radio, label or button. It then waits to see it chosen, presses
+  "Use this payment method" or "Continue" once if the site asks for that, and only then comes to the last press.
+
+**The last press, and when.** The site's own "Place order" ("Place your order", "Confirm order", "Order now", "Complete
+order", and never a button whose words say pay, UPI or card) is pressed once, and only when **every one** of these holds on
+that very look:
+
+1. Cash on delivery **reads as chosen**: its own radio is checked, or the page marks it selected, or the page's own
+   summary line says "Payment method: Cash on delivery". A page that shows no such state is never taken on trust.
+2. **Nothing prepaid reads as chosen.**
+3. The button is on the page, visible and enabled.
+4. The page's **total is found** and is **within the cap**. The total is the amount after the strongest label the page has
+   ("Order total", "Grand total", "Total payable", "Amount payable", "Total amount", "To pay", "You pay", "Bill total", "Total"),
+   the largest if the page says more than one.
+5. **Placing is allowed at all**: `SITE_COD_PLACE` is on for this person and the order has a cap.
+
+The moment of the press is saved to the tab, and read back, **before** the press, so it cannot be pressed twice. A reload straight
+after never presses it again.
+
+**What it will never do.** Type anything. Choose a prepaid way to pay. Press a button whose words say pay on a page that speaks of
+paying ("Pay now", "Pay ₹…", "Place order & pay", "Proceed to pay"). Press anything after the last press. Press the last one
+twice.
+
+**Why it stops, and what the person sees.** A small dark banner sits at the foot of the page, drawn again on every look, saying in
+plain words what is happening. A stop leaves them on the site's own page with the order as far as it got, and the banner says
+why and what is left:
+
+| stop | when | the banner says |
+| --- | --- | --- |
+| `partial` | the cart filler missed an item, or added fewer than it was given | "I couldn't add everything, so I've stopped at the cart. Add the rest here." |
+| `timeout` | about 150 looks (around five minutes) without getting through | "This is taking too long, so I've stopped. Finish it here." |
+| `lost` | more than ten presses, fifteen looks at a cart or address page with nothing it knows how to press, or it could not save its place | "I couldn't find my way through checkout, so I've stopped. Finish it here." |
+| `needsyou` | a captcha, a password box, a one-time-code box, or two or more empty address-type boxes with no saved address | "This needs you. Finish it here — I've stopped." |
+| `nocod` | no cash on delivery choice after six looks, or it is greyed out or says it is not available | "Cash on Delivery isn't offered here. Pick a way to pay to finish — I've stopped." |
+| `unsure` | cash on delivery would not read as chosen after two tries, or a prepaid way reads as chosen | "I couldn't be sure Cash on Delivery is chosen, so I've stopped. Check it and press Place order." |
+| `nototal` | placing is allowed and no total could be read | "I couldn't read the total, so I've stopped. Check it and press Place order." |
+| `over` | the total is above the cap (this stops even when placing is not allowed) | "The total is ₹800, more than the ₹720 we agreed. I've stopped; it's yours to decide." |
+| `ready` | everything is chosen and placing is not allowed (the switch is off, or the order has no cap) | "Everything is chosen. Check it and press Place order." |
+
+While it works the banner says "Filling your cart…", "Opening checkout…", "Choosing the address…", "Choosing Cash on Delivery…",
+then "Total ₹700 is within ₹720. Placing your order…". If thirty seconds or so go by after the last press with no
+confirmation, it says "I pressed Place order. If the site asks for anything more, finish it here." and keeps watching; that is not
+a stop, since a site may ask for a code. When the confirmation arrives: "Order placed."
+
+**The one signal back.** The SiteView fires `onComplete` when the page's shape has said "in progress" and then, twice running,
+"not". The checkout says "in progress" from the last press (or, paying online, from the payment page) and "not" once the page is
+the site's own order confirmation: words like "order placed", "order confirmed", "thank you for your order" or "payment
+successful" with no "Place order" button left. Saying it also stops the cart filler, so it is never said before the cart is full.
+Then the screen calls **`POST /v1/botsapp/bots/sites/placed { site, ref, title, line?, image?, pay }`** and, when that answers,
+says "Order placed on Swiggy" and goes back. If the call fails it says "Couldn't note that order here. It's still on Swiggy."
+
+`POST /placed` places nothing: it only hears that it happened. `notePlaced` keeps one line under "Done for you", once per
+`ref` (the order's id, so telling it twice notes nothing), with the items for food and the site's name for a shop, or "Cash on
+delivery" / "Paid online" when it was given none, and makes the site's orders page due, so the next read on the phone confirms
+the order from the site's own words and not only from ours. A phone that lied could only add a line to its own list.
+
+**The two switches** (`config.ts`; `gate.ts` `mayPlaceCod`, `codMaxRupees`):
+
+* **`SITE_COD_PLACE`**, off. Off, cash on delivery goes as far as choosing it and stops with the order ready: the button says
+  "Get it ready", the banner says `ready`, and **the person presses Place order**. On, X0 presses it, under the five conditions
+  above. It also needs `CLOUD_BROWSER` on for that person (`CLOUD_BROWSER_USERS`), so a trial can be a handful of accounts.
+* **`SITE_COD_MAX_RUPEES`**, 3000 (100 to 50,000). The most any order placed this way may total. An order quoted above it is
+  never placed for them, and a cap worked out from a quote never goes past it.
+
+Paying online has no switch and no press: X0 never does it.
+
+**Honest limits.**
+
+* **Pay online only completes inside the app where the site keeps payment on its own pages.** The SiteView may go only to
+  the site's own host, so a bank or card page on another domain will not open in the app's page view, and the order stays on the
+  payment page. Under the page there is **"Open Swiggy in your browser"**, which opens the site's cart (or its home) in their
+  own browser, and that is the way through. They may need to sign in there, and the app does not see that order finish, so
+  "Done for you" waits for the next read of the site's orders page to know.
+* **Page shapes it will not handle.** Payment choices that carry no text label (a logo or an icon only); a checkout inside a
+  scrolling panel or drawer, which a scroll of the window never reaches; buttons that are bare clickable `div`s, since it only
+  presses buttons, links, `role=button` and form buttons; button wording outside the lists above; and totals with no ₹, Rs or
+  INR in front of the amount. In each of those it stops and leaves them on the site's own page with the order as far as it got.
+  A `div` button, or a wording it does not know, is a cart or an address step that never moves: after fifteen looks the
+  banner says it could not find its way (`lost`); a missing total is `nototal`; a choice nobody can find is `nocod`.
+* **A cart whose "Place order" is the real last step.** Paying online that button is pressed as the way in. For cash on
+  delivery it is pressed only within the cap (see "At the cart"), so such a shop can take an order no larger than the
+  person agreed, but without the check that cash on delivery is what is chosen: that check belongs to a payment page,
+  and this cart says nothing of paying.
+* **Phone only.** It needs the SiteView, so not the window and not a phone too old to hold a site: there the card is the
+  one button, and the order screen opens the site.
+* **A product site adds one item.** The cart filler adds the first item of a shop's order, as it always did.
 
 ## 4. The page: Ready for you, Done for you
 
@@ -135,7 +272,8 @@ a button that opens the site at the restaurant.
   you") with "Order it now" or "Buy it now"; then what is new, each with its reason and a reviewer's words; then the rest
   as quiet rows. Up to four.
 * **Done for you**: what X0 actually did there, newest first. Carts it filled (noted when the order screen opens, once
-  an order: `POST /sites/did`), new places or things it found (noted when discovery finds them, once a day), and orders
+  an order: `POST /sites/did`), orders taken through checkout (noted when the page reaches the site's confirmation, once an
+  order: `POST /sites/placed`, §3b), new places or things it found (noted when discovery finds them, once a day), and orders
   the watcher saw through to the door (read from the watches). Table `site_did`, migration 0116.
 * **Forget all of it**, and one line on what it is made from and what is never kept.
 
@@ -170,7 +308,9 @@ real sites; the addresses in the sample are on the real image hosts so they pass
 * One tiny model call per changed orders page, capped at `SITE_ORDERS_PAISE` (60). The taste profile, once per change
   of orders (`SITE_TASTE_PAISE`, 90). New places, at most once a day and per live ask (`SITE_DISCOVER_PAISE`, 160). The
   portrait, the ask and the plan cost nothing.
-* Nothing is spent: the cart is the site's, and paying is the person's own tap on the site.
+* **X0 spends nothing of its own, and never pays online.** The cart is the site's. Paying online is the person's own act on
+  the site's pages. The one thing it can press for them is the site's "Place order" on a cash on delivery order, behind
+  `SITE_COD_PLACE` (off), only on a total within the cap (§3b). Without that it stops with the order ready.
 * "Forget what I learned" deletes the orders and the read marks (`DELETE /sites/history/:site`).
 
 ## 5. Setting it up
@@ -185,6 +325,8 @@ New places use the server's web search, which works with no setting (DuckDuckGo'
 `BRAVE_SEARCH_KEY` make it better (`tulmi/src/config.ts`).
 
 Then it is on wherever `CLOUD_BROWSER` is on (with `CONNECTOR_TOKEN_KEY`), for the people `CLOUD_BROWSER_USERS` names.
+Placing a cash on delivery order is a separate switch and stays off until it is set (`SITE_COD_PLACE`, `SITE_COD_MAX_RUPEES`;
+DEPLOY.md, "A browser that belongs to the person").
 
 ## 6. What needs a live check
 
@@ -192,3 +334,9 @@ The step has been run in a real Chromium against pages built like a restaurant m
 page (`tests/site-portrait.test.ts`), not yet on Swiggy or Amazon themselves with a signed-in account. The first live order should be watched: whether the restaurant is
 found from the search, whether each "Add" is found, and how a "Customise" sheet or "Replace cart?" prompt is left for
 the person.
+
+The checkout has been run the same way, in a real Chromium on small pages made like a cart, an address step, a payment page and
+a confirmation (`tests/site-checkout.test.ts`), and not on a real shop. Before `SITE_COD_PLACE` is turned on for anybody, watch
+it on pay online and then on cash on delivery with it off, on each shop in turn: which button the cart and the address
+step use, whether cash on delivery is found and reads as chosen, whether the total is read, and what the banner says when it
+stops. Turn it on for one account first (`CLOUD_BROWSER_USERS`), with a low `SITE_COD_MAX_RUPEES`.

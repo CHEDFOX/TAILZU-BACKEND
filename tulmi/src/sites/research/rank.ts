@@ -1,5 +1,5 @@
 /**
- * THREE TO LOOK AT CLOSELY, CHOSEN BY RULES (docs/sites.md). Pure: the same page gives the same three every time.
+ * THREE TO LOOK AT CLOSELY, CHOSEN BY RULES (docs/site-research.md). Pure: the same page gives the same three every time.
  *
  *   shortlist(brief, candidates, n)   the best n of what the site offered, for this brief
  *   ruleWhy(brief, c, siteName)       the honest line for an option when no review was read, built from facts in hand

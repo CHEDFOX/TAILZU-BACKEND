@@ -13,9 +13,11 @@ Acting on a strange site works perhaps two times in three. **Reading one works n
 whole bet of this first half: there is no button to misclick, no order to place, nothing to spend. The worst a
 strange page can do is be misread, and a misread card is wrong rather than expensive.
 
-Nothing in `src/sites/` can type or pay. The one thing that presses is an order a person tapped in Talk: on their phone,
-while they watch, it presses "Add" by each dish and "View cart", and stops there (`src/sites/history/phone.ts`,
-docs/site-portrait.md). The watching and reading below press nothing.
+Nothing in `src/sites/` can type, and nothing pays online. The one thing that presses is an order a person tapped in
+Talk: on their phone, while they watch, it presses "Add" by each dish and "View cart" (`src/sites/history/phone.ts`),
+and when they chose cash on delivery it goes on through the site's checkout (`src/sites/history/checkout.ts`). It
+presses the site's own "Place order" only when the owner has switched that on (`SITE_COD_PLACE`, off). Otherwise it stops
+with the order ready and that press is theirs (docs/site-portrait.md). The watching and reading below press nothing.
 
 ## The loop
 
@@ -216,6 +218,94 @@ whose menus are buttons rather than links shows little on its home page, so its 
 orders pages. Shops that refuse a data-centre address could not be tried from a dev box (seven of eighteen opened);
 they are read on the person's own phone, where they do open.
 
+## Knowing the site
+
+The map says where a site's pages are. This says what the site is, and what is on those pages for this person. It is two
+things, kept apart on purpose, because one is true for everybody and the other is about one person.
+
+**What is known of a site, for everybody** (`src/sites/known.ts`, table `site_known`, migration **0130**). What it is for, and
+the address of its own search. The first time anyone's phone reads a site's home page, the server learns both, keeps them
+once, and a second person who connects the same shop finds it already known. The catalog's six sites keep what the catalog
+says; a site is only learned where the catalog is silent. The kept rows are read into memory when the server starts.
+
+* **What it is for** (`dossier/category.ts`, `facts.ts`): one of food, grocery, shopping, fashion, pharmacy, travel, stays,
+  tickets, parcels, bills, finance, learning or other. First by rules, free: the words the site says of itself in its
+  host name (3 points a word), its title (2) and the first 3,000 characters of its home page (1 a word, 6 at most), a
+  word counting once however often the page repeats it. The answer is taken when the winner has at least 3 points and
+  leads the next by 2. Otherwise a small model (role `site_facts`) is asked to pick from the list, once, and that is
+  all it is asked. What a site is for is also what kind of site it is to the rest of sites: a site that is not in the catalog
+  and was learned to be food is ordered from as a food site (`history/kinds.ts` `kindOf`).
+* **Where its search is.** The phone looks on the home page for a form that sends a GET and holds a search box, with its
+  action on the site's own host (`dossier/phone.ts`), and reports it as an address with `{q}` where the words go.
+  Because what one phone says is then used for **everyone**, the address is held hard (`known.ts` `cleanSearchUrl`): https,
+  on the site or a subdomain of it, no login in it, at most 300 characters, `{q}` exactly once, and shaped like a search
+  and nothing else. One question only, named the way a search box is (`q`, `query`, `search`, `k`, `keyword`, `s`,
+  `searchterm`, `text`, `term`), on the front page or on a path that says search (`/search`, `/s`, `/find`, `/results`,
+  `/catalogsearch/result`…). A path that does something is never kept, so a page cannot teach every user a link that
+  acts. A bad address is ignored and nothing changes. Research reads the site's search through it
+  (docs/site-research.md); the catalog's own search address is used before a learned one.
+
+**What is known of a person on a site** (`src/sites/dossier/`, table `site_dossiers`, migration **0130**): the little their
+pages teach. Where it delivers to, the ways they can pay, what they saved, what is in their cart.
+
+* **Delivers to** is the saved addresses page, and of each address only its **label** ("Home"), **area**, **city** and
+  **postal code**, six addresses at most, the default one marked. A street line, a house or flat number, a landmark, a name,
+  a phone number or an email is never asked for and never survives: the model is told not to copy them, and each of the four
+  kept fields must be written on the page or it is dropped.
+* **Ways to pay** are the payments page, read by rules alone with no model: which of cash on delivery, UPI, card, net
+  banking, wallet, EMI or a gift card the page mentions. Never a card, account or wallet number, and never a balance.
+* **Saved** is the wishlist, 30 names at most, and **cart** is what is in the cart now, 20 at most, each with a price when
+  the page shows one. A name or a price the page does not show is dropped, the way a quote is held to its page in
+  docs/site-portrait.md. A cart page with nothing on it clears the cart fact.
+* **Near** is where they are in words, "Koramangala Bengaluru". It is the default address's area and city when one is known,
+  and otherwise what they said when asked (research asks once, for food, docs/site-research.md). Letters, digits, spaces,
+  commas and hyphens, 80 characters.
+
+**Read on the phone, on a schedule** (`dossier/service.ts`). The pages are read unseen by a SiteView in read mode, exactly as
+the orders page is, and only for a site they are signed in to on the phone that has not refused three times:
+
+| page | read | where it is found |
+| --- | --- | --- |
+| home | the first time, then every 30 days | the site's home |
+| saved addresses | every 7 days | the map's `addresses` place |
+| payment methods | every 30 days | the map's `payments` place |
+| wishlist | every day | the map's `saved` place |
+| cart | every 12 hours | the map's `cart` place |
+
+A page whose address the map does not have yet is not read, so the four pages after home start once the map has found them
+(a first look at the account page does it, "The map of a site"). At most three pages of one site are asked for at once, the home page
+first and then the most overdue, and a screen draws at most two unseen reads in all.
+
+* **A page that is not yet due costs a database read and nothing else.** The floor is held on the server, so an app that asks
+  too often never causes a model call.
+* **An unchanged page costs nothing.** Its hash is kept, and a page with the same words is not sent to a model again.
+* **A read that failed, or that met a sign-in, is tried again in half an hour**, not in a month, because what it hit is
+  usually gone by then. A sign-in page teaches nothing.
+* **Every page read also feeds the map** (`mapKeep.ts`, the part of the orders read that keeps a page's links, shared now by
+  the orders page and these), so one more look at their account fills in more of "The map of a site".
+
+Where it shows: the site's own page (`screens/sites/forYou.ts`) has an "On Swiggy" card of facts only, with a line for each
+thing known and none for what is not; Connected apps lists their sites under what each is for ("Food", "Groceries"…),
+and the order's confirm card names where it will deliver. Talk's bot is told each site's category and facts in the least
+room (`bots/run.ts` `reachOf`, the site the words name in full and the others by name and what they are for), and has
+`site_about` (read only) for the rest. It says what it can do on a site from that: search and order, search and compare
+only, or neither. It is told the words are data a site wrote.
+
+**Money and manners.** One tiny-model call at most per changed page, capped at `SITE_FACTS_PAISE` (40); payments, and a
+home page whose words settle what the site is, cost nothing. Nothing here can press, type or spend. **Forgetting:** "Forget
+all of it" on a site's page, and Disconnect, delete their dossier and their research runs for that site. What is known
+of the site itself stays, since it is about nobody.
+
+**Routes** (`routes/bots/botsSiteDossier.ts`, behind `CLOUD_BROWSER` like the rest): `GET .../sites/dossiers` (their sites
+grouped by what each is for, and the pages due), `GET .../sites/dossier/:site`, `GET .../sites/trace` (only the pages due),
+and `POST .../sites/dossier/:site/read/:page` for one page read on the phone. What the phone sends is held to what a read
+can be: text of 20,000 characters at most, and a body bigger than that is refused rather than clipped.
+
+**What it does not do yet.** It reads these four pages and the home page, and nothing else of a site. Only a phone reads
+them, since a data-centre address is what shops block. A site with no home-page search form teaches no search address,
+and research does not start there: the ask is answered as it was before research existed. Until migration 0130 is run nothing is kept
+and sites work as before.
+
 ## The panel
 
 The one place a person touches their cloud browser, and it exists for a reason that cannot be designed around:
@@ -359,16 +449,22 @@ sign in again on a new device. That sign-in then replaces the held session, and 
 ## What is built, and what is not
 
 **Built:** the switch and its gates (`gate.ts`), the store (`store.ts`, migration **0098**), `engine.visit()`,
-the page reader, the `site_read` role, the service and its manners (`service.ts`), and `tests/sites.test.ts`.
-
-**Not built yet:**
+the page reader, the `site_read` role, the service and its manners (`service.ts`), and `tests/sites.test.ts`. On top of
+that: the order history and what is learned from it (docs/site-portrait.md), the map of a site, what is known of a site and
+of a person on it ("Knowing the site", migration **0130**), research before an order (docs/site-research.md, migration
+**0131**), and the checkout that takes a filled cart on to the payment page, and for cash on delivery to the last press
+when the owner allows it (docs/site-portrait.md "The checkout").
 
 * ~~**The routes and the screens.**~~ Built: `routes/bots/botsSites.ts`, `bots.sites` and the panel screen, and a
   way to add a site — `GET .../sites/search?q=&web=1` (any site: the catalog's by name, an address, a name looked
   up on the web; "Finding a site" above), reached from Connected apps, where what is connected is listed too.
-* **The clock.** `dueNow()` answers which things are due; nothing calls it on a schedule yet.
-* **The phone's half of the panel.** The server side is done (`sites/panel.ts`, `sites/frames.ts`, `engine.hold()`,
-  the routes); what is missing is the component that draws the frames and sends the taps. It lives in `app/**`, so
-  shipping it publishes an OTA — a decision for the owner, not for a build.
-* **Acting.** One narrow piece is built: filling a food order's cart on the phone, never paying (docs/site-portrait.md).
-  Anything wider is still the other half, and a much bigger one.
+* ~~**The clock.**~~ Built: `clock.ts` looks at what is due, one at a time, every 15 seconds (five at most a pass), when
+  the server has a browser of its own. A site held on a phone is read by the phone and has no clock here.
+* ~~**The phone's half of the panel.**~~ Built, as a page the server writes rather than an app component ("On the phone,
+  and why it is not an app component").
+* **Acting, past one tap.** Acting is built as far as one order for one person, in one app, while they watch: the cart is
+  filled, a cash on delivery order may be placed, a pay online order is taken to the payment page and the person pays.
+  Paying online is never done by X0, and it never types a password, a code or a card. Everything wider is still not built:
+  forms, bookings, returns, anything that is not a cart on a food or shopping site. A site whose pages do not read as
+  a cart and a checkout is left to the person, with the order as far as it got (docs/site-portrait.md "What it will not
+  handle").

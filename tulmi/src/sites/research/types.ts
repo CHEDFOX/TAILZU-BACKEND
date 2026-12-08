@@ -1,5 +1,5 @@
 /**
- * WHAT RESEARCHING AN ORDER HOLDS (docs/sites.md; service.ts is what moves it along).
+ * WHAT RESEARCHING AN ORDER HOLDS (docs/site-research.md; service.ts is what moves it along).
  *
  *   Candidate   one result on the site's own search page, as that page showed it
  *   Brief       what the person wants and what narrows it: the words, the budget, the taste, where they are

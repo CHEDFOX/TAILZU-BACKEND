@@ -1,5 +1,5 @@
 /**
- * WHAT PEOPLE WHO BOUGHT IT WROTE, AND THE BEST OF A FEW FOR THIS PERSON (docs/sites.md).
+ * WHAT PEOPLE WHO BOUGHT IT WROTE, AND THE BEST OF A FEW FOR THIS PERSON (docs/site-research.md).
  *
  *   reviewQuery(brief, c)             the web search that finds reviews of one candidate
  *   judge(userId, brief, picks, deps) searches, reads a few pages each, and ranks the picks with one reasoning call; the

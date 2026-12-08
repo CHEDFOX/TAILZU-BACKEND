@@ -1,5 +1,5 @@
 /**
- * WHAT THE PHONE RUNS ON A SITE'S SEARCH RESULTS, UNSEEN (docs/sites.md; the phone's SiteView in "read" mode).
+ * WHAT THE PHONE RUNS ON A SITE'S SEARCH RESULTS, UNSEEN (docs/site-research.md; the phone's SiteView in "read" mode).
  *
  *   searchRead(site, o)   the search page, read: the server's own walk (src/sites/phone.ts READ_PAGE), with the links to
  *                         the results and the pictures on it written above the words, as the orders read does

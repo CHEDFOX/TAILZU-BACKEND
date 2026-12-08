@@ -1,5 +1,5 @@
 /**
- * WHAT THEY ASKED FOR, AS A BRIEF TO SHORTLIST AGAINST (docs/sites.md). Pure: no model, the same answer every time.
+ * WHAT THEY ASKED FOR, AS A BRIEF TO SHORTLIST AGAINST (docs/site-research.md). Pure: no model, the same answer every time.
  *
  *   budgetFrom(words)               the money they said: "under 500", "2k se kam", "between 500 and 1000", "cheap"
  *   mustsFrom(words)                the words that narrow it: veg, jain, sugar free, halal

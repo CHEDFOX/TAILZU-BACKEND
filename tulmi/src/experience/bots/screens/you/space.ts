@@ -9,7 +9,9 @@
 import type { ActionRef, ActionSpec, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, C, box, button, call, chips, col, grid, grow, icon, listCard, listRow, meta, open, page, primaryButton, row, sectionLabel, seq, switchRow, text, when } from "../../kit.js";
 import { loadPortraits, type PortraitsView } from "../sites/data.js";
-import { historyReaders, siteCard } from "../sites/forYou.js";
+import { siteCard, unseenReaders } from "../sites/forYou.js";
+import { loadTrace } from "../sites/dossier.js";
+import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { botRoute, SCREENS } from "../../ids.js";
 import type { IconName } from "../../glyphs.js";
@@ -86,7 +88,7 @@ function tile(c: SectionCard): Node {
   ], { gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, minHeight: 112 }, open(SCREENS.youSpaceSection, { id: c.id }));
 }
 
-function hub(ctx: BotsCtx, d: (SpaceOverview & { sites?: PortraitsView }) | undefined): ScreenResponse {
+function hub(ctx: BotsCtx, d: (SpaceOverview & { sites?: PortraitsView; trace?: TraceReader[] }) | undefined): ScreenResponse {
   const desk = ctx.client === "desktop";
   return page(ctx, {
     back: true, nav: "you", title: "Your space", gap: 18, ...(desk ? { maxWidth: 1040 } : {}),
@@ -100,7 +102,7 @@ function hub(ctx: BotsCtx, d: (SpaceOverview & { sites?: PortraitsView }) | unde
         meta("“Use what you've told your bots” is off in Privacy. It's all kept here for you.", { size: 12 }),
       ], { gap: 2, padding: 14, borderRadius: 16, backgroundColor: C.surface }, open(SCREENS.privacy))] : []),
       grid((d?.sections ?? []).map(tile), desk ? 4 : 2, 10),
-      ...sitesPart(ctx, d?.sites),
+      ...sitesPart(ctx, d?.sites, d?.trace),
     ],
   });
 }
@@ -109,15 +111,19 @@ function hub(ctx: BotsCtx, d: (SpaceOverview & { sites?: PortraitsView }) | unde
  * FROM THEIR SITES: a section per site they order on, each its portrait in a card (screens/sites/forYou.ts). Learned from
  * the site's own orders page, so it is not a line any bot wrote, and it is forgotten on the portrait itself.
  */
-function sitesPart(ctx: BotsCtx, v: PortraitsView | undefined): Node[] {
-  if (!v || (!v.portraits.length && !v.readers.length)) return [];
+function sitesPart(ctx: BotsCtx, v: PortraitsView | undefined, trace: readonly TraceReader[] = []): Node[] {
+  // Nothing to show yet, but pages of their sites are due: read unseen, as anywhere the orders pages are (screens/sites/forYou.ts).
+  if (!v || (!v.portraits.length && !v.readers.length)) return unseenReaders(ctx, { trace }, { quiet: true });
+  const history = unseenReaders(ctx, { history: v.readers });
   return [
     col([
       sectionLabel("From your sites"),
       meta("What I have ready for you, and what I did, one site at a time.", { size: 12 }),
     ], { gap: 4 }),
     ...(v.portraits.length ? [grid(v.portraits.map(siteCard), ctx.client === "desktop" ? 2 : 1, 10)] : [meta("Getting your picks ready. They show up here by themselves.", { size: 13 })]),
-    ...historyReaders(ctx, v.readers),
+    // The orders pages first, then the pages of what is known of a site; a page of those landing never reloads this one.
+    ...history,
+    ...unseenReaders(ctx, { trace, used: history.length }, { quiet: true }),
   ];
 }
 
@@ -251,11 +257,11 @@ function sectionPage(ctx: BotsCtx, v: SectionView | undefined): ScreenResponse {
 }
 
 export const spaceScreens: BotsScreen[] = [
-  screen<SpaceOverview & { sites?: PortraitsView }>({
+  screen<SpaceOverview & { sites?: PortraitsView; trace?: TraceReader[] }>({
     id: SCREENS.youSpace,
     load: async (ctx, deps) => {
-      const [d, sites] = await Promise.all([deps.api<SpaceOverview>("GET", SPACE_API), loadPortraits(deps, ctx.user?.id)]);
-      return { ...d, ...(sites ? { sites } : {}) };
+      const [d, sites, trace] = await Promise.all([deps.api<SpaceOverview>("GET", SPACE_API), loadPortraits(deps, ctx.user?.id), loadTrace(deps, ctx.user?.id)]);
+      return { ...d, ...(sites ? { sites } : {}), ...(trace.length ? { trace } : {}) };
     },
     build: hub,
   }),

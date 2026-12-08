@@ -124,8 +124,11 @@ function pages(s: Shop): Record<string, string> {
   return {
     "/cart": `${head("Shopping Cart | Shopfixture")}<h1>Shopping Cart</h1><p>Paneer Tikka x 1</p><p>Subtotal (1 item): ₹720</p>${BAIT}
 <button onclick="hit('checkout'); go('/address')">Proceed to Checkout</button></body></html>`,
-    "/bag": `${head("My Bag | Shopfixture")}<h1>Bag</h1><p>Cotton Kurta x 1</p><p>Safe and secure payments. Easy returns.</p>
+    "/bag": `${head("My Bag | Shopfixture")}<h1>Bag</h1><p>Cotton Kurta x 1</p><p>Total Amount ₹${s.total ?? 900}</p><p>Safe and secure payments. Easy returns.</p>
 <button onclick="hit('cartplace'); go('/address')">Place Order</button></body></html>`,
+    "/bag-blind": `${head("My Bag | Shopfixture")}<h1>Bag</h1><p>Cotton Kurta x 1</p><p>Safe and secure payments. Easy returns.</p>
+<button onclick="hit('cartplace'); go('/address')">Place Order</button></body></html>`,
+    "/dead-end": `${head("Cart | Shopfixture")}<h1>Cart</h1><p>Paneer Tikka x 1</p><div onclick="hit('div')">Go to checkout →</div></body></html>`,
     "/address": `${head("Checkout | Shopfixture")}<h2>Select a delivery address</h2>
 <label><input type="radio" name="addr" checked> Home, Koramangala, Bengaluru</label>
 <button onclick="hit('addaddr')">Add new address</button><button onclick="hit('edit')">Edit</button>
@@ -147,6 +150,39 @@ interface Run {
 }
 
 describe.skipIf(!playwright())("the checkout, run the way the phone runs it, on a shop made of fixture pages", () => {
+  it("a cart button called Place Order is held to the cap for Cash on Delivery: no total, or one over it, and it is not pressed", async () => {
+    const blind = await run({}, { total: 900 }, { start: "/bag-blind" });
+    try {
+      expect(blind.hits).toEqual([]);
+      expect(blind.state.stop).toBe("ready");
+      expect(blind.signIns).toEqual([false]);
+    } finally { await close(blind); }
+    const over = await run({ cap: 500 }, { total: 900 }, { start: "/bag" });
+    try {
+      expect(over.hits).toEqual([]);
+      expect(over.state.stop).toBe("ready");
+    } finally { await close(over); }
+  }, 40_000);
+
+  it("paying online, that cart button is the way in, and the payment is still theirs", async () => {
+    const r = await run({ pay: "online" }, { total: 900 }, { start: "/bag-blind" });
+    try {
+      paidNow.push(r.hits);
+      expect(r.hits).toEqual(["cartplace", "deliver"]);
+      expect(r.state.handed).toBe(1);
+    } finally { await close(r); }
+  }, 30_000);
+
+  it("a page with nothing it knows how to press: says so after a few looks, long before the timeout", async () => {
+    const r = await run({}, { total: 900 }, { start: "/dead-end", ms: 12_000 });
+    try {
+      expect(r.hits).toEqual([]);
+      expect(r.state.stop).toBe("lost");
+      expect(r.state.n).toBeLessThan(40);
+      expect(r.banner).toMatch(/couldn't find my way/);
+    } finally { await close(r); }
+  }, 30_000);
+
   let browser: any;
   beforeAll(async () => { browser = await playwright()!.chromium.launch(); });
   afterAll(async () => { await browser?.close(); });

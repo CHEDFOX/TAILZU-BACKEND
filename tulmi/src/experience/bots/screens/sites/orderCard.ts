@@ -13,18 +13,53 @@
 import { catalogFor } from "../../../../sites/catalog.js";
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import { itemWords, money } from "../../../../sites/history/portrait.js";
+import { mayPlaceCod } from "../../../../sites/gate.js";
 import { orderToken, readOrderToken } from "../../../../sites/history/token.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
-import { type BotsCtx, C, box, button, card, col, divider, grow, icon, listCard, listRow, meta, open, row, SCREENS, text } from "../../kit.js";
+import { type BotsCtx, C, box, button, canSiteView, card, col, divider, grow, icon, listCard, listRow, meta, open, row, SCREENS, text } from "../../kit.js";
 import { botLook } from "../../palette.js";
 
 /** The site as people say it ("Swiggy", "Amazon"), from the catalog. */
 const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
-/** The order screen for one option. The option travels as its own token, and is checked again when the screen opens. */
-export function orderAction(o: OrderOption): ActionRef {
-  return open(SCREENS.siteOrder, { o: orderToken([o]) }) as ActionRef;
+/**
+ * The order screen for one option. The option travels as its own token, and is checked again when the screen opens. `pay`:
+ * how they chose to pay, so the screen takes the cart through the checkout (screens/sites/order.ts).
+ */
+export function orderAction(o: OrderOption, pay?: "cod" | "online"): ActionRef {
+  return open(SCREENS.siteOrder, { o: orderToken([o]), ...(pay ? { pay } : {}) }) as ActionRef;
+}
+
+/** "4.4 · 9,120 ratings": the site's own rating, and how many gave it. Nothing when the site showed none. */
+export function ratingLine(o: Pick<OrderOption, "rating" | "ratings">): string {
+  const r = typeof o.rating === "number" && Number.isFinite(o.rating) && o.rating > 0 && o.rating <= 5 ? o.rating : undefined;
+  const n = typeof o.ratings === "number" && Number.isFinite(o.ratings) && o.ratings > 0 ? Math.round(o.ratings) : undefined;
+  if (r === undefined && n === undefined) return "";
+  return [r !== undefined ? r.toFixed(1) : "", n !== undefined ? `${n.toLocaleString("en-IN")} ${n === 1 ? "rating" : "ratings"}` : ""].filter(Boolean).join(" · ");
+}
+
+/** What the site asks, as "₹1,299"; nothing for a price that is not a number. */
+const priceWords = (n: number | undefined): string => (typeof n === "number" && Number.isFinite(n) && n > 0 ? money(n) : "");
+
+/**
+ * HOW TO PAY, ON A CARD. A phone that draws a SiteView, a site that has a cart, and an option that is a thing to order: two
+ * buttons, and one grey line saying what each does. Cash on delivery is the primary: it is the one X0 can finish for them.
+ * Anything else keeps the single button and its line that it has always had.
+ */
+function paid(ctx: BotsCtx | undefined, o: OrderOption, single: Node, line: Node): Node[] {
+  if (!ctx || ctx.client !== "phone" || !canSiteView(ctx) || !kindOf(o.site).cart || o.search) return [single, line];
+  const place = mayPlaceCod(ctx.user?.id ?? "");
+  const half = (b: Node): Node => col([b], { flexGrow: 1, flexBasis: 0 });
+  return [
+    row([
+      half(button("Cash on delivery", orderAction(o, "cod"), { kind: "primary", size: "md", wide: true })),
+      half(button("Pay online", orderAction(o, "online"), { kind: "secondary", size: "md", wide: true })),
+    ], { gap: 10 }),
+    meta(place
+      ? "Cash on delivery: I place the order for you. Pay online: I take you to the payment and you pay."
+      : "Cash on delivery: I get it ready and you press Place order. Pay online: I take you to the payment and you pay.", { size: 12, color: C.idle, lines: 3, align: "center" }),
+  ];
 }
 
 /**
@@ -72,7 +107,7 @@ export function whyLine(why: string): Node {
 }
 
 /** The first option, whole. */
-export function orderCard(o: OrderOption, o2: { primary?: boolean } = {}): Node {
+export function orderCard(o: OrderOption, o2: { primary?: boolean; ctx?: BotsCtx } = {}): Node {
   const name = siteName(o.site);
   if (o.search) {
     return card([
@@ -99,8 +134,8 @@ export function orderCard(o: OrderOption, o2: { primary?: boolean } = {}): Node 
     ...(o.items.length > 5 ? [meta(`and ${o.items.length - 5} more`, { size: 12 })] : []),
     whyLine(o.why),
     divider(),
-    button(kindOf(o.site).verb === "buy" ? "Buy this" : "Order this", orderAction(o), { kind: "primary", size: "md", icon: "bag", wide: true }),
-    meta(`I fill the cart on ${name} while you watch. You check it and pay there.`, { size: 12, color: C.idle, lines: 2, align: "center" }),
+    ...paid(o2.ctx, o, button(kindOf(o.site).verb === "buy" ? "Buy this" : "Order this", orderAction(o), { kind: "primary", size: "md", icon: "bag", wide: true }),
+      meta(`I fill the cart on ${name} while you watch. You check it and pay there.`, { size: 12, color: C.idle, lines: 2, align: "center" })),
   ], { gap: 14 });
 }
 
@@ -109,7 +144,7 @@ export function orderCard(o: OrderOption, o2: { primary?: boolean } = {}): Node 
  * is for them — which of their likings it answers — and what somebody who ate there said, in their own words, with where
  * they said it. That quote is the reason to trust a place they have never heard of, so it is never left off.
  */
-export function freshCard(o: OrderOption, o2: { primary?: boolean } = {}): Node {
+export function freshCard(o: OrderOption, o2: { primary?: boolean; ctx?: BotsCtx } = {}): Node {
   const name = siteName(o.site);
   const food = kindOf(o.site).kind === "food";
   const spark = botLook("talk").color;
@@ -133,20 +168,62 @@ export function freshCard(o: OrderOption, o2: { primary?: boolean } = {}): Node 
         ...(o.host ? [meta(`someone who ${kindOf(o.site).kind === "food" ? "ate there" : "bought it"}, on ${o.host}`, { size: 12 })] : []),
       ], { gap: 4, flexShrink: 1 }),
     ], { gap: 10 })] : []),
-    button("Try this", orderAction(o), { kind: o2.primary === false ? "secondary" : "primary", size: "md", icon: "spark", wide: true }),
-    meta(`I open it on ${name} and add it. You check the cart and pay.`, { size: 12, color: C.idle, lines: 2, align: "center" }),
+    ...paid(o2.ctx, o, button("Try this", orderAction(o), { kind: o2.primary === false ? "secondary" : "primary", size: "md", icon: "spark", wide: true }),
+      meta(`I open it on ${name} and add it. You check the cart and pay.`, { size: 12, color: C.idle, lines: 2, align: "center" })),
   ], { gap: 12 });
 }
 
 /** The other ideas, as rows: one line each, a tap opens the same order screen. */
 export function othersCard(options: readonly OrderOption[], title = "Or"): Node {
-  return listCard(options.map((o) => listRow({
-    left: thumb(o.image, o.site, 52),
-    label: o.search ? (o.place === siteName(o.site) ? `Open ${o.place}` : `Search ${siteName(o.site)} for “${o.place}”`) : kindOf(o.site).kind === "food" ? o.place : itemWords(o.items),
-    sub: o.search ? o.why : kindOf(o.site).kind === "food" ? `${itemWords(o.items)} · ${o.why}` : o.why,
-    ...(o.total ? { value: money(o.total) } : {}),
-    onPress: orderAction(o),
-  })), { title });
+  return listCard(options.map((o) => {
+    // What the site asked and how it was rated says more of an alternative than why it came up.
+    const facts = [priceWords(o.price), ratingLine(o)].filter(Boolean).join(" · ");
+    return listRow({
+      left: thumb(o.image, o.site, 52),
+      label: o.search ? (o.place === siteName(o.site) ? `Open ${o.place}` : `Search ${siteName(o.site)} for “${o.place}”`) : kindOf(o.site).kind === "food" ? o.place : itemWords(o.items),
+      sub: o.search ? o.why : facts || (kindOf(o.site).kind === "food" ? `${itemWords(o.items)} · ${o.why}` : o.why),
+      ...(o.total && !facts ? { value: money(o.total) } : {}),
+      onPress: orderAction(o),
+    });
+  }), { title });
+}
+
+/**
+ * THE BEST PICK, researched (src/sites/research): the photo, "BEST PICK", the name, what the site asks and how it rated it, why
+ * it won, what a buyer said with where they said it, the drawback buyers mention, and what was looked at. Then how to pay.
+ */
+export function bestCard(o: OrderOption, o2: { ctx?: BotsCtx } = {}): Node {
+  const name = siteName(o.site);
+  const food = kindOf(o.site).kind === "food";
+  const spark = botLook("talk").color;
+  const asked = priceWords(o.price ?? o.total), rated = ratingLine(o);
+  return card([
+    ...(o.image ? photo(o.image, 176, o.credit ? { credit: o.credit } : {}) : []),
+    row([
+      box([icon("spark", { size: 16, color: C.paper })], { width: 32, height: 32, borderRadius: 16, backgroundColor: spark, alignItems: "center", justifyContent: "center" }),
+      col([
+        text("BEST PICK", { size: 11, weight: 600, color: spark, tracking: 0.6, lineHeight: 14 }),
+        text(food ? o.place : itemWords(o.items), { size: 18, weight: 600, lineHeight: 23, lines: 2 }),
+        ...(food ? [meta(itemWords(o.items), { size: 13, lines: 2 })] : [meta(o.place, { size: 13 })]),
+      ], { gap: 1, flexShrink: 1, minWidth: 0 }),
+    ], { gap: 10, alignItems: "center" }),
+    ...(asked || rated ? [col([
+      ...(asked ? [text(asked, { size: 20, weight: 700, lineHeight: 25 })] : []),
+      ...(rated ? [meta(rated, { size: 13 })] : []),
+    ], { gap: 2 })] : []),
+    text(o.why, { size: 14, color: C.grey70, lineHeight: 20, lines: 4 }),
+    ...(o.said ? [row([
+      box([], { width: 3, borderRadius: 2, backgroundColor: C.line, alignSelf: "stretch" }),
+      col([
+        text(`“${o.said}”`, { size: 14, lineHeight: 20, lines: 4, style: { fontStyle: "italic" } }),
+        ...(o.host ? [meta(`someone who ${food ? "ate there" : "bought it"}, on ${o.host}`, { size: 12 })] : []),
+      ], { gap: 4, flexShrink: 1 }),
+    ], { gap: 10 })] : []),
+    ...(o.caveat ? [text(`Worth knowing: “${o.caveat}”`, { size: 13, color: C.grey70, lineHeight: 18, lines: 3 })] : []),
+    ...(o.looked ? [meta(o.looked, { size: 12, color: C.idle, lines: 2 })] : []),
+    ...paid(o2.ctx, o, button(food ? "Order this" : "Buy this", orderAction(o), { kind: "primary", size: "md", icon: "bag", wide: true }),
+      meta(`I fill the cart on ${name} while you watch. You check it and pay there.`, { size: 12, color: C.idle, lines: 2, align: "center" })),
+  ], { gap: 12 });
 }
 
 /** Under Talk's words: the order card, and the others. Nothing when the turn's token does not read back. */
@@ -155,13 +232,13 @@ export function orderCards(ctx: BotsCtx, token: string | undefined): Node[] {
 }
 
 /** The same cards, from the options themselves (a plan read when the screen loads: talkDoor.ts orderWait). */
-export function orderCardsOf(_ctx: BotsCtx, options: readonly OrderOption[]): Node[] {
+export function orderCardsOf(ctx: BotsCtx, options: readonly OrderOption[]): Node[] {
   if (!options.length) return [];
   const [first, ...rest] = options;
   // Something new gets its own card wherever it is in the list: a place they have never heard of needs its reason and its
   // reviewer's words to be worth a tap, and a list row has room for neither.
-  const lead = first!.fresh ? freshCard(first!) : orderCard(first!);
+  const lead = first!.best ? bestCard(first!, { ctx }) : first!.fresh ? freshCard(first!, { ctx }) : orderCard(first!, { ctx });
   const newOne = rest.find((o) => o.fresh);
   const others = rest.filter((o) => !o.fresh);
-  return [lead, ...(newOne ? [freshCard(newOne, { primary: false })] : []), ...(others.length ? [othersCard(others)] : [])];
+  return [lead, ...(newOne ? [freshCard(newOne, { primary: false })] : []), ...(others.length ? [othersCard(others, first!.best ? "Also worth a look" : "Or")] : [])];
 }

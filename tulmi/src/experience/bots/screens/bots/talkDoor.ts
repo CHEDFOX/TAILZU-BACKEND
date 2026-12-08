@@ -55,8 +55,11 @@ import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
 import { orderCards, orderCardsOf } from "../sites/orderCard.js";
-import { historyReaders } from "../sites/forYou.js";
+import { drawable, historyReaders, unseenReaders } from "../sites/forYou.js";
 import { loadReaders, type Reader } from "../sites/data.js";
+import { loadTrace, UNSEEN_MOST } from "../sites/dossier.js";
+import { loadResearchTurn, researchNodes, researchReader, withoutReader, type ResearchShown } from "../sites/research.js";
+import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
@@ -114,6 +117,10 @@ export interface TalkData {
    * from them (a site held on the phone has nobody else to read it: sites/history/service.ts readers).
    */
   readers?: Reader[];
+  /** The pages of a site's dossier due a read on this phone, read unseen beside the orders pages (sites/dossier). */
+  trace?: TraceReader[];
+  /** The researched orders of the newest two turns that have one, by turn id (sites/research). */
+  research?: Record<string, ResearchShown>;
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -147,10 +154,11 @@ export interface TalkNotices {
 export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> {
   // THE BOT CHOSEN on the switcher (`in`): its own chat. The Talk tab is fetched with no params, so the tab is always Xobe's.
   const chosen = inParam(ctx);
-  const [read, notices, readers] = await Promise.all([
+  const [read, notices, readers, trace] = await Promise.all([
     deps.api<TalkData>("GET", `${TALK_PATH}?limit=${TALK_TURNS}${chosen ? `&in=${encodeURIComponent(chosen)}` : ""}`).catch(() => undefined),
     loadNotices(ctx, deps),
     loadReaders(deps, ctx.user?.id),
+    loadTrace(deps, ctx.user?.id),
   ]);
   // Could not be read: the head still says who you were talking to, so Try again tries the same chat.
   if (!read) return { down: true, notices, ...(chosen ? { in: { slug: chosen, name: nameOf(ctx, chosen) } } : {}) };
@@ -162,12 +170,32 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
   const orderWait = waiting ? await loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined;
+  const research = await loadResearched(ctx, deps, read.turns ?? []);
   // An order waiting on its read draws its own reader; the rest are read here, unseen.
   const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
   return {
     ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
     ...(rest.length ? { readers: rest } : {}),
+    ...(trace.length ? { trace } : {}), ...(Object.keys(research).length ? { research } : {}),
   };
+}
+
+/**
+ * THE RUNS OF THE NEWEST TWO TURNS THAT HAVE ONE. Only the newest run that is still reading keeps its unseen read: a screen
+ * draws at most two unseen SiteViews in all, and the older one says where it is and offers its picks instead.
+ */
+async function loadResearched(ctx: BotsCtx, deps: BotsDeps, turns: readonly ChatTurn[]): Promise<Record<string, ResearchShown>> {
+  const mine = turns.flatMap((t, i) => (t.role === "bot" && t.did?.research ? [{ t, words: [...turns.slice(0, i)].reverse().find((x) => x.role === "me")?.text ?? "" }] : [])).slice(-2);
+  const shown = await Promise.all(mine.map((m) => loadResearchTurn(deps, ctx, m.t.did!.research!, m.words)));
+  const out: Record<string, ResearchShown> = {};
+  let reading = false;
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const s = shown[i]!;
+    const take = researchReader(ctx, s) !== undefined;
+    out[mine[i]!.t.id] = take && reading ? withoutReader(s) : s;
+    if (take && !reading) reading = true;
+  }
+  return out;
 }
 
 async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise<TalkData["orderWait"]> {
@@ -184,7 +212,7 @@ async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise
  * here on the phone, unseen, while a card says so; the thread refreshes when it lands and the planner answers from it.
  * Nothing to read and nothing planned (the read found no orders): the site itself, opened at its search for what they named.
  */
-function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): Node[] {
+function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"], room: number): Node[] {
   const [site = "", words = ""] = (t.did?.orderWait ?? "").split("|");
   const name = catalogFor(site)?.name ?? site;
   if (w && w.turn === t.id && w.options.length) return orderCardsOf(ctx, w.options);
@@ -193,7 +221,7 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): No
       row([icon("search", { size: 18 }), text(name, { size: 12, weight: 600, color: C.meta, lineHeight: 16 })], { gap: 8, alignItems: "center" }),
       text("Getting your picks", { size: 19, weight: 600, lineHeight: 24 }),
       meta(`From what you've ordered on ${name}. A moment.`, { size: 13 }),
-      ...historyReaders(ctx, w.readers),
+      ...historyReaders(ctx, w.readers, { limit: room }),
     ], { gap: 10 })];
   }
   const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
@@ -269,7 +297,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn, bot?: TalkData["in"]): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`path`), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; bot?: TalkData["in"] }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; bot?: TalkData["in"] }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files)] : [];
@@ -311,7 +339,9 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     ...finds,
     // An order Talk made from their orders on a food site (src/sites/history): a card to tap, which fills the site's cart.
     ...orderCards(ctx, t.did?.order),
-    ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait) : []),
+    ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait, o.waitRoom) : []),
+    // A thing they named to order, researched on the site (src/sites/research): its best pick, or where the reading is.
+    ...(t.did?.research ? researchNodes(ctx, o.research?.[t.id]) : []),
     ...(t.did?.made ? madeCards(t.did.made) : []),
     // What the answer left to do, IN PLACE, as the bot's own chat draws it: the yes and no of a change that is waiting,
     // and the links to finish in another app. A turn that kept its approvals draws them here, so the row that sends
@@ -343,6 +373,17 @@ function answerWords(ctx: BotsCtx, t: ChatTurn, color: string, drawnLists: boole
 }
 
 /**
+ * HOW MANY OF THE SCREEN'S TWO UNSEEN READS ARE TAKEN. A research read goes first, then the orders page an order is waiting
+ * on; what is left goes to the rest, orders pages before pages of what is known of a site.
+ */
+function unseenUsed(ctx: BotsCtx, d: TalkData): { used: number; waitRoom: number } {
+  const research = Object.values(d.research ?? {}).filter((s) => researchReader(ctx, s)).length;
+  const waitRoom = Math.max(0, UNSEEN_MOST - research);
+  const wait = d.orderWait && !d.orderWait.options.length ? drawable(ctx, d.orderWait.readers, waitRoom).length : 0;
+  return { used: research + wait, waitRoom };
+}
+
+/**
  * THE THREAD. Oldest first, newest at the bottom, and only the newest answer is live (its choices can be used, its
  * pictures spring in) — the same rule every chat here follows.
  */
@@ -350,6 +391,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
   const turns = (d.turns ?? []).slice(-TALK_TURNS);
   // The newest answer's pictures take the screen's dot budget first, and every copy of a dot counts (parts.ts).
   const budget = { left: SCREEN_DOTS };
+  const { waitRoom } = unseenUsed(ctx, d);
   const lastBot = [...turns].reverse().find((t) => t.role === "bot");
   const out: Node[] = [];
   turns.forEach((t, i) => {
@@ -358,7 +400,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
     if (line) out.push(line);
     out.push(talkTurn(ctx, t, {
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
-      ...(d.in ? { bot: d.in } : {}),
+      ...(d.research ? { research: d.research } : {}), waitRoom, ...(d.in ? { bot: d.in } : {}),
     }));
   });
   return out;
@@ -641,7 +683,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       ...(n.arrival ? arrivalCard(ctx, moving ? { after: WELCOME_CARD_AFTER } : {}) : []),
       ...(data.down ? [downNote()] : turns.length ? thread(ctx, data) : bot ? botStarters(ctx, bot) : starters(ctx, welcome ? { back: nt.back === true } : undefined)),
       // Unseen: off the screen at a phone's size (forYou.ts historyReaders), so the thread looks as it did.
-      ...(data.readers?.length ? historyReaders(ctx, data.readers, { quiet: true }) : []),
+      ...unseenReaders(ctx, { history: data.readers ?? [], trace: data.trace ?? [], used: unseenUsed(ctx, data).used }, { quiet: true }),
     ],
     footer: moving ? bar(ctx, data).map((x) => fadeInWithBox(x)) : bar(ctx, data),
     gap: 18,

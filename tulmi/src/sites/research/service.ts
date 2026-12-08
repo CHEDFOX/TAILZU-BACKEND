@@ -1,5 +1,5 @@
 /**
- * RESEARCHING AN ORDER BEFORE RECOMMENDING IT (docs/sites.md).
+ * RESEARCHING AN ORDER BEFORE RECOMMENDING IT (docs/site-research.md).
  *
  *   start(userId, ask, words, tz)   a run for "order a phone charger": picks the site, builds the brief; null when this is
  *                                   not a thing to research (their usual, nothing named) or no signed-in site can search it

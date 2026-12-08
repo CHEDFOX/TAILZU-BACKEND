@@ -1,12 +1,5 @@
 # Being built right now (read before you start)
 
-## 8 Dec: SITES KNOW THE SITE, RESEARCH BEFORE AN ORDER, AND CHECK OUT (branch claude/gallant-cori-7td5ld)
-
-Holds: `tulmi/src/sites/known.ts`, `sites/dossier/`, `sites/research/`, `sites/history/{checkout,kinds,plan,types,token,store,ask,service}.ts`,
-`sites/gate.ts`, `routes/bots/{botsSiteDossier,botsSiteResearch,botsSiteHistory,botsSites,botsTalk}.ts`, `botsBots/chat.ts` (TurnDid),
-`bots/{ports,run,tools}.ts` (the site lines), `experience/bots/screens/sites/`, `screens/bots/talkDoor.ts` (the order cards), the sites
-block of `server.ts`, roles `site_facts` / `site_candidates` / `site_verdict`, migration 0130. Server only. Remove this item when it lands.
-
 ## 8 Dec: THE LAUNCH FLIES TO XOBE'S FACE (format 3, capability `LaunchFace`)
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`

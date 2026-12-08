@@ -1,5 +1,5 @@
 /**
- * WHAT IS KEPT OF A RESEARCH RUN (migration 0131, docs/sites.md): one row per ask, found again by its id.
+ * WHAT IS KEPT OF A RESEARCH RUN (migration 0131, docs/site-research.md): one row per ask, found again by its id.
  *
  *   get(id)                a run, read back through the same checks as the card's token
  *   save(r)                keep it as it now stands
