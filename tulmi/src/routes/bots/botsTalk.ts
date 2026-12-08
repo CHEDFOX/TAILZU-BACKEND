@@ -79,8 +79,14 @@ export interface TalkRoutesParts {
  * when the words are no ask to order, or there is no history to order from; then the door answers, as before.
  */
 export interface TalkOrders {
-  /** `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. */
-  plan(userId: string, words: string, tz: number): Promise<{ options: OrderOption[]; line: string; wait?: { site: string; words: string } } | null>;
+  /**
+   * `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. `research`: a thing
+   * they named is being looked into on the site (src/sites/research); the thread draws that run under the words. `phone`:
+   * the message came from a phone, the only client that can read a site's search for it.
+   */
+  plan(userId: string, words: string, tz: number, o?: { phone?: boolean }): Promise<{ options: OrderOption[]; line: string; wait?: { site: string; words: string }; research?: string } | null>;
+  /** The reply to a research run's own question ("which area?"), or null when these words do not answer it. */
+  answer?(userId: string, researchId: string, said: string): Promise<{ line: string; research: string } | null>;
 }
 
 /** Who answers with an order: Talk itself, which is where the person asked. */
@@ -337,18 +343,26 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const orders = parts.orders?.() ?? null;
       if (!chosen && orders && !files.length && !asker) {
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
-        let plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
-        // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light"): read with the order it answers, so the thread
-        // carries on instead of starting over. Only right after Talk's own order turn.
+        // Only a phone can read the site's own search for a thing they name: the same reading of the client the door gets.
+        const phone = b.device !== "desktop";
+        let plan: Awaited<ReturnType<TalkOrders["plan"]>> = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
+        // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light", or the area a research run asked for): read
+        // with the order it answers, so the thread carries on instead of starting over. Only right after Talk's own order turn.
         if (!plan && said.split(/\s+/).length <= 6) {
           const lastBot = [...before].reverse().find((t) => t.role === "bot");
           const lastMe = [...before].reverse().find((t) => t.role === "me");
-          if (lastBot && (lastBot.did?.order || lastBot.did?.orderWait) && lastMe?.text) {
-            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz).catch(() => null);
+          const researched = lastBot?.did?.research;
+          if (researched && orders.answer) {
+            const got = await orders.answer(s.user.id, researched, said).catch(() => null);
+            if (got) plan = { options: [], line: got.line, research: got.research };
+          }
+          if (!plan && lastBot && (lastBot.did?.order || lastBot.did?.orderWait || researched) && lastMe?.text) {
+            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz, { phone }).catch(() => null);
           }
         }
         if (plan) {
-          const did: TurnDid = plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
+          const did: TurnDid = plan.research ? { research: plan.research }
+            : plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
             said, text: plan.line, by: ORDER_BY, did,
             ...(read.forName ? { forName: read.forName } : {}),

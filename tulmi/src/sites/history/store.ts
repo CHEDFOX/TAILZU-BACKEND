@@ -118,7 +118,7 @@ export class HistoryStore {
     const { data } = await this.db.from("site_did").select("ref, kind, title, line, at, image").eq("owner_id", ownerId).eq("site", site)
       .order("at", { ascending: false }).limit(limit);
     return (data ?? []).map((r) => ({
-      ref: String(r.ref), kind: r.kind === "found" ? "found" as const : "cart" as const, title: String(r.title),
+      ref: String(r.ref), kind: r.kind === "found" ? "found" as const : r.kind === "placed" ? "placed" as const : "cart" as const, title: String(r.title),
       ...(r.line ? { line: String(r.line) } : {}), at: ms(r.at) ?? 0,
       ...(typeof r.image === "string" && r.image ? { image: r.image } : {}),
     }));
