@@ -19,7 +19,7 @@
 import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, BotTileKind, BotTileSpec, BotTilesProps, BuddyAct, Condition, Node, ScreenResponse, ThemeTokens } from "../../../../shared/types/sdui.js";
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
-import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
+import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { PULL_BOT_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
@@ -1707,12 +1707,16 @@ export const canSiteView = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_COMP
 /**
  * A real site on the phone (SiteView). Signing in: on.onComplete with { site, url } once they are through. Reading:
  * drawn unseen, on.onResult with the page's words once, on.onError if it cannot.
+ *
+ * `ctx`: the client asking. A build that declares SITE_VIEW_SESSION is told where the account's session for this site is
+ * kept (`session.at`, routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build
+ * gets the node it always got.
  */
-export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style } = {}): Node {
+export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style; ctx?: BotsCtx } = {}): Node {
   const on = { ...(o.onComplete ? { onComplete: o.onComplete } : {}), ...(o.onResult ? { onResult: o.onResult } : {}), ...(o.onError ? { onError: o.onError } : {}) };
   return {
     type: "SiteView",
-    props: { ...p },
+    props: { ...p, ...(o.ctx?.can.has(SITE_VIEW_SESSION) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
     style: { backgroundColor: C.paper, overflow: "hidden", ...o.style },
     ...(Object.keys(on).length ? { on } : {}),
   };

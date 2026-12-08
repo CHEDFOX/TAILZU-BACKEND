@@ -124,7 +124,7 @@ export function historyReaders(ctx: BotsCtx, readers: readonly Reader[], o: { qu
     // A build that can wait is read once the orders have drawn (sites/history/phone.ts historyRead).
     scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: historyRead(r.site, { wait, ...(r.hop ? { hop: true } : {}) }) },
   // `quiet`: the screen is not read again when it lands (Xobe's thread, where a reload could take what is being typed).
-  }, { onResult: { kind: "callEndpoint", method: "POST", path: historyReadPath(r.site), body: "$event", ...(o.quiet ? {} : { onSuccess: refresh }) } as ActionRef }));
+  }, { ctx, onResult: { kind: "callEndpoint", method: "POST", path: historyReadPath(r.site), body: "$event", ...(o.quiet ? {} : { onSuccess: refresh }) } as ActionRef }));
 }
 
 /** One site in a card: what is ready there, and the last thing done. A tap opens that site's page. */

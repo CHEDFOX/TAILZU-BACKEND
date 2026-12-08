@@ -311,7 +311,8 @@ Flipkart open straight to the form; Blue Dart's home, then its own "Sign in", op
 **Nobody says they are in; the phone notices** — with the panel's guard: never "signed in" until a sign-in has been
 on screen, then two quiet looks in a row with no "Sign in" left on the page (`siteViewCore.ts` `signInStep`). Then
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
-(`{ cookies: [], onPhone: true }`), under the site's one name (`gate.ts` `siteOf`: www.swiggy.com is swiggy.com).
+(`onPhone: true`: the app reads this site, the server's own browser never does), under the site's one name (`gate.ts`
+`siteOf`: www.swiggy.com is swiggy.com). The session itself travels separately, by the account's session below.
 
 **Reading is the phone's too.** The app no longer offers a watch (3 Dec 2026: the sites page is only the search, and
 "Watch orders" went with its list); the routes remain. A watch whose turn it is was read by an unseen `SiteView` in
@@ -325,8 +326,35 @@ what the server already has, with no model call, and the screen only draws reade
 this server deploys. Every message back from the page is untrusted, parsed and capped on the phone and capped again
 by the route; the most a lying page can do is fake a read of itself for the one person looking at it.
 
-**Disconnect** (in Connected apps) removes the fact here; the site's own sign-in stays in the phone's WebView until
-they sign out on the site, as in any browser.
+**Disconnect** (in Connected apps) removes the fact here; the account's session is removed with it, on every device
+(below). The site's own sign-in stays in a device's WebView until they sign out on the site, as in any browser.
+
+## The sign-in is the account's
+
+A site sign-in belongs to the account, not to a device: sign in once on any device, use it on every device. (It used to
+be the opposite: "the session never leaves the phone".) `onPhone: true` still means only that the app reads this site and
+the server's own browser never does, since a data-centre address is what the big shops block; such a row may now also
+carry cookies and storage.
+
+**What is kept.** The site's cookies (httpOnly ones too) and its localStorage, as the app's site view holds them, in the
+login row, encrypted with `CONNECTOR_TOKEN_KEY` exactly like a connector token (`src/connectors/crypto.ts`; with no key
+nothing is written). What arrives is judged first (`src/sites/session.ts` `cleanSession`): at most 200 cookies and 200
+storage rows, bounded names and values, 400 000 characters in all, and only what belongs to that site (its host, a
+subdomain, or a parent with two labels that is not a public suffix like `co.in`) so a sign-in page cannot leave a
+cookie for another site. Passwords and one-time codes still never reach us.
+
+**Who gets it.** Only the person's own signed-in app, one site at a time: `GET /sites/session/:site` before the site
+view opens the page, `PUT` after a sign-in and after a read, so a session the site renewed is renewed everywhere. Answers
+carry `cache-control: no-store`, and nothing here is logged or listed: the connected-sites list never carries cookies. A
+build that declares `SiteViewSession` is told where (`SiteViewProps.session.at`); the three steps are in the contract
+comment in `shared/types/sdui.ts`. A build without it works as before, the session staying in that one view. A login the
+server's own browser holds (the panel's) is not handed out.
+
+**Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers
+404 and a device clears that site.
+
+**One honest limit.** Some sites tie a session to the device that made it (a fingerprint, a device cookie) and may ask to
+sign in again on a new device. That sign-in then replaces the held session, and the first device picks it up next time.
 
 ## What is built, and what is not
 

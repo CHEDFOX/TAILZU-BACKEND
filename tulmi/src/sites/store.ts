@@ -1,9 +1,13 @@
 /**
- * WHAT IS KEPT: the slip a site gave the browser, and the things worth looking at (migration 0098, docs/sites.md).
+ * WHAT IS KEPT: the account's session for a site, and the things worth looking at (migration 0098, docs/sites.md).
  *
  * THE SLIP IS NOT A PASSWORD. What a site hands a browser once somebody is signed in is a cookie — "this browser is
  * Rahul" — and that is all that is ever written here, encrypted with CONNECTOR_TOKEN_KEY exactly as a connector's
  * token is. The password and the one-time code go from the person to the SITE and are kept nowhere, by anyone, ever.
+ *
+ * THE SESSION IS THE ACCOUNT'S, NOT A DEVICE'S: signed in once on any device, it is used on every device. So the row
+ * holds the cookies and storage the app's site view sent (sites/session.ts), and they go back only to that person's own
+ * signed-in app, one site at a time. They never go into a list, a log or a card.
  *
  * ONE PROFILE PER SITE, not one per person. A person signed in to four shops has four rows and four separate cookie
  * jars, so one shop's session being read tells you nothing about the other three, and no site can see its neighbour.
@@ -20,9 +24,10 @@ import type { SiteCard } from "../../../shared/types/api.js";
 /** The cookies and storage of ONE site, as the browser handed them over. Never anything else. */
 export interface SiteProfile {
   /**
-   * SIGNED IN ON THE PHONE. The person signed in inside the app's own WebView and the session stayed there, as a
-   * browser's does: this row holds no cookie and no storage, only the fact. The server never reads a site for a
-   * login like this — the phone does, and sends the words (service.ts phoneRead).
+   * THE APP READS THIS SITE. The person signed in inside the app's own site view, and the app reads the site from its own
+   * address: the server's own browser never does (the big shops block a data-centre address), so it never opens a site
+   * for a login like this — the app does, and sends the words (service.ts phoneRead). Such a row MAY also carry the
+   * account's cookies and storage (service.ts keepSession), handed back to the person's own app; it may carry none yet.
    */
   onPhone?: true;
   cookies: unknown[];
@@ -107,7 +112,9 @@ export class SiteStore {
   /** Every site this person is signed in to, newest use first. */
   async loginsOf(ownerId: string): Promise<SiteLogin[]> {
     if (!this.db) {
-      return [...this.logins.entries()].filter(([k]) => k.startsWith(`${ownerId}\u0000`)).map(([, v]) => v)
+      // The list never carries cookies, whichever store holds the row: only whether the app reads the site is kept.
+      return [...this.logins.entries()].filter(([k]) => k.startsWith(`${ownerId}\u0000`))
+        .map(([, v]) => ({ ...v, profile: { cookies: [], ...(v.profile.onPhone ? { onPhone: true as const } : {}) } }))
         .sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0));
     }
     const db = this.db;
@@ -140,6 +147,24 @@ export class SiteStore {
       owner_id: ownerId, site, blob, used_at: new Date(now).toISOString(), fails: 0, failed_at: null,
       ...(who ? { who } : {}),
     }, { onConflict: "owner_id,site" });
+  }
+
+  /**
+   * Keep the account's session on a login, and nothing else about it: who, the orders page, the map and the refusal count stay as
+   * they are (saveLogin would clear the count and, in memory, forget who). Creates the login when there is none, which is what a
+   * sign-in whose session arrives before "connected" needs.
+   */
+  async saveSession(ownerId: string, site: string, profile: SiteProfile): Promise<void> {
+    const blob = encrypt(JSON.stringify(profile));
+    const now = Date.now();
+    if (!this.db) {
+      const was = this.logins.get(this.key(ownerId, site));
+      if (was) { was.profile = profile; return; }
+      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now });
+      return;
+    }
+    // Only these columns are written: on a row that is there, the others are left as they are.
+    await this.db.from("site_profiles").upsert({ owner_id: ownerId, site, blob, used_at: new Date(now).toISOString() }, { onConflict: "owner_id,site" });
   }
 
   /** The site turned us away. Returns how many times in a row now. */

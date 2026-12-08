@@ -45,7 +45,8 @@ function signInButton(site: string): Node {
  */
 export function connectedSite(ctx: BotsCtx, l: SiteLoginView): { name: string; sub: string; action: Node } {
   const name = catalogFor(l.site)?.name ?? l.site;
-  const held = l.onPhone ? (ctx.client === "desktop" ? "Signed in on your phone" : "Signed in on this phone") : "Signed in";
+  // The app reads these, and the sign-in is the account's, kept with it (docs/sites.md): so it is not "on this phone".
+  const held = l.onPhone ? "Signed in on all your devices" : "Signed in";
   const sub = l.needsSignIn ? SIGN_IN_AGAIN : l.who || held;
   const disconnect = button("Disconnect", call("DELETE", signOutPath(l.site), undefined, {
     ok: seq(toast(`${name} disconnected`), refresh),
@@ -127,7 +128,7 @@ function findBlock(onPhone = false): Node[] {
       visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
     } as Node,
     meta(onPhone
-      ? "Connecting opens the site's own sign-in, here on your phone. You stay signed in on this phone, and your password never reaches us."
+      ? "Connecting opens the site's own sign-in, here. Your sign-in is kept safely with your account and works on all your devices; your password never reaches us."
       : "Connecting opens the site's own page in a browser that is yours, and you sign in there. Only the slip that keeps you signed in is kept — never your password.", { size: 12, color: C.idle, lines: 3 }),
   ];
 }
@@ -179,7 +180,7 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
       siteView({
         mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
         hosts: [site, ...SIGN_IN_HANDOFFS], scripts: SCRIPTS,
-      }, { onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
+      }, { ctx, onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
     ],
     back: back(),
   });

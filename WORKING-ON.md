@@ -2060,3 +2060,8 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   "nothing is waiting" or sends people to the cinema page for a picture. `docs/talk-door.md` 3b.
 - **8 Dec, bots get hands in chat (first: Kutt):** the cinema bot and Talk make a picture themselves with the `make_picture` tool
   (`bots/tools.ts`), the photo being this message's or the one just sent. Next: the same for Sribbu, an honest picker, a test set of real asks.
+- **8 Dec, the sign-in is the account's (server side in):** the server now holds a site's session (cookies + web storage, encrypted)
+  and hands it to the person's own app for that one site (`GET`/`PUT /v1/botsapp/bots/sites/session/:site`, `sites/session.ts`,
+  `docs/sites.md` "The sign-in is the account's"). The phone and desktop apps must declare `SiteViewSession` and implement the three
+  steps in the `SiteViewProps.session` comment (`shared/types/sdui.ts`): GET before opening, PUT after sign-in (then onComplete), PUT
+  after a read. Old builds keep working as before: they get no `session` on the node and keep the session in their own view.

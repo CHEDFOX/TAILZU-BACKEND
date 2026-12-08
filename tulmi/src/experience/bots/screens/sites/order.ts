@@ -91,7 +91,7 @@ function orderPage(ctx: BotsCtx): ScreenResponse {
       siteView({
         mode: "signin", url: o.url, site: o.site, hosts: [o.site],
         scripts: { shape: ORDER_SHAPE, findLogin: step, read: READ_PAGE },
-      }, { style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } }),
+      }, { ctx, style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } }),
       meta(`This is ${name}'s own page, signed in as you. I never press pay.`, { size: 12, color: C.idle, lines: 2, align: "center" }),
     ],
     back: back(),

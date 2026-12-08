@@ -41,7 +41,7 @@ function actPage(ctx: Parameters<BotsScreen["build"]>[0]): ScreenResponse {
       when({ falsy: "started" }, primaryButton("Start", setState("started", true), { wide: true })),
       when({ truthy: "started" }, col([
         siteView({ mode: "signin", url: first, site: a.site, hosts: [a.site], scripts: { shape: ORDER_SHAPE, findLogin: siteActStep(a), read: READ_PAGE } },
-          { style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } }),
+          { ctx, style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } }),
         meta(`This is ${a.site}'s own page, signed in as you. Back stops it.`, { size: 12, color: C.idle, align: "center" }),
       ], { gap: 8 })),
     ],
