@@ -23,10 +23,20 @@ picked on our own evals (docs/code-brain.md). Price estimates are left alone on 
 The whole talk now reaches the bot: an outline of every earlier exchange, and when that is too long the tiny tier reads
 it in layers and hands on a line for each stretch plus the lines the message needs (bots/thread.ts, docs/talk-door.md 6d).
 Server only.
+## 7 Dec: THE GLASSES' MOTION IS FORMULAS (format 2)
+
+shared/launch/glasses.json is now format 2: `wait` and `open` phases whose fields (light, scale, shown, curtain) are
+numbers or formulas of t and L with lets, checked by checkGlasses with the bots' checkLets/checkNumber (phone/launch.ts).
+The app (8.9.3 on) is only a player and carries a copy of this file (launchStarter.ts; keep them equal). The old
+format-1 fields (opening, breath, sway, blackMs) are gone; no shipped build read them. rig.points is 180 from 8.9.3.
+docs/launch.md "Format 2".
+
 ## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
 
 The phone's launch is now the glasses (TAILZU-FRONTEND LaunchCurtain.tsx: the red visor alone on black, the light on
-the glass swaying, then the glasses dissolving into the black and the app there at once; openMs default 700); its beats are the knobs
+the glass swaying, then the glasses dissolving into the black and the app there at once; openMs default 700). ITS LOOK IS THE
+SERVER'S: "app.splash.look", from shared/launch/glasses.json or PUT /v1/admin/launch/glasses, art at /v1/launch/art
+(phone/launch.ts, docs/launch.md); its beats are the knobs
 app.splash.holdMs, moveMs, openMs (appKnobsData.ts, synced; openMs replaced visorMs, which builds of the swinging head
 still read and now fall back on). The app reads the ground from the first screen it is sent: the Screen node's
 `style.background` / `backgroundColor` (a plain #RGB or #RRGGBB, or a "$color.name" of the theme), else the theme's
