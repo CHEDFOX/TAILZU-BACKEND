@@ -548,15 +548,15 @@ describe("the picture path draws in the picture", () => {
   it("places in the picture and ids alike, in order with the sentences, labels as plain maths", async () => {
     llm.plan = GEMINI;
     const evs = await postPicture({ utterance: "how long is the long side?" });
-    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-2.5-flash"]);
+    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.1-flash-lite"]);
     expect(evs).toEqual(TRIANGLE);
   });
 
   it("an answer from the fallback, after the Gemini model failed before writing, is read x first, into the same marks", async () => {
-    llm.failing.add("google/gemini-2.5-flash");
+    llm.failing.add("google/gemini-3.1-flash-lite");
     llm.plan = GENERIC;
     const evs = await postPicture({ utterance: "how long is the long side?" });
-    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"]);
+    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]);
     expect(systemText(1)).toBe(VISION);
     expect(evs).toEqual(TRIANGLE);
   });

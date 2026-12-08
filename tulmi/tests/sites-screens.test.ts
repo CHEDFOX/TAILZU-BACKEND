@@ -372,7 +372,7 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
   it("each connected site is listed with the apps, with Disconnect, and nothing about checking it", async () => {
     const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "myntra.com", usedAt: 1, onPhone: true }] });
     expect(lintTree(d.s.root!)).toEqual([]);
-    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "myntra.com", "Signed in on this phone", "Disconnect"]));
+    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "myntra.com", "Signed in on all your devices", "Disconnect"]));
     expect(d.labels).not.toContain("Behrouz Biryani");
     expect(d.labels).not.toContain("Watch orders");
     const acts = JSON.stringify(d.nodes.flatMap((n) => Object.values(n.on ?? {})));
@@ -400,7 +400,7 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
   it("the window lists them under the apps, and with sites off nothing is read for them", async () => {
     const d = await apps(DESK, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }] }, "desktop");
     expect(lintTree(d.s.root!)).toEqual([]);
-    expect(d.labels).toEqual(expect.arrayContaining(["Sites · 1", "Swiggy", "Signed in on your phone"]));
+    expect(d.labels).toEqual(expect.arrayContaining(["Sites · 1", "Swiggy", "Signed in on all your devices"]));
     vi.stubEnv("CLOUD_BROWSER", "false");
     resetConfigForTests();
     const off = await apps(PANEL_CAN, VIEW);

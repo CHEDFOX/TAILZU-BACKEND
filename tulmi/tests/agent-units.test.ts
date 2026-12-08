@@ -780,8 +780,8 @@ describe("the long answer", () => {
 
 describe("the vision ladder and request", () => {
   it("climbs from AGENT_VISION_MODEL through its fallbacks to CLEANUP_MODEL; the deep model is the same model, so it is there once", () => {
-    expect(visionLadder()).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
-    expect(visionLadder(true)).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
+    expect(visionLadder()).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
+    expect(visionLadder(true)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5", "openai/gpt-5.4-mini"]);
   });
 
   it("carries the picture as a part, with its own token budget", () => {

@@ -63,7 +63,9 @@ const KNOWN_REQUIRED: Readonly<Record<string, ReasoningFacts>> = {
 
 const geminiMajor = (model: string): number => Number(/^google\/gemini-(\d+)/.exec(model)?.[1] ?? NaN);
 /** Gemini 3 and later, and 2.5 Pro: their lowest level is "low" (the rule agent/llm.ts always had, for a model the catalog does not know). */
-const geminiMandatory = (model: string): boolean => geminiMajor(model) >= 3 || model.startsWith("google/gemini-2.5-pro");
+/** Gemini 3 models that CAN turn thinking off: OpenRouter's catalog lists "none" for them, and a real call with it off answered (6 December 2026). */
+const GEMINI_CAN_BE_OFF: ReadonlySet<string> = new Set(["google/gemini-3.1-flash-lite"]);
+const geminiMandatory = (model: string): boolean => !GEMINI_CAN_BE_OFF.has(model) && (geminiMajor(model) >= 3 || model.startsWith("google/gemini-2.5-pro"));
 
 const fromCatalog = new Map<string, ReasoningFacts>();
 const learned = new Set<string>();

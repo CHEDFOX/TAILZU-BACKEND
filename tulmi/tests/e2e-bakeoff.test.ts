@@ -56,7 +56,7 @@ describe("the capability filter", () => {
 
   it("the shipped pools are the ones in the brief, and each tier names what its roles need", () => {
     const p = loadPools();
-    expect(p.tiers.tiny).toEqual(["qwen/qwen3.7-flash", "openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "minimax/minimax-m3.1-flash"]);
+    expect(p.tiers.tiny).toEqual(["deepseek/deepseek-v4.1-flash-1017", "tencent/hy4-flash", "qwen/qwen3.7-flash", "openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "minimax/minimax-m3.1-flash"]);
     expect(p.tiers.code).toContain("moonshotai/kimi-k2.7-code");
     expect(p.tiers.strong).toContain("anthropic/claude-sonnet-5.5");
     expect(p.writingOnly).toEqual(["nousresearch/hermes-4-405b"]);

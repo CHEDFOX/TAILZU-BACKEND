@@ -21,7 +21,7 @@ import { aiAllowedFor } from "../privacy/aiGate.js";
 import { pushEngine } from "../push/index.js";
 import { chargeUsd, ttsUsd } from "../usage/cost.js";
 import { enforceQuota } from "../usage/metering.js";
-import { contactSheet, cut, frames, levels, seconds, slice, stillClip } from "./ffmpeg.js";
+import { contactSheet, cut, deadEnds, frames, levels, seconds, slice, stillClip } from "./ffmpeg.js";
 import { fetchVideo, liveModels, makeImage, makeMusic, makeSound, startVideo, videoStatus } from "./openrouter.js";
 import type { Think } from "./plan.js";
 import { CinemaService, setCinemaService, type CinemaNotify } from "./service.js";
@@ -30,7 +30,7 @@ import { CINEMA_SLUG } from "./types.js";
 
 type EngineMsg = Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1];
 
-const thinkAs = (userId: string): Think => async (o) => {
+export const thinkAs = (userId: string): Think => async (o) => {
   const r = await callModel({
     tier: o.tier,
     userId,
@@ -76,6 +76,7 @@ export function buildCinemaService(): CinemaService {
       sheet: contactSheet,
       hold: stillClip,
       levels,
+      deadEnds,
       sfx: async (words, secs) => {
         const made = await makeSound(words, secs);
         if (!made) throw new Error("no sound came back");

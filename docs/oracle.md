@@ -230,7 +230,7 @@ The worker runs with `ORACLE_PROFILE=bot` (Plutto's `app/core/config.py` PROFILE
 | Role | Chain, best first |
 | --- | --- |
 | the reply | `anthropic/claude-sonnet-5.5@low`, `google/gemini-3.8-flash@low`, `openai:gpt-6.1-sol@low` |
-| the router, the planner, the council | `google/gemini-2.5-flash`, `anthropic/claude-haiku-5.5`, `openai:gpt-6-luna` |
+| the router, the planner, the council | `anthropic/claude-haiku-5.5`, `openai:gpt-6-luna`, `google/gemini-3.1-flash-lite` |
 
 They were chosen by a live test (Plutto's `scripts/compare_reply_models.py`): nine deep questions through the real pipeline, graded blind by two
 judges from other labs. A Sonnet setup came first in 16 of 18 gradings; at low thinking it kept its quality, its first word came sooner, and no reply

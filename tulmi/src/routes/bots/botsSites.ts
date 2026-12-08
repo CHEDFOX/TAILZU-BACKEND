@@ -15,7 +15,11 @@
  *   POST   /v1/botsapp/bots/sites/watch { url, label } -> { view }    start watching a thing on a site they are signed in to
  *   DELETE /v1/botsapp/bots/sites/watch/:id            -> { view }    stop watching it
  *   POST   /v1/botsapp/bots/sites/check/:id            -> { view }    look now, if the floor allows (the pull-to-refresh)
- *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site here
+ *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere
+ *   GET    /v1/botsapp/bots/sites/session/:site        -> { cookies, storage } | 404   the account's session for one site, to the
+ *                                                                      person's own app (no-store); 404 = signed out everywhere
+ *   PUT    /v1/botsapp/bots/sites/session/:site { cookies, storage? } -> { ok }   the app's site view sends the session back, after a
+ *                                                                      sign-in and after a read (512 KB at most)
  *
  * THE PANEL, where a sign-in actually happens (src/sites/panel.ts):
  *
@@ -38,9 +42,10 @@
  * from HTML-with-a-base-URL an origin that is sometimes opaque, so without this the panel would work on one phone
  * and not the other.
  *
- * THERE IS NO ROUTE THAT SIGNS ANYBODY IN. A session is only ever made by the person signing in themselves, in the panel, and
- * that path is not built yet — so nothing here can be talked into holding a login it was handed over the wire. A route that
- * took a cookie jar as JSON would be the whole security of this feature, written away in one parameter.
+ * THE SESSION IS THE ACCOUNT'S (docs/sites.md "The sign-in is the account's"). The one route that takes a cookie jar is the PUT
+ * above: it is the person's own signed-in app sending what its own site view holds, only for a site they can use, judged by
+ * sites/session.ts (a cookie for another site is dropped, sizes are held) and kept encrypted. It carries a session, never a
+ * password or a code, and it is never logged or cached.
  *
  * Everything else these keep: the site is on CLOUD_BROWSER_SITES or it does not exist; a held account (docs/trust.md §actions)
  * is refused and told nothing about why; and `check` is still held to the floor, so leaning on refresh cannot turn one person
@@ -63,6 +68,8 @@ const OFF = { code: "sites_off", message: "That isn't switched on here." };
 const NOT_NOW = { code: "not_now", message: "That can't be done right now. Try again later." };
 const LABEL_MAX = 80;
 const URL_MAX = 2000;
+/** A session is at most 400_000 characters (sites/session.ts); this leaves room for the JSON around it. */
+const SESSION_BODY_LIMIT = 512 * 1024;
 
 /** The body as an object, whatever arrived. Module level, because both ways in read a touch out of it. */
 const body = (req: FastifyRequest): Record<string, unknown> =>
@@ -210,6 +217,27 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     const row = (await o.sites.dueNow(50)).find((w) => w.id === id && w.ownerId === user.id);
     if (row) await o.sites.checkOne(row);
     return { view: await view(user.id) };
+  }));
+
+  // THE ACCOUNT'S SESSION FOR ONE SITE. `:site` is normalised as /connected does it. Never cached, never logged (the
+  // server's request log carries no body and no response body; nothing here writes a value anywhere but the store).
+  const siteParam = (req: FastifyRequest): string => {
+    const site = hostOf(`https://${param(req, "site")}/`);
+    if (!site) throw new SiteError("bad_site", "That is not a web address I can open.", 400);
+    return site;
+  };
+
+  app.get(`${AREA}/sites/session/:site`, RL, run(async (user, req, reply) => {
+    reply.header("cache-control", "no-store");
+    const got = await o.sites.sessionOf(user.id, siteParam(req));
+    if (!got) return reply.code(404).send({ code: "not_found", message: "Not signed in to that one." });
+    return got;
+  }));
+
+  app.put(`${AREA}/sites/session/:site`, { ...RL, bodyLimit: SESSION_BODY_LIMIT }, run(async (user, req, reply) => {
+    reply.header("cache-control", "no-store");
+    await o.sites.keepSession(user.id, siteParam(req), body(req));
+    return { ok: true };
   }));
 
   app.delete(`${AREA}/sites/:site`, RL, run(async (user, req) => {

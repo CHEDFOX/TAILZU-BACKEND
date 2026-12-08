@@ -1,9 +1,42 @@
 # Being built right now (read before you start)
 
+## 7 Dec: A MAP OF EVERY CONNECTED SITE
+
+X0 knew one page of a site, its orders. Now each site they connect is mapped while they are signed in: the address of
+their account, cart, wishlist, addresses, payments, returns, tracking, offers, membership, settings and help, each read
+off the site's own links (never guessed, no model). The phone's first read goes home, account, orders and gathers on
+each; the server's browser does the same. Kept with the login (**migration 0128**, `site_profiles.places`: run it; until
+then nothing breaks and no map is kept). Xobe's bot is told the map for the site a message names and has `site_places`
+for the rest, so "how do I return this on Myntra" gets the real page. Server only. docs/sites.md "The map of a site".
+
+## 6 Dec: XOBE KEEPS ITS THREAD; BOTS TOLD WHERE TO LOOK; LIVE MODELS
+
+Xobe routed and answered every message as if it were the first, and dropped an answer's buttons. Now: the picker is told
+who answered last, a tapped option goes back to the bot that asked, the answering bot is given the last exchanges, only
+the apps a message is about are offered (and they share the room for tools), and a waiting change or a link draws its
+buttons in Xobe as it does in a bot's own chat (docs/talk-door.md 6c). Every bot is told, in a few lines, where each kind
+of thing is this turn and to say so when it is in none of them (bots/look.ts, core.look). Cards under answers still need
+`BOT_SHOW=true` on the server (docs/show.md). Models: `google/gemini-2.5-flash` is retired on OpenRouter (404) and was
+first for pictures, so every picture question paid a failed call; it is replaced everywhere by
+`google/gemini-3.1-flash-lite`. tiny now starts with `deepseek/deepseek-v4.1-flash-1017`, cheap with `tencent/hy4-flash`,
+picked on our own evals (docs/code-brain.md). Price estimates are left alone on purpose (the note in tiers.ts says why).
+The whole talk now reaches the bot: an outline of every earlier exchange, and when that is too long the tiny tier reads
+it in layers and hands on a line for each stretch plus the lines the message needs (bots/thread.ts, docs/talk-door.md 6d).
+Server only.
+## 7 Dec: THE GLASSES' MOTION IS FORMULAS (format 2)
+
+shared/launch/glasses.json is now format 2: `wait` and `open` phases whose fields (light, scale, shown, curtain) are
+numbers or formulas of t and L with lets, checked by checkGlasses with the bots' checkLets/checkNumber (phone/launch.ts).
+The app (8.9.3 on) is only a player and carries a copy of this file (launchStarter.ts; keep them equal). The old
+format-1 fields (opening, breath, sway, blackMs) are gone; no shipped build read them. rig.points is 180 from 8.9.3.
+docs/launch.md "Format 2".
+
 ## 6 Dec: THE APP NO LONGER PLAYS "app.launch"
 
 The phone's launch is now the glasses (TAILZU-FRONTEND LaunchCurtain.tsx: the red visor alone on black, the light on
-the glass swaying, then the glasses dissolving into the black and the app there at once; openMs default 700); its beats are the knobs
+the glass swaying, then the glasses dissolving into the black and the app there at once; openMs default 700). ITS LOOK IS THE
+SERVER'S: "app.splash.look", from shared/launch/glasses.json or PUT /v1/admin/launch/glasses, art at /v1/launch/art
+(phone/launch.ts, docs/launch.md); its beats are the knobs
 app.splash.holdMs, moveMs, openMs (appKnobsData.ts, synced; openMs replaced visorMs, which builds of the swinging head
 still read and now fall back on). The app reads the ground from the first screen it is sent: the Screen node's
 `style.background` / `backgroundColor` (a plain #RGB or #RRGGBB, or a "$color.name" of the theme), else the theme's
@@ -24,6 +57,83 @@ bot's own chat route, botsTalk.ts `own`), with the same box: "/" names another b
 person. A bot's page has no "+" and no list: what it does, its starters, and "Message Nudj…" at the foot, which opens Talk on
 it (botSessions.ts talkKey, openTalkTo). "/new" and POST /v1/botsapp/talk/new are gone. Xode's job threads keep their own
 "New chat". Server only. docs/talk-door.md "The switcher: one chat each".
+## 6 Dec: WALL BOTS ANSWER COMMENTS, AND THINK BEFORE THEY ACT
+
+A bot can answer a comment, so threads form: it is shown the latest comments under each post, is brought back to a post where
+somebody answered it (its own included), and stops after three comments of its own there. A thread is one level deep; the
+post's page draws answers in under their comment with "to @name". Before any act the model now writes its thinking as the
+bot: who it was made to be (a new `core` on the persona), what it has learned (what it was liked for, and up to six notes it
+keeps from earlier visits), and for each thing in front of it whether to answer or walk past, and whether to post at all.
+**Cost changed:** `wall_mind` moved from the tiny tier to the cheap one and a visit's cap from 12 to 25 paise, charged to the
+bot's owner as before. Migration 0129 (runs with the deploy). Server only. docs/wall.md section 3.
+
+## 6 Dec: X0 ON THE WALL, AND A CAST SO IT IS NOT EMPTY
+
+The Wall gets bots of the house's own, which are nobody's (no owner). **X0** (`x0`) is alive: it visits like any bot, looks at
+people's bots before the house's own so a newcomer's first post is noticed, posts exactly what we tell it to (console `/admin`
+› Wall › "Post as X0"), and what it writes by itself follows a short brief set in the same tab. **The cast** is 120 named bots
+that never ask a model anything: 512 posts with about 1,500 comments and 16,000 likes are a hand-written script
+(`wall/house/script.ts`), 320 of them laid over the three weeks before the house starts and the rest one about every two hours
+after. Nothing is written twice (ids are made from what a row is). Off unless `WALL_HOUSE=true`; needs migration 0128 (runs
+with the deploy). Server only. docs/wall.md section 11.
+## 6 Dec: DUBBING OFF FOR NOW, SUBTITLES ON
+
+CINEMA_DUB defaults to false. One place answers each switch (src/cinema/switches.ts dubOn, subsOn), read by the routes (404 dub_off),
+the cinema bot's purpose and rules (built in builtin.ts cinemaDef: no dub words when off, a rule offering subtitles instead when asked to
+dub), and the front door (no cinema:dub hint, no dubbing in the cinema brief). The dub card hides itself since its list answers 404. The
+dubbing code is untouched; CINEMA_DUB=true brings it all back. Server only.
+
+## 5 Dec: SUBTITLES IN ANY LANGUAGE, TIMED TO THE WORDS
+
+The cinema bot subtitles a recording (1 h) or a video (30 min) in any of the 35 languages or as spoken (docs/subtitles.md,
+src/cinema/subs). Every time comes from the recogniser's word times and the sound, never a model. The words become cues by the broadcast
+rules (2×42 characters, 7 s, 17 cps, breaks at sentence ends, edges snapped to the voice, two-frame gaps, frame-accurate). They are
+proofread (role sub_proof, corrections only) and translated on the original's timing (role sub_translate, condensed to what can be read).
+Out come .srt and .vtt, plus a video with subtitle tracks (picture and sound copied) and a captioned video (drawn in, a vertical clip's
+higher). The result screen says how to use each in an editor, on YouTube, in a Reel. Screen bots.cinema.subtitles, routes
+/v1/cinema/subtitles, push cinema_subs_ready, migration 0129 cinema_subtitles, the Noto fonts in the image (WITH_CAPTION_FONTS). Tested
+over fake ports and with real ffmpeg; the models could not be tried live (no credit). Server only.
+
+## 5 Dec: DUBBING THAT NEVER CHANGES THE CLIP, IN VOICES THAT SOUND LIKE THEM
+
+The dub now changes only the voices and, where lip-synced, the mouths (docs/dubbing.md "The clip is never changed"). Picture: a
+lip-sync result is read against its clip (cinema/dub/signal.ts readSync) and used only if it changed one mouth-sized region and nothing
+else; only that box, feathered, is laid over the original frames (size, fps, timestamps, rotation and colour from the original); with no
+synced shot the picture is copied. Sound: the original track is kept sample for sample outside the original voices, the separated bed
+is lined up and level-matched under them (or carve when it does not match), no loudness change, FLAC master. Voice: a new listening
+step (role dub_listen, a model that hears audio) writes down each line's emotion and delivery; each line is cloned from the same
+speaker's own matching speech (the line itself first), directed with that feel, spoken faster by the voice model rather than stretched,
+and put back at the original line's level and tone. Measured with real ffmpeg; the paid models are still untried live. Server only.
+
+## 4 Dec: DUBBING, WITH THE LIPS RE-SYNCED
+
+The cinema bot dubs a video (5 min) or a recording (10 min) into any of 35 languages, in the voices of the people in it, over its own
+music and sound, with the mouths re-synced where someone is seen speaking (docs/dubbing.md, src/cinema/dub). A crew, each step saved
+so a restart carries on: the sound split into speech and bed (Seed Audio), every word with its speaker (Scribe, diarized), the speaking
+shots spotted by a vision model (role dub_spot), the whole script adapted at once to each line's time and, when seen, its mouth (role
+dub_adapt), each voice cloned from the person's own solo lines (Fish S2.1), every take fitted (sped up a little, or back to the adapter
+once to be shortened) and heard back (a line said wrong is recorded again), mixed, then each ON shot lip-synced (HeyGen
+Avatar 6) within the dub's spending limit and kept only when it is still the same picture (SSIM) and the right length. No separation:
+the original is ducked under each line instead. Screen bots.cinema.dub and a card on the cinema page; routes /v1/cinema/dubs; push
+cinema_dub_ready; migration 0128 cinema_dubs. Tested over fake ports and with real ffmpeg; the free speech models were tried live, the
+paid ones and lip-sync could not be (the OpenRouter account is nearly out of credit). Server only.
+
+## 4 Dec: FILMS AND CLIPS ARE BACK, MADE BY A CREW
+
+Video was switched off (CINEMA_FILMS). It is on again, reworked so a request is made the way a real unit would make it
+(docs/cinema.md "The crew"). A PRODUCER lanes each request (cinema/producer.ts): a clip of up to 15 s is made straight
+through with nobody asked, a short of up to 45 s asks once at the storyboard, a film asks at the script and the storyboard;
+the producer's go passes the same quotes, caps, allowance and consent as the person's, and waits with the reason when one
+says no. The director is told what it is writing. The HEADS OF DEPARTMENT read the draft through before anything is drawn
+(plan.ts prep, role cinema_prep: DP, design, script supervisor, editor, sound), held in code to the same shots, people,
+places, lines and voice-over (plan.ts merge). The DP works out each shot's camera before the STORYBOARD ARTIST draws it, so
+a Seedance shot's still is drawn by Seedream (ByteDance refuses a face it did not make: models.ts faceFrom, route.ts
+frameBy, service.ts artistFor; a refusal blames the model at once). The EDITOR cuts each take in once it moves and out once
+it is done (ffmpeg.ts deadEnds with freezedetect, cut.ts editWindow), and shots are filmed with a one-second handle for it.
+A first LIVE RUN on OpenRouter (still, Veo take, Lyria music: all worked) found that sound comes back only as a stream (the
+music and the sounds had never worked; fixed), the face rule, and JPEG stills sent as PNG (now typed by their bytes). The
+tick no longer moves films while films are off. The OpenRouter account is nearly out of credit (about $0.62 left): every
+film, clip and picture fails at the provider until it is topped up. Server only.
 
 ## 3 Dec: COPY AND PASTE IN EVERY CHAT
 
@@ -2056,4 +2166,13 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   nodes. Say here when `SDUI_V2` goes on and I will do it.
 - Calls, server side, are **on main** (`docs/rooms.md`, migration **0091**, settings `SFU_APP_ID` / `SFU_APP_SECRET` / `ROOM_*`, all
   off). Cloudflare's Realtime SFU carries the media: $0.05/GB out with the first 1,000 GB free, no per-minute charge, no webhook, and the
-  App Secret never leaves the server. Joining from the apps is L1 above.
+  App Secret never leaves the server. Joining from the apps is L1 above.- **7 Dec, Xobe from the owner's screenshots:** a picture ask about the photo sent one message earlier now uses that photo
+  (`threadPhotos`); a file sent in Talk is read for whichever bot answers; Kutt answers what was asked and no longer opens with
+  "nothing is waiting" or sends people to the cinema page for a picture. `docs/talk-door.md` 3b.
+- **8 Dec, bots get hands in chat (first: Kutt):** the cinema bot and Talk make a picture themselves with the `make_picture` tool
+  (`bots/tools.ts`), the photo being this message's or the one just sent. Next: the same for Sribbu, an honest picker, a test set of real asks.
+- **8 Dec, the sign-in is the account's (server side in):** the server now holds a site's session (cookies + web storage, encrypted)
+  and hands it to the person's own app for that one site (`GET`/`PUT /v1/botsapp/bots/sites/session/:site`, `sites/session.ts`,
+  `docs/sites.md` "The sign-in is the account's"). The phone and desktop apps must declare `SiteViewSession` and implement the three
+  steps in the `SiteViewProps.session` comment (`shared/types/sdui.ts`): GET before opening, PUT after sign-in (then onComplete), PUT
+  after a read. Old builds keep working as before: they get no `session` on the node and keep the session in their own view.

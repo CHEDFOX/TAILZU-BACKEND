@@ -17,9 +17,11 @@
  * A failed read is not a blank card. The watch keeps what it had, because an empty card reads as "nothing is
  * happening", which is a lie about a parcel that is merely on a page we misread.
  */
+import { mergePlaces, placesOf } from "./map.js";
 import { hostOf, mayUseCloudBrowser, serverBrowserOn, siteAllowed, siteOf, watchLimits } from "./gate.js";
 import { looksSignedOut, readCard, type ReadDeps } from "./read.js";
 import { catalogFor } from "./catalog.js";
+import { cleanSession, type SiteSession } from "./session.js";
 import { findOrdersPage } from "./ordersPage.js";
 import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteLogin, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
 import type { SiteCard } from "../../../shared/types/api.js";
@@ -107,6 +109,9 @@ export class Sites {
     const run = (async () => {
       try {
         const found = await findOrdersPage(visit, login.profile as SiteState, site);
+        // The map of the site, off the same two looks (sites/map.ts): their cart, addresses, returns, help…
+        const places = mergePlaces(login.places ?? [], placesOf(found.links, site));
+        if (places.length && JSON.stringify(places) !== JSON.stringify(login.places ?? [])) await this.store.setPlaces(userId, site, places).catch(() => undefined);
         if (!found.url) { this.missed.set(k, this.now()); return undefined; }
         await this.store.setOrdersUrl(userId, site, found.url);
         this.missed.delete(k);
@@ -148,15 +153,49 @@ export class Sites {
   onOrdersPage(fn: (userId: string, site: string, page: VisitedPage) => Promise<unknown>): void { this.ordersHook = fn; }
 
   /**
-   * SIGNED IN ON THE PHONE. The app's WebView saw the site's sign-in give way to a signed-in page, and says so. Nothing
-   * comes with it — no cookie, no storage, nothing to replay — because nothing left the phone: what is kept here is
-   * the fact that this person is signed in to this site, there. Which is also why there is still no route that
-   * takes a session: this one takes a host name.
+   * SIGNED IN ON THE PHONE. The app's site view saw the site's sign-in give way to a signed-in page, and says so with a host
+   * name. The fact is what is set here: the session itself comes by keepSession, and whatever the row already holds of it
+   * (cookies, storage) is kept, so a read or a second "connected" never wipes the account's session.
    */
   async connectedOnPhone(userId: string, host: string, who?: string): Promise<void> {
     const site = siteOf(host);
     this.allowed(userId, site);
-    await this.store.saveLogin(userId, site, { cookies: [], onPhone: true }, who);
+    await this.markOnPhone(userId, site, who);
+  }
+
+  /** The row says the app reads this site, with its cookies, storage and who as they were (or none yet). */
+  private async markOnPhone(userId: string, site: string, who?: string): Promise<void> {
+    const was = await this.store.login(userId, site);
+    const profile: SiteProfile = { ...(was?.profile ?? { cookies: [] }), onPhone: true };
+    await this.store.saveLogin(userId, site, profile, who ?? was?.who);
+  }
+
+  /**
+   * THE ACCOUNT'S SESSION FOR A SITE, for the person's own app (routes/bots/botsSites.ts GET). Null when there is no login for
+   * the site (the app clears the site: signed out everywhere), and also for a login the server's own browser holds (the panel's):
+   * that one is the server's browser's state, read by the server, and handing it to a device is not trivially safe. A login with
+   * no cookies yet is an empty session, not a missing one.
+   */
+  async sessionOf(userId: string, host: string): Promise<SiteSession | null> {
+    const site = siteOf(host);
+    this.allowed(userId, site);
+    const login = await this.store.login(userId, site);
+    if (!login?.profile.onPhone) return null;
+    return {
+      cookies: cleanSession(site, { cookies: login.profile.cookies }).cookies,
+      storage: cleanSession(site, { storage: login.profile.storage }).storage,
+    };
+  }
+
+  /**
+   * KEEP THE ACCOUNT'S SESSION (PUT): judged by cleanSession, saved with the fact that the app reads this site, on the row that is
+   * there (who, the orders page and the map stay) or a new one. A server-held (panel) login that gets one becomes the app's.
+   */
+  async keepSession(userId: string, host: string, raw: unknown): Promise<void> {
+    const site = siteOf(host);
+    this.allowed(userId, site);
+    const { cookies, storage } = cleanSession(site, raw);
+    await this.store.saveSession(userId, site, { cookies, storage, onPhone: true });
   }
 
   /**
@@ -179,7 +218,7 @@ export class Sites {
   }
 
   async signOut(userId: string, site: string): Promise<void> {
-    await this.store.forgetLogin(userId, site);
+    await this.store.forgetLogin(userId, siteOf(site));
   }
 
   async logins(userId: string) {
@@ -190,6 +229,8 @@ export class Sites {
       ...(r.fails >= FAILS_BEFORE_SIGN_IN ? { needsSignIn: true } : {}),
       // Held on their phone: the phone reads it, and the screen gives it a reader there.
       ...(r.profile.onPhone ? { onPhone: true } : {}),
+      // Where things are on it, as its own links said (sites/map.ts).
+      ...(r.places?.length ? { places: r.places } : {}),
     }));
   }
 
@@ -253,9 +294,9 @@ export class Sites {
       return { card: null, outcome: "signed_out" };
     }
 
-    // Held on the phone: the server has nothing to open it with, and must not try — a visit with no session would
-    // read a signed-out page and count it as a refusal. The phone reads these (phoneRead), so the watch is left as
-    // it is, still due for the phone.
+    // The app reads this one: the server's browser must not try, even with the account's cookies in the row — the big
+    // shops block its address, and a refused visit would count as a sign-out. The app reads these (phoneRead), so the
+    // watch is left as it is, still due for the app.
     if (login.profile.onPhone || !this.d.visit) return { card: null, outcome: "skipped" };
 
     let page: VisitedPage;
@@ -289,10 +330,10 @@ export class Sites {
     }
 
     // Still them: keep the session as it stands now, which is not the one that went in. A site refreshes its own
-    // cookies as it is used, and throwing the new ones away is how a login quietly rots. Not for the phone: its
-    // session is in its own WebView and refreshes itself there, and writing an empty one here would erase the fact
-    // that it is held on the phone at all. A read that went through still clears the refusal count, though.
-    if (o.fromPhone) await this.store.saveLogin(w.ownerId, w.site, { cookies: [], onPhone: true }, o.who).catch(() => undefined);
+    // cookies as it is used, and throwing the new ones away is how a login quietly rots. Not the phone's:
+    // its session goes by keepSession after the read, and what is held is kept as it is (markOnPhone), so a read never
+    // wipes the account's session. A read that went through still clears the refusal count, though.
+    if (o.fromPhone) await this.markOnPhone(w.ownerId, w.site, o.who).catch(() => undefined);
     else await this.store.saveLogin(w.ownerId, w.site, page.state as SiteProfile, o.who).catch(() => undefined);
 
     // THEIR ORDERS PAGE: what it shows is also their order history, learned from the same read (no second visit).

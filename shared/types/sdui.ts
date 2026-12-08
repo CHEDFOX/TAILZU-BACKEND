@@ -1301,14 +1301,16 @@ export const LIVE_VIEW_COMPONENT = "LiveView";
 /** Declared by a build that keeps an outbox (see above). */
 export const OUTBOX_CAPABILITY = "Outbox";
 
-//   SiteView   a REAL site, signed in on the phone (SiteViewProps; tulmi docs/sites.md "Signed in on the phone"). Unlike
-//              LiveView its WebView KEEPS what the site sets, so the person signs in once, on the site's own page, and stays
-//              signed in there as any browser would. The session never leaves the phone. The page may go only to `hosts`
-//              (exact or a subdomain) and the current host is always shown. It runs the server's `scripts`, each an
-//              expression: `shape` to see what kind of page this is, `findLogin` to press the site's own "Sign in",
-//              `read` to read the page by the server's own walk.
+//   SiteView   a REAL site, signed in in the app's own site view (SiteViewProps; tulmi docs/sites.md "The sign-in is the
+//              account's"). Unlike LiveView its WebView KEEPS what the site sets, so the person signs in once, on the site's own
+//              page, and stays signed in there as any browser would. THE SESSION IS THE ACCOUNT'S, NOT THE DEVICE'S: the server
+//              keeps it, encrypted, and hands it only to the person's own signed-in app, for that one site (`session`), so
+//              signing in on one device is signing in on all of them. The page may go only to `hosts` (exact or a subdomain)
+//              and the current host is always shown. It runs the server's `scripts`, each an expression: `shape` to see what
+//              kind of page this is, `findLogin` to press the site's own "Sign in", `read` to read the page by the server's own walk.
 //                mode "signin"  drawn full size at `url`; when a sign-in has been on screen and has given way to a signed-in
-//                               page, on.onComplete runs with $event = { site, url } — a host name, never a session.
+//                               page, on.onComplete runs with $event = { site, url } — a host name, never a session (the
+//                               session goes by `session`, below, before onComplete runs).
 //                mode "read"    never seen: opens `url`, reads it, on.onResult runs with $event = { url, title, text, elements },
 //                               once; on.onError when it cannot (a load error, or nothing in 25 s).
 
@@ -1319,6 +1321,24 @@ export const SITE_VIEW_COMPONENT = "SiteView";
  * again two seconds on, until it answers with the page or the read gives up. A build without it takes the first answer.
  */
 export const SITE_VIEW_WAIT = "SiteViewWait";
+/**
+ * A build whose SiteView takes and gives the account's session (`SiteViewProps.session`): it loads the session the server holds into
+ * its own site view before opening the page, and sends the session back after a sign-in and after a read. Without it the node carries
+ * no `session` and the SiteView works as it always did, the session staying in that one view.
+ */
+export const SITE_VIEW_SESSION = "SiteViewSession";
+
+/** One cookie of a site's session, as the site view holds it (expires: seconds since epoch; absent = a session cookie, still kept and handed over). */
+export interface SiteCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires?: number;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: "lax" | "strict" | "none";
+}
 
 export interface SiteViewProps {
   mode: "signin" | "read";
@@ -1331,6 +1351,17 @@ export interface SiteViewProps {
   /** Host names the page itself may go to: the site's, and the social sign-ins it hands off to. */
   hosts: string[];
   scripts: { shape: string; findLogin: string; read: string };
+  /**
+   * THE ACCOUNT'S SESSION FOR THIS SITE (a build that declares SITE_VIEW_SESSION). `at` is a path on this server, the same for GET and PUT:
+   *   before opening `url`   GET it -> { cookies: SiteCookie[], storage: [origin, key, value][] }. Put those into the view's own store for
+   *                          this site, replacing what it held for it. 404 = signed out everywhere: clear this site's cookies in the view.
+   *                          Any other failure: open with what the view already has.
+   *   mode "signin"          once through, PUT { cookies, storage } (every cookie the view holds for `hosts`, httpOnly ones too; the
+   *                          site origin's localStorage), THEN run on.onComplete.
+   *   mode "read"            after the read has answered, PUT the same once, so a session the site renewed is renewed for every device.
+   * A PUT that fails is not an error the person sees.
+   */
+  session?: { at: string };
 }
 
 export interface LiveViewProps {

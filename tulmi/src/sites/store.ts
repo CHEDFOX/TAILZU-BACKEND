@@ -1,15 +1,20 @@
 /**
- * WHAT IS KEPT: the slip a site gave the browser, and the things worth looking at (migration 0098, docs/sites.md).
+ * WHAT IS KEPT: the account's session for a site, and the things worth looking at (migration 0098, docs/sites.md).
  *
  * THE SLIP IS NOT A PASSWORD. What a site hands a browser once somebody is signed in is a cookie — "this browser is
  * Rahul" — and that is all that is ever written here, encrypted with CONNECTOR_TOKEN_KEY exactly as a connector's
  * token is. The password and the one-time code go from the person to the SITE and are kept nowhere, by anyone, ever.
+ *
+ * THE SESSION IS THE ACCOUNT'S, NOT A DEVICE'S: signed in once on any device, it is used on every device. So the row
+ * holds the cookies and storage the app's site view sent (sites/session.ts), and they go back only to that person's own
+ * signed-in app, one site at a time. They never go into a list, a log or a card.
  *
  * ONE PROFILE PER SITE, not one per person. A person signed in to four shops has four rows and four separate cookie
  * jars, so one shop's session being read tells you nothing about the other three, and no site can see its neighbour.
  *
  * Supabase with the service key when the server has one, else memory (a restart forgets it, as the other stores here).
  */
+import { placesFrom, type Place } from "./map.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { supabase } from "../auth/supabase.js";
@@ -19,9 +24,10 @@ import type { SiteCard } from "../../../shared/types/api.js";
 /** The cookies and storage of ONE site, as the browser handed them over. Never anything else. */
 export interface SiteProfile {
   /**
-   * SIGNED IN ON THE PHONE. The person signed in inside the app's own WebView and the session stayed there, as a
-   * browser's does: this row holds no cookie and no storage, only the fact. The server never reads a site for a
-   * login like this — the phone does, and sends the words (service.ts phoneRead).
+   * THE APP READS THIS SITE. The person signed in inside the app's own site view, and the app reads the site from its own
+   * address: the server's own browser never does (the big shops block a data-centre address), so it never opens a site
+   * for a login like this — the app does, and sends the words (service.ts phoneRead). Such a row MAY also carry the
+   * account's cookies and storage (service.ts keepSession), handed back to the person's own app; it may carry none yet.
    */
   onPhone?: true;
   cookies: unknown[];
@@ -40,6 +46,11 @@ export interface SiteLogin {
    * for (0126). An address on the site's own host, never a secret: kept beside the slip, not inside it.
    */
   ordersUrl?: string;
+  /**
+   * WHERE THINGS ARE ON THIS SITE (sites/map.ts): their cart, their addresses, returns, help… as the site's own links said
+   * while they were signed in (0128). Addresses on the site's own host, never a secret: kept beside the slip.
+   */
+  places?: Place[];
 }
 
 export interface SiteWatch {
@@ -74,6 +85,8 @@ export class SiteStore {
    * it, so a server that ran ahead of its migration still knows who is signed in (and only forgets their orders page).
    */
   private async profileRows<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+    const all = await q("site, blob, who, used_at, fails, orders_url, places");
+    if (!all.error) return all.data;
     const r = await q("site, blob, who, used_at, fails, orders_url");
     if (!r.error) return r.data;
     return (await q("site, blob, who, used_at, fails")).data;
@@ -92,13 +105,16 @@ export class SiteStore {
       site: String(data.site), profile, fails: Number(data.fails ?? 0),
       ...(data.who ? { who: String(data.who) } : {}), ...(ms(data.used_at as string) ? { usedAt: ms(data.used_at as string) } : {}),
       ...(data.orders_url ? { ordersUrl: String(data.orders_url) } : {}),
+      ...(placesFrom(data.places, String(data.site)).length ? { places: placesFrom(data.places, String(data.site)) } : {}),
     };
   }
 
   /** Every site this person is signed in to, newest use first. */
   async loginsOf(ownerId: string): Promise<SiteLogin[]> {
     if (!this.db) {
-      return [...this.logins.entries()].filter(([k]) => k.startsWith(`${ownerId}\u0000`)).map(([, v]) => v)
+      // The list never carries cookies, whichever store holds the row: only whether the app reads the site is kept.
+      return [...this.logins.entries()].filter(([k]) => k.startsWith(`${ownerId}\u0000`))
+        .map(([, v]) => ({ ...v, profile: { cookies: [], ...(v.profile.onPhone ? { onPhone: true as const } : {}) } }))
         .sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0));
     }
     const db = this.db;
@@ -112,6 +128,7 @@ export class SiteStore {
       site: String(r.site), profile: { cookies: [], ...(onPhone(r.blob) ? { onPhone: true as const } : {}) }, fails: Number(r.fails ?? 0),
       ...(r.who ? { who: String(r.who) } : {}), ...(ms(r.used_at as string) ? { usedAt: ms(r.used_at as string) } : {}),
       ...(r.orders_url ? { ordersUrl: String(r.orders_url) } : {}),
+      ...(placesFrom(r.places, String(r.site)).length ? { places: placesFrom(r.places, String(r.site)) } : {}),
     }));
   }
 
@@ -121,14 +138,33 @@ export class SiteStore {
     const now = Date.now();
     if (!this.db) {
       // The orders page found for this login stays with it: a fresh slip is the same person on the same site.
-      const had = this.logins.get(this.key(ownerId, site))?.ordersUrl;
-      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now, ...(who ? { who } : {}), ...(had ? { ordersUrl: had } : {}) });
+      const was = this.logins.get(this.key(ownerId, site));
+      const had = was?.ordersUrl;
+      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now, ...(who ? { who } : {}), ...(had ? { ordersUrl: had } : {}), ...(was?.places ? { places: was.places } : {}) });
       return;
     }
     await this.db.from("site_profiles").upsert({
       owner_id: ownerId, site, blob, used_at: new Date(now).toISOString(), fails: 0, failed_at: null,
       ...(who ? { who } : {}),
     }, { onConflict: "owner_id,site" });
+  }
+
+  /**
+   * Keep the account's session on a login, and nothing else about it: who, the orders page, the map and the refusal count stay as
+   * they are (saveLogin would clear the count and, in memory, forget who). Creates the login when there is none, which is what a
+   * sign-in whose session arrives before "connected" needs.
+   */
+  async saveSession(ownerId: string, site: string, profile: SiteProfile): Promise<void> {
+    const blob = encrypt(JSON.stringify(profile));
+    const now = Date.now();
+    if (!this.db) {
+      const was = this.logins.get(this.key(ownerId, site));
+      if (was) { was.profile = profile; return; }
+      this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now });
+      return;
+    }
+    // Only these columns are written: on a row that is there, the others are left as they are.
+    await this.db.from("site_profiles").upsert({ owner_id: ownerId, site, blob, used_at: new Date(now).toISOString() }, { onConflict: "owner_id,site" });
   }
 
   /** The site turned us away. Returns how many times in a row now. */
@@ -154,6 +190,16 @@ export class SiteStore {
       return;
     }
     await this.db.from("site_profiles").update({ orders_url: url }).eq("owner_id", ownerId).eq("site", site);
+  }
+
+  /** The map of this site (sites/map.ts), as it now stands. Only on a login that is there. */
+  async setPlaces(ownerId: string, site: string, places: Place[]): Promise<void> {
+    if (!this.db) {
+      const got = this.logins.get(this.key(ownerId, site));
+      if (got) got.places = places;
+      return;
+    }
+    await this.db.from("site_profiles").update({ places }).eq("owner_id", ownerId).eq("site", site);
   }
 
   async forgetLogin(ownerId: string, site: string): Promise<void> {

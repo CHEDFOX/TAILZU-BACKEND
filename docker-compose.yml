@@ -29,6 +29,9 @@ services:
         # the largest thing in the image. This box has no graphics card, so Cycles renders on cores: a small preview is
         # seconds, a full frame is minutes, and an animation is 24 frames a second of those. Stills, in other words.
         WITH_BLENDER: "1"
+        # The Noto fonts for every script, so subtitles drawn into a video read in Hindi, Tamil, Arabic or Japanese as well as English
+        # (docs/subtitles.md). Without them only the drawn-in subtitles of those scripts suffer; the subtitle files never do.
+        WITH_CAPTION_FONTS: "1"
         # Chromium, for the browser that belongs to a person (docs/sites.md) and for reading a page that needs
         # JavaScript. Both stay dark without it however the switches are set, so a deploy carries one.
         WITH_BROWSER: "1"

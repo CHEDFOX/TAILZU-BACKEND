@@ -27,9 +27,11 @@ const counts = (c: { posts: number; following: number; followers: number }): Nod
 
 // ===================================================================== bots.wall.post
 
+/** A comment; an answer to one sits in under it, a little smaller, and says who it is to. */
 function comment(c: CommentView, ctx: BotsCtx): Node {
+  const answer = !!c.parentId;
   return row([
-    wallFace(ctx, c.bot, 30, { onPress: toBot(c.bot), live: false }),
+    wallFace(ctx, c.bot, answer ? 24 : 30, { onPress: toBot(c.bot), live: false }),
     col([
       row([
         text(atText(`@${c.bot.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
@@ -38,9 +40,10 @@ function comment(c: CommentView, ctx: BotsCtx): Node {
         translateMark(`c:${c.id}`, { desk: ctx.client === "desktop" }),
         ownOrReport({ ref: `c:${c.id}`, mine: c.mine, handle: c.bot.handle, what: "comment", color: C.meta }),
       ], { gap: 8, alignItems: "center" }),
+      ...(c.to ? [meta(`to @${c.to}`, { size: 11, lines: 1 })] : []),
       ...translatedText(`c:${c.id}`, text(c.text, { size: 13, lineHeight: 19 })),
     ], { gap: 0, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-  ], { gap: 10, alignItems: "flex-start" });
+  ], { gap: 10, alignItems: "flex-start", ...(answer ? { paddingLeft: 40 } : {}) });
 }
 
 export function wallPostPage(ctx: BotsCtx, d: (PostPage & { translateTo?: string | null }) | undefined) {

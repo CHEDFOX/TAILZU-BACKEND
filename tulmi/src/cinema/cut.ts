@@ -123,6 +123,8 @@ export interface CutShot {
   bias?: number;
   /** What the take's picture measures, for the grade that makes seven clips one film. Absent: this shot is left as it came. */
   levels?: Levels | null;
+  /** Where in the take the shot starts, in seconds (the editor's in-point, `editWindow`); `seconds` is then how long it runs from there. */
+  from?: number;
 }
 
 /** What listening to the mix heard (ffmpeg's loudnorm, first pass). */
@@ -162,6 +164,47 @@ export function frameOf(aspect: Aspect, height: 720 | 1080): { w: number; h: num
 }
 
 /** When each shot starts in the film, and how long the film is. A dissolve overlaps the two shots by DISSOLVE. */
+/**
+ * THE EDITOR'S IN AND OUT. A take is not used from its first frame to its last. A model animating a still sits on that still for a moment
+ * before anything moves - a freeze a viewer reads as the film catching - and some go still again once the action is spent, or come back a
+ * second longer than asked. An editor cuts in once the shot is alive and out once it is done; this is that, from what ffmpeg measured on
+ * the take (ffmpeg.ts deadEnds: how long the picture is frozen at its head and its tail) and from where the shot sits in the film:
+ *
+ *   - frozen head and tail are cut, each at most MAX_DEAD seconds - more than that is a broken take, which is the eye's to judge
+ *   - a shot that CONTINUES the one before keeps its head (it starts on that shot's last frame, and cutting it would be a jump), and a shot
+ *     the next one continues keeps its tail (that frame is where the next shot starts)
+ *   - a spoken shot loses at most a breath from its head (HEAD_SPOKEN), never words
+ *   - what is still longer than the shot was written for - the handle a take is filmed with (service.ts HANDLE_SECONDS) - comes off the
+ *     head first, up to HEAD_HANDLE, then the tail
+ *   - never shorter than `floor` (the voice-over over it, and two seconds at least): the window gives back what it took, tail first
+ *
+ * Pure, so what the cut will use can be read off the numbers. With nothing measured it is the whole take, as before.
+ */
+export const MAX_DEAD = 1.2;
+export const HEAD_HANDLE = 0.5;
+export const HEAD_SPOKEN = 0.3;
+
+export function editWindow(o: { seconds: number; head: number; tail: number; want: number; holdIn: boolean; holdOut: boolean; spoken: boolean; floor: number }): { from: number; to: number } {
+  const len = Math.max(0, o.seconds);
+  const maxHead = o.holdIn ? 0 : o.spoken ? HEAD_SPOKEN : MAX_DEAD;
+  let from = Math.min(Math.max(0, o.head), maxHead);
+  let to = o.holdOut ? len : len - Math.min(Math.max(0, o.tail), MAX_DEAD);
+  let extra = to - from - o.want;
+  if (extra > 0.05) {
+    const off = Math.min(extra, Math.max(0, Math.min(maxHead, HEAD_HANDLE) - from));
+    from += off;
+    extra -= off;
+    if (!o.holdOut) to -= extra;
+  }
+  const floor = Math.min(len, Math.max(2, o.floor));
+  if (to - from < floor) {
+    to = Math.min(len, from + floor);
+    if (to - from < floor) from = Math.max(0, to - floor);
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { from: r2(from), to: r2(to) };
+}
+
 export function timeline(shots: readonly Pick<CutShot, "seconds" | "link">[]): { starts: number[]; total: number } {
   const starts: number[] = [];
   let t = 0;
@@ -421,9 +464,12 @@ export function cutArgs(p: CutPlan, o: CutOpts = {}): string[] {
   p.shots.forEach((s, i) => {
     const d = s.seconds.toFixed(3);
     const g = grade[i] ? `${grade[i]},` : "";
-    f.push(`[${i}:v]${fitFilter(w, h, p.fit ?? "pad", s.bias ?? 0)},${g}setsar=1,fps=24,format=yuv420p,trim=0:${d},setpts=PTS-STARTPTS,settb=AVTB[v${i}]`);
+    // The editor's window (`editWindow`): from its in-point for its seconds. A shot with no in-point starts at the take's first frame.
+    const a0 = (s.from ?? 0).toFixed(3);
+    const a1 = ((s.from ?? 0) + s.seconds).toFixed(3);
+    f.push(`[${i}:v]${fitFilter(w, h, p.fit ?? "pad", s.bias ?? 0)},${g}setsar=1,fps=24,format=yuv420p,trim=${a0}:${a1},setpts=PTS-STARTPTS,settb=AVTB[v${i}]`);
     f.push(s.hasAudio
-      ? `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${d},asetpts=PTS-STARTPTS,apad=whole_dur=${d}[a${i}]`
+      ? `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=${a0}:${a1},asetpts=PTS-STARTPTS,apad=whole_dur=${d}[a${i}]`
       : `anullsrc=r=48000:cl=stereo,atrim=0:${d},aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`);
   });
 

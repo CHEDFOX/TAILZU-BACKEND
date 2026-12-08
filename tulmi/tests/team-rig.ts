@@ -125,7 +125,7 @@ export async function teamRig(o: AgentRigOptions & { files?: Record<string, stri
       const q = verdicts.get(part);
       r.json.on("team.review", () => (q?.length ? q.shift()! : { verdict: "pass", summary: "Meets the goal.", findings: [] }));
       const res = await base<T>(input);
-      return hooks.review({ ...res, model: input.model ?? "google/gemini-2.5-flash" }) as CallResult<T>;
+      return hooks.review({ ...res, model: input.model ?? "google/gemini-3.1-flash-lite" }) as CallResult<T>;
     }
     if (input.purpose !== "agent.work") return base(input);
     // A work turn: the job's own script, charged like the gateway charges it.

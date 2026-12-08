@@ -21,6 +21,7 @@
  * drawing instead of typing: `picks` names the turn and carries what they picked and typed in it, which becomes their message in
  * plain words (show/answer.ts), so the bot, the history and the chat read it like anything typed.
  */
+import { outlineOfTurns } from "../bots/thread.js";
 import { randomUUID } from "node:crypto";
 import { BotError, LIMITS, type AskInput, type BotAnswer, type Bots } from "../bots/index.js";
 import { wordsOf } from "../show/answer.js";
@@ -119,6 +120,32 @@ export function imagesOf(v: unknown): TurnImage[] {
     if (!type) continue;
     out.push({ id: f.id, type });
     if (out.length >= 4) break;
+  }
+  return out;
+}
+
+/** Links read off a door's reply: a label and an address each, cut to what a button holds, at most six (as `send` keeps). */
+export function opensOf(v: unknown): Array<{ label: string; url: string }> {
+  if (!Array.isArray(v)) return [];
+  const out: Array<{ label: string; url: string }> = [];
+  for (const x of v) {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    if (typeof o.url !== "string" || !o.url.trim() || o.url.length > 2000 || typeof o.label !== "string" || !o.label.trim()) continue;
+    out.push({ label: o.label.trim().slice(0, 80), url: o.url.trim() });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/** Changes waiting for a yes, read off a door's reply: the task, its app and its words, at most six. */
+export function approvalsOf(v: unknown): Array<{ taskId: string; connector: string; preview: string }> {
+  if (!Array.isArray(v)) return [];
+  const out: Array<{ taskId: string; connector: string; preview: string }> = [];
+  for (const x of v) {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    if (typeof o.taskId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(o.taskId)) continue;
+    out.push({ taskId: o.taskId, connector: String(o.connector ?? "").slice(0, 80), preview: String(o.preview ?? "").slice(0, 400) });
+    if (out.length >= 6) break;
   }
   return out;
 }
@@ -255,9 +282,13 @@ export class BotChat {
     if (!found) throw new BotError("not_found", "There is no such bot.", 404);
     if (found.def.slug === "code") throw new BotError("code_bot", "Xode answers on its own page.", 409);
     const said = check(o.picks ? await this.picked(userId, found.def.slug, o.picks) : message).trim();
-    const before = await this.recent(userId, found.def.slug, LIMITS.history.turns);
+    // The whole chat is read once: its last turns go to the bot as they are, and everything before them as an outline
+    // that the tiny tier reads in layers when it is long (bots/thread.ts), so a long chat is covered, not cut off.
+    const all = await this.recent(userId, found.def.slug, CHAT_KEEP);
+    const before = all.slice(-LIMITS.history.turns);
+    const earlier = outlineOfTurns(all, before.length);
     const history = before.map((t) => ({ role: t.role === "me" ? "user" as const : "assistant" as const, content: t.text.slice(0, LIMITS.history.chars) }));
-    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
+    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
     // THE PERSON'S OWN TURN AS THEY SENT IT, when this came through Talk with the bot chosen (routes/bots/botsTalk.ts `in`): the
@@ -270,6 +301,8 @@ export class BotChat {
       id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "me", text: shown || said,
       extra: { ...(forName ? { forName } : {}), ...(files.length ? { files } : {}) }, at_ms: at,
     };
+    // What the bot's make_picture tool made: kept on its turn as keepDoor keeps the quick road's picture.
+    const made = imagesOf(answer.images);
     const theirs: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "bot", text: answer.text, at_ms: at + 1,
       extra: {
@@ -277,6 +310,7 @@ export class BotChat {
         ...(answer.approvals.length ? { approvals: answer.approvals.slice(0, 6).map((a) => ({ taskId: a.taskId, connector: a.connector, preview: a.preview })) } : {}),
         paise: answer.paise,
         ...(answer.show ? { show: answer.show } : {}),
+        ...(made.length ? { images: made } : {}),
       },
     };
     await this.turns.insert(mine);
@@ -303,6 +337,9 @@ export class BotChat {
     files?: unknown;
     /** Pictures the bot made as its answer. */
     images?: unknown;
+    /** The links to finish in another app, and the changes waiting for a yes: kept as a bot's own chat keeps them (`send`). */
+    opens?: unknown;
+    approvals?: unknown;
   }): Promise<ChatTurn[]> {
     const said = String(o.said ?? "").trim().slice(0, LIMITS.message);
     const files = filesOf(o.files);
@@ -317,13 +354,18 @@ export class BotChat {
     const by = byOf(o.by);
     const did = didOf(o.did);
     const images = imagesOf(o.images);
+    const opens = opensOf(o.opens);
+    const approvals = approvalsOf(o.approvals);
     const mine: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot, session_id: session, role: "me", text: said,
       extra: { ...(forName ? { forName } : {}), ...(files.length ? { files } : {}) }, at_ms: at,
     };
     const theirs: ChatTurnRow = {
       id: randomUUID(), user_id: userId, bot, session_id: session, role: "bot", text: String(o.text ?? "").slice(0, LIMITS.message), at_ms: at + 1,
-      extra: { ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}), ...(forName ? { forName } : {}), ...(images.length ? { images } : {}) },
+      extra: {
+        ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}), ...(forName ? { forName } : {}), ...(images.length ? { images } : {}),
+        ...(opens.length ? { opens } : {}), ...(approvals.length ? { approvals } : {}),
+      },
     };
     await this.turns.insert(mine);
     // The answer's turn is kept even when it has no words of its own: a job started or a payment filled in IS the answer,

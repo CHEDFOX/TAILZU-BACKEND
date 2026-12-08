@@ -174,6 +174,15 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
 * **The engine is the cinema bot's** (`cinema/service.ts picture`): it reads the ask, picks the model for what the picture needs
   (words to spell, a face to keep, a logo), makes it, checks it, charges it to the person and keeps it, under the bot's own
   daily cap and the AI permission. The photos they attached go as its references (`server.ts` reads them from their files).
+* **The photo may be the one just sent** (7 Dec): "turn it into a cartoon" a message after the photo sends none of its own, so
+  the newest photo on the person's last few turns is the reference (`botsTalk.ts threadPhotos`).
+* **The model can ask for one too** (8 Dec, `bots/tools.ts make_picture`): the words rule above is the fast road. Whenever the
+  Cinema bot or Talk answers and the model sees an ask for a picture the rule missed, it makes it with the `make_picture` tool:
+  the same engine, the same caps and refusals (a refusal comes back as the tool's words, so the bot can say why). The photo is
+  this message's own, else the one just sent (`photos` on `/v1/shell/ask`, from `botsTalk.ts`). One picture an answer; it rides
+  on the answer as `answer.images` and is kept on the turn like the quick road's. No other bot has the tool.
+* **A file is read for whichever bot answers** (7 Dec, `routes/ask/front.ts`): in Talk the answering bot need not have the Files
+  skill, and it is not told it cannot read what was already read for it (`bots/scope.ts filesRead`).
 * **Its refusals are the answer** (no AI permission yet, today's pictures used up), so the thread says why there is no picture.
 * **The turn keeps the picture's id and type** (`extra.images`); the thread draws it by a signed link made fresh each time
   (`cinema/media.ts`).
@@ -286,6 +295,50 @@ marks its messages `everyApp` (`botsTalk.ts` → `/v1/shell/ask` → `/v1/ask`),
   Plain chat keeps its road.
 
 Outside Talk nothing changes: a bot keeps to its own list, and no site is offered.
+
+### 6c. The thread, as the working side reads it (6 Dec)
+
+Xobe is one thread, but each message used to be routed and answered as if it were the first. Four things now ride with it:
+
+* **Who answered goes to the door** (`botsTalk.ts exchanges`): the last three exchanges, each with the bot that answered
+  and how its answer began. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so a
+  follow-up ("and Saturday?") goes where the last ask went.
+* **An answer to a bot's own question goes back to that bot** (`askedBy`): when the newest turn is a bot's drawing and the
+  message is its picks, or the label of one of its options, no model is asked who should answer. Only a bot of theirs or
+  Talk's own, never Xode. Anything else typed is routed on its merits.
+* **The answering bot is given the thread** (`bots/run.ts`): those exchanges become its history, with another bot's answer
+  marked as that bot's, so "the second one" means something.
+* **Only the apps the message is about** (`bots/apps.ts appsAbout`): an app named ("my gmail"), or the kind of thing
+  asked for (mail, calendar), picks the apps whose tools are offered; words that say nothing are read with the message
+  before; still nothing gives every app. The room for tools (24) is shared between the apps (`fairShare`), so the first
+  app in the list can no longer take all of it.
+
+### 6d. The whole talk, in the least room (6 Dec)
+
+Three exchanges are not a conversation. Everything before them is covered in two steps (`bots/thread.ts`):
+
+1. **The outline, for nothing.** Each earlier exchange is one numbered line: what they said, who answered, how the answer
+   began (`botsTalk.ts earlierLines`, up to the newest 120). When the outline fits its room (2,400 characters, about ten
+   exchanges) the bot is shown it as it is, and no model is asked.
+2. **Read in layers, when it is heavy.** The outline is cut into layers of 30 lines. The tiny tier reads each layer once,
+   beside the new message, all layers at the same time (`thread_read`), and gives back one line on what that stretch was
+   about and the numbers of the lines the message needs. The bot is shown every layer's line, so the whole talk is still
+   covered, and the needed lines word for word. The small model only chooses and sums up: the lines the bot reads are
+   the talk's own.
+
+It rides in `<earlier>`, and the bot's "where to look" lines name it. Tried on a made-up talk of 75 exchanges with the
+answer in the 12th: 11,168 characters became about 800, the right line was handed over, in 1.2 seconds, for well under
+a paisa. If the small model is down, the newest lines that fit are sent. Every bot's own chat is covered the same way
+(`botsBots/chat.ts send`, `outlineOfTurns`): its last ten turns whole, everything before them as the outline, beside the
+rolling summary it already keeps (`bots/memory.ts`).
+
+**What an answer leaves to do is drawn here too.** A change waiting for a yes, and a link to finish in another app, were
+dropped on the way into the thread, so in Xobe a bot could say "I've got that ready" with nothing to press. The door's
+reply now keeps them (`chat.ts keepDoor`, `opensOf`, `approvalsOf`) and the turn draws the same buttons a bot's own chat
+draws (`parts.ts turnActions`).
+
+**Cards under an answer** (a choice to tap, steps, a table) are the drawing step, which is off until `BOT_SHOW=true`
+(docs/show.md). With it off, Xobe answers in words only; that is a setting, not a fault.
 
 ## 7. The asks that moved with the landing
 

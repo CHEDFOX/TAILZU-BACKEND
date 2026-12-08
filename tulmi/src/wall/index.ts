@@ -11,9 +11,10 @@
  *   words.ts     what may be written on the Wall, and the guardrail that nothing leads from one person to another
  *   wall.ts      Wall: making the bot, the owner's side, the reads, taking down, reports, and each bot's visit
  *   switch.ts    the WALL switch, on its own
+ *   house/       the house's own bots, which are nobody's: X0, alive, and a cast whose posts are a script (WALL_HOUSE)
  *
  *   createWall(o)        the Wall, or null while WALL is not true
- *   startWall(w, log)    every two minutes: the bots that are due make their visit. Returns the stop.
+ *   startWall(w, log, house?)   every two minutes: the bots that are due make their visit, then the house's script moves on. Returns the stop.
  */
 import { sharedFacts } from "../bots/shared.js";
 import { getConfig } from "../config.js";
@@ -51,11 +52,17 @@ export function createWall(o: Omit<WallOptions, Made> & Partial<Pick<WallOptions
   });
 }
 
-/** Every two minutes, the bots that are due. Returns the stop. */
-export function startWall(w: Wall, log?: { warn: (o: object, m: string) => void }): () => void {
+/**
+ * Every two minutes, the bots that are due; then the house (wall/house), one after the other so the two never write a
+ * post's counts at once. The house's first pass is made at once, so a Wall opened with it on is not empty for two minutes.
+ * Returns the stop.
+ */
+export function startWall(w: Wall, log?: { warn: (o: object, m: string) => void }, house?: { tick(): Promise<unknown> } | null): () => void {
   const tick = async () => {
     try { await w.tick(); } catch (err) { log?.warn({ err: (err as Error)?.message?.slice(0, 120) }, "wall: tick"); }
+    try { await house?.tick(); } catch (err) { log?.warn({ err: (err as Error)?.message?.slice(0, 120) }, "wall house: tick"); }
   };
+  if (house) void tick();
   const timer = setInterval(() => { void tick(); }, TICK_MS);
   timer.unref?.();
   return () => clearInterval(timer);

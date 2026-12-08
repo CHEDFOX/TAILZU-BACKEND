@@ -1444,10 +1444,51 @@ by a vision model and retaken when it fails; the takes are cut together with the
    ```bash
    ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/ship.sh'
    ```
-4. **Check.** In X0 Bot, "Cinema" is among the bots. Write "a 15 second vertical ad for a chai stall in the rain" and tap Write the script; in about
-   a minute the script is there. Make the storyboard, then Film it. A push says when the storyboard is ready and when the film is. `docker
-   compose logs backend` shows a failed step by its kind, never a prompt.
+4. **Check.** In X0 Bot, "Cinema" is among the bots. Write "a 12 second vertical clip of a chai stall in the rain" and tap Make it: a clip is
+   made straight through, and a push says when it is ready. A 30-second ad stops once, at the storyboard (Film it); anything longer stops at
+   the script first (docs/cinema.md "The crew"). `docker compose logs backend` shows a failed step by its kind, never a prompt.
+   Films and clips are on with the bot (`CINEMA_FILMS`, on by default); `CINEMA_FILMS=false` leaves it pictures and 3D.
 5. **Add to the privacy policy.** What a person types for a film or a picture, and the photos they send for an edit, go to OpenRouter and the
    model's maker to make it; video generation is not covered by zero data retention. A push never carries a word of the film but its title.
 6. **Back out:** remove `CINEMA=true` and `./deploy/ship.sh` (the bot leaves X0 Bot, films in progress stop where they are). The rows and the
    files stay.
+
+#### Subtitles (`CINEMA_SUBS`, on with the cinema bot)
+
+A recording or a video subtitled in any language, timed to the words (docs/subtitles.md). Nothing new to sign up for: the recogniser
+is the dubbing studio's (`DUB_STT_MODELS`, through `OPENROUTER_API_KEY`).
+
+1. **Migration.** 0129 runs on deploy with the others (by hand: `./deploy/migrate.sh 0129`). It makes `cinema_subtitles`, the server's
+   alone and deleted with the account.
+2. **Fonts.** docker-compose.yml builds with `WITH_CAPTION_FONTS=1`, which installs `fonts-noto-core` and `fonts-noto-cjk` (a few hundred
+   MB) so subtitles drawn into a video read in every script. A build without them still makes every subtitle file and the video with
+   subtitle tracks; only drawn-in subtitles in a script the image has no font for come out as boxes.
+3. **Optional settings** in `tulmi/.env`: `CINEMA_SUBS=false` switches it off; `CINEMA_SUBS_MAX_PAISE` is the most one job may spend
+   (₹300 by default).
+4. **Check.** On the cinema page, Subtitle a video, pick Hindi, pick a short clip of someone talking: the steps tick off, a push says it
+   is ready, and the result has the .srt, the .vtt, the video with subtitles and the captioned video. Open the .srt in any editor: each
+   line should start as its words are said. `docker compose logs backend | grep "\[subs\]"` shows a failed step by its kind, never a
+   line of what was said.
+
+#### Dubbing (`CINEMA_DUB`, off for now)
+
+A video or a recording, dubbed into another language in the same voices, the lips re-synced where someone is seen speaking (docs/dubbing.md).
+**It is off by default for now**: nothing offers it and its routes answer `404 dub_off`. Subtitles stay on. To turn dubbing on, set
+`CINEMA_DUB=true` in `tulmi/.env` and restart; the steps below are for then.
+It needs nothing new to sign up for: every model is reached through `OPENROUTER_API_KEY`, and the shot clips reach the lip-sync model through
+the cinema bot's signed links, so `PUBLIC_ORIGIN` must be the server's public https address.
+
+1. **Migration.** 0128 runs on deploy with the others (by hand: `./deploy/migrate.sh 0128`). It makes `cinema_dubs`, the server's alone and
+   deleted with the account.
+2. **Optional settings** in `tulmi/.env`: `CINEMA_DUB=true` switches it on (off by default); `CINEMA_DUB_MAX_PAISE` is the most one dub may spend (₹1,500 by
+   default; lip-sync stops there and says so); `DUB_STT_MODELS`, `DUB_VOICE_MODELS`, `DUB_SEPARATE_MODELS`, `DUB_LIPSYNC_MODELS` (comma lists,
+   tried in order; an empty separation or lip-sync list turns that part off). The listening step (how each line was said) uses the vision tier's model,
+   which must hear audio (Gemini 2.5 Flash, the default, does); if it fails, the dub goes on without it.
+3. **Credit.** A minute of video with lip-sync is about $5 at OpenRouter, most of it the lip-sync. The account must have credit: with too
+   little, the paid models refuse before starting and the dub fails with "out of credit".
+4. **Check.** On the cinema page, Dub a video, pick Spanish, pick a short clip of someone talking: the steps tick off, a push says it is
+   ready, and the result has the video, the audio and the subtitles. Outside the spoken lines the sound should be the original exactly, and in a
+   lip-synced shot only the mouth should differ. `docker compose logs backend | grep "\[dub\]"` shows a failed step by its
+   kind, never a line of what was said.
+5. **Privacy policy.** A dub sends the person's sound (and, for lip-sync, the speaking shots) to OpenRouter and the model's maker; their voice
+   is cloned only to speak their own lines in their own dub.

@@ -58,6 +58,9 @@ export interface AttachmentRef {
 export interface Turn {
   said: string;
   did?: string;
+  /** Talk's thread (docs/talk-door.md section 6c): the bot that answered this turn, by slug, and its answer cut short. */
+  by?: string;
+  answer?: string;
 }
 
 /** Everything about the person and the moment that is not in the message. */
@@ -89,6 +92,10 @@ export interface FrontCtx {
   threadId?: string;
   /** The last three turns at most, summarised. */
   recent: Turn[];
+  /** Talk only: the thread before `recent`, one short numbered line an exchange (bots/thread.ts outlineOf). */
+  earlier?: string[];
+  /** Talk only: the photos this message means when it sends none (the one just before it), as file ids, four at most. */
+  photos?: string[];
   attachments: AttachmentRef[];
   /** A visual the person took an offer of ("show this as a table"): made whatever their preference. */
   takeOffer?: VisualKind;

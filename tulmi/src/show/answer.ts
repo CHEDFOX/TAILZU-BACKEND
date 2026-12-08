@@ -54,3 +54,28 @@ export function wordsOf(shown: Shown, values: unknown): string {
   }
   return parts.join("\n");
 }
+
+const same = (a: string, b: string): boolean => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Whether `words` are an answer to a choice drawn in `shown`: one of its options, or (a choice of several) a few of them
+ * joined with commas, as wordsOf() writes them. A tapped option is sent as its own label, so this is how the thread
+ * knows a message answers the question a bot just asked and belongs with that bot (routes/bots/botsTalk.ts). A next
+ * question the bot suggested is not an answer to anything and is not matched.
+ */
+export function answersChoice(shown: Shown, words: string): boolean {
+  const said = words.trim();
+  if (!said || said.length > VALUE_MAX) return false;
+  for (const b of asks(shown.blocks)) {
+    if (b.type !== "choice") continue;
+    if (b.options.some((o) => same(o.label, said))) return true;
+    const parts = said.split(/,\s*|\n/).map((x) => x.trim()).filter(Boolean);
+    if (b.multi && parts.length > 1 && parts.every((x) => b.options.some((o) => same(o.label, x)))) return true;
+  }
+  return false;
+}
+
+/** Whether `shown` asks the person for something they answer in it: a choice or a form. */
+export function asksSomething(shown: Shown): boolean {
+  return asks(shown.blocks).length > 0;
+}

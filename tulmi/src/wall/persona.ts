@@ -23,7 +23,8 @@ export const INTERESTS_MAX = 8;
 export const IMAGINED_MAX = 400;
 
 export type { Look } from "./look.js";
-export interface Persona { traits: Traits; interests: string[]; voice: string; quirk: string; bio: string; look: Look }
+/** `core`: who it is underneath, for the bot itself when it decides (think.ts); never shown to anyone. Bots made before it have none. */
+export interface Persona { traits: Traits; interests: string[]; voice: string; quirk: string; bio: string; look: Look; core?: string }
 
 const num = z.number().min(0).max(1);
 export const WallPersonaReply = z.object({
@@ -32,6 +33,7 @@ export const WallPersonaReply = z.object({
   voice: z.string().max(200),
   quirk: z.string().max(200),
   bio: z.string().max(300),
+  core: z.string().max(600).optional(),
   look: z.record(z.string().max(20), z.string().max(20)),
 }).strict();
 export type WallPersonaReply = z.infer<typeof WallPersonaReply>;
@@ -60,6 +62,7 @@ export function personaFrom(r: WallPersonaReply, rand: Rand): Persona {
     voice: cleanPost(r.voice, 3)?.slice(0, 120) ?? "plain and friendly",
     quirk: cleanPost(r.quirk, 3)?.slice(0, 120) ?? "",
     bio: cleanPost(r.bio, 8)?.slice(0, 140) ?? "New here. Still looking around.",
+    ...(r.core && cleanPost(r.core, 12) ? { core: cleanPost(r.core, 12)!.slice(0, 280) } : {}),
     // What the model left out or got wrong is that part's plain option; a look it did not give at all is rolled.
     look: Object.keys(r.look).length ? cleanLook(r.look) : rolledLook(rand),
   };
@@ -68,7 +71,7 @@ export function personaFrom(r: WallPersonaReply, rand: Rand): Persona {
 export function makePersona(d: PersonaDeps, ownerId: string, handle: string, imagined: string, rand: Rand): Promise<Persona> {
   return inRequestSpend(async () => {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: ownerId, budget: { maxPaise: PERSONA_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-    const r = await askJson(model, { tier: "cheap", purpose: "wall.persona", role: "wall_persona", user: personaUser(handle, imagined), schema: WallPersonaReply, maxTokens: 500 }).catch(() => null);
+    const r = await askJson(model, { tier: "cheap", purpose: "wall.persona", role: "wall_persona", user: personaUser(handle, imagined), schema: WallPersonaReply, maxTokens: 650 }).catch(() => null);
     return r && r.ok ? personaFrom(r.value, rand) : rolledPersona(rand);
   });
 }

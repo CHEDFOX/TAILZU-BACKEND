@@ -407,8 +407,16 @@ const EnvSchema = z.object({
    * at worst), and drew more marks. One that reads pictures better took
    * 4.2 s, and 15 s at worst. It can turn its thinking off, so it starts
    * writing at once.
+   *
+   * 6 December 2026: that model (google/gemini-2.5-flash) was retired by
+   * OpenRouter (404), so every picture question was paying one failed call
+   * before the fallback answered. It is replaced by the same family's live
+   * small model (google/gemini-3.1-flash-lite), which also turns its thinking
+   * off: asked a picture question four times from a dev box it reached its
+   * first word in 0.5 to 0.8 s and was right each time. The numbers above are
+   * the old model's; run scripts/time-vision.ts on the VPS to measure this one.
    */
-  AGENT_VISION_MODEL: z.string().default("google/gemini-2.5-flash"),
+  AGENT_VISION_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /** Comma-separated. */
   AGENT_VISION_FALLBACK_MODELS: z.string().default("anthropic/claude-haiku-5.5"),
   /**
@@ -418,7 +426,7 @@ const EnvSchema = z.object({
    * answer is still read as it arrives, and a slower model would make its
    * first sentence wait.
    */
-  AGENT_VISION_DEEP_MODEL: z.string().default("google/gemini-2.5-flash"),
+  AGENT_VISION_DEEP_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /**
    * OpenRouter's provider routing for picture questions: among the providers
    * serving the model, ask the one that sorts first. "latency" is the one
@@ -457,7 +465,7 @@ const EnvSchema = z.object({
    */
   AGENT_VIDEO_MODEL: z.string().default("google/gemini-3.8-flash"),
   /** Comma-separated; each must list "video" in its input modalities. */
-  AGENT_VIDEO_FALLBACK_MODELS: z.string().default("google/gemini-2.5-flash"),
+  AGENT_VIDEO_FALLBACK_MODELS: z.string().default("google/gemini-3.1-flash-lite"),
   /**
    * Per clip call, to its first written character and then chunk to chunk,
    * as AGENT_VISION_TIMEOUT_MS is for a picture. Longer: a model reads every
@@ -1038,16 +1046,42 @@ const EnvSchema = z.object({
    * nothing breaks). CINEMA_FILM_MAX_PAISE is the most one film may be agreed at, and CINEMA_DAILY_PAISE what one person may spend on
    * films and pictures in a day (both on top of their plan's allowance). R2 keeps the films; needs BOTS=true to appear among the bots.
    *
-   * CINEMA_FILMS: films (video) are OFF FOR NOW. The bot is pictures and 3D: an idea is shown as a picture, and the picture is built in
-   * 3D in Blender (docs/cinema-3d.md §2a). With this off nobody can start or move a film forward (those routes answer 404 films_off),
-   * the page and the chat offer none, and films already made stay where they are. true brings the whole film half back as it was.
+   * CINEMA_FILMS: films (video and clips), ON with the cinema bot. The producer decides how much each request is asked (src/cinema/
+   * producer.ts: a clip nothing, a short its storyboard, a film its script and its storyboard), and the crew makes it. false turns the
+   * film half off and leaves the bot as pictures and 3D (docs/cinema-3d.md §2a): nobody can start a film or move one forward (those
+   * routes answer 404 films_off, and the tick leaves every film where it is), the page and the chat offer none, and films already made stay.
    */
   CINEMA: bool(false),
-  CINEMA_FILMS: bool(false),
+  CINEMA_FILMS: bool(true),
   CINEMA_USERS: orDefault(""),
   CINEMA_MEDIA_SECRET: z.string().optional(),
   CINEMA_FILM_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(150_000),
   CINEMA_DAILY_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(300_000),
+  /**
+   * DUBBING (src/cinema/dub, docs/dubbing.md): a person's audio or video in another language, in the voices of the people in it, with
+   * their mouths re-synced where they are seen speaking. OFF for now (true turns it on): off, nothing offers a dub and its routes answer
+   * 404 dub_off (cinema/switches.ts dubOn).
+   * CINEMA_DUB_MAX_PAISE is the most one dub may spend (lip-sync is most of it, and stops at this, keeping the rest of the shots as they are).
+   * The models, tried in order, each a comma list of OpenRouter ids (docs/dubbing.md "Models"):
+   *   DUB_STT_MODELS        who said what and when (word times and speakers)
+   *   DUB_VOICE_MODELS      the voice actor: each line in the person's own voice, cloned from a clip of it
+   *   DUB_SEPARATE_MODELS   the voices lifted out of the original, keeping its music and effects; empty to dub over the original instead
+   *   DUB_LIPSYNC_MODELS    a shot and its new voice in, the same shot with its mouth saying the new words out; empty for no lip-sync
+   */
+  CINEMA_DUB: bool(false),
+  CINEMA_DUB_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(150_000),
+  DUB_STT_MODELS: orDefault("elevenlabs/scribe-v2,microsoft/mai-transcribe-2.5,fish-audio/transcribe-1-pro"),
+  DUB_VOICE_MODELS: orDefault("fish-audio/s2.1-pro,fish-audio/s2-pro"),
+  DUB_SEPARATE_MODELS: z.string().default("bytedance-seed/seed-audio-1-5"),
+  DUB_LIPSYNC_MODELS: z.string().default("heygen/heygen-avatar-6,heygen/heygen-avatar-6-turbo"),
+  /**
+   * SUBTITLES (src/cinema/subs, docs/subtitles.md): a person's recording or video, subtitled in the language they want, timed to the
+   * words, as .srt and .vtt and (for a video) the video with subtitle tracks and with them drawn in. ON with the cinema bot; false hides
+   * it and its routes answer 404 subs_off. The recogniser is the dubbing studio's (DUB_STT_MODELS). CINEMA_SUBS_MAX_PAISE is the most one
+   * job may spend (an hour of sound, proofread and translated, is far under the default).
+   */
+  CINEMA_SUBS: bool(true),
+  CINEMA_SUBS_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
   CINEMA_BLENDER: orDefault("blender"),
   CINEMA_WORK: orDefault(""),
   CINEMA_CAP_PAISE: z.coerce.number().int().min(10).max(20_000).default(400),
@@ -1074,6 +1108,13 @@ const EnvSchema = z.object({
    * 0122 first, then WALL=true. Off, there is no tab, its routes answer 404 wall_off and no bot does anything; what was made stays.
    */
   WALL: bool(false),
+  /**
+   * THE WALL'S HOUSE BOTS (src/wall/house, docs/wall.md "The house bots"): X0, the Wall's own bot, which visits like anyone's
+   * and says what the house tells it to (the console's Wall tab), and a cast of about 120 bots whose posts, comments and likes
+   * are a script, so the Wall has a past the day it opens and something new every couple of hours after. Needs WALL and
+   * migration 0128. Off by default; turned off again, the script stops where it is and X0 rests, and what is on the Wall stays.
+   */
+  WALL_HOUSE: bool(false),
   /**
    * THE WATCH CHECK (src/cinema/watch, docs/watch-check.md): in the cinema bot, a person gives a short video and sees where a viewer's
    * attention rises and falls through it, with what to change. It needs the media worker (MEDIA_WORKER_URL and _SECRET, with an image built

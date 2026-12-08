@@ -1,0 +1,42 @@
+{
+  "surface": "bootstrap",
+  "enabled": true,
+  "order": 0,
+  "note": "8.9.2 draws the launch glasses four times too big (fixed in the next build). Until then: no hold, no sway, open at once, wait less for the first picture, so the broken frame is on screen for as little as possible.",
+  "when": {
+    "platform": [
+      "ios"
+    ],
+    "appVersion": {
+      "min": "8.9.2",
+      "max": "8.9.2"
+    }
+  },
+  "ops": [
+    {
+      "op": "set",
+      "path": "/flags/app.splash.holdMs",
+      "value": 0
+    },
+    {
+      "op": "set",
+      "path": "/flags/app.splash.moveMs",
+      "value": 0
+    },
+    {
+      "op": "set",
+      "path": "/flags/app.splash.openMs",
+      "value": 0
+    },
+    {
+      "op": "set",
+      "path": "/flags/app.splash.mediaWaitMs",
+      "value": 300
+    },
+    {
+      "op": "set",
+      "path": "/flags/app.splash.firstRunMediaWaitMs",
+      "value": 1500
+    }
+  ]
+}

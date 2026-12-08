@@ -17,7 +17,7 @@ import { imageCatalog, parseImageLive, type CatalogImageModel } from "./imageMod
 import { allJobs, catalog, parseLive, type CatalogModel, type JobModel } from "./models.js";
 import type { Aspect } from "./types.js";
 
-const BASE = "https://openrouter.ai/api/v1";
+export const BASE = "https://openrouter.ai/api/v1";
 export const LIST_TTL_MS = 6 * 3_600_000;
 /** The largest clip we take: a 30-second 1080p clip is far under it. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -29,7 +29,7 @@ export class MediaError extends Error {
   }
 }
 
-function headers(json = true): Record<string, string> {
+export function headers(json = true): Record<string, string> {
   const c = getConfig();
   return {
     Authorization: `Bearer ${c.OPENROUTER_API_KEY}`,
@@ -52,7 +52,7 @@ async function call(path: string, init: RequestInit & { timeoutMs?: number } = {
   return body;
 }
 
-function fromStatus(status: number, body: unknown): MediaError {
+export function fromStatus(status: number, body: unknown): MediaError {
   const msg = (body as { error?: { message?: unknown } } | null)?.error?.message;
   const said = typeof msg === "string" ? msg.slice(0, 300) : `OpenRouter answered ${status}`;
   if (status === 400 || status === 422) return new MediaError("bad_request", said, 400);
@@ -236,33 +236,69 @@ export async function fetchVideo(url: string): Promise<Buffer> {
 }
 
 /**
- * A SOUND THAT IS NOT MUSIC: the room a film is in, or the sound of what is seen in a shot. The same endpoint makes it, told plainly that
- * it is not being asked for music - what comes back otherwise is a tune, and a tune under a tune is a mess. Null when it gives none.
+ * SOUND OUT. Lyria answers only as a stream: asked for sound without `stream: true`, OpenRouter refuses with a 400 ("Audio output requires
+ * stream: true"), which a live run found - the music and the sounds had never worked. The stream is server-sent events; the sound arrives
+ * as base64 in the deltas' `audio.data` (an MP3, ID3 and all, in one or a few pieces), and the cost in the last event's `usage`. The whole
+ * answer is read and then parsed: a 30-second clip is well under a megabyte, and nothing is gained by playing it as it comes.
  */
-export async function makeSound(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
-  const r = (await call("/chat/completions", {
-    method: "POST",
-    timeoutMs: 180_000,
-    body: JSON.stringify({
-      model: "google/lyria-3-clip-preview",
-      modalities: ["text", "audio"],
-      messages: [{ role: "user", content: `Sound design, not music. No melody, no instruments, no singing, no speech. About ${Math.round(seconds)} seconds of: ${prompt}` }],
-    }),
-  })) as { choices?: { message?: { audio?: { data?: unknown } } }[]; usage?: { cost?: unknown } } | null;
-  const data = r?.choices?.[0]?.message?.audio?.data;
-  if (typeof data !== "string" || !data) return null;
-  return { bytes: Buffer.from(data, "base64"), usd: typeof r?.usage?.cost === "number" ? r.usage.cost : 0.02 };
+export function parseAudioStream(text: string): { bytes: Buffer; usd: number | null } | null {
+  const parts: Buffer[] = [];
+  let usd: number | null = null;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line.startsWith("data:")) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
+    let ev: { choices?: { delta?: { audio?: { data?: unknown } } }[]; usage?: { cost?: unknown } };
+    try {
+      ev = JSON.parse(payload) as typeof ev;
+    } catch {
+      continue;
+    }
+    if (typeof ev.usage?.cost === "number") usd = ev.usage.cost;
+    for (const c of ev.choices ?? []) {
+      const d = c.delta?.audio?.data;
+      if (typeof d === "string" && d) parts.push(Buffer.from(d, "base64"));
+    }
+  }
+  const bytes = Buffer.concat(parts);
+  return bytes.length ? { bytes, usd } : null;
 }
 
-/** Music: one clip from Lyria (OpenRouter's chat API with sound out). Null when it gives none. */
-export async function makeMusic(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
-  const model = seconds > 30 ? "google/lyria-3-pro-preview" : "google/lyria-3-clip-preview";
-  const r = (await call("/chat/completions", {
+async function soundOut(model: string, words: string, fallbackUsd: number): Promise<{ bytes: Buffer; usd: number } | null> {
+  const res = await fetch(`${BASE}/chat/completions`, {
     method: "POST",
-    timeoutMs: 180_000,
-    body: JSON.stringify({ model, modalities: ["text", "audio"], messages: [{ role: "user", content: `Instrumental film score, no vocals, about ${Math.round(seconds)} seconds: ${prompt}` }] }),
-  })) as { choices?: { message?: { audio?: { data?: unknown } } }[]; usage?: { cost?: unknown } } | null;
-  const data = r?.choices?.[0]?.message?.audio?.data;
-  if (typeof data !== "string" || !data) return null;
-  return { bytes: Buffer.from(data, "base64"), usd: typeof r?.usage?.cost === "number" ? r.usage.cost : 0.04 };
+    headers: headers(true),
+    signal: AbortSignal.timeout(180_000),
+    body: JSON.stringify({ model, modalities: ["text", "audio"], stream: true, messages: [{ role: "user", content: words }] }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+    throw fromStatus(res.status, body);
+  }
+  const out = parseAudioStream(text);
+  return out ? { bytes: out.bytes, usd: out.usd ?? fallbackUsd } : null;
+}
+
+/**
+ * A SOUND THAT IS NOT MUSIC: the room a film is in, or the sound of what is seen in a shot. The same model makes it, told plainly that it
+ * is not being asked for music - what comes back otherwise is a tune, and a tune under a tune is a mess. Null when it gives none.
+ */
+export function makeSound(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
+  return soundOut("google/lyria-3-clip-preview", `Sound design, not music. No melody, no instruments, no singing, no speech. About ${Math.round(seconds)} seconds of: ${prompt}`, 0.04);
+}
+
+/**
+ * Music: one piece from Lyria. The clip model always gives about thirty seconds (a live run: 30.8 s of MP3 asked for 20), which the cut
+ * trims or loops; a film longer than that is scored by the pro model in one piece, so the music does not repeat under it.
+ */
+export function makeMusic(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
+  const model = seconds > 30 ? "google/lyria-3-pro-preview" : "google/lyria-3-clip-preview";
+  return soundOut(model, `Instrumental film score, no vocals, about ${Math.round(seconds)} seconds: ${prompt}`, 0.04);
 }

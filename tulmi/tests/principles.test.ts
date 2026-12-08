@@ -51,6 +51,7 @@ const { NameReply, PickReply: WhichPickReply } = await import("../src/code/chat/
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
+const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
@@ -321,10 +322,11 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   team_review: 1406, // 1278 measured
   bot_builder: 1572, // 1429 measured
   bot_pick: 809, // 736 measured
+  thread_read: 845, // 769 measured
   bot_brief: 800,
-  wall_persona: 1650,
+  wall_persona: 1830,
   wall_learn: 1320,
-  wall_mind: 1870,
+  wall_mind: 2650, // thinks before it acts, and answers comments
   bot_blueprint: 3000,
   ask_decide: 2125, // 1932 measured
   talk_reply: 1779, // 1617 measured
@@ -338,6 +340,12 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   cinema_propose: 1700, // 1593 measured
   cinema_direct: 6700, // 6426 measured
   cinema_revise: 7000, // 6792 measured
+  cinema_prep: 3100,
+  dub_adapt: 3000,
+  dub_spot: 1300,
+  dub_listen: 1500,
+  sub_proof: 1800,
+  sub_translate: 1900,
   cinema_picture_read: 2900, // 2728 measured
   cinema_picture_check: 950, // 851 measured
   cinema_still: 1500, // 1364 measured
@@ -450,6 +458,7 @@ describe("the contracts say what the parsers read", () => {
     ["team_review", PartReviewVerdict],
     ["bot_builder", BotDraftReply],
     ["bot_pick", BotPickReply],
+    ["thread_read", ThreadReadReply],
     ["bot_brief", BotBriefReply],
     ["wall_persona", WallPersonaReply],
     ["wall_learn", WallLearnReply],
@@ -482,7 +491,7 @@ describe("the contracts say what the parsers read", () => {
   // The cinema reads its own answers by hand (propose.ts readProposal, plan.ts normalize, pictures.ts normalizeAsk and
   // parseImageVerdict, qc.ts parseVerdict): nothing there trusts the model, so there is no zod schema to name.
   const READ_BY_HAND = ["portrait_update", "portrait_transcript", "portrait_usage",
-    "cinema_propose", "cinema_direct", "cinema_revise", "cinema_picture_read", "cinema_picture_check", "cinema_still", "cinema_take"];
+    "cinema_propose", "cinema_direct", "cinema_revise", "cinema_prep", "cinema_picture_read", "cinema_picture_check", "cinema_still", "cinema_take", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate"];
 
   it("are the JSON roles: every role that names a schema asks for JSON, and the rest do not", () => {
     const withSchema = new Set<string>(SCHEMAS.map(([r]) => r));

@@ -243,16 +243,16 @@ describe("the ladder", () => {
     const r = rig([httpError(400), answer("looks fine")]);
     const got = await callModel({ tier: "review", writerModel: "anthropic/claude-haiku-5.5", messages: [{ role: "user", content: "review" }], purpose: "review", budget: "none" }, { ...r.deps, tiers: undefined });
     // The default pool: haiku, gemini, deepseek, sonnet. Anthropic wrote it, so: gemini, then deepseek, and no more.
-    expect(r.router.models()).toEqual(["google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash"]);
+    expect(r.router.models()).toEqual(["google/gemini-3.1-flash-lite", "deepseek/deepseek-v4.1-flash"]);
     expect(got.model).toBe("deepseek/deepseek-v4.1-flash");
-    expect(got.trail.map((t) => t.model)).toEqual(["google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash"]);
+    expect(got.trail.map((t) => t.model)).toEqual(["google/gemini-3.1-flash-lite", "deepseek/deepseek-v4.1-flash"]);
     expect(r.router.models().some((m) => m.startsWith("anthropic/"))).toBe(false);
   });
 
   it("refuses a pinned model of the writer's family for a review, and has no reviewer when the pool is all one family", async () => {
     const r = rig([answer("fine")]);
     await callModel({ tier: "review", model: "anthropic/claude-sonnet-5.5", writerModel: "anthropic/claude-haiku-5.5", messages: [{ role: "user", content: "r" }], purpose: "review", budget: "none" }, { ...r.deps, tiers: undefined });
-    expect(r.router.models()).toEqual(["google/gemini-2.5-flash"]);
+    expect(r.router.models()).toEqual(["google/gemini-3.1-flash-lite"]);
 
     const oneFamily = buildTierTable({ tiers: JSON.stringify({ review: { models: ["anthropic/a", "anthropic/b"] } }) });
     await expect(callModel({ tier: "review", writerModel: "anthropic/z", messages: [{ role: "user", content: "r" }], purpose: "review", budget: "none" }, { ...r.deps, tiers: oneFamily }))

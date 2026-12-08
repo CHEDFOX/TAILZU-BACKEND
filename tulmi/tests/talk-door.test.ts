@@ -370,6 +370,22 @@ describe("the Talk door", () => {
     expect(turns[1].images).toBeUndefined();
   });
 
+  it("a picture the bot made with its tool rides on the answer's turn, and the photo just sent goes to the door as photos", async () => {
+    const t = served({
+      answer: () => ({
+        status: 200,
+        body: {
+          result: { text: "Done.", paise: 5 }, bot: { slug: "cinema", name: "Kutt", colour: "plum", builtin: true },
+          answer: { opens: [], approvals: [], images: [{ id: "pic_9", type: "image/png" }, { id: 5 }, "x"] },
+        },
+      }),
+    });
+    await t.say({ message: "hello there", attachments: [PHOTO] });
+    expect(t.asked[0]).toMatchObject({ photos: [PHOTO.id] });
+    const turns = (await t.read()).json().turns;
+    expect(turns[1]).toMatchObject({ text: "Done.", images: [{ id: "pic_9", type: "image/png" }] });
+  });
+
   it("anything that is not an ask for a picture goes through the door as always", async () => {
     const e = engine();
     const t = served({ pictures: e });

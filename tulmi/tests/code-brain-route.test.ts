@@ -165,9 +165,9 @@ describe("review", () => {
   const writers: Array<[string, string]> = [
     ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5"],
     ["z-ai/glm-5.3-flash", "anthropic/claude-haiku-5.5"],
-    ["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash"],
-    ["anthropic/claude-sonnet-5.5", "google/gemini-2.5-flash"],
-    ["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"],
+    ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"],
+    ["anthropic/claude-sonnet-5.5", "google/gemini-3.1-flash-lite"],
+    ["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"],
     ["openai/gpt-6.1-sol", "anthropic/claude-haiku-5.5"],
   ];
   it.each(writers)("a review of %s is by %s: a different family", (writer, reviewer) => {
@@ -346,7 +346,7 @@ describe("learning from outcomes", () => {
     const rows = [
       stat("anthropic/claude-sonnet-5.5", 100, 0, 1, { step: "review" }),
       stat("deepseek/deepseek-v4.1-flash", 100, 0, 5, { step: "review" }),
-      stat("google/gemini-2.5-flash", 100, 0, 9, { step: "review" }),
+      stat("google/gemini-3.1-flash-lite", 100, 0, 9, { step: "review" }),
     ];
     const r = routeStep("review", cls(), { writerModel: "anthropic/claude-haiku-5.5" }, { tiers, stats: lookupOf(rows) });
     expect(r.model).toBe("deepseek/deepseek-v4.1-flash");

@@ -32,7 +32,7 @@
  * in that model's own order. Then the median and the worst, and last the
  * fastest to its first sentence and each model's cost per 1,000 questions:
  *
- *   google/gemini-2.5-flash, providers sorted by latency
+ *   google/gemini-3.1-flash-lite, providers sorted by latency
  *     run     first byte  first sentence     done  tokens in/out  thinking      cost  marks  served by
  *       1         1.48 s          2.04 s   3.11 s       3412/181         0  $0.00148  3/0    Google
  *

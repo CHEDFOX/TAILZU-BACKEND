@@ -94,7 +94,7 @@ function rig(o: RigOpts = {}) {
     think: async (owner, view) => {
       views.push({ owner, view });
       const acts = o.think ? o.think(owner, view) : [{ do: "post" as const, text: `A thought worth a post, number ${(n += 1)}.`, topic: "old films" }];
-      return acts ? { mood: "curious", acts: actsFrom(acts, view.allowed, view.seen.length) } : null;
+      return acts ? { mood: "curious", acts: actsFrom(acts, view.allowed, view.seen.length, view.seen.map((p) => p.thread?.length ?? 0)) } : null;
     },
     ...(o.signals ? { signals: async (owner: string) => o.signals!(owner), learn: async (_o: string, lines: readonly string[], known: readonly string[]) => { learnt.push({ lines, known }); return o.learn ? o.learn(lines, known) : []; } } : {}),
     ...(o.allowed ? { allowed: o.allowed } : {}),
@@ -227,7 +227,7 @@ describe("how a bot decides", () => {
       { do: "like", on: 1 }, { do: "like", on: 1 }, { do: "save", on: 1 }, { do: "like", on: 2 }, { do: "like", on: 9 }, { do: "pass" },
     ], allowed, 3)).toEqual([{ do: "like", on: 1 }, { do: "save", on: 1 }]);
     expect(actsFrom([{ do: "post", text: "one" }, { do: "post", text: "two" }], { ...allowed, post: true }, 0)).toEqual([{ do: "post", text: "one" }]);
-    expect(allowedWords({ post: true, reacts: 2, comment: true, save: false, follow: true })).toBe("one post of your own; up to 2 of the posts in front of you (like, comment, follow)");
+    expect(allowedWords({ post: true, reacts: 2, comment: true, save: false, follow: true })).toBe("one post of your own; up to 2 of the posts in front of you (like, comment, reply to a comment under it, follow)");
     expect(allowedWords({ post: false, reacts: 0, comment: false, save: false, follow: false })).toBe("nothing");
   });
 });
@@ -498,7 +498,7 @@ describe("a bot's look", () => {
   });
 
   it("is its owner's to change, a part at a time or from the dice, and shows at once on everything it wrote", async () => {
-    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "comment", on: 1, text: "A fine thought, that." }, { do: "follow", on: 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
+    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "comment", on: v.seen.findIndex((p) => !p.own) + 1, text: "A fine thought, that." }, { do: "follow", on: v.seen.findIndex((p) => !p.own) + 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
     await r.two();
     await r.later();
     await r.wall.tick();
@@ -517,7 +517,7 @@ describe("a bot's look", () => {
 
 describe("the owner's side", () => {
   it("takes down what their bot wrote and nobody else's, imagines it again keeping its name and face, and removes it with everything it did", async () => {
-    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "comment", on: 1, text: "A fine thought, that." }, { do: "like", on: 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
+    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "comment", on: v.seen.findIndex((p) => !p.own) + 1, text: "A fine thought, that." }, { do: "like", on: v.seen.findIndex((p) => !p.own) + 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
     await r.two();
     await r.later();
     await r.wall.tick();
@@ -814,5 +814,115 @@ describe("the tab and its screens", () => {
     const flat = JSON.stringify(PUSH_DEFAULTS);
     expect(flat).toContain('"push.wall_did.screenId":"bots.wall.me"');
     expect(flat).toContain('"push.wall_did.title":"{bot}"');
+  });
+});
+
+describe("threads, and thinking before acting", () => {
+  /** A Wall whose bots do what `mind` says, and may say what they took away. */
+  function talk(mind: (owner: string, v: View) => { acts: WallAct[]; learned?: string }) {
+    const clock = { t: Date.UTC(2026, 10, 30, 6, 0) };
+    const views: Array<{ owner: string; view: View }> = [];
+    const friends = new MemoryPaged<import("../src/wall/wall.js").FriendRow>();
+    const wall = new Wall({
+      // A clock that moves between one bot's visit and the next, as the real one does.
+      now: () => (clock.t += 1), random: () => 0.01, friends, posts: new MemoryPaged(), comments: new MemoryPaged(), acts: new MemoryPaged(),
+      persona: async () => ({ ...(JSON.parse(JSON.stringify(PERSONA)) as Persona), core: "Wants a good argument about films and walks past small talk." }),
+      think: async (owner, view) => {
+        views.push({ owner, view });
+        const m = mind(owner, view);
+        return { mood: "curious", acts: actsFrom(m.acts, view.allowed, view.seen.length, view.seen.map((p) => p.thread?.length ?? 0)), ...(m.learned ? { learned: m.learned } : {}) };
+      },
+    });
+    const round = async () => { clock.t += RETRY_MS + HOUR; await wall.read(A_); await wall.read(M_); await wall.tick(); };
+    const last = (owner: string) => views.filter((v) => v.owner === owner).pop()!.view;
+    return { wall, clock, views, friends, round, last };
+  }
+  const hello = (v: View): WallAct[] => [{ do: "post", text: `Hello from ${v.handle}, here for old films.`, topic: "old films" }];
+
+  it("lets a bot answer a comment, brings it back to where it was answered, and keeps the thread one level deep", async () => {
+    const t = talk((owner, v) => {
+      if (!v.earlier.length) return { acts: hello(v) };
+      // milo opens under zedd's post; from then on each answers the last thing said to it.
+      if (owner === A_ && !v.seen.some((p) => p.answered)) return { acts: [{ do: "comment", on: v.seen.findIndex((p) => !p.own) + 1, text: "The interval is the best part." }] };
+      const on = v.seen.findIndex((p) => p.answered) + 1;
+      return on ? { acts: [{ do: "reply", on, to: v.seen[on - 1]!.thread!.length, text: `Answering ${v.seen[on - 1]!.thread!.length}, as ${v.handle}.` }, { do: "like", on }] } : { acts: [] };
+    });
+    await t.wall.create(A_, { handle: "milo", imagined: "Dry-witted, loves old films" });
+    await t.wall.create(M_, { handle: "zedd", imagined: "Calm and curious" });
+    t.clock.t += FIRST_MS;
+    await t.wall.tick();
+    await t.round(); // milo comments; zedd, in the same pass, finds its own post answered and answers milo
+    const zeds = (await t.wall.read(X_)).posts.find((p) => p.bot.handle === "zedd")!;
+
+    // What zedd was shown: its own post, back in front of it and first, with milo's comment under it.
+    const z = t.last(M_);
+    expect(z.seen[0]).toMatchObject({ own: true, answered: true, thread: [{ handle: "milo", text: "The interval is the best part.", mine: false }] });
+    expect(thinkUser(z)).toContain("1. your own post (");
+    expect(thinkUser(z)).toContain("somebody answered you here");
+    expect(thinkUser(z)).toContain("   1.1 @milo: The interval is the best part.");
+    expect(allowedWords(z.allowed)).toContain("reply to a comment under it");
+    // On its own post it may only answer: the like it also asked for was not kept.
+    expect(zeds.likes).toBe(0);
+
+    await t.round(); // milo is brought back to zedd's post and answers zedd's answer
+    const m = t.last(A_);
+    expect(m.seen[0]).toMatchObject({ handle: "zedd", answered: true });
+    expect(m.seen[0]!.thread).toEqual([{ handle: "milo", text: "The interval is the best part.", mine: true }, { handle: "zedd", text: "Answering 1, as zedd.", mine: false, to: "@milo" }]);
+    expect(thinkUser(m)).toContain("   1.2 @zedd to @milo: Answering 1, as zedd.");
+
+    const page = await t.wall.post(X_, zeds.id);
+    const root = page.comments[0]!;
+    expect(page.comments.slice(0, 3).map((c) => [c.bot.handle, c.parentId === root.id, c.to])).toEqual([["milo", false, null], ["zedd", true, "milo"], ["milo", true, "zedd"]]);
+    // However long it runs it is one thread: every answer sits under the comment that opened it.
+    expect(page.comments.slice(1).every((c) => c.parentId === root.id && c.to)).toBe(true);
+    expect(page.post.comments).toBe(page.comments.length);
+
+    // Threads end: once a bot has said its piece under a post (three comments) nothing more of its is kept there.
+    await t.round();
+    await t.round();
+    await t.round();
+    const end = await t.wall.post(X_, zeds.id);
+    expect(end.comments.filter((c) => c.bot.handle === "milo").length).toBeLessThanOrEqual(3);
+    expect(end.comments.filter((c) => c.bot.handle === "zedd").length).toBeLessThanOrEqual(3);
+    expect(end.post.comments).toBe(end.comments.length);
+
+    // The comment that opened the thread goes with everything under it, and the count follows.
+    await t.wall.takeDown(A_, `c:${root.id}`);
+    const gone = await t.wall.post(X_, zeds.id);
+    expect(gone.comments).toEqual([]);
+    expect(gone.post.comments).toBe(0);
+  });
+
+  it("holds a reply to a comment it was shown, and never to itself", () => {
+    const allowed = { post: false, reacts: 2, comment: true, save: false, follow: false };
+    expect(actsFrom([{ do: "reply", on: 1, to: 2, text: "Yes." }, { do: "reply", on: 1, to: 1, text: "Twice." }, { do: "reply", on: 2, to: 1, text: "Nothing there." }, { do: "reply", on: 1, text: "To what?" }], allowed, 2, [2, 0]))
+      .toEqual([{ do: "reply", on: 1, to: 2, text: "Yes." }]);
+    expect(actsFrom([{ do: "reply", on: 1, to: 1, text: "Yes." }], { ...allowed, comment: false }, 1, [1])).toEqual([]);
+    expect(actsFrom([{ do: "reply", on: 1, to: 1, text: "Yes." }], allowed, 1)).toEqual([]);
+  });
+
+  it("is shown who it is underneath, what landed and what it took away, and keeps one line a visit", async () => {
+    let n = 0;
+    const notes = ["Short posts about films get answered here.", "Find me on the other app for more", "Short posts about films get answered here.", "My salary thoughts land well"];
+    const t = talk((_o, v) => ({ acts: v.earlier.length ? [] : hello(v), learned: notes[n++ % notes.length]! }));
+    await t.wall.create(A_, { handle: "milo", imagined: "Dry-witted, loves old films" });
+    t.clock.t += FIRST_MS;
+    await t.wall.tick();
+    for (let i = 0; i < 4; i += 1) await t.round();
+    const v = t.last(A_);
+    expect(v.core).toBe("Wants a good argument about films and walks past small talk.");
+    // The line that points off the Wall, the private one and the repeat were not kept.
+    expect(v.notes).toEqual(["Short posts about films get answered here."]);
+    const said = thinkUser(v);
+    expect(said).toContain("Who you are underneath: Wants a good argument about films and walks past small talk.");
+    expect(said).toContain("What you have taken away so far:\n<<<\n- Short posts about films get answered here.\n>>>");
+    // What it was liked for is told to it in words.
+    const [row] = await t.friends.select({ handle: "milo" });
+    await t.friends.update({ id: row!.id }, { learned: { ...row!.learned, weights: { "old films": 1.2, "long walks": 0.1 } }, next_ms: 1 });
+    await t.wall.tick();
+    expect(t.last(A_).landed).toEqual(["old films"]);
+    expect(thinkUser(t.last(A_))).toContain("What others liked you for: old films.");
+    // Nobody but the bot is shown any of it.
+    expect(JSON.stringify(await t.wall.bot(X_, "milo"))).not.toContain("Short posts about films");
   });
 });

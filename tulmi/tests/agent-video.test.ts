@@ -234,12 +234,12 @@ describe("the clip path: what the model that watches is sent", () => {
   });
 
   it("climbs the clip ladder (models that take video, and no text-only model under them) on a failure before any output", async () => {
-    expect(videoLadder()).toEqual(["google/gemini-3.8-flash", "google/gemini-2.5-flash"]);
+    expect(videoLadder()).toEqual(["google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"]);
     llm.plans.set("google/gemini-3.8-flash", "throw");
     llm.plan = ["SAY A goal is scored.\nDONE"];
     const res = await postClip({ utterance: "what just happened?" });
     expect(res.evs.map((e) => e.t)).toEqual(["heard", "say", "done"]);
-    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.8-flash", "google/gemini-2.5-flash"]);
+    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"]);
     for (const c of streamCalls()) expect(c.body.messages[1].content[0].type).toBe("video_url");
   });
 
@@ -247,7 +247,7 @@ describe("the clip path: what the model that watches is sent", () => {
     llm.plan = "throw";
     const res = await postClip({ utterance: "what's happening?" });
     expect(res.evs.at(-1)).toMatchObject({ t: "error", code: "model_unavailable" });
-    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.8-flash", "google/gemini-2.5-flash"]);
+    expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"]);
   });
 
   it("is checked against the day's pictures, counted once answered, and logged without the clip or what was said", async () => {

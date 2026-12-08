@@ -184,6 +184,38 @@ words or month. A site with nothing read yet is read now when asked about (`Site
 page is watched and read if its turn has come; on the phone, Xobe's thread reads due orders pages unseen), and the bot
 says so — never "I can't see your history".
 
+## The map of a site
+
+The orders page was the one page of a site X0 knew. So "how do I return this on Myntra", "open my wishlist", "where do I
+change my address" were answered from what a model remembers of the site, which is how somebody gets sent to a page
+that moved two redesigns ago. Now each connected site has a **map** (`src/sites/map.ts`): the address of their orders,
+account, cart, wishlist, saved addresses, payment methods, returns and refunds, order tracking, offers, membership,
+settings and help.
+
+- **Read off the site itself, as them.** A link is a place only by the site's own words and path ("Saved Addresses",
+  `/account/addresses`), on the site's own host, https only; never the small print, never a line of prose, never a
+  guessed address, no search engine, no model. One place a kind: the surest link, then the shortest address.
+- **Every page read while they are signed in adds to it.** The phone's read gathers the page's links with the server's
+  own lists (`MAP_PLACES`) and writes them as a block above the words; the server takes the block off, so the model that
+  reads the orders never sees an address, and judges each line again (`splitNav`), so a page cannot name its own links.
+  The server's own browser gives its links on the page's elements.
+- **The first read passes through their account page** (`history/phone.ts`, `FIND_ACCOUNT`; the server's two looks do the
+  same, `findOrdersPage`): home, then account, then orders. A phone-sized home page keeps most links behind a menu, and
+  the account page is where the rest are. Tried in a real phone-sized browser on a three-page shop: nine places from
+  three pages, an off-site "Cart" ignored.
+- **Kept with the login** (`site_profiles.places`, migration **0128**; addresses, not secrets, so beside the slip). It
+  grows page by page; a place found again takes the newer address. Until the migration is run, sites work as before and
+  the map is simply not kept.
+- **The bot is told it in the least room** (`bots/run.ts` reachOf, `placesTold`): a site the message names gets its
+  places with their addresses, every other site only the names of what is known, and `site_places` (read only) gives any
+  site's full list. It is told to give the page from the map, and to say so when a page is not on it, never to make up
+  an address.
+
+**What it does not do yet.** It maps where pages are, not what is on each one (the steps of a return form, say). A site
+whose menus are buttons rather than links shows little on its home page, so its map fills in from the account and
+orders pages. Shops that refuse a data-centre address could not be tried from a dev box (seven of eighteen opened);
+they are read on the person's own phone, where they do open.
+
 ## The panel
 
 The one place a person touches their cloud browser, and it exists for a reason that cannot be designed around:
@@ -279,7 +311,8 @@ Flipkart open straight to the form; Blue Dart's home, then its own "Sign in", op
 **Nobody says they are in; the phone notices** — with the panel's guard: never "signed in" until a sign-in has been
 on screen, then two quiet looks in a row with no "Sign in" left on the page (`siteViewCore.ts` `signInStep`). Then
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
-(`{ cookies: [], onPhone: true }`), under the site's one name (`gate.ts` `siteOf`: www.swiggy.com is swiggy.com).
+(`onPhone: true`: the app reads this site, the server's own browser never does), under the site's one name (`gate.ts`
+`siteOf`: www.swiggy.com is swiggy.com). The session itself travels separately, by the account's session below.
 
 **Reading is the phone's too.** The app no longer offers a watch (3 Dec 2026: the sites page is only the search, and
 "Watch orders" went with its list); the routes remain. A watch whose turn it is was read by an unseen `SiteView` in
@@ -293,8 +326,35 @@ what the server already has, with no model call, and the screen only draws reade
 this server deploys. Every message back from the page is untrusted, parsed and capped on the phone and capped again
 by the route; the most a lying page can do is fake a read of itself for the one person looking at it.
 
-**Disconnect** (in Connected apps) removes the fact here; the site's own sign-in stays in the phone's WebView until
-they sign out on the site, as in any browser.
+**Disconnect** (in Connected apps) removes the fact here; the account's session is removed with it, on every device
+(below). The site's own sign-in stays in a device's WebView until they sign out on the site, as in any browser.
+
+## The sign-in is the account's
+
+A site sign-in belongs to the account, not to a device: sign in once on any device, use it on every device. (It used to
+be the opposite: "the session never leaves the phone".) `onPhone: true` still means only that the app reads this site and
+the server's own browser never does, since a data-centre address is what the big shops block; such a row may now also
+carry cookies and storage.
+
+**What is kept.** The site's cookies (httpOnly ones too) and its localStorage, as the app's site view holds them, in the
+login row, encrypted with `CONNECTOR_TOKEN_KEY` exactly like a connector token (`src/connectors/crypto.ts`; with no key
+nothing is written). What arrives is judged first (`src/sites/session.ts` `cleanSession`): at most 200 cookies and 200
+storage rows, bounded names and values, 400 000 characters in all, and only what belongs to that site (its host, a
+subdomain, or a parent with two labels that is not a public suffix like `co.in`) so a sign-in page cannot leave a
+cookie for another site. Passwords and one-time codes still never reach us.
+
+**Who gets it.** Only the person's own signed-in app, one site at a time: `GET /sites/session/:site` before the site
+view opens the page, `PUT` after a sign-in and after a read, so a session the site renewed is renewed everywhere. Answers
+carry `cache-control: no-store`, and nothing here is logged or listed: the connected-sites list never carries cookies. A
+build that declares `SiteViewSession` is told where (`SiteViewProps.session.at`); the three steps are in the contract
+comment in `shared/types/sdui.ts`. A build without it works as before, the session staying in that one view. A login the
+server's own browser holds (the panel's) is not handed out.
+
+**Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers
+404 and a device clears that site.
+
+**One honest limit.** Some sites tie a session to the device that made it (a fingerprint, a device cookie) and may ask to
+sign in again on a new device. That sign-in then replaces the held session, and the first device picks it up next time.
 
 ## What is built, and what is not
 

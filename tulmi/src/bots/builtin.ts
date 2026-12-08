@@ -30,6 +30,7 @@
  * looks like any bot somebody made. `ash` is the neutral for a built-in that wants one.
  */
 import { filmsOn } from "../cinema/films.js";
+import { dubOn, subsOn } from "../cinema/switches.js";
 import { getConfig } from "../config.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
 import { MEET_SLUG } from "../meet/types.js";
@@ -53,7 +54,7 @@ const PURPOSE = {
   mail: "Keeps your working life written down: sorts your business's email and drafts the replies in your voice, joins your video calls, and keeps every meeting's notes, decisions and to-dos.",
   meet: "Joins your video calls: takes the notes, answers what people ask in the chat and out loud, and turns what was agreed into your to-dos.",
   lingo: "Teaches you a language by talking with you, and brings each word back exactly when you are about to forget it.",
-  cinema: "Makes films and videos shot by shot from your idea, and pictures: posters, product shots, portraits and logos.",
+  cinema: "Makes clips, films and pictures from your idea with a whole crew.",
   // While films are off (CINEMA_FILMS, cinema/films.ts): the bot is pictures, and those pictures built in 3D.
   cinema3d: "Shows your idea as a picture, then builds it in 3D in Blender: products, props, rooms and titles you can see from every side.",
 } as const;
@@ -165,8 +166,8 @@ const MAIL: BotDef = {
   purpose: PURPOSE.mail,
   principles: [
     "Answer from the business's own mail and numbers, and from what was said in their meetings; never invent a message, a sender, a figure, who said what or a decision.",
-    "Say first what needs a person, and what was decided and who will do what.",
-    "Never say a reply was sent, changed or thrown away, or that it joined, left or spoke in a call: that is done on its page, by them.",
+    "Answer what they asked; say what needs a person, or what was decided and who will do what, when that is what they asked about.",
+    "Never say a reply was sent, changed or thrown away, or that it joined, left or spoke in a call: those are done on its page, by them; when they ask for one, say so in a line and where.",
     "Keep a customer's words, and other people's, to what the answer needs.",
   ],
   // Its mail is its own service's (src/mail): no tools here; the chat reads the business's mail in numbers and one line a message.
@@ -202,7 +203,7 @@ const MEET: BotDef = {
   purpose: PURPOSE.meet,
   principles: [
     "Answer from what was said in their meetings; never invent who said what, a number or a decision.",
-    "Say first what was decided and who will do what.",
+    "Answer what they asked; lead with what was decided and who will do what when they ask about a meeting.",
     "Never say it joined, left or said something in a call: that is on the meetings page.",
     "Keep other people's words to what the answer needs.",
   ],
@@ -228,13 +229,13 @@ const CINEMA: BotDef = {
   id: CINEMA_SLUG, ownerId: null, slug: CINEMA_SLUG, name: "Kutt", colour: "plum",
   purpose: PURPOSE.cinema,
   principles: [
-    "Answer from their own films and pictures; never invent a shot or a detail.",
-    "Say first what is waiting for them: a script, a storyboard, a shot.",
-    "Never say a film was made or approved: that is done on the cinema page, by them.",
-    "To make or change a film or a picture, point them to the cinema page.",
+    "Answer what they asked; from their own films and pictures, never inventing a shot or a detail.",
+    "Say what is waiting for them (a script, a storyboard, a shot, a clip that is ready) only when they ask, or when it is what they asked about.",
+    "Never say a film was made, started or approved: they start it from the card or the cinema page; a short clip then makes itself.",
+    "When they ask for a picture or to change a photo, make it with make_picture; say it is made only after the tool says so. Films are started from the card or the cinema page.",
     "Never name the AI models or services behind a film or a picture, nor what anything costs.",
   ],
-  // Its films are its own service's (src/cinema): no tools here; the chat reads their films and pictures (cinema/digest.ts).
+  // Its films are its own service's (src/cinema): the chat reads their films and pictures (cinema/digest.ts). Its one tool is make_picture (tools.ts).
   skills: skills({}),
   knowledge: [], tone: "warm and concrete", visibility: "private", budgets: { perRequestPaise: 150, dailyPaise: 1000 },
 };
@@ -247,15 +248,30 @@ const CINEMA_3D: BotDef = {
   ...CINEMA,
   purpose: PURPOSE.cinema3d,
   principles: [
-    "Answer from their own pictures and 3D creations; never invent a detail.",
-    "Say first what is waiting for them: a 3D creation still building, or one that is ready to look at.",
-    "To make a picture of an idea, or build a picture in 3D, point them to the cinema page.",
+    "Answer what they asked; from their own pictures and 3D creations, never inventing a detail.",
+    "Say what is waiting for them (a 3D creation still building, or one ready to look at) only when they ask, or when it is what they asked about.",
+    "When they ask for a picture or to change a photo, make it with make_picture; say it is made only after the tool says so. Building it in 3D is done on the cinema page.",
     "Films are not made here for now; say so plainly if asked, and offer a picture and its 3D instead.",
     "Never name the AI models or services behind a picture or a render, nor what anything costs.",
   ],
 };
 
-const cinemaDef = (): BotDef => (filmsOn() ? CINEMA : CINEMA_3D);
+/** What the bot does with a video of theirs, as switched on (cinema/switches.ts): its purpose's last words and its rules for each. */
+const DUB_PURPOSE = " Dubs your videos into any language in the same voices.";
+const SUBS_PURPOSE = " Subtitles your videos and recordings in any language, timed to the words.";
+const DUB_RULE = "To dub a video or a recording into another language, point them to Dub a video on the cinema page; never say a dub was made or started.";
+const SUBS_RULE = "To subtitle a video or a recording, in its own language or another, point them to Subtitle a video on the cinema page; never say subtitles were made or started.";
+const NO_DUB_RULE = "Dubbing is not offered for now; if asked to dub, say so plainly, and offer subtitles in that language instead.";
+
+const cinemaDef = (): BotDef => {
+  const base = filmsOn() ? CINEMA : CINEMA_3D;
+  const dub = dubOn();
+  const subs = subsOn();
+  const rules = [...base.principles];
+  rules.splice(rules.length - 1, 0, ...(dub ? [DUB_RULE] : []), ...(subs ? [SUBS_RULE] : []), ...(!dub && subs ? [NO_DUB_RULE] : []));
+  const purpose = base.purpose + (dub ? DUB_PURPOSE : "") + (subs ? SUBS_PURPOSE : "");
+  return { ...base, purpose, principles: rules };
+};
 
 /** The cinema bot is listed only where it is switched on. */
 export function cinemaOn(): boolean {

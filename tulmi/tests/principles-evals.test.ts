@@ -57,6 +57,7 @@ const { NameReply, PickReply: WhichPick } = await import("../src/code/chat/namin
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
+const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
@@ -89,6 +90,8 @@ const { normalize: readScript } = await import("../src/cinema/plan.js");
 const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures.js");
 const { parseVerdict } = await import("../src/cinema/qc.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
+const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
+const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
@@ -98,7 +101,9 @@ const PICTURE_ROLES: readonly RoleId[] = ["artifact_vision", "artifact_compare",
   // The film half's three eyes: on a finished picture, on a storyboard still, and on a video take.
   "cinema_picture_check", "cinema_still", "cinema_take",
   // The watch check's eye on one picture from each 3-second stretch of a person's video.
-  "watch_describe"];
+  "watch_describe",
+  // The dubbing spotter's eye on one frame of each shot.
+  "dub_spot"];
 
 describe("the fixture files", () => {
   it("are one per role, and nothing else is in evals/ that looks like one", () => {
@@ -345,6 +350,7 @@ describe("a known-good answer for each role", () => {
         + '"tests":["Plan my workouts for next week.","What does my calendar look like tomorrow?","Move Thursday\'s session to Friday."]}',
       reads: (t) => BotDraftReply.parse(JSON.parse(t)),
     },
+    thread_read: { text: '{"gist":"They planned a Goa trip and picked a hotel.","keep":[2]}', reads: (t) => ThreadReadReply.parse(JSON.parse(t)) },
     bot_pick: { text: '{"bot":"workout-buddy","confidence":0.9}', reads: (t) => BotPickReply.parse(JSON.parse(t)) },
     bot_blueprint: { text: '{"name":"Shop stock","purpose":"Keeps your shop stock and warns when it runs low.","colour":"sand","rules":["Ask before ordering more"],"skills":{"web":false,"files":false,"artifacts":false,"research":false},"tone":"brief","blueprint":{"tables":[{"key":"stock","name":"Stock","title":"item","fields":[{"key":"item","label":"Item","type":"text","required":true},{"key":"qty","label":"Quantity","type":"number"}]}],"connections":[],"jobs":[{"key":"low","name":"Low stock","task":"Tell me what is under 5","trigger":{"kind":"schedule","schedule":{"every":"day","minute":1200}}}],"metrics":[{"label":"Items","table":"stock","op":"count"}]},"questions":[],"tests":["What is running low?"]}', reads: (t) => BlueprintReply.parse(JSON.parse(t)) },
     bot_brief: { text: '{"for":"workout plans, sets and reps, and fitting sessions into their calendar","not":"diet and meal plans"}', reads: (t) => BotBriefReply.parse(JSON.parse(t)) },
@@ -395,6 +401,10 @@ describe("a known-good answer for each role", () => {
     cinema_revise: {
       text: '{"bible":{"title":"One Bottle","logline":"A runner and a steel bottle at sunrise.","genre":"ad","tone":"warm","style":"live","language":"en","look":{"palette":"steel grey, dawn gold, asphalt black","light":"low sun from the east","lens":"crisp modern glass","stock":"digital cinema","grade":"warm highlights, held shadows","texture":"clean"},"characters":[{"key":"runner","name":"Maya","look":"early 30s, warm brown skin, short black hair tied back, lean build","wardrobe":"a grey running vest, black shorts, worn blue trainers","voice":"low, even, slightly breathless"}],"places":[{"key":"park","name":"Park tap","look":"a brass tap on a concrete post, wet gravel, plane trees behind"},{"key":"hill","name":"Hill top","look":"a bare ridge of dry grass above the city"}],"music":"a single pulsing synth, slow, rising"},"shots":[{"beat":"the fill","intent":"that the water is ordinary and free","size":"medium","angle":"eye","move":"static","lens":50,"camera":"static","cast":["runner"],"place":"park","frame":"Maya holds the bottle under the brass tap, water just starting to run.","composition":"She sits left of centre, the tap in the near foreground, trees soft behind.","action":"The water fills the bottle and she caps it.","performance":"her eyes stay on the bottle, a small nod when it is full","atmosphere":"steam off wet gravel","light":"low sun from frame left, warm","end":"the capped bottle in her hand","seconds":5,"lines":[],"vo":null,"sound":"water into steel; birds","link":"cut","motion":1,"physics":true,"crowd":false,"text":null,"cover":null},{"beat":"the summit","intent":"that it lasted the whole run","size":"wide","angle":"low","move":"static","lens":35,"camera":"static","cast":["runner"],"place":"hill","frame":"Maya on the ridge, the bottle raised, the city behind her.","composition":"She stands right of centre against open sky.","action":"She drinks, lowers the bottle, and breathes out.","performance":"her shoulders drop, a long breath","atmosphere":"dust in the light","light":"full sun behind her, rim light on her arms","end":"the bottle at her side, label to camera","seconds":6,"lines":[],"vo":null,"sound":"wind; a swallow","link":"cut","motion":1,"physics":false,"crowd":false,"text":null,"cover":null}]}',
       reads: (t) => readScript(JSON.parse(t), { length: 20, language: "en", keepLength: true }).script,
+    },
+    cinema_prep: {
+      text: '{"bible":{"title":"Dawn Shot","logline":"","genre":"","tone":"","style":"live","language":"en","look":{"palette":"ochre, slate, warm white","light":"low sun from frame left","lens":"vintage 35mm","stock":"35mm film","grade":"warm","texture":"fine grain"},"characters":[{"key":"ana","name":"Ana","look":"30s, olive skin, black bob","wardrobe":"a green canvas apron over a white tee","voice":""}],"places":[{"key":"cart","name":"Coffee cart","look":"a steel cart on a pavement at dawn"}],"music":null},"shots":[{"beat":"the pour","intent":"that the first cup is a gift","size":"close","angle":"eye","move":"static","lens":85,"camera":"static, focus on the cup","cast":["ana"],"place":"cart","frame":"Ana\'s hands on the cup at the steel counter.","composition":"The cup centre, her hands either side, the street soft behind.","action":"She slides the full cup across the counter.","performance":"a small smile, her eyes up to the customer","atmosphere":"steam off the cup","light":"low sun from frame left, warm","end":"the cup at rest at the counter\'s edge","seconds":4,"lines":[{"who":"ana","text":"First one\'s on me."}],"vo":null,"sound":"street at dawn; the cup set down","link":"cut","motion":1,"physics":false,"crowd":false,"text":null,"cover":null}],"changes":["Shot 1: one action, not four, in its seconds; 85mm for a close; the light kept from the left as the bible has it."]}',
+      reads: (t) => readScript(JSON.parse(t), { length: 4, language: "en", keepLength: true }).script,
     },
     cinema_picture_read: {
       text: '{"kind":"product","text":null,"aspect":"4:5","prompt":"A matte black bluetooth speaker, 180mm tall, standing upright on a pale grey concrete floor. Its fabric grille is a fine charcoal weave; the top plate is anodised aluminium with four flush buttons. Lit by a large soft box high and to the left, a weaker fill from the right, and a narrow rim light behind to lift its edge off the background. The background is the same concrete, falling into soft shadow. Shot on a 100mm lens at f/8, focus on the grille, the whole object sharp. Three colours only: charcoal, pale concrete grey, a cool white highlight. A clean studio photograph, no props, no text. Calm, exact, premium.","cast":[]}',
@@ -463,6 +473,47 @@ describe("a known-good answer for each role", () => {
   wall_translate: {
     text: '{"text":"मेरी तुलसी ने आख़िरकार रूठना बंद कर दिया। उसे बस खिड़की चाहिए थी, ध्यान नहीं।"}',
     reads: (t: string) => WallTranslateReply.parse(JSON.parse(t)).text,
+  },
+  dub_adapt: {
+    text: '{"lines":[{"n":1,"text":"नमस्ते, मैं रवि हूँ।","direction":"warm, unhurried"},{"n":2,"text":"ये चाय मेरी दुकान की सबसे ख़ास चीज़ है।","direction":"proud, smiling"}]}',
+    reads: (t: string) => {
+      const out = readAdapted(JSON.parse(t), [{ n: 1, speaker: "0", start: 0, end: 1.2, text: "Hello, I'm Ravi.", on: true }, { n: 2, speaker: "0", start: 1.4, end: 4, text: "This tea is the most special thing at my stall.", on: true }]);
+      if (out.some((l) => !l.direction)) throw new Error("no direction");
+      return out;
+    },
+  },
+  dub_listen: {
+    text: '{"lines":[{"n":1,"emotion":"angry","intensity":4,"delivery":"loud and clipped","sound":""},{"n":2,"emotion":"amused","intensity":2,"delivery":"smiling while speaking","sound":"laughs"}]}',
+    reads: (t: string) => {
+      const feel = readListened(JSON.parse(t), [1, 2]);
+      if (feel.get(1)?.emotion !== "angry" || feel.get(2)?.sound !== "laughs") throw new Error("misread");
+      return [...feel.values()];
+    },
+  },
+  sub_proof: {
+    text: '{"cues":[{"n":2,"text":"Then Riya said we should meet at 5 o\'clock."}]}',
+    reads: (t: string) => {
+      const fixed = readProofed(JSON.parse(t), [{ n: 2, start: 2, end: 4, text: "Then rear said we should meet at five o\'clock.", speaker: "0", said: { from: 2, to: 4 } }]);
+      if (!fixed.get(2)?.includes("Riya")) throw new Error("misread");
+      return [...fixed.values()];
+    },
+  },
+  sub_translate: {
+    text: '{"cues":[{"n":1,"text":"हम सुबह जल्दी बाज़ार गए।"},{"n":2,"text":"सच कहूँ तो वहाँ हर तरफ़ लोग थे"},{"n":3,"text":"और ताज़ी ब्रेड की खुशबू।"}]}',
+    reads: (t: string) => {
+      const asked = [1, 2, 3].map((n) => ({ n, start: n, end: n + 2, text: "x", speaker: "0", said: { from: n, to: n + 2 } }));
+      const out = readTranslated(JSON.parse(t), asked);
+      if (out.size !== 3) throw new Error("misread");
+      return [...out.values()];
+    },
+  },
+  dub_spot: {
+    text: '{"shots":[{"n":1,"speaking":true,"mouth":true},{"n":2,"speaking":false,"mouth":false}]}',
+    reads: (t: string) => {
+      const on = readSpotted(JSON.parse(t), [1, 2]);
+      if (!on.has(1) || on.has(2)) throw new Error("misread");
+      return [...on];
+    },
   },
   watch_describe: {
     text: '{"lines":["A matte black speaker stands on a pale concrete floor under soft studio light."]}',

@@ -28,6 +28,7 @@
  * The bytes of an attachment come in the body (`data`, base64) the first time; after that its ref alone is enough, because what was read is
  * kept by its SHA-256. The route's body limit is FRONT_BODY_LIMIT, because a 4 MB picture is about 5.5 MB of base64.
  */
+import { OUTLINE_MAX } from "../../bots/thread.js";
 import { builtinBot } from "../../bots/builtin.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
 import type { MakeResult } from "../../bots/service.js";
@@ -141,11 +142,28 @@ export function readAsk(body: unknown): AskRead {
   if (b.recent !== undefined) {
     if (!Array.isArray(b.recent) || b.recent.length > 3) return bad("recent is the last three turns at most.");
     for (const t of b.recent) {
-      const o = t as { said?: unknown; did?: unknown } | null;
+      const o = t as { said?: unknown; did?: unknown; by?: unknown; answer?: unknown } | null;
       if (!o || typeof o !== "object" || typeof o.said !== "string" || o.said.length > TURN_CHARS) return bad(`A turn's said is up to ${TURN_CHARS} characters.`);
       if (o.did !== undefined && (typeof o.did !== "string" || o.did.length > TURN_CHARS)) return bad(`A turn's did is up to ${TURN_CHARS} characters.`);
-      recent.push({ said: o.said, ...(o.did ? { did: o.did } : {}) });
+      if (o.by !== undefined && (typeof o.by !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(o.by) || o.by.length > 40)) return bad("A turn's by is a bot's slug.");
+      if (o.answer !== undefined && typeof o.answer !== "string") return bad("A turn's answer is what the bot said.");
+      // Who answered and with what (Talk's thread): the answer is cut here, never refused for its length.
+      recent.push({ said: o.said, ...(o.did ? { did: o.did } : {}), ...(o.by ? { by: o.by } : {}), ...(o.answer ? { answer: o.answer.slice(0, TURN_CHARS) } : {}) });
     }
+  }
+
+  // Talk's thread before `recent`, outlined: short lines, cut here and never refused for their length (bots/thread.ts).
+  const earlier: string[] = [];
+  if (b.earlier !== undefined) {
+    if (!Array.isArray(b.earlier) || b.earlier.some((l) => typeof l !== "string")) return bad("earlier is a list of lines.");
+    earlier.push(...(b.earlier as string[]).slice(-OUTLINE_MAX).map((l) => l.replace(/\s+/g, " ").slice(0, 300)).filter(Boolean));
+  }
+
+  // The photos a Talk follow-up means ("make it a cartoon"): file ids, four at most, for the make_picture tool.
+  const photos: string[] = [];
+  if (b.photos !== undefined) {
+    if (!Array.isArray(b.photos) || b.photos.some((x) => typeof x !== "string" || !UUID.test(x))) return bad("photos is a list of file ids.");
+    photos.push(...(b.photos as string[]).slice(0, 4));
   }
 
   return {
@@ -155,7 +173,7 @@ export function readAsk(body: unknown): AskRead {
       ...(b.draw === true ? { draw: true as const } : {}),
       ...(b.everyApp === true ? { everyApp: true as const } : {}),
       ctx: {
-        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments,
+        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}), ...(photos.length ? { photos } : {}),
         ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), ...(typeof b.threadId === "string" ? { threadId: b.threadId } : {}),
         ...(b.visual !== undefined ? { takeOffer: b.visual as VisualKind } : {}),
       },
@@ -304,8 +322,9 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             if (daily && daily.leftPaise(user.id) <= 0) throw new FrontError("daily_limit", "You've used what X0 Bot may spend on your messages today. It starts again tomorrow.", 429);
             emit({ t: "bot", bot: tagOf(target.bot, target.by) });
             // Files attached to the message are read the front door's way, once, for a bot that can read files; a bot that can't is told so (its note), and nothing is read.
+            // In Talk (everyApp) the file is read for whichever bot answers.
             let read: Awaited<ReturnType<Front["readFiles"]>> | null = null;
-            if (front && ctx.attachments.length && target.bot.skills.files) {
+            if (front && ctx.attachments.length && (target.bot.skills.files || input.everyApp === true)) {
               emit({ t: "status", stage: "reading" });
               read = await front.readFiles(user.id, ctx.attachments, input.data, target.message, { maxPaise: Math.max(1, Math.min(60, Math.floor(target.bot.budgets.perRequestPaise / 2))), signal: stop });
             }
@@ -313,7 +332,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             const shared = deps.sharedFor ? await deps.sharedFor(user.id, target.bot.slug).catch(() => []) : [];
             const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
             const answer = await bots.ask(user.id, target.bot.id, {
-              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode },
+              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}) },
               ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
               // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
               emit: (e) => { if (e.t === "result") return; if (e.t === "text") words?.whole(e.text); else toWords(e); emitOut(e); },

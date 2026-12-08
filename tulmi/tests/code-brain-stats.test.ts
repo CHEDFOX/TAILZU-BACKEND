@@ -128,10 +128,10 @@ script("the Supabase twin", () => new SupabaseRouteStatsStore(fakeSupabase() as 
 describe("the Supabase twin", () => {
   it("adds through the SQL function in one call, with the outcome's numbers", async () => {
     const sb = fakeSupabase();
-    await new SupabaseRouteStatsStore(sb as never).record({ taskType: "bug_fix", step: "review", model: "google/gemini-2.5-flash", success: false, paise: 7, ms: 900 });
+    await new SupabaseRouteStatsStore(sb as never).record({ taskType: "bug_fix", step: "review", model: "google/gemini-3.1-flash-lite", success: false, paise: 7, ms: 900 });
     expect(sb.rpcCalls).toEqual([{
       fn: "code_record_route_outcome",
-      args: { p_task_type: "bug_fix", p_step: "review", p_model: "google/gemini-2.5-flash", p_success: false, p_paise: 7, p_ms: 900 },
+      args: { p_task_type: "bug_fix", p_step: "review", p_model: "google/gemini-3.1-flash-lite", p_success: false, p_paise: 7, p_ms: 900 },
     }]);
   });
 

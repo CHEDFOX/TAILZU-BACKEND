@@ -9,7 +9,7 @@
  *                  invitation at the bottom when there is nothing at all
  *   waiting        first, the films that wait for the person (a script or a storyboard to say go to, a shot to look at, today's limit)
  *   a new film     what the film is (in their words); Length (15, 30, 60 seconds), Frame (wide, vertical, square) and Quality (draft, standard,
- *                  premium) as segmented controls; and Write the script. Nothing is made until they say go to the script, then the storyboard
+ *                  premium) as segmented controls; and Make it. The producer decides how much they are asked (cinema/producer.ts): a clip nothing, a short the storyboard, a film the script and the storyboard
  *   a picture      what the picture is, and Make it: a poster, a product shot, a portrait, a logo
  *   your films     the others, each with its first still, where it stands and what it cost; each opens its page (cinemaScreens.ts)
  *   your pictures  the latest, each opening full size
@@ -129,7 +129,7 @@ export function cinemaPage(ctx: BotsCtx, d: CinemaPageData) {
     const write = {
       kind: "condition", if: { truthy: "cn_idea" },
       then: call("POST", `${CINEMA}/films`, { idea: "$state.cn_idea", length: "$state.cn_len", aspect: "$state.cn_aspect", tier: "$state.cn_tier" }, {
-        ok: seq(setState("cn_idea", ""), said("Writing your script. It takes about a minute."), refresh),
+        ok: seq(setState("cn_idea", ""), said("The crew is on it."), refresh),
         fail: toast("Couldn't start the film. Try again."),
       }),
       else: toast("Say what the film is about first."),
@@ -143,8 +143,9 @@ export function cinemaPage(ctx: BotsCtx, d: CinemaPageData) {
       // Every shape, including the ones no video model films: those are filmed in the nearest shape and cropped in the cut.
       option("Frame", chips(SHAPES.map((a) => ({ label: SHAPE_WORD[a], value: a })), "cn_aspect")),
       option("Quality", segmented([{ label: "Draft", value: "draft" }, { label: "Standard", value: "standard" }, { label: "Premium", value: "premium" }], "cn_tier")),
-      row([primaryButton("Write the script", write, { size: "md" })]),
-      meta("You read the script and see the storyboard before anything is filmed.", { size: 12 }),
+      row([primaryButton("Make it", write, { size: "md" })]),
+      // The producer's lanes (cinema/producer.ts): how much they are asked follows the length.
+      meta("Up to 15 seconds is made straight through. Up to 45, you see the storyboard first; longer, the script too.", { size: 12 }),
     ], { gap: 10 }));
 
     const make = {

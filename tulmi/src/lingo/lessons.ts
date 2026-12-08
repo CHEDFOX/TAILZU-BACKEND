@@ -150,7 +150,7 @@ async function makeUnit(
   const asked = await askJson<UnitDraft>(ctx, {
     // THE CHEAP TIER, which is the right size for the job: a unit is eight to fourteen pairs of a word and what it
     // means, which a fast model does as well as a slow one and in a fraction of the time. The ladder is
-    // deepseek-v4.1-flash, gemini-2.5-flash, haiku, none of them thinking, and the person is WAITING on this —
+    // hy4-flash, deepseek-v4.1-flash, haiku, none of them thinking, and the person is WAITING on this —
     // the celebration or the first-lesson screen is held open until it lands, so seconds are the thing to spend
     // here, not cleverness. It also stops costing what it did: the worst case falls from about 320 paise against
     // a 400 cap — four fifths of the budget, and silence when it tipped over — to roughly 90.

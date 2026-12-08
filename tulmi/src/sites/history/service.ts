@@ -16,12 +16,13 @@
  *
  * Nothing here can press, type or spend. Ordering is somewhere else (screens/sites/order.ts), and starts with a person's tap.
  */
+import { mergePlaces, placesOf, splitNav } from "../map.js";
 import { createHash } from "node:crypto";
 import { catalogFor } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed, siteOf } from "../gate.js";
 import { looksSignedOut } from "../read.js";
 import { SiteError, ordersPageOf } from "../service.js";
-import { homeOf } from "../ordersPage.js";
+import { homeOf, linksOf } from "../ordersPage.js";
 import { siteStore, type SiteLogin, type SiteStore } from "../store.js";
 import type { VisitedPage } from "../../web/browser/types.js";
 import { mergeOrders, readOrders, type OrdersDeps } from "./orders.js";
@@ -168,6 +169,7 @@ export class SiteHistories {
     const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
     await this.allowed(userId, site, login);
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
+    page = await this.mapped(userId, site, login, page);
     const out = await this.learn(userId, site, page, { due: () => this.due(userId, site) });
     // A site the catalog has no orders page for: the page the phone's read ended on, once orders were read off it, IS their
     // orders page (the read found the site's own link to it). Kept, so the next read opens it straight away. A read that
@@ -190,7 +192,27 @@ export class SiteHistories {
     const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
     await this.allowed(userId, site, login);
     if (!login || login.profile.onPhone) throw new SiteError("not_on_server", "That one is not signed in here.", 409);
-    return this.learn(userId, site, page, { due: async () => true });
+    return this.learn(userId, site, await this.mapped(userId, site, login, page), { due: async () => true });
+  }
+
+  /**
+   * THE MAP OF THE SITE, FROM A PAGE READ AS THEM (sites/map.ts): the page's own links to their cart, addresses, returns, help
+   * and the rest join what is kept with the login. The phone's read carries them as a block above the words, which is taken
+   * off here, so the model that reads the orders never sees an address; the server's own read has them on its elements.
+   * Written only when the map changed. A signed-out page teaches nothing: its links are the sign-in's.
+   */
+  private async mapped<P extends Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">>(userId: string, site: string, login: SiteLogin, page: P): Promise<P> {
+    const nav = splitNav(page.text, site);
+    const clean = nav.text === page.text ? page : { ...page, text: nav.text };
+    let host = "";
+    try { host = new URL(page.finalUrl).hostname.toLowerCase(); } catch { return clean; }
+    if (!(host === site || host.endsWith(`.${site}`)) || looksSignedOut({ ...clean, state: { cookies: [] } })) return clean;
+    const found = mergePlaces(nav.places, placesOf(linksOf(page), site));
+    if (!found.length) return clean;
+    const had = login.places ?? [];
+    const now = mergePlaces(had, found);
+    if (JSON.stringify(now) !== JSON.stringify(had)) await this.logins.setPlaces(userId, site, now).catch(() => undefined);
+    return clean;
   }
 
   private async learn(userId: string, site: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, o: { due: () => Promise<boolean> }): Promise<{ outcome: HistoryOutcome; added: number }> {

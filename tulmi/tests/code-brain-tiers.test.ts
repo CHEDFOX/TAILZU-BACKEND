@@ -36,12 +36,12 @@ describe("the defaults", () => {
   const t = buildTierTable();
 
   it("are the ladders that were asked for", () => {
-    expect(t.tiny.models).toEqual(["openai/gpt-6-luna", "anthropic/claude-haiku-5.5"]);
-    expect(t.cheap.models).toEqual(["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"]);
+    expect(t.tiny.models).toEqual(["deepseek/deepseek-v4.1-flash-1017", "openai/gpt-6-luna", "anthropic/claude-haiku-5.5"]);
+    expect(t.cheap.models).toEqual(["tencent/hy4-flash", "deepseek/deepseek-v4.1-flash-1017", "anthropic/claude-haiku-5.5"]);
     expect(t.code.models).toEqual(["deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash", "anthropic/claude-haiku-5.5"]);
     expect(t.strong.models).toEqual(["anthropic/claude-sonnet-5.5", "openai/gpt-6.1-sol"]);
-    expect(t.review.models).toEqual(["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash", "anthropic/claude-sonnet-5.5"]);
-    expect(t.vision.models).toEqual(["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"]);
+    expect(t.review.models).toEqual(["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite", "deepseek/deepseek-v4.1-flash", "anthropic/claude-sonnet-5.5"]);
+    expect(t.vision.models).toEqual(["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"]);
     expect(t.indic.models).toEqual(t.cheap.models);
     expect(MODEL_TIERS).toEqual(["tiny", "cheap", "code", "strong", "review", "vision", "indic"]);
   });
@@ -147,7 +147,7 @@ describe("the indic tier", () => {
     expect(t.indic.maxTokens).toBe(DEFAULT_TIERS.cheap.maxTokens);
     expect(buildTierTable({ indic: "  " }).indic.models).toEqual(DEFAULT_TIERS.cheap.models);
     // A model already on the cheap ladder is not tried twice.
-    expect(buildTierTable({ indic: "google/gemini-2.5-flash" }).indic.models).toEqual(["google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5"]);
+    expect(buildTierTable({ indic: "deepseek/deepseek-v4.1-flash-1017" }).indic.models).toEqual(["deepseek/deepseek-v4.1-flash-1017", "tencent/hy4-flash", "anthropic/claude-haiku-5.5"]);
   });
 
   it("follows an overridden cheap tier, unless it is set on its own; its own entry beats CODE_INDIC_MODEL", () => {
@@ -177,9 +177,9 @@ describe("families and the review pool", () => {
   const cases: Array<[string | undefined, string | undefined]> = [
     ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5"],
     ["z-ai/glm-5.3-flash", "anthropic/claude-haiku-5.5"],
-    ["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash"],
-    ["anthropic/claude-sonnet-5.5", "google/gemini-2.5-flash"],
-    ["google/gemini-2.5-flash", "anthropic/claude-haiku-5.5"],
+    ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"],
+    ["anthropic/claude-sonnet-5.5", "google/gemini-3.1-flash-lite"],
+    ["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"],
     ["openai/gpt-6.1-sol", "anthropic/claude-haiku-5.5"],
     [undefined, "anthropic/claude-haiku-5.5"],
   ];
@@ -189,10 +189,10 @@ describe("families and the review pool", () => {
   });
 
   it("lists every eligible model in the pool's order, and none when the pool is all the writer's family", () => {
-    expect(reviewCandidates(pool, "anthropic/claude-haiku-5.5")).toEqual(["google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash"]);
+    expect(reviewCandidates(pool, "anthropic/claude-haiku-5.5")).toEqual(["google/gemini-3.1-flash-lite", "deepseek/deepseek-v4.1-flash"]);
     expect(reviewCandidates(["a/x", "a/y"], "a/z")).toEqual([]);
     expect(reviewerFor(["a/x", "a/y"], "a/z")).toBeUndefined();
-    expect(ladderOf("review", { writerModel: "deepseek/x" })).toEqual(["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash", "anthropic/claude-sonnet-5.5"]);
+    expect(ladderOf("review", { writerModel: "deepseek/x" })).toEqual(["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite", "anthropic/claude-sonnet-5.5"]);
     expect(ladderOf("code")).toEqual(DEFAULT_TIERS.code.models);
   });
 
@@ -200,7 +200,7 @@ describe("families and the review pool", () => {
     const t = buildTierTable();
     expect(tierOfModel("openai/gpt-6-luna", t)).toBe("tiny");
     expect(tierOfModel("anthropic/claude-sonnet-5.5", t)).toBe("strong");
-    expect(tierOfModel("deepseek/deepseek-v4.1-flash", t)).toBe("cheap");
+    expect(tierOfModel("tencent/hy4-flash", t)).toBe("cheap");
     expect(tierOfModel("who/knows", t)).toBeUndefined();
   });
 });
@@ -217,6 +217,6 @@ describe("reasoning, in OpenRouter's form", () => {
     expect(reasoningParam("deepseek/deepseek-v4.1-flash", "none")).toEqual({ effort: "none" });
     expect(reasoningParam("anthropic/claude-haiku-5.5", "none")).toEqual({ effort: "none", enabled: false });
     expect(reasoningParam("google/gemini-3-pro", "none")).toEqual({ effort: "low" });
-    expect(reasoningParam("google/gemini-2.5-flash", "none")).toEqual({ effort: "none" });
+    expect(reasoningParam("google/gemini-3.1-flash-lite", "none")).toEqual({ effort: "none" });
   });
 });

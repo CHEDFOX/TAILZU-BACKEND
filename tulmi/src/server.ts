@@ -118,6 +118,8 @@ import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
+import { createDubService } from "./cinema/dub/index.js";
+import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
 import { cinemaOn } from "./bots/builtin.js";
@@ -538,7 +540,9 @@ const front = createFront({ artifacts, code, jobs: codeJobs, agent: codeAgent, l
 // apps (same permission tiers), the files, the artifact core, Xode's chat and the web; migration 0038 keeps the bots, their keys (hashed), commands and memory.
 // The person's signed-in sites, for the bots (read only): built further down, with the sites themselves.
 let botSites: BotSites | null = null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, sites: () => botSites }), ...(front ? { guard: front.guard } : {}) });
+// The picture engine is the cinema bot's, built further down: Talk and the bots' make_picture tool ask for it at each message.
+let talkPictures: TalkPictures | null = null;
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
 // A fitness bot's days, on their own, away from the file that hosts POST .../ask (docs: perms §4.6).
 registerBotHealthRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -602,8 +606,6 @@ routineChat = botsParts.chat;
 // `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
 // chat message's files are simply ignored and its words asked as before.
-// Talk's pictures are the cinema bot's engine, which is built further down: Talk asks for it at each message.
-let talkPictures: TalkPictures | null = null;
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
@@ -803,7 +805,21 @@ const scenes = cinema ? buildSceneService() : null;
 // own upload, so it needs the media service; with no media worker it says it is not set up.
 // It learns from the app too: creators say how their checked videos did, and once a day the engagement model is retrained from that.
 const watching = cinema ? createWatchCheck(media, cinema) : null;
-registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null });
+// Dubbing (src/cinema/dub, docs/dubbing.md): a person's video or recording in another language, in the voices of the people in it, with
+// the mouths re-synced where they are seen speaking. It reads their own upload, so it needs the media service. A dub that was going
+// when the server stopped carries on from its step a minute after it starts.
+const dubbing = cinema ? createDubService(media, cinema) : null;
+// Subtitles (src/cinema/subs, docs/subtitles.md): a person's recording or video subtitled in the language they want, timed to the words.
+// Like dubbing it reads their own upload, and a job that was going when the server stopped carries on a minute after it starts.
+const subtitling = cinema ? createSubtitleService(media, cinema) : null;
+registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing, subs: subtitling });
+if (dubbing || subtitling) {
+  const resume = setTimeout(() => {
+    if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));
+    if (subtitling) void subtitling.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the subtitle recovery failed"));
+  }, 60_000);
+  resume.unref?.();
+}
 if (watching) {
   void watching.check.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the watch check recovery failed"));
   const stopLearning = startWatchLearning(watching.learner, app.log);
