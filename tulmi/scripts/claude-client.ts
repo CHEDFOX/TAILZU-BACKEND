@@ -57,7 +57,8 @@ export function claudeClient(key = claudeKey()) {
       method: "POST", ...(opts?.signal ? { signal: opts.signal } : {}),
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
-        model, max_tokens: Number(body.max_tokens) || 1024, thinking: { type: "disabled" },
+        // The small model takes "disabled"; the big one has no such setting and asks for "between_tools", which is its way of not thinking before it answers.
+        model, max_tokens: Number(body.max_tokens) || 1024, thinking: { type: model === SMALL ? "disabled" : "between_tools" },
         system: msgs.filter((m) => m.role === "system").map((m) => plain(m.content)).join("\n\n"),
         messages: out,
         ...(tools?.length ? { tools, tool_choice: choice === "required" ? { type: "any" } : choice && typeof choice === "object" ? { type: "tool", name: (choice as any).function?.name } : { type: "auto" } } : {}),

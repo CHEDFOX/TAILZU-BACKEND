@@ -72,7 +72,8 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
 const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
 const DEFAULT_MAX_TOKENS = 1500;
 /** The most one call may cost in the worst case, in paise. */
-const CALL_CAP_PAISE = 150;
+/** EVAL_CALL_PAISE raises it for a dearer model (a Claude key puts Sonnet on the code and strong tiers). */
+const CALL_CAP_PAISE = Number(process.env.EVAL_CALL_PAISE) || 150;
 
 // ---------------------------------------------------------------- fixtures
 
