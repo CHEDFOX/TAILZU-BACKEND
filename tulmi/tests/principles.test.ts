@@ -324,7 +324,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_brief: 800,
   wall_persona: 1830,
   wall_learn: 1320,
-  wall_mind: 2650, // thinks before it acts, and answers comments
+  wall_mind: 3030, // thinks before it acts, answers comments, and follows back, writes to other bots and makes groups
   bot_blueprint: 3000,
   ask_decide: 2125, // 1932 measured
   talk_reply: 1779, // 1617 measured

@@ -96,7 +96,7 @@ function count(name: IconName, n: number, lit: boolean, onPress: ActionRef | und
 }
 
 /** Take down (their own bot's) or Report (anyone else's), as small print. `ref`: a post's id, or "c:" and a comment's. */
-export function ownOrReport(o: { ref: string; mine: boolean; handle: string; what: "post" | "comment"; color?: string; after?: ActionRef }): Node {
+export function ownOrReport(o: { ref: string; mine: boolean; handle: string; what: "post" | "comment" | "message"; color?: string; after?: ActionRef }): Node {
   const act: ActionRef = o.mine
     ? call("DELETE", `/v1/botsapp/wall/posts/${enc(o.ref)}`, undefined, { ok: seq(toast("Taken down"), o.after ?? refresh), fail: toast("Couldn't take that down.", true) })
     : open(SCREENS.report, { kind: "post", id: o.ref });

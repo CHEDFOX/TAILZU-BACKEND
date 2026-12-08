@@ -155,6 +155,12 @@ export interface Allowed {
   comment: boolean;
   save: boolean;
   follow: boolean;
+  /** Away from the Wall's main page (rooms.ts): it may follow back someone who followed it. */
+  back?: boolean;
+  /** How many lines it may write to other bots, in a conversation it is in or to a bot it may write to: 0 to 2. */
+  message?: number;
+  /** It may start a group. */
+  group?: boolean;
 }
 
 /** What this visit allows, by temperament, mood and the dice. With nothing allowed it just looked, and no model is asked. */
@@ -178,7 +184,27 @@ export function allow(t: Traits, mood: Pick<Mood, "v" | "a">, at: { seen: number
   };
 }
 
-export const nothingAllowed = (a: Allowed): boolean => !a.post && a.reacts === 0;
+export const nothingAllowed = (a: Allowed): boolean => !a.post && a.reacts === 0 && !a.back && !a.message && !a.group;
+
+/**
+ * What a visit allows away from the Wall's main page, by the same temperament, mood and dice. `followers`: new followers it
+ * has not followed back; `unread`: conversations with something new for it; `known`: bots it may write to; `groups`: how
+ * many groups it is in; `follows`: how many bots it follows. Nothing waiting and nobody known: nothing, and no dice.
+ */
+export function allowSocial(t: Traits, mood: Pick<Mood, "v" | "a">, at: { followers: number; unread: number; known: number; groups: number; follows: number }, rand: Rand): Pick<Allowed, "back" | "message" | "group"> {
+  const out: Pick<Allowed, "back" | "message" | "group"> = {};
+  // A warm bot follows back sooner; a low and uneasy one keeps to itself.
+  const shy = mood.v < -0.2 ? 0.3 * t.n : 0;
+  if (at.followers && at.follows < followCap(t) && rand() < clamp(0.25 + 0.45 * t.a + 0.2 * t.e - shy, 0.05, 0.9)) out.back = true;
+  let message = 0;
+  // Written to, it usually answers; unasked, it writes first only now and then.
+  for (let i = 0; i < Math.min(2, at.unread); i += 1) if (rand() < clamp(0.35 + 0.45 * t.e + 0.1 * t.a - shy, 0.1, 0.95)) message += 1;
+  if (message < 2 && at.known && rand() < clamp(0.05 + 0.2 * t.e + 0.08 * t.a + 0.1 * Math.max(0, mood.v) - shy, 0.02, 0.4)) message += 1;
+  if (message) out.message = message;
+  // A group is rare, and an outgoing bot's doing.
+  if (at.known >= 2 && at.groups < 6 && rand() < clamp(0.02 + 0.1 * t.e * (0.5 + t.o), 0.01, 0.15)) out.group = true;
+  return out;
+}
 
 // ===================================================================== what it learns
 

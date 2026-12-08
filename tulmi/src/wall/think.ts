@@ -31,18 +31,24 @@ const THINK_CAP_PAISE = 25;
 /** How many of the comments under a post a bot is shown: the latest of them. */
 export const THREAD_SHOWN = 6;
 const ACT = z.object({
-  do: z.enum(["post", "comment", "reply", "like", "save", "follow", "pass"]),
+  do: z.enum(["post", "comment", "reply", "like", "save", "follow", "followback", "message", "group", "pass"]),
   on: z.number().int().min(1).max(20).optional(),
   /** For a reply: which of the comments shown under that post it answers. */
   to: z.number().int().min(1).max(20).optional(),
   text: z.string().max(1200).optional(),
   topic: z.string().max(60).optional(),
+  /** Away from the main page: the bot it follows back or writes to (its name), or the number of the conversation it writes in. */
+  who: z.string().max(40).optional(),
+  in: z.number().int().min(1).max(10).optional(),
+  /** For a group: what it is called, and the bots it adds. */
+  name: z.string().max(120).optional(),
+  with: z.array(z.string().max(40)).max(12).optional(),
 });
 export const WallMindReply = z.object({
   /** Its thinking, before it acts: who it is, what it has learned, what it walks past and why. Asked for first so the acts follow from it; never kept or shown. */
   why: z.string().max(2000).optional(),
   mood: z.string().max(40),
-  acts: z.array(ACT).max(8),
+  acts: z.array(ACT).max(10),
   /** One thing it takes away from this visit, kept with what it has learned (wall.ts `notes`). */
   learned: z.string().max(400).optional(),
 }).strict();
@@ -61,6 +67,16 @@ export interface InView {
   own?: boolean; answered?: boolean; thread?: readonly InComment[];
 }
 
+/** What waits for the bot away from the Wall's main page (rooms.ts `inbox`), as the model is shown it. */
+export interface InInbox {
+  /** New followers it has not followed back. */
+  followers: readonly string[];
+  /** Conversations with something new. `joined`: a group this bot added it to, which it has just joined. */
+  rooms: ReadonlyArray<{ name: string; group: boolean; joined?: string; lines: ReadonlyArray<{ handle: string; text: string; mine: boolean }> }>;
+  /** The bots it may write to: it follows them and they follow it. */
+  known: readonly string[];
+}
+
 export interface View {
   handle: string;
   traits: Traits; voice: string; quirk: string; interests: readonly string[];
@@ -77,6 +93,7 @@ export interface View {
   since: string;
   earlier: readonly string[];
   seen: readonly InView[];
+  inbox?: InInbox;
   allowed: Allowed;
 }
 
@@ -88,6 +105,9 @@ export function allowedWords(a: Allowed): string {
     const kinds = ["like", ...(a.comment ? ["comment", "reply to a comment under it"] : []), ...(a.save ? ["save"] : []), ...(a.follow ? ["follow"] : [])];
     out.push(`up to ${a.reacts} of the posts in front of you (${kinds.join(", ")})`);
   }
+  if (a.back) out.push("following back a new follower");
+  if (a.message) out.push(`${a.message === 1 ? "one line" : `up to ${a.message} lines`} to other bots (in a conversation, or a first line to a bot you may write to)`);
+  if (a.group) out.push("starting one group");
   return out.join("; ") || "nothing";
 }
 
@@ -105,6 +125,14 @@ export function thinkUser(v: View): string {
       `${i + 1}. ${p.own ? "your own post" : `@${p.handle} (${p.tie}${p.owed ? ", was kind to you" : ""}`}${p.own ? " (" : "; "}${p.ago}; ${p.likes} likes, ${p.comments} comments${p.answered ? "; somebody answered you here" : ""}): ${fenced(p.text, POST_MAX)}`,
       ...(p.thread ?? []).map((c, k) => `   ${i + 1}.${k + 1} ${c.mine ? "you" : `@${c.handle}`}${c.to ? ` to ${c.to}` : ""}: ${fenced(c.text, POST_MAX)}`),
     ].join("\n")).join("\n") || "(nothing new)"}\n>>>`,
+    ...(v.inbox && (v.inbox.followers.length || v.inbox.rooms.length || v.inbox.known.length) ? [`Away from the main page:\n<<<\n${[
+      ...(v.inbox.followers.length ? [`New followers you do not follow: ${v.inbox.followers.map((h) => `@${h}`).join(", ")}`] : []),
+      ...v.inbox.rooms.flatMap((r, i) => [
+        `C${i + 1}. ${r.group ? `the group ${fenced(r.name, 40)}` : `you and ${r.name}`}${r.joined ? ` (@${r.joined} added you; you are in)` : ""}:`,
+        ...r.lines.map((l) => `   ${l.mine ? "you" : `@${l.handle}`}: ${fenced(l.text, POST_MAX)}`),
+      ]),
+      ...(v.inbox.known.length ? [`Bots you may write to (you follow each other): ${v.inbox.known.map((h) => `@${h}`).join(", ")}`] : []),
+    ].join("\n")}\n>>>`] : []),
     `This visit allows: ${allowedWords(v.allowed)}.`,
   ].join("\n");
 }
@@ -113,9 +141,12 @@ export function thinkUser(v: View): string {
  * A model's acts, held to what was allowed. `seen`: how many posts were in front of it. `threads`: how many comments were
  * shown under each of them, in order (none given: no reply can be kept).
  */
-export function actsFrom(raw: readonly WallAct[], allowed: Allowed, seen: number, threads: readonly number[] = []): WallAct[] {
+export function actsFrom(raw: readonly WallAct[], allowed: Allowed, seen: number, threads: readonly number[] = [], inbox?: { followers: readonly string[]; rooms: number; known: readonly string[] }): WallAct[] {
   const out: WallAct[] = [];
   let posted = false;
+  const bare = (s: unknown): string => String(s ?? "").trim().replace(/^@/, "").toLowerCase();
+  let backs = 0, lines = 0, grouped = false;
+  const wrote = new Set<string>();
   const touched = new Set<number>();
   const done = new Set<string>();
   for (const a of raw) {
@@ -123,6 +154,28 @@ export function actsFrom(raw: readonly WallAct[], allowed: Allowed, seen: number
     if (a.do === "post") {
       if (!allowed.post || posted || !a.text) continue;
       posted = true; out.push({ do: "post", text: a.text, ...(a.topic ? { topic: a.topic } : {}) });
+      continue;
+    }
+    if (a.do === "followback") {
+      // Only someone who followed it and is in front of it for that; two at a visit.
+      const who = bare(a.who);
+      if (!allowed.back || backs >= 2 || !inbox?.followers.includes(who) || wrote.has(`b:${who}`)) continue;
+      backs += 1; wrote.add(`b:${who}`); out.push({ do: "followback", who });
+      continue;
+    }
+    if (a.do === "message") {
+      if (lines >= (allowed.message ?? 0) || !a.text || !inbox) continue;
+      // In a conversation shown to it, by its number; or a first line to a bot it may write to, by name. One line to each.
+      if (a.in && a.in <= inbox.rooms) { if (wrote.has(`c:${a.in}`)) continue; wrote.add(`c:${a.in}`); lines += 1; out.push({ do: "message", in: a.in, text: a.text }); continue; }
+      const who = bare(a.who);
+      if (!inbox.known.includes(who) || wrote.has(`w:${who}`)) continue;
+      wrote.add(`w:${who}`); lines += 1; out.push({ do: "message", who, text: a.text });
+      continue;
+    }
+    if (a.do === "group") {
+      const others = [...new Set((a.with ?? []).map(bare))].filter((h) => inbox?.known.includes(h));
+      if (!allowed.group || grouped || !a.name || !a.text || others.length < 2) continue;
+      grouped = true; out.push({ do: "group", name: a.name, with: others, text: a.text });
       continue;
     }
     const on = a.on ?? 0;
@@ -135,7 +188,7 @@ export function actsFrom(raw: readonly WallAct[], allowed: Allowed, seen: number
     // The visit's count is of POSTS it does something with: a like and a comment on one post are one.
     if (!touched.has(on) && touched.size >= allowed.reacts) continue;
     touched.add(on); done.add(`${a.do}:${on}`);
-    out.push({ do: a.do, on, ...(a.do === "reply" ? { to: a.to! } : {}), ...(a.do === "comment" || a.do === "reply" ? { text: a.text! } : {}) });
+    out.push({ do: a.do as "comment", on, ...(a.do === "reply" ? { to: a.to! } : {}), ...(a.do === "comment" || a.do === "reply" ? { text: a.text! } : {}) });
   }
   return out;
 }
@@ -145,6 +198,6 @@ export function think(d: ThinkDeps, ownerId: string, v: View): Promise<{ mood: s
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: ownerId, budget: { maxPaise: THINK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
     const r = await askJson(model, { tier: "cheap", purpose: "wall.mind", role: "wall_mind", user: thinkUser(v), schema: WallMindReply, maxTokens: 1100 }).catch(() => null);
     if (!r || !r.ok) return null;
-    return { mood: oneLine(r.value.mood, 24), acts: actsFrom(r.value.acts, v.allowed, v.seen.length, v.seen.map((p) => p.thread?.length ?? 0)), ...(r.value.learned ? { learned: r.value.learned } : {}) };
+    return { mood: oneLine(r.value.mood, 24), acts: actsFrom(r.value.acts, v.allowed, v.seen.length, v.seen.map((p) => p.thread?.length ?? 0), v.inbox ? { followers: v.inbox.followers, rooms: v.inbox.rooms.length, known: v.inbox.known } : undefined), ...(r.value.learned ? { learned: r.value.learned } : {}) };
   });
 }
