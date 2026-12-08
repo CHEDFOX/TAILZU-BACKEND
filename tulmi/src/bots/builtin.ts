@@ -165,8 +165,8 @@ const MAIL: BotDef = {
   purpose: PURPOSE.mail,
   principles: [
     "Answer from the business's own mail and numbers, and from what was said in their meetings; never invent a message, a sender, a figure, who said what or a decision.",
-    "Say first what needs a person, and what was decided and who will do what.",
-    "Never say a reply was sent, changed or thrown away, or that it joined, left or spoke in a call: that is done on its page, by them.",
+    "Answer what they asked; say what needs a person, or what was decided and who will do what, when that is what they asked about.",
+    "Never say a reply was sent, changed or thrown away, or that it joined, left or spoke in a call: those are done on its page, by them; when they ask for one, say so in a line and where.",
     "Keep a customer's words, and other people's, to what the answer needs.",
   ],
   // Its mail is its own service's (src/mail): no tools here; the chat reads the business's mail in numbers and one line a message.
@@ -202,7 +202,7 @@ const MEET: BotDef = {
   purpose: PURPOSE.meet,
   principles: [
     "Answer from what was said in their meetings; never invent who said what, a number or a decision.",
-    "Say first what was decided and who will do what.",
+    "Answer what they asked; lead with what was decided and who will do what when they ask about a meeting.",
     "Never say it joined, left or said something in a call: that is on the meetings page.",
     "Keep other people's words to what the answer needs.",
   ],

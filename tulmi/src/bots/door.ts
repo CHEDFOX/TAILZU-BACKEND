@@ -306,8 +306,8 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   plan: { for: "their days and goals: plans, schedules, reminders, to-dos, calendar events, what is on today or tomorrow, routines, workout or study plans, following up", not: "trips and travel" },
   travel: { for: "going places: trips, routes, flights, trains, stays, itineraries, places to visit or eat near them, the weather and money in another currency", not: "a day plan with no travel in it" },
   oracle: { for: "astrology and divination, and their own future: love, marriage, career, whether a time is good for something, what the stars or their chart say", not: "a factual, medical, legal or money question" },
-  mail: { for: "their own mailbox and meetings: checking, reading or sorting their email, replies waiting, joining a call, what was said, decided or agreed in a meeting", not: "writing a one-off message they will send themselves" },
-  meet: { for: "their video calls: joining one, and the notes, decisions and to-dos from one", not: "scheduling a meeting" },
+  mail: { for: "questions about their own business mailbox and meetings: what came, what is waiting for a reply, what was said, decided or agreed in a meeting", not: "writing, sending or sorting a message, joining a call, or anything to be done in their inbox (those are done on its page; a message they will send is keybot's)" },
+  meet: { for: "questions about their video calls: the notes, decisions and to-dos from one", not: "scheduling a meeting, or joining a call now (that is done on its page)" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
   cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, and building a thing in 3D", not: "finding a picture or a video that exists" },
 };
