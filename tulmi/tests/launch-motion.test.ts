@@ -5,7 +5,8 @@
  * not; the routes serve it and only the admin pushes or takes one back. When the app's repo sits beside this one, its
  * own compiler plays the same file.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Fastify from "fastify";
@@ -26,6 +27,10 @@ import {
   resetLaunchForTests, type LaunchSpec,
 } from "../src/experience/phone/launch.js";
 // eslint-disable-next-line import/first
+import {
+  activeFace, checkFace, dropPushedFace, faceBox, faceLanding, faceRig, pushFace, pushedFaceFile, type FaceSpec,
+} from "../src/experience/phone/launchFace.js";
+// eslint-disable-next-line import/first
 import { registerLaunchRoutes } from "../src/routes/app/launchMotion.js";
 // eslint-disable-next-line import/first
 import { buildBootstrap } from "../src/experience/bootstrap/bootstrap.js";
@@ -38,6 +43,7 @@ beforeEach(() => {
   resetConfigForTests();
   rmSync(pushedLaunchFile(), { force: true });
   rmSync(pushedGlassesFile(), { force: true });
+  rmSync(pushedFaceFile(), { force: true });
   rmSync(join(CONTROL, "launch-art"), { recursive: true, force: true });
   resetLaunchForTests();
 });
@@ -224,3 +230,130 @@ describe("the glasses: today's launch, on the same path", () => {
     }
   });
 });
+
+// ===================================================================== the launch that ends on the bot's face (format 3)
+
+const FACE_FILE = new URL("../../shared/launch/face.json", import.meta.url);
+const face = () => JSON.parse(readFileSync(FACE_FILE, "utf8")) as FaceSpec;
+
+describe("the face look (format 3): the glasses fly to Xobe's header and the head grows round them", () => {
+  it("the file passes, and says where it ends: points from the screen's left and the safe area's top", () => {
+    const f = face();
+    expect(checkFace(f)).toEqual([]);
+    expect(f).toMatchObject({ format: 3, wait: { length: 1300, hold: 200, first: 1500 }, open: { length: 2900, handAt: 1700 }, land: { x: 35, y: 30, width: 23.5 } });
+    // The dissolve the app plays for Reduce Motion, and when what is under it has no face: format 2's opening.
+    expect(f.calm).toEqual(glasses().open);
+    expect(activeFace()?.v).toBe(f.v);
+    expect(JSON.stringify(f).length, "small enough to ride every capable phone's bootstrap").toBeLessThan(4000);
+  });
+
+  it("finds what the app would not play", () => {
+    const f = face(), at = (more: Record<string, unknown>) => checkFace({ ...f, ...more });
+    expect(at({})).toEqual([]);
+    expect(at({ format: 2 })).toEqual(["format: 3"]);
+    expect(at({ colour: "red" })).toEqual(["colour: not something the face look has"]);
+    // The head is the build's own, round the build's own glasses: no server art, no rig.
+    expect(at({ art: ART })).toEqual(["art: not something the face look has"]);
+    expect(at({ rig: RIG })).toEqual(["rig: not something the face look has"]);
+    expect(at({ land: undefined })).toEqual(["land: { x, y, width }, points from the screen's left and the safe area's top"]);
+    expect(at({ land: { x: 35, y: 30, width: 2 } })).toEqual(["land.width: 8 to 120 pt"]);
+    expect(at({ land: { x: -1, y: 900, width: 23.5, z: 1 } })).toHaveLength(3);
+    expect(at({ calm: undefined })).toHaveLength(1);
+    // `end` is the landing's size, read in open only.
+    expect(at({ open: { ...f.open, size: "lerp(1, end, 1)" } })).toEqual([]);
+    expect(at({ wait: { ...f.wait, scale: "1 + end" } })).toEqual(["wait.scale: unknown name end"]);
+    expect(at({ calm: { ...f.calm, shown: "end" } })).toEqual(["calm.shown: unknown name end"]);
+    expect(at({ open: { ...f.open, handAt: 5000 } })).toEqual(["open.handAt: inside the phase (at most its length)"]);
+    expect(at({ open: { ...f.open, fly: "go(" } }).length).toBeGreaterThan(0);
+    expect(at({ open: { ...f.open, wobble: 1 } })).toEqual(["open.wobble: not something open has"]);
+    expect(at({ open: { ...f.open, let: [["e", "t/L"]] } })).toContain("open.let: e is a constant (pi, tau, e)");
+    expect(at({ open: { ...f.open, length: 10 } })).toContain("open.length: 200 to 8000 ms");
+    expect(at({ open: { ...f.open, fly: "require('fs')" } })).not.toEqual([]);
+    expect(checkFace({ ...f, v: 0 })).toEqual(["v: a whole number, 1 or more"]);
+    expect(checkFace([])).toEqual(["a face look is an object"]);
+  });
+
+  it("is served to a build that says LaunchFace only: every other build keeps format 2, byte for byte", () => {
+    const g = glasses(), f = face();
+    expect(launchFlags()["app.splash.look"]).toEqual(g);
+    expect(launchFlags(false)["app.splash.look"]).toEqual(g);
+    expect(launchFlags(true)["app.splash.look"]).toEqual(f);
+    // The older motion rides along for the builds that play it, whatever the look.
+    expect(launchFlags(true)["app.launch"]).toEqual(activeLaunch());
+    const flags = (o: { launchFace?: boolean; formFactor?: "desktop" } = {}) => (buildBootstrap({ onboarded: true, ...o }).flags ?? {}) as Record<string, unknown>;
+    expect(flags()["app.splash.look"]).toEqual(g);
+    expect(flags({ launchFace: false })["app.splash.look"]).toEqual(g);
+    expect(flags({ launchFace: true })["app.splash.look"]).toEqual(f);
+    expect(flags({ launchFace: true, formFactor: "desktop" })["app.splash.look"]).toBeUndefined();
+    // 8.9.2's rule (control rules, shared/launch/rules) works on knobs that are not in the look: it stays as it was.
+    expect(g).toMatchObject({ format: 2 });
+  });
+
+  it("a pushed face look with a higher v is served and kept across a restart; taking it back serves the file's", () => {
+    const f = face(), next = { ...f, v: f.v + 1, land: { ...f.land, y: 31 } };
+    expect(pushFace({ ...f })).toMatchObject({ ok: false, status: 409 });
+    expect(pushFace({ ...next, open: { ...f.open, fly: "boom(" } })).toMatchObject({ ok: false, status: 400 });
+    expect(pushFace(next, { dry: true })).toEqual({ ok: true, v: f.v + 1 });
+    expect(activeFace()?.v, "a dry run keeps nothing").toBe(f.v);
+    expect(pushFace(next)).toEqual({ ok: true, v: f.v + 1 });
+    resetLaunchForTests();
+    expect(activeFace()).toMatchObject({ v: f.v + 1, land: { y: 31 } });
+    expect(launchFlags(true)["app.splash.look"]).toMatchObject({ land: { y: 31 } });
+    // The header's face follows what is served: one number moves the launch's landing and the face it lands on.
+    expect(faceLanding()?.land.y).toBe(31);
+    dropPushedFace();
+    expect(activeFace()?.v).toBe(f.v);
+  });
+
+  it("a pushed face look that is not whole is never served: the file's stands", () => {
+    // Checked again when read, so a damaged file on the control volume cannot reach a phone.
+    writeFileSyncJson(pushedFaceFile(), { ...face(), v: 9, land: { x: 1 } });
+    resetLaunchForTests();
+    expect(activeFace()?.v, "the file's, the pushed one is not whole").toBe(face().v);
+  });
+
+  it("draws the header's face to the same numbers: the glass is land.width wide and its middle is at land, from art geometry the app generated", () => {
+    const rig = faceRig()!, land = face().land;
+    expect(rig).toMatchObject({ size: 1200, points: 180, glass: { w: 1120 }, head: { w: 2073.7, h: 2073.7 } });
+    const b = faceBox(land, rig);
+    // The glass's share of the picture, drawn at this size, is the landing's width.
+    expect(b.w * (rig.glass.w / rig.head.w)).toBeCloseTo(land.width, 6);
+    // And the picture's top left, from the glasses' middle, puts the middle back at the glass's own place in the picture.
+    const s = b.w / rig.head.w, gx = rig.glass.x + rig.glass.w / 2, gy = rig.glass.y + rig.glass.h / 2;
+    expect(-b.left / s + rig.head.x).toBeCloseTo(gx, 6);
+    expect(-b.top / s + rig.head.y).toBeCloseTo(gy, 6);
+    // The head's ring is 43.5 pt: the box the face PNG (44 pt at 1x) is drawn in.
+    expect(b.w).toBeGreaterThan(43);
+    expect(b.w).toBeLessThan(44);
+  });
+
+  it("the routes: the face look served to anyone, pushed and taken back only by the admin", async () => {
+    const app = Fastify();
+    registerLaunchRoutes(app, { rateLimit: undefined });
+    await app.ready();
+    const f = face(), admin = { "x-admin-secret": ENV.ADMIN_SECRET };
+    const got = await app.inject({ method: "GET", url: "/v1/launch/face" });
+    expect(got.json()).toMatchObject({ v: f.v, format: 3 });
+    expect((await app.inject({ method: "GET", url: "/v1/launch/face", headers: { "if-none-match": String(got.headers.etag) } })).statusCode).toBe(304);
+    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/face", payload: { ...f, v: f.v + 1 } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/face", headers: admin, payload: { ...f, v: f.v + 1, open: { ...f.open, fly: "x(" } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/face?dry=1", headers: admin, payload: { ...f, v: f.v + 1 } })).json()).toMatchObject({ ok: true, dry: true });
+    expect((await app.inject({ method: "PUT", url: "/v1/admin/launch/face", headers: admin, payload: { ...f, v: f.v + 1 } })).json()).toMatchObject({ ok: true, v: f.v + 1 });
+    expect((await app.inject({ method: "DELETE", url: "/v1/admin/launch/face", headers: admin })).json()).toMatchObject({ ok: true, v: f.v });
+    await app.close();
+  });
+
+  it("the art's geometry is the app's own, when the app's repo sits beside this one", () => {
+    let theirs: string;
+    try { theirs = readFileSync(new URL("../../../TAILZU-FRONTEND/app/src/launch/launchRig.ts", import.meta.url), "utf8"); } catch { return; }
+    const rig = faceRig()!, head = `head: { x: ${rig.head.x}, y: ${rig.head.y}, w: ${rig.head.w}, h: ${rig.head.h} }`;
+    expect(theirs).toContain(head);
+    expect(theirs).toContain(`glass: { x: ${rig.glass.x}, y: ${rig.glass.y}, w: ${rig.glass.w}, h: ${rig.glass.h}, rTop: ${rig.glass.rTop}, rBottom: ${rig.glass.rBottom} }`);
+  });
+});
+
+/** A JSON file written where a pushed look is kept, as a hand might leave it. */
+function writeFileSyncJson(path: string, body: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(body));
+}

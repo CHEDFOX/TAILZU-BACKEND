@@ -15,12 +15,19 @@
  *   GET    /v1/launch/art/<name>.png          an art file (public, cached): a pushed one, else shared/launch/art's
  *   PUT    /v1/admin/launch/art/<name>.png    keep one (ADMIN_SECRET, content-type image/png, a PNG, at most 2 MB)
  *   DELETE /v1/admin/launch/art/<name>.png    drop a pushed one
+ *
+ * The launch that ends on the bot's face (look format 3, phone/launchFace.ts; served as "app.splash.look" only to a build that
+ * says LaunchFace, every other build gets the glasses look above):
+ *   GET    /v1/launch/face                 the face look served now (public, cached)
+ *   PUT    /v1/admin/launch/face[?dry=1]   push one (ADMIN_SECRET): checked as the app reads it, v above the one served
+ *   DELETE /v1/admin/launch/face           take a pushed one back: shared/launch/face.json is served again
  */
 import type { FastifyInstance } from "fastify";
 import { requireAdmin } from "../../control/index.js";
 import {
   ART_MAX_BYTES, activeGlasses, activeLaunch, dropArt, dropPushedGlasses, dropPushedLaunch, launchArt, pushArt, pushGlasses, pushLaunch,
 } from "../../experience/phone/launch.js";
+import { activeFace, dropPushedFace, pushFace } from "../../experience/phone/launchFace.js";
 
 const LAUNCH_ROUTE = "/v1/launch";
 const LAUNCH_ADMIN_ROUTE = "/v1/admin/launch";
@@ -72,6 +79,29 @@ export function registerLaunchRoutes(app: FastifyInstance, deps: { rateLimit: un
     if (!requireAdmin(req, reply)) return;
     dropPushedGlasses();
     return reply.send({ ok: true, v: activeGlasses()?.v ?? null });
+  });
+
+  app.get(`${LAUNCH_ROUTE}/face`, rl, async (req, reply) => {
+    const f = activeFace();
+    if (!f) return reply.code(404).send({ code: "not_found", message: "No face look on this server" });
+    const etag = `"face-${f.v}"`;
+    reply.header("etag", etag).header("cache-control", "public, max-age=300");
+    if (req.headers["if-none-match"] === etag) return reply.code(304).send();
+    return reply.send(f);
+  });
+
+  app.put(`${LAUNCH_ADMIN_ROUTE}/face`, rl, async (req, reply) => {
+    if (!requireAdmin(req, reply)) return;
+    const dry = (req.query as { dry?: string } | undefined)?.dry === "1";
+    const r = pushFace(req.body, { dry });
+    if (!r.ok) return reply.code(r.status).send({ code: r.status === 409 ? "conflict" : "bad_request", errors: r.errors });
+    return reply.send({ ok: true, v: r.v, dry });
+  });
+
+  app.delete(`${LAUNCH_ADMIN_ROUTE}/face`, rl, async (req, reply) => {
+    if (!requireAdmin(req, reply)) return;
+    dropPushedFace();
+    return reply.send({ ok: true, v: activeFace()?.v ?? null });
   });
 
   app.get(`${LAUNCH_ROUTE}/art/:name`, rl, async (req, reply) => {

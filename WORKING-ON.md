@@ -1,5 +1,12 @@
 # Being built right now (read before you start)
 
+## 8 Dec: THE LAUNCH FLIES TO XOBE'S FACE (format 3, capability `LaunchFace`)
+
+Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`
+(`launchFlags(face)`), `bootstrap.ts`, `appScreens.ts`, `routes/app/launchMotion.ts`, `bots/screens/shell/modeHead.ts`
+(`HEAD`, `faceMark`), `talkDoor.ts`, code `overview.ts`/`meet.ts` (dots), `bots/lint.ts`. Deploy the server before the app build; no
+migration. Remove this item when it lands. docs/launch.md "Format 3".
+
 ## 7 Dec: A MAP OF EVERY CONNECTED SITE
 
 X0 knew one page of a site, its orders. Now each site they connect is mapped while they are signed in: the address of

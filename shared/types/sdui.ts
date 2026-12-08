@@ -1813,6 +1813,16 @@ export const PERSON_BOT_LOOK_CAPABILITY = "PersonBotLook";
  */
 export const FONT_BRICOLAGE_CAPABILITY = "FontBricolage";
 /**
+ * NOT A COMPONENT (the phone): the build ends its launch on the bot's face. It carries the head's art (assets/launch/head.png) and
+ * the header's face (assets/launch/face.png, an Image `source: { asset: "LaunchFace" }`), and plays launch look format 3
+ * (experience/phone/launchFace.ts): the glasses fly to Xobe's header and the head grows round them. Said only by a build whose
+ * native splash is plain black (8.9.3 on). To a build that says it, Xobe's header draws that face where the dotted mark was and
+ * the bootstrap's "app.splash.look" is format 3; every other build keeps the dotted mark and format 2.
+ */
+export const LAUNCH_FACE_CAPABILITY = "LaunchFace";
+/** The bundled picture (app/src/media/resolveMedia.ts BUNDLED_ASSETS) of the bot's face, for an Image's `source: { asset }`. */
+export const LAUNCH_FACE_ASSET = "LaunchFace";
+/**
  * NOT A COMPONENT (the phone): a notification button that opens the app (Pay, Send, No, Open map) hands its id to the push's screen as
  * the `button` param; a plain tap on the notification has none. The hand-off screens open WhatsApp, UPI or Maps only for the button.
  */

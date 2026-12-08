@@ -877,3 +877,80 @@ describe("a picture the bot made, in the thread", () => {
     expect(lintTree(s.root!)).toEqual([]);
   });
 });
+
+// ===================================================================== 4. Xobe's header: the bot's face where the dotted mark was
+
+describe("Xobe's header wears the bot's face, for a build that plays the launch that ends on it", () => {
+  const build = (can: (c: string) => boolean, o: { client?: "phone" | "desktop"; api?: Record<string, unknown>; spaces?: boolean } = {}) =>
+    buildBotsScreen({
+      screenId: SCREENS.talk, client: o.client ?? "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: can } as unknown as Set<string>, desk: { pages: o.client === "desktop", notes: true }, ...(o.spaces === false ? { spaces: false } : {}),
+    }, fakeDeps({ api: o.api ?? (TALK_API as Record<string, unknown>) }));
+  const faceOf = (s: { root?: unknown }) => walk(s.root as never).find((n) => n.type === "Image" && (n.props?.source as { asset?: string } | undefined)?.asset === "LaunchFace");
+  const everything = () => true;
+  const withoutFace = (c: string) => c !== "LaunchFace";
+
+  it("draws the face as a picture the build carries; older builds keep the dotted mark", async () => {
+    const s = await build(everything);
+    expect(faceOf(s), "the face").toBeTruthy();
+    expect(JSON.stringify(s)).not.toContain("LiveMark");
+    expect(lintTree(s.root!)).toEqual([]);
+    const old = await build(withoutFace);
+    expect(faceOf(old)).toBeUndefined();
+    expect(JSON.stringify(old)).toContain("LiveMark");
+    // The window never has it: it plays no launch.
+    expect(faceOf(await build(everything, { client: "desktop" }))).toBeUndefined();
+  });
+
+  it("does what the dotted mark did: a tap opens your people and spaces, and with Spaces off it opens nothing", async () => {
+    const press = (s: { root?: unknown }) => walk(s.root as never).find((n) => n.props?.accessibilityLabel === "Your people and spaces");
+    const on = press(await build(everything))!;
+    expect(on.on?.onPress).toEqual({ kind: "navigate", screenId: SCREENS.spaces });
+    const dots = walk((await build(withoutFace)).root!).find((n) => n.type === "LiveMark")!;
+    expect(dots.on?.onPress, "the same tap on the dotted mark").toEqual(on.on?.onPress);
+    expect(dots.props?.label).toBe("Your people and spaces");
+    const off = await build(everything, { spaces: false });
+    expect(faceOf(off)).toBeTruthy();
+    expect(press(off)).toBeUndefined();
+    expect(walk(off.root!).some((n) => n.type === "Image" && n.props?.accessibilityLabel === "X0 Bot" && !n.on)).toBe(true);
+  });
+
+  it("lands the glasses on the numbers the launch says: their middle at (land.x, land.y) from the safe area's top left, the glass land.width wide", async () => {
+    const { faceRig, activeFace, faceBox } = await import("../src/experience/phone/launchFace.js");
+    const { HEAD } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const land = activeFace()!.land, rig = faceRig()!;
+    const s = await build(everything);
+    const img = faceOf(s)!, st = img.style as Record<string, number>;
+    // The slot the dotted mark had: HEAD.mark square at the row's left, centred on the row; the pinned head is under the safe area's top.
+    const slot = walk(s.root!).find((n) => (n.children ?? []).includes(img))!, ss = slot.style as Record<string, number>;
+    expect(ss).toMatchObject({ width: HEAD.mark, height: HEAD.mark });
+    const slotX = HEAD.padX, slotY = HEAD.padTop + (HEAD.row - HEAD.mark) / 2;
+    const k = st.width / rig.head.w, gx = rig.glass.x + rig.glass.w / 2, gy = rig.glass.y + rig.glass.h / 2;
+    // Where the glasses' middle is on the screen, from what the node says.
+    const midX = slotX + st.left + (gx - rig.head.x) * k, midY = slotY + st.top + (gy - rig.head.y) * k;
+    expect(midX).toBeCloseTo(land.x, 1);
+    expect(midY).toBeCloseTo(land.y, 1);
+    expect(rig.glass.w * k).toBeCloseTo(land.width, 1);
+    expect(st.width).toBeCloseTo(faceBox(land, rig).w, 1);
+    // The pinned head really is laid out that way: 12 over it, 20 at the side, the mark's slot in a row as tall as the switcher.
+    const pinned = (s.root as { children: Array<{ style?: Record<string, number> }> }).children[0]!;
+    expect(pinned.style).toMatchObject({ paddingTop: HEAD.padTop, paddingHorizontal: HEAD.padX });
+  });
+
+  it("keeps the dotted mark while Xobe's welcome fades the head in, so the launch never lands on nothing", async () => {
+    const ARRIVAL = "GET /v1/bots/first-run/arrival";
+    const welcome = await build(everything, { api: { ...(TALK_EMPTY_API as Record<string, unknown>), [ARRIVAL]: { due: true, kind: "first" } } });
+    expect(faceOf(welcome)).toBeUndefined();
+    expect(JSON.stringify(welcome)).toContain("LiveMark");
+    // Any other empty chat has the face.
+    expect(faceOf(await build(everything, { api: TALK_EMPTY_API as Record<string, unknown> }))).toBeTruthy();
+  });
+
+  it("is in Xode's pinned head too, and not where the head is drawn lower (its setup stage)", async () => {
+    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const ctx = { client: "phone", can: { has: () => true }, live: { bots: [], now: 0 }, user: { id: U } } as never;
+    const has = (n: unknown) => JSON.stringify(n).includes('"asset":"LaunchFace"');
+    expect(has(modeHead(ctx, "code"))).toBe(true);
+    expect(has(modeHead(ctx, { mode: "code", dots: true }))).toBe(false);
+  });
+});

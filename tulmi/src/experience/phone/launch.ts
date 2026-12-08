@@ -14,6 +14,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkLets, checkNumber } from "../bots/blip.js";
+import { activeFace, resetFaceForTests } from "./launchFace.js";
+import { sharedFile } from "./launchFiles.js";
 
 /** The format this release's app plays (launchMotion.ts LAUNCH_FORMAT). */
 const LAUNCH_FORMAT = 1;
@@ -250,19 +252,6 @@ function checkRig(v: unknown): string[] {
   return errs;
 }
 
-function sharedFile(...parts: string[]): string | null {
-  let here = "";
-  try { here = dirname(fileURLToPath(import.meta.url)); } catch { /* a bundle without a file address: no file */ }
-  const candidates = [
-    process.env.TULMI_SHARED_DIR && resolve(process.env.TULMI_SHARED_DIR, ...parts),
-    here && resolve(here, "..", "..", "..", "..", "shared", ...parts),
-    here && resolve(here, "..", "..", "..", "..", "..", "..", "shared", ...parts),
-    resolve(process.cwd(), "..", "shared", ...parts),
-    resolve(process.cwd(), "shared", ...parts),
-  ].filter(Boolean) as string[];
-  return candidates.find((p) => existsSync(p)) ?? null;
-}
-
 /** Where a pushed glasses look is kept (beside a pushed launch). */
 export function pushedGlassesFile(): string {
   return join(process.env.CONTROL_DIR || "/data/control", "glasses.json");
@@ -365,10 +354,14 @@ export function dropArt(name: string): boolean {
 /**
  * A phone's bootstrap flags: the motion, whole, as "app.launch" (the builds before the visor play it), and the glasses
  * look as "app.splash.look" (the visor builds draw it). Each kept by the app and played from its next start.
+ *
+ * WHICH LOOK A BUILD GETS is decided here and nowhere else. A build that says "LaunchFace" (`face`: it has the head's art, and
+ * Xobe's header draws the face for it, bots/screens/shell/modeHead.ts) is served the face look, format 3 (launchFace.ts), while
+ * one is being served; every other build, including 8.9.2 and 8.9.3 as shipped, is served format 2 as it always was.
  */
-export function launchFlags(): Record<string, unknown> {
-  const c = activeLaunch(), g = activeGlasses();
-  return { ...(c ? { "app.launch": c } : {}), ...(g ? { "app.splash.look": g } : {}) };
+export function launchFlags(face = false): Record<string, unknown> {
+  const c = activeLaunch(), look = (face ? activeFace() : null) ?? activeGlasses();
+  return { ...(c ? { "app.launch": c } : {}), ...(look ? { "app.splash.look": look } : {}) };
 }
 
 export function resetLaunchForTests(): void {
@@ -376,4 +369,5 @@ export function resetLaunchForTests(): void {
   pushed = undefined;
   fileGlasses = undefined;
   pushedGlasses = undefined;
+  resetFaceForTests();
 }

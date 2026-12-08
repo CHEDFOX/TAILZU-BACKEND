@@ -36,7 +36,7 @@ export function meet(ctx: BotsCtx, d: MeetData | undefined): ScreenResponse {
       // place, as on every getting-started step.
       ...(stage ? {} : { pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] }),
       body: [
-        ...(stage ? [setupTop(modeHead(ctx, "code"), stage)] : [row([blip("think", 210)], { justifyContent: "center" })]),
+        ...(stage ? [setupTop(modeHead(ctx, { mode: "code", dots: true }), stage)] : [row([blip("think", 210)], { justifyContent: "center" })]),
         col([title("Hi, I'm Xode.", { size: 30, tracking: -0.8, lineHeight: 36 }), body("Tell me what you want built or fixed. I'll do the work and show you the proof.", { color: C.grey70 })], { gap: 8 }),
         col(how.map((h, i) => row([numberDot(i + 1, "plain", 24), body(h, { style: { flexShrink: 1 } })], { gap: 12 })), { gap: 14 }),
         ...offLine,
