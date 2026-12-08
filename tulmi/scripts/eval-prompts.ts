@@ -72,7 +72,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
 const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, cinema_direct: 8000, cinema_revise: 8000, cinema_scene: 4000, bot_memory: 400, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
 const DEFAULT_MAX_TOKENS = 1500;
 /** What of an answer reaches the person. The writer's <intent> is its own note and never leaves the server: only <send> is checked. */
-const reaches = (role: RoleId, text: string): string => (role === "writer" ? /<send>([\s\S]*?)(<\/send>|$)/.exec(text)?.[1] ?? text : text);
+const reaches = (role: RoleId, text: string): string => (role === "writer" ? /<send>[\s\S]*?(<\/send>|$)/.exec(text)?.[0] ?? text : text);
 /** How much of a failed case is printed. EVAL_SHOW=2000 to read a whole answer. */
 const SHOW_OUT = Number(process.env.EVAL_SHOW) || 200;
 const SHOW_IN = Number(process.env.EVAL_SHOW) ? Number(process.env.EVAL_SHOW) * 2 : 120;

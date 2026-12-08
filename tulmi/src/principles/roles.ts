@@ -639,7 +639,7 @@ const ROLE_TABLE = {
     principles: ["core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "safe.secrets", "out.json"],
     contract: '{"add":["a stable fact, 160 characters at most"],"drop":[numbers of facts in the list that are no longer true],"summary":"under 600 characters"}\n'
       + "add: only what the owner said about themselves that lasts (a preference, a name, a routine, a goal, a limit), at most 3 a turn; never a feeling, health, politics, a one-off request, another person's details or anything secret. "
-      + "summary: what the talk is about and what is still open, in the owner's language; a password, key or code that was said is left out of it, value and all.",
+      + "summary: what the talk is about and what is still open, in the owner's language; where a password, key or code was said, write only that a secret was shared, never the secret itself.",
   },
   // A bot's answer, drawn (src/show/design.ts): the building blocks below its words, or none. The blocks are src/show/types.ts.
   bot_show: {
