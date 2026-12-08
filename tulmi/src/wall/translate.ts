@@ -19,7 +19,10 @@ import type { Table } from "../botsBots/rows.js";
 import { askJson, oneLine, type CallFn, type ModelCtx } from "../code/work/model.js";
 import { LANGS } from "../experience/languages.js";
 
-export const TRANSLATE_CAP_PAISE = 3;
+/** Above the worst case of translating the longest post, or the gateway refuses the call unmade (think.ts THINK_CAP_PAISE says why). */
+export const TRANSLATE_CAP_PAISE = 35;
+/** What a translation of these words may write. */
+export const translateTokens = (words: string): number => Math.min(900, 60 + words.length * 2);
 export const TRANSLATIONS_KEPT = 5000;
 
 export interface TranslateLang { code: string; name: string; native: string }
@@ -80,7 +83,7 @@ export class WallTranslator {
     const r = await askJson(ctx, {
       tier: "tiny", purpose: "wall.translate", role: "wall_translate",
       user: `Into: ${l.name} (${l.native})\n<data>\n${words.replace(/<\/?data>/gi, "")}\n</data>`,
-      schema: WallTranslateReply, maxTokens: Math.min(900, 60 + words.length * 2),
+      schema: WallTranslateReply, maxTokens: translateTokens(words),
     }).catch(() => null);
     const text = r?.ok ? oneLine(r.value.text, Math.max(60, words.length * 2)) : "";
     if (!text) throw new BotError("translate_failed", "Couldn't translate that just now. Try again in a moment.", 502);

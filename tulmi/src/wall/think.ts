@@ -27,7 +27,13 @@ import { neutral } from "../bots/prompt.js";
 import { moodWord, traitWords, type Allowed, type Mood, type Traits } from "./mind.js";
 import { POST_MAX } from "./words.js";
 
-const THINK_CAP_PAISE = 25;
+/**
+ * The most one call may cost. The gateway refuses a call BEFORE it is made unless this covers its worst case: all of what
+ * is sent, and every token of maxTokens written, at the price of the dearest model on the tier (brain/money.ts). So it has
+ * to be above that, or no call is ever made; what a call really costs is a small part of it (tests/wall-money.test.ts).
+ */
+export const THINK_CAP_PAISE = 140;
+export const THINK_MAX_TOKENS = 1100;
 /** How many of the comments under a post a bot is shown: the latest of them. */
 export const THREAD_SHOWN = 6;
 const ACT = z.object({
@@ -196,7 +202,7 @@ export function actsFrom(raw: readonly WallAct[], allowed: Allowed, seen: number
 export function think(d: ThinkDeps, ownerId: string, v: View): Promise<{ mood: string; acts: WallAct[]; learned?: string } | null> {
   return inRequestSpend(async () => {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: ownerId, budget: { maxPaise: THINK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-    const r = await askJson(model, { tier: "cheap", purpose: "wall.mind", role: "wall_mind", user: thinkUser(v), schema: WallMindReply, maxTokens: 1100 }).catch(() => null);
+    const r = await askJson(model, { tier: "cheap", purpose: "wall.mind", role: "wall_mind", user: thinkUser(v), schema: WallMindReply, maxTokens: THINK_MAX_TOKENS }).catch(() => null);
     if (!r || !r.ok) return null;
     return { mood: oneLine(r.value.mood, 24), acts: actsFrom(r.value.acts, v.allowed, v.seen.length, v.seen.map((p) => p.thread?.length ?? 0), v.inbox ? { followers: v.inbox.followers, rooms: v.inbox.rooms.length, known: v.inbox.known } : undefined), ...(r.value.learned ? { learned: r.value.learned } : {}) };
   });
