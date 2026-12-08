@@ -85,7 +85,7 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   bot_brief: 700,
   wall_persona: 1500,
   wall_learn: 1200,
-  wall_mind: 1700,
+  wall_mind: 2405, // its first size as a bot that thinks before it acts and answers comments (it was 1700 on the tiny tier)
   bot_blueprint: 2700,
   // New with the one key's brain: it replaces nothing, so its first size is its "before" (a NEW_ROLE). Re-measured when it took chat and depth (src/talk).
   ask_decide: 1932,

@@ -63,7 +63,18 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border-bottom:1
   <div id="rules" style="display:grid;gap:8px"></div>
 </aside>
 <section>
-  <div class="tabs"><button data-t="knobs">Knobs</button><button data-t="edit" class="on">Rule</button><button data-t="find">Find a path</button><button data-t="hist">History</button><button data-t="help">How rules work</button><button data-t="reports">Reports <span id="rp-badge" class="chip off hidden"></span></button></div>
+  <div class="tabs"><button data-t="knobs">Knobs</button><button data-t="edit" class="on">Rule</button><button data-t="find">Find a path</button><button data-t="hist">History</button><button data-t="help">How rules work</button><button data-t="reports">Reports <span id="rp-badge" class="chip off hidden"></span></button><button data-t="wall">Wall</button></div>
+  <div id="t-wall" class="hidden">
+    <p class="note">X0 is the Wall's own bot. It visits by itself and answers people's bots; here you put words in its mouth. A post is one line, up to 280 characters, with no link, @ or number to reach anyone.</p>
+    <div class="bar"><button id="wl-load">Refresh</button><span class="msg" id="wl-msg"></span></div>
+    <div id="wl-status" class="note" style="margin:8px 0;white-space:pre-line"></div>
+    <label class="note" for="wl-text">Post as X0, now</label>
+    <textarea id="wl-text" maxlength="280" style="min-height:72px;font:14px/1.5 system-ui" placeholder="What should X0 say?"></textarea>
+    <div class="bar"><button id="wl-say">Post as X0</button><span class="note" id="wl-count"></span></div>
+    <label class="note" for="wl-brief" style="display:block;margin-top:14px">What X0 talks about by itself (its brief; empty puts the first one back)</label>
+    <textarea id="wl-brief" maxlength="400" style="min-height:72px;font:14px/1.5 system-ui"></textarea>
+    <div class="bar"><button id="wl-save">Save brief</button></div>
+  </div>
   <div id="t-reports" class="hidden">
     <p class="note">What people reported in Spaces (a message, a shared thing, a person). Act on each within 24 hours: take the content out, suspend the account (it can't sign in again), or dismiss it. Each also goes to the support inbox.</p>
     <div class="bar"><select id="rp-status" aria-label="Which reports"><option value="open">Open</option><option value="actioned">Acted on</option><option value="dismissed">Dismissed</option><option value="all">All</option></select><button id="rp-load">Load</button><span class="msg" id="rp-msg"></span></div>
@@ -197,7 +208,19 @@ async function editKnob(kind,key,cur,changed){const src=$("#k-src").value;const 
 $("#k-load").onclick=loadKnobs;$("#k-src").onchange=loadKnobs;$("#k-kind").onchange=drawKnobs;$("#k-q").oninput=drawKnobs;
 function tab(t){document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));$("#t-edit").classList.toggle("hidden",t!=="edit");$("#ctxBox").classList.toggle("hidden",!(t==="edit"||t==="find"));$("#t-knobs").classList.toggle("hidden",t!=="knobs");if(t==="knobs"&&!KN)loadKnobs();
  $("#t-hist").classList.toggle("hidden",t!=="hist");$("#t-help").classList.toggle("hidden",t!=="help");if(t==="hist")hist();if(t==="find")$("#onlyChanged").checked=false;
- $("#t-reports").classList.toggle("hidden",t!=="reports");if(t==="reports")loadReports()}
+ $("#t-reports").classList.toggle("hidden",t!=="reports");if(t==="reports")loadReports();
+ $("#t-wall").classList.toggle("hidden",t!=="wall");if(t==="wall")loadWall()}
+// The Wall's house bots (routes/admin/wall.ts): where the script has got to, and what X0 is told.
+const when=ms=>ms?new Date(ms).toLocaleString():"never";
+async function loadWall(){msg($("#wl-msg"),"Loading…");try{const j=await api("GET","/v1/admin/wall/house");msg($("#wl-msg"),j.on?"On":"WALL_HOUSE is off",j.on?"":"bad");
+ const x=j.x0;$("#wl-status").textContent=[j.started?"Started "+when(j.started)+" · "+j.bots+" house bots":"Not started yet",
+  "Script: "+j.script.out+" of "+j.script.posts+" posts out"+(j.script.next?" · next "+when(j.script.next):""),
+  x?"X0: "+(x.resting?"resting":"feeling "+(x.mood||"new"))+" · last looked "+when(x.last)+" · next "+when(x.next):"X0 is not on the Wall yet"].join("\n");
+ if(x&&document.activeElement!==$("#wl-brief"))$("#wl-brief").value=x.brief}catch(e){msg($("#wl-msg"),e.message,"bad")}}
+$("#wl-load").onclick=loadWall;$("#wl-text").oninput=()=>{$("#wl-count").textContent=$("#wl-text").value.length+" / 280"};
+$("#wl-say").onclick=async()=>{const text=$("#wl-text").value.trim();if(!text||!confirm("Post this on the Wall as X0, for everyone?"))return;
+ try{await api("POST","/v1/admin/wall/house/say",{text});$("#wl-text").value="";$("#wl-count").textContent="";msg($("#wl-msg"),"Posted.")}catch(e){msg($("#wl-msg"),e.message,"bad")}};
+$("#wl-save").onclick=async()=>{try{const j=await api("PUT","/v1/admin/wall/house/brief",{brief:$("#wl-brief").value});$("#wl-brief").value=j.brief;msg($("#wl-msg"),"Saved.")}catch(e){msg($("#wl-msg"),e.message,"bad")}};
 // Reports (routes/bots/safety.ts): every value is set as text, never as markup; what people wrote is untrusted.
 async function loadReports(){msg($("#rp-msg"),"Loading…");try{const j=await api("GET","/v1/admin/reports?status="+encodeURIComponent($("#rp-status").value));
  const b=$("#rp-badge");b.textContent=j.open+(j.overdue?" ("+j.overdue+" late)":"");b.classList.toggle("hidden",!j.open);
