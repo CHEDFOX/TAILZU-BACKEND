@@ -369,7 +369,7 @@ describe("a run", () => {
     const t = rig({ runs });
     const r = await t.run("run", { cmd: "npm test\nnpm run lint", why: "check" });
     expect(r.content).toBe("Exit code 0 (it passed), 1.5 seconds. The end of what it printed:");
-    expect(runs).toEqual([{ tag: "call_1", commands: ["npm test", "npm run lint"] }]);
+    expect(runs).toEqual([{ tag: "call_1", commands: ["set -e\nnpm test\nnpm run lint"] }]);
   });
 
   it("is one run however many times its call is picked up again (a command still out, a session being waited for)", async () => {

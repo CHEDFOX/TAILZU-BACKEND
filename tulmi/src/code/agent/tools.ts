@@ -826,9 +826,15 @@ export class Tools {
   private async run(call: ToolCall, a: Record<string, unknown>): Promise<ToolOutcome> {
     const cmd = str(a.cmd);
     if (!cmd?.trim()) throw new Refused("cmd is needed: the command to run, one per line.");
-    const commands = splitCommands(cmd);
-    if (commands.length > 20) throw new Refused("At most 20 commands in one run. Put them in a script, or split the run.");
-    if (commands.some((c) => c.length > 1800)) throw new Refused("A command is over 1,800 characters. Put it in a script file and run that.");
+    const lines = splitCommands(cmd);
+    if (lines.length > 20) throw new Refused("At most 20 commands in one run. Put them in a script, or split the run.");
+    if (lines.some((c) => c.length > 1800)) throw new Refused("A command is over 1,800 characters. Put it in a script file and run that.");
+    // ONE SHELL FOR THE RUN, when it fits in one command. A runner starts a new shell for each command, at the checkout's root, so the second
+    // line of `cd /tmp` / `node repro.js` ran somewhere else than the model had just gone, and a `cd "$OLDPWD"` to get back went wherever the
+    // runner's own environment had last been. Run as one script the lines keep their folder and their variables, as anyone writing them
+    // expects, and `set -e` keeps "stopping at the first failure". A run too long for one command is sent a line at a time, as before.
+    const whole = `set -e\n${lines.join("\n")}`;
+    const commands = lines.length > 1 && whole.length <= 1800 ? [whole] : lines;
     if (scanForSecrets([{ path: "command.sh", content: cmd }]).length) throw new Refused("That command has something in it that looks like a secret. Never put a secret in a command: read it from the environment.");
     // A run picked up again after the advance that started it (a step still out, a session waited for) is the same run, not another.
     const resumed = this.env.state.run?.tag === call.id;
@@ -837,7 +843,7 @@ export class Tools {
     if (!resumed && this.env.state.work.runs >= runsMax) throw new Refused(`${runsMax} runs are used already in this round of work. Finish with what you have learned, or call done.`);
     const overlay = this.changes.toOverlay();
     if (!resumed) this.env.state.work.runs += 1;
-    const why = short(str(a.why)?.trim() || commands[0]!, 200);
+    const why = short(str(a.why)?.trim() || lines[0]!, 200);
     const timeoutSec = Math.min(RUN_TIMEOUT_SEC, Math.max(RUN_MIN_SEC, int(a.timeoutSec) ?? RUN_DEFAULT_SEC));
     const out = await this.env.runStep(call.id, { commands, timeoutSec, estimateMinutes: Math.max(1, Math.ceil(timeoutSec / 120)), overlay, why });
     if (out.status !== "done") {
