@@ -14,8 +14,12 @@ export const KEYBOARD_GROUND = "#00000005";
  * with the key plane's tint on top it darkened the whole key area by 9 levels
  * against the strips iOS paints itself above and below it. White moves a
  * light backdrop by half a level. Same alpha, so touches land the same.
+ *
+ * 9 Dec: a middle grey, not white. A light keyboard is not always over a pale backdrop: over dark content the keyboard's
+ * region is dark glass, and white there (with the plane's white tint on top) was a paler band behind the keys. Grey moves
+ * either backdrop by about a level.
  */
-export const LIGHT_KEYBOARD_GROUND = "#FFFFFF05";
+export const LIGHT_KEYBOARD_GROUND = "#8A8A8A05";
 
 // --- Keyboard config (server-driven keyboard; cached by the native shell) ----
 

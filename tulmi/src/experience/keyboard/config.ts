@@ -1391,6 +1391,11 @@ export function buildKeyboardConfig(
         // backdrop by about one level, light or dark: no one sees it, and the
         // alpha is the same, so the gaps still get their touches.
         "kb.keyPlane.touchColor": "#8A8A8A05",
+        // The newer builds' light tint. Their own default is 2% white, which is right over a pale backdrop and wrong
+        // over a dark one: a light keyboard over dark content (iOS draws the keyboard's region as glass, so it takes
+        // the colour of what is behind it) wore a paler band behind the key rows, the grey sheet again. A middle grey
+        // moves a pale backdrop and a dark one by about a level each. Dark keyboards keep their black.
+        "kb.keyPlane.touchColorLight": "#8A8A8A05",
         // Accent long-press trays routed through the multi-touch plane (the
         // v1 plane dropped them; K4 restores them plane-side).
         "kb.keyPlane.accentTrays": true,
