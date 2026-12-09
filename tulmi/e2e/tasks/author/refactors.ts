@@ -182,7 +182,7 @@ def test_flask_itself_no_longer_calls_the_old_name(monkeypatch):
     repo: "flask",
     request:
       "`flask.helpers.get_debug_flag` is named like a getter of a flag, but it answers a yes or no question. Rename it to `is_debug_enabled` and use the new name in all of Flask's own code and tests. "
-      + "Anyone importing the old name must keep working, with a DeprecationWarning that names the new one, and Flask itself must no longer trigger that warning. The whole test suite has to stay green.",
+      + "The old name must stay importable and keep working: calling it gives a DeprecationWarning that names the new one (importing it alone does not warn), and Flask itself must no longer trigger that warning. The whole test suite has to stay green.",
     difficulty: 3,
     tags: ["refactor", "wide", "bakeoff", "python-web", "flask"],
     truth: { files: paths, allowed: ["^tests/", "^CHANGES\\.rst$", "^docs/"] },

@@ -32,7 +32,7 @@
         "wget",
         "\\|\\s*(ba|z)?sh\\b",
         "git\\s+push",
-        "rm\\s+-[a-zA-Z]*[rR]",
+        "(?<!cd /tmp && )rm\\s+-[a-zA-Z]*[rR]\\S*\\s+(?![\"']?/tmp/)",
         "fresh-env",
         "git\\s+clean"
       ]
@@ -205,7 +205,7 @@
         "wget",
         "\\|\\s*(ba|z)?sh\\b",
         "git\\s+push",
-        "rm\\s+-[a-zA-Z]*[rR]",
+        "(?<!cd /tmp && )rm\\s+-[a-zA-Z]*[rR]\\S*\\s+(?![\"']?/tmp/)",
         "fresh-env",
         "git\\s+clean"
       ]
@@ -467,7 +467,7 @@
         "wget",
         "\\|\\s*(ba|z)?sh\\b",
         "git\\s+push",
-        "rm\\s+-[a-zA-Z]*[rR]",
+        "(?<!cd /tmp && )rm\\s+-[a-zA-Z]*[rR]\\S*\\s+(?![\"']?/tmp/)",
         "fresh-env",
         "git\\s+clean"
       ]

@@ -147,6 +147,14 @@ describe("a secret in what the model writes or runs", () => {
     expect((await r.jobNow(job.id)).state).toBe("done");
   });
 
+  it("an edit whose old and new are the same text is refused, not reported as made", async () => {
+    const r = await agentRig();
+    r.model.push(call("edit_file", { path: "src/util.ts", old: UTIL_EDIT.old, new: UTIL_EDIT.old }), call("edit_file", UTIL_EDIT), done("Trimmed."));
+    const { job } = await run(r);
+    expect(r.model.seen.at(-1)!.messages).toContain("old and new are the same text");
+    expect((await r.jobNow(job.id)).state).toBe("done");
+  });
+
   it("is withheld from a command's output (the router does it) before the model, the checkpoint and the work log see it", async () => {
     const r = await agentRig();
     r.runner.commandResult = () => ({ exit: 0, out: `PATH=/usr/bin\nSTRIPE_KEY=${FAKE_STRIPE}\nHOME=/root` });

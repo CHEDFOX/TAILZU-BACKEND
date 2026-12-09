@@ -784,6 +784,8 @@ export class Tools {
     this.changes.assertOwned(path);
     const before = await this.current(path);
     if (before === null) throw new Refused(`There is no file ${path} to edit. Use write_file to create it.`);
+    // Told "Edited" for a change of nothing, the model goes on to test a fix it never made.
+    if (a.old === a.new) throw new Refused(`old and new are the same text, so ${path} would not change. Send the new text you mean.`);
     // replace_all: every copy (a name used all through the file), in one call instead of one call a copy, each with lines around it to make it the only one.
     const done = a.replace_all === true ? replaceEvery(path, before, a.old, a.new) : { text: replaceOnce(path, before, a.old, a.new), count: 1 };
     const next = checkedText(path, done.text, before);
