@@ -19,7 +19,7 @@
 import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, BotTileKind, BotTileSpec, BotTilesProps, BuddyAct, Condition, Node, ScreenResponse, ThemeTokens } from "../../../../shared/types/sdui.js";
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
-import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
+import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { PULL_BOT_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
@@ -1705,18 +1705,29 @@ export function liveView(p: LiveViewProps, o: { sendPath?: string; onResult?: Ac
 export const canSiteView = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_COMPONENT);
 
 /**
+ * Whether this client is sent the account's session for a site (SiteViewProps.session). The first bundles that said
+ * SITE_VIEW_SESSION held the site view on about:blank while the session loaded. The iPhone's web view cannot be given that as an
+ * address and the app went down (8.9.3 build 89), and those bundles are in the store. So an iPhone is sent the session only when
+ * its bundle says SITE_VIEW_SESSION_2 (it holds on an empty page of its own); Android opens about:blank without trouble and gets
+ * it on either name, and so does the window, whose site view is its own and never had the fault. A phone that does not say its
+ * platform is treated as an iPhone, as in `iPhoneOnly` above.
+ */
+export const canSiteSession = (ctx: BotsCtx | undefined): boolean =>
+  !!ctx && (ctx.can.has(SITE_VIEW_SESSION_2) || (ctx.can.has(SITE_VIEW_SESSION) && (ctx.client === "desktop" || ctx.platform === "android")));
+
+/**
  * A real site on the phone (SiteView). Signing in: on.onComplete with { site, url } once they are through. Reading:
  * drawn unseen, on.onResult with the page's words once, on.onError if it cannot.
  *
- * `ctx`: the client asking. A build that declares SITE_VIEW_SESSION is told where the account's session for this site is
- * kept (`session.at`, routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build
- * gets the node it always got.
+ * `ctx`: the client asking. A client that `canSiteSession` (an iPhone that declares SITE_VIEW_SESSION_2, an Android
+ * or a window that declares either name) is told where the account's session for this site is kept (`session.at`,
+ * routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build gets the node it always got.
  */
 export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style; ctx?: BotsCtx } = {}): Node {
   const on = { ...(o.onComplete ? { onComplete: o.onComplete } : {}), ...(o.onResult ? { onResult: o.onResult } : {}), ...(o.onError ? { onError: o.onError } : {}) };
   return {
     type: "SiteView",
-    props: { ...p, ...(o.ctx?.can.has(SITE_VIEW_SESSION) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
+    props: { ...p, ...(canSiteSession(o.ctx) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
     style: { backgroundColor: C.paper, overflow: "hidden", ...o.style },
     ...(Object.keys(on).length ? { on } : {}),
   };

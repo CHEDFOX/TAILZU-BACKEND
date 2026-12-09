@@ -437,7 +437,9 @@ cookie for another site. Passwords and one-time codes still never reach us.
 view opens the page, `PUT` after a sign-in and after a read, so a session the site renewed is renewed everywhere. Answers
 carry `cache-control: no-store`, and nothing here is logged or listed: the connected-sites list never carries cookies. A
 build that declares `SiteViewSession` is told where (`SiteViewProps.session.at`); the three steps are in the contract
-comment in `shared/types/sdui.ts`. A build without it works as before, the session staying in that one view. A login the
+comment in `shared/types/sdui.ts`. An iPhone is told only when its bundle also says `SiteViewSession2`, because the first
+bundles held the site view on about:blank, which took the app down on iPhones (8.9.3 build 89); Android and the window
+are told on either name. A build without it works as before, the session staying in that one view. A login the
 server's own browser holds (the panel's) is not handed out.
 
 **Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers

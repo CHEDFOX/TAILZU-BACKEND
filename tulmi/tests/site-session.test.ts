@@ -27,7 +27,7 @@ const { SiteStore } = await import("../src/sites/store.js");
 const { registerSitesRoutes } = await import("../src/routes/bots/botsSites.js");
 const { siteView } = await import("../src/experience/bots/kit.js");
 const { resetConfigForTests } = await import("../src/config.js");
-const { SITE_VIEW_SESSION } = await import("../../shared/types/sdui.js");
+const { SITE_VIEW_SESSION, SITE_VIEW_SESSION_2 } = await import("../../shared/types/sdui.js");
 
 const U = "aaaaaaaa-0000-4000-8000-000000000001";
 const V = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -276,14 +276,38 @@ describe("the session routes", () => {
 
 describe("the SiteView node", () => {
   const P = { mode: "signin" as const, url: "https://www.swiggy.com/", site: "www.swiggy.com", hosts: ["swiggy.com"], scripts: { shape: "s", findLogin: "f", read: "r" } };
-  const ctx = (...can: string[]) => ({ can: new Set(can) }) as never;
+  const ctx = (platform: "ios" | "android" | undefined, ...can: string[]) => ({ can: new Set(can), ...(platform ? { platform } : {}) }) as never;
+  const sessionAt = { session: { at: `${AT}/www.swiggy.com` } };
 
-  it("carries session.at only for a client that declares SiteViewSession", () => {
-    const withIt = siteView(P, { ctx: ctx("SiteView", SITE_VIEW_SESSION) });
-    expect(withIt.props).toMatchObject({ session: { at: `${AT}/www.swiggy.com` } });
-    const without = siteView(P, { ctx: ctx("SiteView") });
-    expect(without.props).toEqual(P);
+  it("gives an Android build that says SiteViewSession the session", () => {
+    expect(siteView(P, { ctx: ctx("android", "SiteView", SITE_VIEW_SESSION) }).props).toMatchObject(sessionAt);
+  });
+
+  it("gives an iPhone build that says only SiteViewSession no session", () => {
+    expect(siteView(P, { ctx: ctx("ios", "SiteView", SITE_VIEW_SESSION) }).props).toEqual(P);
+  });
+
+  it("treats a client that does not say its platform as an iPhone", () => {
+    expect(siteView(P, { ctx: ctx(undefined, "SiteView", SITE_VIEW_SESSION) }).props).toEqual(P);
+  });
+
+  it("gives an iPhone build that says SiteViewSession2 the session, with or without the first name", () => {
+    expect(siteView(P, { ctx: ctx("ios", "SiteView", SITE_VIEW_SESSION_2) }).props).toMatchObject(sessionAt);
+    expect(siteView(P, { ctx: ctx("ios", "SiteView", SITE_VIEW_SESSION, SITE_VIEW_SESSION_2) }).props).toMatchObject(sessionAt);
+    expect(siteView(P, { ctx: ctx(undefined, "SiteView", SITE_VIEW_SESSION_2) }).props).toMatchObject(sessionAt);
+  });
+
+  it("gives the window that says SiteViewSession the session: its site view never had the fault", () => {
+    const window = { can: new Set(["SiteView", SITE_VIEW_SESSION]), client: "desktop" } as never;
+    expect(siteView(P, { ctx: window }).props).toMatchObject(sessionAt);
+  });
+
+  it("gives a build that says neither name no session, and a call with no client none either", () => {
+    for (const platform of ["ios", "android"] as const) {
+      const without = siteView(P, { ctx: ctx(platform, "SiteView") });
+      expect(without.props).toEqual(P);
+      expect(without).toEqual(siteView(P));
+    }
     expect(siteView(P).props).toEqual(P);
-    expect(without).toEqual(siteView(P));
   });
 });
