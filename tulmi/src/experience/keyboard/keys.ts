@@ -17,9 +17,10 @@ export const KEYBOARD_GROUND = "#00000005";
  *
  * 9 Dec: a middle grey, not white. A light keyboard is not always over a pale backdrop: over dark content the keyboard's
  * region is dark glass, and white there (with the plane's white tint on top) was a paler band behind the keys. Grey moves
- * either backdrop by about a level.
+ * either backdrop by about a level. At 2/255, the thinnest paint that still composites (and so still gets touches): at 5/255
+ * its edge still showed as a line under the bottom row and outside the round corners of the keyboard's glass.
  */
-export const LIGHT_KEYBOARD_GROUND = "#8A8A8A05";
+export const LIGHT_KEYBOARD_GROUND = "#8A8A8A02";
 
 // --- Keyboard config (server-driven keyboard; cached by the native shell) ----
 
