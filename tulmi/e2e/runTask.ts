@@ -200,7 +200,10 @@ export async function runTask(task: Task, o: RunOptions): Promise<RunOutcome> {
   const sc = task.scenario ?? {};
   const rig = await createRig({
     mode: o.mode, ...(o.persona ? { persona: o.persona } : {}), ...(o.tiers ? { tiers: o.tiers } : {}),
-    ...(sc.crash ? { leaseMs: 2500 } : {}), brainBudgetPaise: o.brainBudgetPaise ?? 0, log, ...(o.cassette ? { cassette: { ...o.cassette, run: o.cassette.run ?? task.id } } : {}), ...(o.wire ? { wire: true } : {}), ...(o.maxTokens ? { maxTokensCap: o.maxTokens } : {}), ...(o.rig ?? {}),
+    // A crashed job is picked up again when its lease runs out, so the lease is short here. Short for a scripted model, which answers at once: a real
+    // call takes longer than 2.5 seconds, so the lease ran out DURING every call, the job took itself over again and again (665 times in 15 minutes),
+    // and nothing was ever written. A real run gets a lease a call fits in.
+    ...(sc.crash ? { leaseMs: o.mode === "real" ? 60_000 : 2500 } : {}), brainBudgetPaise: o.brainBudgetPaise ?? 0, log, ...(o.cassette ? { cassette: { ...o.cassette, run: o.cassette.run ?? task.id } } : {}), ...(o.wire ? { wire: true } : {}), ...(o.maxTokens ? { maxTokensCap: o.maxTokens } : {}), ...(o.rig ?? {}),
   });
   const t0 = Date.now();
   const notes: string[] = [];
