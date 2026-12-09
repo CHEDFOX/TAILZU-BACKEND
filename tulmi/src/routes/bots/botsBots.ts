@@ -81,6 +81,7 @@ import { registerPlanInRoutes } from "./planIn.js";
 import { registerTalkRoutes, type TalkRoutesParts } from "./botsTalk.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
 import { registerWallRoutes } from "./botsWall.js";
+import { registerDraftRoutes } from "./botsDrafts.js";
 import { createWall, startWall } from "../../wall/index.js";
 import { createHouse } from "../../wall/house/index.js";
 import { registerAdminWallRoutes } from "../admin/wall.js";
@@ -207,6 +208,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   });
   spacesArea.safety.useWall(wall);
   registerWallRoutes(app, deps, wall);
+  // THE TYPE BOX REMEMBERS (src/drafts, docs/drafts.md): what is typed and not sent, kept on the account.
+  registerDraftRoutes(app, deps);
   // The house's own bots there (wall/house): X0, and the cast whose script keeps a new Wall from being empty. Null with the
   // Wall off; with WALL_HOUSE off it only rests X0. What the house tells X0 to say is the console's Wall tab (routes/admin/wall.ts).
   const house = wall ? createHouse({ log: app.log }) : null;

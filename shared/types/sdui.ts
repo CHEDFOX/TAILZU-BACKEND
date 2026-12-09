@@ -1718,6 +1718,8 @@ export interface MentionDraft {
   bot: string; botName: string; thingId: string; thingTitle: string;
 }
 export interface MentionFieldProps {
+  /** DRAFT_KEEP_CAPABILITY: keep the unsent words on the account (docs/drafts.md); absent for a build that does not say DraftKeep. */
+  keep?: DraftKeepProps;
   life: string;
   placeholder: string;
   draftPath: string;
@@ -1793,7 +1795,14 @@ export interface TextFieldExtras {
   keyboard?: "text" | "email" | "code";
   autoFocus?: boolean;
   maxLength?: number;
+  /** DRAFT_KEEP_CAPABILITY: keep the unsent words on the account (see DraftKeepProps). A TextField's props are loose, so this is its shape, sent only to a build that says DraftKeep. */
+  keep?: DraftKeepProps;
 }
+
+/** A build that keeps a type box's unsent words on the account (docs/drafts.md). */
+export const DRAFT_KEEP_CAPABILITY = "DraftKeep";
+/** Where a type box keeps its unsent words: the box's name on the account, and the path it reads and writes them at. */
+export interface DraftKeepProps { box: string; path: string }
 
 // ---------------------------------------------------------------------------
 // 3j. People as their own tiny bots, and the messages' face (docs/spaces.md "How people look")

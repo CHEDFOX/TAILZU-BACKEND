@@ -52,6 +52,8 @@ const idOf = (v: unknown): string => {
 export const botTopic = (slug: unknown): string => (idOf(slug) ? `bot:${idOf(slug).toLowerCase()}` : "");
 export const jobTopic = (id: unknown): string => (idOf(id) ? `job:${idOf(id)}` : "");
 export const noteTopic = (id: unknown): string => (idOf(id) ? `note:${idOf(id)}` : "");
+/** One type box of one person (src/drafts): its words changed on one device. Published by routes/bots/botsDrafts.ts, to that person only. */
+export const draftTopic = (box: unknown): string => (idOf(box) ? `draft:${idOf(box)}` : "");
 /** One call (src/rooms): who is in it, who waits at its door. */
 export const roomTopic = (id: unknown): string => (idOf(id) ? `room:${idOf(id)}` : "");
 /**

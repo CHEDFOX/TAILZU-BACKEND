@@ -21,6 +21,8 @@ import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES
 import { idleSurprises, momentProps } from "./looks.js";
 import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { PULL_BOT_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
+import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
+import { BOX_PATTERN } from "../../drafts/store.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
   MENTION_FIELD_COMPONENT, VANISH_COMPONENT, VOICE_LIVE_CAPABILITY, type BotCrowdProps, type BotRoam, type BotStageProps, type LiveWordsProps,
@@ -762,6 +764,17 @@ export function botCrowd(p: BotCrowdProps, children: Node[]): Node {
 export function vanish(p: VanishProps, children: Node[]): Node {
   return { type: "Vanish", props: { ...p }, children };
 }
+
+/** A build that keeps a type box's unsent words on the account (DraftKeep, docs/drafts.md). */
+export const canKeepDraft = (ctx: BotsCtx | undefined): boolean => !!ctx && ctx.can.has(DRAFT_KEEP_CAPABILITY);
+/**
+ * The prop that makes a type box keep its words on the account: spread it into the field's props. Nothing for a build that does not
+ * say DraftKeep (its screens stay as they were), and nothing for a name that is no box name. A bot's chat is "chat.<slug>" wherever it is drawn.
+ */
+export const keepDraft = (ctx: BotsCtx | undefined, box: string): { keep?: DraftKeepProps } => {
+  const b = box.toLowerCase();
+  return canKeepDraft(ctx) && BOX_PATTERN.test(b) ? { keep: { box: b, path: `/v1/botsapp/drafts/${b}` } } : {};
+};
 
 /** The @ and / field (MentionField): it writes a MentionDraft to `draftPath` on every change; `onSubmit` sends it. */
 export function mentionField(p: MentionFieldProps, onSubmit: ActionRef): Node {

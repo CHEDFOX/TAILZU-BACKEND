@@ -4,11 +4,12 @@
 
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import type { Moves } from "../../../../bots/healthDays.js";
-import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
+import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces, mentionField,
+  keepDraft,
 } from "../../kit.js";
 import { shareTo } from "../../shareAction.js";
 import { reportAnswer } from "../../reportAction.js";
@@ -101,12 +102,14 @@ function dayLabel(ctx: BotsCtx, ms: number): string {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
 /** A text field the kit's way (the ask bar's look): no frame of its own, Geist, 44 tall. Put it in `inputBox`. */
-export function field(id: string, path: string, placeholder: string, o: { onSubmit?: ActionRef; onChange?: ActionRef; onPasteFiles?: ActionRef; multiline?: boolean; size?: number } = {}): Node {
+export function field(id: string, path: string, placeholder: string, o: { onSubmit?: ActionRef; onChange?: ActionRef; onPasteFiles?: ActionRef; multiline?: boolean; size?: number; keep?: DraftKeepProps } = {}): Node {
   return {
     type: "TextField", id, bind: { value: path },
     props: {
       placeholder, placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0,
       minHeight: o.multiline ? 72 : 44, color: C.ink, returnKeyType: o.onSubmit ? "send" : "done", ...(o.multiline ? { multiline: true } : {}),
+      // DraftKeep: the words not sent yet are kept on the account (kit.ts keepDraft; docs/drafts.md).
+      ...(o.keep ? { keep: o.keep } : {}),
     },
     // onChange: each keystroke, for a field that answers as it is typed (Sites' "Connect a site").
     // onPasteFiles: a picture pasted into it goes on the message (copy.ts; PasteFiles).
@@ -136,13 +139,13 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
  * it fills the rest of it (inputBox `grow`); without it the box was as wide as its placeholder and the bar stopped a third
  * of the way across the window.
  */
-export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[] } = {}): Node {
+export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps } = {}): Node {
   const go = ifFilled(path, send);
   // `lead`: a key inside the box at its left (Talk's insert key), so the box can run the whole width.
   const lead = o.lead ?? [];
   return inputBox([
     ...lead,
-    field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}) }),
+    field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}), ...(o.keep ? { keep: o.keep } : {}) }),
     roundButton("send", go, { size: 40, label: "Send" }),
   ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow });
 }
@@ -392,13 +395,14 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
     const words = mentionField({
       life: `chat.${slug}`, placeholder: hint, draftPath: SAY_DRAFT, maxLength: 2000, pick: "bot", people: [], bots: [], thingsPath: "",
       commands: o.commands!.map((c) => ({ name: c.name, ...(c.line ? { line: c.line } : {}) })),
+      ...keepDraft(ctx, `chat.${slug}`),
       words: { people: "People", bots: o.commandsTitle ?? "Commands", empty: "Nothing here yet" },
     }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text` }));
     if (pasteAct) words.on = { ...(words.on ?? {}), onPasteFiles: pasteAct };
     field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 })], { radius: 24, pad: 4, grow: true });
   } else {
     field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up }),
-      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}) });
+      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`) });
   }
   const key = insertKey(ctx, box);
   return col([

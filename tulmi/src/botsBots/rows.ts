@@ -116,6 +116,8 @@ const AREA_TABLES = [
   "discover_taste", "discover_signals",
   // migration 0102: one conversation with one bot, and everything made in it (sessions.ts)
   "bot_sessions",
+  // migration 0132: what a person has typed in a type box and not sent (src/drafts/store.ts)
+  "type_drafts",
 ] as const;
 export type AreaTable = (typeof AREA_TABLES)[number];
 

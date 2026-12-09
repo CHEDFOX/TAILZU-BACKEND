@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 9 Dec: THE TYPE BOX REMEMBERS (capability `DraftKeep`)
+
+What a person has typed in Talk's box or a bot's chat box and not sent is now kept on their account: still there after the app
+is closed, and on their other devices (the clients save as they type and read on opening; the server keeps one small value a box
+and tells their other open devices when it changed). **Migration 0132** (`type_drafts`): run it; until then a read says nothing
+is kept and a write answers 503 `not_kept`, and nothing else breaks. Deploy the server first, then the app and desktop builds.
+
+Holds: `supabase/migrations/0132_type_drafts.sql`, `tulmi/src/drafts/store.ts`, `routes/bots/botsDrafts.ts` (registered in
+`routes/bots/botsBots.ts`), `botsBots/rows.ts` (`type_drafts`), `live/topics.ts` (`draftTopic`), `shared/types/sdui.ts`
+(`DRAFT_KEEP_CAPABILITY`, `DraftKeepProps`, `keep` on `MentionFieldProps` and `TextFieldExtras`), `experience/bots/kit.ts`
+(`canKeepDraft`, `keepDraft`), `bots/screens/bots/talkDoor.ts` (`bar`), `parts.ts` (`field`, `sendField`, `chatBar`),
+`tests/drafts.test.ts`. Remove this item when it lands. docs/drafts.md.
+
 ## 8 Dec: THE LAUNCH FLIES TO XOBE'S FACE (format 3, capability `LaunchFace`)
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`

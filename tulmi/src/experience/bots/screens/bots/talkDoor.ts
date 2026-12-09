@@ -41,6 +41,7 @@ import {
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
   mentionField, hasSpaces, botCard, canMove, when, call,
   card, open, SCREENS, primaryButton,
+  keepDraft,
 } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
@@ -581,6 +582,8 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   const moment = bot
     ? askMoment(ctx, { slug: bot.slug, color: colorOf(ctx, bot.slug), kind: botKind(bot.slug), busy: "asking", line: `${bot.name} is on it…`, size: 15, files: up })
     : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up });
+  // The box's name on the account: Xobe's own, or the chosen bot's, which is the same chat as that bot's own page (docs/drafts.md).
+  const kept = keepDraft(ctx, inSlug ? `chat.${inSlug}` : "talk");
   const marks = { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(inSlug ? { in: inSlug } : {}) };
   if (canMarks(ctx)) {
     const field = mentionField({
@@ -590,6 +593,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
       life: bot ? `talk.compose.${bot.slug}` : "talk.compose", placeholder: bot ? `Message ${bot.name}…  / or @` : "Say it…  / a bot, @ someone", draftPath: DRAFT, maxLength: 2000,
       // "/" NAMES A BOT HERE, so picking one is a chip on the message and not that bot's things to share (pick: "bot").
       pick: "bot",
+      ...kept,
       bots: slashList(ctx, inSlug),
       // "@" is people, and only where Spaces is on: with it off nobody is connected to anybody (docs/spaces.md).
       people: hasSpaces(ctx) ? (d.people ?? []).map((p) => ({ id: p.id, name: p.name, ...(canPersonBot(ctx) && p.bot ? { bot: p.bot as never } : {}) })) : [],
@@ -615,7 +619,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
   const inIt = inSlug ? { in: inSlug } : {};
-  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}) });
+  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}), ...kept });
   return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), plain, ...insertCard(ctx, box)];
 }
 

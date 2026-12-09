@@ -174,6 +174,11 @@ The capability list is a promise, so it only names what actually works. Capabili
 `PushTimeSensitive` …) are said only when the native module or function is there, so one JS bundle running on an
 older binary says fewer of them. `BotMoments2` is not one of these: it is a JS constant in `registry.ts`.
 
+`DraftKeep` is a JS constant too. A build that says it is sent a `keep: { box, path }` prop on a chat's type box (a
+`TextField` or a `MentionField`): the box's name on the account and the path it reads and writes its unsent words at.
+A build that does not say it is sent the same screens as before, with no `keep`. `TextField`'s props are loose, so
+`keep` is described on `TextFieldExtras` in `shared/types/sdui.ts` and in `docs/drafts.md`.
+
 **A fallback on every new node.** An unknown node draws its `fallback` and nothing if it has none; an unknown prop is
 ignored. Give every node a client might not have a `fallback` that still makes sense.
 
