@@ -2197,3 +2197,5 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   9 Dec: iPhones get the session only on `SiteViewSession2` (the first bundles crashed the iPhone holding on about:blank, 8.9.3 build 89); Android and the window on either name.
 - **9 Dec, the sign-in code mail from the server:** `deploy/auth-mail.sh` shows what Supabase mails and `push` puts the two
   templates back (`docs/SUPABASE.md`). Needs `SUPABASE_ACCESS_TOKEN` in the env file.
+- **9 Dec, the grey band behind the iPhone keys:** a light keyboard over dark content wore a paler band (white ground + white
+  plane tint on dark glass). Both are a middle grey now (`LIGHT_KEYBOARD_GROUND`, `kb.keyPlane.touchColorLight`). Server only.
