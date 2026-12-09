@@ -2199,3 +2199,5 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   templates back (`docs/SUPABASE.md`). Needs `SUPABASE_ACCESS_TOKEN` in the env file.
 - **9 Dec, the grey band behind the iPhone keys:** a light keyboard over dark content wore a paler band (white ground + white
   plane tint on dark glass). Both are a middle grey now (`LIGHT_KEYBOARD_GROUND`, `kb.keyPlane.touchColorLight`). Server only.
+- **9 Dec, the number row:** 1..0 sits on top of the letters and stays on 123 and #+= (`experience/keyboard/config.ts`); every
+  layer is five key rows (`KEY_ROWS`), the frame heights carry the fifth. Server only; not yet seen on a phone.
