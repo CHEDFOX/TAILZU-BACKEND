@@ -2195,3 +2195,5 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   steps in the `SiteViewProps.session` comment (`shared/types/sdui.ts`): GET before opening, PUT after sign-in (then onComplete), PUT
   after a read. Old builds keep working as before: they get no `session` on the node and keep the session in their own view.
   9 Dec: iPhones get the session only on `SiteViewSession2` (the first bundles crashed the iPhone holding on about:blank, 8.9.3 build 89); Android and the window on either name.
+- **9 Dec, the sign-in code mail from the server:** `deploy/auth-mail.sh` shows what Supabase mails and `push` puts the two
+  templates back (`docs/SUPABASE.md`). Needs `SUPABASE_ACCESS_TOKEN` in the env file.
