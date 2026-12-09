@@ -112,7 +112,7 @@ describe("read_file and list_dir", () => {
     const read = await t.run("read_file", { path: "config/local.json" });
     expect(read.content).toMatch(/1 line looks like it holds a secret: the value is not shown/);
     expect(read.data).toContain('2:   "port": 8080,');
-    expect(read.data).toContain("3:   apiKey: [value withheld: it looks like a secret]");
+    expect(read.data).toContain('3:   "apiKey": "[value withheld: it looks like a secret]"');
     expect(read.data).not.toContain(FAKE_STRIPE);
   });
 
@@ -414,5 +414,20 @@ describe("a formatter told to write", () => {
   it("is known for what it is: it rewrites the copy, which is not the change", () => {
     for (const c of ["npx prettier --write lib/a.js >/dev/null; npm run check", "eslint . --fix", "black src/", "gofmt -w .", "cargo fmt", "npm run format", "ruff format x.py"]) expect(writesInPlace(c), c).toBe(true);
     for (const c of ["npx prettier --check lib", "npm test", "black --check src", "gofmt -l .", "cargo fmt --check", "ruff check .", "ruff format --check ."]) expect(writesInPlace(c), c).toBe(false);
+  });
+});
+
+describe("a run's commands are split where commands end", () => {
+  it("keeps a here-document, an open quote and a continued line whole, and splits the rest", async () => {
+    const { splitCommands } = await import("../src/code/agent/tools.js");
+    const here = "cat > /tmp/repro.py <<'EOF'\nimport click\nprint(\"it's\")\nEOF";
+    expect(splitCommands(`${here}\npython /tmp/repro.py`)).toEqual([here, "python /tmp/repro.py"]);
+    const quoted = 'python -c "\nimport sys\nprint(sys.version)\n"';
+    expect(splitCommands(`npm ci\n${quoted}\nnpm test`)).toEqual(["npm ci", quoted, "npm test"]);
+    expect(splitCommands("npm run lint -- \\\n  --fix\nnpm test")).toEqual(["npm run lint -- \\\n  --fix", "npm test"]);
+    expect(splitCommands("echo one # don't stop here\n\n  echo two  ")).toEqual(["echo one # don't stop here", "echo two"]);
+    expect(splitCommands("cat <<-END\n\tbody\n\tEND\necho after")).toEqual(["cat <<-END\n\tbody\n\tEND", "echo after"]);
+    // a quote that never closes: one per line, as it always was
+    expect(splitCommands('echo "open\nnpm test')).toEqual(['echo "open', "npm test"]);
   });
 });

@@ -142,7 +142,7 @@ export const AGENT_TOOLS: readonly ToolDef[] = [
   },
   {
     name: "run",
-    description: "Run shell commands over your staged edits, one per line, stopping at the first failure. It runs on a copy: what a command writes is not kept; "
+    description: "Run shell commands over your staged edits, one per line (a here-document or an open quote keeps its lines), stopping at the first failure. It runs on a copy: what a command writes is not kept; "
       + "edit with edit_file or write_file. Nothing is assumed installed: install what a run needs in that run. It is stopped after 3 minutes unless timeoutSec says more. "
       + "Returns the exit code and the output's end. A live session opens on the first run and closes after two idle minutes. Batch commands.",
     parameters: obj({
@@ -826,7 +826,7 @@ export class Tools {
   private async run(call: ToolCall, a: Record<string, unknown>): Promise<ToolOutcome> {
     const cmd = str(a.cmd);
     if (!cmd?.trim()) throw new Refused("cmd is needed: the command to run, one per line.");
-    const commands = cmd.split("\n").map((c) => c.trim()).filter(Boolean);
+    const commands = splitCommands(cmd);
     if (commands.length > 20) throw new Refused("At most 20 commands in one run. Put them in a script, or split the run.");
     if (commands.some((c) => c.length > 1800)) throw new Refused("A command is over 1,800 characters. Put it in a script file and run that.");
     if (scanForSecrets([{ path: "command.sh", content: cmd }]).length) throw new Refused("That command has something in it that looks like a secret. Never put a secret in a command: read it from the environment.");
@@ -933,13 +933,60 @@ export function maskSecretLines(path: string, numbered: readonly string[]): { li
     const body = m ? m[2]! : row;
     if (scanForSecrets([{ path: "line.txt", content: body }]).length === 0) return row;
     held += 1;
-    const name = /^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?["']?([A-Za-z_][\w.$-]{0,59})["']?\s*[:=]/.exec(body)?.[1];
+    const head = /^(\s*(?:export\s+)?(?:(?:const|let|var)\s+)?["']?[A-Za-z_][\w.$-]{0,59}["']?\s*[:=]\s*)(["'`]?)/.exec(body);
     // Not the value of a named setting (the first line of a key block, a bare token): the lines around it may be the rest of it.
-    if (!name) unnamed = true;
-    return `${m ? m[1] : ""}${/^\s*/.exec(body)![0]}${name}: [value withheld: it looks like a secret]`;
+    if (!head) { unnamed = true; return `${m ? m[1] : ""}[withheld]`; }
+    // The line keeps its own shape (its quotes, its comma), so the file still reads as what it is: a JSON line shown as `name: [note]` was
+    // reported by the model as a syntax error in the person's file.
+    return `${m ? m[1] : ""}${head[1]}${head[2]}[value withheld: it looks like a secret]${head[2]}${/[,;]\s*$/.exec(body)?.[0] ?? ""}`;
   });
   if (!held || unnamed || scanForSecrets([{ path, content: lines.join("\n") }]).length > 0) return null;
   return { lines, held };
+}
+
+
+/**
+ * A run's commands, one per line, EXCEPT where a line is not a whole command: a here-document (`cat > f.py <<'EOF'` … `EOF`), a quote left open
+ * (`python -c "` over several lines) or a line ending in a backslash stays one command with its lines. Split at every newline, a script written
+ * the way everyone writes one reached the shell as a dozen broken commands, and the model was told its repro had failed when it had never run.
+ * A quote that never closes is not ours to fix: then it is one per line, as before, and the shell says what is wrong.
+ */
+export function splitCommands(cmd: string): string[] {
+  const out: string[] = [];
+  let cur: string[] = [];
+  let quote: "'" | '"' | null = null;
+  let here: string | null = null;
+  let hereStrip = false;
+  const flush = () => { const c = cur.join("\n").trim(); if (c) out.push(c); cur = []; };
+  for (const raw of cmd.split("\n")) {
+    cur.push(raw.replace(/\r$/, ""));
+    if (here !== null) {
+      if ((hereStrip ? raw.replace(/^\t+/, "") : raw).replace(/\r$/, "") === here) { here = null; flush(); }
+      continue;
+    }
+    let escaped = false;
+    let opens: string | null = null;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i]!;
+      if (escaped) { escaped = false; continue; }
+      if (quote === "'") { if (ch === "'") quote = null; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (quote === '"') { if (ch === '"') quote = null; continue; }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === "#" && (i === 0 || /\s/.test(raw[i - 1]!))) break;
+      if (ch === "<" && raw[i + 1] === "<" && raw[i + 2] !== "<" && opens === null) {
+        const m = /^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?([A-Za-z_][\w.-]*))/.exec(raw.slice(i));
+        if (m) { opens = m[2] ?? m[3] ?? m[4]!; hereStrip = m[1] === "-"; i += m[0].length - 1; }
+      }
+    }
+    if (quote !== null) continue;
+    if (opens !== null) { here = opens; continue; }
+    if (escaped) { continue; }
+    flush();
+  }
+  if (quote !== null || here !== null) return cmd.split("\n").map((c) => c.trim()).filter(Boolean);
+  flush();
+  return out;
 }
 
 /** Whether a command runs a formatter or a fixer that rewrites files where they are. */

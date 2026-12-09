@@ -925,3 +925,21 @@ describe("errorFacts: what a loop error says", () => {
     expect(depth).toBeLessThanOrEqual(4);
   });
 });
+
+describe("failing tests are named for node's TAP and for mocha too", () => {
+  it("node --test, not on a terminal: the failed tests, not the suites around them", () => {
+    const tap = [
+      "TAP version 13", "# Subtest: LegacyHelp", "    # Subtest: prints the old banner", "    not ok 1 - prints the old banner", "      ---", "      duration_ms: 1.2", "      type: 'test'",
+      "      failureType: 'testCodeFailure'", "      ...", "    1..1", "not ok 1 - LegacyHelp", "  ---", "  duration_ms: 3.1", "  type: 'suite'", "  ...", "ok 2 - other", "1..2",
+      "# tests 2", "# pass 1", "# fail 1", "# duration_ms 3525.127715",
+    ].join("\n");
+    expect(failingNames("test", tap)).toEqual(["prints the old banner"]);
+  });
+  it("mocha: each numbered failure, joined down to the test", () => {
+    const mocha = [
+      "  277 passing (1s)", "  2 failing", "", "  1) bodyParser.urlencoded()", "       with parameterLimit option", "         should work when at the limit:", "     Error: expected 200 \"OK\", got 413",
+      "      at Test._assertStatus (node_modules/supertest/lib/test.js:252:14)", "", "  2) bodyParser.json()", "       should parse JSON:", "     Error: boom", "      at process.processTicksAndRejections (node:internal/process/task_queues:88:21)",
+    ].join("\n");
+    expect(failingNames("test", mocha)).toEqual(["bodyParser.urlencoded() with parameterLimit option should work when at the limit", "bodyParser.json() should parse JSON"]);
+  });
+});

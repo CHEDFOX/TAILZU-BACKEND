@@ -100,6 +100,25 @@ export function failingNames(kind: string, output: string): string[] {
     for (const m of text.matchAll(/^(?:FAILED|ERROR)\s+(\S+)/gm)) add(m[1]);
     for (const m of text.matchAll(/^--- FAIL: (\S+)/gm)) add(m[1]);
     for (const m of text.matchAll(/^test (\S+) \.\.\. FAILED/gm)) add(m[1]);
+    // node --test when its output is not a terminal (TAP): `not ok 12 - name`, nested by indent. A failed test fails the suites around it too, and
+    // those lines name a file or a describe, not what broke, so a line whose block says it is a suite is left out.
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s*not ok \d+ - (\S.*)$/.exec(lines[i]!);
+      if (m && !lines.slice(i + 1, i + 6).some((l) => /^\s*type: '?suite'?\s*$/.test(l))) add(m[1]!.replace(/\s+#.*$/, ""));
+    }
+    // mocha: after "N failing", each failure is `1) suite`, then deeper lines down to the test's own, which ends with a colon.
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s+\d+\) (\S.*)$/.exec(lines[i]!);
+      if (!m || !/^\s*\d+ failing\b/m.test(text)) continue;
+      const parts = [m[1]!];
+      for (let j = i + 1; j < Math.min(lines.length, i + 8) && !/:\s*$/.test(parts.at(-1)!); j++) {
+        const t = lines[j]!.trim();
+        if (!t) break;
+        parts.push(t);
+      }
+      if (/:\s*$/.test(parts.at(-1)!)) add(parts.join(" ").replace(/:\s*$/, ""));
+    }
   } else if (kind === "typecheck" || kind === "build") {
     for (const m of text.matchAll(/^(\S+?\(\d+,\d+\): error TS\d+: .+)$/gm)) add(m[1]);
     for (const m of text.matchAll(/^(\S+:\d+:\d+) - error (TS\d+: .+)$/gm)) add(`${m[1]} error ${m[2]}`);
@@ -123,6 +142,9 @@ function summaryOf(exitCode: number, output: string, names: readonly string[]): 
     return clean(stat ?? "passed").slice(0, 300);
   }
   if (names.length) return clean(`${names.length} failing: ${names[0]}`).slice(0, 300);
+  // No name was read: the tool's own count of failures says more than whatever it printed last (a stack line, a duration).
+  const count = [...lines].reverse().find((l) => /^(?:# fail [1-9]\d*|\d+ failing\b|\d+ failed\b.*)$/i.test(l));
+  if (count) return clean(count).slice(0, 300);
   return clean(lines.at(-1) ?? `exit ${exitCode}`).slice(0, 300);
 }
 
