@@ -284,3 +284,13 @@ describe("the refine route sends the session", () => {
     expect(user.indexOf("<earlier>")).toBeLessThan(user.indexOf("<said>"));
   });
 });
+
+describe("a spoken self-correction is seen in code", () => {
+  it("the unmistakable repairs, in English and romanized Hindi, and not a plain sentence", async () => {
+    const { tookBack, writerContext } = await import("../src/pipeline/assistPrompt.js");
+    for (const s of ["the meeting is at four no wait make that five thirty", "send it to Priya, scratch that, to Meera", "kal 4 baje nahi nahi 5 baje", "at 4, sorry I meant 5"]) expect(tookBack(s), s).toBe(true);
+    for (const s of ["I mean to finish this today", "actually the build is green", "wait for me at the gate", "no sorry is needed"]) expect(tookBack(s), s).toBe(false);
+    expect(writerContext({ hasContext: false, tookBack: true })).toMatch(/took something back/);
+    expect(writerContext({ hasContext: false })).not.toMatch(/took something back/);
+  });
+});
