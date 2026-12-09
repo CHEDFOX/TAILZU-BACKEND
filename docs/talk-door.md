@@ -344,6 +344,67 @@ draws (`parts.ts turnActions`).
 **Cards under an answer** (a choice to tap, steps, a table) are the drawing step, which is off until `BOT_SHOW=true`
 (docs/show.md). With it off, Xobe answers in words only; that is a setting, not a fault.
 
+### 6e. Speaking to Talk: the mic key and talking by voice (9 Dec)
+
+Two ways to use your voice, both on the phone only, and both using the phone's own speech: nothing new on the server
+listens or speaks.
+
+**The mic key** sits at the right end of the box in Talk and in each bot's own chat, while the box is empty. Tap it,
+speak, tap the stop key, and what you said is written into the box (the same `recordVoice` the ask bar uses,
+`media.ts listenAction`). Nothing is sent: you read it, change it if you want, and send it yourself. Once there is a
+word in the box the keys step aside and the field's own send key comes back in the same place (on the plain box, the
+send key is shown again the same way). It writes where the field reads: `draft.text` for Talk's "/" field, `sayDraft.text`
+for a bot's chat with "/" commands, and the plain box's own path otherwise.
+
+* The first tap only *reads* the microphone permission (`checkPermission`). Allowed, it listens at once. Not yet, a small
+  card opens above the box: "Let Xobe hear you", what the microphone is for, and one Continue. Only that Continue asks
+  the phone (`requestPermission` with `primed`, because our card has already explained; App Review 5.1.1(iv)). A second
+  tap on the mic closes the card. Blocked in Settings, the line that opens Settings shows instead.
+* Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
+
+**The talk key**, beside the mic in Talk's box (not in a bot's chat), opens `bots.talk.voice` (`talkVoice.ts`): a
+hands-free conversation with Xobe, or with the bot chosen on the switcher (`in`). It is planCall's turn-by-turn call
+with Talk's door:
+
+1. On open it reads the microphone permission. Allowed, it listens; not yet, the same kind of card with one Continue.
+2. **Listen**: `voiceLive` once, into `heard`, with live words on screen; a second of quiet ends the turn. `duplex` keeps
+   the phone's audio set up for speaking back.
+3. **Reply**: what was heard goes to `POST /v1/botsapp/talk` with `mode: "voice"` (and `in` when a bot was chosen),
+   streamed in where the build streams. Both turns are kept on the same chat, exactly as a typed message would be.
+4. **Speak**: the screen shows the answer without its marks (`turn.shown`) and says `turn.spoken` out loud, loud, with
+   the phone's own voice; when the speech ends (`onDone`), it listens again.
+5. The big button: while listening, stop; while speaking, stop the voice and listen now; idle, listen. **End** and
+   **Type** stop both and go back to Talk, where the conversation is in the chat. Leaving any other way stops both too
+   (the app ends a screen's voice and speech when it goes). The screen is never kept on the phone and never reloaded by
+   a live event (`live/topics.ts NEVER`), because a new store mid-turn would drop what is being heard or said.
+
+* Gate: the phone, with `VoiceLive`, `LiveWords` and `DoubleTap` (`canVoice`) and `BotCall` (`canCall`): `canTalkVoice`.
+  A build without them, the window, or an `in` that is not one of their bots is sent straight back to Talk.
+
+**What the door adds for mode "voice"** (`botsBots/talkSpoken.ts`, applied in `botsTalk.ts`): three fields beside the
+usual answer, which is itself unchanged and kept in the chat as written.
+
+* `spoken`: what the voice says. Plain sentences: no marks, no emoji, no code, a link said by its words and a web address
+  not at all. An address takes the few words that only point at it with it ("See https://…", "on https://…"), and a
+  sentence left with fewer than two words is not said, so the voice never says "See." or "Book it on today". When nothing
+  can be said out loud (only an address, only code), it says "It's on the screen." It stops at about 900 characters, a
+  minute or so, at the end of a sentence.
+* `shown`: the whole answer, its lines kept, only the marks taken off.
+* `more`: true when the answer also left something a voice screen cannot draw (a card, buttons, a change waiting for a
+  yes, a job, a picture). The screen then shows a quiet **More in the chat** line under the answer, which ends the talk
+  and goes back to Talk, where it is drawn.
+
+A message without `mode`, or with `mode: "text"`, gets exactly the answer it always did.
+
+**Not done:**
+
+* No voice from the server: the phone's own voice speaks, so it sounds like the phone's system voice.
+* No live two-way call (talking over the bot, WebRTC). That is the call screen's `voiceCall`, and Talk does not use it.
+* With a bot chosen, the message goes to that bot's own chat route, which takes no `mode`: the bot is not told the answer
+  will be heard, so it may write a list or a link. The door still makes `spoken` and `shown` from what it wrote.
+* A box holding only spaces counts as not empty, so the mic and talk keys do not show (and neither does the "/" field's
+  send). The app's conditions have no way to say "only spaces" (no trim and no pattern), so this stays until they do.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have
@@ -420,6 +481,9 @@ four above say otherwise.
 | the field | `TAILZU-FRONTEND app/src/sdui/components/{MentionField.tsx,mentionCore.ts}`, `TAILZU-DESKTOP src/app/sdui/mention.js` |
 | the capability | `shared/types/sdui.ts` `MENTION_COMMANDS_CAPABILITY`; declared in the clients' `registry.ts` / `sdui/core.js` |
 | the sample the render check draws | `tulmi/scripts/bots-render/samples/talk.ts` |
+| the mic key and its card | `tulmi/src/experience/bots/media.ts` `micKeys`, `micAsk` |
+| talking by voice | `tulmi/src/experience/bots/screens/bots/talkVoice.ts` |
+| what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |
 
 ## 11. Tests, and what needs a live check
 
@@ -437,6 +501,11 @@ back, no hello over a thread, the still build, the line for each part of the day
 Files: a photo on its own, words with files, a gap in the list skipped, refs that are not refs refused, the photo drawn by its
 signed link and a file by its name, the strip's send and its crosses (`tests/bots-ask-insert.test.ts` the card closing on a pick;
 `tests/ingest-routes.test.ts` the picture link). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
+`tests/talk-voice.test.ts`: what is said and shown of an answer (marks, links, addresses and their lead-in, emoji, lists,
+code, the cap), the door's three fields only for mode "voice", the talking screen's actions and who is sent back, the mic
+and talk keys and that every other build and the window get the tree they had, the mic card, and a failed send putting
+the words back where the field reads them. `tests/primed.test.ts` walks Talk, a bot's chat and the talking screen for
+the mic card's Continue.
 `tests/bots-app-boot.test.ts` holds the tab order and the landing; `tests/ai-asks-once.test.ts` the two landing screens
 and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.js` (window), plus `fill.test.ts` for the
 `\@` escape. The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.

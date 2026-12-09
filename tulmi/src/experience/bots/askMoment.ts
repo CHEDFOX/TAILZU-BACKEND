@@ -78,15 +78,19 @@ export const done = (o: { files?: boolean } = {}): ActionSpec[] => [
 /**
  * The call's onError. Stopped by the person: no longer busy, and what was written stays with "Stopped". Otherwise the words go
  * back in the box (`from`), the bubble goes, and `then` says why (the chat's own toast).
+ *
+ * `back`: where the words go back, when that is not `from` itself. A "/" and "@" box (MentionField) keeps an OBJECT at its draft
+ * path and reads only that (the app's mentionCore fromDraft): the words written there as a plain string read as an empty box, so
+ * a failed send lost them. Such a box passes its draft's `.text`.
  */
-export function failed(o: { busy: string; from?: string; files?: MomentFiles; then: ActionRef }): ActionSpec {
+export function failed(o: { busy: string; from?: string; back?: string; files?: MomentFiles; then: ActionRef }): ActionSpec {
   return {
     kind: "condition", if: { truthy: STOPPED },
     then: { kind: "setState", path: o.busy, value: false },
     else: {
       kind: "sequence", actions: [
         { kind: "setState", path: o.busy, value: false },
-        ...(o.from ? [{ kind: "setState", path: o.from, value: SENT_WORDS } as ActionSpec] : []),
+        ...(o.from ? [{ kind: "setState", path: o.back ?? o.from, value: SENT_WORDS } as ActionSpec] : []),
         // The files back on the box with the words, so trying again is one tap.
         ...(o.files ? [
           { kind: "setState", path: o.files.attach, value: SENT_ATTACHMENTS },

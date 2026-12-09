@@ -71,6 +71,7 @@ export const SCREENS = {
   bot: "bots.bot",                   // BotPage / DBotPage (params: slug)
   talk: "bots.talk",                 // The bot you just talk to: the usual chat, as a TAB ROOT, so it takes no params
   talkThreads: "bots.talk.threads",  // Talk's conversations: carry one on, or start a fresh one (screens/bots/talkThreads.ts)
+  talkVoice: "bots.talk.voice",      // Talk by voice: hands free with Xobe or the bot chosen, in the same chat (screens/bots/talkVoice.ts; params: in)
   make: "bots.make",                 // MakeBot / DMakeBot
   edit: "bots.edit",                 // BotEdit / DBotEdit (params: slug)
   keys: "bots.keys",                 // BotKeys / DBotKeys (params: slug)

@@ -10,6 +10,7 @@ import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces, mentionField,
   keepDraft,
+  when,
 } from "../../kit.js";
 import { shareTo } from "../../shareAction.js";
 import { reportAnswer } from "../../reportAction.js";
@@ -18,7 +19,7 @@ import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import { GAP_MS } from "../../../../botsBots/sessions.js";
 import { insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
-import { canUpload, pasteAdd, uploadChip } from "../../media.js";
+import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
 
 /** This area's routes (routes/bots/botsBots.ts). */
@@ -139,14 +140,17 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
  * it fills the rest of it (inputBox `grow`); without it the box was as wide as its placeholder and the bar stopped a third
  * of the way across the window.
  */
-export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps } = {}): Node {
+export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps; empty?: Node[] } = {}): Node {
   const go = ifFilled(path, send);
   // `lead`: a key inside the box at its left (Talk's insert key), so the box can run the whole width.
   const lead = o.lead ?? [];
+  const sendKey = roundButton("send", go, { size: 40, label: "Send" });
+  // `empty`: what stands where send is while the box is empty (the mic: media.ts micKeys); send comes back with the first word.
+  const right = o.empty?.length ? [when({ falsy: path }, row(o.empty, { gap: 8, alignItems: "center" })), when({ truthy: path }, sendKey)] : [sendKey];
   return inputBox([
     ...lead,
     field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}), ...(o.keep ? { keep: o.keep } : {}) }),
-    roundButton("send", go, { size: 40, label: "Send" }),
+    ...right,
   ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow });
 }
 
@@ -339,7 +343,7 @@ export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, 
 }
 
 /** Sends what is typed at `path` to the bot (POST .../chat/:slug), then shows it. */
-export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean; words?: string } = {}): ActionRef {
+export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean; words?: string; back?: string } = {}): ActionRef {
   // The words go up as the person's bubble and the box clears at once (askMoment.ts); the answer is written in as it comes.
   // The files go up with the bubble and off the box the moment it is sent (askMoment.ts); a failed send puts them back.
   const files = o.attach ? { attach: INSERT_PATHS.attach, shots: INSERT_PATHS.shots } : undefined;
@@ -353,7 +357,8 @@ export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: Bo
       then ?? refresh,
       ...momentDone({ files: !!files }),
     ),
-    fail: failed({ busy: "sending", from: path, ...(files ? { files } : {}), then: said("Couldn't send that. Try again.") }),
+    // `back`: a "/" box's draft is an object, so its words go back to the draft's `.text` (askMoment.ts failed).
+    fail: failed({ busy: "sending", from: path, ...(o.back ? { back: o.back } : {}), ...(files ? { files } : {}), then: said("Couldn't send that. Try again.") }),
   });
   return seq(...momentStart({ message: o.words ?? `$state.${path}`, from: path, busy: "sending", ...(files ? { files } : {}) }), ctx ? streamed(ctx, send as ActionSpec) : send);
 }
@@ -390,6 +395,8 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
   // "/name" does the same.
   const slash = !!o.commands?.length && canSlash(ctx);
   const box = slash ? `${SAY_DRAFT}.text` : "say";
+  // SPEAKING INTO THE BOX (the phone, a build that records): the mic at the box's right end while it is empty (media.ts micKeys).
+  const mics = canRecord(ctx);
   let field: Node;
   if (slash) {
     const words = mentionField({
@@ -397,18 +404,22 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
       commands: o.commands!.map((c) => ({ name: c.name, ...(c.line ? { line: c.line } : {}) })),
       ...keepDraft(ctx, `chat.${slug}`),
       words: { people: "People", bots: o.commandsTitle ?? "Commands", empty: "Nothing here yet" },
-    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text` }));
+    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text`, back: `${SAY_DRAFT}.text` }));
     if (pasteAct) words.on = { ...(words.on ?? {}), onPasteFiles: pasteAct };
-    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 })], { radius: 24, pad: 4, grow: true });
+    // THE MIC, while the box is empty, where the field's own send comes once there are words (8 in from its right, at its foot).
+    const mic = mics ? [when({ falsy: box }, col(micKeys(box), { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 }))] : [];
+    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic], { radius: 24, pad: 4, grow: true });
   } else {
     field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up }),
-      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`) });
+      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`), ...(mics ? { empty: micKeys(box, { size: 40 }) } : {}) });
   }
   const key = insertKey(ctx, box);
   return col([
     askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…`, files: up }),
     // A file on its way keeps its chip above the row it belongs to, as it does on the ask bar.
     ...(up ? [uploadChip(INSERT_PATHS.attach, { wide: true })] : []),
+    // The mic's own ask, before the system's, and the notice when it was refused for good (media.ts micAsk).
+    ...(mics ? micAsk(box, name) : []),
     key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field,
     ...insertCard(ctx, box),
   ], { gap: 8 });

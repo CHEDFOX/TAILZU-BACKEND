@@ -76,7 +76,8 @@ import { ABOUT_PATH } from "../firstRun/aboutCard.js";
 import { arrivalCard, ARRIVAL_PATH } from "../firstRun/arrivalCard.js";
 import { PUSH_ASK_PATH } from "../pushAsk.js";
 import type { About } from "../firstRun/parts.js";
-import { canUpload, pasteAdd, uploadChip } from "../../media.js";
+import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
+import { canTalkVoice, voiceModeKey } from "./talkVoice.js";
 import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
@@ -497,7 +498,8 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
       ...momentDone({ files: !!files }),
     ),
     // A send that failed puts the words back in the box, and the files; the marks go with them, so the chips are not lost either.
-    onError: momentFailed({ busy: "asking", from: o.from, ...(files ? { files } : {}), then: toast("Couldn't reach your bots. Try again.", true) }),
+    // The "/" and "@" box keeps an object at its draft, so its words go back to the draft's `.text` (askMoment.ts failed).
+    onError: momentFailed({ busy: "asking", from: o.from, ...(o.from === DRAFT ? { back: `${DRAFT}.text` } : {}), ...(files ? { files } : {}), then: toast("Couldn't reach your bots. Try again.", true) }),
   };
   return seq(
     ...(o.bot ? [setState(BOT, o.bot)] : []), ...(o.to ? [setState(TO, o.to)] : []),
@@ -585,6 +587,12 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // The box's name on the account: Xobe's own, or the chosen bot's, which is the same chat as that bot's own page (docs/drafts.md).
   const kept = keepDraft(ctx, inSlug ? `chat.${inSlug}` : "talk");
   const marks = { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(inSlug ? { in: inSlug } : {}) };
+  // SPEAKING (the phone): the mic writes into the box (media.ts micKeys), and beside it the key to the talking screen (talkVoice.ts).
+  // Both stand at the box's right end while it is empty; the first word puts send there instead. Its own ask comes first.
+  const mics = canRecord(ctx);
+  const talkKey = (size: number): Node[] => (canTalkVoice(ctx) ? [voiceModeKey(size, inSlug)] : []);
+  const rightKeys = (size: number): Node[] => (mics ? micKeys(box, { size, beside: talkKey(size) }) : talkKey(size));
+  const ask = mics ? micAsk(box, bot?.name ?? "Xobe") : [];
   if (canMarks(ctx)) {
     const field = mentionField({
       // SHORT ENOUGH FOR ONE LINE. The field is multiline, so a placeholder that does not fit wraps and the bar stands
@@ -614,13 +622,16 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
     const desk = ctx.client === "desktop";
     const lead = key.length ? [col(key, desk ? { alignSelf: "center" } : { alignSelf: "flex-end", paddingBottom: 8 })] : [];
     const sides = key.length ? (desk ? { pad: 8, padRight: 6, gap: 0 } : { pad: 10, padRight: 2, gap: 0 }) : { pad: 4 };
-    return [moment, ...above(sendFiles), inputBox([...lead, filled], { radius: 24, ...sides, grow: true }), ...insertCard(ctx, box), ...addPersonCard(ctx)];
+    // The mic and the talk key, where the field's own send stands once there are words: 8 in from its right, level with the +.
+    const right = rightKeys(36);
+    const trail = right.length ? [when({ falsy: `${DRAFT}.text` }, col(right, { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 }))] : [];
+    return [moment, ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: true }), ...insertCard(ctx, box), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
   const inIt = inSlug ? { in: inSlug } : {};
-  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}), ...kept });
-  return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), plain, ...insertCard(ctx, box)];
+  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}), ...kept, ...(rightKeys(40).length ? { empty: rightKeys(40) } : {}) });
+  return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), ...ask, plain, ...insertCard(ctx, box)];
 }
 
 // ===================================================================== the head

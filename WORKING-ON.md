@@ -1,5 +1,19 @@
 # Being built right now (read before you start)
 
+## 9 Dec: TALK BY VOICE (the mic key, and a hands-free talk with Xobe)
+
+A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box
+for you to send. Beside it in Talk, a talk key opens `bots.talk.voice`: it listens, sends what it heard through Talk's door with
+`mode: "voice"`, shows the answer and says it out loud with the phone's own voice, then listens again. The door adds `spoken`,
+`shown` and `more` to an answer only for that mode. Also: a send that fails now puts the words back into a "/" field (`draft.text`,
+`sayDraft.text`) instead of over its draft. Server only: it works on the shipped app (`VoiceRecord`; and `VoiceLive`, `LiveWords`,
+`DoubleTap`, `BotCall` for the talk key); every other build and the window get the screens they had. No migration.
+
+Holds: `tulmi/src/botsBots/talkSpoken.ts`, `routes/bots/botsTalk.ts` (`mode`), `experience/bots/screens/bots/talkVoice.ts`,
+`ids.ts` (`talkVoice`), `screens/bots.ts`, `media.ts` (`micKeys`, `micAsk`), `askMoment.ts` (`failed` `back`), `talkDoor.ts` (`bar`,
+`send`), `parts.ts` (`sendField` `empty`, `sendToBot`, `chatBar`), `live/topics.ts` (`NEVER`), `tests/talk-voice.test.ts`,
+`tests/primed.test.ts`. Remove this item when it lands. docs/talk-door.md 6e.
+
 ## 9 Dec: THE TYPE BOX REMEMBERS (capability `DraftKeep`)
 
 What a person has typed in Talk's box or a bot's chat box and not sent is now kept on their account: still there after the app

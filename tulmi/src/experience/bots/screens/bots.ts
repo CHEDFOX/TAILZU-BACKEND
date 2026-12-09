@@ -53,6 +53,7 @@ import { planHomeDesk, planHomePhone, planDayQuery, type PlanDayData } from "./b
 import { planMakeScreens } from "./bots/planMake.js";
 import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
+import { talkVoicePage } from "./bots/talkVoice.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, type WallData } from "./bots/wall.js";
 import { wallBotPage, wallMePage, wallPostPage } from "./bots/wallPages.js";
@@ -814,6 +815,13 @@ export const botsScreens: BotsScreen[] = [
     // No list to read: every chat is one now, and this only points to it (talkThreads.ts).
     load: () => Promise.resolve({}),
     build: (ctx, d) => talkThreadsPage(ctx, d),
+  }),
+  // Talk by voice (screens/bots/talkVoice.ts): hands free, in the same chat. Nothing to read: who it is with is the person's own
+  // list of bots, and the door checks it again on every message.
+  screen<Record<string, never>>({
+    id: SCREENS.talkVoice,
+    load: () => Promise.resolve({}),
+    build: (ctx) => talkVoicePage(ctx),
   }),
   // One of Chamen's reels (screens/bots/oracleReel.ts): what it is and "Write it", or its pages (oracle/reels.ts).
   screen<OracleReelData>({

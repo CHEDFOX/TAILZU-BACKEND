@@ -115,6 +115,8 @@ export function topicsForWrite(method: string, route: string, params: Record<str
 /** Screens a live event must never reload: a live session, a training run, a flow the person is in the middle of. */
 const NEVER = new Set([
   "bots.keybot.live", "bots.keybot.train", "bots.keybot.on", "bots.keybot.reply", "bots.keybot.rewrite",
+  // Talk by voice: its own POST publishes bot:talk, and a reload mid-conversation would drop the turn being heard or said.
+  "bots.talk.voice",
 ]);
 
 const KEYBOT_PAGES = new Set([

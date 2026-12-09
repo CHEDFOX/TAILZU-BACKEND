@@ -64,6 +64,9 @@ const { onboardingKeyboard } = await import("../src/experience/phone/onboarding/
 const { flowArmScreen } = await import("../src/experience/phone/flowArm.js");
 const { onboardScreen } = await import("../src/experience/onboard/screens.js");
 const { localize } = await import("../src/experience/i18n.js");
+const { TALK_EMPTY_API } = await import("../scripts/bots-render/samples/talk.js");
+const { sampleApi } = await import("./bots-bots-data.js");
+const CHAT_API = await sampleApi();
 const { lintScreen } = await import("../src/experience/sdui2/lint.js");
 const { PERM_CARD_LABELS, withAppKnobs } = await import("../src/experience/appKnobs.js");
 
@@ -79,7 +82,9 @@ const isObj = (v: unknown): v is Any => !!v && typeof v === "object" && !Array.i
  * explains the permission itself — and it has to name a screen the walk really builds, so the promise is checked.
  */
 const ALLOWED: Array<{ file: string; where: string[] }> = [
+  { file: "experience/bots/media.ts", where: ["bots.talk · iPhone", "bots.talk · Android", "bots.chat · iPhone"] },
   { file: "experience/bots/screens/bots/planCall.ts", where: ["bots.plan.call · iPhone", "bots.plan.call · Android"] },
+  { file: "experience/bots/screens/bots/talkVoice.ts", where: ["bots.talk.voice · iPhone", "bots.talk.voice · Android"] },
   { file: "experience/bots/screens/firstRun/arrivalCard.ts", where: ["bots.home · iPhone", "bots.home · Android", "bots.home · window"] },
   { file: "experience/bots/screens/firstRun/keybotCard.ts", where: ["bots.keybot · iPhone", "bots.keybot · Android", "bots.keybot · window"] },
   { file: "experience/bots/screens/planItem.ts", where: ["bots.plan.item · Android"] },
@@ -498,6 +503,15 @@ const BOTS_SCREENS: BotsJob[] = [
   { where: "bots.plan.call · iPhone", id: "bots.plan.call", client: "phone", platform: "ios", params: { call: CALL_ID }, api: CALL_API, primed: 1 },
   { where: "bots.plan.call · Android", id: "bots.plan.call", client: "phone", platform: "android", params: { call: CALL_ID }, api: CALL_API, primed: 1 },
   { where: "bots.plan.call · window", id: "bots.plan.call", client: "desktop", params: { call: CALL_ID }, api: CALL_API, primed: 0 },
+  // Talk and a bot's own chat: the mic key's "Let X hear you" card. The window has no mic key, so no card.
+  { where: "bots.talk · iPhone", id: "bots.talk", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1 },
+  { where: "bots.talk · Android", id: "bots.talk", client: "phone", platform: "android", api: TALK_EMPTY_API, primed: 1 },
+  { where: "bots.talk · window", id: "bots.talk", client: "desktop", api: TALK_EMPTY_API, primed: 0 },
+  { where: "bots.chat · iPhone", id: "bots.chat", client: "phone", platform: "ios", params: { slug: "gym-bot" }, api: CHAT_API, primed: 1 },
+  // Talking by voice: the same card in front of the first listen. The window is sent back to Talk and asks nothing.
+  { where: "bots.talk.voice · iPhone", id: "bots.talk.voice", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1 },
+  { where: "bots.talk.voice · Android", id: "bots.talk.voice", client: "phone", platform: "android", api: TALK_EMPTY_API, primed: 1 },
+  { where: "bots.talk.voice · window", id: "bots.talk.voice", client: "desktop", api: TALK_EMPTY_API, primed: 0 },
   // What pings you: the driving row's card.
   { where: "bots.notify · iPhone", id: "bots.notify", client: "phone", platform: "ios", api: NOTIFY_API, primed: 1 },
   { where: "bots.notify · Android", id: "bots.notify", client: "phone", platform: "android", api: NOTIFY_API, primed: 1 },
