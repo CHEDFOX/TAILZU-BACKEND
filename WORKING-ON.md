@@ -2201,3 +2201,6 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   plane tint on dark glass). Both are a middle grey now (`LIGHT_KEYBOARD_GROUND`, `kb.keyPlane.touchColorLight`). Server only.
 - **9 Dec, the number row:** 1..0 sits on top of the letters and stays on 123 and #+= (`experience/keyboard/config.ts`); every
   layer is five key rows (`KEY_ROWS`), the frame heights carry the fifth. Server only; not yet seen on a phone.
+- **9 Dec, the keyboard mic route is the server's:** `kb.mic.route` ("app" / "page") and the recording page (`GET /v1/keyboard/mic-page`),
+  behind `KEYBOARD_WEB_MIC` (off) and `KEYBOARD_WEB_MIC_USERS`; iPhone keyboards K46+ only (`docs/keyboard-web-mic.md`). The phone half is on
+  the phone repo's work branch, not yet compiled.

@@ -10,6 +10,7 @@ import type { AppConfig } from "../../config.js";
 import { withControl } from "../../control/index.js";
 import { localizeKeyboardLabels } from "../../experience/i18n.js";
 import { type KeyboardPlatform, buildKeyboardConfig } from "../../experience/keyboard/config.js";
+import { MIC_PAGE_CSP, MIC_PAGE_HTML } from "../../experience/keyboard/micPage.js";
 import { withKeySkin } from "../../experience/keyboard/skin.js";
 import { KEYBOARD_BAD_HEADER, KEYBOARD_CAN_HEADER } from "../../../../shared/types/keyboardFace.js";
 import { activeRollouts, bucketFor } from "../../experience/rollout.js";
@@ -128,6 +129,16 @@ export function registerKeyboardRoutes(app: FastifyInstance, deps: KeyboardRoute
       userId,
       signedIn: !!userId,
     }), language));
+  });
+
+  // The page the iPhone keyboard loads into its hidden web view to record without opening the app. Public on purpose: it holds
+  // no data and no key, only the recorder script; the keyboard names it in kb.mic.pageUrl and loads it from this host alone.
+  app.get("/v1/keyboard/mic-page", { config: AUTHED_RL }, async (_req, reply) => {
+    return reply
+      .header("content-type", "text/html; charset=utf-8")
+      .header("cache-control", "no-store")
+      .header("content-security-policy", MIC_PAGE_CSP)
+      .send(MIC_PAGE_HTML);
   });
 
   // --- Keyboard telemetry ------------------------------------------------------

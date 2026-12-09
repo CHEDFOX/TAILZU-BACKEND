@@ -40,6 +40,8 @@ next open with nothing to uninstall.
 | `NATIVE_ACTIVITY` | Live Activity designs, on their own (needs `NATIVE_LOOKS`) | pushes carry no `look`, and the hand-drawn banner and island regions draw, region by region |
 | `KEYBOARD_SKINS` | the keyboard's skin expansion and the Keybot skin picker | the key tree is exactly today's, whatever a keyboard says it can draw |
 | `KEYBOARD_SKINS_USERS` | (not a switch) a comma-separated list of account ids: while it has any name in it, only those accounts get a skinned tree or the picker | empty: the switch alone decides. This is the keyboard's testers' stage, since a key tree has no `targets` the way a design does |
+| `KEYBOARD_WEB_MIC` | the iPhone keyboard records inside the keyboard through a page the server serves (`docs/keyboard-web-mic.md`) | every keyboard's config says the mic route is `app`: the mic key opens the app, as today |
+| `KEYBOARD_WEB_MIC_USERS` | (not a switch) a comma-separated list of account ids: while it has any name in it, only those accounts get the in-keyboard mic | empty: the switch alone decides |
 | `ACTIVITY_PUSH_START` | "Bots at work" may be started by a push while the app is shut (iOS 17.2+) | start tokens are not kept and nothing is pushed to them; the app still starts its own activity |
 | `ANDROID_BOTS_NOTICE` | the Android ongoing "Bots at work" notice (needs `NATIVE_LOOKS`) | nothing is sent, and Android has no notice — which is what it has today |
 

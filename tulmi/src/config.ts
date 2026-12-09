@@ -1768,6 +1768,11 @@ const EnvSchema = z.object({
    *   KEYBOARD_SKINS_USERS a comma-separated list of account ids. Set, only those accounts get a skinned tree or the picker,
    *                        even with KEYBOARD_SKINS on — the keyboard's own testers' stage, since a key tree has no `targets`
    *                        the way a design does. Empty (the default) means the switch alone decides
+   *   KEYBOARD_WEB_MIC     the iPhone keyboard records inside the keyboard, through a page it loads from this server
+   *                        (experience/keyboard/micRoute.ts), instead of opening the app on the mic key. Off: every keyboard's
+   *                        config says the mic route is "app", which is what they all do today
+   *   KEYBOARD_WEB_MIC_USERS a comma-separated list of account ids. Set, only those accounts get the in-keyboard mic even with
+   *                        KEYBOARD_WEB_MIC on (the testers' stage). Empty (the default): the switch alone decides
    *   ACTIVITY_PUSH_START  "Bots at work" may be STARTED by a push while the app is shut (iOS 17.2+, ActivityPushStart). Off:
    *                        start tokens are not kept and nothing is pushed to them; the app still starts its own activity
    *   ANDROID_BOTS_NOTICE  the Android ongoing "Bots at work" notice (LiveUpdate1). Off: nothing is sent and Android has no
@@ -1789,6 +1794,8 @@ const EnvSchema = z.object({
   NATIVE_ACTIVITY: bool(false),
   KEYBOARD_SKINS: bool(false),
   KEYBOARD_SKINS_USERS: orDefault(""),
+  KEYBOARD_WEB_MIC: bool(false),
+  KEYBOARD_WEB_MIC_USERS: orDefault(""),
   ACTIVITY_PUSH_START: bool(false),
   ANDROID_BOTS_NOTICE: bool(false),
   BOTS_SCENES: bool(false),

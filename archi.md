@@ -143,7 +143,8 @@ experience/        everything the apps draw, built as SDUI JSON
                    the same bot as what is happening in screens/shell/homeUpdates.ts (HOME_UPDATES, docs/home-updates.md);
                    show.ts draws what a bot drew under its words (src/show) in one look, monochrome dot art, its
                    pictures springing in piece by piece (Rise), Blip beside them when asked
-  keyboard/        buildKeyboardConfig (GET /v1/keyboard/config): keys, tools row, mic
+  keyboard/        buildKeyboardConfig (GET /v1/keyboard/config): keys, tools row, mic; micRoute.ts which route the iPhone mic
+                   key takes (kb.mic.route, KEYBOARD_WEB_MIC) and micPage.ts the page it records in (GET /v1/keyboard/mic-page)
   assistant/       the phone's Connected apps, Tasks, approval sheet, Ask and the You card
   onboard/         the onboarding: sign-in stage, one file per step, the store builds' variant
   site/            the website's copy and layout (read by seo/)
