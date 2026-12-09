@@ -15,6 +15,12 @@ answered, so the two must be indistinguishable in the inbox. Fixing one and not
 the other is what makes codes look random — a new tester gets a code, the same
 person signing in again gets a link.
 
+## 9 Dec: black ground, new icon
+
+The ground is black (`#000000`) with white ink; the code stays a white card with black digits. The `<img>` now asks for
+`https://api.x0bot.com/media/k/email.face`: the same bundled file as `email.icon` (now the bot face, with a faint rim so it
+reads on black), under a name no mail client has cached. What follows about `email.icon` holds for `email.face` too.
+
 ## The icon
 
 The `<img>` points at `https://api.tailzu.space/media/k/email.icon`, keyed by
