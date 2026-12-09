@@ -41,9 +41,13 @@ export const SENT_WORDS = `$state.${SENT}`;
  */
 const SENT_FILES = "sentFiles";
 const SENT_SHOTS = "sentShots";
+const SENT_SIZES = "sentSizes";
 export const SENT_ATTACHMENTS = `$state.${SENT_FILES}`;
-/** Where the box keeps what is on it: the files (sent) and their pictures on this phone (drawn). ask.ts INSERT_PATHS. */
-export interface MomentFiles { attach: string; shots: string }
+/**
+ * Where the box keeps what is on it: the files (sent) and their pictures on this phone (drawn). ask.ts INSERT_PATHS. `sizes`:
+ * their sizes in words, for a box that draws the files inside it (ask.ts boxFiles), so a failed send puts those back too.
+ */
+export interface MomentFiles { attach: string; shots: string; sizes?: string }
 /** As many as the box takes (ask.ts MOST). */
 const MOST_FILES = 8;
 
@@ -55,6 +59,7 @@ export function start(o: { message: string; from?: string; busy: string; files?:
       { kind: "setState", path: SENT_SHOTS, value: `$state.${o.files.shots}` },
       { kind: "clearState", path: o.files.attach },
       { kind: "clearState", path: o.files.shots },
+      ...(o.files.sizes ? [{ kind: "setState", path: SENT_SIZES, value: `$state.${o.files.sizes}` }, { kind: "clearState", path: o.files.sizes }] : []),
     ] as ActionSpec[] : []),
     { kind: "setState", path: SENT, value: o.message },
     { kind: "setState", path: STOPPED, value: false },
@@ -70,9 +75,10 @@ export function streamed(ctx: BotsCtx, call: ActionSpec): ActionSpec {
 }
 
 /** After the chat has its answer in place (a refresh): the bubble and the streamed words go; the chat shows them now (and the files). */
-export const done = (o: { files?: boolean } = {}): ActionSpec[] => [
+export const done = (o: { files?: boolean; sizes?: boolean } = {}): ActionSpec[] => [
   { kind: "clearState", path: SENT }, { kind: "clearState", path: REPLY },
   ...(o.files ? [{ kind: "clearState", path: SENT_FILES }, { kind: "clearState", path: SENT_SHOTS }] as ActionSpec[] : []),
+  ...(o.files && o.sizes ? [{ kind: "clearState", path: SENT_SIZES }] as ActionSpec[] : []),
 ];
 
 /**
@@ -95,8 +101,10 @@ export function failed(o: { busy: string; from?: string; back?: string; files?: 
         ...(o.files ? [
           { kind: "setState", path: o.files.attach, value: SENT_ATTACHMENTS },
           { kind: "setState", path: o.files.shots, value: `$state.${SENT_SHOTS}` },
+          ...(o.files.sizes ? [{ kind: "setState", path: o.files.sizes, value: `$state.${SENT_SIZES}` }] : []),
           { kind: "clearState", path: SENT_FILES },
           { kind: "clearState", path: SENT_SHOTS },
+          ...(o.files.sizes ? [{ kind: "clearState", path: SENT_SIZES }] : []),
         ] as ActionSpec[] : []),
         { kind: "clearState", path: SENT },
         { kind: "clearState", path: REPLY },

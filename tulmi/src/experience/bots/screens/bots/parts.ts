@@ -4,11 +4,11 @@
 
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import type { Moves } from "../../../../bots/healthDays.js";
-import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
+import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
-  botKind, icon, labelled, hasSpaces, mentionField,
+  botKind, icon, labelled, hasSpaces, mentionField, canScrollX,
   keepDraft,
   when,
 } from "../../kit.js";
@@ -18,7 +18,7 @@ import { said } from "../../said.js";
 import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import { GAP_MS } from "../../../../botsBots/sessions.js";
-import { insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { boxFiles, boxSend, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
 
@@ -128,7 +128,18 @@ export function field(id: string, path: string, placeholder: string, o: { onSubm
  * its CONTENT without it, so it stops short of the edge and the words inside wrap early. `field()` carries flexGrow of
  * its own and so disguises this; a MentionField does not, and Talk shipped a bar two thirds of the width it wanted.
  */
-export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; pad?: number; padRight?: number; gap?: number; grow?: boolean } = {}): Node {
+export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; pad?: number; padRight?: number; gap?: number; grow?: boolean; top?: Node } = {}): Node {
+  // `top`: what is on the message, in a row across the top INSIDE the box (ask.ts boxFiles); the field and its keys stay in a row
+  // under it exactly as they are without it, so a box with nothing on it is the same size as it always was.
+  if (o.top) {
+    return col([o.top, row(children, { gap: o.gap ?? 8, paddingLeft: o.pad ?? 14, paddingRight: o.padRight ?? 6, paddingVertical: 4, minHeight: 48 })], {
+      borderWidth: o.ink ? 1.5 : 1, borderColor: o.ink ? C.ink : C.line, borderRadius: o.radius ?? 16, backgroundColor: C.paper,
+      // A row that scrolls sideways is cut at the box's own rounded corners, not across them. (The "/" field's list and its
+      // Paste bubble are drawn inside the field, so nothing of the box's own is ever outside it.)
+      overflow: "hidden",
+      ...(o.grow ? { flexGrow: 1, flexShrink: 1, minWidth: 0 } : {}),
+    });
+  }
   return row(children, {
     gap: o.gap ?? 8, borderWidth: o.ink ? 1.5 : 1, borderColor: o.ink ? C.ink : C.line, borderRadius: o.radius ?? 16, paddingLeft: o.pad ?? 14, paddingRight: o.padRight ?? 6,
     paddingVertical: 4, minHeight: 48, backgroundColor: C.paper,
@@ -140,18 +151,24 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
  * it fills the rest of it (inputBox `grow`); without it the box was as wide as its placeholder and the bar stopped a third
  * of the way across the window.
  */
-export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps; empty?: Node[] } = {}): Node {
-  const go = ifFilled(path, send);
+export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps; empty?: Node[]; files?: { top: Node; on: Condition } } = {}): Node {
+  // `files`: what is on the message, drawn inside the box (`top`, ask.ts boxFiles), and when there is some (`on`). Then a
+  // photo on its own is a message: with no words, send sends the files, where it would otherwise ask for words first.
+  const filled = ifFilled(path, send);
+  const go: ActionRef = o.files ? { kind: "condition", if: { all: [{ falsy: path }, o.files.on] }, then: send, else: filled } : filled;
   // `lead`: a key inside the box at its left (Talk's insert key), so the box can run the whole width.
   const lead = o.lead ?? [];
   const sendKey = roundButton("send", go, { size: 40, label: "Send" });
-  // `empty`: what stands where send is while the box is empty (the mic: media.ts micKeys); send comes back with the first word.
-  const right = o.empty?.length ? [when({ falsy: path }, row(o.empty, { gap: 8, alignItems: "center" })), when({ truthy: path }, sendKey)] : [sendKey];
+  // `empty`: what stands where send is while the box is empty (the mic: media.ts micKeys); send comes back with the first word,
+  // or with the first file on the message.
+  const sends: Condition = o.files ? { any: [{ truthy: path }, o.files.on] } : { truthy: path };
+  const empty: Condition = o.files ? { all: [{ falsy: path }, { not: o.files.on }] } : { falsy: path };
+  const right = o.empty?.length ? [when(empty, row(o.empty, { gap: 8, alignItems: "center" })), when(sends, sendKey)] : [sendKey];
   return inputBox([
     ...lead,
     field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}), ...(o.keep ? { keep: o.keep } : {}) }),
     ...right,
-  ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow });
+  ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow, ...(o.files ? { top: o.files.top } : {}) });
 }
 
 export const link = (label: string, onPress: ActionRef): Node => row([text(label, { size: 13, weight: 500, lineHeight: 18 })], { minHeight: 32, paddingHorizontal: 4 }, onPress);
@@ -343,10 +360,11 @@ export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, 
 }
 
 /** Sends what is typed at `path` to the bot (POST .../chat/:slug), then shows it. */
-export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean; words?: string; back?: string } = {}): ActionRef {
+export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: BotsCtx, o: { attach?: boolean; words?: string; back?: string; sizes?: boolean } = {}): ActionRef {
   // The words go up as the person's bubble and the box clears at once (askMoment.ts); the answer is written in as it comes.
   // The files go up with the bubble and off the box the moment it is sent (askMoment.ts); a failed send puts them back.
-  const files = o.attach ? { attach: INSERT_PATHS.attach, shots: INSERT_PATHS.shots } : undefined;
+  // `sizes`: the box draws them inside it and keeps their sizes too (ask.ts boxFiles), which go and come back with them.
+  const files = o.attach ? { attach: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, ...(o.sizes ? { sizes: INSERT_PATHS.sizes } : {}) } : undefined;
   const send = call("POST", `${A}/chat/${enc(slug)}`, {
     message: SENT_WORDS,
     // The files the person inserted go with the words; the route reads them before the bot sees them.
@@ -355,7 +373,7 @@ export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: Bo
     ok: seq(
       setState("sending", false),
       then ?? refresh,
-      ...momentDone({ files: !!files }),
+      ...momentDone({ files: !!files, ...(files?.sizes ? { sizes: true } : {}) }),
     ),
     // `back`: a "/" box's draft is an object, so its words go back to the draft's `.text` (askMoment.ts failed).
     fail: failed({ busy: "sending", from: path, ...(o.back ? { back: o.back } : {}), ...(files ? { files } : {}), then: said("Couldn't send that. Try again.") }),
@@ -387,8 +405,12 @@ export const canSlash = (ctx: BotsCtx): boolean => ctx.can.has(MENTION_FIELD_COM
 export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: string, then?: ActionRef,
   o: { commands?: ReadonlyArray<{ name: string; line?: string }>; commandsTitle?: string } = {}): Node {
   const up = canUpload(ctx);
-  // A picture pasted into the box goes on the message like an inserted one (copy.ts).
-  const pasteAct = up && canPasteFiles(ctx) ? pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, max: INSERT_PATHS.most }) : undefined;
+  // WHAT IS ON THE MESSAGE IS INSIDE THE BOX, on the phone (ask.ts boxFiles): a picture as itself with its cross, a file with its
+  // name, one on its way with how far it is. The window keeps its chip above the box: it draws no picture bound to state.
+  const inBox = up && !isDesk(ctx);
+  const sizes = inBox ? { sizes: INSERT_PATHS.sizes } : {};
+  // A picture pasted into the box goes on the message like an inserted one (copy.ts), into the same row.
+  const pasteAct = up && canPasteFiles(ctx) ? pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, ...sizes, max: INSERT_PATHS.most }) : undefined;
   const hint = placeholder ?? (isDesk(ctx) ? `Ask ${name}…  or hold Fn and speak` : `Ask ${name}…`);
   // "/" COMMANDS, where the build draws them: the field that knows "/", listing only this bot's commands (no bots, no people). Picking one puts
   // "/name " in the words, so what is sent is what they could have typed; the bot's own door reads it. Elsewhere the plain box, where typing
@@ -404,24 +426,35 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
       commands: o.commands!.map((c) => ({ name: c.name, ...(c.line ? { line: c.line } : {}) })),
       ...keepDraft(ctx, `chat.${slug}`),
       words: { people: "People", bots: o.commandsTitle ?? "Commands", empty: "Nothing here yet" },
-    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text`, back: `${SAY_DRAFT}.text` }));
+    }, sendToBot(slug, SAY_DRAFT, then, ctx, { attach: up, words: `$state.${SAY_DRAFT}.text`, back: `${SAY_DRAFT}.text`, ...(inBox ? { sizes: true } : {}) }));
     if (pasteAct) words.on = { ...(words.on ?? {}), onPasteFiles: pasteAct };
     // THE MIC, while the box is empty, where the field's own send comes once there are words (8 in from its right, at its foot).
-    const mic = mics ? [when({ falsy: box }, col(micKeys(box), { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 }))] : [];
-    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic], { radius: 24, pad: 4, grow: true });
+    // With files on the message and no words, the box's own send stands there instead (ask.ts boxSend): a photo alone is a message.
+    const foot = { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 } as const;
+    const noWords = { falsy: box };
+    const mic = mics ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(micKeys(box), foot))] : [];
+    const filesSend = inBox
+      ? [when({ all: [noWords, FILES_ON] }, col([boxSend(sendToBot(slug, SAY_DRAFT, then, ctx, { attach: true, words: `$state.${SAY_DRAFT}.text`, back: `${SAY_DRAFT}.text`, sizes: true }))], foot))]
+      : [];
+    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic, ...filesSend], {
+      radius: 24, pad: 4, grow: true, ...(inBox ? { top: boxFiles({ scroll: canScrollX(ctx), left: 14, under: -6 }) } : {}),
+    });
   } else {
-    field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up }),
-      { desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`), ...(mics ? { empty: micKeys(box, { size: 40 }) } : {}) });
+    field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up, ...(inBox ? { sizes: true } : {}) }),
+      {
+        desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`), ...(mics ? { empty: micKeys(box, { size: 40 }) } : {}),
+        ...(inBox ? { files: { top: boxFiles({ scroll: canScrollX(ctx), left: 16, under: 6 }), on: FILES_ON } } : {}),
+      });
   }
   const key = insertKey(ctx, box);
   return col([
     askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…`, files: up }),
-    // A file on its way keeps its chip above the row it belongs to, as it does on the ask bar.
-    ...(up ? [uploadChip(INSERT_PATHS.attach, { wide: true })] : []),
+    // The window: a file on its way keeps its chip above the row it belongs to, as it does on the ask bar. The phone draws it in the box.
+    ...(up && !inBox ? [uploadChip(INSERT_PATHS.attach, { wide: true })] : []),
     // The mic's own ask, before the system's, and the notice when it was refused for good (media.ts micAsk).
     ...(mics ? micAsk(box, name) : []),
     key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field,
-    ...insertCard(ctx, box),
+    ...insertCard(ctx, box, inBox ? { sizes: true } : {}),
   ], { gap: 8 });
 }
 

@@ -1,5 +1,27 @@
 # Being built right now (read before you start)
 
+## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
+
+On the phone, what is on the message being written is drawn inside the rounded type box, in a row across its top, the way a chat
+app shows it: each picture as itself in a 64 pt rounded square with a round × on its corner that takes that one off, any other file
+as a tile with its name and size, a file still on its way dimmed with a thin bar, several side by side scrolling sideways (wrapping
+on a build without `ScrollX`). A picture pasted into the box lands there the same way as an inserted one. With files and no words the
+box's own send stands where the mic and voice keys stand (the field shows its arrow only for words); the plain box's send and Enter
+send files with no words. The upload chip and the strip above the box are gone on the phone; the voice strip, the mic card, the ask
+moment and the insert card stay. Talk's "/" box, Talk's plain box and every bot's own chat bar. A third list, `attachSizes`, rides
+beside `attach` and `shots` (sizes in words) and moves with them through a pick, a paste, a ×, a send and a failed send. Not done: no
+picture before the upload ends (the apps keep no address for a file on its way), no × on a file on its way (nothing cancels an
+upload), a video is a tile. The window keeps its chip and strip above the box until a release draws an Image bound to state and
+scrolls sideways (docs/talk-door.md 3a). Home's ask bar, the Ask screen and Xode's task bar are unchanged. Server only, works on the
+shipped phone app; a build that cannot attach and the window get the tree they had, byte for byte. No migration.
+
+Holds: `tulmi/src/experience/bots/ask.ts` (`boxFiles`, `boxSend`, `FILES_ON`, `INSERT_PATHS.sizes`, `insertCard` `sizes`),
+`media.ts` (`uploadAdd` / `pasteAdd` `sizes`, `stateBar` and `sending` exported), `askMoment.ts` (`MomentFiles.sizes`, `start`,
+`failed`, `done`), `screens/bots/parts.ts` (`inputBox` `top`, `sendField` `files`, `sendToBot` `sizes`, `chatBar`),
+`screens/bots/talkDoor.ts` (`filesInBox`, `bar`, `send`), `tests/box-files.test.ts`, `tests/talk-voice.test.ts` (the keys' and the
+plain send's conditions now say "and nothing on the message"), docs/talk-door.md 3a, docs/renderer.md, archi.md. Remove this item
+when it lands.
+
 ## 9 Dec: TALK BY VOICE, RIGHT IN TALK (the mic key, and a hands-free conversation in the chat; capability `VoiceRealtime` for live)
 
 A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box for

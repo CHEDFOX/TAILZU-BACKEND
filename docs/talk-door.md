@@ -145,26 +145,69 @@ caller, a routine and a voice call still pay for no drawing.
 
 ### 3a. Photos and files, the way a chat app does them
 
+On the phone (9 Dec) what is on the message sits **inside the type box**, as part of the message being written:
+
 ```
+  ┌──────────────────────────────────────────────┐
+  │ ┌──────×  ┌──────×  ┌────────────────×  ┌──  │   a row across the top of the box, scrolling sideways
+  │ │ pic  │  │ pic  │  │ (clip) Goa iti… │  │    │   newest at the right; a file on its way last, dimmed
+  │ └──────┘  └──────┘  │ 1.2 MB          │  └──  │
+  │                     └─────────────────┘       │
+  │      Say it…  / a bot, @ someone              │
+  │ (+)                                      (↑)  │   the + and the keys stay at the foot, level
+  └──────────────────────────────────────────────┘
   (+) → Photo · Camera · File · Screenshot · Paste     the insert card; a pick closes it once the file is up
-  ┌────┐ ┌────┐
-  │ ▣ ×│ │ ▤ ×│                              (↑)       on the ask: each file with its own ×, and a send
-  └────┘ └────┘
-  (+)  [ Say it…  / a bot, @ someone       ]
 ```
 
-* **A pick closes the card** once the file is up (`ask.ts` `uploadAdd … then: shut`), so the next thing anyone sees is the bar with
-  the file on it. A cancelled pick leaves the card open.
-* **What is on the ask sits above the bar** (`askFiles`): on the phone a picture per file (its own copy of what was picked), its
-  kind's glyph where there is no picture; on the window a chip with the file's name, because the installed window draws a
-  picture only from the tree and never from state (no release needed for any of this). Each has a **×** that
-  takes that one off (`clearState attach.<i>` and `shots.<i>`; the gap it leaves is skipped when the ask goes).
-* **A photo on its own is a message.** The strip has a **send of its own**, because the box's send stays grey until something is
-  typed (that is the apps' field, and only a release changes it). It sends whatever is typed with the files. With no words, the
-  bot is told what came ("Have a look at this photo.") and the person's turn keeps no made-up words, only the files.
+* **The row** (`ask.ts` `boxFiles`) is drawn in Talk's "/" box, Talk's plain box and each bot's own chat bar (`parts.ts`
+  `chatBar`), for a phone that can upload (`filesInBox`: `FileUpload`, files on, the phone). It is the box's first child; the field
+  and its keys stay in their own row under it exactly as before (`inputBox` `top`), so with nothing attached the box is the size
+  it always was. The box clips to its own rounded corners, so a row cut at the right edge is cut inside the curve.
+  * **A picture** is a 64 pt square, corners 14, its picture bound to the phone's own copy of the file (`shots.<i>`, the upload's
+    `sent.pic`, a `file://` address the Image draws). Anything else is a tile as tall, 172 wide: its kind's glyph in a small round,
+    its name on up to two lines, its size under it.
+  * **Each has a round × on its corner**, 22 pt, ink on paper with a grey ring so it reads on a white picture and a dark one. It
+    takes that one file off, at the same place in all three lists (below), and nothing else.
+  * **Several** sit side by side, 8 apart, and scroll sideways where the build says `ScrollX`; a build without it wraps them onto
+    a second row. At most `INSERT_PATHS.most` (8), as before.
+  * **The first one lines up with the + key** in Talk's box (10 in from the box's left, as the + is), and with the words in a bot's
+    chat box, whose + stands outside it.
+* **Three lists, always in step.** `attach` (the refs that are sent), `shots` (the pictures on this phone) and, for a box that draws
+  the row, `attachSizes` (each file's size in words: the ref has only its bytes, and `sent`, which has the words, is cleared once
+  the file is on the list). A pick, a paste, the insert card's Clear, a ×, a send (`askMoment.ts` `start`), a failed send
+  (`failed`) and its end (`done`) all move the three together (`sizes` on `uploadAdd`, `pasteAdd`, `insertCard` and the moment's
+  files). Only the phone's boxes keep the third list; everything else is exactly as before.
+* **Pasting** is the same as inserting: a picture pasted into the box (long press then Paste where the build has `PasteFiles`)
+  goes up through `pasteAdd` (`uploadFile` pick "clipboard") and lands in the same row as soon as it is up, with its thumbnail
+  (the app writes the pasted picture to its cache and hands that address back as `sent.pic`). Pasted words stay words.
+* **A photo on its own is a message.** The "/" field shows its own send arrow only once a word is typed (the app's `canSend`:
+  words, or a shared thing) and nothing tells it about files, so while there are files and no words **the box's own send**
+  (`boxSend`, the same size and look as the field's arrow) stands where the keys stand, and the mic and the voice key are not
+  there. The moment a word is typed the field's own arrow takes over; the two are never shown together. In the plain box the one
+  send key shows for words or files, and it and the return key send the files with no words (`sendField` `files`). With no
+  words the bot is told what came ("Have a look at this photo.") and the person's turn keeps no made-up words, only the files.
+* **After sending** the box empties at once and the files go up with the bubble; a send that fails puts the words and the files
+  (with their sizes) back in the box, in the row.
+* **The voice strip, the mic card, the ask moment and the insert card** stay where they were, above the box.
 * **The thread shows what was sent**, on the person's own turn above their words: a photo as itself, by a signed link to their own
   upload made fresh each time the thread is drawn (`media/link.ts`), any other file as a chip with its name. The turn keeps the
   refs (`extra.files`: id, name, kind, mime, size), never the bytes.
+
+**Not done, and why:**
+
+* **No picture before the upload ends.** While a file goes up the app keeps only its name, its pick kind and how far it is (`up`:
+  TAILZU-FRONTEND `app/src/media/media.ts` `show()` writes `progressOf(…)`, no address); the local copy arrives with the answer
+  (`sent.pic`). So the file on its way is a dimmed square with a camera glyph (a picture) or a dimmed tile with its name and the
+  percentage (anything else), with a thin bar across its foot, and its picture appears the moment it is up.
+* **No × on a file still on its way.** Nothing in the contract stops an upload that has started (a second pick replaces it), and
+  hiding the tile would only let the file land on the message unseen.
+* **A video is a tile**, not a picture: the Image cannot draw a video file.
+* **The window keeps the old arrangement**: a chip for a file on its way, then the strip of what is on the ask with its own send,
+  above the box (`askFiles`; a name per file, since it draws no picture). It can have the row once a window release (1) draws an
+  Image whose `source` is bound to state (TAILZU-DESKTOP `nodes.js` has it since commit 7e03939, after 0.4.9, which is the one out)
+  and (2) scrolls a `Scroll` sideways (its `Scroll` is always a column today), and declares both, so the server can switch the row
+  on by capability (`filesInBox` in `talkDoor.ts` and `inBox` in `parts.ts` `chatBar` are the two places). Home's ask bar, the Ask
+  screen and Xode's task bar keep the strip above their box too.
 * **Not yet:** pictures in a bot's answer, and a picture that is not kept (a server with no R2) shows as an empty frame.
 
 ### 3b. Pictures, made when asked
@@ -601,6 +644,7 @@ four above say otherwise.
 | the mic key and its card | `tulmi/src/experience/bots/media.ts` `micKeys`, `micAsk` |
 | talking by voice | `tulmi/src/experience/bots/screens/bots/talkVoice.ts` |
 | what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |
+| the files inside the box, and its send for files alone | `tulmi/src/experience/bots/ask.ts` `boxFiles`, `boxSend`, `INSERT_PATHS.sizes`; `screens/bots/parts.ts` `inputBox` `top`, `sendField` `files` |
 
 ## 11. Tests, and what needs a live check
 
@@ -617,7 +661,11 @@ The welcome and the line of the day: the hello by name and what it changes to, t
 back, no hello over a thread, the still build, the line for each part of the day and the next day's line.
 Files: a photo on its own, words with files, a gap in the list skipped, refs that are not refs refused, the photo drawn by its
 signed link and a file by its name, the strip's send and its crosses (`tests/bots-ask-insert.test.ts` the card closing on a pick;
-`tests/ingest-routes.test.ts` the picture link). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
+`tests/ingest-routes.test.ts` the picture link). `tests/box-files.test.ts`: the files inside the box (who gets the row, the box
+unchanged with nothing on it, the picture and the tile and their binds, each × taking off one file from all three lists, the lists in
+step through a pick, a paste, a send, a failed send and its end, the file on its way with no ×, the box's send only for files and no
+words and never with the field's own, the plain box's send and Enter, nothing above the box on the phone and the window as it was,
+the wrap without `ScrollX`, the voice strip above the row, and Home, Ask and Xode untouched). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
 `tests/talk-voice.test.ts`: what is said and shown of an answer (marks, links, addresses and their lead-in, emoji, lists,
 code, the cap), the door's three fields only for mode "voice", talking by voice inside Talk (who gets it, the voice key, its
 state under `v`, the strip, the turn loop, and that a send, a starter chip or a tap on the thread lands as before with no

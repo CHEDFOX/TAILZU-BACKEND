@@ -587,7 +587,8 @@ function unmic(x: unknown): unknown {
         const v = n.visibleIf as Any;
         if (v.truthy === "micAsk") { i++; continue; } // the card, and the blocked line that follows it
         const json = JSON.stringify(n);
-        if (("falsy" in v || "truthy" in v || "eq" in v || "not" in v || "in" in v) && json.includes(MIC)) continue;
+        // `all`: on a phone that attaches, the keys stand while the box is empty AND nothing is on the message.
+        if (("falsy" in v || "truthy" in v || "eq" in v || "not" in v || "in" in v || "all" in v) && json.includes(MIC)) continue;
         if (json.includes('"recordVoice"') || json.includes("Listening. Tap when you're done") || json.includes("Writing down what you said")) continue;
       }
       out.push(unmic(n));
@@ -597,7 +598,8 @@ function unmic(x: unknown): unknown {
   if (!isObj(x)) return x;
   const o: Any = {};
   for (const [k, v] of Object.entries(x)) o[k] = unmic(v);
-  if (isObj(o.visibleIf) && "truthy" in (o.visibleIf as Any) && (o.props as Any | undefined)?.accessibilityLabel === "Send") delete o.visibleIf;
+  // The plain box's send "while there are words" (or, where files are drawn in the box, "words or files"): without a mic it always stands.
+  if (isObj(o.visibleIf) && ("truthy" in (o.visibleIf as Any) || "any" in (o.visibleIf as Any)) && (o.props as Any | undefined)?.accessibilityLabel === "Send") delete o.visibleIf;
   if (Array.isArray(o.empty) && !(o.empty as unknown[]).length) delete o.empty;
   return o;
 }
@@ -624,8 +626,11 @@ describe("the mic key and the voice key", () => {
   it("the keys stand only while the box is empty, where the field's own send comes", async () => {
     const all = await talk("phone", PHONE_ALL);
     const json = JSON.stringify(all.root);
-    const holder = nodes(all.root!).find((n) => isObj(n.visibleIf) && (n.visibleIf as Any).falsy === "draft.text" && JSON.stringify(n).includes(MIC));
+    // An empty box with nothing on the message: with a file on it and no words, the box's own send stands there instead (box-files.test.ts).
+    const holder = nodes(all.root!).find((n) => isObj(n.visibleIf) && JSON.stringify(n.visibleIf).includes('{"falsy":"draft.text"}') && JSON.stringify(n).includes(MIC));
     expect(holder, "the keys are not behind an empty box").toBeTruthy();
+    expect((holder!.visibleIf as Any).all?.[0]).toEqual({ falsy: "draft.text" });
+    expect(JSON.stringify((holder!.visibleIf as Any).all?.[1])).toContain('"not"');
     expect(JSON.stringify(holder)).toContain(TALK_KEY);
     expect(json).toContain('"type":"MentionField"');
   });
@@ -639,9 +644,9 @@ describe("the mic key and the voice key", () => {
     const recPlain = specs(plain.root).filter((x) => x.kind === "recordVoice");
     expect(recPlain.length).toBeGreaterThan(0);
     for (const r of recPlain) expect(r.assignTo).toBe("talk");
-    // And on the plain box the send comes back with the first word.
+    // And on the plain box the send comes back with the first word (or the first file on the message).
     const send = byLabel(plain.root!, "Send");
-    expect(send.some((n) => JSON.stringify(n.visibleIf) === '{"truthy":"talk"}')).toBe(true);
+    expect(send.some((n) => ((n.visibleIf as Any | undefined)?.any as unknown[] | undefined)?.some((c) => same(c, { truthy: "talk" })))).toBe(true);
   });
 
   it("a bot's own chat: the mic, on both its boxes, and never the voice key", () => {

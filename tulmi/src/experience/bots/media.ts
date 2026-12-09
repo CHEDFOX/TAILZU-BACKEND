@@ -58,13 +58,16 @@ export function uploadPick(pick: UploadPick, list: string, then?: ActionRef): Ac
  * `max` is the ask door's own limit (routes/bots/botsShell.ts takes 8), and `appendState` drops the oldest past it,
  * so the two lists cannot run past what will be sent or get out of step with each other.
  */
-export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
   const max = o.max ?? 8;
   return {
     kind: "uploadFile", pick, path: "/v1/files", assignTo: "sent", progressTo: "up", maxBytes: UPLOAD_MAX_BYTES,
     onSuccess: seq(
       { kind: "appendState", path: o.list, value: "$state.sent.attachment", max },
       { kind: "appendState", path: o.shots, value: "$state.sent.pic", max },
+      // `sizes`: the size in words ("1.2 MB"), for a box that writes it under a file's name (ask.ts boxFiles). The ref
+      // itself only has the bytes, and `sent`, which has the words, is cleared just below. Same place in all three lists.
+      ...(o.sizes ? [{ kind: "appendState", path: o.sizes, value: "$state.sent.size", max } as ActionSpec] : []),
       // The chip above the bar is for ONE file on its way; with a list in the card, `sent` only muddles it.
       { kind: "clearState", path: "sent" },
       o.then,
@@ -79,18 +82,19 @@ export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; ma
  * The box runs this once for each file the paste carried (uploadFile pick "clipboard" takes it); `onCancel`: nothing was
  * there to take (a Paste key falls back to the clipboard's words).
  */
-export function pasteAdd(o: { list: string; shots: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+export function pasteAdd(o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
   return uploadAdd("clipboard", o);
 }
 
 /** Take the sent file off the ask. */
 const dropSent = (list: string): ActionRef => seq({ kind: "clearState", path: "sent" }, { kind: "clearState", path: list });
 
-const sending: Condition = { truthy: "up.name" };
+/** A file on its way (`up` holds its name, its pick kind and how far it is, 0-100 at `up.pct`). */
+export const sending: Condition = { truthy: "up.name" };
 const sentOne: Condition = { all: [{ truthy: "sent.name" }, { falsy: "up.name" }] };
 
 /** A bar in `segments` steps that fills as `path` (0-100) grows: plain boxes, so both clients draw it from state. */
-function stateBar(path: string, o: { color?: string; segments?: number; height?: number } = {}): Node {
+export function stateBar(path: string, o: { color?: string; segments?: number; height?: number } = {}): Node {
   const n = o.segments ?? 20;
   const h = o.height ?? 4;
   const step = 100 / n;
