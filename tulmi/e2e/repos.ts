@@ -50,6 +50,8 @@ export interface RepoSpec {
   };
   installChecks?: string[];
   setup?: string[];
+  /** Folders of the clone BESIDE the workdir that the code reaches by `../` (a monorepo's shared types). A checkout holds the workdir alone, so each is linked in next to it. */
+  beside?: string[];
   pre?: string;
   env?: Record<string, string>;
   pathPrepend?: string[];
@@ -344,6 +346,11 @@ export async function makeCheckout(r: RepoSpec, o: CheckoutOptions): Promise<str
   await git(o.dest, ["config", "core.fileMode", "false"]);
   await git(o.dest, ["checkout", "-q", "-f", "--detach", o.sha]);
   if (o.deps !== false) await linkDeps(r, o.dest);
+  for (const name of r.beside ?? []) {
+    // The same link for every checkout in this folder: made once, and a second run finding it there is fine.
+    const to = path.join(path.dirname(o.dest), name);
+    try { if (!fs.existsSync(to)) fs.symlinkSync(path.join(cloneDirOf(r), name), to, "dir"); } catch (e) { if (!fs.existsSync(to)) throw e; }
+  }
   for (const c of r.setup ?? []) await sh(c, { cwd: o.dest, env: checkoutEnv(r), timeoutMs: 60_000 });
   return o.dest;
 }

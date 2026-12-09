@@ -472,12 +472,12 @@ export function writerContext(opts: WriterCall): string {
     // average them into a fluent third sentence nobody said, which is worse
     // than simply picking one.
     opts.hasAlternative
-      ? "Two recognizers heard this and disagreed, so <said> holds two candidates. Keep what they agree on, take the plausible reading where they differ, and invent nothing that is in neither. Candidate 1 is the more reliable one. Never mention that there were two."
+      ? "Two recognizers heard this and disagreed, so <said> holds two candidates. Keep what they agree on, where they differ take the reading that makes sense there, whichever candidate holds it (a known name over stray words), and invent nothing that is in neither. Otherwise candidate 1 is the more reliable one. Never mention that there were two."
       : null,
     // Measured in code (compose.ts), so the writer is told rather than left
     // to weigh the two jobs against each other.
     opts.compose === "piece" ? "This time they are asking you to write a piece for them: write it." : null,
-    opts.compose === "tooBig" ? "This time they ask for more than a keyboard writes, so it is part of what they are saying." : null,
+    opts.compose === "tooBig" ? "This time they ask for more than a keyboard writes (an essay, a report): the asking is itself their message, so write their request out cleanly and do not fulfil it." : null,
     // Already separated in code: they said it, it is carried out, and none of
     // its words are in <said> to be written by mistake.
     opts.instruction ? `For this message they asked you: ${opts.instruction}` : null,

@@ -819,7 +819,7 @@ describe("the vision prompt", () => {
 
   it("the text prompt documents LOOK, as an ending", () => {
     expect(PLANNER).toContain("LOOK [<what>] — when answering needs a picture, chart, equation or anything drawn rather than written");
-    expect(PLANNER).toContain("ASK, LOOK and DONE also end your answer.");
+    expect(PLANNER).toContain("ASK, LOOK and DONE end it too.");
   });
 
   it("the user message: the picture first as a data URL, then the fenced screen and what they said, last", () => {

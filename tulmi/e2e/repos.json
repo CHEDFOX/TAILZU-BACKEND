@@ -11,6 +11,7 @@
       "pin": "037cfe9e2e499dae2e49f3451621ab32d986df76",
       "depth": 1,
       "workdir": "tulmi",
+      "beside": ["shared"],
       "install": {
         "manager": "npm",
         "cmd": "npm ci --no-audit --no-fund --loglevel=error",

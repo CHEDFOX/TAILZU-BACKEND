@@ -171,7 +171,7 @@ describe("a piece they asked for is written, not undone", () => {
   it("an essay is not written: the ask is what they are saying", async () => {
     llm.answers = ["Write me an essay on climate change."];
     await assist("write me an essay on climate change", { targetApp: "Desktop" });
-    expect(llm.calls[0]![1]!.content).toMatch(/more than a keyboard writes, so it is part of what they are saying/);
+    expect(llm.calls[0]![1]!.content).toMatch(/more than a keyboard writes \(an essay, a report\): the asking is itself their message/);
   });
 
   it("in another AI's box, the prompt is written down, never carried out", async () => {
