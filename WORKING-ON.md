@@ -1,5 +1,21 @@
 # Being built right now (read before you start)
 
+## 9 Dec: TALK'S VOICE MODE IS ONE LIVE CONVERSATION (capability `VoiceRealtime`)
+
+On a phone whose binary says `VoiceRealtime` (8.9.3 and later), the talking screen (`bots.talk.voice`) now opens as one live voice
+conversation, the way Nudj's call does: the phone talks straight to the voice service over WebRTC, both sides speak, either can talk
+over the other, nobody taps between turns, and the voice is a natural one. Every question the voice cannot answer by itself goes through
+Talk's own door (`POST /v1/botsapp/talk`, mode "voice") on the server's side connection, so Talk's rules all apply and the turns are kept
+in the chat. Anything that cannot start or breaks falls back to the turn loop with no tap. Works on the shipped app with no app change.
+**Needs `OPENAI_API_KEY` on the server**; without it, or with the switch off, the screen is the turn loop it was. New env switches
+(all optional): `TALK_REALTIME` (default true), `TALK_RT_ALLOW` (empty = everyone), `TALK_RT_MAX_SEC` (900), `TALK_RT_IDLE_SEC` (60).
+No migration.
+
+Holds: `tulmi/src/botsBots/talkLive.ts`, `talkLiveWords.ts`, `talkLiveSwitch.ts`, `routes/bots/talkLive.ts` (registered in
+`routes/bots/botsBots.ts`), `config.ts` (`TALK_*`), `.env.example`, `experience/bots/screens/bots/talkVoice.ts` (`liveActions`,
+`liveTalkWords`, `bigButtonLive`), `screens/bots.ts` (the screen's load), `tests/talk-live.test.ts`, `tests/primed.test.ts` (the live
+screen's card), `tests/talk-voice.test.ts` (header). Remove this item when it lands. docs/talk-door.md 6e.
+
 ## 9 Dec: TALK BY VOICE (the mic key, and a hands-free talk with Xobe)
 
 A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box

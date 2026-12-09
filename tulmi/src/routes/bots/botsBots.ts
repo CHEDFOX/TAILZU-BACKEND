@@ -79,6 +79,7 @@ import { registerYouSpaceRoutes, userSpace } from "./botsYouSpace.js";
 import { registerWidgetRoutes } from "./widgets.js";
 import { registerPlanInRoutes } from "./planIn.js";
 import { registerTalkRoutes, type TalkRoutesParts } from "./botsTalk.js";
+import { registerTalkLiveRoutes } from "./talkLive.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
 import { registerWallRoutes } from "./botsWall.js";
 import { registerDraftRoutes } from "./botsDrafts.js";
@@ -195,6 +196,9 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   // TALK: the one screen's one thread (routes/bots/botsTalk.ts, docs/talk-door.md). It answers nothing itself: every message
   // goes through POST /v1/shell/ask, and this keeps the pair of turns so the thread reads as one conversation.
   registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.orders ? { orders: o.orders } : {}) });
+  // Talk's voice mode as one live conversation (routes/bots/talkLive.ts, botsBots/talkLive.ts): the phone talks straight to the voice
+  // service, and every question the voice cannot answer itself goes through the route above, as the person.
+  registerTalkLiveRoutes(app, deps, { chat: parts.chat });
   // ACTIVITIES: what the work turned into, derived on every read from the feed, Talk's threads and the routines
   // (routes/bots/botsActivities.ts over botsBots/activities.ts). Nothing stored, nothing decided here.
   registerActivitiesRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions });

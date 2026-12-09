@@ -54,6 +54,7 @@ import { planMakeScreens } from "./bots/planMake.js";
 import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { talkVoicePage } from "./bots/talkVoice.js";
+import { talkRealtimeFor } from "../../../botsBots/talkLiveSwitch.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, type WallData } from "./bots/wall.js";
 import { wallBotPage, wallMePage, wallPostPage } from "./bots/wallPages.js";
@@ -816,12 +817,14 @@ export const botsScreens: BotsScreen[] = [
     load: () => Promise.resolve({}),
     build: (ctx, d) => talkThreadsPage(ctx, d),
   }),
-  // Talk by voice (screens/bots/talkVoice.ts): hands free, in the same chat. Nothing to read: who it is with is the person's own
-  // list of bots, and the door checks it again on every message.
-  screen<Record<string, never>>({
+  // Talk by voice (screens/bots/talkVoice.ts): hands free, in the same chat. Nothing to read but whether Talk's live conversation is
+  // on for this person (botsBots/talkLive.ts talkRealtimeFor: the switch, the server's key, TALK_RT_ALLOW): who it is with is the
+  // person's own list of bots, and the door checks it again on every message.
+  screen<{ live: boolean }>({
     id: SCREENS.talkVoice,
-    load: () => Promise.resolve({}),
-    build: (ctx) => talkVoicePage(ctx),
+    // A config that cannot be read draws the turn loop rather than failing the screen.
+    load: (ctx) => { try { return Promise.resolve({ live: talkRealtimeFor(ctx.user?.id) }); } catch { return Promise.resolve({ live: false }); } },
+    build: (ctx, d) => talkVoicePage(ctx, { live: d?.live === true }),
   }),
   // One of Chamen's reels (screens/bots/oracleReel.ts): what it is and "Write it", or its pages (oracle/reels.ts).
   screen<OracleReelData>({

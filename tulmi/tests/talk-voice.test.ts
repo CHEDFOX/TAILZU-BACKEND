@@ -3,7 +3,9 @@
  *
  *   what the voice says and what the screen shows (botsBots/talkSpoken.ts): marks, links, addresses, emoji, lists, code, the cap
  *   the door (routes/bots/botsTalk.ts): spoken, shown and more only for mode "voice"; a typed message's answer is as it was
- *   the talking screen (experience/bots/screens/bots/talkVoice.ts): its actions and how they hand on to each other, and who is sent back
+ *   the talking screen (experience/bots/screens/bots/talkVoice.ts): its actions and how they hand on to each other, and who is sent back.
+ *     These are the turn loop's, which every phone without VoiceRealtime gets and the live conversation falls back to; the live
+ *     conversation itself, and that these trees are unchanged by it, are tests/talk-live.test.ts
  *   the mic key and the talk key in Talk's box and a bot's chat (talkDoor.ts bar, parts.ts chatBar): who gets them, and that
  *     everyone else gets exactly the tree they had
  *   the mic card (media.ts micAsk): a tap reads the permission first, and only the card's Continue asks

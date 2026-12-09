@@ -84,7 +84,7 @@ const isObj = (v: unknown): v is Any => !!v && typeof v === "object" && !Array.i
 const ALLOWED: Array<{ file: string; where: string[] }> = [
   { file: "experience/bots/media.ts", where: ["bots.talk · iPhone", "bots.talk · Android", "bots.chat · iPhone"] },
   { file: "experience/bots/screens/bots/planCall.ts", where: ["bots.plan.call · iPhone", "bots.plan.call · Android"] },
-  { file: "experience/bots/screens/bots/talkVoice.ts", where: ["bots.talk.voice · iPhone", "bots.talk.voice · Android"] },
+  { file: "experience/bots/screens/bots/talkVoice.ts", where: ["bots.talk.voice · iPhone", "bots.talk.voice · Android", "bots.talk.voice · iPhone, live"] },
   { file: "experience/bots/screens/firstRun/arrivalCard.ts", where: ["bots.home · iPhone", "bots.home · Android", "bots.home · window"] },
   { file: "experience/bots/screens/firstRun/keybotCard.ts", where: ["bots.keybot · iPhone", "bots.keybot · Android", "bots.keybot · window"] },
   { file: "experience/bots/screens/planItem.ts", where: ["bots.plan.item · Android"] },
@@ -474,11 +474,11 @@ type Client = "phone" | "desktop";
 async function draw(
   screenId: string,
   client: Client,
-  o: { platform?: "ios" | "android"; params?: Record<string, string>; api?: Record<string, unknown> } = {},
+  o: { platform?: "ios" | "android"; params?: Record<string, string>; api?: Record<string, unknown>; can?: string[] } = {},
 ): Promise<ScreenResponse> {
   return buildBotsScreen({
     screenId, client, params: o.params ?? {}, tzOffsetMinutes: IST, user: U,
-    can: new Set(client === "phone" ? PHONE_CAN : DESK_CAN),
+    can: new Set(o.can ?? (client === "phone" ? PHONE_CAN : DESK_CAN)),
     desk: { pages: client === "desktop", notes: false },
     ...(client === "phone" ? { platform: o.platform ?? "ios" } : {}),
   }, fakeDeps({ api: o.api ?? {} }));
@@ -487,6 +487,8 @@ async function draw(
 interface BotsJob {
   where: string; id: string; client: Client; platform?: "ios" | "android";
   params?: Record<string, string>; api?: Record<string, unknown>; primed: number;
+  /** What the build can draw, when it is not the usual phone's or window's (a store build that holds a live call). */
+  can?: string[];
 }
 
 /** Every Bots-app screen that carries an ask, in each context that draws it. */
@@ -512,6 +514,8 @@ const BOTS_SCREENS: BotsJob[] = [
   { where: "bots.talk.voice · iPhone", id: "bots.talk.voice", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1 },
   { where: "bots.talk.voice · Android", id: "bots.talk.voice", client: "phone", platform: "android", api: TALK_EMPTY_API, primed: 1 },
   { where: "bots.talk.voice · window", id: "bots.talk.voice", client: "desktop", api: TALK_EMPTY_API, primed: 0 },
+  // The same screen as one live conversation (a store build with VoiceRealtime): the same card, in front of the live call.
+  { where: "bots.talk.voice · iPhone, live", id: "bots.talk.voice", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1, can: [...PHONE_CAN, "VoiceRealtime"] },
   // What pings you: the driving row's card.
   { where: "bots.notify · iPhone", id: "bots.notify", client: "phone", platform: "ios", api: NOTIFY_API, primed: 1 },
   { where: "bots.notify · Android", id: "bots.notify", client: "phone", platform: "android", api: NOTIFY_API, primed: 1 },
@@ -564,7 +568,7 @@ const PHONE_SCREENS: Array<{ where: string; screen: () => ScreenResponse; primed
 /** One screen by the name the tables above give it, however it is built. */
 async function screenFor(where: string): Promise<{ screen: ScreenResponse; platform: "ios" | "android" }> {
   const j = BOTS_SCREENS.find((x) => x.where === where);
-  if (j) return { screen: await draw(j.id, j.client, { platform: j.platform, params: j.params, api: j.api }), platform: j.platform ?? "ios" };
+  if (j) return { screen: await draw(j.id, j.client, { platform: j.platform, params: j.params, api: j.api, ...(j.can ? { can: j.can } : {}) }), platform: j.platform ?? "ios" };
   const p = PHONE_SCREENS.find((x) => x.where === where);
   if (!p) throw new Error(`no screen is walked under the name "${where}"`);
   return { screen: p.screen(), platform: "ios" };
@@ -652,7 +656,7 @@ describe("everything between the screen and the phone keeps the field", () => {
 describe("the Bots app's screens", () => {
   for (const j of BOTS_SCREENS) {
     it(`${j.where}: every primed ask sits behind its own card, and every ask behind a card of ours carries it`, async () => {
-      const s = await draw(j.id, j.client, { platform: j.platform, params: j.params, api: j.api });
+      const s = await draw(j.id, j.client, { platform: j.platform, params: j.params, api: j.api, ...(j.can ? { can: j.can } : {}) });
       const found = checkPrimed(s, j.where, j.platform ?? "ios");
       expect(found.length, `${j.where}: ${found.length} primed asks, expected ${j.primed}`).toBe(j.primed);
       // Any ask the walk did NOT mark still has nothing: the phone's own box is its explanation.

@@ -1236,6 +1236,22 @@ const EnvSchema = z.object({
   OPENAI_REALTIME_CALLS_URL: orDefault("https://api.openai.com/v1/realtime/calls"),
   OPENAI_REALTIME_SIDEBAND_URL: orDefault("wss://api.openai.com/v1/realtime"),
   /**
+   * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (botsBots/talkLive.ts; docs/talk-door.md section 6e): the talking screen
+   * (bots.talk.voice) holds one realtime conversation with the person, the way Nudj's call does, instead of listening and answering
+   * turn by turn. It runs on the same model, key and addresses as the call (OPENAI_REALTIME_MODEL, OPENAI_API_KEY,
+   * OPENAI_REALTIME_CALLS_URL, OPENAI_REALTIME_SIDEBAND_URL), and only for a phone whose binary says it can (VoiceRealtime). Without
+   * the key, or with the switch off, the live doors answer 404 and the screen is the turn loop it was before.
+   *   TALK_REALTIME      the switch. On by default: the owner chose this as Talk's voice mode
+   *   TALK_RT_ALLOW      who may have it, comma-separated user ids. EMPTY MEANS EVERYONE (unlike PLAN_CALL_RT_ALLOW)
+   *   TALK_RT_MAX_SEC    the hard length of one conversation's live part, summed over its pauses. Safety against a stuck session,
+   *                      never a money cap
+   *   TALK_RT_IDLE_SEC   nobody has said anything for this long: the bot says a short goodbye and the live part ends
+   */
+  TALK_REALTIME: bool(true),
+  TALK_RT_ALLOW: z.string().trim().default(""),
+  TALK_RT_MAX_SEC: z.coerce.number().int().min(60).max(3600).default(900),
+  TALK_RT_IDLE_SEC: z.coerce.number().int().min(10).max(600).default(60),
+  /**
    * THE CALL JUDGE (botsBots/planCallJudge.ts; docs/plan-call-judge.md): with the person's AI yes and their Calls on, an AI reads every
    * item added to or changed on their Plan and decides whether it is important enough to phone them about, and when. Needs migration
    * 0086. On for everyone by default (the owner's call: every item worth a call gets one). Off: only the floor rings (a leave-by, a bill
