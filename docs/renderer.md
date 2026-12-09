@@ -352,7 +352,7 @@ Nothing in this table is a promise about dates. **Never present unbuilt syntax a
 
 | Piece | Status | What it means for you |
 |---|---|---|
-| Safety net: per-node boundary, `sdui.safe` / `sdui.off` / `sdui.motion`, crash-loop safe mode | **landed on main** (frontend `7ddcf31`) | the switches work on phones running that bundle, and the server sends no `sdui.*` knob yet; give every node a `fallback` |
+| Safety net: per-node boundary, `sdui.safe` / `sdui.off` / `sdui.motion`, crash-loop safe mode | **landed on main** (frontend `7ddcf31`) | the switches work on phones running that bundle, and the server sends no `sdui.*` knob yet; give every node a `fallback`. A phone that held one of our pages back is sent the page's own tree as its root fallback (`experience/phone/heldBack.ts`), so it draws the page and not a blank |
 | The launch animation from the server | **landed on main** | push a new launch; it rides the bootstrap as `app.launch` and falls back to the bundled copy |
 | `paint`, `device`, `local`, `shell`, `data` blocks | **landed on main, not switched on** | the code is there; no screen can reach it until V1 lands. Do not use in production screens |
 | Kernel: expressions, formats, templates, rules, limits, paths | **being built** (`src/sdui/kernel/**`, uncommitted) | syntax per SPEC 2.2–2.4; do not use in production screens |
