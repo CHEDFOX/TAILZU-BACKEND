@@ -294,6 +294,8 @@ The switches that exist today (`tulmi/src/config.ts`):
 | `NATIVE_ACTIVITY` | off | Live Activity designs (needs `NATIVE_LOOKS`) |
 | `KEYBOARD_SKINS` | off | the keyboard's skin expansion and the Keybot skin picker |
 | `KEYBOARD_SKINS_USERS` | empty | the keyboard's testers' stage, since a key tree has no `targets` |
+| `KEYBOARD_WEB_MIC` | off | the iPhone keyboard records inside the keyboard through a page the server serves, instead of opening the app (`docs/keyboard-web-mic.md`) |
+| `KEYBOARD_WEB_MIC_USERS` | empty | the testers' stage for it: only those accounts, even with the switch on |
 | `ACTIVITY_PUSH_START` | off | "Bots at work" may be started by a push while the app is shut (iOS 17.2+) |
 | `ANDROID_BOTS_NOTICE` | off | the Android ongoing "Bots at work" notice (needs `NATIVE_LOOKS`) |
 | `BOTS_SCENES` | off | bot animation format 2 for builds that declare `BotMoments2` |

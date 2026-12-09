@@ -20,6 +20,7 @@ import {
   KB_ROW_NUM_2, KB_ROW_PUNCT_3, KB_ROW_SYM_1, KB_ROW_SYM_2, KEY_FILL_SPACE, KEY_FILL_RETURN, KEYBOARD_GROUND, KEY_FILL_LETTER, KEY_TEXT,
   KEY_PRESSED, LIGHT_KEYBOARD_GROUND, LIGHT_KEY_FILL_LETTER, LIGHT_KEY_TEXT, LIGHT_KEY_PRESSED,
 } from "./keys.js";
+import { micRouteFlags } from "./micRoute.js";
 import { makeToolsRow } from "./toolsRow.js";
 
 /** Which keyboard is asking. Derived server-side from the request, never
@@ -1672,6 +1673,9 @@ export function buildKeyboardConfig(
         flags["kb.mic.recordingIcon"] = { url: micRecording.url };
         flags["kb.mic.recordingIcon.url"] = micRecording.url;
       }
+
+      // Which route the iPhone mic key takes: "app" (open the app, today) or "page" (record in the keyboard, KEYBOARD_WEB_MIC).
+      Object.assign(flags, micRouteFlags(opts.platform ?? "ios", opts.kbBuild, userId));
 
       // Personality quick-swap: the user's pinned presets (max 6) render as
       // a chip row above the keyboard rows. Each chip carries the preset id
