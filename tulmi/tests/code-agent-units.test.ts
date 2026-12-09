@@ -393,7 +393,7 @@ describe("the last six results", () => {
     expect(task).toContain("1. Trim the dashes [edit src/util.ts]");
     expect(task).toContain("Staged so far (not committed): src/util.ts (changed)");
     expect(task).toContain("After you call done, these checks run on your staged edits: test: npm test");
-    expect(task).toMatch(/The checks FAILED on your last attempt \(fix round 0 of 3\)[\s\S]*<tool_data tool="checks">\nFAIL src\/util\.test\.ts > slug/);
+    expect(task).toMatch(/The checks FAILED when you last called done \(fix round 0 of 3\)[\s\S]*<tool_data tool="checks">\nFAIL src\/util\.test\.ts > slug/);
     expect(ctx.messages[2]).toMatchObject({ role: "assistant", content: null, tool_calls: [{ id: "call_1", name: "read_file" }] });
     expect(ctx.messages[3]).toMatchObject({ role: "tool", tool_call_id: "call_1" });
   });

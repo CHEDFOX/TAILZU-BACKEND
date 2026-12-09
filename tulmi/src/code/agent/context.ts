@@ -430,7 +430,7 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
   if (k.excerpts && s.work.excerpts) add(false, `The files it points at, as they were when you started:\n${dataBlock("excerpt", "", s.work.excerpts)}`);
   if (i.stagedLines.length && !o.transcript) add(true, `Staged so far (not committed): ${i.stagedLines.slice(0, 40).join(", ")}`);
   if (s.work.feedback) {
-    add(true, `The checks FAILED on your last attempt (fix round ${s.work.fixRounds} of 3). Fix what this change broke:\n${dataBlock("checks", "", cut(s.work.feedback, 3500))}`);
+    add(true, `The checks FAILED when you last called done (fix round ${s.work.fixRounds} of 3). This is what they said THEN, not a live result: it stays here unchanged while you edit. Fix what this change broke, and call done again to have them run again:\n${dataBlock("checks", "", cut(s.work.feedback, 3500))}`);
   }
   if (s.work.testFeedback) add(true, s.work.testFeedback);
   if (s.work.scopeNote) add(true, s.work.scopeNote);
