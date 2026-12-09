@@ -88,7 +88,9 @@ const cost = await import("../src/usage/cost.js");
 const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, IST, ctxFor, sampleLive } = await import("../src/experience/bots/fixtures.js");
 const { SCREENS } = await import("../src/experience/bots/ids.js");
-const { talkVoicePage } = await import("../src/experience/bots/screens/bots/talkVoice.js");
+const { talkVoice, VOICE } = await import("../src/experience/bots/screens/bots/talkVoice.js");
+const { installLiveWrites } = await import("../src/live/writes.js");
+const { TALK_EMPTY_API } = await import("../scripts/bots-render/samples/talk.js");
 const { lintTree } = await import("../src/experience/bots/lint.js");
 
 const U = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -112,13 +114,16 @@ let app: FastifyInstance;
 let live: InstanceType<typeof TalkLive>;
 let clock = Date.UTC(2026, 11, 9, 14, 10);
 let consented = new Set<string>();
-/** What Talk's door was asked, with whose sign-in, and what it answers. */
-let doorAsks: Array<{ body: Any; auth: string }> = [];
+/** What Talk's door was asked, with whose sign-in and the mark an `ask` carries, and what it answers. */
+let doorAsks: Array<{ body: Any; auth: string; mark: string }> = [];
 let doorReply: { status: number; body: Any; waitMs?: number } = { status: 200, body: {} };
 /** What the chat kept: keepDoor's pairs and noteTurn's single turns. */
 let pairs: Array<{ slug: string; said: string; text: string; by?: Any }> = [];
 let singles: Array<{ slug: string; role: string; text: string }> = [];
 let recentTurns: Any[] = [];
+/** What was told to the person's sockets: by the session itself (publish), and by the route hook (installLiveWrites). */
+let published: Array<{ user: string; topics: string[] }> = [];
+let hooked: Array<{ user: string; topics: string[] }> = [];
 
 const fakeBots = {
   list: async () => [{ slug: "gym-bot", name: "Gym bot", builtin: false }, { slug: "code", name: "Xode", builtin: true }],
@@ -132,6 +137,7 @@ const fakeChat = {
 function makeLive(o: { askMs?: number; stillMs?: number } = {}) {
   return new TalkLive({
     chat: () => fakeChat as never, now: () => clock, idleMs: IDLE_TEST_MS, log: quiet,
+    publish: (user: string, topics: string[]) => { published.push({ user, topics }); },
     person: async () => ({ name: "Aanya", language: "hinglish", ttsVoice: "onyx", speed: 1 }),
     ...o,
   });
@@ -141,9 +147,14 @@ async function makeApp(o: { bots?: unknown; askMs?: number; stillMs?: number } =
   live = makeLive(o);
   setTalkLive(live);
   app = Fastify();
+  // The same hook the server installs on every route (live/writes.ts), telling a list here instead of the person's sockets.
+  installLiveWrites(app, {
+    publish: (user, topics) => { hooked.push({ user, topics: [...topics] }); },
+    userOf: async (req) => String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "") || null,
+  });
   // Talk's door, as a stub: what the live conversation's one tool sends, and with whose sign-in.
   app.post("/v1/botsapp/talk", async (req, reply) => {
-    doorAsks.push({ body: req.body as Any, auth: String(req.headers.authorization ?? "") });
+    doorAsks.push({ body: req.body as Any, auth: String(req.headers.authorization ?? ""), mark: String(req.headers["x-talk-live"] ?? "") });
     if (doorReply.waitMs) await new Promise((r) => setTimeout(r, doorReply.waitMs));
     return reply.code(doorReply.status).send(doorReply.body);
   });
@@ -157,7 +168,7 @@ beforeEach(async () => {
   creates.length = 0; hangups.length = 0; sent.length = 0; ends.length = 0; warns.length = 0;
   side = null; sideAuth = ""; createFails = false; createDelayMs = 0; clock = Date.UTC(2026, 11, 9, 14, 10);
   doorAsks = []; doorReply = { status: 200, body: { turns: [], shell: { text: "You have the gym at 7." }, spoken: "You have the gym at 7.", shown: "You have the gym at 7.", more: false } };
-  pairs = []; singles = []; recentTurns = [];
+  pairs = []; singles = []; recentTurns = []; published = []; hooked = [];
   consented = new Set([U]);
   installAiCheck(async ({ userId, auth }) => {
     const id = userId ?? (typeof auth === "string" ? auth.replace(/^Bearer\s+/i, "") : "");
@@ -408,13 +419,13 @@ describe("ask: through Talk's own door", () => {
     expect(doorAsks[0]!.body).toMatchObject({ in: "gym-bot", mode: "voice" });
   });
 
-  it("an answer with more to see: the model is told to say so, and the view's acted carries it to the screen", async () => {
+  it("an answer with more to see: the model is told to say so, and the view is its state alone (what is more is on the thread)", async () => {
     doorReply.body = { ...doorReply.body, more: true };
     await talking();
     askCall("Show me flights to Goa");
     await waitFor(() => expect(outputs()).toHaveLength(1));
     expect(outputs()[0]!.note).toMatch(/more to see in the chat/);
-    expect((await get(U, LIVE)).json()).toEqual({ state: "live", acted: ["more"] });
+    expect((await get(U, LIVE)).json()).toEqual({ state: "live" });
   });
 
   it("a door that fails, or refuses with a reason: told to the model as such, never an answer", async () => {
@@ -542,6 +553,92 @@ describe("the transcript: the whole conversation in the chat, each exchange once
     await pause(40);
     expect(pairs).toHaveLength(0);
     expect(singles).toHaveLength(0);
+  });
+});
+
+// ===================================================================== Talk keeps up, and what is typed meanwhile
+
+describe("Talk keeps up while it goes on, and is told what is typed meanwhile", () => {
+  it("a pair kept by the session publishes bot:talk once, and the chosen bot's topic as well", async () => {
+    await talking();
+    say({ type: "input_audio_buffer.committed" });
+    say({ type: "conversation.item.input_audio_transcription.completed", transcript: "Can you hear me?" });
+    say({ type: "response.output_audio_transcript.done", transcript: "Yes, I can hear you." });
+    done({});
+    await waitFor(() => expect(published).toHaveLength(1));
+    expect(published[0]).toEqual({ user: U, topics: ["bot:talk"] });
+    await pause(30);
+    expect(published).toHaveLength(1);
+    expect(pairs).toHaveLength(1);
+  });
+
+  it("with a bot chosen: bot:talk and that bot's own topic, once per pair", async () => {
+    await talking(GYM);
+    for (const [heard, said] of [["Hi", "Hey, ready to train?"], ["Yes", "Let's go."]]) {
+      say({ type: "input_audio_buffer.committed" });
+      say({ type: "conversation.item.input_audio_transcription.completed", transcript: heard });
+      say({ type: "response.output_audio_transcript.done", transcript: said });
+      done({});
+    }
+    await waitFor(() => expect(published).toHaveLength(2));
+    for (const p of published) expect(p).toEqual({ user: U, topics: ["bot:talk", "bot:gym-bot"] });
+  });
+
+  it("an ask goes in through the door's inject: the route hook publishes it, and it carries the mark", async () => {
+    await talking();
+    hooked.length = 0;
+    askCall("What's on my calendar tomorrow?");
+    await waitFor(() => expect(outputs()).toHaveLength(1));
+    expect(doorAsks).toHaveLength(1);
+    expect(doorAsks[0]!.mark).toBe("ask");
+    await waitFor(() => expect(hooked.some((h) => h.topics.includes("bot:talk"))).toBe(true));
+    expect(hooked.find((h) => h.topics.includes("bot:talk"))!.user).toBe(U);
+    // The session itself kept nothing for it (the door did), so it published nothing of its own.
+    expect(published).toHaveLength(0);
+  });
+
+  it("told(): two items, no response asked for, only to the conversation on the same thread", async () => {
+    await talking();
+    expect(live.told(U, "gym-bot", "Book the gym", "Booked.")).toBe(false);
+    expect(live.told("someone-else", "", "Book the gym", "Booked.")).toBe(false);
+    expect(sent).toHaveLength(0);
+    expect(live.told(U, "", "Book the gym at 7", "Booked for 7.")).toBe(true);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map((e) => e.type)).toEqual(["conversation.item.create", "conversation.item.create"]);
+    expect(sent[0]!.item).toEqual({ type: "message", role: "user", content: [{ type: "input_text", text: "(Typed in the chat, not said) Book the gym at 7" }] });
+    expect(sent[1]!.item).toEqual({ type: "message", role: "assistant", content: [{ type: "output_text", text: "Booked for 7." }] });
+    await pause(30);
+    expect(sent.some((e) => e.type === "response.create")).toBe(false);
+    // Nothing typed, nothing told.
+    expect(live.told(U, "", "  ", "Booked.")).toBe(false);
+  });
+
+  it("told(): with a bot chosen, only that bot's thread; and each side is cut short, on one line", async () => {
+    await talking(GYM);
+    expect(live.told(U, "", "Hi", "Hello")).toBe(false);
+    const long = "word ".repeat(400);
+    expect(live.told(U, "gym-bot", `line one\nline two ${long}`, long)).toBe(true);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    const asked = sent[0]!.item.content[0].text as string;
+    const answer = sent[1]!.item.content[0].text as string;
+    expect(asked).not.toContain("\n");
+    expect(asked.length).toBeLessThanOrEqual("(Typed in the chat, not said) ".length + words.TYPED_CHARS);
+    expect(answer.length).toBeLessThanOrEqual(words.TYPED_CHARS);
+    expect(answer.endsWith("…")).toBe(true);
+  });
+
+  it("an error event from the voice service (an item it would not take) is logged by name and the conversation goes on", async () => {
+    await talking();
+    live.told(U, "", "Book the gym", "Booked.");
+    say({ type: "error", error: { code: "invalid_value", message: "Some words" } });
+    await waitFor(() => expect(warns).toContain("[talk] live error"));
+    expect((await get(U, LIVE)).json()).toEqual({ state: "live" });
+    say({ type: "input_audio_buffer.committed" });
+    say({ type: "conversation.item.input_audio_transcription.completed", transcript: "Still there?" });
+    say({ type: "response.output_audio_transcript.done", transcript: "Yes." });
+    done({});
+    await waitFor(() => expect(pairs).toHaveLength(1));
+    expect(hangups).toHaveLength(0);
   });
 });
 
@@ -721,83 +818,78 @@ function specs(x: unknown, out: Any[] = []): Any[] {
   return out;
 }
 
-describe("the talking screen, live first", () => {
-  const page = (can: string[], live: boolean, params: Record<string, string> = {}) =>
-    talkVoicePage(ctxFor(SCREENS.talkVoice, "phone", sampleLive(), { can: new Set(can), params }), { live });
+describe("Talk's voice conversation, live first", () => {
+  const talk = async (can: string[], params: Record<string, string> = {}) => buildBotsScreen({
+    screenId: SCREENS.talk, client: "phone", params, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+    can: new Set(can), desk: { pages: false, notes: false }, platform: "ios",
+  }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
+  const direct = (can: string[], live: boolean, bot: { slug: string; name: string } | null = null) =>
+    talkVoice(ctxFor(SCREENS.talk, "phone", sampleLive(), { can: new Set(can) }), { live, bot, newest: "none" })!;
 
-  it("a phone with VoiceRealtime, Talk's live conversation on: the voiceCall with Talk's paths, and Connecting first", () => {
-    const s = page(RT, true);
-    const a = s.actions as Record<string, Any>;
-    const call = specs(a.rtCall).find((x) => x.kind === "voiceCall")!;
+  it("a phone with VoiceRealtime, Talk's live conversation on: vCall is the voiceCall with Talk's paths, all under v", () => {
+    const a = direct(RT, true).actions as Record<string, Any>;
+    const call = specs(a.vCall).find((x) => x.kind === "voiceCall")!;
     expect(call).toMatchObject({
       path: "/v1/botsapp/talk/live/xobe/330", viewPath: "/v1/botsapp/talk/live",
-      statePath: "rt", phasePath: "phase", saidPath: "said", heardPath: "asked", actedState: { more: "liveMore" },
-      onFallback: "rtFallback",
+      statePath: "v.rt", phasePath: "v.phase", saidPath: "v.said", heardPath: "v.asked", onFallback: "vFallback",
     });
+    expect(call).not.toHaveProperty("actedState");
     expect(call.resume).toBeUndefined();
-    expect(specs(a.rtResume).find((x) => x.kind === "voiceCall")!.resume).toBe(true);
-    expect(a.start).toMatchObject({ kind: "checkPermission", permission: "microphone", onGranted: "rtCall" });
-    expect((s as Any).state).toMatchObject({ phase: "connecting", mode: "rt", liveMore: false });
-    expect(JSON.stringify(s.root)).toContain("Connecting");
-    expect(lintTree(s.root!)).toEqual([]);
+    expect(specs(a.vResume).find((x) => x.kind === "voiceCall")!.resume).toBe(true);
+    // The key reads the permission first, live first, into vCall.
+    expect(JSON.stringify(a.vTap)).toContain('"onGranted":"vCall"');
+    expect(JSON.stringify(a.vTap)).toContain('"path":"v.mode","value":"rt"');
+    expect((direct(RT, true).state as Any)[VOICE]).toMatchObject({ phase: "off", mode: "rt", rt: { spoke: false } });
     // With a bot chosen, the bot is in the path.
-    const gym = specs((page(RT, true, { in: "gym-bot" }).actions as Any).rtCall).find((x) => x.kind === "voiceCall")!;
+    const gym = specs((direct(RT, true, { slug: "gym-bot", name: "Gym bot" }).actions as Any).vCall).find((x) => x.kind === "voiceCall")!;
     expect(gym.path).toBe("/v1/botsapp/talk/live/gym-bot/330");
   });
 
   it("the fallback reaches the turn loop with no tap: turns mode, then listen", () => {
-    const a = page(RT, true).actions as Record<string, Any>;
-    expect(JSON.stringify(a.rtFallback)).toContain('"value":"turns"');
-    expect(JSON.stringify(a.rtFallback)).toContain('"onGranted":"listen"');
-    // The turn loop is all still there.
-    for (const k of ["listen", "reply", "spoke", "afterSpeak"]) expect(a[k], k).toBeTruthy();
-    expect(specs(a.listen).some((x) => x.kind === "voiceLive")).toBe(true);
-    // Every action named anywhere is one it has.
-    const names = new Set(Object.keys(a));
-    const refs: string[] = [];
-    const visit = (x: unknown, key = ""): void => {
-      if (typeof x === "string" && (/^on[A-Z]/.test(key) || key === "then" || key === "else")) refs.push(x);
-      else if (Array.isArray(x)) for (const v of x) visit(v, key === "actions" ? "then" : key);
-      else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) visit(v, k);
-    };
-    visit(page(RT, true));
-    for (const r of refs) expect(names, `"${r}" is named and not defined`).toContain(r);
+    const a = direct(RT, true).actions as Record<string, Any>;
+    expect(JSON.stringify(a.vFallback)).toContain('"path":"v.mode","value":"turns"');
+    expect(JSON.stringify(a.vFallback)).toContain('"onGranted":"vListen"');
+    for (const k of ["vListen", "vReply", "vSpoke", "vAfter"]) expect(a[k], k).toBeTruthy();
+    expect(specs(a.vListen).some((x) => x.kind === "voiceLive")).toBe(true);
   });
 
-  it("the big button pauses the live part and tells the server; End and Type end it, tell the server, and go back", () => {
-    const a = page(RT, true).actions as Record<string, Any>;
-    const pause = specs(a.pause);
+  it("pause ends the live part and tells the server; End does too and the strip goes; Tap to talk resumes", () => {
+    const a = direct(RT, true).actions as Record<string, Any>;
+    const pause = specs(a.vPause);
     expect(pause.some((x) => x.kind === "voiceCallSet" && x.op === "end")).toBe(true);
     expect(pause.some((x) => x.kind === "callEndpoint" && x.path === "/v1/botsapp/talk/live/xobe/330/stop")).toBe(true);
-    expect(JSON.stringify(a.press)).toContain('"then":"pause"');
-    const end = specs(a.end).map((x) => x.kind);
-    for (const k of ["voiceCallSet", "callEndpoint", "voiceStop", "stopMedia", "navigateBack"]) expect(end).toContain(k);
-    // Tap to talk, while live, resumes the same conversation.
-    expect(JSON.stringify(a.talk)).toContain('"onGranted":"rtResume"');
+    expect(JSON.stringify(a.vPress)).toContain('"then":"vPause"');
+    const end = specs(a.vEnd);
+    for (const k of ["voiceCallSet", "callEndpoint", "voiceStop", "stopMedia"]) expect(end.map((x) => x.kind)).toContain(k);
+    expect(end.some((x) => x.kind === "setState" && x.path === "v.phase" && x.value === "off")).toBe(true);
+    expect(end.some((x) => x.kind === "navigateBack" || x.kind === "refresh")).toBe(false);
+    expect(JSON.stringify(a.vTalk)).toContain('"onGranted":"vResume"');
   });
 
-  it("without VoiceRealtime, or with Talk's live conversation off: the turn loop, deep-equal to what it was", () => {
-    const before = page(PHONE, false);
-    expect(page(PHONE, true)).toEqual(before);
-    expect(page(RT, false)).toEqual(before);
-    for (const s of [page(PHONE, true), page(RT, false)]) {
-      expect(specs(s).some((x) => x.kind === "voiceCall" || x.kind === "voiceCallSet")).toBe(false);
-      expect(JSON.stringify(s)).not.toContain("/v1/botsapp/talk/live");
-    }
+  it("without VoiceRealtime, or with Talk's live conversation off: the turn loop, and nothing live", () => {
+    const drawn = (v: ReturnType<typeof direct>) => ({ state: v.state, actions: v.actions, above: v.above, key: v.key(36) });
+    const before = drawn(direct(PHONE, false));
+    expect(drawn(direct(PHONE, true))).toEqual(before);
+    expect(drawn(direct(RT, false))).toEqual(before);
+    expect(specs(before.actions).some((x) => x.kind === "voiceCall" || x.kind === "voiceCallSet")).toBe(false);
+    expect(JSON.stringify(before)).not.toContain("/v1/botsapp/talk/live");
   });
 
-  it("the registered screen asks the switch: on with the key, off without it", async () => {
-    const build = () => buildBotsScreen({
-      screenId: SCREENS.talkVoice, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
-      can: new Set(RT), desk: { pages: false, notes: false }, platform: "ios",
-    }, fakeDeps({ api: {} }));
-    expect(JSON.stringify(await build())).toContain('"kind":"voiceCall"');
+  it("Talk itself asks the switch: live with the key, the turns without it or with the switch off", async () => {
+    const s = await talk(RT);
+    expect(JSON.stringify(s)).toContain('"kind":"voiceCall"');
+    expect(lintTree(s.root!)).toEqual([]);
     vi.stubEnv("OPENAI_API_KEY", "");
     resetConfigForTests();
-    expect(JSON.stringify(await build())).not.toContain('"kind":"voiceCall"');
+    const noKey = await talk(RT);
+    expect(JSON.stringify(noKey)).not.toContain('"kind":"voiceCall"');
+    expect(JSON.stringify(noKey)).toContain('"kind":"voiceLive"');
     vi.stubEnv("OPENAI_API_KEY", "server-key");
     vi.stubEnv("TALK_REALTIME", "false");
     resetConfigForTests();
-    expect(JSON.stringify(await build())).not.toContain('"kind":"voiceCall"');
+    const off = await talk(RT);
+    expect(JSON.stringify(off)).not.toContain('"kind":"voiceCall"');
+    expect(JSON.stringify(off)).toContain('"vTap"');
   });
 });
+

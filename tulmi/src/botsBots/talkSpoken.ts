@@ -1,15 +1,15 @@
 /**
  * TALK BY VOICE: AN ANSWER FOR THE EAR, AND FOR THE EYE (experience/bots/screens/bots/talkVoice.ts; routes/bots/botsTalk.ts).
  *
- * The talking screen says the answer out loud with the phone's own voice and shows it under the bot. An answer is written for a
+ * A voice conversation in Talk says the answer out loud and shows it in its strip above the box. An answer is written for a
  * chat: "**bold**", lists, links, a code block, an emoji. Read out as it is, a voice says "asterisk asterisk" and spells a web
  * address letter by letter. So for a message sent with mode "voice" the door adds three things to its answer:
  *
  *   spokenOf(text)   what the voice says: plain sentences, no marks, no links or addresses, no emoji, no code; at most about
  *                    900 characters (a minute or so of speech), ending on a sentence. Never empty when there were words.
  *   shownOf(text)    what the screen shows: the whole answer, its lines kept, only the marks taken off (a link keeps its words).
- *   moreOf(turn)     the answer also left something a voice screen cannot draw (a choice, buttons, a change waiting for a yes, a
- *                    card, a picture): the screen says so in one quiet line, so nothing is silently lost.
+ *   moreOf(turn)     the answer also left something only the chat can draw (a choice, buttons, a change waiting for a yes, a
+ *                    card, a picture): the live voice says there is more in the chat, so nothing is silently lost.
  *
  * Pure: no model, no reads. The chat keeps the answer as it was written; these are only how it is said and shown here.
  */

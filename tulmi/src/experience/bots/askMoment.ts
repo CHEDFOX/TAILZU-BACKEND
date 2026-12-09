@@ -129,6 +129,11 @@ export interface MomentOpts {
   size?: number;
   /** Files can go with the words here (start's `files`): what went is drawn over the bubble. */
   files?: boolean;
+  /**
+   * While this holds, what was sent and its answer stay drawn once the ask is over (`done` was not run, because the chat's answer is
+   * still on its way by a quiet reload: Talk while a voice conversation is on). Without it, they show exactly as they always have.
+   */
+  shown?: Condition;
 }
 
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */
@@ -159,10 +164,12 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
       }, stop()), "Stop"),
     ], { gap: 10, minHeight: 32 }))]
     : [];
+  const and = (c: Condition): Condition => (o.shown ? { all: [c, o.shown] } : c);
+  const files = sentFiles(desk);
   return col([
-    ...(o.files ? [sentFiles(desk)] : []),
-    when({ truthy: SENT }, bubble),
-    when({ truthy: `${REPLY}.text` }, words),
+    ...(o.files ? [o.shown ? when(and(files.visibleIf as Condition), files) : files] : []),
+    when(and({ truthy: SENT }), bubble),
+    when(and({ truthy: `${REPLY}.text` }), words),
     when(busy, lane),
     ...doing,
     when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),

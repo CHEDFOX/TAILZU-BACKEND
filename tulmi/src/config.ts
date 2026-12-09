@@ -1236,11 +1236,11 @@ const EnvSchema = z.object({
   OPENAI_REALTIME_CALLS_URL: orDefault("https://api.openai.com/v1/realtime/calls"),
   OPENAI_REALTIME_SIDEBAND_URL: orDefault("wss://api.openai.com/v1/realtime"),
   /**
-   * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (botsBots/talkLive.ts; docs/talk-door.md section 6e): the talking screen
-   * (bots.talk.voice) holds one realtime conversation with the person, the way Nudj's call does, instead of listening and answering
+   * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (botsBots/talkLive.ts; docs/talk-door.md section 6e): talking by voice in Talk
+   * (screens/bots/talkVoice.ts) holds one realtime conversation with the person, the way Nudj's call does, instead of listening and answering
    * turn by turn. It runs on the same model, key and addresses as the call (OPENAI_REALTIME_MODEL, OPENAI_API_KEY,
    * OPENAI_REALTIME_CALLS_URL, OPENAI_REALTIME_SIDEBAND_URL), and only for a phone whose binary says it can (VoiceRealtime). Without
-   * the key, or with the switch off, the live doors answer 404 and the screen is the turn loop it was before.
+   * the key, or with the switch off, the live doors answer 404 and the conversation is the turn loop.
    *   TALK_REALTIME      the switch. On by default: the owner chose this as Talk's voice mode
    *   TALK_RT_ALLOW      who may have it, comma-separated user ids. EMPTY MEANS EVERYONE (unlike PLAN_CALL_RT_ALLOW)
    *   TALK_RT_MAX_SEC    the hard length of one conversation's live part, summed over its pauses. Safety against a stuck session,

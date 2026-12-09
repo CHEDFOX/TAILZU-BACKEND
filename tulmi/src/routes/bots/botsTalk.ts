@@ -38,6 +38,8 @@ import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
 import { moreOf, shownOf, spokenOf } from "../../botsBots/talkSpoken.js";
+import { talkLive } from "../../botsBots/talkLive.js";
+import { TALK_ASK_HEADER } from "../../botsBots/talkLiveWords.js";
 import { answersChoice } from "../../show/answer.js";
 import { upiOf } from "../../shell/parse.js";
 import { spacesOn } from "../../botsBots/spacesSwitch.js";
@@ -240,10 +242,22 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
      * the answer as written; nothing else changes. A typed message gets the answer exactly as before.
      */
     const voice = b.mode === "voice";
+    // What the person said, as the door reads it: the words, or (further down) the words their picks became.
+    let said = typeof b.message === "string" ? b.message.trim() : "";
     const answer = <T extends { turns: ChatTurn[]; shell: { text?: unknown } }>(body: T, words?: string): T | (T & { spoken: string; shown: string; more: boolean }) => {
-      if (!voice) return body;
       const w = words ?? String(body.shell.text ?? "");
+      tellLive(w);
+      if (!voice) return body;
       return { ...body, spoken: spokenOf(w), shown: shownOf(w), more: moreOf(body.turns) };
+    };
+    /**
+     * TYPED WHILE TALKING (botsBots/talkLive.ts told): a person in a live voice conversation on this thread who types a message has it
+     * and its answer told to the voice, so it knows what was said in the chat. Never a message that came from that conversation's own
+     * `ask` (it carries the mark: routes/bots/talkLive.ts), and nothing at all for a person with no conversation on.
+     */
+    const tellLive = (words: string): void => {
+      if (req.headers[TALK_ASK_HEADER] === "ask" || !said) return;
+      try { talkLive().told(s.user.id, chosen?.slug ?? "", said, spokenOf(words)); } catch { /* the chat's answer is never held up by the voice */ }
     };
 
     // THE BOT TALK IS ON (`in`, the switcher's choice), checked against the person's own bots. One that is not theirs (any
@@ -281,7 +295,6 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     // A DRAWING ANSWERED instead of typed (a choice of several, a form: docs/show.md section 3). The picks become the
     // person's words here and then go through the door like anything typed — so what they picked is routed on its own
     // merits, and not handed back to whichever bot happened to draw the choice.
-    let said = typeof b.message === "string" ? b.message.trim() : "";
     const picksTurn = b.picks && typeof b.picks === "object" && typeof (b.picks as { turn?: unknown }).turn === "string" ? (b.picks as { turn: string }).turn : "";
     if (b.picks && typeof b.picks === "object") {
       try { said = await s.chat.wordsOfPicks(s.user.id, TALK_SLUG, b.picks as Parameters<BotChat["wordsOfPicks"]>[2]); } catch (err) { return fail(req, reply, err); }

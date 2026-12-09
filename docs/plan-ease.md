@@ -441,7 +441,7 @@ SDUI capability `VoiceRealtime` (a store build only), the call is today's turn c
   endpoint on `gpt-4o-mini-tts`, so nothing a person asked to be read aloud goes silent. From 2027-01-06 there is nothing to fall back
   to, so the error stands. The fallback is logged by its reason only (`[tts] realtime read failed…`), never with the words.
 
-- **Talk uses the same machine.** Talk's talking screen (`bots.talk.voice`) is a live conversation on the same link, the same model, key
+- **Talk uses the same machine.** Talking by voice in Talk (`screens/bots/talkVoice.ts`) is a live conversation on the same link, the same model, key
   and price table, and the same phone actions (`voiceCall`, `voiceCallSet`): `botsBots/talkLive.ts`, its routes `routes/bots/talkLive.ts`,
   its own switches `TALK_REALTIME` and `TALK_RT_*`. Nothing of the call changed for it: it imports the call's pure pieces (the cost record,
   the tamper check, the turn taking's numbers) and nothing else. docs/talk-door.md section 6e says how it differs (one `ask` tool through

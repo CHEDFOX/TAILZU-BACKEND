@@ -1,6 +1,6 @@
 /**
- * TALK'S LIVE CONVERSATION: ITS WORDS, RULES AND NUMBERS (talkLive.ts is the session; the routes are routes/bots/talkLive.ts; the
- * screen is experience/bots/screens/bots/talkVoice.ts; docs/talk-door.md section 6e). Pure: no I/O, no config read, no clock, so
+ * TALK'S LIVE CONVERSATION: ITS WORDS, RULES AND NUMBERS (talkLive.ts is the session; the routes are routes/bots/talkLive.ts; it is
+ * held on Talk itself, experience/bots/screens/bots/talkVoice.ts; docs/talk-door.md section 6e). Pure: no I/O, no config read, no clock, so
  * every rule here is a unit test (tests/talk-live.test.ts).
  *
  *   talkInstructions(o)     everything the realtime model is told for the whole conversation: who it is, how to speak, when to ask
@@ -8,6 +8,7 @@
  *   talkSessionConfig(o)    the session OpenAI is given at create: model, voice, turn taking, transcription, the tool, tracing off
  *   talkTurnsOn/Off()       turn detection: off while the hello plays, then the model answers by itself and can be talked over
  *   askOutput(r)            what the model is told an `ask` came back with: the spoken answer, or a failure to say sorry for
+ *   typedItems(said, answer)  a message typed in the chat meanwhile and its answer, as two items of the conversation (never said)
  *   personLines / recentLines   the little the model is told of the person and of the last few exchanges of the thread
  *   whoOfPath(who, tz)      the phone's path names who the conversation is with and the person's clock (it sends nothing else)
  *
@@ -41,6 +42,15 @@ export const ASKS_IN_A_ROW = 4;
 export const CONV_KEEP_MS = 30 * 60_000;
 /** The request handed to the door, at most (the door's own limit is 2000). */
 export const ASK_MAX_CHARS = 1000;
+/** A message typed in the chat during the conversation, and its answer: how much of each the voice is told. */
+export const TYPED_CHARS = 600;
+
+/**
+ * THE MARK ON AN `ask`. The one tool's request goes to Talk's door in-process (routes/bots/talkLive.ts) with this header set to "ask",
+ * so the door can tell it from a message typed in the chat (routes/bots/botsTalk.ts tells the conversation only of those). Set by our
+ * own code and nothing else; a caller that sent it would only keep its message from being told to its own voice.
+ */
+export const TALK_ASK_HEADER = "x-talk-live";
 
 /** Whether a person may have Talk's live conversation, by TALK_RT_ALLOW. EMPTY MEANS EVERYONE: the owner made it the voice mode. */
 export function talkAllowed(list: string, userId: string): boolean {
@@ -223,6 +233,21 @@ export function askOutput(r: AskResult): string {
         ? "Too many asks in a row. Ask the person what they would like."
         : "It did not work. Say sorry briefly and offer to try again.";
   return JSON.stringify({ ok: false, error: r.why, say });
+}
+
+/**
+ * A message typed in the chat while the conversation is on, and what Talk answered it, as the conversation's own items: the person's
+ * words (marked as typed) and the answer as it would be said (talkSpoken.ts spokenOf). Both cut short, on one line. Added to the
+ * conversation with no response asked for, so the voice knows of them and says nothing. Empty when there is nothing to tell.
+ */
+export function typedItems(said: string, answer: string): Array<Record<string, unknown>> {
+  const s = oneLine(said, TYPED_CHARS);
+  const a = oneLine(answer, TYPED_CHARS);
+  if (!s) return [];
+  return [
+    { type: "message", role: "user", content: [{ type: "input_text", text: `(Typed in the chat, not said) ${s}` }] },
+    ...(a ? [{ type: "message", role: "assistant", content: [{ type: "output_text", text: a }] }] : []),
+  ];
 }
 
 // ------------------------------------------------------------------ the session

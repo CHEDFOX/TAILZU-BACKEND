@@ -361,16 +361,62 @@ for a bot's chat with "/" commands, and the plain box's own path otherwise.
   tap on the mic closes the card. Blocked in Settings, the line that opens Settings shows instead.
 * Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
 
-**The talk key**, beside the mic in Talk's box (not in a bot's chat), opens `bots.talk.voice` (`talkVoice.ts`): a
-hands-free conversation with Xobe, or with the bot chosen on the switcher (`in`). It is **live first, with turns as the fallback**.
+**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a bold white
+soundwave on an ink circle, the size of the box's other keys. A tap starts a hands-free conversation with Xobe, or with the bot
+chosen on the switcher (`in`), and you stay where you are. The thread is still there and keeps up as the conversation is kept on
+it, the box still types and sends, and a compact strip just above the box says what is going on. There is no separate talking
+screen any more (`bots.talk.voice` is gone). It is **live first, with turns as the fallback** (`screens/bots/talkVoice.ts`,
+placed by `talkDoor.ts`).
+
+**The strip**, only while a conversation is on: at its left the face of the one you are talking to; then the state in a word
+(Connecting, Listening, Thinking, Speaking, Paused, with a small ink dot that breathes while it is on) and the newest two lines of
+words (what you said while it listens, what the voice says while it speaks, "Tap to talk" while paused); at its right a pause key
+(the mic while paused) and End. While it is on, the mic key and the voice key are not in the box: the microphone is in use, and the
+strip has its keys. The box itself stays, and does not move when the strip comes.
+
+**Why it can live on the chat screen.** A voice session belongs to the screen's store: the app ends the live call, the turn's
+listening and the speech when the store goes (`ScreenHost` leaveCall, leaveVoice, leaveSpeech). A quiet live reload keeps the store
+and keeps every state path changed on this screen since the server last said it (`live.ts reloadQuietly`, `liveCore.ts
+mergeLiveState`). So the thread can be reloaded under a conversation that carries on. Three rules follow:
+
+* **One prefix.** Everything the conversation writes is under `v` (`v.phase`, `v.said`, `v.card` and so on), never a top-level
+  path, so the merge keeps it as changed here, it never meets the mic key's state or Talk's own, and its words are never taken for
+  typing (a reload is held back only while top-level words change with the keyboard up). Every action it adds starts with `v`.
+* **No refresh while it is on.** A `refresh` gives the screen a new store, which ends the conversation. Everything that would refresh
+  while one is on waits for the quiet reload instead (below).
+* **Nothing starts by itself.** No `onAppear`: the key starts it, and a reload draws the same tree with the state it had.
+
+**Typing while talking.** The box sends as it always does. With no conversation on, a send that lands runs exactly the steps it
+always ran. While one is on, it does not refresh: the kept turn comes in by the quiet reload the send's own POST sets off (the door
+publishes `bot:talk`, which Talk listens to), usually within a second. Until then what was sent and the answer as it was written
+stay above the box: `v.wait` takes the newest turn the server last drew (`v.at`), and the moment is drawn while that is still the
+newest (askMoment's `shown`). The starter chips on an empty Talk do the same. What was typed, and its answer, are also told to a live
+conversation on the same thread (`talkLive.told`: two items of the conversation, the person's words marked as typed and the answer as
+it would be said, each cut to 600 characters, with no reply asked for), so "what did it say?" makes sense to the voice. A message
+typed on another device is told the same way. The live conversation's own `ask` carries a mark (`x-talk-live: ask`) and is never
+told back to it.
+
+**Taps on the thread while talking.** An answer's drawing (a choice to tap), a change waiting for a yes, a job's question: each is
+a write and then a `refresh`. One shared piece, `talkVoice.ts quietTaps`, goes over the thread once: a refresh after a write whose
+route publishes a topic Talk listens to (`live/topics.ts topicsForWrite` against `topicsForScreen("bots.talk")`) becomes "refresh
+only if no conversation is on", so while one is on the change comes in by the quiet reload. With no conversation on, each runs
+exactly as before.
+
+* Keep the conversation: answering a drawn choice (`POST /v1/botsapp/talk` with picks), a change's yes or no (`/v1/tasks/:id/approve`,
+  `/deny`), a job's question answered (`/v1/code/jobs/:id/answer`), and anything sent to a bot's own chat
+  (`/v1/botsapp/bots/chat/:slug`).
+* Still end it: adding a person from "@" (`/v1/botsapp/bots/spaces/people`, which publishes nothing Talk listens to, so without
+  the refresh the bar would not learn of them), saving a routine (it opens another screen), any link or button that opens another
+  screen, and "Try again" on the note that the thread could not be read. (The history and research readers under the thread never
+  refresh on Talk, so they leave a conversation alone.)
 
 **Live** (a phone that says `VoiceRealtime`, which 8.9.3 does, and a person Talk's live conversation is on for:
 `botsBots/talkLiveSwitch.ts`, the switch, `OPENAI_API_KEY` and `TALK_RT_ALLOW`). One realtime conversation, on the same machine as
 Nudj's call (docs/plan-ease.md "Realtime voice", app docs/STREAMING.md "The realtime call"):
 
-1. On open it reads the microphone permission. Allowed, it starts the live call (`voiceCall`); not yet, the same card with one
-   Continue, whose yes starts it. The line under the name says Connecting, then Listening, Thinking or Speaking, as the phone reads
-   them off the conversation's own events.
+1. The voice key reads the microphone permission. Allowed, it starts the live call (`vCall`, a `voiceCall` with Talk's paths and
+   everything under `v`); not yet, the conversation's own card ("Let Xobe hear you", one Continue, `primed`) opens above the box,
+   and its yes starts it. A second tap on the key closes the card, and the key closes the mic key's card as it goes.
 2. The phone talks straight to the voice service over WebRTC. Our server does the SDP exchange with its own key and holds a side
    connection on the same conversation (`botsBots/talkLive.ts`), where everything that matters happens: the AI permission asked again
    on every turn, each response's cost recorded, the idle end, the hard length, the transcript kept in the chat. The phone's data
@@ -385,55 +431,55 @@ Nudj's call (docs/plan-ease.md "Realtime voice", app docs/STREAMING.md "The real
    and safety rule of Talk applies, and the door keeps the pair of turns. The voice is given the answer's `spoken` text and says it
    in its own words, and when `more` is true it says there is more in the chat. Past 8 seconds it says it is taking a while; past 45
    it is told the ask failed (the door goes on and its answer lands in the chat), and a failure or a refusal is said as one.
-5. **The chat has the whole conversation, each exchange once.** What the voice answered by itself is kept as an ordinary pair (the
-   person's transcribed words and the voice's spoken ones, `keepDoor`, with X0 as who answered on Xobe's thread). An exchange that went
-   through `ask` is kept by the door alone: the words that led to it, and the voice saying its answer, are not kept again.
-6. The words on screen: what the person last said, small and grey, over what the voice is saying as it says it. "More in the chat"
-   shows once an ask in this live part left something only the chat can draw: the phone sets it from the view's `acted` after a turn
-   that went through the door (`actedState { more }`). It stays until a pause or a resume, and the voice says it too.
-7. **The big button is a pause**: talking needs no tap and talking over the voice interrupts it, so pressing it ends the live part
-   and tells the server (`/stop`), and Tap to talk resumes the same conversation (`resume: true`, its length carried on). **End**,
-   **Type** and More in the chat end it, tell the server, and go back to Talk.
-8. **It falls back to the turns with no tap** when the live part cannot start (any non-200: the switch, the AI permission, the length
-   used up, the server full) or breaks (the media drops and the view says it broke). The turn actions are all still on the screen.
+5. **The chat has the whole conversation, each exchange once, and keeps up.** What the voice answered by itself is kept as an
+   ordinary pair (the person's transcribed words and the voice's spoken ones, `keepDoor`, with X0 as who answered on Xobe's thread),
+   and the session publishes `bot:talk` (and the chosen bot's topic) once per pair kept. An exchange that went through `ask` is kept
+   by the door alone, and the door's write publishes `bot:talk` like any message's (the route hook, `live/writes.ts`). Either way Talk
+   reloads quietly and the new turns are right under the strip, so whatever an answer drew is there to tap.
+6. **Pause** ends the live part and tells the server (`/stop`); Tap to talk (the strip's mic, or its words) resumes the same
+   conversation (`resume: true`, its length carried on). **End** ends it, tells the server, and the strip goes; Talk stays as it is,
+   and the next tap starts afresh, live.
+7. **It falls back to the turns with no tap** when the live part cannot start (any non-200: the switch, the AI permission, the length
+   used up, the server full) or breaks (the media drops and the view says it broke): `vFallback` sets `v.mode` to turns and listens.
 
 * The doors (`routes/bots/talkLive.ts`): the shipped phone posts only `{sdp, resume}` and appends `/ready` and `/stop` to its path,
   so who and the clock are in the path: `POST /v1/botsapp/talk/live/<xobe|slug>/<tz>` -> `{sdp, maxSec}`, then `.../ready` and
-  `.../stop`; `GET /v1/botsapp/talk/live` is the phone's `viewPath` (`{state, acted}`: `ended` means the server ended it and the screen
-  goes idle, anything else means it broke). `POST /v1/botsapp/talk/live {sdp, resume?, in?, tz?}` and `/live/ready`, `/live/stop` do the
-  same for a caller that can send a body. The start's checks, in order: the switch and the key and the allow-list (404), the AI
-  permission (403), bots on (404), the bot being theirs (404), one already live (409), the length used up on a resume (409), this
-  process full (503, 40 at once), the offer (400). Nothing reaches the voice service before the last one, and none is about money.
-* **How a live part ends.** The person pauses, ends, or leaves the app or the screen: the phone posts `/stop` (the app's own
-  `leaveCall` does on leaving), and the server hangs up at once. Nobody says anything for `TALK_RT_IDLE_SEC` (60 s; an ask still out
-  or a reply still being made puts it off): a short goodbye, then the hangup, and the screen goes idle. The hard length
-  (`TALK_RT_MAX_SEC`, 900 s over all its pauses): a goodbye 15 s before, the hangup at it. The AI permission taken back: at once.
-  A session the phone changed: ended. A stop that arrives while the start is still in flight: hung up as soon as it exists. **An
-  abandoned session** (a phone that vanished without `/stop`): never told `ready`, it is hung up after 15 s; told `ready`, the idle end
-  says goodbye and hangs up about a minute after the last thing said (plus the last reply's audio), and the phone's own backstop closes
-  its media at `maxSec + 10 s` in any case.
+  `.../stop`; `GET /v1/botsapp/talk/live` is the phone's `viewPath`, `{state}` alone: `ended` means the server ended it and the
+  conversation is paused, anything else means it broke. `POST /v1/botsapp/talk/live {sdp, resume?, in?, tz?}` and `/live/ready`,
+  `/live/stop` do the same for a caller that can send a body. The start's checks, in order: the switch and the key and the allow-list
+  (404), the AI permission (403), bots on (404), the bot being theirs (404), one already live (409), the length used up on a resume
+  (409), this process full (503, 40 at once), the offer (400). Nothing reaches the voice service before the last one, and none is
+  about money.
 * **The cost is recorded, never capped**: each response priced exactly as the call prices it (same price table), on the one
   `[talk] live` log line (`usd`, `paise`, counts, never words) and on the person's token log under Talk (`talk.live`). There is no row
   for a conversation, so no database total. What an ask costs is the door's, metered by the door as any message to Talk is.
-* Without the capability, or with the switch off or no key, the screen is the turn loop below, byte for byte.
+* An error event from the voice service (an item it would not take, say) is logged by its code and ignored; the conversation goes on.
+* Without the capability, or with the switch off or no key, the conversation is the turn loop below.
 
-**Turn by turn** (every other phone, and the fallback). planCall's turn-by-turn call with Talk's door:
+**Turn by turn** (every other phone that can talk back, and the fallback). planCall's turn-by-turn call with Talk's door:
 
-1. On open it reads the microphone permission. Allowed, it listens; not yet, the same kind of card with one Continue.
-2. **Listen**: `voiceLive` once, into `heard`, with live words on screen; a second of quiet ends the turn. `duplex` keeps
+1. The voice key reads the microphone permission. Allowed, it listens; not yet, the same card with one Continue.
+2. **Listen**: `voiceLive` once, into `v.heard`, with live words in the strip; a second of quiet ends the turn. `duplex` keeps
    the phone's audio set up for speaking back.
-3. **Reply**: what was heard goes to `POST /v1/botsapp/talk` with `mode: "voice"` (and `in` when a bot was chosen),
-   streamed in where the build streams. Both turns are kept on the same chat, exactly as a typed message would be.
-4. **Speak**: the screen shows the answer without its marks (`turn.shown`) and says `turn.spoken` out loud, loud, with
-   the phone's own voice; when the speech ends (`onDone`), it listens again.
-5. The big button: while listening, stop; while speaking, stop the voice and listen now; idle, listen. **End** and
-   **Type** stop both and go back to Talk, where the conversation is in the chat. Leaving any other way stops both too
-   (the app ends a screen's voice and speech when it goes). The screen is never kept on the phone and never reloaded by
-   a live event (`live/topics.ts NEVER`), because a new store mid-turn would drop what is being heard or said. The live screen
-   holds to the same.
+3. **Reply**: what was heard goes to `POST /v1/botsapp/talk` with `mode: "voice"` (and `in` when a bot was chosen). Both turns are
+   kept on the same chat, exactly as a typed message would be, and the thread reloads quietly with them.
+4. **Speak**: the strip shows the answer without its marks (`v.turn.shown`) and says `v.turn.spoken` out loud, loud, with the
+   phone's own voice; when the speech ends (`onDone`), it listens again, unless a pause or End came meanwhile.
+5. Pause stops both; Tap to talk listens again. End stops both and the strip goes.
 
-* Gate: the phone, with `VoiceLive`, `LiveWords` and `DoubleTap` (`canVoice`) and `BotCall` (`canCall`): `canTalkVoice`.
-  A build without them, the window, or an `in` that is not one of their bots is sent straight back to Talk.
+* Gate: the phone, with `VoiceLive`, `LiveWords` and `DoubleTap` (`canVoice`) and `BotCall` (`canCall`): `canTalkVoice`. A build
+  without them, the window, and a Talk whose thread could not be read get no voice key and nothing of the conversation: Talk is
+  exactly the tree it was for them, byte for byte (tests/talk-voice.test.ts checks it against the full tree with the conversation
+  taken out).
+
+**What ends a conversation.** End. A pause (it can be resumed). Leaving Talk any way at all: a bot's page, Activities, a link, the
+app going to the background (the app ends a screen's call, listening and speech when its store goes, and the live call posts `/stop`
+itself). Switching the bot on Talk's switcher, which opens Talk again with another `in`. Live, the server ends it after 60 s with
+nobody saying anything (`TALK_RT_IDLE_SEC`; an ask still out or a reply still being made puts it off), with a short goodbye, and at
+the hard length of 15 minutes over all its pauses (`TALK_RT_MAX_SEC`, a goodbye 15 s before); either way it shows as paused. The AI
+permission taken back: at once. And a tap on the thread that still refreshes (the list above). **An abandoned session** (a phone
+that vanished without `/stop`): never told `ready`, it is hung up after 15 s; told `ready`, the idle end says goodbye and hangs up
+about a minute after the last thing said, and the phone's own backstop closes its media at `maxSec + 10 s` in any case.
 
 **What the door adds for mode "voice"** (`botsBots/talkSpoken.ts`, applied in `botsTalk.ts`): three fields beside the
 usual answer, which is itself unchanged and kept in the chat as written.
@@ -444,32 +490,36 @@ usual answer, which is itself unchanged and kept in the chat as written.
   can be said out loud (only an address, only code), it says "It's on the screen." It stops at about 900 characters, a
   minute or so, at the end of a sentence.
 * `shown`: the whole answer, its lines kept, only the marks taken off.
-* `more`: true when the answer also left something a voice screen cannot draw (a card, buttons, a change waiting for a
-  yes, a job, a picture). The screen then shows a quiet **More in the chat** line under the answer, which ends the talk
-  and goes back to Talk, where it is drawn.
+* `more`: true when the answer also left something only the chat can draw (a card, buttons, a change waiting for a yes, a job,
+  a picture). The voice says there is more in the chat; it is right under the strip.
 
 A message without `mode`, or with `mode: "text"`, gets exactly the answer it always did.
 
-**Not done:**
+**Not done / known:**
 
 * Proven only with fakes: the voice service, the phone's WebRTC and the side connection were stood in for in tests. A real phone
   with a real key has still to show the hello, barge-in, the holding phrase, the "taking a while" line, the goodbye, and that the
   voice really calls `ask` for the things it should and not for small talk.
+* The items a typed message is told to the voice as (a user `input_text` item and an assistant `output_text` item, with no reply
+  asked for) follow the voice service's published shapes, but only the real service can confirm it accepts them. If it refuses one,
+  its error event is logged by code and ignored, and the conversation goes on without it.
+* Tapping End in the moment after Tap to talk, while the phone is still checking the microphone permission, can still start the
+  conversation again once the check comes back; End again stops it.
+* While a conversation is on, the thread waits for the quiet reload, which the phone puts off by up to a second and holds back
+  while the person is typing: a turn can land a moment later than a refresh would have brought it.
+* A drawn answer's own "send to the chat" (show.ts) still clears what was sent above the box as it lands, so there can be a moment
+  with neither it nor the kept turn showing before the reload brings it.
 * The live part's seconds and its "paused, resume" state are held in one server's memory: a resume that lands on another process,
   or after a restart, starts its length again, and a restart cannot hang up the conversations it held (Nudj's call sweeps its rows
   at boot; Talk has no rows). The phone's own backstop closes the media at `maxSec + 10 s`.
-* An `ask` goes as the person with the sign-in last seen from their phone (the start, `ready`, each read of the view after a turn
-  that asked). A sign-in that expires in the middle of a long conversation with no ask in between would make the next ask fail,
-  said as a failure; the next read of the view brings a fresh one.
-* The "More in the chat" line, once shown, stays until the next pause or resume: the phone's `acted` can only set it.
-* An ask that takes longer than 8 seconds has its "taking a while" response read by the phone as the turn after the ask, so the
-  "More in the chat" line is not set for that one; the voice still says it.
+* An `ask` goes as the person with the sign-in last seen from their phone (the start, `ready`, each read of the view). A sign-in that
+  expires in the middle of a long conversation with no read in between would make the next ask fail, said as a failure.
 * The request the door keeps as the person's turn is the voice's restatement of what they said (complete enough to stand alone),
   not the transcription word for word.
 * With a bot chosen, the message goes to that bot's own chat route, which takes no `mode`: the bot is not told the answer
   will be heard, so it may write a list or a link. The door still makes `spoken` and `shown` from what it wrote.
-* No warm-up of the microphone (`voiceCallSet warm`): there is no answer to overlap it with here, the call starts as the screen opens.
-* A box holding only spaces counts as not empty, so the mic and talk keys do not show (and neither does the "/" field's
+* No warm-up of the microphone (`voiceCallSet warm`): there is no answer to overlap it with here.
+* A box holding only spaces counts as not empty, so the mic and voice keys do not show (and neither does the "/" field's
   send). The app's conditions have no way to say "only spaces" (no trim and no pattern), so this stays until they do.
 
 ## 7. The asks that moved with the landing
@@ -569,10 +619,15 @@ Files: a photo on its own, words with files, a gap in the list skipped, refs tha
 signed link and a file by its name, the strip's send and its crosses (`tests/bots-ask-insert.test.ts` the card closing on a pick;
 `tests/ingest-routes.test.ts` the picture link). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
 `tests/talk-voice.test.ts`: what is said and shown of an answer (marks, links, addresses and their lead-in, emoji, lists,
-code, the cap), the door's three fields only for mode "voice", the talking screen's actions and who is sent back, the mic
-and talk keys and that every other build and the window get the tree they had, the mic card, and a failed send putting
-the words back where the field reads them. `tests/primed.test.ts` walks Talk, a bot's chat and the talking screen for
-the mic card's Continue.
+code, the cap), the door's three fields only for mode "voice", talking by voice inside Talk (who gets it, the voice key, its
+state under `v`, the strip, the turn loop, and that a send, a starter chip or a tap on the thread lands as before with no
+conversation on and keeps the conversation while one is), the mic and voice keys and that every other build and the window
+get the tree they had, byte for byte, the mic card, and a failed send putting
+the words back where the field reads them, and that a message typed while a live conversation is on is told to it (never the
+conversation's own marked ask). `tests/talk-live.test.ts` holds the live conversation: `vCall` and its fallback, the pairs it keeps
+publishing `bot:talk`, an ask's write published by the route hook with its mark, `told()`, and an error event that changes nothing.
+`tests/primed.test.ts` walks Talk (with the conversation's own card on a phone that can talk back, live or not) and a bot's chat
+for the cards' Continue.
 `tests/bots-app-boot.test.ts` holds the tab order and the landing; `tests/ai-asks-once.test.ts` the two landing screens
 and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.js` (window), plus `fill.test.ts` for the
 `\@` escape. The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.

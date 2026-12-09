@@ -1,55 +1,57 @@
 /**
- * TALK BY VOICE (`bots.talk.voice`, opened from the talk key in Talk's box: talkDoor.ts bar). Hands free, with Xobe or with the
- * bot chosen on Talk's switcher (`params.in`): it listens, sends what it heard to the same door Talk sends to, shows the answer as
- * it comes, says it out loud with the phone's own voice, then listens again, until the person ends it. Every exchange is kept in
- * the same chat, so back on Talk the conversation is there (POST /v1/botsapp/talk keeps both turns; the write drops what the phone
- * kept of Talk, so it is fetched again on arrival).
+ * TALK BY VOICE, INSIDE TALK (talkDoor.ts places what this file makes; docs/talk-door.md section 6e). The person taps the voice key
+ * in Talk's box and stays where they are: the thread is still there and keeps up as the conversation is kept on it, the box still
+ * types and sends, and a small strip just above the box says what is going on and holds two keys, pause and End. Hands free, with
+ * Xobe or with the bot chosen on Talk's switcher (`in`).
  *
  * LIVE FIRST, TURNS AS THE FALLBACK. A store build that can hold a live call (kit canRealtimeCall: VoiceRealtime) for a person Talk's
- * live conversation is on for (botsBots/talkLive.ts talkRealtimeFor) opens as ONE live conversation, exactly as Nudj's call does
- * (planCall.ts `rt`): the phone talks straight to the voice service (voiceCall), both sides speak, either can talk over the other, and
- * nobody taps between turns. The voice is a natural one, chosen as the call chooses it, and every question goes through the same door
- * the turns use (the session's one tool, on the server). If the live part cannot start, or breaks, the screen carries on turn by turn
- * with no tap: the turn actions below are all still here, and they are the fallback.
+ * live conversation is on for (botsBots/talkLiveSwitch.ts) holds ONE live conversation, exactly as Nudj's call does (planCall.ts
+ * `rt`): the phone talks straight to the voice service (voiceCall), both sides speak, either can talk over the other, and nobody taps
+ * between turns. Every question goes through Talk's own door, on the server (botsBots/talkLive.ts). If the live part cannot start, or
+ * breaks, it carries on turn by turn with no tap: planCall.ts's turn-by-turn call with Talk's door (voiceLive once, the door, `speak`
+ * loud with onDone, listen again). Every other phone that can talk back gets the turns alone.
  *
- * THE TURNS ARE THE CALL SCREEN'S TURNS, NOT A NEW MACHINE: planCall.ts's turn-by-turn call with a different door: voiceLive once (the
- * person's words, a pause ends the turn), callEndpoint with the answer streamed in, `speak` loud with onDone, and the mic card
- * before the system's prompt (App Review 5.1.1(iv)). Every other phone, and every person the live conversation is not on for, gets
- * exactly that screen and nothing else.
+ * WHY IT CAN LIVE ON THE CHAT SCREEN AT ALL. A voice session belongs to the screen's Store: the app ends the live call, the turn's
+ * listening and the speech when the Store goes (ScreenHost leaveCall, leaveVoice, leaveSpeech), and a QUIET live reload keeps the
+ * Store (live.ts reloadQuietly) and keeps every state path that was changed on this screen since the server last said it
+ * (liveCore.ts mergeLiveState). So the thread is reloaded under a conversation that carries on. Three rules follow, and talkDoor.ts
+ * keeps them:
  *
- * The live part's paths name who it is with and the clock (`/v1/botsapp/talk/live/<who>/<tz>`), because the shipped phone sends only
- * `{sdp, resume}` and appends `/ready` and `/stop` to the path (routes/bots/talkLive.ts says why). Its big button is a pause: talking
- * needs no tap and talking over the bot interrupts it, so the one thing to press for is "stop listening now"; Tap to talk resumes the
- * same conversation. End, Type and More in the chat end it, tell the server (`/stop`), and go back to Talk. Leaving any other way ends
- * it too: the app ends a live call when its screen goes (ScreenHost leaveCall), and that posts `/stop` itself.
+ *   ONE PREFIX. Everything the conversation writes is under `v` (VOICE below), never a top-level path: the merge then keeps it as
+ *   changed here, it never meets the mic key's `voice`, `level`, `micAsk`, `micBlocked` or anything of TALK_STATE, and its words are
+ *   never mistaken for typing (live.ts holds a reload back while top-level words change with the keyboard up).
+ *   NO REFRESH WHILE IT IS ON. A `refresh` action is not quiet: it gives the screen a new Store, which ends the conversation. A typed
+ *   send while one is on waits for the quiet reload its own POST sets off (the door publishes `bot:talk`, which Talk listens to).
+ *   NO onAppear. Nothing here starts by itself: the key starts it, and a reload draws the same tree with the state it had.
  *
- *   phase    listening · thinking · speaking · idle · ended
- *   heard    what voiceLive heard (the turn's words); `asked` keeps it on screen while the answer comes
- *   reply    the answer as it is written in (askMoment's `reply.text`, for a build that streams)
- *   turn     the door's whole answer: shell.text, and for mode "voice" spoken, shown and more (botsBots/talkSpoken.ts)
- *   said     what the screen shows of the answer (turn.shown: the marks taken off)
+ * Navigating away ends it (a bot's page, Activities, a link), and so does switching the bot on Talk's switcher, which opens Talk
+ * again with another `in`: the app ends a screen's call, listening and speech when its Store goes, and the live call's leaveCall
+ * posts `/stop` itself.
  *
- * The big button: listening, a tap stops listening; speaking, a tap stops the voice and listens at once; idle, a tap listens.
- * End and the keyboard key stop both and go back to Talk. Leaving any other way stops both too: the app ends a screen's voice
- * session and its speech when the screen goes (ScreenHost: leaveVoice, leaveSpeech). There is no onDisappear here on purpose: a
- * rebuild of the screen fires it, and would stop a conversation the person is still in (planCall.ts says the same of its hangup).
+ * The state, all under `v`:
  *
- * Never kept on the phone (`keep: false`) and never reloaded by a live event (live/topics.ts NEVER): a kept copy drawn first and a
- * reload each mean a new Store, which would drop the turn in the middle of being heard or said.
+ *   phase    off · connecting · listening · thinking · speaking · idle · ended   (off: no conversation; idle/ended: paused)
+ *   mode     "rt" while the live part is on or paused, "turns" once it has fallen back (live builds only)
+ *   rt       the live call's own state ({ spoke }), which its fallback reads
+ *   asked    live: the person's last words; turns: what was heard, sent to the door
+ *   said     what the bot is saying (live: as it is said; turns: the answer without its marks, turn.shown)
+ *   heard    the turn's words, as voiceLive heard them;  listen  voiceLive's own state
+ *   turn     the door's whole answer for a spoken turn (shell.text, spoken, shown, more: botsBots/talkSpoken.ts)
+ *   card     the microphone card is open;  blocked  the microphone is refused for good (the card offers Settings)
+ *   at       the newest turn on the thread, as the server last drew it;  wait  what `at` was when a typed answer landed (talkDoor.ts)
  *
- * A build without the pieces (canTalkVoice), and the window, never see the key; one that asks for the screen anyway is sent back.
+ * A build without the pieces (canTalkVoice), and the window, never see any of this: Talk is exactly what it was for them.
  */
-import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { BOT_STAGE_COMPONENT } from "../../../../../../shared/types/sdui.js";
+import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, back, botKind, botStage, box, canCall, canRealtimeCall, canVoice, card, col, icon, labelled, liveWords, meta, page,
-  primaryButton, row, SCREENS, secondaryButton, seq, statusMark, text, voiceCall, voiceCallSet, voiceLive, voiceStop, when,
+  type BotsCtx, C, box, canCall, canRealtimeCall, canVoice, card, col, icon, labelled, liveWords, primaryButton, row, seq, shapes,
+  statusMark, text, voiceCall, voiceCallSet, voiceLive, voiceStop, when,
 } from "../../kit.js";
-import { streamed } from "../../askMoment.js";
-import { voiceBars } from "../../media.js";
-import { avatarOf, colorOf } from "../shell/parts.js";
+import { MIC_ASK } from "../../media.js";
+import { avatarOf } from "../shell/parts.js";
 import { setState, toast } from "./parts.js";
 import { whoSegment } from "../../../../botsBots/talkLiveWords.js";
+import { topicsForScreen, topicsForWrite } from "../../../../live/topics.js";
 
 /** The door Talk sends to (routes/bots/botsTalk.ts). */
 const TALK_PATH = "/v1/botsapp/talk";
@@ -57,268 +59,279 @@ const TALK_PATH = "/v1/botsapp/talk";
 const LIVE_VIEW = `${TALK_PATH}/live`;
 const livePath = (w: Who, tz: number): string => `${LIVE_VIEW}/${whoSegment(w.in)}/${Math.round(Number.isFinite(tz) ? tz : 330)}`;
 
+/** Where the conversation keeps everything: one object in Talk's state (see the top of this file). */
+export const VOICE = "v";
+const P = (k: string): string => `${VOICE}.${k}`;
+const PHASE = P("phase");
+const MODE = P("mode");
+
 /** A phone that listens with live words (canVoice) and answers out loud (canCall: speak loud and onDone, voiceLive duplex). */
 export const canTalkVoice = (ctx: BotsCtx): boolean => ctx.client === "phone" && canVoice(ctx) && canCall(ctx);
 
-/**
- * THE TALK KEY in Talk's box, beside the mic: a soundwave on ink, the size of the box's other keys. It opens this screen on the
- * same chat (`in`).
- */
-export function voiceModeKey(size: number, inSlug: string): Node {
-  return labelled(box([voiceBars([4, 8, 13, 8, 4], { color: C.paper })], {
-    width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
-  }, { kind: "navigate", screenId: SCREENS.talkVoice, ...(inSlug ? { params: { in: inSlug } } : {}) }), "Talk by voice");
-}
+const ACTIVE = ["connecting", "listening", "thinking", "speaking"];
+const PAUSED = ["idle", "ended"];
+/** A conversation is on: any phase but off. Written as the phases it can be, so a state without `v` reads as off. */
+export const voiceOn: Condition = { in: [PHASE, [...ACTIVE, ...PAUSED]] };
+export const voiceOff: Condition = { not: voiceOn };
 
-/** Who this is with: Xobe, or one of the person's own bots (`in`). A slug that is not one of theirs is nobody. */
-interface Who { slug: string; name: string; color: string; in: string }
-function whoOf(ctx: BotsCtx): Who | null {
-  const slug = String(ctx.params.in ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
-  if (!slug || slug === "tailzu") return { slug: "tailzu", name: "Xobe", color: C.ink, in: "" };
-  const b = ctx.live.bots.find((x) => x.slug === slug);
-  return b ? { slug, name: b.name, color: colorOf(ctx, slug), in: slug } : null;
-}
+/** Who this is with: Xobe, or the bot chosen on Talk's switcher (the door's own answer: TalkData.in). */
+interface Who { slug: string; name: string; in: string }
 
-const cond = (c: Parameters<typeof when>[0], then: ActionRef, otherwise?: ActionRef): ActionSpec =>
+const cond = (c: Condition, then: ActionRef, otherwise?: ActionRef): ActionSpec =>
   ({ kind: "condition", if: c, then, ...(otherwise ? { else: otherwise } : {}) });
+const mic = (granted: ActionRef, denied: ActionRef): ActionSpec =>
+  ({ kind: "checkPermission", permission: "microphone", onGranted: granted, onDenied: denied } as ActionSpec);
 
-/** The screen's named actions (planCall.ts talkActions' turns, with Talk's door). */
-function voiceActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
-  const idle = setState("phase", "idle");
-  const mic = (granted: ActionRef): ActionSpec => ({ kind: "checkPermission", permission: "microphone", onGranted: granted, onDenied: setState("micCard", true) } as ActionSpec);
-  const ask: ActionSpec = streamed(ctx, {
-    kind: "callEndpoint", method: "POST", path: TALK_PATH,
-    body: { message: "$state.asked", device: ctx.client, mode: "voice", tz: ctx.tzOffsetMinutes, ...(w.in ? { in: w.in } : {}) },
-    assignTo: "turn", stay: true,
-    onSuccess: "spoke",
-    onError: seq(idle, cond({ truthy: "lastError.message" }, toast("$state.lastError.message", true), toast("Couldn't hear back. Tap to talk again.", true))),
-  });
+/** What Talk needs to place the conversation: its state, its actions, and the three things it draws. */
+export interface TalkVoice {
+  state: Record<string, unknown>;
+  actions: Record<string, ActionSpec>;
+  /** The voice key, for the box's right end (shown only while no conversation is on). */
+  key: (size: number) => Node;
+  /** Above the box: the microphone card, then the strip. */
+  above: Node[];
+}
+
+/**
+ * THE CONVERSATION FOR THIS TALK, or null where it cannot be held (canTalkVoice). `live`: Talk's live conversation is on for this
+ * person (talkLiveSwitch.ts); with a phone that can hold one it is live first. `bot`: the bot chosen on the switcher, else Xobe.
+ * `newest`: the newest turn on the thread as drawn, for a typed answer that lands while it is on (talkDoor.ts send).
+ */
+export function talkVoice(ctx: BotsCtx, o: { live: boolean; bot: { slug: string; name: string } | null; newest: string }): TalkVoice | null {
+  if (!canTalkVoice(ctx)) return null;
+  const w: Who = o.bot ? { slug: o.bot.slug, name: o.bot.name, in: o.bot.slug } : { slug: "tailzu", name: "Xobe", in: "" };
+  const rt = o.live && canRealtimeCall(ctx);
   return {
-    // As it opens: listening at once where the microphone is allowed, else the card that says why first.
-    start: mic("listen"),
-    talk: mic("listen"),
-    listen: seq(setState("micCard", false), setState("phase", "listening"), voiceLive({
-      mode: "once", statePath: "voice", into: "heard", silenceMs: 1000, duplex: true, onHeard: "reply",
-      onEnd: cond({ eq: ["phase", "listening"] }, idle),
-      onBlocked: seq(idle, setState("micCard", true), setState("micBlocked", true)),
+    state: {
+      [VOICE]: {
+        phase: "off", asked: "", said: "", heard: "", listen: "", turn: null, card: false, blocked: false, at: o.newest || "none", wait: "",
+        ...(rt ? { mode: "rt", rt: { spoke: false } } : {}),
+      },
+    },
+    actions: rt ? liveActions(ctx, w) : turnActions(ctx, w),
+    key: (size) => voiceKey(size),
+    above: [micCard(w), strip(ctx, w, rt)],
+  };
+}
+
+// ===================================================================== the actions
+
+/** Paused: the strip says so, and a tap on it (or the mic key in it) talks again. */
+const idle = setState(PHASE, "idle");
+/** No conversation, and the card that says why first: the microphone is not allowed yet. */
+const askFirst = seq(setState(PHASE, "off"), setState(P("card"), true)) as ActionSpec;
+
+/** The turns (planCall.ts talkActions' turns, with Talk's door). Every name starts with `v`: Talk's own actions never meet them. */
+function turnActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
+  const ask: ActionSpec = {
+    kind: "callEndpoint", method: "POST", path: TALK_PATH,
+    body: { message: `$state.${P("asked")}`, device: ctx.client, mode: "voice", tz: ctx.tzOffsetMinutes, ...(w.in ? { in: w.in } : {}) },
+    assignTo: P("turn"), stay: true,
+    onSuccess: "vSpoke",
+    onError: seq(cond({ eq: [PHASE, "thinking"] }, idle), cond({ truthy: "lastError.message" }, toast("$state.lastError.message", true), toast("Couldn't hear back. Tap to talk again.", true))),
+  } as ActionSpec;
+  return {
+    // THE VOICE KEY: a second tap while the card is open closes it; otherwise listening where the microphone is allowed, else the card.
+    vTap: cond({ truthy: P("card") }, setState(P("card"), false), seq(setState(MIC_ASK, false), mic("vListen", askFirst))),
+    vTalk: mic("vListen", askFirst),
+    vListen: seq(setState(P("card"), false), setState(PHASE, "listening"), voiceLive({
+      mode: "once", statePath: P("listen"), into: P("heard"), silenceMs: 1000, duplex: true, onHeard: "vReply",
+      onEnd: cond({ eq: [PHASE, "listening"] }, idle),
+      onBlocked: seq(askFirst, setState(P("blocked"), true)),
       onError: seq(idle, toast("$event", true)),
     })) as ActionSpec,
     // `primed`: the card is the one explanation and its Continue the only way here, so the phone goes straight to the system.
-    askMic: {
-      kind: "requestPermission", permission: "microphone", primed: true, onGranted: "listen",
-      onDenied: seq(setState("micCard", false), toast(`${w.name} can't hear you yet. Allow the microphone to talk.`)),
-      onBlocked: setState("micBlocked", true),
+    vAskMic: {
+      kind: "requestPermission", permission: "microphone", primed: true, onGranted: "vListen",
+      onDenied: seq(setState(P("card"), false), toast(`${w.name} can't hear you yet. Allow the microphone to talk.`)),
+      onBlocked: setState(P("blocked"), true),
     } as ActionSpec,
-    // What was heard stays on screen as what they asked; the last answer goes, and the new one is written in as it comes.
-    reply: seq(setState("asked", "$state.heard"), setState("said", ""), setState("reply", null), setState("phase", "thinking"), ask) as ActionSpec,
-    // The answer on screen (its marks off) and said out loud (plain speech: no marks, links or emoji; botsBots/talkSpoken.ts).
-    spoke: seq(setState("said", "$state.turn.shown"), setState("phase", "speaking"),
-      { kind: "speak", text: "$state.turn.spoken", loud: true, onDone: "afterSpeak" }) as ActionSpec,
-    // Said, or stopped: listening again, unless a tap or End moved on meanwhile.
-    afterSpeak: cond({ eq: ["phase", "speaking"] }, { kind: "checkPermission", permission: "microphone", onGranted: "listen", onDenied: idle } as ActionSpec),
-    // THE BIG BUTTON. Listening: stop (the words not sent are dropped). Speaking: the voice stops and it listens now; the phase
-    // moves first, so the speech's own onDone (afterSpeak) finds it already listening and does nothing. Idle: listen.
-    press: cond({ eq: ["phase", "listening"] }, seq(idle, voiceStop()),
-      cond({ eq: ["phase", "speaking"] }, seq(setState("phase", "listening"), { kind: "stopMedia" }, "listen"),
-        cond({ eq: ["phase", "idle"] }, "talk"))),
-    // END: nothing more heard or said, and back to Talk, which this screen was opened over (the same chat, the same `in`).
-    end: seq(setState("phase", "ended"), voiceStop(), { kind: "stopMedia" }, back()) as ActionSpec,
+    // What was heard is what they asked; the last answer goes.
+    vReply: seq(setState(P("asked"), `$state.${P("heard")}`), setState(P("said"), ""), setState(PHASE, "thinking"), ask) as ActionSpec,
+    // The answer in the strip (its marks off) and said out loud. Only if it is still waited for: a pause or End meanwhile wins.
+    vSpoke: cond({ eq: [PHASE, "thinking"] }, seq(setState(P("said"), `$state.${P("turn")}.shown`), setState(PHASE, "speaking"),
+      { kind: "speak", text: `$state.${P("turn")}.spoken`, loud: true, onDone: "vAfter" })),
+    // Said, or stopped: listening again, unless a pause or End moved on meanwhile.
+    vAfter: cond({ eq: [PHASE, "speaking"] }, mic("vListen", idle)),
+    // PAUSE: nothing more heard or said; the phase moves first, so the speech's own onDone (vAfter) finds it paused. Paused: talk.
+    vPress: cond({ in: [PHASE, ACTIVE] }, seq(idle, voiceStop(), { kind: "stopMedia" }), "vTalk"),
+    // END: nothing more heard or said, and the strip goes. Talk stays as it is.
+    vEnd: seq(setState(PHASE, "off"), voiceStop(), { kind: "stopMedia" }, setState(P("card"), false)) as ActionSpec,
   };
 }
 
 /**
- * THE LIVE CONVERSATION'S ACTIONS, over the turn ones (planCall.ts talkActions `rt`). The turn actions all stay: `rtFallback` lands in
- * them with no tap. `mode` is "rt" while the conversation is live or paused, "turns" once it has fallen back.
+ * THE LIVE CONVERSATION'S ACTIONS, over the turn ones (planCall.ts talkActions `rt`). The turn actions all stay: `vFallback` lands in
+ * them with no tap.
  */
 function liveActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
-  const turns = voiceActions(ctx, w);
-  const idle = setState("phase", "idle");
+  const turns = turnActions(ctx, w);
   const path = livePath(w, ctx.tzOffsetMinutes);
-  // The server is told the live part is over (it hangs up at once): the phone's own End sends nothing by itself.
+  // The server is told the live part is over (it hangs up at once): the phone's own end sends nothing by itself.
   const stopIt: ActionSpec = { kind: "callEndpoint", method: "POST", path: `${path}/stop`, body: {}, stay: true } as ActionSpec;
   const live = (resume: boolean): ActionSpec => voiceCall({
     path, viewPath: LIVE_VIEW, ...(resume ? { resume: true } : {}),
-    statePath: "rt", phasePath: "phase", saidPath: "said", heardPath: "asked",
-    // After a turn that went through Talk's door, the view says whether it left something only the chat can draw.
-    actedState: { more: "liveMore" },
-    // The server ended it (nobody spoke for a while, the hard length, the AI permission): idle, and a tap resumes.
-    onEnded: idle, onIdle: idle, onFallback: "rtFallback",
-    onBlocked: seq(idle, setState("micCard", true), setState("micBlocked", true)),
+    statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("asked"),
+    // The server ended it (nobody spoke for a while, the hard length, the AI permission): paused, and a tap resumes.
+    onEnded: idle, onIdle: idle, onFallback: "vFallback",
+    onBlocked: seq(askFirst, setState(P("blocked"), true)),
   });
-  const mic = (granted: ActionRef): ActionSpec => ({ kind: "checkPermission", permission: "microphone", onGranted: granted, onDenied: seq(idle, setState("micCard", true)) } as ActionSpec);
+  const turnsNow: Condition = { eq: [MODE, "turns"] };
   return {
     ...turns,
-    // As it opens: the live conversation where the microphone is allowed, else the card that says why first.
-    start: mic("rtCall"),
-    rtCall: seq(setState("micCard", false), setState("liveMore", false), live(false)) as ActionSpec,
-    rtResume: seq(setState("micCard", false), setState("liveMore", false), live(true)) as ActionSpec,
-    // The live part could not start, or broke: the turn loop takes over and listens at once.
-    rtFallback: seq(setState("mode", "turns"), setState("liveMore", false), { kind: "checkPermission", permission: "microphone", onGranted: "listen", onDenied: seq(idle, setState("micCard", true)) } as ActionSpec) as ActionSpec,
-    // Tap to talk: the turns' own listen after a fallback; the same conversation again while it is live.
-    talk: { kind: "condition", if: { eq: ["mode", "turns"] }, then: turns.talk!, else: mic("rtResume") } as ActionSpec,
-    askMic: { ...(turns.askMic as Record<string, unknown>), onGranted: "go" } as ActionSpec,
-    go: { kind: "condition", if: { eq: ["mode", "turns"] }, then: "listen", else: "rtCall" } as ActionSpec,
+    // THE VOICE KEY: a fresh conversation is live first, whatever the last one fell back to.
+    vTap: cond({ truthy: P("card") }, setState(P("card"), false), seq(setState(MIC_ASK, false), setState(MODE, "rt"), mic("vCall", askFirst))),
+    vCall: seq(setState(P("card"), false), live(false)) as ActionSpec,
+    vResume: seq(setState(P("card"), false), live(true)) as ActionSpec,
+    // The live part could not start, or broke: the turns take over and listen at once.
+    vFallback: seq(setState(MODE, "turns"), mic("vListen", askFirst)) as ActionSpec,
+    // Tap to talk: the turns' own after a fallback; the same conversation again while it is live.
+    vTalk: cond(turnsNow, turns.vTalk!, mic("vResume", askFirst)),
+    vAskMic: { ...(turns.vAskMic as Record<string, unknown>), onGranted: "vGo" } as ActionSpec,
+    vGo: cond(turnsNow, "vListen", "vCall"),
     // A pause: the live part ends and the server hangs up; Tap to talk resumes it.
-    pause: seq(idle, voiceCallSet("end"), stopIt) as ActionSpec,
-    // THE BIG BUTTON: after a fallback, the turns' own; live, a pause; idle, Tap to talk.
-    press: { kind: "condition", if: { eq: ["mode", "turns"] }, then: turns.press!,
-      else: { kind: "condition", if: { in: ["phase", ["connecting", "listening", "thinking", "speaking"]] }, then: "pause", else: "talk" } } as ActionSpec,
-    // END: the live part, the turns, any sound, and back to Talk.
-    end: seq(setState("phase", "ended"), voiceCallSet("end"), stopIt, voiceStop(), { kind: "stopMedia" }, back()) as ActionSpec,
+    vPause: seq(idle, voiceCallSet("end"), stopIt) as ActionSpec,
+    vPress: cond(turnsNow, turns.vPress!, cond({ in: [PHASE, ACTIVE] }, "vPause", "vTalk")),
+    // END: the live part, the turns, any sound; the next tap starts afresh, live.
+    vEnd: seq(setState(PHASE, "off"), voiceCallSet("end"), stopIt, voiceStop(), { kind: "stopMedia" }, setState(P("card"), false), setState(MODE, "rt")) as ActionSpec,
   };
 }
 
-/** The stage's width, and how far right of the middle it sits so that he stands in the middle (planCall.ts him()). */
-const STAGE_W = 240;
-const STAGE_NUDGE = 115;
+// ===================================================================== the thread's own taps
 
-/** The bot, large in the upper middle: on his stage, listening and thinking with the conversation; his face where there is no stage. */
-function face(ctx: BotsCtx, w: Who): Node {
-  if (!ctx.can.has(BOT_STAGE_COMPONENT)) return row([avatarOf(ctx, w.slug, 112)], { justifyContent: "center", paddingVertical: 16 });
-  const stage = botStage({
-    life: `talk.voice.${w.slug}`, kind: botKind(w.slug), color: w.color, size: 92, height: 150, toys: false,
-    thinkWhen: { eq: ["phase", "thinking"] }, listenWhen: { eq: ["phase", "listening"] }, label: w.name,
-  }, []);
-  return row([box([], { width: STAGE_NUDGE, flexShrink: 0 }), box([stage], { width: STAGE_W, flexShrink: 0 })], { justifyContent: "center" });
+/**
+ * WHERE A WRITE GOES, AS THE ROUTE TABLE NAMES IT. live/topics.ts topicsForWrite reads a route's pattern ("/v1/code/jobs/:id/answer"),
+ * and a tree only has the address it calls; the few patterns with a name in them are put back here. Anything else is read as it is.
+ */
+export function routeOf(path: string): { route: string; params: Record<string, string> } {
+  const p = String(path ?? "").split("?")[0]!;
+  const job = /^\/v1\/code\/jobs\/([^/]+)(\/.*)?$/.exec(p);
+  if (job) return { route: `/v1/code/jobs/:id${job[2] ?? ""}`, params: { id: decodeURIComponent(job[1]!) } };
+  const chat = /^\/v1\/botsapp\/bots\/chat\/([^/]+)$/.exec(p);
+  if (chat) return { route: "/v1/botsapp/bots/chat/:slug", params: { slug: decodeURIComponent(chat[1]!) } };
+  const bot = /^\/v1\/bots\/(?!code\/|first-run\/|approve$)([^/]+)(\/.*)?$/.exec(p);
+  if (bot) return { route: `/v1/bots/:slug${bot[2] ?? ""}`, params: { slug: decodeURIComponent(bot[1]!) } };
+  return { route: p, params: {} };
 }
 
-/** The short line of state under the name: a dot in the bot's colour (breathing while it is busy), then the words. */
-function status(w: Who, rt = false): Node {
-  const line = (s: string, live: boolean): Node => row([
-    live ? statusMark("working", { color: w.color, size: 8 }) : box([], { width: 8, height: 8, borderRadius: 4, backgroundColor: C.outline }),
-    meta(s, { size: 14, lineHeight: 19 }),
-  ], { gap: 8, alignItems: "center", justifyContent: "center" });
-  return col([
-    ...(rt ? [when({ eq: ["phase", "connecting"] }, line("Connecting", true))] : []),
-    when({ eq: ["phase", "listening"] }, line("Listening", true)),
-    when({ eq: ["phase", "thinking"] }, line("Thinking", true)),
-    when({ eq: ["phase", "speaking"] }, line("Speaking", true)),
-    when({ eq: ["phase", "idle"] }, line("Tap to talk", false)),
-  ]);
+/** Whether a write tells Talk it changed: one of the topics Talk listens to is among the ones its route publishes. */
+export function talkHears(method: string, path: string): boolean {
+  const { route, params } = routeOf(path);
+  const mine = topicsForScreen("bots.talk");
+  return topicsForWrite(method, route, params).some((t) => mine.includes(t));
+}
+
+/** In place of a refresh, after a write Talk hears: nothing while a conversation is on (the quiet reload brings it), else the refresh. */
+export const TALK_REFRESH: ActionSpec = { kind: "condition", if: voiceOff, then: { kind: "refresh" } };
+
+const isRefresh = (v: unknown): boolean => !!v && typeof v === "object" && !Array.isArray(v) && (v as { kind?: unknown }).kind === "refresh"
+  && Object.keys(v).length === 1;
+const isWrite = (v: Record<string, unknown>): boolean =>
+  v.kind === "callEndpoint" && typeof v.path === "string" && String(v.method ?? "GET").toUpperCase() !== "GET";
+
+/**
+ * THE TAPS ON TALK'S THREAD WHILE A CONVERSATION IS ON. An answer's drawing, a change waiting for a yes, a routine to save: each is a
+ * write and then a `refresh`, and a refresh gives the screen a new Store, which ends the conversation. Here, once, for every node of
+ * the thread: a refresh that follows a write whose route publishes a topic Talk listens to (live/topics.ts) becomes TALK_REFRESH, so
+ * while a conversation is on the change comes in by the quiet reload instead. A write Talk does not hear keeps its refresh: the
+ * conversation ends there, which is what really happens. With no conversation on, each one runs exactly as it did.
+ */
+export function quietTaps<T>(tree: T): T {
+  const walk = (v: unknown, swap: boolean): unknown => {
+    if (Array.isArray(v)) return v.map((x) => walk(x, swap));
+    if (!v || typeof v !== "object") return v;
+    if (swap && isRefresh(v)) return TALK_REFRESH;
+    const o = v as Record<string, unknown>;
+    // A write decides for what follows it, by its own route; anything under it that is not a write's answer goes on as it was.
+    const write = isWrite(o);
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) {
+      out[k] = write && (k === "onSuccess" || k === "onError") ? walk(x, talkHears(String(o.method), String(o.path))) : walk(x, write ? false : swap);
+    }
+    return out;
+  };
+  return walk(tree, false) as T;
+}
+
+// ===================================================================== what it draws
+
+/** The soundwave: five bold white strokes, round at the ends, on an ink disc. */
+const WAVE = ["M2.2 10L2.2 14", "M7.1 7L7.1 17", "M12 4L12 20", "M16.9 7L16.9 17", "M21.8 10L21.8 14"];
+
+/** THE VOICE KEY in Talk's box, beside the mic: a soundwave on ink, the size of the box's other keys. It starts the conversation here. */
+function voiceKey(size: number): Node {
+  return labelled(box([shapes(WAVE.map((d) => ({ d, stroke: C.paper, strokeWidth: 3, linecap: "round" as const })), { size: Math.round(size * 21 / 36) })], {
+    width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  }, "vTap"), "Talk by voice");
+}
+
+/** Above the box, before the first conversation: the card that asks for the microphone before the system does. */
+function micCard(w: Who): Node {
+  return when({ truthy: P("card") }, card([
+    text(`Let ${w.name} hear you`, { size: 16, weight: 600, lineHeight: 21 }),
+    text(`${w.name} uses the microphone to talk with you out loud, here in the chat. Next, your phone asks you.`, { size: 13, lineHeight: 18, color: C.meta }),
+    when({ falsy: P("blocked") }, row([primaryButton("Continue", "vAskMic", { size: "md" })])),
+    when({ truthy: P("blocked") }, row([primaryButton("Open Settings", { kind: "openSettings", target: "app" } as ActionSpec, { size: "md" })])),
+  ], { gap: 10 }));
+}
+
+/** The size of the strip's keys and the box's own (36), and of the bot's face in it. */
+const KEY = 36;
+const FACE = 30;
+const WORDS = { size: 13, lineHeight: 18 };
+
+/**
+ * The words, two lines at most, and the NEWEST two when there are more: a box no taller than two lines with its words held to its
+ * foot, so what overflows goes off the top. A reply said as it is written keeps its latest words in view, never its first ones.
+ */
+const lines = (n: Node): Node => box([n], { maxHeight: WORDS.lineHeight * 2, overflow: "hidden", justifyContent: "flex-end", minWidth: 0 });
+const bound = (path: string, color: string = C.meta): Node => text("", { ...WORDS, color, bind: path });
+
+/** The state word: a dot (breathing in ink while it is on, still and grey while paused), then the word. */
+function stateWord(word: string, on: boolean): Node {
+  return row([
+    on ? statusMark("working", { color: C.ink, size: 7 }) : box([], { width: 7, height: 7, borderRadius: 3.5, backgroundColor: C.outline }),
+    text(word, { size: 13, weight: 600, lineHeight: 18 }),
+  ], { gap: 6, alignItems: "center" });
 }
 
 /**
- * THE WORDS, centred: while it listens, theirs as they are heard; then what they asked, small and grey, over the answer as it
- * is written in and after. An answer that left something only the chat can draw says so in one quiet line, which opens the chat.
+ * THE VOICE STRIP, while a conversation is on: just above the box, inside the footer, so it stays over the keyboard and the box does
+ * not move when it comes. At its left the face of the one being talked to; then the state in a word and one line of words (what is
+ * heard while it listens, what the bot says while it speaks); at its right pause (the mic while paused) and End.
  */
-function words(): Node {
-  const big = { size: 19, lineHeight: 27, align: "center" as const };
-  const asked = when({ truthy: "asked" }, text("", { size: 14, lineHeight: 20, color: C.meta, align: "center", bind: "asked", lines: 3 }));
-  return col([
-    when({ eq: ["phase", "listening"] }, col([liveWords({ size: 20, lineHeight: 28 })], { alignItems: "center", minHeight: 28 })),
-    when({ eq: ["phase", "thinking"] }, col([
-      asked,
-      when({ truthy: "reply.text" }, text("", { ...big, bind: "reply.text" })),
-      when({ falsy: "reply.text" }, row([statusMark("working", { color: C.ink }), meta("Thinking", { size: 13, lineHeight: 18 })], { gap: 8, justifyContent: "center", alignItems: "center" })),
-    ], { gap: 12, alignItems: "stretch" })),
-    when({ in: ["phase", ["speaking", "idle"]] }, col([
-      asked,
-      when({ truthy: "said" }, text("", { ...big, bind: "said" })),
-      when({ truthy: "turn.more" }, labelled(row([meta("More in the chat", { size: 13, lineHeight: 18 }), icon("chevron", { size: 14, color: C.meta })], {
-        gap: 4, alignItems: "center", justifyContent: "center", minHeight: 32,
-      }, "end"), "More in the chat. Open it")),
-    ], { gap: 12, alignItems: "stretch" })),
-  ], { gap: 8, alignItems: "stretch", minHeight: 56, paddingHorizontal: 4 });
-}
-
-/**
- * THE WORDS OF THE LIVE CONVERSATION: what the person last said (small, grey) over what the bot is saying as it is said, and after.
- * The phone writes both off the conversation's own events (`asked` and `said`). Nothing while it connects: the line above says so.
- */
-function liveTalkWords(): Node {
-  const big = { size: 19, lineHeight: 27, align: "center" as const };
-  return col([
-    when({ not: { eq: ["phase", "connecting"] } }, col([
-      when({ truthy: "asked" }, text("", { size: 14, lineHeight: 20, color: C.meta, align: "center", bind: "asked", lines: 3 })),
-      when({ truthy: "said" }, text("", { ...big, bind: "said" })),
-      when({ truthy: "liveMore" }, labelled(row([meta("More in the chat", { size: 13, lineHeight: 18 }), icon("chevron", { size: 14, color: C.meta })], {
-        gap: 4, alignItems: "center", justifyContent: "center", minHeight: 32,
-      }, "end"), "More in the chat. Open it")),
-    ], { gap: 12, alignItems: "stretch" })),
-  ], { gap: 8, alignItems: "stretch", minHeight: 56, paddingHorizontal: 4 });
-}
-
-/** One round key of the big button: an ink disc in a ring, or a light one while it thinks. */
-function disc(inner: Node, onPress: ActionRef | undefined, label: string, o: { ring?: boolean; light?: boolean } = {}): Node {
-  return labelled(box([
-    box([inner], { width: 76, height: 76, borderRadius: 38, backgroundColor: o.light ? C.surface : C.ink, alignItems: "center", justifyContent: "center" }),
-  ], { width: 96, height: 96, borderRadius: 48, alignItems: "center", justifyContent: "center", backgroundColor: o.ring ? C.surface : "transparent" }, onPress), label);
-}
-
-/**
- * The big button while the conversation is live: a pause (two bars), because talking needs no tap and talking over the bot interrupts
- * it; idle, the mic to talk again.
- */
-function bigButtonLive(): Node {
-  const bar = box([], { width: 7, height: 24, borderRadius: 2, backgroundColor: C.paper });
-  return box([
-    when({ in: ["phase", ["connecting", "listening", "thinking", "speaking"]] }, disc(row([bar, bar], { gap: 7 }), "press", "Pause. Tap to stop talking", { ring: true })),
-    when({ in: ["phase", ["idle", "ended"]] }, disc(icon("mic", { size: 30, color: C.paper }), "press", "Tap to talk")),
-  ], { width: 96, height: 96, alignItems: "center", justifyContent: "center", flexShrink: 0 });
-}
-
-/** The big round button at the foot: the mic to talk, a stop while it listens, a working mark while it thinks. */
-function bigButton(): Node {
-  const stop = box([], { width: 22, height: 22, borderRadius: 5, backgroundColor: C.paper });
-  return box([
-    when({ eq: ["phase", "listening"] }, disc(stop, "press", "Listening. Tap to stop", { ring: true })),
-    when({ eq: ["phase", "thinking"] }, disc(statusMark("working", { color: C.ink, size: 12 }), undefined, "Thinking", { light: true })),
-    when({ eq: ["phase", "speaking"] }, disc(icon("mic", { size: 30, color: C.paper }), "press", "Speaking. Tap to talk now")),
-    when({ in: ["phase", ["idle", "ended"]] }, disc(icon("mic", { size: 30, color: C.paper }), "press", "Tap to talk")),
-  ], { width: 96, height: 96, alignItems: "center", justifyContent: "center", flexShrink: 0 });
-}
-
-/** A smaller key beside the big one, with its word under it. */
-function sideKey(glyph: "keyboard" | "close", label: string, word: string): Node {
-  return col([
-    labelled(box([icon(glyph, { size: 22 })], {
-      width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center",
-    }, "end"), label),
-    meta(word, { size: 12, lineHeight: 16 }),
-  ], { gap: 6, alignItems: "center", width: 72 });
-}
-
-/**
- * The talking screen. A build that cannot hold it, or a bot that is not theirs: back to Talk. `o.live`: Talk's live conversation is on
- * for this person (the screen's load asks talkRealtimeFor); with a phone that can hold one (canRealtimeCall) the screen opens live.
- * Otherwise it is the turn loop, exactly as it was before the live conversation existed.
- */
-export function talkVoicePage(ctx: BotsCtx, o: { live?: boolean } = {}) {
-  const w = whoOf(ctx);
-  if (!w || !canTalkVoice(ctx)) {
-    return page(ctx, {
-      back: true, title: "Talk", keep: false,
-      body: [{
-        ...col([meta("Talking by voice isn't on this app yet. Update it to talk hands free.", { size: 14, align: "center" })], { paddingTop: 40, alignItems: "center" }),
-        on: { onAppear: back() },
-      }],
-      footer: [secondaryButton("Back to Talk", back(), { wide: true })],
-    });
-  }
-  const rt = o.live === true && canRealtimeCall(ctx);
-  // Live: its own words until it falls back, then the turns' words; the same for the big button.
-  const byMode = (live: Node, turns: Node): Node[] => [when({ eq: ["mode", "turns"] }, turns), when({ not: { eq: ["mode", "turns"] } }, live)];
-  const body: Node[] = [
-    col([status(w, rt), text(w.name, { size: 30, weight: 600, lineHeight: 36, align: "center" })], { gap: 6, alignItems: "stretch", paddingTop: 20 }),
-    face(ctx, w),
-    ...(rt ? byMode(liveTalkWords(), words()) : [words()]),
-    when({ truthy: "micCard" }, card([
-      text(`Let ${w.name} hear you`, { size: 16, weight: 600, lineHeight: 21 }),
-      meta(`${w.name} uses the microphone to hear you. Next, your phone asks you.`, { size: 13, lineHeight: 18 }),
-      when({ falsy: "micBlocked" }, row([primaryButton("Continue", "askMic", { size: "md" })])),
-      when({ truthy: "micBlocked" }, row([primaryButton("Open Settings", { kind: "openSettings", target: "app" } as ActionSpec, { size: "md" })])),
-    ], { gap: 10 })),
-  ];
-  return page(ctx, {
-    title: `Talking with ${w.name}`, gap: 18, keep: false,
-    state: {
-      phase: rt ? "connecting" : "idle", heard: "", asked: "", said: "", voice: "", reply: null, turn: null, micCard: false, micBlocked: false,
-      ...(rt ? { mode: "rt", rt: { spoke: false }, liveMore: false } : {}),
-    },
-    actions: rt ? liveActions(ctx, w) : voiceActions(ctx, w),
-    body: [{ ...col(body, { gap: 18 }), on: { onAppear: "start" } }],
-    footer: [row([sideKey("keyboard", "Type instead", "Type"), ...(rt ? byMode(bigButtonLive(), bigButton()) : [bigButton()]), sideKey("close", "End", "End")], {
-      justifyContent: "space-between", alignItems: "center", paddingHorizontal: 8,
-    })],
-  });
+function strip(ctx: BotsCtx, w: Who, rt: boolean): Node {
+  const at = (phase: string | string[]): Condition => (Array.isArray(phase) ? { in: [PHASE, phase] } : { eq: [PHASE, phase] });
+  const turnsNow: Condition = { eq: [MODE, "turns"] };
+  // Listening: in the turns, the words as they are heard (the voice bus); live, the person's last words as the call wrote them.
+  const listening = rt
+    ? [when({ not: turnsNow }, lines(bound(P("asked")))), when(turnsNow, lines(liveWords({ ...WORDS, color: C.ink })))]
+    : [lines(liveWords({ ...WORDS, color: C.ink }))];
+  const middle = col([
+    when(at("connecting"), stateWord("Connecting", true)),
+    when(at("listening"), stateWord("Listening", true)),
+    when(at("thinking"), stateWord("Thinking", true)),
+    when(at("speaking"), stateWord("Speaking", true)),
+    when(at(PAUSED), stateWord("Paused", false)),
+    when(at("listening"), col(listening)),
+    when(at("thinking"), lines(bound(P("asked")))),
+    when(at("speaking"), lines(bound(P("said"), C.ink))),
+    when(at(PAUSED), lines(text("Tap to talk", { ...WORDS, color: C.meta }))),
+  ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 0, justifyContent: "center" });
+  const disc = (inner: Node, onPress: ActionRef, label: string, light = false): Node => labelled(box([inner], {
+    width: KEY, height: KEY, borderRadius: KEY / 2, alignItems: "center", justifyContent: "center", flexShrink: 0,
+    backgroundColor: light ? C.paper : C.ink, ...(light ? { borderWidth: 1, borderColor: C.line } : {}),
+  }, onPress), label);
+  const bar = box([], { width: 3.5, height: 13, borderRadius: 1.5, backgroundColor: C.paper });
+  return when(voiceOn, row([
+    avatarOf(ctx, w.slug, FACE),
+    // While paused, the words themselves are a way back in: "Tap to talk" means the line, too.
+    when(at(PAUSED), labelled(box([middle], { flexGrow: 1, flexShrink: 1, minWidth: 0 }, "vPress"), "Paused. Tap to talk")),
+    when({ not: at(PAUSED) }, box([middle], { flexGrow: 1, flexShrink: 1, minWidth: 0 })),
+    when(at(ACTIVE), disc(row([bar, bar], { gap: 4 }), "vPress", "Pause")),
+    when(at(PAUSED), disc(icon("mic", { size: 17, color: C.paper }), "vPress", "Tap to talk")),
+    disc(icon("close", { size: 15, color: C.ink }), "vEnd", `End the conversation with ${w.name}`, true),
+  ], {
+    gap: 10, paddingVertical: 7, paddingLeft: 8, paddingRight: 7, borderRadius: 26, backgroundColor: C.surface, alignItems: "center",
+  }));
 }

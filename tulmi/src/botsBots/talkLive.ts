@@ -1,6 +1,6 @@
 /**
- * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (talkLiveWords.ts has its words and numbers; the routes are routes/bots/talkLive.ts; the
- * screen is experience/bots/screens/bots/talkVoice.ts; docs/talk-door.md section 6e).
+ * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (talkLiveWords.ts has its words and numbers; the routes are routes/bots/talkLive.ts; it is
+ * held on Talk itself, experience/bots/screens/bots/talkVoice.ts; docs/talk-door.md section 6e).
  *
  * The same shape as Nudj's live call (planCallLive.ts), on the same link to OpenAI (realtime/openaiCalls.ts): the phone's audio goes
  * straight to OpenAI over WebRTC, our server does the SDP exchange with its own key and holds a second, side connection on the same
@@ -10,13 +10,15 @@
  *   ready(user)             the phone is connected: a hello of a few words, then the model takes the turns itself
  *   park(userId)            the app went to the background, the screen went, or the person paused: the live part ends, and a tap resumes
  *   stopFor(userId)         they took their AI permission back: it ends at once, with no goodbye
- *   view(userId, auth)      what the phone's `viewPath` reads: whether the live part is over or broke, and what an `ask` left in the chat
+ *   view(userId, auth)      what the phone's `viewPath` reads: whether the live part is over or broke
+ *   told(userId, ...)       a message typed in the chat meanwhile, and its answer: the voice is told them, and says nothing
  *
  * THE BRAIN IS TALK'S DOOR. The realtime model is only the voice: for anything about the person's things, their bots, the web, facts
  * it is not sure of, or anything to be done, it calls its one tool, `ask`, and that goes through POST /v1/botsapp/talk with mode
  * "voice" (and `in` when a bot was chosen) exactly as the turn-by-turn screen sends it. So every bot, tool, permission, budget and
  * safety rule of Talk applies unchanged, and the door keeps the pair of turns on the thread itself. What the model answered by itself
  * (a hello, thanks, small talk) is kept here, as an ordinary pair of turns, so the chat shows the whole conversation and nothing twice.
+ * Either way Talk hears of it on its live topic and reloads quietly, so the thread on the phone keeps up while the conversation goes on.
  *
  * WHAT IS NOT HERE: ANY MONEY LIMIT. The live part is never refused, shortened or stopped for cost. Each response is priced exactly as
  * the call prices it and recorded: on the conversation's `[talk] live` log line, and on the person's token log under Talk. What an
@@ -36,11 +38,13 @@ import { attachSideband, createCall, hangup, type RtLink } from "../realtime/ope
 import { realtimeVoice } from "../realtime/voices.js";
 import { recordTokens } from "../usage/tokens.js";
 import { botLook } from "../experience/bots/palette.js";
+import { livePublish } from "../live/writes.js";
+import { botTopic } from "../live/topics.js";
 import { lockedMatches, pricesOf, sttUsdOfSeconds, turnsEchoed, usdOfUsage, keywordsOf, type Locked, type RealtimeUsage } from "./planCallLiveWords.js";
 import {
   ASK_MS, ASKS_IN_A_ROW, CONV_KEEP_MS, STILL_MS, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, TALK_READY_MS, askOutput, goodbyeDirective,
   helloDirective, localTimeOf, requestOf, resumeDirective, stillDirective, talkInstructions, talkLockedOf, talkSessionConfig,
-  talkTurnsOff, talkTurnsOn, type AskResult, type Exchange, type TalkGoodbye,
+  talkTurnsOff, talkTurnsOn, typedItems, type AskResult, type Exchange, type TalkGoodbye,
 } from "./talkLiveWords.js";
 
 type Log = { info(o: object, m: string): void; warn(o: object, m: string): void };
@@ -62,11 +66,11 @@ export { talkRealtimeFor } from "./talkLiveSwitch.js";
 export type TalkWhy = "parked" | "idle" | "max_len" | "consent" | "tampered" | "dropped" | "failed";
 
 /**
- * What the phone's `viewPath` reads (GET /v1/botsapp/talk/live). The shipped app reads two things off it: `state`, after the media
- * closed by itself ("ended" means the server ended it and the screen goes idle; anything else means it broke and the turn loop takes
- * over), and `acted`, after a tool turn (each name the screen's `actedState` maps is set true: "more" is the "More in the chat" line).
+ * What the phone's `viewPath` reads (GET /v1/botsapp/talk/live): `state`, after the media closed by itself ("ended" means the server
+ * ended it and the conversation is paused; anything else means it broke and the turn loop takes over). Nothing else: what an ask left
+ * to see is in the thread, right under the strip, by the time the voice says it.
  */
-export interface TalkView { state: "live" | "ended" | "stopped" | "dropped" | "none"; acted: string[] }
+export interface TalkView { state: "live" | "ended" | "stopped" | "dropped" | "none" }
 
 /** What one `ask` sends through Talk's door: the person's sign-in, their words, the bot chosen and their clock. */
 export interface DoorAsk { auth: string; message: string; in: string; tz: number }
@@ -104,8 +108,6 @@ interface Live {
   inARow: number;
   /** Asks still out: the idle end waits for them. */
   asking: number;
-  /** The last ask that answered left something only the chat can draw. */
-  more: boolean;
   opened: boolean;
   answerAfterOpening: boolean;
   activeResponse: boolean;
@@ -139,6 +141,8 @@ export interface TalkLiveDeps {
   consent?: (userId: string) => Promise<boolean>;
   person?: (user: AuthedUser) => Promise<PersonRead>;
   now?: () => number;
+  /** Talk's live topics, told when a pair is kept here (live/writes.ts livePublish). Tests listen; nothing else sets it. */
+  publish?: (userId: string, topics: string[]) => void;
   /** The idle end, in ms (TALK_RT_IDLE_SEC). Tests shorten it; nothing else sets it. */
   idleMs?: number;
   askMs?: number;
@@ -174,6 +178,7 @@ export class TalkLive {
   private readonly consent: (userId: string) => Promise<boolean>;
   private readonly person: (user: AuthedUser) => Promise<PersonRead>;
   private readonly now: () => number;
+  private readonly publish: (userId: string, topics: string[]) => void;
   private readonly idleMsSet: number | undefined;
   private readonly askMs: number;
   private readonly stillMs: number;
@@ -198,6 +203,7 @@ export class TalkLive {
     this.consent = d.consent ?? aiAllowedFor;
     this.person = d.person ?? readPerson;
     this.now = d.now ?? (() => Date.now());
+    this.publish = d.publish ?? livePublish;
     this.idleMsSet = d.idleMs;
     this.askMs = d.askMs ?? ASK_MS;
     this.stillMs = d.stillMs ?? STILL_MS;
@@ -284,7 +290,7 @@ export class TalkLive {
       const l: Live = {
         user, auth, bot: o.bot, tz: o.tz, callId, link, locked: talkLockedOf(i), resume: o.resume === true,
         startedAt: this.now(), readyMs: null, firstAudioMs: null, usedSec, maxSec, cost: 0, responses: 0, asks: 0, failedAsks: 0,
-        inARow: 0, asking: 0, more: false, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
+        inARow: 0, asking: 0, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
         goodbyeWhy: null, speechStartMs: null, speechSec: 0, lastText: "", updatesAsked: 0, unasked: 0,
         // The session was created with automatic replies off: that is the turn taking it echoes back first.
         turnsSent: [talkTurnsOff()], timers: new Set(), idleTimer: null,
@@ -292,7 +298,7 @@ export class TalkLive {
       };
       this.live.set(user.id, l);
       this.convs.set(user.id, { usedSec, at: this.now() });
-      this.views.set(user.id, { view: { state: "live", acted: [] }, at: this.now() });
+      this.views.set(user.id, { view: { state: "live" }, at: this.now() });
       link.onEvent((e) => { void this.onEvent(l, e).catch(() => undefined); });
       link.onClosed(() => { if (!l.ending) void this.close(l, "dropped", "dropped").catch(() => undefined); });
       // The phone must connect and say ready; if it does not, nobody is there, and the session is hung up.
@@ -327,8 +333,22 @@ export class TalkLive {
     this.forget();
     const l = this.live.get(userId);
     if (l && auth) l.auth = auth;
-    if (l) return { state: "live", acted: l.more ? ["more"] : [] };
-    return this.views.get(userId)?.view ?? { state: "none", acted: [] };
+    if (l) return { state: "live" };
+    return this.views.get(userId)?.view ?? { state: "none" };
+  }
+
+  /**
+   * A MESSAGE TYPED IN THE CHAT WHILE THE CONVERSATION IS LIVE, and the answer Talk gave it (routes/bots/botsTalk.ts, for every answer
+   * that did not come from this conversation's own `ask`). The voice is told both, as what was said in the conversation, so "what did
+   * it say?" or "do that one" makes sense to it; it is not asked to say anything, and nothing is kept here (the door kept the pair).
+   * Only the conversation on the same thread is told. True when it was.
+   */
+  told(userId: string, thread: string, said: string, answer: string): boolean {
+    const l = this.live.get(userId);
+    if (!l || l.ending || (l.bot?.slug ?? "") !== thread) return false;
+    const items = typedItems(said, answer);
+    for (const item of items) l.link.send({ type: "conversation.item.create", item });
+    return items.length > 0;
   }
 
   // ------------------------------------------------------------------ the sideband
@@ -503,7 +523,7 @@ export class TalkLive {
     })();
     try {
       const r = await Promise.race([asked, slow]);
-      if (r.ok) l.more = r.more; else l.failedAsks += 1;
+      if (!r.ok) l.failedAsks += 1;
       return r;
     } finally {
       clearTimeout(still);
@@ -561,6 +581,8 @@ export class TalkLive {
         await chat.noteTurn(l.user.id, thread, "bot", text);
       }
       l.kept += 1;
+      // Talk on the phone hears of it and reloads quietly, under the conversation (and a chosen bot's own page, where it is open).
+      try { this.publish(l.user.id, [botTopic(TALK_SLUG), ...(l.bot ? [botTopic(l.bot.slug)] : [])]); } catch { /* a hint lost */ }
     } catch { /* a turn not kept is a gap in the chat, never a broken conversation */ }
   }
 
@@ -638,7 +660,7 @@ export class TalkLive {
     l.link.close();
     const sec = this.elapsed(l);
     this.convs.set(l.user.id, { usedSec: l.usedSec + sec, at: this.now() });
-    this.views.set(l.user.id, { view: { state, acted: l.more ? ["more"] : [] }, at: this.now() });
+    this.views.set(l.user.id, { view: { state }, at: this.now() });
     await this.flush(l);
     // Counts only: never a key, an SDP or a word. `paise` is for reading, not for charging.
     const paise = Math.ceil(l.cost * getConfig().CODE_USD_INR * 100);

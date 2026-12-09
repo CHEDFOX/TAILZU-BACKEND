@@ -1,34 +1,32 @@
 # Being built right now (read before you start)
 
-## 9 Dec: TALK'S VOICE MODE IS ONE LIVE CONVERSATION (capability `VoiceRealtime`)
+## 9 Dec: TALK BY VOICE, RIGHT IN TALK (the mic key, and a hands-free conversation in the chat; capability `VoiceRealtime` for live)
 
-On a phone whose binary says `VoiceRealtime` (8.9.3 and later), the talking screen (`bots.talk.voice`) now opens as one live voice
-conversation, the way Nudj's call does: the phone talks straight to the voice service over WebRTC, both sides speak, either can talk
-over the other, nobody taps between turns, and the voice is a natural one. Every question the voice cannot answer by itself goes through
-Talk's own door (`POST /v1/botsapp/talk`, mode "voice") on the server's side connection, so Talk's rules all apply and the turns are kept
-in the chat. Anything that cannot start or breaks falls back to the turn loop with no tap. Works on the shipped app with no app change.
-**Needs `OPENAI_API_KEY` on the server**; without it, or with the switch off, the screen is the turn loop it was. New env switches
-(all optional): `TALK_REALTIME` (default true), `TALK_RT_ALLOW` (empty = everyone), `TALK_RT_MAX_SEC` (900), `TALK_RT_IDLE_SEC` (60).
-No migration.
+A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box for
+you to send. Beside it in Talk, the voice key (a bold white soundwave on an ink circle) starts a hands-free conversation with Xobe, or
+with the bot chosen on the switcher, **inside Talk's chat**: a compact strip above the box says Connecting, Listening, Thinking,
+Speaking or Paused with the newest words and holds pause and End; the thread keeps up under it by quiet live reloads, the box still
+types and sends, and taps on the thread that only refreshed wait for the quiet reload instead, so the conversation carries on. The
+separate talking screen `bots.talk.voice` is gone. On a phone whose binary says `VoiceRealtime` (8.9.3 and later) it is one live
+voice conversation, the way Nudj's call does it: the phone talks straight to the voice service over WebRTC, both sides speak, nobody
+taps between turns, and every question the voice cannot answer itself goes through Talk's own door (`POST /v1/botsapp/talk`, mode
+"voice") on the server's side connection, so Talk's rules all apply and the turns are kept in the chat (and published, so the thread
+keeps up). What is typed meanwhile is told to the voice. Anything that cannot start or breaks falls back to the turn loop with no
+tap; every other phone that can talk back gets the turn loop (`VoiceLive`, `LiveWords`, `DoubleTap`, `BotCall`). The door adds
+`spoken`, `shown` and `more` to an answer only for mode "voice". Also: a send that fails now puts the words back into a "/" field
+(`draft.text`, `sayDraft.text`) instead of over its draft. Server only, on the shipped app; every other build and the window get Talk
+exactly as it was. **Live needs `OPENAI_API_KEY` on the server**; without it, or with the switch off, it is the turn loop. Env
+switches (all optional): `TALK_REALTIME` (default true), `TALK_RT_ALLOW` (empty = everyone), `TALK_RT_MAX_SEC` (900),
+`TALK_RT_IDLE_SEC` (60). No migration. Not yet tried on a real phone with a real key; whether the voice service takes the items a
+typed message is told as is for the real service to show.
 
-Holds: `tulmi/src/botsBots/talkLive.ts`, `talkLiveWords.ts`, `talkLiveSwitch.ts`, `routes/bots/talkLive.ts` (registered in
-`routes/bots/botsBots.ts`), `config.ts` (`TALK_*`), `.env.example`, `experience/bots/screens/bots/talkVoice.ts` (`liveActions`,
-`liveTalkWords`, `bigButtonLive`), `screens/bots.ts` (the screen's load), `tests/talk-live.test.ts`, `tests/primed.test.ts` (the live
-screen's card), `tests/talk-voice.test.ts` (header). Remove this item when it lands. docs/talk-door.md 6e.
-
-## 9 Dec: TALK BY VOICE (the mic key, and a hands-free talk with Xobe)
-
-A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box
-for you to send. Beside it in Talk, a talk key opens `bots.talk.voice`: it listens, sends what it heard through Talk's door with
-`mode: "voice"`, shows the answer and says it out loud with the phone's own voice, then listens again. The door adds `spoken`,
-`shown` and `more` to an answer only for that mode. Also: a send that fails now puts the words back into a "/" field (`draft.text`,
-`sayDraft.text`) instead of over its draft. Server only: it works on the shipped app (`VoiceRecord`; and `VoiceLive`, `LiveWords`,
-`DoubleTap`, `BotCall` for the talk key); every other build and the window get the screens they had. No migration.
-
-Holds: `tulmi/src/botsBots/talkSpoken.ts`, `routes/bots/botsTalk.ts` (`mode`), `experience/bots/screens/bots/talkVoice.ts`,
-`ids.ts` (`talkVoice`), `screens/bots.ts`, `media.ts` (`micKeys`, `micAsk`), `askMoment.ts` (`failed` `back`), `talkDoor.ts` (`bar`,
-`send`), `parts.ts` (`sendField` `empty`, `sendToBot`, `chatBar`), `live/topics.ts` (`NEVER`), `tests/talk-voice.test.ts`,
-`tests/primed.test.ts`. Remove this item when it lands. docs/talk-door.md 6e.
+Holds: `tulmi/src/experience/bots/screens/bots/talkVoice.ts` (the conversation: state under `v`, actions, key, card, strip,
+`quietTaps`), `talkDoor.ts` (`bar`, `send`, `whileTalking`, `talkPage`), `askMoment.ts` (`failed` `back`, `shown`), `media.ts`
+(`micKeys`, `micAsk`), `parts.ts` (`sendField` `empty`, `sendToBot`, `chatBar`), `screens/bots.ts` and `ids.ts` (the old screen
+removed), `live/topics.ts`, `tulmi/src/botsBots/talkSpoken.ts`, `talkLive.ts` (`told`, publishing kept pairs), `talkLiveWords.ts`
+(`typedItems`, `TALK_ASK_HEADER`), `talkLiveSwitch.ts`, `routes/bots/talkLive.ts` (registered in `routes/bots/botsBots.ts`; the
+ask's mark), `routes/bots/botsTalk.ts` (`mode`, telling a live conversation), `config.ts` (`TALK_*`), `.env.example`,
+`tests/talk-voice.test.ts`, `tests/talk-live.test.ts`, `tests/primed.test.ts`. Remove this item when it lands. docs/talk-door.md 6e.
 
 ## 9 Dec: THE TYPE BOX REMEMBERS (capability `DraftKeep`)
 

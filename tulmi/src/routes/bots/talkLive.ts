@@ -1,9 +1,8 @@
 /**
- * TALK'S LIVE CONVERSATION: ITS DOORS (botsBots/talkLive.ts holds the session; the screen is experience/bots/screens/bots/talkVoice.ts;
- * docs/talk-door.md section 6e).
+ * TALK'S LIVE CONVERSATION: ITS DOORS (botsBots/talkLive.ts holds the session; it is held on Talk itself,
+ * experience/bots/screens/bots/talkVoice.ts; docs/talk-door.md section 6e).
  *
- *   GET  /v1/botsapp/talk/live                        -> { state, acted }   the phone's `viewPath`: how the last live part ended, and
- *                                                                           "more" in `acted` when an ask left something in the chat
+ *   GET  /v1/botsapp/talk/live                        -> { state }          the phone's `viewPath`: how the last live part ended
  *   POST /v1/botsapp/talk/live/:who/:tz { sdp, resume? }  -> { sdp, maxSec } the SDP exchange, as the shipped phone sends it
  *   POST /v1/botsapp/talk/live/:who/:tz/ready         -> { ok }             the phone is connected: a hello of a few words
  *   POST /v1/botsapp/talk/live/:who/:tz/stop          -> { ok }             parked: the app went behind, the screen went, or a pause
@@ -24,7 +23,7 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import type { BotChat } from "../../botsBots/chat.js";
 import { onAiConsentOff } from "../../botsBots/planCallSeam.js";
 import { talkLive, talkRealtimeFor, type Door } from "../../botsBots/talkLive.js";
-import { TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, whoOfPath } from "../../botsBots/talkLiveWords.js";
+import { TALK_ASK_HEADER, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, whoOfPath } from "../../botsBots/talkLiveWords.js";
 import { slashBots } from "../../botsBots/talkWords.js";
 import { getConfig } from "../../config.js";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowedFor } from "../../privacy/aiGate.js";
@@ -47,12 +46,14 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
   /**
    * THE ONE TOOL'S WAY IN: Talk's own route, called in-process as the person, with mode "voice" (and `in` for a chosen bot). Its
    * handler is the only seam there is (it is a closure over the request, and itself goes through /v1/shell/ask the same way), so
-   * calling it is what guarantees every rule of Talk applies, the pair of turns is kept by it, and nothing is answered twice.
+   * calling it is what guarantees every rule of Talk applies, the pair of turns is kept by it, and nothing is answered twice. Its
+   * write publishes Talk's live topic like any message's (live/writes.ts), so the thread on the phone keeps up. The mark says it came
+   * from this conversation, so the door does not tell the conversation its own ask back (botsTalk.ts).
    */
   const door: Door = async (a) => {
     const r = await app.inject({
       method: "POST", url: TALK_DOOR,
-      headers: { authorization: a.auth, "content-type": "application/json" },
+      headers: { authorization: a.auth, "content-type": "application/json", [TALK_ASK_HEADER]: "ask" },
       payload: { message: a.message, mode: "voice", device: "phone", tz: a.tz, ...(a.in ? { in: a.in } : {}) },
     });
     let body: Body = {};

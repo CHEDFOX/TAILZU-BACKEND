@@ -84,7 +84,7 @@ const isObj = (v: unknown): v is Any => !!v && typeof v === "object" && !Array.i
 const ALLOWED: Array<{ file: string; where: string[] }> = [
   { file: "experience/bots/media.ts", where: ["bots.talk · iPhone", "bots.talk · Android", "bots.chat · iPhone"] },
   { file: "experience/bots/screens/bots/planCall.ts", where: ["bots.plan.call · iPhone", "bots.plan.call · Android"] },
-  { file: "experience/bots/screens/bots/talkVoice.ts", where: ["bots.talk.voice · iPhone", "bots.talk.voice · Android", "bots.talk.voice · iPhone, live"] },
+  { file: "experience/bots/screens/bots/talkVoice.ts", where: ["bots.talk · iPhone", "bots.talk · Android", "bots.talk · iPhone, live"] },
   { file: "experience/bots/screens/firstRun/arrivalCard.ts", where: ["bots.home · iPhone", "bots.home · Android", "bots.home · window"] },
   { file: "experience/bots/screens/firstRun/keybotCard.ts", where: ["bots.keybot · iPhone", "bots.keybot · Android", "bots.keybot · window"] },
   { file: "experience/bots/screens/planItem.ts", where: ["bots.plan.item · Android"] },
@@ -505,17 +505,14 @@ const BOTS_SCREENS: BotsJob[] = [
   { where: "bots.plan.call · iPhone", id: "bots.plan.call", client: "phone", platform: "ios", params: { call: CALL_ID }, api: CALL_API, primed: 1 },
   { where: "bots.plan.call · Android", id: "bots.plan.call", client: "phone", platform: "android", params: { call: CALL_ID }, api: CALL_API, primed: 1 },
   { where: "bots.plan.call · window", id: "bots.plan.call", client: "desktop", params: { call: CALL_ID }, api: CALL_API, primed: 0 },
-  // Talk and a bot's own chat: the mic key's "Let X hear you" card. The window has no mic key, so no card.
-  { where: "bots.talk · iPhone", id: "bots.talk", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1 },
-  { where: "bots.talk · Android", id: "bots.talk", client: "phone", platform: "android", api: TALK_EMPTY_API, primed: 1 },
+  // Talk and a bot's own chat: the mic key's "Let X hear you" card. On Talk a phone that can talk by voice has a second one, the
+  // conversation's own card in front of its first listen (talkVoice.ts). The window has no mic key and no conversation, so no card.
+  { where: "bots.talk · iPhone", id: "bots.talk", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 2 },
+  { where: "bots.talk · Android", id: "bots.talk", client: "phone", platform: "android", api: TALK_EMPTY_API, primed: 2 },
   { where: "bots.talk · window", id: "bots.talk", client: "desktop", api: TALK_EMPTY_API, primed: 0 },
   { where: "bots.chat · iPhone", id: "bots.chat", client: "phone", platform: "ios", params: { slug: "gym-bot" }, api: CHAT_API, primed: 1 },
-  // Talking by voice: the same card in front of the first listen. The window is sent back to Talk and asks nothing.
-  { where: "bots.talk.voice · iPhone", id: "bots.talk.voice", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1 },
-  { where: "bots.talk.voice · Android", id: "bots.talk.voice", client: "phone", platform: "android", api: TALK_EMPTY_API, primed: 1 },
-  { where: "bots.talk.voice · window", id: "bots.talk.voice", client: "desktop", api: TALK_EMPTY_API, primed: 0 },
-  // The same screen as one live conversation (a store build with VoiceRealtime): the same card, in front of the live call.
-  { where: "bots.talk.voice · iPhone, live", id: "bots.talk.voice", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 1, can: [...PHONE_CAN, "VoiceRealtime"] },
+  // Talk as one live conversation (a store build with VoiceRealtime): the same two cards, the second in front of the live call.
+  { where: "bots.talk · iPhone, live", id: "bots.talk", client: "phone", platform: "ios", api: TALK_EMPTY_API, primed: 2, can: [...PHONE_CAN, "VoiceRealtime"] },
   // What pings you: the driving row's card.
   { where: "bots.notify · iPhone", id: "bots.notify", client: "phone", platform: "ios", api: NOTIFY_API, primed: 1 },
   { where: "bots.notify · Android", id: "bots.notify", client: "phone", platform: "android", api: NOTIFY_API, primed: 1 },
