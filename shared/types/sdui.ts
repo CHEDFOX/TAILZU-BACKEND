@@ -1327,6 +1327,13 @@ export const SITE_VIEW_WAIT = "SiteViewWait";
  * no `session` and the SiteView works as it always did, the session staying in that one view.
  */
 export const SITE_VIEW_SESSION = "SiteViewSession";
+/**
+ * A build whose iPhone hold is safe. The first bundles that said SITE_VIEW_SESSION held the site view on about:blank while the
+ * session loaded, which the iPhone's web view cannot be given as an address: it took the app down (8.9.3 build 89). A bundle that
+ * says this name holds on an empty page of its own there. An iPhone is sent `session` only when it says this name; Android, which
+ * opens about:blank without trouble, and the window, whose site view is its own, on either name.
+ */
+export const SITE_VIEW_SESSION_2 = "SiteViewSession2";
 
 /** One cookie of a site's session, as the site view holds it (expires: seconds since epoch; absent = a session cookie, still kept and handed over). */
 export interface SiteCookie {

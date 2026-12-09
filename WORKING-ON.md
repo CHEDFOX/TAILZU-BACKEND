@@ -2194,3 +2194,4 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   `docs/sites.md` "The sign-in is the account's"). The phone and desktop apps must declare `SiteViewSession` and implement the three
   steps in the `SiteViewProps.session` comment (`shared/types/sdui.ts`): GET before opening, PUT after sign-in (then onComplete), PUT
   after a read. Old builds keep working as before: they get no `session` on the node and keep the session in their own view.
+  9 Dec: iPhones get the session only on `SiteViewSession2` (the first bundles crashed the iPhone holding on about:blank, 8.9.3 build 89); Android and the window on either name.
