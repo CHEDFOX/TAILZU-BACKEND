@@ -37,6 +37,8 @@ export interface CheckSpec {
 
 /** What a runner keeps of a step's output. The checks share it. */
 const TAIL_BUDGET = 7000;
+/** Of a failed check's share, what the lines that name its failures may take (twice: TAP's, and every other tool's). */
+const NAMES_BYTES = 600;
 /** A command and a folder as a check may have them. */
 export const CHECK_CMD_MAX = 1500;
 const SAFE_DIR = /^[\w@.\-/ ]{1,200}$/;
@@ -55,7 +57,12 @@ export function wrapCheck(c: CheckSpec, tailBytes: number): string {
     c.cmd,
     ") 2>&1 )",
     "code=$?",
-    `printf '%s\\n' "$out" | tail -c ${Math.max(200, Math.floor(tailBytes))}`,
+    // A failed check's NAMES are often far above its tail (node --test prints each `not ok` where it happened and only counts at the end), and without
+    // them a job cannot tell a test it broke from one that was red before it, nor say which was. So the lines that name a failure are printed first,
+    // from the whole output, inside the same budget; failingNames reads them as it reads the tail.
+    `if [ "$code" -ne 0 ]; then printf '%s\\n' "$out" | grep -E -A3 '^[[:space:]]*not ok [0-9]+ - ' | grep -v '^--$' | head -c ${NAMES_BYTES}; `
+      + `printf '%s\\n' "$out" | grep -E '^[[:space:]]*(FAIL|✗|×|✕|✖)[[:space:]]|^(FAILED|ERROR)[[:space:]]|^--- FAIL: |^test [^ ]+ \\.\\.\\. FAILED' | head -c ${NAMES_BYTES}; fi`,
+    `printf '%s\\n' "$out" | tail -c ${Math.max(200, Math.floor(tailBytes) - 2 * NAMES_BYTES)}`,
     mark("$code", "$(( $(date +%s) - t0 ))"),
     "true",
   ].join("\n");

@@ -73,6 +73,8 @@ import { linkPulls, teamLines, teamPrSections } from "../team/report.js";
 
 /** Characters a model turn may write. Small, so the budget check's worst case is small too. */
 export const WORK_TOKENS = 4096;
+/** The room of a turn run on the last of a job's money: enough for `done` with its summary, or one small edit. */
+export const TIGHT_TOKENS = 2048;
 /** Turns in a row that came to nothing before the job gives up. */
 const BAD_TURNS_MAX = 6;
 
@@ -817,14 +819,28 @@ async function modelTurn(r: Run): Promise<void> {
   const book = typeof r.brain.book === "function" ? await r.brain.book().catch(() => null) : null;
   const memory = [(await r.brain.memory().catch(() => "")).replace(/\n## Project rules[\s\S]*?(?=\n## |$)/, ""), book ? bookForJobs(book) : ""].filter(Boolean).join("\n");
   const checks = (s.plan?.verify ?? []).map((v) => `${v.kind}: ${v.cmd}`).slice(0, 6);
-  const ctx = buildContext({
+  const build = () => buildContext({
     strategy, state: s, project: projectContext({ rules, memory, ...(install ? { install } : {}), kind: s.classification ? s.classification.type.replace("_", " ") : "" }),
     tools: r.tools.defs(), stagedLines: r.tools.changes.lines(), checks,
   });
+  w.moneyNote = undefined;
+  let ctx = build();
   const money = await r.money();
-  const route = await planRoute("write_code", s.classification!, {
+  const plan = (maxTokens?: number) => planRoute("write_code", s.classification!, {
     failures: w.badTurns + w.fixRounds, ...(w.lastTier ? { lastTier: w.lastTier as never } : {}), filesTouched: r.tools.changes.size,
-  }, { ...(d.routeStats ? { store: d.routeStats } : {}), budget: { remainingPaise: money.remaining, inputChars: ctx.chars }, tiers: tiersForTurn(r) });
+  }, { ...(d.routeStats ? { store: d.routeStats } : {}), budget: { remainingPaise: money.remaining, inputChars: ctx.chars, ...(maxTokens ? { maxTokens } : {}) }, tiers: tiersForTurn(r) });
+  let route = await plan();
+  // THE LAST OF THE MONEY IS STILL MONEY. A turn is reserved at its worst case: the whole room a tier may write, thinking included, which on the code tier is
+  // several times what a turn really costs. So a job stopped "for money" with a fifth of its budget unspent, often one turn before the `done` that would have
+  // opened its pull request (a rename across 17 files: checks green, 594 of 3,000 paise left, cancelled). When the full room cannot be paid for but a short
+  // answer can, the turn is run with that short room and little thinking, and the model is told to finish: a `done`, or one last small edit, fits in it.
+  let tight = false;
+  if (route.stop === "budget" && r.tools.changes.size > 0) {
+    w.moneyNote = "The job's money is nearly spent: this turn can only be a short one, and there may not be another. Call done now with what is staged if it does the task; if one small edit is still owed, make it and call done.";
+    ctx = build();
+    const short = await plan(TIGHT_TOKENS);
+    if (!short.stop) { route = short; tight = true; } else { w.moneyNote = undefined; }
+  }
   // No `maxTokens` in that budget: tiersForTurn already holds each tier to what a work turn asks of it (workTokens: the answer AND the room a thinking
   // tier is given). Capped at the answer alone, the router found the strong tier affordable, the gateway then counted the thinking too and refused the
   // very call the router had chosen, and the job stopped for money with a third of its budget unspent instead of going on on a tier it could pay for.
@@ -835,7 +851,7 @@ async function modelTurn(r: Run): Promise<void> {
   // thinks "high": DeepSeek V4.1 Flash thought 6,144 tokens and was cut off with nothing written, four times in one job).
   const tierSet = tiersForTurn(r)[route.tier];
   const thinker = route.model ?? tierSet?.models[0];
-  const room = Math.max(tierSet?.maxTokens ?? WORK_TOKENS, thinker && tierSet ? WORK_TOKENS + reasoningAllowance(reasoningParam(thinker, tierSet.reasoning)) : WORK_TOKENS);
+  const room = tight ? TIGHT_TOKENS : Math.max(tierSet?.maxTokens ?? WORK_TOKENS, thinker && tierSet ? WORK_TOKENS + reasoningAllowance(reasoningParam(thinker, tierSet.reasoning)) : WORK_TOKENS);
   // Adaptive effort (agent/effort.ts): a free-form turn that carries out a decision thinks at "low"; one that decides keeps the tier's level.
   const feedback = feedbackMark(w.feedback ?? w.spotFeedback ?? w.testFeedback ?? w.designFeedback ?? w.pageFeedback ?? w.reviewFeedback ?? "");
   let reasoning: Reasoning | undefined;
@@ -844,6 +860,7 @@ async function modelTurn(r: Run): Promise<void> {
     const level = effortLevel(tierSet.reasoning, e.effort);
     if (level !== tierSet.reasoning) { reasoning = level; w.lowTurns = (w.lowTurns ?? 0) + 1; }
   }
+  if (tight && tierSet) reasoning = effortLevel(tierSet.reasoning, "low");
   w.feedbackSeen = feedback || undefined;
   // The scope note is said once and is spent: the turn it was shown to has had it.
   w.scopeNote = undefined;

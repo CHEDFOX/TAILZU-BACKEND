@@ -142,7 +142,7 @@ export const AGENT_TOOLS: readonly ToolDef[] = [
   },
   {
     name: "run",
-    description: "Run shell commands over your staged edits, one per line (a here-document or an open quote keeps its lines), stopping at the first failure. It runs on a copy: what a command writes is not kept; "
+    description: "Run shell commands over your staged edits, one per line, stopping at the first failure. It runs on a copy: what a command writes is not kept; "
       + "edit with edit_file or write_file. Nothing is assumed installed: install what a run needs in that run. It is stopped after 3 minutes unless timeoutSec says more. "
       + "Returns the exit code and the output's end. A live session opens on the first run and closes after two idle minutes. Batch commands.",
     parameters: obj({
@@ -171,7 +171,7 @@ export const AGENT_TOOLS: readonly ToolDef[] = [
   },
   {
     name: "ask_user",
-    description: "Ask the person a question, only when you cannot go on without the answer; the job waits. That includes a request that leaves open how something public should behave (a new option and its name, an error or a default, what existing users get): ask before choosing it for them, never about what the code can tell you. Give `options` (up to 4 short choices) when you can. "
+    description: "Ask the person a question, only when you cannot go on without the answer; the job waits. Give `options` (up to 4 short choices) when you can. "
       + "For their phone: short (≤80 characters) and short_options (≤14 each, same order).",
     parameters: obj({
       question: { type: "string", minLength: 3, maxLength: 600 }, options: { type: "array", maxItems: 4, items: { type: "string", maxLength: 120 } },
@@ -180,7 +180,7 @@ export const AGENT_TOOLS: readonly ToolDef[] = [
   },
   {
     name: "done",
-    description: "The work is finished, or nothing needed changing (then `summary` is your whole answer). The server then runs the checks on your staged edits and commits them. `summary` is what the person reads first: what you did and why. Before you call it, read the task once more: each thing it names (a file, a function, its arguments and exactly what it returns, a message's words, a case to cover) is as the task says, not nearly. "
+    description: "The work is finished, or nothing needed changing (then `summary` is your whole answer). The server then runs the checks on your staged edits and commits them. `summary` is what the person reads first: what you did and why. "
       + "short: it in ≤40 characters.",
     parameters: obj({ summary: { type: "string", minLength: 3, maxLength: 8000 }, short: { type: "string" } }, ["summary"]),
   },
