@@ -31,6 +31,7 @@ import { looksCan, playsFormat } from "../../experience/bots/looks.js";
 import { BOTS_HANDOFF_IDS } from "../../experience/bots/screens/handoff.js";
 import { bumpCacheVersion, currentCacheVersion } from "../../experience/cacheVersion.js";
 import { localize } from "../../experience/i18n.js";
+import { drawHeldBack, heldBack } from "../../experience/phone/heldBack.js";
 import { canOnboard, onboardLanguage } from "../../experience/onboard/screens.js";
 import { hasAlreadyDictated } from "../../experience/onboard/guard.js";
 import { canOnboardStore, onboardMode } from "../../experience/onboard/store.js";
@@ -537,6 +538,9 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
           keyboardReady?: boolean; locale?: string;
         };
         appVersion?: string;
+        bundle?: string;
+        /** What this device switched off for itself (the app's crash guard); read only by experience/phone/heldBack.ts. */
+        off?: string[];
         /** A Microsoft Store install: the version the Store has waiting for it, when the Store will not put it in
          *  by itself (desktop storeUpdate.js). Only read with "DeskStore" and "DeskStoreUpdate". */
         storeUpdate?: string;
@@ -636,7 +640,10 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       // nothing comes back untouched, which is every screen today.
       const gated = serveScreen(screen, { ...body.capabilities, platform: platformOf(body.capabilities?.platform) }, { client: screenFormFactor, ...(user ? { userId: user.id } : {}) });
       if (gated.audit) req.log.info(gated.audit);
-      return reply.send(await localize(withControl(req, reply, gated.screen, screenCtx(botsId)), profile?.language ?? "auto"));
+      if (heldBack(body.capabilities?.off).includes(botsId)) {
+        req.log.warn({ screen: botsId, bundle: clip(body.capabilities?.bundle, 40), appVersion: clip(body.capabilities?.appVersion, 40) }, "[screen] a phone held this screen back; drawn through its fallback");
+      }
+      return reply.send(drawHeldBack(await localize(withControl(req, reply, gated.screen, screenCtx(botsId)), profile?.language ?? "auto"), body.capabilities?.off));
     }
 
     // Load per-screen aggregates only for the screens that need them.
@@ -805,8 +812,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
           params: body.params,
         });
         if (paywall) {
-          return reply.send(await localize(withControl(req, reply, paywall, screenCtx("paywall")),
-            profile?.language ?? "auto"));
+          return reply.send(drawHeldBack(await localize(withControl(req, reply, paywall, screenCtx("paywall")),
+            profile?.language ?? "auto"), body.capabilities?.off));
         }
       }
     }
@@ -871,12 +878,15 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     }
     const gatedOld = serveScreen(screen, { ...body.capabilities, platform: platformOf(body.capabilities?.platform) }, { client: screenFormFactor, ...(user ? { userId: user.id } : {}) });
     if (gatedOld.audit) req.log.info(gatedOld.audit);
-    return reply.send(await localize(withControl(req, reply, gatedOld.screen, screenCtx(screenId)),
+    if (heldBack(body.capabilities?.off).includes(screenId)) {
+      req.log.warn({ screen: screenId, bundle: clip(body.capabilities?.bundle, 40), appVersion: clip(body.capabilities?.appVersion, 40) }, "[screen] a phone held this screen back; drawn through its fallback");
+    }
+    return reply.send(drawHeldBack(await localize(withControl(req, reply, gatedOld.screen, screenCtx(screenId)),
       // The onboarding speaks the first language its Languages step saved, until
       // the profile says one (see onboardLanguage). Every other screen: the profile's.
       screenId === "onboard"
         ? onboardLanguage(profile?.language, personality?.languages)
-        : profile?.language ?? "auto"));
+        : profile?.language ?? "auto"), body.capabilities?.off));
   });
 
   // --- Admin: cache control ----------------------------------------------------
