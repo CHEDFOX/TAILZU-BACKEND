@@ -31,7 +31,7 @@ import {
 import { FONT_BRICOLAGE_CAPABILITY, PERSON_BOT_COMPONENT, type PersonBotProps } from "../../../../shared/types/sdui.js";
 import { BOT_CALL_CAPABILITY, VOICE_REALTIME_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { BOT_PEEK_CAPABILITY, type BotPeekProps } from "../../../../shared/types/sdui.js";
-import { SCROLL_X_CAPABILITY } from "../../../../shared/types/sdui.js";
+import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY } from "../../../../shared/types/sdui.js";
 import {
   ARRIVAL_CAPABILITY, CALENDAR_ADD_CAPABILITY, CALENDAR_READ_CAPABILITY, CONTACT_PICK_CAPABILITY, FOCUS_CAPABILITY,
   HEALTH_CAPABILITY, HEALTH_SLEEP_CAPABILITY, LOCATION_CAPABILITY, MOTION_CAPABILITY, REMINDERS_CAPABILITY,
@@ -394,6 +394,13 @@ export const scrollBox = (children: Node[], style: Style = {}): Node => ({ type:
 export const canScrollX = (ctx: BotsCtx): boolean => ctx.can.has(SCROLL_X_CAPABILITY);
 export const scrollRow = (children: Node[], style: Style = {}): Node =>
   ({ type: SCROLL_COMPONENT, props: { horizontal: true }, style: { flexDirection: "row", ...style }, children });
+
+/**
+ * THE WINDOW DRAWS WHAT IS ON THE MESSAGE INSIDE ITS TYPE BOX (BoxFiles): a sideways Scroll, an Image bound to state and a key over
+ * a tile's corner, as the phone's box does (ask.ts boxFiles). A window that does not say it keeps the strip above its box. The
+ * window's sideways Scroll comes with this name, not with ScrollX, which the window does not declare.
+ */
+export const canBoxFiles = (ctx: BotsCtx): boolean => ctx.can.has(BOX_FILES_CAPABILITY);
 
 /** The words under a bot's name (botLine's, as plain text). */
 export function botLineText(bot: LiveBot, idle: string): string {

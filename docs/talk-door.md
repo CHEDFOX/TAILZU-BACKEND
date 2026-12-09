@@ -145,7 +145,8 @@ caller, a routine and a voice call still pay for no drawing.
 
 ### 3a. Photos and files, the way a chat app does them
 
-On the phone (9 Dec) what is on the message sits **inside the type box**, as part of the message being written:
+On the phone (9 Dec), and in a window that says `BoxFiles`, what is on the message sits **inside the type box**, as part of the
+message being written:
 
 ```
   ┌──────────────────────────────────────────────┐
@@ -160,7 +161,8 @@ On the phone (9 Dec) what is on the message sits **inside the type box**, as par
 ```
 
 * **The row** (`ask.ts` `boxFiles`) is drawn in Talk's "/" box, Talk's plain box and each bot's own chat bar (`parts.ts`
-  `chatBar`), for a phone that can upload (`filesInBox`: `FileUpload`, files on, the phone). It is the box's first child; the field
+  `chatBar`), for a phone that can upload and for a window that can upload and says `BoxFiles` (`filesInBox`: `FileUpload`, files
+  on, and the phone or `canBoxFiles`). It is the box's first child; the field
   and its keys stay in their own row under it exactly as before (`inputBox` `top`), so with nothing attached the box is the size
   it always was. The box clips to its own rounded corners, so a row cut at the right edge is cut inside the curve.
   * **A picture** is a 64 pt square, corners 14, its picture bound to the phone's own copy of the file (`shots.<i>`, the upload's
@@ -168,27 +170,44 @@ On the phone (9 Dec) what is on the message sits **inside the type box**, as par
     its name on up to two lines, its size under it.
   * **Each has a round × on its corner**, 22 pt, ink on paper with a grey ring so it reads on a white picture and a dark one. It
     takes that one file off, at the same place in all three lists (below), and nothing else.
-  * **Several** sit side by side, 8 apart, and scroll sideways where the build says `ScrollX`; a build without it wraps them onto
-    a second row. At most `INSERT_PATHS.most` (8), as before.
-  * **The first one lines up with the + key** in Talk's box (10 in from the box's left, as the + is), and with the words in a bot's
-    chat box, whose + stands outside it.
+  * **Several** sit side by side, 8 apart, and scroll sideways where the phone says `ScrollX` (the window: `BoxFiles` brings it,
+    it has no `ScrollX`); a phone without it wraps them onto a second row. At most `INSERT_PATHS.most` (8), as before.
+  * **The first one lines up with the + key** in Talk's box (10 in from the box's left, as the + is; the window's 8), and with the
+    words in a bot's chat box, whose + stands outside it.
 * **Three lists, always in step.** `attach` (the refs that are sent), `shots` (the pictures on this phone) and, for a box that draws
   the row, `attachSizes` (each file's size in words: the ref has only its bytes, and `sent`, which has the words, is cleared once
   the file is on the list). A pick, a paste, the insert card's Clear, a ×, a send (`askMoment.ts` `start`), a failed send
   (`failed`) and its end (`done`) all move the three together (`sizes` on `uploadAdd`, `pasteAdd`, `insertCard` and the moment's
-  files). Only the phone's boxes keep the third list; everything else is exactly as before.
+  files). Only the boxes that draw the row keep the third list; everything else is exactly as before.
 * **Pasting** is the same as inserting: a picture pasted into the box (long press then Paste where the build has `PasteFiles`)
   goes up through `pasteAdd` (`uploadFile` pick "clipboard") and lands in the same row as soon as it is up, with its thumbnail
   (the app writes the pasted picture to its cache and hands that address back as `sent.pic`). Pasted words stay words.
 * **A photo on its own is a message.** The "/" field shows its own send arrow only once a word is typed (the app's `canSend`:
   words, or a shared thing) and nothing tells it about files, so while there are files and no words **the box's own send**
   (`boxSend`, the same size and look as the field's arrow) stands where the keys stand, and the mic and the voice key are not
-  there. The moment a word is typed the field's own arrow takes over; the two are never shown together. In the plain box the one
+  there. The window's "/" field always draws its arrow, faint until a word is typed, so there the box's send is laid over that
+  arrow (`boxSendKey`: absolute, 8 in from the row's right, centred). The moment a word is typed the field's own arrow takes over; the two are never shown together. In the plain box the one
   send key shows for words or files, and it and the return key send the files with no words (`sendField` `files`). With no
   words the bot is told what came ("Have a look at this photo.") and the person's turn keeps no made-up words, only the files.
 * **After sending** the box empties at once and the files go up with the bubble; a send that fails puts the words and the files
   (with their sizes) back in the box, in the row.
-* **The voice strip, the mic card, the ask moment and the insert card** stay where they were, above the box.
+* **The voice strip, the mic card, the ask moment and the insert card** stay where they were, above the box. In a window with
+  `BoxFiles` the insert card draws the pictures too, not only their names.
+* **Level keys.** The +, the field's line and the keys share one middle in every box, on one line and as the words grow:
+  * The phone's "/" field is 52 tall on one line (8 of padding, a 36 line of 20 with 8 above and under it, 8), and grows upward a
+    line (20) at a time to a 120 field, then scrolls. The + and the keys stand at the box's foot, 8 up (`alignSelf: "flex-end"`,
+    `paddingBottom: 8`), which is where the field's own arrow stands, so a 36 key's middle is 26 above the field's foot: the middle
+    of the last line. The placeholder is the first and only line on its own, so it is level with them.
+  * The plain box (a 44 field, one line, its words centred) is one row centred on its cross axis, so the + inside it, the words
+    and the 40 send share the row's middle.
+  * The window's "/" field is one line in a 40 line box, so its + and the box's send are centred in the row.
+  * A bot's chat box has its + (46) outside it, at the box's foot, lifted by half of what the box is taller than the key on one
+    line: 8 for the phone's "/" box (62), 4 for a plain box (54), 2 for the window's "/" box (50). A window without `BoxFiles`
+    keeps its + as it was.
+  * The pictures used to disagree: the render check (`scripts/bots-render`) drew the "/" field through react-native-web as a
+    textarea two rows tall, with the placeholder on the top row and the keys at the foot, 20 px apart. A phone sizes a multiline
+    field to its words, so the check now does too (`scripts/bots-render/phone/react-native.js`); measured in the page, every key's
+    middle and the line's are now the same to the pixel.
 * **The thread shows what was sent**, on the person's own turn above their words: a photo as itself, by a signed link to their own
   upload made fresh each time the thread is drawn (`media/link.ts`), any other file as a chip with its name. The turn keeps the
   refs (`extra.files`: id, name, kind, mime, size), never the bytes.
@@ -202,12 +221,13 @@ On the phone (9 Dec) what is on the message sits **inside the type box**, as par
 * **No × on a file still on its way.** Nothing in the contract stops an upload that has started (a second pick replaces it), and
   hiding the tile would only let the file land on the message unseen.
 * **A video is a tile**, not a picture: the Image cannot draw a video file.
-* **The window keeps the old arrangement**: a chip for a file on its way, then the strip of what is on the ask with its own send,
-  above the box (`askFiles`; a name per file, since it draws no picture). It can have the row once a window release (1) draws an
-  Image whose `source` is bound to state (TAILZU-DESKTOP `nodes.js` has it since commit 7e03939, after 0.4.9, which is the one out)
-  and (2) scrolls a `Scroll` sideways (its `Scroll` is always a column today), and declares both, so the server can switch the row
-  on by capability (`filesInBox` in `talkDoor.ts` and `inBox` in `parts.ts` `chatBar` are the two places). Home's ask bar, the Ask
-  screen and Xode's task bar keep the strip above their box too.
+* **A window that does not say `BoxFiles`** (every one out today) keeps the old arrangement, byte for byte: a chip for a file on
+  its way, then the strip of what is on the ask with its own send, above the box (`askFiles`; a name per file, since it draws no
+  picture). `BoxFiles` (`shared/types/sdui.ts` `BOX_FILES_CAPABILITY`, `kit.ts` `canBoxFiles`) is said by a window release that
+  draws an Image whose `source` is bound to state, a `Scroll` sideways, a key laid over a tile's corner, and joins a pasted or
+  dropped picture to the row (`on.onPasteFiles`). In such a window Talk's box stands straight in the page's column, so it neither
+  grows nor shrinks there (`inputBox` `keep`): a box that clips may otherwise be squeezed to nothing by the page's fixed height.
+  Home's ask bar, the Ask screen and Xode's task bar keep the strip above their box too, on every build.
 * **Not yet:** pictures in a bot's answer, and a picture that is not kept (a server with no R2) shows as an empty frame.
 
 ### 3b. Pictures, made when asked
@@ -665,7 +685,10 @@ signed link and a file by its name, the strip's send and its crosses (`tests/bot
 unchanged with nothing on it, the picture and the tile and their binds, each × taking off one file from all three lists, the lists in
 step through a pick, a paste, a send, a failed send and its end, the file on its way with no ×, the box's send only for files and no
 words and never with the field's own, the plain box's send and Enter, nothing above the box on the phone and the window as it was,
-the wrap without `ScrollX`, the voice strip above the row, and Home, Ask and Xode untouched). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
+the wrap without `ScrollX`, the voice strip above the row, and Home, Ask and Xode untouched). `tests/box-files-window.test.ts`:
+the window with `BoxFiles` (the row in all four boxes, sideways without `ScrollX`, nothing above, the box's send over the field's
+own, Talk's box neither growing nor shrinking, the card's pictures), the window without it unchanged, and the keys level (the + and
+the keys at the "/" box's foot, the centred rows, the + outside a chat box lifted 8, 4 or 2). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
 `tests/talk-voice.test.ts`: what is said and shown of an answer (marks, links, addresses and their lead-in, emoji, lists,
 code, the cap), the door's three fields only for mode "voice", talking by voice inside Talk (who gets it, the voice key, its
 state under `v`, the strip, the turn loop, and that a send, a starter chip or a tap on the thread lands as before with no

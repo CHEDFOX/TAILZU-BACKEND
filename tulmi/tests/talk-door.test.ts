@@ -482,7 +482,8 @@ describe("Talk's screen", () => {
     // placeholder, and the column stopped at 760 — the bar sat a third of the way across a wide window. The key is in the
     // box now, small, at its left, and the box runs the whole width.
     const { MENTION_COMMANDS_CAPABILITY } = await import("../../shared/types/sdui.js");
-    const can = { has: (c: string) => c !== MENTION_COMMANDS_CAPABILITY } as unknown as Set<string>;
+    // A window that is out: no BoxFiles either (with it the box holds the files and stands in the page's column without growing).
+    const can = { has: (c: string) => c !== MENTION_COMMANDS_CAPABILITY && c !== "BoxFiles" } as unknown as Set<string>;
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "desktop", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can, desk: { pages: true, notes: true }, files: true,

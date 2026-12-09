@@ -8,9 +8,11 @@
  *   the file on its way: dimmed, its bar, no cross
  *   the box's send for files with no words: only then, the mic and the voice key gone meanwhile, never with the field's own arrow
  *   the plain box's send and its Enter send files with no words
- *   nothing above the box on the phone any more; the window keeps its chip and its strip
+ *   nothing above the box on the phone any more; a window that does not say BoxFiles keeps its chip and its strip
  *   a build without sideways scrolling wraps the row
- *   a build that cannot attach, the window, Home's ask bar, the Ask screen and Xode's code screen get none of it
+ *   a window that says BoxFiles: the same row in its box, sideways, the box's send laid over the field's own, the card's pictures
+ *   the keys stand level with the words: what the tree says about where each key sits against the field's line
+ *   a build that cannot attach, a window without BoxFiles, Home's ask bar, the Ask screen and Xode's code screen get none of it
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Node } from "../../shared/types/sdui.js";
@@ -64,6 +66,10 @@ const REMOVE = "Remove this file";
 
 const ALL = { has: () => true } as unknown as Set<string>;
 const without = (gone: string[]) => ({ has: (c: string) => !gone.includes(c) }) as unknown as Set<string>;
+/** Every window that is out: it says neither BoxFiles nor ScrollX. */
+const WINDOW = without(["BoxFiles", "ScrollX"]);
+/** A window that draws the row in its box: BoxFiles, and still no ScrollX. */
+const BOX_WINDOW = without(["ScrollX"]);
 
 async function talk(client: "phone" | "desktop", can: Set<string>, params: Record<string, string> = {}) {
   return buildBotsScreen({
@@ -120,9 +126,9 @@ describe("who gets the row", () => {
     const noUp = without(["FileUpload"]);
     const trees: Array<[string, unknown]> = [
       ...(await phoneBars(noUp)),
-      ["Talk in the window", (await talk("desktop", ALL)).root],
-      ["a bot's chat in the window", plainChat(ALL, "desktop")],
-      ["a bot's \"/\" chat in the window", slashChat(ALL, "desktop")],
+      ["Talk in the window", (await talk("desktop", WINDOW)).root],
+      ["a bot's chat in the window", plainChat(WINDOW, "desktop")],
+      ["a bot's \"/\" chat in the window", slashChat(WINDOW, "desktop")],
     ];
     for (const [name, t] of trees) {
       const json = JSON.stringify(t);
@@ -330,7 +336,7 @@ describe("the files, their pictures and their sizes stay in step", () => {
       expect(specs(root).filter((a) => a.kind === "setState" && a.path === "sentSizes").length, name).toBe(sets.length);
       expect(specs(root).some((a) => a.kind === "setState" && a.path === SIZES && a.value === "$state.sentSizes"), name).toBe(true);
     }
-    const desk = (await talk("desktop", ALL)).root!;
+    const desk = (await talk("desktop", WINDOW)).root!;
     expect(specs(desk).some((a) => a.kind === "setState" && a.path === "sentFiles")).toBe(true);
     expect(JSON.stringify(desk)).not.toContain("sentSizes");
   });
@@ -420,8 +426,8 @@ describe("above the box", () => {
     }
   });
 
-  it("the window: the chip and the strip with its own send, above the box, as they were", async () => {
-    const root = (await talk("desktop", ALL)).root!;
+  it("a window without BoxFiles: the chip and the strip with its own send, above the box, as they were", async () => {
+    const root = (await talk("desktop", WINDOW)).root!;
     expect(chipOf(root)).toHaveLength(1);
     const chip = uploadChip(ATTACH, { wide: true });
     expect(nodes(root).some((n) => same(n, chip))).toBe(true);
@@ -429,7 +435,7 @@ describe("above the box", () => {
     expect(strip).toBeTruthy();
     const shape = askFiles({ send: (byLabel(strip, "Send")[0]!.on as Any).onPress as never, desk: true });
     expect(strip).toEqual(shape);
-    const bar = plainChat(ALL, "desktop");
+    const bar = plainChat(WINDOW, "desktop");
     expect(nodes(bar).some((n) => same(n, chip))).toBe(true);
   });
 
@@ -468,11 +474,17 @@ describe("everybody else gets the tree they had", () => {
     expect(slashChat(without([...noUp, "ScrollX", "PasteFiles"]))).toEqual(slashChat(without(noUp)));
   });
 
-  it("the window: the same tree whether or not it says it scrolls sideways", async () => {
+  it("a window without BoxFiles: the same tree whether or not it says it scrolls sideways", async () => {
     for (const p of [{}, { in: "plan" }]) {
-      expect(await talk("desktop", without(["ScrollX"]), p)).toEqual(await talk("desktop", ALL, p));
+      expect(await talk("desktop", WINDOW, p)).toEqual(await talk("desktop", without(["BoxFiles"]), p));
     }
-    expect(plainChat(without(["ScrollX"]), "desktop")).toEqual(plainChat(ALL, "desktop"));
+    expect(plainChat(WINDOW, "desktop")).toEqual(plainChat(without(["BoxFiles"]), "desktop"));
+    expect(slashChat(WINDOW, "desktop")).toEqual(slashChat(without(["BoxFiles"]), "desktop"));
+  });
+
+  it("a window with BoxFiles: the same tree whether or not it says it scrolls sideways (its row scrolls because of BoxFiles)", async () => {
+    for (const p of [{}, { in: "plan" }]) expect(await talk("desktop", BOX_WINDOW, p)).toEqual(await talk("desktop", ALL, p));
+    expect(plainChat(BOX_WINDOW, "desktop")).toEqual(plainChat(ALL, "desktop"));
   });
 
   it("Home's ask bar, the Ask screen and Xode's code screen: none of the new pieces, the strip above their box as before", async () => {

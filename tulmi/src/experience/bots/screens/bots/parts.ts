@@ -8,7 +8,7 @@ import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPAB
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
-  botKind, icon, labelled, hasSpaces, mentionField, canScrollX,
+  botKind, icon, labelled, hasSpaces, mentionField, canScrollX, canBoxFiles,
   keepDraft,
   when,
 } from "../../kit.js";
@@ -18,7 +18,7 @@ import { said } from "../../said.js";
 import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import { GAP_MS } from "../../../../botsBots/sessions.js";
-import { boxFiles, boxSend, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { boxFiles, boxSendKey, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
 
@@ -128,7 +128,7 @@ export function field(id: string, path: string, placeholder: string, o: { onSubm
  * its CONTENT without it, so it stops short of the edge and the words inside wrap early. `field()` carries flexGrow of
  * its own and so disguises this; a MentionField does not, and Talk shipped a bar two thirds of the width it wanted.
  */
-export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; pad?: number; padRight?: number; gap?: number; grow?: boolean; top?: Node } = {}): Node {
+export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; pad?: number; padRight?: number; gap?: number; grow?: boolean; top?: Node; keep?: boolean } = {}): Node {
   // `top`: what is on the message, in a row across the top INSIDE the box (ask.ts boxFiles); the field and its keys stay in a row
   // under it exactly as they are without it, so a box with nothing on it is the same size as it always was.
   if (o.top) {
@@ -138,6 +138,9 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
       // Paste bubble are drawn inside the field, so nothing of the box's own is ever outside it.)
       overflow: "hidden",
       ...(o.grow ? { flexGrow: 1, flexShrink: 1, minWidth: 0 } : {}),
+      // `keep`: never squeezed below its content. A box that clips may be shrunk to nothing by a column of fixed height (the
+      // window's page, where the thread and the bar share the height), since clipping lets a browser give it no least height.
+      ...(o.keep ? { flexShrink: 0 } : {}),
     });
   }
   return row(children, {
@@ -168,7 +171,7 @@ export function sendField(id: string, path: string, placeholder: string, send: A
     ...lead,
     field(id, path, placeholder, { onSubmit: go, ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}), ...(o.keep ? { keep: o.keep } : {}) }),
     ...right,
-  ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow, ...(o.files ? { top: o.files.top } : {}) });
+  ], { radius: o.radius ?? 28, pad: lead.length ? 7 : o.desk ? 22 : 18, grow: o.grow, ...(o.files ? { top: o.files.top, ...(o.desk && !o.grow ? { keep: true } : {}) } : {}) });
 }
 
 export const link = (label: string, onPress: ActionRef): Node => row([text(label, { size: 13, weight: 500, lineHeight: 18 })], { minHeight: 32, paddingHorizontal: 4 }, onPress);
@@ -406,8 +409,11 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
   o: { commands?: ReadonlyArray<{ name: string; line?: string }>; commandsTitle?: string } = {}): Node {
   const up = canUpload(ctx);
   // WHAT IS ON THE MESSAGE IS INSIDE THE BOX, on the phone (ask.ts boxFiles): a picture as itself with its cross, a file with its
-  // name, one on its way with how far it is. The window keeps its chip above the box: it draws no picture bound to state.
-  const inBox = up && !isDesk(ctx);
+  // name, one on its way with how far it is. A window that says BoxFiles has the same row; any other window keeps its chip above
+  // the box: it draws no picture bound to state. The window's row scrolls sideways because it says BoxFiles (it has no ScrollX).
+  const desk = isDesk(ctx);
+  const inBox = up && (!desk || canBoxFiles(ctx));
+  const scroll = desk || canScrollX(ctx);
   const sizes = inBox ? { sizes: INSERT_PATHS.sizes } : {};
   // A picture pasted into the box goes on the message like an inserted one (copy.ts), into the same row.
   const pasteAct = up && canPasteFiles(ctx) ? pasteAdd({ list: INSERT_PATHS.attach, shots: INSERT_PATHS.shots, ...sizes, max: INSERT_PATHS.most }) : undefined;
@@ -433,27 +439,38 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
     const foot = { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 } as const;
     const noWords = { falsy: box };
     const mic = mics ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(micKeys(box), foot))] : [];
+    // The window's field keeps its own arrow, faint, so there the box's send is laid over it (ask.ts boxSendKey).
     const filesSend = inBox
-      ? [when({ all: [noWords, FILES_ON] }, col([boxSend(sendToBot(slug, SAY_DRAFT, then, ctx, { attach: true, words: `$state.${SAY_DRAFT}.text`, back: `${SAY_DRAFT}.text`, sizes: true }))], foot))]
+      ? [when({ all: [noWords, FILES_ON] }, boxSendKey(sendToBot(slug, SAY_DRAFT, then, ctx, { attach: true, words: `$state.${SAY_DRAFT}.text`, back: `${SAY_DRAFT}.text`, sizes: true }), desk))]
       : [];
+    // The first picture lines up with the words (14 in); the window's "/" field pads its words less from its top, so its row
+    // keeps a little room under it rather than reaching into the field's.
     field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic, ...filesSend], {
-      radius: 24, pad: 4, grow: true, ...(inBox ? { top: boxFiles({ scroll: canScrollX(ctx), left: 14, under: -6 }) } : {}),
+      radius: 24, pad: 4, grow: true, ...(inBox ? { top: boxFiles({ scroll, left: 14, under: desk ? 0 : -6 }) } : {}),
     });
   } else {
     field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up, ...(inBox ? { sizes: true } : {}) }),
       {
         desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`), ...(mics ? { empty: micKeys(box, { size: 40 }) } : {}),
-        ...(inBox ? { files: { top: boxFiles({ scroll: canScrollX(ctx), left: 16, under: 6 }), on: FILES_ON } } : {}),
+        // The first picture 2 short of the words, as on the phone: the window's words are 22 in, the phone's 18.
+        ...(inBox ? { files: { top: boxFiles({ scroll, left: desk ? 20 : 16, under: 6 }), on: FILES_ON } } : {}),
       });
   }
   const key = insertKey(ctx, box);
+  // THE + OUTSIDE THE BOX STANDS LEVEL WITH THE WORDS. The row keeps it at the box's foot, so it stays by the last line as the words
+  // grow and as the files come in on top; lifted by half of what the box is taller than the key (46) on one line, its middle is the
+  // line's: the "/" box is 62 on the phone (52 of field, 4 and 4, the frame), the plain box 54 (a 44 field), the window's "/" box 50
+  // (a 40 field). Where the box draws the files (the phone, a window with BoxFiles); any other window keeps the + as it was.
+  const lift = slash ? (desk ? 2 : 8) : 4;
+  const lifted = (k: Node[]): Node[] => (inBox ? [col(k, { paddingBottom: lift })] : k);
   return col([
     askMoment(ctx, { slug, color: ctx.live.bots.find((b) => b.slug === slug)?.color ?? lookOf(slug).color, kind: botKind(slug), busy: "sending", line: `${name} is on it…`, files: up }),
-    // The window: a file on its way keeps its chip above the row it belongs to, as it does on the ask bar. The phone draws it in the box.
+    // A window without BoxFiles: a file on its way keeps its chip above the row it belongs to, as it does on the ask bar. The phone
+    // (and a window that says BoxFiles) draws it in the box.
     ...(up && !inBox ? [uploadChip(INSERT_PATHS.attach, { wide: true })] : []),
     // The mic's own ask, before the system's, and the notice when it was refused for good (media.ts micAsk).
     ...(mics ? micAsk(box, name) : []),
-    key.length ? row([...key, field], { gap: 10, alignItems: "flex-end" }) : field,
+    key.length ? row([...lifted(key), field], { gap: 10, alignItems: "flex-end" }) : field,
     ...insertCard(ctx, box, inBox ? { sizes: true } : {}),
   ], { gap: 8 });
 }

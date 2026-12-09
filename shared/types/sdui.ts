@@ -1274,6 +1274,15 @@ export const TEXT_SELECT_CAPABILITY = "TextSelect";
 export const COPY_IMAGE_CAPABILITY = "CopyImage";
 /** Declared by a build whose boxes take a pasted picture (on.onPasteFiles) and whose uploadFile knows pick "clipboard". */
 export const PASTE_FILES_CAPABILITY = "PasteFiles";
+/**
+ * NOT A COMPONENT (the window): what is on the message can be drawn INSIDE the type box, as the phone draws it (docs/talk-door.md
+ * 3a). The window draws a `Scroll` with `props.horizontal` sideways, an Image whose `source` is bound to state (`bind.source`, an
+ * `{ url }` spec), a small round key laid over a tile's corner (position absolute), and the rest of the row's plain Stacks and
+ * Text; and a picture pasted or dropped into its box runs the box's on.onPasteFiles, so it joins the row. To a window that says it,
+ * Talk's bar and a bot's chat bar draw the row in the box (ask.ts boxFiles); every other window keeps the chip and the strip above
+ * its box. The phone needs no name for this: it has drawn all of it since FileUpload and ScrollX.
+ */
+export const BOX_FILES_CAPABILITY = "BoxFiles";
 
 // ---------------------------------------------------------------------------
 // 3e. A live page, and the outbox (docs/bots-app.md, "Live views" and "Offline")

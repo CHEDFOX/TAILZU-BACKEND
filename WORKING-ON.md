@@ -11,16 +11,26 @@ send files with no words. The upload chip and the strip above the box are gone o
 moment and the insert card stay. Talk's "/" box, Talk's plain box and every bot's own chat bar. A third list, `attachSizes`, rides
 beside `attach` and `shots` (sizes in words) and moves with them through a pick, a paste, a ×, a send and a failed send. Not done: no
 picture before the upload ends (the apps keep no address for a file on its way), no × on a file on its way (nothing cancels an
-upload), a video is a tile. The window keeps its chip and strip above the box until a release draws an Image bound to state and
-scrolls sideways (docs/talk-door.md 3a). Home's ask bar, the Ask screen and Xode's task bar are unchanged. Server only, works on the
-shipped phone app; a build that cannot attach and the window get the tree they had, byte for byte. No migration.
+upload), a video is a tile. **The window has the same row in its box when it says `BoxFiles`** (a window release that draws an
+Image bound to state, a sideways Scroll, a key over a tile's corner, and a pasted or dropped picture joining the row; being built in
+TAILZU-DESKTOP): Talk's box and a bot's chat box, sideways because of `BoxFiles` (the window has no `ScrollX`), the box's send laid
+over the field's faint arrow, Talk's box neither growing nor shrinking in the window's page. Every window out today gets exactly the
+tree it had. **The keys are level with the words**: the pictures had the placeholder 20 px above the keys because the render check
+drew the "/" field two rows tall (fixed in `scripts/bots-render`, `phone/react-native.js`; a phone was right); the + outside a bot's
+chat box really was 4 (plain box) or 8 ("/" box) below the words on the phone, and is now lifted to their middle (`chatBar`; this
+changes the chat bar's tree for phones that can attach). Home's ask bar, the Ask screen and Xode's task bar are unchanged. Server
+only, works on the shipped phone app; a build that cannot attach and every window without `BoxFiles` get the tree they had, byte for
+byte. No migration.
 
 Holds: `tulmi/src/experience/bots/ask.ts` (`boxFiles`, `boxSend`, `FILES_ON`, `INSERT_PATHS.sizes`, `insertCard` `sizes`),
 `media.ts` (`uploadAdd` / `pasteAdd` `sizes`, `stateBar` and `sending` exported), `askMoment.ts` (`MomentFiles.sizes`, `start`,
 `failed`, `done`), `screens/bots/parts.ts` (`inputBox` `top`, `sendField` `files`, `sendToBot` `sizes`, `chatBar`),
 `screens/bots/talkDoor.ts` (`filesInBox`, `bar`, `send`), `tests/box-files.test.ts`, `tests/talk-voice.test.ts` (the keys' and the
-plain send's conditions now say "and nothing on the message"), docs/talk-door.md 3a, docs/renderer.md, archi.md. Remove this item
-when it lands.
+plain send's conditions now say "and nothing on the message"), docs/talk-door.md 3a, docs/renderer.md, archi.md. The window and the
+level keys: `shared/types/sdui.ts` (`BOX_FILES_CAPABILITY`), `kit.ts` (`canBoxFiles`), `ask.ts` (`boxSendKey`, `insertCard`'s
+pictures), `parts.ts` (`inputBox` `keep`, `chatBar` the window and the lifted +), `talkDoor.ts` (`filesInBox`, `bar`),
+`tests/box-files-window.test.ts`, `scripts/bots-render/phone/react-native.js` and `render.ts` (the field's height,
+`BOTS_RENDER_DESKTOP`). Remove this item when it lands.
 
 ## 9 Dec: TALK BY VOICE, RIGHT IN TALK (the mic key, and a hands-free conversation in the chat; capability `VoiceRealtime` for live)
 

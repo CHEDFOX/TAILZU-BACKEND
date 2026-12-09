@@ -41,7 +41,7 @@ import {
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
   mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton,
-  keepDraft,
+  keepDraft, canBoxFiles,
 } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
@@ -82,7 +82,7 @@ import { talkRealtimeFor } from "../../../../botsBots/talkLiveSwitch.js";
 import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
-import { askFiles, boxFiles, boxSend, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { askFiles, boxFiles, boxSendKey, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import type { TurnFile } from "../../../../botsBots/chat.js";
 import { canLink, filePictureUrl, publicOrigin } from "../../../../media/link.js";
 import type { TurnImage } from "../../../../botsBots/chat.js";
@@ -103,9 +103,10 @@ const SIZES = INSERT_PATHS.sizes;
 /**
  * WHAT IS ON THE MESSAGE IS DRAWN INSIDE THE BOX (ask.ts boxFiles), on a phone that can attach: the picture itself in a rounded
  * square with its cross, a file with its name and size, one on its way with how far it is, in a row across the top of the box.
- * The window keeps its chip and its strip above the box as they were: the window that is out draws no picture bound to state.
+ * A window that says BoxFiles has the same row in its box. Every other window keeps its chip and its strip above the box as they
+ * were: the windows that are out draw no picture bound to state and no sideways Scroll.
  */
-const filesInBox = (ctx: BotsCtx): boolean => canUpload(ctx) && ctx.client === "phone";
+const filesInBox = (ctx: BotsCtx): boolean => canUpload(ctx) && (ctx.client === "phone" || canBoxFiles(ctx));
 /** The most turns drawn at once. The thread keeps everything; this is what one screen carries (parts.ts SCREEN_DOTS caps its pictures). */
 export const TALK_TURNS = 40;
 
@@ -610,12 +611,20 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
   // A file on its way, the insert key and its card: the ask bar's own, so inserting a file is one thing in one place
   // (ask.ts insertKey / insertCard). The pasted clipboard goes into whichever box this build draws.
   const box = canMarks(ctx) ? `${DRAFT}.text` : "talk";
-  // THE PHONE: what is on the message is inside the box (filesInBox), and so is the send for a photo on its own (ask.ts boxSend).
+  // THE PHONE, AND A WINDOW THAT SAYS BoxFiles: what is on the message is inside the box (filesInBox), and so is the send for a
+  // photo on its own (ask.ts boxSend).
   const inBox = filesInBox(ctx);
   const sizes = inBox ? { sizes: SIZES } : {};
-  // The "/" box pads its words from its top already, so its row reaches into that room; the plain box's needs its own.
-  const top = inBox ? boxFiles({ scroll: canScrollX(ctx), left: 10, under: canMarks(ctx) ? -6 : 6 }) : undefined;
-  // The window: a file on its way, then what is on the ask with its own send (ask.ts askFiles) above the box.
+  // The "/" box pads its words from its top already, so its row reaches into that room; the plain box's needs its own. The window's
+  // "/" field pads its words less (a 36 line in a 40 field), so its row reaches into nothing. The first picture starts where the +
+  // does: 10 in on the phone, the window's 8 (7 in a plain box). The window scrolls the row sideways because it says BoxFiles.
+  const deskBox = ctx.client === "desktop";
+  const top = inBox
+    ? deskBox
+      ? boxFiles({ scroll: true, left: canMarks(ctx) ? 8 : 7, under: canMarks(ctx) ? 0 : 6 })
+      : boxFiles({ scroll: canScrollX(ctx), left: 10, under: canMarks(ctx) ? -6 : 6 })
+    : undefined;
+  // Any other window: a file on its way, then what is on the ask with its own send (ask.ts askFiles) above the box.
   const above = (sendIt: ActionRef): Node[] => (up && !inBox ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
   // The insert key sits INSIDE the box, small, at its left: the box runs the whole width of the bar.
   const key = insertKey(ctx, box, { inside: true });
@@ -678,15 +687,19 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     const noWords: Condition = { falsy: `${DRAFT}.text` };
     const trail = [
       ...(right.length ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(right, foot))] : []),
-      ...(inBox ? [when({ all: [noWords, FILES_ON] }, col([boxSend(sendFiles)], foot))] : []),
+      ...(inBox ? [when({ all: [noWords, FILES_ON] }, boxSendKey(sendFiles, desk))] : []),
     ];
-    return [moment, ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: true, ...(top ? { top } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
+    // The window's box with the row in it stands in the page's own column, which shares a fixed height with the thread: told to
+    // grow it would grow DOWN over the thread, and a box that clips (as this one does, for the row) may be squeezed to nothing. So
+    // there it neither grows nor shrinks (`keep`); it is as wide as the bar anyway, as a column's children are.
+    const deskFiles = desk && !!top;
+    return [moment, ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
   const inIt = { ...(inSlug ? { in: inSlug } : {}), ...v };
   const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), {
-    desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}), ...kept, ...(rightKeys(40).length ? { empty: rightKeys(40) } : {}),
+    desk: ctx.client === "desktop", lead: key, grow: !(deskBox && top), ...(paste ? { onPasteFiles: paste } : {}), ...kept, ...(rightKeys(40).length ? { empty: rightKeys(40) } : {}),
     // The phone: the files inside the box, and its send sends them with no words (parts.ts sendField `files`).
     ...(top ? { files: { top, on: FILES_ON } } : {}),
   });

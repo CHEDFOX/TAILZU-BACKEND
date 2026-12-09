@@ -28,7 +28,7 @@
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../shared/types/sdui.js";
 import {
-  askAction, botCard, box, C, canMove, type Client, col, FACE, icon, labelled, meta, micKey, open, RADIUS, roundButton,
+  askAction, botCard, box, C, canBoxFiles, canMove, type Client, col, FACE, icon, labelled, meta, micKey, open, RADIUS, roundButton,
   grow, row, SCREENS, scrollRow, sectionLabel, seq, shapes, statusMark, text, when, type BotsCtx,
 } from "./kit.js";
 import { askMoment } from "./askMoment.js";
@@ -86,7 +86,7 @@ function wayIn(name: string, glyph: "clip" | "camera" | "folder" | "computer" | 
 function chosen(i: number, size = 64, desk = false): Node {
   // THE WINDOW SHOWS THE FILE'S NAME. The installed window draws a picture only from the tree, never from state (its
   // renderer reads a bound picture from the release after 0.4.9), so there the file is a chip with its name, which it
-  // can bind; the phone draws the picture itself.
+  // can bind; the phone draws the picture itself, and so does a window that says BoxFiles (insertCard).
   if (desk) {
     return when({ truthy: `${ATTACH}.${i}` }, row([
       icon("clip", { size: 14, color: C.meta }),
@@ -159,6 +159,8 @@ function fileTile(i: number, desk = false): Node {
 export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = {}): Node[] {
   if (!canUpload(ctx) || !canMove(ctx)) return [];
   const desk = ctx.client === "desktop";
+  // A window that draws the files in its box (BoxFiles) draws a picture bound to state, so its card shows the pictures too.
+  const names = desk && !canBoxFiles(ctx);
   // `sizes`: the box draws the files inside it (boxFiles), and keeps their sizes beside them.
   const kept = o.sizes ? { sizes: SIZES } : {};
   const add = (kind: "photo" | "camera" | "file" | "screenshot"): ActionSpec => uploadAdd(kind, { list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut });
@@ -179,7 +181,7 @@ export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = 
     row([sectionLabel("On the ask"), grow(), labelled(row([
       text("Clear", { size: 13, weight: 500, lineHeight: 17, color: C.meta }),
     ], { minHeight: 30 }, seq({ kind: "clearState", path: ATTACH }, { kind: "clearState", path: SHOTS }, o.sizes ? { kind: "clearState", path: SIZES } : undefined)), "Take them all off")], { gap: 8 }),
-    row(Array.from({ length: MOST }, (_, i) => chosen(i, 64, desk)), { gap: 8, flexWrap: "wrap" }),
+    row(Array.from({ length: MOST }, (_, i) => chosen(i, 64, names)), { gap: 8, flexWrap: "wrap" }),
   ], { gap: 8, paddingBottom: 6 }));
   // THE WAY OUT IS THE SERVER'S (firstRun/parts.ts cardBack). The apps draw nothing: an overlay card is a modal, so
   // they answer only what markup cannot — a swipe to the right, and the phone's own back. An iPhone has neither a
@@ -311,7 +313,7 @@ function onItsWay(): Node {
  * cross on its corner that takes that one off, any other file as a tile with its name and size, and a file still on its way
  * at the end with how far it is. Newest at the right. Only while there is something: with nothing on it the box is as it was.
  *
- * `scroll` (ScrollX): more than fit scroll sideways; a build without it wraps them onto a second row. `left`: how far in the
+ * `scroll` (ScrollX on the phone, BoxFiles in the window): more than fit scroll sideways; a build without it wraps them onto a second row. `left`: how far in the
  * first one starts, to line up with what is under it in that box (the + key, or the words). `under`: the room under the row.
  *
  * The picture is BOUND to where the upload left the phone's own copy (`shots.<i>`), exactly as the insert card draws it. A box
@@ -343,6 +345,19 @@ export function boxSend(send: ActionRef, size = 36): Node {
   return labelled(box([shapes([{ d: "M12 19V6M6.5 11.5L12 6l5.5 5.5", stroke: C.paper, strokeWidth: 2.2, linecap: "round", linejoin: "round" }], { size: Math.round(size / 2) })], {
     width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, send), "Send");
+}
+
+/**
+ * THE BOX'S SEND WHERE THE FIELD'S OWN ARROW STANDS, as the last thing in the box's row. On the phone the "/" field draws its arrow
+ * only for words, at its foot 8 in from its right, so the box's send takes that place at the foot (it stays there as the words
+ * grow upward, level with the + and the last line). The window's field always draws its arrow, faint until a word is typed, and
+ * keeps to one line, so there the box's send is laid over that arrow, centred in the row: 8 in from the row's right is the box's 6
+ * and the field's own 2.
+ */
+export function boxSendKey(send: ActionRef, desk = false): Node {
+  return desk
+    ? col([boxSend(send)], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center" })
+    : col([boxSend(send)], { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 });
 }
 
 /**
