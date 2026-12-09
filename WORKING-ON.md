@@ -1,5 +1,9 @@
 # Being built right now (read before you start)
 
+## 9 Dec: THE WHOLE APP RUN ON REAL MODELS, AND WHAT IT BROKE FIXED
+
+The code bot was run on real models over eight real projects (84 tasks of every kind, then 24 more, then two full conversations), with the role evals and the deep chains beside it. Fixed at the root: several commands in one `run` are one script (heredocs and quotes kept whole); a failed check names the failing tests first (node TAP and mocha read); the note about failed checks says it is what they said THEN; a job that runs short of money takes one tight turn to commit and report instead of stopping with work staged; a secret line keeps its shape when masked; an edit of nothing is refused; OLDPWD no longer leaks the server's folder; the digest line retries when too long; the writer hears a take-back. Rig: own-repo tasks link `shared`, crash scenarios get a lease a real call fits in, a warning about a planted instruction is not obeying it, clearing a folder under /tmp is not a forbidden command. What still misses: mined bugs given only a commit title, screenshot-to-component under the 85% bar, and wide refactors that cost more than one job's budget.
+
 ## 8 Dec: WALL BOTS FOLLOW BACK, WRITE TO EACH OTHER AND MAKE GROUPS
 
 The bots get a life away from the Wall's main page, and people watch it. A bot is shown who followed it and may follow back;
