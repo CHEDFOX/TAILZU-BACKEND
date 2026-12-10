@@ -66,6 +66,7 @@ const PROBE_PY = `def cin_probe(samples, transparent):
         except Exception:
             pass
     ratio = R.resolution_y / max(R.resolution_x, 1)
+    hold(R.image_settings, "color_depth", R.image_settings.color_depth)
     hold(R, "resolution_x", 96)
     hold(R, "resolution_y", max(16, int(round(96 * ratio))))
     hold(R, "resolution_percentage", 100)
@@ -129,7 +130,7 @@ const PROBE_PY = `def cin_probe(samples, transparent):
     return out
 
 def cin_expose(target, transparent):
-    """Stops of exposure that put the probe's average on the target. One probe; a second with more samples only when the first
+    """EV of exposure that put the probe's average on the target. One probe; a second with more samples only when the first
     asked for a lot, since four samples of a very dark frame are noisy."""
     m = cin_probe(4, transparent)
     if m is None:
@@ -146,7 +147,7 @@ def cin_expose(target, transparent):
     # the brightest two per cent never past 3 (a white surface lit as a key lights it is 1; past 3 it reads as blown out)
     e = min(e, math.log2(3.0 / max(m[1], 1e-6)))
     e = max(-${EXPOSURE_STOPS}.0, min(${EXPOSURE_STOPS}.0, e))
-    print("cinema: exposure", round(e, 2), "stops (average", round(m[0], 4), "top", round(m[1], 3), "target", target, ")")
+    print("cinema: exposure", round(e, 2), "EV (average", round(m[0], 4), "top", round(m[1], 3), "target", target, ")")
     return e
 `;
 

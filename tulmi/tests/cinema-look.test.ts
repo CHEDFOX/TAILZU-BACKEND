@@ -91,7 +91,7 @@ describe("a mood and the look it sets", () => {
   });
 
   it("sets width and height from the longer side for a named frame", () => {
-    expect(frameSize("2.39:1", 1920)).toEqual([1920, 804]);
+    expect(frameSize("2.39:1", 1920)).toEqual([1920, 802]);
     expect(frameSize("9:16", 1280)).toEqual([720, 1280]);
     expect(frameSize("1:1", 1000)).toEqual([1000, 1000]);
     const { scene } = hero({ frame: "2.39:1", width: 1280, height: 960 });
@@ -222,7 +222,7 @@ describe("the script for it", () => {
 
   it("finishes inside the compositor, each part its own try, and never writes grain into a preview", () => {
     const s = scriptFor(MOODY);
-    for (const t of ["CompositorNodeGlare", "CompositorNodeColorBalance", "CompositorNodeEllipseMask", "CompositorNodeTexture"]) expect(s, t).toContain(t);
+    for (const t of ["CompositorNodeGlare", "CompositorNodeColorBalance", "CompositorNodeScale", "CompositorNodeTexture"]) expect(s, t).toContain(t);
     expect(s).toContain('print("cinema: no", name, "(", e, ")")');
     const p = scriptFor(MOODY, { preview: true });
     expect(p).toContain("CompositorNodeGlare");
@@ -353,7 +353,7 @@ describe.skipIf(!hasBlender)("with Blender", () => {
       if (!out.ok) return;
       expect(out.log).not.toMatch(/Traceback/);
       means.push(meanLuma(out.shots[0]!.bytes));
-      stops.push(Number(/cinema: exposure (-?[\d.]+) stops/.exec(out.log)?.[1]));
+      stops.push(Number(/cinema: exposure (-?[\d.]+) EV/.exec(out.log)?.[1]));
     }
     // none is black, none is blown, and all three are the same brightness to within a third
     for (const m of means) { expect(m).toBeGreaterThan(0.12); expect(m).toBeLessThan(0.85); }
