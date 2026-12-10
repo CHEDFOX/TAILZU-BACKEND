@@ -120,8 +120,8 @@ async function appIcon(host: string): Promise<string | undefined> {
   return undefined;
 }
 
-/** An app for the company's staff or partners, not the people who use the site: never its logo. */
-const STAFF = /rider|partner|driver|merchant|seller|vendor|business|cargo|artist|agent|captain|courier boy|pos\b|employee|staff|food ?on ?track|trax/i;
+/** An app for the company's staff or partners, not the people who use the site, or a light edition: never its logo. */
+const STAFF = /\blite\b|rider|partner|driver|merchant|seller|vendor|business|cargo|artist|agent|captain|courier boy|pos\b|employee|staff|food ?on ?track|trax/i;
 
 /** The registrable name of an address, without its suffix: "www.ebay.co.uk" and "ebay.com" are both "ebay". */
 const brandOf = (h: string): string => {
@@ -174,6 +174,8 @@ const BY_HAND: Readonly<Record<string, { play?: string; service?: string; url?: 
   "sf-express.com": { service: "https://www.sf-international.com", why: "SF International is SF Express's own address abroad" },
   // The company's main app, where the search above took one of its others (a catering, artists', cargo, agents', business or
   // riders' app): each published by the company itself.
+  "flipkart.com": { play: "com.flipkart.android", why: "Flipkart's own app (not Flipkart Lite)" },
+  "ana.co.jp": { play: "jp.co.ana.android.tabidachi", why: "ANA, published by All Nippon Airways (not its 'ANA Website' wordmark)" },
   "irctc.co.in": { play: "cris.org.in.prs.ima", why: "IRCTC Rail Connect, published by IRCTC Official (not its Food on Track)" },
   "jiosaavn.com": { play: "com.jio.media.jiobeats", why: "JioSaavn, published by Saavn Media Limited (not ArtistOne)" },
   "srilankan.com": { play: "com.sla.android.app", why: "SriLankan Airlines, published by SriLankan Airlines (not its cargo app)" },
