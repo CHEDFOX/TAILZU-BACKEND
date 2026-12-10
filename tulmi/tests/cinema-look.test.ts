@@ -168,7 +168,7 @@ describe("the lens and the lamps", () => {
 });
 
 describe("the script for it", () => {
-  const MOODY = hero({ mood: "golden-hour", haze: 0.3, grain: 0.3 }).scene;
+  const MOODY = hero({ mood: "golden-hour", haze: 0.3, grain: 0.3, tint: "warm" }).scene;
 
   it("is the same text twice, and every part of it is optional by the scene", () => {
     expect(scriptFor(MOODY)).toBe(scriptFor(MOODY));

@@ -22,7 +22,7 @@ export const LINK_TTL_MS = 24 * 3_600_000;
 export const MEDIA_PATH = "/v1/cinema/media/";
 
 const EXT: Record<string, string> = {
-  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv", "model/gltf-binary": "glb",
+  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv", "model/gltf-binary": "glb", "image/x-exr": "exr",
 };
 export const extOf = (type: string): string => EXT[type] ?? "bin";
 export const typeOfKey = (key: string): string => {

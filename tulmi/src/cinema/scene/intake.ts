@@ -298,7 +298,11 @@ try:
         S.view_settings.view_transform = "Standard"
     except Exception:
         pass
-    S.cycles.use_denoising = bool(getattr(bpy.app.build_options, "openimagedenoise", False))
+    try:
+        S.cycles.denoiser = "OPENIMAGEDENOISE"
+        S.cycles.use_denoising = True
+    except Exception:
+        S.cycles.use_denoising = False
     S.render.resolution_x = 320
     S.render.resolution_y = 320
     S.render.resolution_percentage = 100

@@ -257,6 +257,7 @@ function scenePage(ctx: BotsCtx, s: SceneView | undefined): ScreenResponse {
   const files = [
     ...(s.script ? [listRow({ label: "The Blender script", sub: "Makes this scene again in Blender, exactly", onPress: { kind: "openUrl", url: abs(s.script), external: true } as ActionSpec })] : []),
     ...(s.glb ? [listRow({ label: "The 3D model (GLB)", sub: "Opens in Blender, Maya, Cinema 4D, Unreal, Unity and on the web.", onPress: { kind: "openUrl", url: abs(s.glb), external: true } as ActionSpec })] : []),
+    ...(s.exr ? [listRow({ label: "Passes for compositing (EXR)", sub: "Light, depth and more as layers, for Nuke, After Effects or Blender's compositor", onPress: { kind: "openUrl", url: abs(s.exr), external: true } as ActionSpec })] : []),
     ...(s.blend ? [listRow({ label: "The .blend file", sub: "Open it in Blender and carry on by hand", onPress: { kind: "openUrl", url: abs(s.blend), external: true } as ActionSpec })] : []),
   ];
   if (files.length && s.status === "done") body.push(listCard(files, { title: "Take it with you" }));

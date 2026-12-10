@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-const { make, sceneUser } = await import("../src/cinema/scene/make.js");
+const { make, sceneUser, resumeFrom } = await import("../src/cinema/scene/make.js");
 const { MemoryBlobStore } = await import("../src/media/blob.js");
 const { checkScene } = await import("../src/cinema/scene/check.js");
 import type { Render, RenderJob } from "../src/cinema/scene/ports.js";
@@ -335,7 +335,7 @@ const propFor = (name: string): { object: Record<string, unknown>; materials: Re
 });
 
 const PLAN_COMPLEX = (names: string[]) => ({
-  kind: "interior", weight: "complex", mood: "warm", motion: "none",
+  kind: "interior", weight: "complex", mood: "candle", motion: "none",
   shot: "three-quarter from the doorway at eye height, 35 mm",
   props: names.map((n) => ({ name: n, what: `a ${n}, about a metre high, of oak` })),
 });
@@ -388,13 +388,13 @@ function studio(o: {
 
 describe("a simple ask is one scene, as it always was", () => {
   it("one plan, one scene, one look: no prop is built, and the note is handed to both", async () => {
-    const b = studio({ plan: { kind: "product", weight: "simple", mood: "clinical", shot: "front, 85 mm, tight" } });
+    const b = studio({ plan: { kind: "product", weight: "simple", mood: "high-key", shot: "front, 85 mm, tight" } });
     const stages: string[] = [];
     const made = await make(ctxWith(b.call), { ask: "a matte black speaker", creation: "s", render: goodRender().render, store: null, onStage: (s) => { stages.push(s.stage); } });
     expect(b.purposes()).toEqual(["cinema.plan", "cinema.scene", "cinema.eye"]);
-    expect(b.calls[1]!.user).toContain("Mood: clinical.");
+    expect(b.calls[1]!.user).toContain("Mood: high-key.");
     expect(b.calls[1]!.user).toContain("front, 85 mm, tight");
-    expect(b.calls[2]!.user).toContain("Mood: clinical.");
+    expect(b.calls[2]!.user).toContain("Mood: high-key.");
     expect(made.plan?.weight).toBe("simple");
     expect(made.props).toBeUndefined();
     expect(made.layout).toBeUndefined();
@@ -505,11 +505,12 @@ describe("a complex job builds each prop on its own, then lays them out by name"
     expect(fix.user).toContain('"id":"chair-1"');
     expect(fix.user).toMatch(/ONLY what changes/);
     // the fix is told the note and the props too
-    expect(fix.user).toContain("Mood: warm.");
+    expect(fix.user).toContain("Mood: candle.");
     expect(made.rounds.map((x) => x.asked)).toEqual(["whole", "patch"]);
 
     const first = checkScene(LAYOUT([["chair-1", "chair", [1, 1, 0]], ["table-1", "table", [0, 0, 0]]]), { props: ["chair", "table"] }).scene;
     const was = JSON.parse(JSON.stringify(first)) as typeof first;
+    was.look.mood = "candle"; // the plan's mood goes on a layout that came without one
     const now = JSON.parse(JSON.stringify(made.layout)) as typeof first;
     now.objects.find((o) => o.id === "chair-1")!.at = was.objects.find((o) => o.id === "chair-1")!.at;
     expect(now).toEqual(was);
@@ -633,7 +634,7 @@ describe("the eye judges the look, once", () => {
 });
 
 describe("a scene that moves is shown the frames worth looking at, in one run", () => {
-  it("asks for the first, middle and last frame in ONE render, and shows the eye all three", async () => {
+  it("asks for lookFrames (first, two between, last) in ONE render, and shows the eye all four", async () => {
     const moving = { ...SCENE(), move: { kind: "turntable", seconds: 4, fps: 24 } };
     const b = studio({ layouts: [moving] });
     const jobs: RenderJob[] = [];
@@ -645,10 +646,10 @@ describe("a scene that moves is shown the frames worth looking at, in one run", 
     };
     await make(ctxWith(b.call), { ask: "turn it", creation: "spin", render, store: null });
     const preview = jobs[0]!;
-    expect(preview.script.match(/os\.path\.join\(OUT, "f_\d{4}"\)/g)).toEqual(['os.path.join(OUT, "f_0001")', 'os.path.join(OUT, "f_0048")', 'os.path.join(OUT, "f_0096")']);
+    expect(preview.script.match(/os\.path\.join\(OUT, "f_\d{4}"\)/g)).toEqual(['os.path.join(OUT, "f_0001")', 'os.path.join(OUT, "f_0033")', 'os.path.join(OUT, "f_0064")', 'os.path.join(OUT, "f_0096")']);
     const eye = b.calls.find((c) => c.purpose === "cinema.eye")!;
-    expect(eye.pictures).toBe(3);
-    expect(eye.user).toMatch(/the first frame of the move; the last frame of the move/);
+    expect(eye.pictures).toBe(4);
+    expect(eye.user).toMatch(/the first frame of the move; a frame part way through the move; the last frame of the move/);
     // only one preview run for the three pictures
     expect(jobs.filter((j) => j.script.includes("resolution_x = 480")).length).toBe(1);
   });
@@ -692,5 +693,76 @@ describe("the person's own things", () => {
     const b = studio({});
     await make(ctxWith(b.call), { ask: "x", creation: "s", library, render: goodRender().render, store: null });
     expect(b.calls[0]!.user).toContain("speaker-model, wood-photo");
+  });
+});
+
+describe("the plan's mood, the passes, and a next version that starts from what was kept", () => {
+  it("puts the plan's mood on a scene that came without one, and leaves the model's own mood alone", async () => {
+    const own = { ...SCENE(), look: { engine: "cycles", samples: 32, width: 640, height: 360, mood: "noir" } };
+    const a = studio({ plan: { kind: "product", weight: "simple", mood: "Golden Hour" }, layouts: [SCENE()] });
+    const madeA = await make(ctxWith(a.call), { ask: "a lamp", creation: "m", render: goodRender().render, store: null });
+    expect(madeA.scene!.look.mood).toBe("golden-hour");
+    const b = studio({ plan: { kind: "product", weight: "simple", mood: "golden hour" }, layouts: [own] });
+    const madeB = await make(ctxWith(b.call), { ask: "a lamp", creation: "m", render: goodRender().render, store: null });
+    expect(madeB.scene!.look.mood).toBe("noir");
+    // a made-up mood never reaches the scene
+    const c = studio({ plan: { kind: "product", weight: "simple", mood: "cosy" }, layouts: [SCENE()] });
+    expect((await make(ctxWith(c.call), { ask: "a lamp", creation: "m", render: goodRender().render, store: null })).scene!.look.mood).toBeUndefined();
+  });
+
+  it("asks for passes only when they were asked for, on the real still, and keeps passes.exr", async () => {
+    for (const keepPasses of [false, true]) {
+      const jobs: RenderJob[] = [];
+      const render: Render = async (job) => {
+        jobs.push(job);
+        return { ok: true, shots: [{ frame: 1, bytes: PNG, mime: "image/png" }], ...(job.wantPasses ? { exr: Buffer.from("EXR!") } : {}), ms: 1, log: "" };
+      };
+      const store = new MemoryBlobStore();
+      const made = await make(ctxWith(studio({}).call), { ask: "a lamp", creation: "p", render, store, ...(keepPasses ? { keepPasses: true } : {}) });
+      const wanting = jobs.filter((j) => j.wantPasses);
+      if (!keepPasses) { expect(wanting.length).toBe(0); expect(made.kept.exr).toBeUndefined(); continue; }
+      // the real still only: one job, and its script writes the passes; no preview does
+      expect(wanting.length).toBe(1);
+      expect(wanting[0]!.script).toContain("passes.exr");
+      expect(jobs.filter((j) => j.script.includes("passes.exr") && !j.wantPasses).length).toBe(0);
+      expect(made.kept.exr!.key).toMatch(/\/passes\.exr$/);
+      expect((await store.get(made.kept.exr!.key))!.toString()).toBe("EXR!");
+    }
+  });
+
+  it("a next version of a creation skips the plan and the prop builds, and is one patch and one preview", async () => {
+    const store = new MemoryBlobStore();
+    const first = studio({ plan: PLAN_COMPLEX(["chair"]), layouts: [LAYOUT([["chair-1", "chair", [1, 1, 0]]])] });
+    const was = await make(ctxWith(first.call), { ask: "a small dining room", creation: "room", version: 1, render: goodRender().render, store });
+    expect(was.kept.layout && was.kept.props).toBeTruthy();
+    const resume = await resumeFrom(store, { layout: was.kept.layout!.key, props: was.kept.props!.key }, "a small dining room");
+    expect(resume!.props.map((p) => p.name)).toEqual(["chair"]);
+    expect(resume!.plan.weight).toBe("complex");
+
+    const next = studio({ patches: [{ look: { sky: "night" }, set: [{ id: "chair-1", at: [2, 1, 0] }] }], verdicts: [{ ok: true }] });
+    const r = goodRender();
+    const made = await make(ctxWith(next.call), { ask: "the same, but at dusk and from lower", creation: "room", version: 2, resume: resume!, render: r.render, store });
+    // no plan, no prop, no whole scene: one patch, one look
+    expect(next.purposes().filter((p) => p === "cinema.plan" || p === "cinema.prop" || p === "cinema.scene")).toEqual([]);
+    expect(next.purposes().filter((p) => p === "cinema.scene.fix").length).toBe(1);
+    const fix = next.calls.find((c) => c.purpose === "cinema.scene.fix")!;
+    expect(fix.user).toContain("a small dining room");
+    expect(fix.user).toContain("the same, but at dusk and from lower");
+    expect(fix.user).toContain('"id":"chair-1"');
+    // the chair is still in it, the patch is in, and the plan's mood is still on it
+    expect(made.layout!.objects.find((o) => o.id === "chair-1")!.at).toEqual([2, 1, 0]);
+    expect(made.scene!.objects.some((o) => o.id.startsWith("chair-1"))).toBe(true);
+    expect(made.layout!.look.mood).toBe("candle");
+    expect(made.rounds.map((x) => x.asked)).toEqual(["patch"]);
+    expect(made.ok).toBe(true);
+  });
+
+  it("without what the last version kept, it works as a new job does", async () => {
+    const store = new MemoryBlobStore();
+    expect(await resumeFrom(store, {}, "x")).toBeNull();
+    await store.put("c/u/x/v1/layout.json", Buffer.from("{ not json"), "application/json");
+    await store.put("c/u/x/v1/props.json", Buffer.from("{}"), "application/json");
+    expect(await resumeFrom(store, { layout: "c/u/x/v1/layout.json", props: "c/u/x/v1/props.json" }, "x")).toBeNull();
+    expect(await resumeFrom(store, { layout: "c/u/x/v1/nothing.json", props: "c/u/x/v1/props.json" }, "x")).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
  *
  *   buildProp(ctx, o)            one prop: build it, look at it ALONE on a neutral stage, fix it by patch, for at most the rounds its
  *                                weight allows. A prop that cannot be built is dropped, with a note, and the layout is told
- *   stageOf(prop)                the neutral stage a prop is judged on: a soft key, fill and rim, a plain ground, the camera placed
+ *   stageOf(prop)                the neutral stage a prop is judged on: the studio mood's light, a plain ground, the camera placed
  *                                from the prop's own bounds so it fills the frame from three-quarters
  *   withProps(layout, props)     a layout that names props → a complete scene, each placement the prop's own parts under the
  *                                placement's id. script.ts never sees a prop
@@ -205,16 +205,12 @@ export function stageOf(object: Obj, materials: Record<string, unknown>): Record
   const dir: Vec3 = [0.62, -0.72, 0.3];
   const len = Math.hypot(...dir);
   const at = (k: Vec3, far: number): Vec3 => [c[0] + k[0] * far, c[1] + k[1] * far, c[2] + k[2] * far];
-  // Watts follow the square of the distance, so a thimble and a wardrobe are lit alike.
-  const w = (d / 5) ** 2;
+  // The light is the "studio" mood's own rig (lookbook.ts), placed from the camera and the subject: a prop is judged under one neutral light.
   return {
-    look: { engine: "cycles", samples: 24, width: 480, height: 360, sky: "studio", skyStrength: 0.6, background: "#303030" },
+    look: { engine: "cycles", samples: 24, width: 480, height: 360, mood: "studio" },
+    // TODO(camera.fit): when the checker has `camera.fit: "<id>"`, replace this bounds-based placement with { fit: <the prop's id> }.
     camera: { at: at([dir[0] / len, dir[1] / len, dir[2] / len], d), to: c, lens: 50 },
-    lights: [
-      { kind: "key", at: at([0.8, -0.7, 0.9], d), to: c, power: 420 * w, size: Math.max(0.3, d * 0.7) },
-      { kind: "fill", at: at([-0.9, -0.5, 0.35], d), to: c, power: 130 * w, size: Math.max(0.3, d * 0.9) },
-      { kind: "rim", at: at([-0.4, 0.9, 0.7], d), to: c, power: 260 * w, size: Math.max(0.2, d * 0.4) },
-    ],
+    lights: [],
     materials: { ...materials, [STAGE_FLOOR]: { colour: "#8c8c8c", metallic: 0, roughness: 0.9 } },
     // The prop first: the checker keeps order, and the loop reads the prop back as the first object.
     objects: [object, { id: STAGE_ID, shape: "plane", at: [c[0], c[1], 0], size: Math.max(3, 8 * r), material: STAGE_FLOOR }],

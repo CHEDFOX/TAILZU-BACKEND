@@ -66,7 +66,7 @@ export const MOVES = ["still", "turntable", "orbit", "push", "rise", "truck", "h
 export type MoveKind = (typeof MOVES)[number];
 
 /** The surfaces that are not flat: patterns Blender draws itself, from its own nodes, so no image and no UVs are ever needed. */
-export const PATTERNS = ["noise", "wood", "marble", "brick", "checker", "weave", "brushed"] as const;
+export const PATTERNS = ["noise", "wood", "marble", "brick", "checker", "weave", "brushed", "ground", "water", "rock", "concrete", "rust"] as const;
 export type PatternKind = (typeof PATTERNS)[number];
 
 /** How a library image sits on a surface (Material.image). */
@@ -235,6 +235,10 @@ export interface Obj {
   detail?: number;
   seed?: number;
   kind?: "hills" | "dunes" | "mountains" | "plateau";
+  /** terrain: the share of its height (0 to 0.95) below which it lies down into a plain, a valley floor or a lake bed. */
+  flat?: number;
+  /** The id of a surface to stand on: dropped straight down at its x, y until its lowest point (parts and modifiers counted) touches it. */
+  on?: string;
   /** text: its face and its thickness (m). */
   font?: "sans" | "serif" | "mono";
   bold?: boolean;
@@ -278,6 +282,13 @@ export interface Camera {
   /** "ortho" is a flat, parallel view (isometric pictures); `scale` is how many metres wide it sees. The sensor is always 36 mm. */
   kind?: "persp" | "ortho";
   scale?: number;
+  /**
+   * What to frame: an object id, a list of them, or "all". The camera is moved along its own view line until those things (parts and
+   * copies counted) fill `fill` of the frame, before the focus, the light and the exposure are worked out. Skipped when it has keys.
+   */
+  fit?: string | string[];
+  /** How much of the frame `fit` fills, 0.3 to 0.95 (0.7 when absent). */
+  fill?: number;
   /** Where it stands, what it looks at, its lens and its f-stop, at moments in time. */
   keys?: CamKey[];
   /** The id of an object it keeps in frame as it moves. */

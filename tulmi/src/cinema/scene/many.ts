@@ -57,6 +57,8 @@ function three(raw: unknown, what: string): { keep: [Formula, Formula, Formula];
  */
 export function checkMany(raw: Record<string, unknown>, o: Obj, notes: string[], at: string): void {
   if (raw.sit === true) o.sit = true;
+  const stand = idOf(raw.on);
+  if (stand) o.on = stand;
 
   if (raw.repeat !== undefined && raw.repeat !== null) {
     const r = raw.repeat;
@@ -155,6 +157,10 @@ export function settle(objects: Obj[], notes: string[]): void {
       });
       if (!o.mods.length) delete o.mods;
     }
+    if (o.on && (!ids.has(o.on) || o.on === o.id)) {
+      notes.push(`${o.id}: it stands on ${o.on}, which is not another object, dropped`);
+      delete o.on;
+    }
     if (o.scatter && (!ids.has(o.scatter.on) || o.scatter.on === o.id)) {
       notes.push(`${o.id}: it is scattered on ${o.scatter.on}, which is not another object, dropped`);
       delete o.scatter;
@@ -247,6 +253,64 @@ def sit_copies(pairs, bb):
             continue
         base = world_of(ob.parent) @ ob.matrix_parent_inverse if ob.parent else Matrix.Identity(4)
         ob.location += base.to_3x3().inverted_safe() @ Vector((0.0, 0.0, z - lo))
+`
+
+const DROP_PY = `def corners_of(ob, bb=None, dg=None):
+    """World corners of the boxes of an object and its parts: evaluated, or, for a copy, from the corners of what it copies."""
+    out = []
+    for o in [ob] + list(ob.children_recursive):
+        if o.type not in ("MESH", "CURVE", "FONT", "META", "SURFACE"):
+            continue
+        if bb is None:
+            ev = o.evaluated_get(dg)
+            m = ev.matrix_world
+            cs = [Vector(c) for c in ev.bound_box]
+        elif o.data.name in bb:
+            m = world_of(o)
+            cs = bb[o.data.name]
+        else:
+            continue
+        out += [m @ c for c in cs]
+    return out
+
+def drop_prep():
+    bpy.context.view_layer.update()
+    return bpy.context.evaluated_depsgraph_get()
+
+def drop_on(ob, surf, dg, bb=None):
+    """Stand ob on another object: rays straight down onto its evaluated mesh over the footprint of ob (a grid of 5 by 5), the highest
+    hit is the ground, and ob is moved straight up or down until its lowest point is on it. No hit: it stays where it was."""
+    cs = corners_of(ob, bb, dg)
+    sc = corners_of(surf, None, dg)
+    if not cs or not sc:
+        print("cinema: nothing to stand,", ob.name, "has no shape")
+        return
+    x0, x1 = min(c.x for c in cs), max(c.x for c in cs)
+    y0, y1 = min(c.y for c in cs), max(c.y for c in cs)
+    top = max(c.z for c in sc) + 1.0
+    mw = surf.matrix_world
+    inv = mw.inverted()
+    down = (inv.to_3x3() @ Vector((0.0, 0.0, -1.0))).normalized()
+    best = None
+    for i in range(5):
+        for j in range(5):
+            p = inv @ Vector((x0 + (x1 - x0) * i / 4.0, y0 + (y1 - y0) * j / 4.0, top))
+            ok, loc, nrm, idx = surf.ray_cast(p, down, depsgraph=dg)
+            if ok:
+                z = (mw @ loc).z
+                if best is None or z > best:
+                    best = z
+    if best is None:
+        print("cinema: nothing under", ob.name, "on", surf.name, "(it stays where it was)")
+        return
+    dz = best - min(c.z for c in cs)
+    if bb is None:
+        m = ob.matrix_world.copy()
+        m.translation.z += dz
+        ob.matrix_world = m
+    else:
+        base = world_of(ob.parent) @ ob.matrix_parent_inverse if ob.parent else Matrix.Identity(4)
+        ob.location += base.to_3x3().inverted_safe() @ Vector((0.0, 0.0, dz))
 `
 
 const DUP_PY = `def dup_tree(src, i, parent=None):

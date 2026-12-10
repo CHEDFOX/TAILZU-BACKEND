@@ -34,9 +34,10 @@ import { lookAt, type Verdict } from "./eye.js";
 import { briefOf } from "./brief.js";
 import { filesFor } from "./library.js";
 import { applyPatch, fixCall, fixUser } from "./patch.js";
-import { noteOf, planOf, planOnRow, SIMPLE, WEIGHTS, type Plan, type Stage } from "./plan.js";
+import { normalizePlan, noteOf, planOf, planOnRow, SIMPLE, WEIGHTS, type Plan, type Stage } from "./plan.js";
 import { creationKey, keep, type Kept, type Library, type Render, type RenderJob, type RenderOut, type Shot } from "./ports.js";
 import { buildProp, moneyOut, propLines, shoot, timeOut, withProps, type Dropped, type Prop, type Rig, type Spend } from "./props.js";
+import { lookFrames } from "./motion.js";
 import { scriptFor } from "./script.js";
 import { CAPS, type Scene } from "./types.js";
 
@@ -75,6 +76,13 @@ export interface MakeOpts {
   finalMs?: number;
   /** Keep the .blend as well (it is the big one). */
   keepBlend?: boolean;
+  /** Keep the passes for compositing (one multilayer EXR, a real still only) as well. */
+  keepPasses?: boolean;
+  /**
+   * A NEXT VERSION starts from what the last one kept (resumeFrom): its layout and its props. The plan and the prop builds are skipped,
+   * and the first layout round is a patch with these new words as what to change.
+   */
+  resume?: Resume;
   /** Start from this scene instead of a blank page (a change to something already made). */
   from?: Scene;
   /**
@@ -121,7 +129,7 @@ export interface Made {
   /** The script that makes it again, exactly. */
   script: string;
   rounds: Round[];
-  kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; glb?: Kept; views?: Kept[]; plan?: Kept; layout?: Kept; props?: Kept };
+  kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; glb?: Kept; exr?: Kept; views?: Kept[]; plan?: Kept; layout?: Kept; props?: Kept };
   /** The brief the picture was read into, when there was a picture. */
   brief?: string;
   /** What the job was judged to be, and what was built on its own for it (the next version starts from these). */
@@ -233,13 +241,38 @@ export function above(scene: Scene): Scene {
 /** The frame a move is previewed at: a third of the way in says more than its first frame. */
 export const previewFrame = (scene: Scene): number => (scene.move ? Math.max(1, Math.round(frameCount(scene) / 3)) : 1);
 
-/**
- * The frames of a move worth the eye's time: its first, middle and last, in one Blender run. The motion worker's `lookFrames`
- * (scene/motion.ts) replaces this the day it exists; nothing else here changes.
- */
+/** The frames of a move worth the eye's time, in one Blender run: motion.ts says which (first, two between, last). */
 export function framesOf(scene: Scene): number[] {
-  const f = frameCount(scene);
-  return [...new Set([1, Math.max(1, Math.round(f / 2)), f])].sort((a, b) => a - b);
+  return lookFrames(scene);
+}
+
+/** What a next version starts from: what the last one made, and the words it was made from. */
+export interface Resume { layout: Scene; props: Prop[]; dropped: Dropped[]; plan: Plan; ask: string }
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Read the last version's layout.json and props.json back, or null when either is not there or will not read (a creation made before
+ * these were kept, or a blob lost): the next version then starts as a new job does. Everything read goes back through the checker, so
+ * a damaged file can cost the shortcut and nothing else.
+ */
+export async function resumeFrom(store: BlobStore, kept: { layout?: string; props?: string }, ask: string): Promise<Resume | null> {
+  if (!kept.layout || !kept.props) return null;
+  try {
+    const [l, p] = await Promise.all([store.get(kept.layout), store.get(kept.props)]);
+    if (!l || !p) return null;
+    const saved = JSON.parse(p.toString("utf8")) as unknown;
+    if (!isObj(saved) || !Array.isArray(saved.props)) return null;
+    const props: Prop[] = [];
+    for (const q of saved.props) {
+      if (!isObj(q) || typeof q.name !== "string" || !isObj(q.object) || !isObj(q.materials) || !Array.isArray(q.size)) return null;
+      props.push(q as unknown as Prop);
+    }
+    const dropped = (Array.isArray(saved.dropped) ? saved.dropped : []).filter((d): d is Dropped => isObj(d) && typeof d.name === "string" && typeof d.why === "string");
+    const plan = normalizePlan(saved.plan);
+    const layout = checkScene(JSON.parse(l.toString("utf8")), { props: props.map((x) => x.name) }).scene;
+    return { layout, props, dropped, plan: { ...plan, weight: props.length ? plan.weight : "simple" }, ask };
+  } catch { return null; }
 }
 
 /** Run these, at most `limit` at a time, and give back what each returned in the order they were given. */
@@ -273,11 +306,13 @@ export async function make(
     return o.render({ ...rest, ...(o.assets ? { assets: o.assets } : {}), ...(Object.keys(f).length ? { files: f } : {}) });
   };
 
+  const resume = o.resume ?? null;
   const log: Round[] = [];
-  let layout: Scene | null = o.from ?? null;
+  let layout: Scene | null = resume?.layout ?? o.from ?? null;
   let scene: Scene | null = o.from ?? null;
   let notes: string[] = [];
-  let verdict: Verdict | null = null;
+  // A next version: the words are the one change to make, to what the last version kept, asked of the patch call.
+  let verdict: Verdict | null = resume ? { ok: false, issues: [], fix: cut(o.ask, 600) } : null;
   let renderError: string | undefined;
   const spend: Spend = { paise: 0, ...(o.capPaise !== undefined ? { cap: o.capPaise } : {}), until: began + WEIGHTS.simple.minutes * 60_000 };
   let preview: Kept | undefined;
@@ -292,14 +327,18 @@ export async function make(
   }
 
   // ---- the plan: one cheap call that says how big a job this is and how it should look. None to be had: it runs as simple, with no note.
-  told({ stage: "plan" });
-  const planned = await planOf(ctx, { ask: o.ask, brief, ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}) });
+  if (!resume) told({ stage: "plan" });
+  const planned = resume
+    ? { plan: resume.plan as Plan | null, paise: 0, budget: false }
+    : await planOf(ctx, { ask: o.ask, brief, ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}) });
   spend.paise += planned.paise;
   const plan: Plan = planned.plan ?? SIMPLE;
   const W = WEIGHTS[plan.weight];
   if (o.capPaise !== undefined) spend.cap = o.capPaise * W.money;
   spend.until = began + W.minutes * 60_000;
   const note = noteOf(planned.plan);
+  // What the job is, for every call after the plan: a next version is the old words and then the change.
+  const askAll = resume ? `${cut(resume.ask, 650)}\n\nChange it now: ${cut(o.ask, 650)}` : o.ask;
   const rounds = Math.max(1, Math.min(5, Math.round(o.rounds ?? W.rounds)));
 
   // ---- the props: each built on its own, looked at alone, and set aside. Those that fail are dropped, and the layout is told.
@@ -310,7 +349,8 @@ export async function make(
   const props: Prop[] = [];
   const dropped: Dropped[] = [];
   const entries = plan.props.slice(0, W.props);
-  if (entries.length && !o.from) {
+  if (resume) { props.push(...resume.props); dropped.push(...resume.dropped); }
+  else if (entries.length && !o.from) {
     const results = await pool(PROPS_AT_ONCE, entries.map((entry, i) => async () => {
       if (moneyOut(spend) || timeOut(spend)) return { ok: false as const, dropped: { name: entry.name, why: "the money or the time ran out" }, paise: 0 };
       told({ stage: "prop", name: entry.name, i: i + 1, of: entries.length });
@@ -321,6 +361,15 @@ export async function make(
   const names = props.map((p) => p.name);
   const lines = propLines(props, dropped);
   const library = o.library?.list.map((l) => ({ name: l.name, note: l.note }));
+
+  /** The plan's mood goes on a scene that came without one of its own (the model's word on the scene wins). */
+  const moodOn = (raw: unknown): unknown => {
+    if (!plan.mood || !raw || typeof raw !== "object") return raw;
+    const r = raw as { look?: unknown };
+    const look = r.look && typeof r.look === "object" ? (r.look as Record<string, unknown>) : {};
+    if (look.mood !== undefined && look.mood !== null && look.mood !== "") return raw;
+    return { ...r, look: { ...look, mood: plan.mood } };
+  };
 
   /** The layout as it renders: with its props in it, back through the checker with the caps of a built scene. */
   const expand = (laid: Scene): { scene: Scene; notes: string[] } => {
@@ -336,7 +385,7 @@ export async function make(
     purpose: "cinema.scene",
     role: "cinema_scene",
     user: sceneUser({
-      ask: o.ask, assets: assetNames, ...(library ? { library } : {}), round: n, scene: layout, notes, verdict, brief,
+      ask: askAll, assets: assetNames, ...(library ? { library } : {}), round: n, scene: layout, notes, verdict, brief,
       ...(note ? { note } : {}), ...(lines.length ? { props: lines } : {}), ...(renderError ? { renderError } : {}),
     }),
     schema: SceneReply,
@@ -364,11 +413,11 @@ export async function make(
     let how: "whole" | "patch" = "whole";
     let raw: unknown = null;
     let patched = false;
-    if (n > 1 && layout) {
+    if ((n > 1 || resume) && layout) {
       const fixed = await fixCall(ctx, {
         purpose: "cinema.scene.fix", step: n,
         user: fixUser({
-          ask: o.ask, lines: [...(note ? ["", note] : []), ...(lines.length ? ["", ...lines] : [])], built: layout, notes, verdict, ...(renderError ? { renderError } : {}),
+          ask: askAll, lines: [...(note ? ["", note] : []), ...(lines.length ? ["", ...lines] : [])], built: layout, notes, verdict, ...(renderError ? { renderError } : {}),
         }),
       });
       spend.paise += fixed.paise;
@@ -390,7 +439,7 @@ export async function make(
       notes = [];
     }
 
-    const checked = checkScene(raw, { props: names });
+    const checked = checkScene(moodOn(raw), { props: names });
     layout = checked.scene;
     const made = expand(layout);
     scene = made.scene;
@@ -421,7 +470,9 @@ export async function make(
     const mid = moving && shots.length > 2 ? 1 : 0;
     const png = shots[mid]?.bytes;
     const more: Array<{ png: Buffer; what: string }> = [];
-    if (moving) shots.forEach((s, i) => { if (i !== mid) more.push({ png: s.bytes, what: i < mid ? "the first frame of the move" : "the last frame of the move" }); });
+    if (moving) shots.forEach((s, i) => {
+      if (i !== mid) more.push({ png: s.bytes, what: i === 0 ? "the first frame of the move" : i === shots.length - 1 ? "the last frame of the move" : "a frame part way through the move" });
+    });
     if (plan.weight === "complex" && !moving) {
       const top = await shoot(rig, above(scene));
       const t = top.ok ? top.shots[0]?.bytes : undefined;
@@ -433,7 +484,7 @@ export async function make(
     }
 
     if (png) {
-      const seen = await lookAt(ctx, { ask: o.ask, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}) });
+      const seen = await lookAt(ctx, { ask: askAll, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}) });
       verdict = seen.verdict;
       spend.paise += seen.paise;
       round.paise = spend.paise - before;
@@ -471,7 +522,7 @@ export async function make(
       if (k) kept.plan = k;
     }
     // The layout and the props are what the next version starts from: the expanded scene alone cannot be changed by name.
-    if (props.length && layout) {
+    if (layout) {
       const l = await keep(o.store, key("layout.json"), Buffer.from(JSON.stringify(layout), "utf8"), "application/json");
       if (l) kept.layout = l;
       const p = await keep(o.store, key("props.json"), Buffer.from(JSON.stringify({ plan, props: props.map(({ preview: _p, verdict: _v, ...rest }) => rest), dropped }), "utf8"), "application/json");
@@ -486,14 +537,17 @@ export async function make(
   if (scene && why !== "budget" && why !== "model") {
     told({ stage: "final" });
     const moving = !!scene.move;
+    // The passes are a still's: a move has none to give.
+    const wantPasses = o.keepPasses === true && !moving;
     const out = await send({
       scene,
       // The real render also exports the model to take away. The script we KEEP is without that: it is the scene, not the extras.
-      script: scriptFor(scene, { glb: true }),
+      script: scriptFor(scene, { glb: true, ...(wantPasses ? { passes: true } : {}) }),
       wantGlb: true,
       move: moving,
       timeoutMs: o.finalMs ?? 1_800_000,
       ...(o.keepBlend ? { wantBlend: true } : {}),
+      ...(wantPasses ? { wantPasses: true } : {}),
     });
     if (out.ok) {
       const made: Shot | undefined = out.shots[0];
@@ -505,6 +559,10 @@ export async function make(
       if (out.blend && o.keepBlend && o.store) {
         const b = await keep(o.store, key("scene.blend"), out.blend, "application/octet-stream");
         if (b) kept.blend = b;
+      }
+      if (out.exr && wantPasses && o.store) {
+        const x = await keep(o.store, key("passes.exr"), out.exr, "image/x-exr");
+        if (x) kept.exr = x;
       }
       if (out.glb && o.store) {
         if (out.glb.length > GLB_MAX_BYTES) madeNotes.push(`the 3D model was ${Math.round(out.glb.length / 1048576)} MB, over the ${GLB_MAX_BYTES / 1048576} MB kept; not kept`);

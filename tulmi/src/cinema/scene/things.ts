@@ -6,7 +6,7 @@
  *   rename/remove  the name a scene says it by; and gone, with its files
  *   libraryFor()   the ports.ts Library for one person, which is what the build loop is handed: what may be named, and the bytes behind a name
  *
- * Every refusal is a ThingError whose message is for the person: what was wrong and what to do. The limits (60 MB a model, 20 MB an
+ * Every refusal is a ThingError whose message is for the person: what was wrong and what to do. The limits (50 MB a model, 20 MB an
  * image, 200 things) are settings (config.ts CINEMA_LIB_*), never numbers in a message the person did not ask for.
  */
 import { randomUUID } from "node:crypto";

@@ -1089,7 +1089,7 @@ const EnvSchema = z.object({
    * THE LIBRARY OF A PERSON'S OWN THINGS (src/cinema/scene/things.ts, docs/cinema-3d.md 4f): the most one model may weigh, one image, and
    * how many things one person may keep. A file over its limit is refused in words before anything reads it.
    */
-  CINEMA_LIB_MODEL_MB: z.coerce.number().min(1).max(500).default(60),
+  CINEMA_LIB_MODEL_MB: z.coerce.number().min(1).max(500).default(50),
   CINEMA_LIB_IMAGE_MB: z.coerce.number().min(1).max(200).default(20),
   CINEMA_LIB_MAX: z.coerce.number().int().min(1).max(5000).default(200),
   HOME_UPDATES: bool(false),

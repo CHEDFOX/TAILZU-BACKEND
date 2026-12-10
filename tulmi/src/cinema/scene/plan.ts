@@ -17,7 +17,7 @@
 import { z } from "zod";
 import { askJson, cut, fence, oneLine, type ModelCtx } from "../../code/work/model.js";
 import { nameOf } from "./check.js";
-import { CAPS } from "./types.js";
+import { CAPS, MOODS } from "./types.js";
 
 export const KINDS = ["product", "prop", "character", "creature", "vehicle", "interior", "exterior", "landscape", "title", "abstract", "diagram"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -92,7 +92,12 @@ export function normalizePlan(raw: unknown): Plan {
   const room = WEIGHTS[weight].props;
   const kept = props.slice(0, room);
   if (!kept.length) weight = "simple";
-  const mood = nameOf(oneLine(r.mood, 40).split(/[\s,/]+/)[0] ?? "").slice(0, 24);
+  // One of the moods the scene has (types.ts MOODS), else none: a made-up word is dropped without a word to the person.
+  const said = oneLine(r.mood, 40);
+  const moods = MOODS as readonly string[];
+  const joined = nameOf(said.replace(/\s+/g, "-"));
+  const first = nameOf(said.split(/[\s,/]+/)[0] ?? "");
+  const mood = moods.includes(joined) ? joined : moods.includes(first) ? first : "";
   return {
     kind: oneOf(r.kind, KINDS, "product"),
     weight,

@@ -396,15 +396,20 @@ export function skyPy(scene: Scene): string {
 
 const SUBJECT_PY = `def cin_subject():
     """What the picture is of, measured: the middle is where the camera looks; the size is how far out the objects there reach.
-    Anything far bigger than the camera's distance is the room or the ground, not the subject, and is left out; a wide flat one
-    is noted as a floor, so a backdrop is not put under something that already stands on one."""
+    Anything far bigger than the camera's distance is the room or the ground, not the subject, and is left out. The scene's own
+    ground is noticed (a wide flat thing under everything, or something big reaching below the subject), so a backdrop is never
+    put under or through it; and how far the farthest thing is, which is what haze is sized by."""
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     aim = Vector(AIM.location)
     cam = Vector(CAM.location)
     cd = max((cam - aim).length, 0.1)
     pts = []
-    floor = False
+    solid = []
+    flat = []
+    huge = []
+    far = []
+    floor = CIN_TERRAIN
     for ob in ALL:
         if ob.type not in {"MESH", "CURVE", "FONT", "SURFACE"}:
             continue
@@ -420,17 +425,35 @@ const SUBJECT_PY = `def cin_subject():
         if wide > 0.8 * cd and ez < 0.08 * wide:
             floor = True
             continue
+        far.extend(cs)
         if max(wide, ez) > 1.5 * cd:
+            huge.append(cs)
             continue
+        if ez < 0.08 * wide:
+            flat.append((cs, wide))
+        else:
+            solid.extend(cs)
         pts.extend(cs)
+    if solid:
+        R0 = max((p - aim).length for p in solid)
+        zmin = min(p.z for p in solid)
+        # A wide flat thing whose top is at the foot of everything else is a ground the scene brought.
+        for (cs, wide) in flat:
+            if wide > 1.6 * R0 and max(c.z for c in cs) <= zmin + 0.03 * cd + 0.02:
+                floor = True
     if pts:
         R = max((p - aim).length for p in pts)
         zmin = min(p.z for p in pts)
     else:
         R = 0.3 * cd
         zmin = aim.z - 0.15 * cd
+    # Something big that reaches below the subject's lowest point (a hill, a valley wall) is in the way of any floor put there.
+    for cs in huge:
+        if min(c.z for c in cs) < zmin - 0.02 * cd:
+            floor = True
     R = min(max(R, 0.02), 0.6 * cd)
-    return aim, cam, cd, R, zmin, floor
+    reach = max([(p - cam).length for p in far] + [cd + 5.0 * R])
+    return aim, cam, cd, R, zmin, floor, reach
 
 def cin_frame(aim, cam):
     """Flat, from the subject towards the camera; the camera's right; up."""
@@ -477,6 +500,16 @@ const SWEEP_PY = `def cin_backdrop(kind, colour, rough):
     """A seamless studio sweep (floor, a curve, a wall), or a wide floor, under the subject's lowest point and sized from it."""
     h, rr, up = CIN_H, CIN_RR, Vector((0.0, 0.0, 1.0))
     if kind == "sweep":
+        # A wall in the way of the curve (a room, a tree line) and the sweep would cut through it: a plain floor instead.
+        try:
+            reach = 3.2 * CIN_R + 2.4 * CIN_R + 9.0 * CIN_R
+            hit = S.ray_cast(bpy.context.evaluated_depsgraph_get(), CIN_AIM, -h, distance=reach)[0]
+            if hit:
+                print("cinema: something stands behind the subject, so the backdrop is a floor, not a sweep")
+                kind = "floor"
+        except Exception as ex:
+            print("cinema: backdrop not checked for walls (", ex, ")")
+    if kind == "sweep":
         front = CIN_CD * 1.8 + 4.0 * CIN_R
         back = 3.2 * CIN_R
         rc = 2.4 * CIN_R
@@ -514,11 +547,13 @@ const SWEEP_PY = `def cin_backdrop(kind, colour, rough):
     return ob
 `;
 
-const HAZE_PY = `def cin_haze(amount):
-    """A bounded volume the light can be seen in. Its density is set from the scene's own size, so 0.3 reads the same in a room
-    and in a valley: the optical depth across the distance to the camera is amount times 0.9."""
-    c = CIN_AIM + (CIN_CAM - CIN_AIM) * 0.35
-    half = 1.25 * CIN_CD
+const HAZE_PY = `def cin_haze(amount, outdoor):
+    """Air that only hard light shows. A bounded volume round the camera that reaches the farthest thing: its density is set from
+    that distance, so 0.3 reads the same in a room and a valley (the share of light that gets through all of it is exp(-amount * 2.4)).
+    The rig's soft lamps and a studio's sky are not allowed to light it (ray visibility), so it shows as beams, never as a milky
+    wash over the blacks. Outdoors it is aerial perspective: scattered sky light, a little blue, near things clear, far ones pale."""
+    half = 1.08 * CIN_FAR
+    c = CIN_CAM
     vs = [(c.x + sx * half, c.y + sy * half, c.z + sz * half) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
     fs = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
     me = bpy.data.meshes.new("haze")
@@ -532,8 +567,10 @@ const HAZE_PY = `def cin_haze(amount):
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     v = nt.nodes.new("ShaderNodeVolumeScatter")
-    v.inputs["Density"].default_value = amount * 0.9 / CIN_CD
-    v.inputs["Anisotropy"].default_value = 0.35
+    v.inputs["Density"].default_value = amount * 2.4 / CIN_FAR
+    v.inputs["Anisotropy"].default_value = 0.3 if outdoor else 0.65
+    if outdoor:
+        v.inputs["Color"].default_value = (0.78, 0.88, 1.0, 1.0)
     nt.links.new(v.outputs["Volume"], out.inputs["Volume"])
     try:
         m.cycles.homogeneous_volume = True
@@ -561,6 +598,11 @@ export function backdropOf(scene: Scene): { kind: Backdrop | "auto"; colour: str
   return { kind: spec ? "auto" : "none", colour, rough };
 }
 
+/** Whether the scene brings its own ground: a terrain, anywhere in it. */
+function hasTerrain(objs: Scene["objects"]): boolean {
+  return objs.some((o) => o.shape === "terrain" || hasTerrain(o.parts ?? []));
+}
+
 /** The measured subject, the rig, the backdrop and the haze, in that order, for whatever of them the scene uses. */
 export function cinePy(scene: Scene): string {
   if (!needsSubject(scene)) return "";
@@ -568,7 +610,8 @@ export function cinePy(scene: Scene): string {
   const bd = backdropOf(scene);
   const lines: string[] = ["", "# ---- the subject, measured, and the light placed from the camera and it", SUBJECT_PY];
   if (lk.spec) lines.push(`CIN_LAMPS = [${lk.spec.lamps.map(lampRow).join(", ")}]`);
-  lines.push(`CIN_AIM, CIN_CAM, CIN_CD, CIN_R, CIN_Z, CIN_FLOOR = cin_subject()`);
+  lines.push(`CIN_TERRAIN = ${hasTerrain(scene.objects) ? "True" : "False"}`);
+  lines.push(`CIN_AIM, CIN_CAM, CIN_CD, CIN_R, CIN_Z, CIN_FLOOR, CIN_FAR = cin_subject()`);
   lines.push(`CIN_H, CIN_RR, CIN_UP = cin_frame(CIN_AIM, CIN_CAM)`);
   lines.push(`print("cinema: subject radius", round(CIN_R, 3), "at", round(CIN_CD, 3), "from the camera")`);
   if (lk.spec) {
@@ -590,11 +633,23 @@ export function cinePy(scene: Scene): string {
     lines.push(`if _bd != "none"${guard}:`);
     lines.push(`    cin_backdrop(_bd, ${rgb(bd.colour)}, ${n(bd.rough)})`);
   }
-  if (scene.camera.kind === "ortho" && scene.camera.scale === undefined) lines.push(`_cd.ortho_scale = 2.6 * CIN_R`);
+  if (scene.camera.kind === "ortho" && scene.camera.scale === undefined && scene.camera.fit === undefined) lines.push(`_cd.ortho_scale = 2.6 * CIN_R`);
   if (lk.haze > 0) {
     lines.push(HAZE_PY);
     lines.push(`try:`);
-    lines.push(`    cin_haze(${n(lk.haze)})`);
+    const outdoor = scene.look.sky !== "studio" && scene.look.sky !== "none";
+    // Only hard light shows the air: the rig's soft area lamps, and a studio's sky, are told not to scatter into the volume.
+    if (lk.spec) {
+      lines.push(`    for _lo in _rig:`);
+      lines.push(`        if _lo.data.type == "AREA":`);
+      lines.push(`            try: _lo.visible_volume_scatter = False`);
+      lines.push(`            except Exception: pass`);
+    }
+    if (!outdoor) {
+      lines.push(`    try: W.cycles_visibility.scatter = False`);
+      lines.push(`    except Exception: pass`);
+    }
+    lines.push(`    cin_haze(${n(lk.haze)}, ${outdoor ? "True" : "False"})`);
     lines.push(`    for _a, _v in (("volume_step_rate", 1.0), ("volume_max_steps", 64)):`);
     lines.push(`        try: setattr(S.cycles, _a, _v)`);
     lines.push(`        except Exception: pass`);
@@ -610,3 +665,88 @@ const SUBJECT_LAMP_NOTE = `def cin_dir(az, el):
     e = math.radians(el)
     return (CIN_H * math.cos(a) + CIN_RR * math.sin(a)) * math.cos(e) + CIN_UP * math.sin(e)
 `;
+
+// ------------------------------------------------------------------ framing
+
+const FIT_PY = `def cin_fit(ids, fill, lens, aspect, ortho, roll):
+    """Move the camera along its own view line until the bounds of these things fill that share of the frame, wide and high.
+    Parts and copies are counted. A lens or a frame it was not given changes nothing: the maths is the camera's own."""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    obs = []
+    if ids == "all":
+        obs = list(ALL)
+    else:
+        for i in ids:
+            b = BY.get(i)
+            if b is None:
+                continue
+            for o in [b] + list(COPIES.get(i, [])):
+                obs.append(o)
+                obs.extend(o.children_recursive)
+    per = []
+    for ob in obs:
+        if ob.type not in {"MESH", "CURVE", "FONT", "SURFACE"}:
+            continue
+        try:
+            e = ob.evaluated_get(dg)
+            cs = [e.matrix_world @ Vector(c) for c in e.bound_box]
+        except Exception:
+            continue
+        ex = max(c.x for c in cs) - min(c.x for c in cs)
+        ey = max(c.y for c in cs) - min(c.y for c in cs)
+        ez = max(c.z for c in cs) - min(c.z for c in cs)
+        per.append((cs, max(ex, ey), ez))
+    if ids == "all":
+        solid = max([w for (_c, w, z) in per if z >= 0.02 * w] + [max([w for (_c, w, z) in per] + [0.0])])
+        per = [p for p in per if not (p[2] < 0.02 * p[1] and p[1] > 3.0 * solid)]
+    pts = [c for (cs, _w, _z) in per for c in cs]
+    if not pts:
+        print("cinema: nothing to fit the camera to")
+        return
+    aim = Vector(AIM.location)
+    cam = Vector(CAM.location)
+    f = aim - cam
+    f.normalize()
+    r = f.cross(Vector((0.0, 0.0, 1.0)))
+    r = r.normalized() if r.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+    u = r.cross(f)
+    tx = 18.0 / lens
+    ty = tx / aspect if aspect >= 1.0 else tx
+    if aspect < 1.0:
+        tx = ty * aspect
+    cr = abs(math.cos(roll))
+    sr = abs(math.sin(roll))
+    rows = []
+    for p in pts:
+        q = p - aim
+        x = abs(q.dot(r))
+        y = abs(q.dot(u))
+        rows.append((x * cr + y * sr, y * cr + x * sr, q.dot(f)))
+    if ortho:
+        wnd = 2.0 * max(a for (a, _b, _z) in rows) / fill
+        hnd = 2.0 * max(b for (_a, b, _z) in rows) / fill
+        sc = max(wnd, hnd * aspect) if aspect >= 1.0 else max(hnd, wnd / aspect)
+        CAM.data.ortho_scale = max(sc, 0.01)
+        print("cinema: fitted the view,", round(sc, 3), "m across")
+        return
+    s = max(max(a / (fill * tx), b / (fill * ty)) - z for (a, b, z) in rows)
+    s = max(s, max(-z for (_a, _b, z) in rows) + 0.05, 0.05)
+    CAM.location = aim - f * s
+    print("cinema: fitted the camera,", round(s, 3), "m from what it looks at")
+`;
+
+/** The call that frames what camera.fit names, or nothing. */
+export function fitPy(scene: Scene): string {
+  const c = scene.camera;
+  if (c.fit === undefined) return "";
+  const ids = c.fit === "all" || (Array.isArray(c.fit) && c.fit.includes("all")) ? `"all"` : `[${(Array.isArray(c.fit) ? c.fit : [c.fit]).map(py).join(", ")}]`;
+  const aspect = scene.look.width / Math.max(1, scene.look.height);
+  return [
+    FIT_PY,
+    `try:`,
+    `    cin_fit(${ids}, ${n(c.fill ?? 0.7)}, ${n(c.lens)}, ${n(aspect)}, ${c.kind === "ortho" ? "True" : "False"}, ${rad(c.roll ?? 0)})`,
+    `except Exception as e:`,
+    `    print("cinema: no fit (", e, ")")`,
+  ].join("\n");
+}

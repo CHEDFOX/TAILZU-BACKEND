@@ -98,13 +98,14 @@ describe("how big it is, and where it stands", () => {
 });
 
 describe("the stage a prop is judged on", () => {
-  it("is the same for everything: three lights, a ground, the camera on the prop from three-quarters, and it passes the checker", () => {
+  it("is the same for everything: the studio mood's light, a ground, the camera on the prop from three-quarters, and it passes the checker", () => {
     for (const size of [0.1, 1, 6]) {
       const obj = { id: "thing", shape: "cube", at: [0, 0, size], size } as Obj;
       const stage = checkScene(stageOf(obj, {}));
       expect(stage.notes).toEqual([]);
       const s = stage.scene;
-      expect(s.lights.map((l) => l.kind)).toEqual(["key", "fill", "rim"]);
+      expect(s.look.mood).toBe("studio");
+      expect(s.lights).toEqual([]);
       expect(s.objects.map((o) => o.id)).toEqual(["thing", "stage-floor"]);
       // the camera looks at the middle of the thing and stands off in proportion to it, in front and to the right, above its middle
       expect(s.camera.to).toEqual([0, 0, size]);
@@ -115,8 +116,6 @@ describe("the stage a prop is judged on", () => {
       expect(x).toBeGreaterThan(0);
       expect(y).toBeLessThan(0);
       expect(z).toBeGreaterThan(size);
-      // lit alike whatever the size: watts follow distance squared
-      expect(s.lights[0]!.power / reach ** 2).toBeCloseTo(s.lights[0]!.power / (Math.hypot(...(s.camera.at as [number, number, number]).map((v, i) => v - s.camera.to[i]!) as [number, number, number])) ** 2, 5);
     }
   });
 });

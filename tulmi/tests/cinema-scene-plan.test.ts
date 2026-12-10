@@ -29,9 +29,9 @@ describe("what each weight may spend", () => {
 
 describe("making the answer safe", () => {
   it("reads a good plan as it is, with the names in the charset", () => {
-    const p = normalizePlan({ kind: "interior", weight: "complex", props: props(3), mood: "Warm", shot: "Three-quarter from the door, 35 mm, slow push in.", motion: "camera" });
+    const p = normalizePlan({ kind: "interior", weight: "complex", props: props(3), mood: "Golden Hour", shot: "Three-quarter from the door, 35 mm, slow push in.", motion: "camera" });
     expect(p).toEqual({
-      kind: "interior", weight: "complex", mood: "warm", motion: "camera", shot: "Three-quarter from the door, 35 mm, slow push in.",
+      kind: "interior", weight: "complex", mood: "golden-hour", motion: "camera", shot: "Three-quarter from the door, 35 mm, slow push in.",
       props: [{ name: "thing-1", what: "a thing, 1 m high, of oak" }, { name: "thing-2", what: "a thing, 2 m high, of oak" }, { name: "thing-3", what: "a thing, 3 m high, of oak" }],
     });
   });
@@ -60,10 +60,11 @@ describe("making the answer safe", () => {
     expect(normalizePlan({ weight: "simple", props: props(3) })).toMatchObject({ weight: "simple", props: [] });
   });
 
-  it("takes the mood as one free word, held to the name charset", () => {
-    expect(normalizePlan({ mood: "Moody, noir and wet" }).mood).toBe("moody");
-    expect(normalizePlan({ mood: "  Film Noir  " }).mood).toBe("film");
-    expect(normalizePlan({ mood: "<script>alert(1)</script>" }).mood).toMatch(/^[a-z0-9-]*$/);
+  it("keeps the mood only when it is one of the scene's moods", () => {
+    expect(normalizePlan({ mood: "Noir, wet and moody" }).mood).toBe("noir");
+    expect(normalizePlan({ mood: "  Golden hour  " }).mood).toBe("golden-hour");
+    expect(normalizePlan({ mood: "moody" }).mood).toBe("");
+    expect(normalizePlan({ mood: "<script>alert(1)</script>" }).mood).toBe("");
     expect(normalizePlan({ mood: 5 }).mood).toBe("");
   });
 });
@@ -79,7 +80,7 @@ describe("asking for it", () => {
 
   it("is one cheap call that reads the ask and the brief, and says what it cost", async () => {
     const seen: Array<Record<string, unknown>> = [];
-    const got = await planOf(ctx({ kind: "interior", weight: "detailed", props: props(2), mood: "warm", shot: "wide" }, seen), { ask: "a study", brief: "What it is: a study" });
+    const got = await planOf(ctx({ kind: "interior", weight: "detailed", props: props(2), mood: "candle", shot: "wide" }, seen), { ask: "a study", brief: "What it is: a study" });
     expect(got.plan).toMatchObject({ kind: "interior", weight: "detailed" });
     expect(got.paise).toBe(2);
     expect(seen.length).toBe(1);
@@ -119,7 +120,7 @@ describe("what later calls and the page are told", () => {
   });
 
   it("keeps the plan on the row small", () => {
-    const row = planOnRow(normalizePlan({ kind: "interior", weight: "complex", props: props(3), mood: "warm", shot: "x".repeat(500) }));
+    const row = planOnRow(normalizePlan({ kind: "interior", weight: "complex", props: props(3), mood: "candle", shot: "x".repeat(500) }));
     expect(row.props).toEqual(["thing-1", "thing-2", "thing-3"]);
     expect(JSON.stringify(row).length).toBeLessThan(400);
   });

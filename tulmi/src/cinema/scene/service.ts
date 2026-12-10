@@ -23,7 +23,7 @@ import { getConfig } from "../../config.js";
 import type { CallFn } from "../../code/work/model.js";
 import { blobStoreFromConfig, MemoryBlobStore, type BlobStore } from "../../media/blob.js";
 import { renderHere } from "./blender.js";
-import { make, type Made } from "./make.js";
+import { make, resumeFrom, type Made } from "./make.js";
 import { stageLine } from "./plan.js";
 import type { Render } from "./ports.js";
 import { assetStore } from "./assets.js";
@@ -76,7 +76,7 @@ export class SceneService {
    * `picture`: build it FROM A PICTURE OF THE IDEA (docs/cinema-3d.md §2a): the loop reads it into a brief and its eye compares
    * every render with it. The key is kept on the row so the page can show the idea beside the 3D; the bytes go to the loop only.
    */
-  async start(userId: string, ask: string, o: { creation?: string; keepBlend?: boolean; picture?: { key: string; bytes: Buffer; mime: string } } = {}): Promise<{ id: string; creation: string; version: number }> {
+  async start(userId: string, ask: string, o: { creation?: string; keepBlend?: boolean; keepPasses?: boolean; picture?: { key: string; bytes: Buffer; mime: string } } = {}): Promise<{ id: string; creation: string; version: number }> {
     const words = ask.trim();
     if (!words) throw new Error("say what to build");
     if (this.working.has(userId)) throw new Error("one at a time");
@@ -97,24 +97,27 @@ export class SceneService {
     await this.d.store.create(row);
 
     this.working.add(userId);
-    void this.run(row, o.keepBlend === true, o.picture ? { bytes: o.picture.bytes, mime: o.picture.mime } : undefined)
+    void this.run(row, { keepBlend: o.keepBlend === true, keepPasses: o.keepPasses === true }, o.picture ? { bytes: o.picture.bytes, mime: o.picture.mime } : undefined, before)
       .finally(() => this.working.delete(userId));
     return { id: row.id, creation, version };
   }
 
   /** The loop, and the row it leaves behind either way. */
-  private async run(start: SceneRecord, keepBlend: boolean, reference?: { bytes: Buffer; mime: string }): Promise<void> {
+  private async run(start: SceneRecord, keep: { keepBlend: boolean; keepPasses: boolean }, reference?: { bytes: Buffer; mime: string }, before?: SceneRecord | null): Promise<void> {
     let row = start;
     let made: Made | null = null;
     let failed: string | null = null;
     try {
       // Their own models and images, which a scene may name (things.ts); none where there is no library or nothing in it.
       const lib = await this.d.things?.libraryFor(row.ownerId).catch(() => null);
+      // A next version of a creation starts from what the last one kept (its layout and props), when they are there.
+      const resume = before && this.d.blobs ? await resumeFrom(this.d.blobs, before.kept, before.ask) : null;
       made = await make(
         { userId: row.ownerId, budget: { maxPaise: this.d.capPaise }, ...(this.d.call ? { call: this.d.call } : {}) },
         {
           ask: row.ask, creation: row.creation, version: row.version,
-          capPaise: this.d.capPaise, keepBlend,
+          capPaise: this.d.capPaise, ...(keep.keepBlend ? { keepBlend: true } : {}), ...(keep.keepPasses ? { keepPasses: true } : {}),
+          ...(resume ? { resume } : {}),
           render: this.d.render, store: this.d.blobs,
           ...(reference ? { reference } : {}),
           ...(lib?.list.length ? { library: lib } : {}),
@@ -142,7 +145,7 @@ export class SceneService {
     for (const line of made?.notes ?? []) this.d.log?.(`[cinema/scene] ${row.id}: ${line}`);
     const last = made?.rounds[made.rounds.length - 1];
     const kept: KeptKeys = {};
-    for (const name of ["script", "preview", "final", "blend", "glb", "plan", "layout", "props"] as const) {
+    for (const name of ["script", "preview", "final", "blend", "glb", "exr", "plan", "layout", "props"] as const) {
       const k = made?.kept[name];
       if (k) kept[name] = k.key;
     }

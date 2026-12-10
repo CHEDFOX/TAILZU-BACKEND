@@ -33,6 +33,8 @@ export interface SceneView {
   blend?: string;
   /** The model to take away: one binary glTF, for any 3D program. */
   glb?: string;
+  /** The passes for compositing: one multilayer EXR, when it was kept. */
+  exr?: string;
 }
 
 /** One of their own things, as the library door reads it: a picture of it as a signed link, and the line that says what it is. */
@@ -66,7 +68,7 @@ export function cleanScene(raw: unknown): SceneView | null {
     rounds: Math.max(0, Math.round(Number(r.rounds) || 0)), error: r.error ? str(r.error, 200) : null, at: Number(r.at) || 0,
   };
   if (status === "working" && typeof r.stage === "string" && r.stage.trim()) out.stage = str(r.stage, 80);
-  for (const k of ["preview", "picture", "reference", "script", "blend", "glb"] as const) { const l = link(r[k]); if (l) out[k] = l; }
+  for (const k of ["preview", "picture", "reference", "script", "blend", "glb", "exr"] as const) { const l = link(r[k]); if (l) out[k] = l; }
   if (views.length) out.views = views;
   if (/^[A-Za-z0-9_-]{1,64}$/.test(str(r.from, 64))) out.from = str(r.from, 64);
   return out;

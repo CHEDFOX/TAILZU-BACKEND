@@ -20,7 +20,7 @@
  *   DELETE /v1/cinema/pictures/:id                   -> { ok: true }
  * The same bot's 3D (src/cinema/scene, docs/cinema-3d.md) — a scene built as data, rendered by Blender here:
  *   GET    /v1/cinema/scenes                         -> { render: { ok, version }, scenes: [SceneView] }
- *   POST   /v1/cinema/scenes                         { ask?, picture?, creation?, keepBlend? } -> 202 { id, creation, version }
+ *   POST   /v1/cinema/scenes                         { ask?, picture?, creation?, keepBlend?, keepPasses? } -> 202 { id, creation, version }
  *                                                     `picture`: one of their pictures, built in 3D from it (docs/cinema-3d.md §2a)
  *   GET    /v1/cinema/scenes/:id                     -> SceneView (status working until the loop stops)
  * Their own things for a scene (src/cinema/scene/things.ts, docs/cinema-3d.md 4f): models they brought, images for surfaces. A file goes up as
@@ -339,6 +339,8 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     ...(r.kept.blend ? { blend: signMedia(r.kept.blend) } : {}),
     // The model to take away (one binary glTF), the same way as the script.
     ...(r.kept.glb ? { glb: signMedia(r.kept.glb) } : {}),
+    // The passes for compositing (one multilayer EXR), only when they were asked for.
+    ...(r.kept.exr ? { exr: signMedia(r.kept.exr) } : {}),
     // The other angles of it, and the picture of the idea it was built from.
     ...(r.kept.views?.length ? { views: r.kept.views.map((k) => signMedia(k)) } : {}),
     ...(r.refKey ? { reference: signMedia(r.refKey), ...(pictureIdOf(r.refKey) ? { from: pictureIdOf(r.refKey) } : {}) } : {}),
@@ -545,6 +547,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       const started = await got.s.start(got.user.id, str(b.ask).trim() || pic?.words || "", {
         ...(str(b.creation) ? { creation: str(b.creation) } : {}),
         ...(b.keepBlend === true ? { keepBlend: true } : {}),
+        ...(b.keepPasses === true ? { keepPasses: true } : {}),
         ...(pic ? { picture: { key: pic.key, bytes: pic.bytes, mime: pic.mime } } : {}),
       });
       return send(reply, started, 202);

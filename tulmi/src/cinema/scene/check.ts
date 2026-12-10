@@ -69,7 +69,7 @@ const vec3 = (v: unknown, fallback: Vec3): Vec3 => {
 };
 
 /** How much relief each pattern has when the scene does not say: a brick wall has joints to catch light, a checker has none. */
-const PATTERN_BUMP: Record<PatternKind, number> = { noise: 0.3, wood: 0.15, marble: 0.05, brick: 0.6, checker: 0, weave: 0.5, brushed: 0.25 };
+const PATTERN_BUMP: Record<PatternKind, number> = { noise: 0.3, wood: 0.15, marble: 0.05, brick: 0.6, checker: 0, weave: 0.5, brushed: 0.25, ground: 0.3, water: 0.7, rock: 0.8, concrete: 0.35, rust: 0.6 };
 
 /** A darker shade of a colour: what the second colour is when nobody chose one. Worked out here, so the script stays plain. */
 export function darker(colour: string): string {
@@ -378,6 +378,12 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
     if (rawCam.scale !== undefined) camera.scale = num(rawCam.scale, 0.01, CAPS.reach * 2, 4);
   } else if (rawCam.kind !== undefined && rawCam.kind !== "persp" && rawCam.kind !== null) notes.push(`camera.kind: ${String(rawCam.kind)} is not persp or ortho; it is persp`);
   const focusId = typeof rawCam.focus === "string" ? name(rawCam.focus) : "";
+  // What to frame: ids are checked once the objects are. Its share of the frame is held to 0.3 to 0.95.
+  const fitIds: string[] = rawCam.fit === "all" ? ["all"] : (Array.isArray(rawCam.fit) ? rawCam.fit : typeof rawCam.fit === "string" ? [rawCam.fit] : []).filter((x): x is string => typeof x === "string").map(name).filter(Boolean).slice(0, 40);
+  if (rawCam.fill !== undefined && rawCam.fill !== null) {
+    camera.fill = num(rawCam.fill, 0.3, 0.95, 0.7);
+    if (typeof rawCam.fill === "number" && (rawCam.fill < 0.3 || rawCam.fill > 0.95)) notes.push("camera.fill held to 0.3 to 0.95");
+  }
   // A camera standing where it is looking sees nothing at all.
   if (Math.hypot(camera.at[0] - camera.to[0], camera.at[1] - camera.to[1], camera.at[2] - camera.to[2]) < 0.05) {
     notes.push("the camera was standing in what it was looking at; moved back");
@@ -404,6 +410,12 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
     else notes.push(`camera.focus: there is no object called ${focusId}; it focuses on what it looks at`);
   }
 
+  if (fitIds.length) {
+    const known = fitIds.includes("all") ? ["all"] : fitIds.filter((f) => ids.has(f));
+    for (const f of fitIds) if (f !== "all" && !ids.has(f)) notes.push(`camera.fit: there is no object called ${f}; left out`);
+    if (known.length) camera.fit = known.length === 1 && !Array.isArray(rawCam.fit) ? known[0] : known;
+  }
+
   const move = checkMove(r.move, notes);
   const scene: Scene = {
     look, camera, lights, objects, materials,
@@ -412,6 +424,10 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
   };
 
   checkMotion(r, scene, notes);
+  if (scene.camera.fit !== undefined && scene.camera.keys?.length) {
+    delete scene.camera.fit;
+    notes.push("camera.fit is skipped: the camera has keys of its own, which say where it stands");
+  }
 
   // A scene with nothing in it renders as an empty room. Say so, rather than letting a picture of nothing come back.
   if (!objects.length) notes.push("the scene has nothing in it");

@@ -183,6 +183,7 @@ export function checkShape(shape: string, raw: Record<string, unknown>, o: Obj, 
       o.rough = clamp(raw.rough, 0.05, CAPS.reach, 4);
       o.detail = whole(raw.detail, 16, 256, 96);
       o.seed = whole(raw.seed, 0, 2 ** 31 - 1, 1);
+      if (raw.flat !== undefined && clamp(raw.flat, 0, 0.95, 0) > 0) o.flat = clamp(raw.flat, 0, 0.95, 0);
       o.kind = raw.kind === "dunes" || raw.kind === "mountains" || raw.kind === "plateau" ? raw.kind : "hills";
       return true;
     }
@@ -255,7 +256,7 @@ export function shapePy(o: Obj, size: Vec3): string[] {
     case "mesh":
       return [`place(bpy.data.objects.new(${name}, mesh_mesh(${name}, ${pts3(o.verts ?? [])}, [${(o.faces ?? []).map((f) => `(${f.join(", ")})`).join(", ")}], ${o.smooth ? "True" : "False"})), ${at})`];
     case "terrain":
-      return [`place(bpy.data.objects.new(${name}, terrain_mesh(${name}, ${q(o.kind ?? "hills")}, ${n(o.height ?? 3)}, ${n(o.rough ?? 4)}, ${o.detail ?? 96}, ${o.seed ?? 1}, ${v3(size)})), ${at})`];
+      return [`place(bpy.data.objects.new(${name}, terrain_mesh(${name}, ${q(o.kind ?? "hills")}, ${n(o.height ?? 3)}, ${n(o.rough ?? 4)}, ${o.detail ?? 96}, ${o.seed ?? 1}, ${v3(size)}, ${n(o.flat ?? 0)})), ${at})`];
     default:
       return [];
   }
@@ -332,6 +333,22 @@ def solid_clean(me):
     bm.free()
     return me
 `;
+
+const ROUND_PY = `def round_smooth(ob):
+    """A sphere, cylinder, cone or torus is smooth by default, with an angle limit so a cylinder's cap and a cone's base stay crisp."""
+    me = ob.data
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    try:
+        me.use_auto_smooth = True
+        me.auto_smooth_angle = math.radians(50)
+    except Exception:
+        # 4.1 and later have no auto smooth on the mesh: the operator that smooths by angle does the same.
+        try:
+            with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
+                bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
+        except Exception as e:
+            print("cinema: no smoothing by angle (", e, ")")
+`
 
 const LATHE_PY = `def lathe_mesh(name, prof, seg, arc):
     """A profile of [radius, height] revolved about z. Points on the axis are one vertex, so nothing is pinched; a part-turn is
@@ -545,7 +562,7 @@ const MESH_PY = `def mesh_mesh(name, verts, faces, smooth):
     return finish_mesh(me, smooth, 40.0)
 `;
 
-const TERRAIN_PY = `def terrain_mesh(name, kind, height, rough, detail, seed, size):
+const TERRAIN_PY = `def terrain_mesh(name, kind, height, rough, detail, seed, size, flat=0.0):
     """A displaced grid as wide as a plane of the same size (size is its half-width, in metres) and \`height\` metres high, made at its
     real size so the object itself is not scaled and a modifier on it (solidify, bevel) works in metres. Blender's own Perlin noise, offset by the seed, so the same seed is the same ground on every Blender."""
     ox = (seed * 37.719) % 997.0 + 11.3
@@ -576,17 +593,20 @@ const TERRAIN_PY = `def terrain_mesh(name, kind, height, rough, detail, seed, si
                 s = u * 1.5 + 0.9 * fbm(u * 0.6, v * 0.6, 2) * 2.0 + 0.2 * v
                 h = (1.0 - abs(math.sin(s))) ** 1.4 * (0.65 + 0.35 * fbm(u * 0.5, v * 0.5, 2))
             elif kind == "mountains":
+                # Ridged multifractal: sharp crests where the noise crosses zero, the finer ranges only on the ridges already
+                # there, and a broad swell so the peaks gather in ranges instead of crumpling the whole sheet.
                 h = 0.0
                 amp = 1.0
                 f = 1.0
                 w = 1.0
                 for o in range(5):
-                    sig = (1.0 - abs(nz(u * f, v * f, o))) ** 2
+                    sig = (1.0 - abs(nz(u * f, v * f, o))) ** 3
                     sig *= w
-                    w = min(1.0, max(0.0, sig * 1.6))
+                    w = min(1.0, max(0.0, sig * 2.0))
                     h += sig * amp
-                    amp *= 0.5
-                    f *= 2.0
+                    amp *= 0.45
+                    f *= 2.1
+                h *= 0.25 + 0.75 * smooth(-0.35, 0.45, fbm(u * 0.4, v * 0.4, 2))
             elif kind == "plateau":
                 q = (0.5 + 0.5 * fbm(u, v, 4) * 1.6) * 3.0
                 fl = math.floor(q)
@@ -596,6 +616,12 @@ const TERRAIN_PY = `def terrain_mesh(name, kind, height, rough, detail, seed, si
             raw.append(h)
     lo = min(raw)
     span = max(raw) - lo
+    if span > 1e-9 and flat > 0.0:
+        # A floor: everything under the lowest \`flat\` of the height lies down into a plain within 3% of the height, and the land
+        # above it rises out of that smoothly, so there is flat ground to build on and a level for a lake.
+        raw = [0.03 * min((h - lo) / span / flat, 1.0) + 0.97 * (max(0.0, ((h - lo) / span - flat) / (1.0 - flat)) ** 1.4) for h in raw]
+        lo = min(raw)
+        span = max(raw) - lo
     verts = []
     k = 0
     for iy in range(n + 1):
@@ -700,6 +726,7 @@ export function helpersPy(scene: Scene): string {
   };
   scene.objects.forEach(walk);
   const out: string[] = [];
+  if (["sphere", "cylinder", "cone", "torus"].some((k) => shapes.has(k))) out.push(ROUND_PY);
   const modelled = [...shapes].some(isModelled);
   if (modelled) out.push(BASE_PY);
   if (shapes.has("lathe")) out.push(LATHE_PY);

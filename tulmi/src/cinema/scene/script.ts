@@ -20,7 +20,7 @@ import { manyPy } from "./many.js";
 import { extraModPy, helpersPy, shapePy, textPy } from "./shapes.js";
 import { ASSET_PY, IMAGE_PY } from "./imagePy.js";
 import type { Light, Material, Mod, Obj, PatternKind, Scene, Vec3 } from "./types.js";
-import { cinePy, dofStop, kelvinHex, skyPy } from "./lookbook.js";
+import { cinePy, dofStop, fitPy, kelvinHex, skyPy } from "./lookbook.js";
 import { exposurePy, viewPy } from "./expose.js";
 import { finishPy, finishes, PASSES_COLLECT_PY } from "./finish.js";
 
@@ -56,6 +56,15 @@ os.makedirs(OUT, exist_ok=True)
 # A scene of our own, so nothing of Blender's start-up file is in the picture.
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
+
+def denoise():
+    """The denoiser only where this Blender has one. A build without it refuses to render a frame at all when asked to denoise, and
+    what a build says of itself (bpy.app.build_options) does not name it, so the one way to know is to ask for it and see."""
+    try:
+        S.cycles.denoiser = "OPENIMAGEDENOISE"
+        S.cycles.use_denoising = True
+    except Exception:
+        S.cycles.use_denoising = False
 
 def point_at(ob, target):
     """Turn ob to face target, with its up still up."""
@@ -115,6 +124,7 @@ const PATTERN_PY = `def pattern(m, b, roughness, kind, scale, colour, colour2, b
     repeats across a metre, whichever texture it is. Whatever this build lacks leaves the plain colour behind: a scene that still renders."""
     nt = m.node_tree
     made = []
+    hfac = None
     def node(kind_):
         x = nt.nodes.new(kind_)
         made.append(x)
@@ -152,6 +162,55 @@ const PATTERN_PY = `def pattern(m, b, roughness, kind, scale, colour, colour2, b
             give(t, "Scale", 0.5)
             nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
             fac = t.outputs["Fac"]
+        elif kind in ("ground", "water", "rock", "concrete", "rust"):
+            # The surfaces of the outdoors and of industry, from noise and arithmetic on the nodes Blender has had since 2.8.
+            def noise(sc, detail, rough_):
+                t = node("ShaderNodeTexNoise")
+                give(t, "Scale", sc)
+                give(t, "Detail", detail)
+                give(t, "Roughness", rough_)
+                nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+                return t.outputs["Fac"]
+            def calc(op, a, b):
+                x = node("ShaderNodeMath")
+                x.operation = op
+                for i, v in enumerate((a, b)):
+                    if isinstance(v, float) or isinstance(v, int):
+                        x.inputs[i].default_value = float(v)
+                    else:
+                        nt.links.new(v, x.inputs[i])
+                return x.outputs["Value"]
+            if kind == "ground":
+                # Colour where it is flat, colour2 where it is steep by the surface's own normal (world space), the edge broken up by noise
+                # so it is never a line: grass and rock, sand and stone, snow and scree.
+                gn = node("ShaderNodeNewGeometry")
+                sep = node("ShaderNodeSeparateXYZ")
+                nt.links.new(gn.outputs["Normal"], sep.inputs["Vector"])
+                steep = calc("MULTIPLY", calc("SUBTRACT", 1.0, sep.outputs["Z"]), 2.6)
+                n1 = noise(1.0, 5.0, 0.55)
+                fac = calc("ADD", steep, calc("MULTIPLY", calc("SUBTRACT", n1, 0.5), 0.9))
+                hfac = calc("ADD", calc("MULTIPLY", n1, 0.6), calc("MULTIPLY", noise(14.0, 4.0, 0.6), 0.4))
+            elif kind == "water":
+                # Dark and glossy (the material says how), fine ripples in the bump and a faint shift of colour with them.
+                fac = calc("ADD", calc("MULTIPLY", noise(1.0, 8.0, 0.6), 0.6), calc("MULTIPLY", noise(3.7, 4.0, 0.5), 0.4))
+            elif kind == "rock":
+                # Strata: bands across the height of the object (z), bent by noise, with craggy noise over them.
+                w = node("ShaderNodeTexWave")
+                w.wave_type = "BANDS"
+                w.bands_direction = "Z"
+                w.wave_profile = "SAW"
+                give(w, "Scale", 0.9)
+                give(w, "Distortion", 3.0)
+                give(w, "Detail", 3.0)
+                give(w, "Detail Scale", 1.5)
+                give(w, "Detail Roughness", 0.6)
+                nt.links.new(mp.outputs["Vector"], w.inputs["Vector"])
+                fac = calc("ADD", calc("MULTIPLY", w.outputs["Fac"], 0.5), calc("MULTIPLY", noise(1.0, 7.0, 0.65), 0.5))
+            elif kind == "concrete":
+                fac = calc("ADD", calc("MULTIPLY", noise(1.0, 3.0, 0.5), 0.5), calc("MULTIPLY", noise(9.0, 6.0, 0.7), 0.5))
+            else:
+                # colour is the sound metal and colour2 the rust, in patches with hard edges.
+                fac = calc("ADD", calc("MULTIPLY", noise(1.0, 6.0, 0.65), 0.65), calc("MULTIPLY", noise(7.0, 5.0, 0.7), 0.35))
         else:
             # Brick and weave are flat patterns: drawn on one plane they would be streaks on any face edge-on to it. So they are
             # drawn on all three planes of the object's own space, and each face takes the one it lies in (by its object-space normal).
@@ -225,8 +284,8 @@ const PATTERN_PY = `def pattern(m, b, roughness, kind, scale, colour, colour2, b
         if bump > 0:
             bp = node("ShaderNodeBump")
             give(bp, "Strength", bump)
-            give(bp, "Distance", 0.02)
-            nt.links.new(fac, bp.inputs["Height"])
+            give(bp, "Distance", {"ground": 0.12, "rock": 0.08, "water": 0.012, "concrete": 0.03, "rust": 0.04}.get(kind, 0.02))
+            nt.links.new(hfac if hfac is not None else fac, bp.inputs["Height"])
         # Joined to the surface last, so a build that fails half way has joined nothing.
         nt.links.new(ramp.outputs["Color"], b.inputs["Roughness" if kind == "brushed" else "Base Color"])
         if bump > 0:
@@ -250,6 +309,11 @@ const PATTERN_LOOK: Record<PatternKind, { aspect: Vec3; lo: number; hi: number; 
   checker: { aspect: [1, 1, 1], lo: 0.5, hi: 0.5, hard: true },
   weave: { aspect: [1, 1, 1], lo: 0.1, hi: 0.9, hard: false },
   brushed: { aspect: [0.03, 1, 1], lo: 0.25, hi: 0.75, hard: false },
+  ground: { aspect: [1, 1, 1], lo: 0.45, hi: 0.62, hard: false },
+  water: { aspect: [1, 1, 1], lo: 0.3, hi: 0.7, hard: false },
+  rock: { aspect: [1, 1, 1], lo: 0.3, hi: 0.75, hard: false },
+  concrete: { aspect: [1, 1, 1], lo: 0.3, hi: 0.7, hard: false },
+  rust: { aspect: [1, 1, 1], lo: 0.42, hi: 0.62, hard: false },
 };
 
 function patternPy(m: Material): string {
@@ -306,6 +370,8 @@ function objectPy(o: Obj, parent: string | null, lines: string[], seq: { i: numb
   }
   lines.push(`${v} = bpy.context.view_layer.objects.active`);
   lines.push(`${v}.name = ${py(o.id)}`);
+  // Round things are smooth by default (a cylinder's cap and a cone's base stay crisp by an angle limit): a model forgets `smooth`.
+  if (o.shape === "sphere" || o.shape === "cylinder" || o.shape === "cone" || o.shape === "torus") lines.push(`round_smooth(${v})`);
 
   if (o.shape === "text") {
     lines.push(`${v}.data.body = ${py(o.text ?? "")}`);
@@ -422,12 +488,17 @@ function cameraPy(scene: Scene): string {
     lines.push(`_f = (Vector(${v3(to)}) - Vector(${v3(at)})).normalized()`);
     lines.push(`AIM.rotation_euler = Vector((0, 0, 1)).rotation_difference(Quaternion(_f, ${rad(roll)}) @ Vector((0, 0, 1))).to_euler()`);
   }
+  // camera.fit: stand where those things fill the frame, before anything else (the focus, the rig, the probe) is worked out from it.
+  const fit = scene.camera.fit !== undefined;
   if (ortho) {
     // A flat view: how many metres it sees across. With no scale, the script sizes it from the subject once it has measured it.
     lines.push(`_cd.type = "ORTHO"`);
     if (scale !== undefined) lines.push(`_cd.ortho_scale = ${n(scale)}`);
+    if (fit) lines.push(fitPy(scene));
     return lines.join("\n");
   }
+  if (fit) lines.push(fitPy(scene));
+  const away = fit ? `(AIM.location - CAM.location).length` : `(Vector(${v3(to)}) - Vector(${v3(at)})).length`;
   // Depth of field: what the scene asked for; else a gentle one for a lens of 50 mm and up when it has a mood (lookbook.ts dofStop).
   const stop = blur ? blur.fStop : focus || scene.look.mood ? (dofStop(lens) ?? (focus ? 4 : null)) : null;
   if (stop !== null) {
@@ -435,17 +506,22 @@ function cameraPy(scene: Scene): string {
     if (focus) {
       // The distance to the middle of that object, along the way the camera looks; if there is no such thing, to what it aims at.
       lines.push(`_fo = BY.get(${py(focus)})`);
-      lines.push(`_cd.dof.focus_distance = (Vector(${v3(to)}) - Vector(${v3(at)})).length`);
+      lines.push(`_cd.dof.focus_distance = ${away}`);
       lines.push(`if _fo is not None:`);
       lines.push(`    bpy.context.view_layer.update()`);
       lines.push(`    _mid = sum((_fo.matrix_world @ Vector(_k) for _k in _fo.bound_box), Vector()) / 8`);
       lines.push(`    _cd.dof.focus_distance = max(0.05, abs((_mid - CAM.location).dot((AIM.location - CAM.location).normalized())))`);
     } else {
-      lines.push(`_cd.dof.focus_distance = (Vector(${v3(to)}) - Vector(${v3(at)})).length`);
+      lines.push(`_cd.dof.focus_distance = ${away}`);
     }
     lines.push(`_cd.dof.aperture_fstop = ${n(stop)}`);
   }
   return lines.join("\n");
+}
+
+/** Where a move starts: where the camera was put. camera.fit may have moved it, so then it is read back off the camera. */
+function here(scene: Scene): string {
+  return scene.camera.fit !== undefined ? "CAM.location.copy()" : `Vector(${v3(scene.camera.at)})`;
 }
 
 function movePy(scene: Scene): string {
@@ -485,7 +561,7 @@ function movePy(scene: Scene): string {
     lines.push(`for _fc in PIVOT.animation_data.action.fcurves:`);
     lines.push(`    for _k in _fc.keyframe_points: _k.interpolation = "LINEAR"`);
   } else if (move.kind === "push") {
-    lines.push(`_from = Vector(${v3(scene.camera.at)})`);
+    lines.push(`_from = ${here(scene)}`);
     lines.push(`_to = Vector(${to})`);
     lines.push(`_dir = (_to - _from).normalized()`);
     lines.push(`CAM.location = _from`);
@@ -495,7 +571,7 @@ function movePy(scene: Scene): string {
   } else if (move.kind === "rise" || move.kind === "truck") {
     // A crane up, or a slide to the side, and the camera never stops looking at what it looks at (AIM, cameraPy), so only where it
     // STANDS moves. Blender's own eased keyframes (no interpolation set) start and stop gently.
-    lines.push(`_from = Vector(${v3(scene.camera.at)})`);
+    lines.push(`_from = ${here(scene)}`);
     if (move.kind === "rise") {
       lines.push(`_step = Vector((0, 0, ${n(move.amount ?? 1)}))`);
     } else {
@@ -516,15 +592,16 @@ function movePy(scene: Scene): string {
     const c = scene.camera;
     const d0 = Math.hypot(c.at[0] - c.to[0], c.at[1] - c.to[1], c.at[2] - c.to[2]);
     const amount = move.amount ?? 3;
-    lines.push(`_from = Vector(${v3(c.at)})`);
+    lines.push(`_from = ${here(scene)}`);
     lines.push(`_dir = (Vector(${to}) - _from).normalized()`);
+    if (c.fit !== undefined) lines.push(`_d0 = (Vector(${to}) - _from).length`);
     lines.push(`CAM.location = _from`);
     lines.push(`CAM.keyframe_insert("location", frame=1)`);
     lines.push(`CAM.location = _from + _dir * ${n(amount)}`);
     lines.push(`CAM.keyframe_insert("location", frame=${frames})`);
     lines.push(`CAM.data.lens = ${n(c.lens)}`);
     lines.push(`CAM.data.keyframe_insert("lens", frame=1)`);
-    lines.push(`CAM.data.lens = ${n((c.lens * (d0 - amount)) / d0)}`);
+    lines.push(c.fit !== undefined ? `CAM.data.lens = ${n(c.lens)} * (_d0 - ${n(amount)}) / _d0` : `CAM.data.lens = ${n((c.lens * (d0 - amount)) / d0)}`);
     lines.push(`CAM.data.keyframe_insert("lens", frame=${frames})`);
   }
   // hold: nothing of the camera moves here. It stands, or does what its own keys say (motion.ts).
@@ -556,7 +633,7 @@ export interface ScriptOpts {
 /** A checked scene as the script that builds and renders it. The same scene gives the same text, byte for byte. */
 
 /** Denoise where the build has the denoiser, never where it has not (see the render settings below). */
-export const DENOISE = `S.cycles.use_denoising = bool(getattr(bpy.app.build_options, "openimagedenoise", False))`;
+export const DENOISE = `denoise()`;
 
 /**
  * THE MODEL TO TAKE AWAY. After the render, so it can only ever be a bonus: any failure here is a printed line, never a lost
