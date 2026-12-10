@@ -1092,6 +1092,13 @@ const EnvSchema = z.object({
   CINEMA_LIB_MODEL_MB: z.coerce.number().min(1).max(500).default(50),
   CINEMA_LIB_IMAGE_MB: z.coerce.number().min(1).max(200).default(20),
   CINEMA_LIB_MAX: z.coerce.number().int().min(1).max(5000).default(200),
+  /**
+   * THE TREATMENT (src/cinema/treatment, docs/cinema-treatment.md): every film, picture and 3D scene is understood before it is made -
+   * what it is for, the craft it is, the idea, what will go wrong, how to know it worked. auto: how much thinking each request gets is
+   * decided from the request (treatment/understand.ts depthFor). deep: all of it, always. off: nothing is asked, and every creation is
+   * made exactly as it was before treatments existed.
+   */
+  CINEMA_TREATMENT: z.enum(["off", "auto", "deep"]).default("auto"),
   HOME_UPDATES: bool(false),
   HOME_UPDATES_USERS: orDefault(""),
   HOME_LISTEN: bool(true),
