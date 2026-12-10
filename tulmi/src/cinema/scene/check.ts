@@ -14,9 +14,9 @@
  * Nothing here reads the environment, a store or a model.
  */
 import {
-  CAPS, ENGINES, LIGHTS, MODS, MOVES, SHAPES, SKIES,
+  CAPS, ENGINES, LIGHTS, MODS, MOVES, PATTERNS, SHAPES, SKIES,
   type Checked, type Engine, type Light, type LightKind, type Material, type Mod, type ModKind, type Move, type MoveKind,
-  type Obj, type Scene, type ShapeKind, type Sky, type Vec3,
+  type Obj, type PatternKind, type Scene, type ShapeKind, type Sky, type Vec3,
 } from "./types.js";
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -64,6 +64,15 @@ const vec3 = (v: unknown, fallback: Vec3): Vec3 => {
   return [num(v[0], -r, r, fallback[0]), num(v[1], -r, r, fallback[1]), num(v[2], -r, r, fallback[2])];
 };
 
+/** How much relief each pattern has when the scene does not say: a brick wall has joints to catch light, a checker has none. */
+const PATTERN_BUMP: Record<PatternKind, number> = { noise: 0.3, wood: 0.15, marble: 0.05, brick: 0.6, checker: 0, weave: 0.5, brushed: 0.25 };
+
+/** A darker shade of a colour: what the second colour is when nobody chose one. Worked out here, so the script stays plain. */
+export function darker(colour: string): string {
+  const c = (i: number): string => Math.round(parseInt(colour.slice(1 + i * 2, 3 + i * 2), 16) * 0.45).toString(16).padStart(2, "0");
+  return `#${c(0)}${c(1)}${c(2)}`;
+}
+
 // ------------------------------------------------------------------ the pieces
 
 function checkMaterial(raw: unknown, notes: string[], key: string): Material | null {
@@ -78,6 +87,26 @@ function checkMaterial(raw: unknown, notes: string[], key: string): Material | n
   }
   if (isObj(raw.glass)) m.glass = { ior: num(raw.glass.ior, 1, 2.5, 1.45) };
   if (raw.translucency !== undefined) m.translucency = num(raw.translucency, 0, 1, 0);
+  if (raw.pattern !== undefined && raw.pattern !== null) {
+    if (!isObj(raw.pattern)) notes.push(`material ${key}: the pattern was not one we can draw, dropped`);
+    else {
+      const kind = oneOf(raw.pattern.kind, PATTERNS, "" as PatternKind);
+      if (!kind) notes.push(`material ${key}: ${String(raw.pattern.kind)} is not a pattern we have, dropped (${PATTERNS.join(", ")})`);
+      else {
+        const asked = typeof raw.pattern.scale === "number" ? raw.pattern.scale : typeof raw.pattern.scale === "string" ? Number(raw.pattern.scale) : NaN;
+        if (Number.isFinite(asked) && (asked < 0.1 || asked > 200)) notes.push(`material ${key}: pattern scale held to 0.1 to 200 repeats a metre`);
+        const c2raw = raw.pattern.colour2 ?? raw.pattern.color2;
+        const colour2 = hex(c2raw, "");
+        if (c2raw !== undefined && !colour2) notes.push(`material ${key}: the pattern's second colour was not #rrggbb; a darker shade of the first is used`);
+        m.pattern = {
+          kind,
+          scale: num(raw.pattern.scale, 0.1, 200, 4),
+          colour2: colour2 || darker(m.colour),
+          bump: num(raw.pattern.bump, 0, 1, PATTERN_BUMP[kind]),
+        };
+      }
+    }
+  }
   return m;
 }
 
@@ -191,7 +220,13 @@ function checkMove(raw: unknown, notes: string[]): Move | undefined {
   const fps = int(raw.fps, 6, CAPS.fps, 24);
   const m: Move = { kind, seconds, fps };
   if (kind === "push") m.amount = num(raw.amount, -50, 50, 1);
-  else m.amount = num(raw.amount, 1, 1440, 360);
+  else if (kind === "rise" || kind === "truck") {
+    // Metres, and the sign says which way (down for a rise, to its left for a truck); never nothing, which is no move at all.
+    const asked = num(raw.amount, -1e6, 1e6, 1);
+    const mag = Math.min(20, Math.max(0.05, Math.abs(asked)));
+    if (Math.abs(asked) > 20 || Math.abs(asked) < 0.05) notes.push(`move: ${kind} is 0.05 to 20 metres; it is ${mag}`);
+    m.amount = asked < 0 ? -mag : mag;
+  } else m.amount = num(raw.amount, 1, 1440, 360);
   return m;
 }
 

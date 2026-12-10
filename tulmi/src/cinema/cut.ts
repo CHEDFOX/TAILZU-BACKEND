@@ -18,13 +18,13 @@
  *
  * Output is H.264 and AAC in MP4 with the index at the front, which every phone and browser plays.
  */
-import { RATIO, type Aspect, type Link } from "./types.js";
+import { RATIO, type Aspect, type Link, type ShotCard, type Take } from "./types.js";
 
 export const DISSOLVE = 0.5;
 const FADE_IN = 0.4;
 const FADE_OUT = 0.6;
 /** The voice-over starts this long after its shot does, so it never clips the cut. */
-const VO_LEAD = 0.15;
+export const VO_LEAD = 0.15;
 
 /**
  * HOW LONG A SUBTITLE MUST STAY UP TO BE READ. A line is held for the time it takes to read it plus a moment to notice it and look away:
@@ -203,6 +203,40 @@ export function editWindow(o: { seconds: number; head: number; tail: number; wan
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return { from: r2(from), to: r2(to) };
+}
+
+/**
+ * THE WINDOW OF A TAKE THE CUT USES, from what the film knows of the shot: one place for it, so the film and the editor's package (handoff/)
+ * cannot disagree about where a shot starts and ends. Null when the take's length was never measured: the whole take.
+ *   `voiced`  the shot has a voice-over recorded (its seconds, and half a second, are the least the window may be)
+ */
+export function shotWindow(o: { card: Pick<ShotCard, "seconds" | "link" | "lines">; next?: Pick<ShotCard, "link"> | undefined; take: Pick<Take, "len" | "dead"> | undefined; voiced: boolean; voiceSeconds: number }): { from: number; to: number } | null {
+  const t = o.take;
+  if (!t?.len) return null;
+  return editWindow({
+    seconds: t.len, head: t.dead?.head ?? 0, tail: t.dead?.tail ?? 0, want: o.card.seconds,
+    holdIn: o.card.link === "continue", holdOut: o.next?.link === "continue", spoken: o.card.lines.length > 0,
+    floor: o.voiced ? o.voiceSeconds + 0.5 : 2,
+  });
+}
+
+/** The window held inside what the take really is (probed): one past its end is the take to its end. Absent: the whole take. */
+export function holdWindow(use: { from: number; to: number } | null | undefined, probed: number): { from: number; to: number } {
+  const len = Math.max(0.5, probed);
+  const from = use ? Math.min(Math.max(0, use.from), Math.max(0, len - 0.5)) : 0;
+  const to = use ? Math.min(len, Math.max(from + 0.5, use.to)) : len;
+  return { from, to };
+}
+
+/** How long each of a shot's own sounds is asked for, and how long the room under the film is asked for, so a package can name them before they are heard. */
+export const SPOT_SECONDS = 3;
+export const toneSeconds = (filmSeconds: number): number => Math.min(30, Math.max(8, Math.round(filmSeconds)));
+
+/** Where a shot's own sound (`spot`) lands: a beat into its shot, so it meets the picture rather than the cut. `seconds` are the cards'. */
+export function spotAt(seconds: readonly number[], i: number): number {
+  let at = 0;
+  for (let k = 0; k < i; k++) at += seconds[k] ?? 0;
+  return at + Math.min(0.35, (seconds[i] ?? 0) * 0.15);
 }
 
 export function timeline(shots: readonly Pick<CutShot, "seconds" | "link">[]): { starts: number[]; total: number } {

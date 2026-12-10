@@ -25,6 +25,8 @@ export interface Picture {
   type: string;
   paise: number;
   note: string | null;
+  /** The session it was made in (botsBots/sessions.ts), so the talk and the picture are one thing. */
+  session?: string | null;
   createdAt: number;
 }
 
@@ -198,10 +200,10 @@ function fromRow(r: FilmRow): Film {
   };
 }
 
-interface PictureRow { id: string; user_id: string; words: string; kind: string; model: string; media_key: string; type: string; paise: number; note: string | null; created_at: string }
+interface PictureRow { id: string; user_id: string; words: string; kind: string; model: string; media_key: string; type: string; paise: number; note: string | null; session_id?: string | null; created_at: string }
 
 const pictureOf = (r: PictureRow): Picture => ({
-  id: r.id, ownerId: r.user_id, words: r.words, kind: r.kind, model: r.model, key: r.media_key, type: r.type, paise: r.paise, note: r.note, createdAt: Date.parse(r.created_at),
+  id: r.id, ownerId: r.user_id, words: r.words, kind: r.kind, model: r.model, key: r.media_key, type: r.type, paise: r.paise, note: r.note, ...(r.session_id ? { session: r.session_id } : {}), createdAt: Date.parse(r.created_at),
 });
 
 export class SupabaseCinemaStore implements CinemaStore {
@@ -246,7 +248,7 @@ export class SupabaseCinemaStore implements CinemaStore {
   }
   async addPicture(p: Picture): Promise<void> {
     const { error } = await this.db.from("cinema_pictures").insert({
-      id: p.id, user_id: p.ownerId, words: p.words, kind: p.kind, model: p.model, media_key: p.key, type: p.type, paise: p.paise, note: p.note, created_at: iso(p.createdAt),
+      id: p.id, user_id: p.ownerId, words: p.words, kind: p.kind, model: p.model, media_key: p.key, type: p.type, paise: p.paise, note: p.note, ...(p.session ? { session_id: p.session } : {}), created_at: iso(p.createdAt),
     });
     if (error) throw new Error("cinema_pictures insert failed");
   }

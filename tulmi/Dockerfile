@@ -42,7 +42,8 @@ FROM node:22-slim AS runtime
 # WITH_BLENDER=1 also installs Blender, and this is the whole of putting 3D on a server: Blender is a command-line
 # program that happens to ship with a window, and --background opens none — no screen, no X, no desktop session. It
 # reads a Python file, writes pictures and exits (src/cinema/scene/blender.ts, docs/cinema-3d.md). The fonts come with
-# it because a bare container has none and a `text` object would render as empty boxes.
+# it because a bare container has none and a `text` object would render as empty boxes. python3-numpy is the model to take away's:
+# Blender's glTF exporter imports numpy, and the package only recommends it, so without it a render has no scene.glb.
 #
 # It is off by default and on for a deploy (docker-compose.yml), because it is the largest thing in this image by far
 # and CI builds the image on every push. With it off, CINEMA_BLENDER names a binary that is not there, ready() says so,
@@ -73,7 +74,7 @@ ARG WITH_BROWSER=0
 ARG WITH_CAPTION_FONTS=0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends wget ffmpeg \
- && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender fonts-dejavu-core; fi \
+ && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender python3-numpy fonts-dejavu-core; fi \
  && if [ "$WITH_BROWSER" = "1" ]; then apt-get install -y --no-install-recommends chromium chromium-sandbox fonts-liberation; fi \
  && if [ "$WITH_CAPTION_FONTS" = "1" ]; then apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk; fi \
  && rm -rf /var/lib/apt/lists/*

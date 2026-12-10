@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assOf, cutArgs, frameOf, PEAK_CEILING, readLoudness, readPeak, srtOf, type CutPlan, type CutShot, type Levels } from "./cut.js";
+import { assOf, cutArgs, frameOf, holdWindow, PEAK_CEILING, readLoudness, readPeak, srtOf, type CutPlan, type CutShot, type Levels } from "./cut.js";
 
 const FORMATS_OK = new Set(["mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska", "webm", "mp3", "wav", "ogg", "aac", "flac", "image2", "png_pipe", "jpeg_pipe", "webp_pipe"]);
 export const COMMON = ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"];
@@ -298,9 +298,7 @@ export async function cut(input: CutInput): Promise<{ video: Buffer; srt: string
         vo = { file, text: s.vo.text, seconds: s.vo.seconds, ...(s.vo.words?.length ? { words: s.vo.words } : {}) };
       }
       // The editor's window, held inside what the take really is: a window past its end is the take to its end.
-      const len = Math.max(0.5, info.seconds);
-      const from = s.use ? Math.min(Math.max(0, s.use.from), Math.max(0, len - 0.5)) : 0;
-      const to = s.use ? Math.min(len, Math.max(from + 0.5, s.use.to)) : len;
+      const { from, to } = holdWindow(s.use, info.seconds);
       shots.push({ video, seconds: Math.round((to - from) * 1000) / 1000, ...(from > 0 ? { from } : {}), hasAudio: info.hasAudio, link: s.link, vo, lines: s.lines, ...(s.bias ? { bias: s.bias } : {}), ...(s.levels ? { levels: s.levels } : {}) });
     }
     let music: string | null = null;

@@ -12,6 +12,7 @@
  * wants a vector model; a product on a table wants the ones that keep the product exactly as photographed.
  */
 import { tierRank } from "./models.js";
+import { seatUnderstudies, UNDERSTUDY } from "./route.js";
 import type { Tier } from "./types.js";
 
 export interface ImageModel {
@@ -30,6 +31,8 @@ export interface ImageCraft {
   /** Dollars one image costs, roughly, at the resolution we ask for. */
   usd: number;
   s: Record<ImageTrait, number>;
+  /** AN UNDERSTUDY: the model the maker says succeeds this lead, not yet judged by us; same meaning as models.ts Craft.under. */
+  under?: string;
 }
 
 export type CatalogImageModel = ImageModel & ImageCraft;
@@ -49,6 +52,10 @@ export const IMAGE_CRAFT: Readonly<Record<string, ImageCraft>> = {
   "tencent/hy-image-v3.5-preview": { tier: "standard", usd: 0.04, s: s(4, 4, 4, 3, 5, 1, 3, 3) },
   "openai/gpt-image-2": { tier: "premium", usd: 0.08, s: s(4, 4, 5, 4, 4, 1, 4, 4) },
   "black-forest-labs/flux-3-image": { tier: "standard", usd: 0.05, s: s(5, 4, 4, 3, 4, 1, 4, 3) },
+  // Understudies (Craft.under): scores and price copied from the lead until we have judged them ourselves.
+  "google/gemini-nano-banana-3": { tier: "standard", usd: 0.04, s: s(4, 4, 4, 5, 4, 1, 5, 5), under: "google/gemini-nano-banana-2.1" },
+  "black-forest-labs/flux-3-1-image": { tier: "standard", usd: 0.05, s: s(5, 4, 4, 3, 4, 1, 4, 3), under: "black-forest-labs/flux-3-image" },
+  "openai/gpt-image-2.6-sunburst": { tier: "premium", usd: 0.08, s: s(4, 4, 5, 4, 4, 1, 4, 4), under: "openai/gpt-image-2" },
   "recraft/recraft-v4.1-pro-vector": { tier: "standard", usd: 0.08, s: s(1, 1, 4, 1, 4, 5, 2, 2) },
   "recraft/recraft-v4.1-vector": { tier: "draft", usd: 0.04, s: s(1, 1, 3, 1, 4, 5, 2, 2) },
 };
@@ -120,11 +127,37 @@ export function imageNeeds(a: ImageAsk): Record<ImageTrait, number> {
 
 const PRICE_WEIGHT: Record<Tier, number> = { draft: 60, standard: 20, premium: 6 };
 
-export interface ImageChoice { model: CatalogImageModel; score: number; usd: number; aspect: string }
+export interface ImageChoice {
+  model: CatalogImageModel;
+  score: number;
+  usd: number;
+  aspect: string;
+  /** The size asked for ("4K", "2K"); "" means the model's own default, about 1K. */
+  resolution: string;
+}
 
-/** Every image model that can make the picture, best first. */
-export function routeImage(a: ImageAsk, models: readonly CatalogImageModel[]): ImageChoice[] {
+/**
+ * THE SIZE A PICTURE IS ASKED FOR. A model's default is about 1K, which is what every picture used to come back at. A premium picture is
+ * worth more pixels: 4K where the model lists it, else 2K, else its own default. Standard and draft keep the default (a bigger one costs
+ * more and a draft is about the price).
+ */
+export function pictureResolution(m: Pick<ImageModel, "resolutions">, tier: Tier): string {
+  if (tier !== "premium") return "";
+  return m.resolutions.includes("4K") ? "4K" : m.resolutions.includes("2K") ? "2K" : "";
+}
+
+/**
+ * THE SIZE A FILM'S SHEETS AND STILLS ARE ASKED FOR. A premium film is filmed at 1080p and a 1K still is smaller than its own take, so
+ * premium asks for 2K where the model lists it; the other tiers keep the default.
+ */
+export function stillResolution(m: Pick<ImageModel, "resolutions">, tier: Tier): string {
+  return tier === "premium" && m.resolutions.includes("2K") ? "2K" : "";
+}
+
+/** Every image model that can make the picture, best first. An understudy never comes before its lead (route.ts seatUnderstudies). */
+export function routeImage(a: ImageAsk, models: readonly CatalogImageModel[], o: { proven?: readonly string[] } = {}): ImageChoice[] {
   const need = imageNeeds(a);
+  const proven = new Set(o.proven ?? []);
   const out: ImageChoice[] = [];
   for (const m of models) {
     if (tierRank(m.tier) > tierRank(a.tier) && m.id !== a.pin) continue;
@@ -136,9 +169,14 @@ export function routeImage(a: ImageAsk, models: readonly CatalogImageModel[]): I
     if (!aspect) continue;
     let fit = 0;
     for (const t of Object.keys(need) as ImageTrait[]) fit += need[t] * m.s[t];
-    out.push({ model: m, usd: m.usd, aspect, score: Math.round((fit - m.usd * PRICE_WEIGHT[a.tier]) * 100) / 100 });
+    const handicap = m.under && !proven.has(m.id) ? UNDERSTUDY : 0;
+    const resolution = pictureResolution(m, a.tier);
+    // A rough estimate: a bigger picture costs more, and the real cost comes back with the picture. The score keeps the base price.
+    const usd = Math.round(m.usd * (resolution === "4K" ? 1.8 : resolution === "2K" ? 1.3 : 1) * 1e6) / 1e6;
+    out.push({ model: m, usd, aspect, resolution, score: Math.round((fit - m.usd * PRICE_WEIGHT[a.tier] - handicap) * 100) / 100 });
   }
   out.sort((x, y) => y.score - x.score || x.usd - y.usd);
+  seatUnderstudies(out, (c) => c.model.id, (c) => c.model.under, proven);
   const pinned = a.pin ? out.findIndex((c) => c.model.id === a.pin) : -1;
   if (pinned > 0) out.unshift(...out.splice(pinned, 1));
   return out;

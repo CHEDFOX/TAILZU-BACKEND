@@ -33,18 +33,35 @@ const VIEW = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-async function build(o: { client?: "phone" | "desktop"; view?: unknown } = {}) {
+async function build(o: { client?: "phone" | "desktop"; view?: unknown; scenes?: unknown } = {}) {
   const client = o.client ?? "phone";
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "cinema", name: "Kutt", colour: "plum", purpose: "Films", builtin: true }],
-    api: { "GET /v1/botsapp/bots/session/s1": o.view ?? VIEW() },
+    api: { "GET /v1/botsapp/bots/session/s1": o.view ?? VIEW(), ...(o.scenes ? { "GET /v1/cinema/scenes": o.scenes } : {}) },
   });
   const built = await buildBotsScreen({
     screenId: "bots.session", client, params: { s: "s1" }, tzOffsetMinutes: IST,
     user: { id: "u1", name: "Aanya" }, can: new Set(DRAWS), desk: { pages: false, notes: false },
   }, deps);
   const nodes = walk(built.root as Node);
+  /** What the card shows for one kind: the nodes not hidden behind another kind's `sp_kind` (the card holds the neighbour too, hidden). */
+  const shown = (kind: string): Node[] => {
+    const out: Node[] = [];
+    const go = (n: Node) => {
+      const v = (n as { visibleIf?: { eq?: [string, unknown] } }).visibleIf;
+      if (v?.eq?.[0] === "sp_kind" && v.eq[1] !== kind) return;
+      out.push(n);
+      for (const c of (n.children ?? []) as Node[]) go(c);
+    };
+    go(built.root as Node);
+    return out;
+  };
+  const textsOf = (ns: Node[]) => ns.filter((n) => n.type === "Text").map((n) => String((n.props as { content?: unknown })?.content ?? ""));
+  const pathsOf = (ns: Node[]) => ns.flatMap((n) => Object.values((n.on ?? {}) as Record<string, unknown>)).flatMap(flat)
+    .filter((a) => (a as { kind?: string }).kind === "callEndpoint")
+    .map((a) => `${(a as { method: string }).method} ${(a as { path: string }).path}`);
   return {
+    shown, textsOf, pathsOf, state: (built as { state?: Record<string, unknown> }).state,
     nodes, lint: lintTree(built.root as Node, client),
     texts: nodes.filter((n) => n.type === "Text").map((n) => String((n.props as { content?: unknown })?.content ?? "")),
     paths: nodes.flatMap((n) => Object.values((n.on ?? {}) as Record<string, unknown>)).flatMap(flat)
@@ -177,6 +194,96 @@ for (const client of ["phone", "desktop"] as const) {
       expect(p.paths).toContain("POST /v1/cinema/films");
       // Never a cost, as everywhere else.
       expect(p.texts.join(" ")).not.toMatch(/₹|cost|price/i);
+    });
+
+    it("draws a picture's card as a picture: its shapes and no length, and Create makes the picture in this session", async () => {
+      const view = VIEW({ proposal: { kind: "picture", concept: "A poster for a cafe's Diwali offer, marigolds and diyas", seconds: 5, aspect: "4:5", because: "" } });
+      const p = await build({ client, view });
+      expect(p.lint).toEqual([]);
+      const card = p.shown("picture");
+      const texts = p.textsOf(card);
+      expect(texts).toContain("A picture, chosen from what you said — tap to change");
+      expect(texts).toContain("A poster for a cafe's Diwali offer, marigolds and diyas");
+      for (const a of ["9:16", "4:5", "1:1", "16:9"]) expect(texts).toContain(a);
+      // No length ladder at all, and none of a film's words.
+      expect(texts.some((t) => /^\d+s$/.test(t))).toBe(false);
+      expect(texts).not.toContain("LENGTH");
+      expect(texts).not.toContain("You see the shots before anything is filmed.");
+      expect(texts).toContain("Create");
+      expect(p.pathsOf(card)).toContain("POST /v1/cinema/pictures");
+      expect(p.pathsOf(card)).not.toContain("POST /v1/cinema/films");
+      const create = card.flatMap((n) => Object.values((n.on ?? {}) as Record<string, unknown>)).flatMap(flat)
+        .find((a) => (a as { path?: string }).path === "/v1/cinema/pictures") as { body: Record<string, unknown> };
+      expect(create.body).toEqual({ words: "$state.sp_concept", aspect: "$state.sp_ar", session: "s1" });
+      expect(p.state).toMatchObject({ sp_kind: "picture", sp_ar: "4:5", sp_concept: "A poster for a cafe's Diwali offer, marigolds and diyas" });
+      expect(texts.join(" ")).not.toMatch(/₹|cost|price/i);
+    });
+
+    it("draws a 3D idea's card as 3D: a picture of it first, and Create makes that picture", async () => {
+      const view = VIEW({ proposal: { kind: "scene", concept: "A matte black Bluetooth speaker on a walnut desk", seconds: 5, aspect: "1:1", because: "" } });
+      const p = await build({ client, view });
+      expect(p.lint).toEqual([]);
+      const card = p.shown("scene");
+      const texts = p.textsOf(card);
+      expect(texts).toContain("In 3D, chosen from what you said — tap to change");
+      expect(texts).toContain("A picture of it first, then built in 3D from the one you like.");
+      expect(texts.some((t) => /^\d+s$/.test(t))).toBe(false);
+      expect(p.pathsOf(card)).toContain("POST /v1/cinema/pictures");
+      expect(p.pathsOf(card)).not.toContain("POST /v1/cinema/films");
+      expect(p.pathsOf(card)).not.toContain("POST /v1/cinema/scenes");
+    });
+
+    it("keeps a film's card as it was: its length, its shape, and Create makes the film", async () => {
+      const view = VIEW({ proposal: { kind: "film", concept: "A 24-second film of a chai stall in the first monsoon rain", seconds: 24, aspect: "4:5", because: "" } });
+      const p = await build({ client, view });
+      const card = p.shown("film");
+      const texts = p.textsOf(card);
+      expect(texts).toContain("Chosen from what you said — tap to change");
+      expect(texts).toContain("LENGTH");
+      expect(texts).toContain("24s");
+      expect(texts).toContain("You see the shots before anything is filmed.");
+      expect(p.pathsOf(card)).toContain("POST /v1/cinema/films");
+      expect(p.state).toMatchObject({ sp_kind: "film", sp_len: "24", sp_ar: "4:5" });
+    });
+
+    it("offers the neighbouring kind on every card, as local state with no call", async () => {
+      const cases = [
+        { kind: "film", seconds: 24, line: "Just a picture instead", to: "picture" },
+        { kind: "picture", seconds: 5, line: "Make it a short film instead", to: "film" },
+        { kind: "scene", seconds: 5, line: "Just the picture", to: "picture" },
+      ] as const;
+      for (const c of cases) {
+        const view = VIEW({ proposal: { kind: c.kind, concept: "A matte black Bluetooth speaker on a walnut desk", seconds: c.seconds, aspect: "1:1", because: "" } });
+        const p = await build({ client, view });
+        expect(p.lint).toEqual([]);
+        const card = p.shown(c.kind);
+        expect(p.textsOf(card)).toContain(c.line);
+        const line = card.find((n) => n.type === "Stack" && n.children?.some((k) => (k.props as { content?: string })?.content === c.line));
+        const acts = flat((line?.on as Record<string, unknown> | undefined)?.onPress);
+        const sets = acts.filter((a) => (a as { kind?: string }).kind === "setState") as { path: string; value: unknown }[];
+        expect(sets.find((a) => a.path === "sp_kind")?.value).toBe(c.to);
+        expect(acts.some((a) => (a as { kind?: string }).kind === "callEndpoint")).toBe(false);
+        // The neighbour is already on the card, hidden until chosen: same concept, no model asked.
+        expect(p.textsOf(p.shown(c.to))).toContain("A matte black Bluetooth speaker on a walnut desk");
+      }
+    });
+
+    it("offers Make it 3D on a picture in the talk only where this server can render, and See it in 3D once built", async () => {
+      const made = [{ kind: "picture", id: "p1", at: T0 + 5000, title: "A speaker", url: "/v1/cinema/media/p.png?exp=1&sig=x" }];
+      const off = await build({ client, view: VIEW({ made }), scenes: { render: { ok: false, version: null }, scenes: [] } });
+      expect(off.lint).toEqual([]);
+      expect(off.texts).not.toContain("Make it 3D");
+      const on = await build({ client, view: VIEW({ made }), scenes: { render: { ok: true, version: "4.2" }, scenes: [] } });
+      expect(on.lint).toEqual([]);
+      expect(on.texts).toContain("Make it 3D");
+      expect(on.paths).toContain("POST /v1/cinema/scenes");
+      const built = await build({ client, view: VIEW({ made }), scenes: { render: { ok: true, version: "4.2" }, scenes: [{ id: "c1", creation: "x", version: 1, ask: "a speaker", status: "done", rounds: 3, error: null, at: T0, from: "p1" }] } });
+      expect(built.texts).toContain("See it in 3D");
+      expect(built.texts).not.toContain("Make it 3D");
+      // No answer from the 3D side is no offer, never a broken page.
+      const none = await build({ client, view: VIEW({ made }) });
+      expect(none.lint).toEqual([]);
+      expect(none.texts).not.toContain("Make it 3D");
     });
 
     it("draws no card until the bot has something to propose", async () => {

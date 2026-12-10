@@ -37,7 +37,7 @@ function fake() {
     film: async () => { throw new CinemaError(404, "There is no such film.", "not_found"); },
     approveScript: async () => { calls.push("approveScript"); return { film: { id: "f1", status: "boarding" } }; },
     approveBoard: async () => { throw new CinemaError(402, "That is more than one film may cost.", "cinema_film_cap"); },
-    picture: async (_u: string, o: { photos: unknown[] }) => { calls.push(`picture:${o.photos.length}`); return { id: "p1", url: "/x" }; },
+    picture: async (_u: string, o: { photos: unknown[]; aspect?: string; session?: string }) => { calls.push(`picture:${o.photos.length}${o.aspect ? `:${o.aspect}` : ""}${o.session ? `:in ${o.session}` : ""}`); return { id: "p1", url: "/x" }; },
     file: async (k: string) => files.get(k) ?? null,
   };
   return { service: s as unknown as CinemaService, calls };
@@ -92,6 +92,12 @@ describe("the cinema bot's doors", () => {
     const ok = await a.inject({ method: "POST", url: "/v1/cinema/pictures", payload: { words: "make it night", photos: [{ type: "image/png", data: "iVBORw0KGgo=" }] } });
     expect(ok.statusCode).toBe(201);
     expect(calls).toContain("picture:1");
+  });
+
+  it("make a picture in the session and the shape the card chose", async () => {
+    const { a, calls } = await app();
+    expect((await a.inject({ method: "POST", url: "/v1/cinema/pictures", payload: { words: "a poster", aspect: "4:5", session: "s1" } })).statusCode).toBe(201);
+    expect(calls).toContain("picture:0:4:5:in s1");
   });
 
   it("open a file only with its signature", async () => {

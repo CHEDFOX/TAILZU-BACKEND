@@ -209,15 +209,29 @@ Two halves, kept apart (`models.ts`, `imageModels.ts`):
   and keeping a face; its tier (draft, standard, premium); how it wants its prompt written. A model is used only when it is in both halves.
 
 The video models judged today: Google Veo 3.1 (and Fast, Lite), Gemini Omni Flash, Kling v3.0 Pro and Std and Kling O1, Seedance 2.5, 2.0, 2.0
-Fast and Mini, Wan 3.0, 3.0 Prime and 2.7, HappyHorse 1.1, Hailuo 3 Max, Runway Gen-4.5. The Chinese labs' models are first-class: on motion,
-camera moves and keeping a face they are often the best choice, and usually the cheapest. Pictures: Nano Banana 2.1 and Gemini 3 Pro Image,
-Seedream 5.5 and 5.0 Flash, Qwen Image 3 Pro and 2.1 Turbo, Hunyuan Image 3.5, GPT Image 2, FLUX 3, Recraft 4.1 vector.
+Fast and Mini, Wan 3.0, 3.0 Prime, 2.7 and 2.6, HappyHorse 1.1, Hailuo 3 Max, Runway Gen-4.5, FLUX 3 Video. The Chinese labs' models are
+first-class: on motion, camera moves and keeping a face they are often the best choice, and usually the cheapest. Of these, Kling v3.0 Pro and
+Std, Kling O1 and Wan 2.6 and 2.7 were not on OpenRouter's list on 10 Dec 2026: they stay judged, and are used again the day they return.
+Pictures: Nano Banana 2.1 and Gemini 3 Pro Image, Seedream 5.5 and 5.0 Flash, Qwen Image 3 Pro and 2.1 Turbo, Hunyuan Image 3.5, GPT Image 2,
+FLUX 3, Recraft 4.1 vector. What the router picks for each kind of shot, as of that day, is written out in `cinema-routing.md`.
+
+**Understudies.** Newer models are live before we have judged them. When a maker says a model succeeds one we have judged (`models.ts
+Craft.under`: FLUX 3.1 Video behind FLUX 3 Video, HappyWan and HappyWan Prime behind Wan 3.0 and Prime; Nano Banana 3, FLUX 3.1 Image and GPT
+Image 2.6 Sunburst behind their predecessors), it enters as an understudy: it carries its lead's scores, has a little taken off (`route.ts
+UNDERSTUDY`), and is never put on before its lead while the lead can do the shot. So it works first as the second camera: on a retake that
+blames the lead, or a shot the lead cannot do. It loses the handicap, and the waiting, when the record says it has earned the part
+(`RouteInput.proven`). A picture's understudy is also put to the screen test (section 7).
 
 **The router** (`route.ts`) scores each model for each shot: what the shot needs (`needs`: a close-up with people needs faces, fast action needs
 motion, rain needs physics, an orbit needs camera, lines need dialogue) times the model's scores, less a little for the price (more in the
 cheaper tiers) and for a duration it cannot quite make. Hard rules first: the film's aspect ratio; a last frame for a shot that continues; sound
 for a shot with lines; never above the film's tier (unless the person pinned the model); a model blamed for this shot is passed over on a retake.
-OpenRouter's prices are read in all three ways it writes them: dollars a second, cents a second, and Seedance's price per video token.
+OpenRouter's prices are read in all three ways it writes them: dollars a second, cents a second, and Seedance's price per video token. Where a
+model writes two equally specific prices (a low and a high quality at each resolution), the dearer is the one set aside: we send no quality, so
+we budget for the worse case, and the real cost comes back with the take.
+
+**What the list says it can do.** The video list also says what each model takes, and the parser keeps it (`VideoModel`: `tasks`, `inputs`,
+`required`, `upscale`, `qualities`), tolerantly: anything malformed is left out. Today it is used for one thing, the one-job check below.
 
 **The one-job models.** A few models do not animate a still at all: they do one job on a clip we already have, so they are kept out of the
 animators' catalog (which asks for a first frame and a list of durations) and picked by their job (`models.ts JOBS`, `route.ts pickJob`):
@@ -227,6 +241,10 @@ animators' catalog (which asks for a first frame and a list of durations) and pi
 | `edit` | a clip and one instruction back: the mend above | FLUX Video Edit, three cents a second; Runway Aleph behind it |
 | `lipsync` | a still and a recording of ours, and the mouth says our words | HeyGen Avatar IV, five cents a second |
 | `upscale` | the finished cut enlarged | FLUX Video Upscale, by the megapixel-second |
+
+A one-job model is also checked against what the live list says it takes, when the list says anything: an edit or an enlargement must take a
+clip, a lip sync must take a recording, and one that does not is left out. With no such list, our own is trusted. HeyGen's Avatar 6 and its
+Turbo are listed behind Avatar IV until they have been tried live.
 
 Each is an **improvement with a fallback, never a dependency**: OpenRouter documents the fields for sending a clip, a recording or an
 enlargement (`input_references`, `previous_job_id`, `upscale_factor`) but does not say which models read them. So a mend that is refused
@@ -437,6 +455,38 @@ the models that spell; a face that must stay someone's → the ones that keep a 
 that keep it as photographed); two candidates where faces or words are involved; the eye checks spelling, anatomy and likeness; one more try
 on the next model with the fix when none passes; then the best, with a note.
 
+**Resolution.** A model's own default is about 1K, which is what every picture used to come back at. A premium picture now asks for 4K where
+the model lists it, else 2K (`imageModels.ts pictureResolution`); a premium film's sheets and stills ask for 2K where listed, because a 1K
+still is smaller than the 1080p take it opens (`stillResolution`). Standard and draft keep the default.
+
+**The screen test.** Where two candidates are made anyway and the first model has a live understudy, one is made on the lead and one on the
+understudy instead of two on the lead: the same money buys a real comparison, judged by the same eye, and the record (`PictureOut.seen`) keeps
+what each came to.
+
+### The right department
+
+A person says what they want in the bot's talk; nobody chooses from a menu. `propose.ts` reads the talk into a **proposal**, and the proposal
+names its **kind**, the way a production office sends a job to the right department:
+
+* **a picture** is one still image: a poster, a logo, a product photo, a portrait, a thumbnail, an invitation, an edit of a photo they sent.
+  It is not a five-second film, and it costs a fraction of one;
+* **3D** is a thing to turn round and look at: a model of an object, a turntable of a product as a render, something "in Blender". It starts
+  as a picture of the idea and is built in 3D from the one they like (docs/cinema-3d.md §2a);
+* **a film** is anything that moves through time, has sound or tells something: a video, a reel, an ad, a clip.
+
+When their words fit two, the cheaper is proposed and the card says the other is a tap away ("Just a picture instead", "Make it a short film
+instead", "Just the picture"): the card holds both, so the tap changes only what is showing, with the same concept, and asks no model. A kind
+the model does not name, or names wrongly, is a film, which is exactly what every answer meant before kinds existed. A picture or a 3D idea
+has no length (it is not asked of the model and the card shows none), so only a film is refused for lacking one.
+
+Create sends each kind to its own door and draws the result in the talk where it happened. A film is `POST /v1/cinema/films`, as always. A
+picture, and the picture a 3D idea starts as, is `POST /v1/cinema/pictures` with the card's words, the shape chosen on it (`aspect`, used
+instead of the model's own reading of the words when it is a shape pictures are made in) and the session (`session`, so `madeIn` lists it
+for that talk, the one thing a `cinema_pictures.session_id` already held in migration 0102 but nothing wrote). The picture drawn in the talk
+offers **Make it 3D** (the same `POST /v1/cinema/scenes { picture }` the 3D page sends) only where this server can render, and **See it in
+3D** once it is built. With films off, a film is not proposed and a picture or a 3D idea still is. Nothing is made, and nothing is charged,
+until Create.
+
 **The cast.** A person can keep a character from a film (Keep in my cast): their name, look, clothes and sheet, to bring into another film or
 picture by name. `cinema_cast`, `POST /v1/cinema/films/:id/cast/:key`.
 
@@ -460,7 +510,7 @@ The person never sees a cost: no prices, no rupees, no credits. Their plan cover
 
 Routes in `routes/bots/cinema.ts` (the header lists them all): the overview, a new film, a film, approve the script, approve the storyboard,
 add money, a change, try a shot again (on a model the person picks), another cut of the same film (`edition`), the film enlarged
-(`enlarge`), stop, delete; keep a character, drop one; a picture, delete one; and the media route. Every still, take and film is opened by a signed link of ours (`media.ts`, `/v1/cinema/media/<key>?exp=&sig=`, a day), made fresh
+(`enlarge`), stop, delete; keep a character, drop one; a picture (in the shape the card chose and the session it was made in), delete one; and the media route. Every still, take and film is opened by a signed link of ours (`media.ts`, `/v1/cinema/media/<key>?exp=&sig=`, a day), made fresh
 each time a screen is drawn; never the storage's own address. Refusals are `{ code, message }`: `cinema_off`, `not_found`, `wrong_status`,
 `no_model`, `cinema_film_cap`, `cinema_day`, `quota_exceeded`, `ai_consent_needed`, `bad_photo`, `bad_link`.
 
@@ -607,6 +657,12 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "C
   holds, a change that remakes only what it touches; which shots can be filmed as one take
 * `cinema-plan`: a model's script made safe; the director asked once more, a one-shot note changing one shot, sheets kept through a revision
 * `cinema-pictures`: reading an ask, two candidates, a retry on the next model, a logo as SVG
+* `cinema-propose`: what the bot thinks they want, read from the talk; a card only when ready; the length and the shape clamped; the right
+  department (a film, a picture or a 3D idea read from the answer, a film when it is not said, a picture or a 3D idea needing no length, a
+  film still refused without one, the shape defaulted by kind)
+* `cinema-session-page`: a session's screen, on the phone and the window: the talk, the dotted line, the film as it stands; the card for each
+  kind (a picture's has no length, a 3D idea's says a picture comes first, a film's is as it was), what Create sends, the line to the
+  neighbouring kind, and Make it 3D on a picture only where this server can render
 * `cinema-cut`: the timeline, the reading time and the overlap of subtitles, the captions a few words at a time and the ASS they are written
   to, the crop that leans towards the subject, the two-pass loudness and the peak readers, where a film goes blank, and, where ffmpeg is
   installed, a real cut of three clips with a voice-over and music, the same takes cut to another shape, the words drawn into the picture (and
@@ -617,7 +673,7 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "C
 * `cinema-service`: a whole film with every model faked, from the idea to the cut, a failed take retaken, a take mended instead of filmed
   again (and filmed again when the edit model will not take it), a mouth driven by our own recording (and the ordinary way when the lip-sync
   model will not take it), another shape cut from the same takes with nothing spent, the music not paid for twice, the film enlarged and one
-  too long refused, a late change, the caps, a picture
+  too long refused, a late change, the caps, a picture (and one made in a session listed for that session alone, in the shape chosen)
 * `cinema-routes`: the doors off and on, refusals, the allowance, photos, links, the bot among the built-ins and the front door's pick
 * `cinema-page`: the page and the film page at each step, on the phone and the window, through the app's linter
 

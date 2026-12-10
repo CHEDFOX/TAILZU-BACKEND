@@ -54,7 +54,7 @@ export interface BlenderOpts {
 /** The end of the log, which is where the reason is. */
 const tail = (s: string, n = 4_000): string => (s.length > n ? `…${s.slice(-n)}` : s);
 
-/** What a render wrote, as the loop wants it: a picture, or the one clip. */
+/** What a render wrote, as the loop wants it: a picture, or the one clip. Only .png and video are pictures: scene.glb and scene.blend sit beside them and are never mistaken for one. */
 async function gather(out: string): Promise<Shot[]> {
   let names: string[] = [];
   try { names = await readdir(out); } catch { return []; }
@@ -108,12 +108,13 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
 
       const shots = await gather(out);
       const blend = job.wantBlend ? await readFile(path.join(out, "scene.blend")).catch(() => undefined) : undefined;
+      const glb = job.wantGlb ? await readFile(path.join(out, "scene.glb")).catch(() => undefined) : undefined;
       const ms = Date.now() - began;
       if (!shots.length) {
         const why = code === null ? `${bin} could not be started` : code === 0 ? "it finished but wrote no picture" : `it stopped with code ${code}`;
         return { ok: false, error: why, ms, log: tail(log) };
       }
-      return { ok: true, shots, ...(blend ? { blend } : {}), ms, log: tail(log) };
+      return { ok: true, shots, ...(blend ? { blend } : {}), ...(glb ? { glb } : {}), ms, log: tail(log) };
     } catch (err) {
       return { ok: false, error: String((err as Error)?.message ?? err), ms: Date.now() - began, log: tail(log) };
     } finally {

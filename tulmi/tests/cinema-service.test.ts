@@ -66,7 +66,7 @@ function rig(o: {
   const blobs = new Map<string, Buffer>();
   const charged: number[] = [];
   const pushes: string[] = [];
-  const calls = { images: 0, videos: [] as { model: string; prompt: string; last: boolean; voice: boolean; source: string | null }[], tts: 0, cuts: 0, music: 0, holds: [] as { seconds: number; w: number; drift: number }[], sfx: [] as { words: string; secs: number }[], mixes: [] as { tone: boolean; spots: number }[], windows: [] as ({ from: number; to: number } | null)[][], stillModels: [] as string[] };
+  const calls = { images: 0, videos: [] as { model: string; prompt: string; last: boolean; voice: boolean; source: string | null }[], tts: 0, cuts: 0, music: 0, holds: [] as { seconds: number; w: number; drift: number }[], sfx: [] as { words: string; secs: number }[], mixes: [] as { tone: boolean; spots: number }[], windows: [] as ({ from: number; to: number } | null)[][], stillModels: [] as string[], stillAspects: [] as string[] };
   const clock = { t: 1_800_000_000_000 };
   let ids = 0;
   let takeChecks = 0;
@@ -107,6 +107,7 @@ function rig(o: {
   const media: MediaPorts = {
     image: async (a) => {
       calls.stillModels.push(a.model);
+      calls.stillAspects.push(a.aspect);
       if (o.failImages && imageFails < o.failImages) { imageFails++; throw Object.assign(new Error("provider busy"), { code: "busy" }); }
       calls.images++; return { bytes: Buffer.from(`png${calls.images}`), type: "image/png", usd: 0.04 }; },
     startVideo: async (a) => {
@@ -670,6 +671,53 @@ describe("a picture", () => {
     expect((await r.svc.overview("u1")).pictures).toHaveLength(1);
     await r.svc.deletePicture("u1", p.id);
     expect(r.blobs.size).toBe(0);
+  });
+
+  it("made in a session is listed for that session, and for no other and nobody else", async () => {
+    const r = rig();
+    const p = await r.svc.picture("u1", { words: "a poster that says CHAI", session: "s1" });
+    await r.svc.picture("u1", { words: "a poster that says TEA", session: "s2" });
+    await r.svc.picture("u1", { words: "a poster that says MILK" });
+    const here = await r.svc.madeIn("u1", "s1");
+    expect(here.map((m) => m.kind)).toEqual(["picture"]);
+    expect(here[0]).toMatchObject({ id: p.id });
+    expect((await r.svc.madeIn("u1", "s2")).map((m) => m.kind)).toEqual(["picture"]);
+    // Naming someone else's session finds nothing of theirs, and theirs is not found by naming yours.
+    expect(await r.svc.madeIn("u2", "s1")).toEqual([]);
+  });
+
+  it("is never lost to its session: a store that will not take the session keeps the picture without it", async () => {
+    const r = rig();
+    const real = r.store.addPicture.bind(r.store);
+    const seen: (string | null | undefined)[] = [];
+    r.store.addPicture = async (p) => { seen.push(p.session); if (p.session) throw new Error("no such session"); return real(p); };
+    const p = await r.svc.picture("u1", { words: "a poster that says CHAI", session: "gone" });
+    expect(seen).toEqual(["gone", undefined]);
+    expect(p.url).toMatch(/\/cinema\/pictures\//);
+    expect((await r.svc.overview("u1")).pictures).toHaveLength(1);
+    expect(await r.svc.madeIn("u1", "gone")).toEqual([]);
+  });
+
+  it("never sends a malformed session to the store, and still throws when there was none to drop", async () => {
+    const r = rig();
+    const real = r.store.addPicture.bind(r.store);
+    const seen: (string | null | undefined)[] = [];
+    r.store.addPicture = async (p) => { seen.push(p.session); return real(p); };
+    await r.svc.picture("u1", { words: "a poster that says CHAI", session: "x'; drop table--" });
+    expect(seen).toEqual([undefined]);
+    const broken = rig();
+    broken.store.addPicture = async () => { throw new Error("db down"); };
+    await expect(broken.svc.picture("u1", { words: "a poster that says CHAI" })).rejects.toThrow("db down");
+  });
+
+  it("is made in the shape chosen on the card, and in the one read from the words when none was chosen", async () => {
+    const r = rig();
+    await r.svc.picture("u1", { words: "a poster that says CHAI", aspect: "9:16" });
+    await r.svc.picture("u1", { words: "a poster that says CHAI" });
+    // 5:4 is a film's shape that a picture is not made in: the reading of the words stands.
+    await r.svc.picture("u1", { words: "a poster that says CHAI", aspect: "5:4" });
+    // A poster with words is made as two candidates, so each ask draws twice.
+    expect(r.calls.stillAspects).toEqual(["9:16", "9:16", "2:3", "2:3", "2:3", "2:3"]);
   });
 });
 

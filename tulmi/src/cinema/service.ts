@@ -28,9 +28,9 @@ import { randomUUID } from "node:crypto";
 import { usdToPaise } from "../code/brain/money.js";
 import { asPerson } from "../privacy/aiGate.js";
 import { animaticPrint, castVoice, characterSheetPrompt, linePrint, spotPrint, spotPrompt, tonePrint, tonePrompt, lipSyncPrompt, lookPrompt, motionPrompt, musicPrint, placeSheetPrompt, runPrompt, stillPrompt, stillRefs, subjectBias, takePrint, voicePrint } from "./compile.js";
-import { editWindow, frameOf } from "./cut.js";
+import { frameOf, shotWindow, SPOT_SECONDS, spotAt, toneSeconds } from "./cut.js";
 import { animaticOf, blankShot, cannotMake, prints, refresh, shotOf, stepKey, steps, type Step } from "./flow.js";
-import { stillModel, type CatalogImageModel } from "./imageModels.js";
+import { stillModel, stillResolution, type CatalogImageModel } from "./imageModels.js";
 import { castKey, filmKey, isCinemaKey, pictureKey, signMedia } from "./media.js";
 import type { CatalogModel, JobModel } from "./models.js";
 import { makePicture, readAsk } from "./pictures.js";
@@ -73,7 +73,7 @@ const why = (err: unknown): string => {
   return [e?.code ?? e?.name ?? "error", msg].filter(Boolean).join(": ");
 };
 /** How many of the sounds of what is seen a film gets, and how long each runs: a sound on every cut is a cartoon. */
-const SPOTS_MAX = 6, SPOT_SECONDS = 3;
+const SPOTS_MAX = 6;
 /** An enlargement: how much bigger, the largest film we can send as bytes, and how long we wait for it. */
 const BIG_FACTOR = 2;
 const BIG_MAX_BYTES = 24 * 1024 * 1024;
@@ -98,7 +98,7 @@ export type CinemaPushKind = "cinema_ready" | "cinema_board" | "cinema_hold";
 export type CinemaNotify = (userId: string, msg: { kind: CinemaPushKind; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
 
 export interface MediaPorts {
-  image: (o: { model: string; prompt: string; aspect: string; refs?: string[]; format?: "png" | "jpeg" | "svg" }) => Promise<{ bytes: Buffer; type: string; usd: number }>;
+  image: (o: { model: string; prompt: string; aspect: string; refs?: string[]; resolution?: string; format?: "png" | "jpeg" | "svg" }) => Promise<{ bytes: Buffer; type: string; usd: number }>;
   startVideo: (a: {
     model: string; prompt: string; seconds: number; res: string; aspect: Aspect | ""; first: string; last?: string | null; audio: boolean;
     /** A clip to work on rather than a still: the OpenRouter job of ours that made it, or its bytes as a data URL (openrouter.ts VideoAsk). */
@@ -202,6 +202,9 @@ export interface CinemaOverview {
 }
 
 type CutShots = Parameters<MediaPorts["cut"]>[0]["shots"];
+
+/** The shapes a picture is made in (pictures.ts); a card's other shapes leave the model's own reading in charge. */
+const PICTURE_SHAPES: ReadonlySet<string> = new Set(["1:1", "4:5", "3:4", "2:3", "9:16", "16:9", "3:2", "4:3", "21:9"]);
 
 const dataUrl = (bytes: Buffer, type: string): string => `data:${type};base64,${bytes.toString("base64")}`;
 
@@ -520,12 +523,11 @@ export class CinemaService {
    * said. Costs a fraction of a paisa and makes nothing; what it costs is on the person's meter, as the bot's own reading of a picture is.
    */
   async proposal(userId: string, turns: readonly { role: "me" | "bot"; text: string }[]): Promise<Proposal | null> {
-    // Films are off for now (cinema/films.ts): no film card in the talk, and no reading of the talk for one.
-    if (!filmsOn()) return null;
     await this.consent(userId);
     const out = await asPerson(userId, () => propose(this.d.think(userId), turns));
     if (out.usd > 0) this.d.charge(userId, out.usd);
-    return out.proposal;
+    // Films are off for now (cinema/films.ts): a picture or a 3D idea is still proposed, a film is not.
+    return out.proposal && (out.proposal.kind !== "film" || filmsOn()) ? out.proposal : null;
   }
 
   /**
@@ -549,8 +551,10 @@ export class CinemaService {
     return out.sort((a, b) => a.at - b.at);
   }
 
-  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string }): Promise<PictureView> {
+  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null }): Promise<PictureView> {
     const words = o.words.trim();
+    // Sessions are ours (uuids); anything that is not even shaped like an id is dropped, and the picture is made without one.
+    const session = /^[A-Za-z0-9_-]{1,64}$/.test(o.session ?? "") ? o.session : null;
     if (words.length < 2) throw new CinemaError(400, "Say what the picture should show.", "bad_request");
     await this.consent(userId);
     if (this.spentToday(userId) >= this.d.dailyPaise) throw new CinemaError(429, "Today's films and pictures are used up. It starts again tomorrow, or see the plans.", "cinema_day");
@@ -565,7 +569,9 @@ export class CinemaService {
       return r;
     };
     const { out, kind } = await asPerson(userId, async () => {
-      const ask = await readAsk(counted, words, { photos: photos.length, cast });
+      const read = await readAsk(counted, words, { photos: photos.length, cast });
+      // The shape they chose on the card is the shape made; only when none was chosen (or we do not make it) is the model's reading used.
+      const ask = o.aspect && PICTURE_SHAPES.has(o.aspect) ? { ...read, aspect: o.aspect } : read;
       const refs = photos.map((p, i) => ({ url: p.url, role: `photo ${i + 1} they sent: ${ask.kind === "edit" ? "change it as asked, keep everything else" : "use it as asked"}` }));
       for (const key of ask.cast) {
         const c = cast.find((x) => x.key === key);
@@ -582,8 +588,16 @@ export class CinemaService {
     const id = this.id();
     const key = pictureKey(userId, id, out.type);
     await this.d.blobs.put(key, out.bytes, out.type);
-    const p: Picture = { id, ownerId: userId, words, kind, model: out.model, key, type: out.type, paise, note: out.note, createdAt: this.now() };
-    await this.d.store.addPicture(p);
+    const p: Picture = { id, ownerId: userId, words, kind, model: out.model, key, type: out.type, paise, note: out.note, ...(session ? { session } : {}), createdAt: this.now() };
+    try {
+      await this.d.store.addPicture(p);
+    } catch (err) {
+      // The picture is made and paid for by now, and the session is only where it is drawn: a session the store will not take (one that is
+      // gone, or not one of ours) must never cost them the picture. Once more without it, and only then the error.
+      if (!p.session) throw err;
+      delete p.session;
+      await this.d.store.addPicture(p);
+    }
     this.d.live(userId);
     return publicPicture(p, signMedia(key));
   }
@@ -797,7 +811,8 @@ export class CinemaService {
     if (!m) throw new CinemaError(503, "Pictures can't be made just now. Try again in a few minutes.", "no_model");
     const prompt = of === "look" ? lookPrompt(b) : of === "character" ? characterSheetPrompt(b.characters.find((c) => c.key === key)!, b) : placeSheetPrompt(b.places.find((p) => p.key === key)!, b);
     const aspect = of === "look" ? this.shot(f) : of === "character" ? "3:2" : "16:9";
-    const img = await this.d.media.image({ model: m.id, prompt, aspect });
+    const res = stillResolution(m, f.tier);
+    const img = await this.d.media.image({ model: m.id, prompt, aspect, ...(res ? { resolution: res } : {}) });
     const mediaKey = filmKey(f.ownerId, f.id, `${of}-${key}-${this.id().slice(0, 8)}`, img.type);
     await this.d.blobs.put(mediaKey, img.bytes, img.type);
     await this.update(f.ownerId, f.id, (x) => {
@@ -821,12 +836,13 @@ export class CinemaService {
       if (bytes) refUrls.push(imageUrl(bytes));
     }
     const think = this.d.think(f.ownerId);
+    const res = stillResolution(m, f.tier);
     let usd = 0;
     let best: { bytes: Buffer; type: string; verdict: Verdict | null } | null = null;
     let fix: string | null = null;
     for (let round = 0; round < 2; round++) {
       const prompt = stillPrompt(fix ? { ...card, frame: `${card.frame} ${fix}` } : card, b, m.maxRefs);
-      const made = await Promise.allSettled(Array.from({ length: candidatesFor(card.cast) }, () => this.d.media.image({ model: m.id, prompt, aspect: this.shot(f), refs: refUrls })));
+      const made = await Promise.allSettled(Array.from({ length: candidatesFor(card.cast) }, () => this.d.media.image({ model: m.id, prompt, aspect: this.shot(f), refs: refUrls, ...(res ? { resolution: res } : {}) })));
       for (const r of made) {
         if (r.status !== "fulfilled") continue;
         usd += r.value.usd;
@@ -1375,13 +1391,8 @@ export class CinemaService {
       }
       // The editor's in and out (cut.ts editWindow): the frozen ends and the handle off, never the frame a continuing shot hangs on.
       const next = script.shots[script.shots.indexOf(card) + 1];
-      const use = take?.len
-        ? editWindow({
-          seconds: take.len, head: take.dead?.head ?? 0, tail: take.dead?.tail ?? 0, want: card.seconds,
-          holdIn: card.link === "continue", holdOut: next?.link === "continue", spoken: card.lines.length > 0,
-          floor: card.vo && audio ? st.voiceSeconds + 0.5 : 2,
-        })
-        : null;
+      // The same window the editor's package uses (handoff/reel.ts), because it is the same function.
+      const use = shotWindow({ card, next, take, voiced: !!(card.vo && audio), voiceSeconds: st.voiceSeconds });
       shots.push({
         video, link: card.link, lines: card.lines.map((l) => `${who(l.who)}: ${l.text}`),
         ...(use && (use.from > 0 || use.to < take!.len!) ? { use } : {}),
@@ -1467,7 +1478,7 @@ export class CinemaService {
       const kept = await this.d.blobs.get(f.cut.tone).catch(() => null);
       if (kept) return { bytes: kept, key: f.cut.tone, of, usd: 0 };
     }
-    const made = await this.d.media.sfx!(tonePrompt(bible), Math.min(30, Math.max(8, Math.round(seconds)))).catch(() => null);
+    const made = await this.d.media.sfx!(tonePrompt(bible), toneSeconds(seconds)).catch(() => null);
     if (!made) return { bytes: null, key: null, of: null, usd: 0 };
     const key = filmKey(f.ownerId, f.id, `tone-${this.id().slice(0, 8)}`, "audio/mpeg");
     await this.d.blobs.put(key, made.bytes, "audio/mpeg");
@@ -1486,9 +1497,7 @@ export class CinemaService {
     const sfx = this.d.media.sfx;
     const script = f.script!;
     if (!sfx) return { list: [], usd: 0 };
-    const starts: number[] = [];
-    let at = 0;
-    for (const c of script.shots) { starts.push(at); at += c.seconds; }
+    const seconds = script.shots.map((c) => c.seconds);
     const want = script.shots
       .map((card, i) => ({ card, i, of: spotPrint(card, script.bible) }))
       .filter((x) => !!x.of)
@@ -1518,7 +1527,7 @@ export class CinemaService {
         });
       }
       // A beat into the shot, so it lands with the picture rather than on the cut.
-      list.push({ audio: bytes, at: (starts[i] ?? 0) + Math.min(0.35, card.seconds * 0.15) });
+      list.push({ audio: bytes, at: spotAt(seconds, i) });
     }
     return { list, usd };
   }

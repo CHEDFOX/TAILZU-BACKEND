@@ -42,8 +42,12 @@ export const SKIES = ["studio", "city", "sunset", "overcast", "night", "none"] a
 export type Sky = (typeof SKIES)[number];
 
 /** How the picture moves, if it moves at all. */
-export const MOVES = ["still", "turntable", "orbit", "push"] as const;
+export const MOVES = ["still", "turntable", "orbit", "push", "rise", "truck"] as const;
 export type MoveKind = (typeof MOVES)[number];
+
+/** The surfaces that are not flat: patterns Blender draws itself, from its own nodes, so no image and no UVs are ever needed. */
+export const PATTERNS = ["noise", "wood", "marble", "brick", "checker", "weave", "brushed"] as const;
+export type PatternKind = (typeof PATTERNS)[number];
 
 /** x, y, z in metres. Blender's z is up. */
 export type Vec3 = [number, number, number];
@@ -61,6 +65,16 @@ export interface Material {
   glass?: { ior: number };
   /** How much light passes through a thin thing (paper, a leaf). */
   translucency?: number;
+  /** A surface that is not flat: wood, brick, brushed steel. Drawn by Blender's own nodes on the object's own space. */
+  pattern?: {
+    kind: PatternKind;
+    /** How many repeats across a metre. */
+    scale: number;
+    /** The second colour (#rrggbb). Omitted: a darker shade of `colour`, worked out when the scene is checked. */
+    colour2?: string;
+    /** How much relief it has, 0 to 1. Omitted: what suits the kind. */
+    bump?: number;
+  };
 }
 
 export interface Mod {
@@ -143,7 +157,11 @@ export interface Move {
   seconds: number;
   /** How many frames a second. */
   fps: number;
-  /** turntable and orbit: how far round it goes, in degrees. push: how far the camera moves in, in metres. */
+  /**
+   * turntable and orbit: how far round it goes, in degrees. push: how far the camera moves in, in metres. rise: how far straight
+   * up it goes, in metres (a crane). truck: how far it slides to its own right, in metres (negative: to its left). In both the
+   * camera keeps looking at what it looks at.
+   */
   amount?: number;
 }
 

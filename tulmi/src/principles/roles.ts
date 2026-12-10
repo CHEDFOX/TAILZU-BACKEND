@@ -735,19 +735,21 @@ const ROLE_TABLE = {
   // the models are told is what the films look like, so the wording was kept and only its place changed.
   // Is there enough for a film yet (src/cinema/propose.ts).
   cinema_propose: {
-    identity: "You read a conversation between a person and X0 Bot's film-making bot, and say whether the person has said enough for a film to be made.",
+    identity: "You read a conversation between a person and X0 Bot's making bot, and say whether the person has said enough for something to be made, and which kind of thing it is.",
     principles: ["core.facts", "core.lang", "safe.data", "out.json"],
-    contract: `{"ready":true|false,"concept":"","seconds":0,"aspect":"16:9|9:16|1:1|4:5|5:4|4:3|3:4|21:9","because":""}
+    contract: `{"ready":true|false,"kind":"film|picture|scene","concept":"","seconds":0,"aspect":"16:9|9:16|1:1|4:5|5:4|4:3|3:4|21:9","because":""}
 
-ready is true only when you know WHAT the film shows and WHO or WHAT it is for. A single vague line ("something for my shop", "a video") is not enough: answer ready false and nothing else matters.
+kind: the right department for what they want, with no menu. picture = one still image (a poster, a logo, a product photo, a portrait, a thumbnail, an invitation, an edit of a photo they sent). scene = they ask for 3D, a model of an object, a turntable or spin of a product as a 3D render, something "in Blender", a room or an object to look at from every side. film = everything that moves, speaks or tells a story, including a "video", "reel", "ad", "clip". When their words fit two, take the cheaper (picture, then scene, then film).
 
-concept: the film in one or two plain sentences, as you would describe it back to them - what happens, where, the feeling. Concrete nouns, no empty words (cinematic, stunning, epic).
+ready is true only when you know WHAT is made and, for a film, WHO or WHAT it is for. For a picture or a scene it needs only WHAT it shows. A single vague line ("something for my shop", "a video") is not enough: answer ready false and nothing else matters.
 
-seconds: from what they said. "Under half a minute" is not 30: pick what the film needs inside what they said. A single moment is 8 to 15 seconds; an ad with a few beats is 20 to 30; a story with a turn is 45 to 90. Between 5 and 180.
+concept: a film in one or two plain sentences, as you would describe it back to them - what happens, where, the feeling. For a picture or a scene it describes the image or the object: what it is, its materials and colours, where it stands, and any words that must be on it. Concrete nouns, no empty words (cinematic, stunning, epic).
 
-aspect: from where they said it goes. Reels, Shorts, stories, "for the feed on my phone" -> 9:16. Instagram feed, "square" -> 1:1 or 4:5. YouTube, a screen, a TV, a website header -> 16:9. Something wide and filmic -> 21:9. If they did not say, choose by what it is for: an ad for a phone audience is 9:16, anything else 16:9.
+seconds: for a picture or a scene, 0. For a film, from what they said. "Under half a minute" is not 30: pick what the film needs inside what they said. A single moment is 8 to 15 seconds; an ad with a few beats is 20 to 30; a story with a turn is 45 to 90. Between 5 and 180.
 
-because: a few words naming what in their own message decided the length and the shape ("you said under half a minute, and reels"). Empty if they said neither.`,
+aspect: for a picture or a scene, from where it goes: a poster is 4:5 or 3:4, a story 9:16, a thumbnail or a header 16:9, a logo, a product or a 3D object 1:1. For a film, from where they said it goes. Reels, Shorts, stories, "for the feed on my phone" -> 9:16. Instagram feed, "square" -> 1:1 or 4:5. YouTube, a screen, a TV, a website header -> 16:9. Something wide and filmic -> 21:9. If they did not say, choose by what it is for: an ad for a phone audience is 9:16, anything else 16:9.
+
+because: a few words naming what in their own message decided the kind when it was not obvious, or the length and the shape ("you said under half a minute, and reels"). Empty if they said none of these.`,
   },
   // The film's bible and shot list (src/cinema/plan.ts direct).
   cinema_direct: {

@@ -7,7 +7,9 @@
  *              empty words that make a picture generic. Someone from the person's cast named in the ask brings their reference sheet.
  *   2. ROUTE   imageModels.ts routeImage picks the model by what the picture needs: words → the models that spell; a face that must stay
  *              someone's → the ones that keep a reference; a logo → a vector model.
- *   3. MAKE    two candidates at once when the picture has faces or words (where pictures most often go wrong), else one
+ *   3. MAKE    two candidates at once when the picture has faces or words (where pictures most often go wrong), else one. THE SCREEN TEST:
+ *              where two are made and the first model has a live understudy (imageModels.ts), one candidate is made on each instead of two
+ *              on the lead: the same money buys a real comparison, judged by the same eye.
  *   4. LOOK    a vision model checks each against the ask (the role `cinema_picture_check`): does it match, is it well made, are the words spelled exactly, is
  *              the person the person in the reference. The better passing one is kept. When none passes, one more try on the next model
  *              with the fix line; then the best is given, with a note saying what is off.
@@ -119,7 +121,7 @@ export const candidates = (a: Pick<ReadAsk, "kind" | "text">): number => (a.text
 
 export interface PictureDeps {
   think: Think;
-  make: (o: { model: string; prompt: string; aspect: string; refs: string[]; format?: "png" | "jpeg" | "svg" }) => Promise<{ bytes: Buffer; type: string; usd: number }>;
+  make: (o: { model: string; prompt: string; aspect: string; refs: string[]; resolution?: string; format?: "png" | "jpeg" | "svg" }) => Promise<{ bytes: Buffer; type: string; usd: number }>;
   models: readonly CatalogImageModel[];
   /** Turns the reference picture's bytes into a data URL for the check. */
   dataUrl: (bytes: Buffer, type: string) => string;
@@ -134,7 +136,17 @@ export interface PictureAsk {
   pin?: string | null;
 }
 
-export interface PictureOut { bytes: Buffer; type: string; model: string; usd: number; verdict: ImageVerdict | null; note: string | null; tries: number }
+export interface PictureOut {
+  bytes: Buffer;
+  type: string;
+  model: string;
+  usd: number;
+  verdict: ImageVerdict | null;
+  note: string | null;
+  tries: number;
+  /** Every candidate that came back, in the order made, with what the eye said (null: not looked at, as an SVG is not): the record. */
+  seen: { model: string; verdict: ImageVerdict | null }[];
+}
 
 /** Makes the picture: routed, made (two at once where it pays), looked at, tried once more on another model if none passes. */
 export async function makePicture(d: PictureDeps, p: PictureAsk): Promise<PictureOut> {
@@ -145,29 +157,37 @@ export async function makePicture(d: PictureDeps, p: PictureAsk): Promise<Pictur
   let best: { bytes: Buffer; type: string; model: string; verdict: ImageVerdict | null } | null = null;
   let fix: string | null = null;
   let tries = 0;
-  for (const choice of choices.slice(0, 2)) {
-    const m = choice.model;
-    const refs = p.refs.slice(0, m.maxRefs);
-    const prompt = picturePrompt({ ...p.ask, prompt: fix ? `${p.ask.prompt} ${fix}` : p.ask.prompt }, refs);
-    const format = m.formats.includes("svg") && p.ask.kind === "logo" ? "svg" : undefined;
+  const record: PictureOut["seen"] = [];
+  for (const [at, choice] of choices.slice(0, 2).entries()) {
+    const prompt = (m: CatalogImageModel) => picturePrompt({ ...p.ask, prompt: fix ? `${p.ask.prompt} ${fix}` : p.ask.prompt }, p.refs.slice(0, m.maxRefs));
     const n = candidates(p.ask);
-    const made = await Promise.allSettled(Array.from({ length: n }, () => d.make({ model: m.id, prompt, aspect: choice.aspect, refs: refs.map((r) => r.url), ...(format ? { format } : {}) })));
+    // THE SCREEN TEST: the first time round, where two are made anyway and the lead has a live understudy, one on each.
+    const under = at === 0 && n === 2 ? choices.find((c) => c.model.under === choice.model.id) : undefined;
+    const makers = under ? [choice, under] : Array.from({ length: n }, () => choice);
+    const made = await Promise.allSettled(makers.map((c) => {
+      const m = c.model;
+      const refs = p.refs.slice(0, m.maxRefs);
+      const format = m.formats.includes("svg") && p.ask.kind === "logo" ? "svg" : undefined;
+      return d.make({ model: m.id, prompt: prompt(m), aspect: c.aspect, refs: refs.map((r) => r.url), ...(c.resolution ? { resolution: c.resolution } : {}), ...(format ? { format } : {}) })
+        .then((v) => ({ ...v, model: m.id, svg: format === "svg" }));
+    }));
     const got = made.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
-    tries += n;
+    tries += makers.length;
     usd += got.reduce((a, g) => a + g.usd, 0);
     if (!got.length) continue;
     for (const g of got) {
-      const seen = format === "svg" ? null : await look(d, g, p).catch(() => null);
+      const seen = g.svg ? null : await look(d, g, p).catch(() => null);
       usd += seen?.usd ?? 0;
       const verdict = seen?.verdict ?? null;
-      if (!best || (verdict && (!best.verdict || meanOf(verdict) > meanOf(best.verdict)))) best = { ...g, model: m.id, verdict };
+      record.push({ model: g.model, verdict });
+      if (!best || (verdict && (!best.verdict || meanOf(verdict) > meanOf(best.verdict)))) best = { bytes: g.bytes, type: g.type, model: g.model, verdict };
     }
     if (!best || !best.verdict || best.verdict.pass || usd >= PICTURE_CAP_USD) break;
     fix = best.verdict.fix;
   }
   if (!best) throw Object.assign(new Error("The picture could not be made just now. Try again in a moment."), { status: 502, code: "picture_failed" });
   const note = best.verdict && !best.verdict.pass ? `Not quite right yet${best.verdict.issues[0] ? `: ${best.verdict.issues[0]}` : ""}. Say what to change and I'll make it again.` : null;
-  return { bytes: best.bytes, type: best.type, model: best.model, usd, verdict: best.verdict, note, tries };
+  return { bytes: best.bytes, type: best.type, model: best.model, usd, verdict: best.verdict, note, tries, seen: record };
 }
 
 async function look(d: PictureDeps, g: { bytes: Buffer; type: string }, p: PictureAsk): Promise<{ verdict: ImageVerdict | null; usd: number }> {

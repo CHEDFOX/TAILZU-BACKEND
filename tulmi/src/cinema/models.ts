@@ -38,6 +38,16 @@ export interface VideoModel {
   seed: boolean;
   skus: Record<string, string>;
   passthrough: string[];
+  /** What the list says it can do (`supported_tasks`: "generate", "edit", "extend"). Absent on lists that do not say. */
+  tasks?: string[];
+  /** The kinds of input it takes (`input_modalities[].type`: text, image, video, audio). Absent when the list does not say. */
+  inputs?: string[];
+  /** The inputs it will not run without (`required_input_modalities`). */
+  required?: string[];
+  /** The enlargement it takes (`upscale_factor`), or null when it is not an enlarger. */
+  upscale?: { min: number; max: number } | null;
+  /** The quality settings it offers (`supported_qualities`: "low", "high"). We send none, so it chooses; see usdPerSecond. */
+  qualities?: string[];
 }
 
 export type Trait = "realism" | "faces" | "motion" | "physics" | "camera" | "stylized" | "dialogue" | "text" | "consistency";
@@ -58,6 +68,13 @@ export interface Craft {
    * one of them when this is the camera the shot is likely to get (service.ts artistFor), and the router keeps to it (route.ts can).
    */
   faceFrom?: readonly string[];
+  /**
+   * AN UNDERSTUDY. A model the maker says succeeds one we have judged, which we have not yet judged ourselves. It carries its lead's
+   * scores as they stood when it was added; the router never puts it on before its lead while the lead can do the shot, and takes a little
+   * off its score (route.ts UNDERSTUDY), so it works first as the second camera: on a retake that blames the lead, or a shot the lead
+   * cannot do. It loses the handicap when the record says it has earned the part (`RouteInput.proven`).
+   */
+  under?: string;
 }
 
 /** A model we will use: OpenRouter's facts and our judgment together. */
@@ -80,6 +97,8 @@ export const CRAFT: Readonly<Record<string, Craft>> = {
   // Native sound, a first and a last frame, three to fifteen seconds, and a quarter of Veo 3.1's price: the standard tier's workhorse.
   "google/gemini-omni-1.2-flash": { tier: "standard", dialect: "veo", s: s(4, 4, 4, 4, 4, 3, 5, 3, 4), maxPrompt: 1500 },
   "google/gemini-omni-1.1-flash": { tier: "draft", dialect: "veo", s: s(3, 3, 3, 3, 3, 3, 4, 3, 3), maxPrompt: 1500 },
+  // Not on OpenRouter's list on 10 Dec 2026 (the next five): kept, because a model is used only when live and the Kling dialect stays
+  // tested; each is used again the day it returns.
   "kwaivgi/kling-v3.0-pro": { tier: "premium", dialect: "kling", s: s(4, 4, 5, 4, 5, 4, 3, 2, 4), maxPrompt: 1000 },
   "kwaivgi/kling-v3.0-std": { tier: "standard", dialect: "kling", s: s(4, 4, 4, 3, 4, 4, 3, 2, 4), maxPrompt: 1000 },
   "kwaivgi/kling-video-o1": { tier: "standard", dialect: "kling", s: s(4, 4, 4, 4, 4, 4, 3, 2, 5), maxPrompt: 1000 },
@@ -99,6 +118,11 @@ export const CRAFT: Readonly<Record<string, Craft>> = {
   "runway/gen-4.5": { tier: "premium", dialect: "runway", s: s(4, 4, 5, 4, 5, 5, 0, 2, 4), maxPrompt: 1000 },
   // Five to twenty seconds, up to 4K, its own sound, and a first and a last frame: the long premium shot.
   "black-forest-labs/flux-3-video": { tier: "premium", dialect: "veo", s: s(5, 4, 4, 4, 4, 4, 4, 4, 4), maxPrompt: 1500 },
+  // Its understudy: takes a first frame only, so never a continuing shot (the router needs a last frame for one).
+  "black-forest-labs/flux-3-1-video": { tier: "premium", dialect: "veo", s: s(5, 4, 4, 4, 4, 4, 4, 4, 4), maxPrompt: 1500, under: "black-forest-labs/flux-3-video" },
+  // Understudies for Wan 3.0 and Prime: two to forty-five seconds in one take, a first and a last frame.
+  "alibaba/happywan": { tier: "standard", dialect: "wan", s: s(4, 4, 4, 4, 4, 4, 3, 3, 4), maxPrompt: 1300, under: "alibaba/wan-3.0" },
+  "alibaba/happywan-prime": { tier: "standard", dialect: "wan", s: s(4, 4, 4, 4, 4, 4, 3, 3, 4), maxPrompt: 1300, under: "alibaba/wan-3.0-prime" },
   "alibaba/happyhorse-1.1": { tier: "standard", dialect: "generic", s: s(4, 4, 4, 3, 4, 4, 0, 2, 4), maxPrompt: 1300 },
   "alibaba/happyhorse-1.0": { tier: "draft", dialect: "generic", s: s(3, 3, 3, 3, 3, 4, 0, 2, 3), maxPrompt: 1300 },
   // Up to thirty seconds from one frame, two cents a second at 480p: what a draft board moves on.
@@ -138,6 +162,9 @@ const JOBS: Readonly<Record<string, JobCraft>> = {
   "black-forest-labs/flux-video-edit": { job: "edit", prefer: 2, maxPrompt: 600, fixes: ["text", "artifact", "anatomy", "wardrobe"] },
   "runway/aleph-2": { job: "edit", prefer: 1, maxPrompt: 600, fixes: ["text", "artifact", "anatomy", "wardrobe"] },
   "heygen/avatar-iv": { job: "lipsync", prefer: 2, maxPrompt: 400 },
+  // Avatar IV's successors: behind it until they have been tried live.
+  "heygen/heygen-avatar-6": { job: "lipsync", prefer: 1, maxPrompt: 400 },
+  "heygen/heygen-avatar-6-turbo": { job: "lipsync", prefer: 0, maxPrompt: 400 },
   "black-forest-labs/flux-video-upscale": { job: "upscale", prefer: 2, maxPrompt: 200 },
 };
 
@@ -159,6 +186,9 @@ export function jobCatalog(live: readonly VideoModel[], job: Job): JobModel[] {
   for (const m of live) {
     const c = JOBS[m.id];
     if (!c || c.job !== job) continue;
+    // What the live list says it takes outranks our own list, but only when it says anything: an edit and an enlargement need a clip to
+    // work on, a lip sync needs a recording.
+    if (m.inputs?.length && !m.inputs.includes(job === "lipsync" ? "audio" : "video")) continue;
     const usd = job === "upscale" ? usdPerMegapixelSecond(m) : usdPerSecond(m, { res: "1080p", audio: false, aspect: "16:9" });
     if (usd === null) continue;
     out.push({ ...m, ...c, usd, minUsd: minUsd(m) });
@@ -171,6 +201,20 @@ const TIER_RES: Record<Tier, string> = { draft: "720p", standard: "720p", premiu
 const RES_ORDER = ["360p", "480p", "540p", "720p", "768p", "1080p", "1K", "2K", "4K"];
 
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** The capability fields the list now carries, each read tolerantly: one that is missing or malformed is simply left out. */
+function extras(m: Record<string, unknown>): Pick<VideoModel, "tasks" | "inputs" | "required" | "upscale" | "qualities"> {
+  const o: Pick<VideoModel, "tasks" | "inputs" | "required" | "upscale" | "qualities"> = {};
+  if (Array.isArray(m.supported_tasks)) o.tasks = asStrings(m.supported_tasks);
+  if (Array.isArray(m.input_modalities)) {
+    o.inputs = m.input_modalities.flatMap((x) => (x && typeof x === "object" && typeof (x as { type?: unknown }).type === "string" ? [(x as { type: string }).type] : []));
+  }
+  if (Array.isArray(m.required_input_modalities)) o.required = asStrings(m.required_input_modalities);
+  const u = m.upscale_factor as { min?: unknown; max?: unknown } | null | undefined;
+  if (u && typeof u === "object" && typeof u.min === "number" && typeof u.max === "number" && Number.isFinite(u.min) && Number.isFinite(u.max)) o.upscale = { min: u.min, max: u.max };
+  if (Array.isArray(m.supported_qualities)) o.qualities = asStrings(m.supported_qualities);
+  return o;
+}
 
 /** OpenRouter's model list into ours. Anything malformed is skipped, never thrown. */
 export function parseLive(body: unknown): VideoModel[] {
@@ -197,6 +241,7 @@ export function parseLive(body: unknown): VideoModel[] {
       seed: m.seed === true,
       skus,
       passthrough: asStrings(m.allowed_passthrough_parameters),
+      ...extras(m),
     });
   }
   return out;
@@ -255,7 +300,8 @@ function readSku(key: string, value: string): SkuRead | null {
 
 /**
  * Dollars for one second of video, rendered at `res`, with or without its own sound, from a first frame. The most specific price that fits
- * wins: the resolution named over none, the sound named over none, image-to-video over a price with no mode. Null when none can be read.
+ * wins: the resolution named over none, the sound named over none, image-to-video over a price with no mode; of equally specific prices,
+ * the dearer. Null when none can be read.
  */
 export function usdPerSecond(m: Pick<VideoModel, "skus">, o: { res: string; audio: boolean; aspect: Aspect }): number | null {
   const res = o.res.replace(/k$/, "K");
@@ -273,7 +319,9 @@ export function usdPerSecond(m: Pick<VideoModel, "skus">, o: { res: string; audi
         usd = (r.usdPerUnit * w * h * 24) / 1024;
       }
       const score = (r.res ? 4 : 0) + (r.audio !== null ? 2 : 0) + (r.mode ? 1 : 0);
-      if (!best || score > best.score) best = { usd, score };
+      // Equally specific prices (flux-3-1-video has a low and a high at each resolution): the dearer is set aside, because we send no quality
+      // and must budget for the worse case. The real cost comes back with the take.
+      if (!best || score > best.score || (score === best.score && usd > best.usd)) best = { usd, score };
     }
     return best ? Math.round(best.usd * 1e6) / 1e6 : null;
   };

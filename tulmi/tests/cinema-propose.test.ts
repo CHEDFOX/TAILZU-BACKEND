@@ -5,6 +5,7 @@
  *   - the length and the shape come back clamped to what we can actually film, never trusted as given
  *   - a proposal that is not ready, or is missing its concept, draws no card
  *   - the ladder on the card always holds the length that was proposed, in its place
+ *   - the right department: a film, a picture or a 3D creation, read from the answer and a film when it is not said
  */
 import { describe, expect, it } from "vitest";
 import { LADDER, clampSeconds, lengthsFor, propose, readProposal, SECONDS_MAX, SECONDS_MIN } from "../src/cinema/propose.js";
@@ -82,5 +83,54 @@ describe("the ladder on the card", () => {
     expect(lengthsFor(30)).toEqual([...LADDER]);
     expect(lengthsFor(7)).toEqual([7, 10, 15, 20, 30, 45, 60, 90, 120]);
     expect(lengthsFor(180)).toEqual([10, 15, 20, 30, 45, 60, 90, 120, 180]);
+  });
+});
+
+describe("the right department", () => {
+  const base = { ready: true, concept: "A poster for a cafe's Diwali offer, marigolds and diyas" };
+
+  it("reads the kind, and means a film when it is absent or not one we make", () => {
+    expect(readProposal({ ...base, kind: "picture", seconds: 0, aspect: "4:5" })!.kind).toBe("picture");
+    expect(readProposal({ ...base, kind: "scene", seconds: 0, aspect: "1:1" })!.kind).toBe("scene");
+    expect(readProposal({ ...base, kind: "film", seconds: 20, aspect: "9:16" })!.kind).toBe("film");
+    expect(readProposal({ ...base, seconds: 20, aspect: "9:16" })!.kind).toBe("film");
+    expect(readProposal({ ...base, kind: "hologram", seconds: 20 })!.kind).toBe("film");
+    expect(readProposal({ ...base, kind: 3, seconds: 20 })!.kind).toBe("film");
+  });
+
+  it("asks a picture or a 3D creation for no length: 0 or missing is ready", () => {
+    for (const kind of ["picture", "scene"] as const) {
+      expect(readProposal({ ...base, kind, seconds: 0 })).toMatchObject({ kind, seconds: SECONDS_MIN });
+      expect(readProposal({ ...base, kind })).toMatchObject({ kind, seconds: SECONDS_MIN });
+      expect(readProposal({ ...base, kind, seconds: "soon" })).toMatchObject({ kind, seconds: SECONDS_MIN });
+    }
+  });
+
+  it("still refuses a film that has no length, as before", () => {
+    expect(readProposal({ ...base, kind: "film", aspect: "9:16" })).toBeNull();
+    expect(readProposal({ ...base, kind: "film", seconds: 0 })).toBeNull();
+    expect(readProposal({ ...base, aspect: "9:16" })).toBeNull();
+  });
+
+  it("chooses a shape by kind when none is given, and keeps any shape we make", () => {
+    expect(readProposal({ ...base, kind: "picture" })!.aspect).toBe("1:1");
+    expect(readProposal({ ...base, kind: "scene", aspect: "banana" })!.aspect).toBe("1:1");
+    expect(readProposal({ ...base, seconds: 20 })!.aspect).toBe("9:16");
+    expect(readProposal({ ...base, kind: "picture", aspect: "3:4" })!.aspect).toBe("3:4");
+    expect(readProposal({ ...base, kind: "picture", aspect: "5:4" })!.aspect).toBe("5:4");
+    expect(readProposal({ ...base, kind: "picture", aspect: "21:9" })!.aspect).toBe("21:9");
+  });
+
+  it("proposes nothing for nonsense, whatever its kind", () => {
+    expect(readProposal({ ready: true, kind: "picture", concept: "chai" })).toBeNull();
+    expect(readProposal({ ready: false, kind: "scene", concept: base.concept })).toBeNull();
+    expect(readProposal({ kind: "picture", concept: base.concept })).toBeNull();
+    expect(readProposal("a poster please")).toBeNull();
+  });
+
+  it("carries the kind through a whole reading of the talk", async () => {
+    const t = think({ ready: true, kind: "scene", concept: "A matte black Bluetooth speaker on a walnut desk", seconds: 0, aspect: "1:1", because: "you asked for 3D" });
+    const out = await propose(t, talk("a 3D model of my speaker, matte black", "Any setting?", "on a wooden desk"));
+    expect(out.proposal).toMatchObject({ kind: "scene", aspect: "1:1", because: "you asked for 3D" });
   });
 });

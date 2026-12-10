@@ -14,7 +14,8 @@
  *   DELETE /v1/cinema/films/:id                      the film and its files -> { ok: true }
  *   POST   /v1/cinema/films/:id/cast/:key            keep a person of the film in their cast -> { character }
  *   DELETE /v1/cinema/cast/:key                      -> { ok: true }
- *   POST   /v1/cinema/pictures                       { words, photos?: [{ data (base64), type }], tier? } -> 201 { picture }
+ *   POST   /v1/cinema/pictures                       { words, photos?: [{ data (base64), type }], tier?, aspect?, session? } -> 201 { picture }
+ *                                                     `aspect`: the shape they chose (else the one read from the words); `session`: made in that talk
  *   DELETE /v1/cinema/pictures/:id                   -> { ok: true }
  * The same bot's 3D (src/cinema/scene, docs/cinema-3d.md) — a scene built as data, rendered by Blender here:
  *   GET    /v1/cinema/scenes                         -> { render: { ok, version }, scenes: [SceneView] }
@@ -289,7 +290,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       photos.push({ url: `data:${type};base64,${data}`, type });
     }
     if (!(await allowed(got.user, reply))) return reply;
-    try { return send(reply, { picture: await got.s.picture(got.user.id, { words: str(b.words), photos, tier: str(b.tier) }) }, 201); } catch (err) { return fail(reply, err); }
+    try { return send(reply, { picture: await got.s.picture(got.user.id, { words: str(b.words), photos, tier: str(b.tier), ...(str(b.aspect) ? { aspect: str(b.aspect) } : {}), ...(str(b.session) ? { session: str(b.session) } : {}) }) }, 201); } catch (err) { return fail(reply, err); }
   });
 
   app.delete(`${BASE}/pictures/:id`, rl, async (req, reply) => {

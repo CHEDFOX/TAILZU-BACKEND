@@ -13,6 +13,9 @@
  *   - a model of a higher tier than the film's is never used
  *   - a model already blamed for this shot (qc.ts) is skipped on a retake, unless nothing else is left
  *
+ * An UNDERSTUDY (models.ts Craft.under) is a model the maker says succeeds one we have judged, not yet judged by us: it is marked down a
+ * little and never goes on before its lead while the lead can do the shot, so it works first as the second camera.
+ *
  * The answer is a ranked list: the first is used, and a retake that blames the model moves down it.
  */
 import { renderRes, snapSeconds, tierRank, usdPerSecond, type CatalogModel, type Job, type JobModel, type Trait } from "./models.js";
@@ -48,6 +51,26 @@ export function needs(card: ShotCard, style: Style): Record<Trait, number> {
     text: card.text ? 1 : 0,
     consistency: people ? 0.8 : 0.3,
   };
+}
+
+/**
+ * What an understudy's score has taken off. It carries its lead's scores, so without this it would tie the lead and win on a cheaper price;
+ * with it, it comes on first only when the lead is out (blamed, or unable to do the shot). Never rank it above its lead (seatUnderstudies).
+ */
+export const UNDERSTUDY = 0.75;
+
+/**
+ * Seats each understudy no higher than just after its lead, when the lead is in the same list. An understudy whose lead is not in the list
+ * (blamed, not live, unable to do the shot) stays where its own score puts it, and so does one the record says has earned the part.
+ */
+export function seatUnderstudies<T>(picks: T[], idOf: (t: T) => string, underOf: (t: T) => string | undefined, proven: ReadonlySet<string>): void {
+  for (const u of picks.filter((p) => underOf(p) && !proven.has(idOf(p)))) {
+    const at = picks.indexOf(u);
+    const lead = picks.findIndex((p) => idOf(p) === underOf(u));
+    if (lead < 0 || at > lead) continue;
+    picks.splice(at, 1);
+    picks.splice(lead, 0, u);
+  }
 }
 
 /** How much a dollar a second costs in score, by tier: a draft is mostly about the price, a premium film mostly about the picture. */
@@ -86,6 +109,8 @@ export interface RouteInput {
    * is one of the makers it accepts.
    */
   frameBy?: string | null;
+  /** The understudies (models.ts Craft.under) the record says have earned the part: no handicap, and no waiting behind their lead. */
+  proven?: readonly string[];
 }
 
 /** Whether a shot shows people a maker might take for real ones: live action with someone in it. */
@@ -98,6 +123,7 @@ export function route(i: RouteInput): Choice[] {
   const able = i.models.filter((m) => can(m, i));
   const fresh = able.filter((m) => !blamed.has(m.id));
   const pool = fresh.length ? fresh : able;
+  const proven = new Set(i.proven ?? []);
   const picks: Choice[] = [];
   for (const m of pool) {
     const shot = filmedAs(m, i.aspect);
@@ -112,10 +138,12 @@ export function route(i: RouteInput): Choice[] {
     const off = Math.abs(seconds - i.card.seconds) * 0.6;
     // A shape the model cannot make is filmed in the nearest it can and cropped in the cut: good, but a little of the frame is lost.
     const cropped = shot === i.aspect ? 0 : 0.6;
-    const score = Math.round((fit - usd * PRICE_WEIGHT[i.tier] - off - cropped) * 100) / 100;
+    const handicap = m.under && !proven.has(m.id) ? UNDERSTUDY : 0;
+    const score = Math.round((fit - usd * PRICE_WEIGHT[i.tier] - off - cropped - handicap) * 100) / 100;
     picks.push({ model: m, filmedAs: shot, seconds, res, audio, usd, score });
   }
   picks.sort((a, b) => b.score - a.score || a.usd - b.usd);
+  seatUnderstudies(picks, (p) => p.model.id, (p) => p.model.under, proven);
   const pinned = i.card.pin ? picks.findIndex((p) => p.model.id === i.card.pin) : -1;
   if (pinned > 0) picks.unshift(...picks.splice(pinned, 1));
   return picks;

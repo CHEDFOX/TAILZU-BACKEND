@@ -19,6 +19,10 @@ import { frameOf } from "../src/cinema/cut.js";
 import { ASPECTS, filmShape } from "../src/cinema/types.js";
 import { editUsd, editable, filmedAs, needs, pickJob, route, wantsAudio, wantsLipSync, whyNone } from "../src/cinema/route.js";
 import { bible, card, imageModels, liveVideo, shots, videoModels } from "./cinema-rig.js";
+import { pictureResolution, type CatalogImageModel } from "../src/cinema/imageModels.js";
+import { CRAFT, parseLive, type CatalogModel } from "../src/cinema/models.js";
+import { UNDERSTUDY } from "../src/cinema/route.js";
+import { datedImageModels, datedVideoBody, datedVideoLive, datedVideoModels } from "./cinema-dated.js";
 
 const FX = 88;
 
@@ -434,5 +438,152 @@ describe("the price", () => {
     const silent = videoModels().filter((m) => !m.audio);
     const q = filmQuote(script, { aspect: "16:9", tier: "premium" }, silent, FX);
     expect(q.missing).toEqual([4]);
+  });
+});
+
+describe("the lists as read on 10 Dec 2026", () => {
+  const live = datedVideoLive();
+  const byId = (id: string) => live.find((m) => m.id === id)!;
+
+  it("reads all thirty-three, and what the list now says about each", () => {
+    expect(live).toHaveLength(33);
+    expect(byId("alibaba/happywan").tasks).toEqual(["generate", "edit", "extend"]);
+    expect(byId("alibaba/happywan").inputs).toEqual(["text", "image", "video", "audio"]);
+    expect(byId("alibaba/happywan").required).toEqual(["text"]);
+    expect(byId("black-forest-labs/flux-3-1-video").qualities).toEqual(["low", "high"]);
+    expect(byId("black-forest-labs/flux-video-upscale").upscale).toEqual({ min: 1.5, max: 3 });
+    expect(byId("heygen/avatar-iv").required).toEqual(["image", "audio"]);
+  });
+
+  it("drops a duration of -1", () => {
+    expect(datedVideoBody()).toMatchObject({ data: expect.arrayContaining([expect.objectContaining({ id: "bytedance/seedance-2.5", supported_durations: expect.arrayContaining([-1]) })]) });
+    expect(byId("bytedance/seedance-2.5").durations.every((d) => d > 0)).toBe(true);
+    expect(byId("bytedance/seedance-2.5").durations[0]).toBe(4);
+  });
+
+  it("skips whatever is malformed and never throws", () => {
+    const [m] = parseLive({ data: [{ id: "x/y", supported_tasks: "generate", input_modalities: [null, { type: 3 }, { type: "text" }, "video"], required_input_modalities: ["text", 4], upscale_factor: { min: "a", max: 2 }, supported_qualities: [1, "low"] }] });
+    expect(m).toMatchObject({ id: "x/y", inputs: ["text"], required: ["text"], qualities: ["low"] });
+    expect(m!.tasks).toBeUndefined();
+    expect(m!.upscale).toBeUndefined();
+    const [bare] = parseLive({ data: [{ id: "a/b" }] });
+    expect(bare!.inputs).toBeUndefined();
+  });
+
+  it("catalogs the three understudies, none of the five retired, and prices every model", () => {
+    const cat = datedVideoModels();
+    const get = (id: string) => cat.find((m) => m.id === id);
+    expect(get("black-forest-labs/flux-3-1-video")?.under).toBe("black-forest-labs/flux-3-video");
+    expect(get("alibaba/happywan")?.under).toBe("alibaba/wan-3.0");
+    expect(get("alibaba/happywan-prime")?.under).toBe("alibaba/wan-3.0-prime");
+    for (const id of ["kwaivgi/kling-v3.0-pro", "kwaivgi/kling-v3.0-std", "kwaivgi/kling-video-o1", "alibaba/wan-2.6", "alibaba/wan-2.7"]) {
+      expect(get(id), id).toBeUndefined();
+      expect(CRAFT[id], `${id} is kept in CRAFT`).toBeDefined();
+    }
+    for (const m of cat) expect(usdPerSecond(m, { res: renderRes(m, m.tier), audio: false, aspect: "16:9" }), m.id).not.toBeNull();
+  });
+
+  it("sets aside the dearer of two equally specific prices, and never a reference price", () => {
+    const m = byId("black-forest-labs/flux-3-1-video");
+    expect(usdPerSecond(m, { res: "720p", audio: false, aspect: "16:9" })).toBe(0.12);
+    expect(usdPerSecond(m, { res: "1080p", audio: false, aspect: "16:9" })).toBe(0.22);
+    // The order the prices are written in does not decide it.
+    const flipped = { skus: Object.fromEntries(Object.entries(m.skus).reverse()) };
+    expect(usdPerSecond(flipped, { res: "720p", audio: false, aspect: "16:9" })).toBe(0.12);
+  });
+
+  it("puts Avatar IV first for a lip sync, then Avatar 6, then its Turbo", () => {
+    expect(jobCatalog(live, "lipsync").map((m) => m.id)).toEqual(["heygen/avatar-iv", "heygen/heygen-avatar-6", "heygen/heygen-avatar-6-turbo"]);
+  });
+
+  it("leaves out a one-job model the list says cannot take what its job needs, and trusts our own list when it says nothing", () => {
+    const edit = byId("black-forest-labs/flux-video-edit");
+    const noVideo = { ...edit, id: "runway/aleph-2", inputs: ["text", "image"] };
+    const silent = { ...edit, id: "runway/aleph-2" };
+    delete silent.inputs;
+    expect(jobCatalog([edit, noVideo], "edit").map((m) => m.id)).toEqual(["black-forest-labs/flux-video-edit"]);
+    expect(jobCatalog([edit, silent], "edit").map((m) => m.id).sort()).toEqual(["black-forest-labs/flux-video-edit", "runway/aleph-2"]);
+    const up = byId("black-forest-labs/flux-video-upscale");
+    expect(jobCatalog([{ ...up, inputs: ["text", "image"] }], "upscale")).toEqual([]);
+    expect(jobCatalog([up], "upscale")).toHaveLength(1);
+    const lip = byId("heygen/avatar-iv");
+    expect(jobCatalog([{ ...lip, inputs: ["text", "image"] }], "lipsync")).toEqual([]);
+  });
+});
+
+describe("understudies", () => {
+  const video = datedVideoModels();
+  const lead = video.find((m) => m.id === "black-forest-labs/flux-3-video")!;
+  const understudy = video.find((m) => m.id === "black-forest-labs/flux-3-1-video")!;
+  const ranked = (over: Partial<Parameters<typeof route>[0]> = {}, models: CatalogModel[] = [lead, understudy]) =>
+    route({ card: card(1, { cast: [], text: "OPEN", motion: 0 }), style: "live", aspect: "16:9", tier: "premium", models, ...over }).map((c) => c.model.id);
+
+  it("takes a little off the understudy's score, and none once it is proven", () => {
+    const score = (o: Partial<Parameters<typeof route>[0]> = {}) => route({ card: card(1, { cast: [] }), style: "live", aspect: "16:9", tier: "premium", models: [understudy], ...o })[0]!.score;
+    expect(UNDERSTUDY).toBe(0.75);
+    expect(Math.round((score({ proven: [understudy.id] }) - score()) * 100) / 100).toBe(UNDERSTUDY);
+  });
+
+  it("never goes on before its lead while the lead can do the shot", () => {
+    expect(ranked()).toEqual([lead.id, understudy.id]);
+    // Even when it would outscore its lead: a better-scored copy still waits behind.
+    const better = { ...understudy, s: { ...understudy.s, realism: 5, text: 5, faces: 5, motion: 5 }, id: "x/better", under: lead.id };
+    const worse = { ...lead, s: { ...lead.s, text: 0, realism: 0 } };
+    expect(ranked({}, [worse, better])).toEqual([worse.id, better.id]);
+  });
+
+  it("goes first when its lead is blamed", () => {
+    expect(ranked({ blamed: [lead.id] })).toEqual([understudy.id]);
+  });
+
+  it("goes first when its lead cannot do the shot: a continuing shot needs a last frame, and Flux 3.1 takes only a first", () => {
+    expect(understudy.last).toBe(false);
+    expect(ranked({ card: card(1, { cast: [], link: "continue" }) })).toEqual([lead.id]);
+    // Where the lead cannot (no sound for a line), the understudy goes on alone.
+    const mute = { ...lead, audio: false };
+    expect(ranked({ card: card(1, { cast: ["ravi"], lines: [{ who: "ravi", text: "Hi." }] }) }, [mute, understudy])).toEqual([understudy.id]);
+  });
+
+  it("goes first on a retake that blames the lead, when it scores best of the rest", () => {
+    const all = video.filter((m) => m.tier === "premium");
+    const first = ranked({}, all);
+    const next = ranked({ blamed: [first[0]!] }, all);
+    expect(next).not.toContain(first[0]);
+    const other = { ...understudy, id: "x/other", under: undefined, s: { ...understudy.s, text: 1, realism: 1 } };
+    expect(ranked({ blamed: [lead.id] }, [lead, other, understudy])[0]).toBe(understudy.id);
+  });
+
+  it("loses the handicap and the waiting once the record says it has earned the part", () => {
+    const better = { ...understudy, s: { ...understudy.s, realism: 5, text: 5, faces: 5, motion: 5, camera: 5 } };
+    const worse = { ...lead, s: { ...lead.s, text: 0, realism: 0 } };
+    expect(ranked({}, [worse, better])).toEqual([worse.id, better.id]);
+    expect(ranked({ proven: [better.id] }, [worse, better])).toEqual([better.id, worse.id]);
+  });
+
+  it("holds for pictures too: behind its lead, first when the lead is out, free once proven", () => {
+    const imgs = datedImageModels();
+    const ask = { kind: "portrait" as const, text: null, refs: 0, aspect: "1:1", tier: "standard" as const };
+    const ids = (models: CatalogImageModel[], o?: { proven?: string[] }) => routeImage(ask, models, o).map((c) => c.model.id);
+    const lead = "google/gemini-nano-banana-2.1";
+    const under = "google/gemini-nano-banana-3";
+    const full = ids(imgs);
+    expect(full.indexOf(under)).toBeGreaterThan(full.indexOf(lead));
+    expect(ids(imgs.filter((m) => m.id !== lead))).toContain(under);
+    // A better-scored understudy still waits behind its lead, unless proven.
+    const pool = imgs.filter((m) => m.id === lead || m.id === under).map((m) => (m.id === under ? { ...m, s: { ...m.s, realism: 5, faces: 5 } } : { ...m, s: { ...m.s, realism: 1, faces: 1 } }));
+    expect(ids(pool)).toEqual([lead, under]);
+    expect(ids(pool, { proven: [under] })).toEqual([under, lead]);
+  });
+
+  it("asks a premium picture for a size and scales the rough price", () => {
+    const m = datedImageModels().find((x) => x.id === "google/gemini-3-pro-image")!;
+    const [c] = routeImage({ kind: "photo", text: null, refs: 0, aspect: "1:1", tier: "premium", pin: m.id }, [m]);
+    expect(c!.resolution).toBe(pictureResolution(m, "premium"));
+    expect(c!.resolution).toBe("4K");
+    expect(c!.usd).toBeCloseTo(m.usd * 1.8, 6);
+    const [d] = routeImage({ kind: "photo", text: null, refs: 0, aspect: "1:1", tier: "premium" }, [{ ...m, resolutions: ["1K", "2K"] }]);
+    expect(d!.usd).toBeCloseTo(m.usd * 1.3, 6);
+    const [e] = routeImage({ kind: "photo", text: null, refs: 0, aspect: "1:1", tier: "premium" }, [{ ...m, resolutions: [] }]);
+    expect(e).toMatchObject({ resolution: "", usd: m.usd });
   });
 });

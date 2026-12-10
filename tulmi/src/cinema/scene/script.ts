@@ -13,8 +13,8 @@
  *
  * Nothing here reads the environment, a store or a model.
  */
-import { frameCount } from "./check.js";
-import type { Light, Material, Mod, Obj, Scene, Vec3 } from "./types.js";
+import { darker, frameCount } from "./check.js";
+import type { Light, Material, Mod, Obj, PatternKind, Scene, Vec3 } from "./types.js";
 
 /** Numbers as the script writes them: six places, no exponent, so the same scene is the same text. */
 const n = (v: number): string => {
@@ -56,7 +56,7 @@ def point_at(ob, target):
         return
     ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 
-def mat(name, colour, metallic, roughness, emit, emit_strength, ior, transmission, translucency):
+def mat(name, colour, metallic, roughness, emit, emit_strength, ior, transmission, translucency, pat=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -80,14 +80,176 @@ def mat(name, colour, metallic, roughness, emit, emit_strength, ior, transmissio
             if key in b.inputs:
                 b.inputs[key].default_value = translucency
                 break
+    if pat:
+        pattern(m, b, roughness, **pat)
     return m
 
 def wear(ob, m):
     if m is None or ob.type not in {"MESH", "CURVE", "FONT"}:
         return
+    if "cin_scale" in m:
+        # A pattern repeats across a metre of THIS object, so its own size is folded in and a scaled cube is not stretched.
+        try:
+            m = m.copy()
+            k = tuple(m["cin_scale"])
+            m.node_tree.nodes["cin_map"].inputs["Scale"].default_value = (k[0] * abs(ob.scale[0]), k[1] * abs(ob.scale[1]), k[2] * abs(ob.scale[2]))
+        except Exception as e:
+            print("cinema: pattern not fitted (", e, ")")
     ob.data.materials.clear()
     ob.data.materials.append(m)
 `;
+
+/** Written only into a script whose scene has a pattern, so a scene without one is the script it always was. */
+const PATTERN_PY = `def pattern(m, b, roughness, kind, scale, colour, colour2, bump, aspect, lo, hi, hard):
+    """A surface that is not flat, from Blender's own nodes and the object's own space (no image, no UVs). Texture Coordinate
+    (Object) -> Mapping -> the texture -> a ColorRamp between two colours -> Base Color, and the texture's factor -> Bump -> Normal.
+    Blender's wave texture runs 20 times per unit and its checker's squares are a unit wide, so those are set so that "scale" means
+    repeats across a metre, whichever texture it is. Whatever this build lacks leaves the plain colour behind: a scene that still renders."""
+    nt = m.node_tree
+    made = []
+    def node(kind_):
+        x = nt.nodes.new(kind_)
+        made.append(x)
+        return x
+    def give(x, key, v):
+        if key in x.inputs:
+            x.inputs[key].default_value = v
+    try:
+        tc = node("ShaderNodeTexCoord")
+        mp = node("ShaderNodeMapping")
+        mp.name = "cin_map"
+        mp.inputs["Scale"].default_value = (scale * aspect[0], scale * aspect[1], scale * aspect[2])
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+        if kind in ("noise", "brushed"):
+            t = node("ShaderNodeTexNoise")
+            give(t, "Scale", 1.0)
+            give(t, "Detail", 6.0 if kind == "noise" else 3.0)
+            give(t, "Roughness", 0.55)
+            nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+            fac = t.outputs["Fac"]
+        elif kind in ("wood", "marble"):
+            t = node("ShaderNodeTexWave")
+            t.wave_type = "BANDS"
+            t.bands_direction = "X" if kind == "wood" else "DIAGONAL"
+            t.wave_profile = "SIN"
+            give(t, "Scale", 0.3142)
+            give(t, "Distortion", 5.0 if kind == "wood" else 9.0)
+            give(t, "Detail", 3.0)
+            give(t, "Detail Scale", 1.5)
+            give(t, "Detail Roughness", 0.6)
+            nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+            fac = t.outputs["Fac"]
+        elif kind == "checker":
+            t = node("ShaderNodeTexChecker")
+            give(t, "Scale", 0.5)
+            nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+            fac = t.outputs["Fac"]
+        else:
+            # Brick and weave are flat patterns: drawn on one plane they would be streaks on any face edge-on to it. So they are
+            # drawn on all three planes of the object's own space, and each face takes the one it lies in (by its object-space normal).
+            def flat(vec):
+                if kind == "brick":
+                    t = node("ShaderNodeTexBrick")
+                    give(t, "Scale", 1.0)
+                    give(t, "Mortar Size", 0.03)
+                    give(t, "Brick Width", 1.0)
+                    give(t, "Row Height", 0.33)
+                    nt.links.new(vec, t.inputs["Vector"])
+                    return t.outputs["Fac"]
+                # weave: bands one way times bands the other, which reads as threads going over and under
+                ta = node("ShaderNodeTexWave")
+                tb = node("ShaderNodeTexWave")
+                for w, d in ((ta, "X"), (tb, "Y")):
+                    w.wave_type = "BANDS"
+                    w.bands_direction = d
+                    w.wave_profile = "SIN"
+                    give(w, "Scale", 0.3142)
+                    give(w, "Distortion", 0.0)
+                    nt.links.new(vec, w.inputs["Vector"])
+                both = node("ShaderNodeMath")
+                both.operation = "MULTIPLY"
+                nt.links.new(ta.outputs["Fac"], both.inputs[0])
+                nt.links.new(tb.outputs["Fac"], both.inputs[1])
+                return both.outputs["Value"]
+            at = node("ShaderNodeSeparateXYZ")
+            nt.links.new(mp.outputs["Vector"], at.inputs["Vector"])
+            nrm = node("ShaderNodeSeparateXYZ")
+            nt.links.new(tc.outputs["Normal"], nrm.inputs["Vector"])
+            fac = None
+            for u, v, w in (("X", "Y", "Z"), ("X", "Z", "Y"), ("Y", "Z", "X")):
+                flat_uv = node("ShaderNodeCombineXYZ")
+                nt.links.new(at.outputs[u], flat_uv.inputs["X"])
+                nt.links.new(at.outputs[v], flat_uv.inputs["Y"])
+                f = flat(flat_uv.outputs["Vector"])
+                side = node("ShaderNodeMath")
+                side.operation = "ABSOLUTE"
+                nt.links.new(nrm.outputs[w], side.inputs[0])
+                faces = node("ShaderNodeMath")
+                faces.operation = "GREATER_THAN"
+                nt.links.new(side.outputs["Value"], faces.inputs[0])
+                faces.inputs[1].default_value = 0.6
+                part = node("ShaderNodeMath")
+                part.operation = "MULTIPLY"
+                nt.links.new(f, part.inputs[0])
+                nt.links.new(faces.outputs["Value"], part.inputs[1])
+                if fac is None:
+                    fac = part.outputs["Value"]
+                else:
+                    acc = node("ShaderNodeMath")
+                    acc.operation = "ADD"
+                    nt.links.new(fac, acc.inputs[0])
+                    nt.links.new(part.outputs["Value"], acc.inputs[1])
+                    fac = acc.outputs["Value"]
+        ramp = node("ShaderNodeValToRGB")
+        ramp.color_ramp.interpolation = "CONSTANT" if hard else "LINEAR"
+        ramp.color_ramp.elements[0].position = lo
+        ramp.color_ramp.elements[1].position = hi
+        if kind == "brushed":
+            # Brushed metal is not a colour: the grain is in how rough it is, so the ramp goes to Roughness instead.
+            a = max(0.0, roughness * 0.55)
+            c = min(1.0, roughness * 1.25 + 0.1)
+            ramp.color_ramp.elements[0].color = (a, a, a, 1.0)
+            ramp.color_ramp.elements[1].color = (c, c, c, 1.0)
+        else:
+            ramp.color_ramp.elements[0].color = colour
+            ramp.color_ramp.elements[1].color = colour2
+        nt.links.new(fac, ramp.inputs["Fac"])
+        if bump > 0:
+            bp = node("ShaderNodeBump")
+            give(bp, "Strength", bump)
+            give(bp, "Distance", 0.02)
+            nt.links.new(fac, bp.inputs["Height"])
+        # Joined to the surface last, so a build that fails half way has joined nothing.
+        nt.links.new(ramp.outputs["Color"], b.inputs["Roughness" if kind == "brushed" else "Base Color"])
+        if bump > 0:
+            nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+        m["cin_scale"] = [scale * aspect[0], scale * aspect[1], scale * aspect[2]]
+    except Exception as e:
+        for x in made:
+            nt.nodes.remove(x)
+        print("cinema: no pattern on", m.name, "(", e, ")")
+`;
+
+/**
+ * How each pattern is drawn, as numbers: which way its coordinates are stretched (wood runs along x, brushed grain very long
+ * along x), and where the ramp between the two colours starts and ends (a hard step for a checker and for brick joints).
+ */
+const PATTERN_LOOK: Record<PatternKind, { aspect: Vec3; lo: number; hi: number; hard: boolean }> = {
+  noise: { aspect: [1, 1, 1], lo: 0.35, hi: 0.65, hard: false },
+  wood: { aspect: [1, 0.12, 0.12], lo: 0.2, hi: 0.8, hard: false },
+  marble: { aspect: [1, 1, 1], lo: 0.3, hi: 0.8, hard: false },
+  brick: { aspect: [1, 1, 1], lo: 0.5, hi: 0.5, hard: true },
+  checker: { aspect: [1, 1, 1], lo: 0.5, hi: 0.5, hard: true },
+  weave: { aspect: [1, 1, 1], lo: 0.1, hi: 0.9, hard: false },
+  brushed: { aspect: [0.03, 1, 1], lo: 0.25, hi: 0.75, hard: false },
+};
+
+function patternPy(m: Material): string {
+  const p = m.pattern;
+  if (!p) return "";
+  const look = PATTERN_LOOK[p.kind];
+  return `, {"kind": ${py(p.kind)}, "scale": ${n(p.scale)}, "colour": ${rgb(m.colour)}, "colour2": ${rgb(p.colour2 ?? darker(m.colour))}, "bump": ${n(p.bump ?? 0)}, "aspect": ${v3(look.aspect)}, "lo": ${n(look.lo)}, "hi": ${n(look.hi)}, "hard": ${look.hard ? "True" : "False"}}`;
+}
 
 function materialsPy(materials: Record<string, Material>): string {
   const out: string[] = ["", "# ---- materials"];
@@ -97,7 +259,7 @@ function materialsPy(materials: Record<string, Material>): string {
     const strength = m.emission ? n(m.emission.strength) : "0";
     const ior = m.glass ? n(m.glass.ior) : "1.45";
     const transmission = m.glass ? "1.0" : "0";
-    out.push(`M[${py(key)}] = mat(${py(key)}, ${rgb(m.colour)}, ${n(m.metallic)}, ${n(m.roughness)}, ${emit}, ${strength}, ${ior}, ${transmission}, ${n(m.translucency ?? 0)})`);
+    out.push(`M[${py(key)}] = mat(${py(key)}, ${rgb(m.colour)}, ${n(m.metallic)}, ${n(m.roughness)}, ${emit}, ${strength}, ${ior}, ${transmission}, ${n(m.translucency ?? 0)}${patternPy(m)})`);
   }
   return out.join("\n");
 }
@@ -295,6 +457,30 @@ function movePy(scene: Scene): string {
     lines.push(`CAM.keyframe_insert("location", frame=1)`);
     lines.push(`CAM.location = _from + _dir * ${n(move.amount ?? 1)}`);
     lines.push(`CAM.keyframe_insert("location", frame=${frames})`);
+  } else if (move.kind === "rise" || move.kind === "truck") {
+    // A crane up, or a slide to the side, and the camera never stops looking at what it looks at: a Track To to an empty where
+    // `camera.to` is, so only where it STANDS moves. Blender's own eased keyframes (no interpolation set) start and stop gently.
+    lines.push(`bpy.ops.object.empty_add(location=${to})`);
+    lines.push(`AIM = bpy.context.view_layer.objects.active`);
+    lines.push(`AIM.name = "aim"`);
+    lines.push(`_c = CAM.constraints.new("TRACK_TO")`);
+    lines.push(`_c.target = AIM`);
+    lines.push(`_c.track_axis = "TRACK_NEGATIVE_Z"`);
+    lines.push(`_c.up_axis = "UP_Y"`);
+    lines.push(`_from = Vector(${v3(scene.camera.at)})`);
+    if (move.kind === "rise") {
+      lines.push(`_step = Vector((0, 0, ${n(move.amount ?? 1)}))`);
+    } else {
+      // To its own right: the way it looks, crossed with up. Looking straight down has no right, so the world's x stands in.
+      lines.push(`_look = (Vector(${to}) - _from).normalized()`);
+      lines.push(`_right = _look.cross(Vector((0, 0, 1)))`);
+      lines.push(`_right = _right.normalized() if _right.length > 1e-6 else Vector((1, 0, 0))`);
+      lines.push(`_step = _right * ${n(move.amount ?? 1)}`);
+    }
+    lines.push(`CAM.location = _from`);
+    lines.push(`CAM.keyframe_insert("location", frame=1)`);
+    lines.push(`CAM.location = _from + _step`);
+    lines.push(`CAM.keyframe_insert("location", frame=${frames})`);
   }
   return lines.join("\n");
 }
@@ -304,12 +490,33 @@ export interface ScriptOpts {
   preview?: boolean;
   /** Render only this one frame of a move (the middle of a turntable says more than its first frame). */
   frame?: number;
+  /**
+   * Also export the scene as one binary glTF, scene.glb, after the render: the model to take away, for any 3D program. Never for a
+   * preview, and the side views do not ask for it. It costs a render nothing: a build that cannot export prints a line and goes on.
+   */
+  glb?: boolean;
 }
 
 /** A checked scene as the script that builds and renders it. The same scene gives the same text, byte for byte. */
 
 /** Denoise where the build has the denoiser, never where it has not (see the render settings below). */
 export const DENOISE = `S.cycles.use_denoising = bool(getattr(bpy.app.build_options, "openimagedenoise", False))`;
+
+/**
+ * THE MODEL TO TAKE AWAY. After the render, so it can only ever be a bonus: any failure here is a printed line, never a lost
+ * picture. The exporter ships with Blender but may need enabling on a build that left it off; and an argument one version names
+ * differently is dropped rather than refused, by asking the operator which ones it has.
+ */
+export const GLB_PY = [
+  `try:`,
+  `    if not hasattr(bpy.ops.export_scene, "gltf"):`,
+  `        bpy.ops.preferences.addon_enable(module="io_scene_gltf2")`,
+  `    _want = dict(filepath=os.path.join(OUT, "scene.glb"), export_format="GLB", export_apply=True, export_cameras=True, export_lights=True)`,
+  `    _have = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()`,
+  `    bpy.ops.export_scene.gltf(**{k: v for k, v in _want.items() if k in _have})`,
+  `except Exception as e:`,
+  `    print("cinema: no glb (", e, ")")`,
+].join("\n");
 
 export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
   const preview = o.preview === true;
@@ -318,7 +525,8 @@ export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
   const samples = preview ? Math.min(24, scene.look.samples) : scene.look.samples;
   const still = preview || o.frame !== undefined || !scene.move;
 
-  const lines: string[] = [HEAD, "", "ALL = []", materialsPy(scene.materials), "", "# ---- what is in it"];
+  const patterned = Object.values(scene.materials).some((m) => m.pattern);
+  const lines: string[] = [HEAD, ...(patterned ? [PATTERN_PY] : []), "", "ALL = []", materialsPy(scene.materials), "", "# ---- what is in it"];
   const seq = { i: 0 };
   for (const ob of scene.objects) objectPy(ob, null, lines, seq);
 
@@ -390,6 +598,7 @@ export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
   if (o.frame !== undefined) lines.push(`S.frame_set(${Math.max(1, Math.round(o.frame))})`);
   lines.push(`bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "scene.blend"))`);
   lines.push(still ? `bpy.ops.render.render(write_still=True)` : `bpy.ops.render.render(animation=True)`);
+  if (o.glb === true && !preview) lines.push(GLB_PY);
   lines.push(`print("cinema: done")`);
   return `${lines.join("\n")}\n`;
 }

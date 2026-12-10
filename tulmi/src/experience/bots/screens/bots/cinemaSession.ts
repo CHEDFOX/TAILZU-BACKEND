@@ -18,11 +18,12 @@
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import type { MadeInSession } from "../../../../cinema/service.js";
-import type { Proposal } from "../../../../cinema/propose.js";
+import { filmsOn } from "../../../../cinema/films.js";
+import type { Kind, Proposal } from "../../../../cinema/propose.js";
 import { ASPECTS, CINEMA_SLUG, RATIO, type Aspect } from "../../../../cinema/types.js";
 import { botTopic } from "../../../../live/topics.js";
 import {
-  type BotsCtx, C, box, call, col, grow, icon, meta, notice, page, picture, primaryButton, row, SCREENS, secondaryButton, seq, shapes, text,
+  type BotsCtx, C, box, call, col, grow, icon, meta, notice, page, picture, primaryButton, row, SCREENS, secondaryButton, seq, shapes, text, when,
 } from "../../kit.js";
 import { botLook } from "../../palette.js";
 import { type BotsScreen, screen } from "../../registry.js";
@@ -31,6 +32,7 @@ import { mailField } from "./mailCards.js";
 import { bubble } from "./parts.js";
 import { abs, CINEMA, openFilm, statusLine } from "./cinemaScreens.js";
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
+import { loadScenes, SCENES, type ScenesData } from "./cinema3dData.js";
 import { isDesk, setState } from "./parts.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
@@ -50,7 +52,7 @@ export interface SessionView {
   proposal?: Proposal;
   made?: MadeInSession[];
 }
-export type SessionData = { view?: SessionView; down?: boolean };
+export type SessionData = { view?: SessionView; down?: boolean; scenes?: ScenesData };
 
 export const openSession = (id: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.session, params: { s: id } });
 
@@ -58,7 +60,10 @@ export async function loadSession(ctx: BotsCtx, deps: Deps): Promise<SessionData
   const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(ctx.params.s ?? "")) ? String(ctx.params.s) : "";
   if (!id) return { down: true };
   const view = await deps.api<SessionView>("GET", `${A}/session/${id}`).catch(() => undefined);
-  return view ? { view } : { down: true };
+  if (!view) return { down: true };
+  // Whether this server can build in 3D (and what is built from which picture) is only asked when there is a picture to offer it on.
+  const scenes = view.made?.some((m) => m.kind === "picture") ? await loadScenes(deps).catch(() => undefined) : undefined;
+  return { view, ...(scenes ? { scenes } : {}) };
 }
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -147,15 +152,61 @@ function pick(label: string, on: boolean, onPress: ActionSpec, glyph?: Node): No
   }, onPress);
 }
 
+/** What the card's Create is called, what its first line says, and what it offers instead: one entry for each kind of thing it can propose. */
+const KINDS: Record<Kind, { head: string; hint: string; other?: { kind: Kind; line: string } }> = {
+  film: { head: "Chosen from what you said — tap to change", hint: "You see the shots before anything is filmed.", other: { kind: "picture", line: "Just a picture instead" } },
+  picture: { head: "A picture, chosen from what you said — tap to change", hint: "One picture, made here in the talk.", other: { kind: "film", line: "Make it a short film instead" } },
+  scene: { head: "In 3D, chosen from what you said — tap to change", hint: "A picture of it first, then built in 3D from the one you like.", other: { kind: "picture", line: "Just the picture" } },
+};
+
+/** A film's shapes include one a picture is not made in (5:4): a picture or a 3D idea gets its neighbour. */
+const shapeFor = (kind: Kind, a: Aspect): Aspect => (kind !== "film" && a === "5:4" ? "4:5" : a);
+/** The length a film offered in place of a picture or a 3D idea starts on: a single moment. */
+const NEIGHBOUR_SECONDS = 15;
+
 /**
- * THE CARD. Not a form with defaults: a proposal. The length and the shape are already the ones the bot read out of the talk, and the
- * person nudges one or says what to change. Create makes the film in this session; nothing is filmed until the storyboard is agreed.
+ * A chip whose look follows what is chosen now (the shape chips of a picture, which can be changed while another kind's card was shown).
+ * Two drawings, one of which is on at a time.
  */
-function proposalCard(ctx: BotsCtx, p: Proposal, session: string, lengths: readonly number[]): Node {
-  const make = call("POST", `${CINEMA}/films`, { idea: "$state.sp_concept", length: "$state.sp_len", aspect: "$state.sp_ar", session }, {
-    ok: seq(said("Writing your script. It takes about a minute."), refresh),
-    fail: toast("Couldn't start the film. Try again."),
-  });
+function pickState(label: string, path: string, value: string, glyph?: (on: boolean) => Node): Node[] {
+  const tap = setState(path, value);
+  return [
+    when({ eq: [path, value] }, pick(label, true, tap, glyph?.(true))),
+    when({ neq: [path, value] }, pick(label, false, tap, glyph?.(false))),
+  ];
+}
+
+/** "Make it 3D" on a picture in the talk, only where this server can render, and "See it in 3D" once it is built (the same two things the 3D page offers). */
+function build3d(pictureId: string, scenes: ScenesData | undefined): Node[] {
+  if (scenes?.render.ok !== true) return [];
+  const built = scenes.scenes.find((x) => x.from === pictureId);
+  if (built) return [row([secondaryButton("See it in 3D", { kind: "navigate", screenId: SCREENS.cinemaScene, params: { s: built.id } } as ActionSpec, { size: "md" })])];
+  return [row([secondaryButton("Make it 3D", call("POST", SCENES, { picture: pictureId }, {
+    ok: seq(said("Building it in 3D. It shows here as it goes, a few minutes in all."), refresh),
+    fail: toast("Couldn't start that. If something is already building, wait for it to finish."),
+  }), { size: "md", icon: "spark" })])];
+}
+
+/** The one quiet line that turns the card into the neighbouring kind, with the same concept: state only, no model asked, nothing made. */
+function otherLine(p: Proposal, kind: Kind): Node | null {
+  const o = KINDS[kind].other;
+  if (!o || (o.kind === "film" && !filmsOn())) return null;
+  const a = shapeFor(o.kind, p.aspect);
+  return row([text(o.line, { size: 12.5, color: C.grey70, lineHeight: 17 })], { alignSelf: "center", paddingVertical: 6 },
+    seq(setState("sp_kind", o.kind), setState("sp_ar", a), setState("sp_len", String(o.kind === "film" ? NEIGHBOUR_SECONDS : p.seconds))) as ActionSpec);
+}
+
+/**
+ * THE CARD. Not a form with defaults: a proposal. The kind of thing, and for a film its length, and the shape, are already the ones the bot
+ * read out of the talk, and the person nudges one or says what to change. Create makes it in this session: a film is only filmed once the
+ * storyboard is agreed, a picture is made now, and a 3D idea starts as its picture. Nothing is made, or charged, before Create.
+ *
+ * The card holds the kind it was proposed as and the neighbour it offers (sp_kind says which is showing), so changing kind is a tap with no
+ * model asked: the concept is the same, only the department differs.
+ */
+function proposalCard(ctx: BotsCtx, given: Proposal, session: string, lengths: readonly number[]): Node {
+  // A proposal from before kinds existed is a film.
+  const p: Proposal = { ...given, kind: given.kind ?? "film" };
   const change = {
     kind: "condition", if: { truthy: "sp_note" },
     then: call("POST", `${A}/chat/cinema`, { message: "$state.sp_note", session }, {
@@ -164,24 +215,68 @@ function proposalCard(ctx: BotsCtx, p: Proposal, session: string, lengths: reado
     }),
     else: toast("Say what to change first."),
   } as ActionSpec;
-  return col([
-    row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: C.ink, opacity: 0.55 }), meta("Chosen from what you said — tap to change", { size: 12.5 })], { gap: 8, alignItems: "center" }),
-    col([
-      meta("LENGTH", { size: 10.5 }),
-      row(lengths.map((n) => pick(`${n}s`, n === p.seconds, setState("sp_len", String(n)))), { gap: 8, flexWrap: "wrap" }),
-    ], { gap: 8 }),
-    col([
-      meta("FRAME", { size: 10.5 }),
-      row(shapeOrder(p.aspect).map((a) => pick(a, a === p.aspect, setState("sp_ar", a), SHAPE_GLYPH(a, a === p.aspect))), { gap: 8, flexWrap: "wrap" }),
-    ], { gap: 8 }),
-    row([
-      box([], { width: 3.5, borderRadius: 2, backgroundColor: C.ink, opacity: 0.25 }),
-      box([text(plain(p.concept), { size: 13.5, color: C.grey70, lineHeight: 20 })], { flexGrow: 1, flexShrink: 1, paddingVertical: 12, paddingHorizontal: 14 }),
-    ], { gap: 0, borderRadius: 14, backgroundColor: C.surface, alignItems: "stretch" }),
-    mailField("sp_note", "Say what to change…", isDesk(ctx), { label: "the change", onSubmit: change }),
-    primaryButton("Create", make, { size: "lg", wide: true }),
-    meta("You see the shots before anything is filmed.", { size: 11.5, align: "center" }),
-  ], { gap: 14, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper });
+  const concept = row([
+    box([], { width: 3.5, borderRadius: 2, backgroundColor: C.ink, opacity: 0.25 }),
+    box([text(plain(p.concept), { size: 13.5, color: C.grey70, lineHeight: 20 })], { flexGrow: 1, flexShrink: 1, paddingVertical: 12, paddingHorizontal: 14 }),
+  ], { gap: 0, borderRadius: 14, backgroundColor: C.surface, alignItems: "stretch" });
+  const headRow = (kind: Kind): Node => row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: C.ink, opacity: 0.55 }), meta(KINDS[kind].head, { size: 12.5 })], { gap: 8, alignItems: "center" });
+  const frame = (kind: Kind, parts: Node[]): Node =>
+    when({ eq: ["sp_kind", kind] }, col(parts, { gap: 14, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper }));
+  const quiet = (kind: Kind): Node[] => { const n = otherLine(p, kind); return n ? [n] : []; };
+
+  const film = (): Node => {
+    const make = call("POST", `${CINEMA}/films`, { idea: "$state.sp_concept", length: "$state.sp_len", aspect: "$state.sp_ar", session }, {
+      ok: seq(said("Writing your script. It takes about a minute."), refresh),
+      fail: toast("Couldn't start the film. Try again."),
+    });
+    const secs = p.kind === "film" ? p.seconds : NEIGHBOUR_SECONDS;
+    const ar = shapeFor("film", p.aspect);
+    return frame("film", [
+      headRow("film"),
+      col([
+        meta("LENGTH", { size: 10.5 }),
+        row(lengths.map((n) => pick(`${n}s`, n === secs, setState("sp_len", String(n)))), { gap: 8, flexWrap: "wrap" }),
+      ], { gap: 8 }),
+      col([
+        meta("FRAME", { size: 10.5 }),
+        row(shapeOrder(ar).map((a) => pick(a, a === ar, setState("sp_ar", a), SHAPE_GLYPH(a, a === ar))), { gap: 8, flexWrap: "wrap" }),
+      ], { gap: 8 }),
+      concept,
+      mailField("sp_note", "Say what to change…", isDesk(ctx), { label: "the change", onSubmit: change }),
+      primaryButton("Create", make, { size: "lg", wide: true }),
+      meta(KINDS.film.hint, { size: 11.5, align: "center" }),
+      ...quiet("film"),
+    ]);
+  };
+
+  // A picture and a 3D idea are made the same way: one picture, in the chosen shape, in this talk. The 3D one is built from it afterwards.
+  const still = (kind: "picture" | "scene"): Node => {
+    const make = seq(
+      setState("sp_busy", true),
+      call("POST", `${CINEMA}/pictures`, { words: "$state.sp_concept", aspect: "$state.sp_ar", session }, {
+        ok: seq(setState("sp_busy", false), said(kind === "scene" ? "Here's your idea. Build it in 3D when it looks right." : "Here's your picture."), refresh),
+        fail: seq(setState("sp_busy", false), toast("Couldn't make that picture. Try again.")),
+      }),
+    ) as ActionSpec;
+    const ar = shapeFor(kind, p.aspect);
+    return frame(kind, [
+      headRow(kind),
+      col([
+        meta("FRAME", { size: 10.5 }),
+        row(shapeOrder(ar).filter((a) => a !== "5:4").flatMap((a) => pickState(a, "sp_ar", a, (on) => SHAPE_GLYPH(a, on))), { gap: 8, flexWrap: "wrap" }),
+      ], { gap: 8 }),
+      concept,
+      mailField("sp_note", "Say what to change…", isDesk(ctx), { label: "the change", onSubmit: change }),
+      when({ falsy: "sp_busy" }, primaryButton("Create", make, { size: "lg", wide: true })),
+      when({ truthy: "sp_busy" }, meta("Making your picture…", { size: 12.5, align: "center" })),
+      meta(KINDS[kind].hint, { size: 11.5, align: "center" }),
+      ...quiet(kind),
+    ]);
+  };
+
+  const other = KINDS[p.kind].other?.kind;
+  const draw = (k: Kind): Node => (k === "film" ? film() : still(k));
+  return col([draw(p.kind), ...(other && (other !== "film" || filmsOn()) ? [draw(other)] : [])], { gap: 0 });
 }
 
 export function sessionPage(ctx: BotsCtx, d: SessionData) {
@@ -213,6 +308,7 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
       body.push(m.kind === "film" ? filmInTalk(ctx, m, desk, look.color) : col([
         picture(abs(m.url), desk ? 320 : 358, desk ? 320 : 358, { radius: 14, fit: "cover", background: C.surface, label: plain(m.title) }),
         meta(plain(m.title), { size: 12 }),
+        ...build3d(m.id, d.scenes),
       ], { gap: 6, marginVertical: 4 }));
     }
   };
@@ -249,8 +345,10 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
     gap: 14,
     live: [botTopic(s.bot)],
     state: {
-      ss_say: "", sp_note: "",
-      sp_len: String(v.proposal?.seconds ?? 30), sp_ar: v.proposal?.aspect ?? "9:16", sp_concept: v.proposal?.concept ?? "",
+      ss_say: "", sp_note: "", sp_busy: false,
+      sp_kind: v.proposal?.kind ?? "film",
+      sp_len: String(v.proposal?.kind === "picture" || v.proposal?.kind === "scene" ? NEIGHBOUR_SECONDS : v.proposal?.seconds ?? 30),
+      sp_ar: v.proposal ? shapeFor(v.proposal.kind ?? "film", v.proposal.aspect) : "9:16", sp_concept: v.proposal?.concept ?? "",
     },
   });
 }
