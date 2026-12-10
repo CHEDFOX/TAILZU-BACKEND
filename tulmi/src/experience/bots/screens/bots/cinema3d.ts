@@ -30,6 +30,7 @@ import { openMedia } from "../media.js";
 import { watchEntry } from "./cinemaWatch.js";
 import { dubEntry } from "./cinemaDub.js";
 import { subsEntry } from "./cinemaSubs.js";
+import { thingsEntry } from "./cinemaThings.js";
 
 const DIRECTOR = "director";
 const said = (message: string): ActionSpec => ({ kind: "toast", message, tone: "success" } as ActionSpec);
@@ -165,6 +166,10 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
         });
       }), { title: "Your 3D" }));
     }
+
+    // THEIR OWN THINGS: models and images they brought, to name in a scene (screens/bots/cinemaThings.ts). Only where the server has a library.
+    const mine = thingsEntry(ctx, sc);
+    if (mine) body.push(mine);
 
     if (!o.pictures.length && !scenes.length) {
       const him = canBuddy(ctx)

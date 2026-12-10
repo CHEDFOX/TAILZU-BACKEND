@@ -62,6 +62,8 @@ function brain(verdicts: Array<{ ok: boolean; issues?: string[]; fix?: string }>
     seen.push({ purpose: i.purpose, user: parts.filter((p) => p.type === "text").map((p) => p.text).join("\n"), pictures: parts.filter((p) => p.type === "image_url").map((p) => p.image_url!.url) });
     if (i.purpose === "cinema.brief") return { json: BRIEF, paise: 4, model: "eye" };
     if (i.purpose === "cinema.eye") return { json: verdicts[Math.min(look++, verdicts.length - 1)], paise: 5, model: "eye" };
+    // the plan is one cheap call, and a patch that says nothing sends the loop back to the whole scene
+    if (i.purpose === "cinema.plan" || i.purpose === "cinema.scene.fix") return { json: {}, paise: 0, model: "plan" };
     return { json: SCENE, paise: 20, model: "scene" };
   };
   return { call: call as never, seen };
@@ -208,7 +210,8 @@ describe("the service and the door", () => {
     await s.start(ME, "a lamp", { picture: { key: "u/dev-user/cinema/pictures/p1.png", bytes: IDEA, mime: "image/png" } });
     const r = await settled();
     expect(r.refKey).toBe("u/dev-user/cinema/pictures/p1.png");
-    expect(saves.filter((x) => x.status === "working").map((x) => x.rounds)).toEqual([1, 2]);
+    // the row is also saved as each stage begins (what is being built), so the rounds are read as the set of them, past the first look
+    expect([...new Set(saves.filter((x) => x.status === "working").map((x) => x.rounds))].filter(Boolean)).toEqual([1, 2]);
     expect(saves.find((x) => x.status === "working" && x.rounds === 2)?.kept.preview).toContain("preview-2.png");
     expect(r.kept.views).toHaveLength(2);
     expect(lives.length).toBeGreaterThanOrEqual(3);

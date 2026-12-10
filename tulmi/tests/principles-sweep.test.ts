@@ -138,7 +138,7 @@ describe("the sweep", () => {
     expect(sites.map((s) => s.rel).sort()).toEqual([
       "artifacts/compare.ts", "artifacts/edit.ts", "artifacts/kit.ts", "artifacts/service.ts",
       "askDecide/index.ts", "bots/blueprint/maker.ts", "bots/brief.ts", "bots/builder.ts", "bots/door.ts", "bots/memory.ts", "bots/run.ts", "bots/thread.ts",
-      "cinema/dub/ask.ts", "cinema/pictures.ts", "cinema/plan.ts", "cinema/propose.ts", "cinema/scene/brief.ts", "cinema/scene/eye.ts", "cinema/scene/make.ts", "cinema/service.ts", "cinema/subs/ask.ts", "cinema/watch/ask.ts",
+      "cinema/dub/ask.ts", "cinema/pictures.ts", "cinema/plan.ts", "cinema/propose.ts", "cinema/scene/brief.ts", "cinema/scene/eye.ts", "cinema/scene/make.ts", "cinema/scene/patch.ts", "cinema/scene/plan.ts", "cinema/scene/props.ts", "cinema/service.ts", "cinema/subs/ask.ts", "cinema/watch/ask.ts",
       "code/agent/context.ts", "code/agent/merge.ts", "code/agent/phases.ts", "code/agent/referent.ts", "code/agent/review.ts", "code/brain/classify.ts", "code/chat/answer.ts", "code/chat/look.ts", "code/chat/naming.ts", "code/flow/plan.ts", "code/flow/triage.ts", "code/newproject/spec.ts",
       "code/prcare/review.ts", "code/project/summarize.ts", "code/resources/brief.ts", "code/team/review.ts", "code/team/split.ts", "code/webTools.ts", "code/work/locate.ts", "code/work/model.ts", "code/work/plan.ts",
       "drawn/draw.ts",
@@ -148,7 +148,7 @@ describe("the sweep", () => {
     for (const s of sites) {
       const composes = /\bcompose\(/.test(s.code);
       // a site that hands a role to the door that composes (askJson, ArtifactModel.run, the web layer's ask) names it
-      const names = /(?:\brole:\s*|\bask1\(\s*|"brain\.[a-z.]+",\s*)"[a-z_]+"/.test(s.code);
+      const names = /(?:\brole:\s*|\bask1\(\s*|"brain\.[a-z.]+",\s*)"[a-z0-9_]+"/.test(s.code);
       // the agent's turn is built by buildContext, which composes
       const viaContext = /\bbuildContext\(/.test(s.code);
       expect(composes || names || viaContext, s.rel).toBe(true);

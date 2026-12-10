@@ -1208,6 +1208,14 @@ down with them, and each gets a folder of its own under `CINEMA_WORK` that is re
 Give it room: a scene with subdivision wants a gigabyte or two, and `CINEMA_WORK` holds a .blend and its frames until the
 render ends. For anything heavier than previews, point the same setup at a machine with a card.
 
+**A person's own models and images (migration `0131_cinema_assets.sql`, docs/cinema-3d.md 4f).** Run `tulmi/supabase/migrations/0131_cinema_assets.sql`
+in the Supabase SQL editor, after 0130 (it can be run again; row-level security is on with no policy, the server reaches it with the service key only).
+Without it the server keeps the library in memory and a restart forgets the rows while the files stay in R2. The files need the bucket (R2) like a
+creation's do. Optional settings in `tulmi/.env`: `CINEMA_LIB_MODEL_MB` (60), `CINEMA_LIB_IMAGE_MB` (20), `CINEMA_LIB_MAX` (200 things a person); a model
+is also bounded by the upload plugin's 50 MB (`http/plugins.ts`). Taking a model in is one Blender run on the same queue as renders, with an
+environment of nothing but `PATH`, `HOME`, `TMPDIR`, `LANG` and the `CINEMA_*` paths (no keys reach Blender), scripts in files switched off.
+Nothing else to install: Blender's own glTF, OBJ, STL, PLY and FBX importers are used, and the GLB it re-exports with is the exporter the model-to-take-away already needs (`python3-numpy`, docs/cinema-3d.md 4a).
+
 ### Bots: people's own bots and their API (`BOTS`)
 
 Everything is a bot (the Code bot, Keybot, the Plan bot, the Travel bot), and a person can make their own, each with its own tools, knowledge, memory and an

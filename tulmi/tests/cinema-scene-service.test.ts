@@ -40,6 +40,7 @@ const SCENE = {
 const brain = () => (async (input: unknown) => {
   const i = input as { purpose: string };
   if (i.purpose === "cinema.eye") return { json: { ok: true, issues: [] }, paise: 5, model: "fake-eye" };
+  if (i.purpose === "cinema.plan" || i.purpose === "cinema.scene.fix") return { json: {}, paise: 0, model: "fake-plan" };
   return { json: SCENE, paise: 20, model: "fake-scene" };
 }) as never;
 
@@ -104,6 +105,32 @@ describe("a creation, start to finish", () => {
       expect(isCinemaKey(key)).toBe(true);
     }
     expect(ownerOfKey(creationKey(YOU, r.creation, 1, "preview.png"))).toBe(YOU);
+  });
+
+  it("writes what is being built on the row in plain words while it builds, and takes it off when it is done", async () => {
+    const plan = { kind: "interior", weight: "complex", mood: "warm", shot: "wide", props: [{ name: "armchair", what: "an armchair" }, { name: "lamp", what: "a lamp" }] };
+    const call = (async (input: { purpose: string; messages: Array<{ content: unknown }> }) => {
+      if (input.purpose === "cinema.eye") return { json: { ok: true, issues: [] }, paise: 3, model: "e" };
+      if (input.purpose === "cinema.plan") return { json: plan, paise: 1, model: "p" };
+      if (input.purpose === "cinema.prop") return { json: { object: { id: "thing", shape: "cube", at: [0, 0, 0.4], size: 0.3 }, materials: {} }, paise: 5, model: "m" };
+      return { json: { ...SCENE, objects: [{ id: "floor", shape: "plane", at: [0, 0, 0], size: 8 }, { id: "armchair-1", shape: "prop", prop: "armchair", at: [0, 0, 0], size: 1 }, { id: "lamp-1", shape: "prop", prop: "lamp", at: [1, 0, 0], size: 1 }] }, paise: 20, model: "m" };
+    }) as never;
+    const { s, store, settled } = svcWith({ call });
+    const saved: string[] = [];
+    const orig = store.save.bind(store);
+    store.save = async (r) => { if (r.kept.stage) saved.push(r.kept.stage); return orig(r); };
+    await s.start(ME, "a reading room");
+    const r = await settled();
+    expect(saved).toContain("Planning the shot");
+    expect(saved).toContain("Building the armchair, 1 of 2");
+    expect(saved).toContain("Building the lamp, 2 of 2");
+    expect(saved).toContain("Laying it out");
+    expect(saved).toContain("Rendering the final picture");
+    for (const line of saved) expect(line).not.toMatch(/token|paise|model|claude|gpt/i);
+    // done is not building: no stage, and the plan, the layout and the props are kept by key, with the rest
+    expect(r.kept.stage).toBeUndefined();
+    expect(r.status).toBe("done");
+    for (const k of ["plan", "layout", "props", "script", "final"] as const) expect(r.kept[k], k).toMatch(new RegExp(`^c/${ME}/`));
   });
 
   it("refuses a second scene while one is building, in words", async () => {

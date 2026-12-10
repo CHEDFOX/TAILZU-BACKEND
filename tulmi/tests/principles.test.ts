@@ -65,6 +65,9 @@ const { ShowReply } = await import("../src/show/design.js");
 const { DrawReply } = await import("../src/drawn/draw.js");
 const { SceneReply } = await import("../src/cinema/scene/make.js");
 const { EyeReply } = await import("../src/cinema/scene/eye.js");
+const { PlanReply: Plan3dReply } = await import("../src/cinema/scene/plan.js");
+const { PropReply } = await import("../src/cinema/scene/props.js");
+const { PatchReply } = await import("../src/cinema/scene/patch.js");
 const { BriefReply } = await import("../src/cinema/scene/brief.js");
 const { DigestReply } = await import("../src/widgets/digest.js");
 const { CardReply } = await import("../src/sites/read.js");
@@ -334,8 +337,11 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_memory: 1163, // 1058 measured
   bot_show: 3188, // 2898 measured (the open `part` block is in its contract now; 2638 before it)
   screen_draw: 2290, // 2082 measured
-  cinema_scene: 3384, // 3076 measured (was 2494: it now teaches seven patterns and two moves)
-  cinema_eye: 1354, // 1231 measured
+  cinema_scene: 3747, // 3406 measured (was 3076: it now places props by name and follows a cinematographer's note)
+  cinema_eye: 2236, // 2032 measured (was 1231: it now also judges the look, and reads more than one picture)
+  cinema_scene_fix: 2625, // 2386 measured
+  cinema_prop: 2158, // 1961 measured
+  cinema_plan3d: 2026, // 1841 measured
   cinema_brief: 1415, // 1286 measured
   cinema_propose: 2912, // 2647 measured (was 1593: it now also says which kind of thing it is: a film, a picture or 3D)
   cinema_direct: 6700, // 6426 measured
@@ -470,6 +476,9 @@ describe("the contracts say what the parsers read", () => {
     ["screen_draw", DrawReply],
     ["cinema_scene", SceneReply],
     ["cinema_eye", EyeReply],
+    ["cinema_scene_fix", PatchReply],
+    ["cinema_prop", PropReply],
+    ["cinema_plan3d", Plan3dReply],
     ["cinema_brief", BriefReply],
     ["widget_digest", DigestReply],
     ["site_read", CardReply],

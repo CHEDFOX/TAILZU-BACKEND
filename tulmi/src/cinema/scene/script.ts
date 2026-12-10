@@ -13,22 +13,30 @@
  *
  * Nothing here reads the environment, a store or a model.
  */
+import { hasSim, isSettledStill, settleFrame, stepLines, stepTo, STILL_FPS } from "./bodies.js";
 import { darker, frameCount } from "./check.js";
+import { motionPy } from "./motion.js";
+import { manyPy } from "./many.js";
+import { extraModPy, helpersPy, shapePy, textPy } from "./shapes.js";
+import { ASSET_PY, IMAGE_PY } from "./imagePy.js";
 import type { Light, Material, Mod, Obj, PatternKind, Scene, Vec3 } from "./types.js";
+import { cinePy, dofStop, kelvinHex, skyPy } from "./lookbook.js";
+import { exposurePy, viewPy } from "./expose.js";
+import { finishPy, finishes, PASSES_COLLECT_PY } from "./finish.js";
 
 /** Numbers as the script writes them: six places, no exponent, so the same scene is the same text. */
-const n = (v: number): string => {
+export const n = (v: number): string => {
   const x = Number.isFinite(v) ? v : 0;
   return (Math.round(x * 1e6) / 1e6).toFixed(6).replace(/\.?0+$/, "") || "0";
 };
-const v3 = (v: Vec3): string => `(${n(v[0])}, ${n(v[1])}, ${n(v[2])})`;
-const rad = (deg: number): string => n((deg * Math.PI) / 180);
+export const v3 = (v: Vec3): string => `(${n(v[0])}, ${n(v[1])}, ${n(v[2])})`;
+export const rad = (deg: number): string => n((deg * Math.PI) / 180);
 
 /** A Python string, safely. Everything that could end the quote or the line is escaped. */
-const py = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "")}"`;
+export const py = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "")}"`;
 
 /** #rrggbb as linear rgb, the way Blender wants it (sRGB is not linear, and a grey that ignores that looks washed out). */
-const rgb = (hexColour: string): string => {
+export const rgb = (hexColour: string): string => {
   const h = /^#[0-9a-f]{6}$/i.test(hexColour) ? hexColour : "#9a9a9a";
   const to = (i: number): number => {
     const c = parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255;
@@ -39,7 +47,7 @@ const rgb = (hexColour: string): string => {
 
 const HEAD = `# Written by X0 Bot's cinema bot from a checked scene. Do not edit by hand: change the scene and build it again.
 import bpy, os, json, math
-from mathutils import Vector
+from mathutils import Vector, Quaternion
 
 OUT = os.environ.get("CINEMA_OUT", "/tmp/cinema")
 ASSETS = json.loads(os.environ.get("CINEMA_ASSETS", "{}"))
@@ -260,6 +268,8 @@ function materialsPy(materials: Record<string, Material>): string {
     const ior = m.glass ? n(m.glass.ior) : "1.45";
     const transmission = m.glass ? "1.0" : "0";
     out.push(`M[${py(key)}] = mat(${py(key)}, ${rgb(m.colour)}, ${n(m.metallic)}, ${n(m.roughness)}, ${emit}, ${strength}, ${ior}, ${transmission}, ${n(m.translucency ?? 0)}${patternPy(m)})`);
+    // A library image (imagePy.ts): noted on the material here, dressed on each object that wears it.
+    if (m.image) out.push(`picture(M[${py(key)}], ${py(m.image.name)}, ${py(m.image.fit ?? "box")}, ${n(m.image.scale ?? 1)}, ${n(m.image.relief ?? 0)}, ${m.image.decal ? "True" : "False"})`);
   }
   return out.join("\n");
 }
@@ -277,22 +287,18 @@ function objectPy(o: Obj, parent: string | null, lines: string[], seq: { i: numb
     case "cone": lines.push(`bpy.ops.mesh.primitive_cone_add(radius1=1, depth=2, vertices=48, location=${at})`); break;
     case "torus": lines.push(`bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=0.28, major_segments=64, minor_segments=20, location=${at})`); break;
     case "plane": lines.push(`bpy.ops.mesh.primitive_plane_add(size=2, location=${at})`); break;
+    // The modelled shapes are made from numbers by helpers (shapes.ts) and left as the active object, as the primitives are.
+    case "lathe": case "extrude": case "pipe": case "blob": case "skin": case "mesh": case "terrain":
+      lines.push(...shapePy(o, size));
+      break;
     case "text":
       lines.push(`bpy.ops.object.text_add(location=${at})`);
       break;
     case "asset":
-      // Only a name the runner knows; anything else leaves a note in the log and nothing in the scene.
+      // Only a name the runner knows (a model of ours, intake.ts wrote it); anything else leaves a note in the log and an empty.
       lines.push(`_p = ASSETS.get(${py(o.asset ?? "")})`);
       lines.push(`if _p and os.path.exists(_p):`);
-      lines.push(`    _before = set(bpy.data.objects)`);
-      lines.push(`    bpy.ops.wm.append(filepath=_p, directory=_p + "/Object/", filename=${py(o.asset ?? "")}) if _p.endswith(".blend") else bpy.ops.import_scene.gltf(filepath=_p)`);
-      lines.push(`    _new = [x for x in bpy.data.objects if x not in _before]`);
-      lines.push(`    bpy.ops.object.select_all(action="DESELECT")`);
-      lines.push(`    for x in _new: x.select_set(True)`);
-      lines.push(`    bpy.context.view_layer.objects.active = _new[0] if _new else None`);
-      lines.push(`    if len(_new) > 1: bpy.ops.object.join()`);
-      lines.push(`    if _new: bpy.context.view_layer.objects.active.location = ${at}`);
-      lines.push(`    else: bpy.ops.object.empty_add(location=${at})`);
+      lines.push(`    bring(_p, ${at}, ${typeof o.size === "number" ? n(o.size) : v3(o.size)}, ${py(o.id)})`);
       lines.push(`else:`);
       lines.push(`    print("cinema: no asset called", ${py(o.asset ?? "")})`);
       lines.push(`    bpy.ops.object.empty_add(location=${at})`);
@@ -307,11 +313,14 @@ function objectPy(o: Obj, parent: string | null, lines: string[], seq: { i: numb
     lines.push(`${v}.data.align_y = "CENTER"`);
     lines.push(`${v}.data.extrude = 0.04`);
     lines.push(`${v}.data.bevel_depth = 0.004`);
+    lines.push(...textPy(v, o));
   }
 
-  lines.push(`${v}.scale = ${v3(size)}`);
+  // A model's scale is worked out when it is brought in (its longest side is `size`), so it is not set again here.
+  // A terrain is made at its real size (shapes.ts), so it is not scaled again.
+  if (o.shape !== "asset" && o.shape !== "terrain") lines.push(`${v}.scale = ${v3(size)}`);
   if (o.turn) lines.push(`${v}.rotation_euler = (${rad(o.turn[0])}, ${rad(o.turn[1])}, ${rad(o.turn[2])})`);
-  if (o.material) lines.push(`wear(${v}, M.get(${py(o.material)}))`);
+  if (o.material) lines.push(o.shape === "asset" ? `for _c in ${v}.children_recursive: wear(_c, M.get(${py(o.material)}))` : `wear(${v}, M.get(${py(o.material)}))`);
   if (o.shadowOnly) lines.push(`${v}.is_shadow_catcher = True`);
 
   for (const m of o.mods ?? []) { const line = modPy(v, m); if (line) lines.push(line); }
@@ -343,7 +352,8 @@ function modPy(v: string, m: Mod): string {
     case "wireframe":
       return `_m = ${v}.modifiers.new("wireframe", "WIREFRAME"); _m.thickness = ${n(m.thickness ?? 0.02)}`;
     default:
-      return "";
+      // displace, twist, bend, taper, decimate and remesh (shapes.ts); cut waits for every object (many.ts) and is nothing here.
+      return extraModPy(v, m);
   }
 }
 
@@ -356,9 +366,15 @@ function lightPy(l: Light, i: number): string {
   const lines = [
     `_d = bpy.data.lights.new("light${i}", ${py(kindOf[l.kind] ?? "AREA")})`,
     `_d.energy = ${n(l.power)}`,
-    `_d.color = ${rgb(l.colour ?? "#ffffff").replace(/, 1\.0\)$/, ")")}`,
+    `_d.color = ${rgb(l.colour ?? (l.kelvin !== undefined ? kelvinHex(l.kelvin) : "#ffffff")).replace(/, 1\.0\)$/, ")")}`,
   ];
   if ((kindOf[l.kind] ?? "AREA") === "AREA") lines.push(`_d.size = ${n(size)}`);
+  // A point or a spot is a ball of light: `size` is its width, so a big one is soft. (Only when the scene said, as it always was.)
+  if (l.size !== undefined && (l.kind === "point" || l.kind === "spot")) lines.push(`_d.shadow_soft_size = ${n(size / 2)}`);
+  if (l.kind === "spot") {
+    lines.push(`_d.spot_size = ${rad(Math.min(170, Math.max(1, l.cone ?? 45)))}`);
+    lines.push(`_d.spot_blend = ${n(l.soft ?? 0.25)}`);
+  }
   if ((kindOf[l.kind] ?? "AREA") === "SUN") lines.push(`_d.angle = ${n(Math.min(0.5, size / 20))}`);
   lines.push(`_o = bpy.data.objects.new("light${i}", _d)`);
   lines.push(`S.collection.objects.link(_o)`);
@@ -368,40 +384,23 @@ function lightPy(l: Light, i: number): string {
 }
 
 function worldPy(scene: Scene): string {
-  const { sky, skyStrength = 1, background = "#111111" } = scene.look;
-  const lines = [
-    "",
-    "# ---- the world",
-    `W = bpy.data.worlds.new("world")`,
-    `S.world = W`,
-    `W.use_nodes = True`,
-    `_bg = W.node_tree.nodes["Background"]`,
-  ];
-  if (sky === "none") {
-    lines.push(`_bg.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)`);
-    lines.push(`_bg.inputs["Strength"].default_value = 0.0`);
-  } else {
-    // A sky by name: the runner says where it is. Without it, the flat colour, which is a scene that still renders.
-    lines.push(`_sky = ASSETS.get("sky-" + ${py(sky)})`);
-    lines.push(`if _sky and os.path.exists(_sky):`);
-    lines.push(`    _env = W.node_tree.nodes.new("ShaderNodeTexEnvironment")`);
-    lines.push(`    _env.image = bpy.data.images.load(_sky)`);
-    lines.push(`    W.node_tree.links.new(_env.outputs["Color"], _bg.inputs["Color"])`);
-    lines.push(`else:`);
-    lines.push(`    _bg.inputs["Color"].default_value = ${rgb(background)}`);
-    lines.push(`_bg.inputs["Strength"].default_value = ${n(skyStrength)}`);
-  }
+  // The sky is lookbook.ts: a file when the runner has one, Blender's own physical sky when it has none, a gradient where it cannot.
+  const lines = [skyPy(scene)];
   if (scene.look.transparent) lines.push(`S.render.film_transparent = True`);
   return lines.join("\n");
 }
 
 function cameraPy(scene: Scene): string {
-  const { at, to, lens, blur } = scene.camera;
+  const { at, to, lens, blur, focus, roll, kind, scale } = scene.camera;
+  const ortho = kind === "ortho";
   const lines = [
     "",
     "# ---- the camera",
     `_cd = bpy.data.cameras.new("camera")`,
     `_cd.lens = ${n(lens)}`,
+    // A full-frame sensor, always: a lens in millimetres means one thing.
+    `_cd.sensor_width = 36`,
+    `_cd.clip_end = 20000`,
     `CAM = bpy.data.objects.new("camera", _cd)`,
     `S.collection.objects.link(CAM)`,
     `S.camera = CAM`,
@@ -416,10 +415,35 @@ function cameraPy(scene: Scene): string {
     `_c.track_axis = "TRACK_NEGATIVE_Z"`,
     `_c.up_axis = "UP_Y"`,
   ];
-  if (blur) {
+  if (roll) {
+    // A dutch angle. The Track To takes its up from the target's own Z when asked to, so AIM is turned about the view axis and the
+    // camera follows it. (It is turned once, for the camera where it stands: a move that changes the view's direction a lot drifts it.)
+    lines.push(`_c.use_target_z = True`);
+    lines.push(`_f = (Vector(${v3(to)}) - Vector(${v3(at)})).normalized()`);
+    lines.push(`AIM.rotation_euler = Vector((0, 0, 1)).rotation_difference(Quaternion(_f, ${rad(roll)}) @ Vector((0, 0, 1))).to_euler()`);
+  }
+  if (ortho) {
+    // A flat view: how many metres it sees across. With no scale, the script sizes it from the subject once it has measured it.
+    lines.push(`_cd.type = "ORTHO"`);
+    if (scale !== undefined) lines.push(`_cd.ortho_scale = ${n(scale)}`);
+    return lines.join("\n");
+  }
+  // Depth of field: what the scene asked for; else a gentle one for a lens of 50 mm and up when it has a mood (lookbook.ts dofStop).
+  const stop = blur ? blur.fStop : focus || scene.look.mood ? (dofStop(lens) ?? (focus ? 4 : null)) : null;
+  if (stop !== null) {
     lines.push(`_cd.dof.use_dof = True`);
-    lines.push(`_cd.dof.focus_distance = (Vector(${v3(to)}) - Vector(${v3(at)})).length`);
-    lines.push(`_cd.dof.aperture_fstop = ${n(blur.fStop)}`);
+    if (focus) {
+      // The distance to the middle of that object, along the way the camera looks; if there is no such thing, to what it aims at.
+      lines.push(`_fo = BY.get(${py(focus)})`);
+      lines.push(`_cd.dof.focus_distance = (Vector(${v3(to)}) - Vector(${v3(at)})).length`);
+      lines.push(`if _fo is not None:`);
+      lines.push(`    bpy.context.view_layer.update()`);
+      lines.push(`    _mid = sum((_fo.matrix_world @ Vector(_k) for _k in _fo.bound_box), Vector()) / 8`);
+      lines.push(`    _cd.dof.focus_distance = max(0.05, abs((_mid - CAM.location).dot((AIM.location - CAM.location).normalized())))`);
+    } else {
+      lines.push(`_cd.dof.focus_distance = (Vector(${v3(to)}) - Vector(${v3(at)})).length`);
+    }
+    lines.push(`_cd.dof.aperture_fstop = ${n(stop)}`);
   }
   return lines.join("\n");
 }
@@ -427,6 +451,8 @@ function cameraPy(scene: Scene): string {
 function movePy(scene: Scene): string {
   const move = scene.move;
   const frames = frameCount(scene);
+  // A still of something that fell is taken some seconds in: the frames to step through are the ones the scene runs for.
+  if (!move && isSettledStill(scene)) return ["", `# ---- one frame, taken after the simulation has run`, `S.render.fps = ${STILL_FPS}`, "S.frame_start = 1", `S.frame_end = ${settleFrame(scene)}`].join("\n");
   if (!move) return ["", "# ---- one frame", "S.frame_start = 1", "S.frame_end = 1"].join("\n");
   const lines = ["", `# ---- ${move.kind}, ${move.seconds}s at ${move.fps}fps`, `S.render.fps = ${move.fps}`, "S.frame_start = 1", `S.frame_end = ${frames}`];
   const to = v3(scene.camera.to);
@@ -483,7 +509,25 @@ function movePy(scene: Scene): string {
     lines.push(`CAM.keyframe_insert("location", frame=1)`);
     lines.push(`CAM.location = _from + _step`);
     lines.push(`CAM.keyframe_insert("location", frame=${frames})`);
+  } else if (move.kind === "dolly-zoom") {
+    // The vertigo shot: the camera pushes in and the lens widens in step, so what is at `camera.to` stays the same size on the frame
+    // while everything behind it swells away. Size on the frame goes as lens over distance, so the lens keeps that ratio (check.ts holds
+    // the amount to where the lens stays between 8 and 300 mm). Both are keyed with the same easing, which keeps the ratio all the way.
+    const c = scene.camera;
+    const d0 = Math.hypot(c.at[0] - c.to[0], c.at[1] - c.to[1], c.at[2] - c.to[2]);
+    const amount = move.amount ?? 3;
+    lines.push(`_from = Vector(${v3(c.at)})`);
+    lines.push(`_dir = (Vector(${to}) - _from).normalized()`);
+    lines.push(`CAM.location = _from`);
+    lines.push(`CAM.keyframe_insert("location", frame=1)`);
+    lines.push(`CAM.location = _from + _dir * ${n(amount)}`);
+    lines.push(`CAM.keyframe_insert("location", frame=${frames})`);
+    lines.push(`CAM.data.lens = ${n(c.lens)}`);
+    lines.push(`CAM.data.keyframe_insert("lens", frame=1)`);
+    lines.push(`CAM.data.lens = ${n((c.lens * (d0 - amount)) / d0)}`);
+    lines.push(`CAM.data.keyframe_insert("lens", frame=${frames})`);
   }
+  // hold: nothing of the camera moves here. It stands, or does what its own keys say (motion.ts).
   return lines.join("\n");
 }
 
@@ -493,10 +537,20 @@ export interface ScriptOpts {
   /** Render only this one frame of a move (the middle of a turntable says more than its first frame). */
   frame?: number;
   /**
+   * Several stills in one Blender run (the first, middle and last frame of a move, say): each is written as f_NNNN.png in frame
+   * order. Costs the scene's setup once, not once a picture. Used by the eye (make.ts); wins over `frame`.
+   */
+  frames?: number[];
+  /**
    * Also export the scene as one binary glTF, scene.glb, after the render: the model to take away, for any 3D program. Never for a
    * preview, and the side views do not ask for it. It costs a render nothing: a build that cannot export prints a line and goes on.
    */
   glb?: boolean;
+  /**
+   * Also write passes.exr beside the picture, a real still only: a multilayer EXR of the combined light, depth, the normal and an
+   * object matte (cryptomatte), so a compositor can relight and isolate. Never for a preview or a clip.
+   */
+  passes?: boolean;
 }
 
 /** A checked scene as the script that builds and renders it. The same scene gives the same text, byte for byte. */
@@ -520,23 +574,35 @@ export const GLB_PY = [
   `    print("cinema: no glb (", e, ")")`,
 ].join("\n");
 
+/** Whether any object, at any depth, is one of the person's own models. */
+const hasAsset = (os: Obj[]): boolean => os.some((o) => o.shape === "asset" || hasAsset(o.parts ?? []));
+
 export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
   const preview = o.preview === true;
-  const width = preview ? 480 : scene.look.width;
-  const height = preview ? 360 : scene.look.height;
+  // A preview is 480 pixels along its longer side, in the shape of the frame the scene asked for (a scope picture is judged as scope).
+  const long = Math.max(scene.look.width, scene.look.height);
+  const width = preview ? Math.max(2, Math.round((480 * scene.look.width) / long)) : scene.look.width;
+  const height = preview ? Math.max(2, Math.round((480 * scene.look.height) / long)) : scene.look.height;
   const samples = preview ? Math.min(24, scene.look.samples) : scene.look.samples;
-  const still = preview || o.frame !== undefined || !scene.move;
+  const several = [...new Set((o.frames ?? []).map((f) => Math.max(1, Math.round(f))).filter(Number.isFinite))].sort((a, b) => a - b).slice(0, 6);
+  const still = preview || o.frame !== undefined || several.length > 0 || !scene.move;
 
   const patterned = Object.values(scene.materials).some((m) => m.pattern);
-  const lines: string[] = [HEAD, ...(patterned ? [PATTERN_PY] : []), "", "ALL = []", "# Every object by its id, and the copies made of one (repeat, scatter), for whatever comes after the building: motion, bodies, cuts.", "BY = {}", "COPIES = {}", materialsPy(scene.materials), "", "# ---- what is in it"];
+  const pictured = Object.values(scene.materials).some((m) => m.image);
+  const brings = hasAsset(scene.objects);
+  const lines: string[] = [HEAD, ...(patterned ? [PATTERN_PY] : []), ...(pictured ? [IMAGE_PY] : []), ...(brings ? [ASSET_PY] : []), ...[helpersPy(scene)].filter(Boolean), "", "ALL = []", "# Every object by its id, and the copies made of one (repeat, scatter), for whatever comes after the building: motion, bodies, cuts.", "BY = {}", "COPIES = {}", materialsPy(scene.materials), "", "# ---- what is in it"];
   const seq = { i: 0 };
   for (const ob of scene.objects) objectPy(ob, null, lines, seq);
+  lines.push(...manyPy(scene));
 
   lines.push("", "# ---- the lights");
   scene.lights.forEach((l, i) => lines.push(lightPy(l, i)));
   lines.push(worldPy(scene));
   lines.push(cameraPy(scene));
+  // The subject measured, the mood's rig placed from the camera and it, the backdrop and the haze: nothing, for a scene with no mood.
+  lines.push(cinePy(scene));
   lines.push(movePy(scene));
+  lines.push(motionPy(scene));
 
   lines.push("", "# ---- how it is rendered");
   if (scene.look.engine === "cycles") {
@@ -578,7 +644,18 @@ export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
     lines.push(`    S.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items] else "BLENDER_EEVEE"`);
     lines.push(`    try: S.eevee.taa_render_samples = ${samples}`);
     lines.push(`    except Exception: pass`);
+    // Eevee cannot draw the physical sky: the gradient world instead.
+    if (scene.look.sky !== "none") {
+      lines.push(`    try: cin_world(False)`);
+      lines.push(`    except Exception as e: print("cinema: gradient world not built (", e, ")")`);
+    }
   }
+  // Light that is cheap and clean: no fireflies from a bright bounce, no caustics, as many bounces as glass needs and no more.
+  lines.push(`if S.render.engine == "CYCLES":`);
+  lines.push(`    for _a, _v in (("sample_clamp_indirect", 8.0), ("max_bounces", 10), ("diffuse_bounces", 3), ("glossy_bounces", 4), ("transmission_bounces", 8), ("transparent_max_bounces", 8), ("volume_bounces", 0), ("caustics_reflective", False), ("caustics_refractive", False)):`);
+  lines.push(`        try: setattr(S.cycles, _a, _v)`);
+  lines.push(`        except Exception: pass`);
+  if (!still) lines.push(`S.render.use_persistent_data = True`);
   lines.push(`S.render.resolution_x = ${width}`);
   lines.push(`S.render.resolution_y = ${height}`);
   lines.push(`S.render.resolution_percentage = 100`);
@@ -592,14 +669,29 @@ export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
     lines.push(`S.render.image_settings.file_format = "FFMPEG"`);
     lines.push(`S.render.ffmpeg.format = "MPEG4"`);
     lines.push(`S.render.ffmpeg.codec = "H264"`);
-    lines.push(`S.render.ffmpeg.constant_rate_factor = "MEDIUM"`);
+    // A final clip is encoded better than a preview would be.
+    lines.push(`S.render.ffmpeg.constant_rate_factor = ${preview ? '"MEDIUM"' : '"HIGH"'}`);
     lines.push(`S.render.ffmpeg.ffmpeg_preset = "GOOD"`);
     lines.push(`S.render.ffmpeg.gopsize = ${Math.max(1, Math.round((scene.move?.fps ?? 24) / 2))}`);
     lines.push(`S.render.filepath = os.path.join(OUT, "clip")`);
   }
-  if (o.frame !== undefined) lines.push(`S.frame_set(${Math.max(1, Math.round(o.frame))})`);
+  // Tone mapping, then the exposure (a probe render, unless the scene set one), then the finishing, which needs the exposure.
+  const mid = hasSim(scene) ? null : o.frame !== undefined ? o.frame : several.length ? several[Math.floor(several.length / 2)]! : still ? null : Math.round(frameCount(scene) / 2);
+  const passes = o.passes === true && !preview && still;
+  lines.push("", "# ---- the view, the exposure, the finishing", viewPy(scene), exposurePy(scene, mid ?? null));
+  if (finishes(scene, { preview, passes })) lines.push(finishPy(scene, { preview, passes }));
+  lines.push(...stepLines(scene, { frame: o.frame, still }));
   lines.push(`bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "scene.blend"))`);
-  lines.push(still ? `bpy.ops.render.render(write_still=True)` : `bpy.ops.render.render(animation=True)`);
+  if (several.length) {
+    let prevFrame = 0;
+    for (const f of several) {
+      lines.push(...stepTo(scene, prevFrame, f));
+      prevFrame = f;
+      lines.push(`S.render.filepath = os.path.join(OUT, "f_${String(f).padStart(4, "0")}")`);
+      lines.push(`bpy.ops.render.render(write_still=True)`);
+    }
+  } else lines.push(still ? `bpy.ops.render.render(write_still=True)` : `bpy.ops.render.render(animation=True)`);
+  if (passes) lines.push(PASSES_COLLECT_PY);
   if (o.glb === true && !preview) lines.push(GLB_PY);
   lines.push(`print("cinema: done")`);
   return `${lines.join("\n")}\n`;

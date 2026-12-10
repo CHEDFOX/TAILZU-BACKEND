@@ -5,6 +5,8 @@
 type Api = { api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> };
 
 export const SCENES = "/v1/cinema/scenes";
+/** Their own models and images for a scene (routes/bots/cinema.ts, docs/cinema-3d.md 4f). */
+export const LIBRARY = "/v1/cinema/library";
 
 export interface SceneView {
   id: string;
@@ -15,6 +17,8 @@ export interface SceneView {
   rounds: number;
   error: string | null;
   at: number;
+  /** What is being built right now, in plain words, while it builds. */
+  stage?: string;
   /** The latest preview while it builds, the last one after. */
   preview?: string;
   /** The real render. */
@@ -31,7 +35,22 @@ export interface SceneView {
   glb?: string;
 }
 
-export interface ScenesData { render: { ok: boolean; version: string | null }; scenes: SceneView[] }
+/** One of their own things, as the library door reads it: a picture of it as a signed link, and the line that says what it is. */
+export interface ThingView {
+  id: string;
+  name: string;
+  kind: "model" | "image";
+  /** "0.52 x 0.55 x 0.91 m" for a model, "image 512 x 256 px, transparent" for an image. */
+  detail: string;
+  picture?: string;
+}
+
+export interface ScenesData {
+  render: { ok: boolean; version: string | null };
+  scenes: SceneView[];
+  /** Their library, when the server has one: what they may name in a scene, and the biggest file of each kind. */
+  things?: { items: ThingView[]; modelMb: number; imageMb: number };
+}
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
 const link = (v: unknown): string | undefined => (typeof v === "string" && /^\/v1\/cinema\/media\//.test(v) ? v : undefined);
@@ -46,18 +65,40 @@ export function cleanScene(raw: unknown): SceneView | null {
     id, creation: str(r.creation, 60), version: Number(r.version) || 1, ask: str(r.ask, 400), status,
     rounds: Math.max(0, Math.round(Number(r.rounds) || 0)), error: r.error ? str(r.error, 200) : null, at: Number(r.at) || 0,
   };
+  if (status === "working" && typeof r.stage === "string" && r.stage.trim()) out.stage = str(r.stage, 80);
   for (const k of ["preview", "picture", "reference", "script", "blend", "glb"] as const) { const l = link(r[k]); if (l) out[k] = l; }
   if (views.length) out.views = views;
   if (/^[A-Za-z0-9_-]{1,64}$/.test(str(r.from, 64))) out.from = str(r.from, 64);
   return out;
 }
 
+export function cleanThing(raw: unknown): ThingView | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const id = str(r.id, 64);
+  const name = str(r.name, 40);
+  if (!id || !name) return null;
+  const out: ThingView = { id, name, kind: r.kind === "image" ? "image" : "model", detail: str(r.detail, 120) };
+  const pic = link(r.picture);
+  if (pic) out.picture = pic;
+  return out;
+}
+
 export async function loadScenes(deps: Api): Promise<ScenesData | undefined> {
-  const raw = await deps.api<{ render?: { ok?: unknown; version?: unknown }; scenes?: unknown[] }>("GET", SCENES).catch(() => undefined);
+  const [raw, lib] = await Promise.all([
+    deps.api<{ render?: { ok?: unknown; version?: unknown }; scenes?: unknown[] }>("GET", SCENES).catch(() => undefined),
+    deps.api<{ limits?: { modelMb?: unknown; imageMb?: unknown }; things?: unknown[] }>("GET", LIBRARY).catch(() => undefined),
+  ]);
   if (!raw) return undefined;
   return {
     render: { ok: raw.render?.ok === true, version: typeof raw.render?.version === "string" ? raw.render.version : null },
     scenes: (Array.isArray(raw.scenes) ? raw.scenes : []).map(cleanScene).filter((s): s is SceneView => !!s),
+    ...(lib ? {
+      things: {
+        items: (Array.isArray(lib.things) ? lib.things : []).map(cleanThing).filter((t): t is ThingView => !!t).slice(0, 200),
+        modelMb: Math.max(1, Math.round(Number(lib.limits?.modelMb) || 60)),
+        imageMb: Math.max(1, Math.round(Number(lib.limits?.imageMb) || 20)),
+      },
+    } : {}),
   };
 }
 
@@ -67,8 +108,9 @@ export async function loadScene(deps: Api, id: string): Promise<SceneView | unde
 }
 
 /** Where a creation stands, in words: never a spinner without a sentence. */
-export function sceneLine(s: Pick<SceneView, "status" | "rounds" | "error">, rounds = 3): string {
+export function sceneLine(s: Pick<SceneView, "status" | "rounds" | "error"> & { stage?: string }, rounds = 3): string {
   if (s.status === "done") return "Ready in 3D";
   if (s.status === "failed") return "Couldn't finish building it";
+  if (s.stage) return s.stage;
   return s.rounds ? `Building in 3D: round ${Math.min(s.rounds, rounds)} of ${rounds}` : "Reading your idea…";
 }

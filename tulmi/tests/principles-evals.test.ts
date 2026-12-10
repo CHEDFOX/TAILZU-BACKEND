@@ -72,6 +72,9 @@ const { checkShown } = await import("../src/show/check.js");
 const { Seen } = await import("../src/show/links.js");
 const { SceneReply } = await import("../src/cinema/scene/make.js");
 const { EyeReply } = await import("../src/cinema/scene/eye.js");
+const { PlanReply: Plan3dReply } = await import("../src/cinema/scene/plan.js");
+const { PropReply } = await import("../src/cinema/scene/props.js");
+const { PatchReply } = await import("../src/cinema/scene/patch.js");
 const { BriefReply } = await import("../src/cinema/scene/brief.js");
 const { checkScene } = await import("../src/cinema/scene/check.js");
 const { DigestReply } = await import("../src/widgets/digest.js");
@@ -385,7 +388,19 @@ describe("a known-good answer for each role", () => {
       text: '{"look":{"engine":"cycles","samples":128,"width":1600,"height":1200,"sky":"studio"},"camera":{"at":[2.2,-2.6,1.2],"to":[0,0,0.55],"lens":85,"blur":{"fStop":3.2}},"lights":[{"kind":"key","at":[2.5,-2,3],"power":420,"size":3},{"kind":"fill","at":[-3,-1.5,1.6],"power":90,"size":4},{"kind":"rim","at":[-1.2,2.6,2.2],"power":220,"size":1.5}],"materials":{"shell":{"colour":"#17171a","metallic":0.1,"roughness":0.55},"concrete":{"colour":"#b9b5ae","metallic":0,"roughness":0.85},"brass":{"colour":"#b58b3a","metallic":1,"roughness":0.3}},"objects":[{"id":"floor","shape":"plane","at":[0,0,0],"size":14,"material":"concrete"},{"id":"plinth","shape":"cube","at":[0,0,0.09],"size":[0.6,0.5,0.09],"material":"concrete","mods":[{"kind":"bevel","width":0.006,"segments":2}]},{"id":"speaker","shape":"cube","at":[0,0,0.52],"size":[0.19,0.15,0.34],"material":"shell","mods":[{"kind":"bevel","width":0.012,"segments":3},{"kind":"smooth"}],"parts":[{"id":"driver","shape":"cylinder","at":[0,-0.15,0.58],"turn":[90,0,0],"size":[0.09,0.09,0.012],"material":"brass"}]}],"seed":7}',
       reads: (t) => checkScene(SceneReply.parse(JSON.parse(t))).scene,
     },
-    cinema_eye: { text: '{"ok":true,"issues":[],"fix":""}', reads: (t) => EyeReply.parse(JSON.parse(t)) },
+    cinema_eye: { text: '{"ok":true,"issues":[],"fix":"","look":{"score":4,"note":"a little more rim light on the left edge"}}', reads: (t) => EyeReply.parse(JSON.parse(t)) },
+    cinema_plan3d: {
+      text: '{"kind":"interior","weight":"complex","props":[{"name":"desk","what":"oak writing desk, 1.4 m wide, 0.7 m deep, 0.75 m high: a thick top, four square legs, a drawer; oiled oak"},{"name":"armchair","what":"leather armchair 0.9 m wide and 0.95 m high: seat, arms, high back, short oak legs; worn brown leather"},{"name":"lamp","what":"brass desk lamp 0.45 m high: round base, bent stem, cone shade; polished brass"},{"name":"bookshelf","what":"oak bookshelf 1 m wide, 2 m high, five shelves, full of books; dark oak and coloured cloth"}],"mood":"warm","shot":"three-quarter view from the doorway at eye height, a 35 mm lens, a slow push in toward the desk","motion":"camera"}',
+      reads: (t) => Plan3dReply.parse(JSON.parse(t)),
+    },
+    cinema_prop: {
+      text: '{"object":{"id":"armchair","shape":"cube","at":[0,0,0.25],"size":[0.45,0.42,0.07],"material":"leather","mods":[{"kind":"bevel","width":0.02,"segments":3}],"parts":[{"id":"back","shape":"cube","at":[0,0.36,0.62],"size":[0.45,0.08,0.32],"material":"leather"},{"id":"arm-left","shape":"cube","at":[-0.45,0,0.45],"size":[0.07,0.4,0.18],"material":"leather"},{"id":"arm-right","shape":"cube","at":[0.45,0,0.45],"size":[0.07,0.4,0.18],"material":"leather"},{"id":"leg-front-left","shape":"cylinder","at":[-0.38,-0.34,0.09],"size":[0.04,0.04,0.09],"material":"oak"},{"id":"leg-front-right","shape":"cylinder","at":[0.38,-0.34,0.09],"size":[0.04,0.04,0.09],"material":"oak"}]},"materials":{"leather":{"colour":"#6b3f24","metallic":0,"roughness":0.5},"oak":{"colour":"#4a331d","metallic":0,"roughness":0.6,"pattern":{"kind":"wood","scale":6}}}}',
+      reads: (t) => PropReply.parse(JSON.parse(t)),
+    },
+    cinema_scene_fix: {
+      text: '{"set":[{"id":"box","at":[0,0,0.4]}]}',
+      reads: (t) => PatchReply.parse(JSON.parse(t)),
+    },
     cinema_brief: {
       text: '{"subject":"a matte black speaker on a pale floor","objects":[{"name":"speaker","shape":"a tall box with rounded edges and a round grille","size":"knee high","colour":"#1a1a1a","material":"plastic","where":"in the middle, on the floor"}],"camera":"slightly above, three quarters","light":"soft from the left","ground":"pale concrete floor, plain grey wall"}',
       reads: (t) => BriefReply.parse(JSON.parse(t)),

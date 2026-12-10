@@ -22,6 +22,14 @@ export interface KeptKeys {
   glb?: string;
   /** The other angles of a still, round the thing (make.ts VIEW_ANGLES). */
   views?: string[];
+  /** The layout (the scene before its props were put in) and the props built for it, as JSON: what the next version starts from. `kept` is
+   *  JSON, so a new file or `stage` needs no migration. */
+  layout?: string;
+  props?: string;
+  /** While it builds: what is being made, in plain words. Never kept past the end. */
+  stage?: string;
+  /** What the job was judged to be and what was built on its own for it (plan.json): the plan on the row, as a key like the rest. */
+  plan?: string;
 }
 
 export interface SceneRecord {

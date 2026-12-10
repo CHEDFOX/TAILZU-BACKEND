@@ -23,6 +23,15 @@
  *   POST   /v1/cinema/scenes                         { ask?, picture?, creation?, keepBlend? } -> 202 { id, creation, version }
  *                                                     `picture`: one of their pictures, built in 3D from it (docs/cinema-3d.md §2a)
  *   GET    /v1/cinema/scenes/:id                     -> SceneView (status working until the loop stops)
+ * Their own things for a scene (src/cinema/scene/things.ts, docs/cinema-3d.md 4f): models they brought, images for surfaces. A file goes up as
+ * multipart with one `file` part (like POST /v1/files, whose media reader does not read 3D files); an optional `name` field BEFORE the file:
+ *   GET    /v1/cinema/library                        -> { limits: { modelMb, imageMb, most }, things: [ThingView] } newest first
+ *   POST   /v1/cinema/library/models                 multipart (.glb .gltf .obj .stl .ply .fbx) -> 201 ThingView; one Blender run takes it in
+ *   POST   /v1/cinema/library/images                 multipart (PNG, JPEG, WebP) -> 201 ThingView
+ *   POST   /v1/cinema/library/from-picture           { picture (a cinema picture's id), name? } -> 201 ThingView (an image)
+ *   POST   /v1/cinema/library/from-creation          { scene (a finished creation's id), name? } -> 201 ThingView (a model: "keep this as a prop")
+ *   POST   /v1/cinema/library/:id/rename             { name } -> ThingView
+ *   DELETE /v1/cinema/library/:id                    the thing and its files -> { ok: true }
  * The watch check (src/cinema/watch, docs/watch-check.md) — a short video of theirs, read for where a viewer's attention goes:
  *   GET    /v1/cinema/watch                          -> { ready, engagement, checks: [WatchView] } newest first
  *   POST   /v1/cinema/watch                          { media (an upload's id), words? } -> 202 WatchView (state working)
@@ -56,6 +65,8 @@ import { zipStream, type ZipEntry } from "../../cinema/handoff/zip.js";
 import { CinemaError, type CinemaService } from "../../cinema/service.js";
 import type { SceneRecord } from "../../cinema/scene/store.js";
 import type { SceneService } from "../../cinema/scene/service.js";
+import type { AssetRecord } from "../../cinema/scene/assets.js";
+import { ThingError, type Things } from "../../cinema/scene/things.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { filmsOn } from "../../cinema/films.js";
 import { requireAdmin } from "../../control/index.js";
@@ -321,6 +332,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     id: r.id, creation: r.creation, version: r.version, ask: r.ask, status: r.status, why: r.why,
     rounds: r.rounds, objects: r.objects, mime: r.mime, error: r.error, at: r.createdAt,
     // Only the keys that were kept, each as a signed link of ours and never the bucket's own address.
+    ...(r.status === "working" && r.kept.stage ? { stage: r.kept.stage } : {}),
     ...(r.kept.preview ? { preview: signMedia(r.kept.preview) } : {}),
     ...(r.kept.final ? { picture: signMedia(r.kept.final) } : {}),
     ...(r.kept.script ? { script: signMedia(r.kept.script) } : {}),
@@ -552,6 +564,105 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       if (!r) return reply.code(404).send({ code: "not_found", message: "That scene is not there." });
       return send(reply, sceneView(r));
     } catch (err) { return fail(reply, err); }
+  });
+
+  // ------------------------------------------------------------------ their own things (models and images for a scene)
+  // A thing as the apps read it: its name, the line the scene model reads, and a picture of it as a signed link of ours. No keys, no owner.
+  const thingView = (r: AssetRecord): Record<string, unknown> => {
+    const pic = r.kind === "image" ? r.fileKey : r.thumbKey;
+    return {
+      id: r.id, name: r.name, kind: r.kind, detail: r.detail, note: `${r.name}: ${r.detail}`, bytes: r.bytes, at: r.createdMs,
+      ...(r.tris !== null ? { triangles: r.tris } : {}),
+      ...(r.bounds ? { size: r.bounds } : {}),
+      ...(pic ? { picture: signMedia(pic) } : {}),
+    };
+  };
+  const thingsOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; t: Things; s: SceneService } | null> => {
+    const got = await scenesOn(req, reply);
+    if (!got) return null;
+    if (!got.s.things) { off(reply); return null; }
+    return { user: got.user, t: got.s.things, s: got.s };
+  };
+  const thingFail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof ThingError) return reply.code(err.status).send({ code: "library", message: err.message });
+    return fail(reply, err);
+  };
+  /** The one `file` part of a multipart request, whole, held to `max` bytes; a `name` field that came before it. */
+  const takeFile = async (req: FastifyRequest, reply: FastifyReply, max: number): Promise<{ filename: string; bytes: Buffer; name?: string } | null> => {
+    let part: { filename: string; fields?: Record<string, unknown>; toBuffer(): Promise<Buffer> } | undefined;
+    try {
+      part = await (req as unknown as { file(o?: unknown): Promise<typeof part> }).file({ limits: { fileSize: max + 1, files: 1 } });
+    } catch { part = undefined; }
+    if (!part) { reply.code(400).send({ code: "library", message: "Send the file as a multipart form with one file part." }); return null; }
+    let bytes: Buffer;
+    try { bytes = await part.toBuffer(); } catch {
+      reply.code(413).send({ code: "library", message: `That file is over ${Math.round(max / 1024 / 1024)} MB, which is the most I take of its kind.` });
+      return null;
+    }
+    const given = (part.fields?.name as { value?: unknown } | undefined)?.value;
+    return { filename: (part.filename || "file").slice(0, 200), bytes, ...(typeof given === "string" && given.trim() ? { name: given } : {}) };
+  };
+
+  app.get(`${BASE}/library`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    try {
+      const lim = got.t.limits();
+      return send(reply, { limits: { modelMb: Math.round(lim.modelBytes / 1048576), imageMb: Math.round(lim.imageBytes / 1048576), most: lim.most }, things: (await got.t.list(got.user.id)).map(thingView) });
+    } catch (err) { return thingFail(reply, err); }
+  });
+
+  app.post(`${BASE}/library/models`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    const file = await takeFile(req, reply, got.t.limits().modelBytes);
+    if (!file) return reply;
+    try { return send(reply, thingView(await got.t.addModel(got.user.id, file)), 201); } catch (err) { return thingFail(reply, err); }
+  });
+
+  app.post(`${BASE}/library/images`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    const file = await takeFile(req, reply, got.t.limits().imageBytes);
+    if (!file) return reply;
+    try { return send(reply, thingView(await got.t.addImage(got.user.id, file)), 201); } catch (err) { return thingFail(reply, err); }
+  });
+
+  app.post(`${BASE}/library/from-picture`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    const b = body(req);
+    try {
+      const pic = str(b.picture) && deps.service ? await deps.service.pictureFile(got.user.id, str(b.picture)) : null;
+      if (!pic) return reply.code(404).send({ code: "not_found", message: "That picture is not there." });
+      const ext = pic.mime === "image/jpeg" ? "jpg" : pic.mime === "image/webp" ? "webp" : "png";
+      return send(reply, thingView(await got.t.addImage(got.user.id, { filename: `${(pic.words || "picture").slice(0, 40)}.${ext}`, bytes: pic.bytes, ...(str(b.name) ? { name: str(b.name) } : {}) })), 201);
+    } catch (err) { return thingFail(reply, err); }
+  });
+
+  app.post(`${BASE}/library/from-creation`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    const b = body(req);
+    try {
+      const rec = str(b.scene) ? await got.s.get(got.user.id, str(b.scene)) : null;
+      if (!rec) return reply.code(404).send({ code: "not_found", message: "That creation is not there." });
+      const glb = await got.s.glbOf(got.user.id, rec.id);
+      if (!glb) return reply.code(409).send({ code: "library", message: "That creation has no model to keep yet. Wait for it to finish building." });
+      return send(reply, thingView(await got.t.addModel(got.user.id, { filename: `${rec.creation}.glb`, bytes: glb, ...(str(b.name) ? { name: str(b.name) } : {}) })), 201);
+    } catch (err) { return thingFail(reply, err); }
+  });
+
+  app.post(`${BASE}/library/:id/rename`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    try { return send(reply, thingView(await got.t.rename(got.user.id, idOf(req), str(body(req).name)))); } catch (err) { return thingFail(reply, err); }
+  });
+
+  app.delete(`${BASE}/library/:id`, rl, async (req, reply) => {
+    const got = await thingsOn(req, reply);
+    if (!got) return reply;
+    try { await got.t.remove(got.user.id, idOf(req)); return send(reply, { ok: true }); } catch (err) { return thingFail(reply, err); }
   });
 
   // THE EDITOR'S PACKAGE. Opened by a link, so the signature is the key: it names the film's owner, the film is loaded as that owner, and

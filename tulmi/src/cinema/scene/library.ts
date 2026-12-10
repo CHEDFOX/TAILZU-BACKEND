@@ -7,7 +7,7 @@
 import type { Library, RenderJob } from "./ports.js";
 import type { Obj, Scene } from "./types.js";
 
-/** Every name of the person's own a scene uses, each once, in the order met. */
+/** Every name of the person's own a scene uses: the models it places and the images its materials wear, each once, in the order met. */
 export function namesIn(scene: Scene): string[] {
   const out = new Set<string>();
   const walk = (o: Obj): void => {
@@ -15,6 +15,8 @@ export function namesIn(scene: Scene): string[] {
     for (const p of o.parts ?? []) walk(p);
   };
   for (const o of scene.objects) walk(o);
+  // An image as a surface is a name of theirs too (Material.image).
+  for (const m of Object.values(scene.materials)) if (m.image?.name) out.add(m.image.name);
   return [...out];
 }
 

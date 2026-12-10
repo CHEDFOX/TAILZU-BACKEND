@@ -24,7 +24,10 @@ import type { CallFn } from "../../code/work/model.js";
 import { blobStoreFromConfig, MemoryBlobStore, type BlobStore } from "../../media/blob.js";
 import { renderHere } from "./blender.js";
 import { make, type Made } from "./make.js";
+import { stageLine } from "./plan.js";
 import type { Render } from "./ports.js";
+import { assetStore } from "./assets.js";
+import { Things } from "./things.js";
 import { sceneStore, type KeptKeys, type SceneRecord, type SceneStore } from "./store.js";
 import { botTopic } from "../../live/topics.js";
 import { livePublish } from "../../live/writes.js";
@@ -44,6 +47,8 @@ export interface SceneDeps {
   /** Tells the person's screens something moved (a round, the end), so the page shows the preview getting better. */
   live?: (userId: string) => void;
   log?: (line: string) => void;
+  /** A person's own things (things.ts): the models they brought and the images they put on surfaces. */
+  things?: Things;
 }
 
 /** What a person may have going at once. */
@@ -103,13 +108,23 @@ export class SceneService {
     let made: Made | null = null;
     let failed: string | null = null;
     try {
+      // Their own models and images, which a scene may name (things.ts); none where there is no library or nothing in it.
+      const lib = await this.d.things?.libraryFor(row.ownerId).catch(() => null);
       made = await make(
         { userId: row.ownerId, budget: { maxPaise: this.d.capPaise }, ...(this.d.call ? { call: this.d.call } : {}) },
         {
-          ask: row.ask, creation: row.creation, version: row.version, rounds: ROUNDS,
+          ask: row.ask, creation: row.creation, version: row.version,
           capPaise: this.d.capPaise, keepBlend,
           render: this.d.render, store: this.d.blobs,
           ...(reference ? { reference } : {}),
+          ...(lib?.list.length ? { library: lib } : {}),
+          // What is being built, in plain words ("Building the chair, 2 of 5"). It rides in `kept`, which is JSON, so it needs no new
+          // column; the final row below drops it, because a finished creation is not building anything.
+          onStage: async (s) => {
+            row = { ...row, kept: { ...row.kept, stage: stageLine(s) }, updatedAt: this.now() };
+            await this.d.store.save(row).catch(() => undefined);
+            this.d.live?.(row.ownerId);
+          },
           // Each round's preview goes on the row as it is made, so the page shows it getting better rather than a spinner.
           onRound: async (r) => {
             const kept: KeptKeys = { ...row.kept, ...(r.preview ? { preview: r.preview.key } : {}) };
@@ -127,7 +142,7 @@ export class SceneService {
     for (const line of made?.notes ?? []) this.d.log?.(`[cinema/scene] ${row.id}: ${line}`);
     const last = made?.rounds[made.rounds.length - 1];
     const kept: KeptKeys = {};
-    for (const name of ["script", "preview", "final", "blend", "glb"] as const) {
+    for (const name of ["script", "preview", "final", "blend", "glb", "plan", "layout", "props"] as const) {
       const k = made?.kept[name];
       if (k) kept[name] = k.key;
     }
@@ -167,7 +182,21 @@ export class SceneService {
   }
 
   /** Their rows go with the account; the blobs go with the bucket's own sweep of u/ and c/ keys. */
-  async forAccountDelete(userId: string): Promise<void> { await this.d.store.forAccountDelete(userId); }
+  async forAccountDelete(userId: string): Promise<void> {
+    await this.d.store.forAccountDelete(userId);
+    // Their library goes too: the rows, and every file they name.
+    await this.d.things?.forAccountDelete(userId);
+  }
+
+  /** The model of a finished creation (its scene.glb), for keeping it as a prop of their own (things.ts). Null: it has none yet. */
+  async glbOf(userId: string, id: string): Promise<Buffer | null> {
+    const r = await this.d.store.get(userId, id).catch(() => null);
+    const key = r?.kept.glb;
+    return key && this.d.blobs ? this.d.blobs.get(key).catch(() => null) : null;
+  }
+
+  /** Their own models and images (things.ts), or null where no library is set up. */
+  get things(): Things | null { return this.d.things ?? null; }
 }
 
 let shared: SceneService | null = null;
@@ -184,10 +213,12 @@ export function buildSceneService(): SceneService {
   // and would go on naming a script and a preview that are gone. So it is said out loud at start-up rather than found later.
   const r2 = blobStoreFromConfig();
   if (!r2) console.warn("[cinema/scene] R2 is not set up: creations are kept in memory, and a restart forgets their files while the rows remain");
+  const blobs = r2 ?? new MemoryBlobStore();
   const svc = new SceneService({
     store: sceneStore(),
-    blobs: r2 ?? new MemoryBlobStore(),
+    blobs,
     render: here.render,
+    things: new Things({ store: assetStore(), blobs, render: here.render, log: (line) => console.warn(line) }),
     ready: here.ready,
     capPaise: cfg.CINEMA_CAP_PAISE,
     log: (line) => console.warn(line),

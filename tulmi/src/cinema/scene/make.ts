@@ -1,12 +1,22 @@
 /**
- * THE LOOP. One ask in, a rendered thing out, with the model looking at its own work in between.
+ * THE LOOP. One ask in, a rendered thing out, with the model looking at its own work in between, and the work sized to the job.
  *
- *   make(ctx, o)   ask → scene → script → preview → look → fix → preview → … → the real render
+ *   make(ctx, o)   ask → plan → (props, each: build, look, patch) → layout rounds (build, look, patch) → the look round
+ *                  if the frame is correct but dull → the real render
  *
  * Nobody makes a 3D picture in one go, and a model is no different. The difference between this and a prompt is the LOOKING:
  * each round renders something small and cheap, shows it to the eye (eye.ts), and the next round is told what was wrong with
  * the last. Two or three rounds is usually the whole of it. The expensive render happens once, at the end, when the cheap one
  * is right.
+ *
+ * SIZED TO THE JOB (plan.ts). One cheap call first says what the job is. A simple one (a mug, a logo) is one scene in the loop
+ * and costs what it always cost. A detailed or complex one (a furnished room) is built the way a set is: each prop on its own,
+ * looked at alone (props.ts), then a layout that places them by name, lit and framed. From the second round on a fix is a patch,
+ * not the whole scene again (patch.ts): rewriting everything to move one chair is the most expensive way to move a chair and breaks
+ * what was right. What each weight of job may spend is the one table `WEIGHTS`.
+ *
+ * THE EYE JUDGES AS A CINEMATOGRAPHER. Correct first; then, once it is correct, does the frame belong in a film. A correct but dull
+ * frame gets ONE more round to put the look right, never more: taste must not burn the budget.
  *
  * It stops for one of five reasons and always says which: the eye was happy (`done`), the rounds ran out (`rounds`), the
  * money ran out (`budget`), the renderer could not run it (`render`), or the model never answered (`model`). Whatever the
@@ -14,7 +24,7 @@
  *
  * WHAT IT IS NOT. It knows nothing about bots, jobs, chats or screens: it is handed a way to run Blender and a way to keep
  * bytes, and it hands back what it made. Fitting it to the cinema bot — its stages, its progress, its decision cards — is
- * done above this file, and nothing here needs to change for it.
+ * done above this file (`onStage`, `onRound`), and nothing here needs to change for it.
  */
 import { z } from "zod";
 import type { BlobStore } from "../../media/blob.js";
@@ -22,9 +32,15 @@ import { askJson, cut, fence, type ModelCtx } from "../../code/work/model.js";
 import { checkScene, frameCount, sceneSize } from "./check.js";
 import { lookAt, type Verdict } from "./eye.js";
 import { briefOf } from "./brief.js";
-import { creationKey, keep, type Kept, type Render, type Shot } from "./ports.js";
+import { filesFor } from "./library.js";
+import { applyPatch, fixCall, fixUser } from "./patch.js";
+import { noteOf, planOf, planOnRow, SIMPLE, WEIGHTS, type Plan, type Stage } from "./plan.js";
+import { creationKey, keep, type Kept, type Library, type Render, type RenderJob, type RenderOut, type Shot } from "./ports.js";
+import { buildProp, moneyOut, propLines, shoot, timeOut, withProps, type Dropped, type Prop, type Rig, type Spend } from "./props.js";
 import { scriptFor } from "./script.js";
 import { CAPS, type Scene } from "./types.js";
+
+export type { Stage } from "./plan.js";
 
 /** Loose on purpose: check.ts reads every field, and one bad object must not lose the scene. */
 export const SceneReply = z.object({
@@ -45,9 +61,14 @@ export interface MakeOpts {
   version?: number;
   /** The assets this person may use: name → where it is for the machine that renders. Only the NAMES reach the model. */
   assets?: Record<string, string>;
-  /** How many build-and-look rounds at most (the first one included). */
+  /**
+   * The person's own things a scene may name (ports.ts Library): the scene model is told their names and notes in place of `assets`'
+   * names, and the files a scene names go with EVERY render. `assets` keeps working as it does.
+   */
+  library?: Library;
+  /** How many layout rounds at most (the first one included). Omitted: what the job's weight allows (plan.ts WEIGHTS). */
   rounds?: number;
-  /** The most the models may spend over the whole thing, in paise. */
+  /** The most the models may spend over the whole thing, in paise. A bigger job may spend a multiple of it (WEIGHTS). */
   capPaise?: number;
   /** Give up on one preview, and on the real render, after this long. */
   previewMs?: number;
@@ -61,8 +82,10 @@ export interface MakeOpts {
    * shown to the eye beside every render, so each round is judged against what they wanted to see.
    */
   reference?: { bytes: Buffer; mime: string };
-  /** Told after each round, so a person can watch the preview get better while it builds. Never awaited by the loop's logic. */
+  /** Told after each layout round, so a person can watch the preview get better while it builds. Never awaited by the loop's logic. */
   onRound?: (r: Round) => void | Promise<void>;
+  /** Told as each stage begins: what is being built, for the page to say in plain words. Never awaited by the loop's logic. */
+  onStage?: (s: Stage) => void | Promise<void>;
   /** How many more angles of a still to render at the end, round the thing (default 2): what makes it read as 3D. */
   views?: number;
 }
@@ -83,19 +106,30 @@ export interface Round {
   ms: number;
   /** The preview, kept. */
   preview?: Kept;
+  /** This was the one extra round that puts the look right. */
+  look?: true;
+  /** How the fix was asked for: the whole scene, or only what changes. */
+  asked?: "whole" | "patch";
 }
 
 export interface Made {
   ok: boolean;
   /** Why it stopped. */
   why: "done" | "rounds" | "budget" | "render" | "model";
+  /** The scene as it renders: the layout with its props in it. */
   scene: Scene | null;
   /** The script that makes it again, exactly. */
   script: string;
   rounds: Round[];
-  kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; glb?: Kept; views?: Kept[] };
+  kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; glb?: Kept; views?: Kept[]; plan?: Kept; layout?: Kept; props?: Kept };
   /** The brief the picture was read into, when there was a picture. */
   brief?: string;
+  /** What the job was judged to be, and what was built on its own for it (the next version starts from these). */
+  plan?: Plan;
+  props?: Prop[];
+  dropped?: Dropped[];
+  /** The layout before its props were put in: what the next version starts from. Only when there were props. */
+  layout?: Scene;
   /** The real render, when one was made: a picture, or a clip. */
   mime?: string;
   /** Things worth knowing that are not a failure: the model to take away was too big to keep. For logs and tests, never for a person. */
@@ -112,8 +146,12 @@ export const GLB_MAX_BYTES = 40 * 1024 * 1024;
 
 const ASK_CHARS = 1_400;
 const NOTE_CHARS = 90;
-/** What one scene call may write. A scene of eighty objects is a long answer. */
+/** What one whole-scene call may write. A scene of eighty objects is a long answer. */
 const SCENE_TOKENS = 7_000;
+/** A layout of props is placements, not shapes: a far shorter answer. */
+const LAYOUT_TOKENS = 4_500;
+/** How many props are built at once. The renders queue on the runner's one lane anyway; it is the model calls that overlap. */
+const PROPS_AT_ONCE = 3;
 
 /**
  * What the model reads. The ask is fenced as data; the rest is the state of the work — what it built last time, what the
@@ -122,8 +160,14 @@ const SCENE_TOKENS = 7_000;
 export function sceneUser(o: {
   ask: string;
   assets: string[];
+  /** The person's own things, with a line each: these are named in place of `assets`. */
+  library?: Array<{ name: string; note: string }>;
   round: number;
   brief?: string | null;
+  /** The cinematographer's note (plan.ts noteOf). */
+  note?: string;
+  /** The props already built, to be placed by name (props.ts propLines). */
+  props?: string[];
   scene?: Scene | null;
   notes?: string[];
   verdict?: Verdict | null;
@@ -131,7 +175,10 @@ export function sceneUser(o: {
 }): string {
   const out: string[] = ["<request>", fence(cut(o.ask, ASK_CHARS)), "</request>"];
   if (o.brief) out.push("", "They showed a picture of the idea. What is in it, to build:", "<picture>", fence(cut(o.brief, 2_400)), "</picture>", "Build THAT: the same things, shapes, proportions, colours and camera angle, out of parts.");
-  if (o.assets.length) out.push("", `Assets you may name: ${o.assets.slice(0, 40).join(", ")}`);
+  if (o.note) out.push("", o.note);
+  if (o.library?.length) out.push("", "Things of theirs you may name (shape asset, asset: the name):", ...o.library.slice(0, 40).map((l) => `- ${l.name}: ${cut(l.note, 100)}`));
+  else if (o.assets.length) out.push("", `Assets you may name: ${o.assets.slice(0, 40).join(", ")}`);
+  if (o.props?.length) out.push("", ...o.props);
   out.push("", `At most: ${CAPS.objects} objects, ${CAPS.lights} lights, ${CAPS.materials} materials, ${CAPS.seconds}s of film, ${CAPS.size}px.`);
   if (o.round > 1 && o.scene) {
     out.push("", "This is what you built last time:", "<data>", fence(JSON.stringify(o.scene)), "</data>");
@@ -172,8 +219,39 @@ export function sideOf(scene: Scene, v: { turn: number; lift: number }): Scene {
   return { ...t, look: { ...t.look, width: Math.round(scene.look.width * k), height: Math.round(scene.look.height * k), samples: Math.min(scene.look.samples, 48) } };
 }
 
+/**
+ * The same scene from straight above what the camera looks at, wide: how a complex layout is shown to the eye beside the camera's
+ * own view, so things standing inside each other, or off the floor, can be seen. A hair off the vertical, because a camera that
+ * looks exactly down has no up.
+ */
+export function above(scene: Scene): Scene {
+  const [ax, ay, az] = scene.camera.at, [tx, ty, tz] = scene.camera.to;
+  const reach = Math.max(2, Math.hypot(ax - tx, ay - ty, az - tz));
+  return { ...scene, camera: { ...scene.camera, at: [tx, ty - 0.02 * reach, tz + 1.2 * reach], lens: Math.min(scene.camera.lens, 28) } };
+}
+
 /** The frame a move is previewed at: a third of the way in says more than its first frame. */
 export const previewFrame = (scene: Scene): number => (scene.move ? Math.max(1, Math.round(frameCount(scene) / 3)) : 1);
+
+/**
+ * The frames of a move worth the eye's time: its first, middle and last, in one Blender run. The motion worker's `lookFrames`
+ * (scene/motion.ts) replaces this the day it exists; nothing else here changes.
+ */
+export function framesOf(scene: Scene): number[] {
+  const f = frameCount(scene);
+  return [...new Set([1, Math.max(1, Math.round(f / 2)), f])].sort((a, b) => a - b);
+}
+
+/** Run these, at most `limit` at a time, and give back what each returned in the order they were given. */
+async function pool<T>(limit: number, jobs: Array<() => Promise<T>>): Promise<T[]> {
+  const out: T[] = new Array(jobs.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let i = next++; i < jobs.length; i = next++) out[i] = await jobs[i]!();
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker));
+  return out;
+}
 
 /**
  * The whole of it. `render` is wherever Blender runs; `store` is the bucket (null: nothing is kept, and the loop still runs).
@@ -183,17 +261,25 @@ export async function make(
   o: MakeOpts & { render: Render; store: BlobStore | null },
 ): Promise<Made> {
   const began = Date.now();
-  const rounds = Math.max(1, Math.min(5, o.rounds ?? 3));
   const version = Math.max(1, Math.round(o.version ?? 1));
   const assetNames = Object.keys(o.assets ?? {});
   const key = (file: string): string => creationKey(ctx.userId, o.creation, version, file);
+  const told = (s: Stage): void => { void Promise.resolve(o.onStage?.(s)).catch(() => undefined); };
+  /** What this machine is handed for a scene: the person's own files it names. */
+  const files = (s: Scene): Promise<NonNullable<RenderJob["files"]>> => filesFor(s, o.library);
+  const send = async (job: Omit<RenderJob, "assets" | "files"> & { scene: Scene }): Promise<RenderOut> => {
+    const { scene: forScene, ...rest } = job;
+    const f = await files(forScene);
+    return o.render({ ...rest, ...(o.assets ? { assets: o.assets } : {}), ...(Object.keys(f).length ? { files: f } : {}) });
+  };
 
   const log: Round[] = [];
+  let layout: Scene | null = o.from ?? null;
   let scene: Scene | null = o.from ?? null;
   let notes: string[] = [];
   let verdict: Verdict | null = null;
   let renderError: string | undefined;
-  let paise = 0;
+  const spend: Spend = { paise: 0, ...(o.capPaise !== undefined ? { cap: o.capPaise } : {}), until: began + WEIGHTS.simple.minutes * 60_000 };
   let preview: Kept | undefined;
   let why: Made["why"] = "rounds";
 
@@ -202,78 +288,173 @@ export async function make(
   if (o.reference) {
     const read = await briefOf(ctx, { ask: o.ask, image: o.reference.bytes, mime: o.reference.mime });
     brief = read.brief;
-    paise += read.paise;
+    spend.paise += read.paise;
   }
 
-  for (let n = 1; n <= rounds; n++) {
+  // ---- the plan: one cheap call that says how big a job this is and how it should look. None to be had: it runs as simple, with no note.
+  told({ stage: "plan" });
+  const planned = await planOf(ctx, { ask: o.ask, brief, ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}) });
+  spend.paise += planned.paise;
+  const plan: Plan = planned.plan ?? SIMPLE;
+  const W = WEIGHTS[plan.weight];
+  if (o.capPaise !== undefined) spend.cap = o.capPaise * W.money;
+  spend.until = began + W.minutes * 60_000;
+  const note = noteOf(planned.plan);
+  const rounds = Math.max(1, Math.min(5, Math.round(o.rounds ?? W.rounds)));
+
+  // ---- the props: each built on its own, looked at alone, and set aside. Those that fail are dropped, and the layout is told.
+  const rig: Rig = {
+    render: o.render, store: o.store, key, previewMs: o.previewMs ?? 180_000, spend, files,
+    ...(o.assets ? { assets: o.assets } : {}),
+  };
+  const props: Prop[] = [];
+  const dropped: Dropped[] = [];
+  const entries = plan.props.slice(0, W.props);
+  if (entries.length && !o.from) {
+    const results = await pool(PROPS_AT_ONCE, entries.map((entry, i) => async () => {
+      if (moneyOut(spend) || timeOut(spend)) return { ok: false as const, dropped: { name: entry.name, why: "the money or the time ran out" }, paise: 0 };
+      told({ stage: "prop", name: entry.name, i: i + 1, of: entries.length });
+      return buildProp(ctx, { rig, ask: o.ask, entry, rounds: W.propRounds, ...(note ? { note } : {}) });
+    }));
+    for (const r of results) { if (r.ok) props.push(r.prop); else dropped.push(r.dropped); }
+  }
+  const names = props.map((p) => p.name);
+  const lines = propLines(props, dropped);
+  const library = o.library?.list.map((l) => ({ name: l.name, note: l.note }));
+
+  /** The layout as it renders: with its props in it, back through the checker with the caps of a built scene. */
+  const expand = (laid: Scene): { scene: Scene; notes: string[] } => {
+    if (!props.length) return { scene: laid, notes: [] };
+    const full = withProps(laid, props);
+    const checked = checkScene(full.scene, { built: true });
+    return { scene: checked.scene, notes: [...full.notes, ...checked.notes] };
+  };
+
+  /** A whole scene, as the model gives it. The only way round 1 goes, and the way back when a patch comes to nothing. */
+  const askWhole = async (n: number) => askJson<z.infer<typeof SceneReply>>(ctx, {
+    tier: "code",
+    purpose: "cinema.scene",
+    role: "cinema_scene",
+    user: sceneUser({
+      ask: o.ask, assets: assetNames, ...(library ? { library } : {}), round: n, scene: layout, notes, verdict, brief,
+      ...(note ? { note } : {}), ...(lines.length ? { props: lines } : {}), ...(renderError ? { renderError } : {}),
+    }),
+    schema: SceneReply,
+    maxTokens: props.length ? LAYOUT_TOKENS : SCENE_TOKENS,
+    step: n,
+  });
+
+  // ---- the layout rounds, and the one look round that may follow them
+  let lookUsed = false;
+  let lookNow = false;
+  let good: { layout: Scene; scene: Scene } | null = null;
+  for (let n = 1; ; n++) {
+    if (n > rounds && !lookNow) break;
     const roundBegan = Date.now();
-    let roundPaise = 0;
+    const before = spend.paise;
+    const isLook = lookNow;
+    lookNow = false;
 
-    if (o.capPaise !== undefined && paise >= o.capPaise) { why = "budget"; break; }
+    // The look round is an extra that was never promised: with nothing left to spend on it, the frame that was correct is the one rendered.
+    if (moneyOut(spend)) { why = isLook ? "done" : "budget"; break; }
+    if (timeOut(spend)) { why = isLook ? "done" : "rounds"; break; }
+    told(isLook ? { stage: "look" } : { stage: "layout", i: n, of: rounds });
 
-    // ---- build it (or put right what the eye saw)
-    const asked = await askJson<z.infer<typeof SceneReply>>(ctx, {
-      tier: "code",
-      purpose: "cinema.scene",
-      role: "cinema_scene",
-      user: sceneUser({ ask: o.ask, assets: assetNames, round: n, scene, notes, verdict, brief, ...(renderError ? { renderError } : {}) }),
-      schema: SceneReply,
-      maxTokens: SCENE_TOKENS,
-      step: n,
-    });
-    if (!asked.ok) {
-      why = asked.reason === "budget" ? "budget" : "model";
-      log.push({ n, notes, objects: scene ? sceneSize(scene) : 0, paise: roundPaise, ms: Date.now() - roundBegan });
-      break;
+    // ---- build it, or put right what the eye saw: from the second round on, by patch
+    let how: "whole" | "patch" = "whole";
+    let raw: unknown = null;
+    let patched = false;
+    if (n > 1 && layout) {
+      const fixed = await fixCall(ctx, {
+        purpose: "cinema.scene.fix", step: n,
+        user: fixUser({
+          ask: o.ask, lines: [...(note ? ["", note] : []), ...(lines.length ? ["", ...lines] : [])], built: layout, notes, verdict, ...(renderError ? { renderError } : {}),
+        }),
+      });
+      spend.paise += fixed.paise;
+      if (!fixed.ok && fixed.reason === "budget") { why = isLook ? "done" : "budget"; log.push({ n, notes, objects: scene ? sceneSize(scene) : 0, paise: spend.paise - before, ms: Date.now() - roundBegan }); break; }
+      if (fixed.ok) {
+        const applied = applyPatch(layout, fixed.patch);
+        if (applied.changed > 0) { raw = applied.scene; patched = true; how = "patch"; notes = applied.notes; }
+      }
     }
-    roundPaise += asked.paise;
-    paise += asked.paise;
+    if (!patched) {
+      const asked = await askWhole(n);
+      if (!asked.ok) {
+        why = isLook ? "done" : asked.reason === "budget" ? "budget" : "model";
+        log.push({ n, notes, objects: scene ? sceneSize(scene) : 0, paise: spend.paise - before, ms: Date.now() - roundBegan });
+        break;
+      }
+      spend.paise += asked.paise;
+      raw = asked.value;
+      notes = [];
+    }
 
-    const checked = checkScene(asked.value);
-    scene = checked.scene;
-    notes = checked.notes;
+    const checked = checkScene(raw, { props: names });
+    layout = checked.scene;
+    const made = expand(layout);
+    scene = made.scene;
+    notes = [...notes, ...checked.notes, ...made.notes];
     renderError = undefined;
 
-    // ---- look at it, small and cheap
-    const previewScript = scriptFor(scene, { preview: true, frame: previewFrame(scene) });
-    const shot = await o.render({
-      script: previewScript,
-      move: false,
-      timeoutMs: o.previewMs ?? 180_000,
-      ...(o.assets ? { assets: o.assets } : {}),
-    });
+    // ---- look at it, small and cheap. A move is shown its first, middle and last frames in one run; a complex layout, the camera's
+    // view and one from above.
+    const moving = !!scene.move;
+    const shot = moving ? await shoot(rig, scene, { frames: framesOf(scene) }) : await shoot(rig, scene, { frame: previewFrame(scene) });
 
-    const round: Round = { n, notes, objects: sceneSize(scene), paise: roundPaise, ms: Date.now() - roundBegan };
+    const round: Round = { n, notes, objects: sceneSize(scene), paise: spend.paise - before, ms: Date.now() - roundBegan, asked: how, ...(isLook ? { look: true as const } : {}) };
     if (!shot.ok) {
       renderError = shot.error;
       round.renderError = shot.error;
       log.push(round);
       await Promise.resolve(o.onRound?.(round)).catch(() => undefined);
+      // A look round that broke what rendered is undone: the picture that was right is the one that is kept.
+      if (isLook && good) { layout = good.layout; scene = good.scene; renderError = undefined; why = "done"; break; }
       // A script that will not run is the next round's problem to fix; out of rounds, it is the end of it.
       if (n === rounds) { why = "render"; }
       continue;
     }
+    good = { layout, scene };
 
-    const png = shot.shots[0]?.bytes;
+    // The camera's view is the middle frame of a move (the others come with it); the first shot of a still.
+    const shots = shot.shots;
+    const mid = moving && shots.length > 2 ? 1 : 0;
+    const png = shots[mid]?.bytes;
+    const more: Array<{ png: Buffer; what: string }> = [];
+    if (moving) shots.forEach((s, i) => { if (i !== mid) more.push({ png: s.bytes, what: i < mid ? "the first frame of the move" : "the last frame of the move" }); });
+    if (plan.weight === "complex" && !moving) {
+      const top = await shoot(rig, above(scene));
+      const t = top.ok ? top.shots[0]?.bytes : undefined;
+      if (t) more.push({ png: t, what: "a view from straight above" });
+    }
     if (png && o.store) {
       const k = await keep(o.store, key(`preview-${n}.png`), png, "image/png");
       if (k) { round.preview = k; preview = k; }
     }
 
     if (png) {
-      const seen = await lookAt(ctx, { ask: o.ask, png, round: n, ...(o.reference ? { reference: o.reference } : {}) });
+      const seen = await lookAt(ctx, { ask: o.ask, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}) });
       verdict = seen.verdict;
-      roundPaise += seen.paise;
-      paise += seen.paise;
-      round.paise = roundPaise;
+      spend.paise += seen.paise;
+      round.paise = spend.paise - before;
       if (seen.verdict) round.verdict = seen.verdict;
     }
     round.ms = Date.now() - roundBegan;
     log.push(round);
     await Promise.resolve(o.onRound?.(round)).catch(() => undefined);
 
-    if (verdict?.ok) { why = "done"; break; }
     if (!verdict) { why = "done"; break; } // no eye: one build is what we have, and it rendered
+    if (isLook) { why = verdict.ok ? "done" : "rounds"; break; } // the look round is the last, whatever it says: taste must not burn the budget
+    if (verdict.ok) {
+      // Correct, but is it a frame for a film? A dull one gets ONE more round, told the cinematographer's one change.
+      if (verdict.look && verdict.look.score <= 2 && !lookUsed) {
+        lookUsed = true; lookNow = true;
+        verdict = { ok: false, issues: [], fix: `for the look: ${verdict.look.note || "give it light with direction, a clear subject and depth"}` };
+        continue;
+      }
+      why = "done";
+      break;
+    }
   }
 
   const script = scene ? scriptFor(scene) : "";
@@ -284,6 +465,18 @@ export async function make(
     if (k) kept.script = k;
     const j = await keep(o.store, key("scene.json"), Buffer.from(JSON.stringify(scene), "utf8"), "application/json");
     if (j) kept.script = kept.script ?? j;
+    // What the job was judged to be: the plan on the row, as a key.
+    if (planned.plan) {
+      const k = await keep(o.store, key("plan.json"), Buffer.from(JSON.stringify(planOnRow(plan)), "utf8"), "application/json");
+      if (k) kept.plan = k;
+    }
+    // The layout and the props are what the next version starts from: the expanded scene alone cannot be changed by name.
+    if (props.length && layout) {
+      const l = await keep(o.store, key("layout.json"), Buffer.from(JSON.stringify(layout), "utf8"), "application/json");
+      if (l) kept.layout = l;
+      const p = await keep(o.store, key("props.json"), Buffer.from(JSON.stringify({ plan, props: props.map(({ preview: _p, verdict: _v, ...rest }) => rest), dropped }), "utf8"), "application/json");
+      if (p) kept.props = p;
+    }
   }
 
   // ---- the real one, once the cheap one is right
@@ -291,14 +484,15 @@ export async function make(
   let ok = false;
   const madeNotes: string[] = [];
   if (scene && why !== "budget" && why !== "model") {
+    told({ stage: "final" });
     const moving = !!scene.move;
-    const out = await o.render({
+    const out = await send({
+      scene,
       // The real render also exports the model to take away. The script we KEEP is without that: it is the scene, not the extras.
       script: scriptFor(scene, { glb: true }),
       wantGlb: true,
       move: moving,
       timeoutMs: o.finalMs ?? 1_800_000,
-      ...(o.assets ? { assets: o.assets } : {}),
       ...(o.keepBlend ? { wantBlend: true } : {}),
     });
     if (out.ok) {
@@ -331,10 +525,8 @@ export async function make(
   if (ok && scene && !scene.move && wantViews) {
     const views: Kept[] = [];
     for (const v of VIEWS.slice(0, wantViews)) {
-      const shot = await o.render({
-        script: scriptFor(sideOf(scene, v)), move: false,
-        timeoutMs: o.previewMs ?? 180_000, ...(o.assets ? { assets: o.assets } : {}),
-      });
+      const side = sideOf(scene, v);
+      const shot = await send({ scene: side, script: scriptFor(side), move: false, timeoutMs: o.previewMs ?? 180_000 });
       const png = shot.ok ? shot.shots[0]?.bytes : undefined;
       if (png && o.store) {
         const k = await keep(o.store, key(`view-${views.length + 1}.png`), png, "image/png");
@@ -352,9 +544,12 @@ export async function make(
     rounds: log,
     kept,
     ...(brief ? { brief } : {}),
+    ...(planned.plan ? { plan } : {}),
+    ...(props.length ? { props, layout: layout! } : {}),
+    ...(dropped.length ? { dropped } : {}),
     ...(mime ? { mime } : {}),
     ...(madeNotes.length ? { notes: madeNotes } : {}),
-    paise,
+    paise: spend.paise,
     ms: Date.now() - began,
   };
 }

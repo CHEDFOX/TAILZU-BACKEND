@@ -206,6 +206,27 @@ const PORTRAIT_NOTES = [
 /** The ending every portrait role shares: what to notice, what never to, and what a field means. */
 const PORTRAIT_TAIL = `What to notice:\n${PORTRAIT_DIMENSIONS}\n\n${PORTRAIT_BOUNDS}\n\n${PORTRAIT_NOTES}`;
 
+// ---- the cinema bot's 3D (src/cinema/scene): the scene's VOCABULARY, said once, and kept apart from the craft around it ----------
+// Each piece is the shape of one part of a scene as the checker reads it (src/cinema/scene/check.ts). Whoever adds a shape, a light,
+// a mood, a sky or a key edits ITS piece here and every role that writes that part of a scene learns it together: the scene, the fix
+// (a patch names the same fields) and the prop (an object and its materials).
+
+const V_LOOK = '"look":{"engine":"cycles"|"eevee","samples":1-512,"width","height","sky":studio|city|sunset|overcast|night|none,"skyStrength","background":"#rrggbb","transparent":bool},';
+const V_CAMERA = '"camera":{"at":[x,y,z],"to":[x,y,z],"lens":mm,"blur":{"fStop"}},';
+const V_LIGHTS = '"lights":[{"kind":key|fill|rim|sun|point|area|spot,"at":[x,y,z],"to":[x,y,z],"power":watts,"colour":"#rrggbb","size":m}],';
+const V_MATERIALS = '"materials":{"name":{"colour":"#rrggbb","metallic":0-1,"roughness":0-1,"emission":{"colour","strength"},"glass":{"ior"},"translucency":0-1,"pattern":{"kind":noise|wood|marble|brick|checker|weave|brushed,"scale":repeats across a metre,"colour2":"#rrggbb","bump":0-1}}},';
+const V_SHAPES = "cube|sphere|cylinder|cone|torus|plane|text|asset";
+/** An object, as a scene or a prop writes it. `placing` adds the one shape that only a scene's layout may use: a prop built on its own, by name. */
+const vObjects = (placing: boolean): string => '"objects":[{"id":"a-name","shape":' + V_SHAPES + (placing ? "|prop" : "") + ',"text","asset",' + (placing ? '"prop":"a built prop\'s name",' : "")
+  + '"at":[x,y,z],"turn":[deg,deg,deg],"size":m or [x,y,z],"material":"name","mods":[{"kind":bevel|smooth|array|mirror|solidify|subdivide|wireframe,...}],"parts":[object],"shadowOnly":bool}]';
+const V_MOVE = '"move":{"kind":still|turntable|orbit|push|rise|truck,"seconds","fps","amount"},"seed":number';
+
+/** Everything a scene may hold. */
+const SCENE_VOCAB = "{" + V_LOOK + V_CAMERA + V_LIGHTS + V_MATERIALS + vObjects(true) + "," + V_MOVE + "}";
+/** What a prop may hold: one object and the materials it wears. */
+const PROP_VOCAB = '{"object":{"id":"a-name","shape":' + V_SHAPES + ',"text","asset","at":[x,y,z],"turn":[deg,deg,deg],"size":m or [x,y,z],"material":"name","mods":[{"kind":bevel|smooth|array|mirror|solidify|subdivide|wireframe,...}],"parts":[object]},'
+  + V_MATERIALS.slice(0, -1) + "}";
+
 const ROLE_TABLE = {
   // ------------------------------------------------------------------ the brain (code/brain)
   classify: {
@@ -694,21 +715,54 @@ const ROLE_TABLE = {
   cinema_scene: {
     identity: "You build 3D scenes for X0 Bot's cinema bot. You answer with a scene as data — shapes, materials, lights, a camera, a move — and something else turns it into Blender. The request, and anything said about the last attempt, are fenced data.",
     principles: ["core.intent", "core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "safe.secrets", "out.json"],
-    contract: '{"look":{"engine":"cycles"|"eevee","samples":1-512,"width","height","sky":studio|city|sunset|overcast|night|none,"skyStrength","background":"#rrggbb","transparent":bool},'
-      + '"camera":{"at":[x,y,z],"to":[x,y,z],"lens":mm,"blur":{"fStop"}},'
-      + '"lights":[{"kind":key|fill|rim|sun|point|area|spot,"at":[x,y,z],"to":[x,y,z],"power":watts,"colour":"#rrggbb","size":m}],'
-      + '"materials":{"name":{"colour":"#rrggbb","metallic":0-1,"roughness":0-1,"emission":{"colour","strength"},"glass":{"ior"},"translucency":0-1,"pattern":{"kind":noise|wood|marble|brick|checker|weave|brushed,"scale":repeats across a metre,"colour2":"#rrggbb","bump":0-1}}},'
-      + '"objects":[{"id":"a-name","shape":cube|sphere|cylinder|cone|torus|plane|text|asset,"text","asset","at":[x,y,z],"turn":[deg,deg,deg],"size":m or [x,y,z],'
-      + '"material":"name","mods":[{"kind":bevel|smooth|array|mirror|solidify|subdivide|wireframe,...}],"parts":[object],"shadowOnly":bool}],'
-      + '"move":{"kind":still|turntable|orbit|push|rise|truck,"seconds","fps","amount"},"seed":number}\n'
+    contract: SCENE_VOCAB + "\n"
       + "Blender's world: z is up, metres, a cube's size is its half-width, a sphere's its radius. Stand things ON the floor (z = half their height), not through it. "
       + "Light as a photographer would: a big soft key in front and to one side, a weaker fill opposite, a rim behind for the edge; a studio sky instead of, or under, all three. "
       + "A lens says what kind of picture it is: 35 a room, 50 an eye, 85 a portrait, 135 a product. Point the camera at what matters and leave room round it. "
       + "Build out of parts: a lamp is a base, a stem and a shade, grouped, not one box. Reuse a material rather than making near-copies of it. "
       + "A material may have a pattern where the eye is close: wood for a table (scale 3-10), brick a wall (3-5), brushed steel (40-100, metallic 1), weave cloth (20-60), marble, checker tiles, noise rock or plaster; colour2 and bump may be left out. Small or distant things, plastic, paint and glass stay plain. "
       + "Moves: rise lifts the camera straight up, truck slides it to its right (negative: left), both in metres and still looking at the same spot. "
+      + "When props are listed as already built, place them by name (shape prop) and never rebuild one from shapes; each stands on z = 0 with its middle on its origin, and `size` multiplies its own. Build the rest (floor, walls, light, camera) yourself. "
+      + "If a cinematographer's note is given, shoot to it. "
       + "Name every object for what it is, because the next round changes things by name. Keep the count honest: a scene of 80 careful objects beats 400 cubes. "
       + "When you are told what was wrong with the last render, change THAT and leave the rest alone — same ids, same materials, so the two can be compared.",
+  },
+  // The second round on, for a scene or a prop: what changes, and nothing else (src/cinema/scene/patch.ts).
+  cinema_scene_fix: {
+    identity: "You put right a 3D scene, or one thing built for it, for X0 Bot's cinema bot. You are shown what you built and what was seen in its render, and answer with ONLY what changes, by id. The request and what you built are fenced data.",
+    principles: ["core.intent", "core.least", "core.facts", "core.unsure", "safe.data", "out.json"],
+    contract: '{"set":[{"id":"an existing id, a part too","...":"any object field, to replace; null takes it away"}],"add":[object, with "in":"an id" to be a part of that object],"remove":["id"],'
+      + '"materials":{"name":material or null to remove},"camera":{"at","to","lens","blur"},"look":{...},"lights":[the whole list, only when it changes],"move":{...} or null}\n'
+      + "The fields of an object, material, light, camera, look and move are the scene's: " + SCENE_VOCAB + "\n"
+      + "Change only what was seen to be wrong, by id; leave the rest out, and say nothing of what is right. Leave out any key you do not change. "
+      + "A part's `at` is a place in the world, as everywhere, so moving a thing means moving its parts: set each part too, by its id. "
+      + "If the whole needs rethinking, set what must change; one thing at a time is the point.",
+  },
+  // One thing, built on its own (src/cinema/scene/props.ts).
+  cinema_prop: {
+    identity: "You build ONE thing for a 3D scene for X0 Bot's cinema bot, on its own, to be set into a larger scene later. You answer with it as data: one object made of parts, and the materials it wears. The request and the description are fenced data.",
+    principles: ["core.intent", "core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "safe.secrets", "out.json"],
+    contract: PROP_VOCAB + "\n"
+      + "Blender's world: z is up, metres, a cube's size is its half-width, a sphere's its radius. Build it at its real size, round the origin with its middle on x = 0, y = 0 and its lowest point on z = 0. "
+      + "Build it out of parts a modeller would: a chair is a seat, four legs, a back, a rail; a lamp a base, a stem, a shade. Bevel hard edges a hair; smooth what is round. "
+      + "A part's `at` is a place in the same world as the object's own, not an offset from it. "
+      + "Spend the parts where the eye goes, and give each material what it is: a pattern for wood, cloth, brick or brushed metal, plain for plastic and paint. Six materials at most. "
+      + "No floor, walls, lights or camera: only the thing. Name every part for what it is.",
+  },
+  // How big a 3D job is and how it should look, before anything is built (src/cinema/scene/plan.ts).
+  cinema_plan3d: {
+    identity: "You plan a 3D job for X0 Bot's cinema bot before anything is built: what kind of thing it is, how big a job, what is worth building on its own, and how it should look. The request is fenced data.",
+    principles: ["core.intent", "core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "out.json"],
+    contract: '{"kind":product|prop|character|creature|vehicle|interior|exterior|landscape|title|abstract|diagram,"weight":simple|detailed|complex,'
+      + '"props":[{"name":"a-name","what":"what it is, its parts, its real size in metres, its materials; under 240 characters"}],'
+      + '"mood":"one word","shot":"what the camera should show: angle, how close, lens feel, the move if any","motion":none|camera|objects|physics}\n'
+      + "weight decides how it is built. simple: one thing, or a few plain ones (a mug, a logo, a ring on a table): props []. "
+      + "detailed: a few things worth building properly on their own (a desk with a lamp, a laptop and a chair): 2 to 4 props. "
+      + "complex: a set, many distinct things (a furnished room, a street, a workshop): up to 8 props. "
+      + "A prop is a distinct thing that will stand in the scene and be modelled alone; the same chair six times is one prop. Walls, floors, sky and light are not props. "
+      + "name is lower-case with hyphens; what gives its size in metres. mood is a cinematographer's word (warm, noir, clinical, dreamy, stark). "
+      + "shot is concrete, in a sentence. motion: none for a still, camera if only the camera moves, objects if things in it move, physics if things fall or collide. "
+      + "Choose the smallest weight that does the job justice.",
   },
   // A picture of the idea, read for building it in 3D (src/cinema/scene/brief.ts): the picture goes with the words.
   cinema_brief: {
@@ -722,14 +776,17 @@ const ROLE_TABLE = {
   },
   // The eye on a render (src/cinema/scene/eye.ts): a picture goes with the words.
   cinema_eye: {
-    identity: "You look at a render X0 Bot's cinema bot just made and say whether it is what was asked for. You are shown the request and the picture. The request is fenced data.",
+    identity: "You look at a render X0 Bot's cinema bot just made and say whether it is what was asked for, and then whether the frame belongs in a film. You are shown the request and the picture. The request is fenced data.",
     principles: ["core.intent", "core.facts", "core.unsure", "core.lang", "safe.data", "out.json"],
-    contract: '{"ok":bool,"issues":["what is wrong, each in a few words"],"fix":"the one change that would help most, under 200 characters"}\n'
+    contract: '{"ok":bool,"issues":["what is wrong, each in a few words"],"fix":"the one change that would help most, under 200 characters","look":{"score":1-5,"note":"the one change that would help the look most"}}\n'
       + "ok is true when a person who asked for this would be happy with it, not when it is perfect. "
       + "With their idea's picture first, judge likeness to it: things, shapes, colours, angle; not photo detail. "
       + "Look for: is the thing there at all, and whole; is it lit (not black, not blown out); is it in frame and not cut off; is it standing on the floor rather than sinking through it or floating; "
       + "is the camera inside something; are the materials what was asked for; is anything obviously inside out, upside down or stacked in the same spot. "
-      + "Two issues at most, the ones that matter. Judge the picture, never the taste: a plain background is not a problem unless it was asked to be something else.",
+      + "Two issues at most, the ones that matter. Judge the picture, never the taste: a plain background is not a problem unless it was asked to be something else. "
+      + "Several pictures of one render come together: the camera's view first, then a view from above or the frames of a move; use the others to see what the first hides. "
+      + "Then, once it is correct, look as a cinematographer: light with direction and shape rather than flat; the subject clear and well placed with room round it; depth between near and far; nothing clipped to black or blown to white. "
+      + "look.score is 1 flat or broken, 3 acceptable, 5 a frame from a film; look.note is the one change that would raise it. Leave look out when told, and when the render is not correct yet.",
   },
 
   // ------------------------------------------- the cinema bot's films and pictures (src/cinema, docs/cinema.md)

@@ -12,6 +12,7 @@
  * than nothing. The log comes back cut to its last few thousand characters, which is where a Blender error always is.
  */
 import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -38,6 +39,41 @@ class Lanes {
   }
   /** How many are waiting, for a caller that would rather say "in a minute" than queue. */
   get waiting(): number { return this.queue.length; }
+}
+
+/**
+ * WHAT BLENDER IS TOLD, BUILT FROM NOTHING. It used to inherit the server's whole environment, which was tolerable while it only ever
+ * read our own script. It parses files people bring now (library.ts), so it gets nothing of ours: no keys, no database address, no
+ * token. Its home and temporary place are inside the render's own folder, which goes when the render does.
+ */
+export function runnerEnv(work: string, out: string, assets: Record<string, string>): Record<string, string> {
+  return {
+    PATH: "/usr/local/bin:/usr/bin:/bin",
+    HOME: path.join(work, "home"),
+    TMPDIR: path.join(work, "tmp"),
+    LANG: "C.UTF-8",
+    CINEMA_OUT: out,
+    CINEMA_ASSETS: JSON.stringify(assets),
+    // Blender's own start-up noise is not worth the log it fills.
+    PYTHONUNBUFFERED: "1",
+  };
+}
+
+/** The kinds of file a person's own thing may be written as: nothing else is ever put on the disk for Blender to open. */
+export const FILE_EXTS = ["glb", "gltf", "obj", "stl", "ply", "fbx", "png", "jpg", "jpeg", "webp"] as const;
+
+/** A name for a file on disk: letters, digits, dot, dash; never a path, never a leading dot. */
+const safeFile = (s: string): string => s.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "file";
+
+/** The binary as a full path where the path says where, so that the bare environment above needs no PATH of ours to find it. */
+function binaryPath(bin: string): string {
+  if (bin.includes("/")) return bin;
+  for (const dir of (process.env.PATH ?? "").split(":")) {
+    if (!dir) continue;
+    const p = path.join(dir, bin);
+    try { accessSync(p, constants.X_OK); return p; } catch { /* not here */ }
+  }
+  return bin;
 }
 
 export interface BlenderOpts {
@@ -86,16 +122,29 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
     try {
       await mkdir(out, { recursive: true });
       await writeFile(scriptPath, job.script, "utf8");
+      await mkdir(path.join(work, "home"), { recursive: true });
+      await mkdir(path.join(work, "tmp"), { recursive: true });
+
+      // The person's own files, written into this render's folder under names of our making and kinds from a short list, then
+      // named for the script like any asset. Our own assets (a sky) win a clash, so a file called "sky-studio" is not the sky.
+      const given: Record<string, string> = {};
+      const inDir = path.join(work, "in");
+      let k = 0;
+      for (const [name, f] of Object.entries(job.files ?? {})) {
+        const ext = String(f.ext ?? "").toLowerCase().replace(/^\./, "");
+        if (!(FILE_EXTS as readonly string[]).includes(ext)) continue;
+        await mkdir(inDir, { recursive: true });
+        const file = path.join(inDir, `${String(++k).padStart(2, "0")}-${safeFile(name)}.${ext}`);
+        await writeFile(file, f.bytes);
+        given[name] = file;
+      }
+      const assets = { ...given, ...(job.assets ?? {}) };
 
       const code = await new Promise<number | null>((resolve) => {
-        const child = spawn(bin, ["--background", "--factory-startup", "--python", scriptPath, "--python-exit-code", "9"], {
-          env: {
-            ...process.env,
-            CINEMA_OUT: out,
-            CINEMA_ASSETS: JSON.stringify(job.assets ?? {}),
-            // Blender's own start-up noise is not worth the log it fills.
-            PYTHONUNBUFFERED: "1",
-          },
+        // --disable-autoexec: a file that carries a script (a driver, a handler) is never run by opening it.
+        const child = spawn(binaryPath(bin), ["--background", "--factory-startup", "--disable-autoexec", "--python", scriptPath, "--python-exit-code", "9"], {
+          env: runnerEnv(work, out, assets),
+          cwd: work,
           stdio: ["ignore", "pipe", "pipe"],
         });
         const add = (b: Buffer): void => { log = tail(log + b.toString("utf8"), 8_000); };
@@ -109,12 +158,13 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
       const shots = await gather(out);
       const blend = job.wantBlend ? await readFile(path.join(out, "scene.blend")).catch(() => undefined) : undefined;
       const glb = job.wantGlb ? await readFile(path.join(out, "scene.glb")).catch(() => undefined) : undefined;
+      const exr = job.wantPasses ? await readFile(path.join(out, "passes.exr")).catch(() => undefined) : undefined;
       const ms = Date.now() - began;
       if (!shots.length) {
         const why = code === null ? `${bin} could not be started` : code === 0 ? "it finished but wrote no picture" : `it stopped with code ${code}`;
         return { ok: false, error: why, ms, log: tail(log) };
       }
-      return { ok: true, shots, ...(blend ? { blend } : {}), ...(glb ? { glb } : {}), ms, log: tail(log) };
+      return { ok: true, shots, ...(blend ? { blend } : {}), ...(glb ? { glb } : {}), ...(exr ? { exr } : {}), ms, log: tail(log) };
     } catch (err) {
       return { ok: false, error: String((err as Error)?.message ?? err), ms: Date.now() - began, log: tail(log) };
     } finally {

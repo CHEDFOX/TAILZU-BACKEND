@@ -44,10 +44,12 @@ export interface RenderJob {
   wantBlend?: boolean;
   /** The script exports scene.glb (script.ts glb): read it back if it is there. Not having one is not a failure. */
   wantGlb?: boolean;
+  /** The script wrote passes.exr (script.ts `passes`, a real still only): read it back if it is there. Not having one is not a failure. */
+  wantPasses?: boolean;
 }
 
 export type RenderOut =
-  | { ok: true; shots: Shot[]; blend?: Buffer; glb?: Buffer; ms: number; log: string }
+  | { ok: true; shots: Shot[]; blend?: Buffer; glb?: Buffer; exr?: Buffer; ms: number; log: string }
   | { ok: false; error: string; ms: number; log: string };
 
 /** Anywhere Blender can be run. The loop never knows which. */
