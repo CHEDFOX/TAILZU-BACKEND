@@ -368,3 +368,79 @@ describe.skipIf(!hasBlender)("with Blender", () => {
     for (const k of Object.keys(verts)) expect(verts[k], k).toBeGreaterThan(3);
   }, 300_000);
 });
+
+describe("standing on a surface, a flat floor, ground patterns, round things", () => {
+  it("`on` names a surface; a missing or self id is dropped with a note", () => {
+    const ok = checkScene({ objects: [{ id: "g", shape: "terrain" }, { id: "a", shape: "cube", on: "g" }] });
+    expect(ok.scene.objects[1]!.on).toBe("g");
+    const bad = checkScene({ objects: [{ id: "a", shape: "cube", on: "nowhere" }, { id: "b", shape: "cube", on: "b" }] });
+    expect(bad.scene.objects[0]!.on).toBeUndefined();
+    expect(bad.scene.objects[1]!.on).toBeUndefined();
+    expect(bad.notes.length).toBeGreaterThanOrEqual(2);
+  });
+  it("`on` wins over `sit`, a stack of them is written parents first, and the script compiles", () => {
+    const { scene } = checkScene({ objects: [
+      { id: "g", shape: "terrain" },
+      { id: "top", shape: "cube", on: "table" },
+      { id: "table", shape: "cube", on: "g", sit: true },
+      { id: "post", shape: "cube", on: "g", repeat: { count: 4, at: ["i*2", 0, 0] } },
+    ] });
+    const s = scriptFor(scene, { preview: true });
+    py(s);
+    expect(s).toContain("def drop_on(");
+    expect(s.indexOf('("table", "g")')).toBeLessThan(s.indexOf('("top", "table")'));
+    expect(s).not.toContain("sit_many([");
+    expect(s).toContain("drop_on(_c, BY[\"g\"], _dg, _bb)");
+    expect(scriptFor(checkScene({ objects: [{ shape: "cube" }] }).scene, { preview: true })).not.toContain("drop_on");
+  });
+  it("`flat` is kept between 0 and 0.95 and only for a terrain", () => {
+    expect(one({ shape: "terrain", flat: 0.4 }).o!.flat).toBe(0.4);
+    expect(one({ shape: "terrain", flat: 5 }).o!.flat).toBe(0.95);
+    expect(one({ shape: "terrain", flat: 0 }).o!.flat).toBeUndefined();
+    expect(one({ shape: "terrain" }).o!.flat).toBeUndefined();
+  });
+  it("the new pattern kinds come through and write valid Python; round things are smoothed only where there are any", () => {
+    for (const kind of ["ground", "water", "rock", "concrete", "rust"]) {
+      const { scene, notes } = checkScene({ materials: { m: { colour: "#668844", pattern: { kind, scale: 2 } } }, objects: [{ shape: "terrain", material: "m" }, { shape: "sphere", material: "m" }] });
+      expect(notes).toEqual([]);
+      expect(scene.materials!.m!.pattern!.kind).toBe(kind);
+      const s = scriptFor(scene, { preview: true });
+      py(s);
+      expect(s).toContain(`"${kind}"`);
+      expect(s).toContain("round_smooth(");
+    }
+    expect(scriptFor(checkScene({ objects: [{ shape: "cube" }] }).scene, { preview: true })).not.toContain("round_smooth");
+  });
+});
+
+describe.skipIf(!hasBlender)("on, flat and round things in Blender", () => {
+  it("stands a cabin and a copy on a terrain, and a sphere's cap stays crisp", async () => {
+    const { blenderRunner } = await import("../src/cinema/scene/blender.js");
+    const { scene } = checkScene({
+      look: { samples: 4, width: 120, height: 90, sky: "none" },
+      objects: [
+        { id: "g", shape: "terrain", size: 8, height: 2, rough: 4, detail: 40, seed: 2, flat: 0.3 },
+        { id: "box", shape: "cube", size: 0.5, at: [1, 1, 9], on: "g", parts: [{ id: "lid", shape: "cube", size: [0.6, 0.6, 0.1], at: [1, 1, 9.6] }], repeat: { count: 3, at: ["1+i*2", 1, 9] } },
+        { id: "lost", shape: "cube", at: [50, 50, 3], on: "g" },
+        { id: "ball", shape: "cylinder", at: [-3, -3, 1] },
+      ],
+    });
+    const probe = [
+      "low = lambda o: min((o.matrix_world @ Vector(c)).z for c in o.bound_box)",
+      'print("PROBE low", round(low(BY["box"]), 3), [round(low(c), 3) for c in COPIES.get("box", [])])',
+      'print("PROBE lost", round(BY["lost"].location.z, 2))',
+      'print("PROBE smooth", all(p.use_smooth for p in BY["ball"].data.polygons))',
+    ].join("\n");
+    const script = scriptFor(scene, { preview: true }).replace('print("cinema: done")', `${probe}\nprint("cinema: done")`);
+    const out = await blenderRunner({ bin: BLENDER })({ script, move: false, timeoutMs: 240_000 });
+    expect(out.ok, out.ok ? "" : out.error + out.log).toBe(true);
+    if (!out.ok) return;
+    expect(out.log).not.toMatch(/Traceback/);
+    expect(out.log).toContain("PROBE lost 3.0");
+    expect(out.log).toContain("PROBE smooth True");
+    const m = /PROBE low (\S+) \[(.*)\]/.exec(out.log)!;
+    // the box and its copies rest on ground that is between 0 and the terrain's height (2 m), not up at 9
+    expect(Number(m[1])).toBeLessThan(2.5);
+    for (const v of m[2]!.split(",")) expect(Number(v)).toBeLessThan(2.5);
+  }, 300_000);
+});

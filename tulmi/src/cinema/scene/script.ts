@@ -20,7 +20,7 @@ import { manyPy } from "./many.js";
 import { extraModPy, helpersPy, shapePy, textPy } from "./shapes.js";
 import { ASSET_PY, IMAGE_PY } from "./imagePy.js";
 import type { Light, Material, Mod, Obj, PatternKind, Scene, Vec3 } from "./types.js";
-import { cinePy, dofStop, fitPy, kelvinHex, skyPy } from "./lookbook.js";
+import { cinePy, dofStop, fitPy, kelvinHex, looksOf, skyPy } from "./lookbook.js";
 import { exposurePy, viewPy } from "./expose.js";
 import { finishPy, finishes, PASSES_COLLECT_PY } from "./finish.js";
 
@@ -423,7 +423,7 @@ function modPy(v: string, m: Mod): string {
   }
 }
 
-function lightPy(l: Light, i: number): string {
+function lightPy(l: Light, i: number, hard = false): string {
   const kindOf: Record<string, string> = { key: "AREA", fill: "AREA", rim: "AREA", sun: "SUN", point: "POINT", area: "AREA", spot: "SPOT" };
   // The three a photographer sets: a big soft one in front and to the side, a weaker one opposite it, a hard one behind.
   const place: Record<string, Vec3> = { key: [4, -4, 4], fill: [-5, -3, 2], rim: [-2.5, 4.5, 3.5] };
@@ -437,6 +437,8 @@ function lightPy(l: Light, i: number): string {
   if ((kindOf[l.kind] ?? "AREA") === "AREA") lines.push(`_d.size = ${n(size)}`);
   // A point or a spot is a ball of light: `size` is its width, so a big one is soft. (Only when the scene said, as it always was.)
   if (l.size !== undefined && (l.kind === "point" || l.kind === "spot")) lines.push(`_d.shadow_soft_size = ${n(size / 2)}`);
+  // In haze a spot is a hard source, as it is on a set: the default ball of a quarter metre would melt a window's blinds into one soft glow.
+  else if (hard && l.kind === "spot") lines.push(`_d.shadow_soft_size = 0.01`);
   if (l.kind === "spot") {
     lines.push(`_d.spot_size = ${rad(Math.min(170, Math.max(1, l.cone ?? 45)))}`);
     lines.push(`_d.spot_blend = ${n(l.soft ?? 0.25)}`);
@@ -673,7 +675,7 @@ export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
   lines.push(...manyPy(scene));
 
   lines.push("", "# ---- the lights");
-  scene.lights.forEach((l, i) => lines.push(lightPy(l, i)));
+  scene.lights.forEach((l, i) => lines.push(lightPy(l, i, looksOf(scene).haze > 0)));
   lines.push(worldPy(scene));
   lines.push(cameraPy(scene));
   // The subject measured, the mood's rig placed from the camera and it, the backdrop and the haze: nothing, for a scene with no mood.

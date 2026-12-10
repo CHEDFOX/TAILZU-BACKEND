@@ -79,6 +79,8 @@ export interface Lamp {
   e: number;
   /** A spot's cone, degrees. */
   cone?: number;
+  /** A hard lamp that haze may show (a spot and a point always do): a small area lamp, say a tube, lights a pool of air round it. */
+  air?: boolean;
 }
 
 export interface MoodSpec {
@@ -131,7 +133,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
   "low-key": {
     sky: "none", skyStrength: 0,
     lamps: [
-      { kind: "area", az: 72, el: 22, dist: 3.4, size: 0.6, colour: K(4300), e: 1.3 },
+      { kind: "area", az: 72, el: 22, dist: 3.4, size: 0.6, colour: K(4300), e: 1.3, air: true },
       { kind: "area", az: -65, el: 10, dist: 4.0, size: 3.0, colour: K(7000), e: 0.035 },
       { kind: "area", az: 148, el: 26, dist: 3.4, size: 0.7, colour: K(7500), e: 1.1 },
     ],
@@ -140,11 +142,11 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
   },
   // A low warm sun behind and to the side, long shadows, a cool sky filling them, a little air to catch it.
   "golden-hour": {
-    sky: "sunset", skyStrength: 0.25, sun: { height: 9, turn: 105 },
-    sunLamp: { e: 3.2, colour: K(3300), angle: 1.2 },
-    lamps: [{ kind: "area", az: 14, el: 14, dist: 3.8, size: 3.0, colour: K(7000), e: 0.32 }],
+    sky: "sunset", skyStrength: 0.08, sun: { height: 9, turn: 105 },
+    sunLamp: { e: 5.0, colour: K(3300), angle: 0.9 },
+    lamps: [{ kind: "area", az: 0, el: 72, dist: 3.8, size: 4.0, colour: K(11000), e: 0.8 }],
     backdrop: "floor", ground: "#4d4a45", groundRough: 0.95,
-    target: 0.2, contrast: "medium", tint: "neutral", bloom: 0.38, vignette: 0.25, grain: 0.06, haze: 0.04,
+    target: 0.2, contrast: "punchy", tint: "neutral", bloom: 0.3, vignette: 0.25, grain: 0.06, haze: 0.04,
   },
   // A high sun, hard shadows underneath, a blue sky filling them. Bright, clean, plain.
   noon: {
@@ -196,8 +198,8 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
   neon: {
     sky: "none", skyStrength: 0,
     lamps: [
-      { kind: "area", az: -78, el: 14, dist: 3.2, size: 0.7, colour: "#ff2d95", e: 1.1 },
-      { kind: "area", az: 80, el: 16, dist: 3.2, size: 0.7, colour: "#19d3ff", e: 1.0 },
+      { kind: "area", az: -78, el: 14, dist: 3.2, size: 0.7, colour: "#ff2d95", e: 1.1, air: true },
+      { kind: "area", az: 80, el: 16, dist: 3.2, size: 0.7, colour: "#19d3ff", e: 1.0, air: true },
       { kind: "area", az: 175, el: 26, dist: 3.4, size: 0.8, colour: "#7a4dff", e: 0.6 },
       { kind: "area", az: 0, el: 30, dist: 3.8, size: 3.0, colour: K(6500), e: 0.05 },
     ],
@@ -208,7 +210,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
   dramatic: {
     sky: "none", skyStrength: 0,
     lamps: [
-      { kind: "area", az: 66, el: 30, dist: 3.4, size: 0.8, colour: K(3900), e: 1.35 },
+      { kind: "area", az: 66, el: 30, dist: 3.4, size: 0.8, colour: K(3900), e: 1.35, air: true },
       { kind: "area", az: 156, el: 24, dist: 3.4, size: 0.9, colour: K(8500), e: 1.0 },
       { kind: "area", az: -60, el: 10, dist: 4.0, size: 3.0, colour: K(6500), e: 0.05 },
     ],
@@ -235,6 +237,8 @@ interface SkySpec {
   sun?: { height: number; turn: number };
   air?: number;
   dust?: number;
+  /** Nishita: what the sky is multiplied by towards the zenith, so a warm horizon goes to a bluer sky overhead. */
+  zenith?: [number, number, number];
   /** The gradient (also the fallback where the build cannot draw a physical sky): straight up, at the horizon, straight down. */
   top: string;
   horizon: string;
@@ -245,7 +249,7 @@ interface SkySpec {
 export const SKY_SPECS: Record<Sky, SkySpec> = {
   studio: { kind: "gradient", top: "#c6c9d0", horizon: "#9ea1a8", bottom: "#4a4b50", strength: 1 },
   city: { kind: "nishita", sun: { height: 40, turn: 35 }, air: 1, dust: 2.5, top: "#5f87c4", horizon: "#b9c9dc", bottom: "#6b6a64", strength: 1 },
-  sunset: { kind: "nishita", sun: { height: 5, turn: 115 }, air: 1.2, dust: 2.5, top: "#3a5a98", horizon: "#f0905a", bottom: "#3b2a24", strength: 1 },
+  sunset: { kind: "nishita", sun: { height: 5, turn: 115 }, air: 1.3, dust: 0.5, zenith: [0.9, 1.5, 3.2], top: "#3a5a98", horizon: "#f0905a", bottom: "#3b2a24", strength: 1 },
   overcast: { kind: "gradient", top: "#98a1ad", horizon: "#cfd4d9", bottom: "#6d7074", strength: 1 },
   night: { kind: "gradient", top: "#05091a", horizon: "#111c38", bottom: "#05060a", strength: 0.55 },
   none: { kind: "none", top: "#000000", horizon: "#000000", bottom: "#000000", strength: 0 },
@@ -357,7 +361,23 @@ export function skyPy(scene: Scene): string {
       `            t.sun_disc = ${lamp ? "False" : "True"}`,
       `            t.air_density = ${n(spec.air ?? 1)}`,
       `            t.dust_density = ${n(spec.dust ?? 1)}`,
-      `            nt.links.new(t.outputs["Color"], bg.inputs["Color"])`,
+      ...(spec.zenith ? [
+        `            tc = nt.nodes.new("ShaderNodeTexCoord")`,
+        `            sep = nt.nodes.new("ShaderNodeSeparateXYZ")`,
+        `            nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])`,
+        `            rise = nt.nodes.new("ShaderNodeMapRange")`,
+        `            rise.clamp = True`,
+        `            rise.inputs["From Min"].default_value = 0.02`,
+        `            rise.inputs["From Max"].default_value = 0.5`,
+        `            rise.inputs["To Max"].default_value = 0.6`,
+        `            nt.links.new(sep.outputs["Z"], rise.inputs["Value"])`,
+        `            mx = nt.nodes.new("ShaderNodeMixRGB")`,
+        `            mx.blend_type = "MIX"`,
+        `            mx.inputs[2].default_value = (${spec.zenith.map(n).join(", ")}, 1.0)`,
+        `            nt.links.new(rise.outputs["Result"], mx.inputs["Fac"])`,
+        `            nt.links.new(t.outputs["Color"], mx.inputs[1])`,
+        `            nt.links.new(mx.outputs["Color"], bg.inputs["Color"])`,
+      ] : [`            nt.links.new(t.outputs["Color"], bg.inputs["Color"])`]),
       `            return`,
       `        except Exception as e:`,
       `            print("cinema: no physical sky (", e, ")")`,
@@ -464,7 +484,7 @@ def cin_frame(aim, cam):
     rr = (-h).cross(up).normalized()
     return h, rr, up
 
-def cin_lamp(i, kind, d, dist, size, colour, e, cone):
+def cin_lamp(i, kind, d, dist, size, colour, e, cone, air=False):
     """One lamp, in direction d from the subject. A wall between it and the subject pulls it in; power follows distance squared."""
     if kind != "SUN":
         try:
@@ -491,6 +511,8 @@ def cin_lamp(i, kind, d, dist, size, colour, e, cone):
         ld.energy = 3.14159 * e
         ld.angle = math.radians(size)
     lo = bpy.data.objects.new("rig" + str(i), ld)
+    if air:
+        lo["air"] = 1
     S.collection.objects.link(lo)
     lo.location = CIN_AIM + d * (dist if kind != "SUN" else CIN_CD * 3.0)
     point_at(lo, CIN_AIM)
@@ -549,10 +571,11 @@ const SWEEP_PY = `def cin_backdrop(kind, colour, rough):
 `;
 
 const HAZE_PY = `def cin_haze(amount, outdoor):
-    """Air that only hard light shows. A bounded volume round the camera that reaches the farthest thing: its density is set from
-    that distance, so 0.3 reads the same in a room and a valley (the share of light that gets through all of it is exp(-amount * 0.8)).
-    The rig's soft lamps and a studio's sky are not allowed to light it (ray visibility), so it shows as beams, never as a milky
-    wash over the blacks. Outdoors it is aerial perspective: scattered sky light, a little blue, near things clear, far ones pale."""
+    """Air that only hard light shows, as on a set. A bounded volume round the camera that reaches the farthest thing, its density
+    set from that distance so 0.3 reads the same in a room and in a valley. Indoors the air exists only where a hard lamp
+    reaches it (inside a spot's cone, in a pool round a point or a small tube); soft lamps and a studio sky are told not to scatter
+    into it. So it shows as beams, and everything outside them keeps its blacks. Outdoors, sun and sky light all of it: it is aerial
+    perspective, scattered sky light, near things clear and far ones pale and a little blue."""
     half = 1.08 * CIN_FAR
     c = CIN_CAM
     vs = [(c.x + sx * half, c.y + sy * half, c.z + sz * half) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
@@ -568,13 +591,89 @@ const HAZE_PY = `def cin_haze(amount, outdoor):
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     v = nt.nodes.new("ShaderNodeVolumeScatter")
-    v.inputs["Density"].default_value = amount * 0.8 / CIN_FAR
+    dens = amount * (0.12 if outdoor else 0.3) / CIN_FAR
     v.inputs["Anisotropy"].default_value = 0.3 if outdoor else 0.65
     if outdoor:
         v.inputs["Color"].default_value = (0.78, 0.88, 1.0, 1.0)
     nt.links.new(v.outputs["Volume"], out.inputs["Volume"])
+    masks = []
+    if not outdoor:
+        bpy.context.view_layer.update()
+        for lo in bpy.data.objects:
+            if lo.type != "LIGHT":
+                continue
+            k = lo.data.type
+            if k == "SUN":
+                masks = None
+                break
+            hard = k in ("SPOT", "POINT") or lo.get("air")
+            if not hard:
+                try: lo.visible_volume_scatter = False
+                except Exception: pass
+                continue
+            masks.append((lo, k))
+    if masks is None or outdoor:
+        v.inputs["Density"].default_value = dens
+    elif not masks:
+        # No hard lamp to catch it: a faint even veil, lit by whatever there is.
+        print("cinema: haze with no hard lamp to show it; a faint even veil")
+        for lo in bpy.data.objects:
+            if lo.type == "LIGHT":
+                try: lo.visible_volume_scatter = True
+                except Exception: pass
+        v.inputs["Density"].default_value = dens * 0.4
+    else:
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        acc = None
+        for lo, k in masks:
+            p = lo.matrix_world.translation
+            sub = nt.nodes.new("ShaderNodeVectorMath")
+            sub.operation = "SUBTRACT"
+            nt.links.new(geo.outputs["Position"], sub.inputs[0])
+            sub.inputs[1].default_value = (p.x, p.y, p.z)
+            mr = nt.nodes.new("ShaderNodeMapRange")
+            mr.clamp = True
+            if k == "SPOT":
+                ax = lo.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))
+                nm = nt.nodes.new("ShaderNodeVectorMath")
+                nm.operation = "NORMALIZE"
+                nt.links.new(sub.outputs["Vector"], nm.inputs[0])
+                dt = nt.nodes.new("ShaderNodeVectorMath")
+                dt.operation = "DOT_PRODUCT"
+                nt.links.new(nm.outputs["Vector"], dt.inputs[0])
+                dt.inputs[1].default_value = (ax.x, ax.y, ax.z)
+                hf = lo.data.spot_size * 0.5
+                mr.inputs["From Min"].default_value = math.cos(hf)
+                mr.inputs["From Max"].default_value = math.cos(hf * 0.75)
+                nt.links.new(dt.outputs["Value"], mr.inputs["Value"])
+                mk = mr.outputs["Result"]
+            else:
+                ds = nt.nodes.new("ShaderNodeVectorMath")
+                ds.operation = "LENGTH"
+                nt.links.new(sub.outputs["Vector"], ds.inputs[0])
+                mr.inputs["From Min"].default_value = 0.4 * CIN_FAR
+                mr.inputs["From Max"].default_value = 0.0
+                nt.links.new(ds.outputs["Value"], mr.inputs["Value"])
+                sq = nt.nodes.new("ShaderNodeMath")
+                sq.operation = "MULTIPLY"
+                nt.links.new(mr.outputs["Result"], sq.inputs[0])
+                nt.links.new(mr.outputs["Result"], sq.inputs[1])
+                mk = sq.outputs["Value"]
+            if acc is None:
+                acc = mk
+            else:
+                mx = nt.nodes.new("ShaderNodeMath")
+                mx.operation = "MAXIMUM"
+                nt.links.new(acc, mx.inputs[0])
+                nt.links.new(mk, mx.inputs[1])
+                acc = mx.outputs["Value"]
+        mul = nt.nodes.new("ShaderNodeMath")
+        mul.operation = "MULTIPLY"
+        mul.inputs[1].default_value = dens
+        nt.links.new(acc, mul.inputs[0])
+        nt.links.new(mul.outputs["Value"], v.inputs["Density"])
     try:
-        m.cycles.homogeneous_volume = True
+        m.cycles.homogeneous_volume = False
     except Exception:
         pass
     me.materials.append(m)
@@ -584,7 +683,7 @@ const HAZE_PY = `def cin_haze(amount, outdoor):
 /** The lamp as a row the script loops over. */
 function lampRow(l: Lamp): string {
   const kind = l.kind.toUpperCase();
-  return `(${py(kind)}, ${n(l.az)}, ${n(l.el)}, ${n(l.dist)}, ${n(l.size)}, ${rgb(l.colour).replace(/, 1\.0\)$/, ")")}, ${n(l.e)}, ${n(l.cone ?? 40)})`;
+  return `(${py(kind)}, ${n(l.az)}, ${n(l.el)}, ${n(l.dist)}, ${n(l.size)}, ${rgb(l.colour).replace(/, 1\.0\)$/, ")")}, ${n(l.e)}, ${n(l.cone ?? 40)}, ${l.air ? "True" : "False"})`;
 }
 
 /** What a backdrop is when the scene did not say: the mood's, or none. */
@@ -618,8 +717,8 @@ export function cinePy(scene: Scene): string {
   if (lk.spec) {
     lines.push(SUBJECT_LAMP_NOTE);
     lines.push(`_rig = []`);
-    lines.push(`for _i, (_k, _az, _el, _dist, _size, _col, _e, _cone) in enumerate(CIN_LAMPS):`);
-    lines.push(`    _rig.append(cin_lamp(_i, _k, cin_dir(_az, _el), _dist * CIN_R, _size * CIN_R if _k != "SUN" else _size, _col, _e, _cone))`);
+    lines.push(`for _i, (_k, _az, _el, _dist, _size, _col, _e, _cone, _air) in enumerate(CIN_LAMPS):`);
+    lines.push(`    _rig.append(cin_lamp(_i, _k, cin_dir(_az, _el), _dist * CIN_R, _size * CIN_R if _k != "SUN" else _size, _col, _e, _cone, _air))`);
     const sl = lk.spec.sunLamp;
     if (sl) {
       const ang = sunAngles(scene, lk.lampSun);
@@ -639,13 +738,7 @@ export function cinePy(scene: Scene): string {
     lines.push(HAZE_PY);
     lines.push(`try:`);
     const outdoor = scene.look.sky !== "studio" && scene.look.sky !== "none";
-    // Only hard light shows the air: the rig's soft area lamps, and a studio's sky, are told not to scatter into the volume.
-    if (lk.spec) {
-      lines.push(`    for _lo in _rig:`);
-      lines.push(`        if _lo.data.type == "AREA":`);
-      lines.push(`            try: _lo.visible_volume_scatter = False`);
-      lines.push(`            except Exception: pass`);
-    }
+    // Only hard light shows the air (cin_haze): the rig's soft lamps are turned off for it there, and a studio sky here.
     if (!outdoor) {
       lines.push(`    try: W.cycles_visibility.scatter = False`);
       lines.push(`    except Exception: pass`);
