@@ -12,8 +12,9 @@
  *   elsewhere the front page sends visitors to another company's address: the entry is wrong or the site moved
  *   quiet     the front page never answered from here, but the address's certificate is valid and names it
  *   refused   the site cut this data centre off before a page (a reset, an empty reply, the proxy let in nowhere: Indian
- *             utilities and food chains often do), and Google's favicon service holds a logo for exactly that address: a
- *             live site that refuses the checker, not a wrong one. Never for a bad certificate, which is always dead
+ *             utilities and food chains often do), and Google's favicon service holds a logo for exactly that address, or
+ *             one of the site's own apps on Google Play links it: a live site that refuses the checker, not a wrong one.
+ *             Never for a bad certificate, which is always dead
  *   dead      no answer at all (no such name, a bad certificate, nothing listening, too slow)
  *
  * It exits 1 when anything is not ok, so a change to the list can be checked before it is reviewed. Nothing here runs on
@@ -42,12 +43,28 @@ function certificateOf(start: string): Promise<string | null> {
   });
 }
 
-/** Whether Google's favicon service holds a logo for the address (it answers 404 for one it never saw). */
-function googleKnows(host: string): Promise<boolean> {
-  const u = `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(`https://www.${host}`)}&size=64`;
-  return new Promise((done) => {
-    execFile("curl", ["-sS", "-o", "/dev/null", "-m", "15", "-w", "%{http_code}", u], (_err, out) => done(String(out).trim() === "200"));
-  });
+const curlOut = (args: string[]): Promise<string> =>
+  new Promise((done) => execFile("curl", args, { maxBuffer: 8 << 20 }, (_err, out) => done(String(out))));
+
+/** Whether Google's favicon service holds a logo for the address, with or without "www." (404 for one it never saw). */
+async function googleKnows(host: string): Promise<boolean> {
+  for (const u of [`https://www.${host}`, `https://${host}`]) {
+    const svc = `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(u)}&size=64`;
+    if ((await curlOut(["-sS", "-o", "/dev/null", "-m", "15", "-w", "%{http_code}", svc])).trim() === "200") return true;
+  }
+  return false;
+}
+
+/** Or whether one of the site's own apps on Google Play links exactly this address (BSNL's links bsnl.co.in). */
+async function appLinks(host: string, name: string, cc: string): Promise<boolean> {
+  const search = await curlOut(["-sS", "-m", "20", "-A", "Mozilla/5.0", `https://play.google.com/store/search?q=${encodeURIComponent(name)}&c=apps&gl=${cc}&hl=en`]);
+  const ids = [...new Set([...search.matchAll(/\/store\/apps\/details\?id=([A-Za-z0-9._]+)/g)].map((m) => m[1]!))].slice(0, 5);
+  const own = new RegExp(`"https?://(www\\.)?${host.replace(/\./g, "\\.")}[/"]`);
+  for (const id of ids) {
+    const page = await curlOut(["-sS", "-m", "20", "-A", "Mozilla/5.0", `https://play.google.com/store/apps/details?id=${id}&hl=en`]);
+    if (own.test(page)) return true;
+  }
+  return false;
 }
 
 /** A cut-off before any page, not a certificate's fault: reset (35), empty reply (52), the tunnel refused (56). */
@@ -65,7 +82,7 @@ const ABROAD: Readonly<Record<string, string>> = {
   caratlane: "caratlane.us",
 };
 
-function check(id: string, host: string, start: string, http1 = false): Promise<Seen> {
+function check(id: string, host: string, start: string, name: string, cc: string, http1 = false): Promise<Seen> {
   return new Promise((done) => {
     execFile("curl", [
       ...(http1 ? ["--http1.1"] : []), "-sS", "-o", "/dev/null", "-L", "--max-redirs", "8", "-m", "25", "--compressed", "-A", UA,
@@ -74,13 +91,16 @@ function check(id: string, host: string, start: string, http1 = false): Promise<
     ], (err, stdout, stderr) => {
       const [code = "000", final = ""] = String(stdout).trim().split(" ");
       // Some front doors drop an HTTP/2 stream from a data centre (curl 92): asked again over HTTP/1.1.
-      if (code === "000" && !http1 && /\(92\)|HTTP\/2/.test(String(stderr))) return void check(id, host, start, true).then(done);
+      if (code === "000" && !http1 && /\(92\)|HTTP\/2/.test(String(stderr))) return void check(id, host, start, name, cc, true).then(done);
       if (code === "000") {
         const why = String(stderr || err?.message || "").trim().slice(0, 120);
         if (CUT_OFF.test(why) && !/SSL certificate problem/.test(why)) {
-          return void googleKnows(host).then((known) => done(known
-            ? { id, host, start, code, final, verdict: "refused", why: `${why.split("\n")[0]}; Google holds its logo` }
-            : { id, host, start, code, final, verdict: "dead", why }));
+          return void (async () => {
+            const cut = why.split("\n")[0];
+            if (await googleKnows(host)) return done({ id, host, start, code, final, verdict: "refused", why: `${cut}; Google holds its logo` });
+            if (await appLinks(host, name, cc)) return done({ id, host, start, code, final, verdict: "refused", why: `${cut}; its own app links it` });
+            done({ id, host, start, code, final, verdict: "dead", why });
+          })();
         }
         return void certificateOf(start).then((subject) => done(subject && /\(28\)/.test(why)
           ? { id, host, start, code, final, verdict: "quiet", why: `no answer from here; certificate verified: ${subject}` }
@@ -101,7 +121,7 @@ let next = 0;
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
   while (next < todo.length) {
     const e = todo[next++]!;
-    out.push(await check(e.id, e.host, e.signIn));
+    out.push(await check(e.id, e.host, e.signIn, e.name, (e.regions ?? []).find((r) => /^[A-Z]{2}$/.test(r)) ?? "US"));
   }
 }));
 

@@ -39,7 +39,7 @@ const LOGOS: Record<string, readonly string[]> = {
   etsy: ["etsy.com"],
   aliexpress: ["aliexpress.com"],
   starbucks: ["starbucks.com", "starbucks.in"],
-  mcdonalds: ["mcdonalds.com", "mcdonaldsindia.com"],
+  mcdonalds: ["mcdonalds.com", "mcdelivery.co.in"],
   kfc: ["kfc.com", "kfc.co.in"],
   burgerking: ["burgerking.in", "bk.com"],
   ubereats: ["ubereats.com"],

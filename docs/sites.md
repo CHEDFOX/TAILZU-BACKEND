@@ -136,7 +136,7 @@ emptying the box brings it back. It is all drawn by the server, so the phone and
 deploys, with no app release.
 
 **What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
-catalog.ts's six to make `SITE_CATALOG`): 989 sites and apps across about sixty countries. The ones everybody uses (Netflix,
+catalog.ts's six to make `SITE_CATALOG`): 986 sites and apps across about sixty countries. The ones everybody uses (Netflix,
 Uber, Booking.com, Spotify, Steam, ChatGPT, Canva, Zoom, LinkedIn, Wise, Marriott, Klook, 17TRACK…), and each country's own:
 India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
 Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
@@ -156,12 +156,17 @@ Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
   another company's address, fails it. Two answers short of a page still count, and are listed: **quiet** (the front page
   never answers a data centre, but its certificate checks out and names it: MakeMyTrip, Goibibo, Kroger), and **refused**
   (the site cuts this checker off before a page, by a reset or an empty reply, and Google's favicon service holds a logo
-  for exactly that address: Indian food chains and utilities such as KFC India, BSNL and Indane do this to data centres).
-  A bad certificate is never either: it fails. Last run 10 Dec 2026, 997 entries: 965 ok, 3 quiet, 29 failed, all fixed
-  before this list was kept. Nine had moved (Zoom to zoom.com, Korail to korail.com, Mr D to mrd.com, EPFO to epfo.gov.in,
-  Air New Zealand to airnewzealand.com…); eight were dropped (an expired or unverifiable certificate: Cold Storage, Ecom
-  Express, CFE, MTN Ghana, SMSA, SpiceJet; foodpanda Thailand closed; 6thStreet sends visitors to another name); the rest
-  were refused. Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
+  for exactly that address, or one of its own apps on Google Play links it: BSNL, ZOZOTOWN and SUUMO do this to data
+  centres).
+  A bad certificate is never either: it fails. The first run of 10 Dec 2026, 997 entries: 965 ok, 3 quiet, 29 failed,
+  all dealt with. Nine had moved (Zoom to zoom.com, Korail to korail.com, Mr D to mrd.com, EPFO to epfo.gov.in, Air New
+  Zealand to airnewzealand.com, McDonald's India to its own mcdelivery.co.in…); eight were dropped (an expired or
+  unverifiable certificate: Cold Storage, Ecom Express, CFE, MTN Ghana, SMSA, SpiceJet; foodpanda Thailand closed;
+  6thStreet sends visitors to another name); the rest refuse a data centre. Three more were dropped because nothing
+  independent shows them live from here: Indane and HP Gas (every address of theirs cuts this checker off, Google holds no
+  logo for them and no app of theirs links them) and Tazkarti (no logo of its own anywhere). **Last run 10 Dec 2026, 986
+  entries: 974 ok, 3 quiet, 9 refused (BSNL, ZOZOTOWN, SUUMO, Spirit, Showmax, eSewa, ONCF, Thế Giới Di Động, Zain
+  Kuwait), 0 failed.** Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
 * **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
   company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
   one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country
@@ -230,6 +235,14 @@ fails the day an entry is added without one.
    kept under, never a name beside it ("manchester.gov.uk" does not wear GOV.UK's crown). Run it after adding entries
    (`--only=a.com,b.com` for some, `--improve` to try again for every tile made from a logo under 96 px, `--sheet` for
    contact sheets to look over); it writes the list after every site, so a stopped run leaves files and list in step.
+   An app for a company's staff or partners (riders, drivers, sellers, business, cargo, artists, agents) is never taken.
+   Where nothing above finds a site's logo, or finds the wrong one, a short list in the script (`BY_HAND`) names where its
+   own company publishes it, each line with why it is theirs: Bharatgas's is Bharat Petroleum's app, EPFO's emblem is on its
+   employers' portal (its members' portal wears Red Hat's stock icon), IRCTC's is IRCTC Rail Connect (not its catering
+   app), Blue Dart's is the wordmark on its own front page. Of the 986 sites, 10 Dec: 118 wear a Simple Icons tile and
+   870 their own (293 from their app, 530 from Google's service, 48 from the site itself), 854 of those from a logo of
+   96 px or more; all of them were looked over on contact sheets, and identical tiles are only ever one company's (Amazon's
+   twenty countries, Just Eat Takeaway's brands). 8 MB in all.
 3. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
    for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
    only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.

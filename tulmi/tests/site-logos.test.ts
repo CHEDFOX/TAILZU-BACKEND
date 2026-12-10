@@ -52,9 +52,13 @@ describe("the directory's logos", () => {
       expect(b.subarray(0, 8).toString("hex"), h).toBe("89504e470d0a1a0a");
       expect([b.readUInt32BE(16), b.readUInt32BE(20)], h).toEqual([SITE_LOGO_BUILD.size, SITE_LOGO_BUILD.size]);
       expect(b.length, h).toBe(SITE_LOGO_BUILD.files[h]!.bytes);
-      expect(b.length, `${h} is ${b.length} bytes`).toBeLessThan(32 * 1024);
+      // An app icon drawn as a picture (Omantel's) is the heaviest: still well under this.
+      expect(b.length, `${h} is ${b.length} bytes`).toBeLessThan(48 * 1024);
       expect(SITE_LOGO_BUILD.files[h]!.side, h).toBeGreaterThanOrEqual(32);
     }
+    // All of them together stay a small part of the image.
+    const total = Object.values(SITE_LOGO_BUILD.files).reduce((n, f) => n + f.bytes, 0);
+    expect(total, `${(total / 1024 / 1024).toFixed(1)} MB`).toBeLessThan(12 * 1024 * 1024);
   });
 
   it("are credited: their owners' trademarks, used only to identify the sites", () => {

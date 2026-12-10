@@ -112,12 +112,16 @@ async function appIcon(host: string): Promise<string | undefined> {
       break;
     }
     if (!found.length) continue;
+    found = found.filter((r) => !STAFF.test(`${r.trackName ?? ""} ${r.bundleId ?? ""}`));
     const mine = found.find((r) => r.sellerUrl && (hostOf(r.sellerUrl) === host || hostOf(r.sellerUrl).endsWith(`.${host}`) || host.endsWith(`.${hostOf(r.sellerUrl)}`)))
       ?? found.find((r) => body.length >= 4 && plain(r.bundleId ?? "").includes(body) && first.length >= 2 && plain(r.trackName ?? "").includes(first));
     if (mine?.artworkUrl512) return mine.artworkUrl512;
   }
   return undefined;
 }
+
+/** An app for the company's staff or partners, not the people who use the site: never its logo. */
+const STAFF = /rider|partner|driver|merchant|seller|vendor|business|cargo|artist|agent|captain|courier boy|pos\b|employee|staff|food ?on ?track|trax/i;
 
 /** The registrable name of an address, without its suffix: "www.ebay.co.uk" and "ebay.com" are both "ebay". */
 const brandOf = (h: string): string => {
@@ -139,7 +143,7 @@ async function playIcon(host: string, dir: string): Promise<string | undefined> 
   const search = path.join(dir, "play.html");
   if (await fetchTo(`https://play.google.com/store/search?q=${encodeURIComponent(e.name)}&c=apps&gl=${cc}&hl=en`, search, 20) !== 200) return undefined;
   const ids = [...new Set([...fs.readFileSync(search, "utf8").matchAll(/\/store\/apps\/details\?id=([A-Za-z0-9._]+)/g)].map((m) => m[1]!))].slice(0, 6);
-  const likely = ids.filter((id) => brand.length >= 4 ? plain(id).includes(plain(brand)) : true).slice(0, 3);
+  const likely = ids.filter((id) => (brand.length >= 4 ? plain(id).includes(plain(brand)) : true) && !STAFF.test(id)).slice(0, 3);
   for (const id of likely) {
     const page = path.join(dir, `play-${id}.html`);
     if (await fetchTo(`https://play.google.com/store/apps/details?id=${id}&hl=en&gl=${cc}`, page, 20) !== 200) continue;
@@ -147,10 +151,38 @@ async function playIcon(host: string, dir: string): Promise<string | undefined> 
     const links = [...html.matchAll(/"(https?:\/\/[^"\s]{4,200})"/g)].map((m) => hostOf(m[1]!)).filter(Boolean);
     const named = brand.length >= 4 ? links.some((h) => brandOf(h) === brand) : links.some((h) => h === host || h.endsWith(`.${host}`));
     const icon = /<meta property="og:image" content="(https:\/\/play-lh\.googleusercontent\.com\/[^"=]+)/.exec(html)?.[1];
-    if (named && icon) return `${icon}=s512`;
+    const title = /<meta property="og:title" content="([^"]+)/.exec(html)?.[1] ?? "";
+    if (named && icon && !STAFF.test(title)) return `${icon}=s512`;
   }
   return undefined;
 }
+
+/**
+ * WHERE A SITE'S LOGO IS PLAINLY ELSEWHERE, looked at by hand (December 2026): the site gives none a server can read, and
+ * nothing above finds one, but its own company publishes it at another address or in an app it signs. Each line says why
+ * the logo is the site's. A line here is a fact, not a way round the checks: the logo still has to be a picture of 32
+ * pixels or more.
+ */
+const BY_HAND: Readonly<Record<string, { play?: string; service?: string; url?: string; why: string }>> = {
+  "ebharatgas.com": { play: "com.bpcl.hellob2c", why: "Bharatgas is Bharat Petroleum's: Hello BPCL, published by Bharat Petroleum Corporation Limited (not its business app)" },
+  "gst.gov.in": { play: "com.gstn.eservicesapp", why: "GSTN runs gst.gov.in: its GST app, which links gstn.org.in" },
+  "tvlicensing.co.uk": { play: "com.paypoint.bbctvl", why: "the TV Licensing app, made for it by PayPoint, which links tvlicensing.co.uk" },
+  "luluhypermarket.com": { play: "com.akinon.lulushopping", why: "the LuLu app, published by Lulu Group International, which links luluhypermarket.com" },
+  // Not its member portal: that one wears its server software's stock icon (Red Hat's), not EPFO's.
+  "epfo.gov.in": { service: "https://unifiedportal-emp.epfindia.gov.in", why: "EPFO's emblem, on its own employers' portal" },
+  "metickets.krc.co.ke": { service: "https://www.krc.co.ke", why: "Madaraka Express is Kenya Railways': krc.co.ke" },
+  "sf-express.com": { service: "https://www.sf-international.com", why: "SF International is SF Express's own address abroad" },
+  // The company's main app, where the search above took one of its others (a catering, artists', cargo, agents', business or
+  // riders' app): each published by the company itself.
+  "irctc.co.in": { play: "cris.org.in.prs.ima", why: "IRCTC Rail Connect, published by IRCTC Official (not its Food on Track)" },
+  "jiosaavn.com": { play: "com.jio.media.jiobeats", why: "JioSaavn, published by Saavn Media Limited (not ArtistOne)" },
+  "srilankan.com": { play: "com.sla.android.app", why: "SriLankan Airlines, published by SriLankan Airlines (not its cargo app)" },
+  "starhealth.in": { play: "com.star.customer_app", why: "Star Health, published by Star Health and Allied Insurance (not Star Trax)" },
+  "vodafone.com.eg": { play: "com.emeint.android.myservices", why: "Ana Vodafone, published by Vodafone Egypt (not Vodafone Business)" },
+  "dtdc.com": { play: "com.ship.ebooking", why: "MyDTDC, published by DTDC Express Ltd (not its riders' app)" },
+  "shadowfax.in": { service: "https://www.shadowfax.in", why: "Shadowfax has no app for customers: its own logo, as Google holds it" },
+  "bluedart.com": { url: "https://www.bluedart.com/image/layout_set_logo?img_id=1414225", why: "the wordmark on Blue Dart's own front page" },
+};
 
 async function candidates(host: string, dir: string): Promise<Candidate[]> {
   const out: Candidate[] = [];
@@ -162,6 +194,19 @@ async function candidates(host: string, dir: string): Promise<Candidate[]> {
     if (side >= 32) out.push({ file: f, side, from });
   };
   const svc = (u: string): string => `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(u)}&size=256`;
+  const hand = BY_HAND[host];
+  if (hand) {
+    if (hand.service) await add(svc(hand.service), "google", "h");
+    if (hand.url) await add(hand.url, "site", "h", 20);
+    if (hand.play) {
+      const page = path.join(dir, "hand.html");
+      if (await fetchTo(`https://play.google.com/store/apps/details?id=${hand.play}&hl=en`, page, 20) === 200) {
+        const icon = /<meta property="og:image" content="(https:\/\/play-lh\.googleusercontent\.com\/[^"=]+)/.exec(fs.readFileSync(page, "utf8"))?.[1];
+        if (icon) await add(`${icon}=s512`, "app", "h", 20);
+      }
+    }
+    if (out.length) return out;
+  }
   await Promise.all([
     add(svc(`https://www.${host}`), "google", "g1"),
     add(svc(`https://${host}`), "google", "g2"),
@@ -209,9 +254,11 @@ async function tile(src: string, dst: string): Promise<void> {
   const light = Number(lum) / visible > 0.88;
   const ground = light ? "#16181d" : "white";
   const inner = Math.round(SIZE * (alphaMean > 0.97 ? 0.86 : 0.72));
+  // A wide wordmark (Blue Dart's) takes the tile's width, or it would be a line too thin to read.
+  const across = w / h > 2.5 ? Math.round(SIZE * 0.9) : inner;
   await run("convert", [
     "-size", `${SIZE}x${SIZE}`, `xc:${ground}`,
-    "(", flat, "-resize", `${inner}x${inner}`, ")", "-gravity", "center", "-composite",
+    "(", flat, "-resize", `${across}x${inner}`, ")", "-gravity", "center", "-composite",
     mask, "-alpha", "off", "-compose", "CopyOpacity", "-composite", "-strip", `PNG32:${dst}`,
   ]);
 }

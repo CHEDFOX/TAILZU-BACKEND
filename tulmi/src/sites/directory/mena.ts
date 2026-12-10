@@ -70,7 +70,6 @@ export const MIDDLE_EAST: readonly SiteEntry[] = [
   e("we-eg", "WE", "te.eg", "Bills", ["EG"], 48, { aliases: ["we", "telecom egypt"], keywords: ["internet"] }),
   e("fawry", "Fawry", "fawry.com", "Bills", ["EG"], 54, { keywords: ["bill pay"] }),
   e("watchit", "WATCH IT", "watchit.com", "Streaming", ["EG"], 40, { aliases: ["watchit", "watch it"] }),
-  e("tazkarti", "Tazkarti", "tazkarti.com", "Tickets", ["EG"], 40, { keywords: ["football", "events"] }),
   // ------------------------------------------------------------ Qatar, Kuwait, Bahrain, Oman, Jordan, Israel
   e("snoonu", "Snoonu", "snoonu.com", "Food", ["QA"], 56),
   e("ooredoo-qa", "Ooredoo", "ooredoo.qa", "Bills", ["QA"], 52, { keywords: ["mobile"] }),
