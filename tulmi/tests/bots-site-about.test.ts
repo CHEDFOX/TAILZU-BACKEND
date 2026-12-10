@@ -51,6 +51,7 @@ describe("what the bot is told about sites", () => {
     expect(user).toContain("cash on delivery");
     expect(user).toContain("never pays online and never types a card number, a UPI PIN or a code");
     expect(user).toContain('"order …", "buy …"');
+    expect(user).not.toContain("ask in Talk");
     expect(user).not.toContain("never presses, types, orders or pays");
   });
 

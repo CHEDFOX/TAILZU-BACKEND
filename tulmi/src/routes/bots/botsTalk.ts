@@ -47,6 +47,7 @@ import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
 import type { OrderOption } from "../../sites/history/types.js";
 import { orderToken } from "../../sites/history/token.js";
+import { readOrderAsk } from "../../sites/history/ask.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 /**
@@ -369,14 +370,17 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const recent = exchanges(before);
       const earlier = earlierLines(all);
       const orders = parts.orders?.() ?? null;
-      if (!chosen && orders && !files.length && !asker) {
+      // A tapped choice is the answer to a bot's question and goes back to it, unless the label tapped is itself an order
+      // ("Order ghee podi idli"): then it is read as an order like typed words, and only that (no short follow-up for a tap).
+      const tappedOrder = !!asker && asker === TALK_SLUG && readOrderAsk(read.message || said) != null;
+      if (!chosen && orders && !files.length && (!asker || tappedOrder)) {
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
         // Only a phone can read the site's own search for a thing they name: the same reading of the client the door gets.
         const phone = b.device !== "desktop";
         let plan: Awaited<ReturnType<TalkOrders["plan"]>> = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
         // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light", or the area a research run asked for): read
         // with the order it answers, so the thread carries on instead of starting over. Only right after Talk's own order turn.
-        if (!plan && said.split(/\s+/).length <= 6) {
+        if (!plan && !asker && said.split(/\s+/).length <= 6) {
           const lastBot = [...before].reverse().find((t) => t.role === "bot");
           const lastMe = [...before].reverse().find((t) => t.role === "me");
           const researched = lastBot?.did?.research;
