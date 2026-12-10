@@ -15,12 +15,12 @@ const ROLE = { voice: "dialogue", spot: "effects", tone: "effects", music: "musi
 export function fcpxmlOf(reel: Reel): string {
   const assets: string[] = [];
   const ids = new Map<string, string>();
-  const asset = (name: string, path: string, frames: number, video: boolean): string => {
+  const asset = (name: string, path: string, frames: number, video: boolean, sound = true): string => {
     const seen = ids.get(path);
     if (seen) return seen;
     const id = `r${ids.size + 3}`;
     ids.set(path, id);
-    assets.push(`    <asset id="${id}" name="${esc(name)}" start="0s" duration="${t(frames)}" ${video ? `hasVideo="1" format="r1" ` : ""}hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">\n`
+    assets.push(`    <asset id="${id}" name="${esc(name)}" start="0s" duration="${t(frames)}" ${video ? `hasVideo="1" format="r1" ` : ""}${sound ? `hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"` : `hasAudio="0"`}>\n`
       + `      <media-rep kind="original-media" src="${esc(path)}"/>\n    </asset>`);
     return id;
   };
@@ -34,7 +34,7 @@ export function fcpxmlOf(reel: Reel): string {
   const spine: string[] = [];
   reel.clips.forEach((c, i) => {
     if (c.dissolveIn) spine.push(`          <transition name="Cross Dissolve" offset="${t(c.at - c.dissolveIn / 2)}" duration="${t(c.dissolveIn)}">\n            <filter-video ref="r2" name="Cross Dissolve"/>\n          </transition>`);
-    const id = asset(c.name, c.file, c.sourceFrames, true);
+    const id = asset(c.name, c.file, c.sourceFrames, true, c.hasAudio);
     const kids: string[] = [];
     lanes.forEach((sounds, k) => {
       for (const s of sounds) {
@@ -44,7 +44,7 @@ export function fcpxmlOf(reel: Reel): string {
         kids.push(`            <asset-clip ref="${sid}" lane="${-(k + 1)}" offset="${t(c.in + (s.at - c.at))}" name="${esc(s.name)}" start="0s" duration="${t(s.frames)}" audioRole="${ROLE[s.role]}"/>`);
       }
     });
-    const open = `          <asset-clip ref="${id}" offset="${t(c.at)}" name="${esc(c.name)}" start="${t(c.in)}" duration="${t(c.out - c.in)}" tcFormat="NDF" audioRole="dialogue">`;
+    const open = `          <asset-clip ref="${id}" offset="${t(c.at)}" name="${esc(c.name)}" start="${t(c.in)}" duration="${t(c.out - c.in)}" tcFormat="NDF"${c.hasAudio ? ` audioRole="dialogue"` : ""}>`;
     spine.push(kids.length ? `${open}\n            <note>${esc(c.note)}</note>\n${kids.join("\n")}\n          </asset-clip>` : `${open}\n            <note>${esc(c.note)}</note>\n          </asset-clip>`);
   });
   const name = esc(reel.title);

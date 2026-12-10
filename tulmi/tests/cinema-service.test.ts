@@ -20,7 +20,8 @@ vi.hoisted(() => {
 });
 
 import { CinemaService, type CinemaDeps, type MediaPorts } from "../src/cinema/service.js";
-import { MemoryCinemaStore } from "../src/cinema/store.js";
+import { MemoryCinemaStore, type CinemaStore } from "../src/cinema/store.js";
+import type { CatalogModel } from "../src/cinema/models.js";
 import { resetConfigForTests } from "../src/config.js";
 import type { Think } from "../src/cinema/plan.js";
 import { imageModels, jobModels, videoModels } from "./cinema-rig.js";
@@ -61,8 +62,12 @@ function rig(o: {
   deadEnds?: { head: number; tail: number };
   /** A maker that refuses the face in our frame, as ByteDance does for a still it did not make. */
   refuseFace?: (model: string, first: string) => boolean;
+  /** A store to use instead of the memory one (a test of what the record does when its store fails). */
+  store?: CinemaStore;
+  /** The animators the catalog lists, instead of the fixture's. */
+  video?: CatalogModel[];
 } = {}) {
-  const store = new MemoryCinemaStore();
+  const store = o.store ?? new MemoryCinemaStore();
   const blobs = new Map<string, Buffer>();
   const charged: number[] = [];
   const pushes: string[] = [];
@@ -139,7 +144,7 @@ function rig(o: {
     store,
     blobs: { put: async (k, d) => { blobs.set(k, d); }, get: async (k) => blobs.get(k) ?? null, delete: async (k) => { blobs.delete(k); } },
     think,
-    models: async () => ({ video: videoModels(), image: modelReads++ < (o.noImagesFor ?? 0) ? [] : imageModels(), jobs: jobModels() }),
+    models: async () => ({ video: o.video ?? videoModels(), image: modelReads++ < (o.noImagesFor ?? 0) ? [] : imageModels(), jobs: jobModels() }),
     media,
     charge: (_u, usd) => charged.push(usd),
     aiAllowed: async () => o.consent ?? true,
@@ -879,5 +884,117 @@ describe("the crew (docs/cinema.md, The crew)", () => {
       delete process.env.CINEMA_FILMS;
       resetConfigForTests();
     }
+  });
+});
+
+describe("the record", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const make = async (r: ReturnType<typeof rig>, o: { aspect?: string } = {}) => {
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12, aspect: o.aspect ?? "9:16" });
+    await r.svc.idle();
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    await r.svc.approveBoard("u1", made.film.id);
+    const done = await r.until("u1", made.film.id, "done");
+    await settle();
+    return { id: made.film.id, done };
+  };
+  const sum = (ts: Awaited<ReturnType<CinemaStore["tallies"]>>, work: string) => ts.filter((t) => t.work === work).reduce((a, t) => a + t.checks, 0);
+
+  it("writes one still check per candidate and one take check per checked take", async () => {
+    const r = rig();
+    const { id } = await make(r);
+    const kept = (await r.store.getFilm("u1", id))!;
+    const tallies = await r.store.tallies();
+    // The stills: one for the first shot, two for each of the others where people are in frame.
+    expect(sum(tallies, "still")).toBe(5);
+    expect(sum(tallies, "take")).toBe(kept.takes.filter((t) => t.verdict && !t.from && videoModels().some((m) => m.id === t.model)).length);
+    expect(sum(tallies, "take")).toBeGreaterThan(0);
+    expect(tallies.filter((t) => t.work === "still").every((t) => t.passes === t.checks)).toBe(true);
+  });
+
+  it("writes nothing for a mended take", async () => {
+    const plain = rig({ verdictFor: () => good });
+    await make(plain);
+    const plainChecks = sum(await plain.store.tallies(), "take");
+    const r = rig({
+      verdictFor: (shot, take) => (shot === 2 && take === 1
+        ? { scores: { identity: 8, action: 8, camera: 8, quality: 8, continuity: 8 }, issues: [{ kind: "text", major: true, note: "the sign reads CHIA" }], fix: "the sign reads CHAI" }
+        : good),
+    });
+    const { id } = await make(r);
+    const kept = (await r.store.getFilm("u1", id))!;
+    expect(kept.takes.some((t) => t.from)).toBe(true);
+    const tallies = await r.store.tallies();
+    // Shot 2's first take was checked and failed (the camera's own work); the mended take was the edit model's and writes nothing.
+    expect(sum(tallies, "take")).toBe(plainChecks + 0);
+    expect(tallies.some((t) => t.model === "black-forest-labs/flux-video-edit")).toBe(false);
+    expect(tallies.filter((t) => t.work === "take").reduce((a, t) => a + t.passes, 0)).toBe(plainChecks - 1);
+  });
+
+  it("counts a maker's refusal", async () => {
+    const r = rig({ refuseFace: (m) => m.startsWith("bytedance/") });
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall in the rain", length: 12 });
+    await r.svc.idle();
+    await r.svc.retry("u1", made.film.id, 2, { model: "bytedance/seedance-2.0" });
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    await r.svc.approveBoard("u1", made.film.id);
+    await r.until("u1", made.film.id, "done");
+    await settle();
+    const t = (await r.store.tallies()).find((x) => x.model === "bytedance/seedance-2.0" && x.work === "take");
+    expect(t?.refused).toBe(1);
+  });
+
+  it("can never cost a film: a store whose record fails changes nothing", async () => {
+    class Broken extends MemoryCinemaStore {
+      async seen(): Promise<void> { throw new Error("down"); }
+      async refused(): Promise<void> { throw new Error("down"); }
+      async tallies(): Promise<never> { throw new Error("down"); }
+    }
+    const shape = async (r: ReturnType<typeof rig>) => {
+      const { id, done } = await make(r);
+      const kept = (await r.store.getFilm("u1", id))!;
+      return { status: done.status, takes: kept.takes.map((t) => [t.n, t.model, t.seconds, t.status]), videos: r.calls.videos.map((v) => v.model), cuts: r.calls.cuts, seconds: kept.cut.seconds };
+    };
+    const normal = await shape(rig({ failFirstTakeOf: 3 }));
+    const broken = await shape(rig({ failFirstTakeOf: 3, store: new Broken() }));
+    expect(broken).toEqual(normal);
+    expect(normal.status).toBe("done");
+    // And the picture door too.
+    const r = rig({ store: new Broken() });
+    await expect(r.svc.picture("u1", { words: "a poster of a chai glass" })).resolves.toBeTruthy();
+  });
+
+  it("gives the router the book: an understudy with a strong enough record is filmed first", async () => {
+    const all = videoModels();
+    const lead = all.find((m) => m.id === "alibaba/wan-3.0")!;
+    const under = { ...lead, id: "alibaba/happywan", under: "alibaba/wan-3.0" };
+    const video: CatalogModel[] = [under, lead].map((m) => ({ ...m, audio: true, last: true }));
+    const firstTake = async (seed: boolean) => {
+      const r = rig({ video, script: { ...SCRIPT, shots: SCRIPT.shots.filter((s) => s.lines === undefined && s.cast.length === 1) } });
+      if (seed) {
+        for (let i = 0; i < 40; i++) {
+          await r.store.seen({ model: "alibaba/happywan", work: "take", pass: i < 36, mean: 8, faults: [] });
+          await r.store.seen({ model: "alibaba/wan-3.0", work: "take", pass: i < 30, mean: 8, faults: [] });
+        }
+      }
+      await make(r);
+      return r.calls.videos.map((v) => v.model);
+    };
+    const without = await firstTake(false);
+    const withBook = await firstTake(true);
+    expect(without.length).toBeGreaterThan(0);
+    expect(withBook.length).toBeGreaterThan(0);
+    expect(without.every((m) => m === "alibaba/wan-3.0")).toBe(true);
+    expect(withBook.every((m) => m === "alibaba/happywan")).toBe(true);
+  });
+
+  it("writes a picture's checks down", async () => {
+    const r = rig();
+    await r.svc.picture("u1", { words: "a poster of a chai glass, CHAI" });
+    await settle();
+    const t = (await r.store.tallies()).filter((x) => x.work === "picture");
+    expect(t.reduce((a, x) => a + x.checks, 0)).toBeGreaterThan(0);
   });
 });

@@ -2,6 +2,8 @@
 
 This is the router's choices written out: for each kind of shot and each kind of picture, at each quality, which models it would try first, second and third, and what they cost. It is internal and never shown to a person (it names models and prices). Everything below this paragraph is generated: `cd tulmi && npx tsx scripts/cinema-routing.ts` prints it from the lists saved on 10 Dec 2026 (`tests/fixtures/openrouter-*-2026-12-10.json`), and `npx tsx scripts/cinema-routing.ts --live` from OpenRouter's public lists as they are today. The same shots are pinned in `tulmi/tests/cinema-routing.test.ts`, so a change to a score, a price or a rule shows up as a diff in review.
 
+The table is the router with an empty book: it reads only the craft scores, never the record (`cinema/record.ts`, docs/cinema.md section 3), so it shows what a fresh server would do, and the record can only nudge a close call from here.
+
 The lists were read on **2026-12-10**: 33 video models and 68 image models, of which 27 and 15 are judged by us and usable.
 
 ## Understudies
@@ -34,27 +36,27 @@ The top three for each archetype shot (a 16:9 film) at each tier: score, dollars
 | a spoken close-up | draft | `google/gemini-omni-1.1-flash` 13.51 · $0.070/s · 16:9 720p 5s | `google/veo-3.1-lite` 12 · $0.050/s · 16:9 720p 6s | `bytedance/seedance-2.0-fast` 11.37 · $0.12/s · 16:9 720p 5s |
 | a spoken close-up | standard | `google/gemini-omni-1.2-flash` 19.47 · $0.070/s · 16:9 720p 5s | `google/veo-3.1-fast` 17 · $0.10/s · 16:9 720p 6s | `bytedance/seedance-2.5-flash` 16.29 · $0.15/s · 16:9 720p 5s |
 | a spoken close-up | premium | `google/veo-3.1` 20.4 · $0.40/s · 16:9 1080p 6s | `google/gemini-omni-1.2-flash` 19.88 · $0.10/s · 16:9 1080p 5s | `black-forest-labs/flux-3-video` 18.64 · $0.29/s · 16:9 1080p 5s |
-| fast action, tracking, two people | draft | `minimax/hailuo-3-max` 14.7 · $0.050/s · 16:9 480p 5s | `heygen/heygen-video-1` 13.4 · $0.020/s · 16:9 480p 5s | `bytedance/seedance-2.0-fast` 13.27 · $0.12/s · 16:9 720p 5s |
+| fast action, tracking, two people | draft | `minimax/hailuo-3-max` 13.8 · $0.080/s · 16:9 768p 5s | `bytedance/seedance-2.0-fast` 13.27 · $0.12/s · 16:9 720p 5s | `x-ai/grok-imagine-video-1.5-lite` 13.1 · $0.030/s · 16:9 720p 5s |
 | fast action, tracking, two people | standard | `google/gemini-omni-1.2-flash` 17.97 · $0.070/s · 16:9 720p 5s | `bytedance/seedance-2.5-flash` 17.79 · $0.15/s · 16:9 720p 5s | `bytedance/seedance-2.0` 17.79 · $0.15/s · 16:9 720p 5s |
-| fast action, tracking, two people | premium | `runway/gen-4.5` 20.32 · $0.12/s · 16:9 720p 5s | `bytedance/seedance-2.5` 19.33 · $0.57/s · 16:9 1080p 5s | `google/veo-3.1` 19.3 · $0.20/s · 16:9 1080p 6s |
-| water physics, wide | draft | `minimax/hailuo-3-max` 10.37 · $0.050/s · 16:9 480p 5s | `minimax/hailuo-2.3` 7.82 · $0.082/s · 16:9 1080p 6s | `heygen/heygen-video-1` 7.6 · $0.020/s · 16:9 480p 5s |
-| water physics, wide | standard | `google/gemini-omni-1.2-flash` 11.43 · $0.070/s · 16:9 720p 5s | `minimax/hailuo-3` 11.41 · $0.13/s · 16:9 2K 5s | `minimax/hailuo-3-max` 11.27 · $0.050/s · 16:9 480p 5s |
-| water physics, wide | premium | `runway/gen-4.5` 12.55 · $0.12/s · 16:9 720p 5s | `minimax/hailuo-3` 12.45 · $0.13/s · 16:9 2K 5s | `black-forest-labs/flux-3-video` 12.11 · $0.29/s · 16:9 1080p 5s |
-| a product orbit | draft | `minimax/hailuo-3-max` 8.13 · $0.050/s · 16:9 480p 5s | `heygen/heygen-video-1` 7.5 · $0.020/s · 16:9 480p 5s | `x-ai/grok-imagine-video-1.5-lite` 7.2 · $0.030/s · 16:9 720p 5s |
+| fast action, tracking, two people | premium | `bytedance/seedance-2.5` 19.33 · $0.57/s · 16:9 1080p 5s | `google/veo-3.1` 19.3 · $0.20/s · 16:9 1080p 6s | `black-forest-labs/flux-3-video` 18.64 · $0.29/s · 16:9 1080p 5s |
+| water physics, wide | draft | `minimax/hailuo-3-max` 9.47 · $0.080/s · 16:9 768p 5s | `minimax/hailuo-2.3` 7.82 · $0.082/s · 16:9 1080p 6s | `x-ai/grok-imagine-video-1.5-lite` 7.3 · $0.030/s · 16:9 720p 5s |
+| water physics, wide | standard | `google/gemini-omni-1.2-flash` 11.43 · $0.070/s · 16:9 720p 5s | `minimax/hailuo-3` 11.41 · $0.13/s · 16:9 2K 5s | `alibaba/wan-3.0` 11.07 · $0.10/s · 16:9 720p 5s |
+| water physics, wide | premium | `minimax/hailuo-3` 12.45 · $0.13/s · 16:9 2K 5s | `black-forest-labs/flux-3-video` 12.11 · $0.29/s · 16:9 1080p 5s | `google/veo-3.1` 12.07 · $0.40/s · 16:9 1080p 6s |
+| a product orbit | draft | `minimax/hailuo-3-max` 7.23 · $0.080/s · 16:9 768p 5s | `x-ai/grok-imagine-video-1.5-lite` 7.2 · $0.030/s · 16:9 720p 5s | `heygen/heygen-video-1` 7.05 · $0.035/s · 16:9 768p 5s |
 | a product orbit | standard | `google/gemini-omni-1.2-flash` 10.1 · $0.070/s · 16:9 720p 5s | `alibaba/wan-3.0` 9.73 · $0.10/s · 16:9 720p 5s | `alibaba/happyhorse-1.1` 9.65 · $0.099/s · 16:9 720p 5s |
-| a product orbit | premium | `runway/gen-4.5` 11.79 · $0.12/s · 16:9 720p 5s | `black-forest-labs/flux-3-video` 10.77 · $0.29/s · 16:9 1080p 5s | `bytedance/seedance-2.5-flash` 10.63 · $0.15/s · 16:9 720p 5s |
-| words in frame | draft | `minimax/hailuo-3-max` 7.1 · $0.050/s · 16:9 480p 5s | `heygen/heygen-video-1` 5.8 · $0.020/s · 16:9 480p 5s | `x-ai/grok-imagine-video-1.5-lite` 5.5 · $0.030/s · 16:9 720p 5s |
-| words in frame | standard | `minimax/hailuo-3` 8.24 · $0.13/s · 16:9 2K 5s | `google/gemini-omni-1.2-flash` 8.17 · $0.070/s · 16:9 720p 5s | `minimax/hailuo-3-max` 8 · $0.050/s · 16:9 480p 5s |
+| a product orbit | premium | `black-forest-labs/flux-3-video` 10.77 · $0.29/s · 16:9 1080p 5s | `google/veo-3.1` 10.63 · $0.20/s · 16:9 1080p 6s | `google/gemini-omni-1.2-flash` 10.52 · $0.10/s · 16:9 1080p 5s |
+| words in frame | draft | `minimax/hailuo-3-max` 6.2 · $0.080/s · 16:9 768p 5s | `x-ai/grok-imagine-video-1.5-lite` 5.5 · $0.030/s · 16:9 720p 5s | `google/gemini-omni-1.1-flash` 5.41 · $0.070/s · 16:9 720p 5s |
+| words in frame | standard | `minimax/hailuo-3` 8.24 · $0.13/s · 16:9 2K 5s | `google/gemini-omni-1.2-flash` 8.17 · $0.070/s · 16:9 720p 5s | `alibaba/wan-3.0` 7.8 · $0.10/s · 16:9 720p 5s |
 | words in frame | premium | `black-forest-labs/flux-3-video` 9.84 · $0.29/s · 16:9 1080p 5s | `black-forest-labs/flux-3-1-video` 9.37 · $0.22/s · 16:9 1080p 5s | `minimax/hailuo-3` 9.28 · $0.13/s · 16:9 2K 5s |
-| an animated-style medium shot | draft | `x-ai/grok-imagine-video-1.5-lite` 11 · $0.030/s · 16:9 720p 5s | `minimax/hailuo-3-max` 10.47 · $0.050/s · 16:9 480p 5s | `heygen/heygen-video-1` 10.3 · $0.020/s · 16:9 480p 5s |
+| an animated-style medium shot | draft | `x-ai/grok-imagine-video-1.5-lite` 11 · $0.030/s · 16:9 720p 5s | `bytedance/seedance-2.0-fast` 9.94 · $0.12/s · 16:9 720p 5s | `heygen/heygen-video-1` 9.85 · $0.035/s · 16:9 768p 5s |
 | an animated-style medium shot | standard | `bytedance/seedance-2.5-flash` 13.65 · $0.15/s · 16:9 720p 5s | `bytedance/seedance-2.0` 13.65 · $0.15/s · 16:9 720p 5s | `alibaba/wan-3.0` 13.47 · $0.10/s · 16:9 720p 5s |
-| an animated-style medium shot | premium | `runway/gen-4.5` 15.95 · $0.12/s · 16:9 720p 5s | `bytedance/seedance-2.5-flash` 14.86 · $0.15/s · 16:9 720p 5s | `alibaba/happyhorse-1.1` 14.06 · $0.13/s · 16:9 1080p 5s |
-| a shot that continues the one before | draft | `minimax/hailuo-3-max` 9.33 · $0.050/s · 16:9 480p 5s | `bytedance/seedance-2.0-mini` 7.93 · $0.076/s · 16:9 720p 5s | `google/veo-3.1-lite` 7.9 · $0.030/s · 16:9 720p 6s |
+| an animated-style medium shot | premium | `alibaba/happyhorse-1.1` 14.06 · $0.13/s · 16:9 1080p 5s | `bytedance/seedance-2.0` 13.97 · $0.37/s · 16:9 1080p 5s | `bytedance/seedance-2.5` 13.96 · $0.57/s · 16:9 1080p 5s |
+| a shot that continues the one before | draft | `minimax/hailuo-3-max` 8.43 · $0.080/s · 16:9 768p 5s | `bytedance/seedance-2.0-mini` 7.93 · $0.076/s · 16:9 720p 5s | `google/veo-3.1-lite` 7.9 · $0.030/s · 16:9 720p 6s |
 | a shot that continues the one before | standard | `google/gemini-omni-1.2-flash` 11.7 · $0.070/s · 16:9 720p 5s | `bytedance/seedance-2.5-flash` 11.52 · $0.15/s · 16:9 720p 5s | `bytedance/seedance-2.0` 11.52 · $0.15/s · 16:9 720p 5s |
-| a shot that continues the one before | premium | `google/veo-3.1` 13.03 · $0.20/s · 16:9 1080p 6s | `bytedance/seedance-2.5-flash` 12.73 · $0.15/s · 16:9 720p 5s | `black-forest-labs/flux-3-video` 12.37 · $0.29/s · 16:9 1080p 5s |
-| a 12-second unbroken move | draft | `minimax/hailuo-3-max` 12.17 · $0.050/s · 16:9 480p 12s | `heygen/heygen-video-1` 11.2 · $0.020/s · 16:9 480p 12s | `x-ai/grok-imagine-video-1.5-lite` 10.9 · $0.030/s · 16:9 720p 12s |
+| a shot that continues the one before | premium | `google/veo-3.1` 13.03 · $0.20/s · 16:9 1080p 6s | `black-forest-labs/flux-3-video` 12.37 · $0.29/s · 16:9 1080p 5s | `google/gemini-omni-1.2-flash` 12.12 · $0.10/s · 16:9 1080p 5s |
+| a 12-second unbroken move | draft | `minimax/hailuo-3-max` 11.27 · $0.080/s · 16:9 768p 12s | `x-ai/grok-imagine-video-1.5-lite` 10.9 · $0.030/s · 16:9 720p 12s | `heygen/heygen-video-1` 10.75 · $0.035/s · 16:9 768p 12s |
 | a 12-second unbroken move | standard | `google/gemini-omni-1.2-flash` 15.03 · $0.070/s · 16:9 720p 12s | `bytedance/seedance-2.5-flash` 14.85 · $0.15/s · 16:9 720p 12s | `bytedance/seedance-2.0` 14.85 · $0.15/s · 16:9 720p 12s |
-| a 12-second unbroken move | premium | `bytedance/seedance-2.5-flash` 16.06 · $0.15/s · 16:9 720p 12s | `bytedance/seedance-2.5` 16.06 · $0.57/s · 16:9 1080p 12s | `runway/gen-4.5` 15.85 · $0.12/s · 16:9 720p 10s |
+| a 12-second unbroken move | premium | `bytedance/seedance-2.5` 16.06 · $0.57/s · 16:9 1080p 12s | `black-forest-labs/flux-3-video` 15.71 · $0.29/s · 16:9 1080p 12s | `google/gemini-omni-1.2-flash` 15.45 · $0.10/s · 16:9 1080p 12s |
 
 ## Pictures
 

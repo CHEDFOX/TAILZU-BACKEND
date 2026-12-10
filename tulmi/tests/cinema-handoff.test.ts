@@ -215,23 +215,17 @@ describe("the timelines, each on one fixed reel", () => {
     expect(length(tracks[5]!.children)).toBe(216);
   });
 
-  it("EDL is CMX3600: numbered events, the dissolve as two lines, record time from 01:00:00:00, a clip name after each", () => {
+  it("EDL is CMX3600, picture only: unique ascending events, the dissolve as two lines, record time from 01:00:00:00, a clip name after each", () => {
     expect(edlOf(REEL)).toBe([
       'TITLE: Chai & Rain <"one">',
       "FCM: NON-DROP FRAME",
       "",
       "001  S01      V     C        00:00:00:12 00:00:04:00 01:00:00:00 01:00:03:12",
       "* FROM CLIP NAME: S01.mp4",
+      "* THE EDL CARRIES THE PICTURE ONLY. THE SOUND IS IN THE OTIO AND XML TIMELINES.",
       "002  S01      V     C        00:00:04:00 00:00:04:00 01:00:03:12 01:00:03:12",
       "* FROM CLIP NAME: S01.mp4",
       "002  S02      V     D    012 00:00:00:12 00:00:06:00 01:00:03:12 01:00:09:00",
-      "* FROM CLIP NAME: S02.mp4",
-      "",
-      "001  S01      AA    C        00:00:00:12 00:00:04:00 01:00:00:00 01:00:03:12",
-      "* FROM CLIP NAME: S01.mp4",
-      "002  S01      AA    C        00:00:04:00 00:00:04:00 01:00:03:12 01:00:03:12",
-      "* FROM CLIP NAME: S01.mp4",
-      "002  S02      AA    D    012 00:00:00:12 00:00:06:00 01:00:03:12 01:00:09:00",
       "* FROM CLIP NAME: S02.mp4",
       "",
     ].join("\n"));
@@ -290,6 +284,68 @@ describe("the timelines, each on one fixed reel", () => {
     const spine = x.slice(x.indexOf("<spine>"));
     expect(spine.indexOf('name="S01" start=')).toBeLessThan(spine.indexOf("<transition"));
     expect(spine.indexOf("<transition")).toBeLessThan(spine.indexOf('name="S02" start='));
+  });
+});
+
+describe("a take with no sound track", () => {
+  /** The fixed reel with the first clip silent and a third clip after the dissolve, so a later record time is at stake. */
+  const silent: Reel = {
+    ...REEL, frames: 306,
+    clips: [
+      { ...REEL.clips[0]!, hasAudio: false },
+      REEL.clips[1]!,
+      { n: 3, name: "S03", file: "takes/S03.mp4", sourceFrames: 100, in: 0, out: 90, at: 216, dissolveIn: 0, hasAudio: true, note: "x - wide, static, 35mm" },
+    ],
+  };
+
+  it("is read from the take, or from what the pack found out, and is true when nobody knows", () => {
+    const f = doneFilm();
+    f.takes.find((t) => t.id === "t1")!.sound = false;
+    f.takes.find((t) => t.id === "t2")!.sound = true;
+    expect(reelOf(f)!.clips.map((c) => c.hasAudio)).toEqual([false, true, true, true]);
+    const g = doneFilm();
+    expect(reelOf(g, { sound: { t3: false } })!.clips.map((c) => c.hasAudio)).toEqual([true, true, false, true]);
+    // the take's own word beats a probe
+    g.takes.find((t) => t.id === "t3")!.sound = true;
+    expect(reelOf(g, { sound: { t3: false } })!.clips[2]!.hasAudio).toBe(true);
+  });
+
+  it("is left off A1 by OTIO, as a gap, and every later clip stays where it was", () => {
+    type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const t = JSON.parse(otioOf(silent)) as J;
+    const a1 = t.tracks.children[1].children as J[];
+    expect(a1.map((x) => x.OTIO_SCHEMA)).toEqual(["Gap.1", "Transition.1", "Clip.1", "Clip.1"]);
+    expect(a1[0].source_range.duration.value).toBe(90);
+    expect(a1.filter((x) => x.OTIO_SCHEMA !== "Transition.1").reduce((n, x) => n + x.source_range.duration.value, 0)).toBe(306);
+    expect(a1[2].name).toBe("S02");
+  });
+
+  it("is left off the sound track by FCP7 XML: no audio clipitem, no audio in its file", () => {
+    const x = fcp7Of(silent);
+    const audio = /<audio><numOutputChannels>[\s\S]*<\/audio>/.exec(x)![0];
+    const first = audio.split("</track>")[0]!;
+    expect(first).not.toContain("<name>S01</name>");
+    expect(first).toContain("<name>S02</name>");
+    expect(first).toContain("<start>216</start><end>306</end>");
+    const file = /<file id="file-1">[\s\S]*?<\/file>/.exec(x)![0];
+    expect(file).toContain("takes/S01.mp4");
+    expect(file).not.toContain("<audio>");
+    expect(x).not.toContain("<trackindex>1</trackindex></sourcetrack></clipitem><clipitem id=\"clipitem-3\"><name>S01");
+  });
+
+  it("is hasAudio=0 in FCPXML, with no audio attributes, and later clips keep their offsets", () => {
+    const x = fcpxmlOf(silent);
+    const asset = /<asset id="[^"]+" name="S01"[^>]*>/.exec(x)![0];
+    expect(asset).toContain('hasAudio="0"');
+    expect(asset).not.toContain("audioSources");
+    expect(asset).not.toContain("audioRate");
+    expect(x).toContain('name="S01" start="1200/2400s" duration="9000/2400s" tcFormat="NDF">');
+    expect(x).toContain('offset="21600/2400s" name="S03"');
+    expect(/name="S02"[^>]*>/.exec(x.slice(x.indexOf("<spine>")))![0]).toContain('audioRole="dialogue"');
+  });
+
+  it("leaves the EDL's picture alone", () => {
+    expect(edlOf(silent)).toContain("003  S03      V     C        00:00:00:00 00:00:03:18 01:00:09:00 01:00:12:18");
   });
 });
 
@@ -488,8 +544,12 @@ describe("what is in the package", () => {
     // the timelines are the reel's
     expect(text(p.entries.find((e) => e.name === "timeline.edl")!)).toBe(edlOf(reel));
     expect(text(p.entries.find((e) => e.name === "timeline.otio")!)).toBe(otioOf(reel));
+    const events = [...edlOf(reel).matchAll(/^(\d{3}) .* (V|AA) /gm)];
+    expect(events.every((m) => m[2] === "V")).toBe(true);
+    const numbers = [...new Set(events.map((m) => Number(m[1])))];
+    expect(numbers).toEqual([1, 2, 3, 4]);
     const readme = text(p.entries.find((e) => e.name === "README.txt")!);
-    for (const word of ["Premiere Pro", "timeline.xml", "DaVinci Resolve", "timeline.otio", "Final Cut Pro", "timeline.fcpxml", "Avid", "timeline.edl", "24 frames", "ungraded", "A1", "A5", "point it at this folder"]) expect(readme).toContain(word);
+    for (const word of ["Premiere Pro", "timeline.xml", "DaVinci Resolve", "timeline.otio", "Final Cut Pro", "timeline.fcpxml", "Avid", "timeline.edl", "24 frames", "ungraded", "A1", "A5", "point it at this folder", "The EDL carries the picture only. The sound is in the OTIO and XML timelines."]) expect(readme).toContain(word);
   });
 
   it("hands over a take that was filmed as one run and cut apart like any other: each piece is a take of its own", () => {

@@ -74,7 +74,7 @@ const why = (err: unknown): string => {
   const msg = typeof e?.message === "string" ? e.message.replace(/\s+/g, " ").slice(0, 200) : "";
   return [e?.code ?? e?.name ?? "error", msg].filter(Boolean).join(": ");
 };
-/** How many of the sounds of what is seen a film gets, and how long each runs: a sound on every cut is a cartoon. */
+/** How many of the sounds of what is seen a film gets (cut.ts SPOT_SECONDS is how long each runs): a sound on every cut is a cartoon. */
 const SPOTS_MAX = 6;
 /** An enlargement: how much bigger, the largest film we can send as bytes, and how long we wait for it. */
 const BIG_FACTOR = 2;
@@ -115,7 +115,8 @@ export interface MediaPorts {
   tts: (text: string, voice: string) => Promise<{ audio: Buffer; usd: number }>;
   /** The voice-over heard back, to check it says what it should (voiceCheck.ts). Absent: the recording is kept unheard. */
   hear?: (audio: Buffer, language: string) => Promise<Heard>;
-  frames: (bytes: Buffer, n: number) => Promise<{ frames: Buffer[]; last: Buffer; seconds: number }>;
+  /** `sound`: whether the clip has a sound track (absent from a port that does not look). */
+  frames: (bytes: Buffer, n: number) => Promise<{ frames: Buffer[]; last: Buffer; seconds: number; sound?: boolean }>;
   seconds: (bytes: Buffer) => Promise<number>;
   cut: (input: {
     shots: {
@@ -146,6 +147,8 @@ export interface MediaPorts {
   hold?: (bytes: Buffer, o: { seconds: number; width: number; height: number; drift?: -1 | 0 | 1 }) => Promise<Buffer>;
   /** How long a take stands frozen at its head and its tail (ffmpeg.ts deadEnds), for the editor's in and out. Absent: takes are used whole. */
   deadEnds?: (bytes: Buffer) => Promise<{ head: number; tail: number } | null>;
+  /** Whether a clip has a sound track, asked of takes filmed before that was kept (the editor's package). Absent: assumed to have one. */
+  hasSound?: (bytes: Buffer) => Promise<boolean>;
   /** What a take's picture measures, for the grade that makes one film of shots from several models. Absent: the takes are left as they came. */
   levels?: (bytes: Buffer) => Promise<{ y: number; u: number; v: number } | null>;
   /** A sound that is not music: the room a film is in, or the sound of what is seen in a shot. Absent: the film keeps only what the takes came with. */
@@ -703,7 +706,18 @@ export class CinemaService {
         if (seconds > 0) lengths[key] = seconds;
       }
     }
-    return packOf(f, { lengths });
+    // A take that does not say whether it has a sound track is looked at, so a silent one is not cut in on A1.
+    const sound: Record<string, boolean> = {};
+    const hear = this.d.media.hasSound;
+    if (f.status === "done" && hear) {
+      for (const s of f.shots) {
+        const t = f.takes.find((x) => x.id === s.take);
+        if (!t?.video || typeof t.sound === "boolean") continue;
+        const bytes = await this.d.blobs.get(t.video).catch(() => null);
+        if (bytes) sound[t.id] = await hear(bytes).catch(() => true);
+      }
+    }
+    return packOf(f, { lengths, sound });
   }
 
   /** A stored file, for the signed media route (the link was checked there). */
@@ -1379,7 +1393,7 @@ export class CinemaService {
       const y = x.takes.find((k) => k.id === takeId);
       if (!y) return;
       this.spend(f, x, usd);
-      Object.assign(y, { status: "done", video: videoKey, lastFrame: lastKey, endedAt: this.now(), paise: usdToPaise(usd, this.d.fx), ...(shots.seconds > 0 ? { len: shots.seconds } : {}), ...(dead ? { dead } : {}) });
+      Object.assign(y, { status: "done", video: videoKey, lastFrame: lastKey, endedAt: this.now(), paise: usdToPaise(usd, this.d.fx), ...(shots.seconds > 0 ? { len: shots.seconds } : {}), ...(typeof shots.sound === "boolean" ? { sound: shots.sound } : {}), ...(dead ? { dead } : {}) });
     });
   }
 

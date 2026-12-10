@@ -192,7 +192,7 @@ export async function slice(bytes: Buffer, starts: readonly number[]): Promise<{
 }
 
 /** `n` frames spread across a take (JPEG, 768 wide at most) and its last frame (PNG, full size). */
-export async function frames(bytes: Buffer, n: number): Promise<{ frames: Buffer[]; last: Buffer; seconds: number }> {
+export async function frames(bytes: Buffer, n: number): Promise<{ frames: Buffer[]; last: Buffer; seconds: number; sound: boolean }> {
   return inFolder(async (dir) => {
     const src = join(dir, "take.mp4");
     await writeFile(src, bytes);
@@ -208,8 +208,13 @@ export async function frames(bytes: Buffer, n: number): Promise<{ frames: Buffer
     const lastOut = join(dir, "last.png");
     const r = await run("ffmpeg", [...COMMON, "-sseof", "-0.3", "-i", src, "-update", "1", "-frames:v", "100", "-y", lastOut], 60_000);
     if (r.code !== 0) throw new CutError("The take's last frame could not be read.");
-    return { frames: shots.filter((b) => b.length > 0), last: await readFile(lastOut), seconds: info.seconds };
+    return { frames: shots.filter((b) => b.length > 0), last: await readFile(lastOut), seconds: info.seconds, sound: info.hasAudio };
   });
+}
+
+/** Whether a clip has a sound track. */
+export async function hasSound(bytes: Buffer): Promise<boolean> {
+  return (await probe(bytes)).hasAudio;
 }
 
 /**

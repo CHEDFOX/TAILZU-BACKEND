@@ -21,7 +21,7 @@ import { aiAllowedFor } from "../privacy/aiGate.js";
 import { pushEngine } from "../push/index.js";
 import { chargeUsd, ttsUsd } from "../usage/cost.js";
 import { enforceQuota } from "../usage/metering.js";
-import { contactSheet, cut, deadEnds, frames, levels, seconds, slice, stillClip } from "./ffmpeg.js";
+import { contactSheet, cut, deadEnds, frames, hasSound, levels, seconds, slice, stillClip } from "./ffmpeg.js";
 import { fetchVideo, liveModels, makeImage, makeMusic, makeSound, startVideo, videoStatus } from "./openrouter.js";
 import type { Think } from "./plan.js";
 import { CinemaService, setCinemaService, type CinemaNotify } from "./service.js";
@@ -77,6 +77,7 @@ export function buildCinemaService(): CinemaService {
       hold: stillClip,
       levels,
       deadEnds,
+      hasSound,
       sfx: async (words, secs) => {
         const made = await makeSound(words, secs);
         if (!made) throw new Error("no sound came back");

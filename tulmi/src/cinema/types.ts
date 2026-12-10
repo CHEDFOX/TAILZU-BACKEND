@@ -260,6 +260,8 @@ export interface Take {
   levels?: { y: number; u: number; v: number } | null;
   /** How long the clip really is, in seconds, as it came back (the model may round what it was asked for). */
   len?: number;
+  /** Whether the clip came back with a sound track (some camera models send silent clips). Absent on a take filmed before this was kept. */
+  sound?: boolean;
   /** How long its picture stands frozen at its head and its tail (ffmpeg.ts deadEnds), for the editor's in and out (cut.ts editWindow). */
   dead?: { head: number; tail: number } | null;
   /** Media key of its last frame (the next shot's first, when it continues). */

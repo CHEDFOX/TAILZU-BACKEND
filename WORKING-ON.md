@@ -1,5 +1,33 @@
 # Being built right now (read before you start)
 
+## 10 Dec: CINEMA: THE ROUTERS STUDIED AGAIN, THE RECORD, THE EDITOR'S PACKAGE, 3D TO TAKE AWAY
+
+Holds: `tulmi/src/cinema/models.ts`, `route.ts`, `imageModels.ts`, `pictures.ts`, `record.ts` (new), `archetypes.ts` (new),
+`handoff/` (new), `cut.ts`, `ffmpeg.ts`, `media.ts`, `propose.ts`, `service.ts`, `store.ts`, `scene/` (types, check, script, make,
+service, store, ports, blender), `routes/bots/cinema.ts`, the cinema screens, `principles/roles.ts`, `tulmi/Dockerfile`. Server only: the
+screens are the server's, no app build.
+
+* **The lists were read on 10 Dec** (33 camera models, 68 picture models; kept as fixtures in `tulmi/tests/fixtures/openrouter-*`). Five
+  camera models we scored are gone from OpenRouter (Kling 3.0 pro and std, Kling O1, Wan 2.6, Wan 2.7): they cost nothing, since a model not
+  on the list is never routed to, and are left with a comment. Newer ones enter as UNDERSTUDIES of the model they succeed
+  (`Craft.under`): their lead's scores, marked down, never ranked above a lead that is live, until the record says they have earned it.
+  The reasons for every choice, as a table of typical shots, are in docs/cinema-routing.md (`npx tsx scripts/cinema-routing.ts` writes it).
+* **Size is part of the choice.** A model that cannot film at the tier's size is marked down (`route.ts SOFT`); premium pictures are asked
+  for at 4K and premium film stills at 2K, which no picture was before. That costs more per premium picture (the quote counts it).
+* **THE RECORD (migration 0130, runs on deploy; by hand `./deploy/migrate.sh 0130`).** What the checker says of each still, take and
+  picture is counted per model, with no person in it, and nudges the router by at most a tenth either way (`record.ts`). Until the
+  migration is run the writes fail quietly and the router is the craft scores alone. Admin only: `GET /v1/admin/cinema/record`.
+* **THE EDITOR'S PACKAGE.** A finished film has "For your editor": one zip with every chosen take as its own file, the sound as separate
+  files, and the cut as a timeline in OTIO, Final Cut 7 XML (Premiere, Resolve), FCPXML and a picture EDL, plus a shot list
+  (`handoff/`, `GET /v1/cinema/pack/*`, a signed link). Read back with OpenTimelineIO; NOT yet opened in Premiere, Resolve or Final Cut.
+* **3D.** Every 3D creation also keeps a GLB to take away, materials can carry a pattern (wood, marble, brick, checker, weave, brushed,
+  noise), and the camera can rise and truck. The image needs `python3-numpy` beside Blender for the GLB (the Dockerfile's `WITH_BLENDER`
+  line has it). docs/cinema-3d.md.
+* **One door for three kinds of work.** The chat proposes a film, a picture or a 3D scene (`propose.ts kind`), and a picture can be
+  sent on to 3D.
+
+Remove this item when it lands. docs/cinema.md §3, §6; docs/cinema-routing.md; docs/cinema-3d.md.
+
 ## 8 Dec: THE LAUNCH FLIES TO XOBE'S FACE (format 3, capability `LaunchFace`)
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`

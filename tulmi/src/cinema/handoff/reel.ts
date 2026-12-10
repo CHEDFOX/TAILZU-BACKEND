@@ -91,6 +91,8 @@ export function tc(frames: number): string {
 export interface ReelOpts {
   /** How long a sound really is, in seconds, by media key, where it has been measured. Without it a sound is as long as it was asked to be. */
   lengths?: Record<string, number>;
+  /** Whether a take has a sound track, by take id, for a take that was filmed before that was kept (`Take.sound`). Absent: it is taken to have one. */
+  sound?: Record<string, boolean>;
 }
 
 /** The take a shot is cut from: the one the film chose, with a clip. */
@@ -118,7 +120,7 @@ export function reelOf(f: Film, o: ReelOpts = {}): Reel | null {
     const probed = take.len ?? take.seconds;
     const use = shotWindow({ card, next: cards[i + 1], take, voiced: !!(card.vo && st.voice), voiceSeconds: st.voiceSeconds });
     const w = holdWindow(use, probed);
-    return { card, st, probed, from: w.from, seconds: Math.round((w.to - w.from) * 1000) / 1000 };
+    return { card, st, take, probed, from: w.from, seconds: Math.round((w.to - w.from) * 1000) / 1000 };
   });
   if (seen.some((x) => !x)) return null;
   const shots = seen as NonNullable<(typeof seen)[number]>[];
@@ -144,7 +146,7 @@ export function reelOf(f: Film, o: ReelOpts = {}): Reel | null {
     const clip: ReelClip = {
       n: s.card.n, name: shotName(s.card.n), file: takeFile(s.card.n), sourceFrames: src[i]!,
       in: real[i]!.from + head, out: real[i]!.from + real[i]!.len - tail, at, dissolveIn: dis[i]!,
-      hasAudio: true, note: note(s.card),
+      hasAudio: typeof s.take.sound === "boolean" ? s.take.sound : (o.sound?.[s.take.id] ?? true), note: note(s.card),
     };
     at += clip.out - clip.in;
     return clip;

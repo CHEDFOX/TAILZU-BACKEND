@@ -13,15 +13,15 @@ const HOUR = START;
 export function fcp7Of(reel: Reel): string {
   // A file is written out in full where it is first used and by its id after that, the way the program itself writes them.
   const ids = new Map<string, string>();
-  const file = (path: string, frames: number, kind: "av" | "a"): string => {
+  const file = (path: string, frames: number, kind: "av" | "v" | "a"): string => {
     const seen = ids.get(path);
     if (seen) return `<file id="${seen}"/>`;
     const id = `file-${ids.size + 1}`;
     ids.set(path, id);
     return `<file id="${id}"><name>${esc(path.split("/").pop()!)}</name><pathurl>${esc(path)}</pathurl>${RATE}<duration>${frames}</duration>`
       + `<timecode>${RATE}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>`
-      + `<media>${kind === "av" ? `<video><samplecharacteristics>${RATE}<width>${reel.width}</width><height>${reel.height}</height><pixelaspectratio>square</pixelaspectratio></samplecharacteristics></video>` : ""}`
-      + `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio></media></file>`;
+      + `<media>${kind !== "a" ? `<video><samplecharacteristics>${RATE}<width>${reel.width}</width><height>${reel.height}</height><pixelaspectratio>square</pixelaspectratio></samplecharacteristics></video>` : ""}`
+      + `${kind === "v" ? "" : `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio>`}</media></file>`;
   };
   let item = 0;
   const clipitem = (name: string, f: string, source: number, start: number, end: number, from: number, to: number, extra = ""): string => {
@@ -37,7 +37,7 @@ export function fcp7Of(reel: Reel): string {
   const picture = reel.clips.map((c) => {
     const note = `<comments><mastercomment1>${esc(c.note)}</mastercomment1></comments>`;
     return (c.dissolveIn ? transition(c, "video") : "")
-      + clipitem(c.name, file(c.file, c.sourceFrames, "av"), c.sourceFrames, c.at, c.at + c.out - c.in, c.in, c.out, note);
+      + clipitem(c.name, file(c.file, c.sourceFrames, c.hasAudio ? "av" : "v"), c.sourceFrames, c.at, c.at + c.out - c.in, c.in, c.out, note);
   }).join("");
   // The takes' own sound: the same files as the picture, on the first audio track.
   const takes = reel.clips.map((c) => (c.hasAudio

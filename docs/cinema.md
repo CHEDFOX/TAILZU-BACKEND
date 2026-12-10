@@ -215,6 +215,23 @@ Std, Kling O1 and Wan 2.6 and 2.7 were not on OpenRouter's list on 10 Dec 2026: 
 Pictures: Nano Banana 2.1 and Gemini 3 Pro Image, Seedream 5.5 and 5.0 Flash, Qwen Image 3 Pro and 2.1 Turbo, Hunyuan Image 3.5, GPT Image 2,
 FLUX 3, Recraft 4.1 vector. What the router picks for each kind of shot, as of that day, is written out in `cinema-routing.md`.
 
+**The record.** Every still, take and picture is already looked at by the eye (`qc.ts`, `pictures.ts`), model by model, and each look is
+now kept (`record.ts`, one row a model and a kind of work, `cinema_model_record`): how many were checked and passed, the sum of their means,
+which of the model's own faults the eye named (identity, anatomy, morph, physics, artifact: the ones a retake on another model mends), and
+how often the maker refused outright. A still counts for the artist that drew it, a take for its camera (not a mended take, which is the edit
+model's work, nor a lip sync, nor a model that is not among the animators), a picture for the model that made it. It holds no person: a
+model's id and counts, nothing else. The router is given two things from it. A model's **form** multiplies its fit: one plus half the gap
+between its pass rate and the pooled rate for that kind of work, the rate pulled towards the pooled one as if twenty more checks had gone the
+average way (so a lucky few move it very little), held between 0.9 and 1.1 and exactly 1 until the model has five checks. It is bounded
+because fits run from about 8 to 20: a tenth either way settles a close call between models our scores cannot tell apart and never
+overturns a clear one, so the record is a nudge to our judgment, not a replacement for it. And an understudy **earns its part** with thirty
+checks and a pass rate within three points of its lead's (or of the pooled rate when its lead has none): the router then stops marking it
+down and stops making it wait behind its lead. The service reads the tallies at most every ten minutes and keeps the last it read when a read
+fails; every write is fire and forget, so a store that is down changes nothing about a film (an empty book is form 1 everywhere and nothing
+proven: the craft scores alone). Every `route`, `runFrom`, quote and picture is given the book, so a quote and the take it quotes agree. The
+admin alone can read it: `GET /v1/admin/cinema/record` (the admin secret), a line per model with its rate, form, mean, faults, refusals and
+whether it is an understudy that has earned its part. It names models, so it is linked from no screen.
+
 **Understudies.** Newer models are live before we have judged them. When a maker says a model succeeds one we have judged (`models.ts
 Craft.under`: FLUX 3.1 Video behind FLUX 3 Video, HappyWan and HappyWan Prime behind Wan 3.0 and Prime; Nano Banana 3, FLUX 3.1 Image and GPT
 Image 2.6 Sunburst behind their predecessors), it enters as an understudy: it carries its lead's scores, has a little taken off (`route.ts
@@ -226,6 +243,9 @@ blames the lead, or a shot the lead cannot do. It loses the handicap, and the wa
 motion, rain needs physics, an orbit needs camera, lines need dialogue) times the model's scores, less a little for the price (more in the
 cheaper tiers) and for a duration it cannot quite make. Hard rules first: the film's aspect ratio; a last frame for a shot that continues; sound
 for a shot with lines; never above the film's tier (unless the person pinned the model); a model blamed for this shot is passed over on a retake.
+A model that can only render below the film's own size is marked down a little for each step (`SOFT`: two points a step at premium, one at
+standard, four tenths in a draft), because a premium film is cut at 1080p and a 720p take is enlarged in the cut and sits soft beside the
+others; sizes are counted in steps, so a maker's 768p is its 720p and its 1K the 1080p of a picture model (`models.ts resClass`, `renderRes`).
 OpenRouter's prices are read in all three ways it writes them: dollars a second, cents a second, and Seedance's price per video token. Where a
 model writes two equally specific prices (a low and a high quality at each resolution), the dearer is the one set aside: we send no quality, so
 we budget for the worse case, and the real cost comes back with the take.
@@ -384,6 +404,41 @@ Every take and every still is already ours, so the same film can be cut again fo
 The film's music is kept with the cut (`Cut.music`, `musicOf`), so cutting the same film again - after a change, or into another shape - never
 pays for it twice.
 
+### The editor's package
+
+A film made here ends as one MP4, and a working editor cannot use that: they need every take at full length, the sound on tracks of its own,
+and a timeline their program opens, so they can recut, regrade and finish it themselves. **One download** gives them that
+(`handoff/`, `GET /v1/cinema/pack/<key>`). At the storyboard it is the pack to plan a shoot with (`shotlist.csv`, `board/S03.jpg`, `animatic.mp4`,
+`voice/S03.mp3`, a `README.txt`); once the film is cut it grows into the editor's own: `film.mp4`, `subtitles.srt`, **`takes/S03.mp4`** (the
+chosen take of every shot, whole, as it came and ungraded - the handle is still on it), `alternates/S03_alt1.mp4` (the other passed take of a
+covered beat), `sound/room.mp3`, `sound/music.mp3`, `sound/S03_spot.mp3`, and the same timeline four ways: `timeline.xml` (Final Cut Pro 7
+XML, which Premiere Pro and Resolve import), `timeline.otio` (OpenTimelineIO, Resolve), `timeline.fcpxml` (Final Cut Pro) and `timeline.edl`
+(CMX3600, a picture list only - the sound is in the OTIO and XML timelines - for Avid and anything older). The README says which opens in which program, and that the program may ask once where the media is.
+
+* **One reel, four writers.** `handoff/reel.ts` makes the film as a timeline in whole frames at 24 (`reelOf`), and the four formats only
+  write it down (`otio.ts`, `fcp7.ts`, `fcpxml.ts`, `edl.ts`), so none of them can round a second differently. The reel is built from what the
+  cut uses: the same window of each take (`cut.ts shotWindow`, the one function `service.ts cutShots` calls too, then `holdWindow`), the same
+  starts and dissolves (`timeline`), the same place for the voice-over and for each spot sound (`VO_LEAD`, `spotAt`). Tracks: A1 the takes' own
+  sound (a take that came back silent, `Take.sound`, is left off it), A2 the voice-over, A3 the spots, A4 the room, A5 the music; the room and the music are laid end to end to the film's length, the last
+  copy trimmed, as the film loops them. Their lengths are measured when the package is asked for (`service.ts pack`), else they are as long
+  as they were asked to be.
+* **The dissolve, in two sentences.** In our cut shot B starts half a second before shot A ends and the two overlap; an editing program wants
+  clips that touch and a transition centred on the cut, which is the same picture when the cut is put in the middle of the overlap - A's out
+  comes in by half the dissolve, B's in goes later by half, and a transition of the whole length (an even number of frames) sits on the cut, using
+  A's frames up to A's real out and B's from B's real in. So every clip ends where the next begins, and the reel ends where its last clip does.
+* **Streamed, never built in memory.** `handoff/pack.ts packOf` only decides which files there are; the route sends a STORE-only zip
+  (`handoff/zip.ts`, no dependency, UTF-8 names, one date for every entry so the same film is the same bytes, no zip64: refused in words past
+  65,000 files or 3.9 GiB) and reads each file from the blob store only when its turn comes, so one entry is in memory at a time and a file that
+  is gone is left out rather than ending the download half way. A person opens it by a signed, expiring link of its own (`media.ts signPack`:
+  a signature made for packages alone, so a file's link never opens one), and the film is loaded as the owner named in the key. The film's view
+  carries the link (`FilmView.pack`) only once there is something to hand over, and the page shows it as a card below the other cuts: "For your
+  editor" when the film is done, "The storyboard pack" while it waits at the storyboard.
+* **A take filmed as one run** is a take of its own per shot by the time it is chosen (`service.ts`: each piece is stored as its own `Take`
+  with its own clip, shot number and key), so the package hands it over like any other.
+* **The privacy rule holds here too.** No file name, no word of the README, the shot list or a timeline is a model, a prompt, the checker's
+  numbers, a cost, a provider's job or a person's id: files are named for their shot, and the package for the film's title. A test reads
+  every name and every text for them.
+
 ### The asset bible: the same woman in shot 1 and shot 7, and in the next film
 
 Holding a face still across seven shots is what separates a film from a pile of clips, and holding it across seven *films* is what nobody
@@ -511,7 +566,8 @@ The person never sees a cost: no prices, no rupees, no credits. Their plan cover
 Routes in `routes/bots/cinema.ts` (the header lists them all): the overview, a new film, a film, approve the script, approve the storyboard,
 add money, a change, try a shot again (on a model the person picks), another cut of the same film (`edition`), the film enlarged
 (`enlarge`), stop, delete; keep a character, drop one; a picture (in the shape the card chose and the session it was made in), delete one; and the media route. Every still, take and film is opened by a signed link of ours (`media.ts`, `/v1/cinema/media/<key>?exp=&sig=`, a day), made fresh
-each time a screen is drawn; never the storage's own address. Refusals are `{ code, message }`: `cinema_off`, `not_found`, `wrong_status`,
+each time a screen is drawn; never the storage's own address. The editor's package has a door of the same kind, `GET /v1/cinema/pack/<key>?exp=&sig=`
+(`media.ts signPack`): it streams one zip, named for the film's title and sent as an attachment (`application/zip`). Refusals are `{ code, message }`: `cinema_off`, `not_found`, `wrong_status`,
 `no_model`, `cinema_film_cap`, `cinema_day`, `quota_exceeded`, `ai_consent_needed`, `bad_photo`, `bad_link`.
 
 **The bot himself.** The cinema bot wears the **director** (`shared/bots/looks.json`): a charcoal cap and a viewfinder on a cord at his
@@ -600,7 +656,8 @@ Five things hold the staging together, and a new recipe has to keep them:
   storyboard; Film it; paused for today, with the plans; the finished film's still with a play mark, Watch, Download, Share or Copy link, the
   subtitles; or what is happening now). Then, once it is cut, **Other cuts of this film**: the ones already made, each ready to watch and
 share, and below them the ones that can be - Vertical, Vertical with the words in the picture, Square, this shape with the words - each one
-press and no price, and pressing one again takes it away; and one row for the big version. Then the script (the look, who is in it, the shots as a numbered list) or
+press and no price, and pressing one again takes it away; and one row for the big version. Below them **For your editor** (the package: every
+take, the sound on its own tracks, the timeline), or **The storyboard pack** while the film waits at the storyboard, each one Download. Then the script (the look, who is in it, the shots as a numbered list) or
   the storyboard as a grid of stills (four across in the window, two on the phone), each tile with its number, size, seconds, a mark for where
   it stands and what happens. A change to the whole film; the cast; the notes; Stop and Delete.
 * **A shot** (`bots.cinema.shot`, params `f`, `n`): its still, large; where it stands; its card in full (what it is for, what happens, the
@@ -643,7 +700,8 @@ what is waiting and why, and points to the page to make or change anything.
 | `CINEMA_FILM_MAX_PAISE`, `CINEMA_DAILY_PAISE` | the caps (above) |
 | `R2_*` | where the files live; without R2 they are kept in memory and a restart forgets them |
 
-Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "Cinema", has the steps.
+Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). Migration 0130 (`cinema_model_record` and the function
+`cinema_model_seen` that adds to it in one statement; server key only, no person in it). DEPLOY.md, "Cinema", has the steps.
 
 ## 12. Tests
 
@@ -656,6 +714,10 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "C
 * `cinema-flow`: the eye's verdicts and what follows a check, the mend and what it is trusted with; the order of work, the money left, the
   holds, a change that remakes only what it touches; which shots can be filmed as one take
 * `cinema-plan`: a model's script made safe; the director asked once more, a one-shot note changing one shot, sheets kept through a revision
+* `cinema-record`: the pass rate and its prior, a model's form and its bounds, an understudy earning its part, the routers taking the record
+  (a close call flips, a clear one does not), the store's counts, and the admin's door (the service writing the record down is in
+  `cinema-service`)
+* `cinema-routing`: the routing table for each archetype shot and kind of picture at each tier, pinned from the lists of 10 Dec 2026
 * `cinema-pictures`: reading an ask, two candidates, a retry on the next model, a logo as SVG
 * `cinema-propose`: what the bot thinks they want, read from the talk; a card only when ready; the length and the shape clamped; the right
   department (a film, a picture or a 3D idea read from the answer, a film when it is not said, a picture or a 3D idea needing no length, a
@@ -674,6 +736,10 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "C
   again (and filmed again when the edit model will not take it), a mouth driven by our own recording (and the ordinary way when the lip-sync
   model will not take it), another shape cut from the same takes with nothing spent, the music not paid for twice, the film enlarged and one
   too long refused, a late change, the caps, a picture (and one made in a session listed for that session alone, in the shape chosen)
+* `cinema-handoff`: the editor's package - the reel (adjacent clips, the dissolve against `timeline()`, in and out equal to `editWindow`, sounds
+  placed, the room and music laid to length), each timeline format on a fixed reel, the shot list as safe CSV, the zip read back (names, sizes,
+  checksums, `unzip -t`), what is in the package at the storyboard and once cut, that no name or word of it is a model, a prompt, a price or an
+  id, and the door (a signed link opens it; a tampered, expired or borrowed one does not; nobody else's film is reachable)
 * `cinema-routes`: the doors off and on, refusals, the allowance, photos, links, the bot among the built-ins and the front door's pick
 * `cinema-page`: the page and the film page at each step, on the phone and the window, through the app's linter
 
@@ -695,7 +761,7 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). DEPLOY.md, "C
   having: every usable model is research-only or non-commercial, and the one real brain-response model predicts fMRI at r≈0.21, which says
   nothing about whether a film holds anyone.
 * OpenRouter's completion webhooks instead of polling; an in-app player (the Bots kit has no Video node yet: Watch opens the film).
-* A rough-cut pass that trims or drops shots before the cut; exporting the timeline for an editor.
+* A rough-cut pass that trims or drops shots before the cut.
 
 ## 14. Ideas borrowed
 

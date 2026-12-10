@@ -9,6 +9,7 @@
  *     the script       (script) the look in a line, who is in it, and the shots as a numbered list, each opening its shot page
  *     the storyboard   (after) the stills as a grid, the way a storyboard is pinned up: each tile its still, its number, size and seconds, a
  *                      mark for where it stands (waiting, working, done, needs you) and what happens; each opens its shot page
+ *     the package      (board, done) a card with one Download: the editor's package (done) or the storyboard pack (board), src/cinema/handoff
  *     change           a change to the whole film in plain words (a change to one shot is on its page)
  *     your cast, notes, Stop, Delete (a second yes)
  *
