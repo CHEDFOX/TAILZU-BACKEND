@@ -224,6 +224,33 @@ describe.each<Client>(["phone", "desktop"])("the cinema bot on the %s", (client)
     expect(p.texts).toContain(client === "desktop" ? "Copy link" : "Share");
   });
 
+  it("hands a finished film to an editor in one download, and a storyboard to a producer", async () => {
+    const downloads = (p: Awaited<ReturnType<typeof build>>) => p.nodes.flatMap((n) => Object.values(n.on ?? {}) as ActionSpec[]).filter((a) => a.kind === "download") as Array<{ url: string; filename: string }>;
+    const PACK = "/v1/cinema/pack/u/u1/cinema/films/f1/package.zip?exp=1&sig=x";
+    const done = view({ pack: PACK }, { status: "done", cut: { video: "u/u1/cinema/films/f1/film-x.mp4", srt: null, seconds: 20, of: "x" } });
+    done.links["u/u1/cinema/films/f1/film-x.mp4"] = "/v1/cinema/media/u/u1/cinema/films/f1/film-x.mp4?exp=1&sig=x";
+    const d = await build({ client, ...FILM, film: done });
+    expect(d.lint).toEqual([]);
+    expect(d.texts).toContain("For your editor");
+    expect(d.texts).toContain("Every take at full length, the sound on its own tracks, and the timeline for Premiere, Resolve and Final Cut.");
+    expect(downloads(d).map((a) => a.filename)).toEqual(["Chai in the Rain.mp4", "Chai in the Rain-package.zip"]);
+    expect(downloads(d)[1]!.url).toContain(PACK);
+    // below the other cuts of the film
+    expect(d.texts.indexOf("For your editor")).toBeGreaterThan(d.texts.indexOf("Other cuts of this film") === -1 ? d.texts.indexOf("Cut it another way") : d.texts.indexOf("Other cuts of this film"));
+
+    const board = await build({ client, ...FILM, film: view({ pack: PACK }) });
+    expect(board.lint).toEqual([]);
+    expect(board.texts).toContain("The storyboard pack");
+    expect(board.texts).toContain("The shot list, the storyboard and the animatic, to plan a shoot with.");
+    expect(board.texts).not.toContain("For your editor");
+    expect(downloads(board).map((a) => a.filename)).toEqual(["Chai in the Rain-package.zip"]);
+
+    // no link, no card
+    const none = await build({ client, ...FILM, film: view({}) });
+    expect(none.texts).not.toContain("The storyboard pack");
+    expect(none.texts).not.toContain("For your editor");
+  });
+
   it("offers the same film cut another way, with no price to agree", async () => {
     const v = view({}, { status: "done", aspect: "16:9", cut: { video: "u/u1/cinema/films/f1/film-x.mp4", srt: null, seconds: 20, of: "x" } });
     v.links["u/u1/cinema/films/f1/film-x.mp4"] = "/v1/cinema/media/u/u1/cinema/films/f1/film-x.mp4?exp=1&sig=x";
