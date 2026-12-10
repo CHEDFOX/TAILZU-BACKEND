@@ -279,6 +279,45 @@ describe("the Talk door", () => {
     });
   });
 
+  describe("a tapped choice that is itself an order", () => {
+    const RUN = "5f0c2a1e-8d1b-4c4e-9a51-2b7f6c3d9e10";
+    const offer = (label: string) => () => ({
+      status: 200,
+      body: {
+        result: { text: "Which one?", paise: 9 }, bot: { slug: "talk", name: "Talk" },
+        answer: { opens: [], approvals: [], show: { blocks: [{ type: "choice", key: "k0", multi: false, send: "Send", options: [{ label }, { label: "Something else" }] }] } },
+      },
+    });
+    const orders = () => {
+      const planned: string[] = [];
+      return { planned, plan: async (_u: string, words: string) => { planned.push(words); return /^order /i.test(words) ? { options: [], research: RUN, line: "Looking for ghee podi idli near you." } : null; } };
+    };
+
+    it("goes to the order path, and the turn kept is Talk's order turn", async () => {
+      const f = orders();
+      const t = served({ answer: offer("Order ghee podi idli"), orders: f });
+      await t.say({ message: "what should I eat?" });
+      // The first message is not an order: planned once, and the door answered with the choice.
+      expect(f.planned).toEqual(["what should I eat?"]);
+      await t.say({ message: "Order ghee podi idli" });
+      expect(f.planned).toEqual(["what should I eat?", "Order ghee podi idli"]);
+      expect(t.asked).toHaveLength(1);
+      const turns = (await t.read()).json().turns as Array<{ role: string; text: string; by?: { slug?: string }; did?: Record<string, unknown> }>;
+      expect(turns[3]).toMatchObject({ role: "bot", text: "Looking for ghee podi idli near you.", did: { research: RUN } });
+    });
+
+    it("still goes through the door for a bare label that is not an order", async () => {
+      const f = orders();
+      const t = served({ answer: offer("Ghee podi idli"), orders: f });
+      await t.say({ message: "what should I eat?" });
+      await t.say({ message: "Ghee podi idli" });
+      // A tap is not planned (no short follow-up either), and the bot that asked got it.
+      expect(f.planned).toEqual(["what should I eat?"]);
+      expect(t.asked).toHaveLength(2);
+      expect(t.asked[1]).toMatchObject({ bot: "talk" });
+    });
+  });
+
   it('"/new" starts nothing and asks nothing: the chat stays one', async () => {
     const t = served();
     await t.say({ message: "first" });

@@ -546,6 +546,9 @@ function threadPhone(ctx: BotsCtx, r: ThreadRead | undefined) {
   return page(ctx, {
     // 12 between messages for a build with the new Spaces, as in a space's feed.
     title: r.thread.name, nav: "you", state: { say: "", files: [], sending: false }, live: [`thread:${r.thread.id}`], gap: canSpaces2(ctx) ? 12 : 14,
+    // Opens at the newest message and follows it (only for a build that keeps it, as Talk's page does); not when older messages
+    // were asked for, whose page ends with the way back to the newest.
+    startAtEnd: !(Number(ctx.params.before) > 0),
     body: [threadHead(ctx, r.thread), ...threadBody(ctx, r)],
     footer: Number(ctx.params.before) > 0 ? [] : [composer(ctx, r.thread)],
   });

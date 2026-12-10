@@ -7,6 +7,7 @@
  * nothing to configure and nothing to leak: a restart only means an open screen reloads its pictures.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { stableExp } from "../media/link.js";
 
 const KEY = randomBytes(32);
 const LINK_TTL_MS = 3600_000;
@@ -15,7 +16,7 @@ const sigOf = (parts: string[], exp: number): string => createHmac("sha256", KEY
 
 /** `?v=<viewer>&exp=…&sig=…` for these parts (viewer first). */
 export function signQuery(viewer: string, parts: string[], now = Date.now()): string {
-  const exp = now + LINK_TTL_MS;
+  const exp = stableExp(now, LINK_TTL_MS);
   return `v=${encodeURIComponent(viewer)}&exp=${exp}&sig=${sigOf([viewer, ...parts], exp)}`;
 }
 
@@ -23,7 +24,7 @@ export function signQuery(viewer: string, parts: string[], now = Date.now()): st
 export function verifyQuery(q: { v?: unknown; exp?: unknown; sig?: unknown }, parts: string[], now = Date.now()): string | null {
   const viewer = typeof q.v === "string" ? q.v : "";
   const exp = Number(q.exp);
-  if (!viewer || !Number.isFinite(exp) || exp <= now || exp > now + LINK_TTL_MS + 60_000 || typeof q.sig !== "string") return null;
+  if (!viewer || !Number.isFinite(exp) || exp <= now || exp > now + LINK_TTL_MS + LINK_TTL_MS / 4 + 60_000 || typeof q.sig !== "string") return null;
   const want = Buffer.from(sigOf([viewer, ...parts], exp));
   const got = Buffer.from(q.sig);
   return got.length === want.length && timingSafeEqual(got, want) ? viewer : null;

@@ -376,7 +376,10 @@ export function sendToBot(slug: string, path = "say", then?: ActionRef, ctx?: Bo
     ok: seq(
       setState("sending", false),
       then ?? refresh,
-      ...momentDone({ files: !!files, ...(files?.sizes ? { sizes: true } : {}) }),
+      // With no `then` the send ends in a refresh, which gives the screen a new Store when the new turns arrive: the bubble and the
+      // streamed answer go in the same frame they appear, and clearing them earlier left a gap. A `then` that goes to another screen
+      // leaves this one under it with its state, so that path still clears them.
+      ...(then ? momentDone({ files: !!files, ...(files?.sizes ? { sizes: true } : {}) }) : []),
     ),
     // `back`: a "/" box's draft is an object, so its words go back to the draft's `.text` (askMoment.ts failed).
     fail: failed({ busy: "sending", from: path, ...(o.back ? { back: o.back } : {}), ...(files ? { files } : {}), then: said("Couldn't send that. Try again.") }),

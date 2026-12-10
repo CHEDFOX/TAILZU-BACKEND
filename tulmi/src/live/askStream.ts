@@ -21,8 +21,11 @@ import { live as theBus, type LiveBus } from "./bus.js";
 /** A stream id: the client makes it. */
 const STREAM_ID = /^[A-Za-z0-9_-]{16,64}$/;
 export const streamTopic = (id: string): string => `ask:${id}`;
-/** How long words gather before they go (ms). */
-const FLUSH_MS = 90;
+/**
+ * How long words gather before they go (ms). Each piece redraws the whole chat on the phone, so fewer, larger pieces draw
+ * smoother; 180 ms still reads as live typing.
+ */
+const FLUSH_MS = 180;
 /** A run of characters with no space in it this long goes out anyway (a long link, a line of code). */
 const LONG_RUN = 160;
 

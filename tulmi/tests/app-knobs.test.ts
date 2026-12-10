@@ -25,6 +25,14 @@ describe("app knobs", () => {
     const out = withAppKnobs({ labels: { [k!]: "from catalog" }, flags: {} });
     expect(out.labels?.[k!]).toBe("from catalog");
   });
+  it("the bootstrap carries the tuned smooth values, and a flag it already sets still wins", () => {
+    const b = buildBootstrap({});
+    expect(b.flags?.["device.signalsPollMs"]).toBe(10000);
+    expect(b.flags?.["app.warmDelayMs"]).toBe(4000);
+    const own = withAppKnobs({ labels: {}, flags: { "device.signalsPollMs": 2500 } });
+    expect(own.flags?.["device.signalsPollMs"]).toBe(2500);
+    expect(own.flags?.["app.warmDelayMs"]).toBe(4000);
+  });
   it("Meta on iPhone cannot be turned on from here: the knob is gone, and the bootstrap never sends it", () => {
     // The iPhone build holds no Meta SDK and no tracking prompt from 8.9.1, so a server switch for it would be a dormant
     // feature (App Review 2.5.19). Android keeps its own "ads.meta.enabled".

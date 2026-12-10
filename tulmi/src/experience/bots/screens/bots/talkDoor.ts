@@ -48,7 +48,7 @@ import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
 import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
-import { askMoment, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, done as momentDone } from "../../askMoment.js";
+import { askMoment, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed, failed as momentFailed } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
 import { answerBlocks, answerShare, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
 import { starters as botStarterLines } from "./botDesk.js";
@@ -501,8 +501,10 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
   const landed = seq(
     setState("asking", false),
     ...(o.bot ? [clear(BOT)] : []), ...(o.to ? [clear(TO)] : []),
+    // No clearing of the bubble and the streamed answer here: `refresh` gives the screen a new Store when the new turns arrive, so
+    // the moment goes in the same frame they appear. Clearing it now (the refresh is not waited for) left a gap, the answer
+    // vanishing and the page jumping when the new tree landed.
     refresh,
-    ...momentDone({ files: !!files, ...(files?.sizes ? { sizes: true } : {}) }),
   );
   const call: ActionSpec = {
     // No `assignTo`: the answer that matters is the kept turn, which the refresh below brings with everything drawn
