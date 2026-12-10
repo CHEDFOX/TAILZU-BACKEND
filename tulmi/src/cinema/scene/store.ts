@@ -32,6 +32,11 @@ export interface KeptKeys {
   stage?: string;
   /** What the job was judged to be and what was built on its own for it (plan.json): the plan on the row, as a key like the rest. */
   plan?: string;
+  /** How the ask was read before it was planned (treatment/, docs/cinema-3d.md §2b): the treatment itself, read back with `treatmentFrom`. Made once
+   *  and kept with the creation; a next version reuses it. JSON, so no migration. */
+  treatment?: unknown;
+  /** The checks of it that the last look said the picture does not show, in plain words. */
+  missed?: string[];
 }
 
 export interface SceneRecord {

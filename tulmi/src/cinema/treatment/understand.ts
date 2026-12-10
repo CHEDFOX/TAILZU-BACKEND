@@ -20,8 +20,12 @@ import { LIMITS, type Depth, type Hazard, type Kind, type Treatment } from "./ty
 /** One call, made by the engine that asks. Answers the model's JSON (or its text, to be parsed here), or null when there was none. */
 export type AskFn = (o: { tier: "strong" | "cheap"; role: "cinema_treatment"; purpose: string; user: string; maxTokens: number }) => Promise<unknown | null>;
 
-/** Room to answer. A strong model reasons before it writes (a director's run spent 4,137 tokens before its first word), so deep is given that room. */
-export const TOKENS = { light: 1_400, deep: 9_000 } as const;
+/**
+ * Room to answer. A strong model reasons before it writes (a director's run spent 4,137 tokens before its first word), and a treatment
+ * itself is under a thousand, so deep is given 6,000. The room is also the price: the gateway refuses a call whose worst case (every one
+ * of these tokens written) passes its cap, so each engine's cap for a deep call is set from this number, at the strong tier's price.
+ */
+export const TOKENS = { light: 1_400, deep: 6_000 } as const;
 
 export interface Signals {
   kind: Kind;
@@ -70,12 +74,16 @@ const fenced = (s: string) => s.replace(/<<<|>>>/g, "");
 /** What the model is shown. The role (principles/roles.ts cinema_treatment) is the stable part; this is everything that changes. */
 export function askText(a: UnderstandAsk): string {
   const deep = a.depth === "deep";
+  // Cleaned before they are counted, so a list of blanks says nothing rather than "Already settled: ."
+  const given = (a.given ?? []).map((g) => clean(g, 200)).filter(Boolean);
+  const refs = (a.refs ?? []).map((g) => clean(fenced(g), 400)).filter(Boolean).slice(0, 8);
+  const own = (a.own ?? []).map((g) => clean(g, 60)).filter(Boolean).slice(0, 30);
   return [
     `They want ${KIND_WORDS[a.kind]}.`,
     `Request: <<<${fenced(a.request).slice(0, 4000)}>>>`,
-    a.given?.length ? `Already settled: ${a.given.map((g) => clean(g, 200)).filter(Boolean).join("; ")}.` : "",
-    a.refs?.length ? `What came with it: ${a.refs.map((g) => clean(fenced(g), 400)).filter(Boolean).slice(0, 8).join("; ")}.` : "",
-    a.own?.length ? `Things of their own that can be used by name: ${a.own.map((g) => clean(g, 60)).filter(Boolean).slice(0, 30).join(", ")}.` : "",
+    given.length ? `Already settled: ${given.join("; ")}.` : "",
+    refs.length ? `What came with it: ${refs.join("; ")}.` : "",
+    own.length ? `Things of their own that can be used by name: ${own.join(", ")}.` : "",
     "",
     `How it will be made, and so what the idea must suit: ${TOOLS[a.kind]}`,
     "",

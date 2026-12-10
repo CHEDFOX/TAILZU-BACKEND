@@ -14,9 +14,15 @@
  *              the person the person in the reference. The better passing one is kept. When none passes, one more try on the next model
  *              with the fix line; then the best is given, with a note saying what is off.
  *
+ * Before the brief (docs/cinema.md §7, "Understood before it is drawn"): a request that deserves it is first understood (`understandPicture`:
+ * what the picture is for, which approach serves it, what it must show). The brief is written to that, the eye judges the picture against
+ * it, and a picture that misses a check has not passed. No treatment, and every call below is exactly what it was without one.
+ *
  * Money: every picture made and every look is the person's (the service charges it); the cap per ask is PICTURE_CAP_USD.
  */
+import { getConfig } from "../config.js";
 import { plain } from "./compile.js";
+import { depthFor, missedOf, tellEye, tellMaker, tellRetry, treatmentFrom, understand, type Depth, type Treatment } from "./treatment/index.js";
 import { IMAGE_KINDS, routeImage, type CatalogImageModel, type ImageAsk, type ImageKind } from "./imageModels.js";
 import type { Think } from "./plan.js";
 import type { Character, Tier } from "./types.js";
@@ -35,11 +41,13 @@ export interface ReadAsk {
   cast: string[];
 }
 
-export async function readAsk(think: Think, words: string, o: { photos: number; cast: readonly Character[] }): Promise<ReadAsk> {
+export async function readAsk(think: Think, words: string, o: { photos: number; cast: readonly Character[]; treatment?: Treatment | null }): Promise<ReadAsk> {
   const user = [
     `Request: <<<${words.slice(0, 3000)}>>>`,
     o.photos ? `They sent ${o.photos} photo(s) with it.` : "No photos came with it.",
     o.cast.length ? `People they have: ${o.cast.map((c) => `${c.key} (${c.name})`).join(", ")}` : "",
+    // How the request was read, when it was: the brief carries that out. Without one this line is not there.
+    tellMaker(o.treatment),
   ].filter(Boolean).join("\n");
   const r = await think({ purpose: "cinema.picture.read", tier: "cheap", role: "cinema_picture_read", user, maxTokens: 1400, capPaise: 60 });
   return normalizeAsk(r.json ?? r.text, words, o);
@@ -88,11 +96,18 @@ export function picturePrompt(a: ReadAsk, refs: { role: string }[]): string {
   return plain(parts.join(" "));
 }
 
-export interface ImageVerdict { scores: { match: number; quality: number; text: number; identity: number }; issues: string[]; fix: string | null; pass: boolean }
+export interface ImageVerdict {
+  scores: { match: number; quality: number; text: number; identity: number };
+  issues: string[];
+  fix: string | null;
+  pass: boolean;
+  /** The treatment's checks this picture does not meet, in their own words. Only set when there was a treatment to judge against. */
+  missed?: string[];
+}
 
 const n10 = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : d);
 
-export function parseImageVerdict(raw: unknown): ImageVerdict | null {
+export function parseImageVerdict(raw: unknown, t?: Treatment | null): ImageVerdict | null {
   let o: Record<string, unknown> | null = null;
   if (raw && typeof raw === "object") o = raw as Record<string, unknown>;
   else if (typeof raw === "string") {
@@ -110,9 +125,17 @@ export function parseImageVerdict(raw: unknown): ImageVerdict | null {
   const issues = (Array.isArray(o.issues) ? o.issues : []).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 120)).slice(0, 6);
   const fix = typeof o.fix === "string" && o.fix.trim() && o.fix.trim() !== "null" ? o.fix.trim().slice(0, 200) : null;
   const vals = Object.values(scores);
-  const pass = o.major !== true && Math.min(...vals) >= 6 && vals.reduce((a, b) => a + b, 0) / vals.length >= 7;
-  return { scores, issues, fix, pass };
+  // A check of the treatment's that the picture misses is a failure however well the picture is made: it was not made to do its job.
+  const missed = t ? missedOf(o.missed, t) : null;
+  const pass = o.major !== true && Math.min(...vals) >= 6 && vals.reduce((a, b) => a + b, 0) / vals.length >= 7 && !missed?.length;
+  return { scores, issues, fix, pass, ...(missed ? { missed } : {}) };
 }
+
+/** Between two pictures the one that shows more of what it is for wins; only then the scores (the same order as before for a picture with no treatment). */
+const beats = (a: ImageVerdict, b: ImageVerdict): boolean => {
+  const [x, y] = [a.missed?.length ?? 0, b.missed?.length ?? 0];
+  return x !== y ? x < y : meanOf(a) > meanOf(b);
+};
 
 export const meanOf = (v: ImageVerdict): number => Object.values(v.scores).reduce((a, b) => a + b, 0) / 4;
 
@@ -137,6 +160,8 @@ export interface PictureAsk {
   refs: { url: string; role: string }[];
   ask: ReadAsk;
   pin?: string | null;
+  /** How the request was understood (`understandPicture`); null or absent: made from the request alone. */
+  treatment?: Treatment | null;
 }
 
 export interface PictureOut {
@@ -149,6 +174,8 @@ export interface PictureOut {
   tries: number;
   /** Every candidate that came back, in the order made, with what the eye said (null: not looked at, as an SVG is not): the record. */
   seen: { model: string; verdict: ImageVerdict | null }[];
+  /** The treatment's checks the chosen picture still misses; kept with it and said to the person. Empty without a treatment. */
+  missed: string[];
 }
 
 /** Makes the picture: routed, made (two at once where it pays), looked at, tried once more on another model if none passes. */
@@ -189,18 +216,19 @@ export async function makePicture(d: PictureDeps, p: PictureAsk): Promise<Pictur
       usd += seen?.usd ?? 0;
       const verdict = seen?.verdict ?? null;
       record.push({ model: g.model, verdict });
-      if (!best || (verdict && (!best.verdict || meanOf(verdict) > meanOf(best.verdict)))) best = { bytes: g.bytes, type: g.type, model: g.model, verdict };
+      if (!best || (verdict && (!best.verdict || beats(verdict, best.verdict)))) best = { bytes: g.bytes, type: g.type, model: g.model, verdict };
     }
     if (!best || !best.verdict || best.verdict.pass || usd >= PICTURE_CAP_USD) break;
-    fix = best.verdict.fix;
+    // The retry is told the fix as always, and which of the treatment's checks the best so far did not meet.
+    fix = [best.verdict.fix, tellRetry(best.verdict.missed ?? [])].filter(Boolean).join(" ") || null;
   }
   if (!best) throw Object.assign(new Error("The picture could not be made just now. Try again in a moment."), { status: 502, code: "picture_failed" });
   const note = best.verdict && !best.verdict.pass ? `Not quite right yet${best.verdict.issues[0] ? `: ${best.verdict.issues[0]}` : ""}. Say what to change and I'll make it again.` : null;
-  return { bytes: best.bytes, type: best.type, model: best.model, usd, verdict: best.verdict, note, tries, seen: record };
+  return { bytes: best.bytes, type: best.type, model: best.model, usd, verdict: best.verdict, note, tries, seen: record, missed: best.verdict?.missed ?? [] };
 }
 
 async function look(d: PictureDeps, g: { bytes: Buffer; type: string }, p: PictureAsk): Promise<{ verdict: ImageVerdict | null; usd: number }> {
-  const asked = [`Asked for: ${p.words.slice(0, 800)}`, p.ask.text ? `Required words: "${p.ask.text}"` : "No words were required."].join("\n");
+  const asked = [`Asked for: ${p.words.slice(0, 800)}`, p.ask.text ? `Required words: "${p.ask.text}"` : "No words were required.", tellEye(p.treatment)].filter(Boolean).join("\n");
   const r = await d.think({
     purpose: "cinema.picture.check",
     tier: "vision",
@@ -209,5 +237,80 @@ async function look(d: PictureDeps, g: { bytes: Buffer; type: string }, p: Pictu
     maxTokens: 500,
     capPaise: 10,
   });
-  return { verdict: parseImageVerdict(r.json ?? r.text), usd: r.usd ?? 0 };
+  return { verdict: parseImageVerdict(r.json ?? r.text, p.treatment), usd: r.usd ?? 0 };
+}
+
+/**
+ * What each depth may spend on being understood, in paise. The gateway refuses a call whose WORST case passes its cap (every token of
+ * its room written: treatment/understand.ts TOKENS), so these are set above that worst case, not at what a call usually costs: about
+ * 80 for a light read on the cheap tier and about 920 for a deep one on the strong tier, with room for a long request and its photos.
+ * A cap under the worst case would have every such call refused, silently, and no picture would ever be understood at that depth.
+ */
+export const TREATMENT_CAP = { light: 150, deep: 1_100 } as const;
+
+/** Which of their cast the words name: the engine cannot know it from the brief (it is not written yet), so it reads the names. */
+const castNamed = (words: string, cast: readonly Character[]): Character[] => {
+  const w = words.toLowerCase();
+  return cast.filter((c) => c.name && w.includes(c.name.toLowerCase()));
+};
+
+export interface UnderstandPicture {
+  words: string;
+  tier: Tier;
+  photos: number;
+  cast: readonly Character[];
+  /** The shape the person chose on the card, if they did. */
+  aspect?: string | null;
+  /** The picture is the first step of a 3D idea: it will be built in 3D from this. */
+  for3d?: boolean;
+  /** CINEMA_TREATMENT. */
+  mode: "off" | "auto" | "deep";
+  /** What the day has left, in paise: a call the room cannot hold is not made. */
+  roomPaise?: number;
+}
+
+/**
+ * Understand the picture before its brief is written (treatment/understand.ts). One call on the picture's own `think`, so its money is
+ * counted with the rest of the picture. It can only improve a picture: no depth, no room, a refused call or an unusable answer is null,
+ * and the picture is made exactly as it was without one.
+ */
+export async function understandPicture(think: Think, u: UnderstandPicture): Promise<Treatment | null> {
+  const named = castNamed(u.words, u.cast);
+  const depth: Depth = depthFor({ kind: "picture", tier: u.tier, chars: u.words.length, refs: u.photos + named.length, mode: u.mode });
+  if (depth === "none") return null;
+  const cap = TREATMENT_CAP[depth];
+  if (u.roomPaise !== undefined && u.roomPaise < cap) return null;
+  const refs = [
+    ...(u.photos ? [`${u.photos === 1 ? "a photo" : `${u.photos} photos`} they sent, to be changed or used as the reference, as their words say`] : []),
+    ...(u.for3d ? ["this picture is the first step of a 3D idea: it will be built in 3D afterwards, so it shows the whole thing plainly"] : []),
+  ];
+  try {
+    return await understand(
+      async (a) => {
+        const r = await think({ purpose: a.purpose, tier: a.tier, role: a.role, user: a.user, maxTokens: a.maxTokens, capPaise: cap });
+        return r.json ?? r.text;
+      },
+      {
+        kind: "picture", depth, request: u.words,
+        given: [...(u.aspect ? [`Frame ${u.aspect}`] : []), `Quality: ${u.tier}`],
+        ...(refs.length ? { refs } : {}),
+        ...(u.cast.length ? { own: u.cast.map((c) => c.name) } : {}),
+      },
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** A picture's kept treatment and the checks it still misses, read back from its row's JSON ({t, missed}) the way a model's answer is read (treatmentFrom). */
+export function readKept(stored: unknown): { treatment: Treatment; missed: string[] } | null {
+  const o = stored && typeof stored === "object" ? (stored as { t?: unknown; missed?: unknown }) : null;
+  const treatment = treatmentFrom(o?.t);
+  if (!o || !treatment) return null;
+  return { treatment, missed: (Array.isArray(o.missed) ? o.missed : []).filter((x): x is string => typeof x === "string").slice(0, 6) };
+}
+
+/** CINEMA_TREATMENT as the engine reads it: where the configuration cannot be read, the default (auto). */
+export function treatmentMode(): "off" | "auto" | "deep" {
+  try { return getConfig().CINEMA_TREATMENT; } catch { return "auto"; }
 }

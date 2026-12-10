@@ -32,6 +32,8 @@ import { askJson, cut, fence, type ModelCtx } from "../../code/work/model.js";
 import { checkScene, frameCount, sceneSize } from "./check.js";
 import { lookAt, type Verdict } from "./eye.js";
 import { briefOf } from "./brief.js";
+import { tellMaker, tellRetry, type Treatment } from "../treatment/index.js";
+import { propNote, treatIt } from "./treat.js";
 import { filesFor } from "./library.js";
 import { applyPatch, fixCall, fixUser } from "./patch.js";
 import { normalizePlan, noteOf, planOf, planOnRow, SIMPLE, WEIGHTS, type Plan, type Stage } from "./plan.js";
@@ -90,6 +92,15 @@ export interface MakeOpts {
    * shown to the eye beside every render, so each round is judged against what they wanted to see.
    */
   reference?: { bytes: Buffer; mime: string };
+  /**
+   * HOW THE ASK WAS READ BEFORE IT WAS PLANNED (treatment/, docs/cinema-3d.md §2b). `treatment` is one already made and kept (a next
+   * version, a retake): it is used and nothing is asked. Otherwise `understand` asks once, if the mode and the money allow; the mode is
+   * the setting (CINEMA_TREATMENT) and `given` what is already settled. Neither: the loop runs exactly as it did before treatments.
+   */
+  treatment?: Treatment | null;
+  understand?: { mode: "off" | "auto" | "deep"; given?: string[] };
+  /** Told once the treatment is made, so the row can keep it before the build is done. */
+  onTreatment?: (t: Treatment) => void | Promise<void>;
   /** Told after each layout round, so a person can watch the preview get better while it builds. Never awaited by the loop's logic. */
   onRound?: (r: Round) => void | Promise<void>;
   /** Told as each stage begins: what is being built, for the page to say in plain words. Never awaited by the loop's logic. */
@@ -132,6 +143,9 @@ export interface Made {
   kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; glb?: Kept; exr?: Kept; views?: Kept[]; plan?: Kept; layout?: Kept; props?: Kept };
   /** The brief the picture was read into, when there was a picture. */
   brief?: string;
+  /** How the ask was read, and the checks of it the last look said the picture does not show. */
+  treatment?: Treatment;
+  missed?: string[];
   /** What the job was judged to be, and what was built on its own for it (the next version starts from these). */
   plan?: Plan;
   props?: Prop[];
@@ -174,6 +188,10 @@ export function sceneUser(o: {
   brief?: string | null;
   /** The cinematographer's note (plan.ts noteOf). */
   note?: string;
+  /** How the ask was read (treatment/ tellMaker). */
+  treatment?: string;
+  /** What the last attempt did not show (treatment/ tellRetry). */
+  retry?: string;
   /** The props already built, to be placed by name (props.ts propLines). */
   props?: string[];
   scene?: Scene | null;
@@ -184,6 +202,7 @@ export function sceneUser(o: {
   const out: string[] = ["<request>", fence(cut(o.ask, ASK_CHARS)), "</request>"];
   if (o.brief) out.push("", "They showed a picture of the idea. What is in it, to build:", "<picture>", fence(cut(o.brief, 2_400)), "</picture>", "Build THAT: the same things, shapes, proportions, colours and camera angle, out of parts.");
   if (o.note) out.push("", o.note);
+  if (o.treatment) out.push("", o.treatment);
   if (o.library?.length) out.push("", "Things of theirs you may name (shape asset, asset: the name):", ...o.library.slice(0, 40).map((l) => `- ${l.name}: ${cut(l.note, 100)}`));
   else if (o.assets.length) out.push("", `Assets you may name: ${o.assets.slice(0, 40).join(", ")}`);
   if (o.props?.length) out.push("", ...o.props);
@@ -196,6 +215,7 @@ export function sceneUser(o: {
       if (o.verdict.issues.length) out.push("", `Looking at the render: ${o.verdict.issues.join("; ")}`);
       if (o.verdict.fix) out.push(`The one change to make: ${o.verdict.fix}`);
     }
+    if (o.retry) out.push("", o.retry);
     out.push("", "Answer with the whole scene again, with that put right and the rest as it was.");
   }
   return out.join("\n");
@@ -326,11 +346,27 @@ export async function make(
     spend.paise += read.paise;
   }
 
+  // ---- how it was read: what the piece is for and which way of making it serves that, before anything is planned. Never the reason a
+  // scene stops: no setting, no room or no answer is no treatment, and the rest runs as it always did (treat.ts).
+  let treatment: Treatment | null = o.treatment ?? null;
+  if (!treatment && !resume && o.understand && o.understand.mode !== "off") {
+    treatment = await treatIt(ctx, {
+      ask: o.ask, brief, mode: o.understand.mode, spend,
+      ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}),
+      ...(o.understand.given?.length ? { given: o.understand.given } : {}),
+      onAsk: () => told({ stage: "understand" }),
+    }).catch(() => null);
+    if (treatment) await Promise.resolve(o.onTreatment?.(treatment)).catch(() => undefined);
+  }
+  const read = tellMaker(treatment);
+  /** The checks the last look said the render does not show. */
+  let missed: string[] = [];
+
   // ---- the plan: one cheap call that says how big a job this is and how it should look. None to be had: it runs as simple, with no note.
   if (!resume) told({ stage: "plan" });
   const planned = resume
     ? { plan: resume.plan as Plan | null, paise: 0, budget: false }
-    : await planOf(ctx, { ask: o.ask, brief, ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}) });
+    : await planOf(ctx, { ask: o.ask, brief, ...(treatment ? { treatment } : {}), ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}) });
   spend.paise += planned.paise;
   const plan: Plan = planned.plan ?? SIMPLE;
   const W = WEIGHTS[plan.weight];
@@ -354,7 +390,7 @@ export async function make(
     const results = await pool(PROPS_AT_ONCE, entries.map((entry, i) => async () => {
       if (moneyOut(spend) || timeOut(spend)) return { ok: false as const, dropped: { name: entry.name, why: "the money or the time ran out" }, paise: 0 };
       told({ stage: "prop", name: entry.name, i: i + 1, of: entries.length });
-      return buildProp(ctx, { rig, ask: o.ask, entry, rounds: W.propRounds, ...(note ? { note } : {}) });
+      return buildProp(ctx, { rig, ask: o.ask, entry, rounds: W.propRounds, ...(note ? { note } : {}), ...(treatment ? { treatment: propNote(treatment) } : {}) });
     }));
     for (const r of results) { if (r.ok) props.push(r.prop); else dropped.push(r.dropped); }
   }
@@ -386,7 +422,8 @@ export async function make(
     role: "cinema_scene",
     user: sceneUser({
       ask: askAll, assets: assetNames, ...(library ? { library } : {}), round: n, scene: layout, notes, verdict, brief,
-      ...(note ? { note } : {}), ...(lines.length ? { props: lines } : {}), ...(renderError ? { renderError } : {}),
+      ...(note ? { note } : {}), ...(read ? { treatment: read } : {}), ...(lines.length ? { props: lines } : {}), ...(renderError ? { renderError } : {}),
+      ...(missed.length ? { retry: tellRetry(missed) } : {}),
     }),
     schema: SceneReply,
     maxTokens: props.length ? LAYOUT_TOKENS : SCENE_TOKENS,
@@ -418,6 +455,7 @@ export async function make(
         purpose: "cinema.scene.fix", step: n,
         user: fixUser({
           ask: askAll, lines: [...(note ? ["", note] : []), ...(lines.length ? ["", ...lines] : [])], built: layout, notes, verdict, ...(renderError ? { renderError } : {}),
+          ...(missed.length ? { retry: tellRetry(missed) } : {}),
         }),
       });
       spend.paise += fixed.paise;
@@ -484,8 +522,9 @@ export async function make(
     }
 
     if (png) {
-      const seen = await lookAt(ctx, { ask: askAll, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}) });
+      const seen = await lookAt(ctx, { ask: askAll, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}), ...(treatment ? { treatment } : {}) });
       verdict = seen.verdict;
+      missed = seen.verdict?.missed ?? [];
       spend.paise += seen.paise;
       round.paise = spend.paise - before;
       if (seen.verdict) round.verdict = seen.verdict;
@@ -602,6 +641,8 @@ export async function make(
     rounds: log,
     kept,
     ...(brief ? { brief } : {}),
+    ...(treatment ? { treatment } : {}),
+    ...(missed.length ? { missed } : {}),
     ...(planned.plan ? { plan } : {}),
     ...(props.length ? { props, layout: layout! } : {}),
     ...(dropped.length ? { dropped } : {}),

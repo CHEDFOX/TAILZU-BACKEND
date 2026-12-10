@@ -33,6 +33,7 @@ import { bubble } from "./parts.js";
 import { abs, CINEMA, openFilm, statusLine } from "./cinemaScreens.js";
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
 import { loadScenes, SCENES, type ScenesData } from "./cinema3dData.js";
+import { howIRead } from "./cinemaRead.js";
 import { isDesk, setState } from "./parts.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
@@ -253,7 +254,7 @@ function proposalCard(ctx: BotsCtx, given: Proposal, session: string, lengths: r
   const still = (kind: "picture" | "scene"): Node => {
     const make = seq(
       setState("sp_busy", true),
-      call("POST", `${CINEMA}/pictures`, { words: "$state.sp_concept", aspect: "$state.sp_ar", session }, {
+      call("POST", `${CINEMA}/pictures`, { words: "$state.sp_concept", aspect: "$state.sp_ar", session, ...(kind === "scene" ? { for3d: true } : {}) }, {
         ok: seq(setState("sp_busy", false), said(kind === "scene" ? "Here's your idea. Build it in 3D when it looks right." : "Here's your picture."), refresh),
         fail: seq(setState("sp_busy", false), toast("Couldn't make that picture. Try again.")),
       }),
@@ -308,6 +309,7 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
       body.push(m.kind === "film" ? filmInTalk(ctx, m, desk, look.color) : col([
         picture(abs(m.url), desk ? 320 : 358, desk ? 320 : 358, { radius: 14, fit: "cover", background: C.surface, label: plain(m.title) }),
         meta(plain(m.title), { size: 12 }),
+        ...howIRead(m.id, m),
         ...build3d(m.id, d.scenes),
       ], { gap: 6, marginVertical: 4 }));
     }

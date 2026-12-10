@@ -90,8 +90,10 @@ const { DEVICE_ADDENDUM } = await import("../src/connectors/device.js");
 // The cinema reads its own answers by hand: these are the real readers its call sites use.
 const { readProposal } = await import("../src/cinema/propose.js");
 const { normalize: readScript } = await import("../src/cinema/plan.js");
+const { normalize: readTreatment } = await import("../src/cinema/treatment/understand.js");
 const { normalizeAsk, parseImageVerdict } = await import("../src/cinema/pictures.js");
 const { parseVerdict } = await import("../src/cinema/qc.js");
+const { readScreening } = await import("../src/cinema/screening.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
 const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
@@ -102,7 +104,7 @@ type RoleId = (typeof ROLE_IDS)[number];
 /** The roles that read a picture: their fixtures name one, and they are told it is evidence rather than that it is data. */
 const PICTURE_ROLES: readonly RoleId[] = ["artifact_vision", "artifact_compare", "front_look", "cinema_eye", "cinema_brief",
   // The film half's three eyes: on a finished picture, on a storyboard still, and on a video take.
-  "cinema_picture_check", "cinema_still", "cinema_take",
+  "cinema_picture_check", "cinema_still", "cinema_take", "cinema_screening",
   // The watch check's eye on one picture from each 3-second stretch of a person's video.
   "watch_describe",
   // The dubbing spotter's eye on one frame of each shot.
@@ -421,6 +423,10 @@ describe("a known-good answer for each role", () => {
       text: '{"bible":{"title":"Dawn Shot","logline":"","genre":"","tone":"","style":"live","language":"en","look":{"palette":"ochre, slate, warm white","light":"low sun from frame left","lens":"vintage 35mm","stock":"35mm film","grade":"warm","texture":"fine grain"},"characters":[{"key":"ana","name":"Ana","look":"30s, olive skin, black bob","wardrobe":"a green canvas apron over a white tee","voice":""}],"places":[{"key":"cart","name":"Coffee cart","look":"a steel cart on a pavement at dawn"}],"music":null},"shots":[{"beat":"the pour","intent":"that the first cup is a gift","size":"close","angle":"eye","move":"static","lens":85,"camera":"static, focus on the cup","cast":["ana"],"place":"cart","frame":"Ana\'s hands on the cup at the steel counter.","composition":"The cup centre, her hands either side, the street soft behind.","action":"She slides the full cup across the counter.","performance":"a small smile, her eyes up to the customer","atmosphere":"steam off the cup","light":"low sun from frame left, warm","end":"the cup at rest at the counter\'s edge","seconds":4,"lines":[{"who":"ana","text":"First one\'s on me."}],"vo":null,"sound":"street at dawn; the cup set down","link":"cut","motion":1,"physics":false,"crowd":false,"text":null,"cover":null}],"changes":["Shot 1: one action, not four, in its seconds; 85mm for a close; the light kept from the left as the bible has it."]}',
       reads: (t) => readScript(JSON.parse(t), { length: 4, language: "en", keepLength: true }).script,
     },
+    cinema_treatment: {
+      text: '{"craft":"product-shot","purpose":"that a shopper sees the bottle and wants it, in a shop grid at thumbnail size","viewer":"shoppers on a phone, in a listing","must":["the label reads AURUM"],"assumed":["a plain pale surface, because it must read small"],"unsure":null,"idea":"The bottle stands alone on a pale sweep, three-quarter from slightly above, one large soft light from the left and a thin rim behind, the label turned to camera.","why":"it reads at thumbnail size and keeps the label exact","others":["a kitchen shelf with props, set aside: it shrinks the bottle in a grid"],"hazards":[{"risk":"the label is respelled","plan":"the photo is the reference and the label is kept as given, not written out"}],"accept":["the bottle is the first thing the eye lands on","the label reads AURUM","the bottle is whole and upright"]}',
+      reads: (t) => readTreatment(JSON.parse(t), "picture", "deep"),
+    },
     cinema_picture_read: {
       text: '{"kind":"product","text":null,"aspect":"4:5","prompt":"A matte black bluetooth speaker, 180mm tall, standing upright on a pale grey concrete floor. Its fabric grille is a fine charcoal weave; the top plate is anodised aluminium with four flush buttons. Lit by a large soft box high and to the left, a weaker fill from the right, and a narrow rim light behind to lift its edge off the background. The background is the same concrete, falling into soft shadow. Shot on a 100mm lens at f/8, focus on the grille, the whole object sharp. Three colours only: charcoal, pale concrete grey, a cool white highlight. A clean studio photograph, no props, no text. Calm, exact, premium.","cast":[]}',
       reads: (t) => normalizeAsk(JSON.parse(t), "a matte black bluetooth speaker on pale concrete", { photos: 0, cast: [] }),
@@ -432,6 +438,10 @@ describe("a known-good answer for each role", () => {
     cinema_still: {
       text: '{"scores":{"identity":10,"action":8,"camera":8,"quality":9,"continuity":10},"issues":[],"fix":null}',
       reads: (t) => parseVerdict(JSON.parse(t), false),
+    },
+    cinema_screening: {
+      text: '{"missed":[2],"note":"the bottle is named only in the last frame; show it by the third second"}',
+      reads: (t) => readScreening(JSON.parse(t), { v: 1, kind: "film", depth: "light", craft: "ad", purpose: "that a runner reaches for the bottle", viewer: "", must: [], assumed: [], unsure: null, idea: "a runner at dawn", why: "", others: [], hazards: [], accept: ["the bottle is plain in the first shots", "the last shot holds the name"] }, "c1"),
     },
     cinema_take: {
       text: '{"scores":{"identity":10,"action":8,"camera":7,"quality":8,"continuity":9},"issues":[{"kind":"camera","major":false,"note":"the dolly stops a beat early"}],"fix":"hold the move to the end of the shot"}',

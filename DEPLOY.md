@@ -1216,6 +1216,10 @@ is also bounded by the upload plugin's 50 MB (`http/plugins.ts`). Taking a model
 environment of nothing but `PATH`, `HOME`, `TMPDIR`, `LANG` and the `CINEMA_*` paths (no keys reach Blender), scripts in files switched off.
 Nothing else to install: Blender's own glTF, OBJ, STL, PLY and FBX importers are used, and the GLB it re-exports with is the exporter the model-to-take-away already needs (`python3-numpy`, docs/cinema-3d.md 4a).
 
+**How a picture was understood (migration `0132_cinema_picture_treatment.sql`, docs/cinema.md §7).** Run `tulmi/supabase/migrations/0132_cinema_picture_treatment.sql`
+in the Supabase SQL editor, after 0131 (it adds one nullable `treatment jsonb` column to `cinema_pictures`; it can be run again). Without it a picture is
+still made and kept, only without how it was read. `CINEMA_TREATMENT` (off | auto | deep, default auto) decides how much a picture is thought about first.
+
 ### Bots: people's own bots and their API (`BOTS`)
 
 Everything is a bot (the Code bot, Keybot, the Plan bot, the Travel bot), and a person can make their own, each with its own tools, knowledge, memory and an

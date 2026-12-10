@@ -16,6 +16,7 @@
  */
 import { z } from "zod";
 import { askJson, cut, fence, oneLine, type ModelCtx } from "../../code/work/model.js";
+import { tellMaker, type Treatment } from "../treatment/index.js";
 import { nameOf } from "./check.js";
 import { CAPS, MOODS } from "./types.js";
 
@@ -125,11 +126,14 @@ const PLAN_TOKENS = 1_100;
  * Plan the job. Null (and the paise it cost) when the call could not be made or answered: the caller runs it as `simple`.
  * `brief` is the picture of the idea, read already (brief.ts), when there was one.
  */
-export async function planOf(ctx: ModelCtx, o: { ask: string; brief?: string | null; library?: string[] }): Promise<{ plan: Plan | null; paise: number; budget: boolean }> {
+export async function planOf(ctx: ModelCtx, o: { ask: string; brief?: string | null; library?: string[]; treatment?: Treatment | null }): Promise<{ plan: Plan | null; paise: number; budget: boolean }> {
+  // How the request was read (treatment/): the plan carries out that approach. Nothing to tell, nothing added.
+  const read = tellMaker(o.treatment);
   const user = [
     "<request>", fence(cut(o.ask, 1_400)), "</request>",
     ...(o.brief ? ["", "They showed a picture of the idea. What is in it:", "<picture>", fence(cut(o.brief, 2_000)), "</picture>"] : []),
     ...(o.library?.length ? ["", `Things of their own that may be named: ${o.library.slice(0, 30).join(", ")}`] : []),
+    ...(read ? ["", read] : []),
     "", `At most ${WEIGHTS.complex.props} props.`,
   ].join("\n");
   const asked = await askJson<z.infer<typeof PlanReply>>(ctx, {
@@ -145,13 +149,14 @@ export async function planOf(ctx: ModelCtx, o: { ask: string; brief?: string | n
 }
 
 /** Where the loop is, for the page: told as each stage begins (make.ts `onStage`), written on the creation's row by the service. */
-export interface Stage { stage: "plan" | "prop" | "layout" | "look" | "final"; name?: string; i?: number; of?: number }
+export interface Stage { stage: "understand" | "plan" | "prop" | "layout" | "look" | "final"; name?: string; i?: number; of?: number }
 
 /** What is being built, in words a person reads: never a model's name, a cost or a count of tokens. */
 export function stageLine(s: Stage): string {
   const nth = s.i && s.of && s.of > 1 ? `, ${s.i} of ${s.of}` : "";
   const thing = (s.name ?? "").replace(/-/g, " ");
   switch (s.stage) {
+    case "understand": return "Working out what it is for";
     case "plan": return "Planning the shot";
     case "prop": return thing ? `Building the ${thing}${nth}` : `Building a part${nth}`;
     case "layout": return s.i && s.i > 1 ? `Laying it out, round ${s.i}` : "Laying it out";

@@ -31,6 +31,7 @@ import { watchEntry } from "./cinemaWatch.js";
 import { dubEntry } from "./cinemaDub.js";
 import { subsEntry } from "./cinemaSubs.js";
 import { thingsEntry } from "./cinemaThings.js";
+import { howIRead } from "./cinemaRead.js";
 
 const DIRECTOR = "director";
 const said = (message: string): ActionSpec => ({ kind: "toast", message, tone: "success" } as ActionSpec);
@@ -120,7 +121,7 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
     // AN IDEA: words in, a picture out. Nothing is built until they have seen it.
     const show = {
       kind: "condition", if: { truthy: "cn_pic" },
-      then: call("POST", `${CINEMA}/pictures`, { words: "$state.cn_pic" }, {
+      then: call("POST", `${CINEMA}/pictures`, { words: "$state.cn_pic", for3d: true }, {
         ok: seq(setState("cn_pic", ""), said("Here's your idea. Build it in 3D when it looks right."), refresh),
         fail: toast("Couldn't make that picture. Try again."),
       }),
@@ -147,6 +148,7 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
             // A tap opens it whole in the viewer, to save or share (screens/media.ts).
             box([wide(p.url, desk ? 280 : 220, 12, plain(p.words).slice(0, 60))], {}, viewPicture(p.url, plain(p.words))),
             text(plain(p.words), { size: 14, lineHeight: 20, lines: 3 }),
+            ...howIRead(p.id, p),
             ...(next ? [row([next])] : []),
           ], { gap: 12, padding: 12 });
         }),
@@ -231,6 +233,17 @@ function scenePage(ctx: BotsCtx, s: SceneView | undefined): ScreenResponse {
 
   if (s.status === "failed") {
     body.push(notice("It couldn't be finished this time. Try again, or say what to change.", { mark: "close" }));
+  }
+
+  // HOW I READ IT, quietly, below what was made: what it is for and the idea it was made to. When a check is still missed, one plain line.
+  if (s.read) {
+    body.push(col([
+      sectionLabel(s.read.title),
+      card(s.read.lines.map((l) => col([meta(l.label, { size: 12 }), text(l.text, { size: 14, lineHeight: 20, color: C.ink })], { gap: 2 })), { gap: 10, padding: 14 }),
+      ...(s.missed?.length ? [meta(`It may not show: ${s.missed.join("; ")}.`, { size: 12, lines: 4 })] : []),
+    ], { gap: 8 }));
+  } else if (s.missed?.length) {
+    body.push(meta(`It may not show: ${s.missed.join("; ")}.`, { size: 12, lines: 4 }));
   }
 
   // ANOTHER VERSION, in their words: the next version starts from this scene and, when it came from a picture, that picture again.

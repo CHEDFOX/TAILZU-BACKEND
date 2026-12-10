@@ -25,6 +25,7 @@ import { blobStoreFromConfig, MemoryBlobStore, type BlobStore } from "../../medi
 import { renderHere } from "./blender.js";
 import { make, resumeFrom, type Made } from "./make.js";
 import { stageLine } from "./plan.js";
+import { treatmentFrom } from "../treatment/index.js";
 import type { Render } from "./ports.js";
 import { assetStore } from "./assets.js";
 import { Things } from "./things.js";
@@ -41,6 +42,8 @@ export interface SceneDeps {
   capPaise: number;
   /** callModel, or a stand-in (ModelCtx.call). Tests drive the loop with a fake model; the server leaves it out. */
   call?: CallFn;
+  /** CINEMA_TREATMENT, or a stand-in: how much a creation is understood before it is planned. The server leaves it out and the setting is read. */
+  treatment?: "off" | "auto" | "deep";
   now?: () => number;
   /** Tests wait on this instead of sleeping. */
   onDone?: (r: SceneRecord) => void;
@@ -112,12 +115,21 @@ export class SceneService {
       const lib = await this.d.things?.libraryFor(row.ownerId).catch(() => null);
       // A next version of a creation starts from what the last one kept (its layout and props), when they are there.
       const resume = before && this.d.blobs ? await resumeFrom(this.d.blobs, before.kept, before.ask) : null;
+      const stored = treatmentFrom(before?.kept.treatment);
+      const mode = this.d.treatment ?? (() => { try { return getConfig().CINEMA_TREATMENT; } catch { return "off" as const; } })();
       made = await make(
         { userId: row.ownerId, budget: { maxPaise: this.d.capPaise }, ...(this.d.call ? { call: this.d.call } : {}) },
         {
           ask: row.ask, creation: row.creation, version: row.version,
           capPaise: this.d.capPaise, ...(keep.keepBlend ? { keepBlend: true } : {}), ...(keep.keepPasses ? { keepPasses: true } : {}),
           ...(resume ? { resume } : {}),
+          // How it was read: the last version's, kept and reused (never asked again), else made once here if the setting and the money allow.
+          ...(stored ? { treatment: stored } : {}),
+          understand: { mode, ...(keep.keepPasses ? { given: ["They want the render's passes for compositing"] } : {}) },
+          onTreatment: async (t) => {
+            row = { ...row, kept: { ...row.kept, treatment: t }, updatedAt: this.now() };
+            await this.d.store.save(row).catch(() => undefined);
+          },
           render: this.d.render, store: this.d.blobs,
           ...(reference ? { reference } : {}),
           ...(lib?.list.length ? { library: lib } : {}),
@@ -150,6 +162,10 @@ export class SceneService {
       if (k) kept[name] = k.key;
     }
     if (made?.kept.views?.length) kept.views = made.kept.views.map((v) => v.key);
+    // How it was read, and what is still missed of it: kept on the row (JSON), so the page and the next version read the same one.
+    const read = made?.treatment ?? row.kept.treatment;
+    if (read) kept.treatment = read;
+    if (made?.missed?.length) kept.missed = made.missed;
     const done: SceneRecord = {
       ...row,
       status: made?.ok ? "done" : "failed",

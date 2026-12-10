@@ -11,6 +11,7 @@
  *   publicPicture(picture) a picture without its model, its storage key or its cost
  */
 import type { Picture } from "./store.js";
+import { tellPerson, type PersonLine } from "./treatment/index.js";
 import type { Film, ShotCard, ShotState, Take, TakeStatus } from "./types.js";
 
 /** A take as the person sees it. */
@@ -27,12 +28,24 @@ export interface TakeView {
 
 export type ShotView = Omit<ShotState, "blamed" | "fix" | "stillVerdict" | "stillBy">;
 export type CardView = Omit<ShotCard, "pin">;
-export type FilmPublic = Omit<Film, "takes" | "shots" | "script" | "budgetPaise" | "spentPaise"> & {
+export type FilmPublic = Omit<Film, "takes" | "shots" | "script" | "budgetPaise" | "spentPaise" | "treatment" | "screening"> & {
   script: (Omit<NonNullable<Film["script"]>, "shots"> & { shots: CardView[] }) | null;
   shots: ShotView[];
   takes: TakeView[];
+  /** How the request was read, in plain words (treatment tell.ts tellPerson); absent on a film that was not read. Never the craft's page, a prompt or a number. */
+  read?: { title: string; lines: { label: string; text: string }[] };
+  /** The director's notes on the finished cut: what it may not show, and one line on what would improve it. Absent until it has been watched, and when there is nothing to say. */
+  screened?: { missed: string[]; note: string | null };
 };
-export type PictureView = Omit<Picture, "model" | "key" | "ownerId" | "paise"> & { url: string };
+/** How a picture was read, and what it may not show, for the person: words only (treatment/tell.ts tellPerson). Never a model, a prompt or a number. */
+export interface HowRead { how?: { title: string; lines: PersonLine[] }; mayNotShow?: string }
+export type PictureView = Omit<Picture, "model" | "key" | "ownerId" | "paise" | "treatment" | "missed"> & { url: string } & HowRead;
+
+export function howRead(p: Pick<Picture, "treatment" | "missed">): HowRead {
+  const how = tellPerson(p.treatment);
+  const missed = how ? (p.missed ?? []) : [];
+  return { ...(how ? { how } : {}), ...(missed.length ? { mayNotShow: `It may not show: ${missed.join("; ")}.` } : {}) };
+}
 
 const takeView = (t: Take): TakeView => ({
   id: t.id, n: t.n, status: t.status, seconds: t.seconds, startedAt: t.startedAt, endedAt: t.endedAt,
@@ -40,9 +53,13 @@ const takeView = (t: Take): TakeView => ({
 });
 
 export function publicFilm(f: Film): FilmPublic {
-  const { takes, shots, script, budgetPaise: _budget, spentPaise: _spent, ...rest } = f;
+  const { takes, shots, script, budgetPaise: _budget, spentPaise: _spent, treatment, screening, ...rest } = f;
+  const read = tellPerson(treatment);
+  const watched = screening && screening.of === f.cut.of && (screening.missed.length || screening.note) ? { missed: screening.missed, note: screening.note } : null;
   return {
     ...rest,
+    ...(read ? { read } : {}),
+    ...(watched ? { screened: watched } : {}),
     script: script ? { ...script, shots: script.shots.map(({ pin: _pin, ...card }) => card) } : null,
     shots: shots.map(({ blamed: _blamed, fix: _fix, stillVerdict: _seen, stillBy: _by, ...s }) => s),
     takes: takes.map(takeView),
@@ -50,6 +67,6 @@ export function publicFilm(f: Film): FilmPublic {
 }
 
 export function publicPicture(p: Picture, url: string): PictureView {
-  const { model: _model, key: _key, ownerId: _owner, paise: _paise, ...rest } = p;
-  return { ...rest, url };
+  const { model: _model, key: _key, ownerId: _owner, paise: _paise, treatment: _t, missed: _m, ...rest } = p;
+  return { ...rest, url, ...howRead(p) };
 }

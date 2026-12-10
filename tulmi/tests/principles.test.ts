@@ -337,23 +337,25 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_memory: 1163, // 1058 measured
   bot_show: 3188, // 2898 measured (the open `part` block is in its contract now; 2638 before it)
   screen_draw: 2290, // 2082 measured
-  cinema_scene: 9636, // 8760 measured (was 3406: it now models, repeats, moves, lights by mood and names a person's own things)
-  cinema_eye: 2236, // 2032 measured (was 1231: it now also judges the look, and reads more than one picture)
-  cinema_scene_fix: 5188, // 4716 measured (was 2386: it names the scene's whole vocabulary)
-  cinema_prop: 5370, // 4881 measured (was 1961: it now models with the whole bench)
-  cinema_plan3d: 2303, // 2093 measured (was 1841: the mood is one of the twelve)
+  cinema_scene: 9636, // 8859 measured (was 3406: it now models, repeats, moves, lights by mood and names a person's own things)
+  cinema_eye: 2236, // 2148 measured (was 1231: it now also judges the look, and reads more than one picture)
+  cinema_scene_fix: 5188, // 4788 measured (was 2386: it names the scene's whole vocabulary)
+  cinema_prop: 5370, // 4956 measured (was 1961: it now models with the whole bench)
+  cinema_plan3d: 2530, // 2297 measured (was 1841: the mood is one of the twelve, and it carries out a treatment's approach)
   cinema_brief: 1513, // 1375 measured (was 1286)
   cinema_propose: 2912, // 2647 measured (was 1593: it now also says which kind of thing it is: a film, a picture or 3D)
-  cinema_direct: 6700, // 6426 measured
-  cinema_revise: 7000, // 6792 measured
-  cinema_prep: 3100,
+  cinema_direct: 7100, // 6853 measured (it also carries out how the request was read)
+  cinema_revise: 7300, // 6899 measured (it also keeps how the film was read)
+  cinema_prep: 3100, // 2804 measured (it also checks the draft against how the request was read)
+  cinema_treatment: 3700, // 3331 measured
+  cinema_screening: 1350, // 1207 measured
   dub_adapt: 3000,
   dub_spot: 1300,
   dub_listen: 1500,
   sub_proof: 1800,
   sub_translate: 1900,
-  cinema_picture_read: 2900, // 2728 measured
-  cinema_picture_check: 950, // 851 measured
+  cinema_picture_read: 3224, // 2931 measured (was 2728: it carries out how the request was read)
+  cinema_picture_check: 1054, // 958 measured (was 851: it also says which checks were missed)
   cinema_still: 1500, // 1364 measured
   cinema_take: 1600, // 1432 measured
   widget_digest: 853, // 776 measured
@@ -500,7 +502,7 @@ describe("the contracts say what the parsers read", () => {
   // The cinema reads its own answers by hand (propose.ts readProposal, plan.ts normalize, pictures.ts normalizeAsk and
   // parseImageVerdict, qc.ts parseVerdict): nothing there trusts the model, so there is no zod schema to name.
   const READ_BY_HAND = ["portrait_update", "portrait_transcript", "portrait_usage",
-    "cinema_propose", "cinema_direct", "cinema_revise", "cinema_prep", "cinema_picture_read", "cinema_picture_check", "cinema_still", "cinema_take", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate"];
+    "cinema_propose", "cinema_direct", "cinema_revise", "cinema_prep", "cinema_treatment", "cinema_screening", "cinema_picture_read", "cinema_picture_check", "cinema_still", "cinema_take", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate"];
 
   it("are the JSON roles: every role that names a schema asks for JSON, and the rest do not", () => {
     const withSchema = new Set<string>(SCHEMAS.map(([r]) => r));

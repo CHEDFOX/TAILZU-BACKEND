@@ -40,6 +40,7 @@ import { loadScenes, type ScenesData } from "./cinema3dData.js";
 import { loadWatch, type WatchData } from "./cinemaWatch.js";
 import { loadDubs, type DubData } from "./cinemaDub.js";
 import { loadSubs, type SubsData } from "./cinemaSubs.js";
+import { howIRead } from "./cinemaRead.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
 
@@ -303,6 +304,23 @@ function decision(ctx: BotsCtx, v: FilmView): Node | null {
   return now[f.status] ? card([row([statusMark("working", { size: 10 }), text(now[f.status]!, { size: 14, lineHeight: 19 })], { gap: 10, alignItems: "center" })], { gap: 8 }) : null;
 }
 
+/**
+ * HOW THE FILM WAS READ, and what the director's notes on the cut say (cinema/screening.ts), quietly under what the film waits for: the
+ * closed "How I read it", then, once the cut has been watched, the checks it may not show and the one line that would improve it. The line
+ * can be taken as the start of a change in the person's own words; nothing is changed until they say so. A film made before treatments
+ * has none of it and shows nothing.
+ */
+function filmRead(f: FilmPublic): Node[] {
+  const missed = f.screened?.missed ?? [];
+  const note = f.screened?.note ?? null;
+  const canChange = !!f.script && f.status !== "writing" && f.status !== "stopped";
+  return [
+    ...howIRead(f.id, { ...(f.read ? { how: f.read } : {}), ...(missed.length ? { mayNotShow: `It may not show: ${missed.join("; ")}.` } : {}) }),
+    ...(note ? [meta(plain(note), { size: 12, lineHeight: 16 })] : []),
+    ...(note && canChange ? [quietButton("Use this as my change", setState("cf_note", plain(note)), { size: "md" })] : []),
+  ];
+}
+
 function filmPage(ctx: BotsCtx, d: { view?: FilmView }) {
   const desk = isDesk(ctx);
   const v = d.view;
@@ -327,6 +345,7 @@ function filmPage(ctx: BotsCtx, d: { view?: FilmView }) {
   if (f.status === "failed") body.push(notice(plain(f.error) || "This film couldn't be made.", { mark: "close" }));
   const top = decision(ctx, v);
   if (top) body.push(top);
+  body.push(...filmRead(f));
 
   if (f.status === "script" && f.script) {
     const b = f.script.bible;

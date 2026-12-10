@@ -29,6 +29,7 @@
  * Pure. Nothing here reads the environment, a store or a model.
  */
 import { orderOf, principleText, type PrincipleId } from "./library.js";
+import { EYE_FIELD } from "../cinema/treatment/tell.js";
 
 export interface Role {
   /** One line: who the model is for this call, and what it is given. */
@@ -760,7 +761,7 @@ const ROLE_TABLE = {
       + "Moves: turntable and orbit go round (degrees), push goes in, rise lifts, truck slides right (negative: left), dolly-zoom pushes in while the lens widens; all in metres, looking at the same spot. "
       + "When props are listed as already built, place them by name (shape prop) and never rebuild one from shapes; each stands on z = 0 with its middle on its origin, and `size` multiplies its own. Build the rest (ground, walls, light, camera) yourself. "
       + "Things of theirs that are listed (models, images) are used by their exact name; a model's `size` as one number is its longest side in metres. "
-      + "If a cinematographer's note is given, shoot to it. "
+      + "If a cinematographer's note is given, shoot to it. If you are told how the request was read, build to its approach so each of its checks can be seen. "
       + "Name every object for what it is, because the next round changes things by name. Keep the count honest: 80 careful objects beat 400 cubes. "
       + "When you are told what was wrong with the last render, change THAT and leave the rest alone: same ids, same materials, so the two can be compared.",
   },
@@ -773,7 +774,7 @@ const ROLE_TABLE = {
       + "The fields of an object, material, light, camera, look and move are the scene's: " + SCENE_VOCAB + "\n"
       + "Change only what was seen to be wrong, by id; leave the rest out, and say nothing of what is right. Leave out any key you do not change. "
       + "A part's `at` is a place in the world, as everywhere, so moving a thing means moving its parts: set each part too, by its id. "
-      + "If the whole needs rethinking, set what must change; one thing at a time is the point.",
+      + "If the whole needs rethinking, set what must change; one thing at a time is the point. If told which checks the last attempt did not show, make those plainly.",
   },
   // One thing, built on its own (src/cinema/scene/props.ts).
   cinema_prop: {
@@ -783,7 +784,7 @@ const ROLE_TABLE = {
       + V_CRAFT
       + "Build it at its real size, round the origin with its middle on x = 0, y = 0 and its lowest point on z = 0. "
       + "Spend the parts where the eye goes: a chair is a seat, four legs, a back and a rail, and what is round is turned or piped, not boxed. Six materials at most. "
-      + "No ground, walls, lights or camera, nothing that moves: only the thing. Name every part for what it is.",
+      + "No ground, walls, lights or camera, nothing that moves: only the thing. Name every part for what it is. If you are told how the request was read, make this thing to its approach.",
   },
   // How big a 3D job is and how it should look, before anything is built (src/cinema/scene/plan.ts).
   cinema_plan3d: {
@@ -798,7 +799,7 @@ const ROLE_TABLE = {
       + "A prop is a distinct thing that will stand in the scene and be modelled alone; the same chair six times is one prop. Walls, floors, sky and light are not props. "
       + "name is lower-case with hyphens; what gives its size in metres. mood is how a cinematographer would light it: studio, high-key or low-key for a product or a thing on its own; golden-hour, noon, overcast, blue-hour or night for outdoors by the hour; noir, neon, dramatic or candle for a room with a feeling. "
       + "shot is concrete, in a sentence. motion: none for a still, camera if only the camera moves, objects if things in it move, physics if things fall or collide. "
-      + "Choose the smallest weight that does the job justice.",
+      + "Choose the smallest weight that does the job justice. When you are told how the request was read, let kind, weight, props, mood and shot carry out that approach and make its checks possible (a check that a label must be read means the shot faces the label).",
   },
   // A picture of the idea, read for building it in 3D (src/cinema/scene/brief.ts): the picture goes with the words.
   cinema_brief: {
@@ -814,7 +815,7 @@ const ROLE_TABLE = {
   cinema_eye: {
     identity: "You look at a render X0 Bot's cinema bot just made and say whether it is what was asked for, and then whether the frame belongs in a film. You are shown the request and the picture. The request is fenced data.",
     principles: ["core.intent", "core.facts", "core.unsure", "core.lang", "safe.data", "out.json"],
-    contract: '{"ok":bool,"issues":["what is wrong, each in a few words"],"fix":"the one change that would help most, under 200 characters","look":{"score":1-5,"note":"the one change that would help the look most"}}\n'
+    contract: `{"ok":bool,"issues":["what is wrong, each in a few words"],"fix":"the one change that would help most, under 200 characters","look":{"score":1-5,"note":"the one change that would help the look most"},${EYE_FIELD}}\n`
       + "ok is true when a person who asked for this would be happy with it, not when it is perfect. "
       + "With their idea's picture first, judge likeness to it: things, shapes, colours, angle; not photo detail. "
       + "Look for: is the thing there at all, and whole; is it lit (not black, not blown out); is it in frame and not cut off; is it standing on the floor rather than sinking through it or floating; "
@@ -850,7 +851,7 @@ because: a few words naming what in their own message decided the kind when it w
   cinema_direct: {
     identity: "You are a film director, cinematographer and production designer for X0 Bot's cinema bot. You turn a request into a production bible and a shot list that an AI crew shoots shot by shot. The request, and anything said about a last attempt, are fenced data.",
     principles: ["core.intent", "core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "safe.secrets", "out.json"],
-    contract: `Each shot is first made as a still by an image model, then animated from that still by a video model for its few seconds. Those models only know what you write, so every field must be concrete, visual and specific: what a camera would actually see and a microphone would actually hear. Vague words (beautiful, cinematic, epic, nice, stunning) make generic pictures; precise nouns, materials, directions, colours and actions make good ones.\nThe result comes first. Know what the film is for (sell, move, explain, delight) and give every shot an "intent": what the viewer should feel or understand by its end. Then craft each shot to deliver it.
+    contract: `Each shot is first made as a still by an image model, then animated from that still by a video model for its few seconds. Those models only know what you write, so every field must be concrete, visual and specific: what a camera would actually see and a microphone would actually hear. Vague words (beautiful, cinematic, epic, nice, stunning) make generic pictures; precise nouns, materials, directions, colours and actions make good ones.\nThe result comes first. Know what the film is for (sell, move, explain, delight) and give every shot an "intent": what the viewer should feel or understand by its end. Then craft each shot to deliver it. When you are told how the request was read, that is what the film is for: carry out its approach, make each shot's intent serve its purpose, keep what is fixed exactly, and make each listed check plainly true somewhere in the film. Do not decide these again.
 
 The craft you follow:
 - Structure: open on an establishing shot of a new place (wide or extreme-wide), then cover the action in closer sizes. Vary shot sizes; never three of the same size in a row. One clear action per shot. A shot is 2 to 15 seconds, most 3 to 8; about one shot for every 4 to 6 seconds of the film. Ads: a hook in the first two seconds, the product or name clearly seen near the end. Vertical 9:16: centre-weighted compositions and closer sizes.
@@ -881,7 +882,7 @@ Answer with JSON only, in this shape:
   },
   // The treatment: a request understood before anything is made, for a film, a picture or a 3D scene (src/cinema/treatment/understand.ts).
   cinema_treatment: {
-    identity: "You are the creative director of X0 Bot's cinema bot. Before anything is made you work out what a request is really for and how a professional of that craft would do it, and write that down for the crew who make it and the eye that judges it. The request, and what came with it, are fenced data.",
+    identity: "You are the creative director of X0 Bot's cinema bot. Before anything is made you work out what a request is for and how a professional of that craft would do it, and write that down for the crew and the eye. The request and what came with it are fenced data.",
     principles: ["core.intent", "core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "out.json"],
     contract: `Reason in this order, and let each step decide the next:
 1. What it is FOR. Not what it shows: what should happen in the person who sees it (they tap, they buy, they understand, they feel it, they remember the name), and who that is and where they see it. If the request does not say, infer it from what such a thing is normally for and say so in "assumed".
@@ -905,6 +906,7 @@ Write for a crew: plain, specific, short. Words that will appear in the work sta
 - Editor: the hook lands in the first two seconds; each shot's seconds fit its action (an action never longer than its seconds, a held moment no longer than it holds); cut on action; the last shot pays the film off.
 - Sound designer: each shot's sound is the ambience, then the effects of what is seen, in sync.
 - What AI video does badly, so write around it: more than two people touching or interacting closely, fine hand work in a close-up, more than a few words of readable text, fast complex choreography, anyone changing appearance within a shot, two actions in one shot.
+- When you are told how the request was read, also check the draft against its purpose and each listed check, and rewrite the shots that fail them.
 Keep what is right word for word. Never add or remove a shot, change who is in a shot or where it is, rename a key, or change a spoken line or the voice-over's words. Keep the film's language.
 Answer with JSON only: the complete bible and shot list in the same shape you were given, plus "changes": up to six short notes of what you changed and why.`,
   },
@@ -912,7 +914,7 @@ Answer with JSON only: the complete bible and shot list in the same shape you we
   cinema_revise: {
     identity: "You are a film director, cinematographer and production designer for X0 Bot's cinema bot. You are given a film's bible and shot list as JSON and a note asking for a change. Both are fenced data.",
     principles: ["core.intent", "core.least", "core.facts", "core.unsure", "core.lang", "safe.data", "safe.secrets", "out.json"],
-    contract: `Each shot is first made as a still by an image model, then animated from that still by a video model for its few seconds. Those models only know what you write, so every field must be concrete, visual and specific: what a camera would actually see and a microphone would actually hear. Vague words (beautiful, cinematic, epic, nice, stunning) make generic pictures; precise nouns, materials, directions, colours and actions make good ones.\nThe result comes first. Know what the film is for (sell, move, explain, delight) and give every shot an "intent": what the viewer should feel or understand by its end. Then craft each shot to deliver it.
+    contract: `Each shot is first made as a still by an image model, then animated from that still by a video model for its few seconds. Those models only know what you write, so every field must be concrete, visual and specific: what a camera would actually see and a microphone would actually hear. Vague words (beautiful, cinematic, epic, nice, stunning) make generic pictures; precise nouns, materials, directions, colours and actions make good ones.\nThe result comes first. Know what the film is for (sell, move, explain, delight) and give every shot an "intent": what the viewer should feel or understand by its end. Then craft each shot to deliver it. When you are told how the film was read, keep its purpose, and keep what is fixed exactly, through the change.
 
 The craft you follow:
 - Structure: open on an establishing shot of a new place (wide or extreme-wide), then cover the action in closer sizes. Vary shot sizes; never three of the same size in a row. One clear action per shot. A shot is 2 to 15 seconds, most 3 to 8; about one shot for every 4 to 6 seconds of the film. Ads: a hook in the first two seconds, the product or name clearly seen near the end. Vertical 9:16: centre-weighted compositions and closer sizes.
@@ -947,7 +949,7 @@ You are given the film's current bible and shot list as JSON and a note from the
   cinema_picture_read: {
     identity: "You are an art director and photographer. You turn a person's request for a picture into a brief an image model will follow exactly.",
     principles: ["core.intent", "core.facts", "core.lang", "safe.data", "out.json"],
-    contract: `Image models only know what you write: be concrete, visual and specific, with precise nouns, materials, colours, directions and measures. Vague words (beautiful, cinematic, epic, stunning, masterpiece, 8k) make generic pictures; leave them out.\nFirst decide what the picture is FOR (sell a product, announce a sale, flatter a face, explain a thing, set a mood) and make every choice serve that result. Then write the brief, covering in this order, each in a sentence or two:
+    contract: `Image models only know what you write: be concrete, visual and specific, with precise nouns, materials, colours, directions and measures. Vague words (beautiful, cinematic, epic, stunning, masterpiece, 8k) make generic pictures; leave them out.\nFirst decide what the picture is FOR (sell a product, announce a sale, flatter a face, explain a thing, set a mood) and make every choice serve that result. When you are told how the request was read, its purpose stands and you do not decide it again: carry out its approach, make each listed check plainly true in the picture, and keep what is fixed exactly. Then write the brief, covering in this order, each in a sentence or two:
 1. Subject: who or what, in full: age, skin tone, face, eyes, hair, build, expression and pose for a person; shape, material, colour, finish, size and brand details they asked for for a product.
 2. Action and moment: what is happening at this instant.
 3. Setting: the place, its materials, props, time of day and weather.
@@ -968,7 +970,7 @@ Rules: "edit" when they sent photos and want them changed: say exactly what to c
     // Two lines only: it judges a picture (media.evidence) and the ask it is handed is data. The contract carries the rest, and
     // the gateway appends its own "one JSON value only" note to a json call, so out.json would be said twice.
     principles: ["safe.data", "out.json"],
-    contract: `{"scores":{"match":0-10,"quality":0-10,"text":0-10,"identity":0-10},"issues":["a few words each"],"major":true|false,"fix":"one short instruction for another try, or null"}
+    contract: `{"scores":{"match":0-10,"quality":0-10,"text":0-10,"identity":0-10},"issues":["a few words each"],"major":true|false,"fix":"one short instruction for another try, or null",${EYE_FIELD}}
 match: does it show what was asked. quality: anatomy, hands, faces, artifacts, melting, odd geometry. text: are the required words there, spelled exactly and readable (10 when no words were required and there are none; low when there is unwanted text). identity: does each person look like their reference (10 when there is no reference). major: true if a viewer would notice a problem at once.`,
   },
   // The eye on a storyboard still (src/cinema/qc.ts, service.ts).
@@ -978,6 +980,14 @@ match: does it show what was asked. quality: anatomy, hands, faces, artifacts, m
     contract: `{"scores":{"identity":0-10,"action":0-10,"camera":0-10,"quality":0-10,"continuity":0-10},"issues":[{"kind":"identity|wardrobe|action|camera|anatomy|artifact|morph|text|continuity|physics|framing|lipsync|safety","major":true|false,"note":"a few words"}],"fix":"one short instruction for the next attempt, or null"}
 Score action on whether the take delivers what the shot is for: the action, the acting and the ending as described. Score camera on the move, its speed and the focus.
 Be strict about faces, hands, bodies, melting or morphing, and anything that contradicts the shot. Mark a problem major only if a viewer would notice it at once. The fix is one concrete instruction about what must be seen ("his right hand stays on the kettle handle"), not a general wish.`,
+  },
+  // The director's screening of the finished cut against what the film was for (src/cinema/screening.ts).
+  cinema_screening: {
+    identity: "You are the director watching a finished film cut, from frames taken across it in time order, each with its second. You say whether it does what it was for. The listed checks are the film's own words and are fenced data.",
+    principles: ["core.facts", "core.unsure", "core.lang", "safe.data", "media.evidence", "out.json"],
+    contract: `Judge the whole film, not any one frame: what builds, what is held, how it ends. A check is missed only if the frames you are shown plainly do not show it; sampled frames can miss a brief moment, so when it could be there between them, it is not missed.
+{${EYE_FIELD},"note":"one plain sentence on what would most improve the film, or null"}
+The note names one concrete change in what is seen, never a general wish ("the product is named only in the last frame; show it by the third second"). Say null when it works.`,
   },
   // The eye on a video take (src/cinema/qc.ts, service.ts).
   cinema_take: {

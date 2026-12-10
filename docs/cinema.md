@@ -35,6 +35,7 @@ Every request is made by the same crew, each doing the one job a real unit gives
 | Who | What they do | Where |
 | --- | --- | --- |
 | **Producer** | decides how much ceremony the request deserves (the lane, below), and says go at the gates the person is not asked at - through the same caps, quotes and allowance a person's go meets | `producer.ts`, `service.ts producer` |
+| **Understanding** | before the director, the request is read: what the film is for, what the words fix, which approach serves it, what will go wrong, how anyone will know it worked; and once the film is cut, the director watches it against that | `plan.ts readRequest`, `screening.ts`, role `cinema_treatment`, `cinema_screening` |
 | **Director** | writes the bible and the shot list, told what kind of thing it is writing (a clip is one moment, not a story) | `plan.ts direct`, role `cinema_direct` |
 | **Heads of department** | the prep meeting: the cinematographer, production designer, script supervisor, editor and sound designer read the draft and rewrite what would go wrong on the day | `plan.ts prep`, role `cinema_prep` |
 | **Casting and design** | a reference sheet per person and place, a look frame for the whole film | `service.ts sheet` |
@@ -70,6 +71,37 @@ video does badly (two people touching, fine hand work in a close-up, long readab
 person's attention is held in code, not only asked for (`plan.ts merge`): the same shots in the same order, the same people in the same
 places, the lines and the voice-over word for word, the same keys, names and title. A read-through that breaks any of that, or no answer at
 all, leaves the director's draft as it was: it can only improve a film, never stop one.
+
+### The treatment, before the director
+
+A film crew does not start from the client's sentence: someone first works out what the piece is for. When a film is to be written, `plan.ts
+readDepth` (the treatment's `depthFor`, with `CINEMA_TREATMENT`) decides how far to read it, and `readRequest` makes one call through this
+engine's own `Think` (`service.ts read`, one more step of `writing`, not a new status):
+
+| Film | Read |
+| --- | --- |
+| a draft, or `CINEMA_TREATMENT=off` | not at all: written exactly as before |
+| a clip | lightly: the cheap tier, a few seconds, a few paise |
+| a short, a film, a premium film | deeply: the strong tier, with room to reason, capped at 2,000 paise beside the director's 3,000 |
+
+It is told the length, the frame, the language, the lane in a line and the names of the person's own cast and places. What comes back (the
+purpose, what their words fix, the approach and why, what will go wrong, and the checks that say it worked) is **kept on the film**
+(`Film.treatment`, inside the film's JSON, so no migration) and read back with `treatmentFrom`: a change, another cut and a restart work to
+the same reading and never ask again. Its cost is counted in the film's spend and on the person's meter like any other call, and a day with
+no room for it skips it. **It can only improve a film**: no answer, a refused call or nonsense leaves the film written exactly as today.
+
+The director, the read-through and a change are told it in their user message (`tellMaker`; a change without the craft's page, since the film
+is already written): the director carries out the approach and makes each listed check plainly true somewhere in the film, the read-through
+also rewrites the shots that fail the purpose or a check, a change keeps the purpose. The invariants `plan.ts merge` holds in code are
+untouched. The eyes on a still and a take are **not** given the checks: a check about the whole film is not true of every shot.
+
+**The screening** (`screening.ts`, role `cinema_screening`). When the cut is done, and only for a film that was read, ONE vision call sees
+about ten frames sampled across it in time order, each with its second, and the checks (`tellEye`), and answers which checks the film may not
+show and one line on what would improve it. It is the director's notes: it never retakes, recuts or spends anything but its own call
+(`Film.screening`, keyed on the cut's fingerprint, so a restart does not ask again and a changed film is watched again). The film waits at
+`cutting` for it (`flow.ts`, step `screen`), is skipped when the film's money cannot hold the call, and a call that fails leaves the film
+done as it always was. The page shows "How I read it" (closed, under what the film waits for, at the script gate too) and, once watched,
+"It may not show: ..." with the note, which can be taken as the start of a change in the person's own words. Never a number or a model.
 
 ### The DP before the storyboard artist
 
@@ -544,6 +576,24 @@ until Create.
 
 **The cast.** A person can keep a character from a film (Keep in my cast): their name, look, clothes and sheet, to bring into another film or
 picture by name. `cinema_cast`, `POST /v1/cinema/films/:id/cast/:key`.
+
+### Understood before it is drawn
+
+A picture that deserves it is first understood, as a film is before it is written (docs/cinema-treatment.md): `pictures.ts understandPicture` decides
+the depth with `depthFor` (none at a draft or with `CINEMA_TREATMENT=off`; light at standard; deep at premium, with a photo of theirs, or when they
+said a lot) and makes one call through the picture's own `Think` (cheap for light, strong for deep; capped at 80 and 600 paise; skipped when the
+day has less than that left). It is told the frame they chose, the quality, the photos they sent, whether the picture is the first step of a 3D idea
+(`for3d` on `POST /v1/cinema/pictures`, sent by the 3D card and the "An idea" box), and the names of their cast. Its cost is the picture's cost.
+
+The brief is written to it (`cinema_picture_read` is shown `tellMaker`, and its purpose stands rather than being decided twice; for an edit the
+craft's "what must not change" is the first thing it says). The eye is shown the checks (`tellEye`) and answers `missed`; a picture that misses a
+check has not passed, between two candidates the one that misses fewer wins before the scores count, and the one more try is told
+`tellRetry(missed)` with the fix. No new tries and no new money beyond the one call. A treatment that is not made, or not usable, changes nothing:
+the two calls are byte for byte what they were.
+
+The treatment and the checks the kept picture still misses are kept in `cinema_pictures.treatment` (`{t, missed}`, migration 0132) and read back
+through `treatmentFrom`. The picture in the talk and in "Your ideas" carries a closed "How I read it" (`tellPerson`) and, when a check is still missed,
+"It may not show: ...". Never a model, a prompt, a mark or a cost.
 
 ## 8. Money
 

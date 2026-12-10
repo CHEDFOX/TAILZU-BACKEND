@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { animaticPrint, linePrint, stillPrint, takePrint, voicePrint } from "./compile.js";
 import { wantsLipSync } from "./route.js";
 import { sheetsNeeded } from "./quote.js";
+import { wantsScreening } from "./screening.js";
 import type { Aspect, Film, FilmStatus, Hold, ShotCard, ShotState, ShotStatus } from "./types.js";
 
 export interface Limits { sheets: number; stills: number; renders: number; pollMs: number }
@@ -45,6 +46,8 @@ export type Step =
   | { kind: "poll"; take: string }
   | { kind: "check"; take: string }
   | { kind: "cut" }
+  /** The director watches the finished cut against what the film was for (screening.ts): one look, notes only, once for each cut. */
+  | { kind: "screen" }
   /** The storyboard cut to time with the voice-over over it, so the film can be watched before a second of it is filmed (free: ffmpeg). */
   | { kind: "animatic" }
   /** The same film in another shape, or with its words in the picture, from the takes already filmed (free: only ffmpeg runs). */
@@ -64,6 +67,7 @@ export function stepKey(s: Step): string {
     case "poll": return `poll:${s.take}`;
     case "check": return `check:${s.take}`;
     case "cut": return "cut";
+    case "screen": return "screen";
     case "animatic": return "animatic";
     case "edition": return `edition:${s.aspect}:${s.captions ? "caps" : "plain"}`;
     case "enlarge": return "enlarge";
@@ -321,6 +325,12 @@ export function steps(film: Film, ctx: FlowCtx): Step[] {
       if (film.status !== "cutting") out.push({ kind: "move", status: "cutting", hold: null });
       return out;
     }
+    // The director's notes on the cut, once for each cut and only for a film that was read first. The film waits for them at "cutting"
+    // (a film that is done is not looked at again by the tick), and they cost only their own one call, so they need the room for it.
+    const watch: Step = { kind: "screen" };
+    const cost = ctx.cost(watch);
+    const watching = wantsScreening(film, p.cut) && !stuck(film, watch) && (busy.has(stepKey(watch)) || (cost !== null && cost <= left));
+    if (watching && !busy.has(stepKey(watch))) out.push(watch);
     // The other shapes the person asked for, made from the same takes once the film itself is cut, and made again when it changes. The
     // film stays at "cutting" until they are all made, so that one that fails is tried again on the next tick.
     const waiting = (film.editions ?? []).filter((e) => !e.video || e.of !== p.cut);
@@ -330,7 +340,7 @@ export function steps(film: Film, ctx: FlowCtx): Step[] {
     }
     const big = !!film.wantBig && (!film.cut.big || film.cut.bigOf !== p.cut);
     if (big && !busy.has("enlarge")) out.push({ kind: "enlarge" });
-    if (waiting.length || big) {
+    if (waiting.length || big || watching) {
       if (film.status !== "cutting") out.push({ kind: "move", status: "cutting", hold: null });
     } else if (film.status !== "done" || film.hold) {
       out.push({ kind: "move", status: "done", hold: null });

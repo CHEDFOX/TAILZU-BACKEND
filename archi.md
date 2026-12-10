@@ -415,7 +415,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/wall.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
-`docs/cinema.md`, `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
+`docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
 `docs/server-push-audit.md`, `docs/domain-x0bot.md`, `docs/google-verification.md`, `docs/store-privacy.md` (the store privacy answers),
 `docs/perms.md`, `docs/blip.md`, `docs/brief.md`, `docs/cinema-3d.md`, `docs/code-flow.md`, `docs/copy-paste.md` (copying in a chat, pasting a picture into the box), `docs/discover.md`,
 `docs/follow-channels.md` (follow-through's real phone call), `docs/launch.md`, `docs/meet.md`, `docs/native-looks.md`,

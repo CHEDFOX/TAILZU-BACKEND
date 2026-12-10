@@ -15,6 +15,8 @@
  * A film can also be `failed` (something we could not get past) or `stopped` (the person stopped it). Money is in paise, as everywhere.
  */
 
+import type { Treatment } from "./treatment/types.js";
+
 export const CINEMA_SLUG = "cinema";
 
 /**
@@ -318,6 +320,16 @@ export interface ShotState {
   voiceWords?: { word: string; start: number; end: number }[];
 }
 
+/**
+ * THE DIRECTOR'S NOTES ON THE FINISHED CUT (screening.ts): kept for the cut it watched (`of` is that cut's fingerprint, so a changed film is
+ * watched again and a restart does not ask twice). Words only: the checks the cut may not show and one line on what would improve it.
+ */
+export interface Screening {
+  of: string;
+  missed: string[];
+  note: string | null;
+}
+
 export interface Cut {
   /** Media key of the finished film (mp4). */
   video: string | null;
@@ -396,6 +408,10 @@ export interface Film {
    * on "drawing the storyboard" while it spends. Counted on the film itself, so a restart does not forget.
    */
   tries?: Record<string, number>;
+  /** How the request was read before the director wrote anything (treatment/types.ts), kept as JSON and read back with `treatmentFrom`. Absent on a film made before treatments, or one that was not read. */
+  treatment?: Treatment | null;
+  /** The director's notes on the finished cut (screening.ts). Absent until a film with a treatment has been cut and watched. */
+  screening?: Screening | null;
   notes: string[];
   error: string | null;
   createdAt: number;

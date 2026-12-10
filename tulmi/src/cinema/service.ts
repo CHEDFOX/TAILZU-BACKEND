@@ -34,11 +34,13 @@ import { IMAGE_CRAFT, stillModel, stillResolution, type CatalogImageModel } from
 import { packOf, type Pack } from "./handoff/pack.js";
 import { castKey, filmKey, isCinemaKey, pictureKey, signMedia, signPack } from "./media.js";
 import type { CatalogModel, JobModel } from "./models.js";
-import { makePicture, meanOf, readAsk } from "./pictures.js";
+import { makePicture, meanOf, readAsk, treatmentMode, understandPicture } from "./pictures.js";
 import { propose, type Proposal } from "./propose.js";
 import { compareSaid, spellNumbers, type Heard } from "./voiceCheck.js";
-import { publicFilm, publicPicture, type FilmPublic, type PictureView } from "./public.js";
-import { direct, revise, type Think } from "./plan.js";
+import { howRead, publicFilm, publicPicture, type FilmPublic, type HowRead, type PictureView } from "./public.js";
+import { askThrough, direct, READ_CAP, readDepth, readRequest, revise, type ReadAsk, type Think } from "./plan.js";
+import { SCREEN_CAP, SCREEN_FRAMES, screen } from "./screening.js";
+import { treatmentFrom, type Treatment } from "./treatment/index.js";
 import { afterCheck, MAX_TRIES, mean, parseVerdict, PROVIDER_FAILS, shotFacts } from "./qc.js";
 import { bookOf, recordView, type Book, type Seen, type Tally, type Work } from "./record.js";
 import { boardQuote, candidatesFor, filmQuote } from "./quote.js";
@@ -176,6 +178,8 @@ export interface CinemaDeps {
   fx: number;
   filmMaxPaise: number;
   dailyPaise: number;
+  /** CINEMA_TREATMENT: how a film's request is read before the director writes it (plan.ts readRequest). Absent: off, and a film is written from the request alone. */
+  treatment?: "off" | "auto" | "deep";
   now?: () => number;
   id?: () => string;
   log?: (line: string) => void;
@@ -200,7 +204,7 @@ export type MadeInSession =
     /** The animatic, while the storyboard waits to be approved: the film as it will run, before it is filmed. */
     animatic?: string; animaticSeconds?: number;
   }
-  | { kind: "picture"; id: string; at: number; title: string; url: string };
+  | ({ kind: "picture"; id: string; at: number; title: string; url: string } & HowRead);
 
 export interface CinemaOverview {
   films: FilmRow[];
@@ -335,7 +339,8 @@ export class CinemaService {
     this.writing.add(film.id);
     this.track(film.id, async () => {
       try {
-        const r = await asPerson(userId, () => direct(this.d.think(userId), { idea, length, aspect, language, cast, places, lane }));
+        const treatment = await this.read(userId, film.id, { idea, length, aspect, language, lane, tier, cast, places });
+        const r = await asPerson(userId, () => direct(this.d.think(userId), { idea, length, aspect, language, cast, places, lane, ...(treatment ? { treatment } : {}) }));
         await this.update(userId, film.id, (f) => {
           f.script = r.script;
           f.shots = r.script.shots.map((s) => blankShot(s.n));
@@ -353,6 +358,26 @@ export class CinemaService {
       }
     });
     return this.view(film);
+  }
+
+  /**
+   * HOW THE REQUEST IS READ BEFORE THE DIRECTOR WRITES (treatment/understand.ts): one more step of writing, kept on the film so a change,
+   * another cut and a restart all work to the same reading and never ask again. Its call is counted in the film's spend like the checks'.
+   * It can only improve a film: no depth, a day with no room for it, a refused call or an unusable answer all leave null, and the film is
+   * written exactly as it was before treatments.
+   */
+  private async read(userId: string, id: string, a: Omit<ReadAsk, "mode">): Promise<Treatment | null> {
+    const ask: ReadAsk = { ...a, mode: this.d.treatment ?? "off" };
+    const depth = readDepth(ask);
+    if (depth === "none" || this.spentToday(userId) + READ_CAP[depth] > this.d.dailyPaise) return null;
+    const tally = { usd: 0 };
+    try {
+      const t = await asPerson(userId, () => readRequest(askThrough(this.d.think(userId), tally), ask));
+      if (t || tally.usd > 0) await this.update(userId, id, (x) => { if (t) x.treatment = t; this.spend(x, x, tally.usd); });
+      return t;
+    } catch {
+      return null;
+    }
   }
 
   async film(userId: string, id: string): Promise<FilmView> {
@@ -413,7 +438,8 @@ export class CinemaService {
     if (!note) throw new CinemaError(400, "Say what to change.", "bad_request");
     if (o.n !== undefined && !f.script.shots.some((s) => s.n === o.n)) throw new CinemaError(404, "There is no such shot.", "not_found");
     await this.consent(userId);
-    const r = await asPerson(userId, () => revise(this.d.think(userId), f.script!, note, { length: f.length, ...(o.n !== undefined ? { n: o.n } : {}) }));
+    const treatment = treatmentFrom(f.treatment);
+    const r = await asPerson(userId, () => revise(this.d.think(userId), f.script!, note, { length: f.length, ...(o.n !== undefined ? { n: o.n } : {}), ...(treatment ? { treatment } : {}) }));
     const out = await this.update(userId, id, (x) => {
       x.script = r.script;
       x.shots = r.script.shots.map((s) => {
@@ -603,11 +629,11 @@ export class CinemaService {
         ...(f.cut.video ? { film: signMedia(f.cut.video) } : {}),
       };
     });
-    for (const p of pictures) out.push({ kind: "picture", id: p.id, at: p.createdAt, title: p.words.slice(0, 60), url: signMedia(p.key) });
+    for (const p of pictures) out.push({ kind: "picture", id: p.id, at: p.createdAt, title: p.words.slice(0, 60), url: signMedia(p.key), ...howRead(p) });
     return out.sort((a, b) => a.at - b.at);
   }
 
-  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null }): Promise<PictureView> {
+  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null; for3d?: boolean }): Promise<PictureView> {
     const words = o.words.trim();
     // Sessions are ours (uuids); anything that is not even shaped like an id is dropped, and the picture is made without one.
     const session = /^[A-Za-z0-9_-]{1,64}$/.test(o.session ?? "") ? o.session : null;
@@ -624,8 +650,13 @@ export class CinemaService {
       usd.total += r.usd ?? 0;
       return r;
     };
-    const { out, kind } = await asPerson(userId, async () => {
-      const read = await readAsk(counted, words, { photos: photos.length, cast });
+    const { out, kind, treatment } = await asPerson(userId, async () => {
+      // Understood first (pictures.ts understandPicture): what it is for, which approach, what it must show. Null changes nothing below.
+      const treatment = await understandPicture(counted, {
+        words, tier, photos: photos.length, cast, aspect: o.aspect && PICTURE_SHAPES.has(o.aspect) ? o.aspect : null,
+        for3d: o.for3d === true, mode: treatmentMode(), roomPaise: this.d.dailyPaise - this.spentToday(userId),
+      });
+      const read = await readAsk(counted, words, { photos: photos.length, cast, ...(treatment ? { treatment } : {}) });
       // The shape they chose on the card is the shape made; only when none was chosen (or we do not make it) is the model's reading used.
       const ask = o.aspect && PICTURE_SHAPES.has(o.aspect) ? { ...read, aspect: o.aspect } : read;
       const refs = photos.map((p, i) => ({ url: p.url, role: `photo ${i + 1} they sent: ${ask.kind === "edit" ? "change it as asked, keep everything else" : "use it as asked"}` }));
@@ -636,9 +667,9 @@ export class CinemaService {
       }
       const models = await this.d.models();
       await this.readBook();
-      const made = await makePicture({ think: counted, make: this.d.media.image, models: models.image, dataUrl, ...this.bookFor("picture") }, { words, tier, refs, ask });
+      const made = await makePicture({ think: counted, make: this.d.media.image, models: models.image, dataUrl, ...this.bookFor("picture") }, { words, tier, refs, ask, treatment });
       for (const s of made.seen) if (s.verdict) this.noteSeen({ model: s.model, work: "picture", pass: s.verdict.pass, mean: meanOf(s.verdict), faults: [] });
-      return { out: made, kind: ask.kind };
+      return { out: made, kind: ask.kind, treatment };
     });
     const total = out.usd + usd.total;
     this.d.charge(userId, total);
@@ -647,14 +678,17 @@ export class CinemaService {
     const id = this.id();
     const key = pictureKey(userId, id, out.type);
     await this.d.blobs.put(key, out.bytes, out.type);
-    const p: Picture = { id, ownerId: userId, words, kind, model: out.model, key, type: out.type, paise, note: out.note, ...(session ? { session } : {}), createdAt: this.now() };
+    const p: Picture = { id, ownerId: userId, words, kind, model: out.model, key, type: out.type, paise, note: out.note, ...(session ? { session } : {}), ...(treatment ? { treatment, missed: out.missed } : {}), createdAt: this.now() };
     try {
       await this.d.store.addPicture(p);
     } catch (err) {
       // The picture is made and paid for by now, and the session is only where it is drawn: a session the store will not take (one that is
       // gone, or not one of ours) must never cost them the picture. Once more without it, and only then the error.
-      if (!p.session) throw err;
+      // The same for how it was read, which is kept beside it: a store that cannot hold that loses only that.
+      if (!p.session && !p.treatment) throw err;
       delete p.session;
+      delete p.treatment;
+      delete p.missed;
       await this.d.store.addPicture(p);
     }
     this.d.live(userId);
@@ -789,6 +823,7 @@ export class CinemaService {
           const best = route({ card: this.withHandle(f, card), style: f.script.bible.style, aspect: this.shot(f), tier: f.tier, models: models.video, blamed: st?.blamed ?? [], frameBy: this.frameBy(f, s.n), ...this.bookFor("take") })[0];
           return best ? usdToPaise(best.usd * best.seconds, this.d.fx) : null;
         }
+        case "screen": return SCREEN_CAP;
         default: return 0;
       }
     };
@@ -877,6 +912,7 @@ export class CinemaService {
       case "poll": return this.poll(f, s.take);
       case "check": return this.check(f, s.take, models.jobs, models.video);
       case "cut": return this.cutFilm(f);
+      case "screen": return this.screenCut(f);
       case "animatic": return this.animatic(f);
       case "edition": return this.editionCut(f, s.aspect, s.captions);
       case "enlarge": return this.enlargeCut(f, models.jobs);
@@ -1702,6 +1738,33 @@ export class CinemaService {
         tone: tone.key, toneOf: tone.of, animatic: x.cut.animatic, animaticOf: x.cut.animaticOf, animaticSeconds: x.cut.animaticSeconds,
       };
       if (blanks) x.notes = [blanks, ...x.notes].slice(0, 20);
+    });
+  }
+
+  /**
+   * THE DIRECTOR WATCHES THE CUT (screening.ts): frames across the finished film, one vision call, notes kept for this cut. It never retakes
+   * or recuts anything. A call that fails is kept as a screening with nothing to say, so the cut is not asked about again and the film is
+   * done exactly as it would have been.
+   */
+  private async screenCut(f: Film): Promise<void> {
+    const cut = prints(f).cut;
+    const t = treatmentFrom(f.treatment);
+    let notes = { of: cut, missed: [] as string[], note: null as string | null };
+    let usd = 0;
+    try {
+      const bytes = f.cut.video ? await this.d.blobs.get(f.cut.video) : null;
+      if (t && bytes) {
+        const seen = await this.d.media.frames(bytes, SCREEN_FRAMES);
+        const made = await screen(this.d.think(f.ownerId), { treatment: t, frames: seen.frames, seconds: seen.seconds || f.cut.seconds, cut, url: (b) => dataUrl(b, "image/jpeg") });
+        usd = made.usd;
+        if (made.notes) notes = made.notes;
+      }
+    } catch (err) {
+      this.d.log?.(`[cinema] the screening could not be made: ${why(err)}`);
+    }
+    await this.update(f.ownerId, f.id, (x) => {
+      this.spend(f, x, usd);
+      if (prints(x).cut === cut) x.screening = notes;
     });
   }
 

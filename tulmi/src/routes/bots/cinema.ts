@@ -15,7 +15,7 @@
  *   DELETE /v1/cinema/films/:id                      the film and its files -> { ok: true }
  *   POST   /v1/cinema/films/:id/cast/:key            keep a person of the film in their cast -> { character }
  *   DELETE /v1/cinema/cast/:key                      -> { ok: true }
- *   POST   /v1/cinema/pictures                       { words, photos?: [{ data (base64), type }], tier?, aspect?, session? } -> 201 { picture }
+ *   POST   /v1/cinema/pictures                       { words, photos?: [{ data (base64), type }], tier?, aspect?, session?, for3d? } -> 201 { picture }
  *                                                     `aspect`: the shape they chose (else the one read from the words); `session`: made in that talk
  *   DELETE /v1/cinema/pictures/:id                   -> { ok: true }
  * The same bot's 3D (src/cinema/scene, docs/cinema-3d.md) — a scene built as data, rendered by Blender here:
@@ -73,6 +73,7 @@ import { requireAdmin } from "../../control/index.js";
 import { enforceQuota } from "../../usage/metering.js";
 import { asksOutcome, WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
 import { getConfig } from "../../config.js";
+import { readOf } from "../../cinema/scene/treat.js";
 import { dubOn, subsOn } from "../../cinema/switches.js";
 import { DubError, LANGUAGES, DUB_STEPS, languageOf, type DubRow, type DubService } from "../../cinema/dub/index.js";
 import { SubError, SUB_STEPS, type SubRow, type SubtitleService } from "../../cinema/subs/index.js";
@@ -315,7 +316,7 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       photos.push({ url: `data:${type};base64,${data}`, type });
     }
     if (!(await allowed(got.user, reply))) return reply;
-    try { return send(reply, { picture: await got.s.picture(got.user.id, { words: str(b.words), photos, tier: str(b.tier), ...(str(b.aspect) ? { aspect: str(b.aspect) } : {}), ...(str(b.session) ? { session: str(b.session) } : {}) }) }, 201); } catch (err) { return fail(reply, err); }
+    try { return send(reply, { picture: await got.s.picture(got.user.id, { words: str(b.words), photos, tier: str(b.tier), ...(str(b.aspect) ? { aspect: str(b.aspect) } : {}), ...(str(b.session) ? { session: str(b.session) } : {}), ...(b.for3d === true ? { for3d: true } : {}) }) }, 201); } catch (err) { return fail(reply, err); }
   });
 
   app.delete(`${BASE}/pictures/:id`, rl, async (req, reply) => {
@@ -344,6 +345,9 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     // The other angles of it, and the picture of the idea it was built from.
     ...(r.kept.views?.length ? { views: r.kept.views.map((k) => signMedia(k)) } : {}),
     ...(r.refKey ? { reference: signMedia(r.refKey), ...(pictureIdOf(r.refKey) ? { from: pictureIdOf(r.refKey) } : {}) } : {}),
+    // How it was read before it was made, in words a person reads (treatment/tell.ts), and what of it may not show.
+    ...(readOf(r.kept.treatment) ? { read: readOf(r.kept.treatment) } : {}),
+    ...(r.status !== "working" && r.kept.missed?.length ? { missed: r.kept.missed } : {}),
   });
   const scenesOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; s: SceneService } | null> => {
     const got = await begin(req, reply);

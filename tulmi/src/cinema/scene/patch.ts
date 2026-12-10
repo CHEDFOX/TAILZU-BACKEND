@@ -181,6 +181,8 @@ export function fixUser(o: {
   notes?: string[];
   verdict?: Verdict | null;
   renderError?: string;
+  /** What the eye said the render did not show (treatment/ tellRetry): the instruction the fix starts from. */
+  retry?: string;
 }): string {
   const out: string[] = ["<request>", fence(cut(o.ask, 1_400)), "</request>"];
   for (const l of o.lines ?? []) out.push(l);
@@ -191,6 +193,7 @@ export function fixUser(o: {
     if (o.verdict.issues.length) out.push("", `Looking at the render: ${o.verdict.issues.join("; ")}`);
     if (o.verdict.fix) out.push(`The one change to make: ${o.verdict.fix}`);
   }
+  if (o.retry) out.push("", o.retry);
   out.push("", "Answer with ONLY what changes, by id. Leave out everything that is right.");
   return out.join("\n");
 }

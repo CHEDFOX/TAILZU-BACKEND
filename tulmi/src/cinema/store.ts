@@ -14,6 +14,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
 import { addSeen, emptyTally, OWN_FAULTS, type Seen, type Tally, type Work } from "./record.js";
+import { treatmentFrom } from "./treatment/index.js";
+import { readKept } from "./pictures.js";
+import type { Treatment } from "./treatment/index.js";
 import type { Character, Film, FilmStatus, Place } from "./types.js";
 
 export interface Picture {
@@ -29,6 +32,9 @@ export interface Picture {
   note: string | null;
   /** The session it was made in (botsBots/sessions.ts), so the talk and the picture are one thing. */
   session?: string | null;
+  /** How it was understood before it was drawn (cinema/treatment), and the checks the picture still misses. Absent when it was not. */
+  treatment?: Treatment | null;
+  missed?: string[];
   createdAt: number;
 }
 
@@ -196,7 +202,7 @@ interface FilmRow {
   voice: string;
   budget_paise: number;
   spent_paise: number;
-  body: Pick<Film, "script" | "shots" | "takes" | "cut" | "notes" | "editions" | "wantBig">;
+  body: Pick<Film, "script" | "shots" | "takes" | "cut" | "notes" | "editions" | "wantBig" | "treatment" | "screening">;
   session_id: string | null;
   error: string | null;
   created_at: string;
@@ -209,7 +215,7 @@ function toRow(f: Film): FilmRow {
   return {
     id: f.id, user_id: f.ownerId, status: f.status, hold: f.hold, idea: f.idea, aspect: f.aspect, tier: f.tier, length: f.length, voice: f.voice,
     budget_paise: f.budgetPaise, spent_paise: f.spentPaise, session_id: f.session ?? null,
-    body: { script: f.script, shots: f.shots, takes: f.takes, cut: f.cut, notes: f.notes, ...(f.editions ? { editions: f.editions } : {}), ...(f.wantBig ? { wantBig: true } : {}) },
+    body: { script: f.script, shots: f.shots, takes: f.takes, cut: f.cut, notes: f.notes, ...(f.editions ? { editions: f.editions } : {}), ...(f.wantBig ? { wantBig: true } : {}), ...(f.treatment ? { treatment: f.treatment } : {}), ...(f.screening ? { screening: f.screening } : {}) },
     error: f.error, created_at: iso(f.createdAt), updated_at: iso(f.updatedAt),
   };
 }
@@ -221,15 +227,22 @@ function fromRow(r: FilmRow): Film {
     cut: r.body?.cut ?? { video: null, srt: null, seconds: 0, of: null }, notes: r.body?.notes ?? [], error: r.error,
     ...(r.session_id ? { session: r.session_id } : {}),
     ...(r.body?.editions ? { editions: r.body.editions } : {}), ...(r.body?.wantBig ? { wantBig: true } : {}),
+    ...(treatmentFrom(r.body?.treatment) ? { treatment: treatmentFrom(r.body?.treatment) } : {}), ...(r.body?.screening ? { screening: r.body.screening } : {}),
     createdAt: Date.parse(r.created_at), updatedAt: Date.parse(r.updated_at),
   };
 }
 
-interface PictureRow { id: string; user_id: string; words: string; kind: string; model: string; media_key: string; type: string; paise: number; note: string | null; session_id?: string | null; created_at: string }
+interface PictureRow { id: string; user_id: string; words: string; kind: string; model: string; media_key: string; type: string; paise: number; note: string | null; session_id?: string | null; treatment?: unknown; created_at: string }
 
 const pictureOf = (r: PictureRow): Picture => ({
-  id: r.id, ownerId: r.user_id, words: r.words, kind: r.kind, model: r.model, key: r.media_key, type: r.type, paise: r.paise, note: r.note, ...(r.session_id ? { session: r.session_id } : {}), createdAt: Date.parse(r.created_at),
+  id: r.id, ownerId: r.user_id, words: r.words, kind: r.kind, model: r.model, key: r.media_key, type: r.type, paise: r.paise, note: r.note, ...(r.session_id ? { session: r.session_id } : {}), ...keptOf(r.treatment), createdAt: Date.parse(r.created_at),
 });
+
+/** A picture's kept treatment, read back the way a model's answer is read. */
+function keptOf(stored: unknown): { treatment: Treatment; missed: string[] } | Record<string, never> {
+  const k = readKept(stored);
+  return k ? k : {};
+}
 
 export class SupabaseCinemaStore implements CinemaStore {
   constructor(private readonly db: SupabaseClient) {}
@@ -273,7 +286,7 @@ export class SupabaseCinemaStore implements CinemaStore {
   }
   async addPicture(p: Picture): Promise<void> {
     const { error } = await this.db.from("cinema_pictures").insert({
-      id: p.id, user_id: p.ownerId, words: p.words, kind: p.kind, model: p.model, media_key: p.key, type: p.type, paise: p.paise, note: p.note, ...(p.session ? { session_id: p.session } : {}), created_at: iso(p.createdAt),
+      id: p.id, user_id: p.ownerId, words: p.words, kind: p.kind, model: p.model, media_key: p.key, type: p.type, paise: p.paise, note: p.note, ...(p.session ? { session_id: p.session } : {}), ...(p.treatment ? { treatment: { t: p.treatment, missed: p.missed ?? [] } } : {}), created_at: iso(p.createdAt),
     });
     if (error) throw new Error("cinema_pictures insert failed");
   }

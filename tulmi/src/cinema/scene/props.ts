@@ -225,13 +225,14 @@ const PROP_TOKENS = 3_000;
 const PROP_MATERIALS = 6;
 
 /** What the model reads to build one prop. */
-export function propUser(o: { ask: string; name: string; what: string; note?: string }): string {
+export function propUser(o: { ask: string; name: string; what: string; note?: string; treatment?: string }): string {
   return [
     "<request>", fence(cut(o.ask, 700)), "</request>",
     "",
     `Build ONE thing for it, on its own, to be placed in the scene later: ${o.name}.`,
     "<data>", fence(cut(o.what, 300)), "</data>",
     ...(o.note ? ["", cut(o.note, 400)] : []),
+    ...(o.treatment ? ["", cut(o.treatment, 900)] : []),
     "",
     `At most: ${CAPS.objects} objects counting parts, ${PROP_MATERIALS} materials.`,
   ].join("\n");
@@ -257,6 +258,8 @@ export async function buildProp(ctx: ModelCtx, o: {
   entry: { name: string; what: string };
   rounds: number;
   note?: string;
+  /** What this one thing is told of how the request was read (treat.ts propNote). */
+  treatment?: string;
   /** Told as the prop is built: its own rounds. */
   onRound?: (n: number) => void;
 }): Promise<PropBuilt> {
@@ -301,7 +304,7 @@ export async function buildProp(ctx: ModelCtx, o: {
     if (!got) {
       const asked: Asked<z.infer<typeof PropReply>> = await askJson<z.infer<typeof PropReply>>(ctx, {
         tier: "code", purpose: "cinema.prop", role: "cinema_prop", step: n, schema: PropReply, maxTokens: PROP_TOKENS,
-        user: propUser({ ask: o.ask, name: entry.name, what: entry.what, ...(o.note ? { note: o.note } : {}) })
+        user: propUser({ ask: o.ask, name: entry.name, what: entry.what, ...(o.note ? { note: o.note } : {}), ...(o.treatment ? { treatment: o.treatment } : {}) })
           + (n > 1 && raw ? `\n\nYou built this last time:\n<data>\n${fence(JSON.stringify(raw))}\n</data>\n${verdict?.fix ? `The one change to make: ${cut(verdict.fix, 200)}\n` : ""}Answer with the whole thing again, that put right.` : ""),
       });
       if (!asked.ok) return rendered && good ? finish(n - 1) : drop(asked.reason === "budget" ? "the money ran out" : "no model answered", paise);

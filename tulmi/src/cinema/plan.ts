@@ -17,6 +17,7 @@
  */
 import type { RoleId } from "../principles/roles.js";
 import { laneBrief } from "./producer.js";
+import { depthFor, tellMaker, understand, type AskFn, type Treatment } from "./treatment/index.js";
 import { ANGLES, LINKS, MOVES, SHOT_SIZES, type Angle, type Aspect, type Bible, type Lane, type Character, type Line, type Link, type Move, type Place, type Script, type ShotCard, type ShotSize } from "./types.js";
 
 /** One model call. The service turns it into callModel with json: true. */
@@ -52,6 +53,8 @@ export interface DirectAsk {
   lane?: Lane;
   /** Whether the crew reads the draft through before it is used (`prep`). On unless a caller turns it off. */
   prep?: boolean;
+  /** How the request was read before anything was written (`readRequest`). Absent: the director works from the request alone, as it always did. */
+  treatment?: Treatment | null;
 }
 
 export class DirectorError extends Error {
@@ -71,6 +74,7 @@ export async function direct(think: Think, a: DirectAsk): Promise<{ script: Scri
     a.lane ? laneBrief(a.lane) : "",
     a.cast?.length ? `People the person already has and wants kept exactly as they are (use their keys): ${JSON.stringify(a.cast.map((c) => ({ key: c.key, name: c.name, look: c.look, wardrobe: c.wardrobe, voice: c.voice })))}` : "",
     a.places?.length ? `Places the person already has, which must stay the same place (use their keys): ${JSON.stringify(a.places.map((x) => ({ key: x.key, name: x.name, look: x.look })))}` : "",
+    tellMaker(a.treatment),
   ].filter(Boolean).join("\n");
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await think({ purpose: "cinema.direct", tier: "strong", role: "cinema_direct", user: attempt ? `${user}\n\nYour last answer was not usable JSON in the required shape. Answer again with JSON only.` : user, maxTokens: 8000, capPaise: 3000 });
@@ -79,7 +83,7 @@ export async function direct(think: Think, a: DirectAsk): Promise<{ script: Scri
       keepCast(out.script.bible, a.cast ?? []);
       keepPlaces(out.script.bible, a.places ?? []);
       if (a.prep !== false) {
-        const read = await prep(think, out.script, { length: a.length, lane: a.lane ?? "film" }).catch(() => null);
+        const read = await prep(think, out.script, { length: a.length, lane: a.lane ?? "film", treatment: a.treatment }).catch(() => null);
         if (read) {
           keepCast(read.script.bible, a.cast ?? []);
           keepPlaces(read.script.bible, a.places ?? []);
@@ -109,8 +113,9 @@ export async function direct(think: Think, a: DirectAsk): Promise<{ script: Scri
  * Anything else comes back from the same `normalize` every draft goes through. An answer that breaks the rules above, or no answer at
  * all, leaves the director's draft as it was: the read-through can only improve a film, never stop one.
  */
-export async function prep(think: Think, script: Script, o: { length: number; lane: Lane }): Promise<{ script: Script; notes: string[] } | null> {
-  const user = `${laneBrief(o.lane)}\nThe director's draft: ${JSON.stringify(script)}`;
+export async function prep(think: Think, script: Script, o: { length: number; lane: Lane; treatment?: Treatment | null }): Promise<{ script: Script; notes: string[] } | null> {
+  const told = tellMaker(o.treatment);
+  const user = `${laneBrief(o.lane)}\n${told ? `${told}\n` : ""}The director's draft: ${JSON.stringify(script)}`;
   const r = await think({ purpose: "cinema.prep", tier: "strong", role: "cinema_prep", user, maxTokens: REVISE_TOKENS, capPaise: 3000 });
   let read: { script: Script; notes: string[] };
   try {
@@ -153,8 +158,10 @@ export function merge(draft: Script, read: { script: Script; notes: string[] }):
 }
 
 /** Revises the film from a note. `n`: only that shot may change. */
-export async function revise(think: Think, script: Script, note: string, o: { length: number; n?: number }): Promise<{ script: Script; notes: string[] }> {
-  const user = `Current film: ${JSON.stringify(script)}\n\nNote${o.n ? ` about shot ${o.n}` : ""}: <<<${note.slice(0, 2000)}>>>`;
+export async function revise(think: Think, script: Script, note: string, o: { length: number; n?: number; treatment?: Treatment | null }): Promise<{ script: Script; notes: string[] }> {
+  // The film's purpose goes with the change so a note about one thing does not lose what the film is for; the craft page is left out, the film is already written.
+  const told = tellMaker(o.treatment, { page: false });
+  const user = `${told ? `${told}\n\n` : ""}Current film: ${JSON.stringify(script)}\n\nNote${o.n ? ` about shot ${o.n}` : ""}: <<<${note.slice(0, 2000)}>>>`;
   // A change has to come back as the WHOLE film again, so its answer is as long as the film is - and a thinking model spends from the
   // same budget before it writes a word (a run of this measured 4,137 of 8,000 on reasoning alone, leaving a successful answer with 4%
   // to spare). Too little room and the JSON is cut off mid-shot, which the person sees as "the director could not make that change" on
@@ -393,4 +400,52 @@ function keepRefs(next: Bible, before: Bible): void {
     const was = before.places.find((x) => x.key === p.key);
     if (was && was.look === p.look) p.ref = was.ref;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// Understanding the request before the director writes (treatment/understand.ts).
+
+/** What the treatment may spend answering, in paise, beside the 3,000 the director is given: a light read is a small model's, a deep one a strong model's with room to reason. */
+export const READ_CAP = { light: 300, deep: 2000 } as const;
+
+/** What a film's request is, said to the treatment as short settled lines (a clip is one moment, not a story). */
+export interface ReadAsk {
+  idea: string;
+  length: number;
+  aspect: Aspect;
+  language: string;
+  lane: Lane;
+  tier: "draft" | "standard" | "premium";
+  /** The person's own cast and places, by name. */
+  cast: readonly Character[];
+  places: readonly Place[];
+  /** CINEMA_TREATMENT. */
+  mode: "off" | "auto" | "deep";
+}
+
+/** The model call the treatment makes, through this engine's own `Think`, and what it cost. */
+export function askThrough(think: Think, tally: { usd: number }): AskFn {
+  return async (o) => {
+    const r = await think({ purpose: o.purpose, tier: o.tier, role: o.role, user: o.user, maxTokens: o.maxTokens, capPaise: o.tier === "strong" ? READ_CAP.deep : READ_CAP.light });
+    tally.usd += r.usd ?? 0;
+    return r.json ?? r.text;
+  };
+}
+
+/** How deep a film's request is read: none for a draft or with the setting off. */
+export function readDepth(a: ReadAsk) {
+  return depthFor({ kind: "film", tier: a.tier, lane: a.lane, chars: a.idea.length, refs: a.cast.length, mode: a.mode });
+}
+
+/** The treatment for a film, or null: no depth, no answer, a refused call or a call that threw all leave the film to be written as it always was. */
+export async function readRequest(ask: AskFn, a: ReadAsk): Promise<Treatment | null> {
+  const depth = readDepth(a);
+  if (depth === "none") return null;
+  return understand(ask, {
+    kind: "film",
+    depth,
+    request: a.idea,
+    given: [`About ${a.length} seconds`, `Frame ${a.aspect}`, `Language unless the request says otherwise: ${a.language}`, laneBrief(a.lane).replace(/^FORMAT: /, "")],
+    own: [...a.cast.map((c) => c.name), ...a.places.map((p) => p.name)],
+  }).catch(() => null);
 }

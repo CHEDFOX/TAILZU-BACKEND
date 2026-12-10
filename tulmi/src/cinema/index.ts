@@ -99,6 +99,7 @@ export function buildCinemaService(): CinemaService {
     fx: cfg.CODE_USD_INR,
     filmMaxPaise: cfg.CINEMA_FILM_MAX_PAISE,
     dailyPaise: cfg.CINEMA_DAILY_PAISE,
+    treatment: cfg.CINEMA_TREATMENT,
     log: (line) => console.warn(line),
   });
   setCinemaService(svc);

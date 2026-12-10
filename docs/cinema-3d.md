@@ -29,6 +29,7 @@ On a machine with Blender, `cinema-script.test.ts` also runs a block that really
 
 * [1. The one decision: a scene is data](#1-the-one-decision-a-scene-is-data)
 * [2. The loop](#2-the-loop)
+* [2b. Understood before it is planned](#2b-understood-before-it-is-planned)
 * [2a. From a picture of the idea, and in the app](#2a-from-a-picture-of-the-idea-and-in-the-app)
 * [3. Where it renders](#3-where-it-renders)
 * [3a. With no app anywhere: the backend on its own](#3a-with-no-app-anywhere-the-backend-on-its-own)
@@ -108,6 +109,28 @@ It stops for one of five reasons and always says which: `done` (the eye was happ
 **Their own things** (`MakeOpts.library`): the scene model is told what may be named (each name with its note) in place of `assets`' names, and the files a scene names go with EVERY render, previews, the stage of a prop and the side views included. `assets` keeps working as it did.
 
 **Time.** A complex job is many small renders on one lane, one after the other: the service's one-creation-at-a-time rule and the runner's one lane both still hold, and each render keeps its own timeout (a preview 3 minutes, the real one 30). A preview is about 12 to 14 seconds on this machine at its busiest (four cores shared by five workers, load above 20) and a few seconds on a quiet one. At most 16 previews of props, 8 of the layout (the camera and the view from above, four rounds), 2 for the look round, then the real render and two side views: 26 small renders, so between five and six minutes of rendering for the previews at that busy speed, and the real frame on top. The models take longer than the renders: the waiting is mostly for them. The clock in the table (45 minutes for a complex job) is only the safety.
+
+## 2b. Understood before it is planned
+
+The plan decides how big a job is; it does not decide what the piece is FOR. A film crew works that out first, and every department then works from it. The bot does the same (`scene/treat.ts`, with the treatment of `src/cinema/treatment`, `docs/cinema-treatment.md`): one call, before the plan, writes what it is for, who sees it, what their words fix, the approach and why, what will go wrong and the checks that show it worked. The treatment's craft (`product-hero`, `turntable`, `simulation`, `previs`...) is the trade it belongs to and is not the plan's `kind`; the two are never merged.
+
+```
+ask (+ the picture's brief) ─► UNDERSTAND (none | light | deep) ─► PLAN ─► props ─► layout rounds ─► real render
+                                   │ the treatment                  │       │            │  eye judges the checks too
+                                   └─ told to: the plan, the scene call, each prop (shortly), the eye, and the fix (what was missed)
+```
+
+**How much thinking.** `depthFor({ kind: "scene", chars, refs, mode: CINEMA_TREATMENT })`: refs is the picture's brief (one) and each of their own library things the ask names. Off or none: nothing is asked and every prompt is what it was. A short plain ask is light (cheap tier, 1,400 tokens out); one of 280 characters or more, or with a picture or one of their things named, is deep (strong tier, 6,000 out); `CINEMA_TREATMENT=deep` makes every ask deep.
+
+**What it costs, and the rule.** A scene's whole cap is `CINEMA_CAP_PAISE` (400), raised for a complex job only after the plan, so the treatment cannot count on that. Worked at the tiers' own prices the way the gateway works the worst case before a call (money.ts, 88 rupees to the dollar): a deep call is about 4,300 tokens in at $3 and up to 6,000 out at $15 a million, about 910 paise at worst, more than twice the default cap; a light one (about 1,700 in, 1,400 out at $1 and $5) is 77. The rule: a call is made only when its worst case fits in what is left of the cap AND leaves the build at least half the cap (`BUILD_SHARE`). Deep that does not fit becomes light; light that does not fit becomes none. At the default cap that means light always (400 less 77 leaves 323, more than the 200 the build keeps), never deep; deep needs a cap of about 1,820. The call is held by its own worst case (the gateway holds a call to the base cap otherwise), its paise are added to the creation's spend like every other call's, and the plan, the props and the rounds see the money as it is after it.
+
+**Told to.** `planOf` adds `tellMaker(t)` to the plan's message (`cinema_plan3d`: carry out the approach, make its checks possible, so a check that a label must be read means the shot faces the label); the scene call adds it (`cinema_scene`); a prop is told only what the piece is for, what is fixed and the approach (`propNote`), never the craft's page; a fix is told `tellRetry(missed)`, the checks the eye said were missed (`cinema_scene_fix`). Each role gained one sentence. All of it rides in the user message; none of it in a role's stable text.
+
+**The eye judges the purpose.** For the whole scene (never a prop alone) `lookAt` adds `tellEye(t)`, and `cinema_eye`'s contract gains `EYE_FIELD`. A check read back through `missedOf` as missed makes the look not ok even when the eye said it was, so it counts against the scene passing and is what the next fix round is told, inside the rounds and money the loop allows. No round is added for it: out of rounds, the checks still missed are what the page says.
+
+**Kept, reused, shown.** The treatment and the checks still missed are kept in the row's `kept` JSON (`treatment`, `missed`; no migration) as soon as the treatment is made, so a creation that stopped still has it. A next version, a retake and the page read it back through `treatmentFrom` and do not ask again; a version that resumes the last one's layout never asks at all. The page shows a quiet "How I read it" below the render (what it is for, the idea, what was assumed, what it was not sure of, what it will check) and, when checks are still missed, one line, "It may not show: ...". While it is being understood the page says "Working out what it is for". Never a model, a prompt, a number or a cost.
+
+Failure never stops a creation: no setting, no room, a refused or unusable answer is no treatment and the loop runs as it did. Tests: `tulmi/tests/cinema-scene-treatment.test.ts`.
 
 ## 2a. From a picture of the idea, and in the app
 

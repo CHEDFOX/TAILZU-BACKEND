@@ -35,6 +35,9 @@ export interface SceneView {
   glb?: string;
   /** The passes for compositing: one multilayer EXR, when it was kept. */
   exr?: string;
+  /** How it was read before it was made (the treatment, in plain words), and what of it the last look said may not show. */
+  read?: { title: string; lines: Array<{ label: string; text: string }> };
+  missed?: string[];
 }
 
 /** One of their own things, as the library door reads it: a picture of it as a signed link, and the line that says what it is. */
@@ -71,6 +74,14 @@ export function cleanScene(raw: unknown): SceneView | null {
   for (const k of ["preview", "picture", "reference", "script", "blend", "glb", "exr"] as const) { const l = link(r[k]); if (l) out[k] = l; }
   if (views.length) out.views = views;
   if (/^[A-Za-z0-9_-]{1,64}$/.test(str(r.from, 64))) out.from = str(r.from, 64);
+  // Only words come through, each cut: whatever else a row held never reaches the page.
+  const read = (r.read ?? null) as { title?: unknown; lines?: unknown } | null;
+  const lines = (Array.isArray(read?.lines) ? read!.lines : [])
+    .map((l) => ({ label: str((l as { label?: unknown })?.label, 40), text: str((l as { text?: unknown })?.text, 700) }))
+    .filter((l) => l.label && l.text).slice(0, 8);
+  if (lines.length) out.read = { title: str(read?.title, 40) || "How I read it", lines };
+  const missed = (Array.isArray(r.missed) ? r.missed : []).map((m) => str(m, 220)).filter(Boolean).slice(0, 4);
+  if (status !== "working" && missed.length) out.missed = missed;
   return out;
 }
 

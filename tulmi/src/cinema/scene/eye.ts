@@ -17,6 +17,7 @@
  */
 import { z } from "zod";
 import { askJson, cut, fence, type ModelCtx } from "../../code/work/model.js";
+import { missedOf, tellEye, type Treatment } from "../treatment/index.js";
 
 export interface Verdict {
   ok: boolean;
@@ -26,6 +27,8 @@ export interface Verdict {
   fix: string;
   /** How the frame looks as a film frame, 1 to 5, and the one change that would help most. Only when the eye was asked for it. */
   look?: { score: number; note: string };
+  /** The checks of the treatment this render does not meet, in their own words. A render that misses one is not ok. */
+  missed?: string[];
 }
 
 export const EyeReply = z.object({
@@ -33,6 +36,7 @@ export const EyeReply = z.object({
   issues: z.array(z.string()).max(6).optional(),
   fix: z.string().optional(),
   look: z.object({ score: z.unknown().optional(), note: z.unknown().optional() }).optional(),
+  missed: z.unknown().optional(),
 });
 
 /** What one look may cost, in paise. */
@@ -59,8 +63,11 @@ export async function lookAt(ctx: ModelCtx, o: {
   alone?: string;
   /** Judge the look as well (default: yes, unless `alone`). */
   looks?: boolean;
+  /** How the request was read (treatment/): its checks are judged too, for the whole scene and never for a prop on its own. */
+  treatment?: Treatment | null;
 }): Promise<{ verdict: Verdict | null; paise: number }> {
   const wantLook = o.looks ?? !o.alone;
+  const checks = o.alone ? "" : tellEye(o.treatment);
   // Built from a picture of the idea (brief.ts): the eye sees that picture first and the render second, and judges how close
   // the one is to the other, which is the whole point of starting from a picture.
   const user = [
@@ -69,6 +76,7 @@ export async function lookAt(ctx: ModelCtx, o: {
     ...(o.note && wantLook ? ["", cut(o.note, 400)] : []),
     ...(o.reference ? ["", "The first picture is the idea they want built. The second is the render to judge against it."] : []),
     ...(o.more?.length ? ["", `More pictures of the same render follow the camera's own: ${o.more.map((m) => cut(m.what, 80)).join("; ")}.`] : []),
+    ...(checks ? ["", checks] : []),
     ...(wantLook ? ["", "Also say how the frame looks as a film frame (look)."] : ["", "Leave look out."]),
   ].join("\n");
   const asked = await askJson<z.infer<typeof EyeReply>>(ctx, {
@@ -85,11 +93,14 @@ export async function lookAt(ctx: ModelCtx, o: {
   const v = asked.value;
   const score = Number(v.look?.score);
   const lookNote = cut(String(v.look?.note ?? "").replace(/\s+/g, " ").trim(), 200);
+  const missed = checks ? missedOf(v.missed, o.treatment) : [];
   return {
     verdict: {
-      ok: v.ok === true,
+      // A check the picture does not meet counts against it: the purpose was the point.
+      ok: v.ok === true && !missed.length,
       issues: (v.issues ?? []).map((s) => cut(String(s).replace(/\s+/g, " ").trim(), 140)).filter(Boolean).slice(0, 2),
       fix: cut(String(v.fix ?? "").replace(/\s+/g, " ").trim(), 200),
+      ...(missed.length ? { missed } : {}),
       ...(wantLook && Number.isFinite(score) ? { look: { score: Math.min(5, Math.max(1, Math.round(score))), note: lookNote } } : {}),
     },
     paise: asked.paise,
