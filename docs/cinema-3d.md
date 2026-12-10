@@ -6,7 +6,7 @@ A person asks for a thing in three dimensions — a product shot, a turntable, a
 
 ```
 GET    /v1/cinema/scenes          { render: { ok, version }, scenes: [...] }   what this machine can do, and their list
-POST   /v1/cinema/scenes          { ask, creation?, keepBlend? } -> 202        the row is written, then the loop runs
+POST   /v1/cinema/scenes          { ask, creation?, keepBlend?, keepPasses? } -> 202        the row is written, then the loop runs
 GET    /v1/cinema/scenes/:id      the creation, with signed links              asked again until the status stops being `working`
                                   (preview, picture, views, script, glb, blend: each a link of ours, only for what was kept)
 ```
@@ -101,6 +101,10 @@ It stops for one of five reasons and always says which: `done` (the eye was happ
 
 **What a person is told while it builds** (`onStage`, written to the creation's row by the service, shown on the 3D screens): "Planning the shot", "Building the chair, 2 of 5", "Laying it out, round 2", "Getting the light and the frame right", "Rendering the final picture". Plain words; never a model's name, a cost or a count of tokens. The line rides in `kept.stage` (that column is JSON, so it needed no migration) and is taken off when the creation is done.
 
+**The plan's mood** is kept only when it is one of the scene's moods (`MOODS`, types.ts); a made-up word is dropped without a word to the person. A scene the model answers without a `look.mood` gets the plan's before it is checked (the model's own mood wins). A prop's stage is judged under `mood: "studio"`, its camera still placed from its own bounds (a one-line comment in `stageOf` marks where `camera.fit` replaces it).
+
+**A next version starts from what was kept.** Asking again with the same `creation` reads the last version's `layout.json` and `props.json` (`resumeFrom`, make.ts; each kept for every job, whatever its weight). With both there, the plan and the prop builds are skipped and the first layout round is a patch (`cinema.scene.fix`) whose one change to make is the new words, so "the same, but at dusk and from lower" costs one small call and one preview (plus the eye). The model is told the old words and then the change. Without them (a creation made before they were kept, a blob lost, a file that will not read), it runs as a new job does. The moving scene's eye is shown `lookFrames` (motion.ts): the first, two between, the last.
+
 **Their own things** (`MakeOpts.library`): the scene model is told what may be named (each name with its note) in place of `assets`' names, and the files a scene names go with EVERY render, previews, the stage of a prop and the side views included. `assets` keeps working as it did.
 
 **Time.** A complex job is many small renders on one lane, one after the other: the service's one-creation-at-a-time rule and the runner's one lane both still hold, and each render keeps its own timeout (a preview 3 minutes, the real one 30). A preview is about 12 to 14 seconds on this machine at its busiest (four cores shared by five workers, load above 20) and a few seconds on a quiet one. At most 16 previews of props, 8 of the layout (the camera and the view from above, four rounds), 2 for the look round, then the real render and two side views: 26 small renders, so between five and six minutes of rendering for the previews at that busy speed, and the real frame on top. The models take longer than the renders: the waiting is mostly for them. The clock in the table (45 minutes for a complex job) is only the safety.
@@ -188,6 +192,7 @@ Keys are `c/<user>/<creation>/v<n>/<name>` in the bucket we already have (`media
 | **the final render** | a picture, or ONE clip |
 | **the 3D model** (`scene.glb`) | with every real render: the scene as one binary glTF any 3D program opens (§4a). Kilobytes to a few megabytes; one over 40 MB is not kept |
 | the .blend | only when asked for (`keepBlend`): it is the big one |
+| the passes (`passes.exr`) | only when asked for (`keepPasses`), for a still: one multilayer EXR for compositing; only the real render writes it, no preview does. The view carries it as `exr`, a signed link, and the creation's page shows "Passes for compositing (EXR)" beside the model |
 
 The row holds these as keys in its `kept` column (JSON), so a new file needs no migration; the view turns each into a signed link of ours, and only for what was kept.
 

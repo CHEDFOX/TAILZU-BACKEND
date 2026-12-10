@@ -328,7 +328,7 @@ describe("the library", () => {
     await expect(small.svc.addModel(ME, { filename: "c.glb", bytes: glb() })).rejects.toThrow(/2 things in your library.*Delete some/);
     // The defaults are the ones in the brief.
     const lim = new Things({ store: new MemoryAssetStore(), blobs: null, render: takes().render }).limits();
-    expect(lim).toEqual({ modelBytes: 60 * 1048576, imageBytes: 20 * 1048576, most: 200 });
+    expect(lim).toEqual({ modelBytes: 50 * 1048576, imageBytes: 20 * 1048576, most: 200 });
   });
 
   it("refuses in words, never a code, and keeps nothing when it refuses", async () => {

@@ -254,3 +254,74 @@ describe("the model to take away, on the row", () => {
     expect(r.kept.final).toBeTruthy();
   });
 });
+
+describe("the passes for compositing, and a next version that starts from what was kept", () => {
+  const exrRender = (jobs: Array<{ wantPasses?: boolean; script: string }> = []): Render => async (job) => {
+    jobs.push(job);
+    return { ok: true, shots: [{ frame: 1, bytes: PNG, mime: "image/png" }], ...(job.wantPasses ? { exr: Buffer.from("EXR-bytes") } : {}), ms: 10, log: "" };
+  };
+
+  it("keeps passes.exr under the creation's own key only when asked, and the link is signed", async () => {
+    const a = svcWith({ render: exrRender() });
+    await a.s.start(ME, "a steel kettle", { keepPasses: true });
+    const r = await a.settled();
+    expect(r.kept.exr).toMatch(new RegExp(`^c/${ME}/[^/]+/v1/passes\\.exr$`));
+    expect(ownerOfKey(r.kept.exr!)).toBe(ME);
+    expect(signMedia(r.kept.exr!, { secret: "s3cret" })).toMatch(/passes\.exr\?exp=/);
+    const b = svcWith({ render: exrRender() });
+    await b.s.start(ME, "a steel kettle");
+    expect((await b.settled()).kept.exr).toBeUndefined();
+  });
+
+  it("asking again for the same creation loads its layout and props: no plan, no prop, one patch", async () => {
+    const calls: string[] = [];
+    const chair = { object: { id: "chair", shape: "cube", at: [0, 0, 0.4], size: [0.3, 0.3, 0.4], material: "wood" }, materials: { wood: { colour: "#8a5a32", metallic: 0, roughness: 0.5 } } };
+    const room = { ...SCENE, objects: [{ id: "floor", shape: "plane", at: [0, 0, 0], size: 10 }, { id: "chair-1", shape: "prop", prop: "chair", at: [1, 0, 0], size: 1 }] };
+    const call = (async (input: unknown) => {
+      const i = input as { purpose: string };
+      calls.push(i.purpose);
+      switch (i.purpose) {
+        case "cinema.plan": return { json: { weight: "detailed", kind: "interior", mood: "candle", props: [{ name: "chair", what: "a wooden chair" }] }, paise: 1, model: "m" };
+        case "cinema.prop": return { json: chair, paise: 5, model: "m" };
+        case "cinema.eye": return { json: { ok: true, issues: [] }, paise: 3, model: "m" };
+        case "cinema.scene.fix": return { json: { set: [{ id: "chair-1", at: [2, 0, 0] }] }, paise: 2, model: "m" };
+        default: return { json: room, paise: 10, model: "m" };
+      }
+    }) as never;
+    const { s, settled } = svcWith({ call });
+    const first = await s.start(ME, "a room with a chair");
+    const one = await settled();
+    expect(one.kept.layout && one.kept.props).toBeTruthy();
+    expect(calls).toContain("cinema.plan");
+    calls.length = 0;
+
+    await s.start(ME, "the same, but at dusk", { creation: first.creation });
+    const two = await settled();
+    expect(two.version).toBe(2);
+    expect(two.status).toBe("done");
+    expect(calls.filter((c) => c === "cinema.plan" || c === "cinema.prop" || c === "cinema.scene")).toEqual([]);
+    expect(calls.filter((c) => c === "cinema.scene.fix").length).toBe(1);
+    expect(two.kept.layout && two.kept.props).toBeTruthy();
+  });
+
+  it("a next version whose last one kept nothing to start from runs as a new job", async () => {
+    const calls: string[] = [];
+    const call = (async (input: unknown) => {
+      const i = input as { purpose: string };
+      calls.push(i.purpose);
+      if (i.purpose === "cinema.eye") return { json: { ok: true, issues: [] }, paise: 5, model: "m" };
+      if (i.purpose === "cinema.plan" || i.purpose === "cinema.scene.fix") return { json: {}, paise: 0, model: "m" };
+      return { json: SCENE, paise: 20, model: "m" };
+    }) as never;
+    const { s, store, settled } = svcWith({ call });
+    const first = await s.start(ME, "a lamp");
+    const one = await settled();
+    // the old row loses its layout (as one made before these were kept would have none)
+    await store.save({ ...one, kept: { ...one.kept, layout: undefined, props: undefined } });
+    calls.length = 0;
+    await s.start(ME, "a lamp, taller", { creation: first.creation });
+    await settled();
+    expect(calls).toContain("cinema.plan");
+    expect(calls).toContain("cinema.scene");
+  });
+});

@@ -252,7 +252,7 @@ describe("the service and the door", () => {
   it("a creation's view carries a signed link to the 3D model when one was kept, and none when not", async () => {
     const row = (kept: SceneRecord["kept"]): SceneRecord => ({ id: "s1", ownerId: ME, creation: "c1", version: 1, ask: "a lamp", status: "done", why: "done", rounds: 1, objects: 2, kept, mime: "image/png", paise: 1, error: null, createdAt: 1, updatedAt: 1 });
     const rows = new Map<string, SceneRecord>([
-      ["with", row({ script: `c/${ME}/c1/v1/scene.py`, final: `c/${ME}/c1/v1/final.png`, glb: `c/${ME}/c1/v1/scene.glb` })],
+      ["with", row({ script: `c/${ME}/c1/v1/scene.py`, final: `c/${ME}/c1/v1/final.png`, glb: `c/${ME}/c1/v1/scene.glb`, exr: `c/${ME}/c1/v1/passes.exr` })],
       ["without", row({ script: `c/${ME}/c1/v1/scene.py`, final: `c/${ME}/c1/v1/final.png` })],
     ]);
     const scenes = { ready: async () => ({ ok: true, version: "4.0.2" }), get: async (_u: string, id: string) => rows.get(id) ?? null } as unknown as SceneServiceT;
@@ -261,11 +261,13 @@ describe("the service and the door", () => {
     await a.ready();
     const w = (await a.inject({ method: "GET", url: "/v1/cinema/scenes/with" })).json();
     expect(w.glb).toMatch(new RegExp(`^/v1/cinema/media/c/${ME}/c1/v1/scene\\.glb\\?exp=\\d+&sig=[A-Za-z0-9_-]+$`));
+    expect(w.exr).toMatch(new RegExp(`^/v1/cinema/media/c/${ME}/c1/v1/passes\\.exr\\?exp=\\d+&sig=[A-Za-z0-9_-]+$`));
     expect(w.script).toContain("scene.py");
     // a signed link of ours, never the bucket's own address
     expect(w.glb).not.toMatch(/r2|amazonaws|https?:/);
     const wo = (await a.inject({ method: "GET", url: "/v1/cinema/scenes/without" })).json();
     expect("glb" in wo).toBe(false);
+    expect("exr" in wo).toBe(false);
     expect(wo.script).toBeTruthy();
   });
 
@@ -289,7 +291,7 @@ const SCENE_VIEW = (o: Record<string, unknown> = {}) => ({
   preview: "/v1/cinema/media/c/u1/lamp/1/preview-2.png?exp=1&sig=x", picture: "/v1/cinema/media/c/u1/lamp/1/final.png?exp=1&sig=x",
   views: ["/v1/cinema/media/c/u1/lamp/1/view-1.png?exp=1&sig=x", "/v1/cinema/media/c/u1/lamp/1/view-2.png?exp=1&sig=x"],
   reference: PIC.url, from: "p1", script: "/v1/cinema/media/c/u1/lamp/1/scene.py?exp=1&sig=x",
-  glb: "/v1/cinema/media/c/u1/lamp/1/scene.glb?exp=1&sig=x", ...o,
+  glb: "/v1/cinema/media/c/u1/lamp/1/scene.glb?exp=1&sig=x", exr: "/v1/cinema/media/c/u1/lamp/1/passes.exr?exp=1&sig=x", ...o,
 });
 
 async function screenOf(o: { sceneOver?: Record<string, unknown>; screen?: string; params?: Record<string, string>; scenes?: unknown; pictures?: unknown[]; render?: boolean; client?: "phone" | "desktop" } = {}) {
@@ -368,6 +370,11 @@ describe.each<"phone" | "desktop">(["phone", "desktop"])("the cinema bot's page 
     // beside the script, in that order
     expect(withIt.texts.indexOf("The Blender script")).toBeLessThan(withIt.texts.indexOf("The 3D model (GLB)"));
     expect(withIt.opens.some((u) => u.endsWith("/v1/cinema/media/c/u1/lamp/1/scene.glb?exp=1&sig=x"))).toBe(true);
+    // the passes sit beside the model, in a row of their own
+    expect(withIt.texts).toContain("Passes for compositing (EXR)");
+    expect(withIt.texts.indexOf("The 3D model (GLB)")).toBeLessThan(withIt.texts.indexOf("Passes for compositing (EXR)"));
+    expect(withIt.opens.some((u) => u.endsWith("/v1/cinema/media/c/u1/lamp/1/passes.exr?exp=1&sig=x"))).toBe(true);
+    expect((await screenOf({ client, screen: "bots.cinema.scene", params: { s: SCENE_VIEW().id }, sceneOver: { exr: undefined } })).texts).not.toContain("Passes for compositing (EXR)");
 
     const without = await screenOf({ client, screen: "bots.cinema.scene", params: { s: SCENE_VIEW().id }, sceneOver: { glb: undefined } });
     expect(without.lint).toEqual([]);

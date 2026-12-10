@@ -452,7 +452,8 @@ const SUBJECT_PY = `def cin_subject():
         if min(c.z for c in cs) < zmin - 0.02 * cd:
             floor = True
     R = min(max(R, 0.02), 0.6 * cd)
-    reach = max([(p - cam).length for p in far] + [cd + 5.0 * R])
+    reach = max([(p - cam).length for p in far]) if far else cd + 5.0 * R
+    reach = max(reach, cd * 1.2)
     return aim, cam, cd, R, zmin, floor, reach
 
 def cin_frame(aim, cam):
@@ -549,7 +550,7 @@ const SWEEP_PY = `def cin_backdrop(kind, colour, rough):
 
 const HAZE_PY = `def cin_haze(amount, outdoor):
     """Air that only hard light shows. A bounded volume round the camera that reaches the farthest thing: its density is set from
-    that distance, so 0.3 reads the same in a room and a valley (the share of light that gets through all of it is exp(-amount * 2.4)).
+    that distance, so 0.3 reads the same in a room and a valley (the share of light that gets through all of it is exp(-amount * 0.8)).
     The rig's soft lamps and a studio's sky are not allowed to light it (ray visibility), so it shows as beams, never as a milky
     wash over the blacks. Outdoors it is aerial perspective: scattered sky light, a little blue, near things clear, far ones pale."""
     half = 1.08 * CIN_FAR
@@ -567,7 +568,7 @@ const HAZE_PY = `def cin_haze(amount, outdoor):
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     v = nt.nodes.new("ShaderNodeVolumeScatter")
-    v.inputs["Density"].default_value = amount * 2.4 / CIN_FAR
+    v.inputs["Density"].default_value = amount * 0.8 / CIN_FAR
     v.inputs["Anisotropy"].default_value = 0.3 if outdoor else 0.65
     if outdoor:
         v.inputs["Color"].default_value = (0.78, 0.88, 1.0, 1.0)

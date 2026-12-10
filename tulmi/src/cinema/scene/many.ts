@@ -462,19 +462,22 @@ export function manyPy(scene: Scene): string[] {
   const sits: Obj[] = [];
   const repeats: Obj[] = [];
   const scatters: Obj[] = [];
+  const stands: Obj[] = [];
   walk(scene.objects, (o) => {
+    if (o.on) stands.push(o);
     for (const m of o.mods ?? []) if (m.kind === "cut" && m.with) cuts.push([o.id, m]);
-    if (o.sit) sits.push(o);
+    if (o.sit && !o.on) sits.push(o);
     if (o.repeat) repeats.push(o);
     if (o.scatter) scatters.push(o);
   });
-  if (!cuts.length && !sits.length && !repeats.length && !scatters.length) return [];
+  if (!cuts.length && !sits.length && !repeats.length && !scatters.length && !stands.length) return [];
 
   const out: string[] = ["", "# ---- cuts, standing on the ground, many from one"];
   const seed = scene.seed ?? 1;
   const needSit = sits.length > 0;
   if (needSit) out.push(SIT_PY);
-  if (repeats.some((o) => o.sit)) out.push(SIT_COPIES_PY);
+  if (repeats.some((o) => o.sit || o.on) || stands.length) out.push(SIT_COPIES_PY);
+  if (stands.length) out.push(DROP_PY);
   if (repeats.length || scatters.length) out.push(DUP_PY);
   if (cuts.length) out.push(CUT_PY);
   if (scatters.length) out.push(SCATTER_PY);
@@ -484,6 +487,17 @@ export function manyPy(scene: Scene): string[] {
   }
   // One at a time, parents first: a part's lowest point is only known once what it hangs from has settled.
   if (sits.length) out.push(`for _id, _z in [${sits.map((o) => `(${py(o.id)}, ${n(o.at[2])})`).join(", ")}]:`, `    sit_many([(BY[_id], _z)])`);
+
+  // Standing on a surface: after the cuts and the sits, before any copies. A thing that stands on a thing that stands on the
+  // ground comes after it.
+  if (stands.length) {
+    const depth = (o: Obj, seen = 0): number => {
+      const t = stands.find((x) => x.id === o.on);
+      return t && seen < 8 ? 1 + depth(t, seen + 1) : 0;
+    };
+    const ordered = stands.map((o, i) => ({ o, i, d: depth(o) })).sort((a, b) => a.d - b.d || a.i - b.i).map((x) => x.o);
+    out.push(`for _id, _on in [${ordered.map((o) => `(${py(o.id)}, ${py(o.on ?? "")})`).join(", ")}]:`, `    drop_on(BY[_id], BY[_on], drop_prep())`);
+  }
 
   // The deepest repeat first, so a repeated thing inside a repeated thing is copied whole with its parent.
   for (const o of [...repeats].reverse()) {
@@ -502,14 +516,15 @@ export function manyPy(scene: Scene): string[] {
       const sz = [0, 1, 2].map((k) => one(Array.isArray(r.size) ? r.size[k] : r.size, size3[k]!, i, 0.001, CAPS.reach));
       rows.push(`(${pos.map(n).join(", ")}, ${turn.map(rad).join(", ")}, ${sz.map(n).join(", ")})`);
     }
-    if (o.sit) out.push(`_sit = []`, `_bb = bbox_of(BY[${py(o.id)}])`);
+    if (o.sit || o.on) out.push(`_sit = []`, `_bb = bbox_of(BY[${py(o.id)}])`);
+    if (o.on) out.push(`_dg = drop_prep()`);
     out.push(`for _i, _r in enumerate([${rows.join(", ")}], 1):`);
     out.push(`    _c = dup_tree(BY[${py(o.id)}], _i)`);
     out.push(`    _c.location = _r[0:3]`);
     out.push(`    _c.rotation_euler = _r[3:6]`);
     out.push(`    _c.scale = _r[6:9]`);
-    if (o.sit) out.push(`    _sit.append((_c, _r[2]))`);
-    if (o.sit) out.push(`sit_copies(_sit, _bb)`);
+    if (o.on) out.push(`    _sit.append(_c)`, `for _c in _sit:`, `    drop_on(_c, BY[${py(o.on)}], _dg, _bb)`);
+    else if (o.sit) out.push(`    _sit.append((_c, _r[2]))`, `sit_copies(_sit, _bb)`);
   }
 
   for (const o of scatters) {

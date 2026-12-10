@@ -132,15 +132,23 @@ const PROBE_PY = `def cin_probe(samples, transparent):
 def cin_expose(target, transparent):
     """EV of exposure that put the probe's average on the target. One probe; a second with more samples only when the first
     asked for a lot, since four samples of a very dark frame are noisy."""
-    m = cin_probe(4, transparent)
-    if m is None:
-        return 0.0
-    e = math.log2(target / max(m[0], 1e-6))
-    if abs(e) > 3.5:
-        m2 = cin_probe(12, transparent)
-        if m2 is not None:
-            m = m2
-            e = math.log2(target / max(m[0], 1e-6))
+    # The air is not metered: a light meter reads the things in the picture, and the haze is laid over them afterwards.
+    airs = [o for o in bpy.data.objects if o.name.startswith("haze") and not o.hide_render]
+    for o in airs:
+        o.hide_render = True
+    try:
+        m = cin_probe(4, transparent)
+        if m is None:
+            return 0.0
+        e = math.log2(target / max(m[0], 1e-6))
+        if abs(e) > 3.5:
+            m2 = cin_probe(12, transparent)
+            if m2 is not None:
+                m = m2
+                e = math.log2(target / max(m[0], 1e-6))
+    finally:
+        for o in airs:
+            o.hide_render = False
     if m[1] < 1e-5:
         print("cinema: the picture is black; exposure left alone")
         return 0.0
