@@ -6,14 +6,15 @@
  *                the answer lands in `sent`, its attachment ref in the screen's list; uploadChip() draws both moments.
  *   VoiceRecord  listenAction() / voiceBars() / micBlockedNotice(): the phone records, /v1/transcribe-clean writes the
  *                words into the field; `voice` is "listening" · "busy" · "idle" and `level` follows the voice.
+ *                micKeys() / micAsk(): the same, as a key at the right end of a chat's type box, with its own ask first.
  *   AudioPlay    playButton() / playingLine(): one sound at a time from a server path; `playing` holds which and how far.
  *
  * Nothing here reads data. The state paths are fixed so the parts fit together on any screen: up, sent, voice, level,
- * micBlocked, playing.
+ * micBlocked, micAsk, playing.
  */
 import type { ActionRef, ActionSpec, Condition, Node, UploadPick } from "../../../../shared/types/sdui.js";
 import { AUDIO_PLAY_CAPABILITY, FILE_UPLOAD_CAPABILITY, VOICE_RECORD_CAPABILITY } from "../../../../shared/types/sdui.js";
-import { box, C, col, icon, labelled, meta, row, seq, statusMark, text, when, whenEq, type BotsCtx } from "./kit.js";
+import { box, C, card, col, icon, labelled, meta, primaryButton, row, seq, statusMark, text, when, whenEq, type BotsCtx } from "./kit.js";
 
 /** The most a file may be: the upload route's own limit (media/types.ts CAP_MAX); each kind has a lower cap it words itself. */
 const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
@@ -57,13 +58,16 @@ export function uploadPick(pick: UploadPick, list: string, then?: ActionRef): Ac
  * `max` is the ask door's own limit (routes/bots/botsShell.ts takes 8), and `appendState` drops the oldest past it,
  * so the two lists cannot run past what will be sent or get out of step with each other.
  */
-export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
   const max = o.max ?? 8;
   return {
     kind: "uploadFile", pick, path: "/v1/files", assignTo: "sent", progressTo: "up", maxBytes: UPLOAD_MAX_BYTES,
     onSuccess: seq(
       { kind: "appendState", path: o.list, value: "$state.sent.attachment", max },
       { kind: "appendState", path: o.shots, value: "$state.sent.pic", max },
+      // `sizes`: the size in words ("1.2 MB"), for a box that writes it under a file's name (ask.ts boxFiles). The ref
+      // itself only has the bytes, and `sent`, which has the words, is cleared just below. Same place in all three lists.
+      ...(o.sizes ? [{ kind: "appendState", path: o.sizes, value: "$state.sent.size", max } as ActionSpec] : []),
       // The chip above the bar is for ONE file on its way; with a list in the card, `sent` only muddles it.
       { kind: "clearState", path: "sent" },
       o.then,
@@ -78,18 +82,19 @@ export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; ma
  * The box runs this once for each file the paste carried (uploadFile pick "clipboard" takes it); `onCancel`: nothing was
  * there to take (a Paste key falls back to the clipboard's words).
  */
-export function pasteAdd(o: { list: string; shots: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+export function pasteAdd(o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
   return uploadAdd("clipboard", o);
 }
 
 /** Take the sent file off the ask. */
 const dropSent = (list: string): ActionRef => seq({ kind: "clearState", path: "sent" }, { kind: "clearState", path: list });
 
-const sending: Condition = { truthy: "up.name" };
+/** A file on its way (`up` holds its name, its pick kind and how far it is, 0-100 at `up.pct`). */
+export const sending: Condition = { truthy: "up.name" };
 const sentOne: Condition = { all: [{ truthy: "sent.name" }, { falsy: "up.name" }] };
 
 /** A bar in `segments` steps that fills as `path` (0-100) grows: plain boxes, so both clients draw it from state. */
-function stateBar(path: string, o: { color?: string; segments?: number; height?: number } = {}): Node {
+export function stateBar(path: string, o: { color?: string; segments?: number; height?: number } = {}): Node {
   const n = o.segments ?? 20;
   const h = o.height ?? 4;
   const step = 100 / n;
@@ -149,13 +154,13 @@ export const writingDown: Condition = { eq: ["voice", "busy"] };
 export const notListening: Condition = { all: [{ neq: ["voice", "listening"] }, { neq: ["voice", "busy"] }] };
 
 /** The voice bars: still while nobody speaks, each standing up as the voice gets louder (`level`, 0-1). */
-export function voiceBars(heights: number[], o: { live?: boolean } = {}): Node {
+export function voiceBars(heights: number[], o: { live?: boolean; color?: string } = {}): Node {
   const top = Math.max(...heights);
   // Each bar stands at its own loudness, so a voice fills them from the middle out.
   const order = heights.map((_, i) => Math.abs(i - (heights.length - 1) / 2));
   const far = Math.max(...order) || 1;
   return row(heights.map((h, i) => box([], {
-    width: 3, borderRadius: 2, backgroundColor: C.ink,
+    width: 3, borderRadius: 2, backgroundColor: o.color ?? C.ink,
     height: o.live ? { gte: ["level", Math.round((0.1 + 0.4 * (order[i]! / far)) * 10) / 10], then: h, else: 4 } : h,
   })), { gap: heights.length > 8 ? 3 : 2, height: top, alignItems: "center" });
 }
@@ -168,6 +173,72 @@ export function micBlockedNotice(): Node {
     text("Open Settings", { size: 13, weight: 600, lineHeight: 18 }),
   ], { gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: C.surface, alignSelf: "flex-start" },
   seq({ kind: "setState", path: "micBlocked", value: false }, { kind: "openSettings" })));
+}
+
+// ===================================================================== the mic key in a type box (the phone)
+
+/**
+ * THE MIC KEY IN A CHAT'S TYPE BOX (Talk, a bot's own chat). Tap it, speak, tap again: the words are written into the box after
+ * whatever is there, for the person to read and send. The same recordVoice as Ask's big mic (listenAction), so `voice` and
+ * `level` mean what they mean there.
+ *
+ * A TAP NEVER RAISES THE SYSTEM'S PROMPT ON ITS OWN (App Review 5.1.1(iv)). The key first asks the phone whether the microphone
+ * is allowed (checkPermission never prompts): allowed, it listens; not yet, the card above the box says why, and only its
+ * Continue asks the system (`primed`, as the call screen's card does). Refused for good, the notice offers Settings.
+ */
+export const MIC_ASK = "micAsk";
+
+const keyBox = (size: number, fill: string, children: Node[], onPress: ActionRef | undefined, label: string): Node =>
+  labelled(box(children, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill, alignItems: "center", justifyContent: "center", flexShrink: 0 }, onPress), label);
+
+/** The tap on a resting mic key: listen if the microphone is allowed, else open the card that says why (a second tap closes it). */
+function micTap(field: string): ActionSpec {
+  return {
+    kind: "condition", if: { truthy: MIC_ASK }, then: { kind: "setState", path: MIC_ASK, value: false },
+    else: { kind: "checkPermission", permission: "microphone", onGranted: listenAction(field), onDenied: { kind: "setState", path: MIC_ASK, value: true } } as ActionSpec,
+  };
+}
+
+/**
+ * The keys at the right end of an empty box: resting, the mic (on the light fill of the box's + key) and `beside` (Talk's voice
+ * mode key); listening, the voice standing up in bars and an ink key that stops; writing down, a working mark. `size`: the
+ * box's other keys' (36 in the "/" box, 40 beside the plain box's send).
+ */
+export function micKeys(field: string, o: { size?: number; beside?: Node[] } = {}): Node[] {
+  const s = o.size ?? 36;
+  return [
+    when(notListening, row([
+      keyBox(s, C.surface, [icon("mic", { size: Math.round(s * 0.5) })], micTap(field), "Speak, and it is written in the box"),
+      ...(o.beside ?? []),
+    ], { gap: 8, alignItems: "center" })),
+    when(listening, row([
+      voiceBars([5, 10, 15, 10, 5], { live: true }),
+      keyBox(s, C.ink, [box([], { width: 12, height: 12, borderRadius: 3, backgroundColor: C.paper })], listenAction(field), "Listening. Tap when you're done"),
+    ], { gap: 10, alignItems: "center" })),
+    when(writingDown, keyBox(s, C.surface, [statusMark("working", { color: C.ink, size: 10 })], undefined, "Writing down what you said")),
+  ];
+}
+
+/**
+ * Above the box: the card that asks for the microphone before the system does (its Continue is the only way to the prompt), and
+ * the notice for a microphone refused for good. `name`: who listens ("X0").
+ */
+export function micAsk(field: string, name: string): Node[] {
+  const off: ActionSpec = { kind: "setState", path: MIC_ASK, value: false };
+  const ask: ActionSpec = {
+    kind: "requestPermission", permission: "microphone", primed: true,
+    onGranted: seq(off, listenAction(field)),
+    onDenied: seq(off, { kind: "toast", message: `${name} can't hear you yet. Allow the microphone to speak.` }),
+    onBlocked: seq(off, { kind: "setState", path: "micBlocked", value: true }),
+  } as ActionSpec;
+  return [
+    when({ truthy: MIC_ASK }, card([
+      text(`Let ${name} hear you`, { size: 16, weight: 600, lineHeight: 21 }),
+      meta(`${name} uses the microphone to write down what you say, in this box. Next, your phone asks you.`, { size: 13, lineHeight: 18 }),
+      row([primaryButton("Continue", ask, { size: "md" })]),
+    ], { gap: 10 })),
+    micBlockedNotice(),
+  ];
 }
 
 // ===================================================================== play a sound

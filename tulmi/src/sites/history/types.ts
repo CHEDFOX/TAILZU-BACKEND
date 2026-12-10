@@ -103,7 +103,7 @@ export interface SitePortrait {
   did?: DidView[];
 }
 
-export interface DidView { kind: "cart" | "found" | "arrived"; title: string; line?: string; at: number; image?: string }
+export interface DidView { kind: "cart" | "found" | "arrived" | "placed"; title: string; line?: string; at: number; image?: string }
 
 /** The taste as a screen and a bot see it: the conclusions, never the evidence numbers behind them. */
 export interface TasteView {
@@ -138,4 +138,15 @@ export interface OrderOption {
   image?: string;
   /** Who took it, for a free photo whose licence asks for a credit. */
   credit?: string;
+  /** What the site asks for it, in rupees, as its own page showed (sites/research). */
+  price?: number;
+  /** The site's own rating out of 5 and how many gave it. */
+  rating?: number;
+  ratings?: number;
+  /** The researched best pick (sites/research): drawn as "Best pick", with a buyer's words. */
+  best?: true;
+  /** A drawback buyers mention, in a buyer's own words, checked on the page it came from. */
+  caveat?: string;
+  /** What was looked at to choose: "Compared 12 on Amazon · read 5 reviews". */
+  looked?: string;
 }

@@ -1,5 +1,78 @@
 # Being built right now (read before you start)
 
+## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
+
+On the phone, what is on the message being written is drawn inside the rounded type box, in a row across its top, the way a chat
+app shows it: each picture as itself in a 64 pt rounded square with a round × on its corner that takes that one off, any other file
+as a tile with its name and size, a file still on its way dimmed with a thin bar, several side by side scrolling sideways (wrapping
+on a build without `ScrollX`). A picture pasted into the box lands there the same way as an inserted one. With files and no words the
+box's own send stands where the mic and voice keys stand (the field shows its arrow only for words); the plain box's send and Enter
+send files with no words. The upload chip and the strip above the box are gone on the phone; the voice strip, the mic card, the ask
+moment and the insert card stay. Talk's "/" box, Talk's plain box and every bot's own chat bar. A third list, `attachSizes`, rides
+beside `attach` and `shots` (sizes in words) and moves with them through a pick, a paste, a ×, a send and a failed send. Not done: no
+picture before the upload ends (the apps keep no address for a file on its way), no × on a file on its way (nothing cancels an
+upload), a video is a tile. **The window has the same row in its box when it says `BoxFiles`** (a window release that draws an
+Image bound to state, a sideways Scroll, a key over a tile's corner, and a pasted or dropped picture joining the row; being built in
+TAILZU-DESKTOP): Talk's box and a bot's chat box, sideways because of `BoxFiles` (the window has no `ScrollX`), the box's send laid
+over the field's faint arrow, Talk's box neither growing nor shrinking in the window's page. Every window out today gets exactly the
+tree it had. **The keys are level with the words**: the pictures had the placeholder 20 px above the keys because the render check
+drew the "/" field two rows tall (fixed in `scripts/bots-render`, `phone/react-native.js`; a phone was right); the + outside a bot's
+chat box really was 4 (plain box) or 8 ("/" box) below the words on the phone, and is now lifted to their middle (`chatBar`; this
+changes the chat bar's tree for phones that can attach). Home's ask bar, the Ask screen and Xode's task bar are unchanged. Server
+only, works on the shipped phone app; a build that cannot attach and every window without `BoxFiles` get the tree they had, byte for
+byte. No migration.
+
+Holds: `tulmi/src/experience/bots/ask.ts` (`boxFiles`, `boxSend`, `FILES_ON`, `INSERT_PATHS.sizes`, `insertCard` `sizes`),
+`media.ts` (`uploadAdd` / `pasteAdd` `sizes`, `stateBar` and `sending` exported), `askMoment.ts` (`MomentFiles.sizes`, `start`,
+`failed`, `done`), `screens/bots/parts.ts` (`inputBox` `top`, `sendField` `files`, `sendToBot` `sizes`, `chatBar`),
+`screens/bots/talkDoor.ts` (`filesInBox`, `bar`, `send`), `tests/box-files.test.ts`, `tests/talk-voice.test.ts` (the keys' and the
+plain send's conditions now say "and nothing on the message"), docs/talk-door.md 3a, docs/renderer.md, archi.md. The window and the
+level keys: `shared/types/sdui.ts` (`BOX_FILES_CAPABILITY`), `kit.ts` (`canBoxFiles`), `ask.ts` (`boxSendKey`, `insertCard`'s
+pictures), `parts.ts` (`inputBox` `keep`, `chatBar` the window and the lifted +), `talkDoor.ts` (`filesInBox`, `bar`),
+`tests/box-files-window.test.ts`, `scripts/bots-render/phone/react-native.js` and `render.ts` (the field's height,
+`BOTS_RENDER_DESKTOP`). Remove this item when it lands.
+
+## 9 Dec: TALK BY VOICE, RIGHT IN TALK (the mic key, and a hands-free conversation in the chat; capability `VoiceRealtime` for live)
+
+A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box for
+you to send. Beside it in Talk, the voice key (a bold white soundwave on an ink circle) starts a hands-free conversation with Xobe, or
+with the bot chosen on the switcher, **inside Talk's chat**: a compact strip above the box says Connecting, Listening, Thinking,
+Speaking or Paused with the newest words and holds pause and End; the thread keeps up under it by quiet live reloads, the box still
+types and sends, and taps on the thread that only refreshed wait for the quiet reload instead, so the conversation carries on. The
+separate talking screen `bots.talk.voice` is gone. On a phone whose binary says `VoiceRealtime` (8.9.3 and later) it is one live
+voice conversation, the way Nudj's call does it: the phone talks straight to the voice service over WebRTC, both sides speak, nobody
+taps between turns, and every question the voice cannot answer itself goes through Talk's own door (`POST /v1/botsapp/talk`, mode
+"voice") on the server's side connection, so Talk's rules all apply and the turns are kept in the chat (and published, so the thread
+keeps up). What is typed meanwhile is told to the voice. Anything that cannot start or breaks falls back to the turn loop with no
+tap; every other phone that can talk back gets the turn loop (`VoiceLive`, `LiveWords`, `DoubleTap`, `BotCall`). The door adds
+`spoken`, `shown` and `more` to an answer only for mode "voice". Also: a send that fails now puts the words back into a "/" field
+(`draft.text`, `sayDraft.text`) instead of over its draft. Server only, on the shipped app; every other build and the window get Talk
+exactly as it was. **Live needs `OPENAI_API_KEY` on the server**; without it, or with the switch off, it is the turn loop. Env
+switches (all optional): `TALK_REALTIME` (default true), `TALK_RT_ALLOW` (empty = everyone), `TALK_RT_MAX_SEC` (900),
+`TALK_RT_IDLE_SEC` (60). No migration. Not yet tried on a real phone with a real key; whether the voice service takes the items a
+typed message is told as is for the real service to show.
+
+Holds: `tulmi/src/experience/bots/screens/bots/talkVoice.ts` (the conversation: state under `v`, actions, key, card, strip,
+`quietTaps`), `talkDoor.ts` (`bar`, `send`, `whileTalking`, `talkPage`), `askMoment.ts` (`failed` `back`, `shown`), `media.ts`
+(`micKeys`, `micAsk`), `parts.ts` (`sendField` `empty`, `sendToBot`, `chatBar`), `screens/bots.ts` and `ids.ts` (the old screen
+removed), `live/topics.ts`, `tulmi/src/botsBots/talkSpoken.ts`, `talkLive.ts` (`told`, publishing kept pairs), `talkLiveWords.ts`
+(`typedItems`, `TALK_ASK_HEADER`), `talkLiveSwitch.ts`, `routes/bots/talkLive.ts` (registered in `routes/bots/botsBots.ts`; the
+ask's mark), `routes/bots/botsTalk.ts` (`mode`, telling a live conversation), `config.ts` (`TALK_*`), `.env.example`,
+`tests/talk-voice.test.ts`, `tests/talk-live.test.ts`, `tests/primed.test.ts`. Remove this item when it lands. docs/talk-door.md 6e.
+
+## 9 Dec: THE TYPE BOX REMEMBERS (capability `DraftKeep`)
+
+What a person has typed in Talk's box or a bot's chat box and not sent is now kept on their account: still there after the app
+is closed, and on their other devices (the clients save as they type and read on opening; the server keeps one small value a box
+and tells their other open devices when it changed). **Migration 0132** (`type_drafts`): run it; until then a read says nothing
+is kept and a write answers 503 `not_kept`, and nothing else breaks. Deploy the server first, then the app and desktop builds.
+
+Holds: `supabase/migrations/0132_type_drafts.sql`, `tulmi/src/drafts/store.ts`, `routes/bots/botsDrafts.ts` (registered in
+`routes/bots/botsBots.ts`), `botsBots/rows.ts` (`type_drafts`), `live/topics.ts` (`draftTopic`), `shared/types/sdui.ts`
+(`DRAFT_KEEP_CAPABILITY`, `DraftKeepProps`, `keep` on `MentionFieldProps` and `TextFieldExtras`), `experience/bots/kit.ts`
+(`canKeepDraft`, `keepDraft`), `bots/screens/bots/talkDoor.ts` (`bar`), `parts.ts` (`field`, `sendField`, `chatBar`),
+`tests/drafts.test.ts`. Remove this item when it lands. docs/drafts.md.
+
 ## 8 Dec: THE LAUNCH FLIES TO XOBE'S FACE (format 3, capability `LaunchFace`)
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`

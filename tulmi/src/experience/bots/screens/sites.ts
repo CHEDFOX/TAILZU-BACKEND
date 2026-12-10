@@ -13,7 +13,7 @@
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta,
-  page, row, SCREENS, seq, siteView, text, title,
+  listCard, page, row, SCREENS, sectionLabel, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
 import {
@@ -27,6 +27,9 @@ import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
 import { oops } from "./keybotParts.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
+import type { DossierGroup } from "./sites/dossier.js";
+import type { DossierView } from "../../../sites/dossier/types.js";
+import type { SiteCategory } from "../../../sites/known.js";
 
 /**
  * "Sign in": opens the panel screen at the site's OWN sign-in page where the catalog knows it (src/sites/catalog.ts),
@@ -38,16 +41,58 @@ function signInButton(site: string): Node {
   return button("Sign in", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }, { kind: "secondary", size: "md" });
 }
 
+/** What each kind of site is, in the words a row says it by. */
+const WHAT_IT_IS: Readonly<Record<SiteCategory, string | undefined>> = {
+  food: "Food delivery", grocery: "Groceries", shopping: "Shopping", fashion: "Fashion", pharmacy: "Pharmacy", travel: "Travel booking",
+  stays: "Stays", tickets: "Tickets", parcels: "Parcels", bills: "Bills and recharges", finance: "Money", learning: "Learning", other: undefined,
+};
+
+/**
+ * THEIR SITES, LISTED BY WHAT THEY ARE: each group's title and the sites of theirs in it, in the order the server grouped them
+ * (src/sites/dossier). A site the groups do not name is kept, under "Other". Without groups (dossiers unavailable) it is
+ * today's one flat list, and no title.
+ */
+export function groupedSites(logins: readonly SiteLoginView[], groups?: readonly DossierGroup[]): Array<{ title?: string; rows: Array<{ login: SiteLoginView; view?: DossierView }> }> {
+  if (!groups?.length) return logins.length ? [{ rows: logins.map((login) => ({ login })) }] : [];
+  const out: Array<{ title?: string; rows: Array<{ login: SiteLoginView; view?: DossierView }> }> = [];
+  const used = new Set<string>();
+  for (const g of groups) {
+    const rows = g.sites.flatMap((view) => {
+      const login = logins.find((l) => l.site === view.site);
+      if (!login || used.has(login.site)) return [];
+      used.add(login.site);
+      return [{ login, view }];
+    });
+    if (rows.length) out.push({ title: g.title, rows });
+  }
+  const rest = logins.filter((l) => !used.has(l.site)).map((login) => ({ login }));
+  if (rest.length) {
+    const other = out.find((g) => g.title === "Other");
+    if (other) other.rows.push(...rest);
+    else out.push({ title: "Other", rows: rest });
+  }
+  return out;
+}
+
+/** Their sites as lists, a section to each group with the group's title over it (`row` draws one site: connectedSite is its words). */
+export function connectedGroups(logins: readonly SiteLoginView[], groups: readonly DossierGroup[] | undefined, row: (l: SiteLoginView, view?: DossierView) => Node): Node[] {
+  return groupedSites(logins, groups).map((g) => {
+    const list = listCard(g.rows.map((r) => row(r.login, r.view)));
+    return g.title ? col([sectionLabel(g.title), list], { gap: 8 }) : list;
+  });
+}
+
 /**
  * A SITE THEY CONNECTED, AS CONNECTED APPS LISTS IT (screens/you.ts bots.apps), beside their apps: its name, how it is
  * held, and the one thing to do with it. A slip that stopped working offers the sign-in where this build can draw one;
  * otherwise Disconnect, which forgets the slip here and does not sign them out of the site itself.
  */
-export function connectedSite(ctx: BotsCtx, l: SiteLoginView): { name: string; sub: string; action: Node } {
+export function connectedSite(ctx: BotsCtx, l: SiteLoginView, d?: DossierView): { name: string; sub: string; action: Node } {
   const name = catalogFor(l.site)?.name ?? l.site;
   // The app reads these, and the sign-in is the account's, kept with it (docs/sites.md): so it is not "on this phone".
   const held = l.onPhone ? "Signed in on all your devices" : "Signed in";
-  const sub = l.needsSignIn ? SIGN_IN_AGAIN : l.who || held;
+  const what = d && d.category !== "unknown" ? WHAT_IT_IS[d.category] : undefined;
+  const sub = [what, l.needsSignIn ? SIGN_IN_AGAIN : l.who || (what ? "" : held)].filter(Boolean).join(" · ");
   const disconnect = button("Disconnect", call("DELETE", signOutPath(l.site), undefined, {
     ok: seq(toast(`${name} disconnected`), refresh),
     fail: oops("Couldn't disconnect that site. Try again."),
@@ -170,8 +215,9 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   }
   const entry = catalogFor(site);
   const name = entry?.name ?? site;
+  // Their first reads of the site start at once, on its own page (screens/sites/forYou.ts).
   const connected = call("POST", `${SITES_API}/connected`, { site }, {
-    ok: seq(toast(`Connected to ${name}`), { kind: "navigateBack" }, refresh),
+    ok: seq(toast(`Connected to ${name}`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
   return page(ctx, {

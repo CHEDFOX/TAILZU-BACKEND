@@ -7,14 +7,18 @@
  *   GET    /v1/botsapp/bots/sites/portrait/:site            -> { portrait, reader? }    one site's
  *   POST   /v1/botsapp/bots/sites/history/:site/read { url, title, text, elements }
  *                                                           -> { outcome, added }      the orders page, read on the phone
- *   DELETE /v1/botsapp/bots/sites/history/:site             -> { ok }                  forget everything learned there
+ *   DELETE /v1/botsapp/bots/sites/history/:site             -> { ok }                  forget everything learned there (its
+ *                                                                                      dossier and research too)
  *   POST   /v1/botsapp/bots/sites/did { site, ref, title, line? } -> { ok }             a cart filled on the phone, for "Done for you"
+ *   POST   /v1/botsapp/bots/sites/placed { site, ref, title, line?, image?, pay } -> { ok }
+ *                                                                                      an order taken through checkout on the phone
  *   POST   /v1/botsapp/bots/sites/order/plan { words, tz }  -> { options, line }       what X0 would order for them now
  *
  * There is no route that places an order. An order is a screen (screens/sites/order.ts) that opens the site on their
- * phone and fills the cart while they watch; they pay on the site, as themselves.
+ * phone and fills the cart while they watch; they pay on the site, as themselves. `placed` only hears that it happened.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../sites/gate.js";
 import { readOrderAsk } from "../../sites/history/ask.js";
@@ -33,6 +37,18 @@ const body = (req: FastifyRequest): Record<string, unknown> =>
   (req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
 const param = (req: FastifyRequest, k: string): string => String((req.params as Record<string, unknown>)[k] ?? "").trim().toLowerCase();
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** Words for a line on a screen: one line, no control characters, capped. */
+const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
+
+/** What the order screen says was placed. Strings are held to a little over what is kept, and clipped to it. */
+const PlacedBody = z.object({
+  site: z.string().max(300),
+  ref: z.string().max(200),
+  title: z.string().max(1000),
+  line: z.string().max(1000).optional(),
+  image: z.string().max(2000).optional(),
+  pay: z.enum(["cod", "online"]),
+});
 
 /** What the watcher saw arrive (src/sites/service.ts list): a delivery is something done for them too. */
 export type WatchesOf = (userId: string) => Promise<Array<{ site: string; label: string; state: string; card?: { title: string; line: string }; readAt?: number }>>;
@@ -46,7 +62,11 @@ async function withArrivals(p: SitePortrait, userId: string, watches?: WatchesOf
   return { ...p, did: [...(p.did ?? []), ...arrived].sort((a, b) => b.at - a.at).slice(0, 8) };
 }
 
-export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: { histories: SiteHistories; watches?: WatchesOf; now?: () => number }): void {
+export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: {
+  histories: SiteHistories; watches?: WatchesOf; now?: () => number;
+  /** What else was learned of them on a site (its dossier, its research), cleared with its history. */
+  forget?: (userId: string, site: string) => Promise<void>;
+}): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
 
@@ -108,7 +128,23 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
   }));
 
   app.delete(`${AREA}/history/:site`, RL, run(async (user, req) => {
-    await o.histories.forget(user.id, param(req, "site"));
+    const site = param(req, "site");
+    await o.histories.forget(user.id, site);
+    await o.forget?.(user.id, site).catch(() => undefined);
+    return { ok: true };
+  }));
+
+  // An order taken through checkout on their phone (screens/sites/order.ts onComplete). Noted once per `ref`, and the site's
+  // orders page made due, so the next read confirms it from the site's own words.
+  app.post(`${AREA}/placed`, RL, run(async (user, req) => {
+    const b = PlacedBody.safeParse(body(req));
+    if (!b.success) throw new SiteError("bad_request", "That isn't an order I know of.", 400);
+    const ref = b.data.ref.trim().slice(0, 40).replace(/[^a-z0-9-]/gi, ""), title = clean(b.data.title, 120);
+    if (!ref || !title) throw new SiteError("bad_request", "That isn't an order I know of.", 400);
+    const line = clean(b.data.line, 160), image = str(b.data.image, 600);
+    await o.histories.notePlaced(user.id, str(b.data.site, 120).toLowerCase(), {
+      ref, title, pay: b.data.pay, ...(line ? { line } : {}), ...(image ? { image } : {}),
+    });
     return { ok: true };
   }));
 

@@ -8,6 +8,7 @@
  *   phoneRead(userId, site, p) what the orders page said, read on their phone: orders read out of it and kept
  *   portrait / portraits       what their orders add up to, per site
  *   histories(userId)          the orders themselves, for the planner
+ *   notePlaced(userId, site, o) an order taken through checkout on their phone: noted, and the orders page due again
  *   forget(userId, site)       everything learned from that site, gone
  *
  * THE MANNERS ARE THE WATCHER'S (src/sites/service.ts), and stricter: one read of one page, at most twice a day on the phone,
@@ -16,13 +17,13 @@
  *
  * Nothing here can press, type or spend. Ordering is somewhere else (screens/sites/order.ts), and starts with a person's tap.
  */
-import { mergePlaces, placesOf, splitNav } from "../map.js";
+import { keepMap } from "../mapKeep.js";
 import { createHash } from "node:crypto";
 import { catalogFor } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed, siteOf } from "../gate.js";
 import { looksSignedOut } from "../read.js";
 import { SiteError, ordersPageOf } from "../service.js";
-import { homeOf, linksOf } from "../ordersPage.js";
+import { homeOf } from "../ordersPage.js";
 import { siteStore, type SiteLogin, type SiteStore } from "../store.js";
 import type { VisitedPage } from "../../web/browser/types.js";
 import { mergeOrders, readOrders, type OrdersDeps } from "./orders.js";
@@ -195,24 +196,9 @@ export class SiteHistories {
     return this.learn(userId, site, await this.mapped(userId, site, login, page), { due: async () => true });
   }
 
-  /**
-   * THE MAP OF THE SITE, FROM A PAGE READ AS THEM (sites/map.ts): the page's own links to their cart, addresses, returns, help
-   * and the rest join what is kept with the login. The phone's read carries them as a block above the words, which is taken
-   * off here, so the model that reads the orders never sees an address; the server's own read has them on its elements.
-   * Written only when the map changed. A signed-out page teaches nothing: its links are the sign-in's.
-   */
-  private async mapped<P extends Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">>(userId: string, site: string, login: SiteLogin, page: P): Promise<P> {
-    const nav = splitNav(page.text, site);
-    const clean = nav.text === page.text ? page : { ...page, text: nav.text };
-    let host = "";
-    try { host = new URL(page.finalUrl).hostname.toLowerCase(); } catch { return clean; }
-    if (!(host === site || host.endsWith(`.${site}`)) || looksSignedOut({ ...clean, state: { cookies: [] } })) return clean;
-    const found = mergePlaces(nav.places, placesOf(linksOf(page), site));
-    if (!found.length) return clean;
-    const had = login.places ?? [];
-    const now = mergePlaces(had, found);
-    if (JSON.stringify(now) !== JSON.stringify(had)) await this.logins.setPlaces(userId, site, now).catch(() => undefined);
-    return clean;
+  /** The map of the site from this page (sites/mapKeep.ts): its nav block off the words, its places kept with the login. */
+  private mapped<P extends Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">>(userId: string, site: string, login: SiteLogin, page: P): Promise<P> {
+    return keepMap(this.logins, userId, site, login, page);
   }
 
   private async learn(userId: string, site: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, o: { due: () => Promise<boolean> }): Promise<{ outcome: HistoryOutcome; added: number }> {
@@ -383,6 +369,28 @@ export class SiteHistories {
     await this.store.addDid(userId, site, {
       ref: `cart:${c.ref}`, kind: "cart", title: c.title, ...(c.line ? { line: c.line } : {}), ...(image ? { image } : {}), at: this.now(),
     });
+  }
+
+  /**
+   * AN ORDER TAKEN THROUGH CHECKOUT ON THEIR PHONE (screens/sites/order.ts): noted once per order under "Done for you", and the
+   * site's orders page made due, so the next read on the phone confirms it from the site's own words rather than ours. Once
+   * per `ref`: the same order told twice notes nothing and moves nothing.
+   */
+  async notePlaced(userId: string, rawSite: string, c: { ref: string; title: string; line?: string; image?: string; pay: "cod" | "online" }): Promise<{ noted: boolean }> {
+    const site = siteOf(rawSite);
+    await this.allowed(userId, site);
+    const ref = `placed:${c.ref}`;
+    if ((await this.store.didOf(userId, site, 50)).some((d) => d.ref === ref)) return { noted: false };
+    const image = safeImage(c.image, site);
+    const line = c.line ?? (c.pay === "cod" ? "Cash on delivery" : "Paid online");
+    await this.store.addDid(userId, site, { ref, kind: "placed", title: c.title, line, ...(image ? { image } : {}), at: this.now() });
+    const mark = await this.store.mark(userId, site);
+    if (mark.readAt && !(await this.due(userId, site))) {
+      await this.store.setMark(userId, site, {
+        readAt: this.now() - HISTORY_EVERY_MS, ...(mark.hash ? { hash: mark.hash } : {}), ...(mark.outcome ? { outcome: mark.outcome } : {}),
+      });
+    }
+    return { noted: true };
   }
 
   async forget(userId: string, rawSite: string): Promise<void> {

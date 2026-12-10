@@ -16,6 +16,7 @@
  * When they have no history at all there is no plan: Talk answers in words, as it did before.
  */
 import { catalogFor } from "../catalog.js";
+import { searchUrlOf } from "../known.js";
 import { kindOf } from "./kinds.js";
 import { rebuysOf } from "./taste/features.js";
 import type { OrderAsk } from "./ask.js";
@@ -52,7 +53,7 @@ export function startUrl(site: string, place: string, link?: string): string {
       if (u.protocol === "https:" && (u.hostname === site || u.hostname.endsWith(`.${site}`))) return u.href;
     } catch { /* a link that is not an address is no link */ }
   }
-  const search = catalogFor(site)?.search;
+  const search = searchUrlOf(site);
   return search ? search.replace("{q}", encodeURIComponent(place)) : `https://www.${site}/`;
 }
 
@@ -213,7 +214,7 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
   const all = usable.flatMap(combosOf).map((c) => score(c, ask, slot, day, nowLocal, newest?.key));
   const named = ask.want.length ? all.filter((x) => matches(x.c, ask.want) > 0) : all;
   const tried = new Set(all.map((x) => norm(x.c.place)));
-  const home = usable.find((h) => catalogFor(h.site)?.search)?.site ?? usable[0]!.site;
+  const home = usable.find((h) => searchUrlOf(h.site))?.site ?? usable[0]!.site;
   const picks = [...live, ...usable.flatMap((h) => h.picks ?? [])];
   const found = bestDiscovery(picks, ask, tried);
   const chooser = usable.find((h) => h.chooser)?.chooser ?? "balanced";
@@ -247,7 +248,7 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
     // Something they have never had here: what the web found for it, else the site's own search, then what they usually have.
     add(discovery);
     if (!discovery) {
-      const site = ask.site && catalogFor(ask.site)?.search ? ask.site : usable.find((h) => catalogFor(h.site)?.search)?.site;
+      const site = ask.site && searchUrlOf(ask.site) ? ask.site : usable.find((h) => searchUrlOf(h.site))?.site;
       const words = ask.want.join(" ");
       if (site) add({ site, place: words, items: [], search: true, url: startUrl(site, words), why: `You haven't ordered ${words} on ${catalogFor(site)?.name ?? site} before. I'll open its search.` });
     }
@@ -287,7 +288,7 @@ export function readyFor(h: SiteHistory, now: number, tz = 330): OrderOption[] {
  */
 export function planFromLogins(logins: readonly string[], ask: OrderAsk): OrderOption[] {
   const hosts = logins.map((l) => l.toLowerCase().replace(/^www\./, ""));
-  const usable = hosts.filter((h) => catalogFor(h)?.search);
+  const usable = hosts.filter((h) => searchUrlOf(h));
   const site = (ask.site && usable.includes(ask.site) ? ask.site : undefined)
     ?? usable.find((h) => !ask.kind || kindOf(h).kind === ask.kind)
     ?? (ask.kind ? undefined : usable[0]);
@@ -317,7 +318,7 @@ export function starterPicks(logins: readonly string[], ask: OrderAsk, now: numb
   const named = ask.want.filter((w) => !DIET.has(w));
   if (named.length || (ask.kind && ask.kind !== "food")) return planFromLogins(logins, { ...ask, want: named.length ? named : ask.want });
   const hosts = logins.map((l) => l.toLowerCase().replace(/^www\./, ""));
-  const site = (ask.site && hosts.includes(ask.site) ? ask.site : undefined) ?? hosts.find((h) => catalogFor(h)?.search && kindOf(h).kind === "food");
+  const site = (ask.site && hosts.includes(ask.site) ? ask.site : undefined) ?? hosts.find((h) => searchUrlOf(h) && kindOf(h).kind === "food");
   if (!site) return planFromLogins(logins, ask);
   const name = catalogFor(site)?.name ?? site;
   const slot = ask.slot ?? slotOf(hourOf(localNow(now, tz)) ?? 20);

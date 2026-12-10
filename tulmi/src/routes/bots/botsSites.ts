@@ -15,7 +15,8 @@
  *   POST   /v1/botsapp/bots/sites/watch { url, label } -> { view }    start watching a thing on a site they are signed in to
  *   DELETE /v1/botsapp/bots/sites/watch/:id            -> { view }    stop watching it
  *   POST   /v1/botsapp/bots/sites/check/:id            -> { view }    look now, if the floor allows (the pull-to-refresh)
- *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere
+ *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere, and
+ *                                                                      forget what was learned of them there (dossier, research)
  *   GET    /v1/botsapp/bots/sites/session/:site        -> { cookies, storage } | 404   the account's session for one site, to the
  *                                                                      person's own app (no-store); 404 = signed out everywhere
  *   PUT    /v1/botsapp/bots/sites/session/:site { cookies, storage? } -> { ok }   the app's site view sends the session back, after a
@@ -80,6 +81,8 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   sites: Sites; panels?: Panels; now?: () => number;
   /** Our web search, for a site's name we do not know (Find). Without it, Find answers what typing does. */
   webSearch?: (q: string, opts: SearchOptions) => Promise<SearchOutcome>;
+  /** What else was learned of them on a site (its dossier, its research), cleared when they sign out of it. */
+  forget?: (userId: string, site: string) => Promise<void>;
 }): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
@@ -241,7 +244,10 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   }));
 
   app.delete(`${AREA}/sites/:site`, RL, run(async (user, req) => {
-    await o.sites.signOut(user.id, param(req, "site").toLowerCase());
+    const site = param(req, "site").toLowerCase();
+    await o.sites.signOut(user.id, site);
+    // Signed out is signed out: what was kept of them there goes too, and a failure there never undoes the sign-out.
+    await o.forget?.(user.id, site).catch(() => undefined);
     return { view: await view(user.id) };
   }));
 

@@ -473,6 +473,14 @@ describe("signed in on the phone (SiteView)", () => {
     expect(done).not.toContain("$event");
   });
 
+  it("once they are through, the app opens that site's page, so its first reads start at once", async () => {
+    const d = await panel(PHONE_CAN, {}, "https://www.swiggy.com/auth");
+    const done = d.nodes.find((n) => n.type === "SiteView")!.on!.onComplete as { onSuccess: { actions: Array<Record<string, unknown>> } };
+    const go = done.onSuccess.actions.find((a) => a.kind === "navigate");
+    expect(go).toEqual({ kind: "navigate", screenId: "bots.site.portrait", params: { site: "swiggy.com" }, replace: true });
+    expect(done.onSuccess.actions.some((a) => a.kind === "navigateBack")).toBe(false);
+  });
+
   it("an address off the list draws a line, not a browser", async () => {
     const d = await panel(PHONE_CAN, {}, "https://evil.example/login");
     expect(d.nodes.some((n) => n.type === "SiteView")).toBe(false);

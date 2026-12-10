@@ -1274,6 +1274,15 @@ export const TEXT_SELECT_CAPABILITY = "TextSelect";
 export const COPY_IMAGE_CAPABILITY = "CopyImage";
 /** Declared by a build whose boxes take a pasted picture (on.onPasteFiles) and whose uploadFile knows pick "clipboard". */
 export const PASTE_FILES_CAPABILITY = "PasteFiles";
+/**
+ * NOT A COMPONENT (the window): what is on the message can be drawn INSIDE the type box, as the phone draws it (docs/talk-door.md
+ * 3a). The window draws a `Scroll` with `props.horizontal` sideways, an Image whose `source` is bound to state (`bind.source`, an
+ * `{ url }` spec), a small round key laid over a tile's corner (position absolute), and the rest of the row's plain Stacks and
+ * Text; and a picture pasted or dropped into its box runs the box's on.onPasteFiles, so it joins the row. To a window that says it,
+ * Talk's bar and a bot's chat bar draw the row in the box (ask.ts boxFiles); every other window keeps the chip and the strip above
+ * its box. The phone needs no name for this: it has drawn all of it since FileUpload and ScrollX.
+ */
+export const BOX_FILES_CAPABILITY = "BoxFiles";
 
 // ---------------------------------------------------------------------------
 // 3e. A live page, and the outbox (docs/bots-app.md, "Live views" and "Offline")
@@ -1718,6 +1727,8 @@ export interface MentionDraft {
   bot: string; botName: string; thingId: string; thingTitle: string;
 }
 export interface MentionFieldProps {
+  /** DRAFT_KEEP_CAPABILITY: keep the unsent words on the account (docs/drafts.md); absent for a build that does not say DraftKeep. */
+  keep?: DraftKeepProps;
   life: string;
   placeholder: string;
   draftPath: string;
@@ -1793,7 +1804,14 @@ export interface TextFieldExtras {
   keyboard?: "text" | "email" | "code";
   autoFocus?: boolean;
   maxLength?: number;
+  /** DRAFT_KEEP_CAPABILITY: keep the unsent words on the account (see DraftKeepProps). A TextField's props are loose, so this is its shape, sent only to a build that says DraftKeep. */
+  keep?: DraftKeepProps;
 }
+
+/** A build that keeps a type box's unsent words on the account (docs/drafts.md). */
+export const DRAFT_KEEP_CAPABILITY = "DraftKeep";
+/** Where a type box keeps its unsent words: the box's name on the account, and the path it reads and writes them at. */
+export interface DraftKeepProps { box: string; path: string }
 
 // ---------------------------------------------------------------------------
 // 3j. People as their own tiny bots, and the messages' face (docs/spaces.md "How people look")

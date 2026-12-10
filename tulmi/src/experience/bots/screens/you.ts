@@ -16,7 +16,9 @@
 
 import { loadTokens, tokenScreens, tokensCard, type TokenSummary } from "./you/tokens.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../../sites/gate.js";
-import { connectedSite, sitesScreens } from "./sites.js";
+import { connectedGroups, connectedSite, groupedSites, sitesScreens } from "./sites.js";
+import { loadDossiers, type DossierGroup } from "./sites/dossier.js";
+import type { DossierView } from "../../../sites/dossier/types.js";
 import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
 import { appIconNode } from "../../appIcons.js";
 import { loadSites, type SiteLoginView } from "../sites.js";
@@ -83,6 +85,8 @@ interface AppsData {
   github: { repos: number } | null;
   /** The sites they connected (src/sites), listed with their apps. Absent while sites are off for them. */
   sites?: SiteLoginView[];
+  /** Those sites grouped by what each is for (src/sites/dossier). Absent until something is known of them. */
+  groups?: DossierGroup[];
 }
 interface AppData {
   app: {
@@ -543,8 +547,8 @@ function usedByNode(ctx: BotsCtx, names: string[], extra?: string): Node {
 const browserFor = (ctx: BotsCtx): boolean => cloudBrowserOn() && mayUseCloudBrowser(ctx.user?.id ?? "");
 
 /** A connected site, drawn as a connected app is: its mark, its name, how it is held, and Disconnect (or Sign in). */
-function siteRow(ctx: BotsCtx, l: SiteLoginView): Node {
-  const s = connectedSite(ctx, l);
+function siteRow(ctx: BotsCtx, l: SiteLoginView, view?: DossierView): Node {
+  const s = connectedSite(ctx, l, view);
   return row([
     appIcon("Site", 20, siteIconNode(l.site, 24)),
     col([text(s.name, { size: 15, lineHeight: 20, lines: 1 }), meta(s.sub, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }),
@@ -572,8 +576,8 @@ function appsPhone(ctx: BotsCtx, d: AppsData | undefined) {
       col([text(a.name, { size: 15, lineHeight: 20 }), usedByNode(ctx, a.usedBy)], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }),
       meta(a.needsSignIn ? "Sign in again" : ago(ctx, a.lastUsedAt), { size: 12 }),
     ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.appConnect, { id: a.id }))),
-    // The sites they connected, listed with the apps (screens/sites.ts connectedSite).
-    ...(d.sites ?? []).map((l) => siteRow(ctx, l)),
+    // The sites they connected, listed with the apps, the ones of a kind together (screens/sites.ts connectedSite).
+    ...groupedSites(d.sites ?? [], d.groups).flatMap((g) => g.rows.map((r) => siteRow(ctx, r.login, r.view))),
   ];
   // Any site, beside the apps there are to connect: the search (bots.sites). Only for whom sites are on.
   const more = [
@@ -615,7 +619,7 @@ function appsDesk(ctx: BotsCtx, d: AppsData | undefined) {
         ]), { onRow: (i) => list[i]!.go })
         : emptyState({ pose: "hello", title: "No apps yet", body: "Connect one and your bots can work in it for you." }),
       // The sites they connected, under the apps: a table's columns (used by, last used) are an app's, not a site's.
-      ...(d.sites?.length ? [col([sectionLabel(`Sites · ${d.sites.length}`), listCard(d.sites.map((l) => siteRow(ctx, l)))], { gap: 8 })] : []),
+      ...(d.sites?.length ? [col([sectionLabel(`Sites · ${d.sites.length}`), ...connectedGroups(d.sites, d.groups, (l, v) => siteRow(ctx, l, v))], { gap: 8 })] : []),
       ...(d.more.length ? [col([sectionLabel("Connect more"), row(d.more.slice(0, 3).map((a) => card([
         row([appIcon(a.category, 18, appIconNode(a.id, 22)), col([text(a.name, { size: 14, weight: 500 }), meta(a.oneLine, { size: 12, lines: 2 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 })], { gap: 10, alignItems: "flex-start" }),
         button("Connect", open(SCREENS.appConnect, { id: a.id }), { kind: "secondary", size: "md" }),
@@ -827,10 +831,10 @@ export const youScreens: BotsScreen[] = [
     id: SCREENS.apps,
     // The apps, and the sites they connected (nothing is read for sites while they are off for this person).
     load: async (ctx, deps) => {
-      const [apps, sites] = await Promise.all([deps.api<AppsData>("GET", "/v1/you/apps"), loadSites(deps, ctx.user?.id)]);
+      const [apps, sites, known] = await Promise.all([deps.api<AppsData>("GET", "/v1/you/apps"), loadSites(deps, ctx.user?.id), loadDossiers(deps, ctx.user?.id)]);
       // Each site's logo (sites/icon.ts): looked for when not held yet, waited on a moment, else drawn next time.
       if (sites?.logins.length) await warmSiteIcons(sites.logins.map((l) => l.site), { waitMs: 1_500 });
-      return sites ? { ...apps, sites: sites.logins } : apps;
+      return sites ? { ...apps, sites: sites.logins, ...(known ? { groups: known.groups } : {}) } : apps;
     },
     build: (ctx, d) => (ctx.client === "desktop" ? appsDesk(ctx, d) : appsPhone(ctx, d)),
   }),

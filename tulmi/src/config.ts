@@ -1236,6 +1236,22 @@ const EnvSchema = z.object({
   OPENAI_REALTIME_CALLS_URL: orDefault("https://api.openai.com/v1/realtime/calls"),
   OPENAI_REALTIME_SIDEBAND_URL: orDefault("wss://api.openai.com/v1/realtime"),
   /**
+   * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (botsBots/talkLive.ts; docs/talk-door.md section 6e): talking by voice in Talk
+   * (screens/bots/talkVoice.ts) holds one realtime conversation with the person, the way Nudj's call does, instead of listening and answering
+   * turn by turn. It runs on the same model, key and addresses as the call (OPENAI_REALTIME_MODEL, OPENAI_API_KEY,
+   * OPENAI_REALTIME_CALLS_URL, OPENAI_REALTIME_SIDEBAND_URL), and only for a phone whose binary says it can (VoiceRealtime). Without
+   * the key, or with the switch off, the live doors answer 404 and the conversation is the turn loop.
+   *   TALK_REALTIME      the switch. On by default: the owner chose this as Talk's voice mode
+   *   TALK_RT_ALLOW      who may have it, comma-separated user ids. EMPTY MEANS EVERYONE (unlike PLAN_CALL_RT_ALLOW)
+   *   TALK_RT_MAX_SEC    the hard length of one conversation's live part, summed over its pauses. Safety against a stuck session,
+   *                      never a money cap
+   *   TALK_RT_IDLE_SEC   nobody has said anything for this long: the bot says a short goodbye and the live part ends
+   */
+  TALK_REALTIME: bool(true),
+  TALK_RT_ALLOW: z.string().trim().default(""),
+  TALK_RT_MAX_SEC: z.coerce.number().int().min(60).max(3600).default(900),
+  TALK_RT_IDLE_SEC: z.coerce.number().int().min(10).max(600).default(60),
+  /**
    * THE CALL JUDGE (botsBots/planCallJudge.ts; docs/plan-call-judge.md): with the person's AI yes and their Calls on, an AI reads every
    * item added to or changed on their Plan and decides whether it is important enough to phone them about, and when. Needs migration
    * 0086. On for everyone by default (the owner's call: every item worth a call gets one). Off: only the floor rings (a leave-by, a bill
@@ -1446,6 +1462,19 @@ const EnvSchema = z.object({
    * again, or lock the account. The clock ticks every 15 seconds, so 30 is kept to within that.
    */
   CLOUD_BROWSER_EVERY_SEC: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(30).max(86_400).optional()),
+  /**
+   * PLACING A CASH ON DELIVERY ORDER (src/sites/history/checkout.ts). After the cart is filled on the phone, the checkout
+   * walks to the site's payment page. With pay online it always stops there, for the person. With Cash on Delivery it may
+   * press the site's own "Place order" itself, and only when all of these hold on that very page: Cash on Delivery reads
+   * as chosen, nothing prepaid does, and the total the page shows is within the cap they confirmed.
+   *
+   *   SITE_COD_PLACE       off by default. Off, the checkout chooses Cash on Delivery and stops with the order ready: the
+   *                        person presses "Place order" themselves. It also needs CLOUD_BROWSER for them
+   *   SITE_COD_MAX_RUPEES  the most any order placed this way may total, in rupees (3000; 100 to 50,000). An order quoted
+   *                        above it is never placed for them, and a cap worked out from a quote never goes past it
+   */
+  SITE_COD_PLACE: bool(false),
+  SITE_COD_MAX_RUPEES: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(100).max(50_000).default(3000)),
   /**
    * LEAD AND HELPERS (src/code/team, docs/code-team.md). A goal that is big (a plan over 12 files or 3 features, or one over several projects, or one the
    * person asked a team for) is split into parts with clear file ownership; helpers build the parts in parallel on their own branches, a model of

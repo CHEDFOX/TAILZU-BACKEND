@@ -2,8 +2,9 @@
  * Bots app · TALK: the one screen, and its one thread (docs/talk-door.md; the screen is experience/bots/screens/bots/talkDoor.ts).
  *
  *   GET    /v1/botsapp/talk?limit=&in= -> { turns, session, people, commands, in }    the chat oldest first, and what "/" and "@" offer
- *   POST   /v1/botsapp/talk { message, in?, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt? }
+ *   POST   /v1/botsapp/talk { message, in?, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt?, mode? }
  *                                      -> { turns, shell }                            one message, done, and kept on the chat
+ *                                         mode "voice" (the talking screen) adds { spoken, shown, more } (botsBots/talkSpoken.ts)
  *   DELETE /v1/botsapp/talk            -> { ok, cleared }                             start it over (the person's own to do)
  *
  * ONE CHAT EACH, THROUGHOUT. Talk is Xobe's chat, and with `in` it is one bot's own chat instead (the switcher at the top
@@ -36,6 +37,9 @@ import { outlineOf } from "../../bots/thread.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
+import { moreOf, shownOf, spokenOf } from "../../botsBots/talkSpoken.js";
+import { talkLive } from "../../botsBots/talkLive.js";
+import { TALK_ASK_HEADER } from "../../botsBots/talkLiveWords.js";
 import { answersChoice } from "../../show/answer.js";
 import { upiOf } from "../../shell/parse.js";
 import { spacesOn } from "../../botsBots/spacesSwitch.js";
@@ -79,8 +83,14 @@ export interface TalkRoutesParts {
  * when the words are no ask to order, or there is no history to order from; then the door answers, as before.
  */
 export interface TalkOrders {
-  /** `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. */
-  plan(userId: string, words: string, tz: number): Promise<{ options: OrderOption[]; line: string; wait?: { site: string; words: string } } | null>;
+  /**
+   * `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. `research`: a thing
+   * they named is being looked into on the site (src/sites/research); the thread draws that run under the words. `phone`:
+   * the message came from a phone, the only client that can read a site's search for it.
+   */
+  plan(userId: string, words: string, tz: number, o?: { phone?: boolean }): Promise<{ options: OrderOption[]; line: string; wait?: { site: string; words: string }; research?: string } | null>;
+  /** The reply to a research run's own question ("which area?"), or null when these words do not answer it. */
+  answer?(userId: string, researchId: string, said: string): Promise<{ line: string; research: string } | null>;
 }
 
 /** Who answers with an order: Talk itself, which is where the person asked. */
@@ -226,6 +236,29 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       ...(req.headers["idempotency-key"] ? { "idempotency-key": String(req.headers["idempotency-key"]) } : {}),
     };
     const streamId = typeof b.streamId === "string" && b.streamId ? b.streamId : "";
+    /**
+     * SENT FROM THE TALKING SCREEN (mode "voice": experience/bots/screens/bots/talkVoice.ts): the answer as the voice says it
+     * (`spoken`), as the screen shows it (`shown`), and whether it left something only the chat can draw (`more`). The chat keeps
+     * the answer as written; nothing else changes. A typed message gets the answer exactly as before.
+     */
+    const voice = b.mode === "voice";
+    // What the person said, as the door reads it: the words, or (further down) the words their picks became.
+    let said = typeof b.message === "string" ? b.message.trim() : "";
+    const answer = <T extends { turns: ChatTurn[]; shell: { text?: unknown } }>(body: T, words?: string): T | (T & { spoken: string; shown: string; more: boolean }) => {
+      const w = words ?? String(body.shell.text ?? "");
+      tellLive(w);
+      if (!voice) return body;
+      return { ...body, spoken: spokenOf(w), shown: shownOf(w), more: moreOf(body.turns) };
+    };
+    /**
+     * TYPED WHILE TALKING (botsBots/talkLive.ts told): a person in a live voice conversation on this thread who types a message has it
+     * and its answer told to the voice, so it knows what was said in the chat. Never a message that came from that conversation's own
+     * `ask` (it carries the mark: routes/bots/talkLive.ts), and nothing at all for a person with no conversation on.
+     */
+    const tellLive = (words: string): void => {
+      if (req.headers[TALK_ASK_HEADER] === "ask" || !said) return;
+      try { talkLive().told(s.user.id, chosen?.slug ?? "", said, spokenOf(words)); } catch { /* the chat's answer is never held up by the voice */ }
+    };
 
     // THE BOT TALK IS ON (`in`, the switcher's choice), checked against the person's own bots. One that is not theirs (any
     // more) is refused, rather than the message landing in Xobe's chat when they were talking to a bot.
@@ -250,7 +283,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       if (r.statusCode < 200 || r.statusCode >= 300) return reply.code(r.statusCode).send(j);
       const turns = Array.isArray(j.turns) ? (j.turns as ChatTurn[]) : [];
       const by = { slug: bot.slug, name: bot.name, color: botLook(bot.slug).color };
-      return reply.send({ turns, shell: { bot: by, text: String(j.text ?? "") }, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
+      // `mode` is not passed on: the bot's own chat route takes none (its answer is shaped for a chat). For the talking screen the
+      // words the voice says are made plain here all the same (`answer`).
+      return reply.send(answer({ turns, shell: { bot: by, text: String(j.text ?? "") }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
     };
 
     // A drawing answered on a chosen bot's turn is that bot's to read: its own chat turns the picks into words.
@@ -260,7 +295,6 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     // A DRAWING ANSWERED instead of typed (a choice of several, a form: docs/show.md section 3). The picks become the
     // person's words here and then go through the door like anything typed — so what they picked is routed on its own
     // merits, and not handed back to whichever bot happened to draw the choice.
-    let said = typeof b.message === "string" ? b.message.trim() : "";
     const picksTurn = b.picks && typeof b.picks === "object" && typeof (b.picks as { turn?: unknown }).turn === "string" ? (b.picks as { turn: string }).turn : "";
     if (b.picks && typeof b.picks === "object") {
       try { said = await s.chat.wordsOfPicks(s.user.id, TALK_SLUG, b.picks as Parameters<BotChat["wordsOfPicks"]>[2]); } catch (err) { return fail(req, reply, err); }
@@ -326,7 +360,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           ...(session ? { session } : {}),
           ...(files.length ? { files } : {}),
         });
-        return reply.send({ turns, shell: { bot: PICTURE_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
+        return reply.send(answer({ turns, shell: { bot: PICTURE_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
       }
 
       // AN ORDER, ASKED FOR: what they usually have, from their own orders on a food site, as a card to tap (src/sites/history).
@@ -337,24 +371,32 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const orders = parts.orders?.() ?? null;
       if (!chosen && orders && !files.length && !asker) {
         const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
-        let plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
-        // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light"): read with the order it answers, so the thread
-        // carries on instead of starting over. Only right after Talk's own order turn.
+        // Only a phone can read the site's own search for a thing they name: the same reading of the client the door gets.
+        const phone = b.device !== "desktop";
+        let plan: Awaited<ReturnType<TalkOrders["plan"]>> = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
+        // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light", or the area a research run asked for): read
+        // with the order it answers, so the thread carries on instead of starting over. Only right after Talk's own order turn.
         if (!plan && said.split(/\s+/).length <= 6) {
           const lastBot = [...before].reverse().find((t) => t.role === "bot");
           const lastMe = [...before].reverse().find((t) => t.role === "me");
-          if (lastBot && (lastBot.did?.order || lastBot.did?.orderWait) && lastMe?.text) {
-            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz).catch(() => null);
+          const researched = lastBot?.did?.research;
+          if (researched && orders.answer) {
+            const got = await orders.answer(s.user.id, researched, said).catch(() => null);
+            if (got) plan = { options: [], line: got.line, research: got.research };
+          }
+          if (!plan && lastBot && (lastBot.did?.order || lastBot.did?.orderWait || researched) && lastMe?.text) {
+            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz, { phone }).catch(() => null);
           }
         }
         if (plan) {
-          const did: TurnDid = plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
+          const did: TurnDid = plan.research ? { research: plan.research }
+            : plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
             said, text: plan.line, by: ORDER_BY, did,
             ...(read.forName ? { forName: read.forName } : {}),
             ...(session ? { session } : {}),
           });
-          return reply.send({ turns, shell: { bot: ORDER_BY, text: plan.line }, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
+          return reply.send(answer({ turns, shell: { bot: ORDER_BY, text: plan.line }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
         }
       }
 
@@ -407,9 +449,10 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const images = (Array.isArray(j.answer?.images) ? j.answer.images : [])
         .filter((i): i is { id: string; type: string } => !!i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string" && typeof (i as { type?: unknown }).type === "string")
         .slice(0, 4).map((i) => ({ id: i.id, type: i.type }));
+      const text = String(shell.text ?? j.result?.text ?? "");
       const turns = await s.chat.keepDoor(s.user.id, thread, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
-        said, text: String(shell.text ?? j.result?.text ?? ""), by, did,
+        said, text, by, did,
         ...(opens.length ? { opens } : {}),
         ...(Array.isArray(j.answer?.approvals) && j.answer.approvals.length ? { approvals: j.answer.approvals } : {}),
         ...(j.answer?.show ? { show: j.answer.show } : {}),
@@ -418,7 +461,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         ...(session ? { session } : {}),
         ...(files.length ? { files } : {}),
       });
-      return reply.send({ turns, shell, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
+      return reply.send(answer({ turns, shell, ...(turns[0]?.session ? { session: turns[0].session } : {}) }, text));
     } catch (err) { return fail(req, reply, err); }
   });
 }
