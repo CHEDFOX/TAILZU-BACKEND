@@ -12,6 +12,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getConfig } from "../config.js";
+import { stableExp } from "../media/link.js";
 
 // Two shapes, one bot. The film half keeps its work under u/<person>/cinema/; the 3D half keeps a CREATION under
 // c/<person>/<creation>/v<n>/ (scene/ports.ts), where the version is part of the key so one never writes over the one
@@ -61,7 +62,7 @@ const sigOf = (key: string, exp: number, s: string): string => createHmac("sha25
 
 /** A signed path to one of the person's files. */
 export function signMedia(key: string, o: { ttlMs?: number; now?: number; secret?: string } = {}): string {
-  const exp = (o.now ?? Date.now()) + (o.ttlMs ?? LINK_TTL_MS);
+  const exp = stableExp(o.now ?? Date.now(), o.ttlMs ?? LINK_TTL_MS);
   return `${MEDIA_PATH}${key}?exp=${exp}&sig=${sigOf(key, exp, o.secret ?? secret())}`;
 }
 

@@ -237,6 +237,8 @@ function chatPage(ctx: BotsCtx, d: BotPageData, o: { root?: boolean } = {}) {
   return page(ctx, {
     ...(o.root ? { tab: "talk" as const } : { back: isDesk(ctx) }),
     title: bot.name, nav: bot.slug, ...(isDesk(ctx) ? { maxWidth: 720 } : {}),
+    // Opens at the newest turn and stays there as answers come in (only for a build that keeps it, as Talk's page does).
+    startAtEnd: true,
     // Pull-a-bot at both ends: what is new is a turn, and new turns land at the bottom.
     pullBot: { top: true, bottom: true, newAt: "bottom", ...(d.turns ? { items: d.turns.map((t) => t.id) } : {}) },
     body: [
