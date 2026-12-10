@@ -12,12 +12,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../auth/supabase.js";
 
-/** Which of the four files a round kept, by name. */
+/** Which of the files a round kept, by name. */
 export interface KeptKeys {
   script?: string;
   preview?: string;
   final?: string;
   blend?: string;
+  /** The model to take away: one binary glTF (scene.glb), kept with every real render. */
+  glb?: string;
   /** The other angles of a still, round the thing (make.ts VIEW_ANGLES). */
   views?: string[];
 }

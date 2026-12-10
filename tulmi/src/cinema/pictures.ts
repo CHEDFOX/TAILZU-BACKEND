@@ -114,7 +114,7 @@ export function parseImageVerdict(raw: unknown): ImageVerdict | null {
   return { scores, issues, fix, pass };
 }
 
-const meanOf = (v: ImageVerdict): number => Object.values(v.scores).reduce((a, b) => a + b, 0) / 4;
+export const meanOf = (v: ImageVerdict): number => Object.values(v.scores).reduce((a, b) => a + b, 0) / 4;
 
 /** How many candidates to make at once. */
 export const candidates = (a: Pick<ReadAsk, "kind" | "text">): number => (a.text || a.kind === "portrait" || a.kind === "photo" || a.kind === "edit" ? 2 : 1);
@@ -123,6 +123,9 @@ export interface PictureDeps {
   think: Think;
   make: (o: { model: string; prompt: string; aspect: string; refs: string[]; resolution?: string; format?: "png" | "jpeg" | "svg" }) => Promise<{ bytes: Buffer; type: string; usd: number }>;
   models: readonly CatalogImageModel[];
+  /** What the record says (record.ts): the understudies that have earned the part, and each model's form. Absent: the craft scores alone. */
+  proven?: readonly string[];
+  form?: Readonly<Record<string, number>>;
   /** Turns the reference picture's bytes into a data URL for the check. */
   dataUrl: (bytes: Buffer, type: string) => string;
 }
@@ -151,14 +154,19 @@ export interface PictureOut {
 /** Makes the picture: routed, made (two at once where it pays), looked at, tried once more on another model if none passes. */
 export async function makePicture(d: PictureDeps, p: PictureAsk): Promise<PictureOut> {
   const route: ImageAsk = { kind: p.ask.kind, text: p.ask.text, refs: p.refs.length, aspect: p.ask.aspect, tier: p.tier, pin: p.pin ?? null };
-  const choices = routeImage(route, d.models);
+  const choices = routeImage(route, d.models, { ...(d.proven ? { proven: d.proven } : {}), ...(d.form ? { form: d.form } : {}) });
   if (!choices.length) throw Object.assign(new Error("That picture can't be made just now. Try again in a few minutes."), { status: 503, code: "no_model" });
   let usd = 0;
   let best: { bytes: Buffer; type: string; model: string; verdict: ImageVerdict | null } | null = null;
   let fix: string | null = null;
   let tries = 0;
   const record: PictureOut["seen"] = [];
-  for (const [at, choice] of choices.slice(0, 2).entries()) {
+  // The models already tried: the second round goes to the best choice not among them (after a screen test that is neither the lead nor its
+  // understudy), so the same model is never asked twice.
+  const tried = new Set<string>();
+  for (let at = 0; at < 2; at++) {
+    const choice = at === 0 ? choices[0]! : choices.find((c) => !tried.has(c.model.id));
+    if (!choice) break;
     const prompt = (m: CatalogImageModel) => picturePrompt({ ...p.ask, prompt: fix ? `${p.ask.prompt} ${fix}` : p.ask.prompt }, p.refs.slice(0, m.maxRefs));
     const n = candidates(p.ask);
     // THE SCREEN TEST: the first time round, where two are made anyway and the lead has a live understudy, one on each.
@@ -173,6 +181,7 @@ export async function makePicture(d: PictureDeps, p: PictureAsk): Promise<Pictur
     }));
     const got = made.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
     tries += makers.length;
+    for (const c of makers) tried.add(c.model.id);
     usd += got.reduce((a, g) => a + g.usd, 0);
     if (!got.length) continue;
     for (const g of got) {

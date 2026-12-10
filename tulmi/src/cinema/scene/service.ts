@@ -124,9 +124,10 @@ export class SceneService {
       this.d.log?.(`[cinema/scene] ${row.id} failed`);
     }
 
+    for (const line of made?.notes ?? []) this.d.log?.(`[cinema/scene] ${row.id}: ${line}`);
     const last = made?.rounds[made.rounds.length - 1];
     const kept: KeptKeys = {};
-    for (const name of ["script", "preview", "final", "blend"] as const) {
+    for (const name of ["script", "preview", "final", "blend", "glb"] as const) {
       const k = made?.kept[name];
       if (k) kept[name] = k.key;
     }

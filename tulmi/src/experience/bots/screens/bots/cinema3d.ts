@@ -248,9 +248,10 @@ function scenePage(ctx: BotsCtx, s: SceneView | undefined): ScreenResponse {
     ], { gap: 10 }));
   }
 
-  // THE FILES: the Blender script that makes it again exactly, and the .blend when it was kept.
+  // THE FILES: the Blender script that makes it again exactly, the 3D model (GLB) any program opens, and the .blend when it was kept.
   const files = [
     ...(s.script ? [listRow({ label: "The Blender script", sub: "Makes this scene again in Blender, exactly", onPress: { kind: "openUrl", url: abs(s.script), external: true } as ActionSpec })] : []),
+    ...(s.glb ? [listRow({ label: "The 3D model (GLB)", sub: "Opens in Blender, Maya, Cinema 4D, Unreal, Unity and on the web.", onPress: { kind: "openUrl", url: abs(s.glb), external: true } as ActionSpec })] : []),
     ...(s.blend ? [listRow({ label: "The .blend file", sub: "Open it in Blender and carry on by hand", onPress: { kind: "openUrl", url: abs(s.blend), external: true } as ActionSpec })] : []),
   ];
   if (files.length && s.status === "done") body.push(listCard(files, { title: "Take it with you" }));

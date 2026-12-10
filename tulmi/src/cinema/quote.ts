@@ -16,6 +16,7 @@ import { usdToPaise } from "../code/brain/money.js";
 import type { CatalogImageModel } from "./imageModels.js";
 import type { CatalogModel } from "./models.js";
 import { route } from "./route.js";
+import type { Book } from "./record.js";
 import type { Aspect, Script, Tier } from "./types.js";
 
 /** The share of the video's price kept back for retakes. */
@@ -63,13 +64,13 @@ export interface FilmQuote {
   seconds: number;
 }
 
-export function filmQuote(script: Script, f: { aspect: Aspect; tier: Tier }, models: readonly CatalogModel[], fx: number): FilmQuote {
+export function filmQuote(script: Script, f: { aspect: Aspect; tier: Tier }, models: readonly CatalogModel[], fx: number, book: Book = {}): FilmQuote {
   const shots: ShotPrice[] = [];
   const missing: number[] = [];
   let videoUsd = 0;
   let seconds = 0;
   for (const card of script.shots) {
-    const best = route({ card, style: script.bible.style, aspect: f.aspect, tier: f.tier, models })[0];
+    const best = route({ card, style: script.bible.style, aspect: f.aspect, tier: f.tier, models, ...(book.form ? { form: book.form } : {}), ...(book.proven ? { proven: book.proven } : {}) })[0];
     if (!best) {
       missing.push(card.n);
       shots.push({ n: card.n, model: null, seconds: card.seconds, paise: 0 });

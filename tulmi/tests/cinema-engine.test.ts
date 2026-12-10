@@ -20,8 +20,8 @@ import { ASPECTS, filmShape } from "../src/cinema/types.js";
 import { editUsd, editable, filmedAs, needs, pickJob, route, wantsAudio, wantsLipSync, whyNone } from "../src/cinema/route.js";
 import { bible, card, imageModels, liveVideo, shots, videoModels } from "./cinema-rig.js";
 import { pictureResolution, type CatalogImageModel } from "../src/cinema/imageModels.js";
-import { CRAFT, parseLive, type CatalogModel } from "../src/cinema/models.js";
-import { UNDERSTUDY } from "../src/cinema/route.js";
+import { CRAFT, parseLive, resClass, type CatalogModel } from "../src/cinema/models.js";
+import { SOFT, softness, UNDERSTUDY } from "../src/cinema/route.js";
 import { datedImageModels, datedVideoBody, datedVideoLive, datedVideoModels } from "./cinema-dated.js";
 
 const FX = 88;
@@ -153,7 +153,10 @@ describe("the models as OpenRouter lists them", () => {
     expect(snapSeconds({ durations: [4, 6, 8] }, 5)).toBe(6);
     expect(snapSeconds({ durations: [4, 6, 8] }, 12)).toBe(8);
     expect(renderRes({ resolutions: ["720p"] }, "premium")).toBe("720p");
-    expect(renderRes({ resolutions: ["480p", "768p"] }, "standard")).toBe("480p");
+    // 768p is that maker's 720p: a size of the same step is taken before the nearest below (it used to give 480p).
+    expect(renderRes({ resolutions: ["480p", "768p"] }, "standard")).toBe("768p");
+    expect(renderRes({ resolutions: ["480p", "1K"] }, "premium")).toBe("1K");
+    expect(renderRes({ resolutions: ["480p", "1080p"] }, "standard")).toBe("480p");
     expect(renderRes({ resolutions: ["2K"] }, "draft")).toBe("2K");
   });
 });
@@ -585,5 +588,33 @@ describe("understudies", () => {
     expect(d!.usd).toBeCloseTo(m.usd * 1.3, 6);
     const [e] = routeImage({ kind: "photo", text: null, refs: 0, aspect: "1:1", tier: "premium" }, [{ ...m, resolutions: [] }]);
     expect(e).toMatchObject({ resolution: "", usd: m.usd });
+  });
+});
+
+describe("the size a take is made at", () => {
+  it("counts sizes in steps, whatever the maker calls them", () => {
+    expect(["360p", "480p", "540p", "720p", "768p", "1080p", "1K", "2K", "4K"].map(resClass)).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3]);
+  });
+
+  it("takes off a little for every step below the tier's own, and nothing for above", () => {
+    expect(SOFT).toEqual({ draft: 0.4, standard: 1, premium: 2 });
+    expect(softness("720p", "premium")).toBe(2);
+    expect(softness("480p", "premium")).toBe(4);
+    expect(softness("1080p", "premium")).toBe(0);
+    expect(softness("4K", "premium")).toBe(0);
+    expect(softness("480p", "standard")).toBe(1);
+    expect(softness("720p", "standard")).toBe(0);
+    expect(softness("480p", "draft")).toBe(0.4);
+    expect(softness("2K", "draft")).toBe(0);
+  });
+
+  it("marks a premium model that can only make 720p two points below the same model at 1080p", () => {
+    const runway = datedVideoModels().find((m) => m.id === "runway/gen-4.5")!;
+    const flat = { ...runway, skus: { duration_seconds: "0.1" } };
+    const score = (m: CatalogModel) => route({ card: card(1, { cast: [], move: "orbit", motion: 1 }), style: "live", aspect: "16:9", tier: "premium", models: [m] })[0]!;
+    const small = score({ ...flat, resolutions: ["720p"] });
+    const big = score({ ...flat, resolutions: ["720p", "1080p"] });
+    expect([small.res, big.res]).toEqual(["720p", "1080p"]);
+    expect(Math.round((big.score - small.score) * 100) / 100).toBe(2);
   });
 });

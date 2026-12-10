@@ -25,7 +25,8 @@ import { altFile, chosenTake, FPS, MUSIC_FILE, reelOf, ROOM_FILE, shotName, take
 import { shotlistOf } from "./shotlist.js";
 
 export type PackEntry = { name: string; text: string } | { name: string; key: string };
-export interface Pack { name: string; entries: PackEntry[] }
+/** `at` is when the film last changed, for the date every file in the zip carries (zip.ts), so the same film is the same bytes. */
+export interface Pack { name: string; entries: PackEntry[]; at: number }
 export type PackOpts = ReelOpts;
 
 /** Statuses from which a storyboard exists to hand over. */
@@ -42,7 +43,7 @@ const extOf = (key: string): string => /\.([A-Za-z0-9]{1,5})$/.exec(key)?.[1]?.t
 export function packOf(f: Film, o: PackOpts = {}): Pack {
   const title = f.script?.bible.title || "Film";
   const name = `${safeName(title)}-package.zip`;
-  if (!f.script || !BOARDED.has(f.status)) return { name, entries: [] };
+  if (!f.script || !BOARDED.has(f.status)) return { name, entries: [], at: f.updatedAt };
   const cards = f.script.shots;
   const cut = f.status === "done" && !!f.cut.video;
   const reel = cut ? reelOf(f, o) : null;
@@ -97,7 +98,7 @@ export function packOf(f: Film, o: PackOpts = {}): Pack {
       { name: "timeline.edl", text: edlOf(reel) },
     );
   }
-  return { name, entries: [...texts, ...files] };
+  return { name, entries: [...texts, ...files], at: f.updatedAt };
 }
 
 /** Plain words for the person who opens the folder: what is in it, and which file opens in which program. */

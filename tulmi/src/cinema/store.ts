@@ -7,11 +7,13 @@
  *                    service changes one film at a time (service.ts holds a lock per film)
  *   cinema_pictures  one row a picture the bot made: the words asked, the model, the media key of the picture, what it cost
  *   cinema_cast      the person's cast: people they keep and use again, in films and pictures, with their reference sheet
+ *   cinema_model_record  one row per model and kind of work, the counts of what the eye said (record.ts, migration 0130): no person in it
  *
  * The pictures, stills, takes and films themselves are blobs (media/blob.ts), under u/<person>/cinema/. Nothing here is logged.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
+import { addSeen, emptyTally, OWN_FAULTS, type Seen, type Tally, type Work } from "./record.js";
 import type { Character, Film, FilmStatus, Place } from "./types.js";
 
 export interface Picture {
@@ -56,6 +58,12 @@ export interface CinemaStore {
   dropPlace(userId: string, key: string): Promise<void>;
   /** Everything of a person's, for the account's deletion: the rows go, and the media keys come back for the blobs to go too. */
   forAccountDelete(userId: string): Promise<string[]>;
+  /** THE RECORD (record.ts): adds one check the eye made. Holds no person; callers never wait on it for a film (service.ts). */
+  seen(s: Seen): Promise<void>;
+  /** Adds one outright refusal by a maker. */
+  refused(model: string, work: Work): Promise<void>;
+  /** Every tally, for the router's book and the admin's view. */
+  tallies(): Promise<Tally[]>;
 }
 
 const MEMORY_MAX = 5_000;
@@ -79,6 +87,23 @@ export class MemoryCinemaStore implements CinemaStore {
   private pictures = new Map<string, Picture>();
   private casts = new Map<string, Character[]>();
   private spots = new Map<string, Place[]>();
+  private record = new Map<string, Tally>();
+
+  private tally(model: string, work: Work): Tally {
+    const k = `${work}|${model}`;
+    let t = this.record.get(k);
+    if (!t) this.record.set(k, (t = emptyTally(model, work)));
+    return t;
+  }
+  async seen(s: Seen): Promise<void> {
+    addSeen(this.tally(s.model, s.work), s);
+  }
+  async refused(model: string, work: Work): Promise<void> {
+    this.tally(model, work).refused += 1;
+  }
+  async tallies(): Promise<Tally[]> {
+    return [...this.record.values()].map(copy);
+  }
 
   async createFilm(f: Film): Promise<void> {
     if (this.films.size >= MEMORY_MAX) this.films.delete(this.films.keys().next().value!);
@@ -291,6 +316,32 @@ export class SupabaseCinemaStore implements CinemaStore {
   async dropPlace(userId: string, key: string): Promise<void> {
     const { error } = await this.db.from("cinema_cast").delete().eq("user_id", userId).eq("key", key).eq("kind", "place");
     if (error) throw new Error("cinema_cast delete failed");
+  }
+  async seen(s: Seen): Promise<void> {
+    await this.bump(s.model, s.work, { checks: 1, passes: s.pass ? 1 : 0, score: Number.isFinite(s.mean) ? s.mean : 0, faults: s.faults, refused: 0 });
+  }
+  async refused(model: string, work: Work): Promise<void> {
+    await this.bump(model, work, { checks: 0, passes: 0, score: 0, faults: [], refused: 1 });
+  }
+  /** One statement in the database (cinema_model_seen), so two servers adding together never lose a count. */
+  private async bump(model: string, work: Work, c: { checks: number; passes: number; score: number; faults: readonly string[]; refused: number }): Promise<void> {
+    const f = (k: string) => (c.faults.includes(k) ? 1 : 0);
+    const { error } = await this.db.rpc("cinema_model_seen", {
+      p_model: model.slice(0, 200), p_work: work, p_checks: c.checks, p_passes: c.passes, p_score: c.score,
+      p_identity: f("identity"), p_anatomy: f("anatomy"), p_morph: f("morph"), p_physics: f("physics"), p_artifact: f("artifact"), p_refused: c.refused,
+    });
+    if (error) throw new Error("cinema_model_record write failed");
+  }
+  async tallies(): Promise<Tally[]> {
+    const { data, error } = await this.db.from("cinema_model_record").select("*").limit(2000);
+    if (error) throw new Error("cinema_model_record read failed");
+    const n = (v: unknown): number => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+    return (data as Record<string, unknown>[]).map((r) => {
+      const t = emptyTally(String(r.model), r.work as Work);
+      t.checks = n(r.checks); t.passes = n(r.passes); t.scoreSum = n(r.score_sum); t.refused = n(r.refused);
+      for (const k of OWN_FAULTS) t.faults[k] = n(r[`f_${k}`]);
+      return t;
+    });
   }
   async forAccountDelete(userId: string): Promise<string[]> {
     const keys: string[] = [];

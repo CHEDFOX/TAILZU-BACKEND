@@ -8,6 +8,7 @@ A person asks for a thing in three dimensions — a product shot, a turntable, a
 GET    /v1/cinema/scenes          { render: { ok, version }, scenes: [...] }   what this machine can do, and their list
 POST   /v1/cinema/scenes          { ask, creation?, keepBlend? } -> 202        the row is written, then the loop runs
 GET    /v1/cinema/scenes/:id      the creation, with signed links              asked again until the status stops being `working`
+                                  (preview, picture, views, script, glb, blend: each a link of ours, only for what was kept)
 ```
 
 A CREATION, NOT A JOB. The loop runs for a minute or two and is gone; what a person comes back to is the thing it made and the
@@ -23,7 +24,8 @@ Both are the point, not an apology: this is a box that also serves the app.
 answers for itself (`ready()`): with no Blender here the doors exist and say so, which is what a build can show a person.
 
 Code: `tulmi/src/cinema/scene/` (`service.ts` and `store.ts` are the connection; the loop and the renderer are the rest).
-Tests: `tulmi/tests/cinema-scene.test.ts`, `cinema-script.test.ts`, `cinema-make.test.ts`, `cinema-scene-service.test.ts`.
+Tests: `tulmi/tests/cinema-scene.test.ts`, `cinema-script.test.ts`, `cinema-make.test.ts`, `cinema-scene-service.test.ts`, `cinema-3d-picture.test.ts`.
+On a machine with Blender, `cinema-script.test.ts` also runs a block that really renders (seven patterns, a GLB, two moves); where there is none it is skipped.
 
 * [1. The one decision: a scene is data](#1-the-one-decision-a-scene-is-data)
 * [2. The loop](#2-the-loop)
@@ -31,6 +33,8 @@ Tests: `tulmi/tests/cinema-scene.test.ts`, `cinema-script.test.ts`, `cinema-make
 * [3. Where it renders](#3-where-it-renders)
 * [3a. With no app anywhere: the backend on its own](#3a-with-no-app-anywhere-the-backend-on-its-own)
 * [4. What is kept, and what is not](#4-what-is-kept-and-what-is-not)
+* [4a. The model to take away](#4a-the-model-to-take-away)
+* [4b. Surfaces that are not flat](#4b-surfaces-that-are-not-flat)
 * [5. What it costs](#5-what-it-costs)
 * [6. Settings](#6-settings)
 * [7. Fitting it to the bot, later](#7-fitting-it-to-the-bot-later)
@@ -42,10 +46,12 @@ A model never writes Blender code. It answers with a **scene** — shapes, mater
 
 That single decision is what makes the rest work:
 
-* **Nothing a model writes is executed.** It chooses from seven shapes, seven kinds of light and seven modifiers; names are held to a charset, colours to six hex digits, text is escaped, and an asset is a NAME the runner looks up — a scene can never reach a path, a flag or a line of its own.
+* **Nothing a model writes is executed.** It chooses from eight shapes (one of them an asset's name), seven kinds of light, seven modifiers, seven surface patterns and six camera moves; names are held to a charset, colours to six hex digits, text is escaped, and an asset is a NAME the runner looks up — a scene can never reach a path, a flag or a line of its own.
 * **The same scene is the same picture.** The script is written to the same bytes every time, with a fixed seed, so a render can be cached and "the same, but at dusk" is a diff.
 * **It is small.** A scene is kilobytes. It travels to whatever machine is going to render it, and it is the thing worth keeping forever.
 * **A fix is three lines.** The eye says the box is sinking through the floor; the next round changes that object's `at` and leaves everything else alone, because objects have names.
+
+**Camera moves** are `turntable` and `orbit` (round it, in degrees), `push` (in, in metres), and `rise` and `truck`: a crane straight up, and a slide to the camera's own right (negative: left), in metres (0.05 to 20). In those two the camera keeps a Track To on a point at `camera.to`, so only where it stands moves, on Blender's own eased keyframes.
 
 The caps (`CAPS`) are clamps, never refusals: 80 objects, 8 lights, 24 materials, 512 samples, 1920 px, 20 seconds. A scene asking for 400 objects comes back with 80 and a note, because half a scene a person can look at beats an error they cannot.
 
@@ -96,7 +102,7 @@ an idea, in their words  ─►  a picture of it (the picture engine, docs/cinem
 * **In the app** (`screens/bots/cinema3d.ts`): the cinema page becomes An idea and Show me, the ideas as large pictures
   each with **Make it 3D** (or See it in 3D once built), and Your 3D; what is building sits over the page with its
   latest preview. A creation's page (`bots.cinema.scene`) shows the idea above the 3D, the thing from every side,
-  another version in their words, and the Blender script to take away. A server with no Blender says so and offers no
+  another version in their words, and what to take away: the Blender script, the 3D model (GLB, §4a) and, when it was kept, the .blend. A server with no Blender says so and offers no
   button that would fail.
 * **The script now renders on any Blender**: it asks for the denoiser only where the build has it
   (`bpy.app.build_options.openimagedenoise`); a build without it used to refuse every frame.
@@ -147,9 +153,30 @@ Keys are `c/<user>/<creation>/v<n>/<name>` in the bucket we already have (`media
 | **the script** and the scene as data | kilobytes, and enough to make everything else again. The asset |
 | **the preview** of each round | it is what a person sees in a list, and what the eye judged |
 | **the final render** | a picture, or ONE clip |
+| **the 3D model** (`scene.glb`) | with every real render: the scene as one binary glTF any 3D program opens (§4a). Kilobytes to a few megabytes; one over 40 MB is not kept |
 | the .blend | only when asked for (`keepBlend`): it is the big one |
 
+The row holds these as keys in its `kept` column (JSON), so a new file needs no migration; the view turns each into a signed link of ours, and only for what was kept.
+
 **A move comes back as one video, not as frames.** Blender's own encoder writes an H.264 file, so a four-second turntable is a few megabytes instead of ninety-six PNGs nobody will ever clean up. That one rule removes most of what a 3D product would otherwise accumulate.
+
+## 4a. The model to take away
+
+A picture and a clip are the end of the road for a person who is not in the app: a 3D artist, or a film's previs department, wants the scene itself. So **every real render also exports it**: after the render, the script writes `scene.glb` into the same folder with Blender's own glTF exporter (`bpy.ops.export_scene.gltf`, binary, modifiers applied, cameras and lights included). It is kept beside the picture as `c/<user>/<creation>/v<n>/scene.glb` (mime `model/gltf-binary`), carried on the row as `kept.glb`, offered by the view as `glb` (a signed link, like the script's), and on the creation's page as **The 3D model (GLB)**: opens in Blender, Maya, Cinema 4D, Unreal, Unity and on the web.
+
+* **It can never cost a render.** The export is the last thing the script does, inside a `try/except` that prints `cinema: no glb (<reason>)` and carries on. A preview never exports one, nor do the extra side views (the loop asks for it only on the real render, `RenderJob.wantGlb`).
+* **What comes through** (checked in Blender 4.0.2): text, bevel, array, mirror and subdivide (applied), parts as parented groups, and a turntable's animation. What does not: the exporter has no area light (it warns and leaves it out; point, sun and spot are kept), and **procedural patterns are not exported**, since glTF has no node shading; the file carries each material's base colour, metal and roughness.
+* **How it is kept honest.** The script asks the exporter which arguments this Blender has and passes only those, so a version that names one differently still exports; it enables the add-on if the build left it off. A GLB over 40 MB (`GLB_MAX_BYTES`, a subdivision on a lot of objects) is not kept, and the loop's `notes` say so.
+* **The server needs numpy for it.** Blender's exporter imports numpy and the Debian/Ubuntu package only *recommends* it, so the image installs `python3-numpy` with Blender (`Dockerfile`). Without it the render is whole and the log says `no glb`.
+
+## 4b. Surfaces that are not flat
+
+Every surface used to be one colour. A material may now carry a **pattern**: `{ kind, scale, colour2?, bump? }`, with `kind` one of `noise`, `wood`, `marble`, `brick`, `checker`, `weave`, `brushed`.
+
+* `scale` is how many repeats across a metre (clamped 0.1 to 200); `colour2` is the second colour (default a darker shade of the first, worked out in TypeScript when the scene is checked); `bump` is 0 to 1 of relief (default by kind: brick has joints, a checker none).
+* It is **drawn by Blender's own shader nodes and nothing else**: Texture Coordinate (Object) → Mapping → the texture → a ColorRamp between the two colours → Base Color, and the texture's factor → Bump → the BSDF's Normal. No image and no UVs, so it is still a scene made of data and the same scene is still the same script byte for byte. `brushed` is noise stretched hard along one axis driving roughness and bump, not colour.
+* **A scaled cube is not stretched.** The pattern lives in the object's own space, so each object that wears one gets its own copy of the material with its size folded into the mapping. Brick and weave are flat patterns, so they are drawn on all three planes and each face takes the one it lies in.
+* **It cannot cost a render.** The whole graph is built inside a `try/except` in the script; a build that lacks a node takes back what it made, prints `cinema: no pattern on <material>`, and the surface is its plain colour. Only nodes that exist in Blender 3.x and 4.x are used (no Mix node, whose type changed, and no Musgrave, which 4.1 removed), and a scene with no pattern gets the script it always had.
 
 ## 5. What it costs
 
@@ -181,5 +208,5 @@ What is missing is the part that belongs to the bot, not to the 3D:
 * **No in-app 3D viewer.** A person sees renders and a clip, not something they can spin with a finger. That needs a new drawing surface in both apps, and it is not where the value is first.
 * **No generated meshes.** A picture is now built in 3D out of the scene vocabulary's parts (§2a), which is a likeness, not
   a scan. An image-to-mesh service would give a detailed prop to import; `asset` is ready for it, and nothing behind it is wired.
-* **No textures or UVs.** Materials are colour, metal, roughness, glass and glow. An image on a surface is the next thing the vocabulary needs.
+* **Surfaces are procedural, not images.** Materials are colour, metal, roughness, glass, glow and seven patterns (§4b). There are no image textures and no UVs: a logo on a box, a photograph on a wall and a pattern the seven do not cover are still not possible. And the **GLB does not carry the patterns** (glTF has no procedural shading): it has the base colour, so a wooden table opens elsewhere as a plain brown one; baking a pattern to an image is the way to carry it, and nothing does that yet.
 * **No library of its own.** Assets and skies come from whatever the runner is given.

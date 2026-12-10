@@ -48,13 +48,13 @@ describe("the routing table for films", () => {
       {
         "animated-medium / draft": [
           "x-ai/grok-imagine-video-1.5-lite",
-          "minimax/hailuo-3-max",
+          "bytedance/seedance-2.0-fast",
           "heygen/heygen-video-1",
         ],
         "animated-medium / premium": [
-          "runway/gen-4.5",
-          "bytedance/seedance-2.5-flash",
           "alibaba/happyhorse-1.1",
+          "bytedance/seedance-2.0",
+          "bytedance/seedance-2.5",
         ],
         "animated-medium / standard": [
           "bytedance/seedance-2.5-flash",
@@ -68,8 +68,8 @@ describe("the routing table for films", () => {
         ],
         "continues / premium": [
           "google/veo-3.1",
-          "bytedance/seedance-2.5-flash",
           "black-forest-labs/flux-3-video",
+          "google/gemini-omni-1.2-flash",
         ],
         "continues / standard": [
           "google/gemini-omni-1.2-flash",
@@ -78,13 +78,13 @@ describe("the routing table for films", () => {
         ],
         "fast-tracking / draft": [
           "minimax/hailuo-3-max",
-          "heygen/heygen-video-1",
           "bytedance/seedance-2.0-fast",
+          "x-ai/grok-imagine-video-1.5-lite",
         ],
         "fast-tracking / premium": [
-          "runway/gen-4.5",
           "bytedance/seedance-2.5",
           "google/veo-3.1",
+          "black-forest-labs/flux-3-video",
         ],
         "fast-tracking / standard": [
           "google/gemini-omni-1.2-flash",
@@ -93,13 +93,13 @@ describe("the routing table for films", () => {
         ],
         "product-orbit / draft": [
           "minimax/hailuo-3-max",
-          "heygen/heygen-video-1",
           "x-ai/grok-imagine-video-1.5-lite",
+          "heygen/heygen-video-1",
         ],
         "product-orbit / premium": [
-          "runway/gen-4.5",
           "black-forest-labs/flux-3-video",
-          "bytedance/seedance-2.5-flash",
+          "google/veo-3.1",
+          "google/gemini-omni-1.2-flash",
         ],
         "product-orbit / standard": [
           "google/gemini-omni-1.2-flash",
@@ -123,13 +123,13 @@ describe("the routing table for films", () => {
         ],
         "unbroken-12s / draft": [
           "minimax/hailuo-3-max",
-          "heygen/heygen-video-1",
           "x-ai/grok-imagine-video-1.5-lite",
+          "heygen/heygen-video-1",
         ],
         "unbroken-12s / premium": [
-          "bytedance/seedance-2.5-flash",
           "bytedance/seedance-2.5",
-          "runway/gen-4.5",
+          "black-forest-labs/flux-3-video",
+          "google/gemini-omni-1.2-flash",
         ],
         "unbroken-12s / standard": [
           "google/gemini-omni-1.2-flash",
@@ -139,22 +139,22 @@ describe("the routing table for films", () => {
         "water-wide / draft": [
           "minimax/hailuo-3-max",
           "minimax/hailuo-2.3",
-          "heygen/heygen-video-1",
+          "x-ai/grok-imagine-video-1.5-lite",
         ],
         "water-wide / premium": [
-          "runway/gen-4.5",
           "minimax/hailuo-3",
           "black-forest-labs/flux-3-video",
+          "google/veo-3.1",
         ],
         "water-wide / standard": [
           "google/gemini-omni-1.2-flash",
           "minimax/hailuo-3",
-          "minimax/hailuo-3-max",
+          "alibaba/wan-3.0",
         ],
         "words-in-frame / draft": [
           "minimax/hailuo-3-max",
-          "heygen/heygen-video-1",
           "x-ai/grok-imagine-video-1.5-lite",
+          "google/gemini-omni-1.1-flash",
         ],
         "words-in-frame / premium": [
           "black-forest-labs/flux-3-video",
@@ -164,7 +164,7 @@ describe("the routing table for films", () => {
         "words-in-frame / standard": [
           "minimax/hailuo-3",
           "google/gemini-omni-1.2-flash",
-          "minimax/hailuo-3-max",
+          "alibaba/wan-3.0",
         ],
       }
     `);

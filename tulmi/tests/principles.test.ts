@@ -334,10 +334,10 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_memory: 1163, // 1058 measured
   bot_show: 3188, // 2898 measured (the open `part` block is in its contract now; 2638 before it)
   screen_draw: 2290, // 2082 measured
-  cinema_scene: 2743, // 2494 measured
+  cinema_scene: 3384, // 3076 measured (was 2494: it now teaches seven patterns and two moves)
   cinema_eye: 1354, // 1231 measured
   cinema_brief: 1415, // 1286 measured
-  cinema_propose: 1700, // 1593 measured
+  cinema_propose: 2912, // 2647 measured (was 1593: it now also says which kind of thing it is: a film, a picture or 3D)
   cinema_direct: 6700, // 6426 measured
   cinema_revise: 7000, // 6792 measured
   cinema_prep: 3100,

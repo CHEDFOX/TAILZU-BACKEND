@@ -18,7 +18,7 @@
  *
  * The answer is a ranked list: the first is used, and a retake that blames the model moves down it.
  */
-import { renderRes, snapSeconds, tierRank, usdPerSecond, type CatalogModel, type Job, type JobModel, type Trait } from "./models.js";
+import { renderRes, resClass, snapSeconds, tierRank, usdPerSecond, type CatalogModel, type Job, type JobModel, type Trait } from "./models.js";
 import { ASPECTS, nearestShape, type Aspect, type IssueKind, type ShotCard, type Style, type Tier } from "./types.js";
 
 export interface Choice {
@@ -73,6 +73,18 @@ export function seatUnderstudies<T>(picks: T[], idOf: (t: T) => string, underOf:
   }
 }
 
+/**
+ * WHAT A SMALLER PICTURE COSTS THE FILM. A premium film is cut at 1080p; a take that can only be made at 720p is enlarged in the cut and sits
+ * soft beside the sharp ones, which is the "seven clips, not one film" tell the grade exists to remove. So each step a model renders BELOW
+ * the tier's own size (models.ts resClass) takes this much off its score: little in a draft, where small is the point, and enough in a premium
+ * film to settle a close call, not to overturn a clear one. Nothing is added for rendering above the tier's size.
+ */
+export const SOFT: Record<Tier, number> = { draft: 0.4, standard: 1, premium: 2 };
+const TARGET_CLASS: Record<Tier, number> = { draft: 1, standard: 1, premium: 2 };
+
+/** What the size a model renders at takes off its score for a tier (0 when it renders at the tier's size or above). */
+export const softness = (res: string, tier: Tier): number => Math.max(0, TARGET_CLASS[tier] - resClass(res)) * SOFT[tier];
+
 /** How much a dollar a second costs in score, by tier: a draft is mostly about the price, a premium film mostly about the picture. */
 const PRICE_WEIGHT: Record<Tier, number> = { draft: 30, standard: 12, premium: 4 };
 
@@ -111,6 +123,8 @@ export interface RouteInput {
   frameBy?: string | null;
   /** The understudies (models.ts Craft.under) the record says have earned the part: no handicap, and no waiting behind their lead. */
   proven?: readonly string[];
+  /** A multiplier on each model's fit from the record (record.ts formOf); a model not named is 1. Absent: the craft scores alone. */
+  form?: Readonly<Record<string, number>>;
 }
 
 /** Whether a shot shows people a maker might take for real ones: live action with someone in it. */
@@ -134,12 +148,14 @@ export function route(i: RouteInput): Choice[] {
     if (usd === null) continue;
     let fit = 0;
     for (const t of Object.keys(need) as Trait[]) fit += need[t] * m.s[t];
+    // The record nudges the fit, before the price and the other deductions come off (record.ts says why it is bounded).
+    fit *= i.form?.[m.id] ?? 1;
     const seconds = snapSeconds(m, i.card.seconds);
     const off = Math.abs(seconds - i.card.seconds) * 0.6;
     // A shape the model cannot make is filmed in the nearest it can and cropped in the cut: good, but a little of the frame is lost.
     const cropped = shot === i.aspect ? 0 : 0.6;
     const handicap = m.under && !proven.has(m.id) ? UNDERSTUDY : 0;
-    const score = Math.round((fit - usd * PRICE_WEIGHT[i.tier] - off - cropped - handicap) * 100) / 100;
+    const score = Math.round((fit - usd * PRICE_WEIGHT[i.tier] - off - cropped - handicap - softness(res, i.tier)) * 100) / 100;
     picks.push({ model: m, filmedAs: shot, seconds, res, audio, usd, score });
   }
   picks.sort((a, b) => b.score - a.score || a.usd - b.usd);
@@ -191,6 +207,9 @@ export interface RunInput {
   filmed: (n: number) => boolean;
   /** What made the frame the run opens on (RouteInput.frameBy). */
   frameBy?: string | null;
+  /** What the record says (RouteInput.proven, RouteInput.form): the run is routed as a single shot would be. */
+  proven?: readonly string[];
+  form?: Readonly<Record<string, number>>;
 }
 
 export interface Run {
@@ -224,7 +243,7 @@ export function runFrom(i: RunInput): Run | null {
   const seconds = run.reduce((n, c) => n + c.seconds, 0);
   // One model for the whole run: it must reach the length, land on a last frame, and be the best of those that can.
   const whole: ShotCard = { ...first, seconds, motion: Math.max(...run.map((c) => c.motion)) as ShotCard["motion"], physics: run.some((c) => c.physics), crowd: run.some((c) => c.crowd) };
-  const pick = route({ card: whole, style: i.style, aspect: i.aspect, tier: i.tier, models: i.models, ...(i.frameBy !== undefined ? { frameBy: i.frameBy } : {}) })
+  const pick = route({ card: whole, style: i.style, aspect: i.aspect, tier: i.tier, models: i.models, ...(i.frameBy !== undefined ? { frameBy: i.frameBy } : {}), ...(i.proven ? { proven: i.proven } : {}), ...(i.form ? { form: i.form } : {}) })
     .find((p) => p.model.last && p.model.durations.some((d) => d >= seconds) && Math.abs(p.seconds - seconds) < 1.5);
   if (!pick) return null;
   const starts: number[] = [];

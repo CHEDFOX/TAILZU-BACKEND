@@ -224,6 +224,25 @@ function otherCuts(v: FilmView, desk: boolean): Node | null {
   ], { gap: 12 });
 }
 
+/**
+ * THE PACKAGE FOR AN EDITOR (src/cinema/handoff): one download. Once the film is done, every take whole, the sound on tracks of its own and the
+ * timeline for the editing programs; while it waits at the storyboard, the shot list, the pictures and the animatic to plan a shoot with.
+ * Shown only when the film has a link to it (the server says there is something to hand over).
+ */
+function packCard(v: FilmView): Node | null {
+  const f = v.film;
+  const finished = f.status === "done" && !!f.cut.video;
+  if (!v.pack || (!finished && f.status !== "board")) return null;
+  const url = abs(v.pack);
+  return card([
+    text(finished ? "For your editor" : "The storyboard pack", { size: 16, weight: 600, lineHeight: 21 }),
+    meta(finished
+      ? "Every take at full length, the sound on its own tracks, and the timeline for Premiere, Resolve and Final Cut."
+      : "The shot list, the storyboard and the animatic, to plan a shoot with.", { size: 13, lineHeight: 18 }),
+    row([secondaryButton("Download", { kind: "download", url, filename: `${v.title.replace(/[^\w -]+/g, "").trim() || "film"}-package.zip` } as ActionSpec, { size: "md" })]),
+  ], { gap: 10 });
+}
+
 /** What the film waits for, or what is happening now: one card at the top. */
 function decision(ctx: BotsCtx, v: FilmView): Node | null {
   const f = v.film;
@@ -343,6 +362,8 @@ function filmPage(ctx: BotsCtx, d: { view?: FilmView }) {
 
   const cuts = otherCuts(v, desk);
   if (cuts) body.push(cuts);
+  const pack = packCard(v);
+  if (pack) body.push(pack);
 
   const keepers = f.script?.bible.characters.filter((c) => c.ref) ?? [];
   if (keepers.length && (f.status === "board" || f.status === "done")) {

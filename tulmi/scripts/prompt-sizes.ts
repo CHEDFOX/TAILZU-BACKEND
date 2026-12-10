@@ -100,14 +100,16 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   bot_show: 2638,
   // A screen nobody built, drawn from the same blocks (src/drawn): new, so its first measured size is its own "before".
   screen_draw: 2082,
-  cinema_scene: 2494,
+  // Re-measured when it learned seven surface patterns and two camera moves (docs/cinema-3d.md 4b): it was 2,494, and the
+  // anchor is moved to what it is, the way the cinema's other roles were when they grew.
+  cinema_scene: 3076,
   cinema_eye: 1231,
   cinema_brief: 1286,
   // The film half's seven replaced real constants in src/cinema, so each has a true "before": the length of the system
   // message that call site sent, plus the 60 the gateway adds for a JSON answer. cinema_still and cinema_take had no
   // constant at all - qc.ts built their prompt per shot, the shot's own facts inside it - so theirs is one representative
   // shot's brief. Those two are the only ones that got smaller, and by a third, because the facts are a message now.
-  cinema_propose: 1471,
+  cinema_propose: 2647,
   cinema_direct: 6004,
   cinema_revise: 6259,
   // The crew's read-through (src/cinema/plan.ts prep): it replaces nothing, so its first size is its "before" (a NEW_ROLE).

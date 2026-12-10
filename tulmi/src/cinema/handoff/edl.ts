@@ -20,13 +20,15 @@ export function edlOf(reel: Reel): string {
   ];
   // Where a clip's picture is on the record side, and so in its take: the clip is in the take at `in` where it sits at `at`.
   const srcAt = (c: ReelClip, rec: number): number => c.in + (rec - c.at);
-  reel.clips.forEach((c, i) => {
-    const next = reel.clips[i + 1];
-    const half = c.dissolveIn / 2;
-    const from = c.at - half;
-    // It ends where the next one's dissolve begins, or at the cut.
-    const to = next ? next.at - next.dissolveIn / 2 : c.at + (c.out - c.in);
-    for (const track of ["V", ...(c.hasAudio ? ["AA"] : [])] as ("V" | "AA")[]) {
+  // The picture first, then the takes' own sound, a track at a time the way editing programs write them. (Interleaved, event by event,
+  // the reference reader of this format trips on a dissolve's second line; a pass per track is what Premiere writes as well.)
+  for (const track of ["V", "AA"] as const) {
+    reel.clips.forEach((c, i) => {
+      if (track === "AA" && !c.hasAudio) return;
+      const next = reel.clips[i + 1];
+      const from = c.at - c.dissolveIn / 2;
+      // It ends where the next one's dissolve begins, or at the cut.
+      const to = next ? next.at - next.dissolveIn / 2 : c.at + (c.out - c.in);
       if (c.dissolveIn) {
         const before = reel.clips[i - 1]!;
         // The clip going out, held at the place the transition starts.
@@ -35,8 +37,8 @@ export function edlOf(reel: Reel): string {
       } else {
         out.push(...line(i + 1, c, track, "C", 0, [srcAt(c, from), srcAt(c, to)], [from, to]));
       }
-    }
+    });
     out.push("");
-  });
+  }
   return `${out.join("\n").trimEnd()}\n`;
 }

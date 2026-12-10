@@ -22,7 +22,7 @@ export const LINK_TTL_MS = 24 * 3_600_000;
 export const MEDIA_PATH = "/v1/cinema/media/";
 
 const EXT: Record<string, string> = {
-  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv",
+  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv", "model/gltf-binary": "glb",
 };
 export const extOf = (type: string): string => EXT[type] ?? "bin";
 export const typeOfKey = (key: string): string => {
@@ -70,6 +70,38 @@ export function verifyMedia(key: string, exp: string | undefined, sig: string | 
   const e = Number(exp);
   if (e < (o.now ?? Date.now())) return false;
   const want = Buffer.from(sigOf(key, e, o.secret ?? secret()));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+/**
+ * THE EDITOR'S PACKAGE'S LINK (cinema/handoff). A browser opens it, so it is a signed link like a file's: /v1/cinema/pack/<key>?exp=&sig=,
+ * where the key names the film's package inside its owner's folder (nothing is stored there: it is only a name the signature covers, and
+ * the route reads the owner and the film out of it). Its signature is made for packages alone, so a file's link never opens one nor the
+ * other way about.
+ */
+export const PACK_PATH = "/v1/cinema/pack/";
+export const packKey = (userId: string, filmId: string): string => `u/${safe(userId)}/cinema/films/${safe(filmId)}/package.zip`;
+
+/** Whose film a package key is for, or null when it is not one. */
+export function filmOfPackKey(key: string): { owner: string; film: string } | null {
+  const m = /^u\/([A-Za-z0-9_-]{1,80})\/cinema\/films\/([A-Za-z0-9_-]{1,80})\/package\.zip$/.exec(key);
+  return m ? { owner: m[1]!, film: m[2]! } : null;
+}
+
+const packSigOf = (key: string, exp: number, s: string): string => createHmac("sha256", s).update(`x0-cinema-pack-v1\n${key}\n${exp}`).digest("base64url").slice(0, 43);
+
+export function signPack(userId: string, filmId: string, o: { ttlMs?: number; now?: number; secret?: string } = {}): string {
+  const key = packKey(userId, filmId);
+  const exp = (o.now ?? Date.now()) + (o.ttlMs ?? LINK_TTL_MS);
+  return `${PACK_PATH}${key}?exp=${exp}&sig=${packSigOf(key, exp, o.secret ?? secret())}`;
+}
+
+export function verifyPack(key: string, exp: string | undefined, sig: string | undefined, o: { now?: number; secret?: string } = {}): boolean {
+  if (!filmOfPackKey(key) || !exp || !sig || !/^\d{10,16}$/.test(exp)) return false;
+  const e = Number(exp);
+  if (e < (o.now ?? Date.now())) return false;
+  const want = Buffer.from(packSigOf(key, e, o.secret ?? secret()));
   const got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }

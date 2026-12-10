@@ -9,6 +9,7 @@
  *   - a loop that throws leaves a failed row with the reason, not a row that says it is still building
  *   - a restart's stranded rows are failed once, so nothing says it is building when nothing is
  *   - the signed link that serves the film half's files serves a creation's too, and no one else's
+ *   - the model to take away (the GLB) is carried onto the row beside the script and the final, and only when one was kept
  */
 import { describe, expect, it } from "vitest";
 
@@ -198,5 +199,31 @@ describe("a creation's files go out by the same signed link as a film's", () => 
   it("will not serve a key that climbs out of a folder", () => {
     expect(isCinemaKey("c/me/../../etc/passwd")).toBe(false);
     expect(isCinemaKey("c/me/ok/v1/preview.png")).toBe(true);
+  });
+});
+
+describe("the model to take away, on the row", () => {
+  const GLB = Buffer.from("glTF-bytes");
+  const glbRender = (): Render => async (job) => ({ ok: true, shots: [{ frame: 1, bytes: PNG, mime: "image/png" }], ...(job.wantGlb ? { glb: GLB } : {}), ms: 10, log: "" });
+
+  it("names it under the creation's own key, and the signed link serves it", async () => {
+    const { s, settled } = svcWith({ render: glbRender() });
+    await s.start(ME, "a steel kettle");
+    const r = await settled();
+    expect(r.status).toBe("done");
+    expect(r.kept.glb).toMatch(new RegExp(`^c/${ME}/[^/]+/v1/scene\\.glb$`));
+    expect(ownerOfKey(r.kept.glb!)).toBe(ME);
+    const url = new URL(`https://x${signMedia(r.kept.glb!, { secret: "s3cret" })}`);
+    expect(verifyMedia(r.kept.glb!, url.searchParams.get("exp") ?? undefined, url.searchParams.get("sig") ?? undefined, { secret: "s3cret" })).toBe(true);
+  });
+
+  it("is not on the row when none was kept, and nothing else about the row changes", async () => {
+    const { s, settled } = svcWith();
+    await s.start(ME, "a steel kettle");
+    const r = await settled();
+    expect(r.status).toBe("done");
+    expect(r.kept.glb).toBeUndefined();
+    expect(r.kept.script).toBeTruthy();
+    expect(r.kept.final).toBeTruthy();
   });
 });

@@ -697,14 +697,16 @@ const ROLE_TABLE = {
     contract: '{"look":{"engine":"cycles"|"eevee","samples":1-512,"width","height","sky":studio|city|sunset|overcast|night|none,"skyStrength","background":"#rrggbb","transparent":bool},'
       + '"camera":{"at":[x,y,z],"to":[x,y,z],"lens":mm,"blur":{"fStop"}},'
       + '"lights":[{"kind":key|fill|rim|sun|point|area|spot,"at":[x,y,z],"to":[x,y,z],"power":watts,"colour":"#rrggbb","size":m}],'
-      + '"materials":{"name":{"colour":"#rrggbb","metallic":0-1,"roughness":0-1,"emission":{"colour","strength"},"glass":{"ior"},"translucency":0-1}},'
+      + '"materials":{"name":{"colour":"#rrggbb","metallic":0-1,"roughness":0-1,"emission":{"colour","strength"},"glass":{"ior"},"translucency":0-1,"pattern":{"kind":noise|wood|marble|brick|checker|weave|brushed,"scale":repeats across a metre,"colour2":"#rrggbb","bump":0-1}}},'
       + '"objects":[{"id":"a-name","shape":cube|sphere|cylinder|cone|torus|plane|text|asset,"text","asset","at":[x,y,z],"turn":[deg,deg,deg],"size":m or [x,y,z],'
       + '"material":"name","mods":[{"kind":bevel|smooth|array|mirror|solidify|subdivide|wireframe,...}],"parts":[object],"shadowOnly":bool}],'
-      + '"move":{"kind":still|turntable|orbit|push,"seconds","fps","amount"},"seed":number}\n'
+      + '"move":{"kind":still|turntable|orbit|push|rise|truck,"seconds","fps","amount"},"seed":number}\n'
       + "Blender's world: z is up, metres, a cube's size is its half-width, a sphere's its radius. Stand things ON the floor (z = half their height), not through it. "
       + "Light as a photographer would: a big soft key in front and to one side, a weaker fill opposite, a rim behind for the edge; a studio sky instead of, or under, all three. "
       + "A lens says what kind of picture it is: 35 a room, 50 an eye, 85 a portrait, 135 a product. Point the camera at what matters and leave room round it. "
       + "Build out of parts: a lamp is a base, a stem and a shade, grouped, not one box. Reuse a material rather than making near-copies of it. "
+      + "A material may have a pattern where the eye is close: wood for a table (scale 3-10), brick a wall (3-5), brushed steel (40-100, metallic 1), weave cloth (20-60), marble, checker tiles, noise rock or plaster; colour2 and bump may be left out. Small or distant things, plastic, paint and glass stay plain. "
+      + "Moves: rise lifts the camera straight up, truck slides it to its right (negative: left), both in metres and still looking at the same spot. "
       + "Name every object for what it is, because the next round changes things by name. Keep the count honest: a scene of 80 careful objects beats 400 cubes. "
       + "When you are told what was wrong with the last render, change THAT and leave the rest alone — same ids, same materials, so the two can be compared.",
   },

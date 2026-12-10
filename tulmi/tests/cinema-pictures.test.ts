@@ -131,6 +131,15 @@ describe("the screen test and the size asked", () => {
     expect((await makePicture(deps, ask())).model).toBe(LEAD);
   });
 
+  it("sends the second try to a model not yet tried, after a screen test", async () => {
+    const { deps, made } = rig([{ scores: { match: 8, quality: 4, text: 10, identity: 10 }, issues: ["soft"], fix: "sharper" }]);
+    await makePicture(deps, ask());
+    expect(made.slice(0, 2).map((m) => m.model)).toEqual([LEAD, UNDER]);
+    expect(made.length).toBeGreaterThan(2);
+    expect(made.slice(2).every((m) => m.model !== LEAD && m.model !== UNDER)).toBe(true);
+    expect(made[2]!.prompt).toContain("sharper");
+  });
+
   it("makes two on the lead as before when no understudy is live", async () => {
     const { deps, made } = rig([verdict(7), verdict(9)], models.filter((m) => m.id !== UNDER));
     const out = await makePicture(deps, ask());

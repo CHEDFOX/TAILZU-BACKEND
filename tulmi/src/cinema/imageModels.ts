@@ -155,7 +155,7 @@ export function stillResolution(m: Pick<ImageModel, "resolutions">, tier: Tier):
 }
 
 /** Every image model that can make the picture, best first. An understudy never comes before its lead (route.ts seatUnderstudies). */
-export function routeImage(a: ImageAsk, models: readonly CatalogImageModel[], o: { proven?: readonly string[] } = {}): ImageChoice[] {
+export function routeImage(a: ImageAsk, models: readonly CatalogImageModel[], o: { proven?: readonly string[]; form?: Readonly<Record<string, number>> } = {}): ImageChoice[] {
   const need = imageNeeds(a);
   const proven = new Set(o.proven ?? []);
   const out: ImageChoice[] = [];
@@ -169,6 +169,8 @@ export function routeImage(a: ImageAsk, models: readonly CatalogImageModel[], o:
     if (!aspect) continue;
     let fit = 0;
     for (const t of Object.keys(need) as ImageTrait[]) fit += need[t] * m.s[t];
+    // The record nudges the fit (record.ts formOf), before the price and the handicap come off.
+    fit *= o.form?.[m.id] ?? 1;
     const handicap = m.under && !proven.has(m.id) ? UNDERSTUDY : 0;
     const resolution = pictureResolution(m, a.tier);
     // A rough estimate: a bigger picture costs more, and the real cost comes back with the picture. The score keeps the base price.

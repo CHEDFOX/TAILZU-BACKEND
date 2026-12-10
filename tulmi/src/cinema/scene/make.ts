@@ -93,14 +93,22 @@ export interface Made {
   /** The script that makes it again, exactly. */
   script: string;
   rounds: Round[];
-  kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; views?: Kept[] };
+  kept: { script?: Kept; preview?: Kept; final?: Kept; blend?: Kept; glb?: Kept; views?: Kept[] };
   /** The brief the picture was read into, when there was a picture. */
   brief?: string;
   /** The real render, when one was made: a picture, or a clip. */
   mime?: string;
+  /** Things worth knowing that are not a failure: the model to take away was too big to keep. For logs and tests, never for a person. */
+  notes?: string[];
   paise: number;
   ms: number;
 }
+
+/**
+ * The model to take away is small: a scene of primitives is kilobytes, a subdivided one a few megabytes. Past this it is a scene
+ * that has gone wrong (a subdivision on a lot of objects), and it is not worth the bucket.
+ */
+export const GLB_MAX_BYTES = 40 * 1024 * 1024;
 
 const ASK_CHARS = 1_400;
 const NOTE_CHARS = 90;
@@ -281,10 +289,13 @@ export async function make(
   // ---- the real one, once the cheap one is right
   let mime: string | undefined;
   let ok = false;
+  const madeNotes: string[] = [];
   if (scene && why !== "budget" && why !== "model") {
     const moving = !!scene.move;
     const out = await o.render({
-      script,
+      // The real render also exports the model to take away. The script we KEEP is without that: it is the scene, not the extras.
+      script: scriptFor(scene, { glb: true }),
+      wantGlb: true,
       move: moving,
       timeoutMs: o.finalMs ?? 1_800_000,
       ...(o.assets ? { assets: o.assets } : {}),
@@ -300,6 +311,13 @@ export async function make(
       if (out.blend && o.keepBlend && o.store) {
         const b = await keep(o.store, key("scene.blend"), out.blend, "application/octet-stream");
         if (b) kept.blend = b;
+      }
+      if (out.glb && o.store) {
+        if (out.glb.length > GLB_MAX_BYTES) madeNotes.push(`the 3D model was ${Math.round(out.glb.length / 1048576)} MB, over the ${GLB_MAX_BYTES / 1048576} MB kept; not kept`);
+        else {
+          const g = await keep(o.store, key("scene.glb"), out.glb, "model/gltf-binary");
+          if (g) kept.glb = g;
+        }
       }
       ok = !!made;
     } else {
@@ -335,6 +353,7 @@ export async function make(
     kept,
     ...(brief ? { brief } : {}),
     ...(mime ? { mime } : {}),
+    ...(madeNotes.length ? { notes: madeNotes } : {}),
     paise,
     ms: Date.now() - began,
   };

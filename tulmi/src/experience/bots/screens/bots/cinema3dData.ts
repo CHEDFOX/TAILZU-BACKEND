@@ -27,6 +27,8 @@ export interface SceneView {
   /** The Blender script that makes it again, and the .blend when it was kept. */
   script?: string;
   blend?: string;
+  /** The model to take away: one binary glTF, for any 3D program. */
+  glb?: string;
 }
 
 export interface ScenesData { render: { ok: boolean; version: string | null }; scenes: SceneView[] }
@@ -44,7 +46,7 @@ export function cleanScene(raw: unknown): SceneView | null {
     id, creation: str(r.creation, 60), version: Number(r.version) || 1, ask: str(r.ask, 400), status,
     rounds: Math.max(0, Math.round(Number(r.rounds) || 0)), error: r.error ? str(r.error, 200) : null, at: Number(r.at) || 0,
   };
-  for (const k of ["preview", "picture", "reference", "script", "blend"] as const) { const l = link(r[k]); if (l) out[k] = l; }
+  for (const k of ["preview", "picture", "reference", "script", "blend", "glb"] as const) { const l = link(r[k]); if (l) out[k] = l; }
   if (views.length) out.views = views;
   if (/^[A-Za-z0-9_-]{1,64}$/.test(str(r.from, 64))) out.from = str(r.from, 64);
   return out;

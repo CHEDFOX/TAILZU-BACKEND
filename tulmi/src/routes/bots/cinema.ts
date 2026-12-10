@@ -1,6 +1,7 @@
 /**
  * THE CINEMA BOT'S DOORS (src/cinema, docs/cinema.md). The signed-in person's own:
  *
+ *   GET    /v1/admin/cinema/record                   (ADMIN_SECRET) what the eye has said of each model: { at, base, models: [...] } (cinema/record.ts)
  *   GET    /v1/cinema/overview                       their films, pictures and cast, and today's spending
  *   POST   /v1/cinema/films                          { idea, length?, aspect?, tier?, voice?, cast?, language?, session? } -> 201 FilmView (status writing)
  *   GET    /v1/cinema/films/:id                      -> FilmView
@@ -40,18 +41,24 @@
  *   DELETE /v1/cinema/subtitles/:id                  the subtitles and their files -> { ok: true }
  * Anyone with the link (the signature is the key, media.ts):
  *   GET    /v1/cinema/media/<key>?exp=&sig=          a still, a take, a film or its subtitles
+ *   GET    /v1/cinema/pack/<key>?exp=&sig=           a film's editor's package (cinema/handoff): every take, the sound on its own tracks, the
+ *                                                    timelines, the shot list - one zip, streamed file by file and never built in memory
  *
  * Always registered. With BOTS off or the bot not switched on (CINEMA), every route is 404 { code: "cinema_off" }. Saying go to a storyboard
  * or a film, and making a picture, ask the person's plan allowance first (usage/metering enforceQuota). Nothing a person typed is logged.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
-import { MEDIA_PATH, ownerOfKey, signMedia, typeOfKey, verifyMedia } from "../../cinema/media.js";
+import { Readable } from "node:stream";
+import { filmOfPackKey, MEDIA_PATH, ownerOfKey, PACK_PATH, signMedia, typeOfKey, verifyMedia, verifyPack } from "../../cinema/media.js";
+import type { Pack } from "../../cinema/handoff/pack.js";
+import { zipStream, type ZipEntry } from "../../cinema/handoff/zip.js";
 import { CinemaError, type CinemaService } from "../../cinema/service.js";
 import type { SceneRecord } from "../../cinema/scene/store.js";
 import type { SceneService } from "../../cinema/scene/service.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { filmsOn } from "../../cinema/films.js";
+import { requireAdmin } from "../../control/index.js";
 import { enforceQuota } from "../../usage/metering.js";
 import { asksOutcome, WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
 import { getConfig } from "../../config.js";
@@ -167,6 +174,13 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   const body = (req: FastifyRequest): Record<string, unknown> => (req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {});
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
   const idOf = (req: FastifyRequest): string => String((req.params as { id?: unknown }).id ?? "");
+
+  // THE RECORD (cinema/record.ts), for the admin alone: it names models, so it is never linked from an app screen.
+  app.get("/v1/admin/cinema/record", rl, async (req, reply) => {
+    if (!requireAdmin(req, reply)) return reply;
+    if (!deps.service) return off(reply);
+    try { return send(reply, await deps.service.record()); } catch (err) { return fail(reply, err); }
+  });
 
   app.get(`${BASE}/overview`, rl, async (req, reply) => {
     const got = await begin(req, reply);
@@ -311,6 +325,8 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
     ...(r.kept.final ? { picture: signMedia(r.kept.final) } : {}),
     ...(r.kept.script ? { script: signMedia(r.kept.script) } : {}),
     ...(r.kept.blend ? { blend: signMedia(r.kept.blend) } : {}),
+    // The model to take away (one binary glTF), the same way as the script.
+    ...(r.kept.glb ? { glb: signMedia(r.kept.glb) } : {}),
     // The other angles of it, and the picture of the idea it was built from.
     ...(r.kept.views?.length ? { views: r.kept.views.map((k) => signMedia(k)) } : {}),
     ...(r.refKey ? { reference: signMedia(r.refKey), ...(pictureIdOf(r.refKey) ? { from: pictureIdOf(r.refKey) } : {}) } : {}),
@@ -536,6 +552,38 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       if (!r) return reply.code(404).send({ code: "not_found", message: "That scene is not there." });
       return send(reply, sceneView(r));
     } catch (err) { return fail(reply, err); }
+  });
+
+  // THE EDITOR'S PACKAGE. Opened by a link, so the signature is the key: it names the film's owner, the film is loaded as that owner, and
+  // nobody else's is reachable by it. The zip is written as it is sent: each file is read from the store only when its turn comes, and one
+  // that is gone is left out rather than ending a download half way.
+  app.get(`${PACK_PATH}*`, rl, async (req, reply) => {
+    if (!deps.bots || !deps.service) return off(reply);
+    const service = deps.service;
+    const key = String((req.params as { "*"?: unknown })["*"] ?? "");
+    const q = req.query as { exp?: string; sig?: string };
+    const who = filmOfPackKey(key);
+    if (!who || !verifyPack(key, q.exp, q.sig)) return reply.code(403).send({ code: "bad_link", message: "This link has expired. Open it again from the app." });
+    let pack: Pack;
+    try { pack = await service.pack(who.owner, who.film); } catch (err) { return fail(reply, err); }
+    if (!pack.entries.length) return reply.code(404).send({ code: "not_found", message: "There is nothing to hand over yet." });
+    async function* entries(): AsyncGenerator<ZipEntry> {
+      for (const e of pack.entries) {
+        if ("text" in e) { yield { name: e.name, bytes: Buffer.from(e.text, "utf8") }; continue; }
+        // Only ever the owner's own files, whatever the film says.
+        if (ownerOfKey(e.key) !== who!.owner) continue;
+        const bytes = await service.file(e.key).catch(() => null);
+        if (bytes) yield { name: e.name, bytes };
+      }
+    }
+    const ascii = pack.name.normalize("NFKD").replace(/[^A-Za-z0-9._-]/g, "");
+    const plain = /^-?package\.zip$/.test(ascii) || !ascii ? "film-package.zip" : ascii;
+    return reply
+      .header("content-type", "application/zip")
+      .header("content-disposition", `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(pack.name)}`)
+      .header("cache-control", "private, no-store")
+      .header("x-content-type-options", "nosniff")
+      .send(Readable.from(zipStream(entries(), { at: new Date(pack.at) })));
   });
 
   app.get(`${MEDIA_PATH}*`, rl, async (req, reply) => {

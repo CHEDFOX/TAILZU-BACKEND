@@ -246,6 +246,26 @@ describe("the service and the door", () => {
     expect(pictureIdOf("u/abc/cinema/films/f1/still-1.png")).toBeNull();
   });
 
+  it("a creation's view carries a signed link to the 3D model when one was kept, and none when not", async () => {
+    const row = (kept: SceneRecord["kept"]): SceneRecord => ({ id: "s1", ownerId: ME, creation: "c1", version: 1, ask: "a lamp", status: "done", why: "done", rounds: 1, objects: 2, kept, mime: "image/png", paise: 1, error: null, createdAt: 1, updatedAt: 1 });
+    const rows = new Map<string, SceneRecord>([
+      ["with", row({ script: `c/${ME}/c1/v1/scene.py`, final: `c/${ME}/c1/v1/final.png`, glb: `c/${ME}/c1/v1/scene.glb` })],
+      ["without", row({ script: `c/${ME}/c1/v1/scene.py`, final: `c/${ME}/c1/v1/final.png` })],
+    ]);
+    const scenes = { ready: async () => ({ ok: true, version: "4.0.2" }), get: async (_u: string, id: string) => rows.get(id) ?? null } as unknown as SceneServiceT;
+    const a = Fastify();
+    registerCinemaRoutes(a, { rateLimit: {}, bots: {}, service: {} as unknown as CinemaService, scenes, quota: async () => null });
+    await a.ready();
+    const w = (await a.inject({ method: "GET", url: "/v1/cinema/scenes/with" })).json();
+    expect(w.glb).toMatch(new RegExp(`^/v1/cinema/media/c/${ME}/c1/v1/scene\\.glb\\?exp=\\d+&sig=[A-Za-z0-9_-]+$`));
+    expect(w.script).toContain("scene.py");
+    // a signed link of ours, never the bucket's own address
+    expect(w.glb).not.toMatch(/r2|amazonaws|https?:/);
+    const wo = (await a.inject({ method: "GET", url: "/v1/cinema/scenes/without" })).json();
+    expect("glb" in wo).toBe(false);
+    expect(wo.script).toBeTruthy();
+  });
+
   it("the brief reads as lines a builder can act on, colours as hex", () => {
     const t = briefText(BRIEF);
     expect(t.split("\n")[0]).toBe("What it is: a brass desk lamp with a green glass shade");
@@ -265,10 +285,11 @@ const SCENE_VIEW = (o: Record<string, unknown> = {}) => ({
   id: "11111111-2222-4333-8444-555555555555", creation: "lamp", version: 1, ask: PIC.words, status: "done", rounds: 2, error: null, at: Date.now(),
   preview: "/v1/cinema/media/c/u1/lamp/1/preview-2.png?exp=1&sig=x", picture: "/v1/cinema/media/c/u1/lamp/1/final.png?exp=1&sig=x",
   views: ["/v1/cinema/media/c/u1/lamp/1/view-1.png?exp=1&sig=x", "/v1/cinema/media/c/u1/lamp/1/view-2.png?exp=1&sig=x"],
-  reference: PIC.url, from: "p1", script: "/v1/cinema/media/c/u1/lamp/1/scene.py?exp=1&sig=x", ...o,
+  reference: PIC.url, from: "p1", script: "/v1/cinema/media/c/u1/lamp/1/scene.py?exp=1&sig=x",
+  glb: "/v1/cinema/media/c/u1/lamp/1/scene.glb?exp=1&sig=x", ...o,
 });
 
-async function screenOf(o: { screen?: string; params?: Record<string, string>; scenes?: unknown; pictures?: unknown[]; render?: boolean; client?: "phone" | "desktop" } = {}) {
+async function screenOf(o: { sceneOver?: Record<string, unknown>; screen?: string; params?: Record<string, string>; scenes?: unknown; pictures?: unknown[]; render?: boolean; client?: "phone" | "desktop" } = {}) {
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "cinema", name: "Kutt", colour: "plum", purpose: BOT.purpose, builtin: true }],
     api: {
@@ -276,7 +297,7 @@ async function screenOf(o: { screen?: string; params?: Record<string, string>; s
       "GET /v1/botsapp/bots/chat/cinema?limit=1": { turns: [] },
       "GET /v1/cinema/overview": { films: [], pictures: o.pictures ?? [PIC], cast: [] },
       "GET /v1/cinema/scenes": { render: { ok: o.render !== false, version: "4.0.2" }, scenes: o.scenes ?? [] },
-      [`GET /v1/cinema/scenes/${SCENE_VIEW().id}`]: SCENE_VIEW(),
+      [`GET /v1/cinema/scenes/${SCENE_VIEW().id}`]: SCENE_VIEW(o.sceneOver),
     },
   });
   const s = await buildBotsScreen({
@@ -295,6 +316,7 @@ async function screenOf(o: { screen?: string; params?: Record<string, string>; s
     texts: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content)),
     images: nodes.filter((n) => n.type === "Image").map((n) => String((n.props?.source as { url?: string })?.url)),
     calls: acts.filter((a) => a.kind === "callEndpoint").map((a) => ({ to: `${(a as { method: string }).method} ${(a as { path: string }).path}`, body: (a as { body?: unknown }).body })),
+    opens: acts.filter((a) => a.kind === "openUrl").map((a) => String((a as { url?: string }).url)),
     navs: acts.filter((a) => a.kind === "navigate") as Array<{ screenId: string; params?: Record<string, string> }>,
   };
 }
@@ -333,5 +355,25 @@ describe.each<"phone" | "desktop">(["phone", "desktop"])("the cinema bot's page 
     for (const t of ["Your idea", "In 3D", "From every side", "Another version", "The Blender script"]) expect(p.texts).toContain(t);
     expect(p.images.filter((u) => u.includes("/v1/cinema/media/")).length).toBeGreaterThanOrEqual(5);
     expect(p.calls.find((c) => c.to === "POST /v1/cinema/scenes")?.body).toMatchObject({ creation: "lamp" });
+  });
+
+  it("offers the 3D model next to the script when one was kept, in the kit's own nodes (the linter is clean), and not when not", async () => {
+    const withIt = await screenOf({ client, screen: "bots.cinema.scene", params: { s: SCENE_VIEW().id } });
+    expect(withIt.lint).toEqual([]);
+    expect(withIt.texts).toContain("The 3D model (GLB)");
+    expect(withIt.texts).toContain("Opens in Blender, Maya, Cinema 4D, Unreal, Unity and on the web.");
+    // beside the script, in that order
+    expect(withIt.texts.indexOf("The Blender script")).toBeLessThan(withIt.texts.indexOf("The 3D model (GLB)"));
+    expect(withIt.opens.some((u) => u.endsWith("/v1/cinema/media/c/u1/lamp/1/scene.glb?exp=1&sig=x"))).toBe(true);
+
+    const without = await screenOf({ client, screen: "bots.cinema.scene", params: { s: SCENE_VIEW().id }, sceneOver: { glb: undefined } });
+    expect(without.lint).toEqual([]);
+    expect(without.texts).not.toContain("The 3D model (GLB)");
+    expect(without.texts).toContain("The Blender script");
+  });
+
+  it("holds a link that is not one of ours to nothing", async () => {
+    const p = await screenOf({ client, screen: "bots.cinema.scene", params: { s: SCENE_VIEW().id }, sceneOver: { glb: "https://evil.example/x.glb" } });
+    expect(p.texts).not.toContain("The 3D model (GLB)");
   });
 });

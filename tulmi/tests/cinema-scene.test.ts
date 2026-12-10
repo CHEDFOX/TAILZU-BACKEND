@@ -5,11 +5,12 @@
  *   - the caps are clamps, never refusals: too many objects is the first eighty, not an error
  *   - an object may only wear a material that exists, and may not share another's name
  *   - a camera standing inside what it looks at is moved back; a scene with nothing in it says so
+ *   - a surface's pattern is clamped, defaulted and noted like every other field; rise and truck keep their amount in metres
  */
 import { describe, expect, it } from "vitest";
 
 const { checkScene, frameCount, sceneSize } = await import("../src/cinema/scene/check.js");
-const { CAPS } = await import("../src/cinema/scene/types.js");
+const { CAPS, PATTERNS, MOVES } = await import("../src/cinema/scene/types.js");
 
 describe("whatever came back", () => {
   it("never throws, whatever it is", () => {
@@ -120,5 +121,73 @@ describe("the camera and the text", () => {
   it("an asset is a name, never a path", () => {
     const { scene } = checkScene({ objects: [{ shape: "asset", asset: "/etc/shadow", size: 1 }, { shape: "asset", asset: "speaker", size: 1 }] });
     expect(scene.objects.map((o) => o.asset)).toEqual(["etc-shadow", "speaker"]);
+  });
+});
+
+describe("a surface that is not flat", () => {
+  const wear = (pattern: unknown) => checkScene({ materials: { oak: { colour: "#b9803f", pattern } }, objects: [{ shape: "cube", size: 1 }] });
+
+  it("knows seven patterns, and a good one comes through with its defaults worked out", () => {
+    expect([...PATTERNS]).toEqual(["noise", "wood", "marble", "brick", "checker", "weave", "brushed"]);
+    const { scene, notes } = wear({ kind: "wood", scale: 8 });
+    expect(notes).toEqual([]);
+    // the second colour is a darker shade of the first, worked out here so the script stays plain; bump is what suits the kind
+    expect(scene.materials.oak!.pattern).toEqual({ kind: "wood", scale: 8, colour2: "#533a1c", bump: 0.15 });
+    expect(wear({ kind: "brick", scale: 3 }).scene.materials.oak!.pattern!.bump).toBe(0.6);
+    expect(wear({ kind: "checker", scale: 3 }).scene.materials.oak!.pattern!.bump).toBe(0);
+  });
+
+  it("holds scale to 0.1 to 200 repeats a metre, and bump to 0 to 1, saying so", () => {
+    const big = wear({ kind: "noise", scale: 9000, bump: 7 });
+    expect(big.scene.materials.oak!.pattern).toMatchObject({ scale: 200, bump: 1 });
+    expect(big.notes.join(" ")).toMatch(/scale held to 0\.1 to 200/);
+    const small = wear({ kind: "noise", scale: 0, bump: -3 });
+    expect(small.scene.materials.oak!.pattern).toMatchObject({ scale: 0.1, bump: 0 });
+    expect(small.notes.join(" ")).toMatch(/0\.1 to 200/);
+    // a scale that is not a number is the default, not a refusal
+    expect(wear({ kind: "noise", scale: "lots" }).scene.materials.oak!.pattern!.scale).toBe(4);
+  });
+
+  it("drops a kind we do not have, keeps the plain material, and says what the kinds are", () => {
+    for (const bad of [{ kind: "leopard", scale: 4 }, { scale: 4 }, "wood", 7, [] ]) {
+      const { scene, notes } = wear(bad);
+      expect(scene.materials.oak).toBeTruthy();
+      expect(scene.materials.oak!.pattern).toBeUndefined();
+      expect(notes.join(" ")).toMatch(/pattern/);
+    }
+    expect(wear({ kind: "leopard" }).notes.join(" ")).toContain("brushed");
+  });
+
+  it("replaces a second colour that is not a colour with a darker shade of the first, and reads three digits", () => {
+    const bad = wear({ kind: "marble", scale: 2, colour2: "javascript:alert(1)" });
+    expect(bad.scene.materials.oak!.pattern!.colour2).toBe("#533a1c");
+    expect(bad.notes.join(" ")).toMatch(/second colour/);
+    expect(wear({ kind: "marble", scale: 2, colour2: "#abc" }).scene.materials.oak!.pattern!.colour2).toBe("#aabbcc");
+    expect(wear({ kind: "marble", scale: 2, colour2: "#AABBCC" }).scene.materials.oak!.pattern!.colour2).toBe("#aabbcc");
+  });
+});
+
+describe("two more camera moves", () => {
+  const moved = (move: unknown) => checkScene({ objects: [{ shape: "cube", size: 1 }], move });
+
+  it("rise and truck are moves, and keep their amount in metres", () => {
+    expect([...MOVES]).toContain("rise");
+    expect([...MOVES]).toContain("truck");
+    expect(moved({ kind: "rise", seconds: 2, amount: 3 }).scene.move).toEqual({ kind: "rise", seconds: 2, fps: 24, amount: 3 });
+    expect(moved({ kind: "truck", seconds: 2, amount: -2.5 }).scene.move!.amount).toBe(-2.5);
+  });
+
+  it("clamps the amount to 0.05 to 20 metres, either way, and says so", () => {
+    const far = moved({ kind: "rise", amount: 500 });
+    expect(far.scene.move!.amount).toBe(20);
+    expect(far.notes.join(" ")).toMatch(/0\.05 to 20/);
+    expect(moved({ kind: "truck", amount: 0.001 }).scene.move!.amount).toBe(0.05);
+    expect(moved({ kind: "truck", amount: -500 }).scene.move!.amount).toBe(-20);
+    // and one that was not said is a metre, not a move that goes nowhere
+    expect(moved({ kind: "rise" }).scene.move!.amount).toBe(1);
+  });
+
+  it("does not disturb the moves it had: a turntable is still degrees", () => {
+    expect(moved({ kind: "turntable", amount: 9000 }).scene.move!.amount).toBe(1440);
   });
 });

@@ -110,6 +110,7 @@ export const CRAFT: Readonly<Record<string, Craft>> = {
   "bytedance/seedance-2.0-mini": { tier: "draft", dialect: "seedance", s: s(3, 3, 3, 3, 3, 3, 2, 2, 4), maxPrompt: 2000, faceFrom: SEEDREAM },
   "alibaba/wan-3.0-prime": { tier: "standard", dialect: "wan", s: s(4, 4, 4, 4, 4, 4, 3, 3, 4), maxPrompt: 1300 },
   "alibaba/wan-3.0": { tier: "standard", dialect: "wan", s: s(4, 4, 4, 4, 4, 4, 3, 3, 4), maxPrompt: 1300 },
+  // Not on OpenRouter's list on 10 Dec 2026 (the next two): kept, and used again the day they return.
   "alibaba/wan-2.7": { tier: "draft", dialect: "wan", s: s(3, 3, 3, 3, 3, 4, 2, 2, 3), maxPrompt: 1300 },
   "alibaba/wan-2.6": { tier: "draft", dialect: "wan", s: s(3, 3, 3, 3, 3, 4, 2, 2, 3), maxPrompt: 1300 },
   "minimax/hailuo-3": { tier: "standard", dialect: "hailuo", s: s(4, 3, 4, 5, 4, 4, 2, 4, 3), maxPrompt: 1300 },
@@ -196,7 +197,7 @@ export function jobCatalog(live: readonly VideoModel[], job: Job): JobModel[] {
   return out.sort((a, b) => b.prefer - a.prefer || a.usd - b.usd);
 }
 
-/** The resolution each tier renders at; clamped to what the model has (renderRes). */
+/** The resolution each tier renders at (and so the step its takes should land on, resClass); clamped to what the model has (renderRes). */
 const TIER_RES: Record<Tier, string> = { draft: "720p", standard: "720p", premium: "1080p" };
 const RES_ORDER = ["360p", "480p", "540p", "720p", "768p", "1080p", "1K", "2K", "4K"];
 
@@ -259,13 +260,32 @@ export function catalog(live: readonly VideoModel[]): CatalogModel[] {
   return out;
 }
 
-/** The resolution a model renders at for a tier: the tier's own if the model has it, else the nearest below, else the nearest above. */
+/**
+ * HOW BIG A SIZE IS, in steps: 0 for 360p, 480p and 540p; 1 for 720p and 768p; 2 for 1080p and 1K; 3 for 2K and 4K. Makers name the same
+ * step differently (768p is Hailuo's 720p, 1K is the 1080p of a picture model), so sizes are compared by step, not by name. A size we do not
+ * know is read by its number (a plain "900p" is 1080p's step or below), and a name with no number is the middle step.
+ */
+export function resClass(res: string): number {
+  const r = res.toLowerCase();
+  if (r === "4k" || r === "2k") return 3;
+  if (r === "1k") return 2;
+  const n = Number.parseInt(r, 10);
+  if (!Number.isFinite(n)) return 1;
+  return n >= 1000 ? 2 : n >= 700 ? 1 : 0;
+}
+
+/**
+ * The resolution a model renders at for a tier: the tier's own if the model has it; else a size of the same step (768p for 720p, 1K for
+ * 1080p); else the nearest below; else the nearest above.
+ */
 export function renderRes(m: Pick<VideoModel, "resolutions">, tier: Tier): string {
   const want = TIER_RES[tier];
   if (!m.resolutions.length || m.resolutions.includes(want)) return want;
   const rank = (r: string) => RES_ORDER.indexOf(r);
   const w = rank(want);
   const known = m.resolutions.filter((r) => rank(r) >= 0).sort((a, b) => rank(a) - rank(b));
+  const same = known.filter((r) => resClass(r) === resClass(want));
+  if (same.length) return same.reduce((a, b) => (Math.abs(rank(b) - w) < Math.abs(rank(a) - w) ? b : a));
   const below = known.filter((r) => rank(r) <= w);
   return below.length ? below[below.length - 1]! : (known[0] ?? m.resolutions[0]!);
 }

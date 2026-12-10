@@ -30,18 +30,20 @@ import { asPerson } from "../privacy/aiGate.js";
 import { animaticPrint, castVoice, characterSheetPrompt, linePrint, spotPrint, spotPrompt, tonePrint, tonePrompt, lipSyncPrompt, lookPrompt, motionPrompt, musicPrint, placeSheetPrompt, runPrompt, stillPrompt, stillRefs, subjectBias, takePrint, voicePrint } from "./compile.js";
 import { frameOf, shotWindow, SPOT_SECONDS, spotAt, toneSeconds } from "./cut.js";
 import { animaticOf, blankShot, cannotMake, prints, refresh, shotOf, stepKey, steps, type Step } from "./flow.js";
-import { stillModel, stillResolution, type CatalogImageModel } from "./imageModels.js";
-import { castKey, filmKey, isCinemaKey, pictureKey, signMedia } from "./media.js";
+import { IMAGE_CRAFT, stillModel, stillResolution, type CatalogImageModel } from "./imageModels.js";
+import { packOf, type Pack } from "./handoff/pack.js";
+import { castKey, filmKey, isCinemaKey, pictureKey, signMedia, signPack } from "./media.js";
 import type { CatalogModel, JobModel } from "./models.js";
-import { makePicture, readAsk } from "./pictures.js";
+import { makePicture, meanOf, readAsk } from "./pictures.js";
 import { propose, type Proposal } from "./propose.js";
 import { compareSaid, spellNumbers, type Heard } from "./voiceCheck.js";
 import { publicFilm, publicPicture, type FilmPublic, type PictureView } from "./public.js";
 import { direct, revise, type Think } from "./plan.js";
-import { afterCheck, MAX_TRIES, parseVerdict, PROVIDER_FAILS, shotFacts } from "./qc.js";
+import { afterCheck, MAX_TRIES, mean, parseVerdict, PROVIDER_FAILS, shotFacts } from "./qc.js";
+import { bookOf, recordView, type Book, type Seen, type Tally, type Work } from "./record.js";
 import { boardQuote, candidatesFor, filmQuote } from "./quote.js";
 import { editUsd, editable, pickJob, route, runFrom, showsPeople, wantsLipSync, whyNone } from "./route.js";
-import { upscaleUsd } from "./models.js";
+import { CRAFT, upscaleUsd } from "./models.js";
 import { filmKeys, type Picture, type CinemaStore } from "./store.js";
 import { ASPECTS, filmShape, TIERS, type Aspect, type Character, type Film, type FilmRow, type ShotCard, type Take, type Tier, type Verdict } from "./types.js";
 
@@ -183,6 +185,8 @@ export interface FilmView {
   title: string;
   /** Signed links, by media key. */
   links: Record<string, string>;
+  /** A signed link to the editor's package (handoff/pack.ts), present only once there is something in it to hand over. */
+  pack?: string;
 }
 
 /** One thing a session made, as its screen draws it: a film at whatever stage it has reached, or a picture. Never a model or a cost. */
@@ -220,6 +224,13 @@ export function imageType(b: Buffer): string {
 
 /** A picture of ours as a data URL, typed by what it really is. */
 const imageUrl = (bytes: Buffer): string => dataUrl(bytes, imageType(bytes));
+/** How long the book is trusted before it is read again. */
+const BOOK_MS = 10 * 60_000;
+/** Understudy to lead, from our judgment (models.ts CRAFT.under, imageModels.ts IMAGE_CRAFT.under): what the record is asked about. */
+const underMap = (craft: Readonly<Record<string, { under?: string }>>): Record<string, string> =>
+  Object.fromEntries(Object.entries(craft).flatMap(([id, c]) => (c.under ? [[id, c.under] as const] : [])));
+const UNDER_VIDEO = underMap(CRAFT);
+const UNDER_IMAGE = underMap(IMAGE_CRAFT);
 const dayOf = (ms: number): number => Math.floor(ms / 86_400_000);
 
 export class CinemaService {
@@ -236,10 +247,51 @@ export class CinemaService {
   /** Films whose script this server is writing now. */
   private readonly writing = new Set<string>();
   private ticking = false;
+  /**
+   * THE BOOK: the tallies of the record (record.ts) as last read, refreshed at most every BOOK_MS and kept as they were when a read fails.
+   * The record can never cost a film: every write below is fire-and-forget with its rejection swallowed, and a store that throws leaves the
+   * book empty or as it was (an empty book is form 1 everywhere and nothing proven: exactly the craft scores alone).
+   */
+  private book: { tallies: Tally[]; at: number; reading: Promise<void> | null } = { tallies: [], at: -Infinity, reading: null };
 
   constructor(private readonly d: CinemaDeps) {
     this.now = d.now ?? Date.now;
     this.id = d.id ?? randomUUID;
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------------------------
+  // The record (record.ts).
+
+  /** Reads the tallies if the book is older than BOOK_MS. Never throws. */
+  private async readBook(): Promise<void> {
+    if (this.now() - this.book.at < BOOK_MS) return;
+    if (!this.book.reading) {
+      this.book.at = this.now();
+      this.book.reading = Promise.resolve()
+        .then(() => this.d.store.tallies())
+        .then((t) => { this.book.tallies = t; })
+        .catch(() => undefined)
+        .finally(() => { this.book.reading = null; });
+    }
+    await this.book.reading;
+  }
+
+  /** What the record says for a kind of work: given to every route(), runFrom(), routeImage() and quote, so a quote and the take it quotes agree. */
+  private bookFor(work: Work): Required<Book> {
+    return bookOf(this.book.tallies, work, work === "take" ? UNDER_VIDEO : UNDER_IMAGE);
+  }
+
+  /** The record as the admin reads it (record.ts recordView): fresh from the store, not the book. Names models: admin-only (routes/bots/cinema.ts). */
+  async record(): Promise<ReturnType<typeof recordView>> {
+    return recordView(await this.d.store.tallies(), { take: UNDER_VIDEO, still: UNDER_IMAGE, picture: UNDER_IMAGE }, this.now());
+  }
+
+  /** Writes one check down. Fire and forget: a store that fails costs the film nothing. */
+  private noteSeen(s: Seen): void {
+    void Promise.resolve().then(() => this.d.store.seen(s)).catch(() => undefined);
+  }
+  private noteRefused(model: string, work: Work): void {
+    void Promise.resolve().then(() => this.d.store.refused(model, work)).catch(() => undefined);
   }
 
   // -------------------------------------------------------------------------------------------------------------------------------------
@@ -332,7 +384,8 @@ export class CinemaService {
     const f = await this.mine(userId, id);
     if (f.status !== "board" || !f.script) throw new CinemaError(409, "The storyboard is not ready to approve.", "wrong_status");
     const models = await this.d.models();
-    const q = filmQuote(f.script, f, models.video, this.d.fx);
+    await this.readBook();
+    const q = filmQuote(f.script, f, models.video, this.d.fx, this.bookFor("take"));
     if (q.missing.length) {
       const card = f.script.shots.find((s) => s.n === q.missing[0])!;
       throw new CinemaError(409, `Shot ${card.n}: ${whyNone({ card, style: f.script.bible.style, aspect: this.shot(f), tier: f.tier, models: models.video })}`, "no_model");
@@ -579,7 +632,10 @@ export class CinemaService {
         if (c && bytes) refs.push({ url: imageUrl(bytes), role: `the face, hair, build and clothes of ${c.name}` });
       }
       const models = await this.d.models();
-      return { out: await makePicture({ think: counted, make: this.d.media.image, models: models.image, dataUrl }, { words, tier, refs, ask }), kind: ask.kind };
+      await this.readBook();
+      const made = await makePicture({ think: counted, make: this.d.media.image, models: models.image, dataUrl, ...this.bookFor("picture") }, { words, tier, refs, ask });
+      for (const s of made.seen) if (s.verdict) this.noteSeen({ model: s.model, work: "picture", pass: s.verdict.pass, mean: meanOf(s.verdict), faults: [] });
+      return { out: made, kind: ask.kind };
     });
     const total = out.usd + usd.total;
     this.d.charge(userId, total);
@@ -630,6 +686,26 @@ export class CinemaService {
     if (isCinemaKey(key)) await this.d.blobs.delete(key).catch(() => undefined);
   }
 
+  /**
+   * THE EDITOR'S PACKAGE for a film, as its owner: which files, and where they go (handoff/pack.ts). The sounds are measured first - they
+   * are small - so a timeline says how long each really is; a build that cannot measure says how long each was asked to be. The files
+   * themselves are not read here: the route streams them one at a time (`file`).
+   */
+  async pack(userId: string, id: string): Promise<Pack> {
+    const f = await this.mine(userId, id);
+    const probe = this.d.media.seconds;
+    const lengths: Record<string, number> = {};
+    const keys = [f.cut.music, f.cut.tone, ...f.shots.map((s) => s.spot)].filter((k): k is string => !!k);
+    if (f.status === "done" && probe) {
+      for (const key of keys) {
+        const bytes = await this.d.blobs.get(key).catch(() => null);
+        const seconds = bytes ? await probe(bytes).catch(() => 0) : 0;
+        if (seconds > 0) lengths[key] = seconds;
+      }
+    }
+    return packOf(f, { lengths });
+  }
+
   /** A stored file, for the signed media route (the link was checked there). */
   async file(key: string): Promise<Buffer | null> {
     return this.d.blobs.get(key);
@@ -657,6 +733,7 @@ export class CinemaService {
     try {
       const films = await this.d.store.working(200);
       const models = await this.d.models().catch(() => ({ video: [], image: [], jobs: [] }));
+      await this.readBook();
       for (const f of films) {
         try {
           await this.advance(f, models);
@@ -695,7 +772,7 @@ export class CinemaService {
           const mend = st?.mend ? f.takes.find((t) => t.id === st.mend!.take) : undefined;
           const editor = st?.mend ? pickJob(models.jobs, "edit") : null;
           if (mend && editor) return usdToPaise(editUsd(editor, mend.seconds), this.d.fx);
-          const best = route({ card: this.withHandle(f, card), style: f.script.bible.style, aspect: this.shot(f), tier: f.tier, models: models.video, blamed: st?.blamed ?? [], frameBy: this.frameBy(f, s.n) })[0];
+          const best = route({ card: this.withHandle(f, card), style: f.script.bible.style, aspect: this.shot(f), tier: f.tier, models: models.video, blamed: st?.blamed ?? [], frameBy: this.frameBy(f, s.n), ...this.bookFor("take") })[0];
           return best ? usdToPaise(best.usd * best.seconds, this.d.fx) : null;
         }
         default: return 0;
@@ -784,7 +861,7 @@ export class CinemaService {
       case "render": return this.render(f, s.n, models.video, models.jobs);
       case "cover": return this.render(f, s.n, models.video, models.jobs, true);
       case "poll": return this.poll(f, s.take);
-      case "check": return this.check(f, s.take, models.jobs);
+      case "check": return this.check(f, s.take, models.jobs, models.video);
       case "cut": return this.cutFilm(f);
       case "animatic": return this.animatic(f);
       case "edition": return this.editionCut(f, s.aspect, s.captions);
@@ -854,6 +931,7 @@ export class CinemaService {
         }).catch(() => null);
         usd += seen?.usd ?? 0;
         const verdict = seen ? parseVerdict(seen.json ?? seen.text, card.cast.length > 0) : null;
+        if (verdict) this.noteSeen({ model: m.id, work: "still", pass: verdict.pass, mean: mean5(verdict), faults: verdict.issues.map((i) => i.kind) });
         if (!best || (verdict && (!best.verdict || mean5(verdict) > mean5(best.verdict)))) best = { bytes: r.value.bytes, type: r.value.type, verdict };
       }
       if (!best || !best.verdict || best.verdict.pass) break;
@@ -1005,6 +1083,7 @@ export class CinemaService {
       cards, at, style: script.bible.style, aspect: this.shot(f), tier: f.tier, models: video,
       filmed: (k) => f.takes.some((t) => t.n === k && t.of === p.take.get(k)),
       frameBy: this.runFrameBy(f, n),
+      ...this.bookFor("take"),
     });
     if (!run) return false;
     const usd = run.pick.usd * run.seconds;
@@ -1149,7 +1228,7 @@ export class CinemaService {
     const base = stillModel(images, 3);
     const style = f.script!.bible.style;
     if (!video.length || !showsPeople(card, style) || card.link === "continue") return base;
-    const likely = route({ card, style, aspect: this.shot(f), tier: f.tier, models: video, blamed: shotOf(f, card.n)?.blamed ?? [] })[0];
+    const likely = route({ card, style, aspect: this.shot(f), tier: f.tier, models: video, blamed: shotOf(f, card.n)?.blamed ?? [], ...this.bookFor("take") })[0];
     if (!likely?.model.faceFrom) return base;
     for (const id of likely.model.faceFrom) {
       const m = images.find((x) => x.id === id);
@@ -1174,7 +1253,7 @@ export class CinemaService {
       // Shots that carry one moment on: filmed as one unbroken take and cut apart, so there is no join between them.
       if (this.d.media.slice && (await this.runTake(f, n, video))) return;
     }
-    const pick = route({ card: this.withHandle(f, card), style: script.bible.style, aspect: this.shot(f), tier: f.tier, models: video, blamed: st.blamed, frameBy: this.frameBy(f, n) })[0];
+    const pick = route({ card: this.withHandle(f, card), style: script.bible.style, aspect: this.shot(f), tier: f.tier, models: video, blamed: st.blamed, frameBy: this.frameBy(f, n), ...this.bookFor("take") })[0];
     if (!pick) {
       await this.update(f.ownerId, f.id, (x) => {
         const s = shotOf(x, n);
@@ -1262,7 +1341,10 @@ export class CinemaService {
     const last = failed.at(-1);
     // A maker that refused the face in our frame will refuse it every time: blamed at once, not after PROVIDER_FAILS.
     const refusedFace = !!last?.error && /real person|contain[s]? (a )?(real )?(person|face)/i.test(last.error);
-    if (last && (refusedFace || failed.filter((t) => t.model === last.model).length >= PROVIDER_FAILS) && !st.blamed.includes(last.model)) st.blamed.push(last.model);
+    if (last && (refusedFace || failed.filter((t) => t.model === last.model).length >= PROVIDER_FAILS) && !st.blamed.includes(last.model)) {
+      st.blamed.push(last.model);
+      this.noteRefused(last.model, "take");
+    }
     if (failed.length >= PROVIDER_FAILS * 2) Object.assign(st, { failedOf: of, error: `Shot ${n} couldn't be made just now. Try again, or change its words.` });
   }
 
@@ -1301,7 +1383,7 @@ export class CinemaService {
     });
   }
 
-  private async check(f: Film, takeId: string, jobs: JobModel[] = []): Promise<void> {
+  private async check(f: Film, takeId: string, jobs: JobModel[] = [], video: readonly CatalogModel[] = []): Promise<void> {
     const t = f.takes.find((x) => x.id === takeId);
     const script = f.script!;
     const card = script.shots.find((c) => c.n === t?.n);
@@ -1337,6 +1419,10 @@ export class CinemaService {
       verdict = r ? parseVerdict(r.json ?? r.text, card.cast.length > 0) : null;
     }
     this.frameCache.delete(takeId);
+    // The camera's own work only: not a mended take (the edit model's), not a lip sync (a one-job model), not a model that is not an animator.
+    if (verdict && !t.from && video.some((m) => m.id === t.model)) {
+      this.noteSeen({ model: t.model, work: "take", pass: verdict.pass, mean: mean(verdict, card.cast.length > 0), faults: verdict.issues.map((i) => i.kind) });
+    }
     // A retake the money would not quite cover is no reason to settle for a take the eye failed: the film is extended by itself first
     // (within its caps and the plan's allowance), and only then is the decision made. Without this, a film that ran dearer than its quote
     // would keep the best of one take while it still had room to grow.
@@ -1774,7 +1860,8 @@ export class CinemaService {
     link(f.cut.srt);
     link(f.cut.big);
     f.editions?.forEach((e) => link(e.video));
-    return { film: publicFilm(f), title: b?.title || "New film", links };
+    const pack = packOf(f).entries.length ? { pack: signPack(f.ownerId, f.id) } : {};
+    return { film: publicFilm(f), title: b?.title || "New film", links, ...pack };
   }
 }
 

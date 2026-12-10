@@ -7,6 +7,8 @@
  *   - the money runs out, and everything made up to then is still kept
  *   - what is kept is kept under this person's own keys: the script, the preview, the final
  *   - no bucket at all, and the loop still runs
+ *   - the REAL render asks for the model to take away (a GLB) and keeps it as scene.glb; a preview and the side views never do,
+ *     an oversized one is not kept, and a renderer that returns none changes nothing else
  */
 import { describe, expect, it } from "vitest";
 
@@ -214,5 +216,102 @@ describe("the machine this backend is", () => {
     const { renderHere } = await import("../src/cinema/scene/blender.js");
     const here = renderHere({ bin: "definitely-not-blender" });
     expect(await here.ready()).toEqual({ ok: false, version: null });
+  });
+});
+
+describe("the model to take away", () => {
+  const GLB = Buffer.concat([Buffer.from("glTF"), Buffer.alloc(60)]);
+  /** A renderer that hands back a GLB with the real render only, as the script would have written one. */
+  const withGlb = (glb: Buffer | undefined): { render: Render; jobs: RenderJob[] } => {
+    const jobs: RenderJob[] = [];
+    const render: Render = async (job) => {
+      jobs.push(job);
+      return { ok: true, shots: [{ frame: 1, bytes: PNG, mime: "image/png" }], ...(job.wantGlb && glb ? { glb } : {}), ms: 10, log: "" };
+    };
+    return { render, jobs };
+  };
+
+  it("the real render asks for it, and the preview and the side views do not", async () => {
+    const b = brain({ verdicts: [{ ok: true }] });
+    const r = withGlb(GLB);
+    await make(ctxWith(b.call), { ask: "a speaker", creation: "s", render: r.render, store: new MemoryBlobStore() });
+    // preview, the real one, two more sides
+    expect(r.jobs.length).toBe(4);
+    expect(r.jobs.map((j) => !!j.wantGlb)).toEqual([false, true, false, false]);
+    expect(r.jobs.map((j) => j.script.includes("export_scene.gltf"))).toEqual([false, true, false, false]);
+  });
+
+  it("keeps it as scene.glb, model/gltf-binary, under the creation's own key", async () => {
+    const store = new MemoryBlobStore();
+    const made = await make(ctxWith(brain({ verdicts: [{ ok: true }] }).call), { ask: "a speaker", creation: "speaker-1", version: 3, render: withGlb(GLB).render, store });
+    expect(made.kept.glb?.key).toBe(`c/${ME}/speaker-1/v3/scene.glb`);
+    expect(made.kept.glb?.mime).toBe("model/gltf-binary");
+    expect(made.kept.glb?.bytes).toBe(GLB.length);
+    expect((await store.get(made.kept.glb!.key))?.toString("latin1").slice(0, 4)).toBe("glTF");
+    // the script that is kept is the scene, without the export
+    expect(made.script).not.toContain("gltf");
+    expect(made.notes).toBeUndefined();
+  });
+
+  it("does not keep one over 40 MB, says so, and everything else is as it was", async () => {
+    const { GLB_MAX_BYTES } = await import("../src/cinema/scene/make.js");
+    const big = Buffer.alloc(GLB_MAX_BYTES + 1);
+    const store = new MemoryBlobStore();
+    const made = await make(ctxWith(brain({ verdicts: [{ ok: true }] }).call), { ask: "a speaker", creation: "s", render: withGlb(big).render, store });
+    expect(made.kept.glb).toBeUndefined();
+    expect(made.notes?.join(" ")).toMatch(/not kept/);
+    expect(made.ok).toBe(true);
+    expect(made.kept.final).toBeTruthy();
+    expect(made.kept.script).toBeTruthy();
+    expect(await store.get(`c/${ME}/s/v1/scene.glb`)).toBeNull();
+  });
+
+  it("a renderer that returns none changes nothing else", async () => {
+    const withIt = await make(ctxWith(brain({ verdicts: [{ ok: true }] }).call), { ask: "a speaker", creation: "s", render: withGlb(GLB).render, store: new MemoryBlobStore() });
+    const without = await make(ctxWith(brain({ verdicts: [{ ok: true }] }).call), { ask: "a speaker", creation: "s", render: withGlb(undefined).render, store: new MemoryBlobStore() });
+    expect(without.kept.glb).toBeUndefined();
+    expect(without.notes).toBeUndefined();
+    expect(without.ok).toBe(true);
+    expect(without.why).toBe(withIt.why);
+    expect(Object.keys(without.kept).sort()).toEqual(Object.keys(withIt.kept).filter((k) => k !== "glb").sort());
+    expect(without.kept.final?.sha256).toBe(withIt.kept.final?.sha256);
+  });
+
+  it("a move is kept with its GLB too (the model is the scene, not one frame)", async () => {
+    const b = brain({ verdicts: [{ ok: true }], scenes: [{ ...SCENE(), move: { kind: "turntable", seconds: 3, fps: 24 } }] });
+    const made = await make(ctxWith(b.call), { ask: "turn it", creation: "spin", render: withGlb(GLB).render, store: new MemoryBlobStore() });
+    expect(made.kept.final?.key).toMatch(/final\.mp4$/);
+    expect(made.kept.glb?.key).toMatch(/scene\.glb$/);
+  });
+
+  it("with no bucket, nothing is kept and the loop still runs", async () => {
+    const made = await make(ctxWith(brain({ verdicts: [{ ok: true }] }).call), { ask: "a speaker", creation: "s", render: withGlb(GLB).render, store: null });
+    expect(made.ok).toBe(true);
+    expect(made.kept.glb).toBeUndefined();
+  });
+
+  it("the Blender runner reads scene.glb back when asked, and never takes it for a picture", async () => {
+    const { mkdtempSync, writeFileSync, chmodSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const { blenderRunner } = await import("../src/cinema/scene/blender.js");
+    // A stand-in for Blender: a program that writes what a render writes into CINEMA_OUT.
+    const dir = mkdtempSync(path.join(tmpdir(), "fake-blender-"));
+    const bin = path.join(dir, "blender");
+    writeFileSync(bin, '#!/bin/sh\nprintf "PNGDATA" > "$CINEMA_OUT/f_0001.png"\nprintf "glTFxxxx" > "$CINEMA_OUT/scene.glb"\n', "utf8");
+    chmodSync(bin, 0o755);
+    const run = blenderRunner({ bin });
+    const asked = await run({ script: "pass", move: false, timeoutMs: 10_000, wantGlb: true });
+    expect(asked.ok).toBe(true);
+    if (asked.ok) {
+      expect(asked.shots.length).toBe(1);
+      expect(asked.shots[0]!.mime).toBe("image/png");
+      expect(asked.glb?.toString()).toBe("glTFxxxx");
+    }
+    const notAsked = await run({ script: "pass", move: false, timeoutMs: 10_000 });
+    expect(notAsked.ok && notAsked.glb).toBeFalsy();
+    // and a picture that is only a scene.glb is no picture at all
+    writeFileSync(bin, '#!/bin/sh\nprintf "glTFxxxx" > "$CINEMA_OUT/scene.glb"\n', "utf8");
+    expect((await run({ script: "pass", move: false, timeoutMs: 10_000, wantGlb: true })).ok).toBe(false);
   });
 });

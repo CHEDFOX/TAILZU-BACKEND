@@ -66,7 +66,7 @@ function rig(o: {
   const blobs = new Map<string, Buffer>();
   const charged: number[] = [];
   const pushes: string[] = [];
-  const calls = { images: 0, videos: [] as { model: string; prompt: string; last: boolean; voice: boolean; source: string | null }[], tts: 0, cuts: 0, music: 0, holds: [] as { seconds: number; w: number; drift: number }[], sfx: [] as { words: string; secs: number }[], mixes: [] as { tone: boolean; spots: number }[], windows: [] as ({ from: number; to: number } | null)[][], stillModels: [] as string[], stillAspects: [] as string[] };
+  const calls = { images: 0, videos: [] as { model: string; prompt: string; last: boolean; voice: boolean; source: string | null }[], tts: 0, cuts: 0, music: 0, holds: [] as { seconds: number; w: number; drift: number }[], sfx: [] as { words: string; secs: number }[], mixes: [] as { tone: boolean; spots: number }[], windows: [] as ({ from: number; to: number } | null)[][], stillModels: [] as string[], stillAspects: [] as string[], imageResolutions: [] as (string | undefined)[] };
   const clock = { t: 1_800_000_000_000 };
   let ids = 0;
   let takeChecks = 0;
@@ -108,6 +108,7 @@ function rig(o: {
     image: async (a) => {
       calls.stillModels.push(a.model);
       calls.stillAspects.push(a.aspect);
+      calls.imageResolutions.push(a.resolution);
       if (o.failImages && imageFails < o.failImages) { imageFails++; throw Object.assign(new Error("provider busy"), { code: "busy" }); }
       calls.images++; return { bytes: Buffer.from(`png${calls.images}`), type: "image/png", usd: 0.04 }; },
     startVideo: async (a) => {
@@ -166,6 +167,29 @@ function rig(o: {
   };
   return { svc, store, blobs, charged, pushes, calls, clock, until, logs, directed };
 }
+
+describe("the size of a film's pictures", () => {
+  const board = async (tier: "standard" | "premium") => {
+    const r = rig();
+    const made = await r.svc.create("u1", { lane: "film", idea: "a chai ad", length: 12, aspect: "16:9", tier });
+    await r.svc.idle();
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    return r;
+  };
+
+  it("asks a premium film's sheets and stills for 2K where the model lists it", async () => {
+    const r = await board("premium");
+    expect(r.calls.imageResolutions.length).toBeGreaterThan(5);
+    expect(r.calls.imageResolutions.every((x) => x === "2K")).toBe(true);
+  });
+
+  it("asks a standard film's for no size at all", async () => {
+    const r = await board("standard");
+    expect(r.calls.imageResolutions.length).toBeGreaterThan(5);
+    expect(r.calls.imageResolutions.every((x) => x === undefined)).toBe(true);
+  });
+});
 
 describe("a whole film", () => {
   it("goes from an idea to a finished cut, asking twice before spending", async () => {
