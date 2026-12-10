@@ -127,7 +127,7 @@ describe("the camera and the text", () => {
 describe("a surface that is not flat", () => {
   const wear = (pattern: unknown) => checkScene({ materials: { oak: { colour: "#b9803f", pattern } }, objects: [{ shape: "cube", size: 1 }] });
 
-  it("knows seven patterns, and a good one comes through with its defaults worked out", () => {
+  it("knows twelve patterns, and a good one comes through with its defaults worked out", () => {
     expect([...PATTERNS]).toEqual(["noise", "wood", "marble", "brick", "checker", "weave", "brushed"]);
     const { scene, notes } = wear({ kind: "wood", scale: 8 });
     expect(notes).toEqual([]);
