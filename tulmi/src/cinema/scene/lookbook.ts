@@ -150,11 +150,11 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
   },
   // A high sun, hard shadows underneath, a blue sky filling them. Bright, clean, plain.
   noon: {
-    sky: "city", skyStrength: 0.6, sun: { height: 62, turn: 28 },
-    sunLamp: { e: 1.6, colour: K(5700), angle: 0.6 },
+    sky: "city", skyStrength: 0.45, sun: { height: 62, turn: 28 },
+    sunLamp: { e: 2.8, colour: K(5700), angle: 0.6 },
     lamps: [],
     backdrop: "floor", ground: "#85816f", groundRough: 0.95,
-    target: 0.2, contrast: "medium", tint: "neutral", bloom: 0.08, vignette: 0.08, grain: 0, haze: 0,
+    target: 0.28, contrast: "medium", tint: "neutral", bloom: 0.08, vignette: 0.08, grain: 0, haze: 0,
   },
   // No sun at all: a bright grey dome and a big soft lamp straight over it. Shadows only where things touch.
   overcast: {
@@ -248,7 +248,7 @@ interface SkySpec {
 
 export const SKY_SPECS: Record<Sky, SkySpec> = {
   studio: { kind: "gradient", top: "#c6c9d0", horizon: "#9ea1a8", bottom: "#4a4b50", strength: 1 },
-  city: { kind: "nishita", sun: { height: 40, turn: 35 }, air: 1, dust: 2.5, top: "#5f87c4", horizon: "#b9c9dc", bottom: "#6b6a64", strength: 1 },
+  city: { kind: "nishita", sun: { height: 40, turn: 35 }, air: 1.2, dust: 1.2, top: "#5f87c4", horizon: "#b9c9dc", bottom: "#6b6a64", strength: 1 },
   sunset: { kind: "nishita", sun: { height: 5, turn: 115 }, air: 1.3, dust: 0.5, zenith: [0.9, 1.5, 3.2], top: "#3a5a98", horizon: "#f0905a", bottom: "#3b2a24", strength: 1 },
   overcast: { kind: "gradient", top: "#98a1ad", horizon: "#cfd4d9", bottom: "#6d7074", strength: 1 },
   night: { kind: "gradient", top: "#05091a", horizon: "#111c38", bottom: "#05060a", strength: 0.55 },
@@ -356,6 +356,23 @@ export function skyPy(scene: Scene): string {
       `        try:`,
       `            t = nt.nodes.new("ShaderNodeTexSky")`,
       `            t.sky_type = "NISHITA"`,
+      ...(hasTerrain(scene.objects) ? [
+        // A landscape seen from above its horizon shows the sky below it, past the land's edge: that is sky, not Blender's dark ground.
+        `            try:`,
+        `                _g = nt.nodes.new("ShaderNodeTexCoord")`,
+        `                _s = nt.nodes.new("ShaderNodeSeparateXYZ")`,
+        `                _a = nt.nodes.new("ShaderNodeMath")`,
+        `                _a.operation = "ABSOLUTE"`,
+        `                _c = nt.nodes.new("ShaderNodeCombineXYZ")`,
+        `                nt.links.new(_g.outputs["Generated"], _s.inputs["Vector"])`,
+        `                nt.links.new(_s.outputs["X"], _c.inputs["X"])`,
+        `                nt.links.new(_s.outputs["Y"], _c.inputs["Y"])`,
+        `                nt.links.new(_s.outputs["Z"], _a.inputs[0])`,
+        `                nt.links.new(_a.outputs["Value"], _c.inputs["Z"])`,
+        `                nt.links.new(_c.outputs[0], t.inputs[0])`,
+        `            except Exception as e:`,
+        `                print("cinema: no sky below the horizon (", e, ")")`,
+      ] : []),
       `            t.sun_elevation = ${rad(sun.height)}`,
       `            t.sun_rotation = ${n(ang.rotation)}`,
       `            t.sun_disc = ${lamp ? "False" : "True"}`,
@@ -526,7 +543,7 @@ const SWEEP_PY = `def cin_backdrop(kind, colour, rough):
         # A wall in the way of the curve (a room, a tree line) and the sweep would cut through it: a plain floor instead.
         try:
             reach = 3.2 * CIN_R + 2.4 * CIN_R + 9.0 * CIN_R
-            hit = S.ray_cast(bpy.context.evaluated_depsgraph_get(), CIN_AIM, -h, distance=reach)[0]
+            hit = S.ray_cast(bpy.context.evaluated_depsgraph_get(), CIN_AIM + (-h) * (CIN_R * 1.05), -h, distance=reach)[0]
             if hit:
                 print("cinema: something stands behind the subject, so the backdrop is a floor, not a sweep")
                 kind = "floor"
@@ -591,7 +608,7 @@ const HAZE_PY = `def cin_haze(amount, outdoor):
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     v = nt.nodes.new("ShaderNodeVolumeScatter")
-    dens = amount * (0.12 if outdoor else 0.3) / CIN_FAR
+    dens = amount * (0.12 if outdoor else 0.18) / CIN_FAR
     v.inputs["Anisotropy"].default_value = 0.3 if outdoor else 0.65
     if outdoor:
         v.inputs["Color"].default_value = (0.78, 0.88, 1.0, 1.0)
@@ -613,7 +630,8 @@ const HAZE_PY = `def cin_haze(amount, outdoor):
                 continue
             masks.append((lo, k))
     if masks is None or outdoor:
-        v.inputs["Density"].default_value = dens
+        # Sun or sky light all of the air, so there is no beam to keep it in; indoors that is held thinner.
+        v.inputs["Density"].default_value = dens if outdoor else dens * 0.45
     elif not masks:
         # No hard lamp to catch it: a faint even veil, lit by whatever there is.
         print("cinema: haze with no hard lamp to show it; a faint even veil")

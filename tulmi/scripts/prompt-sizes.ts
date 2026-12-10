@@ -105,12 +105,15 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   // Re-measured when the loop learned to plan, place props by name and judge the look (docs/cinema-3d.md section 2): cinema_scene was
   // 3,076 and cinema_eye 1,231, and the anchors are moved to what they are, as they were when the roles grew before. The three new
   // roles replace nothing, so their first measured size is their own "before".
-  cinema_scene: 3406,
+  // Re-measured again when the scene learned to model (lathe, extrude, pipe, skin, terrain, cuts), to make many from one, to move and
+  // fall, to be lit by a mood and to carry a person's own models and images (docs/cinema-3d.md 4c to 4f): the vocabulary more than
+  // doubled, on purpose, and the anchors are moved to what they are.
+  cinema_scene: 8760,
   cinema_eye: 2032,
-  cinema_scene_fix: 2386,
-  cinema_prop: 1961,
-  cinema_plan3d: 1841,
-  cinema_brief: 1286,
+  cinema_scene_fix: 4716,
+  cinema_prop: 4881,
+  cinema_plan3d: 2093,
+  cinema_brief: 1375,
   // The film half's seven replaced real constants in src/cinema, so each has a true "before": the length of the system
   // message that call site sent, plus the 60 the gateway adds for a JSON answer. cinema_still and cinema_take had no
   // constant at all - qc.ts built their prompt per shot, the shot's own facts inside it - so theirs is one representative

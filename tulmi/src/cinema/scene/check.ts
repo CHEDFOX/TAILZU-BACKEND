@@ -413,7 +413,7 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
   if (fitIds.length) {
     const known = fitIds.includes("all") ? ["all"] : fitIds.filter((f) => ids.has(f));
     for (const f of fitIds) if (f !== "all" && !ids.has(f)) notes.push(`camera.fit: there is no object called ${f}; left out`);
-    if (known.length) camera.fit = known.length === 1 && !Array.isArray(rawCam.fit) ? known[0] : known;
+    if (known.length) camera.fit = known.length === 1 ? known[0] : known;
   }
 
   const move = checkMove(r.move, notes);

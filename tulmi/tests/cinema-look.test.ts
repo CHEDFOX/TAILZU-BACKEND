@@ -191,7 +191,7 @@ describe("the script for it", () => {
 
   it("measures the subject without the floor, and puts a backdrop only where there is none", () => {
     const s = scriptFor(hero({ mood: "studio" }).scene);
-    expect(s).toContain("is noted as a floor");
+    expect(s).toContain("ground is noticed");
     expect(s).toContain('if _bd != "none" and not CIN_FLOOR:');
     // told to, a backdrop goes in whatever is there
     expect(scriptFor(hero({ mood: "studio", backdrop: "floor" }).scene)).toContain('if _bd != "none":');
@@ -387,5 +387,67 @@ describe.skipIf(!hasBlender)("with Blender", () => {
       if (!out.ok) return;
       expect(out.log, mood).not.toMatch(/Traceback|cinema: no (haze|bloom|tint|vignette|physical|gradient|probe|exposure|finish)/);
     }
+  }, 300_000);
+});
+
+describe("framing, own ground and haze that stays in beams", () => {
+  const withFit = (camera: Record<string, unknown>) => hero({}, camera);
+
+  it("reads camera.fit and fill, holds fill to 0.3..0.95 and drops ids that are not there", () => {
+    const a = withFit({ fit: "ball", fill: 2 });
+    expect(a.scene.camera.fit).toBe("ball");
+    expect(a.scene.camera.fill).toBe(0.95);
+    expect(a.notes.join(" ")).toMatch(/camera.fill held/);
+    expect(withFit({ fit: ["ball", "block"] }).scene.camera.fit).toEqual(["ball", "block"]);
+    expect(withFit({ fit: "all" }).scene.camera.fit).toBe("all");
+    const b = withFit({ fit: ["ball", "ghost"] });
+    expect(b.scene.camera.fit).toBe("ball");
+    expect(b.notes.join(" ")).toMatch(/no object called ghost/);
+    expect(withFit({ fit: "ghost" }).scene.camera.fit).toBeUndefined();
+  });
+
+  it("skips fit, with a note, when the camera has keys of its own", () => {
+    const { scene, notes } = withFit({ fit: "ball", keys: [{ t: 0, at: [4, -4, 2] }, { t: 1, at: [3, -3, 2] }] });
+    if (scene.camera.keys?.length) {
+      expect(scene.camera.fit).toBeUndefined();
+      expect(notes.join(" ")).toMatch(/camera.fit is skipped/);
+    }
+  });
+
+  it("writes the fit before the focus, the rig and the probe, and nothing when there is no fit", () => {
+    const s = scriptFor(withFit({ fit: "ball", fill: 0.6 }).scene);
+    expect(s).toContain("def cin_fit(");
+    expect(s.indexOf("cin_fit(")).toBeLessThan(s.indexOf("def cin_subject"));
+    expect(s.indexOf("cin_fit(")).toBeLessThan(s.indexOf("def cin_probe"));
+    py(s, "fit.py");
+    py(scriptFor(withFit({ fit: "all", kind: "ortho", roll: 10 }).scene), "fit-ortho.py");
+    expect(scriptFor(hero().scene)).not.toContain("cin_fit");
+  });
+
+  it("starts a canned move from where the fit put the camera", () => {
+    const s = scriptFor(checkScene({ ...HERO, camera: { ...HERO.camera, fit: "ball" }, move: { kind: "push", seconds: 2, fps: 12 } }).scene);
+    expect(s).toContain("_from = CAM.location.copy()");
+  });
+
+  it("brings no backdrop to a scene that has its own ground, and tells haze to stay out of the blacks", () => {
+    const land = checkScene({ ...HERO, look: { ...HERO.look, mood: "golden-hour", haze: 0.2 }, objects: [{ id: "ground", shape: "terrain", size: 20, material: "chalk" }, ...HERO.objects] }).scene;
+    const s = scriptFor(land);
+    expect(s).toContain("CIN_TERRAIN = True");
+    expect(s).toContain("not CIN_FLOOR");
+    expect(scriptFor(hero({ mood: "noir", haze: 0.3 }).scene)).toContain("CIN_TERRAIN = False");
+    const noir = scriptFor(hero({ mood: "noir", haze: 0.3 }).scene);
+    for (const t of ["visible_volume_scatter", "ShaderNodeMapRange", "ShaderNodeNewGeometry", "cycles_visibility.scatter", "hide_render = True"]) expect(noir, t).toContain(t);
+    expect(scriptFor(hero({ mood: "noir", haze: 0 }).scene)).not.toContain("def cin_haze");
+  });
+});
+
+describe.skipIf(!hasBlender)("framing with Blender", () => {
+  it("puts what it is told to fit at about the share of the frame it was told", async () => {
+    const { blenderRunner } = await import("../src/cinema/scene/blender.js");
+    const s = checkScene({ ...HERO, look: { ...HERO.look, samples: 2 }, camera: { ...HERO.camera, at: [14, -21, 7], fit: "ball", fill: 0.5 } }).scene;
+    const out = await blenderRunner({ bin: BLENDER })({ script: scriptFor(s, { preview: true }), move: false, timeoutMs: 240_000 });
+    expect(out.ok, out.ok ? "" : out.error + out.log).toBe(true);
+    if (!out.ok) return;
+    expect(out.log).not.toMatch(/Traceback|cinema: no fit/);
   }, 300_000);
 });

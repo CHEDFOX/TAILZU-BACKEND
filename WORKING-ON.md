@@ -20,9 +20,21 @@ screens are the server's, no app build.
 * **THE EDITOR'S PACKAGE.** A finished film has "For your editor": one zip with every chosen take as its own file, the sound as separate
   files, and the cut as a timeline in OTIO, Final Cut 7 XML (Premiere, Resolve), FCPXML and a picture EDL, plus a shot list
   (`handoff/`, `GET /v1/cinema/pack/*`, a signed link). Read back with OpenTimelineIO; NOT yet opened in Premiere, Resolve or Final Cut.
-* **3D.** Every 3D creation also keeps a GLB to take away, materials can carry a pattern (wood, marble, brick, checker, weave, brushed,
-  noise), and the camera can rise and truck. The image needs `python3-numpy` beside Blender for the GLB (the Dockerfile's `WITH_BLENDER`
-  line has it). docs/cinema-3d.md.
+* **3D, far past primitives (docs/cinema-3d.md 2, 4a to 4f).** Still a scene as DATA, never a model's code. Holds all of
+  `tulmi/src/cinema/scene/` and `principles/roles.ts` (`cinema_scene`, `cinema_prop`, `cinema_scene_fix`, `cinema_plan3d`, `cinema_eye`).
+  - *Modelling*: lathe, extrude, pipe, blob, skin, mesh, terrain; cuts, displace, twist, bend, taper; `repeat` by formula and `scatter`
+    over a surface (thousands of copies from one object); `sit` and `on`; twelve surface patterns; a GLB of every creation.
+  - *Motion*: keys on objects, camera and lights, paths, follow, shake, dolly-zoom; rigid bodies and cloth, settled for a still or played;
+    weather.
+  - *The cinematographer*: twelve moods that place the lights from the camera and the subject, a sky with no files, exposure metered by a
+    probe render, `camera.fit`, focus, haze, bloom, grade, scope frames, and `passes.exr` for compositing (`keepPasses`).
+  - *A person's own things* (**migration 0131, runs on deploy**; `CINEMA_LIB_*` settings): models (GLB, glTF, OBJ, STL, PLY, FBX; never
+    .blend) re-exported as our own GLB, and images as decals and textures. Blender now starts with a bare environment (no server secrets).
+  - *The loop*: a plan sizes the job (simple, detailed, complex), props are built and judged one at a time, fixes are patches, the eye
+    also judges the look, and a next version starts from the last one's layout.
+  - The image needs `python3-numpy` beside Blender (the Dockerfile's `WITH_BLENDER` line has it). The denoiser is used where the build
+    has one (Ubuntu's 4.0.2 package does not; the official builds do).
+  - NOT yet proven: no model has written a scene in the new vocabulary (no key here); every render was of a scene written by hand.
 * **One door for three kinds of work.** The chat proposes a film, a picture or a 3D scene (`propose.ts kind`), and a picture can be
   sent on to 3D.
 

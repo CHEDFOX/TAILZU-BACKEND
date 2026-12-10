@@ -256,6 +256,7 @@ const V_CRAFT = "Blender's world: z is up, metres; a cube's size is its half-wid
   + "Do not work out heights by hand: sit puts a thing's lowest point at at[2], on stands it on a surface below it (a terrain, a table top). "
   + "Give each material what it is: wood (scale 3-10), brick (3-5), brushed metal (40-100, metallic 1), weave cloth (20-60), marble, checker tiles, concrete, rust, rock; "
   + "ground for land (colour on the flat, colour2 on the steep), water for a lake; plain for plastic, paint and glass. "
+  + "Land: a terrain's rough is about a third of its width and its height about a tenth of it for hills, a third for mountains; flat 0.2-0.4 lays a valley floor where things stand (on) and a water plane lies just above its lowest point. "
   + "An image of theirs goes on by name: flat or wrap with decal for a logo, a label or a poster, box with scale for a texture that repeats. Reuse a material rather than making near-copies. ";
 
 const ROLE_TABLE = {
@@ -750,9 +751,9 @@ const ROLE_TABLE = {
       + V_CRAFT
       + "ALWAYS name a mood: it places and powers a film's lights from where the camera and the subject are, picks the sky or backdrop and grades the picture. Exposure is automatic: leave it out. "
       + "Add lights only for lamps the picture shows (a desk lamp, sun through a window's blinds, a screen's glow), with kelvin. Outdoors the mood is the hour; steer the sun if its direction matters. "
-      + "Haze (0.1-0.3) only where light should be seen in the air. A scene with its own ground needs no backdrop. "
+      + "For golden hour keep the sun low (height 5-12) and ahead of or beside the camera, for long shadows. Haze (0.1-0.4) shows only where a spot, a lamp or the sun lights the air: give the scene a hard spot when shafts are wanted. A scene with its own ground needs no backdrop. "
       + "Frame it like a film: a frame (2.39:1 for a landscape or drama, 16:9 otherwise, 9:16 or 4:5 for a phone), a lens for the kind of picture (24-35 a place, 50 an eye, 85 a portrait or a product, 135 a detail), "
-      + "fit the camera to the subject so it is neither cropped nor lost, focus on the hero, and put something nearer and something further than the subject so the frame has depth. "
+      + "give camera.fit the subject (an id, a list or all) so it is neither cropped nor lost: `at` is then only the side it is seen from and the distance is worked out for you (not with camera keys); focus on the hero, and put something nearer and something further than the subject so the frame has depth. "
       + "Motion: keys move a thing on purpose (a key at every high and low point; ease is how it arrives); along sends it down a path; camera keys, follow and shake replace a canned move, so use one or the other. "
       + "A scene with keys, bodies or weather and no move holds for as long as they last. For things that fall or pile, give the thing a rigid body and its repeat or scatter for the count, make what they land on fixed, "
       + "and ask for physics.settle to get the pile as a still; a cloth is a plane with body cloth above what it drapes over. What physics moves cannot also be keyed. There are no fluids, smoke or rigs. "
