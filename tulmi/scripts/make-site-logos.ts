@@ -188,14 +188,15 @@ async function candidates(host: string, dir: string): Promise<Candidate[]> {
 
 /** The tile: a logo that fills its square, rounded; one on a transparent ground, in the middle of a white (or dark) tile. */
 async function tile(src: string, dst: string): Promise<void> {
-  const flat = path.join(path.dirname(dst), `${path.basename(dst)}.src.png`);
+  // Its working files go in the run's temp folder, never beside the tiles.
+  const flat = path.join(TMP, `${path.basename(dst)}.src.png`);
   // The largest frame of an .ico, as a PNG with its alpha.
   await run("convert", [`${src}`, "-background", "none", "-flatten", "-trim", "+repage", flat]).catch(() => run("convert", [`${src}[0]`, flat]));
   // How much of the picture is see-through, and how light what is not.
   const { stdout } = await run("convert", [flat, "-alpha", "on", "-format", "%[fx:mean.a] %[fx:w] %[fx:h]", "info:"]);
   const [alphaMean, w, h] = stdout.trim().split(" ").map(Number) as [number, number, number];
   const square = Math.abs(w - h) / Math.max(w, h) < 0.08;
-  const mask = path.join(path.dirname(dst), `${path.basename(dst)}.mask.png`);
+  const mask = path.join(TMP, `${path.basename(dst)}.mask.png`);
   await run("convert", ["-size", `${SIZE}x${SIZE}`, "xc:none", "-fill", "white", "-draw", `roundrectangle 0,0 ${SIZE - 1},${SIZE - 1} ${RADIUS},${RADIUS}`, mask]);
   if (alphaMean > 0.97 && square) {
     await run("convert", [flat, "-resize", `${SIZE}x${SIZE}^`, "-gravity", "center", "-extent", `${SIZE}x${SIZE}`, mask, "-alpha", "off", "-compose", "CopyOpacity", "-composite", "-strip", `PNG32:${dst}`]);
