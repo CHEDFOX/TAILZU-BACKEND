@@ -409,6 +409,11 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
     add(false, `The plan (an estimate; change course if the code says otherwise):\n${steps.join("\n")}`);
   }
   if (i.checks.length) add(false, `After you call done, these checks run on your staged edits: ${i.checks.join("; ")}`);
+  // Two misses the live runs showed, said once where it is stable (and so cached), not in a tool's description, which is held to its size
+  // (tests/tool-descriptions.test.ts): a helper that returned nearly what the task named, and a public option invented without a question.
+  add(false, "Before done, read the task once more: each thing it names (a file, a function, its arguments and exactly what it returns, a message's words, a case to cover) "
+    + "must be as the task says, not nearly. When the task leaves open how something public should behave (a new option and its name, an error or a default, what "
+    + "existing users get), ask_user before choosing it for them; never ask what the code can tell you.");
   // Work on a page people look at: the floor it has to clear, and the states a request leaves open (floor.ts floorBrief). Stable, so a cache keeps
   // it free after the first turn, and empty for work nobody sees. Said BEFORE the work because the same floor is read off the built page after it.
   const brief = floorBrief(uiPaths(s));
@@ -430,10 +435,11 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
   if (k.excerpts && s.work.excerpts) add(false, `The files it points at, as they were when you started:\n${dataBlock("excerpt", "", s.work.excerpts)}`);
   if (i.stagedLines.length && !o.transcript) add(true, `Staged so far (not committed): ${i.stagedLines.slice(0, 40).join(", ")}`);
   if (s.work.feedback) {
-    add(true, `The checks FAILED on your last attempt (fix round ${s.work.fixRounds} of 3). Fix what this change broke:\n${dataBlock("checks", "", cut(s.work.feedback, 3500))}`);
+    add(true, `The checks FAILED when you last called done (fix round ${s.work.fixRounds} of 3). This is what they said THEN, not a live result: it stays here unchanged while you edit. Fix what this change broke, and call done again to have them run again:\n${dataBlock("checks", "", cut(s.work.feedback, 3500))}`);
   }
   if (s.work.testFeedback) add(true, s.work.testFeedback);
   if (s.work.scopeNote) add(true, s.work.scopeNote);
+  if (s.work.moneyNote) add(true, s.work.moneyNote);
   if (s.work.spotFeedback) {
     add(true, "The tests covering the files you just edited were run on your staged edits, and they FAILED. This is not the final check; it is what your last "
       + `edit did, while you are still in it. Fix it now, or say with note why it is not this change's doing:\n${dataBlock("tests", "", cut(s.work.spotFeedback, 3000))}`);

@@ -171,7 +171,9 @@ export class RealExecutor implements Executor {
       if (!this.store(ours ? "reality-tailzu" : "reality-agents").entries().some((e) => e.run === label)) return empty("not recorded: the cassette has no recording of this run");
     }
     const agent: AgentUnderTest = agentById(arm.agent);
-    const budgetPaise = Math.min(Math.round(o.budgetInr * 100), task.budgetPaise ?? 3000);
+    // A scripted run costs nothing, and it is routed on the product's own prices: a task sized for the smoke prices (250 paise) cannot cover one work
+    // turn's worst case there, so the job would stop for money before its first turn. Only a real run is held to the task's and the run's money.
+    const budgetPaise = this.o.mode === "real" ? Math.min(Math.round(o.budgetInr * 100), task.budgetPaise ?? 3000) : 3000;
     if (this.o.mode === "real" && budgetPaise < 300) return empty("not enough budget left for a task");
     const model = this.modelFor(arm, task, o.index);
     if (!isOurs(arm.agent) && this.o.mode !== "scripted") {
@@ -180,7 +182,8 @@ export class RealExecutor implements Executor {
     }
     const t0 = Date.now();
     const judge = this.o.judge && this.o.mode === "real" ? this.judge() : undefined;
-    const { result, score } = await runOne(task, agent, {
+    const sized = this.o.mode === "real" || task.budgetPaise === undefined ? task : { ...task, budgetPaise };
+    const { result, score } = await runOne(sized, agent, {
       model, budgetPaise, timeoutSec: this.o.timeoutSec ?? (this.o.mode === "real" ? 900 : 420), outDir: this.o.outDir, repeat: o.repeat, log: (s) => this.o.log(`    ${arm.id} ${task.id}: ${s}`), brainBudgetPaise: 0,
       ...(this.o.skipSuite ? { skipSuite: true } : {}), ...(judge ? { judgeCall: judge.call, judgePool: JUDGES } : {}),
     });

@@ -21,7 +21,7 @@ import type { VisitedPage } from "../web/browser/types.js";
  * WHAT ONE LOOK MAY COST. A tiny model on six thousand characters is a fraction of a paisa; this is the ceiling that
  * stops a strange page from turning into a bill, not a budget anybody has to think about.
  */
-export const SITE_READ_PAISE = 30;
+export const SITE_READ_PAISE = 70;
 
 /** Caps, so one long page cannot become one long card. */
 const TITLE_MAX = 80, LINE_MAX = 120, DETAIL_MAX = 160, OWED_MAX = 80, STAGE_MAX = 40, STAGES_MAX = 8;

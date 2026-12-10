@@ -171,7 +171,7 @@ describe("a piece they asked for is written, not undone", () => {
   it("an essay is not written: the ask is what they are saying", async () => {
     llm.answers = ["Write me an essay on climate change."];
     await assist("write me an essay on climate change", { targetApp: "Desktop" });
-    expect(llm.calls[0]![1]!.content).toMatch(/more than a keyboard writes, so it is part of what they are saying/);
+    expect(llm.calls[0]![1]!.content).toMatch(/more than a keyboard writes \(an essay, a report\): the asking is itself their message/);
   });
 
   it("in another AI's box, the prompt is written down, never carried out", async () => {
@@ -282,5 +282,15 @@ describe("the refine route sends the session", () => {
     const user = llm.calls.at(-1)![1]!.content;
     expect(user).toContain("in Slack\nsaid: deck is done sending it to priya now\nwrote: The deck is done, sending it to Priya now.");
     expect(user.indexOf("<earlier>")).toBeLessThan(user.indexOf("<said>"));
+  });
+});
+
+describe("a spoken self-correction is seen in code", () => {
+  it("the unmistakable repairs, in English and romanized Hindi, and not a plain sentence", async () => {
+    const { tookBack, writerContext } = await import("../src/pipeline/assistPrompt.js");
+    for (const s of ["the meeting is at four no wait make that five thirty", "send it to Priya, scratch that, to Meera", "kal 4 baje nahi nahi 5 baje", "at 4, sorry I meant 5"]) expect(tookBack(s), s).toBe(true);
+    for (const s of ["I mean to finish this today", "actually the build is green", "wait for me at the gate", "no sorry is needed"]) expect(tookBack(s), s).toBe(false);
+    expect(writerContext({ hasContext: false, tookBack: true })).toMatch(/took something back/);
+    expect(writerContext({ hasContext: false })).not.toMatch(/took something back/);
   });
 });

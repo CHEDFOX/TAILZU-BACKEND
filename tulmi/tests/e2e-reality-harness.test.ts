@@ -113,7 +113,7 @@ describe("bug 2: the smoke report shows what the harness did to a run, and the c
 
   it("a task stopped by the cap comes back with the note, and its failing stage says it was the harness", async () => {
     const t = loadTasks().find((x) => x.id === "smoke-api-bug-pagination")!;
-    const ctx: SmokeCtx = { mode: "oracle", maxTurns: 1, maxTokens: 800, taskBudgetPaise: 250, outDir: fs.mkdtempSync(path.join(os.tmpdir(), "smoke-cap-")), log: () => undefined };
+    const ctx: SmokeCtx = { mode: "oracle", maxTurns: 1, maxTokens: 800, taskBudgetPaise: 3000, outDir: fs.mkdtempSync(path.join(os.tmpdir(), "smoke-cap-")), log: () => undefined };
     void oracle;
     const r = await taskItem(t, ctx, 1, 0);
     expect(r.ok).toBe(false);

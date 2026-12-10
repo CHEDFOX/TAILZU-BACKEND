@@ -26,6 +26,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import OpenAI from "openai";
+import { claudeClient, claudeKey, claudeTiers, refusals } from "./claude-client.js";
+import { contentOf } from "../src/artifacts/edit.js";
 import { AGENT_TOOLS } from "../src/code/agent/tools.js";
 import { DEFAULT_USD_INR } from "../src/code/brain/money.js";
 import { callModel, type CallInput, type CallResult, type GatewayDeps } from "../src/code/brain/gateway.js";
@@ -46,7 +48,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   front_decide: "tiny", front_reply: "cheap", front_code_answer: "cheap", code_ask: "cheap", code_chat: "cheap", front_complete: "tiny", front_diagram: "cheap", front_plan: "cheap", front_look: "vision", code_plan_open: "cheap", code_plan_keep: "cheap", code_triage: "cheap",
   care_review: "cheap", care_conflict: "cheap",
   team_split: "strong", team_review: "review",
-  bot_builder: "cheap", bot_pick: "tiny", thread_read: "tiny", bot_brief: "tiny", wall_persona: "cheap", wall_learn: "tiny", wall_mind: "tiny", bot_blueprint: "cheap", ask_decide: "tiny", talk_reply: "cheap", bot_run: "cheap", bot_memory: "tiny", bot_show: "tiny", screen_draw: "cheap", cinema_scene: "code", cinema_eye: "vision", cinema_brief: "vision",
+  bot_builder: "cheap", bot_pick: "tiny", thread_read: "tiny", bot_brief: "tiny", wall_persona: "cheap", wall_learn: "tiny", wall_mind: "cheap", bot_blueprint: "cheap", ask_decide: "tiny", talk_reply: "cheap", bot_run: "cheap", bot_memory: "tiny", bot_show: "tiny", screen_draw: "cheap", cinema_scene: "code", cinema_eye: "vision", cinema_brief: "vision",
   // The cinema bot's film half, at the tier each of its call sites asks: the director and a revision are the whole film's
   // shape, the two eyes on a still and a take look at pictures, and the rest are cheap reads.
   cinema_propose: "cheap", cinema_direct: "strong", cinema_revise: "strong", cinema_prep: "strong", dub_adapt: "strong", dub_spot: "vision", dub_listen: "vision", sub_proof: "strong", sub_translate: "strong", cinema_picture_read: "cheap",
@@ -72,10 +74,21 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
 };
 
 /** The most each role may write, so a call's worst case stays small. */
-const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
+const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, cinema_direct: 8000, cinema_revise: 8000, cinema_scene: 4000, bot_memory: 400, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500 };
 const DEFAULT_MAX_TOKENS = 1500;
+/** What of an answer reaches the person. The writer's <intent> is its own note and never leaves the server: only <send> is checked. */
+const reaches = (role: RoleId, text: string): string => {
+  if (role === "writer") return /<send>[\s\S]*?(<\/send>|$)/.exec(text)?.[0] ?? text;
+  // A made artifact is stored through contentOf (artifacts/edit.ts), which takes a model's fence and lead-in off.
+  if (role === "artifact_make") return contentOf(text, "html");
+  return text;
+};
+/** How much of a failed case is printed. EVAL_SHOW=2000 to read a whole answer. */
+const SHOW_OUT = Number(process.env.EVAL_SHOW) || 200;
+const SHOW_IN = Number(process.env.EVAL_SHOW) ? Number(process.env.EVAL_SHOW) * 2 : 120;
 /** The most one call may cost in the worst case, in paise. */
-const CALL_CAP_PAISE = 150;
+/** EVAL_CALL_PAISE raises it for a dearer model (a Claude key puts Sonnet on the code and strong tiers). */
+const CALL_CAP_PAISE = Number(process.env.EVAL_CALL_PAISE) || 150;
 
 // ---------------------------------------------------------------- fixtures
 
@@ -161,7 +174,7 @@ export async function runRole(role: RoleId, fixtures: readonly Fixture[], o: Run
         report.paise += r.paise;
         spent.paise += r.paise;
         const first = r.toolCalls[0]?.name;
-        const verdict = check(f.expect, { text: r.text, ...(first ? { tool: first } : {}) });
+        const verdict = check(f.expect, { text: reaches(role, r.text), ...(first ? { tool: first } : {}) });
         if (verdict.ok) report.passed += 1;
         else report.failures.push({ input: f.input, why: verdict.failures, answer: r.text || (first ? `(tool call ${first})` : "") });
       } catch (err) {
@@ -223,7 +236,10 @@ async function main(): Promise<number> {
     console.log("CI is set: the prompt evals call real models, cost money and are never part of CI. Nothing was run.");
     return 0;
   }
-  const key = process.env.OPENROUTER_API_KEY;
+  // With a Claude API key set, the evals go straight to Claude's own API, one Claude model a tier (scripts/claude-client.ts).
+  const claude = claudeKey();
+  if (claude) { process.env.CODE_MODEL_TIERS = claudeTiers(); process.env.OPENROUTER_API_KEY ??= "unused"; process.env.DEV_SKIP_AUTH ??= "true"; }
+  const key = claude ? "unused" : process.env.OPENROUTER_API_KEY;
   if (!key) {
     const n = loaded.reduce((t, l) => t + l.fixtures.length, 0);
     console.log(`OPENROUTER_API_KEY is not set, so nothing was run (${n} fixtures in ${loaded.length} roles; --list shows them).`);
@@ -232,7 +248,8 @@ async function main(): Promise<number> {
 
   const runs = Math.max(1, Number(process.env.EVAL_RUNS ?? 1));
   const maxPaise = Number(process.env.EVAL_MAX_PAISE ?? 500);
-  const call = realCall(key);
+  const call = claude ? realCall(key, claudeClient(claude) as unknown as GatewayDeps["client"]) : realCall(key);
+  if (claude) console.log("Calls go to Claude's own API.");
   const spent = { paise: 0 };
   console.log(`\nPrompt evals: ${loaded.length} role(s), ${runs} run(s) each, stopping at ${maxPaise} paise\n`);
   const reports: Report[] = [];
@@ -240,9 +257,10 @@ async function main(): Promise<number> {
   console.log(formatReport(reports));
   for (const r of reports) {
     for (const f of r.failures) {
-      console.log(`\n${r.role}: ${f.why.join("; ")}\n  input:  ${JSON.stringify(f.input.slice(0, 120))}\n  answer: ${JSON.stringify(f.answer.slice(0, 200))}`);
+      console.log(`\n${r.role}: ${f.why.join("; ")}\n  input:  ${JSON.stringify(f.input.slice(0, SHOW_IN))}\n  answer: ${JSON.stringify(f.answer.slice(0, SHOW_OUT))}`);
     }
   }
+  if (refusals.length) console.log(`\nClaude refused ${refusals.length} call(s) outright: ${[...new Set(refusals)].join(", ")}`);
   return reports.some((r) => r.failures.length) || problems.length ? 1 : 0;
 }
 

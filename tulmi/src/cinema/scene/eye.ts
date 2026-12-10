@@ -25,7 +25,7 @@ export const EyeReply = z.object({
 });
 
 /** What one look may cost, in paise. */
-export const EYE_CAP_PAISE = 25;
+export const EYE_CAP_PAISE = 60;
 const ASK_CHARS = 700;
 
 /** The picture, as a model is given one. */

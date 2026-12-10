@@ -55,7 +55,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsCard, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
-import { LineReader, LineSplitter, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
+import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
 import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
@@ -676,7 +676,7 @@ async function follow(
   const takeOne = async (raw: string, model: string) => {
     const px = f.pixels?.(model);
     let line = parseLine(raw, req.platform, { order: f.order(model), ...(px ? { pixels: px } : {}) });
-    if (!line && afterSay && raw.trim() && !raw.trim().startsWith("```")) line = parseLine(`SAY ${raw.trim()}`, req.platform, { order: f.order(model) });
+    if (!line && afterSay && raw.trim() && !raw.trim().startsWith("```") && !isCommandLine(raw)) line = parseLine(`SAY ${raw.trim()}`, req.platform, { order: f.order(model) });
     if (!line) return;
     afterSay = line.verb === "SAY";
     for (const out of reader.read(line)) {

@@ -13,7 +13,7 @@ import { cleanAdvice, type Advice } from "./read.js";
 
 export const BATCH = 10;
 export const DESCRIBE_CAP_PAISE = 40;
-export const ADVISE_CAP_PAISE = 15;
+export const ADVISE_CAP_PAISE = 45;
 
 export const WatchDescribeReply = z.object({ lines: z.array(z.string().max(600)).max(BATCH + 2) }).strict();
 export const WatchAdviceReply = z.object({

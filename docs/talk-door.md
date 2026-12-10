@@ -709,7 +709,7 @@ and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.j
   main way anything gets done, and it was previously one way among several. `pickedBy` is written down on every
   decision ([front-door.md](front-door.md) section 9) — read real ones before widening the rollout.
 * **What a bot chooses to draw, on real answers in a thread.** `bot_show` now runs on every Talk answer, which is far
-  more often than it ran before. Watch the cost (`SHOW_CAP_PAISE` is 40 a turn) and how often it draws nothing.
+  more often than it ran before. Watch the cost (`SHOW_CAP_PAISE` is 70 a turn) and how often it draws nothing.
 * **Whether people find "/" and "@" at all**, or only ever type plain language. The empty thread says what they do; if
   nobody uses them, the marks are decoration and the starters are what matter.
 * **The thread's length over weeks.** Forty turns are drawn and everything is kept; a year of one conversation has

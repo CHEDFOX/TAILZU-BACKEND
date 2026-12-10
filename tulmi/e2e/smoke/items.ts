@@ -22,6 +22,7 @@ import { failingPersonaFor, oracle, type Persona } from "../adapters/personas.js
 import { tailzuAgent } from "../agents/tailzu.js";
 import type { ModelSpec } from "../agents/types.js";
 import { runOne } from "../runOne.js";
+import { readIntent } from "../runTask.js";
 import type { Task } from "../tasks/schema.js";
 import type { ModelTier, TierSettings } from "../../src/code/brain/tiers.js";
 import {
@@ -85,7 +86,7 @@ export async function frontItem(ctx: SmokeCtx, n: number): Promise<ItemResult> {
       const d = await decide(c.message, { userId: USER, plan: "paid" as never, device: "desktop", mode: "text", visuals: "auto", ...(c.project ? { projectId: "p1" } : {}), recent: [], attachments: [] }, { call: kit.call, ...(kit.gateway ? { gateway: kit.gateway } : {}) });
       const visual = d.shape.visual?.kind ?? "none";
       const problems: string[] = [];
-      if (!c.intent.includes(d.intent)) problems.push(`intent ${d.intent}, wanted ${c.intent.join("/")}`);
+      if (!c.intent.includes(readIntent(d))) problems.push(`intent ${readIntent(d)}, wanted ${c.intent.join("/")}`);
       if (c.visual !== "any" && visual !== c.visual) problems.push(`visual ${visual}, wanted ${c.visual}`);
       if (!!d.clarify !== c.clarify) problems.push(d.clarify ? "it asked to clarify" : "it did not ask to clarify");
       if (problems.length) wrong.push(`"${c.message.slice(0, 40)}": ${problems.join("; ")}`);
@@ -198,7 +199,10 @@ export async function taskItem(task: Task, ctx: SmokeCtx, n: number, i: number):
     mode: ctx.mode, ...(persona ? { persona } : {}), ...(ctx.tiers ? { tiers: ctx.tiers } : {}), ...(ctx.cassette ? { cassette: ctx.cassette, wire: true } : {}), maxTurns: ctx.maxTurns, ...(ctx.maxTokens ? { maxTokens: ctx.maxTokens } : {}),
   };
   try {
-    const { result, score } = await runOne(task, tailzuAgent, {
+    // A smoke task's own budget is written for the smoke ladders (short answers, the cheapest model). On the product's ladders one call's worst case is
+    // already more than that, and the job would stop for money before its first step: there it gets what a job gets in the product.
+    const sized: Task = ctx.tiers || task.budgetPaise === undefined ? task : { ...task, budgetPaise: Math.max(task.budgetPaise, ctx.taskBudgetPaise) };
+    const { result, score } = await runOne(sized, tailzuAgent, {
       model, budgetPaise: ctx.taskBudgetPaise, timeoutSec: ctx.mode === "real" ? 600 : 240, outDir: ctx.outDir, repeat: 1, log: (s) => ctx.log(`  ${task.id}: ${s}`), brainBudgetPaise: 0,
       ...(ctx.judgePool ? { judgePool: ctx.judgePool } : {}),
     });

@@ -276,6 +276,13 @@ export function siteName(url: string): string {
   return name ? name[0]!.toUpperCase() + name.slice(1) : "";
 }
 
+/**
+ * A line that opens with one of the protocol's own command words, whether or not it could be read. One that could not be read (an address
+ * no device opens, an id that is not on the screen) is dropped: it is a command that failed, never words to say out loud.
+ */
+export const isCommandLine = (raw: string): boolean =>
+  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|CARD|PROGRESS)\b(?:\s|:|$)/.test(raw.trim());
+
 export function parseLine(raw: string, platform: Platform, opts: ParseOptions = {}): Line | null {
   let s = raw.trim();
   if (!s || s.startsWith("```")) return null;
@@ -435,7 +442,11 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
       const raw = unquote(arg).trim();
       const web = /^https?:\/\/[^\s"'<>]+$/i.test(raw) && raw.length <= 2000 ? safeWebUrl(raw) : null;
       if (web) return { verb, app: siteName(web), url: web };
-      // An app by its name; never another kind of address (chrome://, ms-settings:, file:), which no device opens from here.
+      // The system's settings written as their address ("OPEN ms-settings:personalization-colors", a small model's habit) are the Settings
+      // app by its name: said as an address the line was dropped, nothing opened, and the words "OPEN ms-settings:" were spoken instead.
+      if (/^ms-settings:/i.test(raw)) return { verb, app: "Settings" };
+      if (/^x-apple\.systempreferences:/i.test(raw)) return { verb, app: "System Settings" };
+      // An app by its name; never another kind of address (chrome://, file:), which no device opens from here.
       // The contract's own words a model sometimes copies in front of the name ("app by name: WhatsApp") are not the name.
       const app = clip(raw.replace(/^(?:the\s+)?(?:app|application)(?:\s+by\s+(?:its\s+)?name)?\s*[:\u2013\u2014-]\s*/i, ""), 60);
       return app && !/^[a-z][a-z0-9+.-]*:/i.test(app) ? { verb, app } : null;

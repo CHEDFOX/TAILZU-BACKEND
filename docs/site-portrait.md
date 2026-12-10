@@ -305,8 +305,8 @@ real sites; the addresses in the sample are on the real image hosts so they pass
 
 ## 4b. Money and manners
 
-* One tiny model call per changed orders page, capped at `SITE_ORDERS_PAISE` (60). The taste profile, once per change
-  of orders (`SITE_TASTE_PAISE`, 90). New places, at most once a day and per live ask (`SITE_DISCOVER_PAISE`, 160). The
+* One tiny model call per changed orders page, capped at `SITE_ORDERS_PAISE` (150: at 60 it was under the call's own worst case and every read was refused). The taste profile, once per change
+  of orders (`SITE_TASTE_PAISE`, 140). New places, at most once a day and per live ask (`SITE_DISCOVER_PAISE`, 160). The
   portrait, the ask and the plan cost nothing.
 * **X0 spends nothing of its own, and never pays online.** The cart is the site's. Paying online is the person's own act on
   the site's pages. The one thing it can press for them is the site's "Place order" on a cash on delivery order, behind

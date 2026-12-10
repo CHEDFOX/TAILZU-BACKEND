@@ -275,7 +275,7 @@ describe("the full check", () => {
     expect(r.fake.pulls(r.repo)[0]!.draft).toBe(false);
     expect(s.team!.stage).toBe("final");
     // The model that fixed it was told what was found, as the checks' output.
-    expect(r.model.seen.some((x) => x.messages.includes("The checks FAILED on your last attempt") && x.messages.includes("the parts do not fit"))).toBe(true);
+    expect(r.model.seen.some((x) => x.messages.includes("The checks FAILED when you last called done") && x.messages.includes("the parts do not fit"))).toBe(true);
   });
 
   it("stops the job without a pull request when it still fails after three rounds, and says what is on the branch", async () => {

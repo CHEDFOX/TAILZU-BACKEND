@@ -70,10 +70,21 @@ export async function digestFor(userId: string, changes: readonly GlanceChange[]
   const sig = changeSig(changes);
   if (cached && cached.sig === sig) return cached.line;
   const asked = (async (): Promise<string | null> => {
-    const r = await askJson({ ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: d.maxPaise } }, {
-      tier: "tiny", purpose: "widget.digest", role: "widget_digest", user: digestUser(changes, hg), schema: DigestReply, maxTokens: 60,
-    });
-    const line = r.ok ? usableDigest(r.value.line) : null;
+    // A model cannot count characters, and a line a little too long is the common miss: it is told how long its line came out and asked once
+    // more, since "no line" is kept for these changes and the widget would say nothing about them at all.
+    const user = digestUser(changes, hg);
+    let line: string | null = null;
+    let tooLong = 0;
+    for (let attempt = 0; attempt < 2 && !line; attempt++) {
+      const r = await askJson({ ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: d.maxPaise } }, {
+        tier: "tiny", purpose: "widget.digest", role: "widget_digest", maxTokens: 60, schema: DigestReply,
+        user: attempt ? `${user}\n\nYour last line was ${tooLong} characters. Write it again in seven words or fewer: who needs them first, the rest only if it fits.` : user,
+      });
+      if (!r.ok) break;
+      line = usableDigest(r.value.line);
+      tooLong = oneLineOf(r.value.line).length;
+      if (!line && tooLong <= SUMMARY_MAX) break;
+    }
     await d.save({ sig, line, at: d.now() }).catch(() => undefined);
     return line;
   })().catch(() => null);
