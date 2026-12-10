@@ -270,6 +270,7 @@ const CUT_PY = `def cut_pass(cuts):
     took something away (difference, intersect) leaves the picture and the export, with the parts under it."""
     bpy.context.view_layer.update()
     gone = []
+    live = set()
     shaped = set()
     for tid, cid, how in cuts:
         t = BY.get(tid)
@@ -298,13 +299,19 @@ const CUT_PY = `def cut_pass(cuts):
             print("cinema: cut left live (", e, ")")
             c.hide_render = True
             c.hide_viewport = True
-    keep = set()
-    for t in shaped:
-        keep.add(t)
-        keep.update(t.children_recursive)
+            live.add(c)
     doomed = []
     for c in gone:
-        for x in [c] + list(c.children_recursive):
+        if c in live:
+            continue
+        tree = [c] + list(c.children_recursive)
+        # A cutter that is a part of the shape it cut goes with its own parts; one that the shape hangs from must not take the shape.
+        keep = set()
+        for t in shaped:
+            if t in tree:
+                keep.add(t)
+                keep.update(t.children_recursive)
+        for x in tree:
             if x not in keep and x not in doomed:
                 doomed.append(x)
     names = [x.name for x in doomed]

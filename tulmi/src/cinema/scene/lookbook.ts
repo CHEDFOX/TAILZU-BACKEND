@@ -124,8 +124,8 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
       { kind: "area", az: -40, el: 22, dist: 3.4, size: 3.4, colour: K(5500), e: 0.75 },
       { kind: "area", az: 165, el: 28, dist: 3.4, size: 2.2, colour: K(6000), e: 0.5 },
     ],
-    backdrop: "sweep", ground: "#f1f1ef", groundRough: 0.9,
-    target: 0.42, contrast: "soft", tint: "neutral", bloom: 0.3, vignette: 0, grain: 0, haze: 0,
+    backdrop: "sweep", ground: "#f6f6f4", groundRough: 0.9,
+    target: 0.7, contrast: "soft", tint: "neutral", bloom: 0.3, vignette: 0, grain: 0, haze: 0,
   },
   // Black room, one hard lamp from the side and a cool edge: most of the picture is dark on purpose.
   "low-key": {
@@ -140,11 +140,11 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
   },
   // A low warm sun behind and to the side, long shadows, a cool sky filling them, a little air to catch it.
   "golden-hour": {
-    sky: "sunset", skyStrength: 0.7, sun: { height: 10, turn: 135 },
+    sky: "sunset", skyStrength: 0.25, sun: { height: 9, turn: 105 },
     sunLamp: { e: 3.2, colour: K(3300), angle: 1.2 },
-    lamps: [{ kind: "area", az: 14, el: 14, dist: 3.8, size: 3.0, colour: K(4800), e: 0.42 }],
-    backdrop: "floor", ground: "#6a5a47", groundRough: 0.95,
-    target: 0.2, contrast: "medium", tint: "warm", bloom: 0.38, vignette: 0.25, grain: 0.06, haze: 0.14,
+    lamps: [{ kind: "area", az: 14, el: 14, dist: 3.8, size: 3.0, colour: K(7000), e: 0.32 }],
+    backdrop: "floor", ground: "#54463a", groundRough: 0.95,
+    target: 0.2, contrast: "medium", tint: "warm", bloom: 0.38, vignette: 0.25, grain: 0.06, haze: 0.04,
   },
   // A high sun, hard shadows underneath, a blue sky filling them. Bright, clean, plain.
   noon: {
@@ -159,7 +159,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
     sky: "overcast", skyStrength: 1.0,
     lamps: [{ kind: "area", az: 10, el: 78, dist: 3.6, size: 5.0, colour: K(6500), e: 0.7 }],
     backdrop: "floor", ground: "#74777a", groundRough: 0.95,
-    target: 0.2, contrast: "soft", tint: "neutral", bloom: 0.05, vignette: 0.18, grain: 0.04, haze: 0.06,
+    target: 0.24, contrast: "soft", tint: "neutral", bloom: 0.05, vignette: 0.18, grain: 0.04, haze: 0,
   },
   // After the sun and before the dark: a deep blue everywhere, one warm window's worth of light against it.
   "blue-hour": {
@@ -170,7 +170,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
       { kind: "area", az: 160, el: 26, dist: 3.4, size: 1.0, colour: K(10000), e: 0.55 },
     ],
     backdrop: "floor", ground: "#2b3242", groundRough: 0.9,
-    target: 0.075, contrast: "medium", tint: "cool", bloom: 0.32, vignette: 0.3, grain: 0.08, haze: 0.1,
+    target: 0.075, contrast: "medium", tint: "cool", bloom: 0.32, vignette: 0.3, grain: 0.08, haze: 0.04,
   },
   // Moonlight: one cool hard sun lamp, a deep blue sky, almost nothing in the shadows.
   night: {
@@ -179,18 +179,18 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
     sun: { height: 38, turn: 138 },
     lamps: [{ kind: "area", az: -60, el: 10, dist: 3.6, size: 3.0, colour: K(8000), e: 0.025 }],
     backdrop: "floor", ground: "#10141d", groundRough: 0.9,
-    target: 0.035, contrast: "medium", tint: "cool", bloom: 0.42, vignette: 0.4, grain: 0.1, haze: 0.08,
+    target: 0.035, contrast: "medium", tint: "cool", bloom: 0.42, vignette: 0.4, grain: 0.1, haze: 0.04,
   },
   // One hard lamp from above and to the side, a beam in the smoke, black and white and grainy.
   noir: {
     sky: "none", skyStrength: 0,
     lamps: [
-      { kind: "spot", az: 62, el: 46, dist: 3.6, size: 0.3, colour: K(4600), e: 1.7, cone: 36 },
+      { kind: "spot", az: 58, el: 52, dist: 3.6, size: 0.25, colour: K(4600), e: 2.2, cone: 30 },
       { kind: "area", az: -70, el: 8, dist: 4.0, size: 2.5, colour: K(5500), e: 0.012 },
       { kind: "area", az: 160, el: 30, dist: 3.6, size: 0.6, colour: K(6500), e: 0.5 },
     ],
     backdrop: "sweep", ground: "#101011", groundRough: 0.8,
-    target: 0.05, contrast: "punchy", tint: "mono", bloom: 0.25, vignette: 0.55, grain: 0.28, haze: 0.22,
+    target: 0.05, contrast: "punchy", tint: "mono", bloom: 0.25, vignette: 0.55, grain: 0.28, haze: 0.1,
   },
   // Two coloured tubes from either side, a wet dark floor, glow on everything bright.
   neon: {
@@ -202,7 +202,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
       { kind: "area", az: 0, el: 30, dist: 3.8, size: 3.0, colour: K(6500), e: 0.05 },
     ],
     backdrop: "sweep", ground: "#07070b", groundRough: 0.22,
-    target: 0.06, contrast: "punchy", tint: "neutral", bloom: 0.75, vignette: 0.35, grain: 0.06, haze: 0.1,
+    target: 0.06, contrast: "punchy", tint: "neutral", bloom: 0.75, vignette: 0.35, grain: 0.06, haze: 0.05,
   },
   // A hard warm key from the side, a cool blade of rim behind, nothing in between: teal against orange.
   dramatic: {
@@ -213,7 +213,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
       { kind: "area", az: -60, el: 10, dist: 4.0, size: 3.0, colour: K(6500), e: 0.05 },
     ],
     backdrop: "sweep", ground: "#1d1e22", groundRough: 0.75,
-    target: 0.09, contrast: "punchy", tint: "teal-orange", bloom: 0.22, vignette: 0.42, grain: 0.1, haze: 0.12,
+    target: 0.09, contrast: "punchy", tint: "teal-orange", bloom: 0.22, vignette: 0.42, grain: 0.1, haze: 0.05,
   },
   // A flame close by, very warm, falling off fast: everything it does not reach is gone.
   candle: {
@@ -223,7 +223,7 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
       { kind: "area", az: -50, el: 14, dist: 4.0, size: 3.0, colour: K(7200), e: 0.012 },
     ],
     backdrop: "sweep", ground: "#1c130e", groundRough: 0.85,
-    target: 0.06, contrast: "medium", tint: "warm", bloom: 0.5, vignette: 0.5, grain: 0.15, haze: 0.05,
+    target: 0.06, contrast: "medium", tint: "neutral", bloom: 0.5, vignette: 0.5, grain: 0.15, haze: 0,
   },
 };
 
@@ -555,6 +555,8 @@ export function backdropOf(scene: Scene): { kind: Backdrop | "auto"; colour: str
   const colour = scene.look.backdropColour ?? spec?.ground ?? "#808080";
   const rough = spec?.groundRough ?? 0.85;
   if (scene.look.backdrop) return { kind: scene.look.backdrop, colour, rough };
+  // A picture with a hole where the world was must not have a wall put behind it.
+  if (scene.look.transparent) return { kind: "none", colour, rough };
   // "auto": the mood's own, but only where the scene has no floor of its own (the script knows, once it has measured).
   return { kind: spec ? "auto" : "none", colour, rough };
 }

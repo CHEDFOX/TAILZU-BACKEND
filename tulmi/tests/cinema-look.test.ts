@@ -345,22 +345,22 @@ describe.skipIf(!hasBlender)("with Blender", () => {
   it("exposes the same scene lit at a fiftieth and at fifty times the power to the same picture", async () => {
     const { blenderRunner } = await import("../src/cinema/scene/blender.js");
     const render = blenderRunner({ bin: BLENDER });
-    const means: number[] = [];
-    const stops: number[] = [];
-    for (const k of [1 / 50, 1, 50]) {
-      const out = await render({ script: scriptFor(lit(k), { preview: true }), move: false, timeoutMs: 240_000 });
+    const mean = async (k: number, exposure?: number): Promise<number> => {
+      const scene = lit(k);
+      if (exposure !== undefined) scene.look.exposure = exposure;
+      const out = await render({ script: scriptFor(scene, { preview: true }), move: false, timeoutMs: 240_000 });
       expect(out.ok, out.ok ? "" : out.error + out.log).toBe(true);
-      if (!out.ok) return;
+      if (!out.ok) return 0;
       expect(out.log).not.toMatch(/Traceback/);
-      means.push(meanLuma(out.shots[0]!.bytes));
-      stops.push(Number(/cinema: exposure (-?[\d.]+) EV/.exec(out.log)?.[1]));
-    }
-    // none is black, none is blown, and all three are the same brightness to within a third
-    for (const m of means) { expect(m).toBeGreaterThan(0.12); expect(m).toBeLessThan(0.85); }
-    expect(Math.max(...means) / Math.min(...means)).toBeLessThan(1.45);
-    // and the exposure really moved by the five and a half stops each way that the lamps did
-    expect(stops[0]! - stops[1]!).toBeGreaterThan(4.5);
-    expect(stops[1]! - stops[2]!).toBeGreaterThan(4.5);
+      return meanLuma(out.shots[0]!.bytes);
+    };
+    const [dim, normal, bright] = [await mean(1 / 50), await mean(1), await mean(50)];
+    // none is black, none is blown, and all three are the same brightness to within a half
+    for (const m of [dim, normal, bright]) { expect(m).toBeGreaterThan(0.15); expect(m).toBeLessThan(0.85); }
+    expect(Math.max(dim, normal, bright) / Math.min(dim, normal, bright)).toBeLessThan(1.5);
+    // and it is the exposure that did it: by hand, at 0, the same two scenes are black and blown out
+    expect(await mean(1 / 50, 0)).toBeLessThan(0.05);
+    expect(await mean(50, 0)).toBeGreaterThan(0.7);
   }, 300_000);
 
   it("writes passes.exr beside a real still, and hands it back", async () => {

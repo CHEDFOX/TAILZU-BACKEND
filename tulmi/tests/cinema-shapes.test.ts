@@ -326,6 +326,8 @@ describe.skipIf(!hasBlender)("with Blender", () => {
       { id: "gem", shape: "mesh", at: [4, 0, 0.5], verts: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], faces: [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], sit: true },
       { id: "block", shape: "cube", at: [-3, 3, 0.3], mods: [{ kind: "cut", with: "ball", how: "difference" }], sit: true },
       { id: "ball", shape: "sphere", at: [-3, 2.8, 1], size: 0.6 },
+      // a cutter that is a part of the shape it cuts goes too
+      { id: "box2", shape: "cube", at: [-5, 3, 0.3], mods: [{ kind: "cut", with: "bite" }], parts: [{ id: "bite", shape: "sphere", at: [-5, 2.8, 1], size: 0.6 }] },
       { id: "rock", shape: "sphere", at: [0, 3, 0.5], size: 0.4, mods: [{ kind: "displace", strength: 0.2, scale: 0.5, seed: 2 }, { kind: "twist", angle: 30 }], sit: true },
       { id: "title", shape: "text", text: "Hi", at: [2, 3, 0.5], font: "serif", bold: true, depth: 0.2, sit: true },
       { id: "post", shape: "cylinder", at: [0, -3, 0.5], size: [0.1, 0.1, 0.5], sit: true, repeat: { count: 6, at: ["i", -3, 0.5 + "+i*0.1"] } },
@@ -343,6 +345,7 @@ describe.skipIf(!hasBlender)("with Blender", () => {
       'print("PROBE post", [round(c.matrix_world.translation.x, 2) for c in COPIES.get("post", [])], [round(lowest(c), 2) for c in COPIES.get("post", [])])',
       'print("PROBE verts", {k: len(BY[k].data.vertices) for k in ("vase", "star", "cable", "lump", "beast", "gem", "ground") if k in BY})',
       'print("PROBE ball", "ball" in BY, "ball" in bpy.data.objects)',
+      'print("PROBE bite", "bite" in BY, "bite" in bpy.data.objects, "box2" in BY)',
     ].join("\n");
     const script = scriptFor(SCENE, { preview: true }).replace('print("cinema: done")', `${probe}\nprint("cinema: done")`);
     const out = await blenderRunner({ bin: BLENDER })({ script, move: false, timeoutMs: 240_000 });
@@ -352,6 +355,7 @@ describe.skipIf(!hasBlender)("with Blender", () => {
     expect(out.log).not.toMatch(/cinema: (cut|no |nothing|scatter found)/);
     // the cutter is gone, and everything else is there
     expect(out.log).toContain("PROBE ball False False");
+    expect(out.log).toContain("PROBE bite False False True");
     expect(out.log).toMatch(/PROBE copies 5 11/);
     // every one sat: its lowest point is at its at[2] (0.5 for most, 0.3 for the block)
     const low = /PROBE low (\{.*\})/.exec(out.log)![1]!.replace(/'/g, '"');
