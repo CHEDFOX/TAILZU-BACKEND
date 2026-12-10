@@ -20,7 +20,7 @@ import { hostOf, publicHost, siteOf } from "./gate.js";
 import type { SearchOptions, SearchOutcome } from "../web/search/engine.js";
 import type { SearchPlan } from "../web/search/types.js";
 
-/** One row of the search's answer. `checked`: one of ours (the catalog). */
+/** One row of the search's answer. `checked`: one of ours (the catalog and its directory). */
 export interface FoundSite {
   id: string;
   name: string;
@@ -28,6 +28,8 @@ export interface FoundSite {
   signIn: string;
   category: string;
   checked: boolean;
+  /** What a row says under the name: what the site is for and its address ("Food · swiggy.com"), the address always in it. */
+  line: string;
 }
 
 /** Lookups on the web a person may make in a rolling day: each one is a real search, and a runaway is not a person. */
@@ -35,7 +37,12 @@ export const WEB_FINDS_DAILY = 30;
 /** Rows the web adds at most. */
 const WEB_MOST = 3;
 
-const fromCatalog = (e: SiteEntry): FoundSite => ({ id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, checked: true });
+/** The line under a row's name: what it is for, then its address. The address is never left out (docs/sites.md). */
+export const rowLine = (category: string, host: string): string => (category && category !== "Website" ? `${category} · ${host}` : host);
+
+export const fromCatalog = (e: SiteEntry): FoundSite => ({
+  id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, checked: true, line: rowLine(e.category, e.host),
+});
 
 /** "myntra.com" → "Myntra"; "zeptonow.com" → "Zeptonow". A name to show over the address when the site gave none. */
 export function nameOfHost(host: string): string {
@@ -66,7 +73,7 @@ export function addressSite(q: string): FoundSite | null {
   u.port = "";
   u.hash = "";
   const site = siteOf(host);
-  return { id: `site:${site}`, name: nameOfHost(host), host: site, signIn: u.toString(), category: "Website", checked: false };
+  return { id: `site:${site}`, name: nameOfHost(host), host: site, signIn: u.toString(), category: "Website", checked: false, line: site };
 }
 
 /** Sites that are about every other site, and so never one somebody means by its name: an encyclopaedia, a shop's app page, a review. */
@@ -130,7 +137,7 @@ export async function webSites(q: string, search: SearchFn, o: { signal?: AbortS
     if (seen.has(site)) continue;
     seen.add(site);
     found.push(entry ? fromCatalog(entry) : {
-      id: `site:${site}`, name: nameFromTitle(r.title, host), host: site, signIn: `https://${host}/`, category: "Website", checked: false,
+      id: `site:${site}`, name: nameFromTitle(r.title, host), host: site, signIn: `https://${host}/`, category: "Website", checked: false, line: site,
     });
     if (found.length >= WEB_MOST) break;
   }
@@ -138,11 +145,12 @@ export async function webSites(q: string, search: SearchFn, o: { signal?: AbortS
 }
 
 /**
- * THE SEARCH'S ANSWER, AS IT IS TYPED: the catalog's sites by name, then what was typed as an address (when it is not one
- * of those already). The web is the route's to add, on Find (webSites).
+ * THE SEARCH'S ANSWER, AS IT IS TYPED: the directory's sites by name, by a slip of the keyboard, by what they sell or what kind
+ * of site they are, the person's country's first (catalog.ts searchSites); then what was typed as an address (when it is not
+ * one of those already). The web is the route's to add, on Find (webSites).
  */
-export function typedSites(q: string): FoundSite[] {
-  const rows = searchSites(q).map(fromCatalog);
+export function typedSites(q: string, country?: string): FoundSite[] {
+  const rows = searchSites(q, { ...(country ? { country } : {}) }).map(fromCatalog);
   const addr = addressSite(q);
   if (addr && !rows.some((r) => r.host === addr.host)) rows.unshift(addr);
   return rows;

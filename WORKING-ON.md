@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 10 Dec: THE SITE DIRECTORY (Connect a site offers the sites people use, by country, before anybody types)
+
+`bots.sites` now shows a **Suggested** list under the search, like a phone's list of apps to connect: each site's logo on a tile,
+its name, what it is for and its address, and Connect (its own sign-in) or "Connected". 243 sites
+(`src/sites/directory.ts`, merged into `SITE_CATALOG` after the six known in full), everywhere and per country (IN, US, GB, DE, FR,
+AE, SA, CA, AU, SG, ID, MY, PH, BR, MX, AR…), each with `regions`, `rank`, aliases and `keywords`; every address checked over https by
+`scripts/verify-site-directory.ts` (241 ok, 2 quiet, 0 failed of 243 on 10 Dec). The country comes from the device's locale and clock
+(`src/sites/region.ts`, `BotsCtx.locale`, the search's `cc`). The search finds a site by name, by a slip ("flipcart"), by what it
+sells ("pizza") or by kind ("groceries", "cab"), the person's country first (`catalog.ts` `searchSites`). 49 more bundled logos
+(`icons/`, `logos.ts`, `scripts/make-app-icons.ts`). Server only, behind `CLOUD_BROWSER` like the rest of sites: the shipped phone
+app and window draw it as they are. No migration. `kindOf` and the dossier's category now read a directory entry's category
+(`categoryOf`: a streaming service is "other", a pharmacy a shop). docs/sites.md "The directory". Remove this item when it lands.
+
 ## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
 
 On the phone, what is on the message being written is drawn inside the rounded type box, in a row across its top, the way a chat

@@ -17,9 +17,9 @@
  * what is on the page (facts.ts).
  */
 import { createHash } from "node:crypto";
-import { catalogFor } from "../catalog.js";
+import { catalogFor, categoryOf } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed, siteOf } from "../gate.js";
-import { isCategory, knownSite, learnSite, searchUrlOf, type SiteCategory } from "../known.js";
+import { knownSite, learnSite, searchUrlOf, type SiteCategory } from "../known.js";
 import { keepMap } from "../mapKeep.js";
 import { homeOf } from "../ordersPage.js";
 import { looksSignedOut } from "../read.js";
@@ -206,8 +206,7 @@ export class SiteDossiers {
 
   private view(site: string, dossier: Dossier, login: SiteLogin | null): DossierView {
     const entry = catalogFor(site);
-    const catalogCategory = (entry?.category ?? "").toLowerCase();
-    const category: SiteCategory | "unknown" = isCategory(catalogCategory) ? catalogCategory : knownSite(site)?.category ?? "unknown";
+    const category: SiteCategory | "unknown" = entry ? categoryOf(entry) : knownSite(site)?.category ?? "unknown";
     const f = dossier.facts;
     const near = nearOf(f), deliversTo = deliversOf(f);
     const readAt = Math.max(0, ...Object.values(dossier.marks).map((m) => m?.readAt ?? 0));

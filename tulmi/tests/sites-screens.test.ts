@@ -86,13 +86,13 @@ describe("bots.sites", () => {
     const texts = nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? ""));
     expect(texts).toContain("Connect a site");
     expect(nodes.some((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")).toBe(true);
-    // Nothing a watch or a sign-in would have drawn, and nothing read for it: the search asks as it is typed.
+    // Nothing a watch or a sign-in would have drawn. The one read is which sites they have (a suggested one says "Connected").
     for (const gone of ["Behrouz Biryani", "Happening now", "Signed in", "For you", "Done", "Nothing to keep an eye on right now.", "Watch orders", "Forget"]) {
       expect(texts, gone).not.toContain(gone);
     }
     expect(texts.some((t) => t.startsWith("from swiggy.com"))).toBe(false);
     expect(nodes.some((n) => n.type === "SiteView")).toBe(false);
-    expect(calls).toEqual([]);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/botsapp/bots/sites"]);
   });
 
   it("the window says where to connect one, lint clean", async () => {
@@ -370,9 +370,10 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
   }
 
   it("each connected site is listed with the apps, with Disconnect, and nothing about checking it", async () => {
-    const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "myntra.com", usedAt: 1, onPhone: true }] });
+    const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "fabindia.com", usedAt: 1, onPhone: true }] });
     expect(lintTree(d.s.root!)).toEqual([]);
-    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "myntra.com", "Signed in on all your devices", "Disconnect"]));
+    // A site the directory names wears its name; any other its address.
+    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "fabindia.com", "Signed in on all your devices", "Disconnect"]));
     expect(d.labels).not.toContain("Behrouz Biryani");
     expect(d.labels).not.toContain("Watch orders");
     const acts = JSON.stringify(d.nodes.flatMap((n) => Object.values(n.on ?? {})));
@@ -431,8 +432,9 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     expect(JSON.stringify(findButton?.on?.onPress ?? null)).toContain("&web=1");
     // Any site: a name or an address. A row shows its address and nothing more about it; nothing found says what to try.
     const all = JSON.stringify(on.s);
-    expect(all).toContain("A site's name or address");
-    expect(all).toContain("found.results.0.host");
+    expect(all).toContain("Search sites, or type an address");
+    // What it is for and its address, always: the line under the name is "Food · swiggy.com" (find.ts rowLine).
+    expect(all).toContain("found.results.0.line");
     expect(all).not.toContain(".note");
     expect(all).toContain("type its address, like myntra.com");
     expect(all).not.toContain("the ones we have checked");

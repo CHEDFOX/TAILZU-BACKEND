@@ -66,7 +66,9 @@ describe("the gates", () => {
     expect(siteOf("swiggy.com.evil.net")).toBe("swiggy.com.evil.net");
     expect(siteOf("www.myntra.com")).toBe("myntra.com");
     expect(siteOf("m.myntra.com")).toBe("myntra.com");
-    expect(siteOf("accounts.myntra.com")).toBe("accounts.myntra.com");
+    // A listed site keeps its subdomains (Myntra is in the directory); an unlisted one is kept as it is named.
+    expect(siteOf("accounts.myntra.com")).toBe("myntra.com");
+    expect(siteOf("accounts.fabindia.com")).toBe("accounts.fabindia.com");
     expect(siteOf("www.com")).toBe("www.com");
   });
 

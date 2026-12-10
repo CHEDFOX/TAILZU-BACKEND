@@ -18,7 +18,7 @@
  *
  * Adding a kind of site is adding an entry here and a category in the catalog. Nothing else in the pipeline changes.
  */
-import { catalogFor } from "../catalog.js";
+import { catalogFor, categoryOf } from "../catalog.js";
 import { knownSite, type SiteCategory } from "../known.js";
 
 export const SITE_KINDS = ["food", "shopping", "travel", "parcels", "other"] as const;
@@ -133,7 +133,8 @@ const BY_CATEGORY: Readonly<Record<SiteCategory, KindSpec>> = {
 };
 
 /**
- * The kind a site is: its catalog category; else what was learned of it (sites/known.ts); else shopping, the most general kind.
+ * The kind a site is: its catalog category (the directory's too: a pharmacy is ordered from as a shop, a streaming service is
+ * "other"); else what was learned of it (sites/known.ts); else shopping, the most general kind.
  */
 export function kindOf(site: string): KindSpec {
   const entry = catalogFor(site);
@@ -141,9 +142,5 @@ export function kindOf(site: string): KindSpec {
     const learned = knownSite(site)?.category;
     return learned ? BY_CATEGORY[learned] : SHOPPING;
   }
-  const c = entry.category.toLowerCase();
-  if (c === "food") return FOOD;
-  if (c === "travel") return TRAVEL;
-  if (c === "parcels") return PARCELS;
-  return SHOPPING;
+  return BY_CATEGORY[categoryOf(entry)];
 }

@@ -104,15 +104,17 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
-**The page is the search and nothing else** (`bots.sites`, 3 Dec 2026). No cards, no checking, no list of what is
-signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
+**The page is the search, and the sites people use under it** (`bots.sites`; the list since 10 Dec 2026, "The directory"
+below). No cards, no checking, no list of what is signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
 settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
 (`screens/sites.ts` `connectedSite`). "Any site" under Connect more is the way in to the search.
 
 "Connect a site" takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
 
-1. **The sites we have checked, by name** (`src/sites/catalog.ts`). Typing "Swiggy" picks the host, and Connect opens
-   that site's own sign-in page, so for these nobody has to read a domain and judge it. A site that moves its sign-in
+1. **The sites we have checked** (`src/sites/catalog.ts` and its directory, `src/sites/directory.ts`): by name, by a slip
+   of the keyboard, by what they sell or by what kind of site they are, the person's country's first ("The directory"
+   below). Typing "Swiggy" picks the host, and Connect opens that site's own sign-in, so for these nobody has to read a
+   domain and judge it. A site that moves its sign-in
    is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
    which is what the order history needs.
 2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
@@ -125,13 +127,67 @@ settings card), each with its name, how it is held, and Disconnect — or Sign i
 **The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
 there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
 
+## The directory
+
+Before anybody types, the page offers the sites people actually use, the way a phone's settings offer the apps to connect:
+a **Suggested** list, each row the site's logo on a tile, its name, what it is for and its address ("Food · swiggy.com"),
+and Connect, which opens that site's own sign-in. A site they have shows "Connected". Typing hides the list and searches;
+emptying the box brings it back. It is all drawn by the server, so the phone and the window get a new list the day it
+deploys, with no app release.
+
+**What is in it** (`src/sites/directory.ts`, after catalog.ts's six to make `SITE_CATALOG`): 243 sites (the six and 237 high-demand sites)
+and apps, the ones everybody uses (Netflix, Uber, Booking.com, Spotify, DHL…) and each country's own (India, the US, the
+UK, Germany, France, the Emirates, Saudi Arabia, Canada, Australia, south-east Asia, Brazil, Mexico, Argentina), across
+shopping, fashion, groceries, food, pharmacy, travel, stays, tickets, parcels, bills, wallets, learning and streaming. Each
+entry is a host (what its cookies belong to), a start for the sign-in (its front page unless its sign-in page is known: the
+phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO country codes, or `*` for everywhere),
+`rank` (1 to 100, how much it is asked for there), the other names people type, and `keywords` for what it sells.
+
+* **Verified, not typed from memory.** `npx tsx scripts/verify-site-directory.ts` opens every entry's start over https with
+  the certificate checked and follows the site's redirects: an address that does not answer as itself, or sends visitors to
+  another company's address, fails it. Last run 10 Dec 2026: 241 ok, 2 quiet (MakeMyTrip and Goibibo never answer a data
+  centre; their certificates were checked and name them), 0 failed. Run it whenever an entry is added or changed.
+* **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
+  company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
+  one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country
+  does not have says so (`notIn`: Temu, SHEIN and AliExpress in India, AliExpress in the US, Disney+ in India).
+* **Left out on purpose:** banks and brokers (reading a bank as a person is not a thing to offer in a list), email and social
+  networks (they are connected apps), and anything that closed or moved into another company.
+
+**Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
+(`capabilities.device.locale`, "en-IN") and its UTC offset. The tag decides, except a stock "en-US" on a clock plainly
+elsewhere (most Indian laptops), where an offset that is one country (+5:30 India) decides; nothing else is looked up or
+kept. It reaches the screen as `BotsCtx.locale`, and every search carries it as `cc`.
+
+**The suggested list** (`catalog.ts` `suggestedSites`): the country's sites and everybody's, by rank with the country's own
+a little ahead, at most three of a kind at the top so the first screenful reads as the things people do, one entry a name
+(their own Amazon, never another country's). A country the directory does not list, or none, is offered what everybody uses.
+`GET .../sites/suggested?cc=` gives the same list to a client that wants it again.
+
+**The smart search** (`catalog.ts` `searchSites`), as it is typed, eight rows at most:
+
+* by name, first; by another name ("mmt", "bms", "tata sky"); by its address ("booking.com" finds Booking.com and an address
+  finds nothing but the entry whose host it is);
+* by a slip: one letter off up to six letters, two from seven ("flipcart", "zomatto", "amzon", "netflx"), never for a word that
+  is itself in the directory's vocabulary ("iphone" is Apple's, not one letter off "phone pe");
+* by what it sells ("pizza", "iphone", "cricket") and by kind ("groceries", "train", "cab", "recharge", "medicine"), the kinds'
+  words being those `dossier/category.ts` reads a home page by, plus what people type; filler is dropped ("order food" is
+  "food", "open my swiggy app" is "swiggy");
+* where the person is: their country's sites first, then everybody's; a site only another country uses is found by its name
+  ("tesco" from Delhi) and never by what it sells (no American pharmacy for "medicine" in Delhi). A word that names a kind is
+  never a name, even where a site lists it among its other names, so "food" in London is Deliveroo and Just Eat, not Swiggy.
+
+**What it does not do yet.** The rank is a judgement written in the file, not a measure of anything; a country's list is as
+good as its lines. The check runs from a data centre outside India, so a site that sends Indian visitors somewhere else is
+caught only where it does so for everybody.
+
 ## Logos
 
 Every site in Connected apps, on the window's settings card and on the search's rows wears a face of its own: its
 company's logo, from one of three places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
 
 1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
-   PhonePe, BookMyShow, airlines, hotels, big shops…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
+   PhonePe, BookMyShow, airlines, hotels, big shops, and 49 of the directory's: Tesco, DoorDash, Shopee, Grab, Zalando…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
    apps' logos (`experience/appIcons.ts`), and served from `/icons/`. A site matches on its name or a name under it,
    never a look-alike ("swiggy.com.evil.net" is not Swiggy).
 2. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked

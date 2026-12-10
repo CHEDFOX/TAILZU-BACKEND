@@ -350,7 +350,9 @@ describe("a site's own mark, drawn (sites/mark.ts)", () => {
     expect(markLetter("myntra.com")).toBe("M");
     expect(markLetter("www.ajio.com")).toBe("A");
     expect(markLetter("shop.example.co.in")).toBe("E");
-    expect(markLetter("1mg.com")).toBe("1");
+    expect(markLetter("99acres.com")).toBe("9");
+    // The directory's name wins over the address: 1mg.com is "Tata 1mg".
+    expect(markLetter("1mg.com")).toBe("T");
     expect(markLetter("irctc.co.in")).toBe("I");
     expect(markLetter("bluedart.com")).toBe("B");
   });

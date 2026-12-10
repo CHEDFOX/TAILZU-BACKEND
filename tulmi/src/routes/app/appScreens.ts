@@ -619,6 +619,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
         user: user ? { id: user.id, ...(greetingName(user, profile?.fullName) ? { name: greetingName(user, profile?.fullName) } : {}), ...(user.email ? { email: user.email } : {}) } : null,
         desk: { pages: comps.has("DeskShell"), notes: comps.has("DeskNotes") },
         ...(viewportOf(body.capabilities?.device) ? { viewport: viewportOf(body.capabilities?.device) } : {}),
+        // Which country's sites the directory offers first (sites/region.ts). The tag only, never kept.
+        ...(typeof body.capabilities?.device?.locale === "string" ? { locale: body.capabilities.device.locale.slice(0, 35) } : {}),
       }, deps);
       const screen = drawn === botsId ? built : { ...built, screenId: botsId };
       // THE UPDATE CARD, IN THE BOTS APP TOO. It was only ever added to the old desk pages (buildDeskScreen), so a window
