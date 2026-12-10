@@ -38,8 +38,8 @@ error) makes the keyboard stop trying until it is reloaded and take the app rout
 
 The keyboard reads three limits as knobs, so they change without a new build:
 
-- `kb.mic.page.startSec` (4) — how long it waits for the recorder to start before falling back to opening the app. Kept between 1 and 15.
-- `kb.mic.page.maxSec` (120) — the longest one recording may run before it stops by itself. Kept between 10 and 600.
-- `kb.mic.page.stopSec` (10) — how long it waits for the audio after the stop tap. Kept between 2 and 30.
+- `kb.mic.page.startSec` (4) — how long it waits for the recorder to start before falling back to opening the app.
+- `kb.mic.page.maxSec` (120) — the longest one recording may run before it stops by itself.
+- `kb.mic.page.stopSec` (10) — how long it waits for the audio after the stop tap.
 
-The keyboard holds each value inside its range whatever the server sends.
+The keyboard uses whatever the server sends, with no range. Only zero or less falls back to the default, since no timer can run on it.
