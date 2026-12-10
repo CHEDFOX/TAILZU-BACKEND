@@ -101,10 +101,19 @@ export interface Point {
 }
 
 export type Experiences =
-  | { ok: true; points: Point[]; read: number }
+  | { ok: true; points: Point[]; read: number; conditions: string | null }
   | { ok: false; reason: "nothing_found" | "unreadable" | "no_answer" | "off"; why: string };
 
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"] as const;
+
 const Found = z.object({
+  /**
+   * WHAT IT IS LIKE THERE IN THAT MONTH, which is not what it is like in general. Pulled from the same pages the
+   * points come from, because fetching six threads twice to ask two questions about them is a waste of the
+   * person's time and our money. Empty when the threads say nothing about the month asked for — and empty is
+   * the right answer then, since a season table could have told them that and this is supposed to be people.
+   */
+  conditions: z.string().max(240).optional(),
   points: z
     .array(
       z.object({
@@ -137,6 +146,8 @@ const RULES = [
   "",
   "Say the same thing once. If five people say the boat is better at seven, that is ONE point, quoting whichever said it most concretely.",
   "Twelve points at the very most, and far fewer is normal. An empty list is a perfectly good answer.",
+  "",
+  "`conditions`: when you are told a month, say in one or two plain sentences what people who were there THAT MONTH describe — heat, rain, crowds, what was shut, what the sea or the road was doing. Only from the pages, and only about that month. If nobody writes about that month, leave it out entirely rather than generalising from the others: a season table could have guessed, and guessing is what this exists to replace.",
 ].join("\n");
 
 /** Narrow on purpose: a broad question comes back as the brochure this exists to get past. */
@@ -161,7 +172,7 @@ export function experiences(deps: ExperienceDeps) {
   const now = deps.now ?? (() => new Date());
 
   return {
-    async about(place: string, o: { userId?: string } = {}): Promise<Experiences> {
+    async about(place: string, o: { userId?: string; month?: number } = {}): Promise<Experiences> {
       const name = place.trim().slice(0, 80);
       if (name.length < 2) return { ok: false, reason: "nothing_found", why: "Say where." };
 
@@ -201,7 +212,15 @@ export function experiences(deps: ExperienceDeps) {
           ...(o.userId ?? deps.userId ? { userId: (o.userId ?? deps.userId)! } : {}),
           messages: [
             { role: "system", content: RULES },
-            { role: "user", content: `Place: ${name}.\n\n${body}` },
+            {
+              role: "user",
+              content: [
+                `Place: ${name}.`,
+                ...(o.month ? [`They are going in ${MONTHS[o.month - 1]}.`] : []),
+                "",
+                body,
+              ].join("\n"),
+            },
           ],
         })
         .catch(() => null);
@@ -234,7 +253,8 @@ export function experiences(deps: ExperienceDeps) {
         points.push({ note: p.note.trim(), kind: p.kind, said: p.said.trim(), host: hostOf(row.page.url), url: row.page.url, at });
       }
 
-      return { ok: true, points, read: kept.length };
+      const conditions = o.month && found.conditions?.trim() ? found.conditions.trim() : null;
+      return { ok: true, points, read: kept.length, conditions };
     },
   };
 }
