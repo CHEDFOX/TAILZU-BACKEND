@@ -6,6 +6,7 @@
  *   GET  /v1/discover/place/:slug/felt  what people who actually went say about it
  *   POST /v1/discover/build             { place } -> a card read off the web for a place nobody has written
  *   POST /v1/discover/signals           { signals: [...] } -> what they did; folded at once
+ *   POST /v1/discover/trip              a plan, and the whole way there
  *   GET  /v1/discover/taste             what we think they like, in their own words
  *
  * THERE IS NOTHING TO FILL IN FIRST. The feed is the first screen a new person sees, ordered by wow and rarity
@@ -218,6 +219,81 @@ export function registerDiscoverRoutes(
       taken += 1;
     }
     return reply.send({ ok: true, taken });
+  });
+
+  /**
+   * A TRIP. Slow, like /felt and for the same reason: the legs and the stays are researched off forum threads,
+   * which is seconds the first time anybody asks about a corridor and instant for everybody after (journey.ts).
+   *
+   * A plan that could not be made comes back 200 with ok:false and a REASON, because every one of them is an
+   * answer rather than an error: we do not know their budget and will not guess it; nothing is open on those
+   * dates and here is when it is; the booking clock has already gone. The screen says each of those differently.
+   */
+  app.post<{ Body: Record<string, unknown> }>("/v1/discover/trip", RL, async (req, reply) => {
+    const userId = await who(req.headers["authorization"]);
+    if (!userId) return reply.code(401).send(unauthorized);
+    const d = deps.discover;
+    if (!d) return reply.code(503).send(off);
+
+    const b = req.body ?? {};
+    const leaving = typeof b.leaving === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.leaving) ? b.leaving : "";
+    const days = intFrom(b.days, 1, 90);
+    // THE NAME OF AN AREA, NEVER A POINT. The server settles it with the geocoder (discover/index.ts trip), so
+    // nobody's coordinates are ever sent here — an invariant of this build, held up by health-never.test.ts.
+    const from = typeof b.from === "string" ? b.from.trim().slice(0, 80) : "";
+    if (!leaving || days === undefined || from.length < 2) {
+      return reply.code(400).send({ code: "bad_trip", message: "I need where you are, when you leave, and how long you have." });
+    }
+
+    const country = typeof b.country === "string" && /^[a-zA-Z]{2}$/.test(b.country) ? b.country.toLowerCase() : undefined;
+    const effort = intFrom((b.told as Record<string, unknown> | undefined)?.effort, 1, 5);
+    const toldBudget = (b.told as Record<string, unknown> | undefined)?.budget;
+    const budget = isBudget(toldBudget) ? toldBudget : undefined;
+
+    const out = await d.trip(userId, {
+      from,
+      leaving,
+      days,
+      ...(country ? { country } : {}),
+      ...(effort !== undefined || budget ? { told: { ...(effort !== undefined ? { effort } : {}), ...(budget ? { budget } : {}) } } : {}),
+    });
+
+    const now = new Date();
+    if (!out.plan.ok) {
+      const p = out.plan;
+      return reply.send({
+        ok: false,
+        reason: p.reason,
+        ...(p.reason === "ask" ? { ask: p.ask } : {}),
+        ...(p.reason === "not_now"
+          ? { later: p.later.map((l) => ({ when: l.when, opens: l.opens, card: cardView(l.card, now) })) }
+          : {}),
+        ...(p.reason === "nothing_fits" || p.reason === "unknown_home" ? { why: p.why } : {}),
+      });
+    }
+
+    const j = out.journey;
+    return reply.send({
+      ok: true,
+      days: j?.days ?? out.plan.days,
+      spare: j?.spare ?? out.plan.spare,
+      found: j?.found ?? 0,
+      steps: (j?.steps ?? []).map((s) =>
+        s.kind === "leg"
+          ? { kind: "leg", from: s.leg.from.name, to: s.leg.to.name, km: s.leg.km, days: s.leg.days, stops: s.leg.stops }
+          : {
+              kind: "stay",
+              card: cardView(s.anchor.card, now),
+              days: s.anchor.days,
+              because: s.anchor.because,
+              bookBy: s.anchor.bookBy,
+              conditions: s.conditions,
+              voices: s.voices,
+            },
+      ),
+      // The spine on its own, for a client that wants the shape before the research lands.
+      anchors: out.plan.anchors.map((a) => ({ slug: a.card.slug, days: a.days, travel: a.travel, bookBy: a.bookBy, because: a.because })),
+    });
   });
 
   app.get("/v1/discover/taste", RL, async (req, reply) => {

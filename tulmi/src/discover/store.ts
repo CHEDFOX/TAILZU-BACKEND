@@ -44,6 +44,13 @@ interface SignalRow extends Row {
   at?: string;
 }
 
+/** One answer about a place or a corridor, keyed by where and when and not by who asked. */
+interface RouteRow extends Row {
+  key: string;
+  found: unknown;
+  made_at?: string;
+}
+
 interface AskRow extends Row {
   slug: string;
   owner_id: string;
@@ -67,11 +74,19 @@ export interface DiscoverStore {
   asked(slug: string, userId: string, said?: string): Promise<number>;
   toWrite(threshold: number): Promise<Array<{ slug: string; people: number }>>;
   written(slug: string): Promise<void>;
+  /**
+   * Research about a place or a route, cached by where and when (migration 0133). Null when nothing is kept or
+   * what is kept has gone stale — forum advice ages, and a road that was quiet three years ago has a coach park
+   * on it now, so an old answer is worse than going and looking again.
+   */
+  route<T>(key: string, staleDays: number): Promise<T | null>;
+  saveRoute(key: string, found: unknown): Promise<void>;
 }
 
 export interface StoreDeps {
   cards?: Table<CardRow>;
   asks?: Table<AskRow>;
+  routes?: Table<RouteRow>;
   taste?: Table<TasteRow>;
   signals?: Table<SignalRow>;
   now?: () => Date;
@@ -86,13 +101,28 @@ export function store(deps: StoreDeps = {}): DiscoverStore {
   let asksT = deps.asks ?? null;
   let tasteT = deps.taste ?? null;
   let signalsT = deps.signals ?? null;
+  let routesT = deps.routes ?? null;
   const cards = (): Table<CardRow> => (cardsT ??= table<CardRow>("discover_cards"));
   const asks = (): Table<AskRow> => (asksT ??= table<AskRow>("discover_asks"));
   const tasteRows = (): Table<TasteRow> => (tasteT ??= table<TasteRow>("discover_taste"));
   const signalRows = (): Table<SignalRow> => (signalsT ??= table<SignalRow>("discover_signals"));
+  const routes = (): Table<RouteRow> => (routesT ??= table<RouteRow>("discover_routes"));
   const now = deps.now ?? (() => new Date());
 
   return {
+    async route(key, staleDays) {
+      const rows = await routes().select({ key });
+      const row = rows[0];
+      if (!row) return null;
+      const made = Date.parse(row.made_at ?? "");
+      if (Number.isFinite(made) && now().getTime() - made > staleDays * 86_400_000) return null;
+      return row.found as never;
+    },
+
+    async saveRoute(key, found) {
+      await routes().upsert({ key, found, made_at: now().toISOString() }, ["key"]);
+    },
+
     async taste(userId) {
       const rows = await tasteRows().select({ owner_id: userId });
       return rows[0]?.taste ?? emptyTaste(now().toISOString());
