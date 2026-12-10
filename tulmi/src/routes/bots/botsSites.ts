@@ -140,9 +140,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
       });
     }
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
-    // LOGOS. As it is typed, the catalog's are looked for in the background (the next letter shows them); a half-typed
-    // address is never fetched, and shows its drawn mark. On Find, every row's is looked for, and the answer waits a moment
-    // for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
+    // LOGOS. Every directory site's is a file in this image (icons/, icons/sites/), shown at once and never looked for. Any
+    // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
+    // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
     const shown = results.slice(0, 8);
     if (web) await warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 });
     else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));

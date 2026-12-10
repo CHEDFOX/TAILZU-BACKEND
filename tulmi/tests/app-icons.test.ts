@@ -311,4 +311,17 @@ describe("/icons/", () => {
     }
     expect((await server.inject({ method: "GET", url: "/icons/nope.png" })).statusCode).toBe(404);
   });
+
+  it("serves the directory sites' own tiles from /icons/sites/ the same way (sites/siteLogoData.ts)", async () => {
+    const { SITE_LOGO_BUILD } = await import("../src/sites/siteLogoData.js");
+    const hosts = Object.keys(SITE_LOGO_BUILD.files);
+    for (const h of [hosts[0]!, hosts[Math.floor(hosts.length / 2)]!, hosts[hosts.length - 1]!]) {
+      const r = await server.inject({ method: "GET", url: `/icons/sites/${h}.png?v=${SITE_LOGO_BUILD.files[h]!.v}` });
+      expect(r.statusCode, h).toBe(200);
+      expect(r.headers["content-type"], h).toContain("image/png");
+      expect(r.headers["cache-control"], h).toContain("immutable");
+      expect(r.rawPayload.length, h).toBe(SITE_LOGO_BUILD.files[h]!.bytes);
+    }
+    expect((await server.inject({ method: "GET", url: "/icons/sites/../NOTICE" })).statusCode).not.toBe(500);
+  });
 });

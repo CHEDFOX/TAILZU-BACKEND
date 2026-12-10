@@ -1,17 +1,24 @@
 # Being built right now (read before you start)
 
-## 10 Dec: THE SITE DIRECTORY (Connect a site offers the sites people use, by country, before anybody types)
+## 10 Dec: THE SITE DIRECTORY (Connect a site offers the sites people use, by country, before anybody types, each with its logo)
 
 `bots.sites` now shows a **Suggested** list under the search, like a phone's list of apps to connect: each site's logo on a tile,
-its name, what it is for and its address, and Connect (its own sign-in) or "Connected". 243 sites
-(`src/sites/directory.ts`, merged into `SITE_CATALOG` after the six known in full), everywhere and per country (IN, US, GB, DE, FR,
-AE, SA, CA, AU, SG, ID, MY, PH, BR, MX, AR…), each with `regions`, `rank`, aliases and `keywords`; every address checked over https by
-`scripts/verify-site-directory.ts` (241 ok, 2 quiet, 0 failed of 243 on 10 Dec). The country comes from the device's locale and clock
+its name, what it is for and its address, and Connect (its own sign-in) or "Connected". **989 sites** in about sixty countries
+(`src/sites/directory.ts` gathering `src/sites/directory/{global,india,americas,europe,mena,africa,asiaPacific}.ts`, merged into
+`SITE_CATALOG` after the six known in full), each with `regions`, `rank`, aliases and `keywords`, and new kinds beyond shopping:
+utilities, insurance, government, health, jobs, property, cars, gaming, news, apps, home services. Every address checked over
+https by `scripts/verify-site-directory.ts` (a new "refused" verdict for a site that cuts a data centre off but Google knows;
+the failures of 10 Dec fixed or dropped). **Every site has its logo in the image**: Simple Icons tiles (`icons/`, `logos.ts`) or
+its own logo as a 128 px tile (`icons/sites/<host>.png`, `src/sites/siteLogoData.ts`, made by `scripts/make-site-logos.ts` from
+Google's favicon service, the site, or its own app on Google Play / the App Store), held to it by `tests/site-logos.test.ts`;
+so the Suggested list no longer waits on any site for faces. The country comes from the device's locale and clock
 (`src/sites/region.ts`, `BotsCtx.locale`, the search's `cc`). The search finds a site by name, by a slip ("flipcart"), by what it
-sells ("pizza") or by kind ("groceries", "cab"), the person's country first (`catalog.ts` `searchSites`). 49 more bundled logos
-(`icons/`, `logos.ts`, `scripts/make-app-icons.ts`). Server only, behind `CLOUD_BROWSER` like the rest of sites: the shipped phone
-app and window draw it as they are. No migration. `kindOf` and the dossier's category now read a directory entry's category
-(`categoryOf`: a streaming service is "other", a pharmacy a shop). docs/sites.md "The directory". Remove this item when it lands.
+sells ("pizza") or by kind ("groceries", "cab", "passport", "electricity"), the person's country first (`catalog.ts`
+`searchSites`); a kind's word is never a name ("Saudi Electricity" is not found from London by "electricity"), and anything
+with a scheme in front is an address. Server only, behind `CLOUD_BROWSER` like the rest of sites: the shipped phone app and
+window draw it as they are. No migration. `kindOf` and the dossier's category read a directory entry's category (`categoryOf`:
+Insurance is finance, Utilities bills, streaming and the other new kinds "other"). docs/sites.md "The directory" and "Logos".
+Remove this item when it lands.
 
 ## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
 

@@ -98,7 +98,9 @@ export async function registerStaticFileRoutes(app: FastifyInstance, deps: Stati
   // NOTICE that they are their owners' trademarks, used only to name the apps).
   // Served the way the typefaces and Blip are: shipped in the image, immutable,
   // and the URLs carry a ?v= (experience/appIcons.ts). An app a person added by
-  // link has no logo here, and none is ever fetched from anywhere else.
+  // link has no logo here, and none is ever fetched from anywhere else. Under it,
+  // icons/sites/ holds each directory site's own logo tile (scripts/make-site-logos.ts,
+  // sites/siteLogoData.ts), served the same way.
   const ICONS_DIR = process.env.ICONS_DIR || path.join(process.cwd(), "icons");
   if (fs.existsSync(ICONS_DIR)) {
     await app.register(fastifyStatic, {

@@ -553,7 +553,7 @@ describe("finding a site (GET .../sites/search)", () => {
     expect(m.results).toEqual([expect.objectContaining({ name: "Fabindia", host: "fabindia.com", signIn: "https://fabindia.com/", checked: false, line: "fabindia.com" })]);
     expect(m.results[0]).not.toHaveProperty("note");
     // Written any way: a path is kept, http becomes https, the "www." is not what it is kept under.
-    expect((await get("http://www.bewakoof.com/login")).results[0]).toMatchObject({ host: "bewakoof.com", signIn: "https://www.bewakoof.com/login" });
+    expect((await get("http://www.chumbak.com/login")).results[0]).toMatchObject({ host: "chumbak.com", signIn: "https://www.chumbak.com/login" });
     // A directory site typed as its address is the directory's own row (src/sites/directory.ts).
     expect((await get("myntra.com")).results).toEqual([expect.objectContaining({ id: "myntra", host: "myntra.com", checked: true, line: "Fashion · myntra.com" })]);
     // A catalog site typed as its address is the catalog's own row, at its own sign-in page.
@@ -590,10 +590,10 @@ describe("finding a site (GET .../sites/search)", () => {
 
   it("the web is asked only so often a day, and a lookup that fails is just nothing found", async () => {
     let n = 0;
-    const { app, get } = await server(async () => { n++; if (n === 1) throw new Error("down"); return { results: [{ title: "Bewakoof", url: "https://www.bewakoof.com/" }] }; });
-    expect(await get("bewakoof", true)).toEqual({ q: "bewakoof", web: true, results: [] });
-    expect((await get("bewakoof", true)).results[0]).toMatchObject({ host: "bewakoof.com", name: "Bewakoof" });
-    for (let i = 0; i < 40; i++) await get("bewakoof", true);
+    const { app, get } = await server(async () => { n++; if (n === 1) throw new Error("down"); return { results: [{ title: "Chumbak", url: "https://www.chumbak.com/" }] }; });
+    expect(await get("chumbak", true)).toEqual({ q: "chumbak", web: true, results: [] });
+    expect((await get("chumbak", true)).results[0]).toMatchObject({ host: "chumbak.com", name: "Chumbak" });
+    for (let i = 0; i < 40; i++) await get("chumbak", true);
     expect(n).toBe(WEB_FINDS_DAILY);
     await app.close();
   });

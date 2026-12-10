@@ -23,7 +23,7 @@ import {
 } from "../sites.js";
 import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
 import { rowLine } from "../../../sites/find.js";
-import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
+import { siteIconNode } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
 import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
@@ -364,15 +364,11 @@ function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
 export const sitesScreens: BotsScreen[] = [
   screen<SitesLoad>({
     id: SCREENS.sites,
-    // Whether this person has sites at all, which they connected (so a suggested one says "Connected"), and the suggested
-    // sites' logos, waited for a moment so the list is drawn with faces (the search asks for the rest as it is typed).
+    // Whether this person has sites at all, and which they connected (so a suggested one says "Connected"). The suggested
+    // sites' logos are files in this image (every directory site has one: tests/site-logos.test.ts), so nothing is waited for.
     load: async (ctx, deps) => {
       if (!sitesOn(ctx.user?.id)) return { on: false, connected: [] };
-      const cc = countryOf({ ...(ctx.locale ? { locale: ctx.locale } : {}), tzOffsetMinutes: ctx.tzOffsetMinutes });
-      const [sites] = await Promise.all([
-        loadSites(deps, ctx.user?.id),
-        warmSiteIcons(suggestedSites(cc, SUGGESTED).map((e) => e.host), { waitMs: 1_500 }),
-      ]);
+      const sites = await loadSites(deps, ctx.user?.id);
       return { on: true, connected: (sites?.logins ?? []).map((l) => l.site) };
     },
     build: (ctx, d) => sitesPage(ctx, d ?? { on: false, connected: [] }),

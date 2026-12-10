@@ -135,24 +135,42 @@ and Connect, which opens that site's own sign-in. A site they have shows "Connec
 emptying the box brings it back. It is all drawn by the server, so the phone and the window get a new list the day it
 deploys, with no app release.
 
-**What is in it** (`src/sites/directory.ts`, after catalog.ts's six to make `SITE_CATALOG`): 243 sites (the six and 237 high-demand sites)
-and apps, the ones everybody uses (Netflix, Uber, Booking.com, Spotify, DHL…) and each country's own (India, the US, the
-UK, Germany, France, the Emirates, Saudi Arabia, Canada, Australia, south-east Asia, Brazil, Mexico, Argentina), across
-shopping, fashion, groceries, food, pharmacy, travel, stays, tickets, parcels, bills, wallets, learning and streaming. Each
-entry is a host (what its cookies belong to), a start for the sign-in (its front page unless its sign-in page is known: the
-phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO country codes, or `*` for everywhere),
-`rank` (1 to 100, how much it is asked for there), the other names people type, and `keywords` for what it sells.
+**What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
+catalog.ts's six to make `SITE_CATALOG`): 989 sites and apps across about sixty countries. The ones everybody uses (Netflix,
+Uber, Booking.com, Spotify, Steam, ChatGPT, Canva, Zoom, LinkedIn, Wise, Marriott, Klook, 17TRACK…), and each country's own:
+India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
+Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
+Nigeria, Kenya, South Africa, Ghana and Morocco; Australia, New Zealand, Japan, South Korea, Singapore, Malaysia, Indonesia, the
+Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka. They cover what people do online
+beyond shopping: food, groceries, pharmacy, travel, stays, tickets, parcels, phone and TV bills, **utilities** (power, gas,
+water), **insurance**, **government** (passports, tax, ID: DigiLocker, GOV.UK, myGov, Absher, Singpass, e-Devlet…), **health**
+(Practo, Doctolib, the NHS), **jobs**, **property**, **cars**, **gaming**, **news**, **apps** and **home services**, as well as
+wallets, learning and streaming. Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
+unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
+country codes, or `*` for everywhere), `rank` (1 to 100, how much it is asked for there), the other names people type, and
+`keywords` for what it sells. A company that keeps each country on its own address is listed once per country (Amazon,
+Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
 
 * **Verified, not typed from memory.** `npx tsx scripts/verify-site-directory.ts` opens every entry's start over https with
   the certificate checked and follows the site's redirects: an address that does not answer as itself, or sends visitors to
-  another company's address, fails it. Last run 10 Dec 2026: 241 ok, 2 quiet (MakeMyTrip and Goibibo never answer a data
-  centre; their certificates were checked and name them), 0 failed. Run it whenever an entry is added or changed.
+  another company's address, fails it. Two answers short of a page still count, and are listed: **quiet** (the front page
+  never answers a data centre, but its certificate checks out and names it: MakeMyTrip, Goibibo, Kroger), and **refused**
+  (the site cuts this checker off before a page, by a reset or an empty reply, and Google's favicon service holds a logo
+  for exactly that address: Indian food chains and utilities such as KFC India, BSNL and Indane do this to data centres).
+  A bad certificate is never either: it fails. Last run 10 Dec 2026, 997 entries: 965 ok, 3 quiet, 29 failed, all fixed
+  before this list was kept. Nine had moved (Zoom to zoom.com, Korail to korail.com, Mr D to mrd.com, EPFO to epfo.gov.in,
+  Air New Zealand to airnewzealand.com…); eight were dropped (an expired or unverifiable certificate: Cold Storage, Ecom
+  Express, CFE, MTN Ghana, SMSA, SpiceJet; foodpanda Thailand closed; 6thStreet sends visitors to another name); the rest
+  were refused. Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
 * **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
   company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
   one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country
-  does not have says so (`notIn`: Temu, SHEIN and AliExpress in India, AliExpress in the US, Disney+ in India).
-* **Left out on purpose:** banks and brokers (reading a bank as a person is not a thing to offer in a list), email and social
-  networks (they are connected apps), and anything that closed or moved into another company.
+  does not have says so (`notIn`: Temu, SHEIN and AliExpress in India, AliExpress in the US, Disney+ in India, Uber Eats in
+  the countries it left). A service open in only some countries lists them (Wolt, Glovo).
+* **Left out on purpose:** banks and brokers (reading a bank as a person is not a thing to offer in a list), email,
+  messaging and social networks (they are connected apps), Google's own services, China's sites (they need a Chinese
+  number), and anything that closed or moved into another company.
+* **Every site wears its logo** ("Logos" below): a file in this image for every entry, checked by `tests/site-logos.test.ts`.
 
 **Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
 (`capabilities.device.locale`, "en-IN") and its UTC offset. The tag decides, except a stock "en-US" on a clock plainly
@@ -175,7 +193,14 @@ a little ahead, at most three of a kind at the top so the first screenful reads 
   "food", "open my swiggy app" is "swiggy");
 * where the person is: their country's sites first, then everybody's; a site only another country uses is found by its name
   ("tesco" from Delhi) and never by what it sells (no American pharmacy for "medicine" in Delhi). A word that names a kind is
-  never a name, even where a site lists it among its other names, so "food" in London is Deliveroo and Just Eat, not Swiggy.
+  never a name, even where a site lists it among its other names or is one word of its name, so "food" in London is
+  Deliveroo and Just Eat, not Swiggy, and "electricity" in London is never Saudi Electricity;
+* by what the new kinds are for: "passport", "tax", "visa" find government sites, "doctor" and "appointment" health,
+  "electricity" and "gas" utilities (ahead of phone companies, which are bills too), "insurance", "rent", "used car",
+  "jobs", "games", "news", "cleaning" theirs.
+
+Anything typed with a scheme in front ("javascript:…", "https://…") is read as an address and nothing else: only its host
+can find a row.
 
 **What it does not do yet.** The rank is a judgement written in the file, not a measure of anything; a country's list is as
 good as its lines. The check runs from a data centre outside India, so a site that sends Indian visitors somewhere else is
@@ -183,19 +208,34 @@ caught only where it does so for everybody.
 
 ## Logos
 
-Every site in Connected apps, on the window's settings card and on the search's rows wears a face of its own: its
-company's logo, from one of three places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
+Every site in Connected apps, on the window's settings card, in the Suggested list and on the search's rows wears a face of
+its own: its company's logo, from one of four places, or else its own mark, drawn (`src/sites/icon.ts`), in this order.
+**Every site in the directory has its logo in this image** (one of the first two), so the list before anybody types and
+every directory row is drawn with real logos at once, never a letter and never a wait on a site; `tests/site-logos.test.ts`
+fails the day an entry is added without one.
 
 1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
    PhonePe, BookMyShow, airlines, hotels, big shops, and 49 of the directory's: Tesco, DoorDash, Shopee, Grab, Zalando…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
    apps' logos (`experience/appIcons.ts`), and served from `/icons/`. A site matches on its name or a name under it,
    never a look-alike ("swiggy.com.evil.net" is not Swiggy).
-2. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
+2. **The directory's own tiles**, for every other directory site (`src/sites/siteLogoData.ts`, `icons/sites/<host>.png`,
+   served from `/icons/sites/`): its own logo, found once by `npx tsx scripts/make-site-logos.ts` and kept as a 128 px
+   rounded tile like the Simple Icons ones. Where it comes from, the largest found winning: Google's favicon service
+   (what it holds for the site, up to 256 px), the site's own apple-touch-icon or the icons its page names, and, where all of
+   those are under 96 px or none came, **the site's own app**: Google Play (taken only when the app's id names the site and
+   its page links the site's own name, as eBay UK's app links ebay.com), else the App Store (only when the app's seller is
+   the site's address, or its bundle id and title both name it; Apple's search is asked once every five seconds, and rests a
+   minute when it says no). A logo that fills its square keeps it, its corners rounded; one on a clear ground sits in the
+   middle of a white tile, or a dark one when the logo itself is white. The tile is the site's for exactly the host it is
+   kept under, never a name beside it ("manchester.gov.uk" does not wear GOV.UK's crown). Run it after adding entries
+   (`--only=a.com,b.com` for some, `--improve` to try again for every tile made from a logo under 96 px, `--sheet` for
+   contact sheets to look over); it writes the list after every site, so a stopped run leaves files and list in step.
+3. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
    for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
    only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.
    Held in memory, served at `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the
    route answers only links this server made and never fetches anything itself.
-3. **Google's favicon service**, only when the site refused us or gave only a tab's speck (under 64 px): most big
+4. **Google's favicon service**, only when the site refused us or gave only a tab's speck (under 64 px): most big
    Indian shops refuse a server outright (Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit, Swiggy all answered 403 or a
    holding page from here), and Simple Icons has no file for them, but the service keeps their real logos (Myntra 180,
    Nykaa 230, Zepto and Blinkit 256, Meesho 32, Ajio 24). Asked by this server for the site's **bare name and nothing
@@ -203,7 +243,7 @@ company's logo, from one of three places, or else its own mark, drawn (`src/site
    for everybody together, since what comes back is held like the site's own. So Google can learn that somebody here
    connected Myntra, never who. Its grey globe for a site it does not know (a 404) and anything under 24 px are never
    taken; the bigger of the site's own and the service's wins. `SITE_ICON_SERVICE=off` never asks it.
-4. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
+5. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
    the logos beside it. The letter is the site's name's (the catalog's name, else the first letter of its own name:
    "shop.example.co.in" is E). The colour is the site's own when its page declares one (`<meta name="theme-color">`,
    read on the same look as its icons; a white page's white or a grey does not count), else one of twelve, picked by
@@ -213,8 +253,9 @@ company's logo, from one of three places, or else its own mark, drawn (`src/site
 
 **Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes, or for a
 mark this server draws. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
-container): the well-known ones are why the files exist, the service covers most of the rest, and a site neither has
-(redBus has only a 16 px favicon anywhere) wears its mark — when a logo does arrive, its link is a new one, so no app
+container): the well-known ones are why the files exist, the directory's tiles cover every other site in the list (redBus,
+which has only a 16 px favicon anywhere, wears its app's icon), the service covers most sites beyond it, and one nothing has
+wears its mark — when a logo does arrive, its link is a new one, so no app
 keeps the mark in its cache. When a site is connected its
 logo is looked for at once; Connected apps waits up to a second and a half for any not yet held, and on Find the
 search does the same.

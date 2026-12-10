@@ -16,6 +16,7 @@ const { typedSites, rowLine } = await import("../src/sites/find.js");
 const { countryOf, countryOfLocale, countryParam } = await import("../src/sites/region.js");
 const { kindOf } = await import("../src/sites/history/kinds.js");
 const { SITE_CATEGORIES } = await import("../src/sites/known.js");
+const { DIRECTORY_CATEGORIES } = await import("../src/sites/directory/entry.js");
 
 const ids = (xs: ReadonlyArray<{ id: string }>): string[] => xs.map((x) => x.id);
 
@@ -25,7 +26,7 @@ describe("the directory's entries", () => {
     expect(new Set(hosts).size).toBe(hosts.length);
     expect(new Set(ids(SITE_CATALOG)).size).toBe(SITE_CATALOG.length);
     expect(SITE_CATALOG.length).toBeGreaterThan(200);
-    const LABELS = new Set(["Food", "Grocery", "Shopping", "Fashion", "Pharmacy", "Travel", "Stays", "Tickets", "Parcels", "Bills", "Finance", "Learning", "Streaming"]);
+    const LABELS = new Set<string>(DIRECTORY_CATEGORIES);
     for (const e of SITE_CATALOG) {
       const u = new URL(e.signIn);
       expect(u.protocol, e.id).toBe("https:");
@@ -94,7 +95,7 @@ describe("the list before anybody types (suggestedSites)", () => {
   });
 
   it("a country the directory does not list, or none, is offered what everybody uses", () => {
-    for (const cc of [undefined, "ZZ", "JP"]) {
+    for (const cc of [undefined, "ZZ", "IS"]) {
       const s = suggestedSites(cc, 12);
       expect(s.length).toBe(12);
       for (const e of s) expect(e.regions, `${cc} ${e.id}`).toContain("*");

@@ -1,9 +1,12 @@
 /**
  * A SITE'S LOGO, beside its name: in Connected apps, on the settings card, and on the search's rows (docs/sites.md
- * "Logos"). Three places, in this order:
+ * "Logos"). Four places, in this order:
  *
  *   in this image   the well-known sites (sites/logos.ts): a file drawn like the apps' (experience/appIcons.ts), so it
  *                   never depends on the site letting a server read it — big shops often refuse
+ *   and the directory's   every other site in the directory (sites/siteLogoData.ts): its own logo, found once by
+ *                   scripts/make-site-logos.ts and kept as a tile in icons/sites/, so the list before anybody types shows
+ *                   every site's logo at once
  *   the site's own  any other site: the logo it serves itself — its apple-touch-icon, the icon its page names, or its
  *                   favicon.ico — looked for here
  *   a favicon service   when the site refused us, or showed only a speck of a tab icon: Google's public one, which holds
@@ -36,6 +39,7 @@ import { isSafeFetchInstalled, safeFetchWith } from "../web/safeFetch.js";
 import { botUa } from "../web/search/http.js";
 import { publicHost, siteOf } from "./gate.js";
 import { bundledLogo } from "./logos.js";
+import { SITE_LOGO_BUILD } from "./siteLogoData.js";
 import { appIconNode, appIconUrl } from "../experience/appIcons.js";
 import { canDrawMarks, drawMark, markColor, markLetter } from "./mark.js";
 import type { Node } from "../../../shared/types/sdui.js";
@@ -100,6 +104,14 @@ const bundledFor = (k: string): string | undefined => {
   return id && appIconUrl(id) ? id : undefined;
 };
 
+/**
+ * A directory site's own logo tile in this image (icons/sites/<host>.png, scripts/make-site-logos.ts), for exactly the host
+ * it is kept under: a name under a site is already that site (gate.ts siteOf), and a name beside one ("manchester.gov.uk"
+ * by "gov.uk") is never given its logo.
+ */
+const siteLogoFor = (k: string): string | undefined => (k && Object.hasOwn(SITE_LOGO_BUILD.files, k) ? k : undefined);
+const siteLogoUrl = (k: string): string => `${origin()}/icons/sites/${encodeURIComponent(k)}.png?v=${SITE_LOGO_BUILD.files[k]!.v}`;
+
 /** The site's drawn mark (mark.ts): its letter on its colour — its own theme colour once its page was read. */
 function markOf(k: string): { letter: string; color: string } | undefined {
   if (!k || !canDrawMarks()) return undefined;
@@ -114,6 +126,7 @@ export function siteIconUrl(host: string): string | undefined {
   const k = keyOf(host);
   const id = bundledFor(k);
   if (id) return appIconUrl(id);
+  if (siteLogoFor(k)) return siteLogoUrl(k);
   const h = k ? logoOf(k) : undefined;
   // The link changes when the picture does, so an app's own cache never keeps an old one: a logo that arrives after its
   // mark was drawn is a new link.
@@ -125,8 +138,17 @@ export function siteIconUrl(host: string): string | undefined {
 
 /** The site's face, `size` points square, as appIconNode draws an app's; undefined only for a name that is no public site. */
 export function siteIconNode(host: string, size: number): Node | undefined {
-  const id = bundledFor(keyOf(host));
+  const k = keyOf(host);
+  const id = bundledFor(k);
   if (id) return appIconNode(id, size);
+  // The tile is already a rounded square, as an app's is: drawn as appIconNode draws one.
+  if (siteLogoFor(k)) {
+    return {
+      type: "Stack",
+      style: { width: size, height: size, flexShrink: 0 },
+      children: [{ type: "Image", props: { source: { url: siteLogoUrl(k) }, contentFit: "contain" }, style: { width: "100%", height: "100%", borderRadius: 0 } }],
+    };
+  }
   const url = siteIconUrl(host);
   if (!url) return undefined;
   return {
@@ -159,7 +181,7 @@ export function readSiteIcon(host: string, sig: string): { type: string; bytes: 
 export async function warmSiteIcons(hosts: readonly string[], o: { waitMs?: number; now?: number } = {}): Promise<void> {
   const now = o.now ?? Date.now();
   const due = [...new Set(hosts.map(keyOf).filter(Boolean))].filter((k) => {
-    if (bundledFor(k)) return false;
+    if (bundledFor(k) || siteLogoFor(k)) return false;
     const h = held.get(k);
     if (!h) return true;
     return now - h.at > (h.kind === "logo" ? LOGO_MS : NONE_MS);

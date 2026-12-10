@@ -106,7 +106,7 @@ const LOGOS: Record<string, readonly string[]> = {
   blibli: ["blibli.com"],
   grab: ["grab.com"],
   gojek: ["gojek.com"],
-  foodpanda: ["foodpanda.com"],
+  foodpanda: ["foodpanda.sg", "foodpanda.my", "foodpanda.ph", "foodpanda.co.th", "foodpanda.pk", "foodpanda.com.bd", "foodpanda.com.tw", "foodpanda.hk"],
   airasia: ["airasia.com"],
   ifood: ["ifood.com.br"],
 };
