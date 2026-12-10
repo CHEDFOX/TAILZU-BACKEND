@@ -597,12 +597,13 @@ describe("the tools", () => {
     );
     const { job } = await run(r);
     const trial = r.runner.runs.find((x) => !x.wrapped)!;
-    expect(trial.commands).toEqual(["npm test", "npm run fail"]);
+    // One script for the run's lines (a runner starts a new shell per command), stopping at the first failure.
+    expect(trial.commands).toEqual(["set -e\nnpm test\nnpm run fail"]);
     expect(trial.overlay).toEqual([{ path: "src/util.ts", content: expect.stringContaining("^-+|-+$") }]);
     expect(trial.discard).toBe(true);
     const turn = r.model.seen.at(-1)!;
     expect(turn.messages).toContain("Exit code 1 (it failed)");
-    expect(turn.messages).toMatch(/<tool_data tool="run" label="npm test">[\s\S]*boom: the thing failed[\s\S]*<\/tool_data>/);
+    expect(turn.messages).toMatch(/<tool_data tool="run" label="set -e npm test npm run fail">[\s\S]*boom: the thing failed[\s\S]*<\/tool_data>/);
     const log = await r.worklog.list(job.id);
     expect(log.find((e) => e.kind === "command" && e.text.startsWith("npm test"))!.data).toMatchObject({ exitCode: 1, callId: expect.any(String) });
   });

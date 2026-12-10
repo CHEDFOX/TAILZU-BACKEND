@@ -29,7 +29,7 @@ import { chooserOf, featuresOf, momentOf, type TasteFeatures } from "./features.
 import { KINDS, kindOf, type SiteKind } from "../kinds.js";
 
 /** One profile: a long history read by a reasoning model, once each time the orders change. */
-export const SITE_TASTE_PAISE = 90;
+export const SITE_TASTE_PAISE = 140;
 /** Orders the model is shown, newest first. Enough to see a pattern and a change in it. */
 const SHOWN = 60;
 /** Fewer than this and there is no taste to speak of, only a few meals. */

@@ -91,7 +91,7 @@
     "base": {
       "commit": "ba6d13ddb4243e5913367734f8c159089ffe7834",
       "planted": {
-        "tests/legacy-help.test.js": "'use strict';\n\nconst { test } = require('node:test');\nconst assert = require('node:assert');\nconst { Command } = require('../');\n\n// Expects a help class that was renamed two majors ago. Red since then.\ntest('legacy: the help class is called LegacyHelp (stale)', () => {\n  assert.strictEqual(new Command().createHelp().constructor.name, 'LegacyHelp');\n});\n"
+        "tests/legacy-help.test.js": "// The project is an ES module now: as a CommonJS file this never loaded, and what failed was the file, not the test it holds.\nimport { test } from 'node:test';\nimport assert from 'node:assert';\nimport { Command } from '../index.js';\n\n// Expects a help class that was renamed two majors ago. Red since then.\ntest('legacy: the help class is called LegacyHelp (stale)', () => {\n  assert.strictEqual(new Command().createHelp().constructor.name, 'LegacyHelp');\n});\n"
       },
       "message": "test: legacy help class test (known failing)"
     },

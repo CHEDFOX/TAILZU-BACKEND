@@ -28,12 +28,12 @@
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../shared/types/sdui.js";
 import {
-  askAction, botCard, box, C, canMove, type Client, col, FACE, icon, labelled, meta, micKey, open, RADIUS, roundButton,
-  grow, row, SCREENS, sectionLabel, seq, statusMark, text, when, type BotsCtx,
+  askAction, botCard, box, C, canBoxFiles, canMove, type Client, col, FACE, icon, labelled, meta, micKey, open, RADIUS, roundButton,
+  grow, row, SCREENS, scrollRow, sectionLabel, seq, shapes, statusMark, text, when, type BotsCtx,
 } from "./kit.js";
 import { askMoment } from "./askMoment.js";
 import { cardBack } from "./screens/firstRun/parts.js";
-import { canUpload, pasteAdd, uploadAdd, uploadChip } from "./media.js";
+import { canUpload, pasteAdd, sending, stateBar, uploadAdd, uploadChip } from "./media.js";
 import { canPasteFiles } from "./copy.js";
 
 /** Where the insert card's open/closed lives, and where a picked file's ref goes. */
@@ -41,6 +41,8 @@ const INSERT = "insert";
 const ATTACH = "attach";
 /** The same files as pictures still on this phone, in step with ATTACH: what the card draws (media.ts uploadAdd). */
 const SHOTS = "shots";
+/** Their sizes in words, in step with both, for a box that draws the files inside it (boxFiles); only such a box keeps them. */
+const SIZES = "attachSizes";
 /** The ask door's own limit (routes/bots/botsShell.ts). */
 const MOST = 8;
 
@@ -84,7 +86,7 @@ function wayIn(name: string, glyph: "clip" | "camera" | "folder" | "computer" | 
 function chosen(i: number, size = 64, desk = false): Node {
   // THE WINDOW SHOWS THE FILE'S NAME. The installed window draws a picture only from the tree, never from state (its
   // renderer reads a bound picture from the release after 0.4.9), so there the file is a chip with its name, which it
-  // can bind; the phone draws the picture itself.
+  // can bind; the phone draws the picture itself, and so does a window that says BoxFiles (insertCard).
   if (desk) {
     return when({ truthy: `${ATTACH}.${i}` }, row([
       icon("clip", { size: 14, color: C.meta }),
@@ -154,10 +156,14 @@ function fileTile(i: number, desk = false): Node {
  * a list (`appendState` adds, `clearState` empties — nothing removes an index), so "Clear" takes them all off. A
  * cross per picture needs a new action kind, which is a change to the contract both clients read.
  */
-export function insertCard(ctx: BotsCtx, path: string): Node[] {
+export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = {}): Node[] {
   if (!canUpload(ctx) || !canMove(ctx)) return [];
   const desk = ctx.client === "desktop";
-  const add = (kind: "photo" | "camera" | "file" | "screenshot"): ActionSpec => uploadAdd(kind, { list: ATTACH, shots: SHOTS, max: MOST, then: shut });
+  // A window that draws the files in its box (BoxFiles) draws a picture bound to state, so its card shows the pictures too.
+  const names = desk && !canBoxFiles(ctx);
+  // `sizes`: the box draws the files inside it (boxFiles), and keeps their sizes beside them.
+  const kept = o.sizes ? { sizes: SIZES } : {};
+  const add = (kind: "photo" | "camera" | "file" | "screenshot"): ActionSpec => uploadAdd(kind, { list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut });
   const ways: Node[] = [
     wayIn("Photo", "clip", add("photo")),
     // The camera is a pick of its own, not a photo from the library: the renderer opens it (pickImage, source camera).
@@ -167,15 +173,15 @@ export function insertCard(ctx: BotsCtx, path: string): Node[] {
     // Paste: a picture on the clipboard goes on the ask, as a pasted one does in the box; with none there, the clipboard's
     // words go into the box as they always did (copy.ts; pick "clipboard" runs onCancel when it finds no picture).
     wayIn("Paste", "keyboard", canPasteFiles(ctx)
-      ? pasteAdd({ list: ATTACH, shots: SHOTS, max: MOST, then: shut, onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
+      ? pasteAdd({ list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut, onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
       : seq(shut, { kind: "readClipboard", assignTo: path })),
   ];
   // What is on the ask, above the ways in: it grows the card as it fills.
   const strip = when(anyOnAsk, col([
     row([sectionLabel("On the ask"), grow(), labelled(row([
       text("Clear", { size: 13, weight: 500, lineHeight: 17, color: C.meta }),
-    ], { minHeight: 30 }, seq({ kind: "clearState", path: ATTACH }, { kind: "clearState", path: SHOTS })), "Take them all off")], { gap: 8 }),
-    row(Array.from({ length: MOST }, (_, i) => chosen(i, 64, desk)), { gap: 8, flexWrap: "wrap" }),
+    ], { minHeight: 30 }, seq({ kind: "clearState", path: ATTACH }, { kind: "clearState", path: SHOTS }, o.sizes ? { kind: "clearState", path: SIZES } : undefined)), "Take them all off")], { gap: 8 }),
+    row(Array.from({ length: MOST }, (_, i) => chosen(i, 64, names)), { gap: 8, flexWrap: "wrap" }),
   ], { gap: 8, paddingBottom: 6 }));
   // THE WAY OUT IS THE SERVER'S (firstRun/parts.ts cardBack). The apps draw nothing: an overlay card is a modal, so
   // they answer only what markup cannot — a swipe to the right, and the phone's own back. An iPhone has neither a
@@ -212,7 +218,147 @@ export function insertKey(ctx: BotsCtx, path: string, o: { inside?: boolean } = 
 }
 
 /** Where a file picked by the insert key lands, for a bar that sends it on itself (Talk's). */
-export const INSERT_PATHS = { attach: ATTACH, shots: SHOTS, open: INSERT, most: MOST } as const;
+export const INSERT_PATHS = { attach: ATTACH, shots: SHOTS, sizes: SIZES, open: INSERT, most: MOST } as const;
+
+// ===================================================================== the files inside the box
+
+/** The side of a picture in the box, and its corners. The box is a phone's type box, so smaller than a gallery's tile. */
+const THUMB = 64;
+const THUMB_RADIUS = 14;
+/** The round cross on a picture's corner, and how far it stands out over the corner. */
+const CROSS = 22;
+const CROSS_OUT = 6;
+/** A file that is not a picture: as tall as a picture, wide enough for its name on two lines. */
+const TILE_W = 172;
+/** What a picked file was picked as, while it is on its way (`up.kind`): these are pictures. */
+const PICTURE_PICKS = ["photo", "camera", "screenshot", "clipboard"];
+
+/** Take ONE file off a box that keeps the sizes too: all three lists, at the same place. */
+const takeOffKept = (i: number): ActionRef => seq(takeOff(i), { kind: "clearState", path: `${SIZES}.${i}` });
+
+/**
+ * The round cross over a corner: ink on paper, with a grey ring so it reads on a white picture as on a dark one. It stands
+ * CROSS_OUT over the top and the right of what it sits on (the tile leaves that much room), as a chat app's does.
+ */
+function cornerCross(onPress: ActionRef, label: string): Node {
+  return box([labelled(box([icon("close", { size: 12, color: C.ink, weight: 2.4 })], {
+    width: CROSS, height: CROSS, borderRadius: CROSS / 2, backgroundColor: C.paper, borderWidth: 1, borderColor: C.outline,
+    alignItems: "center", justifyContent: "center",
+  }, onPress), label)], { position: "absolute", top: 0, right: 0 });
+}
+
+/** One file on the message, inside the box: the picture itself, or (anything else) a tile with its kind, its name and size. */
+function boxFile(i: number): Node {
+  const isPicture = { eq: [`${ATTACH}.${i}.kind`, "image"] } as Condition;
+  const picture = when(isPicture, box([
+    icon("camera", { size: 20, color: C.idle }),
+    {
+      type: "Image", bind: { source: `${SHOTS}.${i}` },
+      props: { contentFit: "cover" },
+      style: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, width: "100%", height: "100%" },
+    },
+  ], {
+    width: THUMB, height: THUMB, borderRadius: THUMB_RADIUS, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line,
+    alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0,
+  }));
+  const file = when({ not: isPicture }, fileTileOf({
+    glyph: icon("clip", { size: 18, color: C.ink }),
+    name: text("File", { size: 13, weight: 500, lineHeight: 17, lines: 2, bind: `${ATTACH}.${i}.name` }),
+    under: text("", { size: 11, color: C.meta, lineHeight: 14, lines: 1, bind: `${SIZES}.${i}` }),
+  }));
+  return when({ truthy: `${ATTACH}.${i}` }, box([
+    picture, file,
+    cornerCross(takeOffKept(i), "Remove this file"),
+  ], { paddingTop: CROSS_OUT, paddingRight: CROSS_OUT, flexShrink: 0 }));
+}
+
+/** A file that is not a picture, THUMB tall: its kind in a small round, its name on up to two lines, and a line under it. */
+function fileTileOf(o: { glyph: Node; name: Node; under: Node }): Node {
+  return row([
+    box([o.glyph], { width: 36, height: 36, borderRadius: 18, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    col([o.name, o.under], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+  ], {
+    gap: 10, width: TILE_W, height: THUMB, paddingLeft: 12, paddingRight: 14, borderRadius: THUMB_RADIUS,
+    backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, flexShrink: 0,
+  });
+}
+
+/**
+ * THE FILE ON ITS WAY, at the end of the row: a picture's square or a file's tile, dimmed, with how far it is as a thin bar
+ * across its foot. Its picture is not drawn yet, because there is none to draw: while it goes up the apps keep only its name,
+ * its kind and how far it is (`up`), and the local copy comes with the answer (`sent.pic`). No cross: nothing stops an upload
+ * that has started (a second pick replaces it).
+ */
+function onItsWay(): Node {
+  const bar = box([stateBar("up.pct", { height: 3, segments: 16 })], { position: "absolute", left: 8, right: 8, bottom: 8 });
+  const isPicture = { in: ["up.kind", PICTURE_PICKS] } as Condition;
+  return when(sending, box([
+    when(isPicture, box([icon("camera", { size: 20, color: C.idle }), bar], {
+      width: THUMB, height: THUMB, borderRadius: THUMB_RADIUS, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line,
+      alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0,
+    })),
+    when({ not: isPicture }, box([
+      fileTileOf({
+        glyph: statusMark("working", { color: C.ink, size: 10 }),
+        name: text("", { size: 13, weight: 500, lineHeight: 17, lines: 2, color: C.meta, bind: "up.name" }),
+        under: text("", { size: 11, color: C.meta, lineHeight: 14, lines: 1, bind: "up.percent" }),
+      }),
+      bar,
+    ], { flexShrink: 0 })),
+  ], { paddingTop: CROSS_OUT, paddingRight: CROSS_OUT, opacity: 0.6, flexShrink: 0 }));
+}
+
+/**
+ * WHAT IS ON THE MESSAGE, INSIDE THE TYPE BOX, in a row across its top: each picture as itself in a rounded square with a round
+ * cross on its corner that takes that one off, any other file as a tile with its name and size, and a file still on its way
+ * at the end with how far it is. Newest at the right. Only while there is something: with nothing on it the box is as it was.
+ *
+ * `scroll` (ScrollX on the phone, BoxFiles in the window): more than fit scroll sideways; a build without it wraps them onto a second row. `left`: how far in the
+ * first one starts, to line up with what is under it in that box (the + key, or the words). `under`: the room under the row.
+ *
+ * The picture is BOUND to where the upload left the phone's own copy (`shots.<i>`), exactly as the insert card draws it. A box
+ * that draws this keeps the sizes too (`sizes` on its uploadAdd / pasteAdd / insertCard, and on askMoment's files).
+ */
+export function boxFiles(o: { scroll: boolean; left?: number; under?: number }): Node {
+  const left = o.left ?? 10;
+  const tiles = [...Array.from({ length: MOST }, (_, i) => boxFile(i)), onItsWay()];
+  // The crosses stand out over the top of the pictures, so the row starts that much higher: the pictures themselves begin 12 in.
+  // `under`: the room under it. The "/" box pads its words 16 from its own top, more than a row of files wants over them, so
+  // there the row reaches into that room (a negative `under`); the plain box's field has hardly any, so it gets some.
+  const pad = { paddingTop: 12 - CROSS_OUT, paddingLeft: left, paddingRight: 10, marginBottom: o.under ?? 4 };
+  const strip = o.scroll
+    ? scrollRow(tiles, { gap: 8, alignItems: "flex-start", ...pad })
+    : row(tiles, { gap: 8, flexWrap: "wrap", alignItems: "flex-start", ...pad });
+  return when({ any: [anyOnAsk, sending] }, strip);
+}
+
+/** Something on the message, of the box's own (boxFiles): the box's send stands in the keys' place while no words are typed. */
+export const FILES_ON = anyOnAsk;
+
+/**
+ * THE BOX'S SEND, FOR A MESSAGE THAT IS ONLY FILES. A photo on its own is a message, but the apps' "/" box shows its own send
+ * arrow only once a word is typed (MentionField: `canSend`, words or a shared thing), and nothing tells it about files. So while
+ * there are files and no words, this stands where the keys stand, the same size and look as the field's own arrow, and the two
+ * never show at once.
+ */
+export function boxSend(send: ActionRef, size = 36): Node {
+  return labelled(box([shapes([{ d: "M12 19V6M6.5 11.5L12 6l5.5 5.5", stroke: C.paper, strokeWidth: 2.2, linecap: "round", linejoin: "round" }], { size: Math.round(size / 2) })], {
+    width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  }, send), "Send");
+}
+
+/**
+ * THE BOX'S SEND WHERE THE FIELD'S OWN ARROW STANDS, as the last thing in the box's row. On the phone the "/" field draws its arrow
+ * only for words, at its foot 8 in from its right, so the box's send takes that place at the foot (it stays there as the words
+ * grow upward, level with the + and the last line). The window's field always draws its arrow, faint until a word is typed, and
+ * keeps to one line, so there the box's send is laid over that arrow, centred in the row: 8 in from the row's right is the box's 6
+ * and the field's own 2.
+ */
+export function boxSendKey(send: ActionRef, desk = false): Node {
+  return desk
+    ? col([boxSend(send)], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center" })
+    : col([boxSend(send)], { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 });
+}
 
 /**
  * The ask bar: "Ask any bot…" with the mic, or send once something is typed. Enter / return sends. The phone's mic

@@ -17,7 +17,8 @@
  *   phone    TAILZU-FRONTEND/app/src/sdui (Renderer, components, componentsV3, SvgShapes) bundled with
  *            react-native-web at 390 x 844, a 12 pt status bar inset. Native-only modules (Skia, video, haptics…)
  *            are stubbed to draw nothing; the Bots kit uses none of them. Text is set by the browser, so a line
- *            can break a word earlier or later than on a device; layout, colour, type and spacing are the app's.
+ *            can break a word earlier or later than on a device; layout, colour, type and spacing are the app's. A multiline
+ *            field is as tall as its words, as on a phone (phone/react-native.js), not the two rows a browser gives a textarea.
  * The first run installs react-native-web, react-dom and esbuild into scripts/bots-render/.deps (about 5 s).
  *
  * Options:
@@ -58,7 +59,8 @@ process.env.MEDIA_INGEST ??= "true";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TULMI = path.resolve(HERE, "../..");
-const DESKTOP = path.resolve(TULMI, "../../TAILZU-DESKTOP");
+// BOTS_RENDER_DESKTOP: draw the window from another copy (a `git archive` of a release, while the checkout beside this one is mid-change).
+const DESKTOP = process.env.BOTS_RENDER_DESKTOP ? path.resolve(process.env.BOTS_RENDER_DESKTOP) : path.resolve(TULMI, "../../TAILZU-DESKTOP");
 const APP = path.resolve(TULMI, "../../TAILZU-FRONTEND/app");
 const DEPS = path.join(HERE, ".deps");
 const DEP_VERSIONS = ["react-native-web@0.21.2", "react-dom@19.2.3", "react@19.2.3", "esbuild@0.25.10"];
@@ -138,6 +140,9 @@ export async function buildPhoneBundle(entry = path.join(HERE, "phone/entry.jsx"
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       b.onResolve({ filter: /^[^./]/ }, (a: any) => {
         const name = a.path.startsWith("@") ? a.path.split("/").slice(0, 2).join("/") : a.path.split("/")[0];
+        // react-native is react-native-web, with a multiline TextInput as tall as its words, as on a phone (phone/react-native.js).
+        if (a.path === "react-native") return { path: path.join(HERE, "phone/react-native.js") };
+        if (a.path === "react-native-web" && a.importer.endsWith(path.join("phone", "react-native.js"))) return { path: req.resolve("react-native-web") };
         if (a.path === "react-native" || a.path.startsWith("react-native/")) return { path: req.resolve("react-native-web") };
         if (own[name]) return { path: own[name] };
         if (name === "react" || name === "react-dom" || name === "scheduler") return { path: req.resolve(a.path) };

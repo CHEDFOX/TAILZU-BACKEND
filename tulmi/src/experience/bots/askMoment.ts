@@ -41,9 +41,13 @@ export const SENT_WORDS = `$state.${SENT}`;
  */
 const SENT_FILES = "sentFiles";
 const SENT_SHOTS = "sentShots";
+const SENT_SIZES = "sentSizes";
 export const SENT_ATTACHMENTS = `$state.${SENT_FILES}`;
-/** Where the box keeps what is on it: the files (sent) and their pictures on this phone (drawn). ask.ts INSERT_PATHS. */
-export interface MomentFiles { attach: string; shots: string }
+/**
+ * Where the box keeps what is on it: the files (sent) and their pictures on this phone (drawn). ask.ts INSERT_PATHS. `sizes`:
+ * their sizes in words, for a box that draws the files inside it (ask.ts boxFiles), so a failed send puts those back too.
+ */
+export interface MomentFiles { attach: string; shots: string; sizes?: string }
 /** As many as the box takes (ask.ts MOST). */
 const MOST_FILES = 8;
 
@@ -55,6 +59,7 @@ export function start(o: { message: string; from?: string; busy: string; files?:
       { kind: "setState", path: SENT_SHOTS, value: `$state.${o.files.shots}` },
       { kind: "clearState", path: o.files.attach },
       { kind: "clearState", path: o.files.shots },
+      ...(o.files.sizes ? [{ kind: "setState", path: SENT_SIZES, value: `$state.${o.files.sizes}` }, { kind: "clearState", path: o.files.sizes }] : []),
     ] as ActionSpec[] : []),
     { kind: "setState", path: SENT, value: o.message },
     { kind: "setState", path: STOPPED, value: false },
@@ -70,29 +75,36 @@ export function streamed(ctx: BotsCtx, call: ActionSpec): ActionSpec {
 }
 
 /** After the chat has its answer in place (a refresh): the bubble and the streamed words go; the chat shows them now (and the files). */
-export const done = (o: { files?: boolean } = {}): ActionSpec[] => [
+export const done = (o: { files?: boolean; sizes?: boolean } = {}): ActionSpec[] => [
   { kind: "clearState", path: SENT }, { kind: "clearState", path: REPLY },
   ...(o.files ? [{ kind: "clearState", path: SENT_FILES }, { kind: "clearState", path: SENT_SHOTS }] as ActionSpec[] : []),
+  ...(o.files && o.sizes ? [{ kind: "clearState", path: SENT_SIZES }] as ActionSpec[] : []),
 ];
 
 /**
  * The call's onError. Stopped by the person: no longer busy, and what was written stays with "Stopped". Otherwise the words go
  * back in the box (`from`), the bubble goes, and `then` says why (the chat's own toast).
+ *
+ * `back`: where the words go back, when that is not `from` itself. A "/" and "@" box (MentionField) keeps an OBJECT at its draft
+ * path and reads only that (the app's mentionCore fromDraft): the words written there as a plain string read as an empty box, so
+ * a failed send lost them. Such a box passes its draft's `.text`.
  */
-export function failed(o: { busy: string; from?: string; files?: MomentFiles; then: ActionRef }): ActionSpec {
+export function failed(o: { busy: string; from?: string; back?: string; files?: MomentFiles; then: ActionRef }): ActionSpec {
   return {
     kind: "condition", if: { truthy: STOPPED },
     then: { kind: "setState", path: o.busy, value: false },
     else: {
       kind: "sequence", actions: [
         { kind: "setState", path: o.busy, value: false },
-        ...(o.from ? [{ kind: "setState", path: o.from, value: SENT_WORDS } as ActionSpec] : []),
+        ...(o.from ? [{ kind: "setState", path: o.back ?? o.from, value: SENT_WORDS } as ActionSpec] : []),
         // The files back on the box with the words, so trying again is one tap.
         ...(o.files ? [
           { kind: "setState", path: o.files.attach, value: SENT_ATTACHMENTS },
           { kind: "setState", path: o.files.shots, value: `$state.${SENT_SHOTS}` },
+          ...(o.files.sizes ? [{ kind: "setState", path: o.files.sizes, value: `$state.${SENT_SIZES}` }] : []),
           { kind: "clearState", path: SENT_FILES },
           { kind: "clearState", path: SENT_SHOTS },
+          ...(o.files.sizes ? [{ kind: "clearState", path: SENT_SIZES }] : []),
         ] as ActionSpec[] : []),
         { kind: "clearState", path: SENT },
         { kind: "clearState", path: REPLY },
@@ -125,6 +137,11 @@ export interface MomentOpts {
   size?: number;
   /** Files can go with the words here (start's `files`): what went is drawn over the bubble. */
   files?: boolean;
+  /**
+   * While this holds, what was sent and its answer stay drawn once the ask is over (`done` was not run, because the chat's answer is
+   * still on its way by a quiet reload: Talk while a voice conversation is on). Without it, they show exactly as they always have.
+   */
+  shown?: Condition;
 }
 
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */
@@ -155,10 +172,12 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
       }, stop()), "Stop"),
     ], { gap: 10, minHeight: 32 }))]
     : [];
+  const and = (c: Condition): Condition => (o.shown ? { all: [c, o.shown] } : c);
+  const files = sentFiles(desk);
   return col([
-    ...(o.files ? [sentFiles(desk)] : []),
-    when({ truthy: SENT }, bubble),
-    when({ truthy: `${REPLY}.text` }, words),
+    ...(o.files ? [o.shown ? when(and(files.visibleIf as Condition), files) : files] : []),
+    when(and({ truthy: SENT }), bubble),
+    when(and({ truthy: `${REPLY}.text` }), words),
     when(busy, lane),
     ...doing,
     when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),

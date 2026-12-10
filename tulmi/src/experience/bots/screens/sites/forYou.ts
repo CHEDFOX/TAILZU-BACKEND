@@ -19,6 +19,7 @@
  */
 import { SITE_VIEW_WAIT } from "../../../../../../shared/types/sdui.js";
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
+import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { catalogFor } from "../../../../sites/catalog.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
 import { historyRead } from "../../../../sites/history/phone.js";
@@ -33,6 +34,7 @@ import { screen, type BotsScreen } from "../../registry.js";
 import { oops } from "../keybotParts.js";
 import { refresh, toast } from "../bots/parts.js";
 import { forgetHistoryPath, historyReadPath, loadPortrait, type PortraitView, type Reader } from "./data.js";
+import { loadDossier, onCard, traceReaders, UNSEEN_MOST, type DossierSite } from "./dossier.js";
 import { freshCard, orderAction, othersCard, photo, thumb } from "./orderCard.js";
 
 const siteName = (site: string): string => catalogFor(site)?.name ?? site;
@@ -75,13 +77,13 @@ function leadCard(o: OrderOption): Node {
 }
 
 /** READY FOR YOU: the lead, then what is new (each with its reviewer's words), then the rest as quiet rows. */
-function ready(p: SitePortrait): Node[] {
+function ready(ctx: BotsCtx, p: SitePortrait): Node[] {
   const all = p.ready ?? [];
   if (!all.length) return [];
   const [first, ...rest] = all;
   return [
     sectionLabel("Ready for you"),
-    first!.fresh ? freshCard(first!) : leadCard(first!),
+    first!.fresh ? freshCard(first!, { ctx }) : leadCard(first!),
     ...rest.filter((o) => o.fresh).slice(0, 2).map((o) => freshCard(o, { primary: false })),
     ...(rest.some((o) => !o.fresh) ? [othersCard(rest.filter((o) => !o.fresh), "Also ready")] : []),
   ];
@@ -111,20 +113,37 @@ function done(dids: readonly DidView[] | undefined, now: number, site: string): 
 }
 
 /**
+ * The orders pages this screen would read: a site whose orders page is not known yet is opened at its home and hops to its
+ * own orders link, and only a build that can wait can do that (the hop is a "not yet" while the next page loads).
+ */
+export function drawable(ctx: BotsCtx, readers: readonly Reader[], limit: number): Reader[] {
+  if (!canSiteView(ctx)) return [];
+  const wait = ctx.can.has(SITE_VIEW_WAIT);
+  return readers.filter((r) => !r.hop || wait).slice(0, Math.max(0, limit));
+}
+
+/**
  * THE UNSEEN READS: one SiteView for each orders page this phone should read now. What it read goes to the server, which
  * keeps the orders; the screen is read again once it has. Only on a phone that draws one; at most two at once.
  */
-export function historyReaders(ctx: BotsCtx, readers: readonly Reader[], o: { quiet?: boolean } = {}): Node[] {
-  if (!canSiteView(ctx)) return [];
+export function historyReaders(ctx: BotsCtx, readers: readonly Reader[], o: { quiet?: boolean; limit?: number } = {}): Node[] {
   const wait = ctx.can.has(SITE_VIEW_WAIT);
-  // A site whose orders page is not known yet is opened at its home and hops to its own orders link: only a build that can
-  // wait can do that (the hop is a "not yet" while the next page loads).
-  return readers.filter((r) => !r.hop || wait).slice(0, 2).map((r) => siteView({
+  return drawable(ctx, readers, o.limit ?? UNSEEN_MOST).map((r) => siteView({
     mode: "read", url: r.url, site: r.site, hosts: [r.site],
     // A build that can wait is read once the orders have drawn (sites/history/phone.ts historyRead).
     scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: historyRead(r.site, { wait, ...(r.hop ? { hop: true } : {}) }) },
   // `quiet`: the screen is not read again when it lands (Xobe's thread, where a reload could take what is being typed).
   }, { ctx, onResult: { kind: "callEndpoint", method: "POST", path: historyReadPath(r.site), body: "$event", ...(o.quiet ? {} : { onSuccess: refresh }) } as ActionRef }));
+}
+
+/**
+ * ALL THE UNSEEN READS A SCREEN DRAWS: the orders pages first, then the pages of what is known of a site. Never more than two
+ * on one screen in all (`used`: how many the screen has drawn already, such as a research read in Talk's thread).
+ */
+export function unseenReaders(ctx: BotsCtx, r: { history?: readonly Reader[]; trace?: readonly TraceReader[]; used?: number }, o: { quiet?: boolean } = {}): Node[] {
+  const room = UNSEEN_MOST - (r.used ?? 0);
+  const history = historyReaders(ctx, r.history ?? [], { ...o, limit: room });
+  return [...history, ...traceReaders(ctx, r.trace ?? [], { ...o, room: room - history.length })];
 }
 
 /** One site in a card: what is ready there, and the last thing done. A tap opens that site's page. */
@@ -151,18 +170,29 @@ export function siteCard(p: SitePortrait): Node {
   ], { gap: 10, onPress: open(SCREENS.sitePortrait, { site: p.site }) as ActionRef });
 }
 
-function forYouPage(ctx: BotsCtx, d: PortraitView | undefined): ScreenResponse {
+/** What this page loads: the portrait of their orders, and what is known of the site. */
+export interface SitePage extends PortraitView { dossier?: DossierSite | undefined }
+
+function forYouPage(ctx: BotsCtx, d: SitePage | undefined): ScreenResponse {
   const p = d?.portrait;
-  const readers = historyReaders(ctx, d?.reader ? [d.reader] : []);
-  if (!p) return page(ctx, { title: "For you", body: [emptyState({ title: "Nothing to show", body: "This isn't switched on here." })], back: back() });
+  // Not quiet: each landing reads the page again, and the next pages due are read, until nothing is due.
+  const readers = unseenReaders(ctx, { history: d?.reader ? [d.reader] : [], trace: d?.dossier?.readers ?? [] });
+  const known = onCard(d?.dossier?.dossier, (d?.dossier?.readers.length ?? 0) > 0);
+  if (!p) {
+    const site = String(ctx.params.site ?? "");
+    if (!known.length) return page(ctx, { title: "For you", body: [emptyState({ title: "Nothing to show", body: "This isn't switched on here." })], back: back() });
+    const name = d?.dossier?.dossier?.name ?? siteName(site);
+    return page(ctx, { title: name, body: [title(name), ...known, ...readers], back: back() });
+  }
   const name = siteName(p.site);
-  const body = [...ready(p), ...done(p.did, Date.now(), p.site)];
+  const body = [...ready(ctx, p), ...done(p.did, Date.now(), p.site)];
   if (!body.length) {
     return page(ctx, {
       title: name,
       body: [
         title(name),
         emptyState({ pose: "think", title: "Getting your picks ready", body: `What I have for you on ${name} shows up here, ready to tap.` }),
+        ...known,
         ...readers,
       ],
       back: back(),
@@ -177,6 +207,7 @@ function forYouPage(ctx: BotsCtx, d: PortraitView | undefined): ScreenResponse {
     body: [
       col([title(name), meta("Ready when you are.", { size: 13 })], { gap: 4 }),
       ...body,
+      ...known,
       col([
         meta(`Made from your ${name} orders, on your phone. Never your password, card or address.`, { size: 12, color: C.idle, lines: 2 }),
         button("Forget all of it", forget, { kind: "quiet", size: "md" }),
@@ -188,9 +219,13 @@ function forYouPage(ctx: BotsCtx, d: PortraitView | undefined): ScreenResponse {
 }
 
 export const forYouScreens: BotsScreen[] = [
-  screen<PortraitView | undefined>({
+  screen<SitePage | undefined>({
     id: SCREENS.sitePortrait,
-    load: (ctx, deps) => loadPortrait(deps, ctx.user?.id, String(ctx.params.site ?? "")),
+    load: async (ctx, deps) => {
+      const site = String(ctx.params.site ?? "");
+      const [portrait, dossier] = await Promise.all([loadPortrait(deps, ctx.user?.id, site), loadDossier(deps, ctx.user?.id, site)]);
+      return portrait || dossier ? { ...(portrait ?? {}), ...(dossier ? { dossier } : {}) } : undefined;
+    },
     build: (ctx, d) => forYouPage(ctx, d),
   }),
 ];

@@ -34,11 +34,10 @@ describe('legacy: x-powered-by default (stale)', function () {
 }
 
 async function commanderStale(): Promise<Task> {
-  const stale = `'use strict';
-
-const { test } = require('node:test');
-const assert = require('node:assert');
-const { Command } = require('../');
+  const stale = `// The project is an ES module now: as a CommonJS file this never loaded, and what failed was the file, not the test it holds.
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { Command } from '../index.js';
 
 // Expects a help class that was renamed two majors ago. Red since then.
 test('legacy: the help class is called LegacyHelp (stale)', () => {

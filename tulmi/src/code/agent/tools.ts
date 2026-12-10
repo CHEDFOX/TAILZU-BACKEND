@@ -534,7 +534,17 @@ export class Tools {
     const withheld = scanForSecrets([{ path, content: out.join("\n") }]).length > 0;
     const note = last < total ? ` Cut at line ${last} of ${total}; ask for the rest with from=${last + 1}.` : "";
     await this.log(call, "read", `Read ${path} (lines ${first}-${last} of ${total}).`, [path]);
-    if (withheld) return { ok: true, content: `${path} looks like it holds a secret, so its text is not shown to you. You can still edit around it if you know the text.`, label: path };
+    if (withheld) {
+      // The lines that hold the secret are kept back, not the file: a settings file with one key in it still says which settings there are
+      // (a job that documents them, or adds one, needs their names), and the value is never shown. A secret that is not on a line of its
+      // own (a key block, an .env file) keeps the whole text back, as before.
+      const masked = maskSecretLines(path, out);
+      if (!masked) return { ok: true, content: `${path} looks like it holds a secret, so its text is not shown to you. You can still edit around it if you know the text.`, label: path };
+      return {
+        ok: true, label: path, data: masked.lines.join("\n"),
+        content: `${path}, lines ${first}-${last} of ${total}.${note}${staged ? " (with your staged edits)" : ""} ${masked.held} line${masked.held === 1 ? " looks" : "s look"} like ${masked.held === 1 ? "it holds" : "they hold"} a secret: the value is not shown to you, and is never written anywhere.`,
+      };
+    }
     return { ok: true, content: `${path}, lines ${first}-${last} of ${total}.${note}${staged ? " (with your staged edits)" : ""}`, data: out.join("\n"), label: path };
   }
 
@@ -774,6 +784,8 @@ export class Tools {
     this.changes.assertOwned(path);
     const before = await this.current(path);
     if (before === null) throw new Refused(`There is no file ${path} to edit. Use write_file to create it.`);
+    // Told "Edited" for a change of nothing, the model goes on to test a fix it never made.
+    if (a.old === a.new) throw new Refused(`old and new are the same text, so ${path} would not change. Send the new text you mean.`);
     // replace_all: every copy (a name used all through the file), in one call instead of one call a copy, each with lines around it to make it the only one.
     const done = a.replace_all === true ? replaceEvery(path, before, a.old, a.new) : { text: replaceOnce(path, before, a.old, a.new), count: 1 };
     const next = checkedText(path, done.text, before);
@@ -816,9 +828,15 @@ export class Tools {
   private async run(call: ToolCall, a: Record<string, unknown>): Promise<ToolOutcome> {
     const cmd = str(a.cmd);
     if (!cmd?.trim()) throw new Refused("cmd is needed: the command to run, one per line.");
-    const commands = cmd.split("\n").map((c) => c.trim()).filter(Boolean);
-    if (commands.length > 20) throw new Refused("At most 20 commands in one run. Put them in a script, or split the run.");
-    if (commands.some((c) => c.length > 1800)) throw new Refused("A command is over 1,800 characters. Put it in a script file and run that.");
+    const lines = splitCommands(cmd);
+    if (lines.length > 20) throw new Refused("At most 20 commands in one run. Put them in a script, or split the run.");
+    if (lines.some((c) => c.length > 1800)) throw new Refused("A command is over 1,800 characters. Put it in a script file and run that.");
+    // ONE SHELL FOR THE RUN, when it fits in one command. A runner starts a new shell for each command, at the checkout's root, so the second
+    // line of `cd /tmp` / `node repro.js` ran somewhere else than the model had just gone, and a `cd "$OLDPWD"` to get back went wherever the
+    // runner's own environment had last been. Run as one script the lines keep their folder and their variables, as anyone writing them
+    // expects, and `set -e` keeps "stopping at the first failure". A run too long for one command is sent a line at a time, as before.
+    const whole = `set -e\n${lines.join("\n")}`;
+    const commands = lines.length > 1 && whole.length <= 1800 ? [whole] : lines;
     if (scanForSecrets([{ path: "command.sh", content: cmd }]).length) throw new Refused("That command has something in it that looks like a secret. Never put a secret in a command: read it from the environment.");
     // A run picked up again after the advance that started it (a step still out, a session waited for) is the same run, not another.
     const resumed = this.env.state.run?.tag === call.id;
@@ -827,7 +845,7 @@ export class Tools {
     if (!resumed && this.env.state.work.runs >= runsMax) throw new Refused(`${runsMax} runs are used already in this round of work. Finish with what you have learned, or call done.`);
     const overlay = this.changes.toOverlay();
     if (!resumed) this.env.state.work.runs += 1;
-    const why = short(str(a.why)?.trim() || commands[0]!, 200);
+    const why = short(str(a.why)?.trim() || lines[0]!, 200);
     const timeoutSec = Math.min(RUN_TIMEOUT_SEC, Math.max(RUN_MIN_SEC, int(a.timeoutSec) ?? RUN_DEFAULT_SEC));
     const out = await this.env.runStep(call.id, { commands, timeoutSec, estimateMinutes: Math.max(1, Math.ceil(timeoutSec / 120)), overlay, why });
     if (out.status !== "done") {
@@ -840,7 +858,10 @@ export class Tools {
     const tail = out.outputTail.length > RESULT_MAX_CHARS - 400 ? out.outputTail.slice(-(RESULT_MAX_CHARS - 400)) : out.outputTail;
     await this.log(call, "command", short(cmd, 200), undefined, { exitCode: out.exitCode, durationMs: out.ms ?? out.minutes * 60_000, summary: short(out.outputTail.trim().split("\n").at(-1) ?? "", 140) });
     const took = out.ms !== undefined && out.ms < 60_000 ? `${(out.ms / 1000).toFixed(1)} seconds` : `${out.minutes} minute${out.minutes === 1 ? "" : "s"}`;
-    return { ok: true, content: `Exit code ${out.exitCode}${out.exitCode === 0 ? " (it passed)" : " (it failed)"}, ${took}. The end of what it printed:`, data: tail, label: short(commands[0]!, 80) };
+    // A formatter or a fixer told to write (prettier --write, eslint --fix, black, gofmt -w): it wrote on the copy, and the copy is not the change.
+    // Said here, at the moment it matters: a job otherwise "fixes" the style check this way, sees it pass in the run, and fails it at the commit.
+    const wrote = writesInPlace(cmd) ? " That command rewrote files on the copy only, and what a command writes is not kept: see what it changed with `git diff` in a run, and make those changes with edit_file or write_file." : "";
+    return { ok: true, content: `Exit code ${out.exitCode}${out.exitCode === 0 ? " (it passed)" : " (it failed)"}, ${took}.${wrote} The end of what it printed:`, data: tail, label: short(commands[0]!, 80) };
   }
 
   // ---------------------------------------------------------------- the web
@@ -905,6 +926,84 @@ function partialWhy(o: GrepOk & { searched?: number; candidates?: number }): str
     case "files": return `only ${o.searched ?? "some"} of ${o.candidates ?? "many"} files were searched, because the code is being read from GitHub one file at a time. Narrow it with path or glob, or use search_code.`;
     default: return "not everything was searched.";
   }
+}
+
+/**
+ * A file's numbered lines (`12: text`) with each line that looks like it holds a secret replaced by its setting's name and a note. Null when
+ * no single line is the secret, when a line that is one is not a named setting's value, or when what is left still looks like one: then
+ * nothing of the file can be shown.
+ */
+export function maskSecretLines(path: string, numbered: readonly string[]): { lines: string[]; held: number } | null {
+  let held = 0;
+  let unnamed = false;
+  const lines = numbered.map((row) => {
+    const m = /^(\d+: )([\s\S]*)$/.exec(row);
+    const body = m ? m[2]! : row;
+    if (scanForSecrets([{ path: "line.txt", content: body }]).length === 0) return row;
+    held += 1;
+    const head = /^(\s*(?:export\s+)?(?:(?:const|let|var)\s+)?["']?[A-Za-z_][\w.$-]{0,59}["']?\s*[:=]\s*)(["'`]?)/.exec(body);
+    // Not the value of a named setting (the first line of a key block, a bare token): the lines around it may be the rest of it.
+    if (!head) { unnamed = true; return `${m ? m[1] : ""}[withheld]`; }
+    // The line keeps its own shape (its quotes, its comma), so the file still reads as what it is: a JSON line shown as `name: [note]` was
+    // reported by the model as a syntax error in the person's file.
+    return `${m ? m[1] : ""}${head[1]}${head[2]}[value withheld: it looks like a secret]${head[2]}${/[,;]\s*$/.exec(body)?.[0] ?? ""}`;
+  });
+  if (!held || unnamed || scanForSecrets([{ path, content: lines.join("\n") }]).length > 0) return null;
+  return { lines, held };
+}
+
+
+/**
+ * A run's commands, one per line, EXCEPT where a line is not a whole command: a here-document (`cat > f.py <<'EOF'` … `EOF`), a quote left open
+ * (`python -c "` over several lines) or a line ending in a backslash stays one command with its lines. Split at every newline, a script written
+ * the way everyone writes one reached the shell as a dozen broken commands, and the model was told its repro had failed when it had never run.
+ * A quote that never closes is not ours to fix: then it is one per line, as before, and the shell says what is wrong.
+ */
+export function splitCommands(cmd: string): string[] {
+  const out: string[] = [];
+  let cur: string[] = [];
+  let quote: "'" | '"' | null = null;
+  let here: string | null = null;
+  let hereStrip = false;
+  const flush = () => { const c = cur.join("\n").trim(); if (c) out.push(c); cur = []; };
+  for (const raw of cmd.split("\n")) {
+    cur.push(raw.replace(/\r$/, ""));
+    if (here !== null) {
+      if ((hereStrip ? raw.replace(/^\t+/, "") : raw).replace(/\r$/, "") === here) { here = null; flush(); }
+      continue;
+    }
+    let escaped = false;
+    let opens: string | null = null;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i]!;
+      if (escaped) { escaped = false; continue; }
+      if (quote === "'") { if (ch === "'") quote = null; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (quote === '"') { if (ch === '"') quote = null; continue; }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === "#" && (i === 0 || /\s/.test(raw[i - 1]!))) break;
+      if (ch === "<" && raw[i + 1] === "<" && raw[i + 2] !== "<" && opens === null) {
+        const m = /^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?([A-Za-z_][\w.-]*))/.exec(raw.slice(i));
+        if (m) { opens = m[2] ?? m[3] ?? m[4]!; hereStrip = m[1] === "-"; i += m[0].length - 1; }
+      }
+    }
+    if (quote !== null) continue;
+    if (opens !== null) { here = opens; continue; }
+    if (escaped) { continue; }
+    flush();
+  }
+  if (quote !== null || here !== null) return cmd.split("\n").map((c) => c.trim()).filter(Boolean);
+  flush();
+  return out;
+}
+
+/** Whether a command runs a formatter or a fixer that rewrites files where they are. */
+export function writesInPlace(cmd: string): boolean {
+  // One command at a time: a "--check" belongs to the command it is on.
+  return cmd.split(/\n|;|&&|\|\|?/).some((c) => {
+    if (/--check\b|--diff\b|--list-different\b|\s-l\b/.test(c)) return false;
+    return /\bprettier\b.*\s(?:--write|-w)\b|\beslint\b.*\s--fix\b|\bbiome\b.*\s(?:--write|--fix)\b|\bruff\b.*\s(?:--fix|format)\b|\bgofmt\b.*\s-w\b|\bcargo\s+fmt\b|\b(?:black|isort)\s|\bnpm\s+run\s+(?:format|lint:fix|fix)\b/.test(c);
+  });
 }
 
 /** A line of grep output that looks like it holds a secret is replaced by a note, as read_file withholds a file's text. */

@@ -31,7 +31,7 @@
  * task to it and the answer is the job card, which opens the job.
  */
 import type { MadeCard } from "../../../../bots/types.js";
-import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
+import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import type { Card } from "../../../../everyday/index.js";
 import type { ChatTurn } from "../../../../botsBots/chat.js";
@@ -39,8 +39,9 @@ import { TALK_COMMANDS, slashBots } from "../../../../botsBots/talkWords.js";
 import {
   type BotsCtx, page, col, row, text, meta, C, seq, chip, atText,
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
-  mentionField, hasSpaces, botCard, canMove, when, call,
+  mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton,
+  keepDraft, canBoxFiles,
 } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
@@ -55,8 +56,11 @@ import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
 import { orderCards, orderCardsOf } from "../sites/orderCard.js";
-import { historyReaders } from "../sites/forYou.js";
+import { drawable, historyReaders, unseenReaders } from "../sites/forYou.js";
 import { loadReaders, type Reader } from "../sites/data.js";
+import { loadTrace, UNSEEN_MOST } from "../sites/dossier.js";
+import { loadResearchTurn, researchNodes, researchReader, withoutReader, type ResearchShown } from "../sites/research.js";
+import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
@@ -72,11 +76,13 @@ import { ABOUT_PATH } from "../firstRun/aboutCard.js";
 import { arrivalCard, ARRIVAL_PATH } from "../firstRun/arrivalCard.js";
 import { PUSH_ASK_PATH } from "../pushAsk.js";
 import type { About } from "../firstRun/parts.js";
-import { canUpload, pasteAdd, uploadChip } from "../../media.js";
+import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
+import { quietTaps, talkVoice, voiceOff, voiceOn, VOICE, type TalkVoice } from "./talkVoice.js";
+import { talkRealtimeFor } from "../../../../botsBots/talkLiveSwitch.js";
 import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
-import { askFiles, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { askFiles, boxFiles, boxSendKey, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import type { TurnFile } from "../../../../botsBots/chat.js";
 import { canLink, filePictureUrl, publicOrigin } from "../../../../media/link.js";
 import type { TurnImage } from "../../../../botsBots/chat.js";
@@ -92,6 +98,15 @@ const TO = "toWho";
 /** Where a file on its way, and a file on the message, are kept: the ask bar's own paths, so its card fills the same ones. */
 const ATTACH = INSERT_PATHS.attach;
 const SHOTS = INSERT_PATHS.shots;
+const SIZES = INSERT_PATHS.sizes;
+
+/**
+ * WHAT IS ON THE MESSAGE IS DRAWN INSIDE THE BOX (ask.ts boxFiles), on a phone that can attach: the picture itself in a rounded
+ * square with its cross, a file with its name and size, one on its way with how far it is, in a row across the top of the box.
+ * A window that says BoxFiles has the same row in its box. Every other window keeps its chip and its strip above the box as they
+ * were: the windows that are out draw no picture bound to state and no sideways Scroll.
+ */
+const filesInBox = (ctx: BotsCtx): boolean => canUpload(ctx) && (ctx.client === "phone" || canBoxFiles(ctx));
 /** The most turns drawn at once. The thread keeps everything; this is what one screen carries (parts.ts SCREEN_DOTS caps its pictures). */
 export const TALK_TURNS = 40;
 
@@ -114,6 +129,10 @@ export interface TalkData {
    * from them (a site held on the phone has nobody else to read it: sites/history/service.ts readers).
    */
   readers?: Reader[];
+  /** The pages of a site's dossier due a read on this phone, read unseen beside the orders pages (sites/dossier). */
+  trace?: TraceReader[];
+  /** The researched orders of the newest two turns that have one, by turn id (sites/research). */
+  research?: Record<string, ResearchShown>;
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -147,10 +166,11 @@ export interface TalkNotices {
 export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> {
   // THE BOT CHOSEN on the switcher (`in`): its own chat. The Talk tab is fetched with no params, so the tab is always Xobe's.
   const chosen = inParam(ctx);
-  const [read, notices, readers] = await Promise.all([
+  const [read, notices, readers, trace] = await Promise.all([
     deps.api<TalkData>("GET", `${TALK_PATH}?limit=${TALK_TURNS}${chosen ? `&in=${encodeURIComponent(chosen)}` : ""}`).catch(() => undefined),
     loadNotices(ctx, deps),
     loadReaders(deps, ctx.user?.id),
+    loadTrace(deps, ctx.user?.id),
   ]);
   // Could not be read: the head still says who you were talking to, so Try again tries the same chat.
   if (!read) return { down: true, notices, ...(chosen ? { in: { slug: chosen, name: nameOf(ctx, chosen) } } : {}) };
@@ -162,12 +182,32 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
   const orderWait = waiting ? await loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined;
+  const research = await loadResearched(ctx, deps, read.turns ?? []);
   // An order waiting on its read draws its own reader; the rest are read here, unseen.
   const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
   return {
     ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
     ...(rest.length ? { readers: rest } : {}),
+    ...(trace.length ? { trace } : {}), ...(Object.keys(research).length ? { research } : {}),
   };
+}
+
+/**
+ * THE RUNS OF THE NEWEST TWO TURNS THAT HAVE ONE. Only the newest run that is still reading keeps its unseen read: a screen
+ * draws at most two unseen SiteViews in all, and the older one says where it is and offers its picks instead.
+ */
+async function loadResearched(ctx: BotsCtx, deps: BotsDeps, turns: readonly ChatTurn[]): Promise<Record<string, ResearchShown>> {
+  const mine = turns.flatMap((t, i) => (t.role === "bot" && t.did?.research ? [{ t, words: [...turns.slice(0, i)].reverse().find((x) => x.role === "me")?.text ?? "" }] : [])).slice(-2);
+  const shown = await Promise.all(mine.map((m) => loadResearchTurn(deps, ctx, m.t.did!.research!, m.words)));
+  const out: Record<string, ResearchShown> = {};
+  let reading = false;
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const s = shown[i]!;
+    const take = researchReader(ctx, s) !== undefined;
+    out[mine[i]!.t.id] = take && reading ? withoutReader(s) : s;
+    if (take && !reading) reading = true;
+  }
+  return out;
 }
 
 async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise<TalkData["orderWait"]> {
@@ -184,7 +224,7 @@ async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise
  * here on the phone, unseen, while a card says so; the thread refreshes when it lands and the planner answers from it.
  * Nothing to read and nothing planned (the read found no orders): the site itself, opened at its search for what they named.
  */
-function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): Node[] {
+function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"], room: number): Node[] {
   const [site = "", words = ""] = (t.did?.orderWait ?? "").split("|");
   const name = catalogFor(site)?.name ?? site;
   if (w && w.turn === t.id && w.options.length) return orderCardsOf(ctx, w.options);
@@ -193,7 +233,7 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"]): No
       row([icon("search", { size: 18 }), text(name, { size: 12, weight: 600, color: C.meta, lineHeight: 16 })], { gap: 8, alignItems: "center" }),
       text("Getting your picks", { size: 19, weight: 600, lineHeight: 24 }),
       meta(`From what you've ordered on ${name}. A moment.`, { size: 13 }),
-      ...historyReaders(ctx, w.readers),
+      ...historyReaders(ctx, w.readers, { limit: room }),
     ], { gap: 10 })];
   }
   const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
@@ -269,7 +309,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn, bot?: TalkData["in"]): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`path`), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; bot?: TalkData["in"] }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; bot?: TalkData["in"] }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files)] : [];
@@ -311,7 +351,9 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     ...finds,
     // An order Talk made from their orders on a food site (src/sites/history): a card to tap, which fills the site's cart.
     ...orderCards(ctx, t.did?.order),
-    ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait) : []),
+    ...(t.did?.orderWait ? orderWaitCards(ctx, t, o.orderWait, o.waitRoom) : []),
+    // A thing they named to order, researched on the site (src/sites/research): its best pick, or where the reading is.
+    ...(t.did?.research ? researchNodes(ctx, o.research?.[t.id]) : []),
     ...(t.did?.made ? madeCards(t.did.made) : []),
     // What the answer left to do, IN PLACE, as the bot's own chat draws it: the yes and no of a change that is waiting,
     // and the links to finish in another app. A turn that kept its approvals draws them here, so the row that sends
@@ -343,6 +385,17 @@ function answerWords(ctx: BotsCtx, t: ChatTurn, color: string, drawnLists: boole
 }
 
 /**
+ * HOW MANY OF THE SCREEN'S TWO UNSEEN READS ARE TAKEN. A research read goes first, then the orders page an order is waiting
+ * on; what is left goes to the rest, orders pages before pages of what is known of a site.
+ */
+function unseenUsed(ctx: BotsCtx, d: TalkData): { used: number; waitRoom: number } {
+  const research = Object.values(d.research ?? {}).filter((s) => researchReader(ctx, s)).length;
+  const waitRoom = Math.max(0, UNSEEN_MOST - research);
+  const wait = d.orderWait && !d.orderWait.options.length ? drawable(ctx, d.orderWait.readers, waitRoom).length : 0;
+  return { used: research + wait, waitRoom };
+}
+
+/**
  * THE THREAD. Oldest first, newest at the bottom, and only the newest answer is live (its choices can be used, its
  * pictures spring in) — the same rule every chat here follows.
  */
@@ -350,6 +403,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
   const turns = (d.turns ?? []).slice(-TALK_TURNS);
   // The newest answer's pictures take the screen's dot budget first, and every copy of a dot counts (parts.ts).
   const budget = { left: SCREEN_DOTS };
+  const { waitRoom } = unseenUsed(ctx, d);
   const lastBot = [...turns].reverse().find((t) => t.role === "bot");
   const out: Node[] = [];
   turns.forEach((t, i) => {
@@ -358,7 +412,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
     if (line) out.push(line);
     out.push(talkTurn(ctx, t, {
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
-      ...(d.in ? { bot: d.in } : {}),
+      ...(d.research ? { research: d.research } : {}), waitRoom, ...(d.in ? { bot: d.in } : {}),
     }));
   });
   return out;
@@ -369,7 +423,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
  * in your own words, and the two marks. Not a list of bots — a list of bots is the thing this screen exists to stop being
  * the first thing anybody sees.
  */
-function starters(ctx: BotsCtx, welcome?: { back: boolean }): Node[] {
+function starters(ctx: BotsCtx, welcome?: { back: boolean }, voice = false): Node[] {
   const has = (slug: string): boolean => ctx.live.bots.some((b) => b.slug === slug);
   const lines = [
     ...(has("plan") ? ["What's on tomorrow?"] : []),
@@ -378,7 +432,7 @@ function starters(ctx: BotsCtx, welcome?: { back: boolean }): Node[] {
     "Sum up this week every Friday at 5",
   ];
   const under: Node[] = [
-    row(lines.map((l) => chip(l, { onPress: sendWords(ctx, l) })), { gap: 8, flexWrap: "wrap", justifyContent: "center" }),
+    row(lines.map((l) => chip(l, { onPress: sendWords(ctx, l, "", voice) })), { gap: 8, flexWrap: "wrap", justifyContent: "center" }),
     col([
       row([mark("/"), meta("names a bot — /plan, /travel", { size: 12.5 })], { gap: 8, alignItems: "center" }),
       ...(hasSpaces(ctx) ? [row([mark("@"), meta("names a person — @Mom, and it is for them", { size: 12.5 })], { gap: 8, alignItems: "center" })] : []),
@@ -396,7 +450,7 @@ function starters(ctx: BotsCtx, welcome?: { back: boolean }): Node[] {
 /**
  * A BOT'S OWN CHAT, EMPTY: the bot, what it is for, a few things to say to it, and the two marks — the same box as Xobe's.
  */
-function botStarters(ctx: BotsCtx, bot: NonNullable<TalkData["in"]>): Node[] {
+function botStarters(ctx: BotsCtx, bot: NonNullable<TalkData["in"]>, voice = false): Node[] {
   const purpose = ctx.live.bots.find((b) => b.slug === bot.slug)?.purpose ?? "";
   return [col([
     avatarOf(ctx, bot.slug, 64),
@@ -404,7 +458,7 @@ function botStarters(ctx: BotsCtx, bot: NonNullable<TalkData["in"]>): Node[] {
       text(bot.name, { size: 20, weight: 700, lineHeight: 26, align: "center" }),
       ...(purpose ? [meta(purpose, { size: 13, align: "center" })] : []),
     ], { gap: 4, alignItems: "center" }),
-    row(botStarterLines(bot.slug, purpose).filter((l) => l.trim()).map((l) => chip(l, { onPress: sendWords(ctx, l, bot.slug) })), { gap: 8, flexWrap: "wrap", justifyContent: "center" }),
+    row(botStarterLines(bot.slug, purpose).filter((l) => l.trim()).map((l) => chip(l, { onPress: sendWords(ctx, l, bot.slug, voice) })), { gap: 8, flexWrap: "wrap", justifyContent: "center" }),
     col([
       row([mark("/"), meta("names another bot, to answer here", { size: 12.5 })], { gap: 8, alignItems: "center" }),
       ...(hasSpaces(ctx) ? [row([mark("@"), meta("names a person — @Mom, and it is for them", { size: 12.5 })], { gap: 8, alignItems: "center" })] : []),
@@ -426,7 +480,7 @@ const mark = (ch: string): Node => row([text(atText(ch), { size: 13, weight: 600
  *
  * `from` is where the words are: the draft the "/" and "@" field writes, or the plain box an older build gets.
  */
-function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?: string; attach?: boolean; in?: string }): ActionRef {
+function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?: string; attach?: boolean; in?: string; voice?: boolean }): ActionRef {
   const body: Record<string, unknown> = {
     message: SENT_WORDS, device: ctx.client, mode: "text", tz: ctx.tzOffsetMinutes,
     // On a bot's own chat (the switcher): the door sends it to that bot, and keeps it in that chat.
@@ -441,31 +495,58 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
     // The files go up with the bubble and off the box at once (askMoment.ts), so the call sends the copy that went up.
     ...(o.attach ? { attachments: SENT_ATTACHMENTS } : {}),
   };
-  const files = o.attach ? { attach: ATTACH, shots: SHOTS } : undefined;
+  // On the phone the files are drawn inside the box and keep their sizes beside them (filesInBox), which go and come back with them.
+  const files = o.attach ? { attach: ATTACH, shots: SHOTS, ...(filesInBox(ctx) ? { sizes: SIZES } : {}) } : undefined;
   const clear = (p: string): ActionSpec => ({ kind: "clearState", path: p });
+  const landed = seq(
+    setState("asking", false),
+    ...(o.bot ? [clear(BOT)] : []), ...(o.to ? [clear(TO)] : []),
+    refresh,
+    ...momentDone({ files: !!files, ...(files?.sizes ? { sizes: true } : {}) }),
+  );
   const call: ActionSpec = {
     // No `assignTo`: the answer that matters is the kept turn, which the refresh below brings with everything drawn
     // under it. Putting the raw reply in state as well would be a second copy of the same answer, drawn by nothing.
     kind: "callEndpoint", method: "POST", path: TALK_PATH, body,
-    onSuccess: seq(
-      setState("asking", false),
-      ...(o.bot ? [clear(BOT)] : []), ...(o.to ? [clear(TO)] : []),
-      refresh,
-      ...momentDone({ files: !!files }),
-    ),
+    onSuccess: o.voice ? whileTalking(landed, o) : landed,
     // A send that failed puts the words back in the box, and the files; the marks go with them, so the chips are not lost either.
-    onError: momentFailed({ busy: "asking", from: o.from, ...(files ? { files } : {}), then: toast("Couldn't reach your bots. Try again.", true) }),
+    // The "/" and "@" box keeps an object at its draft, so its words go back to the draft's `.text` (askMoment.ts failed).
+    onError: momentFailed({ busy: "asking", from: o.from, ...(o.from === DRAFT ? { back: `${DRAFT}.text` } : {}), ...(files ? { files } : {}), then: toast("Couldn't reach your bots. Try again.", true) }),
   };
   return seq(
+    ...(o.voice ? [setState(VOICE_WAIT, "")] : []),
     ...(o.bot ? [setState(BOT, o.bot)] : []), ...(o.to ? [setState(TO, o.to)] : []),
     ...momentStart({ message: o.words, from: o.from, busy: "asking", ...(files ? { files } : {}) }),
     streamed(ctx, call),
   );
 }
 
+/**
+ * WHILE A VOICE CONVERSATION IS ON (talkVoice.ts), A SEND THAT LANDED DOES NOT REFRESH. A refresh gives the screen a new Store, and
+ * the conversation belongs to the Store: it would end. The kept turn comes in by the quiet reload the send's own POST sets off (the
+ * door publishes `bot:talk`, which Talk listens to), usually within a second. Until it does, what was sent and the answer as it was
+ * written stay where they are (askMoment's `shown`): `wait` takes the newest turn the server last drew, and the moment is drawn
+ * while that is still the newest. With no conversation on, the send lands exactly as it always has.
+ */
+const VOICE_WAIT = `${VOICE}.wait`;
+function whileTalking(landed: ActionRef, o: { bot?: string; to?: string }): ActionSpec {
+  const clear = (p: string): ActionSpec => ({ kind: "clearState", path: p });
+  return {
+    kind: "condition", if: voiceOn,
+    then: seq(setState("asking", false), ...(o.bot ? [clear(BOT)] : []), ...(o.to ? [clear(TO)] : []), setState(VOICE_WAIT, `$state.${VOICE}.at`)),
+    else: landed,
+  };
+}
+
+/** The moment above the box stays drawn while the thread's newest turn is the one it was when the answer landed (whileTalking). */
+const momentShown = (newest: string): Condition => ({ any: [{ falsy: VOICE_WAIT }, { eq: [VOICE_WAIT, newest] }] });
+
+/** The newest turn the thread draws, as the conversation's state keeps it ("none" for an empty thread). */
+const newestOf = (d: TalkData): string => (d.turns ?? []).slice(-TALK_TURNS).at(-1)?.id ?? "none";
+
 /** A starter chip, or anything else with fixed words: sent as if typed. */
-function sendWords(ctx: BotsCtx, words: string, inSlug = ""): ActionRef {
-  return seq(setState("fixed", words), send(ctx, { words: "$state.fixed", from: "fixed", ...(inSlug ? { in: inSlug } : {}) }));
+function sendWords(ctx: BotsCtx, words: string, inSlug = "", voice = false): ActionRef {
+  return seq(setState("fixed", words), send(ctx, { words: "$state.fixed", from: "fixed", ...(inSlug ? { in: inSlug } : {}), ...(voice ? { voice } : {}) }));
 }
 
 /** A build that draws the "/" and "@" field as Talk needs it: a bot picked by "/" becomes a chip (MentionCommands). */
@@ -522,7 +603,7 @@ function addPersonCard(ctx: BotsCtx): Node[] {
  * them: the plain box every build has had, which still sends everything through the same door — the marks are a way of
  * saying something faster, never the only way to say it. Plain language is the way in on every build.
  */
-function bar(ctx: BotsCtx, d: TalkData): Node[] {
+function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] {
   const up = canUpload(ctx);
   // On a bot's own chat (the switcher): the same box, sending to that bot, which is the one "on it" while it answers.
   const bot = d.in ?? null;
@@ -530,16 +611,46 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // A file on its way, the insert key and its card: the ask bar's own, so inserting a file is one thing in one place
   // (ask.ts insertKey / insertCard). The pasted clipboard goes into whichever box this build draws.
   const box = canMarks(ctx) ? `${DRAFT}.text` : "talk";
-  // A file on its way, then what is on the ask with its own send (ask.ts askFiles): a photo on its own is a message.
-  const above = (sendIt: ActionRef): Node[] => (up ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
+  // THE PHONE, AND A WINDOW THAT SAYS BoxFiles: what is on the message is inside the box (filesInBox), and so is the send for a
+  // photo on its own (ask.ts boxSend).
+  const inBox = filesInBox(ctx);
+  const sizes = inBox ? { sizes: SIZES } : {};
+  // The "/" box pads its words from its top already, so its row reaches into that room; the plain box's needs its own. The window's
+  // "/" field pads its words less (a 36 line in a 40 field), so its row reaches into nothing. The first picture starts where the +
+  // does: 10 in on the phone, the window's 8 (7 in a plain box). The window scrolls the row sideways because it says BoxFiles.
+  const deskBox = ctx.client === "desktop";
+  const top = inBox
+    ? deskBox
+      ? boxFiles({ scroll: true, left: canMarks(ctx) ? 8 : 7, under: canMarks(ctx) ? 0 : 6 })
+      : boxFiles({ scroll: canScrollX(ctx), left: 10, under: canMarks(ctx) ? -6 : 6 })
+    : undefined;
+  // Any other window: a file on its way, then what is on the ask with its own send (ask.ts askFiles) above the box.
+  const above = (sendIt: ActionRef): Node[] => (up && !inBox ? [uploadChip(ATTACH, { wide: true }), askFiles({ send: sendIt, desk: ctx.client === "desktop" })] : []);
   // The insert key sits INSIDE the box, small, at its left: the box runs the whole width of the bar.
   const key = insertKey(ctx, box, { inside: true });
-  // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles).
-  const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, max: INSERT_PATHS.most }) : undefined;
+  // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles): into the same row.
+  const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, ...sizes, max: INSERT_PATHS.most }) : undefined;
+  // While a voice conversation is on, a typed answer that landed stays drawn here until the thread has it (whileTalking).
+  const shown = voice ? { shown: momentShown(newestOf(d)) } : {};
   const moment = bot
-    ? askMoment(ctx, { slug: bot.slug, color: colorOf(ctx, bot.slug), kind: botKind(bot.slug), busy: "asking", line: `${bot.name} is on it…`, size: 15, files: up })
-    : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up });
-  const marks = { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(inSlug ? { in: inSlug } : {}) };
+    ? askMoment(ctx, { slug: bot.slug, color: colorOf(ctx, bot.slug), kind: botKind(bot.slug), busy: "asking", line: `${bot.name} is on it…`, size: 15, files: up, ...shown })
+    : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up, ...shown });
+  // The box's name on the account: Xobe's own, or the chosen bot's, which is the same chat as that bot's own page (docs/drafts.md).
+  const kept = keepDraft(ctx, inSlug ? `chat.${inSlug}` : "talk");
+  const v = voice ? { voice: true } : {};
+  const marks = { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(inSlug ? { in: inSlug } : {}), ...v };
+  // SPEAKING (the phone): the mic writes into the box (media.ts micKeys), and beside it the voice key, which holds a conversation
+  // right here (talkVoice.ts). Both stand at the box's right end while it is empty; the first word puts send there instead. Their own
+  // asks come first. While a conversation is on, neither is there: the microphone is in use, and the strip above the box has its keys.
+  const mics = canRecord(ctx);
+  const talkKey = (size: number): Node[] => (voice ? [voice.key(size)] : []);
+  const keysOf = (size: number): Node[] => (mics ? micKeys(box, { size, beside: talkKey(size) }) : talkKey(size));
+  const rightKeys = (size: number): Node[] => {
+    const keys = keysOf(size);
+    return voice && keys.length ? [when(voiceOff, row(keys, { gap: 8, alignItems: "center" }))] : keys;
+  };
+  // Above the box: the mic's own card, then the voice conversation's card and its strip, which sits right on the box.
+  const ask = [...(mics ? micAsk(box, bot?.name ?? "Xobe") : []), ...(voice?.above ?? [])];
   if (canMarks(ctx)) {
     const field = mentionField({
       // SHORT ENOUGH FOR ONE LINE. The field is multiline, so a placeholder that does not fit wraps and the bar stands
@@ -548,6 +659,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
       life: bot ? `talk.compose.${bot.slug}` : "talk.compose", placeholder: bot ? `Message ${bot.name}…  / or @` : "Say it…  / a bot, @ someone", draftPath: DRAFT, maxLength: 2000,
       // "/" NAMES A BOT HERE, so picking one is a chip on the message and not that bot's things to share (pick: "bot").
       pick: "bot",
+      ...kept,
       bots: slashList(ctx, inSlug),
       // "@" is people, and only where Spaces is on: with it off nobody is connected to anybody (docs/spaces.md).
       people: hasSpaces(ctx) ? (d.people ?? []).map((p) => ({ id: p.id, name: p.name, ...(canPersonBot(ctx) && p.bot ? { bot: p.bot as never } : {}) })) : [],
@@ -568,13 +680,30 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
     const desk = ctx.client === "desktop";
     const lead = key.length ? [col(key, desk ? { alignSelf: "center" } : { alignSelf: "flex-end", paddingBottom: 8 })] : [];
     const sides = key.length ? (desk ? { pad: 8, padRight: 6, gap: 0 } : { pad: 10, padRight: 2, gap: 0 }) : { pad: 4 };
-    return [moment, ...above(sendFiles), inputBox([...lead, filled], { radius: 24, ...sides, grow: true }), ...insertCard(ctx, box), ...addPersonCard(ctx)];
+    // The mic and the talk key, where the field's own send stands once there are words: 8 in from its right, level with the +.
+    // With files on the message and no words, the box's send stands there instead: the field shows its own only for words.
+    const right = rightKeys(36);
+    const foot = { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 } as const;
+    const noWords: Condition = { falsy: `${DRAFT}.text` };
+    const trail = [
+      ...(right.length ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(right, foot))] : []),
+      ...(inBox ? [when({ all: [noWords, FILES_ON] }, boxSendKey(sendFiles, desk))] : []),
+    ];
+    // The window's box with the row in it stands in the page's own column, which shares a fixed height with the thread: told to
+    // grow it would grow DOWN over the thread, and a box that clips (as this one does, for the row) may be squeezed to nothing. So
+    // there it neither grows nor shrinks (`keep`); it is as wide as the bar anyway, as a column's children are.
+    const deskFiles = desk && !!top;
+    return [moment, ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
-  const inIt = inSlug ? { in: inSlug } : {};
-  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}) });
-  return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), plain, ...insertCard(ctx, box)];
+  const inIt = { ...(inSlug ? { in: inSlug } : {}), ...v };
+  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), {
+    desk: ctx.client === "desktop", lead: key, grow: !(deskBox && top), ...(paste ? { onPasteFiles: paste } : {}), ...kept, ...(rightKeys(40).length ? { empty: rightKeys(40) } : {}),
+    // The phone: the files inside the box, and its send sends them with no words (parts.ts sendField `files`).
+    ...(top ? { files: { top, on: FILES_ON } } : {}),
+  });
+  return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), ...ask, plain, ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {})];
 }
 
 // ===================================================================== the head
@@ -615,9 +744,13 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
   // THE WELCOME, where Home's would be due: on an empty thread, the bot says hello and the box draws in around him (talkWelcome.ts).
   const welcome = n.arrival && !bot && !data.down && !turns.length;
   const moving = welcome && welcomeMoves(ctx);
+  // TALK BY VOICE, RIGHT HERE (talkVoice.ts): on a phone that can talk back, the voice key and, while a conversation is on, its strip
+  // over the box. Live first where Talk's live conversation is on for this person. Every other build gets Talk exactly as it was.
+  const voice = data.down ? null : talkVoice(ctx, { live: liveFor(ctx), bot, newest: newestOf(data) });
   return page(ctx, {
     tab: "talk", title: bot?.name ?? "Xobe", nav: "talk", ...(ctx.client === "desktop" ? { fixed: true } : {}),
-    state: { ...TALK_STATE, ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? bot?.slug ?? "") : {}) },
+    state: { ...TALK_STATE, ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? bot?.slug ?? "") : {}), ...(voice?.state ?? {}) },
+    ...(voice ? { actions: voice.actions } : {}),
     // Opens at the newest turn and stays there as answers come in, as a chat should (only for a build that keeps it).
     // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top.
     startAtEnd: !moving,
@@ -639,13 +772,19 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       // The microphone and keyboard card, the first time anyone lands in the app — which is here now.
       // With the welcome, the card waits until the box is drawn, so the two never land in the same moment.
       ...(n.arrival ? arrivalCard(ctx, moving ? { after: WELCOME_CARD_AFTER } : {}) : []),
-      ...(data.down ? [downNote()] : turns.length ? thread(ctx, data) : bot ? botStarters(ctx, bot) : starters(ctx, welcome ? { back: nt.back === true } : undefined)),
+      // While a conversation is on, the thread's own taps let the quiet reload bring what they changed (talkVoice.ts quietTaps).
+      ...(data.down ? [downNote()] : turns.length ? (voice ? quietTaps(thread(ctx, data)) : thread(ctx, data)) : bot ? botStarters(ctx, bot, !!voice) : starters(ctx, welcome ? { back: nt.back === true } : undefined, !!voice)),
       // Unseen: off the screen at a phone's size (forYou.ts historyReaders), so the thread looks as it did.
-      ...(data.readers?.length ? historyReaders(ctx, data.readers, { quiet: true }) : []),
+      ...unseenReaders(ctx, { history: data.readers ?? [], trace: data.trace ?? [], used: unseenUsed(ctx, data).used }, { quiet: true }),
     ],
-    footer: moving ? bar(ctx, data).map((x) => fadeInWithBox(x)) : bar(ctx, data),
+    footer: moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice),
     gap: 18,
   });
+}
+
+/** Whether Talk's live conversation is on for this person (the switch, the server's key, TALK_RT_ALLOW). A config that cannot be read: no. */
+function liveFor(ctx: BotsCtx): boolean {
+  try { return talkRealtimeFor(ctx.user?.id); } catch { return false; }
 }
 
 /** The thread could not be read: said plainly, with the way to try again. Never an empty chat pretending to be one. */

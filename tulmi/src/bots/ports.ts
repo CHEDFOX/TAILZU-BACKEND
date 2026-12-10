@@ -98,6 +98,32 @@ export interface BotSites {
    * the site), `signed_out`.
    */
   readNow?(userId: string, site: string): Promise<"reading" | "phone" | "none" | "signed_out">;
+  /**
+   * WHAT X0 KNOWS OF EACH SITE THEY ARE SIGNED IN TO (src/sites/dossier): what the site is for, where it delivers to for
+   * them, how they can pay there, what they saved and have in the cart, and what X0 can do there. Words a site wrote: data.
+   */
+  about?(userId: string): Promise<SiteAbout[]>;
+}
+
+/** One signed-in site, as a bot is told it. */
+export interface SiteAbout {
+  site: string;
+  name: string;
+  /** What it is for, in a word ("food", "grocery", "fashion"), or "unknown" until its home page was read. */
+  category: string;
+  /** "Home · Koramangala, Bengaluru": the area only, never a street line. */
+  deliversTo?: string;
+  /** The ways to pay the site showed ("cod", "upi", "card"…). Never a number. */
+  pays?: string[];
+  /** A few things on their wishlist and in their cart, by name. */
+  saved?: string[];
+  cart?: string[];
+  /** X0 can search this site and compare what it offers with what buyers say (src/sites/research). */
+  canSearch: boolean;
+  /** X0 can fill a cart there and take an order to checkout (history/kinds.ts cart). */
+  canOrder: boolean;
+  /** When it was last looked at, epoch ms. */
+  readAt?: number;
 }
 
 /** One site's orders, as a bot is told them. */

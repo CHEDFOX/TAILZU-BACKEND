@@ -1,0 +1,70 @@
+/**
+ * WHAT RESEARCHING AN ORDER HOLDS (docs/site-research.md; service.ts is what moves it along).
+ *
+ *   Candidate   one result on the site's own search page, as that page showed it
+ *   Brief       what the person wants and what narrows it: the words, the budget, the taste, where they are
+ *   Research    one run, kept by id: reading the site, reviewing what it offers, done, or failed
+ *   ResearchView  what a screen is told of it
+ *
+ * Every field of a candidate is what the site's page said, checked against that page (candidates.ts). Nothing is guessed:
+ * a candidate with no price has no price, and one nobody rated has no rating.
+ */
+import type { SiteKind } from "../history/kinds.js";
+import type { OrderOption } from "../history/types.js";
+
+export interface Candidate {
+  name: string;
+  by?: string;
+  /** In rupees, as the page showed. */
+  price?: number;
+  rating?: number;
+  ratings?: number;
+  /** Its own page, on the site's host. */
+  url?: string;
+  image?: string;
+  note?: string;
+}
+
+export interface Brief {
+  site: string;
+  kind: SiteKind;
+  /** What they asked for, as words ("phone charger"), with the narrowing and the money taken out. */
+  want: string;
+  near?: string;
+  budget?: { max?: number; min?: number; by: "said" | "orders" };
+  lean?: "value" | "premium";
+  /** Up to eight lines about them: taste insights, palate, what they choose for. */
+  likes: string[];
+  /** Words they said that narrow it: "veg", "sugar free". */
+  musts: string[];
+}
+
+export type ResearchState = "reading" | "reviewing" | "done" | "failed" | "asking";
+
+export interface Research {
+  id: string;
+  ownerId: string;
+  site: string;
+  words: string;
+  tz: number;
+  state: ResearchState;
+  need?: "location";
+  brief: Brief;
+  candidates?: Candidate[];
+  options?: OrderOption[];
+  looked?: string;
+  at: number;
+  doneAt?: number;
+}
+
+/** What a screen is told. */
+export interface ResearchView {
+  id: string;
+  site: string;
+  state: ResearchState;
+  need?: "location";
+  want: string;
+  options: OrderOption[];
+  looked?: string;
+  reader?: { site: string; url: string };
+}

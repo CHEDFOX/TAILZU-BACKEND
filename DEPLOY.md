@@ -439,9 +439,12 @@ no message text.
 Off by default (`CLOUD_BROWSER=false`), and off means no screen, no row and
 nothing kept. When on, somebody searches for a site by name in Connected apps,
 signs in to it themselves in a browser this server holds for them, and the bot
-reads what is behind that login — where the parcel is, what the bill is. It is
-**read only**: nothing in `src/sites/` can press, type or pay. The whole design
-is `docs/sites.md`, and it is worth reading before turning this on.
+reads what is behind that login — where the parcel is, what the bill is. The
+reading is **read only**: nothing in `src/sites/` types, and nothing pays online.
+The one thing that can press is the checkout of an order a person tapped in Talk,
+on their phone, while they watch, and its last press is off unless you turn it on
+(`SITE_COD_PLACE`, below). The whole design is `docs/sites.md`, and it is worth
+reading before turning this on.
 
 1. **Migration.** `0098_site_sessions.sql`, which a deploy build runs by itself
    (the Dockerfile's migrate stage) and which is already on the database if
@@ -496,6 +499,35 @@ The other three:
   set. `30` looks at each watched page (orders, a parcel) about every half a
   minute, which is the owner's call with the risk above. The clock ticks every
   15 seconds and looks at one page at a time.
+
+Placing an order is **off** and has two settings (`docs/site-portrait.md`, "The
+checkout"). With it off, an order paid by cash on delivery is taken through the
+site's checkout as far as choosing cash on delivery, and stops with the order
+ready: the person presses the site's own Place order. Paying online always stops
+at the payment page, for them. Neither setting does anything unless
+`CLOUD_BROWSER` is on for that person.
+
+* `SITE_COD_PLACE` — `true` lets X0 press the site's own Place order for a cash
+  on delivery order, once, and only when cash on delivery reads as chosen, nothing
+  prepaid does, and the page's total is within the cap (false). Turn it on for a
+  few accounts first (`CLOUD_BROWSER_USERS`) and watch an order go through on each
+  shop before anyone else.
+* `SITE_COD_MAX_RUPEES` — the most any order placed this way may total, in
+  rupees (3000; from 100 to 50,000). An order quoted above it is never placed for
+  them, and the cap each order is held to (its quote, a fifth more and ₹120) never
+  goes past it.
+
+These are plain settings, so `set-env.sh` sets them and the next ship picks them up:
+
+```
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh SITE_COD_PLACE=true SITE_COD_MAX_RUPEES=2000 && ./deploy/ship.sh'
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh --show SITE_COD_PLACE SITE_COD_MAX_RUPEES'
+```
+
+What is known of a site and of a person on it, and the research done before an
+order, need migrations `0130_site_dossiers.sql` and `0131_site_research.sql`
+(`./deploy/migrate.sh 0130`, then `0131`); without them nothing of that is kept and
+sites work as before (`docs/sites.md` "Knowing the site", `docs/site-research.md`).
 
 With `WEB_BROWSER=local` on, sites are signed in to in this server's browser,
 even from a phone that could hold the sign-in itself, so they are looked at

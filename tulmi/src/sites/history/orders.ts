@@ -27,7 +27,7 @@ export const LINKS_START = "[x0-links]";
 export const LINKS_END = "[/x0-links]";
 
 /** What one read may cost: a tiny model on a long page. The ceiling, not a budget anybody thinks about. */
-export const SITE_ORDERS_PAISE = 60;
+export const SITE_ORDERS_PAISE = 150;
 
 const PAGE_CHARS = 14_000;
 const ORDERS_MAX = 40, ITEMS_MAX = 12, PLACE_MAX = 80, AREA_MAX = 60, DISH_MAX = 80, LINKS_MAX = 40;

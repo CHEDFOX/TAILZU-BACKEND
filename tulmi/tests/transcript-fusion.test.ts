@@ -75,7 +75,7 @@ describe("assist prompt — reconciliation block", () => {
 
   it("allows taking the better reading where they differ — the point of fusing", () => {
     expect(withAlt()).toMatch(/keep what they agree on/i);
-    expect(withAlt()).toMatch(/take the plausible reading where they differ/i);
+    expect(withAlt()).toMatch(/take the reading that makes sense there/i);
   });
 
   it("breaks ties toward the primary recognizer", () => {

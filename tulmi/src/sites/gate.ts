@@ -50,6 +50,20 @@ export function mayUseCloudBrowser(userId: string): boolean {
   return only.length === 0 || only.includes(userId.toLowerCase());
 }
 
+/**
+ * THIS PERSON'S CASH ON DELIVERY ORDER MAY BE PLACED FOR THEM (SITE_COD_PLACE, off; sites/history/checkout.ts): the browser
+ * gates above, and the switch. Off, the checkout stops with the order ready and the last press is theirs.
+ */
+export function mayPlaceCod(userId: string): boolean {
+  if (!mayUseCloudBrowser(userId)) return false;
+  try { return getConfig().SITE_COD_PLACE; } catch { return false; }
+}
+
+/** The most an order placed for them may total, in rupees (SITE_COD_MAX_RUPEES). */
+export function codMaxRupees(): number {
+  try { return getConfig().SITE_COD_MAX_RUPEES; } catch { return 3000; }
+}
+
 /** Names that are never a public site: this machine, the network behind it, and the names set aside for tests and examples. */
 const NOT_PUBLIC = /(^|\.)(localhost|localdomain|local|internal|intranet|lan|home|corp|private|test|example|invalid|onion|arpa)$/;
 

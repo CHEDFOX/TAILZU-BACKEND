@@ -121,7 +121,7 @@ describe("the two marks", () => {
 describe("the Talk door", () => {
   beforeEach(() => resetAreaTablesForTests());
 
-  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown } = {}) {
+  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; orders?: unknown } = {}) {
     const app = Fastify();
     const asked: Array<Record<string, unknown>> = [];
     // The front door, stubbed: what it decides is its own business and is tested in front-*.test.ts. What is tested here
@@ -148,7 +148,7 @@ describe("the Talk door", () => {
     let clock = Date.UTC(2026, 10, 2, 9, 0, 0);
     const parts = botsAreaParts({ bots, connectors: null, now: () => (clock += 1000) });
     const threads = { contacts: async () => ({ people: [{ userId: "u-mom", name: "Mom", spaces: ["s1"], bot: null }] }) } as never;
-    registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}) });
+    registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}), ...(o.orders !== undefined ? { orders: () => o.orders as never } : {}) });
     const say = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: who, payload });
     // `session` names one conversation to read instead of whichever is current (routes/bots/botsTalk.ts).
     const read = (o: { session?: string } = {}) => app.inject({
@@ -225,6 +225,58 @@ describe("the Talk door", () => {
     expect(r.statusCode).toBe(429);
     expect(r.json().code).toBe("daily_limit");
     expect((await t.read()).json().turns).toEqual([]);
+  });
+
+  describe("a thing named to order, researched (did.research)", () => {
+    const RUN = "5f0c2a1e-8d1b-4c4e-9a51-2b7f6c3d9e10";
+    /** Talk's orders, faked: a research run for a named thing, the area it asks for, and the words it was asked with. */
+    function orders(o: { answer?: (id: string, said: string) => { line: string; research: string } | null } = {}) {
+      const planned: Array<{ words: string; phone?: boolean }> = [];
+      const answered: Array<{ id: string; said: string }> = [];
+      return {
+        planned, answered,
+        plan: async (_u: string, words: string, _tz: number, x?: { phone?: boolean }) => {
+          planned.push({ words, ...(x?.phone !== undefined ? { phone: x.phone } : {}) });
+          if (/biryani/i.test(words)) return { options: [], research: RUN, line: "Which area should it come to? Tell me your area and city, and I'll find the best biryani near you." };
+          return null;
+        },
+        ...(o.answer ? { answer: async (_u: string, id: string, said: string) => { answered.push({ id, said }); return o.answer!(id, said); } } : {}),
+      };
+    }
+
+    it("keeps the run's id on the turn, and tells the planner whether a phone asked", async () => {
+      const f = orders();
+      const t = served({ orders: f });
+      await t.say({ message: "order the best biryani" });
+      await t.say({ message: "order the best biryani", device: "desktop" });
+      expect(f.planned.map((p) => p.phone)).toEqual([true, false]);
+      expect(t.asked).toHaveLength(0);
+      const turns = (await t.read()).json().turns as Array<{ role: string; text: string; did?: Record<string, unknown> }>;
+      expect(turns[1]).toMatchObject({ role: "bot", did: { research: RUN } });
+      expect(turns[1]!.text).toMatch(/^Which area should it come to\?/);
+    });
+
+    it("hands a short reply after a research turn to the run first", async () => {
+      const f = orders({ answer: (id) => ({ line: "Got it. Finding the best biryani near Koramangala Bengaluru.", research: id }) });
+      const t = served({ orders: f });
+      await t.say({ message: "order the best biryani" });
+      await t.say({ message: "Koramangala, Bengaluru" });
+      expect(f.answered).toEqual([{ id: RUN, said: "Koramangala, Bengaluru" }]);
+      const turns = (await t.read()).json().turns as Array<{ text: string; did?: Record<string, unknown> }>;
+      expect(turns[3]).toMatchObject({ text: "Got it. Finding the best biryani near Koramangala Bengaluru.", did: { research: RUN } });
+      expect(t.asked).toHaveLength(0);
+    });
+
+    it("plans again with the earlier words when the run does not take the reply", async () => {
+      const f = orders({ answer: () => null });
+      const t = served({ orders: f });
+      await t.say({ message: "order the best biryani" });
+      await t.say({ message: "veg" });
+      expect(f.answered).toHaveLength(1);
+      expect(f.planned.map((p) => p.words)).toEqual(["order the best biryani", "veg", "order the best biryani. veg"]);
+      const turns = (await t.read()).json().turns as Array<{ did?: Record<string, unknown> }>;
+      expect(turns[3]!.did).toEqual({ research: RUN });
+    });
   });
 
   it('"/new" starts nothing and asks nothing: the chat stays one', async () => {
@@ -430,7 +482,8 @@ describe("Talk's screen", () => {
     // placeholder, and the column stopped at 760 — the bar sat a third of the way across a wide window. The key is in the
     // box now, small, at its left, and the box runs the whole width.
     const { MENTION_COMMANDS_CAPABILITY } = await import("../../shared/types/sdui.js");
-    const can = { has: (c: string) => c !== MENTION_COMMANDS_CAPABILITY } as unknown as Set<string>;
+    // A window that is out: no BoxFiles either (with it the box holds the files and stands in the page's column without growing).
+    const can = { has: (c: string) => c !== MENTION_COMMANDS_CAPABILITY && c !== "BoxFiles" } as unknown as Set<string>;
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "desktop", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can, desk: { pages: true, notes: true }, files: true,

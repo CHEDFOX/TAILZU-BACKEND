@@ -63,23 +63,33 @@ import { registerPlanShareRoutes } from "./routes/bots/botsPlanShare.js";
 import { registerSitesRoutes } from "./routes/bots/botsSites.js";
 import { startSitesClock } from "./sites/clock.js";
 import { Panels } from "./sites/panel.js";
-import { cloudBrowserOn, setServerBrowser } from "./sites/gate.js";
+import { cloudBrowserOn, setServerBrowser, siteOf } from "./sites/gate.js";
 import { SITE_READ_PAISE } from "./sites/read.js";
 import { Sites } from "./sites/service.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
 import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
+import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
+import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
 import { SiteHistories } from "./sites/history/service.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
-import { readOrderAsk } from "./sites/history/ask.js";
+import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
+import { historyStore } from "./sites/history/store.js";
 import { catalogFor } from "./sites/catalog.js";
 import { planLine, planOrder, starterPicks, wantsNew } from "./sites/history/plan.js";
 import { SITE_TASTE_PAISE } from "./sites/history/taste/profile.js";
-import { SITE_DISCOVER_PAISE } from "./sites/history/taste/discover.js";
+import { SITE_DISCOVER_PAISE, nearWords, type Hit, type Page } from "./sites/history/taste/discover.js";
+import { SiteDossiers } from "./sites/dossier/service.js";
+import { SITE_FACTS_PAISE } from "./sites/dossier/facts.js";
+import type { PayWay } from "./sites/dossier/types.js";
+import { searchUrlOf } from "./sites/known.js";
+import { SiteResearch } from "./sites/research/service.js";
+import { SITE_CANDIDATES_PAISE } from "./sites/research/candidates.js";
+import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
 import { readPage } from "./web/reader.js";
 import { photosFromConfig } from "./discover/photos.js";
@@ -634,6 +644,15 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     // Their taste is worked out from the orders (taste/profile.ts), and new places are found for it on the web and vouched for
     // by reviewers' own words (taste/discover.ts): the same search and reader the review reader uses (discover/server.ts).
     const sitePhotos = photosFromConfig();
+    // The open web, searched and read: for new places (discover) and for what buyers wrote about a thing (research).
+    const webFind = async (query: string, limit: number): Promise<Hit[]> => {
+      const out = await webSearch(query, { limit, depth: "quick", env: searchEnvFromConfig() });
+      return out.results.map((r) => ({ title: r.title, url: r.url, ...(typeof r.published === "number" ? { published: r.published } : {}) }));
+    };
+    const webRead = async (url: string, maxChars: number): Promise<Page | null> => {
+      const page = await readPage(url, { maxChars, purpose: "user" }).catch(() => null);
+      return page ? { url: page.finalUrl || page.url, text: page.text } : null;
+    };
     const histories = new SiteHistories({
       read: { maxPaise: SITE_ORDERS_PAISE },
       taste: { maxPaise: SITE_TASTE_PAISE },
@@ -647,16 +666,47 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
             return got ? { url: got.tile ?? got.url, ...(got.credit ? { credit: got.credit } : {}) } : null;
           },
         } : {}),
-        async find(query, limit) {
-          const out = await webSearch(query, { limit, depth: "quick", env: searchEnvFromConfig() });
-          return out.results.map((r) => ({ title: r.title, url: r.url, ...(typeof r.published === "number" ? { published: r.published } : {}) }));
-        },
-        async read(url, maxChars) {
-          const page = await readPage(url, { maxChars, purpose: "user" }).catch(() => null);
-          return page ? { url: page.finalUrl || page.url, text: page.text } : null;
-        },
+        find: webFind,
+        read: webRead,
       },
     });
+    // What is known of them on each site (src/sites/dossier, docs/sites.md "Knowing the site"): where it delivers to, how
+    // they can pay, what they saved and have in the cart, read on their phone from time to time. What is known of the sites
+    // themselves (what each is for, where its search is) is read into memory before the server listens.
+    const dossiers = new SiteDossiers({ facts: { maxPaise: SITE_FACTS_PAISE } });
+    await dossiers.load();
+    // Where they are, for a site: what the site delivers to or they said, else the area their orders went to (taste/profile.ts).
+    const nearFor = async (userId: string, site: string): Promise<string | undefined> => {
+      const said = await dossiers.near(userId, site).catch(() => undefined);
+      if (said) return said;
+      const others = (await histories.histories(userId).catch(() => [])).map((h) => h.site).filter((s) => s !== site);
+      for (const s of [site, ...others]) {
+        const taste = (await historyStore().insight(userId, s).catch(() => ({ taste: undefined }))).taste;
+        const words = taste ? nearWords(taste) : "";
+        if (words) return words;
+      }
+      return undefined;
+    };
+    // Research before an order (src/sites/research): the site's own search read on the phone, what buyers wrote read on the
+    // open web with the same search and reader as discover, and the best of a few picked for them.
+    const research = new SiteResearch({
+      searchUrl: searchUrlOf,
+      histories: (userId) => histories.histories(userId),
+      taste: async (userId, site) => (await historyStore().insight(userId, site)).taste,
+      logins: (userId) => sites.logins(userId),
+      near: nearFor,
+      saveNear: (userId, site, near) => dossiers.saveNear(userId, site, near),
+      candidates: { maxPaise: SITE_CANDIDATES_PAISE },
+      reviews: { find: webFind, read: webRead, maxPaise: SITE_VERDICT_PAISE },
+    });
+    // A site's dossier and research go with its history, and with signing out of it; neither failing fails the other.
+    const forgetLearned = async (userId: string, site: string): Promise<void> => {
+      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site))]);
+    };
+    // The ways to pay a site showed, as a bot says them.
+    const PAY_WORDS: Readonly<Record<PayWay, string>> = {
+      cod: "cash on delivery", upi: "UPI", card: "card", netbanking: "net banking", wallet: "wallet", emi: "EMI", giftcard: "gift card",
+    };
     // What Talk's bot knows of them, and the one thing it may do: watch one more page (read only, bots/ports.ts BotSites).
     botSites = {
       snapshot: async (userId) => ({
@@ -671,6 +721,16 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         ...(h.readAt ? { readAt: h.readAt } : {}), ...(h.outcome ? { outcome: h.outcome } : {}),
       })),
       readNow: (userId, site) => sites.readOrdersNow(userId, site),
+      // What is known of them on each site, for the bot's lines about a site and its site_about tool (bots/run.ts, bots/tools.ts).
+      about: async (userId) => (await dossiers.dossiers(userId)).map((d) => ({
+        site: d.site, name: d.name, category: d.category,
+        ...(d.deliversTo ? { deliversTo: d.deliversTo } : {}),
+        ...(d.pays?.length ? { pays: d.pays.map((p) => PAY_WORDS[p]) } : {}),
+        ...(d.saved?.length ? { saved: d.saved.slice(0, 5).map((x) => x.name) } : {}),
+        ...(d.cart?.length ? { cart: d.cart.slice(0, 5).map((x) => x.name) } : {}),
+        canSearch: d.canSearch, canOrder: kindOf(d.site).cart !== null,
+        ...(d.readAt ? { readAt: d.readAt } : {}),
+      })),
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
@@ -682,17 +742,37 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       sites, ...(panels ? { panels } : {}),
       // A site's name we do not know, looked up on Find ("Connect a site", sites/find.ts webSites).
       webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
+      forget: forgetLearned,
     });
-    registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId) });
+    registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId), forget: forgetLearned });
+    registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
+    registerSiteResearchRoutes(app, botsAreaDeps, { research });
     talkOrders = {
-      plan: async (userId, words, tz) => {
-        const ask = readOrderAsk(words);
+      plan: async (userId, words, tz, o) => {
+        // Words that are no ask cost nothing more: the sites only name a site in an ask already heard.
+        if (!readOrderAsk(words)) return null;
+        // The sites they are signed in to: a site among them is heard by name ("a kurta from myntra").
+        const logins = (await sites.logins(userId).catch(() => [])).filter((l) => !l.needsSignIn);
+        const ask = readOrderAsk(words, { sites: logins.map((l) => l.site) });
         if (!ask) return null;
         const had = await histories.histories(userId);
+        const ordered = had.some((h) => h.orders.some((x) => !x.cancelled));
+        // A THING THEY NAMED, new to them or asked for at its best: researched on the site, on the phone, before any card.
+        // Only a phone can read the site's search; anything else is answered as it was before research existed.
+        if (o?.phone && ask.want.length && !ask.usual && !ask.last && (!ordered || wantsNew(had, ask) || asksForBest(words))) {
+          const row = await research.start(userId, ask, words, tz).catch(() => null);
+          if (row) {
+            const name = catalogFor(row.site)?.name ?? row.site;
+            const want = row.brief.want;
+            const line = row.state === "asking"
+              ? `Which area should it come to? Tell me your area and city, and I'll find the best ${want} near you.`
+              : `Finding the best ${want} on ${name} for you. I'm looking at what ${name} has, then at what people who bought it say.`;
+            return { options: [], research: row.id, line };
+          }
+        }
         // No orders read yet: the site they are signed in to, opened for them, rather than the door's "I can't".
         // "A record with no orders in it" is nothing to plan from either (the read ran and found none): the same road.
-        if (!had.some((h) => h.orders.some((o) => !o.cancelled))) {
-          const logins = (await sites.logins(userId).catch(() => [])).filter((l) => !l.needsSignIn);
+        if (!ordered) {
           // A site held on this phone whose orders can be read: read them now, on the phone, and answer with the picks then.
           const readable = logins.find((l) => l.onPhone && historySite(l.site) && (!ask.site || ask.site === l.site) && (!ask.kind || kindOf(l.site).kind === ask.kind));
           // Only while that read is really due: one that ran and found nothing is not waited on again.
@@ -708,6 +788,14 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         const live = wantsNew(had, ask) ? await histories.discoverFor(userId, ask.want.join(" ")).catch(() => []) : [];
         const options = planOrder(had, ask, Date.now(), tz, live);
         return options.length ? { options, line: planLine(options) } : null;
+      },
+      // The area a research run asked for, said in words: kept for that site, and the run carries on reading.
+      answer: async (userId, researchId, said) => {
+        const view = await research.answer(userId, researchId, said).catch(() => null);
+        if (!view) return null;
+        const near = (await dossiers.near(userId, view.site).catch(() => undefined))
+          ?? said.replace(/[^\p{L}\p{N} ,-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80).trim();
+        return { line: `Got it. Finding the best ${view.want} near ${near}.`, research: view.id };
       },
     };
     // The clock only has something to do with a browser of its own: logins held on a phone are read by the phone.
