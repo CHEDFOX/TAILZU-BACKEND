@@ -143,8 +143,8 @@ export const MOOD_SPECS: Record<Mood, MoodSpec> = {
     sky: "sunset", skyStrength: 0.25, sun: { height: 9, turn: 105 },
     sunLamp: { e: 3.2, colour: K(3300), angle: 1.2 },
     lamps: [{ kind: "area", az: 14, el: 14, dist: 3.8, size: 3.0, colour: K(7000), e: 0.32 }],
-    backdrop: "floor", ground: "#54463a", groundRough: 0.95,
-    target: 0.2, contrast: "medium", tint: "warm", bloom: 0.38, vignette: 0.25, grain: 0.06, haze: 0.04,
+    backdrop: "floor", ground: "#4d4a45", groundRough: 0.95,
+    target: 0.2, contrast: "medium", tint: "neutral", bloom: 0.38, vignette: 0.25, grain: 0.06, haze: 0.04,
   },
   // A high sun, hard shadows underneath, a blue sky filling them. Bright, clean, plain.
   noon: {

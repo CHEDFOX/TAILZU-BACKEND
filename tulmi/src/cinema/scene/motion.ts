@@ -99,7 +99,7 @@ export type WeatherKind = (typeof WEATHER)[number];
 export interface Weather {
   kind: WeatherKind;
   amount: number;
-  /** Metres a second, as a steady push on every particle. */
+  /** Metres a second every particle is carried at, on top of its own fall. */
   wind?: Vec3;
 }
 

@@ -314,7 +314,7 @@ describe("weather", () => {
 
   it.each(["rain", "snow", "dust", "embers", "leaves"])("writes %s as an emitter that instances a small shape, inside the script's own tail", (kind) => {
     const s = scriptFor(checkScene({ ...BASE, weather: { kind, amount: 0.5 } }).scene);
-    expect(s).toContain(`weather("${kind}",`);
+    expect(s).toContain(`weather(24, "${kind}",`);
     expect(s).toContain("bake_all");
     compiles(s);
     expect(scriptFor(checkScene({ ...BASE, weather: { kind, amount: 0.5 } }).scene)).toBe(s);

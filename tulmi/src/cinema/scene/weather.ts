@@ -51,10 +51,10 @@ interface Look {
 }
 
 const LOOKS: Record<WeatherKind, Look> = {
-  rain: { speed: -11, height: 7, density: 14, shape: "streak", size: [0.0035, 0.0035, 0.16], colour: "#cfe2ff", glow: 2.5, drift: 0, tumble: 0 },
-  snow: { speed: -1.1, height: 6, density: 9, shape: "ball", size: [0.014, 0.014, 0.014], colour: "#ffffff", glow: 1.4, drift: 0.35, tumble: 0 },
+  rain: { speed: -11, height: 7, density: 14, shape: "streak", size: [0.005, 0.005, 0.17], colour: "#cfe2ff", glow: 8, drift: 0, tumble: 0 },
+  snow: { speed: -1.1, height: 6, density: 16, shape: "ball", size: [0.014, 0.014, 0.014], colour: "#ffffff", glow: 1.4, drift: 0.35, tumble: 0 },
   dust: { speed: -0.04, height: 2.2, density: 6, shape: "ball", size: [0.005, 0.005, 0.005], colour: "#fff1d0", glow: 3, drift: 4, tumble: 0 },
-  embers: { speed: 0.9, height: 0, density: 1.2, shape: "ball", size: [0.009, 0.009, 0.009], colour: "#ff7a1a", glow: 14, drift: 0.9, tumble: 0 },
+  embers: { speed: 0.9, height: 0, density: 3, shape: "ball", size: [0.012, 0.012, 0.012], colour: "#ff4a0a", glow: 5, drift: 0.9, tumble: 0 },
   leaves: { speed: -1.3, height: 5, density: 0.35, shape: "leaf", size: [0.05, 0.035, 0.002], colour: "#b5601c", glow: 0, drift: 0.6, tumble: 3 },
 };
 
@@ -71,7 +71,7 @@ export function weatherWarm(scene: Scene): number {
   return Math.round(lifeSeconds(LOOKS[scene.weather.kind]) * fps);
 }
 
-const WEATHER_PY = `def weather(kind, count, centre, reach, top, speed, life, start, end, shape, size, colour, glow, drift, tumble, wind):
+const WEATHER_PY = `def weather(fps, kind, count, centre, reach, top, speed, life, start, end, shape, size, colour, glow, drift, tumble, wind):
     """An emitter plane over the shot, and one small shape instanced on every particle it lets go. The particles are given their speed
     straight (no gravity, no air to fight), so how fast rain falls is a number we chose, not what a solver settled on."""
     bm_ = bpy.data.meshes.new("weather-sky")
@@ -114,18 +114,23 @@ const WEATHER_PY = `def weather(kind, count, centre, reach, top, speed, life, st
     st.emit_from = "FACE"
     st.use_emit_random = True
     st.distribution = "RAND"
-    st.normal_factor = speed
+    # How far a particle goes in a frame is its velocity times the time step, which Blender fixes at a 25th of a second unless told: so it is
+    # told, and a speed in metres a second is the speed on any frame rate. Straight along z, whichever way the emitter's face points.
+    st.timestep = 1.0 / fps
+    st.normal_factor = 0.0
+    # The wind is a speed every particle is carried at, on top of its own fall: it blows from the first frame, and nothing has to build up.
+    st.object_align_factor = (wind[0], wind[1], speed + wind[2])
     st.factor_random = abs(speed) * drift * 0.5
     st.object_factor = 0.0
     st.render_type = "OBJECT"
     st.instance_object = drop
     st.particle_size = 1.0
-    st.size_random = 0.35
+    st.size_random = 0.2
     st.show_unborn = False
     st.use_dead = False
-    st.use_render_emitter = False
+    sky.show_instancer_for_render = False
+    sky.show_instancer_for_viewport = False
     st.effector_weights.gravity = 0.0
-    st.acceleration = tuple(wind)
     if tumble > 0:
         st.use_rotations = True
         st.rotation_mode = "NONE"
@@ -149,19 +154,26 @@ export function weatherPy(scene: Scene): string {
   const c = scene.camera;
   const dist = Math.hypot(c.at[0] - c.to[0], c.at[1] - c.to[1], c.at[2] - c.to[2]);
   // Half the width the camera takes in at the middle of the shot, and more: weather is deepest where it is furthest from the lens.
-  const reach = Math.min(60, Math.max(4, dist * 1.1));
+  const wind = w.wind ?? [0, 0, 0];
+  const life = lifeSeconds(look);
+  // A wind carries what falls sideways while it falls: the sky is let go upwind of the shot, and made wider by how far it is carried.
+  const carried = Math.hypot(wind[0], wind[1]) * life * 0.5;
+  const reach = Math.min(60, Math.max(4, dist * 1.1) + carried);
   const area = (2 * reach) ** 2;
   const count = Math.min(CAPS.weatherParticles, Math.max(20, Math.round(w.amount * look.density * area)));
-  const life = lifeSeconds(look);
   const fps = scene.move?.fps ?? 24;
   const frames = scene.move ? Math.max(1, Math.round(scene.move.seconds * scene.move.fps)) : 1 + Math.round((scene.physics?.settle ?? 3) * fps);
-  const centre: Vec3 = [(c.at[0] + c.to[0]) / 2, (c.at[1] + c.to[1]) / 2, 0];
+  const centre: Vec3 = [(c.at[0] + c.to[0]) / 2 - (wind[0] * life) / 2, (c.at[1] + c.to[1]) / 2 - (wind[1] * life) / 2, 0];
   // Rain and snow start well above the shot; embers start at the ground (z = 0); dust hangs where the camera looks.
   const top = w.kind === "embers" ? 0.05 : w.kind === "dust" ? c.to[2] + look.height * 0.2 : Math.max(c.to[2], c.at[2]) + look.height;
-  const wind = w.wind ?? [0, 0, 0];
   const warm = weatherWarm(scene);
+  // Small things are sub-pixel from far away: they are drawn larger the further the camera stands, so weather reads at any distance.
+  const seen = Math.max(1, dist / 6);
   return [
     "", `# ---- weather: ${w.kind}`, WEATHER_PY,
-    `weather(${py(w.kind)}, ${count}, ${v3(centre)}, ${n(reach)}, ${n(top)}, ${n(look.speed)}, ${n(life * fps)}, ${1 - warm}, ${frames}, ${py(look.shape)}, ${v3(look.size)}, ${rgb(look.colour)}, ${n(look.glow)}, ${n(look.drift)}, ${n(look.tumble)}, ${v3(wind)})`,
+    `try:`,
+    `    weather(${fps}, ${py(w.kind)}, ${count}, ${v3(centre)}, ${n(reach)}, ${n(top)}, ${n(look.speed)}, ${n(life * fps)}, ${1 - warm}, ${frames}, ${py(look.shape)}, ${v3(look.size.map((x) => x * seen) as Vec3)}, ${rgb(look.colour)}, ${n(look.glow)}, ${n(look.drift)}, ${n(look.tumble)}, ${v3(wind)})`,
+    `except Exception as e:`,
+    `    print("cinema: no weather (", e, ")")`,
   ].join("\n");
 }
