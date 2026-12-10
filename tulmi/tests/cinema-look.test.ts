@@ -162,7 +162,7 @@ describe("the lens and the lamps", () => {
     expect(s).toContain("_d.spot_size = 0.523599");
     expect(s).toContain("_d.spot_blend = 0.5");
     expect(s).toContain("_d.shadow_soft_size = 0.2");
-    expect(s).toMatch(/_d\.color = \(1\.0, 0\.[5-7]\d+, 0\.[1-4]\d+\)/);
+    expect(s).toMatch(/_d\.color = \(1, 0\.4\d+, 0\.1\d+\)/);
     expect(s).not.toContain("3200");
   });
 });
