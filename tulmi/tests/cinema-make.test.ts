@@ -508,9 +508,10 @@ describe("a complex job builds each prop on its own, then lays them out by name"
     expect(fix.user).toContain("Mood: candle.");
     expect(made.rounds.map((x) => x.asked)).toEqual(["whole", "patch"]);
 
-    const first = checkScene(LAYOUT([["chair-1", "chair", [1, 1, 0]], ["table-1", "table", [0, 0, 0]]]), { props: ["chair", "table"] }).scene;
+    // the plan's mood goes on a layout that came without one
+    const asLaid = LAYOUT([["chair-1", "chair", [1, 1, 0]], ["table-1", "table", [0, 0, 0]]]);
+    const first = checkScene({ ...asLaid, look: { ...(asLaid.look as object), mood: "candle" } }, { props: ["chair", "table"] }).scene;
     const was = JSON.parse(JSON.stringify(first)) as typeof first;
-    was.look.mood = "candle"; // the plan's mood goes on a layout that came without one
     const now = JSON.parse(JSON.stringify(made.layout)) as typeof first;
     now.objects.find((o) => o.id === "chair-1")!.at = was.objects.find((o) => o.id === "chair-1")!.at;
     expect(now).toEqual(was);
