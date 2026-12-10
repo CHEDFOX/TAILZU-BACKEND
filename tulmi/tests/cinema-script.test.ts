@@ -276,9 +276,12 @@ describe("rise and truck", () => {
     expect(scriptFor(move("truck", -2))).toContain("_step = _right * -2");
   });
 
-  it("aims at where the camera looks, and the other moves have no constraint", () => {
-    expect(scriptFor(move("rise", 1))).toContain("bpy.ops.object.empty_add(location=(0, 0, 0.5))");
-    for (const kind of ["turntable", "orbit", "push"]) expect(scriptFor(move(kind, 1))).not.toContain("constraints.new");
+  it("always aims the camera at AIM, an empty where it looks, by one Track To, whatever the move", () => {
+    for (const kind of ["rise", "truck", "turntable", "orbit", "push"]) {
+      const py = scriptFor(move(kind, 1));
+      expect(py).toContain("AIM.location = (0, 0, 0.5)");
+      expect(py.split('constraints.new("TRACK_TO")').length - 1).toBe(1);
+    }
   });
 
   it("is the same text twice, and Python, and a preview of it is one picture", () => {

@@ -321,6 +321,7 @@ function objectPy(o: Obj, parent: string | null, lines: string[], seq: { i: numb
     lines.push(`${v}.matrix_parent_inverse = ${parent}.matrix_world.inverted()`);
   }
   lines.push(`ALL.append(${v})`);
+  lines.push(`BY[${py(o.id)}] = ${v}`);
 
   for (const p of o.parts ?? []) objectPy(p, v, lines, seq);
 }
@@ -405,7 +406,15 @@ function cameraPy(scene: Scene): string {
     `S.collection.objects.link(CAM)`,
     `S.camera = CAM`,
     `CAM.location = ${v3(at)}`,
-    `point_at(CAM, ${v3(to)})`,
+    // It looks at AIM, an empty where `camera.to` is, by a Track To: so anything that moves where the camera STANDS (a move, its keys)
+    // or what it looks AT (AIM's own keys, a thing it follows) never has to turn it by hand.
+    `AIM = bpy.data.objects.new("aim", None)`,
+    `S.collection.objects.link(AIM)`,
+    `AIM.location = ${v3(to)}`,
+    `_c = CAM.constraints.new("TRACK_TO")`,
+    `_c.target = AIM`,
+    `_c.track_axis = "TRACK_NEGATIVE_Z"`,
+    `_c.up_axis = "UP_Y"`,
   ];
   if (blur) {
     lines.push(`_cd.dof.use_dof = True`);
@@ -458,15 +467,8 @@ function movePy(scene: Scene): string {
     lines.push(`CAM.location = _from + _dir * ${n(move.amount ?? 1)}`);
     lines.push(`CAM.keyframe_insert("location", frame=${frames})`);
   } else if (move.kind === "rise" || move.kind === "truck") {
-    // A crane up, or a slide to the side, and the camera never stops looking at what it looks at: a Track To to an empty where
-    // `camera.to` is, so only where it STANDS moves. Blender's own eased keyframes (no interpolation set) start and stop gently.
-    lines.push(`bpy.ops.object.empty_add(location=${to})`);
-    lines.push(`AIM = bpy.context.view_layer.objects.active`);
-    lines.push(`AIM.name = "aim"`);
-    lines.push(`_c = CAM.constraints.new("TRACK_TO")`);
-    lines.push(`_c.target = AIM`);
-    lines.push(`_c.track_axis = "TRACK_NEGATIVE_Z"`);
-    lines.push(`_c.up_axis = "UP_Y"`);
+    // A crane up, or a slide to the side, and the camera never stops looking at what it looks at (AIM, cameraPy), so only where it
+    // STANDS moves. Blender's own eased keyframes (no interpolation set) start and stop gently.
     lines.push(`_from = Vector(${v3(scene.camera.at)})`);
     if (move.kind === "rise") {
       lines.push(`_step = Vector((0, 0, ${n(move.amount ?? 1)}))`);
@@ -526,7 +528,7 @@ export function scriptFor(scene: Scene, o: ScriptOpts = {}): string {
   const still = preview || o.frame !== undefined || !scene.move;
 
   const patterned = Object.values(scene.materials).some((m) => m.pattern);
-  const lines: string[] = [HEAD, ...(patterned ? [PATTERN_PY] : []), "", "ALL = []", materialsPy(scene.materials), "", "# ---- what is in it"];
+  const lines: string[] = [HEAD, ...(patterned ? [PATTERN_PY] : []), "", "ALL = []", "# Every object by its id, and the copies made of one (repeat, scatter), for whatever comes after the building: motion, bodies, cuts.", "BY = {}", "COPIES = {}", materialsPy(scene.materials), "", "# ---- what is in it"];
   const seq = { i: 0 };
   for (const ob of scene.objects) objectPy(ob, null, lines, seq);
 

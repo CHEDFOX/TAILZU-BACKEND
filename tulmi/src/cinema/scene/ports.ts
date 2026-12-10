@@ -35,6 +35,11 @@ export interface RenderJob {
   timeoutMs: number;
   /** Name → where that asset is, for the machine that runs it. A scene only ever names things. */
   assets?: Record<string, string>;
+  /**
+   * The person's own things the scene names (library.ts), as bytes: the runner writes each into the render's own folder and adds it to
+   * the script's ASSETS under its name, so a machine that is not this one has them too. `ext` is the file's kind, without the dot.
+   */
+  files?: Record<string, { bytes: Buffer; ext: string }>;
   /** Keep the .blend the script saves, and hand it back. */
   wantBlend?: boolean;
   /** The script exports scene.glb (script.ts glb): read it back if it is there. Not having one is not a failure. */
@@ -47,6 +52,17 @@ export type RenderOut =
 
 /** Anywhere Blender can be run. The loop never knows which. */
 export type Render = (job: RenderJob) => Promise<RenderOut>;
+
+/**
+ * THE PERSON'S OWN THINGS a scene may name: models they brought and images for surfaces (library.ts). The loop is handed one, tells the
+ * scene model what is in it, and fetches only what a scene names. A scene only ever holds the NAME.
+ */
+export interface Library {
+  /** What may be named, each with a line the scene model reads: what it is and how big. */
+  list: { name: string; kind: "model" | "image"; note: string }[];
+  /** The file behind a name, or null when it is not there any more. */
+  fetch(name: string): Promise<{ bytes: Buffer; ext: string } | null>;
+}
 
 /** Something kept, as the creation's record holds it. */
 export interface Kept {
