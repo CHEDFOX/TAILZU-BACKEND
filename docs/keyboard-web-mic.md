@@ -33,3 +33,13 @@ The config builder is `experience/keyboard/micRoute.ts`. It also keeps the route
 
 Any failure on the phone (the page will not load, the microphone is refused, no `ready` within 2.5 s, empty text, an upload
 error) makes the keyboard stop trying until it is reloaded and take the app route. Phone side: `TAILZU-FRONTEND/app/targets/keyboard/README.md`.
+
+## Limits you can change from the server
+
+The keyboard reads three limits as knobs, so they change without a new build:
+
+- `kb.mic.page.startSec` (4) — how long it waits for the recorder to start before falling back to opening the app. Kept between 1 and 15.
+- `kb.mic.page.maxSec` (120) — the longest one recording may run before it stops by itself. Kept between 10 and 600.
+- `kb.mic.page.stopSec` (10) — how long it waits for the audio after the stop tap. Kept between 2 and 30.
+
+The keyboard holds each value inside its range whatever the server sends.
