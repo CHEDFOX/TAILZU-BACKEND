@@ -3,17 +3,15 @@ import type { SiteEntry } from "../catalog.js";
 
 /**
  * What a site is for, as a row says it. Each is read as a kind of site by catalog.ts categoryOf: the first twelve are
- * sites/known.ts's kinds by name; Insurance is finance, Utilities bills; the rest (streaming, government, health, jobs,
- * property, cars, gaming, news, apps, home services) are "other" to orders and research, and only words to the search.
+ * sites/known.ts's kinds by name; Streaming is "other" to orders and research, and only words to the search. Only sites the
+ * app can act on are listed (docs/sites.md "The directory": what is left out, and why).
  */
 export type DirectoryCategory =
   | "Food" | "Grocery" | "Shopping" | "Fashion" | "Pharmacy" | "Travel" | "Stays" | "Tickets" | "Parcels"
-  | "Bills" | "Finance" | "Learning" | "Streaming"
-  | "Utilities" | "Insurance" | "Government" | "Health" | "Jobs" | "Property" | "Cars" | "Gaming" | "News" | "Apps" | "Home services";
+  | "Bills" | "Finance" | "Streaming";
 
 export const DIRECTORY_CATEGORIES: readonly DirectoryCategory[] = [
-  "Food", "Grocery", "Shopping", "Fashion", "Pharmacy", "Travel", "Stays", "Tickets", "Parcels", "Bills", "Finance", "Learning", "Streaming",
-  "Utilities", "Insurance", "Government", "Health", "Jobs", "Property", "Cars", "Gaming", "News", "Apps", "Home services",
+  "Food", "Grocery", "Shopping", "Fashion", "Pharmacy", "Travel", "Stays", "Tickets", "Parcels", "Bills", "Finance", "Streaming",
 ];
 
 export interface Row {

@@ -138,16 +138,10 @@ export const SITE_CATALOG: readonly SiteEntry[] = [...KNOWN_IN_FULL, ...DIRECTOR
 
 const norm = (s: string): string => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ");
 
-/** Directory labels that are one of known.ts's kinds by another name: an insurer is finance, a power company bills. */
-const AS_KIND: Readonly<Record<string, SiteCategory>> = { insurance: "finance", utilities: "bills" };
-
-/**
- * What a site is for, as the rest of sites knows kinds (known.ts): its category lower-cased, Insurance as finance and
- * Utilities as bills, and "other" for the rest (Streaming, Government, Health, Jobs…).
- */
+/** What a site is for, as the rest of sites knows kinds (known.ts): its category lower-cased, and "other" for "Streaming". */
 export function categoryOf(e: Pick<SiteEntry, "category">): SiteCategory {
   const c = e.category.toLowerCase();
-  return AS_KIND[c] ?? (isCategory(c) ? c : "other");
+  return isCategory(c) ? c : "other";
 }
 
 // ------------------------------------------------------------------------------------------------ where it is in demand
@@ -254,23 +248,9 @@ const KIND_WORDS: Readonly<Partial<Record<SiteCategory, readonly string[]>>> = {
   finance: ["wallet", "payments", "money", "transfer"],
   learning: ["learn", "learning", "course", "courses", "classes", "study", "exam", "language"],
 };
-/**
- * The words of the labels that are not a kind of their own (catalog categoryOf reads them as "other", or as a kind by another
- * name), keyed by the label lower-cased: "passport" finds Government sites, "doctor" Health ones.
- */
+/** "Streaming" is "other" as a kind, so its own words are kept apart, keyed by the label lower-cased. */
 const LABEL_WORDS: Readonly<Record<string, readonly string[]>> = {
   streaming: ["streaming", "stream", "movies", "movie", "series", "shows", "tv", "music", "songs", "podcasts", "watch", "cricket", "anime"],
-  utilities: ["electricity", "power", "gas", "water", "energy", "lpg", "cylinder"],
-  insurance: ["insurance", "insure", "policy", "premium", "claim"],
-  government: ["government", "gov", "passport", "tax", "taxes", "visa", "licence", "license", "id", "aadhaar", "pan", "pension", "benefits"],
-  health: ["health", "doctor", "doctors", "appointment", "clinic", "hospital", "gp", "gym", "fitness", "lab", "tests"],
-  jobs: ["job", "jobs", "career", "careers", "hiring", "work", "resume", "cv", "freelance"],
-  property: ["property", "rent", "rental", "flat", "flats", "apartment", "house", "home", "real estate", "pg"],
-  cars: ["car", "cars", "used car", "bike", "bikes", "vehicle", "auto"],
-  gaming: ["game", "games", "gaming", "console"],
-  news: ["news", "newspaper", "headlines"],
-  apps: ["app", "apps", "software", "subscription", "ai", "productivity"],
-  "home services": ["cleaning", "repair", "plumber", "electrician", "salon", "maid", "pest control", "home services"],
 };
 
 /** The kinds a word names: "biryani" is food, "pnr" travel, "recharge" bills (dossier/category.ts's lists and these). */
@@ -300,8 +280,7 @@ const SAYS_KIND = 38;
 /** How well one word of a query matches one entry: 0 for not at all. Its name beats its other names, which beat what it sells. */
 function wordScore(x: Index, w: string): number {
   if (lettersOf(x.name) === w) return 78;
-  // A word that names a kind of site ("food", "parcel") is not a name even where it is one word of the name ("Saudi
-  // Electricity", "Income Tax", "Pizza Hut"), a site lists it among its other names ("order food" is one of Swiggy's) or its
+  // A word that names a kind of site ("food", "parcel") is not a name even where it is one word of the name ("Pizza Hut"), a site lists it among its other names ("order food" is one of Swiggy's) or its
   // name starts with it (foodpanda): it finds the site the way its kind does, from where the person is.
   const kinds = kindsOfWord(w);
   const generic = kinds.size > 0;
@@ -321,8 +300,6 @@ function wordScore(x: Index, w: string): number {
   if (x.keywords.some((k) => k.split(" ").includes(w))) return generic ? (kinds.has(x.label) || kinds.has(x.kind) ? GENERIC : 24) : 36;
   if (w.length >= 4 && x.keywords.some((k) => k.startsWith(w))) return 32;
   if (x.label === w || x.label.startsWith(w) && w.length >= 4) return 30;
-  // A label narrower than its kind is the closer match: "electricity" is a power company's (Utilities) before a phone company's (Bills).
-  if (kinds.has(x.label) && x.label !== x.kind) return 28;
   if (kinds.has(x.kind) && x.kind !== "other" || kinds.has(x.label)) return 26;
   return 0;
 }

@@ -164,12 +164,7 @@ async function playIcon(host: string, dir: string): Promise<string | undefined> 
  * pixels or more.
  */
 const BY_HAND: Readonly<Record<string, { play?: string; service?: string; url?: string; why: string }>> = {
-  "ebharatgas.com": { play: "com.bpcl.hellob2c", why: "Bharatgas is Bharat Petroleum's: Hello BPCL, published by Bharat Petroleum Corporation Limited (not its business app)" },
-  "gst.gov.in": { play: "com.gstn.eservicesapp", why: "GSTN runs gst.gov.in: its GST app, which links gstn.org.in" },
-  "tvlicensing.co.uk": { play: "com.paypoint.bbctvl", why: "the TV Licensing app, made for it by PayPoint, which links tvlicensing.co.uk" },
   "luluhypermarket.com": { play: "com.akinon.lulushopping", why: "the LuLu app, published by Lulu Group International, which links luluhypermarket.com" },
-  // Not its member portal: that one wears its server software's stock icon (Red Hat's), not EPFO's.
-  "epfo.gov.in": { service: "https://unifiedportal-emp.epfindia.gov.in", why: "EPFO's emblem, on its own employers' portal" },
   "metickets.krc.co.ke": { service: "https://www.krc.co.ke", why: "Madaraka Express is Kenya Railways': krc.co.ke" },
   "sf-express.com": { service: "https://www.sf-international.com", why: "SF International is SF Express's own address abroad" },
   // The company's main app, where the search above took one of its others (a catering, artists', cargo, agents', business or
@@ -179,8 +174,6 @@ const BY_HAND: Readonly<Record<string, { play?: string; service?: string; url?: 
   "irctc.co.in": { play: "cris.org.in.prs.ima", why: "IRCTC Rail Connect, published by IRCTC Official (not its Food on Track)" },
   "jiosaavn.com": { play: "com.jio.media.jiobeats", why: "JioSaavn, published by Saavn Media Limited (not ArtistOne)" },
   "srilankan.com": { play: "com.sla.android.app", why: "SriLankan Airlines, published by SriLankan Airlines (not its cargo app)" },
-  "starhealth.in": { play: "com.star.customer_app", why: "Star Health, published by Star Health and Allied Insurance (not Star Trax)" },
-  "vodafone.com.eg": { play: "com.emeint.android.myservices", why: "Ana Vodafone, published by Vodafone Egypt (not Vodafone Business)" },
   "dtdc.com": { play: "com.ship.ebooking", why: "MyDTDC, published by DTDC Express Ltd (not its riders' app)" },
   "shadowfax.in": { service: "https://www.shadowfax.in", why: "Shadowfax has no app for customers: its own logo, as Google holds it" },
   "bluedart.com": { url: "https://www.bluedart.com/image/layout_set_logo?img_id=1414225", why: "the wordmark on Blue Dart's own front page" },

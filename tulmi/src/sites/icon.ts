@@ -106,8 +106,8 @@ const bundledFor = (k: string): string | undefined => {
 
 /**
  * A directory site's own logo tile in this image (icons/sites/<host>.png, scripts/make-site-logos.ts), for exactly the host
- * it is kept under: a name under a site is already that site (gate.ts siteOf), and a name beside one ("manchester.gov.uk"
- * by "gov.uk") is never given its logo.
+ * it is kept under: a name under a site is already that site (gate.ts siteOf), and a name beside one ("pay.nykaa.com"
+ * by "nykaa.com") is never given its logo.
  */
 const siteLogoFor = (k: string): string | undefined => (k && Object.hasOwn(SITE_LOGO_BUILD.files, k) ? k : undefined);
 const siteLogoUrl = (k: string): string => `${origin()}/icons/sites/${encodeURIComponent(k)}.png?v=${SITE_LOGO_BUILD.files[k]!.v}`;

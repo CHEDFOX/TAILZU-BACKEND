@@ -36,8 +36,8 @@ describe("the directory's logos", () => {
   });
 
   it("only for the host itself: a name beside a site's is never given its logo", () => {
-    expect(I.siteIconUrl("gov.uk")).toContain("/icons/sites/gov.uk.png");
-    expect(I.siteIconUrl("manchester.gov.uk") ?? "").not.toContain("/icons/");
+    expect(I.siteIconUrl("nykaa.com")).toContain("/icons/sites/nykaa.com.png");
+    expect(I.siteIconUrl("pay.nykaa.com") ?? "").not.toContain("/icons/");
   });
 
   it("the files are exactly the ones listed, each a square PNG of the size and bytes it says, small", () => {

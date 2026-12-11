@@ -136,7 +136,7 @@ describe("the smart search (searchSites)", () => {
     expect(ids(searchSites("groceries", { country: "IN" }))).toEqual(expect.arrayContaining(["blinkit", "zepto", "bigbasket"]));
     expect(ids(searchSites("train", { country: "IN" }))[0]).toBe("irctc");
     expect(ids(searchSites("cab", { country: "IN" }))).toEqual(expect.arrayContaining(["uber", "ola"]));
-    expect(ids(searchSites("recharge", { country: "IN" }))).toEqual(expect.arrayContaining(["jio", "airtel", "paytm"]));
+    expect(ids(searchSites("recharge", { country: "IN" }))).toEqual(expect.arrayContaining(["paytm", "phonepe"]));
     expect(ids(searchSites("medicine", { country: "IN" }))).toEqual(expect.arrayContaining(["pharmeasy", "tata1mg"]));
     expect(ids(searchSites("cricket", { country: "IN" }))[0]).toBe("jiohotstar");
     expect(ids(searchSites("movies", { country: "IN" }))).toEqual(expect.arrayContaining(["bookmyshow", "netflix"]));

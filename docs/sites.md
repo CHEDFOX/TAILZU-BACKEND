@@ -136,16 +136,15 @@ emptying the box brings it back. It is all drawn by the server, so the phone and
 deploys, with no app release.
 
 **What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
-catalog.ts's six to make `SITE_CATALOG`): 986 sites and apps across about sixty countries. The ones everybody uses (Netflix,
-Uber, Booking.com, Spotify, Steam, ChatGPT, Canva, Zoom, LinkedIn, Wise, Marriott, Klook, 17TRACK…), and each country's own:
+catalog.ts's six to make `SITE_CATALOG`): 734 sites and apps across about sixty countries. The ones everybody uses (Netflix,
+Uber, Booking.com, Spotify, Wise, Marriott, Klook, 17TRACK…), and each country's own:
 India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
 Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
 Nigeria, Kenya, South Africa, Ghana and Morocco; Australia, New Zealand, Japan, South Korea, Singapore, Malaysia, Indonesia, the
-Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka. They cover what people do online
-beyond shopping: food, groceries, pharmacy, travel, stays, tickets, parcels, phone and TV bills, **utilities** (power, gas,
-water), **insurance**, **government** (passports, tax, ID: DigiLocker, GOV.UK, myGov, Absher, Singpass, e-Devlet…), **health**
-(Practo, Doctolib, the NHS), **jobs**, **property**, **cars**, **gaming**, **news**, **apps** and **home services**, as well as
-wallets, learning and streaming. Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
+Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka. **Only sites the app can act on
+for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 203, Travel 146, Food 67, Grocery
+65, Fashion 54, Parcels 52, Streaming 48, Stays 26, Tickets 25, Finance 21, Pharmacy 21, and Bills 6 (the wallets people pay
+bills from: Paytm, PhonePe, MobiKwik, Freecharge, CRED, Fawry). Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
 unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
 country codes, or `*` for everywhere), `rank` (1 to 100, how much it is asked for there), the other names people type, and
 `keywords` for what it sells. A company that keeps each country on its own address is listed once per country (Amazon,
@@ -156,7 +155,7 @@ Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
   another company's address, fails it. Two answers short of a page still count, and are listed: **quiet** (the front page
   never answers a data centre, but its certificate checks out and names it: MakeMyTrip, Goibibo, Kroger), and **refused**
   (the site cuts this checker off before a page, by a reset or an empty reply, and Google's favicon service holds a logo
-  for exactly that address, or one of its own apps on Google Play links it: BSNL, ZOZOTOWN and SUUMO do this to data
+  for exactly that address, or one of its own apps on Google Play links it: ZOZOTOWN and Showmax do this to data
   centres).
   A bad certificate is never either: it fails. The first run of 10 Dec 2026, 997 entries: 965 ok, 3 quiet, 29 failed,
   all dealt with. Nine had moved (Zoom to zoom.com, Korail to korail.com, Mr D to mrd.com, EPFO to epfo.gov.in, Air New
@@ -165,8 +164,8 @@ Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
   6thStreet sends visitors to another name); the rest refuse a data centre. Three more were dropped because nothing
   independent shows them live from here: Indane and HP Gas (every address of theirs cuts this checker off, Google holds no
   logo for them and no app of theirs links them) and Tazkarti (no logo of its own anywhere). **Last run 10 Dec 2026, 986
-  entries: 974 ok, 3 quiet, 9 refused (BSNL, ZOZOTOWN, SUUMO, Spirit, Showmax, eSewa, ONCF, Thế Giới Di Động, Zain
-  Kuwait), 0 failed.** Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
+  entries: 974 ok, 3 quiet, 9 refused, 0 failed**; of those, the 734 kept on 11 Dec are 6 refused (ZOZOTOWN, Spirit, Showmax,
+  eSewa, ONCF, Thế Giới Di Động) and the rest ok or quiet (nothing was added, only removed). Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
 * **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
   company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
   one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country
@@ -174,7 +173,11 @@ Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
   the countries it left). A service open in only some countries lists them (Wolt, Glovo).
 * **Left out on purpose:** banks and brokers (reading a bank as a person is not a thing to offer in a list), email,
   messaging and social networks (they are connected apps), Google's own services, China's sites (they need a Chinese
-  number), and anything that closed or moved into another company.
+  number), and anything that closed or moved into another company. And, since 11 Dec 2026, everything a person has no
+  errand for in the app: utilities (power, gas cylinders, water: BSNL, Indane, HP Gas…), phone, TV and broadband carriers'
+  self-care portals, government (passports, tax, ID), insurance, health, jobs, property, cars, gaming, news, learning,
+  tools and home services. 252 such entries were listed on 10 Dec and taken out; a site the person wants that is not in the
+  list is still connected by typing its address.
 * **Every site wears its logo** ("Logos" below): a file in this image for every entry, checked by `tests/site-logos.test.ts`.
 
 **Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
@@ -199,10 +202,7 @@ a little ahead, at most three of a kind at the top so the first screenful reads 
 * where the person is: their country's sites first, then everybody's; a site only another country uses is found by its name
   ("tesco" from Delhi) and never by what it sells (no American pharmacy for "medicine" in Delhi). A word that names a kind is
   never a name, even where a site lists it among its other names or is one word of its name, so "food" in London is
-  Deliveroo and Just Eat, not Swiggy, and "electricity" in London is never Saudi Electricity;
-* by what the new kinds are for: "passport", "tax", "visa" find government sites, "doctor" and "appointment" health,
-  "electricity" and "gas" utilities (ahead of phone companies, which are bills too), "insurance", "rent", "used car",
-  "jobs", "games", "news", "cleaning" theirs.
+  Deliveroo and Just Eat, not Swiggy, and "pizza" in Delhi is Domino's India, never America's Pizza Hut.
 
 Anything typed with a scheme in front ("javascript:…", "https://…") is read as an address and nothing else: only its host
 can find a row.
@@ -232,17 +232,16 @@ fails the day an entry is added without one.
    the site's address, or its bundle id and title both name it; Apple's search is asked once every five seconds, and rests a
    minute when it says no). A logo that fills its square keeps it, its corners rounded; one on a clear ground sits in the
    middle of a white tile, or a dark one when the logo itself is white. The tile is the site's for exactly the host it is
-   kept under, never a name beside it ("manchester.gov.uk" does not wear GOV.UK's crown). Run it after adding entries
+   kept under, never a name beside it ("pay.nykaa.com" does not wear Nykaa's). Run it after adding entries
    (`--only=a.com,b.com` for some, `--improve` to try again for every tile made from a logo under 96 px, `--sheet` for
    contact sheets to look over); it writes the list after every site, so a stopped run leaves files and list in step.
    An app for a company's staff or partners (riders, drivers, sellers, business, cargo, artists, agents) is never taken.
    Where nothing above finds a site's logo, or finds the wrong one, a short list in the script (`BY_HAND`) names where its
-   own company publishes it, each line with why it is theirs: Bharatgas's is Bharat Petroleum's app, EPFO's emblem is on its
-   employers' portal (its members' portal wears Red Hat's stock icon), IRCTC's is IRCTC Rail Connect (not its catering
-   app), Blue Dart's is the wordmark on its own front page. Of the 986 sites, 10 Dec: 118 wear a Simple Icons tile and
-   870 their own (293 from their app, 530 from Google's service, 48 from the site itself), 854 of those from a logo of
-   96 px or more; all of them were looked over on contact sheets, and identical tiles are only ever one company's (Amazon's
-   twenty countries, Just Eat Takeaway's brands). 8 MB in all.
+   own company publishes it, each line with why it is theirs: Flipkart's is its main app (never Flipkart Lite), IRCTC's is
+   IRCTC Rail Connect (not its catering app), Blue Dart's is the wordmark on its own front page. Of the 734 sites, 11 Dec:
+   110 wear a Simple Icons tile and 624 their own (203 from their app, 386 from Google's service, 35 from the site itself),
+   613 of those from a logo of 96 px or more; all of them were looked over on contact sheets, and identical tiles are only
+   ever one company's (Amazon's twenty countries, Just Eat Takeaway's brands). 4.7 MB in all.
 3. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
    for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
    only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.
