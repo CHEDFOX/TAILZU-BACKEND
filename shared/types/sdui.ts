@@ -1836,6 +1836,15 @@ export function faceAssetFor(colourName: string | null | undefined): string {
   return colourName && (BOT_FACE_COLOURS as readonly string[]).includes(colourName) ? `${LAUNCH_FACE_ASSET}.${colourName}` : LAUNCH_FACE_ASSET;
 }
 /**
+ * THE FACE YOU CAN TURN (the phone's TurnFace, app/src/sdui/components/TurnFace.tsx): the bot's face as a head in space. A finger
+ * turns it any way, and let go it swings back to rest on a damped pendulum, its own physics on the phone; a tap is still a tap
+ * (on.onPress). Image's props (`source`, `contentFit`, `accessibilityLabel`) and box, plus `back`: the back of the head, seen when
+ * it is turned round (`LaunchHead`, the head without its glass). Sent only to a build that declares it; `fallback` is the Image.
+ */
+export const TURN_FACE_COMPONENT = "TurnFace";
+/** The back of the bot's head, bundled (assets/launch/head.png): the same square as the face, with no glass. */
+export const LAUNCH_HEAD_ASSET = "LaunchHead";
+/**
  * NOT A COMPONENT (the phone): a notification button that opens the app (Pay, Send, No, Open map) hands its id to the push's screen as
  * the `button` param; a plain tap on the notification has none. The hand-off screens open WhatsApp, UPI or Maps only for the button.
  */

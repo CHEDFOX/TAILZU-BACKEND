@@ -407,7 +407,7 @@ function botStarters(ctx: BotsCtx, bot: NonNullable<TalkData["in"]>): Node[] {
   const purpose = ctx.live.bots.find((b) => b.slug === bot.slug)?.purpose ?? "";
   return [col([
     // On a BotFaces phone the head already shows who this is by its face, so the name is not said again (it stays in the label).
-    botFacesOn(ctx) ? botFace(ctx, bot.slug, 64, { label: bot.name }) : avatarOf(ctx, bot.slug, 64),
+    botFacesOn(ctx) ? botFace(ctx, bot.slug, 64, { label: bot.name, turn: true }) : avatarOf(ctx, bot.slug, 64),
     col([
       ...(botFacesOn(ctx) ? [] : [text(bot.name, { size: 20, weight: 700, lineHeight: 26, align: "center" })]),
       ...(purpose ? [meta(purpose, { size: 13, align: "center" })] : []),

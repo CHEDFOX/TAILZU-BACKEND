@@ -28,11 +28,12 @@ export function walk(n: Node, out: Node[] = []): Node[] {
  *  and Home's welcome (Rise: Home coming in; BlipWalkOut: Blip walking off, or MorphOut sliding him off where a build lacks it), with it too,
  *  and the new Spaces' and Home's Ask blocks (BotStage, BotCrowd, Vanish, MentionField, LiveWords: sdui 3i), sent only to a build that
  *  declares them (kit canSpaces2, canHomeThought, canVoice), and a person's own tiny bot (PersonBot: sdui 3j, kit canPersonBot),
- *  and the peeker who rises from behind an edge of the screen (BotPeek, kit canPeek). */
+ *  and the peeker who rises from behind an edge of the screen (BotPeek, kit canPeek), and the bot's face you can turn (TurnFace:
+ *  modeHead.ts turnable, sent only to a build that declares it, with the Image as its fallback). */
 const KIT_TYPES: ReadonlySet<string> = new Set([
   "Stack", "Text", "SVG", "Image", "Grid", "Screen", "SafeArea", "TextField", "Scroll", "BotTiles", "BotCard", "BotBuddy", "WriteOn", "LiveMark",
   "HeadBar", "LiveView", "Rise", "MorphOut", "BlipWalkOut", "BotStage", "BotCrowd", "Vanish", "MentionField", "LiveWords", "PersonBot",
-  "BotPeek", "SiteView",
+  "BotPeek", "SiteView", "TurnFace",
 ]);
 
 /**

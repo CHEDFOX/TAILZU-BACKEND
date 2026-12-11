@@ -966,7 +966,8 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   ];
   const ctxOf = (has: (c: string) => boolean, client: "phone" | "desktop" = "phone") =>
     ({ client, can: { has }, live: { bots: BOTS, now: 0 }, user: { id: U } }) as never;
-  const bf = (_c: string) => true;
+  // Everything but the face you can turn: these pin the BotFaces head with its plain picture (TurnFace is pinned below).
+  const bf = (c: string) => c !== "TurnFace";
   const old = (c: string) => c !== "BotFaces";
   const assets = (n: unknown) => walk(n as never).filter((x) => x.type === "Image").map((x) => (x.props?.source as { asset?: string } | undefined)?.asset);
   const labelsOf = (n: unknown) => walk(n as never).map((x) => x.props?.accessibilityLabel).filter(Boolean);
@@ -1048,6 +1049,29 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(alone).toContain("Switch to another bot");
     expect(alone).not.toContain("LaunchFace");
     expect(JSON.stringify(modeHead(ctxOf(bf, "desktop"), "talk"))).toContain("Switch to another bot");
+  });
+
+  it("a build that draws TurnFace: the head's face turns, takes the tap itself, has the back of the head, and the plain picture as its fallback", async () => {
+    const { modeHead, botFace } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const all = (_c: string) => true;
+    const head = modeHead(ctxOf(all), "talk");
+    const turn = walk(head).filter((n) => n.type === "TurnFace");
+    expect(turn).toHaveLength(1);
+    const face = turn[0]!;
+    expect(face.props).toMatchObject({ source: { asset: "LaunchFace" }, back: { asset: "LaunchHead" }, contentFit: "contain", accessibilityLabel: "Talking to Xobe. Switch bot" });
+    expect(face.on?.onPress).toEqual({ kind: "setState", path: "switchingBot", value: true });
+    expect(face.fallback?.type).toBe("Image");
+    expect(face.style).toEqual(face.fallback?.style);
+    // The box round it only holds its place: one thing takes the tap, so a turn is never also a press.
+    const slot = walk(head).find((n) => (n.children ?? []).includes(face))!;
+    expect(slot.on).toBeUndefined();
+    expect(lintTree(head)).toEqual([]);
+    // A bot's own face turns in its colour; the window and a build without it get the plain picture.
+    expect(walk(modeHead(ctxOf(all), { mode: "talk", bot: { slug: "plan", name: "Nudj" } })).find((n) => n.type === "TurnFace")?.props?.source).toEqual({ asset: "LaunchFace.clay" });
+    expect(JSON.stringify(modeHead(ctxOf(bf), "talk"))).not.toContain("TurnFace");
+    expect(botFace(ctxOf(all, "desktop"), "plan", 64, { turn: true }).type).toBe("Image");
+    expect(botFace(ctxOf(all), "plan", 64, { turn: true })).toMatchObject({ type: "TurnFace", props: { source: { asset: "LaunchFace.clay" } } });
+    expect(botFace(ctxOf(all), "plan", 22).type).toBe("Image");
   });
 
   const chat = (can: (c: string) => boolean, api: Record<string, unknown>, params: Record<string, string> = {}, client: "phone" | "desktop" = "phone") =>

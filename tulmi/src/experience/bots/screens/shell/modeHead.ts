@@ -15,7 +15,7 @@
  *   - to Xode: Xode as a place of its own, in Talk's place.
  * Back on any of them is therefore never a way to another, nor to Bots.
  */
-import { BOT_FACES_CAPABILITY, LAUNCH_FACE_ASSET, LAUNCH_FACE_CAPABILITY, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
+import { BOT_FACES_CAPABILITY, LAUNCH_FACE_ASSET, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { slashBots } from "../../../../botsBots/talkWords.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
@@ -75,11 +75,28 @@ export function botFaceAsset(ctx: BotsCtx, slug: string, colour?: string): strin
  * shows all of it (the antennas and ears too) at any size, with nothing to place: faceBox is only for the head's slot, where the
  * GLASSES must land on an exact point. `label`: what is said for it (names stay in labels, never on the screen).
  */
-export function botFace(ctx: BotsCtx, slug: string, size: number, o: { colour?: string; label?: string } = {}): Node {
-  return {
+export function botFace(ctx: BotsCtx, slug: string, size: number, o: { colour?: string; label?: string; turn?: boolean } = {}): Node {
+  const image: Node = {
     type: "Image",
     props: { source: { asset: botFaceAsset(ctx, slug, o.colour) }, contentFit: "contain", radius: 0, ...(o.label ? { accessibilityLabel: o.label } : {}) },
     style: { width: size, height: size, flexShrink: 0, borderRadius: 0 },
+  };
+  return o.turn ? turnable(ctx, image) : image;
+}
+
+/**
+ * THE FACE AS A HEAD YOU CAN TURN, for a build that draws TurnFace (shared/types/sdui.ts): the same picture in the same box, which
+ * a finger turns and which swings back to rest by itself, with the back of the head behind it. `onPress` goes on the face itself,
+ * not on a box round it, so the phone can tell a tap from a turn. Any other build gets the picture as it was.
+ */
+export function turnable(ctx: BotsCtx, image: Node, onPress?: ActionRef): Node {
+  if (ctx.client !== "phone" || !ctx.can.has(TURN_FACE_COMPONENT)) return image;
+  return {
+    type: TURN_FACE_COMPONENT,
+    props: { ...(image.props ?? {}), back: { asset: LAUNCH_HEAD_ASSET } },
+    ...(image.style ? { style: image.style } : {}),
+    ...(onPress ? { on: { onPress } } : {}),
+    fallback: image,
   };
 }
 
@@ -225,7 +242,13 @@ function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
     props: { source: { asset: botFaceAsset(ctx, slug) }, contentFit: "contain", radius: 0 },
     style: { position: "absolute", left: pt(HEAD.mark / 2 + at.land.x + b.left), top: pt(at.land.y - slotY + b.top), width: pt(b.w), height: pt(b.h), borderRadius: 0 },
   };
-  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, { kind: "setState", path: SWITCHING, value: true }), `Talking to ${name}. Switch bot`);
+  const label = `Talking to ${name}. Switch bot`, pick: ActionSpec = { kind: "setState", path: SWITCHING, value: true };
+  // A face that turns takes the tap itself (TurnFace tells a tap from a turn); the box round it then only holds its place.
+  if (ctx.can.has(TURN_FACE_COMPONENT)) {
+    const face = turnable(ctx, labelled(picture, label), pick);
+    return box([face], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" });
+  }
+  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, pick), label);
 }
 
 /**
