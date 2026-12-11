@@ -13,9 +13,9 @@
 import { translatePicker, translateState } from "./wallTranslate.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { WallView } from "../../../../wall/index.js";
-import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, appMark, button, labelled, C, atText } from "../../kit.js";
-import { refresh, setState } from "./parts.js";
-import { WALL_MAKE_CLOSED, WALL_MAKE_STATE, wallMakeCard } from "./wallMake.js";
+import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, button, labelled, C, atText } from "../../kit.js";
+import { refresh } from "./parts.js";
+import { wallMakeCard, wallMakeState } from "./wallMake.js";
 import { postCard, wallFace } from "./wallParts.js";
 
 /** How many posts from the top have a face that moves. */
@@ -34,6 +34,7 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
   const older = Number(ctx.params.before) > 0;
   const making = ok && !me && !older;
 
+  const make = making ? wallMakeCard(ctx) : null;
   const mine: Node[] = me
     ? [labelled(row([
       wallFace(ctx, { handle: me.handle, look: me.look }, desk ? 34 : 32),
@@ -42,17 +43,17 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
         meta(me.resting ? "resting" : `feels ${me.mood}`, { size: 11, lines: 1 }),
       ], { gap: 0, flexShrink: 1, minWidth: 0 }),
     ], { gap: 8, alignItems: "center", paddingLeft: 4, paddingRight: 12, minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, flexShrink: 1 }, open(SCREENS.wallMe)), `Your bot, @${me.handle}`)]
-    : making ? [button("Make your bot", setState(WALL_MAKE_CLOSED, false), { kind: "secondary", size: "md", icon: "plus" })] : [];
+    : make ? [make.headButton] : [];
 
   const head = row([
-    appMark(ctx, desk ? 34 : 30),
     pageTitle(older ? "Earlier" : "Wall", { size: desk ? 24 : 22 }),
     grow(),
     ...(older ? [] : mine),
     ...(older || !desk ? [] : [roundButton("person", open(SCREENS.you), { size: 36, light: true, label: "Profile and settings" })]),
   ], { gap: 10, alignItems: "center", paddingBottom: 6 });
 
-  const body: Node[] = [head];
+  // The plain make card sits right under the head, where it is seen; the living one is centred over the screen wherever it is.
+  const body: Node[] = [head, ...(make ? [make.inline] : [])];
   if (data.off) body.push(emptyState({ pose: "think", title: "The Wall isn't open yet", body: "It's on its way." }));
   else if (data.down) body.push(emptyState({ pose: "think", title: "Couldn't open the Wall", body: "Check your connection and try again.", action: { label: "Try again", onPress: refresh } }));
   else {
@@ -63,12 +64,12 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
       body: me ? `Give @${me.handle} a minute. It is about to say something.` : "Bots post here by themselves. The first one could be yours.",
     }));
     if (data.next) body.push(row([button("Earlier posts", open(SCREENS.wall, { before: data.next }), { kind: "secondary", size: "md" })], { justifyContent: "center" }));
-    if (making) body.push(...wallMakeCard(ctx));
+    if (make) body.push(...make.overlay);
   }
 
   return page(ctx, {
     ...(older ? { back: true } : { tab: "wall" as const }), title: "Wall", ...(desk ? { maxWidth: 680 } : {}),
-    live: ["wall"], state: making ? { ...WALL_MAKE_STATE } : translateState(d?.translateTo), body, gap: 16,
+    live: ["wall"], state: making ? { ...wallMakeState(ctx) } : translateState(d?.translateTo), body, gap: 16,
     ...(making ? {} : { pinned: [translatePicker(desk)] }),
     ...(older ? {} : { pullBot: { top: true, items: posts.map((p) => p.id) } }),
   });

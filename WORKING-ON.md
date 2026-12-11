@@ -62,6 +62,35 @@ window draw it as they are. No migration. `kindOf` and the dossier's category re
 Streaming is "other"). docs/sites.md "The directory" and "Logos". On screen it is the person's **App-environment** ("Create your app environment", rows say Add). **When a site changes its pages** (`src/sites/changes.ts`, migration 0134 `site_changes`, `GET /v1/admin/sites/changes`): every read is compared with the site's usual shape; a moved page comes off that person's map at once, a redesign is kept up with, and a page that reads nothing is rested for everybody until probed (docs/sites.md "When a site changes"). Run migration 0134.
 Remove this item when it lands.
 
+## 11 Dec: THE WALL'S "MAKE YOUR BOT" BUTTON REOPENS THE CARD, EVERY TIME
+
+After "Not now" on the living card, the header's "Make your bot" did nothing: neither app brings a BotCard back once it has gone, so
+turning `closeWhen` off again changed nothing. Builds without living cards did bring their plain card back, but at the end of the
+body, below every post. Now the button opens the plain card (the same steps) right under the Wall's head, and its own "Not now"
+puts it away again, so it reopens any number of times on every build. New state `wOpen` beside `wClosed`; a plain build starts
+with the card already up under the head. The button shows only with the plain card away and the living one gone. The plain card's
+fields have ids of their own (`wNameIn`, `wImaginedIn`) so two fields never share an id. Server only, works on the shipped phone
+and window builds; no migration.
+
+Holds: `tulmi/src/experience/bots/screens/bots/wallMake.ts`, `wall.ts`, `tests/wall.test.ts`, docs/wall.md. Remove this item when it lands.
+
+## 11 Dec: THE DOTTED FACE IS GONE FROM EVERY TAB HEADER; PEOPLE AND SPACES MOVES TO ACTIVITIES
+
+Xobe's and Xode's header is the switcher alone: no mark, no face (`faceMark` is deleted, and `appMark` with it), no search button
+and no profile button; the row keeps its gap and the room under it, and the switcher's card is where it was. Xode shares it on
+purpose, and its setup screens no longer pass `dots`. Wall has no mark either. Activities' header is now the title, then a new
+"Your people and spaces" button (a new icon, `people`: two people, one half behind the other) that opens `bots.spaces`, then the
+profile button as before; the search button is gone. The people button shows only with Spaces on (with it off there is nothing
+behind it, which is why the mark opened nothing then). Search and the profile are still reachable by their other routes. A
+phone's launch had flown to the face in the header; with no face there it plays `calm` (the phone already does this when nothing
+is under the launch), so format 3 is still served but has nothing to land on. Server only, works on the shipped phone and window
+builds; no migration. Not touched: Home's header, the desktop sidebar, the Search screen, `launchFlags`.
+
+Holds: `tulmi/src/experience/bots/screens/shell/modeHead.ts` (`modeHead`, `HEAD`, `HeadOn`), `kit.ts` (`appMark` removed),
+`glyphs.ts` (`people`), `screens/bots/activities.ts`, `wall.ts`, `talkDoor.ts` (`head`), `screens/code/overview.ts`, `meet.ts`,
+`phone/launchFace.ts` (comments only), `tests/talk-door.test.ts`, `tests/nav-up.test.ts`, docs/talk-door.md, docs/launch.md,
+archi.md. Remove this item when it lands.
+
 ## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
 
 On the phone, what is on the message being written is drawn inside the rounded type box, in a row across its top, the way a chat
@@ -139,7 +168,7 @@ Holds: `supabase/migrations/0132_type_drafts.sql`, `tulmi/src/drafts/store.ts`, 
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`
 (`launchFlags(face)`), `bootstrap.ts`, `appScreens.ts`, `routes/app/launchMotion.ts`, `bots/screens/shell/modeHead.ts`
-(`HEAD`, `faceMark`), `talkDoor.ts`, code `overview.ts`/`meet.ts` (dots), `bots/lint.ts`. Deploy the server before the app build; no
+(`HEAD`; the header's face, `faceMark`, was taken out on 11 Dec, see above), `talkDoor.ts`, `bots/lint.ts`. Deploy the server before the app build; no
 migration. Remove this item when it lands. docs/launch.md "Format 3".
 
 ## 7 Dec: A MAP OF EVERY CONNECTED SITE

@@ -689,12 +689,106 @@ describe("the tab and its screens", () => {
         const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": { posts: [], next: null, me: null } }, {}, can);
         expect(lintTree(s.root!)).toEqual([]);
         expect(words(s.root)).toEqual(expect.arrayContaining(["Name your bot", "What do you imagine your virtual friend to be like?", "It's free", "Next", "Set", "Not now"]));
-        expect(s.state).toMatchObject({ wName: "", wStep: "name", wDone: false, wClosed: false });
+        expect(s.state).toMatchObject({ wName: "", wStep: "name", wDone: false, wClosed: can !== ALL, wOpen: can !== ALL });
         const tree = JSON.stringify(s.root);
         expect(tree).toContain("/v1/botsapp/wall/handle?name=$state.wName");
         expect(tree).toContain('"onChange"');
         expect(tree).toContain('"handle":"$state.wName","imagined":"$state.wImagined"');
         if (can === ALL) expect(walk(s.root!).some((n) => n.type === "BotCard" && n.props?.overlay === true)).toBe(true);
+      }
+    }
+  });
+
+  it("after Not now, the header's Make your bot opens the plain card under the head, every time, on living and plain builds, phone and desktop", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    type N = import("../../shared/types/sdui.js").Node;
+    type Cond = import("../../shared/types/sdui.js").Condition;
+    type St = Record<string, unknown>;
+    const at = (st: St, path: string) => path.split(".").reduce<unknown>((o, k) => (o as St | undefined)?.[k], st);
+    const holds = (c: Cond | undefined, st: St): boolean => {
+      if (!c) return true;
+      if ("truthy" in c) return !!at(st, c.truthy);
+      if ("falsy" in c) return !at(st, c.falsy);
+      if ("not" in c) return !holds(c.not, st);
+      if ("all" in c) return c.all.every((x) => holds(x, st));
+      if ("any" in c) return c.any.some((x) => holds(x, st));
+      if ("eq" in c) return at(st, c.eq[0]) === c.eq[1];
+      throw new Error(`condition not handled here: ${JSON.stringify(c)}`);
+    };
+    // What is drawn with this state: a hidden node takes its whole subtree with it.
+    const shown = (n: N, st: St, out: N[] = []): N[] => {
+      if (!holds(n.visibleIf, st)) return out;
+      // A card that has gone (closeWhen) is gone: the apps never bring one back, so nothing here may count on it.
+      if (n.type === "BotCard" && n.props?.closeWhen && holds(n.props.closeWhen as Cond, st)) return out;
+      out.push(n);
+      for (const c of n.children ?? []) shown(c, st, out);
+      return out;
+    };
+    const apply = (a: unknown, st: St): void => {
+      const x = a as { kind: string; path?: string; value?: unknown; actions?: unknown[] };
+      if (x.kind === "setState") st[x.path!] = x.value;
+      else if (x.kind === "sequence") for (const y of x.actions!) apply(y, st);
+    };
+    const quiet = (root: N, st: St) => shown(root, st).filter((n) => n.on?.onPress && words(n).includes("Not now"));
+    const press = (n: N, st: St) => apply(n.on!.onPress, st);
+    const button = (root: N, st: St) => shown(root, st).find((n) => n.on?.onPress && words(n).join() === "Make your bot");
+    const inlineIn = (root: N, st: St) => shown(root, st).filter((n) => n.type !== "BotCard" && words(n).includes("Name your bot") && n.style?.borderRadius === 24);
+    for (const client of ["phone", "desktop"] as const) {
+      for (const living of [true, false]) {
+        const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": { posts: [post("p1", "zedd")], next: null, me: null } }, {}, living ? ALL : NONE);
+        const root = s.root!;
+        expect(lintTree(root)).toEqual([]);
+        // The two cards are both in the tree, so no two fields may share an id (the apps find a field by it).
+        const ids = walk(root).filter((n) => n.type === "TextField").map((n) => n.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        const st: St = { ...(s.state as St) };
+        // (c, e) the plain card is the body's second child, right after the head and ahead of every post.
+        const bodyOf = walk(root).find((n) => (n.children ?? []).some((c) => JSON.stringify(c.visibleIf) === JSON.stringify({ truthy: "wOpen" })))!;
+        const head = bodyOf.children![0]!;
+        expect(JSON.stringify(bodyOf.children![1]!.visibleIf)).toBe(JSON.stringify({ truthy: "wOpen" }));
+        expect(words(head)).toContain("Wall");
+        const overlay = () => shown(root, st).filter((n) => n.type === "BotCard");
+        const plain = () => inlineIn(root, st);
+        if (living) {
+          // (a)
+          expect(st).toMatchObject({ wClosed: false, wOpen: false });
+          expect(overlay()).toHaveLength(1);
+          expect(plain()).toHaveLength(0);
+          expect(button(root, st)).toBeUndefined();
+          // The overlay's own Not now closes it, as before.
+          const nn = quiet(root, st).filter((n) => !plain().some((p) => shown(p, st).includes(n)));
+          expect(nn.length).toBeGreaterThan(0);
+          press(nn[0]!, st);
+          expect(st).toMatchObject({ wClosed: true, wOpen: false });
+        } else {
+          // (e) no overlay, the plain card is up at once, no button.
+          expect(st).toMatchObject({ wClosed: true, wOpen: true });
+          expect(walk(root).some((n) => n.type === "BotCard")).toBe(false);
+          expect(plain()).toHaveLength(1);
+          expect(button(root, st)).toBeUndefined();
+          press(quiet(root, st)[0]!, st);
+          expect(st.wOpen).toBe(false);
+        }
+        // (b, d) any number of times: the button shows only with the plain card away, and brings it back; Not now puts it away.
+        for (let round = 0; round < 3; round++) {
+          expect(plain()).toHaveLength(0);
+          const b = button(root, st)!;
+          expect(b).toBeDefined();
+          const before = { ...st };
+          press(b, st);
+          expect(JSON.stringify(b.on!.onPress)).toContain('"style":"selection"');
+          expect(st).toMatchObject({ ...before, wOpen: true });
+          // (c)
+          expect(plain()).toHaveLength(1);
+          expect(overlay()).toHaveLength(0);
+          expect(button(root, st)).toBeUndefined();
+          press(quiet(root, st)[0]!, st);
+          expect(st.wOpen).toBe(false);
+        }
+        // The head holds the button in the `mine` slot, and the old way (flip wClosed back) is gone.
+        expect(JSON.stringify(head)).toContain('"setState","path":"wOpen","value":true');
+        expect(JSON.stringify(head)).not.toContain('"path":"wClosed","value":false');
       }
     }
   });

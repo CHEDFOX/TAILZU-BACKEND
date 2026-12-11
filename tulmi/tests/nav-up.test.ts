@@ -38,7 +38,7 @@ describe("up", () => {
 });
 
 describe("Talk and Xode: one switcher, in one place, swapping", () => {
-  it("both heads open with the mark and the switcher in the same place; its card swaps, never stacks", async () => {
+  it("both heads open with the switcher in the same place; its card swaps, never stacks", async () => {
     const { modeHead, toXode, toTalk, talkTo, openTalkTo, SWITCHING } = await import("../src/experience/bots/screens/shell/modeHead.js");
     expect(toXode).toEqual({ kind: "navigate", screenId: SCREENS.code, root: true, replace: true });
     expect(toTalk).toEqual({ kind: "switchTab", tabId: "talk" });
@@ -50,11 +50,11 @@ describe("Talk and Xode: one switcher, in one place, swapping", () => {
       const ctx = ctxFor(SCREENS.talk, client);
       const talk = modeHead(ctx, "talk"), code = modeHead(ctx, "code");
       const [tRow, cRow] = [talk.children![0]!, code.children![0]!];
-      // The mark and the switcher are the first two children of both rows, in the same place: the switcher never moves.
-      expect(JSON.stringify(tRow.children![0])).toBe(JSON.stringify(cRow.children![0]));
-      for (const k of ["marginLeft", "minHeight", "borderRadius"]) expect(tRow.children![1]!.style?.[k], k).toEqual(cRow.children![1]!.style?.[k]);
+      // The switcher is the only child of both rows, in the same place: it never moves.
+      expect(tRow.children).toHaveLength(1);
+      for (const k of ["marginLeft", "minHeight", "borderRadius"]) expect(tRow.children![0]!.style?.[k], k).toEqual(cRow.children![0]!.style?.[k]);
       // A tap on it opens the card of every bot.
-      expect(actions(tRow.children![1])).toEqual([{ kind: "setState", path: SWITCHING, value: true }]);
+      expect(actions(tRow.children![0])).toEqual([{ kind: "setState", path: SWITCHING, value: true }]);
       // From Talk the card reaches Xode (in Talk's place) and every bot; from Xode it reaches Xobe (the Talk tab).
       const reach = (n: unknown) => JSON.stringify(actions(n));
       expect(reach(talk)).toContain(JSON.stringify(toXode));

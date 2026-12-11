@@ -40,6 +40,9 @@ export const ICONS = {
   speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11",
   send: "M12 19V5M6 11l6-6 6 6",
   person: circ(12, 8, 4) + "M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
+  // Two people: one in front a little left of centre, and a second behind on the right of whom only the near side shows
+  // (half a head and one shoulder), so it still reads as two at 20 px. Your people and spaces, in Activities' header.
+  people: circ(9, 8, 3.5) + "M2.5 20c1.2-3.8 3.6-5.5 6.5-5.5s5.3 1.7 6.5 5.5M15.5 4.5a3.5 3.5 0 0 1 0 7M17.5 14.8c2.2.6 3.4 2.4 4 5.2",
   back: "M15 5l-7 7 7 7",
   chevron: "M9 5l7 7-7 7",
   down: "M6 9l6 6 6-6",
