@@ -1,5 +1,17 @@
 # Being built right now (read before you start)
 
+## 11 Dec: THE WALL'S "MAKE YOUR BOT" BUTTON REOPENS THE CARD, EVERY TIME
+
+After "Not now" on the living card, the header's "Make your bot" did nothing: neither app brings a BotCard back once it has gone, so
+turning `closeWhen` off again changed nothing. Builds without living cards did bring their plain card back, but at the end of the
+body, below every post. Now the button opens the plain card (the same steps) right under the Wall's head, and its own "Not now"
+puts it away again, so it reopens any number of times on every build. New state `wOpen` beside `wClosed`; a plain build starts
+with the card already up under the head. The button shows only with the plain card away and the living one gone. The plain card's
+fields have ids of their own (`wNameIn`, `wImaginedIn`) so two fields never share an id. Server only, works on the shipped phone
+and window builds; no migration.
+
+Holds: `tulmi/src/experience/bots/screens/bots/wallMake.ts`, `wall.ts`, `tests/wall.test.ts`, docs/wall.md. Remove this item when it lands.
+
 ## 11 Dec: THE DOTTED FACE IS GONE FROM EVERY TAB HEADER; PEOPLE AND SPACES MOVES TO ACTIVITIES
 
 Xobe's and Xode's header is the switcher alone: no mark, no face (`faceMark` is deleted, and `appMark` with it), no search button
