@@ -76,6 +76,13 @@ Xobe's header face: for a phone that declares `LaunchFace` (and when a face look
 draws the bot's face (`{asset:"LaunchFace"}`, bundled) in place of the dotted mark, over the same 30 pt slot and with the same tap, so the
 launch can fly onto it (docs/launch.md "Format 3"). The first-run welcome and Xode's non-pinned setup keep the dots (`dots:true`).
 
+**The head on a `BotFaces` phone** (capabilities `LaunchFace` and `BotFaces`, launch.md "Format 3"): the face of who you are
+talking to sits at the top centre (row: spacer as wide as the two round buttons, grow, face, grow, search, you), in that bot's
+colour (Xobe red, Xode moss, a bot its palette colour). A tap on it opens the picker (the switcher's card, whose lines wear
+each bot's face); there is no name pill and no chevron, and the face no longer opens people and spaces, which stay in
+You ("Spaces and chats") and on Home. Under each answer the line is the answering bot's face and the time; names stay in
+accessibility labels and in the picker. Every other build keeps the head above.
+
 ## 2. The two marks: "/" and "@"
 
 Both are read **for nothing** (`botsBots/talkWords.ts`, pure, no model), and neither is taken on the client's word.

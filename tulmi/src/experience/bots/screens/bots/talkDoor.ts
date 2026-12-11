@@ -40,7 +40,7 @@ import {
   type BotsCtx, page, col, row, text, meta, C, seq, chip, atText,
   emptyState, botLook, botKind, canPersonBot, picture, icon, box,
   mentionField, hasSpaces, botCard, canMove, when, call,
-  card, open, SCREENS, primaryButton,
+  card, open, SCREENS, primaryButton, labelled,
 } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
@@ -64,7 +64,7 @@ import type { OrderOption } from "../../../../sites/history/types.js";
 import { nameOf, avatarOf, colorOf } from "../shell/parts.js";
 // Home's asks, drawn here because this is the screen the app opens on (see TalkData.notices).
 import { homeNotices } from "../shell/home.js";
-import { modeHead, pinnedHead, SWITCHING } from "../shell/modeHead.js";
+import { botFace, botFacesOn, modeHead, pinnedHead, SWITCHING } from "../shell/modeHead.js";
 import { WELCOME_CARD_AFTER, WELCOME_STATE, afterWelcome, fadeInWithBox, talkFrame, welcomeFrame, welcomeMoves } from "./talkWelcome.js";
 import { type DeletionState, DELETION_PATH } from "../accountGrace.js";
 import { type AiConsent, AI_CONSENT_PATH } from "../firstRun/aiConsentCard.js";
@@ -257,6 +257,13 @@ function byLine(ctx: BotsCtx, t: ChatTurn, bot?: TalkData["in"]): Node {
   // A turn says who answered (`by`); on a bot's own chat, a turn that does not is that bot's.
   const slug = t.by?.slug ?? bot?.slug ?? "tailzu";
   const name = t.by?.name ?? (bot ? bot.name : nameOf(ctx, slug));
+  // A BotFaces phone: the bot is its face (in the colour the answer kept) and the time; the name stays in the label only.
+  if (botFacesOn(ctx)) {
+    return labelled(row([
+      botFace(ctx, slug, 22, { ...(t.by?.color ? { colour: t.by.color } : {}) }),
+      meta(clockOf(ctx, t.at), { size: 11 }),
+    ], { gap: 7, alignItems: "center" }), `${name}, ${clockOf(ctx, t.at)}`);
+  }
   return row([
     avatarOf(ctx, slug, 22),
     text(name, { size: 12, weight: 500, lineHeight: 16, color: t.by?.color ?? C.meta }),
@@ -399,9 +406,10 @@ function starters(ctx: BotsCtx, welcome?: { back: boolean }): Node[] {
 function botStarters(ctx: BotsCtx, bot: NonNullable<TalkData["in"]>): Node[] {
   const purpose = ctx.live.bots.find((b) => b.slug === bot.slug)?.purpose ?? "";
   return [col([
-    avatarOf(ctx, bot.slug, 64),
+    // On a BotFaces phone the head already shows who this is by its face, so the name is not said again (it stays in the label).
+    botFacesOn(ctx) ? botFace(ctx, bot.slug, 64, { label: bot.name }) : avatarOf(ctx, bot.slug, 64),
     col([
-      text(bot.name, { size: 20, weight: 700, lineHeight: 26, align: "center" }),
+      ...(botFacesOn(ctx) ? [] : [text(bot.name, { size: 20, weight: 700, lineHeight: 26, align: "center" })]),
       ...(purpose ? [meta(purpose, { size: 13, align: "center" })] : []),
     ], { gap: 4, alignItems: "center" }),
     row(botStarterLines(bot.slug, purpose).filter((l) => l.trim()).map((l) => chip(l, { onPress: sendWords(ctx, l, bot.slug) })), { gap: 8, flexWrap: "wrap", justifyContent: "center" }),
@@ -537,7 +545,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles).
   const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, max: INSERT_PATHS.most }) : undefined;
   const moment = bot
-    ? askMoment(ctx, { slug: bot.slug, color: colorOf(ctx, bot.slug), kind: botKind(bot.slug), busy: "asking", line: `${bot.name} is on it…`, size: 15, files: up })
+    ? askMoment(ctx, { slug: bot.slug, color: colorOf(ctx, bot.slug), kind: botKind(bot.slug), busy: "asking", line: botFacesOn(ctx) ? "On it…" : `${bot.name} is on it…`, size: 15, files: up })
     : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up });
   const marks = { words: `$state.${DRAFT}.text`, from: DRAFT, bot: `$state.${DRAFT}.bot`, to: `$state.${DRAFT}.toId`, ...(inSlug ? { in: inSlug } : {}) };
   if (canMarks(ctx)) {
@@ -545,7 +553,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
       // SHORT ENOUGH FOR ONE LINE. The field is multiline, so a placeholder that does not fit wraps and the bar stands
       // two lines tall before a word is typed, with the insert key stranded beside it. "/ a bot, @ someone" did that.
       // `life` is the bot's too, so a word half-typed to one bot is not waiting in the box of another.
-      life: bot ? `talk.compose.${bot.slug}` : "talk.compose", placeholder: bot ? `Message ${bot.name}…  / or @` : "Say it…  / a bot, @ someone", draftPath: DRAFT, maxLength: 2000,
+      life: bot ? `talk.compose.${bot.slug}` : "talk.compose", placeholder: bot ? botFacesOn(ctx) ? "Message…  / or @" : `Message ${bot.name}…  / or @` : "Say it…  / a bot, @ someone", draftPath: DRAFT, maxLength: 2000,
       // "/" NAMES A BOT HERE, so picking one is a chip on the message and not that bot's things to share (pick: "bot").
       pick: "bot",
       bots: slashList(ctx, inSlug),
@@ -573,7 +581,7 @@ function bar(ctx: BotsCtx, d: TalkData): Node[] {
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
   const inIt = inSlug ? { in: inSlug } : {};
-  const plain = sendField("talk", "talk", bot ? `Message ${bot.name}…` : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}) });
+  const plain = sendField("talk", "talk", bot ? (botFacesOn(ctx) ? "Message…" : `Message ${bot.name}…`) : "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), { desk: ctx.client === "desktop", lead: key, grow: true, ...(paste ? { onPasteFiles: paste } : {}) });
   return [moment, ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), plain, ...insertCard(ctx, box)];
 }
 

@@ -224,6 +224,8 @@ export function buildBootstrap(
     looksFormat?: number;
     /** The build says "LaunchFace" (LAUNCH_FACE_CAPABILITY): its launch ends on the bot's face, so it is served look format 3 where one is served (phone/launch.ts launchFlags). */
     launchFace?: boolean;
+    /** The build says "BotFaces" as well (BOT_FACES_CAPABILITY): its face lands at the top centre (phone/launchFace.ts faceLookFor). Without launchFace it is nothing. */
+    botFaces?: boolean;
     /**
      * Who is asking. Only the nlook catalog reads it, and only to decide whether to name a catalog at all: the flag starts
      * the phone's whole sync, so a person no targeting rule could ever name a design for is told nothing (catalog.ts).
@@ -537,7 +539,7 @@ export function buildBootstrap(
 
         // Phones only: the launch's motion (phone/launch.ts), whole. The app keeps it with this bootstrap and plays it
         // from its next start; the desktop has no launch.
-        ...(opts.formFactor !== "desktop" ? launchFlags(opts.launchFace === true) : {}),
+        ...(opts.formFactor !== "desktop" ? launchFlags(opts.launchFace === true, opts.botFaces === true) : {}),
 
         // IN-APP mic capture mode — the app's counterpart to the keyboard's
         // kb.mic.mode, so both surfaces are switchable from here with no app

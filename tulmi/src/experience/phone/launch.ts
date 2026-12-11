@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkLets, checkNumber } from "../bots/blip.js";
-import { activeFace, resetFaceForTests } from "./launchFace.js";
+import { faceLookFor, resetFaceForTests } from "./launchFace.js";
 import { sharedFile } from "./launchFiles.js";
 
 /** The format this release's app plays (launchMotion.ts LAUNCH_FORMAT). */
@@ -357,10 +357,11 @@ export function dropArt(name: string): boolean {
  *
  * WHICH LOOK A BUILD GETS is decided here and nowhere else. A build that says "LaunchFace" (`face`: it has the head's art, and
  * Xobe's header draws the face for it, bots/screens/shell/modeHead.ts) is served the face look, format 3 (launchFace.ts), while
- * one is being served; every other build, including 8.9.2 and 8.9.3 as shipped, is served format 2 as it always was.
+ * one is being served (a build that says BotFaces too: with the centre landing); every other build, including 8.9.2 and 8.9.3 as shipped, is served format 2 as it always was.
  */
-export function launchFlags(face = false): Record<string, unknown> {
-  const c = activeLaunch(), look = (face ? activeFace() : null) ?? activeGlasses();
+export function launchFlags(face = false, botFaces = false): Record<string, unknown> {
+  // A build that also says BotFaces is served the same look with its landing at the top centre (faceLookFor); the others, the left one.
+  const c = activeLaunch(), look = (face ? faceLookFor(face && botFaces) : null) ?? activeGlasses();
   return { ...(c ? { "app.launch": c } : {}), ...(look ? { "app.splash.look": look } : {}) };
 }
 

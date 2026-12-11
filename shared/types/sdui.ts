@@ -1823,6 +1823,19 @@ export const LAUNCH_FACE_CAPABILITY = "LaunchFace";
 /** The bundled picture (app/src/media/resolveMedia.ts BUNDLED_ASSETS) of the bot's face, for an Image's `source: { asset }`. */
 export const LAUNCH_FACE_ASSET = "LaunchFace";
 /**
+ * NOT A COMPONENT (the phone): the build that says LaunchFace ALSO has every bot's face in its own colour, and draws the head the
+ * new way: the face at the top CENTRE (the launch lands there, `land.from: "center"`), a tap on it opens the bot picker, and the
+ * chat shows the bot by its face and not by its name. Only a build that says BOTH LaunchFace and BotFaces gets any of it; every
+ * other build keeps the head, the launch and the answer's line as they were.
+ */
+export const BOT_FACES_CAPABILITY = "BotFaces";
+/** The colours a bot's face is bundled in (asset `LaunchFace.<colour>`): the palette's names (tulmi/src/experience/bots/palette.ts PALETTE_HEX). */
+export const BOT_FACE_COLOURS = ["moss", "clay", "ochre", "sea", "pine", "plum", "sand", "stone", "ash", "slate", "made"] as const;
+/** The picture of a bot's face by its colour's NAME: that colour's, or Xobe's red `LaunchFace` for no colour or one that is not a face's. */
+export function faceAssetFor(colourName: string | null | undefined): string {
+  return colourName && (BOT_FACE_COLOURS as readonly string[]).includes(colourName) ? `${LAUNCH_FACE_ASSET}.${colourName}` : LAUNCH_FACE_ASSET;
+}
+/**
  * NOT A COMPONENT (the phone): a notification button that opens the app (Pay, Send, No, Open map) hands its id to the push's screen as
  * the `button` param; a plain tap on the notification has none. The hand-off screens open WhatsApp, UPI or Maps only for the button.
  */

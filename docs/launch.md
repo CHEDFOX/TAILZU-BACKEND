@@ -45,6 +45,14 @@ glasses' size, 1 at the start; the name `end` is the size that lands them on `la
   dotted mark when the client is a phone with the capability and `faceLanding()` exists; the tap is the mark's. Xobe's
   first-run welcome and Xode's non-pinned setup keep the dots (`dots:true`). The app is always white, so no dark variant.
 * Routes: `GET /v1/launch/face`, `PUT /v1/admin/launch/face[?dry=1]`, `DELETE /v1/admin/launch/face`, as for glasses.
+* **BotFaces (landing from the centre).** A build that says `BotFaces` as well as `LaunchFace` is served the same look with
+  `land` replaced by the file's **`center`** landing (`{x:0, y:30, width:23.5, from:"center"}`): `from: "center"` makes `x`
+  points from the MIDDLE of the screen (0 = the middle, -200..200; without `from` it is from the left, 0..400). The `center`
+  key itself is never sent (`faceLookFor`), so older parsers never meet it; LaunchFace-only builds keep `land {x:35,...}`.
+  The head then draws the face at the top centre of Xobe's header (`centreFace` in `modeHead.ts`), the face opens the bot
+  picker, each bot's face wears its colour (assets `LaunchFace.<colour>`: moss clay ochre sea pine plum sand stone ash slate
+  made; `LaunchFace` is Xobe's red; `faceAssetFor` in `shared/types/sdui.ts`), and the chat shows bots by face, not name. If a
+  served look has no `center` (or there is no art geometry) the build is treated as LaunchFace only.
 * Never run on a device: the flight, the insets on real phones. The maths is unit-tested on both sides.
 
 ### Format 2

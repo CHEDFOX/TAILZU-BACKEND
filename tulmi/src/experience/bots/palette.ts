@@ -52,6 +52,15 @@ export const PALETTE_HEX: Record<string, string> = {
   made: "#6E6E6E",
 };
 
+/**
+ * A palette colour's NAME from its hex (the live list carries hex): "moss" for #4F7A3A. Null for a colour that is not the
+ * palette's (Xobe's ink), which wears the red face.
+ */
+export function colourNameOf(hex: string | null | undefined): string | null {
+  const h = (hex ?? "").toLowerCase();
+  return Object.keys(PALETTE_HEX).find((k) => PALETTE_HEX[k]!.toLowerCase() === h) ?? null;
+}
+
 /** The built-ins, in the order the app lists them. */
 // Talk goes LAST on purpose. Home's grid draws three bots and "Make a bot", and the Bots tab glyph draws four:
 // putting a fifth built-in first pushed Plan off the grid and Travel off the glyph, which is a change to what

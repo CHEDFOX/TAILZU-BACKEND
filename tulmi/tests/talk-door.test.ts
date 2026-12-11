@@ -413,7 +413,7 @@ describe("Talk's screen", () => {
   const build = (api: Record<string, unknown>, client: "phone" | "desktop" = "phone") =>
     buildBotsScreen({
       screenId: SCREENS.talk, client, params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
-      can: { has: () => true } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
+      can: { has: (c: string) => c !== "BotFaces" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
     }, fakeDeps({ api }));
 
   it("keeps to the kit: every node a build can draw, on both clients and either way (lintTree)", async () => {
@@ -491,7 +491,7 @@ describe("Talk's screen", () => {
     // Switched off, nobody is connected to anybody, so there is nothing behind it: no label, no navigate, no tap.
     const off = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
-      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true }, spaces: false,
+      can: { has: (c: string) => c !== "BotFaces" } as unknown as Set<string>, desk: { pages: false, notes: true }, spaces: false,
     }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
     expect(JSON.stringify(off)).not.toContain("Your people and spaces");
   });
@@ -564,7 +564,7 @@ describe("Talk's screen", () => {
 
   it("Xode's pages wear the same switcher, with Xode where you are", async () => {
     const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const ctx = { client: "phone", can: { has: () => true }, live: { bots: [{ slug: "plan", name: "Nudj", purpose: "Your days", color: "#c90", working: false }], now: 0 }, user: { id: U } };
+    const ctx = { client: "phone", can: { has: (c: string) => c !== "BotFaces" }, live: { bots: [{ slug: "plan", name: "Nudj", purpose: "Your days", color: "#c90", working: false }], now: 0 }, user: { id: U } };
     const json = JSON.stringify(modeHead(ctx as never, "code"));
     expect(json).toContain("Talking to Xode. Switch to another bot");
     expect(json).toContain("Xode, where you are");
@@ -887,7 +887,8 @@ describe("Xobe's header wears the bot's face, for a build that plays the launch 
       can: { has: can } as unknown as Set<string>, desk: { pages: o.client === "desktop", notes: true }, ...(o.spaces === false ? { spaces: false } : {}),
     }, fakeDeps({ api: o.api ?? (TALK_API as Record<string, unknown>) }));
   const faceOf = (s: { root?: unknown }) => walk(s.root as never).find((n) => n.type === "Image" && (n.props?.source as { asset?: string } | undefined)?.asset === "LaunchFace");
-  const everything = () => true;
+  // A build that says LaunchFace and not BotFaces: the head as it was (the BotFaces head is pinned below).
+  const everything = (c: string) => c !== "BotFaces";
   const withoutFace = (c: string) => c !== "LaunchFace";
 
   it("draws the face as a picture the build carries; older builds keep the dotted mark", async () => {
@@ -948,9 +949,134 @@ describe("Xobe's header wears the bot's face, for a build that plays the launch 
 
   it("is in Xode's pinned head too, and not where the head is drawn lower (its setup stage)", async () => {
     const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const ctx = { client: "phone", can: { has: () => true }, live: { bots: [], now: 0 }, user: { id: U } } as never;
+    const ctx = { client: "phone", can: { has: (c: string) => c !== "BotFaces" }, live: { bots: [], now: 0 }, user: { id: U } } as never;
     const has = (n: unknown) => JSON.stringify(n).includes('"asset":"LaunchFace"');
     expect(has(modeHead(ctx, "code"))).toBe(true);
     expect(has(modeHead(ctx, { mode: "code", dots: true }))).toBe(false);
+  });
+});
+
+
+// ===================================================================== 5. BotFaces: the face at the top centre opens the picker
+
+describe("a phone that says LaunchFace and BotFaces: the face in the middle of the head, no names on the chat", () => {
+  const BOTS = [
+    { slug: "plan", name: "Nudj", purpose: "Plans your day", color: "#A9573A", working: false },
+    { slug: "gym", name: "Gym buddy", purpose: "Your workouts", color: "#6E6E6E", working: false },
+  ];
+  const ctxOf = (has: (c: string) => boolean, client: "phone" | "desktop" = "phone") =>
+    ({ client, can: { has }, live: { bots: BOTS, now: 0 }, user: { id: U } }) as never;
+  const bf = (_c: string) => true;
+  const old = (c: string) => c !== "BotFaces";
+  const assets = (n: unknown) => walk(n as never).filter((x) => x.type === "Image").map((x) => (x.props?.source as { asset?: string } | undefined)?.asset);
+  const labelsOf = (n: unknown) => walk(n as never).map((x) => x.props?.accessibilityLabel).filter(Boolean);
+
+  it("is the row [spacer, grow, face, grow, search, you], the spacer as wide as the right group, no name pill", async () => {
+    const { modeHead, HEAD } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const head = modeHead(ctxOf(bf), "talk");
+    const row = walk(head).find((n) => (n.children ?? []).length === 6 && n.style?.gap === HEAD.gap)!;
+    const [spacer, g1, slot, g2, search, you] = row.children!;
+    expect(spacer!.style).toMatchObject({ width: 2 * HEAD.button + HEAD.gap });
+    expect(g1!.style).toMatchObject({ flexGrow: 1 });
+    expect(g2!.style).toMatchObject({ flexGrow: 1 });
+    expect(slot!.style).toMatchObject({ width: HEAD.mark, height: HEAD.mark });
+    // Left of the slot: spacer + gap + grow + gap; right of it: gap + grow + gap + button + gap + button. Equal when the spacer is the group.
+    const left = (spacer!.style!.width as number) + 2 * HEAD.gap, right = 3 * HEAD.gap + 2 * HEAD.button;
+    expect(left).toBe(right);
+    expect(search!.style).toMatchObject({ width: HEAD.button });
+    expect(you!.style).toMatchObject({ width: HEAD.button });
+    const json = JSON.stringify(head);
+    expect(json).not.toContain('"icon":"down"');
+    expect(json).not.toContain("Switch to another bot");
+    expect(lintTree(head)).toEqual([]);
+  });
+
+  it("puts the glasses' middle at the slot's middle plus land.x (0), y as before, and a tap opens the picker", async () => {
+    const { modeHead, HEAD } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const { faceRig, activeFace, faceBox } = await import("../src/experience/phone/launchFace.js");
+    const land = activeFace()!.center!, rig = faceRig()!;
+    const head = modeHead(ctxOf(bf), "talk");
+    const img = walk(head).find((n) => n.type === "Image" && (n.props?.source as { asset?: string }).asset === "LaunchFace")!;
+    const slot = walk(head).find((n) => (n.children ?? []).includes(img))!, st = img.style as Record<string, number>;
+    const b = faceBox(land, rig), k = st.width / rig.head.w;
+    const gx = rig.glass.x + rig.glass.w / 2, gy = rig.glass.y + rig.glass.h / 2;
+    expect(st.left + (gx - rig.head.x) * k).toBeCloseTo(HEAD.mark / 2 + land.x, 1);
+    expect(HEAD.padTop + (HEAD.row - HEAD.mark) / 2 + st.top + (gy - rig.head.y) * k).toBeCloseTo(land.y, 1);
+    expect(st.width).toBeCloseTo(b.w, 1);
+    expect(slot.on?.onPress).toEqual({ kind: "setState", path: "switchingBot", value: true });
+    expect(slot.props?.accessibilityLabel).toBe("Talking to Xobe. Switch bot");
+    // The people and spaces tap is gone from the head.
+    expect(JSON.stringify(head)).not.toContain("Your people and spaces");
+  });
+
+  it("wears the colour of whom you talk to: Xobe red, a bot its own colour, Xode moss", async () => {
+    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const face = (on: Parameters<typeof modeHead>[1]) => assets(modeHead(ctxOf(bf), on))[0];
+    expect(face("talk")).toBe("LaunchFace");
+    expect(face({ mode: "talk", bot: { slug: "plan", name: "Nudj" } })).toBe("LaunchFace.clay");
+    expect(face({ mode: "talk", bot: { slug: "gym", name: "Gym buddy" } })).toBe("LaunchFace.made");
+    expect(face("code")).toBe("LaunchFace.moss");
+    const j = JSON.stringify(modeHead(ctxOf(bf), { mode: "talk", bot: { slug: "plan", name: "Nudj" } }));
+    expect(j).toContain("Talking to Nudj. Switch bot");
+  });
+
+  it("keeps the dotted mark and today's switcher where the head is not pinned (dots)", async () => {
+    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const j = JSON.stringify(modeHead(ctxOf(bf), { mode: "code", dots: true }));
+    expect(j).toContain("LiveMark");
+    expect(j).toContain("Talking to Xode. Switch to another bot");
+  });
+
+  it("the picker's lines wear each bot's face (32), Xobe first and Xode last; names stay in the picker", async () => {
+    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const head = modeHead(ctxOf(bf), "talk");
+    const faces = walk(head).filter((n) => n.type === "Image" && (n.style as Record<string, number> | undefined)?.width === 32);
+    expect(faces.map((n) => (n.props?.source as { asset: string }).asset)).toEqual(["LaunchFace", "LaunchFace.clay", "LaunchFace.made", "LaunchFace.moss"]);
+    expect(JSON.stringify(head)).not.toContain("BotAvatar");
+    expect(labelsOf(head)).toEqual(expect.arrayContaining(["Xobe, where you are", "Talk to Nudj", "Talk to Xode"]));
+  });
+
+  it("a LaunchFace-only phone and the window keep the head exactly as it was", async () => {
+    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const before = JSON.stringify(modeHead(ctxOf(old), "talk"));
+    expect(before).toContain("Talking to Xobe. Switch to another bot");
+    expect(before).toContain("Your people and spaces");
+    expect(before).not.toContain("LaunchFace.");
+    expect(assets(modeHead(ctxOf(old), "talk"))).toContain("LaunchFace");
+    // BotFaces without LaunchFace is nothing, and the window never has either.
+    const alone = JSON.stringify(modeHead(ctxOf((c) => c !== "LaunchFace"), "talk"));
+    expect(alone).toContain("Switch to another bot");
+    expect(alone).not.toContain("LaunchFace");
+    expect(JSON.stringify(modeHead(ctxOf(bf, "desktop"), "talk"))).toContain("Switch to another bot");
+  });
+
+  const chat = (can: (c: string) => boolean, api: Record<string, unknown>, params: Record<string, string> = {}, client: "phone" | "desktop" = "phone") =>
+    buildBotsScreen({
+      screenId: SCREENS.talk, client, params, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: can } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
+    }, fakeDeps({ api }));
+  const TURNS = { session: null, people: [], commands: [], turns: [
+    { id: "t1", role: "me", text: "plan my day", at: Date.UTC(2026, 9, 28, 13), opens: [], approvals: [], paise: 0, forName: "Mom" },
+    { id: "t2", role: "bot", text: "Here is a plan.", at: Date.UTC(2026, 9, 28, 13, 1), opens: [], approvals: [], paise: 0, by: { slug: "plan", name: "Nudj", color: "#A9573A" } },
+  ] };
+
+  it("under each answer: the answering bot's face (22) and the time, no name; the name only in the label", async () => {
+    const api = { "GET /v1/botsapp/talk?limit=40": TURNS };
+    const s = await chat(bf, api);
+    const faces = walk(s.root!).filter((n) => n.type === "Image" && (n.style as Record<string, number> | undefined)?.width === 22);
+    expect(faces.map((n) => (n.props?.source as { asset: string }).asset)).toEqual(["LaunchFace.clay"]);
+    const line = walk(s.root!).find((n) => (n.children ?? []).includes(faces[0]!))!;
+    expect(line.children).toHaveLength(2);
+    expect(String(line.props?.accessibilityLabel)).toMatch(/^Nudj, /);
+    const texts = walk(s.root!).filter((n) => n.type === "Text").map((n) => String(n.props?.text ?? n.props?.value ?? ""));
+    expect(texts).not.toContain("Nudj");
+    // "for <person>" is a person's name, kept.
+    expect(JSON.stringify(s)).toContain("for Mom");
+    // Older builds and the window: the name stays.
+    const before = JSON.stringify(await chat(old, api));
+    expect(before).toContain('"Nudj"');
+    expect(before).not.toContain("LaunchFace.clay");
+    expect(JSON.stringify(await chat(bf, api, {}, "desktop"))).toContain('"Nudj"');
+    expect(lintTree(s.root!)).toEqual([]);
   });
 });

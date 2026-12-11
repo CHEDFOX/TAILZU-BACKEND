@@ -25,7 +25,7 @@ import { isOurPayPage } from "../../domains.js";
 import { deskVoices } from "../../experience/appLists.js";
 import { ASSISTANT_SCREENS } from "../../experience/assistant/screens.js";
 import { buildBootstrap } from "../../experience/bootstrap/bootstrap.js";
-import { FONT_BRICOLAGE_CAPABILITY, LAUNCH_FACE_CAPABILITY } from "../../../../shared/types/sdui.js";
+import { BOT_FACES_CAPABILITY, FONT_BRICOLAGE_CAPABILITY, LAUNCH_FACE_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { botsAppOn, botsOnly, isBotsScreen, botsDepsFor, emptyDeps, buildBotsScreen, RETIRED_SCREENS } from "../../experience/bots/index.js";
 import { looksCan, playsFormat } from "../../experience/bots/looks.js";
 import { BOTS_HANDOFF_IDS } from "../../experience/bots/screens/handoff.js";
@@ -314,6 +314,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       looksFormat: playsFormat(looksCan(new Set((reqBody.capabilities?.components ?? []).map(String)), user?.id)),
       // A build that ends its launch on the bot's face is told the launch that does (phone/launchFace.ts); the header draws the face for it too.
       launchFace: (reqBody.capabilities?.components ?? []).includes(LAUNCH_FACE_CAPABILITY),
+      botFaces: (reqBody.capabilities?.components ?? []).includes(BOT_FACES_CAPABILITY),
       onboarded: isReviewer || botsIn || (!newOnboarding && micGranted && keyboardReady) || dictatedBefore || (profile?.onboarded ?? false),
       // Have they ever been inside the app before? A reviewer always has — a
       // fresh account walked into You on every submission otherwise, which is

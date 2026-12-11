@@ -15,15 +15,16 @@
  *   - to Xode: Xode as a place of its own, in Talk's place.
  * Back on any of them is therefore never a way to another, nor to Bots.
  */
-import { LAUNCH_FACE_ASSET, LAUNCH_FACE_CAPABILITY, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
+import { BOT_FACES_CAPABILITY, LAUNCH_FACE_ASSET, LAUNCH_FACE_CAPABILITY, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { slashBots } from "../../../../botsBots/talkWords.js";
-import { faceBox, faceLanding } from "../../../phone/launchFace.js";
+import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
   type BotsCtx, C, DESK_COLUMN, SCREENS, appMark, botCard, box, canMove, canScroll, card, col, grow, hasSpaces, icon, labelled, meta, open, roundButton, row,
   scrollBox, seq, text, toTab, when,
 } from "../../kit.js";
 import { cardBack } from "../firstRun/parts.js";
-import { avatarOf } from "./parts.js";
+import { colourNameOf } from "../../palette.js";
+import { avatarOf, colorOf } from "./parts.js";
 
 export type Mode = "talk" | "code";
 
@@ -48,7 +49,39 @@ export const openTalkTo = (slug: string): ActionRef => seq(toTalk, talkTo(slug))
  * on the row. The launch lands on the face drawn in that box (faceMark), and it knows where the box is only from these numbers,
  * so nothing else in this head may say 12, 20, 36 or 30 for them.
  */
-export const HEAD = { padX: 20, padTop: 12, row: 36, mark: 30 } as const;
+export const HEAD = { padX: 20, padTop: 12, row: 36, mark: 30, button: 34, gap: 10 } as const;
+
+/**
+ * A BUILD THAT SAYS BOTH LaunchFace AND BotFaces (and is served a face look with a centre landing): the head is the new one. Any
+ * other build, and the window, keeps the head, the picker's faces and the answer's line exactly as they were.
+ */
+export function botFacesOn(ctx: BotsCtx): boolean {
+  return ctx.client === "phone" && ctx.can.has(LAUNCH_FACE_CAPABILITY) && ctx.can.has(BOT_FACES_CAPABILITY) && botFacesServed();
+}
+
+/**
+ * THE PICTURE OF A BOT'S FACE for a bot's slug: Xobe's red `LaunchFace`, Xode's moss, any other bot's own colour (the live list
+ * carries a hex, mapped back to the palette's name), and red again for a colour that is not a face's. `colour`: a hex the caller
+ * knows better than the list (an answer keeps the colour its bot had when it gave it).
+ */
+export function botFaceAsset(ctx: BotsCtx, slug: string, colour?: string): string {
+  if (slug === XOBE) return faceAssetFor(null);
+  if (slug === "code") return faceAssetFor("moss");
+  return faceAssetFor(colourNameOf(colour ?? colorOf(ctx, slug)));
+}
+
+/**
+ * A BOT'S FACE AT A SIZE, in a square. The face picture is the head's square with the glasses in it, so a plain contain-fit square
+ * shows all of it (the antennas and ears too) at any size, with nothing to place: faceBox is only for the head's slot, where the
+ * GLASSES must land on an exact point. `label`: what is said for it (names stay in labels, never on the screen).
+ */
+export function botFace(ctx: BotsCtx, slug: string, size: number, o: { colour?: string; label?: string } = {}): Node {
+  return {
+    type: "Image",
+    props: { source: { asset: botFaceAsset(ctx, slug, o.colour) }, contentFit: "contain", radius: 0, ...(o.label ? { accessibilityLabel: o.label } : {}) },
+    style: { width: size, height: size, flexShrink: 0, borderRadius: 0 },
+  };
+}
 
 /**
  * THE HEAD STAYS PUT. Given as the page's `pinned` (kit.ts page), so it sits over the scroll on both clients — on the phone
@@ -110,10 +143,12 @@ function choice(face: Node, name: string, line: string, here: boolean, go: Actio
  */
 function switchCard(ctx: BotsCtx, on: HeadOn): Node[] {
   const xobe = on.mode === "talk" && !on.bot;
+  // A BotFaces phone: each line wears that bot's face (its colour's glasses) where the others have the Blip.
+  const face = (slug: string): Node => (botFacesOn(ctx) ? botFace(ctx, slug, 32) : avatarOf(ctx, slug, 32));
   const lines: Node[] = [
-    choice(avatarOf(ctx, XOBE, 32), "Xobe", "Every bot, one chat", xobe, toTalk),
-    ...slashBots(ctx.live.bots).map((b) => choice(avatarOf(ctx, b.slug, 32), b.name, b.purpose, on.mode === "talk" && on.bot?.slug === b.slug, talkTo(b.slug))),
-    choice(avatarOf(ctx, "code", 32), "Xode", "Your code: projects and jobs", on.mode === "code", toXode),
+    choice(face(XOBE), "Xobe", "Every bot, one chat", xobe, toTalk),
+    ...slashBots(ctx.live.bots).map((b) => choice(face(b.slug), b.name, b.purpose, on.mode === "talk" && on.bot?.slug === b.slug, talkTo(b.slug))),
+    choice(face("code"), "Xode", "Your code: projects and jobs", on.mode === "code", toXode),
   ];
   const desk = ctx.client === "desktop";
   // A person with many bots: the list scrolls in its own box where the build can, so the card never runs off the screen.
@@ -164,6 +199,35 @@ export function faceMark(ctx: BotsCtx): Node | null {
   return open2 ? labelled(slot, label) : slot;
 }
 
+/** Fixed room of a width, in a row. */
+const spacerOf = (w: number): Node => ({ type: "Stack", style: { width: w, height: 1, flexShrink: 0 } });
+
+/**
+ * THE FACE AT THE TOP CENTRE, for a BotFaces phone (botFacesOn): the face of who you are talking to, which opens the bot picker.
+ *
+ * Where the middle comes from: the row is [spacer, grow, face slot, grow, search, you] with the same gap between each, padded
+ * HEAD.padX at both sides. The two grows share what is left equally, so the slot is exactly in the middle of the row (and so of
+ * the screen, the padding being the same both sides) when what is left of it, spacer and gap, is as wide as what is right of it,
+ * the two buttons and the gap between them; the spacer is that: 2 * button + gap, from the same constants the buttons use. The
+ * picture is laid in the slot so the GLASSES' middle is at the look's landing: the slot's middle plus `land.x` (0, from the
+ * screen's middle), and `land.y` under the safe area's top, with faceBox for the art's geometry as faceMark does.
+ * Xobe wears the red face (`LaunchFace`, the one the launch lands on, as Talk opens on Xobe), a bot its colour's, Xode's pages moss.
+ */
+function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
+  const at = faceLanding(true);
+  if (!at) return null;
+  const slug = on.mode === "code" ? "code" : on.bot?.slug ?? XOBE;
+  const name = on.mode === "code" ? "Xode" : on.bot?.name ?? "Xobe";
+  const b = faceBox(at.land, at.rig), slotY = HEAD.padTop + (HEAD.row - HEAD.mark) / 2;
+  const pt = (v: number): number => Math.round(v * 100) / 100;
+  const picture: Node = {
+    type: "Image",
+    props: { source: { asset: botFaceAsset(ctx, slug) }, contentFit: "contain", radius: 0 },
+    style: { position: "absolute", left: pt(HEAD.mark / 2 + at.land.x + b.left), top: pt(at.land.y - slotY + b.top), width: pt(b.w), height: pt(b.h), borderRadius: 0 },
+  };
+  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, { kind: "setState", path: SWITCHING, value: true }), `Talking to ${name}. Switch bot`);
+}
+
 /**
  * THE HEAD both pages open with: the mark (the way to your people and spaces), the switcher, and on the right search and you —
  * so the switcher stands in exactly the same place on either side. `on`: who it says you are talking to (Talk: Xobe or the
@@ -173,13 +237,18 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const o: HeadOn = typeof on === "string" ? { mode: on } : on;
   const desk = ctx.client === "desktop";
   const working = ctx.live.bots.filter((b) => b.working).map((b) => b.color);
-  const quiet = (glyph: "search" | "person", onPress: ActionRef, label: string) => roundButton(glyph, onPress, { size: desk ? 36 : 34, light: true, label });
-  const head = row([
-    (o.dots ? null : faceMark(ctx)) ?? appMark(ctx, desk ? 34 : HEAD.mark, working),
-    switcher(ctx, o),
-    grow(),
-    quiet("search", open(SCREENS.search), "Search everything"),
-    quiet("person", open(SCREENS.you), "Profile and settings"),
-  ], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+  const quiet = (glyph: "search" | "person", onPress: ActionRef, label: string) => roundButton(glyph, onPress, { size: desk ? 36 : HEAD.button, light: true, label });
+  const centred = !o.dots && botFacesOn(ctx) ? centreFace(ctx, o) : null;
+  const head = centred
+    // The face in the middle, the person's two buttons at the right, and a spacer as wide as them at the left so the middle is the screen's.
+    ? row([spacerOf(HEAD.button * 2 + HEAD.gap), grow(), centred, grow(), quiet("search", open(SCREENS.search), "Search everything"), quiet("person", open(SCREENS.you), "Profile and settings")],
+      { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
+    : row([
+      (o.dots ? null : faceMark(ctx)) ?? appMark(ctx, desk ? 34 : HEAD.mark, working),
+      switcher(ctx, o),
+      grow(),
+      quiet("search", open(SCREENS.search), "Search everything"),
+      quiet("person", open(SCREENS.you), "Profile and settings"),
+    ], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
   return col([head, ...switchCard(ctx, o)], { gap: 8 });
 }

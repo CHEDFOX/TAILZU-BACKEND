@@ -2,7 +2,7 @@
  * THE LAUNCH THAT ENDS ON THE BOT'S FACE (look format 3), for the builds that say "LaunchFace" (LAUNCH_FACE_CAPABILITY).
  *
  * The red glasses on black, the light swaying while the app gets ready; then, once it is, they shrink and fly to the top left
- * of Xobe's header, the black lifts off the app, the bot's head grows out round them with a small overshoot, one glint
+ * of Xobe's header (a build that also says BotFaces: the top centre, `land.from: "center"`, and the face opens the bot picker), the black lifts off the app, the bot's head grows out round them with a small overshoot, one glint
  * crosses the glass, and the launch is gone: the header shows that same face, in the same place and size, where the dotted
  * mark was (experience/bots/screens/shell/modeHead.ts faceMark). docs/launch.md "Format 3".
  *
@@ -32,6 +32,9 @@ import { sharedFile } from "./launchFiles.js";
 
 export const FACE_FORMAT = 3;
 
+/** Where the glasses end: x, y the glasses' middle, width the glass's. `from` "center": x is from the screen's MIDDLE (0 is the middle); else from its left. */
+export interface Land { x: number; y: number; width: number; from?: "left" | "center" }
+
 export interface FaceSpec {
   v: number;
   format: 3;
@@ -40,11 +43,13 @@ export interface FaceSpec {
   wait: Record<string, unknown>;
   open: Record<string, unknown>;
   calm: Record<string, unknown>;
-  land: { x: number; y: number; width: number };
+  land: Land;
+  /** The landing of a build that says BotFaces: the middle of the top, from the screen's middle. Never served as a key (faceLookFor). */
+  center?: Land;
   off?: boolean;
 }
 
-const FACE_TOP = ["v", "format", "note", "enterMs", "wait", "open", "calm", "land", "off"];
+const FACE_TOP = ["v", "format", "note", "enterMs", "wait", "open", "calm", "land", "center", "off"];
 /** Each phase: its timings (lo, hi, required), the names its formulas read besides its own lets, and the fields the app plays. */
 const PHASES: Record<string, { times: Record<string, [number, number, boolean]>; names: string[]; fields: string[] }> = {
   wait: { times: { length: [120, 20000, true], hold: [0, 5000, false], first: [0, 10000, false] }, names: ["t", "L"], fields: ["light", "scale", "shown"] },
@@ -84,13 +89,16 @@ export function checkFace(spec: unknown): string[] {
     const names = checkLets(q.let, ph.names.slice(), {}, errs, name);
     for (const f of ph.fields) if (q[f] !== undefined) checkNumber(q[f], names, {}, errs, `${name}.${f}`);
   }
-  const l = c.land as Record<string, unknown> | undefined;
-  if (!l || typeof l !== "object" || Array.isArray(l)) errs.push("land: { x, y, width }, points from the screen's left and the safe area's top");
-  else {
-    if (!num(l.x, 0, 400)) errs.push("land.x: 0 to 400 pt");
-    if (!num(l.y, 0, 400)) errs.push("land.y: 0 to 400 pt");
-    if (!num(l.width, 8, 120)) errs.push("land.width: 8 to 120 pt");
-    for (const k of Object.keys(l)) if (!["x", "y", "width"].includes(k)) errs.push(`land.${k}: not one of x, y, width`);
+  for (const key of ["land", "center"] as const) {
+    if (key === "center" && c.center === undefined) continue;
+    const l = c[key] as Record<string, unknown> | undefined;
+    if (!l || typeof l !== "object" || Array.isArray(l)) { errs.push(key === "land" ? "land: { x, y, width }, points from the screen's left and the safe area's top" : "center: { x, y, width, from }, as land, from the screen's middle"); continue; }
+    if (l.from !== undefined && l.from !== "left" && l.from !== "center") errs.push(`${key}.from: "left" or "center"`);
+    if (key === "center" && l.from !== "center") errs.push('center.from: "center"');
+    if (!(l.from === "center" ? num(l.x, -200, 200) : num(l.x, 0, 400))) errs.push(l.from === "center" ? `${key}.x: -200 to 200 pt from the middle` : `${key}.x: 0 to 400 pt`);
+    if (!num(l.y, 0, 400)) errs.push(`${key}.y: 0 to 400 pt`);
+    if (!num(l.width, 8, 120)) errs.push(`${key}.width: 8 to 120 pt`);
+    for (const k of Object.keys(l)) if (!["x", "y", "width", "from"].includes(k)) errs.push(`${key}.${k}: not one of x, y, width, from`);
   }
   return errs;
 }
@@ -184,14 +192,29 @@ export function faceRig(): FaceRig | null {
  * head's square, with the glasses in it) goes relative to the glasses' middle, and how big it is, in points. The caller puts
  * the middle at `land` (modeHead.ts faceMark: the slot the dotted mark had, and where that slot is on the screen).
  */
-export function faceBox(land: FaceSpec["land"], rig: FaceRig): { w: number; h: number; left: number; top: number } {
+export function faceBox(land: Land, rig: FaceRig): { w: number; h: number; left: number; top: number } {
   const s = land.width / rig.glass.w;   // points for each picture px
   const gx = rig.glass.x + rig.glass.w / 2, gy = rig.glass.y + rig.glass.h / 2;
   return { w: rig.head.w * s, h: rig.head.h * s, left: (rig.head.x - gx) * s, top: (rig.head.y - gy) * s };
 }
 
-/** What the header needs to draw the face, or null while there is no face look or no art geometry (then: the dotted mark). */
-export function faceLanding(): { land: FaceSpec["land"]; rig: FaceRig } | null {
-  const f = activeFace(), rig = faceRig();
+/**
+ * The face look as a build is served it. A build that says BotFaces and the look has a `center` landing gets `land` replaced by
+ * it (and no `center` key, so the app's parser never meets one); every other build gets the look as it is, its `land` from the
+ * left and no `center`. Null when no face look is served.
+ */
+export function faceLookFor(botFaces: boolean): FaceSpec | null {
+  const f = activeFace();
+  if (!f) return null;
+  const { center, ...rest } = f;
+  return botFaces && center ? { ...rest, land: center } : rest;
+}
+
+/** Whether a build that says BotFaces gets the new head: a face look with the centre landing is served, and the art's geometry is here. */
+export const botFacesServed = (): boolean => !!activeFace()?.center && !!faceRig();
+
+/** What the header needs to draw the face, or null while there is no face look or no art geometry (then: the dotted mark). `botFaces`: the centre landing. */
+export function faceLanding(botFaces = false): { land: Land; rig: FaceRig } | null {
+  const f = faceLookFor(botFaces), rig = faceRig();
   return f && rig ? { land: f.land, rig } : null;
 }

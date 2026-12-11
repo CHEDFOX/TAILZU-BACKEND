@@ -277,16 +277,47 @@ describe("the face look (format 3): the glasses fly to Xobe's header and the hea
     const g = glasses(), f = face();
     expect(launchFlags()["app.splash.look"]).toEqual(g);
     expect(launchFlags(false)["app.splash.look"]).toEqual(g);
-    expect(launchFlags(true)["app.splash.look"]).toEqual(f);
+    // A LaunchFace-only build is served the look with its left landing and no `center` key, as it always was.
+    const { center: _c, ...left } = f;
+    expect(launchFlags(true)["app.splash.look"]).toEqual(left);
+    expect(launchFlags(true, false)["app.splash.look"]).toEqual(left);
     // The older motion rides along for the builds that play it, whatever the look.
     expect(launchFlags(true)["app.launch"]).toEqual(activeLaunch());
     const flags = (o: { launchFace?: boolean; formFactor?: "desktop" } = {}) => (buildBootstrap({ onboarded: true, ...o }).flags ?? {}) as Record<string, unknown>;
     expect(flags()["app.splash.look"]).toEqual(g);
     expect(flags({ launchFace: false })["app.splash.look"]).toEqual(g);
-    expect(flags({ launchFace: true })["app.splash.look"]).toEqual(f);
+    expect(flags({ launchFace: true })["app.splash.look"]).toEqual(left);
+    expect(flags({ launchFace: false, botFaces: true })["app.splash.look"], "BotFaces alone is nothing").toEqual(g);
     expect(flags({ launchFace: true, formFactor: "desktop" })["app.splash.look"]).toBeUndefined();
     // 8.9.2's rule (control rules, shared/launch/rules) works on knobs that are not in the look: it stays as it was.
     expect(g).toMatchObject({ format: 2 });
+  });
+
+  it("serves the centre landing only to a build that says LaunchFace and BotFaces, as `land`, without a `center` key", () => {
+    const f = face(), { center, ...rest } = f;
+    expect(center).toEqual({ x: 0, y: 30, width: 23.5, from: "center" });
+    const both = launchFlags(true, true)["app.splash.look"] as Record<string, unknown>;
+    expect(both).toEqual({ ...rest, land: center });
+    expect(both).not.toHaveProperty("center");
+    expect(launchFlags(false, true)["app.splash.look"]).toEqual(glasses());
+    const flags = (o: { launchFace?: boolean; botFaces?: boolean }) => (buildBootstrap({ onboarded: true, ...o }).flags ?? {}) as Record<string, unknown>;
+    expect(flags({ launchFace: true, botFaces: true })["app.splash.look"]).toEqual(both);
+    expect((flags({ launchFace: true })["app.splash.look"] as FaceSpec).land).toEqual({ x: 35, y: 30, width: 23.5 });
+    expect(faceLanding(true)!.land).toEqual(center);
+    expect(faceLanding()!.land).toEqual(f.land);
+  });
+
+  it("checks `from`: left or centre, and a centre x is from the middle (-200 to 200)", () => {
+    const f = face(), at = (more: Record<string, unknown>) => checkFace({ ...f, ...more });
+    expect(at({ land: { ...f.land, from: "left" } })).toEqual([]);
+    expect(at({ land: { x: -20, y: 30, width: 23.5, from: "center" } })).toEqual([]);
+    expect(at({ land: { x: 0, y: 30, width: 23.5, from: "right" } })).toContain('land.from: "left" or "center"');
+    expect(at({ land: { x: -20, y: 30, width: 23.5 } })).toContain("land.x: 0 to 400 pt");
+    expect(at({ land: { x: 250, y: 30, width: 23.5, from: "center" } })).toContain("land.x: -200 to 200 pt from the middle");
+    expect(at({ land: { x: 0, y: 30, width: 23.5, from: "center", z: 1 } })).toContain("land.z: not one of x, y, width, from");
+    expect(at({ center: { x: 0, y: 30, width: 23.5 } })).toContain('center.from: "center"');
+    expect(at({ center: { ...f.center, y: 900 } })).toContain("center.y: 0 to 400 pt");
+    expect(at({ center: 1 })).toEqual(["center: { x, y, width, from }, as land, from the screen's middle"]);
   });
 
   it("a pushed face look with a higher v is served and kept across a restart; taking it back serves the file's", () => {
