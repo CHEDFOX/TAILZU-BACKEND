@@ -1023,6 +1023,11 @@ export interface BotTilesProps {
   /** BOT_TILES_STAGE: the room between a tile's name and its line (px, 3). */
   nameGap?: number;
   /**
+   * BOT_TILES_NAME_TOP: the name at the top of each tile, above the bot's stage, and the line under the stage, so a card reads
+   * name, bot, what it does, and ends just below that. Only with `stage`; any other build ignores it.
+   */
+  nameTop?: boolean;
+  /**
    * Home's rare idle surprises (BOT_MOMENTS_CAPABILITY): every `every` seconds, with `chance`, one bot at his own idle
    * play plays one of `moments` once (the bots near him answer as the recipe asks). Never while a tile is tapped.
    */
@@ -1031,6 +1036,9 @@ export interface BotTilesProps {
 
 /** A build that draws BotTilesProps.stage and subLines: the bot at the top of each tile, its words under him. */
 export const BOT_TILES_STAGE = "BotTilesStage";
+
+/** A build that draws BotTilesProps.nameTop: the name above the bot's stage, the line under it. */
+export const BOT_TILES_NAME_TOP = "BotTilesNameTop";
 
 /** A build that draws BotTilesProps.strip (the phone's BotTiles.tsx, the window's sdui.js). */
 export const BOT_TILES_STRIP = "BotTilesStrip";
