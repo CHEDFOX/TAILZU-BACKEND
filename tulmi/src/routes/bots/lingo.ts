@@ -122,12 +122,19 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
       // The territory draws a card per language from this one call: how it is going, how far they have got, and
       // what the language is CALLED. A card showing "es · from en" is not a card anybody can read, and the server
       // is the only side that knows the names (src/lingo/languages.ts).
+      // WHERE THEY ARE ON THE PATH, and whether its unit is still to be started. A unit that was finished moves the course on at
+      // the set's end, but its words are only loaded when the next set is opened (walk()), so until then the card would read
+      // "nothing due" with nothing to press but Practise anyway — which is a person told they are finished when the next lesson
+      // is waiting for them.
+      const on = unitOf(c.unit || FIRST_UNIT);
+      const fresh = !!on && !items.some((i) => i.unit === on.key);
       out.push({
         ...c,
         name: languageOf(c.target)?.name ?? c.target,
         fromName: languageOf(c.from)?.name ?? c.from,
         progress: progress(items, at),
         mastery: mastery(items, at),
+        ...(on ? { path: { unit: on.key, goal: on.goal, ...placeOf(on.key), fresh } } : {}),
       });
     }
     return reply.header("cache-control", "no-store").send({ courses: out });
@@ -167,6 +174,12 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
       // an empty one is never written over an answer they already gave.
       ...(isWhy(b["why"]) && b["why"] ? { why: b["why"] as Why } : kept?.why ? { why: kept.why } : {}),
       ...(str(b["whyNote"], WHY_NOTE_MAX) ? { whyNote: str(b["whyNote"], WHY_NOTE_MAX) } : kept?.whyNote ? { whyNote: kept.whyNote } : {}),
+      // WHERE THEY ARE ON THE PATH, and what the set in the middle of being walked has said so far. A change of level or voice
+      // must not put somebody back at the first unit: this row is written whole, so anything not carried here is wiped.
+      ...(kept?.unit ? { unit: kept.unit } : {}),
+      ...(kept?.tally ? { tally: kept.tally } : {}),
+      ...(kept?.setAnswers?.length ? { setAnswers: kept.setAnswers } : {}),
+      ...(kept?.lastAnswerMs ? { lastAnswerMs: kept.lastAnswerMs } : {}),
     };
     const saved = await store().setCourse(user.id, learner, at);
     // THE FIRST LESSON IS STARTED HERE AND NOT WAITED FOR. A course begins with nothing in it, and the unit that
@@ -279,6 +292,18 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
    *
    * How long those sentences are follows the level, so what the spine offers grows with the person.
    */
+  /**
+   * HOW WELL AN ITEM IS HELD, AS FAR AS FINISHING A UNIT GOES. An item the scheduler has graduated (state `review`) counts as held
+   * whatever the clock says; anything still being learned counts by how likely it is to be remembered right now.
+   *
+   * Reading recall alone made finishing a unit a race against the clock: at the end of the set that finished it every word was
+   * fresh, so it was done, and somebody who pressed Keep going was moved on. Somebody who stopped for now and came back the next
+   * day found the same words had faded below the line — a graduated word an hour later is no longer at 0.8 — so it was not done
+   * any more, and they were handed the first lesson again with nothing new on the card.
+   */
+  const heldFor = (at: number) => (i: { memory?: Memory }): number =>
+    !i.memory ? 0 : i.memory.state === "review" ? 1 : recall(i.memory, at);
+
   const SPINE_LOW = 6;
   const SPINE_ADD = 12;
   const SPINE_WORDS: Record<Level, number> = { a1: 5, a2: 7, b1: 10, b2: 13, c1: 16, c2: 20 };
@@ -299,7 +324,7 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
   const walk = async (userId: string, course: Learner, items: readonly LingoItem[], at: number): Promise<{ items: readonly LingoItem[]; course: Learner; building: boolean }> => {
     let here = course.unit || FIRST_UNIT;
     let learner = course;
-    const held = (i: { memory?: Memory }) => (i.memory ? recall(i.memory, at) : 0);
+    const held = heldFor(at);
     let have = items;
     // Their unit is being written this moment — by the start of their own course, or by somebody else on the pair.
     let building = false;
@@ -462,7 +487,9 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
     const target = str(req.query.target, TAG_MAX);
     const course = isTag(target) ? await store().course(user.id, target).catch(() => null) : null;
     if (!course) return bad(reply, "That course has not been started.");
-    const next = after(course.unit || FIRST_UNIT);
+    // The unit they are ON: finishing one moves the course to the next as the set ends (/v1/lingo/set), so that is the one
+    // being written under the celebration.
+    const next = unitOf(course.unit || FIRST_UNIT);
     const waiting = !!next && deps.lessons !== null && makingUnit(target, course.from, next.key);
     return reply.header("cache-control", "no-store").send({
       ready: !waiting,
@@ -500,7 +527,7 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
     // able to DO something, so the moment it becomes true is the moment worth showing.
     const here = course.unit || FIRST_UNIT;
     const u = unitOf(here);
-    const done = u && unitDone([...items], here, (i) => ("memory" in i ? recall((i as LingoItem).memory, at) : 0));
+    const done = u && unitDone([...items], here, heldFor(at) as never);
 
     // THE NEXT UNIT IS WRITTEN WHILE THEY ARE BEING CONGRATULATED. It has to be written by somebody, and until now
     // that was the person, at the start of their next session, staring at a screen that had nothing on it yet
@@ -510,10 +537,13 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
     //
     // Started, never waited for — finishing a unit must not hang on a model — and published whichever way it went,
     // so a build that failed releases the screen instead of leaving it celebrating for ever.
-    // Emptied, so the next set is read on its own and a set cannot be closed off twice.
-    await store().setCourse(user.id, { ...course, setAnswers: [], usedMs: at }, at).catch(() => undefined);
-
     const nextUnit = done && u ? after(u.key) : null;
+    // Emptied, so the next set is read on its own and a set cannot be closed off twice. AND MOVED ON, here and now, when a unit
+    // was finished. This used to be left to the next session's walk, which reads the unit again with the clock moved on: in one
+    // sitting the words were still fresh and it moved them, but after stopping for now they had faded, the unit read as not done,
+    // and the person was given the first lesson again. Finishing is decided once, at the moment it is celebrated.
+    await store().setCourse(user.id, { ...course, ...(nextUnit ? { unit: nextUnit.key } : {}), setAnswers: [], usedMs: at }, at).catch(() => undefined);
+
     if (nextUnit && deps.lessons !== null) {
       void unitFor(lessons(), modelCtx(user.id), target, course.from, nextUnit.key)
         .catch(() => null)

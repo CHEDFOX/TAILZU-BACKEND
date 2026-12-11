@@ -25,8 +25,9 @@ import {
   back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, labelled, listCard,
   listRow, meta, meter, notice, open, page, primaryButton, quietButton, RADIUS, roundButton, row, SCREENS, secondaryButton,
   sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
-  up,
+  up, canVoice, liveWords, voiceLive, voiceStop,
 } from "../../kit.js";
+import { canRecord, micBlockedNotice, voiceBars } from "../../media.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { field, inputBox, isDesk, sendField } from "./parts.js";
 import { searchField, searchLine } from "../keybotParts.js";
@@ -47,6 +48,8 @@ export interface CourseView extends Learner {
   fromName?: string;
   progress: Progress;
   mastery: Mastery;
+  /** Where they are on the path (GET /v1/lingo/courses): the unit, its goal, "2 of 24", and `fresh` when its words are not loaded yet. */
+  path?: { unit: string; goal: string; at: number; of: number; fresh: boolean };
 }
 export interface TerritoryData { courses: CourseView[] }
 export interface LanguageRow { tag: string; name: string; en: string }
@@ -67,10 +70,10 @@ const look = (ctx: BotsCtx) => ctx.live.bots.find((b) => b.slug === LINGO_SLUG) 
 const nameOf = (c: CourseView): string => c.name?.trim() || c.target;
 const fromOf = (c: CourseView): string => c.fromName?.trim() || c.from;
 
-/** "12 due · 41 words · 3 learned", leaving out what is nothing. */
-function countsLine(p: Progress): string {
+/** "12 due · 41 words · 3 learned", leaving out what is nothing. `fresh`: a new unit is waiting, which is not "nothing due". */
+function countsLine(p: Progress, fresh = false): string {
   if (!p.items) return "no words yet";
-  const bits = [p.due ? `${p.due} due` : "nothing due", `${p.items} word${p.items === 1 ? "" : "s"}`];
+  const bits = [p.due ? `${p.due} due` : fresh ? "a new lesson" : "nothing due", `${p.items} word${p.items === 1 ? "" : "s"}`];
   if (p.learned) bits.push(`${p.learned} learned`);
   return bits.join(" · ");
 }
@@ -98,14 +101,17 @@ function courseCard(ctx: BotsCtx, c: CourseView): Node {
     ], { alignItems: "flex-start", gap: 8 }),
     // No meter on a course with nothing in it: "0% of what you've met" is a measurement of nothing, drawn as a fact.
     ...(c.progress.items ? [meter(c.mastery.held, 1, { label: `${held}% of what you've met, you'd still have now`, color: look(ctx).color, height: 6 })] : []),
-    meta(countsLine(c.progress), { size: 13 }),
+    // WHERE THEY ARE ON THE PATH: the unit and what it lets them do. Without it a card whose words were all met read "nothing
+    // due" and nothing else, which is a person told there is nothing to go on with when the next unit is waiting for them.
+    ...(c.path && c.progress.items ? [text(`Unit ${c.path.at} of ${c.path.of}: ${c.path.goal}`, { size: 14, color: C.grey70, lineHeight: 19 })] : []),
+    meta(countsLine(c.progress, !!c.path?.fresh), { size: 13 }),
     // A COURSE WITH NOTHING IN IT STILL GOES TO THE LESSON, because opening one is what makes the first unit for
     // this pair (POST /v1/lingo/session walks the path). This used to offer the chat instead, from before the path
     // existed, when an empty course really did have nothing to ask — and that was the whole reason a new language
     // never got any lessons: the one screen that builds the first unit was the one screen the card never opened.
     c.progress.items === 0
       ? primaryButton("Start learning", open(SCREENS.lingoSet, { target: c.target }))
-      : c.progress.due || c.progress.unseen
+      : c.progress.due || c.progress.unseen || c.path?.fresh
         ? primaryButton("Continue", open(SCREENS.lingoSet, { target: c.target }))
         : secondaryButton("Practise anyway", open(SCREENS.lingoSet, { target: c.target })),
   ], { gap: 10, padding: 16, borderRadius: RADIUS.card, borderWidth: 1, borderColor: C.line });
@@ -568,17 +574,7 @@ function exerciseBody(ctx: BotsCtx, ex: Exercise, target: string, lang: string):
       // came out inside something of their own.
       meta(ex.kind === "talk" ? "Say something that uses it" : ex.kind === "speak" ? "Say the whole thing out loud" : "Say it out loud", { size: 13 }),
       head(ex.prompt),
-      // voiceLive writes what was heard into state; the server marks it, never the app.
-      // The whole turn's words go into state; the SERVER marks them. `onHeard` only stops the session.
-      primaryButton("Hold to speak", {
-        kind: "voiceLive", mode: ex.kind === "talk" ? "chat" : "once", statePath: "heard", into: "said",
-        onHeard: { kind: "voiceStop" }, ...(ex.kind === "talk" ? { duplex: true } : {}),
-      }),
-      when({ truthy: "said" }, col([
-        meta("I heard", { size: 12 }),
-        text("$state.said", { size: 16 }),
-        when({ falsy: "mark" }, primaryButton("That's it", answer({ said: "$state.said" }))),
-      ], { gap: 6 })),
+      ...speakIt(ctx, target, lang, answer),
       ...heardAfter(),
     ];
   }
@@ -589,6 +585,80 @@ function exerciseBody(ctx: BotsCtx, ex: Exercise, target: string, lang: string):
     inputBox([field("lingo-write", "said", lang ? `in ${lang}` : "your answer")], { radius: RADIUS.card }),
     when({ falsy: "mark" }, primaryButton("Check", answer({ said: "$state.said" }))),
     ...heardAfter(),
+  ];
+}
+
+/**
+ * SAYING IT OUT LOUD: tap, speak, and what was heard is shown for them to send. The SERVER marks the words; the app only carries them.
+ *
+ * This was a "Hold to speak" button that was nothing of the kind. A button takes a tap, so holding it did nothing until it was let
+ * go — which is exactly when somebody who held it stops talking — and then it listened to silence. It drew nothing while it listened,
+ * so nobody could tell it was on; it named no language, so a word of Spanish was heard as the person's own language; it had nothing
+ * to do when the microphone was off or the phone could not listen, so it failed in silence; and it was drawn for a build that could
+ * not listen at all.
+ *
+ * Now: a build that listens with live words (canVoice) hears one turn, the words appearing as they are said, and ends itself on a
+ * pause long enough for somebody searching for a word in a language they are learning. A phone that can only record (canRecord) is
+ * tapped once to start and again to stop. Anything else types it. The microphone is checked first, and only asked for when it is not
+ * allowed yet, through the phone's own card that says why (App Review 5.1.1(iv)).
+ */
+const SPEAKING = "speaking";
+function speakIt(ctx: BotsCtx, target: string, lang: string, answer: (body: Record<string, unknown>) => ActionRef): Node[] {
+  const set = (path: string, value: unknown): ActionSpec => ({ kind: "setState", path, value });
+  const fail: ActionSpec = { kind: "toast", message: "$event", tone: "error" };
+  const blocked = set("micBlocked", true);
+  const heard = when({ truthy: "said" }, col([
+    meta("I heard", { size: 12 }),
+    text("$state.said", { size: 16 }),
+    when({ falsy: "mark" }, primaryButton("That's it", answer({ said: "$state.said" }))),
+  ], { gap: 6 }));
+  const typed = (): Node[] => [
+    inputBox([field("lingo-say", "said", lang ? `type it in ${lang}` : "type what you'd say")], { radius: RADIUS.card }),
+    when({ all: [{ falsy: "mark" }, { truthy: "said" }] }, primaryButton("Check", answer({ said: "$state.said" }))),
+  ];
+
+  const live = canVoice(ctx);
+  if (!live && !canRecord(ctx)) return typed();
+
+  const listen: ActionSpec = live
+    ? seq(set("said", ""), voiceLive({
+      mode: "once", statePath: SPEAKING, into: "said", language: target,
+      // Somebody reaching for a word in a language they are learning pauses longer than somebody dictating their own.
+      silenceMs: 1600,
+      onHeard: seq(), onError: fail, onBlocked: blocked,
+    })) as ActionSpec
+    : { kind: "recordVoice", assignTo: "said", statePath: SPEAKING, levelTo: "level", append: false, language: target, maxSeconds: 30, onError: fail, onBlocked: blocked } as ActionSpec;
+  // Before recording starts, what was heard last time goes, so a second try is read on its own.
+  const start: ActionSpec = live ? listen : seq(set("said", ""), listen) as ActionSpec;
+  // Not yet allowed: the ask goes through the phone's own one-card explanation before the system's (no `primed`: tests/primed.test.ts).
+  const ask: ActionSpec = {
+    kind: "requestPermission", permission: "microphone",
+    onGranted: start,
+    onDenied: { kind: "toast", message: "Babbl can't hear you yet. Allow the microphone to speak." },
+    onBlocked: blocked,
+  } as ActionSpec;
+  const tap: ActionSpec = { kind: "checkPermission", permission: "microphone", onGranted: start, onDenied: ask } as ActionSpec;
+
+  const listening: Condition = { eq: [SPEAKING, "listening"] };
+  const writing: Condition = live ? { eq: [SPEAKING, "sending"] } : { eq: [SPEAKING, "busy"] };
+  const resting: Condition = { all: [{ neq: [SPEAKING, "listening"] }, { neq: [SPEAKING, "sending"] }, { neq: [SPEAKING, "busy"] }, { falsy: "mark" }] };
+  return [
+    when(resting, col([
+      when({ falsy: "said" }, primaryButton("Tap and speak", tap, { icon: "mic" })),
+      when({ truthy: "said" }, quietButton("Say it again", tap)),
+    ], { gap: 8 })),
+    when(listening, col([
+      row([
+        live ? statusMark("working", { color: C.ink }) : voiceBars([5, 10, 15, 10, 5], { live: true }),
+        meta(live ? "Listening… say it now" : "Listening… tap Done when you've said it", { size: 13 }),
+      ], { gap: 10, alignItems: "center" }),
+      ...(live ? [liveWords({ size: 18, lineHeight: 24 })] : []),
+      // Live words end on a pause by themselves, so Stop is only a way out; a recording waits for Done.
+      live ? quietButton("Stop", voiceStop()) : primaryButton("Done", listen),
+    ], { gap: 10 })),
+    when(writing, row([statusMark("working", { color: C.ink }), meta("Writing down what you said…", { size: 13 })], { gap: 10, alignItems: "center" })),
+    micBlockedNotice(),
+    heard,
   ];
 }
 
@@ -882,7 +952,8 @@ export const LINGO_SCREENS: BotsScreen[] = [
       // `done` is what the finished set came back as: while it is null the exercises are drawn, and once it is
       // there the set's end is (setScreen `ended`).
       // `leaving`: the lesson fading out on its way to the next (Babbl's lessons only).
-      state: { i: 0, said: "", mark: null, say: "", done: null, picked: null, leaving: null },
+      // `speaking`: the microphone's own state while a "say it" lesson listens; `micBlocked`: it was refused for good (the notice offers Settings).
+      state: { i: 0, said: "", mark: null, say: "", done: null, picked: null, leaving: null, speaking: "", micBlocked: false },
     }),
   }),
   screen({

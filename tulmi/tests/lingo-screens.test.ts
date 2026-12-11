@@ -209,11 +209,43 @@ describe("the new rungs draw with nodes every build already has", () => {
     expect(one("say")).toContain("Say it out loud");
     expect(one("speak")).toContain("Say the whole thing out loud");
     expect(one("talk")).toContain("Say something that uses it");
-    // All three take a voice, and none of them puts the answer on the screen.
+    // A build that cannot listen types it rather than being shown a button that does nothing, and none of them puts the answer on the screen.
     for (const k of ["say", "speak", "talk"] as ExerciseKind[]) {
-      expect(one(k), k).toContain("Hold to speak");
+      expect(one(k), k).toContain("lingo-say");
+      expect(one(k), k).not.toContain("voiceLive");
       expect(one(k), k).not.toContain("café");
     }
+  });
+
+  /**
+   * "HOLD TO SPEAK" WAS A TAP. A button fires when it is let go, which is when somebody holding it stops talking, so it listened to
+   * silence; it drew nothing while it listened, named no language, and had nothing to do when the microphone was off. Now it is a
+   * tap that says it is listening, hears the language being learned, and says why when it cannot.
+   */
+  it("listens on a tap, in the language being learned, and says so while it does", () => {
+    const say = (can: string[]) => json(setScreen(ctxFor(SCREENS.lingoSet, "phone", live, { can: new Set(can) }), "es", {
+      exercises: [ex("say", { prompt: "coffee", spoken: true })], progress: course().progress, mastery: course().mastery,
+    }));
+    const liveOne = say(["VoiceLive", "LiveWords", "DoubleTap"]);
+    expect(liveOne).not.toContain("Hold to speak");
+    expect(liveOne).toContain("Tap and speak");
+    expect(liveOne).toContain('"kind":"voiceLive"');
+    expect(liveOne).toContain('"language":"es"');
+    expect(liveOne).toContain("Listening… say it now");
+    expect(liveOne).toContain('"onBlocked"');
+    expect(liveOne).toContain('"onError"');
+    // The microphone is checked first, and asked for only when it is not allowed yet, through the phone's own card (never `primed`).
+    expect(liveOne).toContain('"kind":"checkPermission"');
+    expect(liveOne).toContain('"kind":"requestPermission"');
+    expect(liveOne).not.toContain('"primed"');
+    expect(liveOne).not.toContain("café");
+
+    // A phone that can only record: tap to start, Done to stop, and still in Spanish.
+    const rec = say(["VoiceRecord"]);
+    expect(rec).toContain('"kind":"recordVoice"');
+    expect(rec).toContain('"language":"es"');
+    expect(rec).toContain("Done");
+    expect(rec).not.toContain('"kind":"voiceLive"');
   });
 });
 

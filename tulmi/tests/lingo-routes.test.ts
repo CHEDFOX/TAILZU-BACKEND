@@ -590,6 +590,67 @@ describe("the first lesson", () => {
     });
   });
 
+  /**
+   * STOPPING FOR NOW DOES NOT SEND THEM BACK TO THE FIRST LESSON. Finishing a unit used to be read again by the next session,
+   * with the clock moved on: in one sitting the words were fresh and it moved them on, but after a night away they had faded
+   * below the line, the unit read as not done, and they were given the first lesson again while the card said "nothing due".
+   * Now the course is moved on as the set that finished the unit ends, and the card says what is waiting.
+   */
+  it("keeps a finished unit finished after they stop for now, and the card offers the next one", async () => {
+    const store = new MemoryLingoStore();
+    // A unit's own words, told apart by the unit the brief asks for.
+    const byUnit = (async (input: { messages: Array<{ content: unknown }> }) => {
+      const brief = String(input.messages[input.messages.length - 1]?.content ?? "");
+      const unit = /Unit: (\w+)/.exec(brief)?.[1] ?? "x";
+      return { json: { items: Array.from({ length: 6 }, (_, i) => ({ text: `${unit} ${i}`, meaning: `${unit} meaning ${i}`, kind: "phrase" })) }, paise: 1, model: "stub" };
+    }) as never;
+    let now = T0;
+    const app = Fastify();
+    registerLingoRoutes(app, { rateLimit: {}, bots: {}, store, now: () => now, lessons: new MemoryLessonBank(), bank: new MemorySentenceBank() as never, call: byUnit });
+    await app.ready();
+
+    await call(app, "PUT", "/v1/lingo/course", { target: "es", from: "en" });
+    await vi.waitFor(async () => expect((await call(app, "POST", "/v1/lingo/session", { target: "es" })).json().exercises.length).toBeGreaterThan(0));
+    const hello = (await store.items("u1", "es")).filter((i) => i.unit === "hello");
+    expect(hello.length).toBe(6);
+    // The first unit, held and said, as a set's worth of answers leaves it.
+    await store.save("u1", "es", hello.map((i) => ({
+      ...i, spoken: 2,
+      memory: { ...i.memory, state: "review" as const, stability: 3, difficulty: 5, reps: 4, lapses: 0, steps: 0, dueMs: T0 + 3 * 86_400_000, lastMs: T0 },
+    })), T0);
+    const c = (await store.course("u1", "es"))!;
+    await store.setCourse("u1", { ...c, setAnswers: [{ item: hello[0]!.item, kind: "say", verdict: "right" }] }, T0);
+
+    const set = await call(app, "POST", "/v1/lingo/set", { target: "es" });
+    expect(set.json().finished?.unit).toBe("hello");
+    expect((await store.course("u1", "es"))?.unit, "moved on as the set ends, not left to the next session").toBe("you");
+
+    // They stop for now and come back two days later, when the first unit's words have faded below 0.8.
+    now = T0 + 2 * 86_400_000;
+    await vi.waitFor(async () => expect((await call(app, "GET", "/v1/lingo/next?target=es")).json().ready).toBe(true));
+    const card = (await call(app, "GET", "/v1/lingo/courses")).json().courses[0];
+    expect(card.path, "the card knows the next unit is waiting").toMatchObject({ unit: "you", at: 2, fresh: true });
+
+    const next = await call(app, "POST", "/v1/lingo/session", { target: "es" });
+    expect(next.json().exercises.length).toBeGreaterThan(0);
+    expect((await store.items("u1", "es")).some((i) => i.unit === "you"), "the second unit's words are in the course").toBe(true);
+    expect((await store.course("u1", "es"))?.unit, "and they are still on it").toBe("you");
+    expect((await call(app, "GET", "/v1/lingo/courses")).json().courses[0].path).toMatchObject({ unit: "you", fresh: false });
+  });
+
+  it("does not put somebody back at the first unit when their course is changed", async () => {
+    const store = new MemoryLingoStore();
+    const app = await server(store);
+    await call(app, "PUT", "/v1/lingo/course", { target: "es", from: "en" });
+    const c = (await store.course("u1", "es"))!;
+    await store.setCourse("u1", { ...c, unit: "numbers", tally: { say: { asked: 3, right: 2, ms: 900 } } }, T0);
+    await call(app, "PUT", "/v1/lingo/course", { target: "es", level: "a2" });
+    const after = (await store.course("u1", "es"))!;
+    expect(after.level).toBe("a2");
+    expect(after.unit).toBe("numbers");
+    expect(after.tally?.say?.asked).toBe(3);
+  });
+
   /** The set is the server's own record, so an app claiming a better one changes nothing. */
   it("reads the set it wrote itself and ignores anything the app says about it", async () => {
     const store = new MemoryLingoStore();

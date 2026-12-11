@@ -478,6 +478,22 @@ listens on `lingo:<tag>`, the build publishes it whichever way it went, and Cont
 for now is always there, because waiting must never be a room with no door. Ready means nothing left to wait for
 rather than "the unit exists", so an attempt that failed releases the screen instead of holding it for ever.
 
+### A finished unit stays finished
+
+**The course moves on to the next unit as the set that finished one ends** (`POST /v1/lingo/set`), not at the next session.
+It used to be left to `walk()`, which reads the unit again with the clock moved on: in one sitting the words were still fresh
+and it moved them, but somebody who pressed Stop for now and came back the next day found the same words faded below the line,
+the unit read as not done, and they were handed the first lesson again while the card said "nothing due". So finishing is
+decided once, at the moment it is celebrated, and `GET /v1/lingo/next` asks about the unit they are now on.
+
+What counts as held for a unit is the same in both places (`heldFor`): an item the scheduler has graduated (`review`) is held
+whatever the clock says, and anything still being learned counts by its recall now.
+
+The territory card says where they are on the path (`GET /v1/lingo/courses` `path`: the unit, its goal, "2 of 24", and `fresh`
+while its words are not loaded yet). A fresh unit is "a new lesson" and **Continue**, never "nothing due" with only Practise
+anyway. `PUT /v1/lingo/course` carries the unit, the tally and the set in progress over, so changing the level or the voice
+never puts somebody back at the start.
+
 ### How a set went, in four bands
 
 | | |
@@ -611,6 +627,15 @@ a page of their own. Everyone's own bots still go to the shared bot page.
 (`kit.ts` `C`), which is right: `right` is the `done` mark, `close` is `waiting` — *not* `failed`, because it is not
 a failure — and `wrong` is `needs`. The words for the five reasons live here (`whyWords`), because the grader
 returns a code and no English.
+
+### Saying it out loud
+
+`say`, `speak` and `talk` take a tap, not a hold: **Tap and speak**, and what was heard is shown for them to send ("That's it").
+It was a "Hold to speak" button, and a button fires when it is let go, which is when somebody holding it stops talking. A build
+that listens with live words (`canVoice`) hears one turn in the language being learned (`language: target`), shows the words as
+they come and ends on a 1.6 s pause; a phone that can only record (`canRecord`) is tapped to start and Done to stop; anything
+else types it. The microphone is checked first and asked for only when it is not allowed yet, through the phone's own card;
+refused for good, the notice offers Settings. A failure says why rather than nothing.
 
 ### The answer is not in the exercise
 

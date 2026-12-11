@@ -12,6 +12,7 @@ import type { ActionRef, ActionSpec, Node, ScreenResponse } from "../../../../..
 import { type BotsCtx, C, chip, col, meta, page, primaryButton, row, SCREENS, sectionLabel, seq, text, title, when } from "../../kit.js";
 import { field, inputBox, setState, toast } from "./parts.js";
 import { openMakeToken } from "../../../../bots/blueprint/maker.js";
+import { said } from "../../said.js";
 
 export const MAKE_EXAMPLES = [
   "Keep my shop's stock and tell me every evening what's running low.",
@@ -31,7 +32,9 @@ function making(ctx: BotsCtx, body: Record<string, unknown>): ActionRef {
   return seq(
     setState("making", true),
     { kind: "callEndpoint", method: "POST", path: "/v1/bots/make", body: { ...body, tz: ctx.tzOffsetMinutes }, assignTo: "res",
-      onSuccess: seq(setState("making", false), landed), onError: seq(setState("making", false), toast("Couldn't make that just now. Try saying it another way.", true)) } as ActionSpec,
+      onSuccess: seq(setState("making", false), landed), // The server's own reason when it gave one (a bot limit, the day's budget, an app it could not find), else the plain line:
+      // every failure used to read "try saying it another way", which sent people rewording a sentence that was never the problem.
+      onError: seq(setState("making", false), said("Couldn't make that just now. Try again in a moment.")) } as ActionSpec,
   );
 }
 
