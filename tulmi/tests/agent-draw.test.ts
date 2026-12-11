@@ -571,10 +571,10 @@ describe("the roles teach DRAW, and stay the same bytes", () => {
     expect(systemText(0)).toBe(PLANNER);
     for (const must of ["DRAW marks the screen while you explain, like a teacher's pen",
       // One open line in place of a line per kind: the names are examples, and any word for the mark is read (markOf).
-      "DRAW <mark> <id>", "box, circle, underline, highlight, label", "or any word for the mark you want",
+      "DRAW <mark> <id>", "box, circle, underline, highlight, label", "or any word for the mark",
       "DRAW ARROW <id> -> <id>", "DRAW NUMBER <id> <1-9>", "DRAW CLEAR", "At most 6 marks",
       "each right after the SAY it belongs to", "A plain where-question is a POINT, never a DRAW",
-      "There is no picture here, so mark things by their ids", "SAY, POINT and DRAW come first."]) {
+      "No picture here: mark things by their ids", "SAY, POINT and DRAW come first."]) {
       expect(PLANNER, must).toContain(must);
     }
     // It has no picture to draw in: no place in a picture is taught, and no PATH.

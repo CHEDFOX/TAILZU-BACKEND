@@ -3,7 +3,7 @@
 The book is what a person tells X0 to keep, by kind, and gets back exactly: money owed both ways, things lent, dates, promises,
 where things are, notes about people. Their bots already learn short lines about them (`bots/memory.ts`, `you/space.ts`); those
 are for colour. The book is for what must come back exact and be added up. Code: `tulmi/src/book/`. Migration:
-`tulmi/supabase/migrations/0133_book.sql` (`book_entries`). Switch: `BOOK` (default on).
+`tulmi/supabase/migrations/0138_book.sql` (`book_entries`). Switch: `BOOK` (default on).
 
 ## 1. The seven kinds
 

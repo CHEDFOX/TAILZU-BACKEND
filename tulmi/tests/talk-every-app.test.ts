@@ -84,8 +84,9 @@ describe("in Talk, the bot knows their signed-in sites, read only", () => {
     const user = model.of("bot.run")[0]!.user;
     expect(user).toContain("amazon.in");
     expect(user).toContain("Out for delivery · arriving 6 pm");
-    expect(user).toMatch(/never presses, types, orders or pays/);
-    expect(user).toContain("never call your access read-only");
+    expect(user).toContain("never pays online and never types a card number, a UPI PIN or a code");
+    expect(user).toContain("You never say you ordered, placed or paid for anything yourself");
+    expect(user).toContain("Never call your access read-only");
   });
 
   it("may watch one more page: the one thing it does with a site, and it only reads", async () => {

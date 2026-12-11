@@ -6,7 +6,7 @@ import type { CleanupOptions } from "../../../../shared/types/api.js";
 import { nicknameOf, heardNameIn } from "../../experience/assistantName.js";
 import { stableBlock } from "../../principles/roles.js";
 import { renderCommandOverride } from "../../prompts.js";
-import { writerContext, stripFenceTags } from "../assistPrompt.js";
+import { writerContext, stripFenceTags, tookBack } from "../assistPrompt.js";
 import { splitInstruction } from "../commands.js";
 import { promptsAnAi, composeAsk, mentionsAPiece } from "../compose.js";
 import { describeField, fieldKindOf, takesAValue, cleanLabel } from "../field.js";
@@ -158,6 +158,7 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
     heldStop: !!context && opts.heldStop === true,
     hasAlternative,
     compose: ask?.kind,
+    tookBack: tookBack(message),
     promptsAnAi: toAnAi,
     calledAs: toAnAi ? undefined : heardNameIn(message),
     hasEarlier: !!earlier,

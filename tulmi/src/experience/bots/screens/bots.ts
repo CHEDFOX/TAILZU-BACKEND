@@ -55,9 +55,9 @@ import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, type WallData } from "./bots/wall.js";
-import { wallBotPage, wallMePage, wallPostPage } from "./bots/wallPages.js";
+import { wallBotPage, wallMePage, wallPostPage, wallRoomPage } from "./bots/wallPages.js";
 import { wallLookPage } from "./bots/wallLook.js";
-import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage } from "../../../wall/index.js";
+import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage, RoomPage as WallRoomPage } from "../../../wall/index.js";
 import { talkKey } from "./bots/botSessions.js";
 import { openTalkTo } from "./shell/modeHead.js";
 import { botsStartPage } from "./bots/botsStart.js";
@@ -237,6 +237,8 @@ function chatPage(ctx: BotsCtx, d: BotPageData, o: { root?: boolean } = {}) {
   return page(ctx, {
     ...(o.root ? { tab: "talk" as const } : { back: isDesk(ctx) }),
     title: bot.name, nav: bot.slug, ...(isDesk(ctx) ? { maxWidth: 720 } : {}),
+    // Opens at the newest turn and stays there as answers come in (only for a build that keeps it, as Talk's page does).
+    startAtEnd: true,
     // Pull-a-bot at both ends: what is new is a turn, and new turns land at the bottom.
     pullBot: { top: true, bottom: true, newAt: "bottom", ...(d.turns ? { items: d.turns.map((t) => t.id) } : {}) },
     body: [
@@ -784,6 +786,11 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.wallBot,
     load: (ctx, deps) => deps.api<WallBotPage>("GET", `/v1/botsapp/wall/bots/${encodeURIComponent(String(ctx.params.handle ?? ""))}`),
     build: (ctx, d) => wallBotPage(ctx, d),
+  }),
+  screen<WallRoomPage>({
+    id: SCREENS.wallRoom,
+    load: (ctx, deps) => deps.api<WallRoomPage>("GET", `/v1/botsapp/wall/rooms/${encodeURIComponent(String(ctx.params.id ?? ""))}`),
+    build: (ctx, d) => wallRoomPage(ctx, d),
   }),
   screen<{ bot: WallMyBot | null }>({
     id: SCREENS.wallLook,

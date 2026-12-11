@@ -19,8 +19,10 @@
 import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, BotTileKind, BotTileSpec, BotTilesProps, BuddyAct, Condition, Node, ScreenResponse, ThemeTokens } from "../../../../shared/types/sdui.js";
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
-import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
+import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { PULL_BOT_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
+import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
+import { BOX_PATTERN } from "../../drafts/store.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
   MENTION_FIELD_COMPONENT, VANISH_COMPONENT, VOICE_LIVE_CAPABILITY, type BotCrowdProps, type BotRoam, type BotStageProps, type LiveWordsProps,
@@ -29,7 +31,7 @@ import {
 import { FONT_BRICOLAGE_CAPABILITY, PERSON_BOT_COMPONENT, type PersonBotProps } from "../../../../shared/types/sdui.js";
 import { BOT_CALL_CAPABILITY, VOICE_REALTIME_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { BOT_PEEK_CAPABILITY, type BotPeekProps } from "../../../../shared/types/sdui.js";
-import { SCROLL_X_CAPABILITY } from "../../../../shared/types/sdui.js";
+import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY } from "../../../../shared/types/sdui.js";
 import {
   ARRIVAL_CAPABILITY, CALENDAR_ADD_CAPABILITY, CALENDAR_READ_CAPABILITY, CONTACT_PICK_CAPABILITY, FOCUS_CAPABILITY,
   HEALTH_CAPABILITY, HEALTH_SLEEP_CAPABILITY, LOCATION_CAPABILITY, MOTION_CAPABILITY, REMINDERS_CAPABILITY,
@@ -86,6 +88,11 @@ export interface BotsCtx {
   /** The window's own pages that exist for it (the desk: Today, Notes, its settings). */
   desk: { pages: boolean; notes: boolean };
   tzOffsetMinutes: number;
+  /**
+   * The asking device's language tag ("en-IN", "pt-BR"), as capabilities.device.locale says it; absent when it did not. Only for
+   * a decision the server must make about what to offer (sites/region.ts: which country's sites come first), never for words.
+   */
+  locale?: string;
   /**
    * The asking device's window, in points (capabilities.device, appScreens.ts viewportOf). Absent when it did not say. Only for a
    * screen whose layout must be a whole screen tall in numbers (Chamen's reel: pages a screen tall, a drag that snaps by one).
@@ -392,6 +399,13 @@ export const scrollBox = (children: Node[], style: Style = {}): Node => ({ type:
 export const canScrollX = (ctx: BotsCtx): boolean => ctx.can.has(SCROLL_X_CAPABILITY);
 export const scrollRow = (children: Node[], style: Style = {}): Node =>
   ({ type: SCROLL_COMPONENT, props: { horizontal: true }, style: { flexDirection: "row", ...style }, children });
+
+/**
+ * THE WINDOW DRAWS WHAT IS ON THE MESSAGE INSIDE ITS TYPE BOX (BoxFiles): a sideways Scroll, an Image bound to state and a key over
+ * a tile's corner, as the phone's box does (ask.ts boxFiles). A window that does not say it keeps the strip above its box. The
+ * window's sideways Scroll comes with this name, not with ScrollX, which the window does not declare.
+ */
+export const canBoxFiles = (ctx: BotsCtx): boolean => ctx.can.has(BOX_FILES_CAPABILITY);
 
 /** The words under a bot's name (botLine's, as plain text). */
 export function botLineText(bot: LiveBot, idle: string): string {
@@ -762,6 +776,17 @@ export function botCrowd(p: BotCrowdProps, children: Node[]): Node {
 export function vanish(p: VanishProps, children: Node[]): Node {
   return { type: "Vanish", props: { ...p }, children };
 }
+
+/** A build that keeps a type box's unsent words on the account (DraftKeep, docs/drafts.md). */
+export const canKeepDraft = (ctx: BotsCtx | undefined): boolean => !!ctx && ctx.can.has(DRAFT_KEEP_CAPABILITY);
+/**
+ * The prop that makes a type box keep its words on the account: spread it into the field's props. Nothing for a build that does not
+ * say DraftKeep (its screens stay as they were), and nothing for a name that is no box name. A bot's chat is "chat.<slug>" wherever it is drawn.
+ */
+export const keepDraft = (ctx: BotsCtx | undefined, box: string): { keep?: DraftKeepProps } => {
+  const b = box.toLowerCase();
+  return canKeepDraft(ctx) && BOX_PATTERN.test(b) ? { keep: { box: b, path: `/v1/botsapp/drafts/${b}` } } : {};
+};
 
 /** The @ and / field (MentionField): it writes a MentionDraft to `draftPath` on every change; `onSubmit` sends it. */
 export function mentionField(p: MentionFieldProps, onSubmit: ActionRef): Node {
@@ -1705,18 +1730,29 @@ export function liveView(p: LiveViewProps, o: { sendPath?: string; onResult?: Ac
 export const canSiteView = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_COMPONENT);
 
 /**
+ * Whether this client is sent the account's session for a site (SiteViewProps.session). The first bundles that said
+ * SITE_VIEW_SESSION held the site view on about:blank while the session loaded. The iPhone's web view cannot be given that as an
+ * address and the app went down (8.9.3 build 89), and those bundles are in the store. So an iPhone is sent the session only when
+ * its bundle says SITE_VIEW_SESSION_2 (it holds on an empty page of its own); Android opens about:blank without trouble and gets
+ * it on either name, and so does the window, whose site view is its own and never had the fault. A phone that does not say its
+ * platform is treated as an iPhone, as in `iPhoneOnly` above.
+ */
+export const canSiteSession = (ctx: BotsCtx | undefined): boolean =>
+  !!ctx && (ctx.can.has(SITE_VIEW_SESSION_2) || (ctx.can.has(SITE_VIEW_SESSION) && (ctx.client === "desktop" || ctx.platform === "android")));
+
+/**
  * A real site on the phone (SiteView). Signing in: on.onComplete with { site, url } once they are through. Reading:
  * drawn unseen, on.onResult with the page's words once, on.onError if it cannot.
  *
- * `ctx`: the client asking. A build that declares SITE_VIEW_SESSION is told where the account's session for this site is
- * kept (`session.at`, routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build
- * gets the node it always got.
+ * `ctx`: the client asking. A client that `canSiteSession` (an iPhone that declares SITE_VIEW_SESSION_2, an Android
+ * or a window that declares either name) is told where the account's session for this site is kept (`session.at`,
+ * routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build gets the node it always got.
  */
 export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style; ctx?: BotsCtx } = {}): Node {
   const on = { ...(o.onComplete ? { onComplete: o.onComplete } : {}), ...(o.onResult ? { onResult: o.onResult } : {}), ...(o.onError ? { onError: o.onError } : {}) };
   return {
     type: "SiteView",
-    props: { ...p, ...(o.ctx?.can.has(SITE_VIEW_SESSION) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
+    props: { ...p, ...(canSiteSession(o.ctx) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
     style: { backgroundColor: C.paper, overflow: "hidden", ...o.style },
     ...(Object.keys(on).length ? { on } : {}),
   };

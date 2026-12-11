@@ -244,7 +244,7 @@ export const WIDGETS_DEFAULTS: WidgetsPayload = {
     // is sent instead (the line is still written, for the next fetch), at most this many paise a line.
     "x0.digest.min": 3,
     "x0.digest.waitMs": 2500,
-    "x0.digest.maxPaise": 5,
+    "x0.digest.maxPaise": 20,
   },
   labels: {
     "widgets.people.title": "From your people",

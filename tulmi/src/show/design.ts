@@ -19,6 +19,7 @@ import type { GatewayDeps } from "../code/brain/gateway.js";
 import { askJson, type CallFn } from "../code/work/model.js";
 import { neutral } from "../bots/prompt.js";
 import { checkShown } from "./check.js";
+import { withoutRestated } from "./restates.js";
 import type { Seen } from "./links.js";
 import type { Shown } from "./types.js";
 
@@ -26,7 +27,7 @@ import type { Shown } from "./types.js";
 export const ShowReply = z.object({ blocks: z.array(z.unknown()), lists: z.unknown().optional(), blip: z.unknown().optional() });
 
 /** The most one drawing may cost, in paise (the bot's memory note has the same). */
-export const SHOW_CAP_PAISE = 40;
+export const SHOW_CAP_PAISE = 70;
 /** Below this left on the request, no drawing is asked for. */
 const SHOW_MIN_PAISE = 4;
 const SHOW_TOKENS = 600;
@@ -108,5 +109,7 @@ export async function drawFor(ctx: DesignCtx, i: DesignInput): Promise<Shown | n
     ...(ctx.call ? { call: ctx.call } : {}), ...(ctx.gateway ? { gateway: ctx.gateway } : {}), userId: ctx.userId,
     budget: { maxPaise: Math.min(SHOW_CAP_PAISE, ctx.leftPaise) }, ...(ctx.signal ? { signal: ctx.signal } : {}),
   }, { tier: "tiny", purpose: "bot.show", role: "bot_show", user: designUser(i), schema: ShowReply, maxTokens: SHOW_TOKENS });
-  return r.ok ? checkShown(r.value, { seen: i.seen }) : null;
+  const shown = r.ok ? checkShown(r.value, { seen: i.seen }) : null;
+  // A callout that only repeats the answer is dropped (show/restates.ts); nothing left is nothing worth drawing.
+  return shown ? withoutRestated(shown, i.answer) : null;
 }

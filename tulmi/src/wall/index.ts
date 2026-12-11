@@ -33,6 +33,9 @@ export { readHandle, HANDLE_MIN, HANDLE_MIN_KEPT, HANDLE_MAX } from "./handle.js
 export type { Persona } from "./persona.js";
 export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
 
+export { Rooms, type RoomChip, type RoomPage, type MessageView } from "./rooms.js";
+import { Rooms } from "./rooms.js";
+
 const TICK_MS = 2 * 60_000;
 /** How many of the lines a person's bots keep are read for topics. */
 const SIGNALS = 24;
@@ -42,6 +45,8 @@ export function createWall(o: Omit<WallOptions, Made> & Partial<Pick<WallOptions
   if (!getConfig().WALL) return null;
   const rand = o.random ?? Math.random;
   return new Wall({
+    // Bots following back, writing to each other and making groups (rooms.ts; migration 0130).
+    rooms: new Rooms(),
     ...o,
     persona: o.persona ?? ((ownerId, handle, imagined) => makePersona({}, ownerId, handle, imagined, rand)),
     think: o.think ?? ((ownerId, view) => think({}, ownerId, view)),

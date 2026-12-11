@@ -537,6 +537,12 @@ describe("the AI digest (section 4)", () => {
     const long = (async () => ({ json: { line: "x".repeat(61) }, paise: 0, model: "m", text: "" })) as never;
     expect(await digestFor("u1", changes, false, undefined, { call: long, waitMs: 1000, maxPaise: 5, now: () => 1, save: async (x) => { saved.push(x); } })).toBeNull();
     expect(saved).toEqual([{ sig: changeSig(changes), line: null, at: 1 }]);
+    // too long once: told its length and asked once more, and the shorter line is the one kept
+    const tries: string[] = [];
+    const twice = (async (i: { messages: Array<{ content: string }> }) => { tries.push(i.messages.at(-1)!.content); return { json: { line: tries.length === 1 ? "y".repeat(70) : "Nudj needs you" }, paise: 0, model: "m", text: "" }; }) as never;
+    expect(await digestFor("u1", changes, false, undefined, { call: twice, waitMs: 1000, maxPaise: 5, now: () => 1, save: async () => undefined })).toBe("Nudj needs you");
+    expect(tries).toHaveLength(2);
+    expect(tries[1]).toContain("70 characters");
     const down = (async () => { throw new Error("down"); }) as never;
     expect(await digestFor("u1", changes, false, undefined, { call: down, waitMs: 1000, maxPaise: 5, now: () => 1, save: async () => undefined })).toBeNull();
     let release!: () => void;

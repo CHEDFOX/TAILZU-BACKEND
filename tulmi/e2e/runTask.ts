@@ -156,6 +156,14 @@ const EXPECTED_INTENTS: Record<string, string[]> = {
   long: ["code_task", "plan", "design"], language: ["code_task", "code_question"], disruption: ["code_task"],
 };
 
+/**
+ * What the front door read a message as. In a project's chat a change is handed to the chat's one loop (decide.ts step 6: the decision says
+ * code_question, marked "agent_change", and the loop starts the job), so it was READ as a change and is scored as one.
+ */
+export function readIntent(d: { intent: string; reasons?: readonly string[] }): string {
+  return d.reasons?.includes("agent_change") ? "code_task" : d.intent;
+}
+
 async function frontDoor(rig: Rig, task: Task, projectId: string): Promise<FrontRecord> {
   const t0 = Date.now();
   // A message with a picture attached is about the picture by design (docs/front-door.md section 6): a screenshot to be turned into a component is
@@ -169,7 +177,7 @@ async function frontDoor(rig: Rig, task: Task, projectId: string): Promise<Front
       attachments: (task.images ?? []).map((name, i) => ({ id: `img${i}`, kind: "image" as const, mime: "image/png", bytes: 1000, sha256: "0".repeat(64), name })),
     }, { call: rig.kit.call, ...(rig.kit.gateway ? { gateway: rig.kit.gateway } : {}) });
     const paise = rig.kit.logs.slice(before).reduce((n, l) => n + l.paise, 0);
-    const intent = d.intent as FrontIntent;
+    const intent = readIntent(d) as FrontIntent;
     return { intent, route: d.route, confidence: d.confidence, via: d.via, clarify: !!d.clarify, expected, ok: expected.includes(intent) || !!d.clarify && expected.includes("unclear"), ms: Date.now() - t0, paise };
   } catch (err) {
     return { intent: "error", route: "", confidence: 0, via: "none", clarify: false, expected, ok: false, ms: Date.now() - t0, paise: 0, error: (err as Error).message.slice(0, 120) };
@@ -192,7 +200,10 @@ export async function runTask(task: Task, o: RunOptions): Promise<RunOutcome> {
   const sc = task.scenario ?? {};
   const rig = await createRig({
     mode: o.mode, ...(o.persona ? { persona: o.persona } : {}), ...(o.tiers ? { tiers: o.tiers } : {}),
-    ...(sc.crash ? { leaseMs: 2500 } : {}), brainBudgetPaise: o.brainBudgetPaise ?? 0, log, ...(o.cassette ? { cassette: { ...o.cassette, run: o.cassette.run ?? task.id } } : {}), ...(o.wire ? { wire: true } : {}), ...(o.maxTokens ? { maxTokensCap: o.maxTokens } : {}), ...(o.rig ?? {}),
+    // A crashed job is picked up again when its lease runs out, so the lease is short here. Short for a scripted model, which answers at once: a real
+    // call takes longer than 2.5 seconds, so the lease ran out DURING every call, the job took itself over again and again (665 times in 15 minutes),
+    // and nothing was ever written. A real run gets a lease a call fits in.
+    ...(sc.crash ? { leaseMs: o.mode === "real" ? 60_000 : 2500 } : {}), brainBudgetPaise: o.brainBudgetPaise ?? 0, log, ...(o.cassette ? { cassette: { ...o.cassette, run: o.cassette.run ?? task.id } } : {}), ...(o.wire ? { wire: true } : {}), ...(o.maxTokens ? { maxTokensCap: o.maxTokens } : {}), ...(o.rig ?? {}),
   });
   const t0 = Date.now();
   const notes: string[] = [];

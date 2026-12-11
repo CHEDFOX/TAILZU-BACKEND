@@ -103,7 +103,7 @@ describe("a free-form job's transcript", () => {
     expect(msgs[1]).toContain("Where the project's index points for this request");
     expect(msgs[1]).toContain('<tool_data tool="hints">');
     expect(msgs[1]).not.toContain("The checks FAILED");
-    expect(msgs[4]).toContain("The checks FAILED on your last attempt");
+    expect(msgs[4]).toContain("The checks FAILED when you last called done");
     expect(msgs[4]).toContain("Staged so far (not committed): src/a.ts (changed)");
     expect(msgs[4]).toContain("Status: step 1 of");
     // The same state, guided and summarised: everything in the first message, as before.

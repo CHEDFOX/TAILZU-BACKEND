@@ -7,7 +7,7 @@
  *                    service changes one film at a time (service.ts holds a lock per film)
  *   cinema_pictures  one row a picture the bot made: the words asked, the model, the media key of the picture, what it cost
  *   cinema_cast      the person's cast: people they keep and use again, in films and pictures, with their reference sheet
- *   cinema_model_record  one row per model and kind of work, the counts of what the eye said (record.ts, migration 0130): no person in it
+ *   cinema_model_record  one row per model and kind of work, the counts of what the eye said (record.ts, migration 0135): no person in it
  *
  * The pictures, stills, takes and films themselves are blobs (media/blob.ts), under u/<person>/cinema/. Nothing here is logged.
  */

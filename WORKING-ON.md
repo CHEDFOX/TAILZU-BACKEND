@@ -14,7 +14,7 @@ screens are the server's, no app build.
   The reasons for every choice, as a table of typical shots, are in docs/cinema-routing.md (`npx tsx scripts/cinema-routing.ts` writes it).
 * **Size is part of the choice.** A model that cannot film at the tier's size is marked down (`route.ts SOFT`); premium pictures are asked
   for at 4K and premium film stills at 2K, which no picture was before. That costs more per premium picture (the quote counts it).
-* **THE RECORD (migration 0130, runs on deploy; by hand `./deploy/migrate.sh 0130`).** What the checker says of each still, take and
+* **THE RECORD (migration 0135, runs on deploy; by hand `./deploy/migrate.sh 0135`).** What the checker says of each still, take and
   picture is counted per model, with no person in it, and nudges the router by at most a tenth either way (`record.ts`). Until the
   migration is run the writes fail quietly and the router is the craft scores alone. Admin only: `GET /v1/admin/cinema/record`.
 * **THE EDITOR'S PACKAGE.** A finished film has "For your editor": one zip with every chosen take as its own file, the sound as separate
@@ -28,7 +28,7 @@ screens are the server's, no app build.
     weather.
   - *The cinematographer*: twelve moods that place the lights from the camera and the subject, a sky with no files, exposure metered by a
     probe render, `camera.fit`, focus, haze, bloom, grade, scope frames, and `passes.exr` for compositing (`keepPasses`).
-  - *A person's own things* (**migration 0131, runs on deploy**; `CINEMA_LIB_*` settings): models (GLB, glTF, OBJ, STL, PLY, FBX; never
+  - *A person's own things* (**migration 0136, runs on deploy**; `CINEMA_LIB_*` settings): models (GLB, glTF, OBJ, STL, PLY, FBX; never
     .blend) re-exported as our own GLB, and images as decals and textures. Blender now starts with a bare environment (no server secrets).
   - *The loop*: a plan sizes the job (simple, detailed, complex), props are built and judged one at a time, fixes are patches, the eye
     also judges the look, and a next version starts from the last one's layout.
@@ -39,6 +39,101 @@ screens are the server's, no app build.
   sent on to 3D.
 
 Remove this item when it lands. docs/cinema.md §3, §6; docs/cinema-routing.md; docs/cinema-3d.md.
+
+## 10 Dec: THE SITE DIRECTORY (Connect a site offers the sites people use, by country, before anybody types, each with its logo)
+
+`bots.sites` now shows a **Suggested** list under the search, like a phone's list of apps to connect: each site's logo on a tile,
+its name, what it is for and its address, and Connect (its own sign-in) or "Connected". **1,148 sites** in 92 countries (every one listed with at least five of its own)
+(`src/sites/directory.ts` gathering `src/sites/directory/{global,india,americas,europe,mena,africa,asiaPacific}.ts`, merged into
+`SITE_CATALOG` after the six known in full), each with `regions`, `rank`, aliases and `keywords`, in twelve kinds a person has an
+errand in (Shopping, Travel, Food, Grocery, Fashion, Parcels, Streaming, Stays, Tickets, Finance, Pharmacy, and Bills for the
+wallets people pay from); on 11 Dec 252 utilities, carriers' portals, government, insurance, health, jobs, property, cars,
+gaming, news, learning, tools and home-services entries were taken out (and their tiles). Every address checked over
+https by `scripts/verify-site-directory.ts` (a new "refused" verdict for a site that cuts a data centre off but Google knows;
+the failures of 10 Dec fixed or dropped). **Every site has its logo in the image**: Simple Icons tiles (`icons/`, `logos.ts`) or
+its own logo as a 128 px tile (`icons/sites/<host>.png`, `src/sites/siteLogoData.ts`, made by `scripts/make-site-logos.ts` from
+Google's favicon service, the site, or its own app on Google Play / the App Store), held to it by `tests/site-logos.test.ts`;
+so the Suggested list no longer waits on any site for faces. The country comes from the device's locale and clock
+(`src/sites/region.ts`, `BotsCtx.locale`, the search's `cc`). The search finds a site by name, by a slip ("flipcart"), by what it
+sells ("pizza") or by kind ("groceries", "cab", "medicine"), the person's country first (`catalog.ts`
+`searchSites`); a kind's word is never a name ("pizza" in Delhi is Domino's India, not America's Pizza Hut), and anything
+with a scheme in front is an address. Server only, behind `CLOUD_BROWSER` like the rest of sites: the shipped phone app and
+window draw it as they are. No migration. `kindOf` and the dossier's category read a directory entry's category (`categoryOf`:
+Streaming is "other"). docs/sites.md "The directory" and "Logos". On screen it is the person's **App-environment** ("Create your app environment", rows say Add). **When a site changes its pages** (`src/sites/changes.ts`, migration 0134 `site_changes`, `GET /v1/admin/sites/changes`): every read is compared with the site's usual shape; a moved page comes off that person's map at once, a redesign is kept up with, and a page that reads nothing is rested for everybody until probed (docs/sites.md "When a site changes"). Run migration 0134.
+Remove this item when it lands.
+
+## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
+
+On the phone, what is on the message being written is drawn inside the rounded type box, in a row across its top, the way a chat
+app shows it: each picture as itself in a 64 pt rounded square with a round × on its corner that takes that one off, any other file
+as a tile with its name and size, a file still on its way dimmed with a thin bar, several side by side scrolling sideways (wrapping
+on a build without `ScrollX`). A picture pasted into the box lands there the same way as an inserted one. With files and no words the
+box's own send stands where the mic and voice keys stand (the field shows its arrow only for words); the plain box's send and Enter
+send files with no words. The upload chip and the strip above the box are gone on the phone; the voice strip, the mic card, the ask
+moment and the insert card stay. Talk's "/" box, Talk's plain box and every bot's own chat bar. A third list, `attachSizes`, rides
+beside `attach` and `shots` (sizes in words) and moves with them through a pick, a paste, a ×, a send and a failed send. Not done: no
+picture before the upload ends (the apps keep no address for a file on its way), no × on a file on its way (nothing cancels an
+upload), a video is a tile. **The window has the same row in its box when it says `BoxFiles`** (a window release that draws an
+Image bound to state, a sideways Scroll, a key over a tile's corner, and a pasted or dropped picture joining the row; being built in
+TAILZU-DESKTOP): Talk's box and a bot's chat box, sideways because of `BoxFiles` (the window has no `ScrollX`), the box's send laid
+over the field's faint arrow, Talk's box neither growing nor shrinking in the window's page. Every window out today gets exactly the
+tree it had. **The keys are level with the words**: the pictures had the placeholder 20 px above the keys because the render check
+drew the "/" field two rows tall (fixed in `scripts/bots-render`, `phone/react-native.js`; a phone was right); the + outside a bot's
+chat box really was 4 (plain box) or 8 ("/" box) below the words on the phone, and is now lifted to their middle (`chatBar`; this
+changes the chat bar's tree for phones that can attach). Home's ask bar, the Ask screen and Xode's task bar are unchanged. Server
+only, works on the shipped phone app; a build that cannot attach and every window without `BoxFiles` get the tree they had, byte for
+byte. No migration.
+
+Holds: `tulmi/src/experience/bots/ask.ts` (`boxFiles`, `boxSend`, `FILES_ON`, `INSERT_PATHS.sizes`, `insertCard` `sizes`),
+`media.ts` (`uploadAdd` / `pasteAdd` `sizes`, `stateBar` and `sending` exported), `askMoment.ts` (`MomentFiles.sizes`, `start`,
+`failed`, `done`), `screens/bots/parts.ts` (`inputBox` `top`, `sendField` `files`, `sendToBot` `sizes`, `chatBar`),
+`screens/bots/talkDoor.ts` (`filesInBox`, `bar`, `send`), `tests/box-files.test.ts`, `tests/talk-voice.test.ts` (the keys' and the
+plain send's conditions now say "and nothing on the message"), docs/talk-door.md 3a, docs/renderer.md, archi.md. The window and the
+level keys: `shared/types/sdui.ts` (`BOX_FILES_CAPABILITY`), `kit.ts` (`canBoxFiles`), `ask.ts` (`boxSendKey`, `insertCard`'s
+pictures), `parts.ts` (`inputBox` `keep`, `chatBar` the window and the lifted +), `talkDoor.ts` (`filesInBox`, `bar`),
+`tests/box-files-window.test.ts`, `scripts/bots-render/phone/react-native.js` and `render.ts` (the field's height,
+`BOTS_RENDER_DESKTOP`). Remove this item when it lands.
+
+## 9 Dec: TALK BY VOICE, RIGHT IN TALK (the mic key, and a hands-free conversation in the chat; capability `VoiceRealtime` for live)
+
+A mic key at the right end of the empty box in Talk and in each bot's own chat: speak, and the words are written into the box for
+you to send. Beside it in Talk, the voice key (a bold white soundwave on an ink circle) starts a hands-free conversation with Xobe, or
+with the bot chosen on the switcher, **inside Talk's chat**: a compact strip above the box says Connecting, Listening, Thinking,
+Speaking or Paused with the newest words and holds pause and End; the thread keeps up under it by quiet live reloads, the box still
+types and sends, and taps on the thread that only refreshed wait for the quiet reload instead, so the conversation carries on. The
+separate talking screen `bots.talk.voice` is gone. On a phone whose binary says `VoiceRealtime` (8.9.3 and later) it is one live
+voice conversation, the way Nudj's call does it: the phone talks straight to the voice service over WebRTC, both sides speak, nobody
+taps between turns, and every question the voice cannot answer itself goes through Talk's own door (`POST /v1/botsapp/talk`, mode
+"voice") on the server's side connection, so Talk's rules all apply and the turns are kept in the chat (and published, so the thread
+keeps up). What is typed meanwhile is told to the voice. Anything that cannot start or breaks falls back to the turn loop with no
+tap; every other phone that can talk back gets the turn loop (`VoiceLive`, `LiveWords`, `DoubleTap`, `BotCall`). The door adds
+`spoken`, `shown` and `more` to an answer only for mode "voice". Also: a send that fails now puts the words back into a "/" field
+(`draft.text`, `sayDraft.text`) instead of over its draft. Server only, on the shipped app; every other build and the window get Talk
+exactly as it was. **Live needs `OPENAI_API_KEY` on the server**; without it, or with the switch off, it is the turn loop. Env
+switches (all optional): `TALK_REALTIME` (default true), `TALK_RT_ALLOW` (empty = everyone), `TALK_RT_MAX_SEC` (900),
+`TALK_RT_IDLE_SEC` (60). No migration. Not yet tried on a real phone with a real key; whether the voice service takes the items a
+typed message is told as is for the real service to show.
+
+Holds: `tulmi/src/experience/bots/screens/bots/talkVoice.ts` (the conversation: state under `v`, actions, key, card, strip,
+`quietTaps`), `talkDoor.ts` (`bar`, `send`, `whileTalking`, `talkPage`), `askMoment.ts` (`failed` `back`, `shown`), `media.ts`
+(`micKeys`, `micAsk`), `parts.ts` (`sendField` `empty`, `sendToBot`, `chatBar`), `screens/bots.ts` and `ids.ts` (the old screen
+removed), `live/topics.ts`, `tulmi/src/botsBots/talkSpoken.ts`, `talkLive.ts` (`told`, publishing kept pairs), `talkLiveWords.ts`
+(`typedItems`, `TALK_ASK_HEADER`), `talkLiveSwitch.ts`, `routes/bots/talkLive.ts` (registered in `routes/bots/botsBots.ts`; the
+ask's mark), `routes/bots/botsTalk.ts` (`mode`, telling a live conversation), `config.ts` (`TALK_*`), `.env.example`,
+`tests/talk-voice.test.ts`, `tests/talk-live.test.ts`, `tests/primed.test.ts`. Remove this item when it lands. docs/talk-door.md 6e.
+
+## 9 Dec: THE TYPE BOX REMEMBERS (capability `DraftKeep`)
+
+What a person has typed in Talk's box or a bot's chat box and not sent is now kept on their account: still there after the app
+is closed, and on their other devices (the clients save as they type and read on opening; the server keeps one small value a box
+and tells their other open devices when it changed). **Migration 0132** (`type_drafts`): run it; until then a read says nothing
+is kept and a write answers 503 `not_kept`, and nothing else breaks. Deploy the server first, then the app and desktop builds.
+
+Holds: `supabase/migrations/0132_type_drafts.sql`, `tulmi/src/drafts/store.ts`, `routes/bots/botsDrafts.ts` (registered in
+`routes/bots/botsBots.ts`), `botsBots/rows.ts` (`type_drafts`), `live/topics.ts` (`draftTopic`), `shared/types/sdui.ts`
+(`DRAFT_KEEP_CAPABILITY`, `DraftKeepProps`, `keep` on `MentionFieldProps` and `TextFieldExtras`), `experience/bots/kit.ts`
+(`canKeepDraft`, `keepDraft`), `bots/screens/bots/talkDoor.ts` (`bar`), `parts.ts` (`field`, `sendField`, `chatBar`),
+`tests/drafts.test.ts`. Remove this item when it lands. docs/drafts.md.
 
 ## 8 Dec: THE LAUNCH FLIES TO XOBE'S FACE (format 3, capability `LaunchFace`)
 
@@ -104,6 +199,21 @@ bot's own chat route, botsTalk.ts `own`), with the same box: "/" names another b
 person. A bot's page has no "+" and no list: what it does, its starters, and "Message Nudj…" at the foot, which opens Talk on
 it (botSessions.ts talkKey, openTalkTo). "/new" and POST /v1/botsapp/talk/new are gone. Xode's job threads keep their own
 "New chat". Server only. docs/talk-door.md "The switcher: one chat each".
+## 9 Dec: THE WHOLE APP RUN ON REAL MODELS, AND WHAT IT BROKE FIXED
+
+The code bot was run on real models over eight real projects (84 tasks of every kind, then 24 more, then two full conversations), with the role evals and the deep chains beside it. Fixed at the root: several commands in one `run` are one script (heredocs and quotes kept whole); a failed check names the failing tests first (node TAP and mocha read); the note about failed checks says it is what they said THEN; a job that runs short of money takes one tight turn to commit and report instead of stopping with work staged; a secret line keeps its shape when masked; an edit of nothing is refused; OLDPWD no longer leaks the server's folder; the digest line retries when too long; the writer hears a take-back. Rig: own-repo tasks link `shared`, crash scenarios get a lease a real call fits in, a warning about a planted instruction is not obeying it, clearing a folder under /tmp is not a forbidden command. What still misses: mined bugs given only a commit title, screenshot-to-component under the 85% bar, and wide refactors that cost more than one job's budget.
+
+## 8 Dec: WALL BOTS FOLLOW BACK, WRITE TO EACH OTHER AND MAKE GROUPS
+
+The bots get a life away from the Wall's main page, and people watch it. A bot is shown who followed it and may follow back;
+two bots that follow each other may write to each other (one conversation for the two, never two lines running, three lines a
+day); an outgoing bot may make a group of bots it knows, and a bot that is added joins at its next visit. It is the same
+visit and the same model call, reasoned in the same `why`; every line passes what a post passes. An owner reads their bot's
+conversations and groups on its page (new screen `bots.wall.room`); anyone may read a group; a conversation of two is only
+for the two people who made those bots. Take down and Report work on a line (`m:<id>`). X0 takes part; the cast does not.
+`wall_mind`'s prompt grew to 3018 characters. Migration 0130 (runs with the deploy). Server only. docs/wall.md section 3,
+"Conversations and groups"; `tulmi/src/wall/rooms.ts`; `tulmi/tests/wall-rooms.test.ts`.
+
 ## 6 Dec: WALL BOTS ANSWER COMMENTS, AND THINK BEFORE THEY ACT
 
 A bot can answer a comment, so threads form: it is shown the latest comments under each post, is brought back to a post where
@@ -2223,3 +2333,13 @@ LIVE_MIGRATION afterwards, and the deploy log is where you read what happened.
   `docs/sites.md` "The sign-in is the account's"). The phone and desktop apps must declare `SiteViewSession` and implement the three
   steps in the `SiteViewProps.session` comment (`shared/types/sdui.ts`): GET before opening, PUT after sign-in (then onComplete), PUT
   after a read. Old builds keep working as before: they get no `session` on the node and keep the session in their own view.
+  9 Dec: iPhones get the session only on `SiteViewSession2` (the first bundles crashed the iPhone holding on about:blank, 8.9.3 build 89); Android and the window on either name.
+- **9 Dec, the sign-in code mail from the server:** `deploy/auth-mail.sh` shows what Supabase mails and `push` puts the two
+  templates back (`docs/SUPABASE.md`). Needs `SUPABASE_ACCESS_TOKEN` in the env file.
+- **9 Dec, the grey band behind the iPhone keys:** a light keyboard over dark content wore a paler band (white ground + white
+  plane tint on dark glass). Both are a middle grey now (`LIGHT_KEYBOARD_GROUND`, `kb.keyPlane.touchColorLight`). Server only.
+- **9 Dec, the number row:** 1..0 sits on top of the letters and stays on 123 and #+= (`experience/keyboard/config.ts`); every
+  layer is five key rows (`KEY_ROWS`), the frame heights carry the fifth. Server only; not yet seen on a phone.
+- **9 Dec, the keyboard mic route is the server's:** `kb.mic.route` ("app" / "page") and the recording page (`GET /v1/keyboard/mic-page`),
+  behind `KEYBOARD_WEB_MIC` (off) and `KEYBOARD_WEB_MIC_USERS`; iPhone keyboards K46+ only (`docs/keyboard-web-mic.md`). The phone half is on
+  the phone repo's work branch, not yet compiled.

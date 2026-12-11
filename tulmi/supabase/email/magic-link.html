@@ -3,18 +3,18 @@
      confirm-signup.html apart from this comment: the user asked for a code and
      does not care which of GoTrue's paths answered. -->
 <!doctype html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" style="margin:0;padding:0;height:100%;background-color:#EFEDE8;">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" style="margin:0;padding:0;height:100%;background-color:#000000;">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="x-ua-compatible" content="ie=edge">
     <meta name="x-apple-disable-message-reformatting">
     <meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
-    <!-- Light by design, as the sign-in screen is. Saying "light" and nothing
+    <!-- Black by design. Saying "dark" and nothing
          else tells Apple Mail and Outlook the palette is handled, so they
          leave it alone instead of repainting it. -->
-    <meta name="color-scheme" content="light">
-    <meta name="supported-color-schemes" content="light">
+    <meta name="color-scheme" content="dark">
+    <meta name="supported-color-schemes" content="dark">
     <title>Your X0 code</title>
     <!-- The app's two faces on this screen: Bricolage Grotesque, which draws
          the heading and the code boxes' digits (PHONE_FONT.grotesk, cut to
@@ -24,18 +24,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Instrument+Sans:wght@400;500&display=swap" rel="stylesheet">
     <!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
     <style>
-      :root { color-scheme: light; supported-color-schemes: light; }
-      html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; background-color: #EFEDE8 !important; }
+      :root { color-scheme: dark; supported-color-schemes: dark; }
+      html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; background-color: #000000 !important; }
       * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
       table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
       a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
       /* Outlook.com's dark mode repaints by these attributes: keep the drawing. */
-      [data-ogsb] .tz-ground { background-color: #EFEDE8 !important; }
+      [data-ogsb] .tz-ground { background-color: #000000 !important; }
       [data-ogsb] .tz-box { background-color: #FFFFFF !important; }
       [data-ogsb] .tz-ring { background-color: #CBF1BE !important; }
-      [data-ogsc] .tz-ink { color: #1C1A17 !important; }
-      [data-ogsc] .tz-ink2 { color: #5B5956 !important; }
-      [data-ogsc] .tz-muted { color: #797773 !important; }
+      [data-ogsc] .tz-ink { color: #FFFFFF !important; }
+      [data-ogsc] .tz-digits { color: #000000 !important; }
+      [data-ogsc] .tz-ink2 { color: #B5B3AE !important; }
+      [data-ogsc] .tz-muted { color: #8F8D88 !important; }
       @media (min-width: 601px) { .tz-floor { height: 1240px !important; } }
       @media (min-width: 1600px) { .tz-floor { height: 1500px !important; } }
       @media (max-width: 480px) {
@@ -51,13 +52,13 @@
        and VML for Outlook on Windows, whose Word engine paints only that.
        Every colour is also restated on its element: inherited colour is the
        first thing a client's dark-mode pass throws away. -->
-  <body class="tz-ground" bgcolor="#EFEDE8" style="margin:0;padding:0;width:100%;height:100%;background-color:#EFEDE8;">
-    <!--[if gte mso 9]><v:background xmlns:v="urn:schemas-microsoft-com:vml" fill="t"><v:fill type="tile" color="#EFEDE8"/></v:background><![endif]-->
+  <body class="tz-ground" bgcolor="#000000" style="margin:0;padding:0;width:100%;height:100%;background-color:#000000;">
+    <!--[if gte mso 9]><v:background xmlns:v="urn:schemas-microsoft-com:vml" fill="t"><v:fill type="tile" color="#000000"/></v:background><![endif]-->
 
     <!-- Preheader: the grey line the inbox shows beside the subject. The run of
          zero-width characters after it stops the client filling the rest of
          that line with the first words of the mail. -->
-    <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#EFEDE8;">
+    <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#000000;">
       Your X0 code is {{ .Token }}
       &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
     </div>
@@ -73,11 +74,11 @@
            block (1240 from tablet width, 1500 from wide desktops), since a
            taller screen is a wider one.
          Whatever the content does not fill stays ground. -->
-    <div class="tz-ground" style="margin:0;padding:0;width:100%;min-height:100vh;background-color:#EFEDE8;">
-    <table role="presentation" class="tz-ground" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EFEDE8"
-           style="width:100%;background-color:#EFEDE8;border-collapse:collapse;margin:0;padding:0;">
+    <div class="tz-ground" style="margin:0;padding:0;width:100%;min-height:100vh;background-color:#000000;">
+    <table role="presentation" class="tz-ground" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000"
+           style="width:100%;background-color:#000000;border-collapse:collapse;margin:0;padding:0;">
       <tr>
-        <td class="tz-ground tz-floor" align="center" valign="top" height="960" bgcolor="#EFEDE8" style="background-color:#EFEDE8;padding:0;">
+        <td class="tz-ground tz-floor" align="center" valign="top" height="960" bgcolor="#000000" style="background-color:#000000;padding:0;">
 
           <!--[if mso]><table role="presentation" width="480" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;width:100%;margin:0 auto;">
@@ -98,8 +99,8 @@
                        uploaded under `email.icon` (see _README.md). -->
                   <tr>
                     <td style="padding:0;">
-                      <img src="https://api.tailzu.space/media/k/email.icon" width="56" height="56" alt="X0"
-                           style="display:block;width:56px;height:56px;border:0;outline:none;text-decoration:none;border-radius:13px;background-color:#EFEDE8;font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:56px;text-align:center;color:#1C1A17;">
+                      <img src="https://api.x0bot.com/media/k/email.face" width="56" height="56" alt="X0"
+                           style="display:block;width:56px;height:56px;border:0;outline:none;text-decoration:none;border-radius:13px;background-color:#000000;font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:56px;text-align:center;color:#FFFFFF;">
                     </td>
                   </tr>
 
@@ -112,7 +113,7 @@
                        inbox, days of mail later, it says neither who sent it
                        nor what it opens. The heading has to carry both. -->
                   <tr>
-                    <td class="tz-ink" style="padding:0;font-family:'Bricolage Grotesque',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;letter-spacing:-0.6px;color:#1C1A17;">
+                    <td class="tz-ink" style="padding:0;font-family:'Bricolage Grotesque',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:32px;font-weight:800;letter-spacing:-0.6px;color:#FFFFFF;">
                       Here&rsquo;s your X0 code to sign&nbsp;in.
                     </td>
                   </tr>
@@ -138,8 +139,8 @@
                           <td class="tz-ring" bgcolor="#CBF1BE" style="padding:5px;background-color:#CBF1BE;border-radius:19px;">
                             <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
                               <tr>
-                                <td class="tz-box tz-code tz-ink" bgcolor="#FFFFFF" align="center"
-                                    style="padding:14px 26px 16px 32px;background-color:#FFFFFF;border:1.5px solid #1C1A17;border-radius:14px;font-family:'Bricolage Grotesque',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:44px;line-height:52px;font-weight:800;letter-spacing:10px;color:#1C1A17;mso-line-height-rule:exactly;">
+                                <td class="tz-box tz-code tz-digits" bgcolor="#FFFFFF" align="center"
+                                    style="padding:14px 26px 16px 32px;background-color:#FFFFFF;border:1.5px solid #000000;border-radius:14px;font-family:'Bricolage Grotesque',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:44px;line-height:52px;font-weight:800;letter-spacing:10px;color:#000000;mso-line-height-rule:exactly;">
                                   {{ .Token }}
                                 </td>
                               </tr>
@@ -151,7 +152,7 @@
                   </tr>
 
                   <tr>
-                    <td class="tz-muted" style="padding:16px 0 0 3px;font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:15px;letter-spacing:1.5px;text-transform:uppercase;color:#797773;">
+                    <td class="tz-muted" style="padding:16px 0 0 3px;font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:15px;letter-spacing:1.5px;text-transform:uppercase;color:#8F8D88;">
                       Good for one hour
                     </td>
                   </tr>
@@ -161,12 +162,12 @@
                   <tr>
                     <td style="padding:0;">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                        <tr><td height="1" bgcolor="#D4D2CD" style="height:1px;line-height:1px;font-size:1px;background-color:#D4D2CD;">&nbsp;</td></tr>
+                        <tr><td height="1" bgcolor="#2B2A28" style="height:1px;line-height:1px;font-size:1px;background-color:#2B2A28;">&nbsp;</td></tr>
                       </table>
                     </td>
                   </tr>
                   <tr>
-                    <td class="tz-ink2" style="padding:18px 0 0 0;font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:19px;color:#5B5956;">
+                    <td class="tz-ink2" style="padding:18px 0 0 0;font-family:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:19px;color:#B5B3AE;">
                       Didn&rsquo;t ask for it? Ignore this.
                     </td>
                   </tr>

@@ -439,9 +439,12 @@ no message text.
 Off by default (`CLOUD_BROWSER=false`), and off means no screen, no row and
 nothing kept. When on, somebody searches for a site by name in Connected apps,
 signs in to it themselves in a browser this server holds for them, and the bot
-reads what is behind that login — where the parcel is, what the bill is. It is
-**read only**: nothing in `src/sites/` can press, type or pay. The whole design
-is `docs/sites.md`, and it is worth reading before turning this on.
+reads what is behind that login — where the parcel is, what the bill is. The
+reading is **read only**: nothing in `src/sites/` types, and nothing pays online.
+The one thing that can press is the checkout of an order a person tapped in Talk,
+on their phone, while they watch, and its last press is off unless you turn it on
+(`SITE_COD_PLACE`, below). The whole design is `docs/sites.md`, and it is worth
+reading before turning this on.
 
 1. **Migration.** `0098_site_sessions.sql`, which a deploy build runs by itself
    (the Dockerfile's migrate stage) and which is already on the database if
@@ -496,6 +499,35 @@ The other three:
   set. `30` looks at each watched page (orders, a parcel) about every half a
   minute, which is the owner's call with the risk above. The clock ticks every
   15 seconds and looks at one page at a time.
+
+Placing an order is **off** and has two settings (`docs/site-portrait.md`, "The
+checkout"). With it off, an order paid by cash on delivery is taken through the
+site's checkout as far as choosing cash on delivery, and stops with the order
+ready: the person presses the site's own Place order. Paying online always stops
+at the payment page, for them. Neither setting does anything unless
+`CLOUD_BROWSER` is on for that person.
+
+* `SITE_COD_PLACE` — `true` lets X0 press the site's own Place order for a cash
+  on delivery order, once, and only when cash on delivery reads as chosen, nothing
+  prepaid does, and the page's total is within the cap (false). Turn it on for a
+  few accounts first (`CLOUD_BROWSER_USERS`) and watch an order go through on each
+  shop before anyone else.
+* `SITE_COD_MAX_RUPEES` — the most any order placed this way may total, in
+  rupees (3000; from 100 to 50,000). An order quoted above it is never placed for
+  them, and the cap each order is held to (its quote, a fifth more and ₹120) never
+  goes past it.
+
+These are plain settings, so `set-env.sh` sets them and the next ship picks them up:
+
+```
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh SITE_COD_PLACE=true SITE_COD_MAX_RUPEES=2000 && ./deploy/ship.sh'
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh --show SITE_COD_PLACE SITE_COD_MAX_RUPEES'
+```
+
+What is known of a site and of a person on it, and the research done before an
+order, need migrations `0130_site_dossiers.sql` and `0131_site_research.sql`
+(`./deploy/migrate.sh 0130`, then `0131`); without them nothing of that is kept and
+sites work as before (`docs/sites.md` "Knowing the site", `docs/site-research.md`).
 
 With `WEB_BROWSER=local` on, sites are signed in to in this server's browser,
 even from a phone that could hold the sign-in itself, so they are looked at
@@ -1208,19 +1240,19 @@ down with them, and each gets a folder of its own under `CINEMA_WORK` that is re
 Give it room: a scene with subdivision wants a gigabyte or two, and `CINEMA_WORK` holds a .blend and its frames until the
 render ends. For anything heavier than previews, point the same setup at a machine with a card.
 
-**A person's own models and images (migration `0131_cinema_assets.sql`, docs/cinema-3d.md 4f).** Run `tulmi/supabase/migrations/0131_cinema_assets.sql`
-in the Supabase SQL editor, after 0130 (it can be run again; row-level security is on with no policy, the server reaches it with the service key only).
+**A person's own models and images (migration `0136_cinema_assets.sql`, docs/cinema-3d.md 4f).** Run `tulmi/supabase/migrations/0136_cinema_assets.sql`
+in the Supabase SQL editor, after 0135 (it can be run again; row-level security is on with no policy, the server reaches it with the service key only).
 Without it the server keeps the library in memory and a restart forgets the rows while the files stay in R2. The files need the bucket (R2) like a
 creation's do. Optional settings in `tulmi/.env`: `CINEMA_LIB_MODEL_MB` (50), `CINEMA_LIB_IMAGE_MB` (20), `CINEMA_LIB_MAX` (200 things a person); a model
 is also bounded by the upload plugin's 50 MB (`http/plugins.ts`). Taking a model in is one Blender run on the same queue as renders, with an
 environment of nothing but `PATH`, `HOME`, `TMPDIR`, `LANG` and the `CINEMA_*` paths (no keys reach Blender), scripts in files switched off.
 Nothing else to install: Blender's own glTF, OBJ, STL, PLY and FBX importers are used, and the GLB it re-exports with is the exporter the model-to-take-away already needs (`python3-numpy`, docs/cinema-3d.md 4a).
 
-**How a picture was understood (migration `0132_cinema_picture_treatment.sql`, docs/cinema.md §7).** Run `tulmi/supabase/migrations/0132_cinema_picture_treatment.sql`
-in the Supabase SQL editor, after 0131 (it adds one nullable `treatment jsonb` column to `cinema_pictures`; it can be run again). Without it a picture is
+**How a picture was understood (migration `0137_cinema_picture_treatment.sql`, docs/cinema.md §7).** Run `tulmi/supabase/migrations/0137_cinema_picture_treatment.sql`
+in the Supabase SQL editor, after 0136 (it adds one nullable `treatment jsonb` column to `cinema_pictures`; it can be run again). Without it a picture is
 still made and kept, only without how it was read. `CINEMA_TREATMENT` (off | auto | deep, default auto) decides how much a picture is thought about first.
 
-**The book (migration `0133_book.sql`, docs/book.md).** Run `tulmi/supabase/migrations/0133_book.sql` in the Supabase SQL editor (it makes
+**The book (migration `0138_book.sql`, docs/book.md).** Run `tulmi/supabase/migrations/0138_book.sql` in the Supabase SQL editor (it makes
 `book_entries`). `BOOK` is on by default; without the migration the book's reads and writes fail, so set `BOOK=false` until it is run. Off: no book tools,
 no quick road in Talk, and its routes answer 404 `book_off`.
 

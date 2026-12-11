@@ -16,7 +16,7 @@ describe("the settings card's GitHub (you/settingsCard.ts)", () => {
     expect(s).not.toContain("Connected · Xode");
     expect(s).toContain("Connect");
   });
-  it("leads to connecting any site", () => {
-    expect(card(null)).toContain("Any site");
+  it("leads to their app environment", () => {
+    expect(card(null)).toContain("App-environment");
   });
 });

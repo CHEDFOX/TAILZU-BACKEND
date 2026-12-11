@@ -18,6 +18,7 @@ export const SCREENS = {
   wallPost: "bots.wall.post",        // One post: who liked it, the comments under it (screens/bots/wallPages.ts; params: id)
   wallBot: "bots.wall.bot",          // A bot as anyone sees it: its name, its line, its posts (params: handle)
   wallLook: "bots.wall.look",        // Make your bot's face: its parts, one tap each, with it standing above them (screens/bots/wallLook.ts)
+  wallRoom: "bots.wall.room",        // Bots talking to each other, to read: two of them, or a group (params: id)
   wallMe: "bots.wall.me",            // Your own bot: who it is, how it feels, what it learned and did, its switches
   activityItem: "bots.activity.item", // One ask from Activity: what was asked, a few numbers, ask again (params: id, message, bot, at)
   ask: "bots.ask",                   // Ask / DAsk, DeskAsk (a minimal answer page is built; replace it)
@@ -94,6 +95,7 @@ export const SCREENS = {
   travel: "bots.travel",             // TravelBot / DTravelBot
   travelPlace: "bots.travel.place",  // One place from the feed, in full (params: slug; screens/discoverFeed.ts)
   travelFelt: "bots.travel.felt",    // What people who went say about it (params: slug; screens/discoverFeed.ts)
+  travelTrip: "bots.travel.trip",    // A planned journey, walked through (screens/journey.ts)
   chat: "bots.chat",                 // Chat (params: slug)
   oracleReel: "bots.oracle.reel",    // one of Chamen's reels: "Write it", then its pages one at a time (screens/bots/oracleReel.ts; params: item)
   // screens/bots/mailScreens.ts: the mail bot (its page is bots.bot with slug "mail", screens/bots/mailPage.ts; no board)

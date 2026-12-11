@@ -3,10 +3,14 @@
  * while CLOUD_BROWSER is off, which is the default.
  *
  *   GET    /v1/botsapp/bots/sites                      -> SitesView   what they are signed in to, what is being watched
- *   GET    /v1/botsapp/bots/sites/search?q=&web=1      -> { q, web, results }  any site (src/sites/find.ts): the catalog's by
- *                                                                      name, each with its OWN sign-in page; what was typed as
- *                                                                      an address; and, with web=1 (Find), a name looked up on
- *                                                                      the web. Every row carries its host
+ *   GET    /v1/botsapp/bots/sites/search?q=&web=1&cc=  -> { q, web, results }  any site (src/sites/find.ts): the directory's by
+ *                                                                      name, slip, what it sells or its kind, the country `cc`'s
+ *                                                                      first; what was typed as an address; and, with web=1
+ *                                                                      (Find), a name looked up on the web. Every row carries
+ *                                                                      its host
+ *   GET    /v1/botsapp/bots/sites/suggested?cc=        -> { cc, results }  the directory's high-demand sites for that country and
+ *                                                                      everybody's, before anything is typed (catalog.ts
+ *                                                                      suggestedSites), each with its logo
  *   POST   /v1/botsapp/bots/sites/connected { site, who? }   -> { view }    signed in on the phone: a host name, never a session
  *   GET    /v1/site-icon/<site>.png?v=&sig=            -> the picture   a site's own logo (sites/icon.ts), for a link this
  *                                                                      server made; no sign-in, since an Image sends none
@@ -15,7 +19,8 @@
  *   POST   /v1/botsapp/bots/sites/watch { url, label } -> { view }    start watching a thing on a site they are signed in to
  *   DELETE /v1/botsapp/bots/sites/watch/:id            -> { view }    stop watching it
  *   POST   /v1/botsapp/bots/sites/check/:id            -> { view }    look now, if the floor allows (the pull-to-refresh)
- *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere
+ *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere, and
+ *                                                                      forget what was learned of them there (dossier, research)
  *   GET    /v1/botsapp/bots/sites/session/:site        -> { cookies, storage } | 404   the account's session for one site, to the
  *                                                                      person's own app (no-store); 404 = signed out everywhere
  *   PUT    /v1/botsapp/bots/sites/session/:site { cookies, storage? } -> { ok }   the app's site view sends the session back, after a
@@ -55,7 +60,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { SitesView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, watchLimits } from "../../sites/gate.js";
-import { takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { suggestedSites } from "../../sites/catalog.js";
+import { countryParam } from "../../sites/region.js";
 import { SITE_ICON_PATH, readSiteIcon, siteIconUrl, warmSiteIcons } from "../../sites/icon.js";
 import type { SearchOptions, SearchOutcome } from "../../web/search/engine.js";
 import type { Panels } from "../../sites/panel.js";
@@ -80,6 +87,8 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   sites: Sites; panels?: Panels; now?: () => number;
   /** Our web search, for a site's name we do not know (Find). Without it, Find answers what typing does. */
   webSearch?: (q: string, opts: SearchOptions) => Promise<SearchOutcome>;
+  /** What else was learned of them on a site (its dossier, its research), cleared when they sign out of it. */
+  forget?: (userId: string, site: string) => Promise<void>;
 }): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
@@ -120,8 +129,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     const query = (req.query as Record<string, unknown> | undefined) ?? {};
     const q = str(query.q, 300);
     const web = query.web === "1" || query.web === "true";
+    const cc = countryParam(query.cc);
     const asked = q.replace(/\s+/g, " ").length >= 2;
-    let results: FoundSite[] = asked ? typedSites(q) : [];
+    let results: FoundSite[] = asked ? typedSites(q, cc) : [];
     // The web, only when they pressed Find on a name nothing else answered, and only so often a day.
     if (web && asked && !results.length && o.webSearch && takeWebFind(user.id, now())) {
       results = await webSites(q, o.webSearch).catch((err: unknown) => {
@@ -130,9 +140,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
       });
     }
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
-    // LOGOS. As it is typed, the catalog's are looked for in the background (the next letter shows them); a half-typed
-    // address is never fetched, and shows its drawn mark. On Find, every row's is looked for, and the answer waits a moment
-    // for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
+    // LOGOS. Every directory site's is a file in this image (icons/, icons/sites/), shown at once and never looked for. Any
+    // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
+    // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
     const shown = results.slice(0, 8);
     if (web) await warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 });
     else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
@@ -142,6 +152,26 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     return {
       q: asked ? q : "", web: web && asked,
       results: shown.map((e) => {
+        const icon = siteIconUrl(e.host);
+        return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}) };
+      }),
+    };
+  }));
+
+  /**
+   * THE LIST BEFORE ANYTHING IS TYPED (catalog.ts suggestedSites): the high-demand sites of the country `cc` names and the ones
+   * everybody uses, each with its logo and whether it is connected. The screen draws the same list itself on its first load;
+   * this is for a client that wants it again (another country, a refresh). Its logos are waited for a moment.
+   */
+  app.get(`${AREA}/sites/suggested`, RL, run(async (user, req) => {
+    const query = (req.query as Record<string, unknown> | undefined) ?? {};
+    const cc = countryParam(query.cc);
+    const rows = suggestedSites(cc, 16).map(fromCatalog);
+    await warmSiteIcons(rows.map((e) => e.host), { waitMs: 1_500 });
+    const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
+    return {
+      cc: cc ?? "",
+      results: rows.map((e) => {
         const icon = siteIconUrl(e.host);
         return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}) };
       }),
@@ -241,7 +271,10 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   }));
 
   app.delete(`${AREA}/sites/:site`, RL, run(async (user, req) => {
-    await o.sites.signOut(user.id, param(req, "site").toLowerCase());
+    const site = param(req, "site").toLowerCase();
+    await o.sites.signOut(user.id, site);
+    // Signed out is signed out: what was kept of them there goes too, and a failure there never undoes the sign-out.
+    await o.forget?.(user.id, site).catch(() => undefined);
     return { view: await view(user.id) };
   }));
 

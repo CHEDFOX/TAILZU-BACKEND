@@ -61,6 +61,9 @@ this against `app/native-inputs.lock`; run it with `--write` after an addition.
 | **The opening animation** | edit the launch; every field is a formula in the bots' motion language | `shared/launch/launch.json`; `PUT /v1/admin/launch` |
 | **Widgets, Live Activity, Android notice, key prints** | add a design to the catalog and a `targets` rule naming who sees it | `shared/native/looks.json`; `PUT /v1/admin/native/looks` |
 | **Location, one contact, workouts** | the actions `location.area`, `contact.pick`, `health.sync` | `shared/types/sdui.ts`; `botsPlaces.ts`, `spaces/pickContact.ts`, `screens/bots/health.ts` |
+| **Speech written into a box** | `micKeys(path)` at the box's right end, behind `when({ falsy: path })`, and `micAsk(path, name)` above it for the mic card; only where `canRecord` (a phone with `VoiceRecord`) | `experience/bots/media.ts`; used by `talkDoor.ts` `bar` and `parts.ts` `chatBar` (docs/talk-door.md 6e) |
+| **Files on the message inside a type box** | `boxFiles({ scroll: canScrollX(ctx), left, under })` as the box's `top` (`inputBox` `top`, `sendField` `files`), and `boxSendKey(send, desk)` behind `when({ all: [{ falsy: words }, FILES_ON] })` where the field's own arrow stands; the box keeps a third list, `INSERT_PATHS.sizes` (`attachSizes`), beside `attach` and `shots`: pass `sizes` to `uploadAdd`, `pasteAdd`, `insertCard` and the moment's files so the three stay in step. The phone, and a window that says `BoxFiles` (`canBoxFiles`; there the row scrolls sideways with `scroll: true`, since the window has no `ScrollX`) | `experience/bots/ask.ts`, `media.ts`, `askMoment.ts`; used by `talkDoor.ts` `bar` and `parts.ts` `chatBar` (docs/talk-door.md 3a) |
+| **A voice session on a screen that reloads** | keep everything it writes under one state object (`v`), so a quiet reload keeps it as changed here and the typing hold-off never reads it as typing; never `refresh` while it is on (a refresh is a new store, and the session belongs to the store): wrap a write's refresh in "only while it is off" and let the quiet reload bring the change | `screens/bots/talkVoice.ts` (`talkVoice`, `quietTaps`, `TALK_REFRESH`), `talkDoor.ts` (`whileTalking`); docs/talk-door.md 6e |
 | **Live reload of a screen** | `page(ctx, { live: [topic] })` plus `live.publish` on the write path | `live/bus.ts` |
 | **Reply to a bot from its notification** | give the push the `x0_bot_reply` category and `data.slug` / `data.thread`; the typed words land on `POST /v1/bots/:slug/notify-reply` (server only, no app update) | `bots/notifyReply.ts`, `routes/bots/botsNotifyReply.ts`; see `docs/widgets.md` §5 |
 
@@ -173,6 +176,11 @@ The capability list is a promise, so it only names what actually works. Capabili
 (`VoiceRealtime`, `NativeLook1`, `Location1`, `ContactPick1`, `Health1`, `KeySkin1`, `GlanceSteps`,
 `PushTimeSensitive` …) are said only when the native module or function is there, so one JS bundle running on an
 older binary says fewer of them. `BotMoments2` is not one of these: it is a JS constant in `registry.ts`.
+
+`DraftKeep` is a JS constant too. A build that says it is sent a `keep: { box, path }` prop on a chat's type box (a
+`TextField` or a `MentionField`): the box's name on the account and the path it reads and writes its unsent words at.
+A build that does not say it is sent the same screens as before, with no `keep`. `TextField`'s props are loose, so
+`keep` is described on `TextFieldExtras` in `shared/types/sdui.ts` and in `docs/drafts.md`.
 
 **A fallback on every new node.** An unknown node draws its `fallback` and nothing if it has none; an unknown prop is
 ignored. Give every node a client might not have a `fallback` that still makes sense.
@@ -294,6 +302,8 @@ The switches that exist today (`tulmi/src/config.ts`):
 | `NATIVE_ACTIVITY` | off | Live Activity designs (needs `NATIVE_LOOKS`) |
 | `KEYBOARD_SKINS` | off | the keyboard's skin expansion and the Keybot skin picker |
 | `KEYBOARD_SKINS_USERS` | empty | the keyboard's testers' stage, since a key tree has no `targets` |
+| `KEYBOARD_WEB_MIC` | off | the iPhone keyboard records inside the keyboard through a page the server serves, instead of opening the app (`docs/keyboard-web-mic.md`) |
+| `KEYBOARD_WEB_MIC_USERS` | empty | the testers' stage for it: only those accounts, even with the switch on |
 | `ACTIVITY_PUSH_START` | off | "Bots at work" may be started by a push while the app is shut (iOS 17.2+) |
 | `ANDROID_BOTS_NOTICE` | off | the Android ongoing "Bots at work" notice (needs `NATIVE_LOOKS`) |
 | `BOTS_SCENES` | off | bot animation format 2 for builds that declare `BotMoments2` |
@@ -352,7 +362,7 @@ Nothing in this table is a promise about dates. **Never present unbuilt syntax a
 
 | Piece | Status | What it means for you |
 |---|---|---|
-| Safety net: per-node boundary, `sdui.safe` / `sdui.off` / `sdui.motion`, crash-loop safe mode | **landed on main** (frontend `7ddcf31`) | the switches work on phones running that bundle, and the server sends no `sdui.*` knob yet; give every node a `fallback` |
+| Safety net: per-node boundary, `sdui.safe` / `sdui.off` / `sdui.motion`, crash-loop safe mode | **landed on main** (frontend `7ddcf31`) | the switches work on phones running that bundle, and the server sends no `sdui.*` knob yet; give every node a `fallback`. A phone that held one of our pages back is sent the page's own tree as its root fallback (`experience/phone/heldBack.ts`), so it draws the page and not a blank |
 | The launch animation from the server | **landed on main** | push a new launch; it rides the bootstrap as `app.launch` and falls back to the bundled copy |
 | `paint`, `device`, `local`, `shell`, `data` blocks | **landed on main, not switched on** | the code is there; no screen can reach it until V1 lands. Do not use in production screens |
 | Kernel: expressions, formats, templates, rules, limits, paths | **being built** (`src/sdui/kernel/**`, uncommitted) | syntax per SPEC 2.2–2.4; do not use in production screens |

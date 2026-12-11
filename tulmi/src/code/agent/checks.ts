@@ -37,6 +37,8 @@ export interface CheckSpec {
 
 /** What a runner keeps of a step's output. The checks share it. */
 const TAIL_BUDGET = 7000;
+/** Of a failed check's share, what the lines that name its failures may take (twice: TAP's, and every other tool's). */
+const NAMES_BYTES = 600;
 /** A command and a folder as a check may have them. */
 export const CHECK_CMD_MAX = 1500;
 const SAFE_DIR = /^[\w@.\-/ ]{1,200}$/;
@@ -55,7 +57,12 @@ export function wrapCheck(c: CheckSpec, tailBytes: number): string {
     c.cmd,
     ") 2>&1 )",
     "code=$?",
-    `printf '%s\\n' "$out" | tail -c ${Math.max(200, Math.floor(tailBytes))}`,
+    // A failed check's NAMES are often far above its tail (node --test prints each `not ok` where it happened and only counts at the end), and without
+    // them a job cannot tell a test it broke from one that was red before it, nor say which was. So the lines that name a failure are printed first,
+    // from the whole output, inside the same budget; failingNames reads them as it reads the tail.
+    `if [ "$code" -ne 0 ]; then printf '%s\\n' "$out" | grep -E -A3 '^[[:space:]]*not ok [0-9]+ - ' | grep -v '^--$' | head -c ${NAMES_BYTES}; `
+      + `printf '%s\\n' "$out" | grep -E '^[[:space:]]*(FAIL|✗|×|✕|✖)[[:space:]]|^(FAILED|ERROR)[[:space:]]|^--- FAIL: |^test [^ ]+ \\.\\.\\. FAILED' | head -c ${NAMES_BYTES}; fi`,
+    `printf '%s\\n' "$out" | tail -c ${Math.max(200, Math.floor(tailBytes) - 2 * NAMES_BYTES)}`,
     mark("$code", "$(( $(date +%s) - t0 ))"),
     "true",
   ].join("\n");
@@ -100,6 +107,25 @@ export function failingNames(kind: string, output: string): string[] {
     for (const m of text.matchAll(/^(?:FAILED|ERROR)\s+(\S+)/gm)) add(m[1]);
     for (const m of text.matchAll(/^--- FAIL: (\S+)/gm)) add(m[1]);
     for (const m of text.matchAll(/^test (\S+) \.\.\. FAILED/gm)) add(m[1]);
+    // node --test when its output is not a terminal (TAP): `not ok 12 - name`, nested by indent. A failed test fails the suites around it too, and
+    // those lines name a file or a describe, not what broke, so a line whose block says it is a suite is left out.
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s*not ok \d+ - (\S.*)$/.exec(lines[i]!);
+      if (m && !lines.slice(i + 1, i + 6).some((l) => /^\s*type: '?suite'?\s*$/.test(l))) add(m[1]!.replace(/\s+#.*$/, ""));
+    }
+    // mocha: after "N failing", each failure is `1) suite`, then deeper lines down to the test's own, which ends with a colon.
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s+\d+\) (\S.*)$/.exec(lines[i]!);
+      if (!m || !/^\s*\d+ failing\b/m.test(text)) continue;
+      const parts = [m[1]!];
+      for (let j = i + 1; j < Math.min(lines.length, i + 8) && !/:\s*$/.test(parts.at(-1)!); j++) {
+        const t = lines[j]!.trim();
+        if (!t) break;
+        parts.push(t);
+      }
+      if (/:\s*$/.test(parts.at(-1)!)) add(parts.join(" ").replace(/:\s*$/, ""));
+    }
   } else if (kind === "typecheck" || kind === "build") {
     for (const m of text.matchAll(/^(\S+?\(\d+,\d+\): error TS\d+: .+)$/gm)) add(m[1]);
     for (const m of text.matchAll(/^(\S+:\d+:\d+) - error (TS\d+: .+)$/gm)) add(`${m[1]} error ${m[2]}`);
@@ -123,6 +149,9 @@ function summaryOf(exitCode: number, output: string, names: readonly string[]): 
     return clean(stat ?? "passed").slice(0, 300);
   }
   if (names.length) return clean(`${names.length} failing: ${names[0]}`).slice(0, 300);
+  // No name was read: the tool's own count of failures says more than whatever it printed last (a stack line, a duration).
+  const count = [...lines].reverse().find((l) => /^(?:# fail [1-9]\d*|\d+ failing\b|\d+ failed\b.*)$/i.test(l));
+  if (count) return clean(count).slice(0, 300);
   return clean(lines.at(-1) ?? `exit ${exitCode}`).slice(0, 300);
 }
 

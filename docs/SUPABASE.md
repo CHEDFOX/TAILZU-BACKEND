@@ -66,6 +66,10 @@ templates of those names. Their bodies are identical — the reader asked for a
 code and should not be able to tell which of GoTrue's paths answered — and both
 carry `{{ .Token }}` instead of `{{ .ConfirmationURL }}`.
 
+Or from the server, with no pasting: `./deploy/auth-mail.sh` says what Supabase mails today (sender, subjects, and whether each
+template is the repo's), and `./deploy/auth-mail.sh push` puts both templates back. It needs `SUPABASE_ACCESS_TOKEN` in the env file
+(a personal access token, a secret: `nano`, never a command line).
+
 They are in the app's Stats palette: amber ground, black ink, the code as the
 hero figure, one black card. See
 [`tulmi/supabase/email/_README.md`](../tulmi/supabase/email/_README.md) for why

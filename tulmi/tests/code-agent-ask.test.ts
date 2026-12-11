@@ -390,11 +390,11 @@ describe("the budget", () => {
 
   it("commits nothing when the money runs out mid-work and the checks are worse than the baseline: the edits stay staged, and more budget resumes the work", async () => {
     setUsageSpan(async () => true);
-    // Each model call costs 100 paise; the budget lets the plan and two turns through.
+    // Each model call costs 100 paise; the budget lets the plan and two full turns through, then short turns on what is left (TIGHT_TOKENS) until even one of those cannot be paid for.
     const r = await agentRig({ paise: 100 });
     r.runner.checkResult = (kind, run) => (kind === "test" && run.overlay.some((f) => f.content?.includes("BUG")) ? { exit: 1, text: " FAIL  src/util.test.ts > slug > keeps the words" } : { exit: 0, text: "ok" });
     r.json.on("work.plan", UTIL_PLAN);
-    r.model.push(call("edit_file", BUG), call("read_file", { path: "src/util.ts" }), call("read_file", { path: "README.md" }));
+    r.model.push(call("edit_file", BUG), call("read_file", { path: "src/util.ts" }), call("read_file", { path: "README.md" }), call("read_file", { path: "package.json" }), call("read_file", { path: "src/util.ts" }));
     const { job, branch } = await r.start(UTIL_TASK, { budgetPaise: 450 });
     await r.orch.idle();
 
@@ -410,7 +410,9 @@ describe("the budget", () => {
     expect(r.fake.pulls(r.repo)).toHaveLength(0);
     expect(s.work.staged.map((f) => f.path)).toEqual(["src/util.ts"]);
     expect(s.verify).toMatchObject({ ran: true, ok: false });
-    expect(j.spentPaise).toBe(306);
+    // 406 of 450: the last 244 were spent too, on two short turns that were told money was nearly out, in place of stopping with them unspent.
+    expect(j.spentPaise).toBe(406);
+    expect(r.model.seen.filter((x) => x.messages.includes("money is nearly spent")).length).toBe(2);
     const told = r.toldOf("needs_you");
     expect(told).toHaveLength(1);
     // Honest about why: what is left is NOT nothing, it is less than the next step's reservation, and the report says so, in usage words.
@@ -435,7 +437,7 @@ describe("the budget", () => {
   it("commits what it has, as part of the work, when the money runs out and the checks come out no worse than the baseline", async () => {
     const r = await agentRig({ paise: 100 });
     r.json.on("work.plan", UTIL_PLAN);
-    r.model.push(call("edit_file", UTIL_EDIT), call("read_file", { path: "src/util.ts" }), call("read_file", { path: "README.md" }));
+    r.model.push(call("edit_file", UTIL_EDIT), call("read_file", { path: "src/util.ts" }), call("read_file", { path: "README.md" }), call("read_file", { path: "package.json" }), call("read_file", { path: "src/util.ts" }));
     const { job, branch } = await r.start(UTIL_TASK, { budgetPaise: 450 });
     await r.orch.idle();
     const j = await r.jobNow(job.id);

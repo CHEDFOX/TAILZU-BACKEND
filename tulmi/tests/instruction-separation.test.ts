@@ -87,7 +87,7 @@ describe("assist path — instruction separation", () => {
     // unambiguous: the sentence is spelled out, not converted into a
     // different sentence.
     expect(system).toMatch(/comes back spelled in this one/i);
-    expect(system).toMatch(/the way they would have typed it themselves/i);
+    expect(system).toMatch(/as they would have typed it/i);
   });
 
   it("lets them ask for another language, or their own alphabet, for one message", () => {

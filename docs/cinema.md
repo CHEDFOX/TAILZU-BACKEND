@@ -591,7 +591,7 @@ check has not passed, between two candidates the one that misses fewer wins befo
 `tellRetry(missed)` with the fix. No new tries and no new money beyond the one call. A treatment that is not made, or not usable, changes nothing:
 the two calls are byte for byte what they were.
 
-The treatment and the checks the kept picture still misses are kept in `cinema_pictures.treatment` (`{t, missed}`, migration 0132) and read back
+The treatment and the checks the kept picture still misses are kept in `cinema_pictures.treatment` (`{t, missed}`, migration 0137) and read back
 through `treatmentFrom`. The picture in the talk and in "Your ideas" carries a closed "How I read it" (`tellPerson`) and, when a check is still missed,
 "It may not show: ...". Never a model, a prompt, a mark or a cost.
 
@@ -750,7 +750,7 @@ what is waiting and why, and points to the page to make or change anything.
 | `CINEMA_FILM_MAX_PAISE`, `CINEMA_DAILY_PAISE` | the caps (above) |
 | `R2_*` | where the files live; without R2 they are kept in memory and a restart forgets them |
 
-Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). Migration 0130 (`cinema_model_record` and the function
+Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). Migration 0135 (`cinema_model_record` and the function
 `cinema_model_seen` that adds to it in one statement; server key only, no person in it). DEPLOY.md, "Cinema", has the steps.
 
 ## 12. Tests

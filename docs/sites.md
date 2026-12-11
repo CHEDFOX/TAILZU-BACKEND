@@ -13,9 +13,11 @@ Acting on a strange site works perhaps two times in three. **Reading one works n
 whole bet of this first half: there is no button to misclick, no order to place, nothing to spend. The worst a
 strange page can do is be misread, and a misread card is wrong rather than expensive.
 
-Nothing in `src/sites/` can type or pay. The one thing that presses is an order a person tapped in Talk: on their phone,
-while they watch, it presses "Add" by each dish and "View cart", and stops there (`src/sites/history/phone.ts`,
-docs/site-portrait.md). The watching and reading below press nothing.
+Nothing in `src/sites/` can type, and nothing pays online. The one thing that presses is an order a person tapped in
+Talk: on their phone, while they watch, it presses "Add" by each dish and "View cart" (`src/sites/history/phone.ts`),
+and when they chose cash on delivery it goes on through the site's checkout (`src/sites/history/checkout.ts`). It
+presses the site's own "Place order" only when the owner has switched that on (`SITE_COD_PLACE`, off). Otherwise it stops
+with the order ready and that press is theirs (docs/site-portrait.md). The watching and reading below press nothing.
 
 ## The loop
 
@@ -102,15 +104,23 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
-**The page is the search and nothing else** (`bots.sites`, 3 Dec 2026). No cards, no checking, no list of what is
-signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
+**What a person calls it: their App-environment** (11 Dec 2026). The way in, under Connect more in Connected apps and on
+the window's settings card, is the one word **App-environment**; the page's only words of its own are its heading, **Create
+your app environment**, and the search's "Search, or type an address". A row's button is **Add** (and "Added" once it is
+theirs); a sign-in that lands says "Swiggy added". The explanation that used to sit under the search is gone. The names are
+`ENV_NAME` and `ENV_HEAD` in `experience/bots/sites.ts`; the code, the routes and these docs still say "sites".
+
+**The page is the search, and the sites people use under it** (`bots.sites`; the list since 10 Dec 2026, "The directory"
+below). No cards, no checking, no list of what is signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
 settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
-(`screens/sites.ts` `connectedSite`). "Any site" under Connect more is the way in to the search.
+(`screens/sites.ts` `connectedSite`). "App-environment" under Connect more is the way in to the search.
 
-"Connect a site" takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
+The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
 
-1. **The sites we have checked, by name** (`src/sites/catalog.ts`). Typing "Swiggy" picks the host, and Connect opens
-   that site's own sign-in page, so for these nobody has to read a domain and judge it. A site that moves its sign-in
+1. **The sites we have checked** (`src/sites/catalog.ts` and its directory, `src/sites/directory.ts`): by name, by a slip
+   of the keyboard, by what they sell or by what kind of site they are, the person's country's first ("The directory"
+   below). Typing "Swiggy" picks the host, and Connect opens that site's own sign-in, so for these nobody has to read a
+   domain and judge it. A site that moves its sign-in
    is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
    which is what the order history needs.
 2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
@@ -123,21 +133,139 @@ settings card), each with its name, how it is held, and Disconnect — or Sign i
 **The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
 there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
 
+## The directory
+
+Before anybody types, the page offers the sites people actually use, the way a phone's settings offer the apps to connect:
+a **Suggested** list, each row the site's logo on a tile, its name, what it is for and its address ("Food · swiggy.com"),
+and Connect, which opens that site's own sign-in. A site they have shows "Connected". Typing hides the list and searches;
+emptying the box brings it back. It is all drawn by the server, so the phone and the window get a new list the day it
+deploys, with no app release.
+
+**What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
+catalog.ts's six to make `SITE_CATALOG`): 1,148 sites and apps across 92 countries. The ones everybody uses (Netflix,
+Uber, Booking.com, Spotify, Wise, Marriott, Klook, 17TRACK…), and each country's own:
+India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
+Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
+Nigeria, Kenya, South Africa, Ghana and Morocco; Australia, New Zealand, Japan, South Korea, Singapore, Malaysia, Indonesia, the
+Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka; and, since 11 Dec 2026, the
+smaller markets with their own sites too: Norway, Denmark, Finland, Belgium, Austria, Switzerland, Portugal, Greece, Czechia,
+Slovakia, Hungary, Romania, Bulgaria, Ukraine, Israel, Jordan, Iraq, Lebanon, Algeria, Tunisia, Côte d'Ivoire, Senegal, Uganda,
+Kazakhstan, Ecuador, Uruguay and Central America. Every country listed has at least five of its own. **Only sites the app can act on
+for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 290, Travel 202, Grocery 126,
+Parcels 93, Food 87, Fashion 82, Pharmacy 78, Streaming 73, Tickets 52, Finance 32, Stays 27, and Bills 6 (the wallets people pay
+bills from: Paytm, PhonePe, MobiKwik, Freecharge, CRED, Fawry). Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
+unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
+country codes, or `*` for everywhere), `rank` (1 to 100, how much it is asked for there), the other names people type, and
+`keywords` for what it sells. A company that keeps each country on its own address is listed once per country (Amazon,
+Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
+
+* **Verified, not typed from memory.** `npx tsx scripts/verify-site-directory.ts` opens every entry's start over https with
+  the certificate checked and follows the site's redirects: an address that does not answer as itself, or sends visitors to
+  another company's address, fails it. Two answers short of a page still count, and are listed: **quiet** (the front page
+  never answers a data centre, but its certificate checks out and names it: MakeMyTrip, Goibibo, Kroger), and **refused**
+  (the site cuts this checker off before a page, by a reset or an empty reply, and Google's favicon service holds a logo
+  for exactly that address, or one of its own apps on Google Play links it: ZOZOTOWN and Showmax do this to data
+  centres).
+  A bad certificate is never either: it fails. The first run of 10 Dec 2026, 997 entries: 965 ok, 3 quiet, 29 failed,
+  all dealt with. Nine had moved (Zoom to zoom.com, Korail to korail.com, Mr D to mrd.com, EPFO to epfo.gov.in, Air New
+  Zealand to airnewzealand.com, McDonald's India to its own mcdelivery.co.in…); eight were dropped (an expired or
+  unverifiable certificate: Cold Storage, Ecom Express, CFE, MTN Ghana, SMSA, SpiceJet; foodpanda Thailand closed;
+  6thStreet sends visitors to another name); the rest refuse a data centre. Three more were dropped because nothing
+  independent shows them live from here: Indane and HP Gas (every address of theirs cuts this checker off, Google holds no
+  logo for them and no app of theirs links them) and Tazkarti (no logo of its own anywhere). **Last run 10 Dec 2026, 986
+  entries: 974 ok, 3 quiet, 9 refused, 0 failed**; of those, the 734 kept on 11 Dec are 6 refused (ZOZOTOWN, Spirit, Showmax,
+  eSewa, ONCF, Thế Giới Di Động) and the rest ok or quiet. **The 427 added on 11 Dec**, checked the same day: 402 ok and 9
+refused at first; 16 not, all dealt with: eight had moved or were typed wrong (efood is e-food.gr, Mr Price mrp.com,
+PARKnSHOP pns.hk, CDON cdon.se, Matsukiyo matsukiyococokara-online.com; Inkafarma, ODEL and four sub-name addresses start
+without "www"), Interpark Ticket is now Yanolja's NOL (one more name for Yanolja), and nine were dropped (Carrefour's
+Kuwait, Oman, Bahrain, Jordan and Taiwan addresses, Qoo10 Singapore and SastoDeal answer nothing; foodora Finland and Xanh SM
+send visitors to another address). Three more went because no logo of theirs could be found anywhere a
+  server can read (US-Bangla, Bhat-Bhateni, and Slot, whose only app match was a casino game). Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
+* **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
+  company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
+  one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country
+  does not have says so (`notIn`: Temu, SHEIN and AliExpress in India, AliExpress in the US, Disney+ in India, Uber Eats in
+  the countries it left). A service open in only some countries lists them (Wolt, Glovo).
+* **Left out on purpose:** banks and brokers (reading a bank as a person is not a thing to offer in a list), email,
+  messaging and social networks (they are connected apps), Google's own services, China's sites (they need a Chinese
+  number), and anything that closed or moved into another company. And, since 11 Dec 2026, everything a person has no
+  errand for in the app: utilities (power, gas cylinders, water: BSNL, Indane, HP Gas…), phone, TV and broadband carriers'
+  self-care portals, government (passports, tax, ID), insurance, health, jobs, property, cars, gaming, news, learning,
+  tools and home services. 252 such entries were listed on 10 Dec and taken out; a site the person wants that is not in the
+  list is still connected by typing its address.
+* **Every site wears its logo** ("Logos" below): a file in this image for every entry, checked by `tests/site-logos.test.ts`.
+
+**Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
+(`capabilities.device.locale`, "en-IN") and its UTC offset. The tag decides, except a stock "en-US" on a clock plainly
+elsewhere (most Indian laptops), where an offset that is one country (+5:30 India) decides; nothing else is looked up or
+kept. It reaches the screen as `BotsCtx.locale`, and every search carries it as `cc`.
+
+**The suggested list** (`catalog.ts` `suggestedSites`): the country's sites and everybody's, by rank with the country's own
+a little ahead, at most three of a kind at the top so the first screenful reads as the things people do, one entry a name
+(their own Amazon, never another country's). A country the directory does not list, or none, is offered what everybody uses.
+`GET .../sites/suggested?cc=` gives the same list to a client that wants it again.
+
+**The smart search** (`catalog.ts` `searchSites`), as it is typed, eight rows at most:
+
+* by name, first; by another name ("mmt", "bms", "tata sky"); by its address ("booking.com" finds Booking.com and an address
+  finds nothing but the entry whose host it is);
+* by a slip: one letter off up to six letters, two from seven ("flipcart", "zomatto", "amzon", "netflx"), never for a word that
+  is itself in the directory's vocabulary ("iphone" is Apple's, not one letter off "phone pe");
+* by what it sells ("pizza", "iphone", "cricket") and by kind ("groceries", "train", "cab", "recharge", "medicine"), the kinds'
+  words being those `dossier/category.ts` reads a home page by, plus what people type; filler is dropped ("order food" is
+  "food", "open my swiggy app" is "swiggy");
+* where the person is: their country's sites first, then everybody's; a site only another country uses is found by its name
+  ("tesco" from Delhi) and never by what it sells (no American pharmacy for "medicine" in Delhi). A word that names a kind is
+  never a name, even where a site lists it among its other names or is one word of its name, so "food" in London is
+  Deliveroo and Just Eat, not Swiggy, and "pizza" in Delhi is Domino's India, never America's Pizza Hut.
+
+Anything typed with a scheme in front ("javascript:…", "https://…") is read as an address and nothing else: only its host
+can find a row.
+
+**What it does not do yet.** The rank is a judgement written in the file, not a measure of anything; a country's list is as
+good as its lines. The check runs from a data centre outside India, so a site that sends Indian visitors somewhere else is
+caught only where it does so for everybody.
+
 ## Logos
 
-Every site in Connected apps, on the window's settings card and on the search's rows wears a face of its own: its
-company's logo, from one of three places, or else its own mark, drawn (`src/sites/icon.ts`), in this order:
+Every site in Connected apps, on the window's settings card, in the Suggested list and on the search's rows wears a face of
+its own: its company's logo, from one of four places, or else its own mark, drawn (`src/sites/icon.ts`), in this order.
+**Every site in the directory has its logo in this image** (one of the first two), so the list before anybody types and
+every directory row is drawn with real logos at once, never a letter and never a wait on a site; `tests/site-logos.test.ts`
+fails the day an entry is added without one.
 
 1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
-   PhonePe, BookMyShow, airlines, hotels, big shops…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
+   PhonePe, BookMyShow, airlines, hotels, big shops, and 49 of the directory's: Tesco, DoorDash, Shopee, Grab, Zalando…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
    apps' logos (`experience/appIcons.ts`), and served from `/icons/`. A site matches on its name or a name under it,
    never a look-alike ("swiggy.com.evil.net" is not Swiggy).
-2. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
+2. **The directory's own tiles**, for every other directory site (`src/sites/siteLogoData.ts`, `icons/sites/<host>.png`,
+   served from `/icons/sites/`): its own logo, found once by `npx tsx scripts/make-site-logos.ts` and kept as a 128 px
+   rounded tile like the Simple Icons ones. Where it comes from, the largest found winning: Google's favicon service
+   (what it holds for the site, up to 256 px), the site's own apple-touch-icon or the icons its page names, and, where all of
+   those are under 96 px or none came, **the site's own app**: Google Play (taken only when the app's id names the site and
+   its page links the site's own name, as eBay UK's app links ebay.com), else the App Store (only when the app's seller is
+   the site's address, or its bundle id and title both name it; Apple's search is asked once every five seconds, and rests a
+   minute when it says no). A logo that fills its square keeps it, its corners rounded; one on a clear ground sits in the
+   middle of a white tile, or a dark one when the logo itself is white. The tile is the site's for exactly the host it is
+   kept under, never a name beside it ("pay.nykaa.com" does not wear Nykaa's). Run it after adding entries
+   (`--only=a.com,b.com` for some, `--improve` to try again for every tile made from a logo under 96 px, `--sheet` for
+   contact sheets to look over); it writes the list after every site, so a stopped run leaves files and list in step.
+   An app for a company's staff or partners (riders, drivers, sellers, business, cargo, artists, agents) is never taken.
+   Where nothing above finds a site's logo, or finds the wrong one, a short list in the script (`BY_HAND`) names where its
+   own company publishes it, each line with why it is theirs: Flipkart's is its main app (never Flipkart Lite), IRCTC's is
+   IRCTC Rail Connect (not its catering app), Blue Dart's is the wordmark on its own front page, Keeta's is its food app
+   (a power-bank app shares the name), Carrefour Egypt's and Qatar's are MAF Carrefour's app (their sites wear Majid Al
+   Futtaim's emblem). The app search only asks that an app's id hold the brand and its page link an address of that name,
+   which a game or a namesake can pass, so every tile is looked at before it ships. Of the 1,148 sites, 11 Dec: 110 wear a
+   Simple Icons tile and 1,038 their own (340 from their app, 645 from Google's service, 53 from the site itself), 1,020 of
+   those from a logo of 96 px or more; all of them were looked over on contact sheets, and identical tiles are only ever
+   one company's (Amazon's twenty countries, Just Eat Takeaway's brands, Elkjøp's Nordic names). 7.6 MB in all.
+3. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
    for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
    only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.
    Held in memory, served at `/v1/site-icon/<site>.png?sig=…`, signed per site with a secret made at start, so the
    route answers only links this server made and never fetches anything itself.
-3. **Google's favicon service**, only when the site refused us or gave only a tab's speck (under 64 px): most big
+4. **Google's favicon service**, only when the site refused us or gave only a tab's speck (under 64 px): most big
    Indian shops refuse a server outright (Myntra, Meesho, Ajio, Nykaa, Zepto, Blinkit, Swiggy all answered 403 or a
    holding page from here), and Simple Icons has no file for them, but the service keeps their real logos (Myntra 180,
    Nykaa 230, Zepto and Blinkit 256, Meesho 32, Ajio 24). Asked by this server for the site's **bare name and nothing
@@ -145,7 +273,7 @@ company's logo, from one of three places, or else its own mark, drawn (`src/site
    for everybody together, since what comes back is held like the site's own. So Google can learn that somebody here
    connected Myntra, never who. Its grey globe for a site it does not know (a 404) and anything under 24 px are never
    taken; the bigger of the site's own and the service's wins. `SITE_ICON_SERVICE=off` never asks it.
-4. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
+5. **Its own mark, drawn**, for every other site (`src/sites/mark.ts`): its letter on its colour, as a rounded tile like
    the logos beside it. The letter is the site's name's (the catalog's name, else the first letter of its own name:
    "shop.example.co.in" is E). The colour is the site's own when its page declares one (`<meta name="theme-color">`,
    read on the same look as its icons; a white page's white or a grey does not count), else one of twelve, picked by
@@ -155,8 +283,9 @@ company's logo, from one of three places, or else its own mark, drawn (`src/site
 
 **Never a broken picture.** A screen is handed a link only for a logo already held and checked by its bytes, or for a
 mark this server draws. Many big shops refuse a server their favicon (Myntra, Swiggy and Zepto did, from this
-container): the well-known ones are why the files exist, the service covers most of the rest, and a site neither has
-(redBus has only a 16 px favicon anywhere) wears its mark — when a logo does arrive, its link is a new one, so no app
+container): the well-known ones are why the files exist, the directory's tiles cover every other site in the list (redBus,
+which has only a 16 px favicon anywhere, wears its app's icon), the service covers most sites beyond it, and one nothing has
+wears its mark — when a logo does arrive, its link is a new one, so no app
 keeps the mark in its cache. When a site is connected its
 logo is looked for at once; Connected apps waits up to a second and a half for any not yet held, and on Find the
 search does the same.
@@ -215,6 +344,132 @@ settings and help.
 whose menus are buttons rather than links shows little on its home page, so its map fills in from the account and
 orders pages. Shops that refuse a data-centre address could not be tried from a dev box (seven of eighteen opened);
 they are read on the person's own phone, where they do open.
+
+## When a site changes
+
+Sites redesign: the link to "Your addresses" moves, the orders page gets a new layout, a menu becomes a drawer. X0 reads
+those pages for people, so it has to notice and keep up rather than quietly read nothing for months
+(`src/sites/changes.ts`, 11 Dec 2026). Every read already comes back with the page's address, title and controls, so this
+needs nothing new from the phone, and it works for any site, not only the directory's.
+
+* **A page's shape** (`shapeOf`) is its furniture: the words of its buttons, links and fields, four words and 30 letters at
+  most (anything longer is content), numbers as "#", each hashed to eight letters, plus its path's pattern (ids as ":").
+  Never its words, items, prices or names. **The usual shape** is what two good reads agree on, so one person's items fall
+  away and the site's own furniture stays; it is refreshed from good reads every thirty days.
+* **Three things say a page changed**, pooled across everybody who reads that site: a read **drifts** (less than half the
+  usual shape is on it), a kept address **moved** (it now lands on the front page, or on a page that says not found), or a
+  read **failed** (the reader got nothing usable).
+* **Moved, for one person, is fixed at once:** the address comes off their map and their home page is read again soon, where
+  the site's own link to the page's new address is found (`mapKeep.ts`); an orders page kept for them is forgotten, and the
+  next read hops from home to the site's own "Your orders" again (`history/phone.ts`). The catalog's own orders pages are
+  fixed in the catalog.
+* **Changed** is three reads that drift or moved, from two people (or from the only person who reads that site): logged
+  (`sites: freshbasket.in: its orders page changed`). The reader reads words with a model, not fixed rules, so a new layout
+  usually reads as well as the old: once two reads of the new shape agree and still yield, that is the usual shape now and
+  the page is steady again ("kept up with it"). Three good reads in the old shape settle it too (a sale banner, an outage).
+* **Broken** is changed, and three of the last five reads got nothing: logged as a warning, and that page of that site is
+  **not read for anybody for twelve hours** (`paused`: the dossier's trace and the orders readers skip it), so nobody's model
+  budget goes on a page that yields nothing. Then one read probes it: a probe that yields makes it steady on the shape it
+  has now; one that does not rests it again. What was read before is kept and still shown meanwhile.
+* **Where it is kept:** `site_changes` (migration 0134), one row per site and page, for everybody, like `site_known`; who
+  read a page is a hash of their id, kept only to count distinct readers. One watch is shared by the dossier and the orders
+  reader and loaded at start (`server.ts`).
+* **For operators:** `GET /v1/admin/sites/changes` (x-admin-secret) lists every site page that is changed or broken, the
+  latest first. A broken page is the one to look at: a directory entry whose address or `orders` page needs updating, or a
+  page the reader cannot make sense of. `scripts/verify-site-directory.ts` catches the other kind of change, a site that moved
+  or closed, and is worth running weekly.
+
+**What it does not do yet.** It watches the pages that are read (home, addresses, payments, wishlist, cart, orders); the
+sign-in itself (`PAGE_SHAPE`, `FIND_LOGIN` in `sites/phone.ts`) and the cart and checkout steps are not watched yet, and a
+sign-in that stops being recognised shows only as people failing to connect. A broken page is logged, not paged to anybody.
+
+## Knowing the site
+
+The map says where a site's pages are. This says what the site is, and what is on those pages for this person. It is two
+things, kept apart on purpose, because one is true for everybody and the other is about one person.
+
+**What is known of a site, for everybody** (`src/sites/known.ts`, table `site_known`, migration **0130**). What it is for, and
+the address of its own search. The first time anyone's phone reads a site's home page, the server learns both, keeps them
+once, and a second person who connects the same shop finds it already known. The catalog's six sites keep what the catalog
+says; a site is only learned where the catalog is silent. The kept rows are read into memory when the server starts.
+
+* **What it is for** (`dossier/category.ts`, `facts.ts`): one of food, grocery, shopping, fashion, pharmacy, travel, stays,
+  tickets, parcels, bills, finance, learning or other. First by rules, free: the words the site says of itself in its
+  host name (3 points a word), its title (2) and the first 3,000 characters of its home page (1 a word, 6 at most), a
+  word counting once however often the page repeats it. The answer is taken when the winner has at least 3 points and
+  leads the next by 2. Otherwise a small model (role `site_facts`) is asked to pick from the list, once, and that is
+  all it is asked. What a site is for is also what kind of site it is to the rest of sites: a site that is not in the catalog
+  and was learned to be food is ordered from as a food site (`history/kinds.ts` `kindOf`).
+* **Where its search is.** The phone looks on the home page for a form that sends a GET and holds a search box, with its
+  action on the site's own host (`dossier/phone.ts`), and reports it as an address with `{q}` where the words go.
+  Because what one phone says is then used for **everyone**, the address is held hard (`known.ts` `cleanSearchUrl`): https,
+  on the site or a subdomain of it, no login in it, at most 300 characters, `{q}` exactly once, and shaped like a search
+  and nothing else. One question only, named the way a search box is (`q`, `query`, `search`, `k`, `keyword`, `s`,
+  `searchterm`, `text`, `term`), on the front page or on a path that says search (`/search`, `/s`, `/find`, `/results`,
+  `/catalogsearch/result`…). A path that does something is never kept, so a page cannot teach every user a link that
+  acts. A bad address is ignored and nothing changes. Research reads the site's search through it
+  (docs/site-research.md); the catalog's own search address is used before a learned one.
+
+**What is known of a person on a site** (`src/sites/dossier/`, table `site_dossiers`, migration **0130**): the little their
+pages teach. Where it delivers to, the ways they can pay, what they saved, what is in their cart.
+
+* **Delivers to** is the saved addresses page, and of each address only its **label** ("Home"), **area**, **city** and
+  **postal code**, six addresses at most, the default one marked. A street line, a house or flat number, a landmark, a name,
+  a phone number or an email is never asked for and never survives: the model is told not to copy them, and each of the four
+  kept fields must be written on the page or it is dropped.
+* **Ways to pay** are the payments page, read by rules alone with no model: which of cash on delivery, UPI, card, net
+  banking, wallet, EMI or a gift card the page mentions. Never a card, account or wallet number, and never a balance.
+* **Saved** is the wishlist, 30 names at most, and **cart** is what is in the cart now, 20 at most, each with a price when
+  the page shows one. A name or a price the page does not show is dropped, the way a quote is held to its page in
+  docs/site-portrait.md. A cart page with nothing on it clears the cart fact.
+* **Near** is where they are in words, "Koramangala Bengaluru". It is the default address's area and city when one is known,
+  and otherwise what they said when asked (research asks once, for food, docs/site-research.md). Letters, digits, spaces,
+  commas and hyphens, 80 characters.
+
+**Read on the phone, on a schedule** (`dossier/service.ts`). The pages are read unseen by a SiteView in read mode, exactly as
+the orders page is, and only for a site they are signed in to on the phone that has not refused three times:
+
+| page | read | where it is found |
+| --- | --- | --- |
+| home | the first time, then every 30 days | the site's home |
+| saved addresses | every 7 days | the map's `addresses` place |
+| payment methods | every 30 days | the map's `payments` place |
+| wishlist | every day | the map's `saved` place |
+| cart | every 12 hours | the map's `cart` place |
+
+A page whose address the map does not have yet is not read, so the four pages after home start once the map has found them
+(a first look at the account page does it, "The map of a site"). At most three pages of one site are asked for at once, the home page
+first and then the most overdue, and a screen draws at most two unseen reads in all.
+
+* **A page that is not yet due costs a database read and nothing else.** The floor is held on the server, so an app that asks
+  too often never causes a model call.
+* **An unchanged page costs nothing.** Its hash is kept, and a page with the same words is not sent to a model again.
+* **A read that failed, or that met a sign-in, is tried again in half an hour**, not in a month, because what it hit is
+  usually gone by then. A sign-in page teaches nothing.
+* **Every page read also feeds the map** (`mapKeep.ts`, the part of the orders read that keeps a page's links, shared now by
+  the orders page and these), so one more look at their account fills in more of "The map of a site".
+
+Where it shows: the site's own page (`screens/sites/forYou.ts`) has an "On Swiggy" card of facts only, with a line for each
+thing known and none for what is not; Connected apps lists their sites under what each is for ("Food", "Groceries"…),
+and the order's confirm card names where it will deliver. Talk's bot is told each site's category and facts in the least
+room (`bots/run.ts` `reachOf`, the site the words name in full and the others by name and what they are for), and has
+`site_about` (read only) for the rest. It says what it can do on a site from that: search and order, search and compare
+only, or neither. It is told the words are data a site wrote.
+
+**Money and manners.** One tiny-model call at most per changed page, capped at `SITE_FACTS_PAISE` (40); payments, and a
+home page whose words settle what the site is, cost nothing. Nothing here can press, type or spend. **Forgetting:** "Forget
+all of it" on a site's page, and Disconnect, delete their dossier and their research runs for that site. What is known
+of the site itself stays, since it is about nobody.
+
+**Routes** (`routes/bots/botsSiteDossier.ts`, behind `CLOUD_BROWSER` like the rest): `GET .../sites/dossiers` (their sites
+grouped by what each is for, and the pages due), `GET .../sites/dossier/:site`, `GET .../sites/trace` (only the pages due),
+and `POST .../sites/dossier/:site/read/:page` for one page read on the phone. What the phone sends is held to what a read
+can be: text of 20,000 characters at most, and a body bigger than that is refused rather than clipped.
+
+**What it does not do yet.** It reads these four pages and the home page, and nothing else of a site. Only a phone reads
+them, since a data-centre address is what shops block. A site with no home-page search form teaches no search address,
+and research does not start there: the ask is answered as it was before research existed. Until migration 0130 is run nothing is kept
+and sites work as before.
 
 ## The panel
 
@@ -347,7 +602,9 @@ cookie for another site. Passwords and one-time codes still never reach us.
 view opens the page, `PUT` after a sign-in and after a read, so a session the site renewed is renewed everywhere. Answers
 carry `cache-control: no-store`, and nothing here is logged or listed: the connected-sites list never carries cookies. A
 build that declares `SiteViewSession` is told where (`SiteViewProps.session.at`); the three steps are in the contract
-comment in `shared/types/sdui.ts`. A build without it works as before, the session staying in that one view. A login the
+comment in `shared/types/sdui.ts`. An iPhone is told only when its bundle also says `SiteViewSession2`, because the first
+bundles held the site view on about:blank, which took the app down on iPhones (8.9.3 build 89); Android and the window
+are told on either name. A build without it works as before, the session staying in that one view. A login the
 server's own browser holds (the panel's) is not handed out.
 
 **Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers
@@ -359,16 +616,22 @@ sign in again on a new device. That sign-in then replaces the held session, and 
 ## What is built, and what is not
 
 **Built:** the switch and its gates (`gate.ts`), the store (`store.ts`, migration **0098**), `engine.visit()`,
-the page reader, the `site_read` role, the service and its manners (`service.ts`), and `tests/sites.test.ts`.
-
-**Not built yet:**
+the page reader, the `site_read` role, the service and its manners (`service.ts`), and `tests/sites.test.ts`. On top of
+that: the order history and what is learned from it (docs/site-portrait.md), the map of a site, what is known of a site and
+of a person on it ("Knowing the site", migration **0130**), research before an order (docs/site-research.md, migration
+**0131**), and the checkout that takes a filled cart on to the payment page, and for cash on delivery to the last press
+when the owner allows it (docs/site-portrait.md "The checkout").
 
 * ~~**The routes and the screens.**~~ Built: `routes/bots/botsSites.ts`, `bots.sites` and the panel screen, and a
   way to add a site — `GET .../sites/search?q=&web=1` (any site: the catalog's by name, an address, a name looked
   up on the web; "Finding a site" above), reached from Connected apps, where what is connected is listed too.
-* **The clock.** `dueNow()` answers which things are due; nothing calls it on a schedule yet.
-* **The phone's half of the panel.** The server side is done (`sites/panel.ts`, `sites/frames.ts`, `engine.hold()`,
-  the routes); what is missing is the component that draws the frames and sends the taps. It lives in `app/**`, so
-  shipping it publishes an OTA — a decision for the owner, not for a build.
-* **Acting.** One narrow piece is built: filling a food order's cart on the phone, never paying (docs/site-portrait.md).
-  Anything wider is still the other half, and a much bigger one.
+* ~~**The clock.**~~ Built: `clock.ts` looks at what is due, one at a time, every 15 seconds (five at most a pass), when
+  the server has a browser of its own. A site held on a phone is read by the phone and has no clock here.
+* ~~**The phone's half of the panel.**~~ Built, as a page the server writes rather than an app component ("On the phone,
+  and why it is not an app component").
+* **Acting, past one tap.** Acting is built as far as one order for one person, in one app, while they watch: the cart is
+  filled, a cash on delivery order may be placed, a pay online order is taken to the payment page and the person pays.
+  Paying online is never done by X0, and it never types a password, a code or a card. Everything wider is still not built:
+  forms, bookings, returns, anything that is not a cart on a food or shopping site. A site whose pages do not read as
+  a cart and a checkout is left to the person, with the order as far as it got (docs/site-portrait.md "What it will not
+  handle").

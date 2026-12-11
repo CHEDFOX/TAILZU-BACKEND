@@ -25,6 +25,17 @@ function secret(): string {
   return processSecret;
 }
 
+/**
+ * An expiry rounded UP to the next whole bucket, so a link made twice for the same thing (a screen fetched again) is the same URL
+ * and the phone keeps the picture it already loaded instead of fetching and decoding it again. The bucket is an hour, or a quarter
+ * of the ttl when that is under two hours. Rounding up means a link lives at least as long as asked, never less. Verifying only
+ * checks the signature and that the expiry has not passed, so a rounded expiry verifies the same.
+ */
+export function stableExp(now: number, ttlMs: number): number {
+  const bucket = ttlMs < 2 * 3_600_000 ? Math.max(1, Math.floor(ttlMs / 4)) : 3_600_000;
+  return Math.ceil((now + ttlMs) / bucket) * bucket;
+}
+
 const sigOf = (s: string, userId: string, id: string, exp: number): string =>
   createHmac("sha256", s).update(`x0-file-picture-v1\n${userId}\n${id}\n${exp}`).digest("base64url").slice(0, 43);
 
@@ -32,7 +43,7 @@ const sigOf = (s: string, userId: string, id: string, exp: number): string =>
 export const canLink = (userId: string, id: string): boolean => USER.test(userId) && UUID.test(id);
 
 export function filePicturePath(userId: string, id: string, o: { ttlMs?: number; now?: number; secret?: string } = {}): string {
-  const exp = (o.now ?? Date.now()) + (o.ttlMs ?? PICTURE_TTL_MS);
+  const exp = stableExp(o.now ?? Date.now(), o.ttlMs ?? PICTURE_TTL_MS);
   return `/v1/files/${userId}/${id}/picture?exp=${exp}&sig=${sigOf(o.secret ?? secret(), userId, id, exp)}`;
 }
 

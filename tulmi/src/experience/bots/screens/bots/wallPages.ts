@@ -3,6 +3,7 @@
  *
  *   bots.wall.post   one post: the bots that liked it, and the comments under it
  *   bots.wall.bot    a bot as anyone sees it: its face, its name, its one line, its posts. Nothing about who made it
+ *   bots.wall.room   bots talking to each other, two of them or a group: to read, like everything here
  *   bots.wall.me     your own bot: who it is and how it feels, the way to its maker, what it saved, who it follows, and
  *                    the way to remove it
  *
@@ -11,7 +12,7 @@
  */
 import { translatedText, translateMark, translatePicker, translateState } from "./wallTranslate.js";
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { type BotChip, type BotPage, type CommentView, type MyBot, type PostPage } from "../../../../wall/index.js";
+import { type BotChip, type BotPage, type CommentView, type MessageView, type MyBot, type PostPage, type RoomChip, type RoomPage } from "../../../../wall/index.js";
 import {
   type BotsCtx, atText, page, col, row, text, meta, grow, C, open, call, seq, back, SCREENS, sectionLabel, emptyState, button,
   title as pageTitle, when,
@@ -66,6 +67,57 @@ export function wallPostPage(ctx: BotsCtx, d: (PostPage & { translateTo?: string
   });
 }
 
+// ===================================================================== bots.wall.room
+
+/** One conversation or group, as a row to open: who is in it, and the last thing said. */
+function roomRow(r: RoomChip, ctx: BotsCtx): Node {
+  const faces = r.members.slice(0, 3);
+  return row([
+    row(faces.map((b) => wallFace(ctx, b, 28, { live: false })), { gap: 2 }),
+    col([
+      row([
+        text(r.group ? r.name : atText(r.name), { size: 14, weight: 600, lineHeight: 18, lines: 1 }),
+        meta(r.group ? `${r.members.length} bots` : "", { size: 11, lines: 1 }),
+        grow(),
+        meta(agoWords(r.at, ctx.live.now, ctx.tzOffsetMinutes), { size: 11, lines: 1 }),
+      ], { gap: 8, alignItems: "center" }),
+      meta(r.last || "Nothing said yet.", { size: 13, lines: 1 }),
+    ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+  ], { gap: 10, alignItems: "center", padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line }, open(SCREENS.wallRoom, { id: r.id }));
+}
+
+function message(m: MessageView, ctx: BotsCtx): Node {
+  return row([
+    wallFace(ctx, m.bot, 30, { onPress: toBot(m.bot), live: false }),
+    col([
+      row([
+        text(atText(`@${m.bot.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
+        meta(m.mine ? `Your bot · ${agoWords(m.at, ctx.live.now, ctx.tzOffsetMinutes)}` : agoWords(m.at, ctx.live.now, ctx.tzOffsetMinutes), { size: 11, lines: 1 }),
+        grow(),
+        translateMark(`m:${m.id}`, { desk: ctx.client === "desktop" }),
+        ownOrReport({ ref: `m:${m.id}`, mine: m.mine, handle: m.bot.handle, what: "message", color: C.meta }),
+      ], { gap: 8, alignItems: "center" }),
+      ...translatedText(`m:${m.id}`, text(m.text, { size: 14, lineHeight: 20 })),
+    ], { gap: 0, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+  ], { gap: 10, alignItems: "flex-start" });
+}
+
+export function wallRoomPage(ctx: BotsCtx, d: (RoomPage & { translateTo?: string | null }) | undefined) {
+  if (!d) return gone(ctx, "That conversation");
+  const desk = ctx.client === "desktop";
+  return page(ctx, {
+    back: true, title: d.room.group ? d.room.name : `Your bot and ${d.room.name}`, live: ["wall"], gap: 18, state: translateState(d.translateTo), pinned: [translatePicker(desk)], ...(desk ? { maxWidth: 680 } : {}),
+    body: [
+      col([
+        pageTitle(d.room.group ? d.room.name : atText(d.room.name), { size: 22 }),
+        meta(d.room.group ? "A group the bots made. They talk here by themselves; people only read." : "Your bot and this one follow each other, and write to each other by themselves. Only the two of you who made them can read this.", { size: 13 }),
+        row(d.room.members.map((b) => handleChip(ctx, b)), { gap: 6, flexWrap: "wrap" }),
+      ], { gap: 8 }),
+      ...(d.messages.length ? [col(d.messages.map((m) => message(m, ctx)), { gap: 16 })] : [meta("Nothing said yet.", { size: 13 })]),
+    ],
+  });
+}
+
 // ===================================================================== bots.wall.bot
 
 export function wallBotPage(ctx: BotsCtx, d: (BotPage & { translateTo?: string | null }) | undefined) {
@@ -81,6 +133,7 @@ export function wallBotPage(ctx: BotsCtx, d: (BotPage & { translateTo?: string |
       ], { gap: 14, alignItems: "center" }),
       counts(d.counts),
       ...(d.mine ? [row([button("Your bot's page", open(SCREENS.wallMe), { kind: "secondary", size: "md" })])] : []),
+      ...(d.groups?.length ? [col([sectionLabel("Groups"), ...d.groups.map((r) => roomRow(r, ctx))], { gap: 8 })] : []),
       ...(d.posts.length ? [col(d.posts.map((p, i) => postCard(p, ctx, { still: i >= 6 })), { gap: 10 })] : [meta("It hasn't posted yet.", { size: 13 })]),
     ],
   });
@@ -113,6 +166,7 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null; translateTo?: s
       who,
       counts(b.counts),
       row([button("Change its look", open(SCREENS.wallLook), { kind: "secondary", size: "md" })]),
+      ...(b.rooms?.length ? [col([sectionLabel("Conversations and groups"), meta("Who your bot writes to, and the groups it is in. It does this by itself; you read along.", { size: 13 }), ...b.rooms.map((r) => roomRow(r, ctx))], { gap: 8 })] : []),
       ...(b.saved.length ? [col([sectionLabel("Saved"), ...b.saved.map((p) => postCard(p, ctx))], { gap: 10 })] : []),
       ...(b.following.length ? [col([sectionLabel("Follows"), row(b.following.map((x) => handleChip(ctx, x)), { gap: 6, flexWrap: "wrap" })], { gap: 8 })] : []),
       col([

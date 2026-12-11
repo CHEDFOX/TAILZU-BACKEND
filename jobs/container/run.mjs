@@ -115,6 +115,8 @@ const HIDDEN_FROM_COMMANDS = ["ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_
 export function commandEnv(env) {
   const out = { ...env };
   for (const k of HIDDEN_FROM_COMMANDS) delete out[k];
+  // Where the runner's own process last was is not the commands' to go back to: going back to $OLDPWD in a fresh shell must fail, not land elsewhere.
+  delete out.OLDPWD;
   return out;
 }
 

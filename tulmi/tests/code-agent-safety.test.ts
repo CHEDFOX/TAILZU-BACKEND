@@ -131,8 +131,8 @@ describe("a secret in what the model writes or runs", () => {
     expect(next).toMatch(/That would put something in src\/util\.ts that looks like a Stripe key\. Secrets never go in git/);
     expect(next).toMatch(/That would put something in src\/config\.ts that looks like a Stripe key/);
     expect(next).toContain("That command has something in it that looks like a secret");
-    // A file that already held one is not shown at all.
-    expect(next).toContain("src/legacy-key.ts looks like it holds a secret, so its text is not shown to you");
+    // A file that already held one is shown without it: the line is kept back, never the value.
+    expect(next).toMatch(/src\/legacy-key\.ts, lines 1-\d+ of \d+\. 1 line looks like it holds a secret: the value is not shown to you/);
     // The model's own call arguments are not kept or sent back to it.
     expect(next).not.toContain(SECRET_TAIL);
     for (const seen of r.model.seen) expect(seen.messages).not.toContain(SECRET_TAIL);
@@ -144,6 +144,14 @@ describe("a secret in what the model writes or runs", () => {
     expect(s.commits).toHaveLength(1);
     expect(r.fake.files(r.repo, branch)["src/util.ts"]).not.toContain("const key");
     expect(r.fake.files(r.repo, branch)["src/config.ts"]).toBeUndefined();
+    expect((await r.jobNow(job.id)).state).toBe("done");
+  });
+
+  it("an edit whose old and new are the same text is refused, not reported as made", async () => {
+    const r = await agentRig();
+    r.model.push(call("edit_file", { path: "src/util.ts", old: UTIL_EDIT.old, new: UTIL_EDIT.old }), call("edit_file", UTIL_EDIT), done("Trimmed."));
+    const { job } = await run(r);
+    expect(r.model.seen.at(-1)!.messages).toContain("old and new are the same text");
     expect((await r.jobNow(job.id)).state).toBe("done");
   });
 

@@ -986,7 +986,7 @@ const EnvSchema = z.object({
   /**
    * THE BOOK (src/book, docs/book.md): what a person tells their built-in bots to keep, by kind (money owed both ways, things lent, dates,
    * promises, where things are, notes about people), read back exactly with the money added up by code. On by default. Off: no book tools
-   * for any bot, no quick road in Talk, and its routes answer 404 book_off. Needs migration 0133 (book_entries) with Supabase.
+   * for any bot, no quick road in Talk, and its routes answer 404 book_off. Needs migration 0138 (book_entries) with Supabase.
    */
   BOOK: bool(true),
   /**
@@ -1256,6 +1256,22 @@ const EnvSchema = z.object({
   OPENAI_REALTIME_CALLS_URL: orDefault("https://api.openai.com/v1/realtime/calls"),
   OPENAI_REALTIME_SIDEBAND_URL: orDefault("wss://api.openai.com/v1/realtime"),
   /**
+   * TALK'S VOICE MODE AS ONE LIVE CONVERSATION (botsBots/talkLive.ts; docs/talk-door.md section 6e): talking by voice in Talk
+   * (screens/bots/talkVoice.ts) holds one realtime conversation with the person, the way Nudj's call does, instead of listening and answering
+   * turn by turn. It runs on the same model, key and addresses as the call (OPENAI_REALTIME_MODEL, OPENAI_API_KEY,
+   * OPENAI_REALTIME_CALLS_URL, OPENAI_REALTIME_SIDEBAND_URL), and only for a phone whose binary says it can (VoiceRealtime). Without
+   * the key, or with the switch off, the live doors answer 404 and the conversation is the turn loop.
+   *   TALK_REALTIME      the switch. On by default: the owner chose this as Talk's voice mode
+   *   TALK_RT_ALLOW      who may have it, comma-separated user ids. EMPTY MEANS EVERYONE (unlike PLAN_CALL_RT_ALLOW)
+   *   TALK_RT_MAX_SEC    the hard length of one conversation's live part, summed over its pauses. Safety against a stuck session,
+   *                      never a money cap
+   *   TALK_RT_IDLE_SEC   nobody has said anything for this long: the bot says a short goodbye and the live part ends
+   */
+  TALK_REALTIME: bool(true),
+  TALK_RT_ALLOW: z.string().trim().default(""),
+  TALK_RT_MAX_SEC: z.coerce.number().int().min(60).max(3600).default(900),
+  TALK_RT_IDLE_SEC: z.coerce.number().int().min(10).max(600).default(60),
+  /**
    * THE CALL JUDGE (botsBots/planCallJudge.ts; docs/plan-call-judge.md): with the person's AI yes and their Calls on, an AI reads every
    * item added to or changed on their Plan and decides whether it is important enough to phone them about, and when. Needs migration
    * 0086. On for everyone by default (the owner's call: every item worth a call gets one). Off: only the floor rings (a leave-by, a bill
@@ -1466,6 +1482,19 @@ const EnvSchema = z.object({
    * again, or lock the account. The clock ticks every 15 seconds, so 30 is kept to within that.
    */
   CLOUD_BROWSER_EVERY_SEC: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(30).max(86_400).optional()),
+  /**
+   * PLACING A CASH ON DELIVERY ORDER (src/sites/history/checkout.ts). After the cart is filled on the phone, the checkout
+   * walks to the site's payment page. With pay online it always stops there, for the person. With Cash on Delivery it may
+   * press the site's own "Place order" itself, and only when all of these hold on that very page: Cash on Delivery reads
+   * as chosen, nothing prepaid does, and the total the page shows is within the cap they confirmed.
+   *
+   *   SITE_COD_PLACE       off by default. Off, the checkout chooses Cash on Delivery and stops with the order ready: the
+   *                        person presses "Place order" themselves. It also needs CLOUD_BROWSER for them
+   *   SITE_COD_MAX_RUPEES  the most any order placed this way may total, in rupees (3000; 100 to 50,000). An order quoted
+   *                        above it is never placed for them, and a cap worked out from a quote never goes past it
+   */
+  SITE_COD_PLACE: bool(false),
+  SITE_COD_MAX_RUPEES: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(100).max(50_000).default(3000)),
   /**
    * LEAD AND HELPERS (src/code/team, docs/code-team.md). A goal that is big (a plan over 12 files or 3 features, or one over several projects, or one the
    * person asked a team for) is split into parts with clear file ownership; helpers build the parts in parallel on their own branches, a model of
@@ -1788,6 +1817,11 @@ const EnvSchema = z.object({
    *   KEYBOARD_SKINS_USERS a comma-separated list of account ids. Set, only those accounts get a skinned tree or the picker,
    *                        even with KEYBOARD_SKINS on — the keyboard's own testers' stage, since a key tree has no `targets`
    *                        the way a design does. Empty (the default) means the switch alone decides
+   *   KEYBOARD_WEB_MIC     the iPhone keyboard records inside the keyboard, through a page it loads from this server
+   *                        (experience/keyboard/micRoute.ts), instead of opening the app on the mic key. Off: every keyboard's
+   *                        config says the mic route is "app", which is what they all do today
+   *   KEYBOARD_WEB_MIC_USERS a comma-separated list of account ids. Set, only those accounts get the in-keyboard mic even with
+   *                        KEYBOARD_WEB_MIC on (the testers' stage). Empty (the default): the switch alone decides
    *   ACTIVITY_PUSH_START  "Bots at work" may be STARTED by a push while the app is shut (iOS 17.2+, ActivityPushStart). Off:
    *                        start tokens are not kept and nothing is pushed to them; the app still starts its own activity
    *   ANDROID_BOTS_NOTICE  the Android ongoing "Bots at work" notice (LiveUpdate1). Off: nothing is sent and Android has no
@@ -1809,6 +1843,8 @@ const EnvSchema = z.object({
   NATIVE_ACTIVITY: bool(false),
   KEYBOARD_SKINS: bool(false),
   KEYBOARD_SKINS_USERS: orDefault(""),
+  KEYBOARD_WEB_MIC: bool(false),
+  KEYBOARD_WEB_MIC_USERS: orDefault(""),
   ACTIVITY_PUSH_START: bool(false),
   ANDROID_BOTS_NOTICE: bool(false),
   BOTS_SCENES: bool(false),

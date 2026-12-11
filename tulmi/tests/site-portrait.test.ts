@@ -22,7 +22,7 @@ process.env.CONNECTOR_TOKEN_KEY = Buffer.alloc(32, 7).toString("base64");
 
 const { splitLinks, rupees, localTime, keyOf, linkFor, ordersOf, mergeOrders, LINKS_START, LINKS_END, readOrders } = await import("../src/sites/history/orders.js");
 const { portraitOf, slotOf, itemWords, portraitLines } = await import("../src/sites/history/portrait.js");
-const { readOrderAsk } = await import("../src/sites/history/ask.js");
+const { readOrderAsk, asksForBest } = await import("../src/sites/history/ask.js");
 const { planOrder, startUrl, agoWords, planLine } = await import("../src/sites/history/plan.js");
 const { orderToken, readOrderToken } = await import("../src/sites/history/token.js");
 const { SiteHistories, HISTORY_EVERY_MS } = await import("../src/sites/history/service.js");
@@ -185,6 +185,50 @@ describe("an ask to order food", () => {
     expect(readOrderAsk("same as last time")).toMatchObject({ last: true, usual: false });
     expect(readOrderAsk("order lunch from truffles on swiggy")).toMatchObject({ slot: "lunch", site: "swiggy.com", want: ["truffles"] });
     expect(readOrderAsk("get me a biryani")?.want).toEqual(["biryani"]);
+  });
+});
+
+describe("an ask to get a thing they named", () => {
+  const yes = ["order a phone charger", "buy running shoes under 2000", "get me a yoga mat", "can you order a phone charger for me",
+    "please buy me wireless earbuds", "I want to buy a kurta", "ek charger mangwa do", "phone cover manga do", "get us a laptop sleeve",
+    "purchase a laptop stand", "I need to order printer ink", "naya charger order karo please", "order the best phone charger"];
+  const no = ["order of operations", "in order to win you must practise", "what order did I place last week?", "the buy-in is 500 rupees",
+    "what did I buy last month?", "I bought a charger yesterday", "order history", "order is late", "get me the weather",
+    "get me a summary of this", "order the rows by date", "buy me some time", "order a cab to the airport", "buy two tickets for the movie", "buy shares of tata", "get me a ride home", "I don't buy that", "buying time until friday", "get me out of here",
+    "order matters here", "what was my last order?", "my order number is 12345", "is my order coming today", "get me started on python",
+    "manga recommendations please", "I love reading manga", "order status batao"];
+
+  it.each(yes)("reads %j as an ask", (w) => expect(readOrderAsk(w)).not.toBeNull());
+  it.each(no)("does not read %j as one", (w) => expect(readOrderAsk(w, { sites: ["myntra.com", "amazon.in"] })).toBeNull());
+
+  it("hears a thing with no site and no food as shopping, for the planner to place", () => {
+    expect(readOrderAsk("order a phone charger")).toEqual({ usual: false, last: false, want: ["phone", "charger"], kind: "shopping" });
+    expect(readOrderAsk("buy running shoes under 2000")).toMatchObject({ kind: "shopping", want: ["running", "shoes", "under", "2000"] });
+    expect(readOrderAsk("get me a yoga mat")?.site).toBeUndefined();
+    expect(readOrderAsk("order the best phone charger")?.want).toEqual(["phone", "charger"]);
+    // Food words still say food, and an order with nothing named still names no kind.
+    expect(readOrderAsk("get me a paneer tikka")?.kind).toBe("food");
+    expect(readOrderAsk("order something veg for me")?.kind).toBeUndefined();
+    expect(readOrderAsk("order my usual")?.kind).toBeUndefined();
+  });
+
+  it("hears a site they are signed in to by its host's first label and its catalog name, and only then", () => {
+    const sites = ["myntra.com", "swiggy.com", "amazon.in"];
+    expect(readOrderAsk("order a kurta from myntra", { sites })).toEqual({ usual: false, last: false, want: ["kurta"], site: "myntra.com", kind: "shopping" });
+    expect(readOrderAsk("myntra se kurta mangwa do", { sites })).toMatchObject({ site: "myntra.com", want: ["kurta"] });
+    expect(readOrderAsk("buy a bedsheet on Myntra", { sites })).toMatchObject({ site: "myntra.com", want: ["bedsheet"] });
+    expect(readOrderAsk("get me a burger on swiggy", { sites })).toMatchObject({ site: "swiggy.com", kind: "food", want: ["burger"] });
+    expect(readOrderAsk("buy a kettle from amazon", { sites })).toMatchObject({ site: "amazon.in", kind: "shopping", want: ["kettle"] });
+    // Not signed in there: the shop's name names nothing.
+    expect(readOrderAsk("order a kurta from myntra", { sites: ["amazon.in"] })?.site).toBeUndefined();
+    expect(readOrderAsk("order a kurta from myntra")?.site).toBeUndefined();
+  });
+
+  it("knows an ask for the best", () => {
+    for (const w of ["best phone charger", "top rated earbuds", "top-rated kettle", "which is the best mixer", "compare chargers", "recommend a toaster", "sabse accha charger"]) {
+      expect(asksForBest(w), w).toBe(true);
+    }
+    for (const w of ["order a phone charger", "bestseller list", "a laptop stand"]) expect(asksForBest(w), w).toBe(false);
   });
 });
 

@@ -52,6 +52,8 @@ const idOf = (v: unknown): string => {
 export const botTopic = (slug: unknown): string => (idOf(slug) ? `bot:${idOf(slug).toLowerCase()}` : "");
 export const jobTopic = (id: unknown): string => (idOf(id) ? `job:${idOf(id)}` : "");
 export const noteTopic = (id: unknown): string => (idOf(id) ? `note:${idOf(id)}` : "");
+/** One type box of one person (src/drafts): its words changed on one device. Published by routes/bots/botsDrafts.ts, to that person only. */
+export const draftTopic = (box: unknown): string => (idOf(box) ? `draft:${idOf(box)}` : "");
 /** One call (src/rooms): who is in it, who waits at its door. */
 export const roomTopic = (id: unknown): string => (idOf(id) ? `room:${idOf(id)}` : "");
 /**
@@ -134,7 +136,7 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     case "bots.talk": return [botTopic("talk"), bots, activity];
     case "bots.activity": return [activity];
     // The Wall (src/wall): the reader's own bots posting, a switch flipped or a post taken down on another device.
-    case "bots.wall": case "bots.wall.post": case "bots.wall.bot": case "bots.wall.me": case "bots.wall.look": return ["wall"];
+    case "bots.wall": case "bots.wall.post": case "bots.wall.bot": case "bots.wall.me": case "bots.wall.room": case "bots.wall.look": return ["wall"];
     case "bots.tasks": return [tasks, activity, TOPIC.calendar];
     case "bots.today": return [home, activity, notes, TOPIC.calendar, tasks];
     case "bots.notes": return [notes];

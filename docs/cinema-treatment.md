@@ -167,7 +167,7 @@ small price for every other. Skipped when the day's allowance left cannot hold t
 * **The brief** (`cinema_picture_read`) is told `tellMaker`; the treatment's purpose stands and is not decided twice.
 * **The eye** (`cinema_picture_check`) is told `tellEye` and answers `missed`. A missed check is not a pass; between candidates, fewer
   missed checks win before the scores; the one more try that already existed is told `tellRetry`. No new tries.
-* **Kept** on the picture (`cinema_pictures.treatment`, migration 0132, as `{t, missed}`); without the migration a picture is still made.
+* **Kept** on the picture (`cinema_pictures.treatment`, migration 0137, as `{t, missed}`); without the migration a picture is still made.
 * **Shown**: a closed "How I read it" on the picture's card in the talk and in "Your ideas", and "It may not show: ..." when the chosen
   picture still misses a check (`screens/bots/cinemaRead.ts`). A picture that begins a 3D idea says so (`for3d`).
 

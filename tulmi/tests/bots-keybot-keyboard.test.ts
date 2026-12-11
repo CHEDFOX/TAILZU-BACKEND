@@ -86,11 +86,11 @@ describe("nothing chosen, nothing changed", () => {
 });
 
 describe("key height", () => {
-  it("moves every key row and the frame by the same four rows; the tools row stays", () => {
+  it("moves every key row and the frame by the same five rows; the tools row stays", () => {
     const cfg = build();
     const keyRows = rows(cfg).filter((r) => r.type === "Row" && r.style?.height === KEY_ROW_HEIGHT && !has(r, "SuggestionBar"));
-    // Every layer is four key rows (letters, 123, #+=, the number pad).
-    expect(keyRows.filter((r) => JSON.stringify(r.visibleIf).includes('"en"') && !JSON.stringify(r.visibleIf).includes('"123"'))).toHaveLength(KEY_ROWS);
+    // Every layer is five key rows: the number row (shared by letters, 123 and #+=) and four of its own; the number pad's fifth is empty.
+    for (const layer of ["en", "123", "sym", "num"]) expect(keyRows.filter((r) => JSON.stringify(r.visibleIf).includes(`"${layer}"`))).toHaveLength(KEY_ROWS);
     for (const [height, row] of [["tall", 48], ["short", 40]] as const) {
       const out = withKeybotKeyboard(cfg, { height }, undefined);
       const grow = (row - KEY_ROW_HEIGHT) * KEY_ROWS;
@@ -100,7 +100,7 @@ describe("key height", () => {
       expect(flag(out, "kb.height.byWidth")).toEqual((flag(cfg, "kb.height.byWidth") as Array<{ maxWidth: number; height: number }>)
         .map((b) => ({ ...b, height: b.height + grow })));
     }
-    expect(flag(cfg, "kb.height.pt")).toBe(272);   // the config it was built from is untouched
+    expect(flag(cfg, "kb.height.pt")).toBe(324);   // the config it was built from is untouched
   });
 });
 
@@ -202,7 +202,7 @@ describe("over HTTP", () => {
     expect((await prefs({ keyboard: { height: "tall", haptics: "strong", keyAt: "right", look: "light", sounds: true, holdSpace: true } })).statusCode).toBe(200);
     for (const ua of [IOS, ANDROID]) {
       const c = JSON.parse(await config(ua)) as Cfg;
-      expect(flag(c, "kb.height.pt")).toBe(272 + 16);
+      expect(flag(c, "kb.height.pt")).toBe(324 + 20);
       expect(flag(c, "kb.haptics.style")).toBe(STRONG_HAPTIC_STYLE);
       expect(flag(c, "kb.haptics.all")).toBe(true);   // the PUT turned the master on
       expect(flag(c, "kb.look.force")).toBe("light");

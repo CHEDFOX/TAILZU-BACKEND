@@ -20,6 +20,7 @@ import {
   KB_ROW_NUM_2, KB_ROW_PUNCT_3, KB_ROW_SYM_1, KB_ROW_SYM_2, KEY_FILL_SPACE, KEY_FILL_RETURN, KEYBOARD_GROUND, KEY_FILL_LETTER, KEY_TEXT,
   KEY_PRESSED, LIGHT_KEYBOARD_GROUND, LIGHT_KEY_FILL_LETTER, LIGHT_KEY_TEXT, LIGHT_KEY_PRESSED,
 } from "./keys.js";
+import { micRouteFlags } from "./micRoute.js";
 import { makeToolsRow } from "./toolsRow.js";
 
 /** Which keyboard is asking. Derived server-side from the request, never
@@ -194,6 +195,25 @@ export function buildKeyboardConfig(
       // so Swift's condition evaluator actually resolves the value — bare
       // paths return null and everything reads as "always shown / never shown".
 
+      // THE NUMBER ROW: 1..0 on top of the letters, and it stays on the 123 and #+= layers (the owner's ask, 9 Dec).
+      // One frame height serves every layer, so every layer is five key rows now: the 123 layer's old digit row is
+      // the first symbol row instead, and the number pad carries an empty row. Every height below (kb.height.pt,
+      // kb.height.byWidth) and KEY_ROWS (keybot/keyboard.ts) count the fifth row.
+      {
+        type: "Row",
+        style: { gap: 6, height: 44 },
+        visibleIf: { any: [
+          { eq: ["state.layoutId", "en"] }, { eq: ["state.layoutId", "123"] }, { eq: ["state.layoutId", "sym"] },
+        ] },
+        children: KB_ROW_NUM_1.map(kPunct),
+      },
+      // The number pad's fifth row: empty, so its keys sit where they always did, at the bottom of the same frame.
+      {
+        type: "Row",
+        style: { gap: 6, height: 44 },
+        visibleIf: { eq: ["state.layoutId", "num"] },
+        children: [{ type: "Spacer", style: { flex: 1 } }],
+      },
       // Row 1: q..p
       {
         type: "Row",
@@ -231,12 +251,12 @@ export function buildKeyboardConfig(
       // Row 3 = #+= · . , ? ! ' · backspace. Tapping "#+=" switches to the
       // symbol page; tapping "ABC" (from row 4) returns to letters.
 
-      // Row 1: 1..0
+      // Row 1: [ ] { } # % ^ * + = (the digits are the number row above, on every layer)
       {
         type: "Row",
         style: { gap: 6, height: 44 },
         visibleIf: { eq: ["state.layoutId", "123"] },
-        children: KB_ROW_NUM_1.map(kPunct),
+        children: KB_ROW_SYM_1.map(kPunct),
       },
       // Row 2: - / : ; ( ) $ & @ "
       {
@@ -1391,6 +1411,11 @@ export function buildKeyboardConfig(
         // backdrop by about one level, light or dark: no one sees it, and the
         // alpha is the same, so the gaps still get their touches.
         "kb.keyPlane.touchColor": "#8A8A8A05",
+        // The newer builds' light tint. Their own default is 2% white, which is right over a pale backdrop and wrong
+        // over a dark one: a light keyboard over dark content (iOS draws the keyboard's region as glass, so it takes
+        // the colour of what is behind it) wore a paler band behind the key rows, the grey sheet again. A middle grey
+        // moves a pale backdrop and a dark one by about a level each. Dark keyboards keep their black.
+        "kb.keyPlane.touchColorLight": "#8A8A8A02",
         // Accent long-press trays routed through the multi-touch plane (the
         // v1 plane dropped them; K4 restores them plane-side).
         "kb.keyPlane.accentTrays": true,
@@ -1616,7 +1641,7 @@ export function buildKeyboardConfig(
         // already renders at (spec: docs/keyboard-spec.md) instead of
         // inheriting whatever the system picks. Remove to fall back to the
         // system default sizing.
-        "kb.height.pt": 272,
+        "kb.height.pt": 324,
         // Native scales the keyboard with the phone; one constant cannot. This
         // table is what K17+ binaries actually use — first bucket whose
         // maxWidth >= the screen width wins, kb.height.pt above is the
@@ -1626,13 +1651,13 @@ export function buildKeyboardConfig(
         //   height = padTop + toolsRow + 4×(rowGap + rowHeight) + padBottom
         // so if you change kb.geometry.* you must re-derive these, or the
         // rows and the frame stop agreeing and the bottom row gets clipped.
-        //   ≤375  (SE, mini)      8 + 44 + 4×(9+40)  + 4 = 252
-        //   ≤413  (13/14/15, Pro) 8 + 44 + 4×(10+42) + 4 = 264
-        //   >413  (Plus, Max)     8 + 44 + 4×(11+44) + 4 = 276
+        //   ≤375  (SE, mini)      8 + 44 + 4×(9+40)  + 4 = 252, + the number row (9+40)  = 301
+        //   ≤413  (13/14/15, Pro) 8 + 44 + 4×(10+42) + 4 = 264, + the number row (10+42) = 316
+        //   >413  (Plus, Max)     8 + 44 + 4×(11+44) + 4 = 276, + the number row (11+44) = 331
         "kb.height.byWidth": [
-          { maxWidth: 375, height: 252 },
-          { maxWidth: 413, height: 264 },
-          { maxWidth: 9999, height: 276 },
+          { maxWidth: 375, height: 301 },
+          { maxWidth: 413, height: 316 },
+          { maxWidth: 9999, height: 331 },
         ],
       };
 
@@ -1648,6 +1673,9 @@ export function buildKeyboardConfig(
         flags["kb.mic.recordingIcon"] = { url: micRecording.url };
         flags["kb.mic.recordingIcon.url"] = micRecording.url;
       }
+
+      // Which route the iPhone mic key takes: "app" (open the app, today) or "page" (record in the keyboard, KEYBOARD_WEB_MIC).
+      Object.assign(flags, micRouteFlags(opts.platform ?? "ios", opts.kbBuild, userId));
 
       // Personality quick-swap: the user's pinned presets (max 6) render as
       // a chip row above the keyboard rows. Each chip carries the preset id

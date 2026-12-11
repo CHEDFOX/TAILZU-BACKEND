@@ -571,6 +571,8 @@ export interface AgentState {
     /** The one note about files the task did not point at was said (scope.ts); what the funnel pointed at, worked out once; and the paths, for the report. */
     scopeSaid?: boolean;
     scopeNote?: string;
+    /** Said on a turn the job could only pay for by writing less (phases.ts TIGHT_TOKENS): money is nearly out, so finish with what is staged. */
+    moneyNote?: string;
     scopeHints?: string[];
     outside?: string[];
     /** How many mid-work test runs this job has made, and the staged edits of the last one: the same edits are never checked twice. */

@@ -1,5 +1,5 @@
 /**
- * WHERE A PERSON'S OWN THINGS ARE KEPT (migration 0131; docs/cinema-3d.md 4f): the models they brought and the images they put on
+ * WHERE A PERSON'S OWN THINGS ARE KEPT (migration 0136; docs/cinema-3d.md 4f): the models they brought and the images they put on
  * surfaces. Supabase when it is set up, else memory (tests, and a dev server with no database).
  *
  * A row names a thing and its blobs; the blobs sit in the bucket under the person's own prefix, in the style of ports.ts creationKey:

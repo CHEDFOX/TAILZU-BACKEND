@@ -25,6 +25,9 @@ import { decayAll, fold, known, likes, dislikes, type Taste, type TasteLine } fr
 import { weightOf, type Signal } from "./signals.js";
 import { budgetLevel } from "./taxonomy.js";
 import type { Experiences } from "./experiences.js";
+import { plan as makePlan, type Plan, type TripAsk } from "./plan.js";
+import type { Journey } from "./route.js";
+import type { JourneyAsk } from "./journey.js";
 import type { Ask, Card, Chosen } from "./types.js";
 
 export * from "./types.js";
@@ -38,6 +41,10 @@ export { store, type DiscoverStore } from "./store.js";
 export { pick, countFor } from "./query.js";
 export { experiences, FORUMS, KINDS, type Experiences, type Point, type Kind } from "./experiences.js";
 export { readingOf, weKnow, told, KNOWN_AT, type Reading, type Level, type Scale } from "./taste.js";
+export { plan, type Plan, type TripAsk, type Anchor, type Later } from "./plan.js";
+export { journeyOf, offLine, onTheWay, type Journey, type Leg, type Step, type Waypoint, type Conditions, type Said } from "./route.js";
+export { corridor, type CorridorDeps, type Where } from "./corridor.js";
+export { journey, type JourneyAsk, type JourneyDeps } from "./journey.js";
 export { DISCOVER_TOOLS, runDiscover, discoverFor } from "./tools.js";
 export * from "./taste.js";
 export * from "./signals.js";
@@ -59,7 +66,18 @@ export interface DiscoverOptions {
    * Makes a reader of forum threads for one person (server.ts), behind their own limits. Left out — a test, no
    * model — and `felt` says so rather than returning an empty list, which would read as "nobody has been".
    */
-  makeExperiences?: (userId: string) => { about(place: string, o?: { userId?: string }): Promise<Experiences> };
+  makeExperiences?: (userId: string) => { about(place: string, o?: { userId?: string; month?: number }): Promise<Experiences> };
+  /**
+   * Turns a plan into a journey: what is on each leg, and what people say about each stay in that month
+   * (journey.ts). Left out — a test, no model — and a trip is still planned, just without the road filled in.
+   */
+  makeJourney?: () => { of(plan: Extract<Plan, { ok: true }>, ask: JourneyAsk): Promise<Journey> };
+  /**
+   * Words to a point. The app sends the NAME of where somebody is and never their coordinates — that is an
+   * invariant of this server, not a preference (tests/health-never.test.ts) — so a trip cannot be planned at
+   * all until the geocoder has settled the name here.
+   */
+  resolve?: (query: string) => Promise<{ name: string; where: string; at: { lat: number; lon: number } } | null>;
 }
 
 const WRITE_AT = 25;
@@ -70,6 +88,8 @@ export class Discover {
   private readonly writeAt: number;
   private readonly makeBuilder: DiscoverOptions["makeBuilder"];
   private readonly makeExperiences: DiscoverOptions["makeExperiences"];
+  private readonly makeJourney: DiscoverOptions["makeJourney"];
+  private readonly resolve: DiscoverOptions["resolve"];
 
   constructor(o: DiscoverOptions = {}) {
     this.curated = o.curated ?? CURATED;
@@ -77,6 +97,8 @@ export class Discover {
     this.writeAt = o.writeAt ?? WRITE_AT;
     this.makeBuilder = o.makeBuilder;
     this.makeExperiences = o.makeExperiences;
+    this.makeJourney = o.makeJourney;
+    this.resolve = o.resolve;
   }
 
   /** Whether a place we have not written can be built at all right now. */
@@ -87,6 +109,41 @@ export class Discover {
   /** Whether forum threads can be read at all right now. */
   get canFeel(): boolean {
     return !!this.makeExperiences;
+  }
+
+  /**
+   * A TRIP: which few things are worth it on these dates, and then the whole way there.
+   *
+   * The plan comes back on its own when it cannot be made — nothing in season, a clock already missed, or a
+   * level we have not learnt and will not guess. Those are answers, not failures, and the screen shows each of
+   * them differently. Only a real plan is worth the research that turns it into a journey.
+   *
+   * The journey is best-effort on purpose: a search that finds nothing is a leg with no stops, not a trip that
+   * failed. Somebody who asked for a plan gets a plan.
+   */
+  async trip(
+    userId: string,
+    ask: Omit<TripAsk, "from"> & { from: string },
+  ): Promise<{ plan: Plan; journey: Journey | null }> {
+    // WHERE THEY ARE, FROM ITS NAME. The server is never sent a coordinate; it is sent "Hackney" and works the
+    // rest out, which is also why a trip can be planned from a laptop with no GPS in it at all.
+    const home = this.resolve ? await this.resolve(ask.from).catch(() => null) : null;
+    if (!home) {
+      return {
+        plan: { ok: false, reason: "unknown_home", why: `I could not find anywhere called "${ask.from.trim().slice(0, 60)}".` },
+        journey: null,
+      };
+    }
+
+    const taste = await this.load(userId);
+    const made = makePlan(await this.all(userId), { ...ask, from: home.at }, taste);
+    if (!made.ok || !this.makeJourney) return { plan: made, journey: null };
+
+    const month = Number(ask.leaving.slice(5, 7)) || 1;
+    const journey = await this.makeJourney()
+      .of(made, { home, month, days: ask.days, userId })
+      .catch(() => null);
+    return { plan: made, journey };
   }
 
   /**

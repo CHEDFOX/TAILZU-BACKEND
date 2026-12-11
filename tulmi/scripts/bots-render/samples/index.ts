@@ -32,6 +32,7 @@ import {
 import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_SESSION_AT } from "./cinema.js";
 import { TALK_API, TALK_EMPTY_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
+import { AMAZON_DOSSIER, chargerParams, dossierApi, NEW_DOSSIER, talkResearchApi } from "./siteDossier.js";
 import { ACTIVITIES_API, ACTIVITIES_EMPTY_API, ALL_BOTS } from "./activities.js";
 import { MEET_ADMIN, MEET_BOT, MEET_EMPTY, MEET_OVERVIEW, MEET_PAGE_API, MEET_STATES } from "./meet.js";
 
@@ -91,6 +92,18 @@ export const SAMPLES: Sample[] = [
   // The same page on a shop: what is about to run out, and something new with a buyer's words (the pipeline is one, history/kinds.ts).
   { id: S.sitePortrait, area: "you", variant: "shop", params: { site: "amazon.in" }, api: AMAZON_PORTRAIT_API },
   { id: S.siteOrder, area: "you", params: orderParams(), api: {} },
+  // Research (src/sites/research): Talk asked for the best phone charger, at each step: the site's search read unseen, the buyers' words
+  // being read, and the best pick with the others under it (screens/sites/research.ts, orderCard.ts bestCard).
+  { id: S.talk, area: "shell", variant: "research-reading", api: talkResearchApi("reading") },
+  { id: S.talk, area: "shell", variant: "research-reviewing", api: talkResearchApi("reviewing") },
+  { id: S.talk, area: "shell", variant: "research-done", api: talkResearchApi("done") },
+  // Paying: cash on delivery asks first (the card that says what, where and the most it may come to), paying online goes straight on.
+  { id: S.siteOrder, area: "you", variant: "cod", params: chargerParams("cod"), api: dossierApi(AMAZON_DOSSIER) },
+  { id: S.siteOrder, area: "you", variant: "online", params: chargerParams("online"), api: dossierApi(AMAZON_DOSSIER) },
+  // What is known of a site: the "On Amazon" card on its page, and the card of a site just connected, still being read.
+  { id: S.sitePortrait, area: "you", variant: "known", params: { site: "amazon.in" }, api: { ...AMAZON_PORTRAIT_API, ...dossierApi(AMAZON_DOSSIER) } },
+  { id: S.sitePortrait, area: "you", variant: "known-only", params: { site: "amazon.in" }, api: dossierApi(AMAZON_DOSSIER) },
+  { id: S.sitePortrait, area: "you", variant: "learning", params: { site: "myntra.com" }, api: dossierApi(NEW_DOSSIER, [{ site: "myntra.com", page: "home", url: "https://www.myntra.com/" }]) },
   // THE REPORT CARD under a bot's answer (screens/safety.ts answerCard): it reads its params, so there is nothing to answer.
   {
     id: S.report, area: "shell", params: { kind: "answer", bot: "Nudj", text: "The 7:05 from Mumbai is \u20b94,180 each, and the caterer takes the advance by UPI." },

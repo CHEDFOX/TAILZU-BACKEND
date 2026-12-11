@@ -141,6 +141,8 @@ const BUNDLED_KEYED: Readonly<Record<string, { file: string; contentType: string
   // the upload sitting under it.
   "email.icon": { file: "email-icon.png", contentType: "image/png" },
   "email.mark": { file: "email-icon.png", contentType: "image/png" },
+  // The same file under a name no mail client has cached: the templates ask for this one since the icon changed (9 Dec).
+  "email.face": { file: "email-icon.png", contentType: "image/png" },
 });
 
 // Inside MEDIA_DIR (see registryPath), so it is also reachable at

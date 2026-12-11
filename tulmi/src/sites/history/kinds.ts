@@ -18,9 +18,10 @@
  *
  * Adding a kind of site is adding an entry here and a category in the catalog. Nothing else in the pipeline changes.
  */
-import { catalogFor } from "../catalog.js";
+import { catalogFor, categoryOf } from "../catalog.js";
+import { knownSite, type SiteCategory } from "../known.js";
 
-export const SITE_KINDS = ["food", "shopping", "travel", "parcels"] as const;
+export const SITE_KINDS = ["food", "shopping", "travel", "parcels", "other"] as const;
 export type SiteKind = (typeof SITE_KINDS)[number];
 
 export interface KindSpec {
@@ -116,13 +117,30 @@ const PARCELS: KindSpec = {
   query: (item) => `${item} reviews`,
 };
 
-export const KINDS: Readonly<Record<SiteKind, KindSpec>> = { food: FOOD, shopping: SHOPPING, travel: TRAVEL, parcels: PARCELS };
+/** A bank, a bill, a course: sites where there is nothing to put in a cart and nothing to buy again. */
+const OTHER: KindSpec = {
+  kind: "other", item: "thing", place: "site", verb: "get", icon: "bag", searchBy: "item", cart: null, rebuy: false,
+  categories: [], traits: [],
+  query: (item) => `${item} reviews`,
+};
 
-/** The kind a site is, from its catalog category. A site the catalog does not know is shopping, the most general kind. */
+export const KINDS: Readonly<Record<SiteKind, KindSpec>> = { food: FOOD, shopping: SHOPPING, travel: TRAVEL, parcels: PARCELS, other: OTHER };
+
+/** The kind a learned category belongs to (sites/known.ts). */
+const BY_CATEGORY: Readonly<Record<SiteCategory, KindSpec>> = {
+  food: FOOD, grocery: SHOPPING, shopping: SHOPPING, fashion: SHOPPING, pharmacy: SHOPPING,
+  travel: TRAVEL, stays: TRAVEL, tickets: TRAVEL, parcels: PARCELS, bills: OTHER, finance: OTHER, learning: OTHER, other: OTHER,
+};
+
+/**
+ * The kind a site is: its catalog category (the directory's too: a pharmacy is ordered from as a shop, a streaming service is
+ * "other"); else what was learned of it (sites/known.ts); else shopping, the most general kind.
+ */
 export function kindOf(site: string): KindSpec {
-  const c = (catalogFor(site)?.category ?? "").toLowerCase();
-  if (c === "food") return FOOD;
-  if (c === "travel") return TRAVEL;
-  if (c === "parcels") return PARCELS;
-  return SHOPPING;
+  const entry = catalogFor(site);
+  if (!entry) {
+    const learned = knownSite(site)?.category;
+    return learned ? BY_CATEGORY[learned] : SHOPPING;
+  }
+  return BY_CATEGORY[categoryOf(entry)];
 }

@@ -29,6 +29,13 @@ import type { Think } from "./plan.js";
 import type { Character, Tier } from "./types.js";
 
 /** The most one ask may cost, all tries and looks together. */
+/**
+ * What reading and checking a picture's words may cost, in paise: each at least its call's worst case on its tier (what the gateway holds a call
+ * to before it is made; tests/call-ceilings.test.ts). At 60 and 10 every one of these calls was refused before it was asked.
+ */
+export const PICTURE_READ_CAP_PAISE = 120;
+export const PICTURE_CHECK_CAP_PAISE = 70;
+
 export const PICTURE_CAP_USD = 0.6;
 const ASPECTS = ["1:1", "4:5", "3:4", "2:3", "9:16", "16:9", "3:2", "4:3", "21:9"] as const;
 
@@ -50,7 +57,7 @@ export async function readAsk(think: Think, words: string, o: { photos: number; 
     // How the request was read, when it was: the brief carries that out. Without one this line is not there.
     tellMaker(o.treatment),
   ].filter(Boolean).join("\n");
-  const r = await think({ purpose: "cinema.picture.read", tier: "cheap", role: "cinema_picture_read", user, maxTokens: 1400, capPaise: 60 });
+  const r = await think({ purpose: "cinema.picture.read", tier: "cheap", role: "cinema_picture_read", user, maxTokens: 1400, capPaise: PICTURE_READ_CAP_PAISE });
   return normalizeAsk(r.json ?? r.text, words, o);
 }
 
@@ -236,7 +243,7 @@ async function look(d: PictureDeps, g: { bytes: Buffer; type: string }, p: Pictu
     role: "cinema_picture_check",
     user: [{ type: "text", text: asked }, { type: "image_url", image_url: { url: d.dataUrl(g.bytes, g.type) } }, ...p.refs.slice(0, 3).map((r) => ({ type: "image_url" as const, image_url: { url: r.url } }))],
     maxTokens: 500,
-    capPaise: 10,
+    capPaise: PICTURE_CHECK_CAP_PAISE,
   });
   return { verdict: parseImageVerdict(r.json ?? r.text, p.treatment), usd: r.usd ?? 0 };
 }

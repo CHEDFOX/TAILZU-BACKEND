@@ -25,7 +25,10 @@ import { places } from "../places/index.js";
 import { readPage } from "../web/reader.js";
 import { search, searchEnvFromConfig } from "../web/search/engine.js";
 import { builder, sourcesFrom, type Found } from "./builder.js";
+import { corridor } from "./corridor.js";
 import { experiences } from "./experiences.js";
+import { journey } from "./journey.js";
+import { store as makeStore } from "./store.js";
 import { Discover } from "./index.js";
 import { photosFromConfig } from "./photos.js";
 
@@ -35,6 +38,8 @@ const BUILD_PAISE = 400;
 const DEPTH = "quick" as const;
 /** Reading half a dozen threads and pulling the points out of them. Cheaper than a card: no geocoder, no slots. */
 const FELT_PAISE = 240;
+/** One leg of a journey: the threads about that road, and the places pulled out of them. */
+const LEG_PAISE = 200;
 
 const slugOf = (label: string): string =>
   label
@@ -54,13 +59,42 @@ export interface DiscoverServerOptions {
  * built ones are in rows, so nothing here is per-request except the builder itself.
  */
 export function discoverService(o: DiscoverServerOptions = {}): Discover {
+  // One store for the service: the journey cache is shared between everybody, which is the whole point of it.
+  const shared = makeStore();
+
   // The server's own caller unless a test hands one in. server.ts builds the ports without a model (the code bot
   // does the same and falls back inside CodeChat), and a catalogue that cannot build is a catalogue that quietly
   // never builds — so the default belongs here, not on the caller.
   const call: CallFn = o.call ?? callModel;
   const pics = photosFromConfig();
 
+  /** A forum search scoped to the forums, with a plan of its own so a planner cannot send it back to the brochures. */
+  const findOnForums = async (question: string, sites: readonly string[], limit: number) => {
+    const out = await search(question, {
+      limit,
+      depth: "quick",
+      env: searchEnvFromConfig(),
+      plan: { intent: "general", queries: [question], sources: [], site: [...sites], freshness: "year", confidence: 1 },
+    });
+    return out.results.map((r) => ({
+      title: r.title,
+      url: r.url,
+      ...(typeof r.published === "number" ? { published: r.published } : {}),
+    }));
+  };
+
+  const readOne = async (url: string, maxChars: number) => {
+    const page = await readPage(url, { maxChars, purpose: "user" }).catch(() => null);
+    return page ? { url: page.finalUrl || page.url, text: page.text, at: page.fetchedAt } : null;
+  };
+
   return new Discover({
+    store: shared,
+    // The app sends the name of an area; this is the only place it becomes a point (health-never.test.ts).
+    async resolve(query) {
+      const found = await places().place(query).catch(() => null);
+      return found ? { name: found.label, where: found.label, at: { lat: found.lat, lon: found.lon } } : null;
+    },
     makeBuilder: (userId: string) =>
       builder({
             userId,
@@ -111,31 +145,34 @@ export function discoverService(o: DiscoverServerOptions = {}): Discover {
         call,
         userId,
         maxPaise: FELT_PAISE,
-        async find(question, sites, limit) {
-          const out = await search(question, {
-            limit,
-            depth: "quick",
-            env: searchEnvFromConfig(),
-            plan: {
-              intent: "general",
-              queries: [question],
-              sources: [],
-              site: [...sites],
-              freshness: "year",
-              confidence: 1,
-            },
-          });
-          return out.results.map((r) => ({
-            title: r.title,
-            url: r.url,
-            ...(typeof r.published === "number" ? { published: r.published } : {}),
-          }));
-        },
-        async read(url, maxChars) {
-          const page = await readPage(url, { maxChars, purpose: "user" }).catch(() => null);
-          return page ? { url: page.finalUrl || page.url, text: page.text, at: page.fetchedAt } : null;
-        },
+        find: findOnForums,
+        read: readOne,
       }),
+
+    // The journey: what is on each road, and what each place is like that month. Cached by where and when
+    // (journey.ts), so the first person to ask about a corridor pays for it and everybody after does not.
+    makeJourney: () => {
+      const along = corridor({
+        call,
+        maxPaise: LEG_PAISE,
+        find: findOnForums,
+        read: readOne,
+        // The geocoder decides where a name off a thread really is, and drops what is not a place at all.
+        async resolve(query) {
+          const found = await places().place(query).catch(() => null);
+          return found ? { name: found.label, where: found.label, at: { lat: found.lat, lon: found.lon } } : null;
+        },
+      });
+      const felt = experiences({ call, maxPaise: FELT_PAISE, find: findOnForums, read: readOne });
+      return journey({
+        store: shared,
+        stops: (from, to, opts) => along.between(from, to, opts),
+        async felt(place, opts) {
+          const out = await felt.about(place, opts);
+          return out.ok ? { points: out.points, conditions: out.conditions } : { points: [], conditions: null };
+        },
+      });
+    },
   });
 }
 

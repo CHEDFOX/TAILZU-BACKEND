@@ -1,5 +1,5 @@
 /**
- * WHAT THE BOOK KEEPS: ONE ROW AN ENTRY, THE PERSON'S OWN (migration 0133).
+ * WHAT THE BOOK KEEPS: ONE ROW AN ENTRY, THE PERSON'S OWN (migration 0138).
  *
  *   book_entries   one row an entry: its kind, the other person, the thing, the signed amount in minor units, and when
  *

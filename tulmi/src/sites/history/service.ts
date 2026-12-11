@@ -8,6 +8,7 @@
  *   phoneRead(userId, site, p) what the orders page said, read on their phone: orders read out of it and kept
  *   portrait / portraits       what their orders add up to, per site
  *   histories(userId)          the orders themselves, for the planner
+ *   notePlaced(userId, site, o) an order taken through checkout on their phone: noted, and the orders page due again
  *   forget(userId, site)       everything learned from that site, gone
  *
  * THE MANNERS ARE THE WATCHER'S (src/sites/service.ts), and stricter: one read of one page, at most twice a day on the phone,
@@ -16,16 +17,17 @@
  *
  * Nothing here can press, type or spend. Ordering is somewhere else (screens/sites/order.ts), and starts with a person's tap.
  */
-import { mergePlaces, placesOf, splitNav } from "../map.js";
+import { keepMap } from "../mapKeep.js";
 import { createHash } from "node:crypto";
 import { catalogFor } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed, siteOf } from "../gate.js";
 import { looksSignedOut } from "../read.js";
 import { SiteError, ordersPageOf } from "../service.js";
-import { homeOf, linksOf } from "../ordersPage.js";
+import { homeOf } from "../ordersPage.js";
 import { siteStore, type SiteLogin, type SiteStore } from "../store.js";
 import type { VisitedPage } from "../../web/browser/types.js";
 import { mergeOrders, readOrders, type OrdersDeps } from "./orders.js";
+import { ChangeWatch } from "../changes.js";
 import { portraitOf } from "./portrait.js";
 import type { SiteHistory } from "./plan.js";
 import { historyStore, type HistoryStore } from "./store.js";
@@ -84,6 +86,8 @@ export type HistoryOutcome = "learned" | "same" | "early" | "signed_out" | "fail
 export interface HistoryDeps {
   store?: HistoryStore;
   logins?: SiteStore;
+  /** The watch over sites' pages (sites/changes.ts): shared with the dossier. Absent: one of its own, in memory. */
+  changes?: ChangeWatch;
   read?: OrdersDeps;
   /** The taste profile's model (taste/profile.ts). Absent: no taste is worked out, and the portrait is what was counted. */
   taste?: TasteDeps;
@@ -96,6 +100,7 @@ export class SiteHistories {
   private readonly store: HistoryStore;
   private readonly logins: SiteStore;
   private readonly now: () => number;
+  private readonly changes: ChangeWatch;
   /** Refreshes running, by person and site: one at a time each, however often a screen asks. */
   private readonly busy = new Map<string, Promise<void>>();
 
@@ -103,6 +108,7 @@ export class SiteHistories {
     this.store = d.store ?? historyStore();
     this.logins = d.logins ?? siteStore();
     this.now = d.now ?? Date.now;
+    this.changes = d.changes ?? new ChangeWatch({ now: this.now });
   }
 
   /**
@@ -152,6 +158,8 @@ export class SiteHistories {
     for (const l of await this.logins.loginsOf(userId)) {
       if (!l.profile.onPhone || l.fails >= 3 || !siteAllowed(l.site)) continue;
       if (!(await this.due(userId, l.site))) continue;
+      // An orders page found broken for everybody rests until it is probed (sites/changes.ts).
+      if (this.changes.paused(l.site, "orders")) continue;
       // Its orders page, or — on a site whose orders page is not known yet — the site's home, where the phone's read finds
       // the site's own "Your orders" and opens it (history/phone.ts `hop`).
       const page = ordersPageOf(l.site, l);
@@ -171,6 +179,7 @@ export class SiteHistories {
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
     page = await this.mapped(userId, site, login, page);
     const out = await this.learn(userId, site, page, { due: () => this.due(userId, site) });
+    await this.watched(userId, site, login, page, out.outcome);
     // A site the catalog has no orders page for: the page the phone's read ended on, once orders were read off it, IS their
     // orders page (the read found the site's own link to it). Kept, so the next read opens it straight away. A read that
     // found none (a home page that redirected, say) teaches nothing about where their orders are.
@@ -192,27 +201,28 @@ export class SiteHistories {
     const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
     await this.allowed(userId, site, login);
     if (!login || login.profile.onPhone) throw new SiteError("not_on_server", "That one is not signed in here.", 409);
-    return this.learn(userId, site, await this.mapped(userId, site, login, page), { due: async () => true });
+    const read = await this.mapped(userId, site, login, page);
+    const out = await this.learn(userId, site, read, { due: async () => true });
+    await this.watched(userId, site, login, read, out.outcome);
+    return out;
   }
 
   /**
-   * THE MAP OF THE SITE, FROM A PAGE READ AS THEM (sites/map.ts): the page's own links to their cart, addresses, returns, help
-   * and the rest join what is kept with the login. The phone's read carries them as a block above the words, which is taken
-   * off here, so the model that reads the orders never sees an address; the server's own read has them on its elements.
-   * Written only when the map changed. A signed-out page teaches nothing: its links are the sign-in's.
+   * The read, told to the watch over sites' pages (sites/changes.ts). An orders page this person's login keeps that now leads
+   * somewhere else is forgotten, with the map's: the next read starts at their home, where the site's own "Your orders" is
+   * found again (history/phone.ts `hop`). The catalog's own orders pages are fixed in the catalog, not here.
    */
-  private async mapped<P extends Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">>(userId: string, site: string, login: SiteLogin, page: P): Promise<P> {
-    const nav = splitNav(page.text, site);
-    const clean = nav.text === page.text ? page : { ...page, text: nav.text };
-    let host = "";
-    try { host = new URL(page.finalUrl).hostname.toLowerCase(); } catch { return clean; }
-    if (!(host === site || host.endsWith(`.${site}`)) || looksSignedOut({ ...clean, state: { cookies: [] } })) return clean;
-    const found = mergePlaces(nav.places, placesOf(linksOf(page), site));
-    if (!found.length) return clean;
-    const had = login.places ?? [];
-    const now = mergePlaces(had, found);
-    if (JSON.stringify(now) !== JSON.stringify(had)) await this.logins.setPlaces(userId, site, now).catch(() => undefined);
-    return clean;
+  private async watched(userId: string, site: string, login: SiteLogin, page: Pick<VisitedPage, "finalUrl" | "title" | "elements">, outcome: string): Promise<void> {
+    const asked = ordersPageOf(site, login);
+    const seen = await this.changes.note({ userId, site, page: "orders", ...(asked ? { asked } : {}), read: page, outcome });
+    if (!seen.moved) return;
+    if (login.ordersUrl && login.ordersUrl === asked) await this.logins.setOrdersUrl(userId, site, "").catch(() => undefined);
+    if (login.places?.some((p) => p.kind === "orders")) await this.logins.setPlaces(userId, site, login.places.filter((p) => p.kind !== "orders")).catch(() => undefined);
+  }
+
+  /** The map of the site from this page (sites/mapKeep.ts): its nav block off the words, its places kept with the login. */
+  private mapped<P extends Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">>(userId: string, site: string, login: SiteLogin, page: P): Promise<P> {
+    return keepMap(this.logins, userId, site, login, page);
   }
 
   private async learn(userId: string, site: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, o: { due: () => Promise<boolean> }): Promise<{ outcome: HistoryOutcome; added: number }> {
@@ -383,6 +393,28 @@ export class SiteHistories {
     await this.store.addDid(userId, site, {
       ref: `cart:${c.ref}`, kind: "cart", title: c.title, ...(c.line ? { line: c.line } : {}), ...(image ? { image } : {}), at: this.now(),
     });
+  }
+
+  /**
+   * AN ORDER TAKEN THROUGH CHECKOUT ON THEIR PHONE (screens/sites/order.ts): noted once per order under "Done for you", and the
+   * site's orders page made due, so the next read on the phone confirms it from the site's own words rather than ours. Once
+   * per `ref`: the same order told twice notes nothing and moves nothing.
+   */
+  async notePlaced(userId: string, rawSite: string, c: { ref: string; title: string; line?: string; image?: string; pay: "cod" | "online" }): Promise<{ noted: boolean }> {
+    const site = siteOf(rawSite);
+    await this.allowed(userId, site);
+    const ref = `placed:${c.ref}`;
+    if ((await this.store.didOf(userId, site, 50)).some((d) => d.ref === ref)) return { noted: false };
+    const image = safeImage(c.image, site);
+    const line = c.line ?? (c.pay === "cod" ? "Cash on delivery" : "Paid online");
+    await this.store.addDid(userId, site, { ref, kind: "placed", title: c.title, line, ...(image ? { image } : {}), at: this.now() });
+    const mark = await this.store.mark(userId, site);
+    if (mark.readAt && !(await this.due(userId, site))) {
+      await this.store.setMark(userId, site, {
+        readAt: this.now() - HISTORY_EVERY_MS, ...(mark.hash ? { hash: mark.hash } : {}), ...(mark.outcome ? { outcome: mark.outcome } : {}),
+      });
+    }
+    return { noted: true };
   }
 
   async forget(userId: string, rawSite: string): Promise<void> {

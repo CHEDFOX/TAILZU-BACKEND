@@ -3,7 +3,7 @@
  * (a fake room that uses the real search code) when it has one, and from GitHub's API as they always were when it has not.
  */
 import { describe, expect, it } from "vitest";
-import { Tools, AGENT_TOOLS, AGENT_TOOL_NAMES, nameForms } from "../src/code/agent/tools.js";
+import { Tools, AGENT_TOOLS, AGENT_TOOL_NAMES, nameForms, writesInPlace } from "../src/code/agent/tools.js";
 import { initialState } from "../src/code/agent/types.js";
 import type { ViewerEvent } from "../src/code/live/protocol.js";
 import { FakeRoom, FakeWorkspace, fakeLog } from "./live-fakes.js";
@@ -106,11 +106,21 @@ describe("read_file and list_dir", () => {
     }
   });
 
-  it("withhold a file that looks like it holds a secret, as before", async () => {
-    const repo = { ...REPO, "src/conf.ts": `export const key = "${FAKE_STRIPE}";\n` };
+  it("keep back the line that holds a secret, and show the rest of the file with the setting's name", async () => {
+    const repo = { ...REPO, "config/local.json": `{\n  "port": 8080,\n  "apiKey": "${FAKE_STRIPE}"\n}\n` };
     const t = rig({ repo });
-    const read = await t.run("read_file", { path: "src/conf.ts" });
-    expect(read.content).toMatch(/looks like it holds a secret/);
+    const read = await t.run("read_file", { path: "config/local.json" });
+    expect(read.content).toMatch(/1 line looks like it holds a secret: the value is not shown/);
+    expect(read.data).toContain('2:   "port": 8080,');
+    expect(read.data).toContain('3:   "apiKey": "[value withheld: it looks like a secret]"');
+    expect(read.data).not.toContain(FAKE_STRIPE);
+  });
+
+  it("withhold the whole text when the secret is not one line of it (a key block)", async () => {
+    const pem = ["-----BEGIN RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEAx7vq0aZ8l2kq3yq1r5m8sT0p4cV9w2nYb6dKfLhJ3uQeRtYi", "Zx9c8v7b6n5m4l3k2j1h0g9f8d7s6a5p4o3i2u1y0t9r8e7w6q5Z4X3C2V1B0N9M", "-----END RSA PRIVATE KEY-----"].join("\n");
+    const t = rig({ repo: { ...REPO, "keys/id.txt": `${pem}\n` } });
+    const read = await t.run("read_file", { path: "keys/id.txt" });
+    expect(read.content).toMatch(/looks like it holds a secret, so its text is not shown/);
     expect(read.data).toBeUndefined();
   });
 
@@ -359,7 +369,7 @@ describe("a run", () => {
     const t = rig({ runs });
     const r = await t.run("run", { cmd: "npm test\nnpm run lint", why: "check" });
     expect(r.content).toBe("Exit code 0 (it passed), 1.5 seconds. The end of what it printed:");
-    expect(runs).toEqual([{ tag: "call_1", commands: ["npm test", "npm run lint"] }]);
+    expect(runs).toEqual([{ tag: "call_1", commands: ["set -e\nnpm test\nnpm run lint"] }]);
   });
 
   it("is one run however many times its call is picked up again (a command still out, a session being waited for)", async () => {
@@ -397,5 +407,27 @@ describe("progress for the app's live view", () => {
       runStep: async () => ({ status: "cancelled", reason: "x" }), closedSource: false, now: () => 1, progress: () => { throw new Error("the view is down"); },
     });
     expect(await tools.exec({ id: "c", name: "note", arguments: '{"text":"fine"}' })).toMatchObject({ ok: true });
+  });
+});
+
+describe("a formatter told to write", () => {
+  it("is known for what it is: it rewrites the copy, which is not the change", () => {
+    for (const c of ["npx prettier --write lib/a.js >/dev/null; npm run check", "eslint . --fix", "black src/", "gofmt -w .", "cargo fmt", "npm run format", "ruff format x.py"]) expect(writesInPlace(c), c).toBe(true);
+    for (const c of ["npx prettier --check lib", "npm test", "black --check src", "gofmt -l .", "cargo fmt --check", "ruff check .", "ruff format --check ."]) expect(writesInPlace(c), c).toBe(false);
+  });
+});
+
+describe("a run's commands are split where commands end", () => {
+  it("keeps a here-document, an open quote and a continued line whole, and splits the rest", async () => {
+    const { splitCommands } = await import("../src/code/agent/tools.js");
+    const here = "cat > /tmp/repro.py <<'EOF'\nimport click\nprint(\"it's\")\nEOF";
+    expect(splitCommands(`${here}\npython /tmp/repro.py`)).toEqual([here, "python /tmp/repro.py"]);
+    const quoted = 'python -c "\nimport sys\nprint(sys.version)\n"';
+    expect(splitCommands(`npm ci\n${quoted}\nnpm test`)).toEqual(["npm ci", quoted, "npm test"]);
+    expect(splitCommands("npm run lint -- \\\n  --fix\nnpm test")).toEqual(["npm run lint -- \\\n  --fix", "npm test"]);
+    expect(splitCommands("echo one # don't stop here\n\n  echo two  ")).toEqual(["echo one # don't stop here", "echo two"]);
+    expect(splitCommands("cat <<-END\n\tbody\n\tEND\necho after")).toEqual(["cat <<-END\n\tbody\n\tEND", "echo after"]);
+    // a quote that never closes: one per line, as it always was
+    expect(splitCommands('echo "open\nnpm test')).toEqual(['echo "open', "npm test"]);
   });
 });

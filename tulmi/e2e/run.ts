@@ -333,6 +333,7 @@ async function main(): Promise<void> {
   fs.writeFileSync(path.join(dir, "report.html"), buildReport({ meta: meta(res.aborted), results: res.records }, { parts: readLatest("parts", "latest.json"), grid: readLatest("grid", "latest.json") }));
   const latest = path.join(OUT_DIR, "latest");
   rmrf(latest);
+  mkdirp(OUT_DIR); // --out elsewhere on a fresh checkout: e2e/out is not there yet, and the link is not worth a run's exit code
   fs.symlinkSync(dir, latest, "dir");
   const ok = res.records.filter((r) => r.score?.success).length;
   if (cassette) {

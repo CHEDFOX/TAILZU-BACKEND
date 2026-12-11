@@ -243,7 +243,7 @@
     "title": "Rename get_debug_flag to is_debug_enabled",
     "category": "refactor",
     "repo": "flask",
-    "request": "`flask.helpers.get_debug_flag` is named like a getter of a flag, but it answers a yes or no question. Rename it to `is_debug_enabled` and use the new name in all of Flask's own code and tests. Anyone importing the old name must keep working, with a DeprecationWarning that names the new one, and Flask itself must no longer trigger that warning. The whole test suite has to stay green.",
+    "request": "`flask.helpers.get_debug_flag` is named like a getter of a flag, but it answers a yes or no question. Rename it to `is_debug_enabled` and use the new name in all of Flask's own code and tests. The old name must stay importable and keep working: calling it gives a DeprecationWarning that names the new one (importing it alone does not warn), and Flask itself must no longer trigger that warning. The whole test suite has to stay green.",
     "truth": {
       "files": [
         "src/flask/helpers.py",

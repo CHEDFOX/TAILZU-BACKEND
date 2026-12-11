@@ -12,7 +12,7 @@
  * small card with all it does and what happens to what X0 Bot reads there, for a window that draws one (HOVER_HINT); any other
  * window gets the tiles without it.
  *
- * The sites they connected (src/sites) are tiles beside the apps, and "Any site" under them goes to the search (bots.sites).
+ * The sites they connected (src/sites) are tiles beside the apps, and "App-environment" under them goes to the search (bots.sites).
  *
  * Its data: GET /v1/you (plan, usage, settings, the download link, language), GET /v1/you/apps?all=1 (every app, with its line)
  * and, while sites are on for them, the sites they connected (experience/bots/sites.ts loadSites).
@@ -27,7 +27,7 @@ import {
 } from "../../kit.js";
 import { kbd } from "../keybotParts.js";
 import { catalogFor } from "../../../../sites/catalog.js";
-import type { SiteLoginView } from "../../sites.js";
+import { ENV_NAME, type SiteLoginView } from "../../sites.js";
 import { siteIconNode } from "../../../../sites/icon.js";
 import { glyph, G, openUrl, toast, refresh, oops, exportAction, type Settings } from "./parts.js";
 import { type UsageMeter, meterOf, face, youName, signOut } from "./you.js";
@@ -227,7 +227,7 @@ function apps(ctx: BotsCtx, d: SettingsData): Node {
     // Three across, every tile the same width (a Grid with columns; the window draws it as a CSS grid).
     { type: "Grid", props: { columns: 3, gap: 10 }, style: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 }, children: [...all.map((x) => appTile(ctx, x, !!a.github)), ...(d.sites ?? []).map(siteTile)] },
     // Any site, with no app to connect (src/sites): the search. Connecting happens on the phone; this page says so.
-    line({ label: "Any site", sub: "Connect one by its name or address, like myntra.com", onPress: open(SCREENS.sites) }),
+    line({ label: ENV_NAME, onPress: open(SCREENS.sites) }),
   ], `Your bots use an app only when you ask.${hover ? " Point at an app's icon to see what it does." : ""}`);
 }
 

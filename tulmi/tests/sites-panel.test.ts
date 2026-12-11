@@ -549,11 +549,13 @@ describe("finding a site (GET .../sites/search)", () => {
 
   it("any site typed as its address: its own row at once, opened as typed", async () => {
     const { app, get } = await server();
-    const m = await get("myntra.com");
-    expect(m.results).toEqual([expect.objectContaining({ name: "Myntra", host: "myntra.com", signIn: "https://myntra.com/", checked: false })]);
+    const m = await get("fabindia.com");
+    expect(m.results).toEqual([expect.objectContaining({ name: "Fabindia", host: "fabindia.com", signIn: "https://fabindia.com/", checked: false, line: "fabindia.com" })]);
     expect(m.results[0]).not.toHaveProperty("note");
     // Written any way: a path is kept, http becomes https, the "www." is not what it is kept under.
-    expect((await get("http://www.zeptonow.com/login")).results[0]).toMatchObject({ host: "zeptonow.com", signIn: "https://www.zeptonow.com/login" });
+    expect((await get("http://www.chumbak.com/login")).results[0]).toMatchObject({ host: "chumbak.com", signIn: "https://www.chumbak.com/login" });
+    // A directory site typed as its address is the directory's own row (src/sites/directory.ts).
+    expect((await get("myntra.com")).results).toEqual([expect.objectContaining({ id: "myntra", host: "myntra.com", checked: true, line: "Fashion · myntra.com" })]);
     // A catalog site typed as its address is the catalog's own row, at its own sign-in page.
     expect((await get("swiggy.com")).results).toEqual([expect.objectContaining({ id: "swiggy", signIn: "https://www.swiggy.com/auth", checked: true })]);
     // Never an address that is not a public site.
@@ -565,19 +567,19 @@ describe("finding a site (GET .../sites/search)", () => {
 
   it("a name we do not know: nothing as it is typed, then its official site from the web on Find", async () => {
     const { app, get, asked } = await server(async () => ({ results: [
-      { title: "Myntra: Wikipedia", url: "https://en.wikipedia.org/wiki/Myntra" },
-      { title: "Myntra Reviews | Read Customer Service Reviews", url: "https://www.trustpilot.com/review/myntra.com" },
-      { title: "Online Shopping for Women, Men, Kids Fashion & Lifestyle - Myntra", url: "https://www.myntra.com/" },
-      { title: "Myntra - Online Shopping App", url: "https://www.myntra.com/shop/app" },
-      { title: "Cheap shoes sale", url: "https://shoes-deals.example.net/" },
+      { title: "Fabindia: Wikipedia", url: "https://en.wikipedia.org/wiki/Fabindia" },
+      { title: "Fabindia Reviews | Read Customer Service Reviews", url: "https://www.trustpilot.com/review/fabindia.com" },
+      { title: "Online Shopping for Ethnic Wear & Home Decor - Fabindia", url: "https://www.fabindia.com/" },
+      { title: "Fabindia - Online Shopping App", url: "https://www.fabindia.com/shop/app" },
+      { title: "Cheap kurta sale", url: "https://kurta-deals.example.net/" },
     ] }));
-    const typed = await get("myntra");
-    expect(typed).toEqual({ q: "myntra", web: false, results: [] });
+    const typed = await get("fabindia");
+    expect(typed).toEqual({ q: "fabindia", web: false, results: [] });
     expect(asked).toEqual([]);
-    const found = await get("myntra", true);
+    const found = await get("fabindia", true);
     expect(found.web).toBe(true);
     // One row a site, only where the address carries the name: never the encyclopaedia, the review site or a stranger.
-    expect(found.results).toEqual([expect.objectContaining({ host: "myntra.com", signIn: "https://www.myntra.com/", checked: false })]);
+    expect(found.results).toEqual([expect.objectContaining({ host: "fabindia.com", signIn: "https://www.fabindia.com/", checked: false })]);
     expect(found.results[0]).not.toHaveProperty("note");
     expect(asked).toHaveLength(1);
     // A name the catalog knows never asks the web.
@@ -588,10 +590,10 @@ describe("finding a site (GET .../sites/search)", () => {
 
   it("the web is asked only so often a day, and a lookup that fails is just nothing found", async () => {
     let n = 0;
-    const { app, get } = await server(async () => { n++; if (n === 1) throw new Error("down"); return { results: [{ title: "Zepto", url: "https://www.zeptonow.com/" }] }; });
-    expect(await get("zepto", true)).toEqual({ q: "zepto", web: true, results: [] });
-    expect((await get("zepto", true)).results[0]).toMatchObject({ host: "zeptonow.com", name: "Zepto" });
-    for (let i = 0; i < 40; i++) await get("zepto", true);
+    const { app, get } = await server(async () => { n++; if (n === 1) throw new Error("down"); return { results: [{ title: "Chumbak", url: "https://www.chumbak.com/" }] }; });
+    expect(await get("chumbak", true)).toEqual({ q: "chumbak", web: true, results: [] });
+    expect((await get("chumbak", true)).results[0]).toMatchObject({ host: "chumbak.com", name: "Chumbak" });
+    for (let i = 0; i < 40; i++) await get("chumbak", true);
     expect(n).toBe(WEB_FINDS_DAILY);
     await app.close();
   });
