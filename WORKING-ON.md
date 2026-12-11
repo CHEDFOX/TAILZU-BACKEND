@@ -3,7 +3,7 @@
 ## 10 Dec: THE SITE DIRECTORY (Connect a site offers the sites people use, by country, before anybody types, each with its logo)
 
 `bots.sites` now shows a **Suggested** list under the search, like a phone's list of apps to connect: each site's logo on a tile,
-its name, what it is for and its address, and Connect (its own sign-in) or "Connected". **734 sites** in about sixty countries
+its name, what it is for and its address, and Connect (its own sign-in) or "Connected". **1,151 sites** in 92 countries (every one listed with at least five of its own)
 (`src/sites/directory.ts` gathering `src/sites/directory/{global,india,americas,europe,mena,africa,asiaPacific}.ts`, merged into
 `SITE_CATALOG` after the six known in full), each with `regions`, `rank`, aliases and `keywords`, in twelve kinds a person has an
 errand in (Shopping, Travel, Food, Grocery, Fashion, Parcels, Streaming, Stays, Tickets, Finance, Pharmacy, and Bills for the

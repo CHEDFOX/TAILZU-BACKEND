@@ -136,14 +136,17 @@ emptying the box brings it back. It is all drawn by the server, so the phone and
 deploys, with no app release.
 
 **What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
-catalog.ts's six to make `SITE_CATALOG`): 734 sites and apps across about sixty countries. The ones everybody uses (Netflix,
+catalog.ts's six to make `SITE_CATALOG`): 1,151 sites and apps across 92 countries. The ones everybody uses (Netflix,
 Uber, Booking.com, Spotify, Wise, Marriott, Klook, 17TRACK…), and each country's own:
 India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
 Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
 Nigeria, Kenya, South Africa, Ghana and Morocco; Australia, New Zealand, Japan, South Korea, Singapore, Malaysia, Indonesia, the
-Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka. **Only sites the app can act on
-for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 203, Travel 146, Food 67, Grocery
-65, Fashion 54, Parcels 52, Streaming 48, Stays 26, Tickets 25, Finance 21, Pharmacy 21, and Bills 6 (the wallets people pay
+Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka; and, since 11 Dec 2026, the
+smaller markets with their own sites too: Norway, Denmark, Finland, Belgium, Austria, Switzerland, Portugal, Greece, Czechia,
+Slovakia, Hungary, Romania, Bulgaria, Ukraine, Israel, Jordan, Iraq, Lebanon, Algeria, Tunisia, Côte d'Ivoire, Senegal, Uganda,
+Kazakhstan, Ecuador, Uruguay and Central America. Every country listed has at least five of its own. **Only sites the app can act on
+for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 291, Travel 203, Grocery 127,
+Parcels 93, Food 87, Fashion 82, Pharmacy 78, Streaming 73, Tickets 52, Finance 32, Stays 27, and Bills 6 (the wallets people pay
 bills from: Paytm, PhonePe, MobiKwik, Freecharge, CRED, Fawry). Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
 unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
 country codes, or `*` for everywhere), `rank` (1 to 100, how much it is asked for there), the other names people type, and
@@ -165,7 +168,12 @@ Shopee, Lazada, foodpanda, Daraz, Jumia, Vinted, Decathlon…).
   independent shows them live from here: Indane and HP Gas (every address of theirs cuts this checker off, Google holds no
   logo for them and no app of theirs links them) and Tazkarti (no logo of its own anywhere). **Last run 10 Dec 2026, 986
   entries: 974 ok, 3 quiet, 9 refused, 0 failed**; of those, the 734 kept on 11 Dec are 6 refused (ZOZOTOWN, Spirit, Showmax,
-  eSewa, ONCF, Thế Giới Di Động) and the rest ok or quiet (nothing was added, only removed). Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
+  eSewa, ONCF, Thế Giới Di Động) and the rest ok or quiet. **The 427 added on 11 Dec**, checked the same day: 402 ok and 9
+refused at first; 16 not, all dealt with: eight had moved or were typed wrong (efood is e-food.gr, Mr Price mrp.com,
+PARKnSHOP pns.hk, CDON cdon.se, Matsukiyo matsukiyococokara-online.com; Inkafarma, ODEL and four sub-name addresses start
+without "www"), Interpark Ticket is now Yanolja's NOL (one more name for Yanolja), and nine were dropped (Carrefour's
+Kuwait, Oman, Bahrain, Jordan and Taiwan addresses, Qoo10 Singapore and SastoDeal answer nothing; foodora Finland and Xanh SM
+send visitors to another address). Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
 * **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
   company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
   one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country

@@ -34,8 +34,8 @@ export const GLOBAL: readonly SiteEntry[] = [
   e("hotels", "Hotels.com", "hotels.com", "Stays", ALL, 60, { aliases: ["hotels com"] }),
   e("tripadvisor", "Tripadvisor", "tripadvisor.com", "Travel", ["US"], 52, { aliases: ["trip advisor"] }),
   e("tripcom", "Trip.com", "trip.com", "Travel", ALL, 64, { aliases: ["trip com", "ctrip"] }),
-  e("uber", "Uber", "uber.com", "Travel", ALL, 90, { keywords: ["cab", "taxi", "ride", "rides"] }),
-  e("ubereats", "Uber Eats", "ubereats.com", "Food", ALL, 80, { aliases: ["ubereats"], notIn: ["IN", "KE", "NG", "EG", "SA", "AE", "PK", "BD", "ID", "MY", "PH", "SG", "TH", "VN", "KR"] }),
+  e("uber", "Uber", "uber.com", "Travel", ALL, 90, { keywords: ["cab", "taxi", "ride", "rides"], notIn: ["VN", "TH", "ID", "PH", "MY", "SG", "PK", "DZ", "TN", "IQ"] }),
+  e("ubereats", "Uber Eats", "ubereats.com", "Food", ALL, 80, { aliases: ["ubereats"], notIn: ["IN", "KE", "NG", "EG", "SA", "AE", "PK", "BD", "ID", "MY", "PH", "SG", "TH", "VN", "KR", "CZ", "RO", "UA", "UY", "AR", "DZ", "TN", "IQ", "LB", "JO", "MA", "KZ"] }),
   e("emirates", "Emirates", "emirates.com", "Travel", ALL, 66, { keywords: ["airline", "flights", "skywards"] }),
   e("qatarairways", "Qatar Airways", "qatarairways.com", "Travel", ALL, 62, { aliases: ["qatar"], keywords: ["airline", "flights"] }),
   e("dhl", "DHL", "dhl.com", "Parcels", ALL, 72, { keywords: ["courier", "tracking", "express"] }),
@@ -79,4 +79,6 @@ export const GLOBAL: readonly SiteEntry[] = [
   e("westernunion", "Western Union", "westernunion.com", "Finance", ALL, 50, { aliases: ["wu"], keywords: ["money transfer", "send money"] }),
   e("remitly", "Remitly", "remitly.com", "Finance", ALL, 46, { keywords: ["money transfer", "send money"] }),
   e("payoneer", "Payoneer", "payoneer.com", "Finance", ALL, 38, { keywords: ["payments", "freelance"] }),
+  // ============================================================ Everywhere (more)
+  e("indrive", "inDrive", "indrive.com", "Travel", ["KZ", "PK", "NP", "BD", "EG", "MA", "NG", "KE", "CO", "PE", "MX", "BR", "ID", "BO", "EC"], 66, { aliases: ["indriver"], keywords: ["cab", "taxi", "ride"] }),
 ];

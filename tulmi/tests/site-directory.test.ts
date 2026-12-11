@@ -94,6 +94,22 @@ describe("the list before anybody types (suggestedSites)", () => {
     expect(ids(suggestedSites("ID", 16))).toEqual(expect.arrayContaining(["shopee-id", "tokopedia"]));
   });
 
+  it("the smaller markets lead with their own, and an everywhere site is not offered where it does not work", () => {
+    expect(ids(suggestedSites("NO", 12))[0]).toBe("finn");
+    expect(ids(suggestedSites("CH", 12))[0]).toBe("sbb");
+    expect(ids(suggestedSites("GR", 12)).slice(0, 2)).toEqual(["skroutz", "efood"]);
+    expect(ids(suggestedSites("UA", 12)).slice(0, 2)).toEqual(expect.arrayContaining(["novaposhta", "rozetka"]));
+    expect(ids(suggestedSites("KZ", 12))[0]).toBe("kaspi");
+    expect(ids(suggestedSites("VN", 16))).not.toContain("uber");
+    expect(ids(suggestedSites("DZ", 16))).not.toContain("ubereats");
+    // Every country listed has at least a handful of its own, kinds a person has errands in.
+    for (const cc of ["NO", "DK", "FI", "BE", "AT", "CH", "PT", "GR", "CZ", "RO", "UA", "IL", "HK", "LK", "NP", "VN", "KZ"]) {
+      expect(SITE_CATALOG.filter((e) => e.regions?.includes(cc)).length, cc).toBeGreaterThanOrEqual(5);
+    }
+    expect(ids(searchSites("medicine", { country: "NO" }))).toEqual(expect.arrayContaining(["apotek1"]));
+    expect(ids(searchSites("train", { country: "CH" }))[0]).toBe("sbb");
+  });
+
   it("a country the directory does not list, or none, is offered what everybody uses", () => {
     for (const cc of [undefined, "ZZ", "IS"]) {
       const s = suggestedSites(cc, 12);
