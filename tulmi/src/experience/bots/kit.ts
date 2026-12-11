@@ -1472,6 +1472,8 @@ export interface PageOpts {
   fixed?: boolean;
   /** Over the top of the page, outside its scroll (a HeadBar): before the phone's Screen, before the window's column. */
   pinned?: Node[];
+  /** The phone: the back arrow stays at the top while the page scrolls under it, instead of scrolling away with the body. */
+  pinBack?: boolean;
   /**
    * The phone's head that stays put while the body scrolls under it (Nudj: its head, Your work / Work in space, the days), drawn
    * in the page's own padding. The window, which has room, draws it at the top of the body as before.
@@ -1595,17 +1597,20 @@ const backNode = (o: PageOpts): Node[] =>
 export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   // A dock is the phone's footer: outside the scroll, over the keyboard.
   const footer = [...(o.footer ?? []), ...(o.dock ?? [])];
+  // pinBack: the back arrow over the scroll, in the page's own padding, so it never scrolls away.
+  const pinBack = !!o.pinBack && !!o.back;
   const root: Node = {
     type: "SafeArea",
     props: { edges: ["top"], barStyle: "dark-content" },
     style: { flex: 1, flexDirection: "column", backgroundColor: C.paper },
     children: [
+      ...(pinBack ? [col(backNode(o), { paddingHorizontal: 20, paddingTop: 8, backgroundColor: C.paper })] : []),
       ...(o.pinned ?? []),
       {
         type: "Screen",
         props: { paddingBottom: 24, ...(atEnd(ctx, o) ? { startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } : {}) },
-        style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: o.back ? 8 : 16, gap: o.gap ?? 22 },
-        children: [...backNode(o), ...o.body],
+        style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: o.back && !pinBack ? 8 : 16, gap: o.gap ?? 22 },
+        children: [...(pinBack ? [] : backNode(o)), ...o.body],
       },
       // The footer sits outside the scroll, so nothing moved it for the keyboard: its field (the ask bar, "Tell Xode what to do")
       // went under the keyboard as it opened. `keyboard: "above"` keeps it just above the keyboard while one of its fields has it.
@@ -1634,25 +1639,32 @@ export function deskPage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   if (o.sheet) return sheetPage(ctx, o);
   const docked = !!o.dock?.length;
   const width = Math.max(o.maxWidth ?? 0, DESK_COLUMN);
+  // pinBack: the back arrow in a strip of its own over the column that scrolls, so it never scrolls away.
+  const pinBack = !!o.pinBack && !!o.back;
   const scroller = col([
     col([
-      ...backNode(o),
+      ...(pinBack ? [] : backNode(o)),
       ...o.body,
       ...(o.footer?.length ? [grow(), ...o.footer] : []),
     ], { maxWidth: width, width: "100%", flexGrow: 1, gap: o.gap ?? 28, ...(o.fixed ? { flexShrink: 1, minHeight: 0 } : {}) }),
   ], {
-    flexGrow: 1, flexShrink: 1, minWidth: 0, ...(docked ? { minHeight: 0 } : { height: "100%" }), overflowY: o.fixed ? "hidden" : "auto",
-    paddingTop: 40, paddingHorizontal: 48, paddingBottom: docked ? 8 : 32,
+    flexGrow: 1, flexShrink: 1, minWidth: 0, ...(docked || pinBack ? { minHeight: 0 } : { height: "100%" }), overflowY: o.fixed ? "hidden" : "auto",
+    paddingTop: pinBack ? 16 : 40, paddingHorizontal: 48, paddingBottom: docked ? 8 : 32,
   });
   const scrolling: Node = atEnd(ctx, o) ? { ...scroller, props: { ...(scroller.props ?? {}), startAtEnd: true } } : scroller;
   // A dock (his stage) at the foot of the window, outside what scrolls: the column scrolls above it.
   const main = docked
     ? col([scrolling, col([col(o.dock!, { maxWidth: width, width: "100%" })], { flexShrink: 0, paddingHorizontal: 48, paddingBottom: 16 })], {
-      flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%",
+      flexGrow: 1, flexShrink: 1, minWidth: 0, ...(pinBack ? { minHeight: 0 } : { height: "100%" }),
     })
     : scrolling;
+  const backed = pinBack
+    ? col([col([col(backNode(o), { maxWidth: width, width: "100%" })], { flexShrink: 0, paddingTop: 40, paddingHorizontal: 48, backgroundColor: C.paper }), main], {
+      flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%",
+    })
+    : main;
   // Pinned (a HeadBar): just before the column that scrolls, in a frame of their own, so they stay over its top.
-  const column = o.pinned?.length ? col([...o.pinned, main], { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", position: "relative" }) : main;
+  const column = o.pinned?.length ? col([...o.pinned, backed], { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", position: "relative" }) : backed;
   const root = row([sidebar(ctx, o.tab ?? o.nav), column], { height: "100%", minHeight: 600, alignItems: "stretch", backgroundColor: C.paper });
   return response(ctx, o, root);
 }

@@ -22,10 +22,10 @@
  * nothing it does not do, and a tap opens its pages (voices, words, haptics, history) as before.
  */
 import { filmsOn } from "../../../../cinema/films.js";
-import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
+import { type BotTileSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, type LiveBot, page, col, row, text, meta, grow, C, open, SCREENS, sectionLabel,
-  grid, labelled, title as pageTitle, botRoute, canMove, canStage, botTiles, botTileSpec, makeTileSpec, botTile, makeBotTile, homeSurprises,
+  type BotsCtx, type LiveBot, page, col, row, meta, text, C, open, SCREENS, sectionLabel,
+  grid, title as pageTitle, botRoute, canMove, canStage, botTiles, botTileSpec, makeTileSpec, botTile, makeBotTile, homeSurprises,
 } from "../../kit.js";
 import { oracleTileLook } from "./oraclePage.js";
 import { mailTileLook } from "./mailPage.js";
@@ -97,9 +97,32 @@ export const START_TILE_HEIGHT = 184;
  */
 export const START_STAGE = 114;
 export const START_SUB_LINES = 3;
-/** The room between the name and what the bot is, so the two read as a title and its line. */
-export const START_NAME_GAP = 12;
-export const START_STAGE_HEIGHT = START_STAGE + 21 + START_NAME_GAP + START_SUB_LINES * 16 + 24;
+/**
+ * THE NAME ON TOP, THE CARD ENDS JUST BELOW WHAT THE BOT DOES, DONE FROM HERE: no build draws a tile's name above its bot, so
+ * the server does it with what every build that draws stages already has.
+ *
+ *   The tile's own name is a blank line (a no-break space: an empty one is no line on the window and may be one on a phone,
+ *   a no-break space is one line on both), and its gap to the line is the least a build takes (1), so the words start where
+ *   they always did and the bot still stands on them.
+ *   The real name is a Text laid over the top of the card (startCard), in the tile's own face and size, that a tap goes
+ *   through (pointerEvents none: React Native's style key, and the window's CSS), so the whole card still opens the bot.
+ *   The stage is the name's room over the bot's: START_PAD + START_NAME_LINE over START_STAGE, less the bot's headroom the
+ *   name now fills.
+ *
+ * A card is at least `height` and grows for its words, so `height` is the least a card with ONE line takes; a longer line grows
+ * its own card. Each card is its own BotTiles (one tile), so the name over it never depends on how tall the card above wrapped.
+ */
+export const START_PAD = 22;
+/** The tile's name line (BotTiles: 15 px on a 20 px line, both builds). */
+export const START_NAME_LINE = 20;
+/** The bot's headroom on the old stage that the name over him now takes (START_STAGE kept about 30 px over his head). */
+const START_HEADROOM = 24;
+export const START_TOP_STAGE = START_PAD + START_NAME_LINE + START_STAGE - START_HEADROOM;
+/** The blank name line's gap to the description: the least a build takes (BotTiles reads 0 as its default, 7). */
+export const START_BLANK_GAP = 1;
+export const START_FIT_HEIGHT = START_TOP_STAGE + START_NAME_LINE + START_BLANK_GAP + 16 + START_PAD;
+/** The blank name the tile draws under the bot (see above). */
+export const BLANK_NAME = "\u00a0";
 
 /** One bot as a living tile: its name and what it can do (always as a description here, never a status). */
 function tileSpec(b: LiveBot, ctx: BotsCtx): BotTileSpec {
@@ -111,15 +134,35 @@ function tileSpec(b: LiveBot, ctx: BotsCtx): BotTileSpec {
   };
 }
 
-/** A group's bots, one a row: alive where the build draws it, else the same rows still. `make` adds Make a bot at the end. */
+/**
+ * One card on a stage, its name over the top (see START_TOP_STAGE): the tile with a blank name, and the name laid over it,
+ * letting a tap through to the tile.
+ */
+function startCard(ctx: BotsCtx, t: BotTileSpec): Node {
+  const surprises = homeSurprises(ctx);
+  const tile = botTiles([{ ...t, name: BLANK_NAME, label: t.label || `${t.name}. ${t.sub}` }], {
+    columns: 1, height: START_FIT_HEIGHT, padding: START_PAD, gap: 14, stage: START_TOP_STAGE, subLines: START_SUB_LINES, nameGap: START_BLANK_GAP,
+    ...(surprises ? { surprises } : {}),
+  });
+  const name = text(t.name, {
+    weight: 700, size: 15, lineHeight: START_NAME_LINE, tracking: 0.6, upper: true, lines: 1, color: C.ink,
+    // One past the pad: the tile's border (1 px) is inside its box, and its words start inside that.
+    style: { position: "absolute", top: START_PAD + 1, left: START_PAD + 1, right: START_PAD + 1, pointerEvents: "none" },
+  });
+  return col([tile, name], { position: "relative" });
+}
+
+/** A group's bots, one a row: alive where the build draws it, else the same rows still. `make` adds Make a bot after them. */
 export function groupRow(ctx: BotsCtx, bots: LiveBot[], o: { make?: boolean } = {}): Node {
   const height = START_TILE_HEIGHT, padding = 22, gap = 14;
+  const make = o.make ? [{ ...makeTileSpec(open(SCREENS.make)), sub: "One sentence is enough" }] : [];
+  if (canStage(ctx)) {
+    const cards = [...bots.map((b) => tileSpec(b, ctx)), ...make].map((t) => startCard(ctx, t));
+    return cards.length === 1 ? cards[0]! : col(cards, { gap });
+  }
   if (canMove(ctx)) {
     const surprises = homeSurprises(ctx);
-    return botTiles([...bots.map((b) => tileSpec(b, ctx)), ...(o.make ? [{ ...makeTileSpec(open(SCREENS.make)), sub: "One sentence is enough" }] : [])],
-      canStage(ctx)
-        ? { columns: 1, height: START_STAGE_HEIGHT, padding, gap, stage: START_STAGE, subLines: START_SUB_LINES, nameGap: START_NAME_GAP, ...(surprises ? { surprises } : {}) }
-        : { columns: 1, height, padding, gap, ...(surprises ? { surprises } : {}) });
+    return botTiles([...bots.map((b) => tileSpec(b, ctx)), ...make], { columns: 1, height, padding, gap, ...(surprises ? { surprises } : {}) });
   }
   return grid([
     ...bots.map((b) => botTile({ ...b, working: false, needs: 0 }, { idle: startLine(b, ctx), onPress: botRoute(b.slug), height, padding })),
@@ -143,17 +186,21 @@ export function botsStartPage(ctx: BotsCtx): ReturnType<typeof page> {
   // even before someone puts it in a group (the test says to put it in one).
   const mine = ctx.live.bots.filter((b) => !GROUPED_SLUGS.includes(b.slug) && !NOT_TILED.includes(b.slug));
   return page(ctx, {
-    back: true, title: "Start something", nav: "bots",
+    // The back arrow stays at the top while the bots scroll under it.
+    back: true, pinBack: true, title: "Start something", nav: "bots",
     body: [
       // The mark is the one the Bots tab used to wear: four dots, a working bot's breathing in its colour. It still
       // means "your bots", which is what this page is.
-      row([botsMark(ctx.live.tab, 30), col([pageTitle("Start something"), meta("Or just say it in Xobe — whichever bot it belongs to answers.", { size: 13, lineHeight: 18 })], { gap: 6, flexShrink: 1 })], { gap: 12, alignItems: "flex-start" }),
+      row([botsMark(ctx.live.tab, 30), pageTitle("Start something")], { gap: 12, alignItems: "center" }),
+      // MAKE A BOT FIRST: the one thing on this page anybody can start from nothing.
+      groupRow(ctx, [], { make: true }),
       ...BOT_GROUPS.flatMap((g) => groupBlock(ctx, g, have)),
-      col([
-        col([sectionLabel("Yours"), meta(mine.length ? "The ones you made" : "Nothing yet — one sentence is enough", { size: 12, lineHeight: 16 })], { gap: 2 }),
-        groupRow(ctx, mine, { make: true }),
-      ], { gap: 10 }),
-      row([grow(), labelled(text("Done", { size: 14, weight: 500, lineHeight: 19, color: C.meta }), "Close"), grow()], { paddingTop: 4 }),
+      // The ones they made, only when there are some (Make a bot is at the top). No "Done" at the foot: it pressed nothing, and Back
+      // is where leaving is.
+      ...(mine.length ? [col([
+        col([sectionLabel("Yours"), meta("The ones you made", { size: 12, lineHeight: 16 })], { gap: 2 }),
+        groupRow(ctx, mine),
+      ], { gap: 10 })] : []),
     ],
     gap: 22,
   });

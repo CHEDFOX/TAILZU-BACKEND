@@ -57,7 +57,17 @@ export interface Reach {
 
 export interface MakerDeps { call?: CallFn; gateway?: GatewayDeps; signal?: AbortSignal }
 
-const CAP = { cheap: 80, strong: 200 } as const;
+/**
+ * What one design call may cost, per tier, in paise. THE GATEWAY REFUSES A CALL WHOSE WORST CASE PASSES ITS CAP, before anything is
+ * sent: all of the prompt, and every token it may write (code/brain/gateway.ts guard). At the tiers' own estimates that worst case is
+ * 90 to 105 paise on the cheap tier and about 310 on the strong one (MAKE_MAX_TOKENS of answer, the role's long contract, up to 60
+ * apps), and the caps were 80 and 200 — so every "Make it" was refused for budget on the first tier, without a model ever being
+ * asked, and the screen said to try saying it another way. tests/bots-make-budget.test.ts holds the caps above the worst case.
+ */
+export const MAKE_CAP_PAISE = { cheap: 130, strong: 420 } as const;
+const CAP = MAKE_CAP_PAISE;
+/** The most a design may write: a definition, a blueprint of a few tables and jobs, two questions and three tests. */
+export const MAKE_MAX_TOKENS = 1800;
 const APPS_SHOWN = 60;
 
 export function designUser(sentence: string, reach: Reach, answers?: Record<string, string>, problems?: string[]): string {
@@ -82,7 +92,7 @@ async function designRequest(d: MakerDeps, userId: string, sentence: string, rea
   let paise = 0;
   for (const tier of ["cheap", "strong"] as const) {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: CAP[tier] }, ...(d.signal ? { signal: d.signal } : {}) };
-    const r = await askJson(model, { tier, purpose: "bot.blueprint", role: "bot_blueprint", user, schema: BlueprintReply, maxTokens: 1800 });
+    const r = await askJson(model, { tier, purpose: "bot.blueprint", role: "bot_blueprint", user, schema: BlueprintReply, maxTokens: MAKE_MAX_TOKENS });
     if (!r.ok) {
       if (r.reason === "aborted") throw Object.assign(new Error("aborted"), { name: "AbortError" });
       if (r.reason === "budget") return { error: "budget" };
