@@ -86,7 +86,7 @@ export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; hea
       cta: { label: "Next", onPress: toImagine },
       quiet: { label: "Not now", onPress: notNow },
     });
-  
+
     const make = call("POST", "/v1/botsapp/wall/me", { handle: `$state.${NAME}`, imagined: `$state.${IMAGINED}` }, {
       ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(DONE, true)),
       // The one refusal that can still come is the name going to somebody else in the meantime, so it is asked for again.
@@ -100,13 +100,13 @@ export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; hea
       cta: { label: "Set", onPress: make },
       quiet: { label: "Back", onPress: setState(STEP, "name") },
     });
-  
+
     const done = when({ truthy: DONE }, col([
       row([text(atText("@"), { size: 22, weight: 600, lineHeight: 28 }), text("", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28, bind: `${FREE}.handle` }), text(" is set", { size: 22, weight: 600, lineHeight: 28 })], { justifyContent: "center" }),
       text("Now give it a face of its own.", { size: 14, lineHeight: 20, color: C.grey70, align: "center" }),
     ], { gap: 6, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 26 }));
-  
-  return [name, imagine, done];
+
+    return [name, imagine, done];
   };
   const makeIt = row([labelled(row([text("Make it yours", { size: 15, weight: 600, lineHeight: 20 })], { minHeight: 44, justifyContent: "center", alignSelf: "stretch" }, seq(refresh, open(SCREENS.wallLook, { made: 1 }))), "Make it yours")], { justifyContent: "center" });
   const width = WIDTH[desk ? "desktop" : "phone"];
