@@ -284,7 +284,6 @@ export const ASIA_PACIFIC: readonly SiteEntry[] = [
   e("shwapno", "Shwapno", "shwapno.com", "Grocery", ["BD"], 53),
   e("arogga", "Arogga", "arogga.com", "Pharmacy", ["BD"], 50),
   e("shohoz", "Shohoz", "shohoz.com", "Tickets", ["BD"], 56, { keywords: ["bus", "launch", "train"] }),
-  e("usbangla", "US-Bangla Airlines", "usbair.com", "Travel", ["BD"], 50, { aliases: ["us bangla"], keywords: ["airline", "flights"] }),
   e("nagad", "Nagad", "nagad.com.bd", "Finance", ["BD"], 59),
   e("redx", "RedX", "redx.com.bd", "Parcels", ["BD"], 50, { keywords: ["parcel", "tracking"] }),
   e("steadfast", "Steadfast", "steadfast.com.bd", "Parcels", ["BD"], 46, { keywords: ["parcel", "tracking"] }),
@@ -297,7 +296,6 @@ export const ASIA_PACIFIC: readonly SiteEntry[] = [
   e("abans", "Abans", "buyabans.com", "Shopping", ["LK"], 50, { keywords: ["electronics"] }),
   e("odel", "ODEL", "odel.lk", "Fashion", ["LK"], 50, { signIn: "https://odel.lk/" }),
   e("foodmandu", "Foodmandu", "foodmandu.com", "Food", ["NP"], 66),
-  e("bhatbhateni", "Bhat-Bhateni", "bhatbhateni.com", "Grocery", ["NP"], 53, { aliases: ["bhatbhateni"] }),
   e("buddhaair", "Buddha Air", "buddhaair.com", "Travel", ["NP"], 50, { keywords: ["airline", "flights"] }),
   e("qfx", "QFX Cinemas", "qfxcinemas.com", "Tickets", ["NP"], 50, { aliases: ["qfx"], keywords: ["cinema", "movies"] }),
   // ============================================================ New Zealand (more)

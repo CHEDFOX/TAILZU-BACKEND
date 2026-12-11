@@ -176,6 +176,13 @@ const BY_HAND: Readonly<Record<string, { play?: string; service?: string; url?: 
   "srilankan.com": { play: "com.sla.android.app", why: "SriLankan Airlines, published by SriLankan Airlines (not its cargo app)" },
   "dtdc.com": { play: "com.ship.ebooking", why: "MyDTDC, published by DTDC Express Ltd (not its riders' app)" },
   "shadowfax.in": { service: "https://www.shadowfax.in", why: "Shadowfax has no app for customers: its own logo, as Google holds it" },
+  "shopeefood.vn": { play: "com.deliverynow", why: "ShopeeFood, published by Foody Corporation, which runs ShopeeFood in Vietnam (its app id is from its days as Now)" },
+  "wavve.com": { play: "kr.co.captv.pooqV2", why: "wavve, published by Content Wavve (콘텐츠웨이브); its app id is from its days as POOQ" },
+  "takeaway.com": { play: "com.takeaway.android", why: "Just Eat Takeaway's own app for the people who order (not its Takeaway.com Courier)" },
+  "keeta.com": { play: "com.sankuai.sailor.afooddelivery", why: "Keeta - Food Delivery, published by Kangaroo Limited, Meituan's company that runs Keeta (not a power-bank app of the same name)" },
+  "carrefouregypt.com": { play: "com.aswat.carrefouruae", why: "MAF Carrefour, published by MAF Hypermarkets, which runs Carrefour in Egypt (its site's own icon is Majid Al Futtaim's)" },
+  "carrefourqatar.com": { play: "com.aswat.carrefouruae", why: "MAF Carrefour, published by MAF Hypermarkets, which runs Carrefour in Qatar (its site's own icon is Majid Al Futtaim's)" },
+  "easybook.com": { service: "https://www.easybook.com", why: "Easybook's own, as Google holds it (the app search took another company's)" },
   "bluedart.com": { url: "https://www.bluedart.com/image/layout_set_logo?img_id=1414225", why: "the wordmark on Blue Dart's own front page" },
 };
 

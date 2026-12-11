@@ -136,7 +136,7 @@ emptying the box brings it back. It is all drawn by the server, so the phone and
 deploys, with no app release.
 
 **What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
-catalog.ts's six to make `SITE_CATALOG`): 1,151 sites and apps across 92 countries. The ones everybody uses (Netflix,
+catalog.ts's six to make `SITE_CATALOG`): 1,148 sites and apps across 92 countries. The ones everybody uses (Netflix,
 Uber, Booking.com, Spotify, Wise, Marriott, Klook, 17TRACK…), and each country's own:
 India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
 Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
@@ -145,7 +145,7 @@ Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal a
 smaller markets with their own sites too: Norway, Denmark, Finland, Belgium, Austria, Switzerland, Portugal, Greece, Czechia,
 Slovakia, Hungary, Romania, Bulgaria, Ukraine, Israel, Jordan, Iraq, Lebanon, Algeria, Tunisia, Côte d'Ivoire, Senegal, Uganda,
 Kazakhstan, Ecuador, Uruguay and Central America. Every country listed has at least five of its own. **Only sites the app can act on
-for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 291, Travel 203, Grocery 127,
+for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 290, Travel 202, Grocery 126,
 Parcels 93, Food 87, Fashion 82, Pharmacy 78, Streaming 73, Tickets 52, Finance 32, Stays 27, and Bills 6 (the wallets people pay
 bills from: Paytm, PhonePe, MobiKwik, Freecharge, CRED, Fawry). Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
 unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
@@ -173,7 +173,8 @@ refused at first; 16 not, all dealt with: eight had moved or were typed wrong (e
 PARKnSHOP pns.hk, CDON cdon.se, Matsukiyo matsukiyococokara-online.com; Inkafarma, ODEL and four sub-name addresses start
 without "www"), Interpark Ticket is now Yanolja's NOL (one more name for Yanolja), and nine were dropped (Carrefour's
 Kuwait, Oman, Bahrain, Jordan and Taiwan addresses, Qoo10 Singapore and SastoDeal answer nothing; foodora Finland and Xanh SM
-send visitors to another address). Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
+send visitors to another address). Three more went because no logo of theirs could be found anywhere a
+  server can read (US-Bangla, Bhat-Bhateni, and Slot, whose only app match was a casino game). Run it whenever an entry is added or changed (`AT_ONCE=16` for speed).
 * **One address, one session.** The phone's sign-in may go only to the site's own address (and Google's and Apple's), so a
   company that sends each country to its own address is listed a country at a time (Airbnb: airbnb.co.in, airbnb.co.uk…),
   one that moves visitors between addresses by where they are is left out (Skyscanner), and an everywhere site a country
@@ -246,10 +247,13 @@ fails the day an entry is added without one.
    An app for a company's staff or partners (riders, drivers, sellers, business, cargo, artists, agents) is never taken.
    Where nothing above finds a site's logo, or finds the wrong one, a short list in the script (`BY_HAND`) names where its
    own company publishes it, each line with why it is theirs: Flipkart's is its main app (never Flipkart Lite), IRCTC's is
-   IRCTC Rail Connect (not its catering app), Blue Dart's is the wordmark on its own front page. Of the 734 sites, 11 Dec:
-   110 wear a Simple Icons tile and 624 their own (203 from their app, 386 from Google's service, 35 from the site itself),
-   613 of those from a logo of 96 px or more; all of them were looked over on contact sheets, and identical tiles are only
-   ever one company's (Amazon's twenty countries, Just Eat Takeaway's brands). 4.7 MB in all.
+   IRCTC Rail Connect (not its catering app), Blue Dart's is the wordmark on its own front page, Keeta's is its food app
+   (a power-bank app shares the name), Carrefour Egypt's and Qatar's are MAF Carrefour's app (their sites wear Majid Al
+   Futtaim's emblem). The app search only asks that an app's id hold the brand and its page link an address of that name,
+   which a game or a namesake can pass, so every tile is looked at before it ships. Of the 1,148 sites, 11 Dec: 110 wear a
+   Simple Icons tile and 1,038 their own (340 from their app, 645 from Google's service, 53 from the site itself), 1,020 of
+   those from a logo of 96 px or more; all of them were looked over on contact sheets, and identical tiles are only ever
+   one company's (Amazon's twenty countries, Just Eat Takeaway's brands, Elkjøp's Nordic names). 7.6 MB in all.
 3. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
    for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
    only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.

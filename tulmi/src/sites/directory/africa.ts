@@ -42,7 +42,6 @@ export const AFRICA: readonly SiteEntry[] = [
   // ============================================================ Nigeria, Ghana and West Africa (more)
   e("heyfood", "Heyfood", "heyfood.africa", "Food", ["NG"], 46),
   e("supermart", "Supermart.ng", "supermart.ng", "Grocery", ["NG"], 46, { aliases: ["supermart"] }),
-  e("slot", "Slot", "slot.ng", "Shopping", ["NG"], 50, { keywords: ["phones", "electronics"] }),
   e("arikair", "Arik Air", "arikair.com", "Travel", ["NG"], 46, { keywords: ["airline", "flights"] }),
   e("palmpay", "PalmPay", "palmpay.com", "Finance", ["NG"], 56),
   e("jiji-gh", "Jiji", "jiji.com.gh", "Shopping", ["GH"], 56),
