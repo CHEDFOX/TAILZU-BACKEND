@@ -163,6 +163,7 @@ import { registerReviewCodeRoute } from "./routes/account/reviewCode.js";
 import { registerDeviceLinkRoutes } from "./routes/account/deviceLink.js";
 import { registerDeviceRoutes } from "./routes/account/devices.js";
 import { getConfig } from "./config.js";
+import { bookService } from "./book/index.js";
 import { resolveUser, supabase } from "./auth/supabase.js";
 import { enforceQuota, recordUsage } from "./usage/metering.js";
 import { captureException, fastifyLoggerOptions, initSentry } from "./observability.js";
@@ -542,7 +543,9 @@ const front = createFront({ artifacts, code, jobs: codeJobs, agent: codeAgent, l
 let botSites: BotSites | null = null;
 // The picture engine is the cinema bot's, built further down: Talk and the bots' make_picture tool ask for it at each message.
 let talkPictures: TalkPictures | null = null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
+// THE BOOK (src/book): one service for the bots' tools, Talk's quick road and the You routes, so they share one store. Null while BOOK is off.
+const theBook = getConfig().BOOK ? bookService() : null;
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
 // A fitness bot's days, on their own, away from the file that hosts POST .../ask (docs: perms §4.6).
 registerBotHealthRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -610,6 +613,8 @@ routineChat = botsParts.chat;
 let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
+  // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
+  book: () => theBook,
 });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one
 // account, and sharing it means other accounts draw on that same allowance. Over the same Spaces the rest of the area reads (a

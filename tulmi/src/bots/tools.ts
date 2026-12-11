@@ -12,6 +12,8 @@
  *   everyday   flights_search, hotels_search, currency_convert, weather   src/everyday: live, free, no sign-in of the person's; Nomaz
  *                                               and any bot that searches the web get all four, Nudj currency and weather (everyday/tools.ts)
  *   pictures   make_picture                     the picture engine (cinema/service.ts), for the cinema bot and Talk only: one picture an answer
+ *   book       book_keep, book_find, book_change   src/book: the person's own book (money owed, things lent, dates, promises); only a built-in bot on
+ *                                               the owner's own turn (ToolEnv.book, decided in run.ts), the money added up by code
  *   connectors <app>__<tool> for each tool of each connected app the owner gave the bot, through connectors/tasks.ts use(): the assistant's own permission tiers;
  *                                               each may carry x0_widget {question, private}: the bot's own words for the yes on the owner's phone
  *
@@ -48,6 +50,7 @@ import { LINGO_SLUG } from "./builtin.js";
 import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
+import { BOOK_TOOLS, runBookTool } from "../book/index.js";
 
 /** Everything the tools of one request write down, for the answer. */
 export interface ToolRecord {
@@ -85,6 +88,8 @@ export interface ToolEnv {
   sites?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
   photoIds?: string[];
+  /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
+  book?: boolean;
 }
 
 /** Talk's own id: a person's bot has a uuid, and the slug is reserved (types.ts), so this is only ever the built-in. */
@@ -275,6 +280,15 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     const port = ports.lingo;
     defs.push(LINGO_TOOL);
     handlers.set(LINGO_TOOL.name, (a) => runLingoNote(port, userId, a, Date.now()));
+  }
+
+  // ---- the person's book: money owed, things lent, dates, promises (src/book). run.ts only sets env.book for a built-in bot on their own turn.
+  if (env.book && ports.book) {
+    const book = ports.book;
+    for (const t of BOOK_TOOLS) {
+      defs.push(t);
+      handlers.set(t.name, (a) => runBookTool(book, userId, t.name, a, { now: Date.now(), ...(env.tz !== undefined ? { tz: env.tz } : {}), by: bot.id }));
+    }
   }
 
   // ---- a picture: the cinema bot's, and Talk's when the quick road did not catch the ask (src/cinema, docs/talk-door.md 3b)

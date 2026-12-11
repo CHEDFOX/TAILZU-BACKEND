@@ -18,6 +18,7 @@ import type { WebToolDeps, WebTools } from "../code/webTools.js";
 import type { KnowledgeMedia } from "./knowledge.js";
 import type { Everyday } from "../everyday/index.js";
 import type { Discover } from "../discover/index.js";
+import type { Book } from "../book/index.js";
 
 export interface ConnectorToolInfo {
   name: string;
@@ -63,6 +64,8 @@ export interface BotPorts {
    * watching one more page. Nothing here presses, types or pays. Absent, or null: no sites.
    */
   sites?: () => BotSites | null;
+  /** The person's book (src/book): what they told their own built-in bots to keep, found and kept by the book tools. Null when BOOK is off. */
+  book?: Book | null;
   /**
    * The picture engine (cinema/service.ts picture), asked for at each run because the server builds it after the bots. The
    * make_picture tool is the cinema bot's and Talk's. Absent, or null: no picture tool.

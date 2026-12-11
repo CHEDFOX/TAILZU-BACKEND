@@ -27,6 +27,7 @@ import { getNote, listNotes } from "../notes/store.js";
 import { getPersonality } from "../personality/store.js";
 import { getProfile } from "../profile/store.js";
 import type { YouStore } from "./store.js";
+import type { Book } from "../book/index.js";
 import { planBusy } from "../botsBots/planBusy.js";
 import { remindersGone } from "../calendar/remindersGone.js";
 
@@ -37,6 +38,8 @@ export interface DataDeps {
   connectors: Connectors | null;
   media: MediaService | null;
   store: YouStore;
+  /** The person's book (src/book), when it is on: their entries go in the download, as they were kept. */
+  book?: Book | null;
 }
 
 const LINK_MS = 30 * 60_000;
@@ -92,6 +95,8 @@ export async function gatherExport(user: AuthedUser, d: DataDeps, now: number): 
     for (const n of list.slice(0, 200)) out.push((await getNote(user, n.id).catch(() => null)) ?? n);
     return out;
   });
+  // The book: every entry as kept (newest first), money signed in minor units. Left out while BOOK is off.
+  const book = d.book ? await read("book", () => d.book!.entries(user.id, { limit: 5000 })) : undefined;
   const [profile, personality, bots, projects, jobs, apps, tasks, files, you] = await Promise.all([
     read("profile", () => getProfile(user)),
     read("writing style", () => getPersonality(user)),
@@ -118,6 +123,7 @@ export async function gatherExport(user: AuthedUser, d: DataDeps, now: number): 
     account: { id: user.id, ...(user.email ? { email: user.email } : {}) },
     profile, writingStyle: personality, bots, code: { projects, jobs }, connectedApps: apps, tasks, notes, history, files,
     budgetAndSettings: you,
+    ...(book?.length ? { book } : {}),
     ...(busy?.length ? { calendarBusyTimes: busy } : {}),
     ...(missing.length ? { missing } : {}),
   };

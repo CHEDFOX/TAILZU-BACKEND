@@ -40,6 +40,8 @@ import { setPushGate } from "../../push/engine.js";
 import { pushEngine } from "../../push/index.js";
 import { billingView } from "../../you/billing.js";
 import { deleteMyData, exportLink, exportLinkUser, gatherExport } from "../../you/data.js";
+import { getConfig } from "../../config.js";
+import { bookService } from "../../book/index.js";
 import { holdJobsToUsage, Spending, wrapBots } from "../../you/limits.js";
 import { setUsageGate } from "../../usage/metering.js";
 import { setCostSink } from "../../usage/cost.js";
@@ -399,7 +401,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     } catch (err) { return fail(reply, err); }
   });
 
-  const dataDeps = { bots: deps.bots, code: deps.code, jobs: deps.jobs, connectors: deps.connectors, media: deps.media, store };
+  const dataDeps = { bots: deps.bots, code: deps.code, jobs: deps.jobs, connectors: deps.connectors, media: deps.media, store, book: getConfig().BOOK ? bookService() : null };
   const sendExport = async (user: AuthedUser, reply: FastifyReply) => {
     const body = await gatherExport(user, dataDeps, Date.now());
     const day = new Date().toISOString().slice(0, 10);

@@ -137,6 +137,8 @@ export function youPhone(ctx: BotsCtx, d: YouData | undefined) {
       listCard([
         // What your bots know about you, in sections (screens/you/space.ts).
         listRow({ label: "Your space", value: "What bots know", onPress: open(SCREENS.youSpace) }),
+        // Money owed, things lent, dates, promises: kept exact (screens/you/book.ts).
+        listRow({ label: "Your book", sub: "Money owed, things lent, dates — kept exact", onPress: open(SCREENS.youBook) }),
         // Family and friends: spaces, what's shared, tasks, payment requests and chats (screens/spaces.ts). None while Spaces is off.
         ...(hasSpaces(ctx) ? [listRow({ label: "Spaces and chats", value: "Family and friends", onPress: open(SCREENS.spaces) })] : []),
         listRow({ label: "Connected apps", value: appsLine(d), onPress: open(SCREENS.apps) }),
@@ -218,6 +220,7 @@ export function youDesk(ctx: BotsCtx, d: YouData | undefined) {
         ]),
         deskList([
           deskRow({ glyphNode: icon("person", { size: 18 }), label: "Your space", sub: "What your bots know about you, in one place", onPress: open(SCREENS.youSpace) }),
+          deskRow({ glyphNode: icon("book", { size: 18 }), label: "Your book", sub: "Money owed, things lent, dates — kept exact", onPress: open(SCREENS.youBook) }),
         ]),
         deskList([
           deskRow({ glyphNode: icon("shield", { size: 18 }), label: "Privacy", sub: "What we keep, and for how long", onPress: open(SCREENS.privacy) }),

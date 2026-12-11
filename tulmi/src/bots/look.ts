@@ -24,7 +24,7 @@ export interface LookInput {
   apps?: readonly string[];
 }
 
-const LINES_MAX = 9;
+const LINES_MAX = 10;
 
 export function lookLines(i: LookInput): string[] {
   const t = new Set(i.tools);
@@ -44,6 +44,7 @@ export function lookLines(i: LookInput): string[] {
   if (made.length) out.push("what you keep for them: your own tables' tools");
   const live = any("weather", "currency_convert", "flights_search", "hotels_search");
   if (live.length) out.push(`weather, money, flights and stays: ${live.join(", ")}, never from memory`);
+  if (t.has("book_find")) out.push("money between them and others, things lent, dates, promises, where things are, what they said about someone: their book (book_find), exact, never from memory or the talk");
   if (t.has("make_picture")) out.push("a picture they ask for: make_picture");
   if (t.has("code_ask")) out.push("their project's code: code_ask");
   const web = any("web_search", "read_page", "research");

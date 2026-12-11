@@ -169,6 +169,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       ["mail_owners", null],
       // Babbl (migration 0087): the languages they were learning, and every word and phrase with it.
       ["lingo_items", null], ["lingo_learners", null],
+      // The book (migration 0133): what they told their bots to keep: money owed, things lent, dates, promises.
+      ["book_entries", null],
       // Apple's token for revoking the sign-in (migration 0061), revoked just above.
       ["apple_sign_in", null],
     ];

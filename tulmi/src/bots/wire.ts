@@ -24,6 +24,8 @@ import { calendar, withOwnDays } from "../calendar/index.js";
 import { connectorsPort, type BotPorts, type BotSites, type CodeAsk, type PicturePort } from "./ports.js";
 import { everyday } from "../everyday/index.js";
 import { discover } from "../discover/server.js";
+import { bookService, type Book } from "../book/index.js";
+import { getConfig } from "../config.js";
 
 export interface WireOptions {
   connectors?: Connectors | null;
@@ -32,6 +34,8 @@ export interface WireOptions {
   code?: Code | null;
   call?: CallFn;
   gateway?: GatewayDeps;
+  /** The person's book (src/book), when the server already built it to share with its routes; else built here (null while BOOK is off). */
+  book?: Book | null;
   /** The person's signed-in sites, built after the bots (server.ts): asked for at each run. */
   sites?: () => BotSites | null;
   /** The picture engine, built after the bots (server.ts): asked for at each run. */
@@ -65,6 +69,8 @@ export function botPorts(o: WireOptions): BotPorts {
     discover: discover({ ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}) }),
     // Babbl's own: writing down a word somebody reached for, mid-conversation. buildTools gives it to Babbl alone.
     lingo: lingoWords(),
+    // The person's book (src/book): handed to a built-in bot on its owner's own turn only (run.ts decides), never to a made bot or an API caller.
+    book: o.book !== undefined ? o.book : getConfig().BOOK ? bookService() : null,
     ...(o.sites ? { sites: o.sites } : {}),
     ...(o.pictures ? { pictures: o.pictures } : {}),
   };

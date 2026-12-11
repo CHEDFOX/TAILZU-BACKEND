@@ -63,6 +63,9 @@ export const SCREENS = {
   privacy: "bots.privacy",           // Privacy / DPrivacy
   youSpace: "bots.you.space",        // Your space: what your bots know about you, in sections (screens/you/space.ts; no board)
   youSpaceSection: "bots.you.space.section", // One section of it: its lines and your things (params: id)
+  youBook: "bots.you.book",          // Your book: money owed, things lent, dates, promises, kept exact (screens/you/book.ts; no board)
+  youBookKind: "bots.you.book.kind", // One kind of it: money by person, the rest as entries (params: kind)
+  youBookPerson: "bots.you.book.person", // Everything kept about one person (params: who, a person's key)
   deleteAccount: "bots.delete-account", // DeleteAcct / DDeleteAcct
   apps: "bots.apps",                 // Apps / DApps
   appConnect: "bots.app-connect",    // AppConnect / DAppConnect (params: id)

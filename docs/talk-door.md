@@ -180,6 +180,10 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
   daily cap and the AI permission. The photos they attached go as its references (`server.ts` reads them from their files).
 * **The photo may be the one just sent** (7 Dec): "turn it into a cartoon" a message after the photo sends none of its own, so
   the newest photo on the person's last few turns is the reference (`botsTalk.ts threadPhotos`).
+* **Money, said plainly, is kept by the book** (`book.quick`, docs/book.md): after the picture road and before the orders road, a
+  whole message that is one plain money statement or question ("Rahul owes me 500", "how much does Rahul owe me") is kept or
+  answered by rules with no model and kept on the thread as Talk's. Anything the rules are not sure of goes through the door,
+  where the bot has `book_keep`, `book_find` and `book_change`. Off with `BOOK=false`.
 * **The model can ask for one too** (8 Dec, `bots/tools.ts make_picture`): the words rule above is the fast road. Whenever the
   Cinema bot or Talk answers and the model sees an ask for a picture the rule missed, it makes it with the `make_picture` tool:
   the same engine, the same caps and refusals (a refusal comes back as the tool's words, so the bot can say why). The photo is

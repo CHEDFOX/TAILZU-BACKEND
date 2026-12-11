@@ -41,6 +41,7 @@ import { upiOf } from "../../shell/parse.js";
 import { spacesOn } from "../../botsBots/spacesSwitch.js";
 import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
+import type { Book } from "../../book/index.js";
 import type { OrderOption } from "../../sites/history/types.js";
 import { orderToken } from "../../sites/history/token.js";
 import type { BotsAreaDeps } from "./botsArea.js";
@@ -72,6 +73,11 @@ export interface TalkRoutesParts {
    * at each message, because the server builds it after this route. Null, or absent: an ask to order goes through the door.
    */
   orders?: () => TalkOrders | null;
+  /**
+   * THE BOOK (src/book, docs/book.md), asked for at each message because the switch (BOOK) is read then. Null, or absent: no quick
+   * road for money, and every such message goes through the door, where a built-in bot has the book's tools only when the book is on.
+   */
+  book?: () => Book | null;
 }
 
 /**
@@ -85,6 +91,12 @@ export interface TalkOrders {
 
 /** Who answers with an order: Talk itself, which is where the person asked. */
 const ORDER_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
+
+/** Who answers from the book: Talk itself, which is where the person said it. */
+const BOOK_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
+
+/** The person's offset in minutes, as the device sent it (clamped to the world's), or India's when it did not. */
+const tzOf = (b: Record<string, unknown>): number => (typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330);
 
 /** What Talk needs of the picture engine: one picture from the words, with the person's attached photos as references. */
 export type TalkPictures = PicturePort;
@@ -329,6 +341,22 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         return reply.send({ turns, shell: { bot: PICTURE_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
       }
 
+      // MONEY BETWEEN THEM AND SOMEONE, said plainly ("Rahul owes me 500", "how much does Rahul owe me"): kept or answered by the book's
+      // rules (book/quick.ts), read off the words alone. No model, nothing spent. Anything the rules are not sure of is not taken
+      // here: it goes through the door below, where the bot has the book's own tools.
+      const book = parts.book?.() ?? null;
+      // Not with "@": words meant for someone else are the bot's to read, not a line for the book.
+      if (!chosen && book && !files.length && !asker && !read.forName) {
+        const q = await book.quick(s.user.id, read.message || said, { now: Date.now(), tz: tzOf(b) }).catch(() => null);
+        if (q) {
+          const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
+            said, text: q.text, by: BOOK_BY,
+            ...(session ? { session } : {}),
+          });
+          return reply.send({ turns, shell: { bot: BOOK_BY, text: q.text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
+        }
+      }
+
       // AN ORDER, ASKED FOR: what they usually have, from their own orders on a food site, as a card to tap (src/sites/history).
       // Read off the words alone (no model) and answered with no model either; nothing is spent, and the card only opens the
       // site with the cart filled — they still check it and pay there. With no history to go on, the door answers as before.
@@ -336,7 +364,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const earlier = earlierLines(all);
       const orders = parts.orders?.() ?? null;
       if (!chosen && orders && !files.length && !asker) {
-        const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
+        const tz = tzOf(b);
         let plan = await orders.plan(s.user.id, read.message || said, tz).catch(() => null);
         // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light"): read with the order it answers, so the thread
         // carries on instead of starting over. Only right after Talk's own order turn.

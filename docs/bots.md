@@ -42,6 +42,7 @@ One format for every bot, the four Tailzu ships (defined in `builtin.ts`, `owner
 | --- | --- | --- |
 | `web` | `web_search`, `read_page` | `code/webTools.ts`: the search engine, the page reader, the cache, the daily limits |
 | `research` | `research` | the same: a cited answer from several pages, under the person's daily research runs |
+| `book` (not a skill) | `book_keep`, `book_find`, `book_change` | `book/`: the person's own book (money owed, things lent, dates, promises). Only a built-in bot on the owner's own chat or command turn, and only Talk, Nudj or the bot answering in Talk (`run.ts`); never a made bot or an API caller. docs/book.md |
 | `artifacts` | `artifact_create`, `artifact_update`, `artifact_rewrite` | `artifacts/tools.ts`: a page, a chart or a diagram the person sees beside the chat, with the artifact core's checks |
 | `code` | `code_ask` | the Code bot's chat about the person's project (`docs/code-chat.md`), read-only. **A change to code is the Code bot's own flow**: any other bot tells the person to ask the Code bot, and nothing here starts a job |
 | `files` | `search_knowledge` (when the bot has files) | the bot's files by the question's words; and a file attached to a message is read for a bot that has this skill |

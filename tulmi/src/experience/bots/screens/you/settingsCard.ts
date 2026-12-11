@@ -149,6 +149,7 @@ function pings(d: SettingsData): Node {
 function yourData(ctx: BotsCtx, d: SettingsData): Node {
   return part("Privacy and your data", [
     line({ label: "Your space", sub: "What your bots know about you", onPress: open(SCREENS.youSpace) }),
+    line({ label: "Your book", sub: "Money owed, things lent, dates — kept exact", onPress: open(SCREENS.youBook) }),
     // None while Spaces is switched off (kit hasSpaces).
     ...(hasSpaces(ctx) ? [line({ label: "Spaces and chats", sub: "Family and friends", onPress: open(SCREENS.spaces) })] : []),
     line({ label: "Privacy", sub: "What we keep, and for how long", onPress: open(SCREENS.privacy) }),

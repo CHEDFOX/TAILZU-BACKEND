@@ -1220,6 +1220,10 @@ Nothing else to install: Blender's own glTF, OBJ, STL, PLY and FBX importers are
 in the Supabase SQL editor, after 0131 (it adds one nullable `treatment jsonb` column to `cinema_pictures`; it can be run again). Without it a picture is
 still made and kept, only without how it was read. `CINEMA_TREATMENT` (off | auto | deep, default auto) decides how much a picture is thought about first.
 
+**The book (migration `0133_book.sql`, docs/book.md).** Run `tulmi/supabase/migrations/0133_book.sql` in the Supabase SQL editor (it makes
+`book_entries`). `BOOK` is on by default; without the migration the book's reads and writes fail, so set `BOOK=false` until it is run. Off: no book tools,
+no quick road in Talk, and its routes answer 404 `book_off`.
+
 ### Bots: people's own bots and their API (`BOTS`)
 
 Everything is a bot (the Code bot, Keybot, the Plan bot, the Travel bot), and a person can make their own, each with its own tools, knowledge, memory and an

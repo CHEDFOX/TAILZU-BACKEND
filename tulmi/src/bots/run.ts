@@ -226,6 +226,9 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     bot, userId: r.userId, runId, ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
     ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
     ...(photoIds.length ? { photoIds } : {}),
+    // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
+    // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
+    ...(bot.ownerId === null && (r.surface === "chat" || r.surface === "command") && (bot.slug === "talk" || bot.slug === "plan" || r.everyApp === true) ? { book: true } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}),
   });
   notes.push(...record.notes.splice(0));

@@ -984,6 +984,12 @@ const EnvSchema = z.object({
    */
   LINGO: bool(false),
   /**
+   * THE BOOK (src/book, docs/book.md): what a person tells their built-in bots to keep, by kind (money owed both ways, things lent, dates,
+   * promises, where things are, notes about people), read back exactly with the money added up by code. On by default. Off: no book tools
+   * for any bot, no quick road in Talk, and its routes answer 404 book_off. Needs migration 0133 (book_entries) with Supabase.
+   */
+  BOOK: bool(true),
+  /**
    * WHAT A BOT DRAWS UNDER ITS WORDS (src/show, docs/show.md): after a bot answers in the app's chat, one small call decides whether a choice to tap, a
    * callout, the steps, a table, a chart, next questions or a drawing would help, and draws it from the building blocks the apps already draw (no
    * release). An answer it would not help (a greeting, "Done.") is never asked about, and what it costs comes off the bot's request. Off by
