@@ -14,6 +14,13 @@ import type { BotsDeps } from "./live.js";
 // ===================================================================== the payload (shared/types/api.ts SitesView)
 
 /** One stage as the SITE names it ("Food ready", "Shipped"), never in our words. */
+/**
+ * WHAT THE PERSON CALLS IT. The sites a person signs in to, for the app to work in for them, are their app environment: the
+ * way in is named that, and the page says what it is for and nothing more (no explanation under the search).
+ */
+export const ENV_NAME = "App-environment";
+export const ENV_HEAD = "Create your app environment";
+
 export interface SiteStage { name: string; when?: string; done: boolean }
 
 /** What a page said about one thing. Every field is the site's, and is drawn with where it came from and when. */

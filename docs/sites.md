@@ -104,12 +104,18 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
+**What a person calls it: their App-environment** (11 Dec 2026). The way in, under Connect more in Connected apps and on
+the window's settings card, is the one word **App-environment**; the page's only words of its own are its heading, **Create
+your app environment**, and the search's "Search, or type an address". A row's button is **Add** (and "Added" once it is
+theirs); a sign-in that lands says "Swiggy added". The explanation that used to sit under the search is gone. The names are
+`ENV_NAME` and `ENV_HEAD` in `experience/bots/sites.ts`; the code, the routes and these docs still say "sites".
+
 **The page is the search, and the sites people use under it** (`bots.sites`; the list since 10 Dec 2026, "The directory"
 below). No cards, no checking, no list of what is signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
 settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
-(`screens/sites.ts` `connectedSite`). "Any site" under Connect more is the way in to the search.
+(`screens/sites.ts` `connectedSite`). "App-environment" under Connect more is the way in to the search.
 
-"Connect a site" takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
+The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
 
 1. **The sites we have checked** (`src/sites/catalog.ts` and its directory, `src/sites/directory.ts`): by name, by a slip
    of the keyboard, by what they sell or by what kind of site they are, the person's country's first ("The directory"
@@ -338,6 +344,44 @@ settings and help.
 whose menus are buttons rather than links shows little on its home page, so its map fills in from the account and
 orders pages. Shops that refuse a data-centre address could not be tried from a dev box (seven of eighteen opened);
 they are read on the person's own phone, where they do open.
+
+## When a site changes
+
+Sites redesign: the link to "Your addresses" moves, the orders page gets a new layout, a menu becomes a drawer. X0 reads
+those pages for people, so it has to notice and keep up rather than quietly read nothing for months
+(`src/sites/changes.ts`, 11 Dec 2026). Every read already comes back with the page's address, title and controls, so this
+needs nothing new from the phone, and it works for any site, not only the directory's.
+
+* **A page's shape** (`shapeOf`) is its furniture: the words of its buttons, links and fields, four words and 30 letters at
+  most (anything longer is content), numbers as "#", each hashed to eight letters, plus its path's pattern (ids as ":").
+  Never its words, items, prices or names. **The usual shape** is what two good reads agree on, so one person's items fall
+  away and the site's own furniture stays; it is refreshed from good reads every thirty days.
+* **Three things say a page changed**, pooled across everybody who reads that site: a read **drifts** (less than half the
+  usual shape is on it), a kept address **moved** (it now lands on the front page, or on a page that says not found), or a
+  read **failed** (the reader got nothing usable).
+* **Moved, for one person, is fixed at once:** the address comes off their map and their home page is read again soon, where
+  the site's own link to the page's new address is found (`mapKeep.ts`); an orders page kept for them is forgotten, and the
+  next read hops from home to the site's own "Your orders" again (`history/phone.ts`). The catalog's own orders pages are
+  fixed in the catalog.
+* **Changed** is three reads that drift or moved, from two people (or from the only person who reads that site): logged
+  (`sites: freshbasket.in: its orders page changed`). The reader reads words with a model, not fixed rules, so a new layout
+  usually reads as well as the old: once two reads of the new shape agree and still yield, that is the usual shape now and
+  the page is steady again ("kept up with it"). Three good reads in the old shape settle it too (a sale banner, an outage).
+* **Broken** is changed, and three of the last five reads got nothing: logged as a warning, and that page of that site is
+  **not read for anybody for twelve hours** (`paused`: the dossier's trace and the orders readers skip it), so nobody's model
+  budget goes on a page that yields nothing. Then one read probes it: a probe that yields makes it steady on the shape it
+  has now; one that does not rests it again. What was read before is kept and still shown meanwhile.
+* **Where it is kept:** `site_changes` (migration 0134), one row per site and page, for everybody, like `site_known`; who
+  read a page is a hash of their id, kept only to count distinct readers. One watch is shared by the dossier and the orders
+  reader and loaded at start (`server.ts`).
+* **For operators:** `GET /v1/admin/sites/changes` (x-admin-secret) lists every site page that is changed or broken, the
+  latest first. A broken page is the one to look at: a directory entry whose address or `orders` page needs updating, or a
+  page the reader cannot make sense of. `scripts/verify-site-directory.ts` catches the other kind of change, a site that moved
+  or closed, and is worth running weekly.
+
+**What it does not do yet.** It watches the pages that are read (home, addresses, payments, wishlist, cart, orders); the
+sign-in itself (`PAGE_SHAPE`, `FIND_LOGIN` in `sites/phone.ts`) and the cart and checkout steps are not watched yet, and a
+sign-in that stops being recognised shows only as people failing to connect. A broken page is logged, not paged to anybody.
 
 ## Knowing the site
 

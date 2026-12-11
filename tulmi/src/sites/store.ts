@@ -189,7 +189,8 @@ export class SiteStore {
       if (got) got.ordersUrl = url;
       return;
     }
-    await this.db.from("site_profiles").update({ orders_url: url }).eq("owner_id", ownerId).eq("site", site);
+    // An empty address forgets it (sites/changes.ts: a site that moved its orders page).
+    await this.db.from("site_profiles").update({ orders_url: url || null }).eq("owner_id", ownerId).eq("site", site);
   }
 
   /** The map of this site (sites/map.ts), as it now stands. Only on a login that is there. */

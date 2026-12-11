@@ -1,5 +1,5 @@
 /**
- * FINDING ANY SITE, NOT ONLY THE CATALOG'S (docs/sites.md "Finding a site"). "Connect a site" answers three ways, in this order:
+ * FINDING ANY SITE, NOT ONLY THE CATALOG'S (docs/sites.md "Finding a site"). The App-environment's search ("Create your app environment") answers three ways, in this order:
  *
  *   the catalog    searchSites (catalog.ts): the sites we have checked, found by name ("swiggy"), each with its own sign-in
  *                  page. Said first, and nothing else is said of them: they are the ones we know are the real thing.

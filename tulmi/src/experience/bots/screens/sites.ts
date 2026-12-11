@@ -17,7 +17,7 @@ import {
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
 import {
-  NONE_ALLOWED, PANEL_NO_DRAW, PANEL_NO_OPEN, SIGN_IN_AGAIN, SITES_API,
+  ENV_HEAD, ENV_NAME, NONE_ALLOWED, PANEL_NO_DRAW, PANEL_NO_OPEN, SIGN_IN_AGAIN, SITES_API,
   loadPanel, loadSites, panelOrigin, signOutPath, sitesOn,
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
@@ -132,7 +132,7 @@ function siteRow(o: { face: Node; name: Node; line: Node; connect: Node | null; 
 /** The name and the line under it, from words this server wrote or bound to a search's answer. */
 const nameText = (content: string, bind?: string): Node => text(content, { size: 16, weight: 600, lineHeight: 20, lines: 1, ...(bind ? { bind } : {}) });
 const lineText = (content: string, bind?: string): Node => text(content, { size: 12, color: C.meta, lineHeight: 16, lines: 1, ...(bind ? { bind } : {}) });
-const connectButton = (onPress: ActionRef): Node => button("Connect", onPress, { kind: "secondary", size: "md" });
+const connectButton = (onPress: ActionRef): Node => button("Add", onPress, { kind: "secondary", size: "md" });
 const signInAt = (url: string): ActionRef => ({ kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }) as ActionRef;
 
 /**
@@ -152,7 +152,7 @@ function suggestedBlock(sites: readonly SiteEntry[], connected: ReadonlySet<stri
       name: nameText(e.name),
       line: lineText(rowLine(e.category, e.host)),
       connect: on ? null : connectButton(signInAt(e.signIn)),
-      connected: on ? meta("Connected", { size: 12 }) : null,
+      connected: on ? meta("Added", { size: 12 }) : null,
     });
   });
   return {
@@ -185,7 +185,7 @@ function countryName(cc: string): string | undefined {
  * ("myntra.com"), opened as it was typed. Find (or the return key) also looks a name we do not know up on the web. Every row
  * carries its address under its name, and it is never hidden.
  */
-function findBlock(onPhone: boolean, suggested: Node | null): Node[] {
+function findBlock(suggested: Node | null): Node[] {
   // The country rides on every search, so "food" in Delhi answers Swiggy and in Leeds Deliveroo (state `cc`, sitesPage).
   const search = call("GET", `${SITES_API}/search?q=$state.q&cc=$state.cc`, undefined, {
     assignTo: "found", fail: toast("Couldn't search just now."),
@@ -216,7 +216,7 @@ function findBlock(onPhone: boolean, suggested: Node | null): Node[] {
       // What it is for and its host, so what they are about to sign in to is never a surprise.
       line: lineText("", `${at}.line`),
       connect: { ...connectButton(signIn), visibleIf: { falsy: `${at}.connected` } },
-      connected: { ...meta("Connected", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
+      connected: { ...meta("Added", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
     });
     return { ...(i ? col([divider(), line]) : line), visibleIf: { truthy: `${at}.id` } } as Node;
   };
@@ -231,7 +231,7 @@ function findBlock(onPhone: boolean, suggested: Node | null): Node[] {
     row([
       // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
       // reads as "nothing found". The server answers nothing under two letters. Find and the return key look on the web too.
-      inputBox([field("q", "q", "Search sites, or type an address", { onSubmit: find, onChange: search })]),
+      inputBox([field("q", "q", "Search, or type an address", { onSubmit: find, onChange: search })]),
       button("Find", find, { kind: "secondary", size: "md" }),
     ], { gap: 8, alignItems: "center" }),
     results,
@@ -244,9 +244,6 @@ function findBlock(onPhone: boolean, suggested: Node | null): Node[] {
       visibleIf: { all: [{ truthy: "q" }, { truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
     } as Node,
     ...(suggested ? [suggested] : []),
-    meta(onPhone
-      ? "Connecting opens the site's own sign-in, here. Your sign-in is kept safely with your account and works on all your devices; your password never reaches us."
-      : "Connecting opens the site's own page in a browser that is yours, and you sign in there. Only the slip that keeps you signed in is kept — never your password.", { size: 12, color: C.idle, lines: 3 }),
   ];
 }
 
@@ -259,18 +256,18 @@ interface SitesLoad { on: boolean; connected: string[] }
  * can draw a sign-in gets the page — a Connect that opens a screen the app cannot render is a dead end with a name on it.
  */
 function sitesPage(ctx: BotsCtx, d: SitesLoad): ScreenResponse {
-  const head = title("Connect a site");
-  if (!d.on) return page(ctx, { title: "Connect a site", body: [head, emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
+  const head = title(ENV_HEAD);
+  if (!d.on) return page(ctx, { title: ENV_NAME, body: [head, emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
   const body: Node[] = [head];
   const cc = countryOf({ ...(ctx.locale ? { locale: ctx.locale } : {}), tzOffsetMinutes: ctx.tzOffsetMinutes });
   if (canLive(ctx) || canSiteView(ctx)) {
     const suggested = suggestedBlock(suggestedSites(cc, SUGGESTED), new Set(d.connected), cc);
-    body.push(...findBlock(signsInOnPhone(ctx), suggested));
+    body.push(...findBlock(suggested));
   }
   // The window has no browser of its own to sign in with yet: it says where to connect one.
-  else if (ctx.client === "desktop") body.push(meta("Connect a site from X0 Bot on your phone: Connected apps, then Any site.", { size: 13, color: C.idle, lines: 3 }));
+  else if (ctx.client === "desktop") body.push(meta(`Open ${ENV_NAME} on your phone.`, { size: 13, color: C.idle, lines: 2 }));
   else body.push(meta(PANEL_NO_DRAW, { size: 13, color: C.idle, lines: 3 }));
-  return page(ctx, { title: "Connect a site", body, back: back(), state: { q: "", found: {}, cc: cc ?? "" } });
+  return page(ctx, { title: ENV_NAME, body, back: back(), state: { q: "", found: {}, cc: cc ?? "" } });
 }
 
 // ===================================================================== signed in on the phone (SiteView)
@@ -296,7 +293,7 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   const name = entry?.name ?? site;
   // Their first reads of the site start at once, on its own page (screens/sites/forYou.ts).
   const connected = call("POST", `${SITES_API}/connected`, { site }, {
-    ok: seq(toast(`Connected to ${name}`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
+    ok: seq(toast(`${name} added`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
   return page(ctx, {

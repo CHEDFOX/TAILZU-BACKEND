@@ -19,7 +19,7 @@ sells ("pizza") or by kind ("groceries", "cab", "medicine"), the person's countr
 `searchSites`); a kind's word is never a name ("pizza" in Delhi is Domino's India, not America's Pizza Hut), and anything
 with a scheme in front is an address. Server only, behind `CLOUD_BROWSER` like the rest of sites: the shipped phone app and
 window draw it as they are. No migration. `kindOf` and the dossier's category read a directory entry's category (`categoryOf`:
-Streaming is "other"). docs/sites.md "The directory" and "Logos".
+Streaming is "other"). docs/sites.md "The directory" and "Logos". On screen it is the person's **App-environment** ("Create your app environment", rows say Add). **When a site changes its pages** (`src/sites/changes.ts`, migration 0134 `site_changes`, `GET /v1/admin/sites/changes`): every read is compared with the site's usual shape; a moved page comes off that person's map at once, a redesign is kept up with, and a page that reads nothing is rested for everybody until probed (docs/sites.md "When a site changes"). Run migration 0134.
 Remove this item when it lands.
 
 ## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)

@@ -84,7 +84,9 @@ describe("bots.sites", () => {
     expect(lintTree(s.root!)).toEqual([]);
     const nodes = walk(s.root!);
     const texts = nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? ""));
-    expect(texts).toContain("Connect a site");
+    expect(texts).toContain("Create your app environment");
+    // The page says what it is for, and nothing more: no explanation under the search.
+    expect(texts.some((t) => t.startsWith("Connecting opens"))).toBe(false);
     expect(nodes.some((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")).toBe(true);
     // Nothing a watch or a sign-in would have drawn. The one read is which sites they have (a suggested one says "Connected").
     for (const gone of ["Behrouz Biryani", "Happening now", "Signed in", "For you", "Done", "Nothing to keep an eye on right now.", "Watch orders", "Forget"]) {
@@ -95,10 +97,10 @@ describe("bots.sites", () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/botsapp/bots/sites"]);
   });
 
-  it("the window says where to connect one, lint clean", async () => {
+  it("the window says where to make one, lint clean", async () => {
     const d = await draw("desktop", {});
     expect(lintTree(d.s.root!)).toEqual([]);
-    expect(d.texts).toContain("Connect a site from X0 Bot on your phone: Connected apps, then Any site.");
+    expect(d.texts).toContain("Open App-environment on your phone.");
   });
 
   it("with the switch off it draws the not-switched-on page rather than failing", async () => {
@@ -378,8 +380,8 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     expect(d.labels).not.toContain("Watch orders");
     const acts = JSON.stringify(d.nodes.flatMap((n) => Object.values(n.on ?? {})));
     expect(acts).toContain('"method":"DELETE","path":"/v1/botsapp/bots/sites/swiggy.com"');
-    // The way to the search, beside the apps there are to connect.
-    expect(d.labels).toContain("Any site");
+    // The way in to their app environment, beside the apps there are to connect: its name, and nothing more.
+    expect(d.labels).toContain("App-environment");
     expect(acts).toContain('"screenId":"bots.sites"');
   });
 
@@ -406,15 +408,15 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     resetConfigForTests();
     const off = await apps(PANEL_CAN, VIEW);
     expect(off.labels).not.toContain("Swiggy");
-    expect(off.labels).not.toContain("Any site");
+    expect(off.labels).not.toContain("App-environment");
   });
 
   it("a site is added by searching for it, and only with the panel", async () => {
     const fresh = { ...VIEW, canAdd: ["swiggy.com", "zomato.com"], logins: [{ site: "swiggy.com", who: "Rahul" }] };
     const on = await drawWith(PANEL_CAN, { "GET /v1/botsapp/bots/sites": fresh });
     expect(lintTree(on.s.root!)).toEqual([]);
-    expect(on.labels).toContain("Connect a site");
-    expect(on.labels).toContain("Connect");
+    expect(on.labels).toContain("Create your app environment");
+    expect(on.labels).toContain("Add");
     // A field, not a list of hosts: the name picks the site, and the answer fills the rows.
     const nodes = walk(on.s.root!);
     expect(nodes.some((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")).toBe(true);
@@ -432,7 +434,7 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     expect(JSON.stringify(findButton?.on?.onPress ?? null)).toContain("&web=1");
     // Any site: a name or an address. A row shows its address and nothing more about it; nothing found says what to try.
     const all = JSON.stringify(on.s);
-    expect(all).toContain("Search sites, or type an address");
+    expect(all).toContain("Search, or type an address");
     // What it is for and its address, always: the line under the name is "Food · swiggy.com" (find.ts rowLine).
     expect(all).toContain("found.results.0.line");
     expect(all).not.toContain(".note");

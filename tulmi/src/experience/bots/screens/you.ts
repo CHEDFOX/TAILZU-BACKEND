@@ -21,7 +21,7 @@ import { loadDossiers, type DossierGroup } from "./sites/dossier.js";
 import type { DossierView } from "../../../sites/dossier/types.js";
 import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
 import { appIconNode } from "../../appIcons.js";
-import { loadSites, type SiteLoginView } from "../sites.js";
+import { ENV_NAME, loadSites, type SiteLoginView } from "../sites.js";
 import { forYouScreens } from "./sites/forYou.js";
 import { orderScreens } from "./sites/order.js";
 import { siteActScreens } from "./sites/act.js";
@@ -556,12 +556,12 @@ function siteRow(ctx: BotsCtx, l: SiteLoginView, view?: DossierView): Node {
   ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 });
 }
 
-/** The way to the search (bots.sites): any site, by its name or address. The only way in to it from the app. */
+/** The way in to their app environment (bots.sites): its name and nothing more. The only way in to it from the app. */
 function anySiteRow(): Node {
   return row([
     appIcon("Site"),
-    col([text("Any site", { size: 15 }), meta("By its name or address", { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
-    text("Connect", { size: 14, weight: 600 }),
+    col([text(ENV_NAME, { size: 15 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
+    text("Open", { size: 14, weight: 600 }),
   ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.sites));
 }
 

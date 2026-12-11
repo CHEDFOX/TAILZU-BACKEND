@@ -73,6 +73,7 @@ import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
 import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
 import { SiteHistories } from "./sites/history/service.js";
+import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
 import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
@@ -165,6 +166,7 @@ import { startTrustSweeper } from "./trust/sweeper.js";
 import { TRUST_DEFAULTS } from "./trust/defaults.js";
 import { registerTrustRoutes } from "./routes/trust/trust.js";
 import { registerAdminTrustRoutes } from "./routes/admin/trust.js";
+import { registerAdminSitesRoutes } from "./routes/admin/sites.js";
 import { installSlowCheck } from "./guard/limiter.js";
 import { installHoldCheck } from "./you/usage.js";
 import { initPush, notifyApproval, notifyBot, notifyCodeJob, pushEngine, registerPushRoutes } from "./push/index.js";
@@ -653,7 +655,13 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       const page = await readPage(url, { maxChars, purpose: "user" }).catch(() => null);
       return page ? { url: page.finalUrl || page.url, text: page.text } : null;
     };
+    // One watch over every site's pages, shared by the orders reader and the dossier: when a site changes a page, the reads
+    // that follow notice it, keep up with it, or rest it (sites/changes.ts, docs/sites.md "When a site changes").
+    const siteChanges = new ChangeWatch({ store: new ChangeStore(), log: (level, fields, msg) => app.log[level](fields, `sites: ${msg}`) });
+    await siteChanges.load();
+    registerAdminSitesRoutes(app, { rateLimit: AUTHED_RL }, siteChanges);
     const histories = new SiteHistories({
+      changes: siteChanges,
       read: { maxPaise: SITE_ORDERS_PAISE },
       taste: { maxPaise: SITE_TASTE_PAISE },
       discover: {
@@ -673,7 +681,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     // What is known of them on each site (src/sites/dossier, docs/sites.md "Knowing the site"): where it delivers to, how
     // they can pay, what they saved and have in the cart, read on their phone from time to time. What is known of the sites
     // themselves (what each is for, where its search is) is read into memory before the server listens.
-    const dossiers = new SiteDossiers({ facts: { maxPaise: SITE_FACTS_PAISE } });
+    const dossiers = new SiteDossiers({ changes: siteChanges, facts: { maxPaise: SITE_FACTS_PAISE } });
     await dossiers.load();
     // Where they are, for a site: what the site delivers to or they said, else the area their orders went to (taste/profile.ts).
     const nearFor = async (userId: string, site: string): Promise<string | undefined> => {
@@ -740,7 +748,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, {
       sites, ...(panels ? { panels } : {}),
-      // A site's name we do not know, looked up on Find ("Connect a site", sites/find.ts webSites).
+      // A site's name we do not know, looked up on Find (the App-environment's search, sites/find.ts webSites).
       webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
       forget: forgetLearned,
     });
