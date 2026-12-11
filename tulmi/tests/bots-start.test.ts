@@ -11,7 +11,7 @@ const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
 const { SCREENS } = await import("../src/experience/bots/ids.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
 const { builtinBots } = await import("../src/bots/builtin.js");
-const { CINEMA_3D_LINE, GROUPED_SLUGS, NOT_TILED, START_LINES, START_TILE_HEIGHT, START_STAGE, START_FIT_HEIGHT, START_FIT_TOP_HEIGHT, START_SUB_LINES } = await import("../src/experience/bots/screens/bots/botsStart.js");
+const { CINEMA_3D_LINE, GROUPED_SLUGS, NOT_TILED, START_LINES, START_TILE_HEIGHT, START_STAGE, START_TOP_STAGE, START_FIT_HEIGHT, START_PAD, START_SUB_LINES, BLANK_NAME } = await import("../src/experience/bots/screens/bots/botsStart.js");
 
 const build = (client: "phone" | "desktop", can: (c: string) => boolean = () => true) => buildBotsScreen({
   screenId: SCREENS.start, client, params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
@@ -43,30 +43,39 @@ describe("Start something", () => {
     expect(specs.filter((x) => x.slug === "make").length).toBe(1);
   });
 
-  it("a build that can: the bot keeps the top of the card, and the card ends just below its line", async () => {
+  it("a build that can: the name on top of each card, the bot under it, the card ending just below its line; all from the server", async () => {
     for (const client of ["phone", "desktop"] as const) {
-      const tiles = walk((await build(client, (c) => c !== "BotTilesNameTop")).root!).filter((n) => n.type === "BotTiles");
+      const root = (await build(client)).root!;
+      const tiles = walk(root).filter((n) => n.type === "BotTiles");
       expect(tiles.length).toBeGreaterThan(0);
       for (const t of tiles) {
-        expect(t.props!.stage).toBe(START_STAGE);
+        // One card a BotTiles, so the name laid over it never depends on how the card above wrapped.
+        const specs = t.props!.tiles as Array<{ name: string; label: string; sub: string }>;
+        expect(specs.length).toBe(1);
+        // The tile's own name is a blank line; the real one is in its label for a screen reader.
+        expect(specs[0]!.name).toBe(BLANK_NAME);
+        expect(specs[0]!.label.length).toBeGreaterThan(specs[0]!.sub.length);
+        expect(t.props!.stage).toBe(START_TOP_STAGE);
+        expect(START_TOP_STAGE).toBeGreaterThan(START_STAGE);
         expect(t.props!.subLines).toBe(START_SUB_LINES);
         // The least a card with one line takes: a longer line grows its own card, and none is padded out for three.
         expect(t.props!.height).toBe(START_FIT_HEIGHT);
-        expect(START_FIT_HEIGHT).toBeLessThanOrEqual(START_STAGE + 20 + 12 + 16 + 22);
         expect(t.props!.nameTop).toBeUndefined();
       }
+      // Each card's name, over its top, that a tap goes through.
+      const cards = walk(root).filter((n) => n.type !== "BotTiles" && (n.children ?? []).some((k) => (k as { type: string }).type === "BotTiles"));
+      expect(cards.length).toBe(tiles.length);
+      const names = cards.map((c) => (c.children as Array<{ type: string; props?: { content?: string }; style?: Record<string, unknown> }>).find((k) => k.type === "Text")!);
+      for (const n of names) {
+        expect(n.style).toMatchObject({ position: "absolute", top: START_PAD + 1, left: START_PAD + 1, pointerEvents: "none", textTransform: "uppercase" });
+      }
+      // Make a bot first, then the bots.
+      expect(names[0]!.props!.content).toBe("Make a bot");
+      expect(names.map((n) => n.props!.content)).toContain("Nudj");
     }
   });
 
-  it("a build that draws it gets the name at the top of the card, above the bot", async () => {
-    const tiles = walk((await build("phone")).root!).filter((n) => n.type === "BotTiles");
-    for (const t of tiles) {
-      expect(t.props!.nameTop).toBe(true);
-      expect(t.props!.height).toBe(START_FIT_TOP_HEIGHT);
-    }
-  });
-
-  it("has no subtext under the title, no Done at the foot, and keeps Back at the top on the phone", async () => {
+  it("has no subtext under the title, no Done at the foot, and keeps Back at the top", async () => {
     const s = await build("phone");
     const all = JSON.stringify(s);
     expect(all).not.toContain("Or just say it in Xobe");
