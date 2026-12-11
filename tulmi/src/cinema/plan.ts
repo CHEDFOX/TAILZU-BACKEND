@@ -17,13 +17,16 @@
  */
 import type { RoleId } from "../principles/roles.js";
 import { laneBrief } from "./producer.js";
-import { depthFor, tellMaker, understand, type AskFn, type Treatment } from "./treatment/index.js";
+import { depthFor, tellMaker, thinkerFor, understand, type AskFn, type Treatment } from "./treatment/index.js";
+import { holdPaise } from "./treatment/hold.js";
 import { ANGLES, LINKS, MOVES, SHOT_SIZES, type Angle, type Aspect, type Bible, type Lane, type Character, type Line, type Link, type Move, type Place, type Script, type ShotCard, type ShotSize } from "./types.js";
 
 /** One model call. The service turns it into callModel with json: true. */
 export type Think = (o: {
   purpose: string;
-  tier: "strong" | "cheap" | "vision";
+  tier: "strong" | "cheap" | "code" | "vision";
+  /** How hard it thinks, instead of the tier's own level. */
+  reasoning?: "none" | "low" | "medium" | "high";
   /** Who the model is for this call (principles/roles.ts). The door composes it; no caller writes a system prompt. */
   role: RoleId;
   user: string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "input_audio"; input_audio: { data: string; format: "mp3" | "wav" } })[];
@@ -405,8 +408,6 @@ function keepRefs(next: Bible, before: Bible): void {
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Understanding the request before the director writes (treatment/understand.ts).
 
-/** What the treatment may spend answering, in paise, beside the 3,000 the director is given: a light read is a small model's, a deep one a strong model's with room to reason. */
-export const READ_CAP = { light: 300, deep: 2000 } as const;
 
 /** What a film's request is, said to the treatment as short settled lines (a clip is one moment, not a story). */
 export interface ReadAsk {
@@ -424,9 +425,11 @@ export interface ReadAsk {
 }
 
 /** The model call the treatment makes, through this engine's own `Think`, and what it cost. */
-export function askThrough(think: Think, tally: { usd: number }): AskFn {
+export function askThrough(think: Think, tally: { usd: number }, roomPaise?: number): AskFn {
   return async (o) => {
-    const r = await think({ purpose: o.purpose, tier: o.tier, role: o.role, user: o.user, maxTokens: o.maxTokens, capPaise: o.tier === "strong" ? READ_CAP.deep : READ_CAP.light });
+    if (roomPaise !== undefined && roomPaise < holdPaise(o)) return null;   // a day that cannot hold its worst case is not asked
+    // The cap is the call's own worst case (treatment/hold.ts): a hand-set cap under it would have the gateway refuse the call.
+    const r = await think({ purpose: o.purpose, tier: o.tier, reasoning: o.reasoning, role: o.role, user: o.user, maxTokens: o.maxTokens, capPaise: holdPaise(o) });
     tally.usd += r.usd ?? 0;
     return r.json ?? r.text;
   };
@@ -444,6 +447,7 @@ export async function readRequest(ask: AskFn, a: ReadAsk): Promise<Treatment | n
   return understand(ask, {
     kind: "film",
     depth,
+    thinker: thinkerFor({ kind: "film", tier: a.tier, lane: a.lane }),
     request: a.idea,
     given: [`About ${a.length} seconds`, `Frame ${a.aspect}`, `Language unless the request says otherwise: ${a.language}`, laneBrief(a.lane).replace(/^FORMAT: /, "")],
     own: [...a.cast.map((c) => c.name), ...a.places.map((p) => p.name)],

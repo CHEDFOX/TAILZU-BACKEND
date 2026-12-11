@@ -38,7 +38,7 @@ import { makePicture, meanOf, readAsk, treatmentMode, understandPicture } from "
 import { propose, type Proposal } from "./propose.js";
 import { compareSaid, spellNumbers, type Heard } from "./voiceCheck.js";
 import { howRead, publicFilm, publicPicture, type FilmPublic, type HowRead, type PictureView } from "./public.js";
-import { askThrough, direct, READ_CAP, readDepth, readRequest, revise, type ReadAsk, type Think } from "./plan.js";
+import { askThrough, direct, readDepth, readRequest, revise, type ReadAsk, type Think } from "./plan.js";
 import { SCREEN_CAP, SCREEN_FRAMES, screen } from "./screening.js";
 import { treatmentFrom, type Treatment } from "./treatment/index.js";
 import { afterCheck, MAX_TRIES, mean, parseVerdict, PROVIDER_FAILS, shotFacts } from "./qc.js";
@@ -369,10 +369,11 @@ export class CinemaService {
   private async read(userId: string, id: string, a: Omit<ReadAsk, "mode">): Promise<Treatment | null> {
     const ask: ReadAsk = { ...a, mode: this.d.treatment ?? "off" };
     const depth = readDepth(ask);
-    if (depth === "none" || this.spentToday(userId) + READ_CAP[depth] > this.d.dailyPaise) return null;
+    if (depth === "none") return null;
     const tally = { usd: 0 };
     try {
-      const t = await asPerson(userId, () => readRequest(askThrough(this.d.think(userId), tally), ask));
+      const room = this.d.dailyPaise - this.spentToday(userId);
+      const t = await asPerson(userId, () => readRequest(askThrough(this.d.think(userId), tally, room), ask));
       if (t || tally.usd > 0) await this.update(userId, id, (x) => { if (t) x.treatment = t; this.spend(x, x, tally.usd); });
       return t;
     } catch {

@@ -11,18 +11,18 @@
  * IT CAN ONLY IMPROVE A SCENE. Setting off, a depth of none, a budget that will not hold it, a refused call or an answer nothing
  * could be read from: null, and the loop prompts and spends exactly as it did before treatments existed.
  *
- * WHY THE MONEY RULE IS THE ONE IT IS. A scene's whole cap is CINEMA_CAP_PAISE (400 by default), raised for a complex job only after
- * the plan, so the treatment cannot count on that. At the tiers' own prices a deep call (about 4,300 tokens in, up to 6,000 out, on
- * the strong tier at $3 and $15 a million) is about 910 paise at worst, more than twice the default cap; a light one (cheap tier, 1,400 out)
- * is 77. Spent paise are what the loop counts, but the worst case is what a call must be able to afford, so that is what is tested.
+ * WHO THINKS, AND WHY THE MONEY RULE IS THE ONE IT IS. A scene's whole cap is CINEMA_CAP_PAISE (400 by default), raised for a complex job
+ * only after the plan. A 3D scene is thought through by the `code` tier's reasoning models (treatment/understand.ts thinkerFor), with
+ * every craft page for a deep read, so a scene gets deep thinking at a small model's price.
+ * The gateway still holds each call to its worst case at the tier's LISTED price (treatment/hold.ts), and the cheap tiers' listed price
+ * is set about ten times above what their models cost (code/brain/tiers.ts HAIKU_IN): a deep read lists at about 300 paise and bills a
+ * few. So the build's half of the cap (BUILD_SHARE) is kept only against the strong tier, whose listed price is its real one; a call on
+ * the code tier is made when its worst case fits in what is left. What it really cost is what is added to the spend, as for every call.
  */
 import { z } from "zod";
-import { getConfig } from "../../config.js";
-import { charsOf, worstCasePaise } from "../../code/brain/money.js";
-import { DEFAULT_TIERS, tierSettings } from "../../code/brain/tiers.js";
 import { askJson, cut, type ModelCtx } from "../../code/work/model.js";
-import { compose } from "../../principles/index.js";
-import { askText, depthFor, tellPerson, treatmentFrom, understand, TOKENS, type AskFn, type Depth, type Treatment } from "../treatment/index.js";
+import { askText, callFor, depthFor, tellPerson, thinkerFor, treatmentFrom, understand, type AskFn, type Depth, type Thinker, type Treatment } from "../treatment/index.js";
+import { holdPaise } from "../treatment/hold.js";
 import type { Spend } from "./props.js";
 
 /** What the build keeps, as a share of the cap, after the treatment's worst case is taken out of what is left. */
@@ -31,31 +31,20 @@ export const BUILD_SHARE = 0.5;
 /** The answer is read by `normalize`, not by zod: any object will do here. */
 const Anything = z.object({}).passthrough();
 
-/** The tiers' prices and the exchange rate as the gateway has them; the stock ones where no config can be read. */
-function prices(tier: "strong" | "cheap"): { usdPerMIn: number; usdPerMOut: number; fx: number } {
-  try {
-    const t = tierSettings(tier);
-    return { usdPerMIn: t.usdPerMIn, usdPerMOut: t.usdPerMOut, fx: getConfig().CODE_USD_INR };
-  } catch {
-    return { usdPerMIn: DEFAULT_TIERS[tier].usdPerMIn, usdPerMOut: DEFAULT_TIERS[tier].usdPerMOut, fx: 88 };
-  }
-}
-
-/** The most one understanding call may cost, in paise: the role and what it is shown going in, all of the answer's room coming out. */
-export function costOf(depth: Exclude<Depth, "none">, user: string): number {
-  const tier = depth === "deep" ? "strong" : "cheap";
-  const p = prices(tier);
-  const chars = charsOf(compose("cinema_treatment", [{ role: "user" as const, content: user }]));
-  return worstCasePaise({ chars, maxTokens: TOKENS[depth], usdPerMIn: p.usdPerMIn, usdPerMOut: p.usdPerMOut }, p.fx);
+/** The most one understanding call may cost, in paise, at the tier's listed price: the gateway's own sum (treatment/hold.ts). */
+export function costOf(depth: Exclude<Depth, "none">, user: string, thinker: Thinker = "flash"): number {
+  const c = callFor(depth, thinker);
+  return holdPaise({ tier: c.tier, maxTokens: c.maxTokens, user });
 }
 
 /**
  * The depth the money allows. `room` is what is left of the cap (none: no cap, so the wish stands). A call is afforded when its worst
  * case fits in the room and leaves the build at least BUILD_SHARE of the cap; the next step down is tried when it does not.
  */
-export function depthWithin(want: Depth, o: { room?: number; cap?: number; deep: number; light: number }): Depth {
+export function depthWithin(want: Depth, o: { room?: number; cap?: number; deep: number; light: number; thinker?: Thinker }): Depth {
   if (want === "none" || o.room === undefined || o.cap === undefined) return want;
-  const holds = (cost: number): boolean => o.room! - cost >= o.cap! * BUILD_SHARE;
+  const keep = o.thinker === "strong" ? o.cap * BUILD_SHARE : 0;
+  const holds = (cost: number): boolean => o.room! - cost >= keep;
   if (want === "deep" && holds(o.deep)) return "deep";
   return holds(o.light) ? "light" : "none";
 }
@@ -81,6 +70,7 @@ export function namedIn(ask: string, library: readonly string[]): string[] {
 
 export async function treatIt(ctx: ModelCtx, o: TreatIt): Promise<Treatment | null> {
   if (o.mode === "off") return null;
+  const thinker = thinkerFor({ kind: "scene" });   // a scene has no quality tier: a reasoning model at a small price, with every craft page
   const library = o.library ?? [];
   const refs = (o.brief ? 1 : 0) + namedIn(o.ask, library).length;
   const want = depthFor({ kind: "scene", chars: o.ask.length, refs, mode: o.mode });
@@ -92,22 +82,22 @@ export async function treatIt(ctx: ModelCtx, o: TreatIt): Promise<Treatment | nu
     ...(o.brief ? { refs: [`a picture of the idea, read as: ${cut(o.brief.replace(/\s+/g, " "), 300)}`] } : {}),
     ...(library.length ? { own: library } : {}),
   };
-  const cost = { deep: costOf("deep", askText({ ...body, depth: "deep" })), light: costOf("light", askText({ ...body, depth: "light" })) };
+  const cost = { deep: costOf("deep", askText({ ...body, depth: "deep" }), thinker), light: costOf("light", askText({ ...body, depth: "light" }), thinker) };
   const cap = o.spend.cap;
-  const depth = depthWithin(want, { ...(cap !== undefined ? { room: cap - o.spend.paise, cap } : {}), ...cost });
+  const depth = depthWithin(want, { ...(cap !== undefined ? { room: cap - o.spend.paise, cap } : {}), ...cost, thinker });
   if (depth === "none") return null;
 
   // One call, counted like every other: its paise go on the creation's spend. A deep one may be dearer than the gateway's per-call
   // hold (the base cap) allows, so its own hold is its worst case, which the room has already been shown to cover.
   const own: ModelCtx = typeof ctx.budget === "object" && typeof ctx.budget.maxPaise === "number" ? { ...ctx, budget: { maxPaise: Math.max(ctx.budget.maxPaise, cost[depth]) } } : ctx;
   const ask: AskFn = async (a) => {
-    const got = await askJson(own, { tier: a.tier, role: a.role, purpose: a.purpose, user: a.user, schema: Anything, maxTokens: a.maxTokens });
+    const got = await askJson(own, { tier: a.tier, reasoning: a.reasoning, role: "cinema_treatment", purpose: a.purpose, user: a.user, schema: Anything, maxTokens: a.maxTokens });
     if (!got.ok) return null;
     o.spend.paise += got.paise;
     return got.value;
   };
   o.onAsk?.();
-  return understand(ask, { ...body, depth });
+  return understand(ask, { ...body, depth, thinker });
 }
 
 /** What one prop is told: what the piece is for, what their words fix, the approach. Not the craft's page, hazards or checks. */

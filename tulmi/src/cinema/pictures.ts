@@ -22,7 +22,8 @@
  */
 import { getConfig } from "../config.js";
 import { plain } from "./compile.js";
-import { depthFor, missedOf, tellEye, tellMaker, tellRetry, treatmentFrom, understand, type Depth, type Treatment } from "./treatment/index.js";
+import { depthFor, missedOf, tellEye, tellMaker, tellRetry, thinkerFor, treatmentFrom, understand, type Depth, type Treatment } from "./treatment/index.js";
+import { holdPaise } from "./treatment/hold.js";
 import { IMAGE_KINDS, routeImage, type CatalogImageModel, type ImageAsk, type ImageKind } from "./imageModels.js";
 import type { Think } from "./plan.js";
 import type { Character, Tier } from "./types.js";
@@ -240,14 +241,6 @@ async function look(d: PictureDeps, g: { bytes: Buffer; type: string }, p: Pictu
   return { verdict: parseImageVerdict(r.json ?? r.text, p.treatment), usd: r.usd ?? 0 };
 }
 
-/**
- * What each depth may spend on being understood, in paise. The gateway refuses a call whose WORST case passes its cap (every token of
- * its room written: treatment/understand.ts TOKENS), so these are set above that worst case, not at what a call usually costs: about
- * 80 for a light read on the cheap tier and about 920 for a deep one on the strong tier, with room for a long request and its photos.
- * A cap under the worst case would have every such call refused, silently, and no picture would ever be understood at that depth.
- */
-export const TREATMENT_CAP = { light: 150, deep: 1_100 } as const;
-
 /** Which of their cast the words name: the engine cannot know it from the brief (it is not written yet), so it reads the names. */
 const castNamed = (words: string, cast: readonly Character[]): Character[] => {
   const w = words.toLowerCase();
@@ -278,8 +271,7 @@ export async function understandPicture(think: Think, u: UnderstandPicture): Pro
   const named = castNamed(u.words, u.cast);
   const depth: Depth = depthFor({ kind: "picture", tier: u.tier, chars: u.words.length, refs: u.photos + named.length, mode: u.mode });
   if (depth === "none") return null;
-  const cap = TREATMENT_CAP[depth];
-  if (u.roomPaise !== undefined && u.roomPaise < cap) return null;
+  const thinker = thinkerFor({ kind: "picture", tier: u.tier });
   const refs = [
     ...(u.photos ? [`${u.photos === 1 ? "a photo" : `${u.photos} photos`} they sent, to be changed or used as the reference, as their words say`] : []),
     ...(u.for3d ? ["this picture is the first step of a 3D idea: it will be built in 3D afterwards, so it shows the whole thing plainly"] : []),
@@ -287,11 +279,14 @@ export async function understandPicture(think: Think, u: UnderstandPicture): Pro
   try {
     return await understand(
       async (a) => {
-        const r = await think({ purpose: a.purpose, tier: a.tier, role: a.role, user: a.user, maxTokens: a.maxTokens, capPaise: cap });
+        // The cap is the call's own worst case (treatment/hold.ts); a day that cannot hold it is not asked.
+        const cap = holdPaise(a);
+        if (u.roomPaise !== undefined && u.roomPaise < cap) return null;
+        const r = await think({ purpose: a.purpose, tier: a.tier, reasoning: a.reasoning, role: a.role, user: a.user, maxTokens: a.maxTokens, capPaise: cap });
         return r.json ?? r.text;
       },
       {
-        kind: "picture", depth, request: u.words,
+        kind: "picture", depth, thinker, request: u.words,
         given: [...(u.aspect ? [`Frame ${u.aspect}`] : []), `Quality: ${u.tier}`],
         ...(refs.length ? { refs } : {}),
         ...(u.cast.length ? { own: u.cast.map((c) => c.name) } : {}),

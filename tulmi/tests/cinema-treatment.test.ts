@@ -14,7 +14,7 @@ import { CRAFT as VIDEO_CRAFT } from "../src/cinema/models.js";
 import { IMAGE_CRAFT } from "../src/cinema/imageModels.js";
 import { CRAFTS, craftIndex, craftOf, craftPage, craftsFor, OPEN, TOOLS } from "../src/cinema/treatment/craft.js";
 import {
-  askText, depthFor, EYE_FIELD, LIMITS, missedOf, normalize, tellEye, tellMaker, tellPerson, tellRetry, TOKENS, treatmentFrom, understand,
+  askText, callFor, depthFor, EYE_FIELD, thinkerFor, LIMITS, missedOf, normalize, tellEye, tellMaker, tellPerson, tellRetry, TOKENS, treatmentFrom, understand,
   type AskFn, type Kind, type Treatment,
 } from "../src/cinema/treatment/index.js";
 
@@ -40,6 +40,27 @@ const made = (over: Record<string, unknown> = {}, kind: Kind = "picture"): Treat
   if (!t) throw new Error("the sample answer did not read");
   return t;
 };
+
+describe("thinkerFor and callFor: who thinks, and what one call is", () => {
+  it("keeps the strong model for what steers expensive work: a premium job, a film longer than a clip", () => {
+    expect(thinkerFor({ kind: "picture", tier: "premium" })).toBe("strong");
+    expect(thinkerFor({ kind: "scene", tier: "premium" })).toBe("strong");
+    expect(thinkerFor({ kind: "film", tier: "standard", lane: "short" })).toBe("strong");
+    expect(thinkerFor({ kind: "film", tier: "standard", lane: "film" })).toBe("strong");
+  });
+  it("has everything else thought through by a reasoning model at a small price", () => {
+    expect(thinkerFor({ kind: "picture", tier: "standard" })).toBe("flash");
+    expect(thinkerFor({ kind: "scene" })).toBe("flash");
+    expect(thinkerFor({ kind: "film", tier: "standard", lane: "clip" })).toBe("flash");
+    expect(thinkerFor({ kind: "film", tier: "standard" })).toBe("flash");
+  });
+  it("gives each pairing its tier, its effort and its room; every one of them reasons", () => {
+    expect(callFor("deep", "strong")).toEqual({ tier: "strong", reasoning: "high", maxTokens: TOKENS.strong });
+    expect(callFor("deep", "flash")).toEqual({ tier: "code", reasoning: "high", maxTokens: TOKENS.deep });
+    expect(callFor("light", "flash")).toEqual({ tier: "code", reasoning: "low", maxTokens: TOKENS.light });
+    expect(callFor("light", "strong")).toEqual({ tier: "strong", reasoning: "low", maxTokens: TOKENS.light });
+  });
+});
 
 describe("depthFor: how much thinking a request gets", () => {
   it("is none when the setting is off, whatever the job", () => {
@@ -233,6 +254,17 @@ describe("treatmentFrom: a kept treatment read back", () => {
 });
 
 describe("askText: what the understanding model is shown", () => {
+  it("puts what is the same for a kind and depth first and the request last, so a provider's prompt cache keeps all of the start", () => {
+    for (const depth of ["light", "deep"] as const) {
+      const one = askText({ kind: "picture", depth, request: "a bottle of perfume on wet slate", given: ["Frame 4:5"] });
+      const two = askText({ kind: "picture", depth, request: "a logo for a chai stall called Kadak", own: ["Ravi"] });
+      const shared = one.slice(0, one.indexOf("They want"));
+      expect(shared.length).toBeGreaterThan(depth === "deep" ? 8_000 : 1_000);
+      expect(two.startsWith(shared)).toBe(true);
+      expect(one.lastIndexOf("a bottle of perfume")).toBeGreaterThan(one.indexOf("open: "));
+    }
+  });
+
   const ask = (kind: Kind, depth: "light" | "deep", more: Record<string, unknown> = {}) => askText({ kind, depth, request: "a bottle of oil", ...more });
 
   it("shows the craft index, not the pages, when light", () => {
@@ -318,20 +350,26 @@ describe("understand: the one call", () => {
   };
   const req = { request: "a bottle of oil" };
 
-  it("asks the strong tier with the deep room to reason when deep", async () => {
+  it("thinks hard on a reasoning model at a small price when deep, unless told the strong model thinks", async () => {
     const { fn, calls } = fake(GOOD);
     const t = await understand(fn, { kind: "picture", depth: "deep", ...req });
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ tier: "strong", role: "cinema_treatment", purpose: "cinema.treatment.picture", maxTokens: TOKENS.deep });
+    expect(calls[0]).toMatchObject({ tier: "code", reasoning: "high", role: "cinema_treatment", purpose: "cinema.treatment.picture", maxTokens: TOKENS.deep });
     expect(calls[0]!.user).toBe(askText({ kind: "picture", depth: "deep", ...req }));
     expect(t?.depth).toBe("deep");
     expect(t?.idea).toBe(GOOD.idea);
   });
 
-  it("asks the cheap tier with the small room when light", async () => {
+  it("asks the strong model, thinking hard with the most room, when it is the thinker", async () => {
+    const { fn, calls } = fake(GOOD);
+    await understand(fn, { kind: "film", depth: "deep", thinker: "strong", ...req });
+    expect(calls[0]).toMatchObject({ tier: "strong", reasoning: "high", maxTokens: TOKENS.strong });
+  });
+
+  it("still reasons, briefly and with a small room, when light: no read is made by a model that does not think", async () => {
     const { fn, calls } = fake(GOOD);
     const t = await understand(fn, { kind: "scene", depth: "light", ...req });
-    expect(calls[0]).toMatchObject({ tier: "cheap", purpose: "cinema.treatment.scene", maxTokens: TOKENS.light });
+    expect(calls[0]).toMatchObject({ tier: "code", reasoning: "low", purpose: "cinema.treatment.scene", maxTokens: TOKENS.light });
     expect(t).toMatchObject({ kind: "scene", depth: "light" });
   });
 

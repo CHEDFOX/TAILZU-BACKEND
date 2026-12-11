@@ -27,6 +27,7 @@ import { SCREEN_CAP, wantsScreening } from "../src/cinema/screening.js";
 import { CinemaService, type CinemaDeps, type MediaPorts } from "../src/cinema/service.js";
 import { MemoryCinemaStore } from "../src/cinema/store.js";
 import { normalize, tellEye, tellMaker, treatmentFrom, type Treatment } from "../src/cinema/treatment/index.js";
+import { holdPaise } from "../src/cinema/treatment/hold.js";
 import type { Film } from "../src/cinema/types.js";
 import { bible, imageModels, jobModels, shots, videoModels } from "./cinema-rig.js";
 
@@ -55,12 +56,12 @@ const SCRIPT = {
 const good = { scores: { identity: 9, action: 9, camera: 8, quality: 9, continuity: 9 }, issues: [], fix: null };
 
 /** A model that answers by purpose, and remembers what it was asked. */
-interface Seen { purpose: string; tier: string; user: string; capPaise: number }
+interface Seen { purpose: string; tier: string; reasoning?: string; maxTokens: number; user: string; capPaise: number }
 function model(o: { treatment?: unknown; screening?: unknown; usd?: number; revised?: unknown } = {}) {
   const seen: Seen[] = [];
   const think: Think = async (q) => {
     const user = typeof q.user === "string" ? q.user : q.user.map((p) => ("text" in p ? p.text : "[image]")).join("\n");
-    seen.push({ purpose: q.purpose, tier: q.tier, user, capPaise: q.capPaise });
+    seen.push({ purpose: q.purpose, tier: q.tier, reasoning: q.reasoning, maxTokens: q.maxTokens, user, capPaise: q.capPaise });
     const usd = o.usd ?? 0.05;
     if (q.purpose.startsWith("cinema.treatment")) {
       if (o.treatment instanceof Error) throw o.treatment;
@@ -94,7 +95,7 @@ describe("how far a film's request is read", () => {
     expect(readDepth(asked({ lane: "film" }))).toBe("deep");
   });
 
-  it("asks the cheap tier for a clip, the strong tier for a film, with a cap in proportion to the director's", async () => {
+  it("has a clip thought through briefly by a reasoning model at a small price, a film hard by the strong model, each capped at its own worst case", async () => {
     const m = model();
     const tally = { usd: 0 };
     const clip = await readRequest(askThrough(m.think, tally), asked({ lane: "clip" }));
@@ -102,9 +103,11 @@ describe("how far a film's request is read", () => {
     expect(clip).not.toBeNull();
     expect(film).not.toBeNull();
     const [a, b] = m.of("cinema.treatment");
-    expect([a!.tier, b!.tier]).toEqual(["cheap", "strong"]);
+    expect([a!.tier, b!.tier]).toEqual(["code", "strong"]);
+    expect([a!.reasoning, b!.reasoning]).toEqual(["low", "high"]);
+    expect(a!.capPaise).toBe(holdPaise({ tier: "code", maxTokens: a!.maxTokens, user: a!.user as string }));
+    expect(b!.capPaise).toBe(holdPaise({ tier: "strong", maxTokens: b!.maxTokens, user: b!.user as string }));
     expect(a!.capPaise).toBeLessThan(b!.capPaise);
-    expect(b!.capPaise).toBeLessThan(3000);
     expect(tally.usd).toBeCloseTo(0.1, 5);
   });
 
@@ -303,11 +306,11 @@ describe("a film read before it is written", () => {
     expect(row.status).toBe("script");
   });
 
-  it("is asked lightly, on the cheap tier, for a clip", async () => {
+  it("is asked lightly, by a reasoning model at a small price, for a clip", async () => {
     const r = rig({ treatment: "auto" });
     await r.svc.create("u1", { lane: "clip", idea: "rain on a window", length: 8, aspect: "9:16" });
     await r.svc.idle();
-    expect(r.m.of("cinema.treatment")[0]!.tier).toBe("cheap");
+    expect(r.m.of("cinema.treatment")[0]!).toMatchObject({ tier: "code", reasoning: "low" });
   });
 
   it("is not asked for a draft, nor with the setting off or absent, and the director's message is what it always was", async () => {

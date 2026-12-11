@@ -68,9 +68,39 @@ the eye always has something to judge by. An answer with no purpose or no idea i
 | a picture or a scene that came with the person's own material (a photo, a picture of the idea, their models or cast) | deep |
 | any other picture or scene | light |
 
-**Light** is one small call on the cheap tier (`TOKENS.light`, 1,400): the craft index (one line a craft), the purpose, the idea and the
-checks. **Deep** is one strong call with room to reason (`TOKENS.deep`, 6,000; a strong model spends thousands of tokens before it writes
-its first word): every craft page for the kind, and it is asked to weigh at least two approaches before it settles.
+**Light** is one call that thinks briefly (`TOKENS.light`, 2,000): the craft index (one line a craft), the purpose, the idea and the
+checks. **Deep** is one call that thinks hard: every craft page for the kind, and it is asked to weigh at least two approaches before it
+settles. No read is made by a model that does not think at all.
+
+### Who thinks: low cost, and no less quality
+
+The craft is not the model's to know: it is written down (`craft.ts`), and every page of the kind goes with a deep call. What a model
+adds is applying it to this one request. A reasoning model at a small model's price does that well, so `thinkerFor` (pure) keeps the
+strong model for where what it decides steers expensive work, and has everything else thought through by the `code` tier's reasoning
+models (code/brain/tiers.ts) at about a twentieth of the price:
+
+| Who thinks | When | The call (`callFor`) |
+|---|---|---|
+| the strong model | a premium job of any kind; a film in the short or film lane | the strong tier, reasoning high, room 8,000 (`TOKENS.strong`) |
+| a reasoning model at a small price | everything else: a clip, a standard picture, every 3D scene | the code tier, reasoning high for deep (room 6,000), low for light (room 2,000) |
+
+Why there: a standard picture is two candidates at about four cents each, and a strong deep read is about five cents, so on the strong
+model the thinking would nearly double the picture; on a 3D scene it would cost more than the whole build. On a film it is under one part
+in a hundred of the price, and on a premium picture about a tenth, which is where the strong model's judgment is worth its price.
+
+Two more things keep it cheap without touching what the model is told:
+
+* **The same first, the request last** (`askText`). What is the same for every request of a kind and depth (how it is made, the crafts,
+  how to answer) is the start of the message, and the request comes after it. Providers that keep a prompt's start (OpenAI, DeepSeek,
+  Gemini, Z.AI, by themselves) charge a repeat of all of it, ten thousand characters on a deep read, at a fraction; and the request is
+  the last thing the model reads before it answers. A test holds the start the same across requests.
+* **Each call's cap is its own worst case** (`treatment/hold.ts holdPaise`). The gateway refuses a call whose worst case at the tier's
+  listed price passes its cap, so a cap set by hand below it saves nothing: every such call is refused, silently. Every engine asks
+  `holdPaise` for the call it is about to make. A worst case is a hold, not a bill: the creation is charged what the call really cost.
+
+At the listed prices (88 rupees to the dollar), a light read holds about 107 paise, a deep read on the code tier about 310, and a deep
+read on the strong model about 1,200. The code tier's listed price is set about ten times above what its models cost today (tiers.ts
+`HAIKU_IN`), so a code-tier read bills a small part of its hold.
 
 What the model is shown, measured with `scripts/cinema-treatment.ts` on one sample request of each kind (the user message only; the stable
 role text, 3,331 characters, is added to every call):
@@ -131,8 +161,8 @@ cost, made through the engine's own way of asking (`AskFn`), so the treatment ne
 ## 7. In pictures
 
 `pictures.ts understandPicture`, before the brief is written. Light at standard, deep at premium or with a photo of theirs; the
-picture's own `Think`, capped at `TREATMENT_CAP` (150 light, 1,100 deep: above each depth's worst case, because the gateway refuses a call
-whose worst case passes its cap). Skipped when the day's allowance left cannot hold that cap.
+picture's own `Think`, capped at the call's own worst case (`holdPaise`): the strong model for a premium picture, a reasoning model at a
+small price for every other. Skipped when the day's allowance left cannot hold that cap.
 
 * **The brief** (`cinema_picture_read`) is told `tellMaker`; the treatment's purpose stands and is not decided twice.
 * **The eye** (`cinema_picture_check`) is told `tellEye` and answers `missed`. A missed check is not a pass; between candidates, fewer
@@ -146,7 +176,8 @@ docs/cinema.md §7, "Understood before it is drawn".
 ## 8. In films
 
 `plan.ts readRequest`, inside `writing`, before the director. Light for a clip, deep for a short or a film, none for a draft; the film's
-own `Think`, capped at `READ_CAP` (300 light, 2,000 deep), counted in the film's spend.
+own `Think`, capped at the call's own worst case (`holdPaise`), counted in the film's spend. A clip is read by a reasoning model at a
+small price; a short, a film and anything premium by the strong model.
 
 * **The director** and **the prep meeting** are told `tellMaker`; **a change** is told `tellMaker(t, {page: false})`, so it keeps the film's
   purpose. The invariants `plan.ts merge` holds in code are unchanged.
@@ -165,7 +196,9 @@ docs/cinema.md §0, "The treatment, before the director".
 
 `scene/treat.ts treatIt`, after the picture of the idea is read and before the plan. A scene's whole cap is `CINEMA_CAP_PAISE` (400 by
 default), so the rule is money first: a call is made only when its worst case fits what is left AND leaves the build half the cap. At the
-default cap that is light always and deep never (a deep call is about 910 paise at worst; it needs a cap of about 1,820). The treatment is
+default cap that is a deep read whenever one is wanted: a scene is thought through by a reasoning model at a small price, whose worst case
+(about 310 paise) fits the cap. The build's half of the cap (`BUILD_SHARE`) is kept against the strong tier only, whose listed price is its
+real one; the code tier's is about ten times its bill. The treatment is
 never the reason a scene runs out of money.
 
 * **The plan** (`cinema_plan3d`) and **the scene** (`cinema_scene`) are told `tellMaker`; **a prop** only what it needs (`propNote`: what it is
@@ -193,7 +226,10 @@ No real model has written a treatment here: there is no key in the build or the 
 the part that does not depend on a model: depth, the reading and cutting of whatever comes back, what each department is shown, the shape of the
 craft table, and that a null treatment changes nothing. What is not proven, and wants a live run with real requests:
 
-* that the models answer the contract reliably, at light depth on the cheap tier especially (the fixtures in `evals/cinema_treatment.jsonl` are
+* that a reasoning model at a small price, given the craft pages, writes treatments as good as the strong model's: that is the judgment
+  this design rests on, and the first real jobs are what test it (`CINEMA_TREATMENT=deep` and the tiers' ladders, `CODE_MODEL_TIERS`,
+  are the levers if it does not hold);
+* that the models answer the contract reliably, at light depth especially (the fixtures in `evals/cinema_treatment.jsonl` are
   there to be run with `scripts/eval-prompts.ts` and a key);
 * that the idea chosen is better than the one the engine would have had, and that checks written this way are ones a vision model can judge;
 * what a deep call costs in practice: its message is 9,000 to 13,000 characters (section 2) and the model is given up to 6,000 tokens to answer;

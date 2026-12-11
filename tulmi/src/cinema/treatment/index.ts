@@ -9,4 +9,4 @@
 export { CRAFTS, craftOf, craftsFor, TOOLS, type Craft } from "./craft.js";
 export { EYE_FIELD, missedOf, tellEye, tellMaker, tellPerson, tellRetry, type PersonLine } from "./tell.js";
 export { LIMITS, type Depth, type Hazard, type Kind, type Treatment } from "./types.js";
-export { askText, depthFor, normalize, TOKENS, treatmentFrom, understand, type AskFn, type Signals, type UnderstandAsk } from "./understand.js";
+export { askText, callFor, depthFor, normalize, thinkerFor, TOKENS, treatmentFrom, understand, type AskFn, type Signals, type Thinker, type UnderstandAsk } from "./understand.js";

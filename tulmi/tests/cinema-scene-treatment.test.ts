@@ -46,7 +46,7 @@ const TREAT = {
   accept: ["the label can be read", "the bottle stands whole on the floor"],
 };
 
-interface Seen { purpose: string; tier: string; user: string; system: string; maxTokens: number }
+interface Seen { purpose: string; tier: string; reasoning?: string; user: string; system: string; maxTokens: number }
 
 /** A fake model. Plans are given, verdicts in turn; the treatment answers `treat` (undefined: nothing; "throw": an error). */
 function brain(o: {
@@ -58,11 +58,11 @@ function brain(o: {
   const seen: Seen[] = [];
   let look = 0;
   const call = async (input: unknown): Promise<unknown> => {
-    const i = input as { purpose: string; tier: string; maxTokens: number; messages: Array<{ role: string; content: unknown }> };
+    const i = input as { purpose: string; tier: string; reasoning?: string; maxTokens: number; messages: Array<{ role: string; content: unknown }> };
     const last = i.messages[i.messages.length - 1]!;
     const parts = Array.isArray(last.content) ? last.content : [{ type: "text", text: String(last.content) }];
     const user = parts.filter((p) => (p as { type: string }).type === "text").map((p) => (p as { text: string }).text).join("\n");
-    seen.push({ purpose: i.purpose, tier: i.tier, user, system: String(i.messages[0]!.content), maxTokens: i.maxTokens });
+    seen.push({ purpose: i.purpose, tier: i.tier, ...(i.reasoning ? { reasoning: i.reasoning } : {}), user, system: String(i.messages[0]!.content), maxTokens: i.maxTokens });
     if (i.purpose.startsWith("cinema.treatment")) {
       if (o.treat === "throw") throw new Error("down");
       return { json: o.treat, paise: o.treatPaise ?? 7, model: "fake-treat" };
@@ -124,64 +124,64 @@ describe("with no treatment the loop is exactly what it was", () => {
 });
 
 describe("how much thinking, and what the money allows", () => {
-  it("a short plain ask is light (the cheap tier), a long one or one that names their own thing is deep (the strong tier)", async () => {
+  it("a short plain ask is light, a long one or one that names their own thing is deep; all on a reasoning model at a small price, which thinks briefly or hard", async () => {
     const light = brain({ treat: TREAT });
     await run(light, { understand: { mode: "auto" } });
-    expect(treatCalls(light).map((s) => [s.tier, s.purpose, s.maxTokens])).toEqual([["cheap", "cinema.treatment.scene", 1_400]]);
+    expect(treatCalls(light).map((s) => [s.tier, s.reasoning, s.purpose, s.maxTokens])).toEqual([["code", "low", "cinema.treatment.scene", TOKENS.light]]);
 
     const deep = brain({ treat: TREAT });
     await run(deep, { ask: LONG, understand: { mode: "auto" } });
-    expect(treatCalls(deep).map((s) => [s.tier, s.maxTokens])).toEqual([["strong", TOKENS.deep]]);
+    expect(treatCalls(deep).map((s) => [s.tier, s.reasoning, s.maxTokens])).toEqual([["code", "high", TOKENS.deep]]);
 
     const named = brain({ treat: TREAT });
     await run(named, { ask: "my chair on a plinth", understand: { mode: "auto" }, library: { list: [{ name: "chair", note: "a chair" }], files: {} } });
-    expect(treatCalls(named)[0]!.tier).toBe("strong");
+    expect(treatCalls(named)[0]!.reasoning).toBe("high");
 
     const forced = brain({ treat: TREAT });
     await run(forced, { understand: { mode: "deep" } });
-    expect(treatCalls(forced)[0]!.tier).toBe("strong");
+    expect(treatCalls(forced)[0]!.reasoning).toBe("high");
   });
 
-  it("the worst cases at the tiers' prices, and the rule they are held to", () => {
-    const light = costOf("light", "x".repeat(2_000));
-    const deep = costOf("deep", "x".repeat(10_000));
-    // a deep call is several times the default cap of a whole scene (400); a light one is a fraction of it
-    expect(deep).toBeGreaterThan(400 * 2);
-    expect(light).toBeLessThan(400 / 3);
+  it("the worst cases at the tiers' listed prices, and the rule they are held to", () => {
+    const user = "x".repeat(10_000);
+    const flashDeep = costOf("deep", user), flashLight = costOf("light", "x".repeat(2_000)), strongDeep = costOf("deep", user, "strong");
+    // at the listed prices a deep read on a reasoning model at a small price fits a whole scene's default cap (400); the strong model's does not
+    expect(flashDeep).toBeLessThan(400);
+    expect(flashLight).toBeLessThan(flashDeep);
+    expect(strongDeep).toBeGreaterThan(400 * 2);
     expect(BUILD_SHARE).toBe(0.5);
-    const cost = { deep: 1_300, light: 80 };
-    // the default cap: deep cannot be held, light can (and leaves the build 320 of 400)
-    expect(depthWithin("deep", { room: 400, cap: 400, ...cost })).toBe("light");
-    expect(depthWithin("light", { room: 400, cap: 400, ...cost })).toBe("light");
-    // a cap that holds deep and leaves half over
-    expect(depthWithin("deep", { room: 2_600, cap: 2_600, ...cost })).toBe("deep");
-    expect(depthWithin("deep", { room: 2_599, cap: 2_600, ...cost })).toBe("light");
-    // as the room shrinks (the picture's brief already spent some): deep, then light, then none
-    expect([1_400, 1_000, 400, 40].map((room) => depthWithin("deep", { room: room + 1_300, cap: 2_600, ...cost }))).toEqual(["deep", "light", "light", "none"]);
-    expect(depthWithin("light", { room: 120, cap: 400, ...cost })).toBe("none");
+    const cost = { deep: 310, light: 110 };
+    // on the code tier a call is made when its worst case fits what is left: its listed price is far above its bill
+    expect(depthWithin("deep", { room: 400, cap: 400, ...cost })).toBe("deep");
+    expect(depthWithin("deep", { room: 309, cap: 400, ...cost })).toBe("light");
+    expect(depthWithin("deep", { room: 109, cap: 400, ...cost })).toBe("none");
+    // the strong tier's listed price is its real one, so the build keeps half the cap against it
+    const strong = { deep: 1_200, light: 110, thinker: "strong" as const };
+    expect(depthWithin("deep", { room: 2_400, cap: 2_400, ...strong })).toBe("deep");
+    expect(depthWithin("deep", { room: 2_399, cap: 2_400, ...strong })).toBe("light");
+    expect(depthWithin("deep", { room: 400, cap: 400, ...strong })).toBe("light");
+    expect(depthWithin("light", { room: 300, cap: 400, ...strong })).toBe("none");
     // none stays none, and no cap holds nothing back
     expect(depthWithin("none", { room: 9_999, cap: 9_999, ...cost })).toBe("none");
     expect(depthWithin("deep", { ...cost })).toBe("deep");
   });
 
-  it("in the loop: deep falls to light and light to none as the cap shrinks, and the call is the creation's own", async () => {
-    const tiers = async (capPaise: number, spent = 0) => {
+  it("in the loop: the default cap gets the deep read; it falls to light and then to none as the cap shrinks, and the call is the creation's own", async () => {
+    const depth = async (capPaise: number) => {
       const b = brain({ treat: TREAT });
       await run(b, { ask: LONG, capPaise, understand: { mode: "auto" } });
-      void spent;
-      return treatCalls(b).map((s) => s.tier);
+      return treatCalls(b).map((s) => s.reasoning);
     };
-    expect(await tiers(5_000)).toEqual(["strong"]);
-    expect(await tiers(1_500)).toEqual(["cheap"]);
-    expect(await tiers(400)).toEqual(["cheap"]);
-    expect(await tiers(120)).toEqual([]);
+    expect(await depth(400)).toEqual(["high"]);
+    expect(await depth(200)).toEqual(["low"]);
+    expect(await depth(90)).toEqual([]);
   });
 
   it("never makes the treatment the reason a scene runs out of money: a cap that cannot hold it runs as before", async () => {
     const base = brain();
-    const was = await run(base, { capPaise: 120 });
+    const was = await run(base, { capPaise: 90 });
     const b = brain({ treat: TREAT });
-    const made = await run(b, { capPaise: 120, understand: { mode: "deep" } });
+    const made = await run(b, { capPaise: 90, understand: { mode: "deep" } });
     expect(treatCalls(b).length).toBe(0);
     expect(made.paise).toBe(was.paise);
     expect(made.why).toBe(was.why);

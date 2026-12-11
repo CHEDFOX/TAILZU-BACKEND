@@ -37,6 +37,7 @@ export const thinkAs = (userId: string): Think => async (o) => {
     purpose: o.purpose,
     json: true,
     maxTokens: o.maxTokens,
+    ...(o.reasoning ? { reasoning: o.reasoning } : {}),
     budget: { maxPaise: o.capPaise },
     // ONE DOOR, AND IT COMPOSES. Every cinema call names a role (principles/roles.ts) and the stable block is built from
     // it: the shared principles first, so two roles that start with the same ones share their first bytes and a provider

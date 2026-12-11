@@ -73,6 +73,8 @@ export interface AskJson<T> {
   step?: number;
   /** Instead of the tier's: a stall moves on to the next model sooner (the one key's brain, which a spoken turn waits on). */
   timeoutMs?: number;
+  /** Instead of the tier's: how hard the model thinks (the 3D engine's treatment thinks briefly or hard on the same tier). */
+  reasoning?: "none" | "low" | "medium" | "high";
 }
 
 /** `</data>` and its like cannot close the fence a text is in. */
@@ -105,6 +107,7 @@ export async function askJson<T>(ctx: ModelCtx, o: AskJson<T>): Promise<Asked<T>
           : o.user,
       }]),
       json: o.schema, maxTokens: o.maxTokens, purpose: o.purpose, budget: ctx.budget, ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
+      ...(o.reasoning ? { reasoning: o.reasoning } : {}),
       userId: ctx.userId, ...(ctx.jobId ? { jobId: ctx.jobId } : {}), ...(o.step !== undefined ? { step: o.step } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     }, ctx.gateway);

@@ -81,8 +81,8 @@ engine's own `Think` (`service.ts read`, one more step of `writing`, not a new s
 | Film | Read |
 | --- | --- |
 | a draft, or `CINEMA_TREATMENT=off` | not at all: written exactly as before |
-| a clip | lightly: the cheap tier, a few seconds, a few paise |
-| a short, a film, a premium film | deeply: the strong tier, with room to reason, capped at 2,000 paise beside the director's 3,000 |
+| a clip | lightly: a reasoning model at a small price, a few seconds, a few paise |
+| a short, a film, a premium film | deeply: the strong model, thinking hard with room to reason, capped at its own worst case (docs/cinema-treatment.md §2) |
 
 It is told the length, the frame, the language, the lane in a line and the names of the person's own cast and places. What comes back (the
 purpose, what their words fix, the approach and why, what will go wrong, and the checks that say it worked) is **kept on the film**

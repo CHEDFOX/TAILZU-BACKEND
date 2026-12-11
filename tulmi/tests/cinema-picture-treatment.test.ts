@@ -14,9 +14,10 @@ vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY
 import { CinemaService, type CinemaDeps } from "../src/cinema/service.js";
 import { MemoryCinemaStore } from "../src/cinema/store.js";
 import { resetConfigForTests } from "../src/config.js";
-import { makePicture, parseImageVerdict, readAsk, readKept, TREATMENT_CAP, understandPicture, type PictureDeps } from "../src/cinema/pictures.js";
+import { makePicture, parseImageVerdict, readAsk, readKept, understandPicture, type PictureDeps } from "../src/cinema/pictures.js";
+import { holdPaise } from "../src/cinema/treatment/hold.js";
 import type { Think } from "../src/cinema/plan.js";
-import { normalize } from "../src/cinema/treatment/index.js";
+import { normalize, TOKENS } from "../src/cinema/treatment/index.js";
 import { imageModels } from "./cinema-rig.js";
 
 const ANSWER = {
@@ -28,7 +29,7 @@ const T = normalize(ANSWER, "picture", "light")!;
 const READ = { kind: "product", text: null, aspect: "1:1", prompt: "A matte black speaker on pale concrete", cast: [] };
 const text = (u: unknown): string => (typeof u === "string" ? u : (u as { type: string; text?: string }[]).filter((p) => p.type === "text").map((p) => p.text ?? "").join("\n"));
 
-interface Call { purpose: string; tier: string; role: string; user: string; capPaise: number }
+interface Call { purpose: string; tier: string; reasoning?: string; maxTokens: number; role: string; user: string; capPaise: number }
 
 /** A service with a fake `think`: what each purpose answers is the test's to say. */
 function rig(answer: (c: Call) => unknown, mode = "auto") {
@@ -39,7 +40,7 @@ function rig(answer: (c: Call) => unknown, mode = "auto") {
   const store = new MemoryCinemaStore();
   const blobs = new Map<string, Buffer>();
   const think = (): Think => async (q) => {
-    const c: Call = { purpose: q.purpose, tier: q.tier, role: q.role, user: text(q.user), capPaise: q.capPaise };
+    const c: Call = { purpose: q.purpose, tier: q.tier, ...(q.reasoning ? { reasoning: q.reasoning } : {}), maxTokens: q.maxTokens, role: q.role, user: text(q.user), capPaise: q.capPaise };
     calls.push(c);
     const a = answer(c);
     if (a instanceof Error) throw a;
@@ -82,17 +83,22 @@ describe("when a picture is understood", () => {
     resetConfigForTests();
   });
 
-  it("is light at standard, and deep at premium or with a photo of theirs", async () => {
+  it("is light at standard and deep with a photo of theirs, both on a reasoning model at a small price; premium is the strong model's; each capped at its own worst case", async () => {
+    const own = (c: { tier: string; maxTokens: number; user: unknown }) => holdPaise({ tier: c.tier as "code" | "strong", maxTokens: c.maxTokens, user: c.user as string });
     const std = rig(defaults);
     await std.svc.picture("u1", { words: "a speaker on concrete", tier: "standard" });
-    expect(of(std.calls, "cinema.treatment.picture")[0]).toMatchObject({ tier: "cheap", role: "cinema_treatment", capPaise: TREATMENT_CAP.light });
+    const light = of(std.calls, "cinema.treatment.picture")[0]!;
+    expect(light).toMatchObject({ tier: "code", reasoning: "low", role: "cinema_treatment", maxTokens: TOKENS.light });
+    expect(light.capPaise).toBe(own(light));
     const prem = rig(defaults);
     await prem.svc.picture("u1", { words: "a speaker on concrete", tier: "premium" });
-    expect(of(prem.calls, "cinema.treatment.picture")[0]).toMatchObject({ tier: "strong", capPaise: TREATMENT_CAP.deep });
+    const strong = of(prem.calls, "cinema.treatment.picture")[0]!;
+    expect(strong).toMatchObject({ tier: "strong", reasoning: "high", maxTokens: TOKENS.strong });
+    expect(strong.capPaise).toBe(own(strong));
     const photo = rig(defaults);
     await photo.svc.picture("u1", { words: "make it night", tier: "standard", photos: [{ url: "data:image/png;base64,AAAA", type: "image/png" }] });
     const ask = of(photo.calls, "cinema.treatment.picture")[0]!;
-    expect(ask.tier).toBe("strong");
+    expect(ask).toMatchObject({ tier: "code", reasoning: "high", maxTokens: TOKENS.deep });
     expect(ask.user).toContain("a photo they sent");
   });
 
