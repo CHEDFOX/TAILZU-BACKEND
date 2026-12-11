@@ -13,7 +13,7 @@
 import { translatePicker, translateState } from "./wallTranslate.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { WallView } from "../../../../wall/index.js";
-import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, appMark, button, labelled, C, atText } from "../../kit.js";
+import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, button, labelled, C, atText } from "../../kit.js";
 import { refresh, setState } from "./parts.js";
 import { WALL_MAKE_CLOSED, WALL_MAKE_STATE, wallMakeCard } from "./wallMake.js";
 import { postCard, wallFace } from "./wallParts.js";
@@ -45,7 +45,6 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
     : making ? [button("Make your bot", setState(WALL_MAKE_CLOSED, false), { kind: "secondary", size: "md", icon: "plus" })] : [];
 
   const head = row([
-    appMark(ctx, desk ? 34 : 30),
     pageTitle(older ? "Earlier" : "Wall", { size: desk ? 24 : 22 }),
     grow(),
     ...(older ? [] : mine),

@@ -711,14 +711,13 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
 // ===================================================================== the head
 
 /**
- * THE HEAD: the mark, the bot switcher (who you are talking to: Xobe, a bot, or Xode), and the ways out. One row, and short —
+ * THE HEAD: the bot switcher (who you are talking to: Xobe, a bot, or Xode). One row, and short —
  * the thread is what the screen is for, and a header that took a third of the first screen (Home's does, on purpose) would
  * push the conversation off it.
  */
-function head(ctx: BotsCtx, d: TalkData, welcome = false): Node {
-  // The same row Xode opens with, so the switcher never moves (shell/modeHead.ts). During the hello the whole head fades in
-  // later, so the mark stays the dotted one: a launch that flew to the bot's face would land on nothing (modeHead faceMark).
-  return modeHead(ctx, { mode: "talk", bot: d.in ?? null, dots: welcome });
+function head(ctx: BotsCtx, d: TalkData): Node {
+  // The same row Xode opens with, so the switcher never moves (shell/modeHead.ts).
+  return modeHead(ctx, { mode: "talk", bot: d.in ?? null });
 }
 
 // ===================================================================== the page
@@ -764,7 +763,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
     // The head carries the notifications check where that ask is due, as Home's does (n.head), and stays over the scroll on
     // both clients (shell/modeHead.ts pinnedHead). During the hello there is only the bot: the head comes in with the box (it
     // keeps its room meanwhile, so he never moves).
-    pinned: [pinnedHead(ctx, moving ? fadeInWithBox(n.head(head(ctx, data, true))) : n.head(head(ctx, data)))],
+    pinned: [pinnedHead(ctx, moving ? fadeInWithBox(n.head(head(ctx, data))) : n.head(head(ctx, data)))],
     body: [
       // The deletion notice comes before anything else and nothing else asks while it is up (homeNotices' own rule).
       ...n.leaving,

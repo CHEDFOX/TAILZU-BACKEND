@@ -1,5 +1,22 @@
 # Being built right now (read before you start)
 
+## 11 Dec: THE DOTTED FACE IS GONE FROM EVERY TAB HEADER; PEOPLE AND SPACES MOVES TO ACTIVITIES
+
+Xobe's and Xode's header is the switcher alone: no mark, no face (`faceMark` is deleted, and `appMark` with it), no search button
+and no profile button; the row keeps its gap and the room under it, and the switcher's card is where it was. Xode shares it on
+purpose, and its setup screens no longer pass `dots`. Wall has no mark either. Activities' header is now the title, then a new
+"Your people and spaces" button (a new icon, `people`: two people, one half behind the other) that opens `bots.spaces`, then the
+profile button as before; the search button is gone. The people button shows only with Spaces on (with it off there is nothing
+behind it, which is why the mark opened nothing then). Search and the profile are still reachable by their other routes. A
+phone's launch had flown to the face in the header; with no face there it plays `calm` (the phone already does this when nothing
+is under the launch), so format 3 is still served but has nothing to land on. Server only, works on the shipped phone and window
+builds; no migration. Not touched: Home's header, the desktop sidebar, the Search screen, `launchFlags`.
+
+Holds: `tulmi/src/experience/bots/screens/shell/modeHead.ts` (`modeHead`, `HEAD`, `HeadOn`), `kit.ts` (`appMark` removed),
+`glyphs.ts` (`people`), `screens/bots/activities.ts`, `wall.ts`, `talkDoor.ts` (`head`), `screens/code/overview.ts`, `meet.ts`,
+`phone/launchFace.ts` (comments only), `tests/talk-door.test.ts`, `tests/nav-up.test.ts`, docs/talk-door.md, docs/launch.md,
+archi.md. Remove this item when it lands.
+
 ## 9 Dec: FILES INSIDE THE TYPE BOX (a picture as itself in Talk's box and a bot's chat box, pasted or inserted)
 
 On the phone, what is on the message being written is drawn inside the rounded type box, in a row across its top, the way a chat
@@ -77,7 +94,7 @@ Holds: `supabase/migrations/0132_type_drafts.sql`, `tulmi/src/drafts/store.ts`, 
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`
 (`launchFlags(face)`), `bootstrap.ts`, `appScreens.ts`, `routes/app/launchMotion.ts`, `bots/screens/shell/modeHead.ts`
-(`HEAD`, `faceMark`), `talkDoor.ts`, code `overview.ts`/`meet.ts` (dots), `bots/lint.ts`. Deploy the server before the app build; no
+(`HEAD`; the header's face, `faceMark`, was taken out on 11 Dec, see above), `talkDoor.ts`, `bots/lint.ts`. Deploy the server before the app build; no
 migration. Remove this item when it lands. docs/launch.md "Format 3".
 
 ## 7 Dec: A MAP OF EVERY CONNECTED SITE

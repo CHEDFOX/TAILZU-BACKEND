@@ -18,7 +18,7 @@ import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { Activity, ActivityBot, ActivitySchedule } from "../../../../botsBots/activities.js";
 import {
   type BotsCtx, page, col, row, text, meta, grow, box, C, open, SCREENS, sectionLabel, emptyState, botAvatar,
-  statusMark, roundButton, labelled, icon, title as pageTitle, appMark, RADIUS, botLook,
+  statusMark, roundButton, labelled, icon, title as pageTitle, hasSpaces, RADIUS, botLook,
 } from "../../kit.js";
 import { shapes } from "../../glyphs.js";
 import { refresh } from "./parts.js";
@@ -117,11 +117,10 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
   const empty = !now.length && !done.length && !schedules.length;
 
   const head = row([
-    // The same mark as Talk's, and the same way to your people and spaces (kit appMark).
-    appMark(ctx, desk ? 34 : 30, now.filter((a) => a.state === "working").flatMap((a) => a.bots.map((b) => b.color)).slice(0, 4)),
     pageTitle("Activities", { size: desk ? 24 : 22 }),
     grow(),
-    roundButton("search", open(SCREENS.search), { size: desk ? 36 : 34, light: true, label: "Search everything" }),
+    // The way to your people and spaces. With Spaces off there is nothing behind it, so there is no button.
+    ...(hasSpaces(ctx) ? [roundButton("people", open(SCREENS.spaces), { size: desk ? 36 : 34, light: true, label: "Your people and spaces" })] : []),
     roundButton("person", open(SCREENS.you), { size: desk ? 36 : 34, light: true, label: "Profile and settings" }),
   ], { gap: 10, alignItems: "center", paddingBottom: 6 });
 

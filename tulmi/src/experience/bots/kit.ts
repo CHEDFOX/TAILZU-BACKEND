@@ -562,29 +562,6 @@ export function liveMark(size: number, lit: string[], onPress?: ActionRef, label
   };
 }
 
-/**
- * THE APP'S MARK IN A HEADER, AND WHAT IT OPENS: your people and your spaces.
- *
- * The mark used to open nothing — it only squished and followed your finger. It is the one thing in every header, it
- * is made of dots, and a person in this app is drawn as their own tiny bot and never as initials (docs/spaces.md), so
- * it is the honest place for the people half of the product now that neither a tab nor a pill is going spare
- * (docs/talk-door.md).
- *
- * WITH SPACES SWITCHED OFF it opens nothing at all, as it always did: with `SPACES_ENABLED` false nobody is connected
- * to anybody, so there is nothing behind it to show (botsBots/spacesSwitch.ts).
- *
- * It lights as it always has — a dot per working bot, in that bot's colour. Lighting it for people waiting on you
- * instead would need a read of the spaces on the app's landing screen, which is the one screen worth not adding a
- * call to; that is a separate decision, not a side effect of this one.
- */
-export function appMark(ctx: BotsCtx, size: number, lit: string[] = []): Node {
-  const open2 = hasSpaces(ctx) ? open(SCREENS.spaces) : undefined;
-  const label = open2 ? "Your people and spaces" : "X0 Bot";
-  if (canHead(ctx)) return liveMark(size, lit, open2, label);
-  const mark = tailzuMark(size);
-  return open2 ? labelled(box([mark], { flexShrink: 0 }, open2), label) : mark;
-}
-
 /** A compact bar over the top of the page that comes in once the page has scrolled past `at` (page()'s `pinned`). */
 export function headBar(children: Node[], at: number): Node {
   return { type: "HeadBar", props: { at }, children };

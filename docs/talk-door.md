@@ -29,7 +29,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 
 ```
 ┌──────────────────────────────────────────┐
-│  ◉   ( Xobe ⌄ )                  ⌕   ◯   │   the mark, the switcher, search, you
+│  ( Xobe ⌄ )                              │   the switcher, alone
 ├──────────────────────────────────────────┤
 │                      what's on tomorrow? │   your words
 │  ● Plan Ease  2:32 pm                    │   WHO answered — one thread, every bot
@@ -72,9 +72,12 @@ An empty thread opens on the bot in a dashed box. **One bot, in one place:**
 Only on an empty thread: someone who already has turns gets their thread and no hello over it. A build that cannot
 move (no `BotsMotion`) draws the hello still, inside the box. Closing the card ends the welcome on Talk and Home alike.
 
-Xobe's header face: for a phone that declares `LaunchFace` (and when a face look and `face-rig.json` are served) the pinned head
-draws the bot's face (`{asset:"LaunchFace"}`, bundled) in place of the dotted mark, over the same 30 pt slot and with the same tap, so the
-launch can fly onto it (docs/launch.md "Format 3"). The first-run welcome and Xode's non-pinned setup keep the dots (`dots:true`).
+The header is the switcher alone. It used to carry the dotted face at the left (the bot's face, for a phone with `LaunchFace`) and
+search and the person's profile button at the right; all of them are gone. The way to your people and spaces is now a button in
+Activities' header (shown only with Spaces on), search is reached from the other places that open it, and the profile and
+settings are reached from Home's header. The row keeps its gap and the room under it, and the switcher's card stays under it.
+Xode's pages share this header on purpose. Because no header draws the face, a phone's launch plays its `calm` dissolve
+instead of flying to it (docs/launch.md "Format 3").
 
 ## 2. The two marks: "/" and "@"
 
@@ -264,7 +267,7 @@ still begins and ends underneath (`botsBots/sessions.ts`), and the chat draws **
 now (`screens/bots/parts.ts threadBreak`: a turn of another session than the one before it, or one after a silence longer
 than `GAP_MS`; a plain day rule where the day changes).
 
-**Talk opens on Xobe.** Beside the mark is the switcher (`shell/modeHead.ts`): who you are talking to, its Blip (Xobe's own
+**Talk opens on Xobe.** At the left of the header is the switcher (`shell/modeHead.ts`): who you are talking to, its Blip (Xobe's own
 black head, `head-tailzu.png`, the one under its answers; a bot's or Xode's their own) and a chevron. A tap opens a card — over the screen where the build draws an overlay card, under the head elsewhere — of **Xobe** (every bot,
 one chat), **each of the person's bots**, and **Xode**:
 

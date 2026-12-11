@@ -1,8 +1,8 @@
 /**
- * THE HEAD OF TALK AND XODE: the mark, THE BOT SWITCHER, and the person's quiet buttons on the right (docs/talk-door.md
+ * THE HEAD OF TALK AND XODE: THE BOT SWITCHER, alone in its row (docs/talk-door.md
  * "One chat each").
  *
- * Talk opens on Xobe, every bot's one chat. The switcher beside the mark says who you are talking to — Xobe, a bot, or Xode —
+ * Talk opens on Xobe, every bot's one chat. The switcher says who you are talking to — Xobe, a bot, or Xode —
  * and a tap on it opens a card of all of them. Pick a bot and Talk is that bot's own chat: the whole of it, every session, a
  * line where each began, with the same box ("/" names another bot, "@" a person). Pick Xobe and it is Xobe's again; pick
  * Xode and Xode's page takes Talk's place, as the old pill did. It used to be two pills, Xobe and Xode, and a balloons button
@@ -15,11 +15,10 @@
  *   - to Xode: Xode as a place of its own, in Talk's place.
  * Back on any of them is therefore never a way to another, nor to Bots.
  */
-import { LAUNCH_FACE_ASSET, LAUNCH_FACE_CAPABILITY, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
+import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { slashBots } from "../../../../botsBots/talkWords.js";
-import { faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
-  type BotsCtx, C, DESK_COLUMN, SCREENS, appMark, botCard, box, canMove, canScroll, card, col, grow, hasSpaces, icon, labelled, meta, open, roundButton, row,
+  type BotsCtx, C, DESK_COLUMN, SCREENS, botCard, canMove, canScroll, card, col, grow, icon, labelled, meta, row,
   scrollBox, seq, text, toTab, when,
 } from "../../kit.js";
 import { cardBack } from "../firstRun/parts.js";
@@ -44,11 +43,9 @@ export const openTalkTo = (slug: string): ActionRef => seq(toTalk, talkTo(slug))
 
 /**
  * THE PHONE'S HEAD, IN POINTS, in one place: the room round the row (the page's side room and the room over it, under the safe
- * area's top), the row's height (the switcher's, the tallest thing in it) and the box the mark has at the row's left, centred
- * on the row. The launch lands on the face drawn in that box (faceMark), and it knows where the box is only from these numbers,
- * so nothing else in this head may say 12, 20, 36 or 30 for them.
+ * area's top) and the row's height (the switcher's, the tallest thing in it).
  */
-export const HEAD = { padX: 20, padTop: 12, row: 36, mark: 30 } as const;
+export const HEAD = { padX: 20, padTop: 12, row: 36 } as const;
 
 /**
  * THE HEAD STAYS PUT. Given as the page's `pinned` (kit.ts page), so it sits over the scroll on both clients — on the phone
@@ -61,12 +58,8 @@ export function pinnedHead(ctx: BotsCtx, head: Node): Node {
     : col([head], { paddingTop: HEAD.padTop, paddingHorizontal: HEAD.padX, flexShrink: 0, backgroundColor: C.paper });
 }
 
-/**
- * Who the head says you are talking to: Xode, the bot chosen, or Xobe. `dots`: keep the dotted mark even for a build that
- * has the face: where the head is not pinned at the top (Xode's setup stage draws it lower, so the face would not be where the
- * launch lands), and Xobe's welcome, which fades the whole head in later (a launch that flew to the face would land on nothing).
- */
-export interface HeadOn { mode: Mode; bot?: { slug: string; name: string } | null | undefined; dots?: boolean }
+/** Who the head says you are talking to: Xode, the bot chosen, or Xobe. */
+export interface HeadOn { mode: Mode; bot?: { slug: string; name: string } | null | undefined }
 
 /** Xobe's own Blip: the black head ("tailzu", art.ts BOT_INK), the one under every answer Xobe gives itself. */
 const XOBE = "tailzu";
@@ -133,53 +126,14 @@ function switchCard(ctx: BotsCtx, on: HeadOn): Node[] {
 }
 
 /**
- * THE BOT'S FACE where the dotted mark was, for a build that says LaunchFace (the launch ends on it, phone/launchFace.ts); null
- * for every other build, for the window, and while the server has no face look or no art geometry: the head then draws the
- * dotted mark as it always did.
- *
- * It does what the dotted mark did (kit appMark): a tap opens the person's people and spaces, and with Spaces off it opens
- * nothing. Its box is the one the mark had (HEAD.mark, at the row's left, centred on the row) so nothing else in the row moves;
- * the picture is bigger than the box (the head's antennas and ears) and is laid in it so the GLASSES' middle is at the look's
- * `land`, in points from the screen's left and the safe area's top, and the glass is `land.width` wide: exactly where the launch lands them.
- * The picture is the build's own (`asset`, there on first paint), and the app holds it back (opacity 0) while the launch is
- * still flying to it, then shows it under the launch's identical face (app/src/sdui/components/Image.tsx).
- *
- * THE LIGHT THEME ONLY, on purpose: the Bots app's pages are white whatever the phone's setting (BOTS_THEME, `paper`), so the
- * head is always black on white. Were a page ever dark, the face's own rim light is what would keep it from vanishing.
- */
-export function faceMark(ctx: BotsCtx): Node | null {
-  if (ctx.client !== "phone" || !ctx.can.has(LAUNCH_FACE_CAPABILITY)) return null;
-  const at = faceLanding();
-  if (!at) return null;
-  const b = faceBox(at.land, at.rig), slotY = HEAD.padTop + (HEAD.row - HEAD.mark) / 2;
-  const pt = (v: number): number => Math.round(v * 100) / 100;
-  const open2 = hasSpaces(ctx) ? open(SCREENS.spaces) : undefined;
-  const label = open2 ? "Your people and spaces" : "X0 Bot";
-  const picture: Node = {
-    type: "Image",
-    props: { source: { asset: LAUNCH_FACE_ASSET }, contentFit: "contain", radius: 0, accessibilityLabel: label },
-    style: { position: "absolute", left: pt(at.land.x - HEAD.padX + b.left), top: pt(at.land.y - slotY + b.top), width: pt(b.w), height: pt(b.h), borderRadius: 0 },
-  };
-  const slot = box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, open2);
-  return open2 ? labelled(slot, label) : slot;
-}
-
-/**
- * THE HEAD both pages open with: the mark (the way to your people and spaces), the switcher, and on the right search and you —
- * so the switcher stands in exactly the same place on either side. `on`: who it says you are talking to (Talk: Xobe or the
- * bot chosen; Xode's pages: Xode).
+ * THE HEAD both pages open with: the switcher, alone at the left. There is no mark and no buttons any more: the way to your
+ * people and spaces is Activities' own button, and search and your profile are reached from other places. The row keeps its
+ * gap and the room under it, so the switcher and the card stay where they were. `on`: who it says you are talking to (Talk:
+ * Xobe or the bot chosen; Xode's pages: Xode).
  */
 export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const o: HeadOn = typeof on === "string" ? { mode: on } : on;
   const desk = ctx.client === "desktop";
-  const working = ctx.live.bots.filter((b) => b.working).map((b) => b.color);
-  const quiet = (glyph: "search" | "person", onPress: ActionRef, label: string) => roundButton(glyph, onPress, { size: desk ? 36 : 34, light: true, label });
-  const head = row([
-    (o.dots ? null : faceMark(ctx)) ?? appMark(ctx, desk ? 34 : HEAD.mark, working),
-    switcher(ctx, o),
-    grow(),
-    quiet("search", open(SCREENS.search), "Search everything"),
-    quiet("person", open(SCREENS.you), "Profile and settings"),
-  ], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+  const head = row([switcher(ctx, o)], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
   return col([head, ...switchCard(ctx, o)], { gap: 8 });
 }

@@ -43,6 +43,7 @@ const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
 const { SCREENS } = await import("../src/experience/bots/ids.js");
 const { TALK_API, TALK_EMPTY_API, TALK_JOB } = await import("../scripts/bots-render/samples/talk.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
+const { ICONS } = await import("../src/experience/bots/glyphs.js");
 
 const RL = { rateLimit: { max: 1000, timeWindow: 60_000 } };
 const NONE = { code: null, jobs: null, connectors: null, media: null, artifacts: null };
@@ -571,21 +572,10 @@ describe("Talk's screen", () => {
     expect(s).toContain('"path":"toWho","value":"$state.draft.toId"');
   });
 
-  it("the mark is the way to your people and spaces — and opens nothing while Spaces is off", async () => {
-    // The mark used to open nothing at all. It is the one thing in every header and it is made of dots, which is how
-    // this app draws a person, so it is where People went once neither a tab nor a pill was going spare.
-    const { spacesOn } = await import("../src/botsBots/spacesSwitch.js");
+  it("Talk's head has no way to your people and spaces any more (that button is Activities')", async () => {
     const on = JSON.stringify(await build(TALK_EMPTY_API as Record<string, unknown>));
-    if (spacesOn()) {
-      expect(on).toContain("Your people and spaces");
-      expect(on).toContain(SCREENS.spaces);
-    }
-    // Switched off, nobody is connected to anybody, so there is nothing behind it: no label, no navigate, no tap.
-    const off = await buildBotsScreen({
-      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
-      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true }, spaces: false,
-    }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
-    expect(JSON.stringify(off)).not.toContain("Your people and spaces");
+    expect(on).not.toContain("Your people and spaces");
+    expect(on).not.toContain(SCREENS.spaces);
   });
 
   describe("an order asked before any orders were read (did.orderWait)", () => {
@@ -778,7 +768,7 @@ describe("Talk's welcome and its line of the day", () => {
     // The head, and the bar's parts (the field, and what sits above it).
     expect(waits.length).toBeGreaterThanOrEqual(2);
     const inside = JSON.stringify(waits);
-    expect(inside).toContain("Search everything");
+    expect(inside).toContain("Talking to Xobe");
     expect(inside).toContain("/v1/botsapp/talk");
   });
 
@@ -970,79 +960,79 @@ describe("a picture the bot made, in the thread", () => {
   });
 });
 
-// ===================================================================== 4. Xobe's header: the bot's face where the dotted mark was
+// ===================================================================== 4. Xobe's header: the switcher alone
 
-describe("Xobe's header wears the bot's face, for a build that plays the launch that ends on it", () => {
+describe("Xobe's and Xode's header is the switcher alone: no mark, no search, no profile button", () => {
   const build = (can: (c: string) => boolean, o: { client?: "phone" | "desktop"; api?: Record<string, unknown>; spaces?: boolean } = {}) =>
     buildBotsScreen({
       screenId: SCREENS.talk, client: o.client ?? "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can: { has: can } as unknown as Set<string>, desk: { pages: o.client === "desktop", notes: true }, ...(o.spaces === false ? { spaces: false } : {}),
     }, fakeDeps({ api: o.api ?? (TALK_API as Record<string, unknown>) }));
-  const faceOf = (s: { root?: unknown }) => walk(s.root as never).find((n) => n.type === "Image" && (n.props?.source as { asset?: string } | undefined)?.asset === "LaunchFace");
   const everything = () => true;
   const withoutFace = (c: string) => c !== "LaunchFace";
 
-  it("draws the face as a picture the build carries; older builds keep the dotted mark", async () => {
-    const s = await build(everything);
-    expect(faceOf(s), "the face").toBeTruthy();
-    expect(JSON.stringify(s)).not.toContain("LiveMark");
-    expect(lintTree(s.root!)).toEqual([]);
-    const old = await build(withoutFace);
-    expect(faceOf(old)).toBeUndefined();
-    expect(JSON.stringify(old)).toContain("LiveMark");
-    // The window never has it: it plays no launch.
-    expect(faceOf(await build(everything, { client: "desktop" }))).toBeUndefined();
-  });
-
-  it("does what the dotted mark did: a tap opens your people and spaces, and with Spaces off it opens nothing", async () => {
-    const press = (s: { root?: unknown }) => walk(s.root as never).find((n) => n.props?.accessibilityLabel === "Your people and spaces");
-    const on = press(await build(everything))!;
-    expect(on.on?.onPress).toEqual({ kind: "navigate", screenId: SCREENS.spaces });
-    const dots = walk((await build(withoutFace)).root!).find((n) => n.type === "LiveMark")!;
-    expect(dots.on?.onPress, "the same tap on the dotted mark").toEqual(on.on?.onPress);
-    expect(dots.props?.label).toBe("Your people and spaces");
-    const off = await build(everything, { spaces: false });
-    expect(faceOf(off)).toBeTruthy();
-    expect(press(off)).toBeUndefined();
-    expect(walk(off.root!).some((n) => n.type === "Image" && n.props?.accessibilityLabel === "X0 Bot" && !n.on)).toBe(true);
-  });
-
-  it("lands the glasses on the numbers the launch says: their middle at (land.x, land.y) from the safe area's top left, the glass land.width wide", async () => {
-    const { faceRig, activeFace, faceBox } = await import("../src/experience/phone/launchFace.js");
-    const { HEAD } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const land = activeFace()!.land, rig = faceRig()!;
-    const s = await build(everything);
-    const img = faceOf(s)!, st = img.style as Record<string, number>;
-    // The slot the dotted mark had: HEAD.mark square at the row's left, centred on the row; the pinned head is under the safe area's top.
-    const slot = walk(s.root!).find((n) => (n.children ?? []).includes(img))!, ss = slot.style as Record<string, number>;
-    expect(ss).toMatchObject({ width: HEAD.mark, height: HEAD.mark });
-    const slotX = HEAD.padX, slotY = HEAD.padTop + (HEAD.row - HEAD.mark) / 2;
-    const k = st.width / rig.head.w, gx = rig.glass.x + rig.glass.w / 2, gy = rig.glass.y + rig.glass.h / 2;
-    // Where the glasses' middle is on the screen, from what the node says.
-    const midX = slotX + st.left + (gx - rig.head.x) * k, midY = slotY + st.top + (gy - rig.head.y) * k;
-    expect(midX).toBeCloseTo(land.x, 1);
-    expect(midY).toBeCloseTo(land.y, 1);
-    expect(rig.glass.w * k).toBeCloseTo(land.width, 1);
-    expect(st.width).toBeCloseTo(faceBox(land, rig).w, 1);
-    // The pinned head really is laid out that way: 12 over it, 20 at the side, the mark's slot in a row as tall as the switcher.
-    const pinned = (s.root as { children: Array<{ style?: Record<string, number> }> }).children[0]!;
-    expect(pinned.style).toMatchObject({ paddingTop: HEAD.padTop, paddingHorizontal: HEAD.padX });
-  });
-
-  it("keeps the dotted mark while Xobe's welcome fades the head in, so the launch never lands on nothing", async () => {
-    const ARRIVAL = "GET /v1/bots/first-run/arrival";
-    const welcome = await build(everything, { api: { ...(TALK_EMPTY_API as Record<string, unknown>), [ARRIVAL]: { due: true, kind: "first" } } });
-    expect(faceOf(welcome)).toBeUndefined();
-    expect(JSON.stringify(welcome)).toContain("LiveMark");
-    // Any other empty chat has the face.
-    expect(faceOf(await build(everything, { api: TALK_EMPTY_API as Record<string, unknown> }))).toBeTruthy();
-  });
-
-  it("is in Xode's pinned head too, and not where the head is drawn lower (its setup stage)", async () => {
+  it("has the switcher and nothing else in its row, on a phone with and without LaunchFace and on the desktop", async () => {
     const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const ctx = { client: "phone", can: { has: () => true }, live: { bots: [], now: 0 }, user: { id: U } } as never;
-    const has = (n: unknown) => JSON.stringify(n).includes('"asset":"LaunchFace"');
-    expect(has(modeHead(ctx, "code"))).toBe(true);
-    expect(has(modeHead(ctx, { mode: "code", dots: true }))).toBe(false);
+    for (const [name, ctx] of [
+      ["phone, LaunchFace", { client: "phone", can: { has: everything }, live: { bots: [], now: 0 }, user: { id: U } }],
+      ["phone, no LaunchFace", { client: "phone", can: { has: withoutFace }, live: { bots: [], now: 0 }, user: { id: U } }],
+      ["desktop", { client: "desktop", can: { has: everything }, live: { bots: [], now: 0 }, user: { id: U } }],
+    ] as const) {
+      for (const on of ["talk", "code"] as const) {
+        const head = modeHead(ctx as never, on);
+        const json = JSON.stringify(head);
+        expect(head.children![0]!.children, `${name} ${on}: the row`).toHaveLength(1);
+        for (const gone of ["Search everything", "Profile and settings", "Your people and spaces", "LiveMark", "LaunchFace", '"search"', '"person"']) {
+          expect(json, `${name} ${on}: ${gone}`).not.toContain(gone);
+        }
+        expect(json).toContain("Switch to another bot");
+        // The row keeps the room under it, and the card stays under the row.
+        expect(head.children![0]!.style).toMatchObject({ gap: 10, paddingBottom: ctx.client === "desktop" ? 8 : 10 });
+        expect(head.children!.length).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it("draws no face and no dotted mark on the whole Talk screen, on either client, and the tree is still well formed", async () => {
+    for (const can of [everything, withoutFace]) {
+      for (const client of ["phone", "desktop"] as const) {
+        const s = await build(can, { client, api: TALK_EMPTY_API as Record<string, unknown> });
+        const json = JSON.stringify(s);
+        expect(json).not.toContain('"asset":"LaunchFace"');
+        expect(json).not.toContain("Search everything");
+        expect(json).not.toContain("Profile and settings");
+        expect(lintTree(s.root!)).toEqual([]);
+      }
+    }
+  });
+});
+
+describe("Activities' header: your people and spaces, then you", () => {
+  const build = (o: { client?: "phone" | "desktop"; spaces?: boolean } = {}) =>
+    buildBotsScreen({
+      screenId: SCREENS.activities, client: o.client ?? "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: o.client === "desktop", notes: true }, ...(o.spaces === false ? { spaces: false } : {}),
+    }, fakeDeps({ api: {} }));
+  const labelled = (s: { root?: unknown }, label: string) => walk(s.root as never).find((n) => n.props?.accessibilityLabel === label);
+
+  it("has the people button, which opens the spaces screen, and no search button or mark", async () => {
+    for (const client of ["phone", "desktop"] as const) {
+      const s = await build({ client });
+      const people = labelled(s, "Your people and spaces");
+      expect(people, client).toBeTruthy();
+      expect(people!.on?.onPress).toEqual({ kind: "navigate", screenId: SCREENS.spaces });
+      expect(JSON.stringify(people)).toContain(JSON.stringify(ICONS.people).slice(1, -1));
+      expect(JSON.stringify(s)).not.toContain("Search everything");
+      expect(JSON.stringify(s)).not.toContain("LiveMark");
+      expect(labelled(s, "Profile and settings"), "the profile button stays").toBeTruthy();
+      expect(lintTree(s.root!)).toEqual([]);
+    }
+  });
+
+  it("has no people button with Spaces off, and the profile button stays", async () => {
+    const s = await build({ spaces: false });
+    expect(labelled(s, "Your people and spaces")).toBeUndefined();
+    expect(JSON.stringify(s)).not.toContain(SCREENS.spaces);
+    expect(labelled(s, "Profile and settings")).toBeTruthy();
   });
 });
