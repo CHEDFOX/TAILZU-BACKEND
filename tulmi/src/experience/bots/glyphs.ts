@@ -271,16 +271,31 @@ export function botsGlyph(active: boolean, live: TabLive): SvgShape[] {
   });
 }
 
-/** Activity: a timeline whose beads are the status marks. Top: needs you (ink). Middle: working (the bot's colour). Bottom: done (a ring). */
+/**
+ * THE ACTIVITIES TAB: an open book, drawn in lines only (no fill on the book, ever, so it reads the same at 28 on the phone's
+ * bar and 22 in the sidebar). The right page's three lines are the status marks the old timeline's beads were:
+ *   a bot working   the middle line takes the bot's colour, a little thicker, and breathes;
+ *   needs you       a small ribbon bookmark hangs out of the foot of the page, ink even when the book is grey, and pops in
+ *                   on the tab you are on (the only filled shape here, and the badge: a count nobody has read stays lit).
+ * Only the motions both clients already draw are used (breathe, pop). `origin` keeps them moving about their own centre:
+ * left to the default, a path scales about the middle of the icon and the line would slide towards the spine.
+ */
+const BOOK_PAGES = ["M12 7C10.2 5.6 7.3 5 3.2 5.3v12.9c4.1-.3 7 .3 8.8 1.8", "M12 7c1.8-1.4 4.7-2 8.8-1.7v12.9c-4.1-.3-7 .3-8.8 1.8", "M12 7v13"];
+const BOOK_LEFT_LINES = ["M5.6 9c1.6 0 3 .3 4.2.9", "M5.6 12c1.6 0 3 .3 4.2.9"];
+const BOOK_RIGHT_LINES = ["M14.2 9.9c1.2-.6 2.6-.9 4.2-.9", "M14.2 12.9c1.2-.6 2.6-.9 4.2-.9", "M14.2 15.9c1.2-.6 2.6-.9 4.2-.9"];
+/** The ribbon: 1.8 wide, from just inside the page's foot to y 22.6, its tail cut in a V. Inside the 24 box with room to spare. */
+const BOOK_RIBBON = "M15.6 18h1.8v4.6l-.9-1.1-.9 1.1z";
+
 function activityGlyph(active: boolean, live: TabLive): SvgShape[] {
   const line = active ? INK : IDLE;
-  const hollow = (y: number): SvgShape => ({ circle: [6, y, 2.4], fill: "#ffffff", stroke: line, strokeWidth: 1.6 });
+  const pen = (d: string, extra: Partial<SvgShape> = {}): SvgShape => ({ d, stroke: line, strokeWidth: 1.6, linecap: "round", linejoin: "round", ...extra });
   return [
-    { d: "M6 4v16", stroke: active ? INK : "#d4d4d4", strokeWidth: 1.6 },
-    live.needs > 0 ? { circle: [6, 5, 3], fill: INK, ...(active ? { motion: "pop" as const } : {}) } : hollow(5),
-    live.workingColor ? { circle: [6, 12, 2.8], fill: live.workingColor, motion: "breathe" } : hollow(12),
-    hollow(19),
-    { d: "M11.5 5h9M11.5 12h6.5M11.5 19h8", stroke: line, strokeWidth: 1.8, linecap: "round" },
+    ...BOOK_PAGES.map((d) => pen(d)),
+    ...BOOK_LEFT_LINES.map((d) => pen(d)),
+    ...BOOK_RIGHT_LINES.map((d, i) => i === 1 && live.workingColor
+      ? pen(d, { stroke: live.workingColor, strokeWidth: 2, motion: "breathe", origin: [16.3, 12.6] })
+      : pen(d)),
+    ...(live.needs > 0 ? [{ d: BOOK_RIBBON, fill: INK, origin: [16.5, 20.3] as [number, number], ...(active ? { motion: "pop" as const } : {}) }] : []),
   ];
 }
 
@@ -289,7 +304,7 @@ function activityGlyph(active: boolean, live: TabLive): SvgShape[] {
 // You is NOT a tab: it is the person button in Home's header (screens/shell/home.ts), which is where a profile
 // belongs and where it already was. The page itself is unchanged and still warmed at launch.
 /**
- * THE TABS. Two: you SAY something (Talk) or you LOOK at something (Activities). "bots" is gone from here on purpose —
+ * THE TABS. Two: you SAY something (Talk) or you LOOK at something (Activities, an open book). "bots" is gone from here on purpose —
  * the bots are not a place you live, they are reached by the "+" that starts something, by "/" in Talk, and as the
  * hands on every activity (docs/talk-door.md). Leaving the name in would let a `toTab("bots")` compile and then do
  * nothing at run time.

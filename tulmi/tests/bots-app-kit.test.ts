@@ -3,7 +3,7 @@ import type { Node, SvgShape } from "../../shared/types/sdui.js";
 import {
   blip, botAvatar, button, chips, deskPage, FACE, listCard, listRow, meter, page, percent, phonePage, usageMeter, whenWords, duration, segmented,
   statusMark, switchRow, tabGlyph, botsMark, botsGlyph, shapes, text, timeline, title, C, botStage, dottedButton, liveWords, roamFor, ROAM, col, row, vanish, botCrowd,
-  mentionField, voiceStop,
+  mentionField, voiceStop, tabBar,
 } from "../src/experience/bots/kit.js";
 import { ctxFor, sampleLive } from "../src/experience/bots/fixtures.js";
 import { botLook } from "../src/experience/bots/palette.js";
@@ -60,14 +60,92 @@ describe("the living tab icons", () => {
     expect(open.map((s) => s.delayMs ?? 0)).toEqual([0, 60, 120, 180]);
     expect(open.every((s) => s.motion === "pop")).toBe(true);
   });
-  it("Activity: the black bead is the badge, the working bead breathes, done is a ring", () => {
-    const rest = shapesOf(tabGlyph("activity", false, live));
-    expect(rest[1]).toMatchObject({ circle: [6, 5, 3], fill: C.ink });
-    expect(rest[2]).toMatchObject({ fill: "#4F7A3A", motion: "breathe" });
-    expect(rest[3]).toMatchObject({ fill: "#ffffff", stroke: "#8a8a8a" });
-    const calm = shapesOf(tabGlyph("activity", false, { ...live, needs: 0, workingColor: undefined }));
-    expect(calm.slice(1, 4).every((s) => s.fill === "#ffffff")).toBe(true);
-    expect(shapesOf(tabGlyph("activity", true, live))[1]!.motion).toBe("pop");
+  it("Activities is an open book in lines only; the ribbon is the one filled shape and only when something needs you", () => {
+    const calm = { ...live, needs: 0, workingColor: undefined };
+    for (const active of [false, true]) {
+      const book = shapesOf(tabGlyph("activity", active, calm));
+      expect(book).toHaveLength(8);
+      expect(book.every((s) => !s.fill && s.stroke === (active ? "#0a0a0a" : "#8a8a8a") && s.strokeWidth === 1.6 && s.linecap === "round" && s.linejoin === "round")).toBe(true);
+      expect(book.some((s) => s.motion)).toBe(false);
+    }
+    // Needs you: one filled ink ribbon, ink even on a grey book, and it pops only on the tab you are on.
+    const idle = shapesOf(tabGlyph("activity", false, { ...calm, needs: 2 }));
+    const filled = idle.filter((s) => s.fill);
+    expect(filled).toHaveLength(1);
+    expect(filled[0]).toMatchObject({ fill: "#0a0a0a" });
+    expect(filled[0]!.motion).toBeUndefined();
+    expect(idle.filter((s) => !s.fill).every((s) => s.stroke === "#8a8a8a")).toBe(true);
+    expect(shapesOf(tabGlyph("activity", true, { ...calm, needs: 2 })).find((s) => s.fill)!.motion).toBe("pop");
+  });
+  it("Activities: the working bot colours and breathes the middle line of the right page", () => {
+    const g = shapesOf(tabGlyph("activity", false, { ...live, needs: 0 }));
+    const lit = g.filter((s) => s.stroke === "#4F7A3A");
+    expect(lit).toHaveLength(1);
+    expect(lit[0]).toMatchObject({ d: "M14.2 12.9c1.2-.6 2.6-.9 4.2-.9", strokeWidth: 2, motion: "breathe" });
+    expect(g.filter((s) => s.motion)).toHaveLength(1);
+    expect(g.filter((s) => s.stroke === "#8a8a8a")).toHaveLength(7);
+  });
+  it("every Activities shape stays inside the 24 viewBox, with the ribbon and its V tail at their most", () => {
+    const g = shapesOf(tabGlyph("activity", true, live));
+    // Absolute and relative path commands, roughly: walk the pen and keep every point it lands on (curve control points too).
+    const pts: Array<[number, number]> = [];
+    for (const s of g) {
+      let x = 0, y = 0;
+      for (const m of s.d!.matchAll(/([MmCcLlHhVvZz])([^A-Za-z]*)/g)) {
+        const c = m[1]!, n = (m[2]!.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+        const rel = c === c.toLowerCase();
+        const cmd = c.toUpperCase();
+        if (cmd === "H") { x = rel ? x + n[0]! : n[0]!; pts.push([x, y]); }
+        else if (cmd === "V") { y = rel ? y + n[0]! : n[0]!; pts.push([x, y]); }
+        else if (cmd === "L") {
+          // Each pair of a run of lines starts where the last one ended.
+          for (let i = 0; i + 1 < n.length; i += 2) { x = rel ? x + n[i]! : n[i]!; y = rel ? y + n[i + 1]! : n[i + 1]!; pts.push([x, y]); }
+        } else if (cmd !== "Z") {
+          for (let i = 0; i + 1 < n.length; i += 2) pts.push([rel ? x + n[i]! : n[i]!, rel ? y + n[i + 1]! : n[i + 1]!]);
+          const k = n.length - 2;
+          [x, y] = [rel ? x + n[k]! : n[k]!, rel ? y + n[k + 1]! : n[k + 1]!];
+        }
+      }
+    }
+    expect(pts.length).toBeGreaterThan(30);
+    for (const [px, py] of pts) {
+      expect(px).toBeGreaterThanOrEqual(0.8); expect(px).toBeLessThanOrEqual(23.2);
+      expect(py).toBeGreaterThanOrEqual(0.8); expect(py).toBeLessThanOrEqual(23.2);
+    }
+    expect(Math.max(...pts.map((p) => p[1]))).toBeCloseTo(22.6, 1);
+  });
+});
+
+describe("the phone's tab bar: a floating pill of icons, no words", () => {
+  const live = sampleLive();
+  const walk = (n: Node, out: Node[] = []): Node[] => { out.push(n); (n.children ?? []).forEach((c) => walk(c, out)); return out; };
+  const pill = (bar: Node): Node => bar.children![0]!;
+  it("keeps the safe area, centres a white pill with a border and a shadow, and has no Text node", () => {
+    const bar = tabBar("talk", live);
+    expect(bar.type).toBe("SafeArea");
+    expect(bar.props).toMatchObject({ edges: ["bottom"] });
+    expect(bar.style).toMatchObject({ alignItems: "center", paddingBottom: 14 });
+    expect(bar.style).not.toHaveProperty("borderTopWidth");
+    expect(pill(bar).style).toMatchObject({
+      borderRadius: 28, borderWidth: 1, borderColor: C.line, padding: 6, gap: 4, backgroundColor: "#ffffff", shadowOpacity: expect.any(Number), shadowRadius: expect.any(Number), elevation: expect.any(Number),
+    });
+    expect(walk(bar).some((n) => n.type === "Text")).toBe(false);
+    const cells = pill(bar).children!;
+    expect(cells.length).toBeGreaterThanOrEqual(2);
+    expect(cells.every((c) => (c.style as { width: number }).width === 56 && (c.style as { height: number }).height === 48)).toBe(true);
+    expect(cells.every((c) => (c.children![0]!.style as { width: number }).width === 28)).toBe(true);
+  });
+  it("labels every cell with its tab's title, and only the inactive ones navigate", () => {
+    const bar = tabBar("activity", live);
+    const cells = pill(bar).children!;
+    const labels = cells.map((c) => c.props?.accessibilityLabel);
+    expect(labels[0]).toBe("Xobe");
+    expect(labels.at(-1)).toBe("Activities");
+    cells.forEach((c, i) => {
+      if (labels[i] === "Activities") expect(c.on).toBeUndefined();
+      else expect(c.on?.onPress).toMatchObject({ kind: "switchTab" });
+    });
+    expect(cells.find((c) => c.props?.accessibilityLabel === "Xobe")!.on!.onPress).toEqual({ kind: "switchTab", tabId: "talk" });
   });
 });
 
@@ -128,8 +206,8 @@ describe("the frames", () => {
     expect(s.root).toMatchObject({ type: "SafeArea", props: { edges: ["top"], barStyle: "dark-content" } });
     const kids = s.root!.children!;
     expect(kids[0]!.type).toBe("Screen");
-    expect(kids.at(-1)).toMatchObject({ type: "SafeArea", props: { edges: ["bottom"], inset: "max" } });
-    const tabs = kids.at(-1)!.children!;
+    expect(kids.at(-1)).toMatchObject({ type: "SafeArea", props: { edges: ["bottom"], inset: "add" } });
+    const tabs = kids.at(-1)!.children![0]!.children!;
     // TWO TABS — Talk and Activities — the same as the bootstrap sends (experience/bots/index.ts botsNav): a bar
     // whose order differs from the shell's is a bar that lies about where you are. The one you are on has no action.
     expect(tabs.map((t) => t.on?.onPress ?? null)).toEqual([{ kind: "switchTab", tabId: "talk" }, null]);
