@@ -11,6 +11,7 @@
  *   (talk-one-chat.test.ts has a bot's own chat on Talk: the door with `in`, and the lines between sessions)
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Node } from "../../shared/types/sdui.js";
 import Fastify from "fastify";
 
 vi.hoisted(() => {
@@ -889,15 +890,98 @@ describe("Talk's files", () => {
     expect(flat.indexOf('{"kind":"setState","path":"sentFiles","value":"$state.attach"}')).toBeLessThan(flat.indexOf('{"kind":"clearState","path":"attach"}'));
     // A failed send puts them back on the box.
     expect(flat.slice(flat.indexOf('"onError"'))).toContain('{"kind":"setState","path":"attach","value":"$state.sentFiles"}');
-    // What was sent is drawn over the bubble, from its own copy.
+    // What was sent is drawn in the thread, from its own copy, at the sizes the kept turn will have: one at 200, or up to 8 at 120.
     const sentPics = all.filter((n) => n.type === "Image" && String((n.bind as Record<string, unknown> | undefined)?.source ?? "").startsWith("sentShots."));
-    expect(sentPics.length).toBe(8);
+    expect(sentPics.length).toBe(9);
+    const sizes = all.filter((n) => (n.children ?? []).some((c) => sentPics.includes(c))).map((n) => (n.style as Record<string, number>).width);
+    expect(sizes.sort((a, b) => a - b)).toEqual([120, 120, 120, 120, 120, 120, 120, 120, 200]);
   });
 
-  it("an answer on its way does not drag the page: the phone's Screen holds while asking", async () => {
+  it("the phone's chat goes on in one place: no hold while asking, the page follows the thread's end", async () => {
     const screen = await build(TALK_API as Record<string, unknown>);
     const scr = walk(screen.root!).find((n) => n.type === "Screen")!;
-    expect(scr.props).toMatchObject({ startAtEnd: true, holdEndWhile: "asking" });
+    expect(scr.props).toMatchObject({ startAtEnd: true });
+    expect(scr.props).not.toHaveProperty("holdEndWhile");
+  });
+
+  /** The callEndpoint inside an action, wherever it sits. */
+  const findCall = (a: unknown): { onSuccess?: unknown } => {
+    if (!a || typeof a !== "object") return {} as never;
+    const o = a as Record<string, unknown>;
+    if (o.kind === "callEndpoint") return o as { onSuccess?: unknown };
+    for (const v of Object.values(o)) {
+      const list = Array.isArray(v) ? v : [v];
+      for (const x of list) { const c = findCall(x); if ((c as Record<string, unknown>).kind === "callEndpoint") return c; }
+    }
+    return {} as never;
+  };
+
+  it("the phone's send lands quietly: no refresh at once, the moment held until the thread ends somewhere new, a refresh only as a fallback", async () => {
+    const screen = await build(thread([photo], "look at this") as Record<string, unknown>);
+    expect(screen.state).toMatchObject({ talkAt: "t1", talkWait: "" });
+    const all = walk(screen.root!);
+    const send = all.find((n) => n.props?.accessibilityLabel === "Send" && JSON.stringify(n.on?.onPress ?? {}).includes('"attachments"'))!;
+    const press = send.on!.onPress as Record<string, unknown>;
+    // A file still going up holds the send, and says so.
+    expect(press).toMatchObject({ kind: "condition", if: { truthy: "up.name" }, then: { kind: "toast" } });
+    const flat = JSON.stringify(press.else);
+    // Where the thread ends is noted before the call goes out.
+    expect(flat.indexOf('{"kind":"setState","path":"talkWait","value":"$state.talkAt"}')).toBeGreaterThan(-1);
+    expect(flat.indexOf('"path":"talkWait"')).toBeLessThan(flat.indexOf('"kind":"callEndpoint"'));
+    const onSuccess = JSON.stringify(findCall(press.else).onSuccess);
+    expect(onSuccess).not.toMatch(/^\{"kind":"refresh"\}/);
+    expect(onSuccess.indexOf('{"kind":"delay","ms":4000}')).toBeGreaterThan(-1);
+    expect(onSuccess.indexOf('{"kind":"delay"')).toBeLessThan(onSuccess.indexOf('"kind":"refresh"'));
+    expect(onSuccess).toContain('{"eq":["talkAt","t1"]}');
+    // The refresh after the wait never ends a voice conversation (talkVoice.ts TALK_REFRESH).
+    expect(onSuccess).toContain('"if":{"not":');
+  });
+
+  it("the moment is in the thread, after its turns and not over the box; the starters give way to a first send", async () => {
+    const screen = await build(TALK_API as Record<string, unknown>);
+    const json = JSON.stringify(screen);
+    const scr = walk(screen.root!).find((n) => n.type === "Screen")!;
+    const moment = walk(scr).find((n) => JSON.stringify(n.visibleIf ?? "").includes('"talkWait"'))!;
+    expect(moment).toBeDefined();
+    expect(JSON.stringify(moment.visibleIf)).toContain('{"truthy":"asking"}');
+    // Drawn as the kept bubble is: words whole, the thread's bubble.
+    const words = walk(moment).find((n) => n.type === "Text" && (n.bind as Record<string, unknown> | undefined)?.content === "sent")!;
+    expect(words.props).not.toHaveProperty("lines");
+    expect(json).toContain('{"content":"reply.text"}');
+    const empty = await build(TALK_EMPTY_API as Record<string, unknown>);
+    const hid = walk(empty.root!).filter((n) => JSON.stringify(n.visibleIf ?? "") === '{"falsy":"sent"}');
+    expect(hid.length).toBeGreaterThan(0);
+    expect(lintTree(screen.root!)).toEqual([]);
+    expect(lintTree(empty.root!)).toEqual([]);
+  });
+
+  it("the newest picture the person sent lies over this phone's own copy, so it never goes blank; older ones do not", async () => {
+    const api = { "GET /v1/botsapp/talk?limit=40": { session: null, people: [], commands: [], turns: [
+      { id: "t1", role: "me", text: "", at: Date.UTC(2026, 9, 28, 13), opens: [], approvals: [], paise: 0, files: [photo] },
+      { id: "t2", role: "bot", text: "A receipt.", at: Date.UTC(2026, 9, 28, 13, 1), opens: [], approvals: [], paise: 0 },
+      { id: "t3", role: "me", text: "and this", at: Date.UTC(2026, 9, 28, 13, 2), opens: [], approvals: [], paise: 0, files: [pdf, photo] },
+    ] } };
+    const all = walk((await build(api)).root!);
+    const lying = (n: Node) => n.type === "Image" && (n.style as Record<string, unknown> | undefined)?.position === "absolute";
+    const under = all.filter((n) => lying(n) && (n.bind as Record<string, unknown> | undefined)?.source === "sentShots.1");
+    expect(under).toHaveLength(1);
+    const box = all.find((n) => (n.children ?? []).includes(under[0]!))!;
+    // The local copy first, the signed link over it.
+    expect(JSON.stringify(box.children![1])).toContain(`/v1/files/${ME}/${photo.id}/picture`);
+    // The older turn's picture (t1) has none: what this phone holds is the newest send's.
+    const older = all.filter((n) => lying(n) && (n.bind as Record<string, unknown> | undefined)?.source === "sentShots.0");
+    expect(older).toHaveLength(0);
+  });
+
+  it("the window keeps its moment over the box and lands as it did", async () => {
+    const screen = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "desktop", params: {}, tzOffsetMinutes: IST, user: { id: ME, name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: TALK_API as Record<string, unknown> }));
+    const json = JSON.stringify(screen);
+    expect(json).not.toContain('"talkWait"');
+    expect(json).not.toContain('"talkAt"');
+    expect(json).toContain('"content":"sent"');
   });
 
   it("a build that cannot upload has no strip and sends no files", async () => {
@@ -1360,7 +1444,11 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   it("under each answer: the answering bot's face (22) and the time, no name; the name only in the label", async () => {
     const api = { "GET /v1/botsapp/talk?limit=40": TURNS };
     const s = await chat(bf, api);
-    const faces = walk(s.root!).filter((n) => n.type === "Image" && (n.style as Record<string, number> | undefined)?.width === 22);
+    // The answer on its way (the moment at the thread's end) has the thread's line too: the face of the bot of this chat.
+    const moment = new Set(walk(s.root!).filter((n) => JSON.stringify(n.visibleIf ?? "").includes("reply.text")).flatMap((n) => walk(n)));
+    const at22 = (n: Node) => n.type === "Image" && (n.style as Record<string, number> | undefined)?.width === 22;
+    expect([...moment].filter(at22).map((n) => (n.props?.source as { asset: string }).asset)).toEqual(["LaunchFace"]);
+    const faces = walk(s.root!).filter((n) => at22(n) && !moment.has(n));
     expect(faces.map((n) => (n.props?.source as { asset: string }).asset)).toEqual(["LaunchFace.clay"]);
     const line = walk(s.root!).find((n) => (n.children ?? []).includes(faces[0]!))!;
     expect(line.children).toHaveLength(2);

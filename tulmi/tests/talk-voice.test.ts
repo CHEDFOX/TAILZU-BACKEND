@@ -275,7 +275,7 @@ describe("talking by voice, inside Talk: who gets it", () => {
   it("a phone that listens and talks back gets the voice key, the state under v and the turn loop; no live call without VoiceRealtime", async () => {
     const s = await talk("phone", VOICE_CAN);
     expect(byLabel(s.root!, TALK_KEY)).toHaveLength(1);
-    expect((s.state as Any)[VOICE]).toMatchObject({ phase: "off", card: false, blocked: false, at: "none", wait: "" });
+    expect((s.state as Any)[VOICE]).toMatchObject({ phase: "off", card: false, blocked: false });
     const a = s.actions as Record<string, Any>;
     expect(specs(a.vListen).some((x) => x.kind === "voiceLive")).toBe(true);
     expect(specs(a).some((x) => x.kind === "voiceCall" || x.kind === "voiceCallSet")).toBe(false);
@@ -427,22 +427,22 @@ describe("talking by voice, inside Talk: what shows when", () => {
     expect(pathTo(foot, (n) => n === field)!.some((n) => same(n.visibleIf, voiceOn) || same(n.visibleIf, voiceOff))).toBe(false);
   });
 
-  it("a typed answer that lands while talking stays drawn until the thread has it: the moment's shown condition", async () => {
+  it("a typed answer that lands while talking stays drawn until the thread has it: the moment in the thread, as on every phone", async () => {
     for (const [api, newest] of [[TALK_API, NEWEST], [TALK_EMPTY_API, "none"]] as Array<[Record<string, unknown>, string]>) {
       const s = await talk("phone", VOICE_CAN, api);
-      expect(((s.state as Any)[VOICE] as Any).at).toBe(newest);
-      const shown = { any: [{ falsy: "v.wait" }, { eq: ["v.wait", newest] }] };
-      const foot = s.root!;
-      expect(nodes(foot).filter((n) => same(n.visibleIf, { all: [{ truthy: SENT }, shown] }))).toHaveLength(1);
-      // And without a conversation's pieces, the bubble's condition is what it always was.
+      expect((s.state as Any).talkAt).toBe(newest);
+      const shown = { any: [{ truthy: "asking" }, { eq: ["talkWait", newest] }] };
+      const mine = { all: [{ any: [{ truthy: SENT }, { truthy: "sentFiles.0" }] }, shown] };
+      expect(nodes(s.root!).filter((n) => same(n.visibleIf, mine))).toHaveLength(1);
+      // And without a conversation's pieces: the same moment, the same condition.
       const off = (await talk("phone", without(OFF), api)).root!;
-      expect(nodes(off).filter((n) => same(n.visibleIf, { truthy: SENT }))).toHaveLength(1);
+      expect(nodes(off).filter((n) => same(n.visibleIf, mine))).toHaveLength(1);
     }
   });
 });
 
 describe("talking by voice, inside Talk: sends and taps keep the conversation", () => {
-  it("the typed send: today's exact sequence with no conversation on; while one is on, no refresh, and wait takes at", async () => {
+  it("the typed send: no refresh at once, conversation or not; the fallback refresh never ends a conversation", async () => {
     for (const can of [VOICE_CAN, without(["VoiceRealtime", "MentionField"])]) {
       const on = typedSends(await talk("phone", can, TALK_API as Record<string, unknown>));
       const off = typedSends(await talk("phone", without([...OFF, ...(can.has("MentionField") ? [] : ["MentionField"])]), TALK_API as Record<string, unknown>));
@@ -450,22 +450,19 @@ describe("talking by voice, inside Talk: sends and taps keep the conversation", 
       expect(on.length).toBe(off.length);
       on.forEach((call, i) => {
         const was = off[i]!;
-        expect(call.onSuccess).toMatchObject({ kind: "condition", if: voiceOn });
-        expect((call.onSuccess as Any).else).toEqual(was.onSuccess);
-        expect(JSON.stringify(was.onSuccess)).toContain('{"kind":"refresh"}');
-        const then = (call.onSuccess as Any).then;
-        expect(specs(then).some((x) => x.kind === "refresh")).toBe(false);
-        expect(specs(then)).toEqual(expect.arrayContaining([
-          expect.objectContaining({ kind: "setState", path: "asking", value: false }),
-          expect.objectContaining({ kind: "setState", path: "v.wait", value: "$state.v.at" }),
-        ]));
-        expect(call.onError).toEqual(was.onError);
-        expect({ ...call, onSuccess: null }).toEqual({ ...was, onSuccess: null });
+        const steps = (call.onSuccess as Any).actions as Any[];
+        expect(steps[0]).toEqual({ kind: "setState", path: "asking", value: false });
+        expect(steps.some((x) => x.kind === "refresh")).toBe(false);
+        expect(steps).toEqual(expect.arrayContaining([{ kind: "delay", ms: 4000 }]));
+        expect(JSON.stringify(call.onSuccess)).toContain(JSON.stringify(TALK_REFRESH));
+        expect(JSON.stringify(was.onSuccess)).not.toContain('"v.phase"');
+        // With the conversation's pieces taken out, it is exactly the send of a phone without them.
+        expect(unvoice(call)).toEqual(was);
       });
     }
   });
 
-  it("a starter chip: the same, and it clears wait first", async () => {
+  it("a starter chip: the same", async () => {
     const chips = async (can: Set<string>) => nodes((await talk("phone", can)).root!)
       .filter((n) => JSON.stringify((n.on as Any | undefined)?.onPress ?? null).includes('"path":"fixed"')).map((n) => (n.on as Any).onPress as Any);
     const on = await chips(VOICE_CAN);
@@ -474,10 +471,9 @@ describe("talking by voice, inside Talk: sends and taps keep the conversation", 
     expect(on.length).toBe(off.length);
     on.forEach((tap, i) => {
       const call = specs(tap).find((x) => x.kind === "callEndpoint")!;
-      const was = specs(off[i]).find((x) => x.kind === "callEndpoint")!;
-      expect((call.onSuccess as Any).else).toEqual(was.onSuccess);
-      expect(specs((call.onSuccess as Any).then).some((x) => x.kind === "refresh")).toBe(false);
-      expect(JSON.stringify(tap)).toContain('{"kind":"setState","path":"v.wait","value":""}');
+      expect(((call.onSuccess as Any).actions as Any[]).some((x) => x.kind === "refresh")).toBe(false);
+      expect(JSON.stringify(call.onSuccess)).toContain('{"eq":["talkAt","none"]}');
+      expect(unvoice(tap)).toEqual(off[i]);
     });
   });
 
@@ -545,8 +541,7 @@ const VOICE_KEY_LABEL = TALK_KEY;
 
 /**
  * A tree with the conversation's pieces taken out: its state and actions, the strip and its card, the holder that hides the keys
- * while it is on and the voice key in it, the moment's `shown`, a send's "while talking" and the wait it clears, and the thread's
- * TALK_REFRESH. What is left has to be, byte for byte, the tree a build without the conversation gets.
+ * while it is on and the voice key in it, and the thread's TALK_REFRESH. What is left has to be, byte for byte, the tree a build without the conversation gets.
  */
 function unvoice(x: unknown): unknown {
   if (Array.isArray(x)) {
@@ -555,7 +550,6 @@ function unvoice(x: unknown): unknown {
       if (isObj(n) && (same(n.visibleIf, voiceOn) || same(n.visibleIf, { truthy: "v.card" }))) continue;
       if (isObj(n) && (n.props as Any | undefined)?.accessibilityLabel === VOICE_KEY_LABEL) continue;
       if (isObj(n) && same(n.visibleIf, voiceOff)) { out.push(...(unvoice(n.children ?? []) as unknown[])); continue; }
-      if (isObj(n) && n.kind === "setState" && n.path === "v.wait") continue;
       out.push(unvoice(n));
     }
     return out;
@@ -565,8 +559,6 @@ function unvoice(x: unknown): unknown {
   if (x.kind === "condition" && same(x.if, voiceOn) && "else" in x) return unvoice(x.else);
   const o: Any = {};
   for (const [k, v] of Object.entries(x)) o[k] = unvoice(v);
-  const vis = o.visibleIf as Any | undefined;
-  if (isObj(vis) && Array.isArray(vis.all) && vis.all.length === 2 && isObj(vis.all[1]) && JSON.stringify(vis.all[1]).includes('"v.wait"')) o.visibleIf = vis.all[0];
   if (isObj(o.state) && VOICE in (o.state as Any)) { const st = { ...(o.state as Any) }; delete st[VOICE]; o.state = st; }
   if (isObj(o.actions) && Object.keys(o.actions as Any).every((k) => /^v[A-Z]/.test(k))) delete o.actions;
   // The plain box with no mic: its right end held only the voice key, and a box with nothing there has no `empty` at all.

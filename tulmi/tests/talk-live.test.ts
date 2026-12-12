@@ -825,7 +825,7 @@ describe("Talk's voice conversation, live first", () => {
     can: new Set(can), desk: { pages: false, notes: false }, platform: "ios",
   }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
   const direct = (can: string[], live: boolean, bot: { slug: string; name: string } | null = null) =>
-    talkVoice(ctxFor(SCREENS.talk, "phone", sampleLive(), { can: new Set(can) }), { live, bot, newest: "none" })!;
+    talkVoice(ctxFor(SCREENS.talk, "phone", sampleLive(), { can: new Set(can) }), { live, bot })!;
 
   it("a phone with VoiceRealtime, Talk's live conversation on: vCall is the voiceCall with Talk's paths, all under v", () => {
     const a = direct(RT, true).actions as Record<string, Any>;

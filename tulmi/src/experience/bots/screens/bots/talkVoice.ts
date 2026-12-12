@@ -38,7 +38,6 @@
  *   heard    the turn's words, as voiceLive heard them;  listen  voiceLive's own state
  *   turn     the door's whole answer for a spoken turn (shell.text, spoken, shown, more: botsBots/talkSpoken.ts)
  *   card     the microphone card is open;  blocked  the microphone is refused for good (the card offers Settings)
- *   at       the newest turn on the thread, as the server last drew it;  wait  what `at` was when a typed answer landed (talkDoor.ts)
  *
  * A build without the pieces (canTalkVoice), and the window, never see any of this: Talk is exactly what it was for them.
  */
@@ -95,16 +94,15 @@ export interface TalkVoice {
 /**
  * THE CONVERSATION FOR THIS TALK, or null where it cannot be held (canTalkVoice). `live`: Talk's live conversation is on for this
  * person (talkLiveSwitch.ts); with a phone that can hold one it is live first. `bot`: the bot chosen on the switcher, else Xobe.
- * `newest`: the newest turn on the thread as drawn, for a typed answer that lands while it is on (talkDoor.ts send).
  */
-export function talkVoice(ctx: BotsCtx, o: { live: boolean; bot: { slug: string; name: string } | null; newest: string }): TalkVoice | null {
+export function talkVoice(ctx: BotsCtx, o: { live: boolean; bot: { slug: string; name: string } | null }): TalkVoice | null {
   if (!canTalkVoice(ctx)) return null;
   const w: Who = o.bot ? { slug: o.bot.slug, name: o.bot.name, in: o.bot.slug } : { slug: "tailzu", name: "Xobe", in: "" };
   const rt = o.live && canRealtimeCall(ctx);
   return {
     state: {
       [VOICE]: {
-        phase: "off", asked: "", said: "", heard: "", listen: "", turn: null, card: false, blocked: false, at: o.newest || "none", wait: "",
+        phase: "off", asked: "", said: "", heard: "", listen: "", turn: null, card: false, blocked: false,
         ...(rt ? { mode: "rt", rt: { spoke: false } } : {}),
       },
     },
