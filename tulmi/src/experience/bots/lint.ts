@@ -72,6 +72,57 @@ function isV2Motion(m: unknown): boolean {
   return isObj(m.loop) || isObj(m.exit);
 }
 
+/**
+ * WHAT THE PHONE WILL NOT PLAY of a vocabulary-2 motion: the app's own reading of one (app src/sdui/motion/motionCore.ts
+ * compileMotion), which never throws: a track it cannot read is dropped and named, and a node left with nothing it can read is
+ * not wrapped at all, so it draws as if it had no motion. That is quiet on a phone and loud nowhere, so it is said here. The head's
+ * turn once sent every drive keyed from the drag's -150, which the phone refuses (a key is at 0 or after): every layer of the head
+ * then drew at once and nothing followed the finger.
+ */
+const MOTION_KEYS = new Set(["opacity", "translateX", "translateY", "scale", "scaleX", "scaleY", "rotate", "skewX", "skewY"]);
+const MOTION_EASES = new Set(["lin", "in", "out", "inout", "step"]);
+export function motionFaults(m: unknown): string[] {
+  const out: string[] = [];
+  if (!isObj(m)) return out;
+  let tracks = 0, springs = 0;
+  for (const section of ["enter", "exit", "loop", "drive"] as const) {
+    const sec = m[section];
+    if (sec === undefined || sec === null) continue;
+    if (!isObj(sec)) { out.push(`${section}: a map of style keys`); continue; }
+    const driven = section === "drive";
+    for (const [key, raw] of Object.entries(sec)) {
+      if (!MOTION_KEYS.has(key)) continue;
+      const where = `${section}.${key}`;
+      if (++tracks > 16) { out.push(`${section}: at most 16 animated keys in one node`); break; }
+      if (typeof raw === "number" && Number.isFinite(raw)) continue;
+      if (!isObj(raw)) { out.push(`${where}: a number, keyframes or a spring`); continue; }
+      if (raw.spring !== undefined) {
+        if (driven) out.push(`${where}: a driven value cannot be a spring`);
+        else if (section === "exit") out.push(`${where}: a spring has no end to leave on`);
+        else if (++springs > 4) out.push(`${where}: at most 4 springs in one node`);
+        continue;
+      }
+      const k = raw.k;
+      if (!Array.isArray(k) || k.length < 1 || k.length > 64) { out.push(`${where}.k: 1 to 64 keys`); continue; }
+      let last = -Infinity;
+      for (let i = 0; i < k.length; i++) {
+        const f = k[i];
+        if (!Array.isArray(f) || f.length < 2 || f.length > 3 || typeof f[0] !== "number" || typeof f[1] !== "number"
+          || !Number.isFinite(f[0]) || !Number.isFinite(f[1])) { out.push(`${where}.k[${i}]: [time, value] or [time, value, ease]`); break; }
+        if (f[0] < last) { out.push(`${where}.k[${i}]: keys go forward`); break; }
+        if (f[0] < 0 || f[0] > (driven ? 60e6 : 60)) { out.push(`${where}.k[${i}]: at ${f[0]}, and a key is at 0 or after${driven ? "" : ", up to 60 seconds"} (a drive that reads a value below 0 loops round)`); break; }
+        const e = f[2];
+        if (e !== undefined && !(typeof e === "string" && MOTION_EASES.has(e)) && !(Array.isArray(e) && e.length === 4 && e.every((q) => typeof q === "number"))) {
+          out.push(`${where}.k[${i}]: an ease (${[...MOTION_EASES].join(", ")}) or [x1, y1, x2, y2]`);
+        }
+        last = f[0];
+      }
+      if (driven && !(typeof raw.by === "string" && /^(ui\.)?[A-Za-z0-9._]{1,64}$/.test(raw.by))) out.push(`${where}.by: the name of a value (ui.scrollY)`);
+    }
+  }
+  return out;
+}
+
 export interface LintOpts {
   /** The screen's `needs` (ScreenResponse.needs). A block named here lets its own node types through. */
   needs?: readonly string[];
@@ -128,7 +179,15 @@ export function lintTree(root: Node, opts: LintOpts = {}): string[] {
     if (Array.isArray(n.gestures) && n.gestures.length) owes("gesture", "has gestures");
     if (typeof n.scrollInto === "string") owes("gesture", "has scrollInto");
     if (Array.isArray(n.rules) && n.rules.length) owes("rules", "has rules");
-    if (isV2Motion(n.motion)) owes("motion", "has vocabulary-2 motion");
+    if (isV2Motion(n.motion)) {
+      owes("motion", "has vocabulary-2 motion");
+      for (const f of motionFaults(n.motion)) bad.push(`${n.type} motion ${f}`);
+      // The phone turns and scales a moving node about the middle of a wrapper it puts round it, which has no style of its own:
+      // round an absolutely placed node that wrapper has no height, so it would turn about the node's top edge.
+      const m = n.motion as Record<string, unknown>;
+      const turns = ["enter", "loop", "drive", "exit"].some((s) => isObj(m[s]) && ["rotate", "scale", "scaleX", "scaleY", "skewX", "skewY"].some((k) => (m[s] as Record<string, unknown>)[k] !== undefined));
+      if (turns && st.position === "absolute") bad.push(`${n.type} turns or scales in its motion but is placed absolutely: it would turn about its top edge, not its middle`);
+    }
     const press = !!n.on?.onPress;
     if (press && pressed) bad.push(`a pressable inside a pressable (${n.type})`);
     const inside = pressed || (press && !PRESS_ON_ITSELF.has(n.type));

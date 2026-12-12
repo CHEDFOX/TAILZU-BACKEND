@@ -167,6 +167,50 @@ function steps(value: (x: number) => number, boundaries: number[]): Array<[numbe
   for (const t of boundaries) out.push([r3(t), r3(value(t + 0.001)), "step"]);
   return out;
 }
+/**
+ * What a track reads at `v`, as the phone's motion block reads it (app motionCore `sampleKeys`): the first value before the first
+ * key, the last after the last, and between two keys the arriving key's ease.
+ */
+export function sampleKeys(keys: ReadonlyArray<readonly [number, number, string?]>, v: number, loop = false): number {
+  if (!keys.length) return 0;
+  const first = keys[0]![0], last = keys[keys.length - 1]![0];
+  let at = v;
+  if (loop && last > first) { const span = last - first; at = first + ((((at - first) % span) + span) % span); }
+  if (at <= first) return keys[0]![1];
+  if (at >= last) return keys[keys.length - 1]![1];
+  let i = 1;
+  while (i < keys.length && keys[i]![0] < at) i++;
+  const [t0, v0] = keys[i - 1]!, [t1, v1, ease] = keys[i]!;
+  const w = t1 === t0 ? 1 : (at - t0) / (t1 - t0);
+  const e = ease === "step" ? (w >= 1 ? 1 : 0) : ease === "inout" ? w * w * (3 - 2 * w) : ease === "in" ? w * w : ease === "out" ? 1 - (1 - w) * (1 - w) : w;
+  return v0 + (v1 - v0) * e;
+}
+
+/** How far round a driven track's keys go: past both ends of the drag (±END), so the two halves never meet. */
+export const DRIVE_SPAN = 1000;
+/**
+ * A track driven by the drag, as the phone takes one. The phone reads a drive's keys from 0 up only (a key below 0 is refused and
+ * the node's whole motion with it, which leaves every layer of the head drawn at once and nothing following the finger), and the
+ * drag runs both ways from 0. So the track is sent looped round `DRIVE_SPAN`: from 0 up the keys are where they were, and below 0
+ * each is at DRIVE_SPAN less as much, where a looped track's reading of a value under 0 lands. Exactly the same track to the eye.
+ */
+export function along(by: string, keys: ReadonlyArray<readonly [number, number, string?]>): { by: string; k: Key[]; loop: true } {
+  const at0 = r3(sampleKeys(keys, 0));
+  const up = keys.filter(([t]) => t > 0).map((k) => [...k] as Key);
+  const down = keys.filter(([t]) => t < 0).map(([t, v, e]) => (e ? [r3(DRIVE_SPAN + t), v, e] : [r3(DRIVE_SPAN + t), v]) as Key);
+  // past the last key each way it holds, as it did
+  if (!up.length || up[up.length - 1]![0] < END) up.push([END, r3(sampleKeys(keys, END))]);
+  if (!down.length || down[0]![0] > DRIVE_SPAN - END) down.unshift([DRIVE_SPAN - END, r3(sampleKeys(keys, -END))]);
+  // the last stretch below 0 arrives at 0 as the original did: with the ease of the first key from 0 up
+  const into0 = keys.find(([t]) => t >= 0)?.[2];
+  const k: Key[] = [[0, at0], ...up, ...down, (into0 ? [DRIVE_SPAN, at0, into0] : [DRIVE_SPAN, at0]) as Key];
+  return { by, k, loop: true };
+}
+/** Where a layer that only the motion shows waits: this far off to the left, which its drive takes back (PARKED). */
+const PARK = 10000;
+/** The drive that brings a parked layer back, whatever the drag (one key holds for ever). */
+const unpark = (by: string): { by: string; k: Key[] } => ({ by, k: [[0, PARK]] });
+
 /** The drag at every boundary between two yaw angles within the run, in order. */
 const YAW_EDGES = (() => {
   const out: number[] = [];
@@ -198,54 +242,63 @@ export function spun(image: Node, o: { asset: string; into: string; onPress?: Ac
   const rows = TURN_SHEET.pitches * Math.ceil(TURN_SHEET.yaws / TURN_SHEET.cols);
   const sheet = { url: turnSheetUrl(o.asset) };
   const whole = { position: "absolute", left: 0, top: 0, width: TURN_SHEET.cols * F, height: rows * H, borderRadius: 0 };
-  const fill = { position: "absolute", left: 0, top: 0, width: F, height: H, overflow: "hidden" };
+  // PARKED: a layer only the motion shows sits off to the left and its drive brings it back, so a phone that plays none of it (motion
+  // off, safe mode, or past the app's count of moving things) draws the art alone, never every angle at once.
+  const parked = { position: "absolute", left: -PARK, top: 0, width: F, height: H, overflow: "hidden" };
   const offFront = (v: number): number => (Math.abs(v) >= AT_REST_X ? 1 : 0);
   const atFront = (v: number): number => (Math.abs(v) < AT_REST_X ? 1 : 0);
   const level = (v: number): number => (Math.abs(v) < AT_REST_Y ? 1 : 0);
   const tipped = (v: number): number => (Math.abs(v) >= AT_REST_Y ? 1 : 0);
   const anyAngle: Node = {
-    type: "Stack", style: fill, motion: { drive: { opacity: { by: x, k: steps(offFront, [-AT_REST_X, AT_REST_X]) } } },
+    type: "Stack", style: parked, motion: { drive: { opacity: along(x, steps(offFront, [-AT_REST_X, AT_REST_X])), translateX: unpark(x) } },
     children: [{
       type: "Stack", style: { ...whole },
       // which half of the turn: its rows are below the first half's
-      motion: { drive: { translateY: { by: x, k: steps((v) => -Math.floor(yawIndex(v) / TURN_SHEET.cols) * TURN_SHEET.pitches * H, YAW_EDGES) } } },
+      motion: { drive: { translateY: along(x, steps((v) => -Math.floor(yawIndex(v) / TURN_SHEET.cols) * TURN_SHEET.pitches * H, YAW_EDGES)) } },
       children: [{
         type: "Image", props: { source: sheet, contentFit: "fill", radius: 0 }, style: { ...whole },
         motion: { drive: {
-          translateX: { by: x, k: steps((v) => -(yawIndex(v) % TURN_SHEET.cols) * F, YAW_EDGES) },
-          translateY: { by: y, k: steps((v) => -pitchRow(v) * H, PITCH_EDGES) },
+          translateX: along(x, steps((v) => -(yawIndex(v) % TURN_SHEET.cols) * F, YAW_EDGES)),
+          translateY: along(y, steps((v) => -pitchRow(v) * H, PITCH_EDGES)),
         } },
       } as Node],
     } as Node],
   } as Node;
   const frontTipped: Node = {
-    type: "Stack", style: fill, motion: { drive: { opacity: { by: x, k: steps(atFront, [-AT_REST_X, AT_REST_X]) } } },
+    type: "Stack", style: parked, motion: { drive: { opacity: along(x, steps(atFront, [-AT_REST_X, AT_REST_X])), translateX: unpark(x) } },
     children: [{
       type: "Image", props: { source: sheet, contentFit: "fill", radius: 0 }, style: { ...whole },
       motion: { drive: {
-        translateY: { by: y, k: steps((v) => -pitchRow(v) * H, PITCH_EDGES) },
-        opacity: { by: y, k: steps(tipped, [-AT_REST_Y, AT_REST_Y]) },
+        translateY: along(y, steps((v) => -pitchRow(v) * H, PITCH_EDGES)),
+        opacity: along(y, steps(tipped, [-AT_REST_Y, AT_REST_Y])),
       } },
     } as Node],
   } as Node;
   const rest: Node = {
     type: "Stack", style: { position: "absolute", left: 0, top: 0, width: F, height: H },
-    motion: { drive: { opacity: { by: y, k: steps(level, [-AT_REST_Y, AT_REST_Y]) } } },
+    motion: { drive: { opacity: along(y, steps(level, [-AT_REST_Y, AT_REST_Y])) } },
     children: [{
       ...image, props: pic,
       style: { position: "absolute", left: 0, top: 0, width: F, height: H, borderRadius: 0 },
-      motion: { drive: { opacity: { by: x, k: steps(atFront, [-AT_REST_X, AT_REST_X]) } } },
+      motion: { drive: { opacity: along(x, steps(atFront, [-AT_REST_X, AT_REST_X])) } },
     } as Node],
   } as Node;
+  // The box that takes the finger is in the flow and sized, inside a row that holds it: the phone hangs a gesture on a wrapper with no
+  // size of its own, which an absolutely placed box would leave at no height (Android then never starts the drag), and a row
+  // stretches it to the box's height.
   return {
     type: "Stack",
+    style: { ...st, flexDirection: "row", alignItems: "stretch", overflow: "visible" },
+    children: [{
+    type: "Stack",
     props: { ...(typeof accessibilityLabel === "string" ? { accessibilityLabel } : {}), ...(o.onPress ? { accessibilityRole: "button" } : {}) },
-    style: { ...st, overflow: "visible" },
+    style: { width: F, height: H, overflow: "visible" },
     gestures: [
       ...(o.onPress ? [{ kind: "tap", do: o.onPress }] : []),
       { kind: "drag", into: o.into, axis: "both", min: -SPIN.reach, max: SPIN.reach, snap: [0], rubber: SPIN.rubber, projectMs: 0, springK: SPIN.k, springDamp: SPIN.damp },
     ],
     children: [anyAngle, frontTipped, rest, livelyAntennas(F, H, x, y)],
+    } as Node],
   } as Node;
 }
 
@@ -341,12 +394,12 @@ function livelyAntennas(F: number, H: number, x: string, y: string): Node {
     type: "Stack", style: { ...style, width: F, height: H, overflow: "hidden" }, ...(motion ? { motion } : {}),
     children: [{
       type: "Stack", style: { ...whole },
-      motion: { drive: { translateY: { by: x, k: steps((v) => -Math.floor(yawIndex(v) / TURN_SHEET.cols) * TURN_SHEET.pitches * H, YAW_EDGES) } } },
+      motion: { drive: { translateY: along(x, steps((v) => -Math.floor(yawIndex(v) / TURN_SHEET.cols) * TURN_SHEET.pitches * H, YAW_EDGES)) } },
       children: [{
         type: "Image", props: { source: { url: turnSheetUrl(`.${file}`) }, contentFit: "fill", radius: 0 }, style: { ...whole },
         motion: { drive: {
-          translateX: { by: x, k: steps((v) => -(yawIndex(v) % TURN_SHEET.cols) * F, YAW_EDGES) },
-          translateY: { by: y, k: steps((v) => -pitchRow(v) * H, PITCH_EDGES) },
+          translateX: along(x, steps((v) => -(yawIndex(v) % TURN_SHEET.cols) * F, YAW_EDGES)),
+          translateY: along(y, steps((v) => -pitchRow(v) * H, PITCH_EDGES)),
         } },
       } as Node],
     } as Node],
@@ -356,23 +409,25 @@ function livelyAntennas(F: number, H: number, x: string, y: string): Node {
     // the foot, as the turn and the tip move it: the square follows it, and the window inside goes back by as much
     const across = (v: number): number => at((footAt(a, yawOf(v), 0).x - a.x) * s);
     const down = (v: number): number => at((footAt(a, 0, pitchOf(v)).y - a.y) * s);
-    const fill = { position: "absolute", left: 0, top: 0, width: size, height: size };
+    // The two that turn are in the flow and sized: the phone turns a moving node about the middle of a wrapper with no size of its own,
+    // which for an absolutely placed box is its top edge; in the flow the wrapper is the box, and its middle the foot.
+    const fill = { width: size, height: size };
     return {
       type: "Stack", style: { position: "absolute", left, top, width: size, height: size },
-      motion: { drive: { translateX: { by: x, k: steps(across, YAW_EDGES) }, translateY: { by: y, k: steps(down, PITCH_EDGES) } } },
+      motion: { drive: { translateX: along(x, steps(across, YAW_EDGES)), translateY: along(y, steps(down, PITCH_EDGES)) } },
       children: [{
         type: "Stack", style: fill,
         motion: {
           enter: { rotate: { k: [[0, 0], ...ring(a, [[ANTENNA.live, a.wake]], ANTENNA.live, ANTENNA.live + 6)] } },
           loop: { rotate: { k: ring(a, a.idle, 0, a.period, true), loop: true } },
-          drive: { rotate: { by: x, k: swingAlong(a, a.turn, SPIN.reach + SPIN.rubber) } },
+          drive: { rotate: along(x, swingAlong(a, a.turn, SPIN.reach + SPIN.rubber)) },
         },
         children: [{
           type: "Stack", style: fill,
           // tipped down they splay apart first, tipped up they close
-          motion: { drive: { rotate: { by: y, k: swingAlong(a, side === "L" ? a.tip : -a.tip, SPIN.reach + SPIN.rubber) } } },
+          motion: { drive: { rotate: along(y, swingAlong(a, side === "L" ? a.tip : -a.tip, SPIN.reach + SPIN.rubber)) } },
           children: [sheetIn(`antenna-${side.toLowerCase()}`, { position: "absolute", left: -left, top: -top }, {
-            drive: { translateX: { by: x, k: steps((v) => -across(v), YAW_EDGES) }, translateY: { by: y, k: steps((v) => -down(v), PITCH_EDGES) } },
+            drive: { translateX: along(x, steps((v) => -across(v), YAW_EDGES)), translateY: along(y, steps((v) => -down(v), PITCH_EDGES)) },
           })],
         } as Node],
       } as Node],
@@ -380,8 +435,8 @@ function livelyAntennas(F: number, H: number, x: string, y: string): Node {
   };
   return {
     type: "Stack",
-    style: { position: "absolute", left: 0, top: 0, width: F, height: H },
-    motion: { enter: { opacity: { k: [[0, 0], [ANTENNA.live, 1, "step"]] } } },
+    style: { position: "absolute", left: -PARK, top: 0, width: F, height: H },
+    motion: { enter: { opacity: { k: [[0, 0], [ANTENNA.live, 1, "step"]] } }, drive: { translateX: unpark(x) } },
     children: [sheetIn("cut", { position: "absolute", left: 0, top: 0 }), antenna("L"), antenna("R")],
   } as Node;
 }
