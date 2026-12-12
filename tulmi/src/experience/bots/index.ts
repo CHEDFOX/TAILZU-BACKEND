@@ -226,12 +226,17 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
  * screen whose `needs` name its block, so a screen that has one and says nothing is stated here, once, for all of them.
  */
 function statingGestures(s: ScreenResponse): ScreenResponse {
-  if (s.needs?.length) return s;
+  if (s.needs?.includes("gesture")) return s;
   const queue: unknown[] = [s.root];
   for (let seen = 0; queue.length > 0 && seen < 4000; seen++) {
     const n = queue.shift() as { gestures?: unknown; children?: unknown } | null | undefined;
     if (!n || typeof n !== "object") continue;
-    if (Array.isArray(n.gestures) && n.gestures.length) return vocab2(s);
+    if (Array.isArray(n.gestures) && n.gestures.length) {
+      // A page may already say what it needs (the tab bar's moving icons say `motion`, kit.ts phonePage): keep that, and add
+      // what the gesture needs, rather than taking a stated list as the whole story.
+      const v = vocab2(s);
+      return { ...v, needs: [...new Set([...(s.needs ?? []), ...(v.needs ?? [])])] };
+    }
     if (Array.isArray(n.children)) queue.push(...n.children);
   }
   return s;

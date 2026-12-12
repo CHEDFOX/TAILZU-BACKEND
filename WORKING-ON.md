@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 12 Dec: THE PHONE'S IDLE TAB ICONS MOVE, SERVER ONLY (no app update)
+
+Xobe's balloons sway on their strings and lift off the top of the cell once a loop, the Wall's bricks re-stack like a sliding puzzle, and
+Activities' book writes its lines and turns its page (a working bot's colour on the line being written, the needs-you ribbon swinging
+from each turn). The tab you are on keeps today's still glyph. Server only, works on shipped phones that declare the `motion` block;
+the window's sidebar and any client without the block get today's still glyphs byte for byte; no migration. The keyframes are baked once
+per process from fixed-step (120 Hz) simulations and cut to at most 60 keys a track; loops are seamless and the first key is the rest
+pose, so Reduce Motion (which stops a loop at its first key) shows the still glyph's geometry. Neither client has a transform origin, so
+each moving piece is a box centred on its pivot inside its own plain holder.
+
+Holds: `tulmi/src/experience/bots/tabMotion.ts` (new), `kit.ts` (`tabBar`, `canTabMotion`, `phonePage`), `tests/tab-motion.test.ts`,
+docs/bots-app.md. Remove this item when it lands.
+
 ## 12 Dec: THE PHONE'S TAB BAR IS A FLOATING PILL WITH NO WORDS, AND ACTIVITIES IS AN OPEN BOOK
 
 The bar at the foot of every Bots page is no longer a full-width strip with a divider and a word under each icon. It is a white pill
