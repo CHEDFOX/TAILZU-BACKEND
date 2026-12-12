@@ -27,6 +27,7 @@ import { homeOf } from "../ordersPage.js";
 import { siteStore, type SiteLogin, type SiteStore } from "../store.js";
 import type { VisitedPage } from "../../web/browser/types.js";
 import { mergeOrders, readOrders, type OrdersDeps } from "./orders.js";
+import { ChangeWatch } from "../changes.js";
 import { portraitOf } from "./portrait.js";
 import type { SiteHistory } from "./plan.js";
 import { historyStore, type HistoryStore } from "./store.js";
@@ -85,6 +86,8 @@ export type HistoryOutcome = "learned" | "same" | "early" | "signed_out" | "fail
 export interface HistoryDeps {
   store?: HistoryStore;
   logins?: SiteStore;
+  /** The watch over sites' pages (sites/changes.ts): shared with the dossier. Absent: one of its own, in memory. */
+  changes?: ChangeWatch;
   read?: OrdersDeps;
   /** The taste profile's model (taste/profile.ts). Absent: no taste is worked out, and the portrait is what was counted. */
   taste?: TasteDeps;
@@ -97,6 +100,7 @@ export class SiteHistories {
   private readonly store: HistoryStore;
   private readonly logins: SiteStore;
   private readonly now: () => number;
+  private readonly changes: ChangeWatch;
   /** Refreshes running, by person and site: one at a time each, however often a screen asks. */
   private readonly busy = new Map<string, Promise<void>>();
 
@@ -104,6 +108,7 @@ export class SiteHistories {
     this.store = d.store ?? historyStore();
     this.logins = d.logins ?? siteStore();
     this.now = d.now ?? Date.now;
+    this.changes = d.changes ?? new ChangeWatch({ now: this.now });
   }
 
   /**
@@ -153,6 +158,8 @@ export class SiteHistories {
     for (const l of await this.logins.loginsOf(userId)) {
       if (!l.profile.onPhone || l.fails >= 3 || !siteAllowed(l.site)) continue;
       if (!(await this.due(userId, l.site))) continue;
+      // An orders page found broken for everybody rests until it is probed (sites/changes.ts).
+      if (this.changes.paused(l.site, "orders")) continue;
       // Its orders page, or — on a site whose orders page is not known yet — the site's home, where the phone's read finds
       // the site's own "Your orders" and opens it (history/phone.ts `hop`).
       const page = ordersPageOf(l.site, l);
@@ -172,6 +179,7 @@ export class SiteHistories {
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
     page = await this.mapped(userId, site, login, page);
     const out = await this.learn(userId, site, page, { due: () => this.due(userId, site) });
+    await this.watched(userId, site, login, page, out.outcome);
     // A site the catalog has no orders page for: the page the phone's read ended on, once orders were read off it, IS their
     // orders page (the read found the site's own link to it). Kept, so the next read opens it straight away. A read that
     // found none (a home page that redirected, say) teaches nothing about where their orders are.
@@ -193,7 +201,23 @@ export class SiteHistories {
     const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
     await this.allowed(userId, site, login);
     if (!login || login.profile.onPhone) throw new SiteError("not_on_server", "That one is not signed in here.", 409);
-    return this.learn(userId, site, await this.mapped(userId, site, login, page), { due: async () => true });
+    const read = await this.mapped(userId, site, login, page);
+    const out = await this.learn(userId, site, read, { due: async () => true });
+    await this.watched(userId, site, login, read, out.outcome);
+    return out;
+  }
+
+  /**
+   * The read, told to the watch over sites' pages (sites/changes.ts). An orders page this person's login keeps that now leads
+   * somewhere else is forgotten, with the map's: the next read starts at their home, where the site's own "Your orders" is
+   * found again (history/phone.ts `hop`). The catalog's own orders pages are fixed in the catalog, not here.
+   */
+  private async watched(userId: string, site: string, login: SiteLogin, page: Pick<VisitedPage, "finalUrl" | "title" | "elements">, outcome: string): Promise<void> {
+    const asked = ordersPageOf(site, login);
+    const seen = await this.changes.note({ userId, site, page: "orders", ...(asked ? { asked } : {}), read: page, outcome });
+    if (!seen.moved) return;
+    if (login.ordersUrl && login.ordersUrl === asked) await this.logins.setOrdersUrl(userId, site, "").catch(() => undefined);
+    if (login.places?.some((p) => p.kind === "orders")) await this.logins.setPlaces(userId, site, login.places.filter((p) => p.kind !== "orders")).catch(() => undefined);
   }
 
   /** The map of the site from this page (sites/mapKeep.ts): its nav block off the words, its places kept with the login. */

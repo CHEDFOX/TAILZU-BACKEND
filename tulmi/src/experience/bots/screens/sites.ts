@@ -1,8 +1,8 @@
 /**
  * CONNECTING A SITE, ON A SCREEN (src/sites, docs/sites.md, CLOUD_BROWSER — off).
  *
- *   sitesScreens   bots.sites: a search, and nothing else. A site found by its name or address (src/sites/find.ts) and
- *                  signed in to at that site's own page. What is connected is listed with the connected apps
+ *   sitesScreens   bots.sites: a search, and the sites people use under it (the directory's suggested list, by country). A
+ *                  site picked, or found by its name or address (src/sites/find.ts), is signed in to at that site's own page. What is connected is listed with the connected apps
  *                  (screens/you.ts bots.apps, connectedSite below), not here.
  *                  bots.site.signin: the sign-in itself, on the phone (SiteView) or in their browser here (LiveView).
  *
@@ -17,11 +17,14 @@ import {
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
 import {
-  NONE_ALLOWED, PANEL_NO_DRAW, PANEL_NO_OPEN, SIGN_IN_AGAIN, SITES_API,
-  loadPanel, panelOrigin, signOutPath, sitesOn,
+  ENV_HEAD, ENV_NAME, NONE_ALLOWED, PANEL_NO_DRAW, PANEL_NO_OPEN, SIGN_IN_AGAIN, SITES_API,
+  loadPanel, loadSites, panelOrigin, signOutPath, sitesOn,
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
-import { SIGN_IN_HANDOFFS, catalogFor, catalogSite } from "../../../sites/catalog.js";
+import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { rowLine } from "../../../sites/find.js";
+import { siteIconNode } from "../../../sites/icon.js";
+import { countryOf } from "../../../sites/region.js";
 import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
@@ -100,53 +103,121 @@ export function connectedSite(ctx: BotsCtx, l: SiteLoginView, d?: DossierView): 
   return { name, sub, action: l.needsSignIn && (canLive(ctx) || canSiteView(ctx)) ? signInButton(l.site) : disconnect };
 }
 
-/** How many results the field shows. The catalog is short on purpose, and a long list of sign-ins is not a thing to scroll. */
-const FOUND = 6;
+/** How many results the field shows: the directory is long, and a long list of sign-ins is not a thing to scroll. */
+const FOUND = 8;
+
+/** How many sites the list before anybody types offers (catalog.ts suggestedSites). */
+const SUGGESTED = 12;
+
+/** A site's face in a row: its logo (or drawn mark) on a tile with a hairline, the way the connected apps list draws an app. */
+const TILE = 44, LOGO = 28;
+const faceTile = (children: Node[]): Node =>
+  box(children, { width: TILE, height: TILE, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 });
+
+/**
+ * ONE ROW, AS THE SUGGESTED LIST AND THE SEARCH BOTH DRAW IT: the face, the name, what it is for and its address under it, and
+ * Connect (or "Connected"). The address is always in the line under the name: for a site off the directory it is the thing
+ * to look at before signing in.
+ */
+function siteRow(o: { face: Node; name: Node; line: Node; connect: Node | null; connected: Node | null }): Node {
+  return row([
+    o.face,
+    col([o.name, o.line], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
+    // "Connect", not "Sign in": this is the same act as connecting an app, and the word people meet it by in
+    // Connected apps. Signing in is what happens inside it, and the line under the card says so.
+    ...(o.connect ? [o.connect] : []), ...(o.connected ? [o.connected] : []),
+  ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: 64 });
+}
+
+/** The name and the line under it, from words this server wrote or bound to a search's answer. */
+const nameText = (content: string, bind?: string): Node => text(content, { size: 16, weight: 600, lineHeight: 20, lines: 1, ...(bind ? { bind } : {}) });
+const lineText = (content: string, bind?: string): Node => text(content, { size: 12, color: C.meta, lineHeight: 16, lines: 1, ...(bind ? { bind } : {}) });
+const connectButton = (onPress: ActionRef): Node => button("Add", onPress, { kind: "secondary", size: "md" });
+const signInAt = (url: string): ActionRef => ({ kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }) as ActionRef;
+
+/**
+ * THE SITES PEOPLE USE, READY BEFORE ANYBODY TYPES (catalog.ts suggestedSites, docs/sites.md "The directory"): the high-demand
+ * sites of the person's country and the ones everybody uses, each with its logo, what it is for, its address, and Connect,
+ * which opens that site's own sign-in. Drawn by the server, so a new list reaches every app at once. Hidden while a search is
+ * being typed, and back when the box is emptied.
+ */
+function suggestedBlock(sites: readonly SiteEntry[], connected: ReadonlySet<string>, country?: string): Node | null {
+  if (!sites.length) return null;
+  const where = country ? countryName(country) : undefined;
+  const rows = sites.map((e) => {
+    const face = siteIconNode(e.host, LOGO) ?? icon("link", { size: 18 });
+    const on = connected.has(e.host);
+    return siteRow({
+      face: faceTile([face]),
+      name: nameText(e.name),
+      line: lineText(rowLine(e.category, e.host)),
+      connect: on ? null : connectButton(signInAt(e.signIn)),
+      connected: on ? meta("Added", { size: 12 }) : null,
+    });
+  });
+  return {
+    ...col([
+      row([
+        sectionLabel("Suggested"),
+        ...(where ? [meta(`Popular in ${where}`, { size: 12 })] : []),
+      ], { gap: 8, justifyContent: "space-between" }),
+      listCard(rows),
+    ], { gap: 8 }),
+    visibleIf: { falsy: "q" },
+  } as Node;
+}
+
+/** "IN" → "India", in English, for the line over the list; a code the runtime cannot name says nothing. */
+function countryName(cc: string): string | undefined {
+  try {
+    const n = new Intl.DisplayNames(["en"], { type: "region" }).of(cc);
+    return n && n !== cc ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * CONNECT ANY SITE: BY ITS NAME, OR BY ITS ADDRESS (src/sites/find.ts).
  *
- * As it is typed: the sites we have checked, found by name and signed in to at their own page (catalog.ts), and what was
- * typed as an address ("myntra.com"), opened as it was typed. Find (or the return key) also looks a name we do not know
- * up on the web. The host is under every name, and a row that is not one we checked says so under it: for those, the
- * address is the thing to look at before signing in, and it is never hidden.
+ * As it is typed: the directory's sites, found by name, by a slip of the keyboard, by what they sell or what kind of site they
+ * are, the person's country's first, each signed in to at its own page (catalog.ts); and what was typed as an address
+ * ("myntra.com"), opened as it was typed. Find (or the return key) also looks a name we do not know up on the web. Every row
+ * carries its address under its name, and it is never hidden.
  */
-function findBlock(onPhone = false): Node[] {
-  const search = call("GET", `${SITES_API}/search?q=$state.q`, undefined, {
+function findBlock(suggested: Node | null): Node[] {
+  // The country rides on every search, so "food" in Delhi answers Swiggy and in Leeds Deliveroo (state `cc`, sitesPage).
+  const search = call("GET", `${SITES_API}/search?q=$state.q&cc=$state.cc`, undefined, {
     assignTo: "found", fail: toast("Couldn't search just now."),
   });
   // Find: the same, and a name nothing else answers is looked up on the web.
-  const find = call("GET", `${SITES_API}/search?q=$state.q&web=1`, undefined, {
+  const find = call("GET", `${SITES_API}/search?q=$state.q&web=1&cc=$state.cc`, undefined, {
     assignTo: "found", fail: toast("Couldn't search just now."),
   });
-  // One row a result, drawn like a list row and filled from the answer. A row with no result behind it is not there.
-  // A row a result. The line above it travels INSIDE the row's own condition: a divider is a sibling of the row it
-  // follows, so one left outside would draw for a slot that has nothing in it — a card of grey stripes.
+  // A row a result, filled from the answer. A row with no result behind it is not there. The line above it travels INSIDE
+  // the row's own condition: a divider is a sibling of the row it follows, so one left outside would draw for a slot that
+  // has nothing in it — a card of grey stripes.
   const slot = (i: number): Node => {
     const at = `found.results.${i}`;
     const signIn = { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: `$state.${at}.signIn` } } as ActionRef;
     // The site's face, as the answer carries it (sites/icon.ts): its logo, or its own mark drawn by the server (its letter on
     // its colour). The link mark only for an answer that carries neither (an older server). The Image fills a box of its
     // size, as appIconNode's does, on both clients.
-    const mark = box([
+    const face = faceTile([
       { ...icon("link", { size: 18 }), visibleIf: { falsy: `${at}.icon` } } as Node,
       {
-        type: "Stack", style: { width: 24, height: 24, flexShrink: 0 }, visibleIf: { truthy: `${at}.icon` },
-        children: [{ type: "Image", bind: { source: `${at}.icon` }, props: { contentFit: "contain" }, style: { width: "100%", height: "100%", borderRadius: 4 } }],
+        type: "Stack", style: { width: LOGO, height: LOGO, flexShrink: 0 }, visibleIf: { truthy: `${at}.icon` },
+        children: [{ type: "Image", bind: { source: `${at}.icon` }, props: { contentFit: "contain" }, style: { width: "100%", height: "100%", borderRadius: 6 } }],
       } as Node,
-    ], { width: 36, height: 36, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 });
-    const line = row([
-      mark,
-      col([
-        text("", { size: 15, weight: 600, lineHeight: 20, bind: `${at}.name` }),
-        // The host, so what they are about to sign in to is never a surprise.
-        text("", { size: 12, color: C.meta, lineHeight: 16, bind: `${at}.host` }),
-      ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
-      // "Connect", not "Sign in": this is the same act as connecting an app, and the word people meet it by in
-      // Connected apps. Signing in is what happens inside it, and the line under the card says so.
-      { ...button("Connect", signIn, { kind: "secondary", size: "md" }), visibleIf: { falsy: `${at}.connected` } },
-      { ...meta("Connected", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
-    ], { gap: 12, paddingVertical: 14, paddingHorizontal: 16, minHeight: 48 });
+    ]);
+    const line = siteRow({
+      face,
+      name: nameText("", `${at}.name`),
+      // What it is for and its host, so what they are about to sign in to is never a surprise.
+      line: lineText("", `${at}.line`),
+      connect: { ...connectButton(signIn), visibleIf: { falsy: `${at}.connected` } },
+      connected: { ...meta("Added", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
+    });
     return { ...(i ? col([divider(), line]) : line), visibleIf: { truthy: `${at}.id` } } as Node;
   };
   const results: Node = {
@@ -154,44 +225,49 @@ function findBlock(onPhone = false): Node[] {
     style: { flexDirection: "column", borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden", backgroundColor: C.paper },
     children: Array.from({ length: FOUND }, (_, i) => slot(i)),
     // Nothing found is no card at all, rather than an empty box with a border.
-    visibleIf: { truthy: "found.results.0.id" },
+    visibleIf: { all: [{ truthy: "q" }, { truthy: "found.results.0.id" }] },
   };
   return [
     row([
       // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
       // reads as "nothing found". The server answers nothing under two letters. Find and the return key look on the web too.
-      inputBox([field("q", "q", "A site's name or address", { onSubmit: find, onChange: search })]),
+      inputBox([field("q", "q", "Search, or type an address", { onSubmit: find, onChange: search })]),
       button("Find", find, { kind: "secondary", size: "md" }),
     ], { gap: 8, alignItems: "center" }),
     results,
     {
       ...meta("Not one we know yet. Tap Find to look for it, or type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
-      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { falsy: "found.web" }] },
+      visibleIf: { all: [{ truthy: "q" }, { truthy: "found.q" }, { falsy: "found.results.0.id" }, { falsy: "found.web" }] },
     } as Node,
     {
       ...meta("Couldn't find that site. Type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
-      visibleIf: { all: [{ truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
+      visibleIf: { all: [{ truthy: "q" }, { truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
     } as Node,
-    meta(onPhone
-      ? "Connecting opens the site's own sign-in, here. Your sign-in is kept safely with your account and works on all your devices; your password never reaches us."
-      : "Connecting opens the site's own page in a browser that is yours, and you sign in there. Only the slip that keeps you signed in is kept — never your password.", { size: 12, color: C.idle, lines: 3 }),
+    ...(suggested ? [suggested] : []),
   ];
 }
 
+/** What the page reads before it is drawn: whether sites are on for them, and which sites they have connected already. */
+interface SitesLoad { on: boolean; connected: string[] }
+
 /**
- * THE PAGE: A SEARCH, AND NOTHING ELSE. No cards, no checking, no list of what is signed in: what they connected is in
- * Connected apps with everything else they connected. Only a build that can draw a sign-in gets the search — a
- * Connect that opens a screen the app cannot render is a dead end with a name on it.
+ * THE PAGE: A SEARCH, AND THE SITES PEOPLE USE UNDER IT. No checking and no list of what is signed in: what they connected is
+ * in Connected apps with everything else they connected (a suggested site they have says "Connected" here). Only a build that
+ * can draw a sign-in gets the page — a Connect that opens a screen the app cannot render is a dead end with a name on it.
  */
-function sitesPage(ctx: BotsCtx, on: boolean): ScreenResponse {
-  const head = title("Connect a site");
-  if (!on) return page(ctx, { title: "Connect a site", body: [head, emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
+function sitesPage(ctx: BotsCtx, d: SitesLoad): ScreenResponse {
+  const head = title(ENV_HEAD);
+  if (!d.on) return page(ctx, { title: ENV_NAME, body: [head, emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
   const body: Node[] = [head];
-  if (canLive(ctx) || canSiteView(ctx)) body.push(...findBlock(signsInOnPhone(ctx)));
+  const cc = countryOf({ ...(ctx.locale ? { locale: ctx.locale } : {}), tzOffsetMinutes: ctx.tzOffsetMinutes });
+  if (canLive(ctx) || canSiteView(ctx)) {
+    const suggested = suggestedBlock(suggestedSites(cc, SUGGESTED), new Set(d.connected), cc);
+    body.push(...findBlock(suggested));
+  }
   // The window has no browser of its own to sign in with yet: it says where to connect one.
-  else if (ctx.client === "desktop") body.push(meta("Connect a site from X0 Bot on your phone: Connected apps, then Any site.", { size: 13, color: C.idle, lines: 3 }));
+  else if (ctx.client === "desktop") body.push(meta(`Open ${ENV_NAME} on your phone.`, { size: 13, color: C.idle, lines: 2 }));
   else body.push(meta(PANEL_NO_DRAW, { size: 13, color: C.idle, lines: 3 }));
-  return page(ctx, { title: "Connect a site", body, back: back(), state: { q: "", found: {} } });
+  return page(ctx, { title: ENV_NAME, body, back: back(), state: { q: "", found: {}, cc: cc ?? "" } });
 }
 
 // ===================================================================== signed in on the phone (SiteView)
@@ -217,7 +293,7 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   const name = entry?.name ?? site;
   // Their first reads of the site start at once, on its own page (screens/sites/forYou.ts).
   const connected = call("POST", `${SITES_API}/connected`, { site }, {
-    ok: seq(toast(`Connected to ${name}`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
+    ok: seq(toast(`${name} added`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
   return page(ctx, {
@@ -283,11 +359,16 @@ function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
 }
 
 export const sitesScreens: BotsScreen[] = [
-  screen<boolean>({
+  screen<SitesLoad>({
     id: SCREENS.sites,
-    // Nothing to read: the search asks as it is typed. Only whether this person has sites at all.
-    load: async (ctx) => sitesOn(ctx.user?.id),
-    build: (ctx, on) => sitesPage(ctx, !!on),
+    // Whether this person has sites at all, and which they connected (so a suggested one says "Connected"). The suggested
+    // sites' logos are files in this image (every directory site has one: tests/site-logos.test.ts), so nothing is waited for.
+    load: async (ctx, deps) => {
+      if (!sitesOn(ctx.user?.id)) return { on: false, connected: [] };
+      const sites = await loadSites(deps, ctx.user?.id);
+      return { on: true, connected: (sites?.logins ?? []).map((l) => l.site) };
+    },
+    build: (ctx, d) => sitesPage(ctx, d ?? { on: false, connected: [] }),
   }),
   screen<PanelOpened | undefined>({
     id: SCREENS.sitePanel,

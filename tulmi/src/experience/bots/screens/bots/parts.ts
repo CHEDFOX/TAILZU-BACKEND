@@ -112,7 +112,7 @@ export function field(id: string, path: string, placeholder: string, o: { onSubm
       // DraftKeep: the words not sent yet are kept on the account (kit.ts keepDraft; docs/drafts.md).
       ...(o.keep ? { keep: o.keep } : {}),
     },
-    // onChange: each keystroke, for a field that answers as it is typed (Sites' "Connect a site").
+    // onChange: each keystroke, for a field that answers as it is typed (the App-environment's search).
     // onPasteFiles: a picture pasted into it goes on the message (copy.ts; PasteFiles).
     ...(o.onSubmit || o.onChange || o.onPasteFiles ? { on: {
       ...(o.onSubmit ? { onSubmit: o.onSubmit } : {}), ...(o.onChange ? { onChange: o.onChange } : {}), ...(o.onPasteFiles ? { onPasteFiles: o.onPasteFiles } : {}),

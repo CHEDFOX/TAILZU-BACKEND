@@ -17,7 +17,8 @@ export const CATEGORY_TITLES: Readonly<Record<SiteCategory | "unknown", string>>
   stays: "Stays", tickets: "Tickets", parcels: "Parcels", bills: "Bills", finance: "Money", learning: "Learning", other: "Other", unknown: "Other",
 };
 
-const WORDS: Readonly<Record<Exclude<SiteCategory, "other">, readonly string[]>> = {
+/** The words that say what a site is for, by kind (also what a search reads a word as: catalog.ts searchSites). */
+export const CATEGORY_WORDS: Readonly<Record<Exclude<SiteCategory, "other">, readonly string[]>> = {
   food: ["restaurant", "food", "biryani", "pizza", "burger", "dining", "cuisine", "eatery", "cafe", "thali", "dosa", "momos", "tiffin", "dishes", "swiggy", "zomato", "dominos", "mcdonald", "kfc", "dineout", "takeaway"],
   grocery: ["grocery", "groceries", "supermarket", "hypermarket", "vegetables", "fruits", "dairy", "kirana", "mart", "basket", "blinkit", "zepto", "instamart", "bigbasket", "jiomart", "daily essentials", "staples", "fresh produce", "10 minutes"],
   shopping: ["shop", "store", "marketplace", "electronics", "appliances", "mobiles", "laptops", "best price", "free delivery", "add to cart", "bestsellers", "deals of the day", "amazon", "flipkart", "snapdeal", "home and kitchen", "gadgets", "buy online"],
@@ -35,7 +36,7 @@ const WORDS: Readonly<Record<Exclude<SiteCategory, "other">, readonly string[]>>
 const HOST_WEIGHT = 3, TITLE_WEIGHT = 2, BODY_WEIGHT = 1, BODY_CAP = 6, BODY_CHARS = 3000;
 
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const LISTS = (Object.entries(WORDS) as Array<[Exclude<SiteCategory, "other">, readonly string[]]>)
+const LISTS = (Object.entries(CATEGORY_WORDS) as Array<[Exclude<SiteCategory, "other">, readonly string[]]>)
   .map(([category, words]) => ({ category, words: words.map((w) => ({ w, re: new RegExp(`(?:^|[^a-z0-9])${esc(w)}`, "i") })) }));
 
 /**

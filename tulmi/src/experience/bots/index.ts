@@ -17,6 +17,7 @@ import { loadLive, type BotsDeps } from "./live.js";
 import { isBotsScreen, type BotsScreen } from "./registry.js";
 import { botsScreens } from "./screens/bots.js";
 import { discoverScreens } from "./screens/discoverFeed.js";
+import { journeyScreens } from "./screens/journey.js";
 import { codeScreens } from "./screens/code.js";
 import { keybotScreens } from "./screens/keybot.js";
 import { shellScreens } from "./screens/shell.js";
@@ -39,7 +40,7 @@ export { isBotsScreen, screen, type BotsScreen } from "./registry.js";
 export { botsDepsFor, emptyDeps, type BotsServices } from "./deps.js";
 export { botsFonts } from "./kit.js";
 
-const ALL: BotsScreen[] = [...shellScreens, ...youScreens, ...botsScreens, ...discoverScreens, ...keybotScreens, ...codeScreens, ...codeWorkScreens, ...firstRunScreens, ...linkScreens, ...notesScreens, ...routinesScreens, ...spacesScreens, ...safetyScreens, ...workScreens, ...LINGO_SCREENS];
+const ALL: BotsScreen[] = [...shellScreens, ...youScreens, ...botsScreens, ...discoverScreens, ...journeyScreens, ...keybotScreens, ...codeScreens, ...codeWorkScreens, ...firstRunScreens, ...linkScreens, ...notesScreens, ...routinesScreens, ...spacesScreens, ...safetyScreens, ...workScreens, ...LINGO_SCREENS];
 
 /** Every registered screen, by id. Two files claiming one id is a mistake caught when the server starts. */
 export const BOTS_SCREENS: ReadonlyMap<string, BotsScreen> = (() => {
@@ -179,6 +180,8 @@ export interface BotsRequest {
   files?: boolean;
   /** The device's window in points (capabilities.device), when it said. */
   viewport?: BotsCtx["viewport"];
+  /** The device's language tag (capabilities.device.locale), when it said. */
+  locale?: string;
 }
 
 /**
@@ -199,6 +202,7 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
     screenId, client: req.client, params: away ? {} : req.params ?? {}, live, user: req.user, can: req.can,
     ...(req.blocks?.size ? { blocks: req.blocks } : {}), desk: req.desk, tzOffsetMinutes: tz, ...(req.platform ? { platform: req.platform } : {}), ...(spaces ? {} : { spaces: false }), ...(files ? {} : { files: false }),
     ...(req.viewport ? { viewport: req.viewport } : {}),
+    ...(req.locale ? { locale: req.locale } : {}),
   };
   const def = BOTS_SCREENS.get(screenId);
   // An id nobody built. With SCREEN_DRAW on and a door to a model, it is drawn from the blocks a bot draws under its

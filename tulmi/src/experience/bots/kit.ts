@@ -89,6 +89,11 @@ export interface BotsCtx {
   desk: { pages: boolean; notes: boolean };
   tzOffsetMinutes: number;
   /**
+   * The asking device's language tag ("en-IN", "pt-BR"), as capabilities.device.locale says it; absent when it did not. Only for
+   * a decision the server must make about what to offer (sites/region.ts: which country's sites come first), never for words.
+   */
+  locale?: string;
+  /**
    * The asking device's window, in points (capabilities.device, appScreens.ts viewportOf). Absent when it did not say. Only for a
    * screen whose layout must be a whole screen tall in numbers (Chamen's reel: pages a screen tall, a drag that snaps by one).
    */

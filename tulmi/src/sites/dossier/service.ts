@@ -17,11 +17,12 @@
  * what is on the page (facts.ts).
  */
 import { createHash } from "node:crypto";
-import { catalogFor } from "../catalog.js";
+import { catalogFor, categoryOf } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed, siteOf } from "../gate.js";
-import { isCategory, knownSite, learnSite, searchUrlOf, type SiteCategory } from "../known.js";
+import { knownSite, learnSite, searchUrlOf, type SiteCategory } from "../known.js";
 import { keepMap } from "../mapKeep.js";
 import { homeOf } from "../ordersPage.js";
+import { ChangeWatch } from "../changes.js";
 import { looksSignedOut } from "../read.js";
 import { SiteError } from "../service.js";
 import { siteStore, type SiteLogin, type SiteStore } from "../store.js";
@@ -50,6 +51,8 @@ export const READERS_PER_SITE = 3;
 export interface DossierDeps {
   store?: DossierStore;
   logins?: SiteStore;
+  /** The watch over sites' pages (sites/changes.ts): shared with the orders reader. Absent: one of its own, in memory. */
+  changes?: ChangeWatch;
   /** The model that copies facts off a page. Absent: only what rules can read (payments, a home page that says what it is). */
   facts?: FactsDeps;
   now?: () => number;
@@ -78,6 +81,7 @@ export class SiteDossiers {
   private readonly store: DossierStore;
   private readonly logins: SiteStore;
   private readonly now: () => number;
+  private readonly changes: ChangeWatch;
   /** Writes running, by person and site: one at a time each, so two reads never overwrite one another. */
   private readonly chain = new Map<string, Promise<unknown>>();
 
@@ -85,6 +89,7 @@ export class SiteDossiers {
     this.store = d.store ?? dossierStore();
     this.logins = d.logins ?? siteStore();
     this.now = d.now ?? Date.now;
+    this.changes = d.changes ?? new ChangeWatch({ now: this.now });
   }
 
   /** Whether a dossier may be kept for this person on this site: allowed, and a login held to it. */
@@ -135,7 +140,8 @@ export class SiteDossiers {
       const marks = (await this.store.get(userId, l.site)).marks;
       for (const page of DOSSIER_PAGES) {
         const url = page === "home" ? homeOf(l.site) : l.places?.find((p) => p.kind === page)?.url;
-        if (!url || !this.due(marks[page], page)) continue;
+        // A page found broken for everybody rests until it is probed (sites/changes.ts).
+        if (!url || !this.due(marks[page], page) || this.changes.paused(l.site, page)) continue;
         out.push({ site: l.site, page, url, overdue: now - (marks[page]?.readAt ?? 0) - EVERY_MS[page] });
       }
     }
@@ -161,7 +167,25 @@ export class SiteDossiers {
     let host = "";
     try { host = new URL(read.finalUrl).hostname.toLowerCase(); } catch { /* checked below */ }
     if (!(host === site || host.endsWith(`.${site}`))) throw new SiteError("wrong_site", "That page is not from that site.", 400);
-    return this.serial(userId, site, () => this.learn(userId, site, login!, page, read));
+    return this.serial(userId, site, async () => {
+      // Where the read was sent: the front page, or the address the map keeps for this page (trace).
+      const asked = page === "home" ? homeOf(site) : login!.places?.find((p) => p.kind === page)?.url;
+      const out = await this.learn(userId, site, login!, page, read);
+      const seen = await this.changes.note({ userId, site, page, ...(asked ? { asked } : {}), read, outcome: out.outcome });
+      // The address kept for this page leads somewhere else now: off their map, and the home page read again soon, where the
+      // site's own link to the page's new address is found (mapKeep.ts).
+      if (seen.moved && page !== "home") await this.forgetPlace(userId, site, page);
+      return out;
+    });
+  }
+
+  /** A page the site moved: its address taken off their map, and their home page made due, so its new one is found. */
+  private async forgetPlace(userId: string, site: string, page: DossierPage): Promise<void> {
+    const login = await this.logins.login(userId, site).catch(() => null);
+    if (login?.places?.some((p) => p.kind === page)) await this.logins.setPlaces(userId, site, login.places.filter((p) => p.kind !== page)).catch(() => undefined);
+    const d = await this.store.get(userId, site);
+    const { home: _home, ...marks } = d.marks;
+    await this.store.save(userId, site, { ...d, marks, updatedAt: this.now() });
   }
 
   private async learn(
@@ -206,8 +230,7 @@ export class SiteDossiers {
 
   private view(site: string, dossier: Dossier, login: SiteLogin | null): DossierView {
     const entry = catalogFor(site);
-    const catalogCategory = (entry?.category ?? "").toLowerCase();
-    const category: SiteCategory | "unknown" = isCategory(catalogCategory) ? catalogCategory : knownSite(site)?.category ?? "unknown";
+    const category: SiteCategory | "unknown" = entry ? categoryOf(entry) : knownSite(site)?.category ?? "unknown";
     const f = dossier.facts;
     const near = nearOf(f), deliversTo = deliversOf(f);
     const readAt = Math.max(0, ...Object.values(dossier.marks).map((m) => m?.readAt ?? 0));

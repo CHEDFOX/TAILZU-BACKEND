@@ -542,7 +542,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
             const now = await sitesNow.readNow?.(userId, s).catch(() => "none" as const) ?? "none";
             out.push(`${s}: no orders read yet. ${READ_NOW_WORDS[now]}`);
           }
-          return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can connect one under Connected apps.", ok: true };
+          return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can add one in their App-environment, under Connected apps.", ok: true };
         } catch {
           return { content: "Couldn't read their orders just now.", ok: false };
         }
