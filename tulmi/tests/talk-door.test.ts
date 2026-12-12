@@ -1136,7 +1136,8 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   });
 
   it("with the gesture and motion blocks, the head turns in 3D from the server: a still box takes a tap and a drag, the drag picks the rendered angle, and it springs home", async () => {
-    const { modeHead, botFace, turnSheetUrl, SPIN, TURN_SHEET } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const { modeHead, botFace, turnSheetUrl, sampleKeys, along, SPIN, TURN_SHEET } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const { motionFaults } = await import("../src/experience/bots/lint.js");
     const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
     const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
     const head = modeHead(ctx, "talk");
@@ -1160,7 +1161,8 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(turnSheetUrl("LaunchFace")).toMatch(/\/faces\/turn\/red\.webp\?v=\d+$/);
     expect(sheetOf(walk(modeHead(ctx, { mode: "talk", bot: { slug: "plan", name: "Nudj" } })).find((n) => Array.isArray((n as N).gestures)) as N)).toEqual({ url: turnSheetUrl("LaunchFace.clay") });
     // A step track read as the phone reads it: the last key at or before the drag.
-    const at = (k: Array<[number, number, string?]>, v: number) => { let out = k[0]![1]; for (const f of k) if (f[0] <= v) out = f[1]; return out; };
+    // A track read as the phone reads it (app motionCore sampleKeys), looped round when it says so.
+    const at = (t: { k: Array<[number, number, string?]>; loop?: boolean }, v: number) => sampleKeys(t.k, v, t.loop === true);
     const tracks = (n: N): Array<{ by: string; k: Array<[number, number, string?]> }> => walk(n as never).flatMap((m) => Object.values(((m as N).motion?.drive ?? {}) as Record<string, any>));
     for (const t of [...tracks(anyAngle), ...tracks(frontTipped), ...tracks(rest)]) {
       expect(t.k.length).toBeLessThanOrEqual(64);
@@ -1170,7 +1172,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     // Exactly one picture shows, whatever the drag: the art at rest, the front tipped, or any other angle.
     const opacityAt = (n: N, x: number, y: number) => walk(n as never).reduce((o, m) => {
       const d = ((m as N).motion?.drive ?? {}) as Record<string, any>;
-      return d.opacity ? o * at(d.opacity.k, d.opacity.by.endsWith(".x") ? x : y) : o;
+      return d.opacity ? o * at(d.opacity, d.opacity.by.endsWith(".x") ? x : y) : o;
     }, 1);
     for (const [x, y] of [[0, 0], [2, 3], [30, 0], [-80, 20], [0, 40], [3, -60], [170, -170]]) {
       expect(opacityAt(anyAngle, x!, y!) + opacityAt(frontTipped, x!, y!) + opacityAt(rest, x!, y!), `${x},${y}`).toBe(1);
@@ -1179,25 +1181,55 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     // The drag picks the angle: a quarter turn right is the 9th column; half round (180) is the second half's first; tipped down a row below level.
     const img = walk(anyAngle as never).find((m) => m.type === "Image") as N, band = (anyAngle.children as N[])[0]!;
     const quarter = (90 / 180) * SPIN.perHalf;
-    expect(at(img.motion.drive.translateX.k, quarter)).toBe(-9 * F);
-    expect(at(band.motion.drive.translateY.k, quarter)).toBe(-0);
-    expect(at(img.motion.drive.translateX.k, SPIN.perHalf)).toBe(-0);
-    expect(at(band.motion.drive.translateY.k, SPIN.perHalf)).toBe(-TURN_SHEET.pitches * F);
-    expect(at(img.motion.drive.translateY.k, 0)).toBe(-3 * F);
-    expect(at(img.motion.drive.translateY.k, 30)).toBe(-4 * F);
-    expect(at(img.motion.drive.translateY.k, -200)).toBe(-0);
+    expect(at(img.motion.drive.translateX, quarter)).toBe(-9 * F);
+    expect(Math.abs(at(band.motion.drive.translateY, quarter))).toBeCloseTo(0, 9);
+    expect(Math.abs(at(img.motion.drive.translateX, SPIN.perHalf))).toBeCloseTo(0, 9);
+    expect(at(band.motion.drive.translateY, SPIN.perHalf)).toBe(-TURN_SHEET.pitches * F);
+    expect(at(img.motion.drive.translateY, 0)).toBe(-3 * F);
+    expect(at(img.motion.drive.translateY, 30)).toBe(-4 * F);
+    expect(Math.abs(at(img.motion.drive.translateY, -200))).toBeCloseTo(0, 9);
     // Turning left counts down round the turn: a step left is the last column of the second half.
-    expect(at(img.motion.drive.translateX.k, -8)).toBe(-17 * F);
-    expect(at(band.motion.drive.translateY.k, -8)).toBe(-TURN_SHEET.pitches * F);
+    expect(at(img.motion.drive.translateX, -8)).toBe(-17 * F);
+    expect(at(band.motion.drive.translateY, -8)).toBe(-TURN_SHEET.pitches * F);
     expect(lintTree(head, { needs: ["gesture", "motion"] })).toEqual([]);
+    // Every drive is one the phone plays: keys at 0 and after, looped round so the drag's left half reads as it was meant to.
+    for (const t of [...tracks(anyAngle), ...tracks(frontTipped), ...tracks(rest)]) {
+      expect(t.k[0]![0]).toBeGreaterThanOrEqual(0);
+      if (t.k.length > 1) expect((t as { loop?: boolean }).loop).toBe(true);
+    }
+    const made: Array<[number, number, string?]> = [[-170, 4], [-90, -2, "step"], [-12, 7, "inout"], [0, 1, "inout"], [33, -5], [120, 9, "step"]];
+    const looped = along("ui.a.x", made);
+    for (let v = -195; v <= 195; v += 0.5) expect(sampleKeys(looped.k, v, true), `${v}`).toBeCloseTo(sampleKeys(made, v), 9);
+    expect(motionFaults({ drive: { opacity: looped } })).toEqual([]);
+    expect(motionFaults({ drive: { opacity: { by: "ui.a.x", k: made } } })[0]).toMatch(/at -170, and a key is at 0 or after/);
+    // With no motion played at all (motion off, safe mode, or past the app's count), the art alone: every other picture waits
+    // off to the left, and the motion brings it back whatever the drag.
+    const lefts = (n: N, off = 0, out: Array<[N, number]> = []): Array<[N, number]> => {
+      const here = off + (n.style?.position === "absolute" ? Number(n.style?.left ?? 0) : 0);
+      if (n.type === "Image") out.push([n, here]);
+      for (const c of (n.children ?? []) as N[]) lefts(c, here, out);
+      return out;
+    };
+    const drawn = lefts(turner).filter(([, l]) => l > -1000).map(([n]) => n.props.source);
+    expect(drawn).toEqual([{ asset: "LaunchFace" }]);
+    for (const layer of [anyAngle, frontTipped, (turner.children as N[])[3]!]) {
+      expect(layer.style.left).toBe(-10000);
+      expect(at(layer.motion.drive.translateX, 0) + at(layer.motion.drive.translateX, -120) + at(layer.motion.drive.translateX, 120)).toBe(30000);
+    }
+    // The box that takes the finger is in the flow and sized, in a row of the face's place that stretches it: a gesture's own
+    // wrapper has no size, so round an absolutely placed box it would have none to touch.
+    const place = walk(head).find((n) => (n.children ?? []).includes(turner as never)) as N;
+    expect(turner.style.position).toBeUndefined();
+    expect(turner.style.height).toBe(F);
+    expect(place.style).toMatchObject({ position: "absolute", flexDirection: "row", width: F, height: F });
     // The big face on an empty chat turns too, on a value of its own, so the two never turn together.
-    const big = botFace(ctx, "plan", 64, { turn: true }) as N;
+    const big = (botFace(ctx, "plan", 64, { turn: true }) as N).children[0] as N;
     expect(big.gestures.map((g: N) => g.kind)).toEqual(["drag"]);
     expect(big.gestures[0].into).toBe("face64");
   });
 
   it("the antennas are alive at every angle: their own 3D sheets, bent about their feet by a spring that trails the turn, wakes once the launch has landed, and twitches now and then", async () => {
-    const { modeHead, ANTENNA, ring, swingAlong, footAt, turnSheetUrl, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const { modeHead, ANTENNA, ring, swingAlong, footAt, turnSheetUrl, sampleKeys, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
     const { existsSync } = await import("node:fs");
     const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
     const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
@@ -1212,7 +1244,8 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     const sheet = (n: N) => walk(n as never).find((m) => m.type === "Image")!.props!.source;
     expect(sheet(cut!)).toEqual({ url: turnSheetUrl(".cut") });
     for (const f of ["cut", "antenna-l", "antenna-r"]) expect(existsSync(`faces/turn/${f}.webp`), f).toBe(true);
-    const at = (k: Array<[number, number, string?]>, v: number) => { let out = k[0]![1]; for (const f of k) if (f[0] <= v) out = f[1]; return out; };
+    // A track read as the phone reads it (app motionCore sampleKeys), looped round when it says so.
+    const at = (t: { k: Array<[number, number, string?]>; loop?: boolean }, v: number) => sampleKeys(t.k, v, t.loop === true);
     const quarter = (90 / 180) * SPIN.perHalf, tipDown = 45;
     for (const [side, n] of [["L", left], ["R", right]] as const) {
       const a = ANTENNA[side];
@@ -1221,11 +1254,13 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
       // stays where the head has it and only bends.
       expect(n!.style.left + n!.style.width / 2).toBeCloseTo(a.x * F, 1);
       const bend = n!.children[0] as N, tip = bend.children[0] as N, win = tip.children[0] as N;
+      // The two that turn are in the flow and the square's size, so the phone turns them about their middle: the foot.
+      for (const t of [bend, tip]) expect(t.style).toEqual({ width: n!.style.width, height: n!.style.width });
       for (const [x, y] of [[0, 0], [quarter, 0], [-quarter, tipDown], [SPIN.perHalf, -tipDown]]) {
-        expect(at(n!.motion.drive.translateX.k, x!) + at(win.motion.drive.translateX.k, x!)).toBeCloseTo(0, 5);
-        expect(at(n!.motion.drive.translateY.k, y!) + at(win.motion.drive.translateY.k, y!)).toBeCloseTo(0, 5);
+        expect(at(n!.motion.drive.translateX, x!) + at(win.motion.drive.translateX, x!)).toBeCloseTo(0, 5);
+        expect(at(n!.motion.drive.translateY, y!) + at(win.motion.drive.translateY, y!)).toBeCloseTo(0, 5);
       }
-      expect(at(n!.motion.drive.translateX.k, quarter)).toBeCloseTo((footAt(a, 90, 0).x - a.x) * F, 1);
+      expect(at(n!.motion.drive.translateX, quarter)).toBeCloseTo((footAt(a, 90, 0).x - a.x) * F, 1);
       // Every track: within the device's limits, in order.
       for (const m of walk(n as never) as N[]) for (const sec of ["enter", "loop", "drive"]) for (const t of Object.values((m.motion?.[sec] ?? {}) as Record<string, any>)) {
         expect(t.k.length).toBeLessThanOrEqual(64);
@@ -1236,7 +1271,9 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
       const swing = bend.motion.drive.rotate;
       expect(swing.by).toBe("ui.faceHead.x");
       const peaks = (swing.k as Array<[number, number, string?]>).filter((f) => f[0] > 0 && f[0] < SPIN.reach + SPIN.rubber).map((f) => f[1]);
-      expect(at(swing.k, 0)).toBe(0);
+      expect(at(swing, 0)).toBe(0);
+      // and the other way, the mirror of it
+      for (const v of [8, 40, 97, 150]) expect(at(swing, -v)).toBeCloseTo(-at(swing, v), 9);
       expect(peaks[0]).toBeLessThan(-a.turn * 0.7);
       expect(peaks[1]).toBeGreaterThan(0);
       for (let i = 1; i < peaks.length; i++) expect(Math.abs(peaks[i]!)).toBeLessThan(Math.abs(peaks[i - 1]!));

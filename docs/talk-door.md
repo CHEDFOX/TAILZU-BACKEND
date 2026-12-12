@@ -103,7 +103,18 @@ face's size so the angle under the finger shows (`step` keys, on the phone's UI 
 antenna is bent about its foot by a damped spring whose swings are worked out on the server (`ring`) and sent as keyframes. The
 phone gives motion only where the finger is, not how fast it goes, so the swing is laid along the turn (`swingAlong`): turning,
 they trail the way the head turns, swing past and ring down; tipped, they splay; let go, the head springs home through the same
-swing the other way. They wake with a ring once the launch has landed (`live`, 4.5 s) and twitch now and then (`loop`). A screen that
+swing the other way. They wake with a ring once the launch has landed (`live`, 4.5 s) and twitch now and then (`loop`).
+How the phone takes it (the app's own motion and gesture blocks, which a server change cannot alter):
+- **Keys from 0 up.** A drive's keys are read from 0 up, and a node with a key below 0 has its whole motion refused. The drag runs
+  both ways from 0, so every drive is sent looped round 1000 (`along`), and below 0 it reads the same as it was meant to.
+  `lintTree` (bots/lint.ts `motionFaults`) checks every screen's motion against the app's rules.
+- **Parked layers.** Every layer the motion alone shows waits 10,000 points to the left, and its drive brings it back. With no
+  motion played (motion off, safe mode, or past the app's 64 moving nodes), the art alone is drawn.
+- **The finger.** It is taken by a box in the flow, sized, in a row of the face's place. A gesture's wrapper has no size of its
+  own, so round an absolutely placed box it has no height, and Android never starts the drag.
+- **Turning about the foot.** The antennas' turning nodes are in the flow too: the phone turns a node about its wrapper's middle.
+
+A screen that
 sends it states the blocks in its `needs` (bots/index.ts `statingGestures`). Under each answer the line is the answering bot's face and the time; names stay in
 accessibility labels and in the picker. Every other build keeps the head above.
 
