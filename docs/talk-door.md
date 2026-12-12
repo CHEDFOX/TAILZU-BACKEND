@@ -661,6 +661,7 @@ four above say otherwise.
 | the field | `TAILZU-FRONTEND app/src/sdui/components/{MentionField.tsx,mentionCore.ts}`, `TAILZU-DESKTOP src/app/sdui/mention.js` |
 | the capability | `shared/types/sdui.ts` `MENTION_COMMANDS_CAPABILITY`; declared in the clients' `registry.ts` / `sdui/core.js` |
 | the sample the render check draws | `tulmi/scripts/bots-render/samples/talk.ts` |
+| the Activities tab: what is coming, and what happened, day by day | `docs/activities.md` |
 | the mic key and its card | `tulmi/src/experience/bots/media.ts` `micKeys`, `micAsk` |
 | talking by voice | `tulmi/src/experience/bots/screens/bots/talkVoice.ts` |
 | what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |

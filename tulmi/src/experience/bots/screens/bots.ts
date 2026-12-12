@@ -769,7 +769,7 @@ export const botsScreens: BotsScreen[] = [
   screen({ id: SCREENS.start, build: (ctx) => botsStartPage(ctx) }),
   screen<ActivitiesData>({
     id: SCREENS.activities,
-    load: (_ctx, deps) => deps.api<ActivitiesData>("GET", "/v1/botsapp/activities").catch(() => ({ down: true })),
+    load: (ctx, deps) => deps.api<ActivitiesData>("GET", `/v1/botsapp/activities?tz=${ctx.tzOffsetMinutes}`).catch(() => ({ down: true })),
     build: (ctx, d) => activitiesPage(ctx, d),
   }),
   /**

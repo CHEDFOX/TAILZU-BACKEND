@@ -1,7 +1,14 @@
 /**
  * Bots app · ACTIVITIES: what the work turned into (docs/talk-door.md; the screen is experience/bots/screens/bots/activities.ts).
  *
- *   GET /v1/botsapp/activities?tz=   -> { schedules, now, done }
+ *   GET /v1/botsapp/activities?tz=   -> { upcoming, days, schedules, now, done }
+ *
+ *   upcoming   every scheduled thing and every task given out, soonest first, each with what it is so the screen can offer
+ *              its controls (botsBots/activityPlan.ts planFrom): routines, Xode's schedules, open to-dos, the calendar's
+ *              next two weeks, meetings the bot will join, mail replies timed to send or waiting, jobs running, changes
+ *              waiting for a yes
+ *   days       what happened, a day at a time, each conversation one thread (activityPlan.ts daysFrom)
+ *   schedules, now, done   as before, for older readers
  *
  * IT READS, IT DOES NOT DECIDE. Every rule is `botsBots/activities.ts` — pure, tested on its own, no model and no
  * clock of its own. This route's whole job is fetching the four things that rule needs and handing them over:
@@ -19,6 +26,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/index.js";
 import { activitiesFrom, type RoutineLite } from "../../botsBots/activities.js";
+import { daysFrom, dayKey, planFrom, type PlanCodeSchedule, type PlanEvent, type PlanMail, type PlanMeeting, type PlanTodo } from "../../botsBots/activityPlan.js";
+import { calendar } from "../../calendar/service.js";
 import type { BotChat } from "../../botsBots/chat.js";
 import type { ChatTurn } from "../../botsBots/chat.js";
 import type { Sessions } from "../../botsBots/sessions.js";
@@ -34,6 +43,8 @@ import type { BotsAreaDeps } from "./botsArea.js";
 const THREADS = 24;
 /** The most turns read from one thread: enough to hold everything it set going, not its whole conversation. */
 const TURNS = 60;
+/** How far ahead the calendar is read for what is coming: two weeks. */
+const PLAN_DAYS = 14;
 
 export interface ActivitiesParts {
   chat: BotChat | null;
@@ -78,7 +89,23 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
         ? deps.routines.list(user.id).catch(() => [])
         : Promise.resolve([]);
 
-      const [rows, sessions, bots, schedules] = await Promise.all([feed, threads, mine, routines]);
+      // The rest of what is coming, each through its own route where it has one, so this sees what that route's page sees (and
+      // a part that is switched off, or fails, is simply none of it).
+      const read = <T>(url: string): Promise<T | null> => app.inject({
+        method: "GET", url, headers: { authorization: String(req.headers["authorization"] ?? "") },
+      }).then((r) => (r.statusCode >= 200 && r.statusCode < 300 ? JSON.parse(r.body) as T : null)).catch(() => null);
+      const now = Date.now();
+      const today = dayKey(now, tz);
+      const until = new Date(Date.parse(`${today}T00:00:00Z`) + (PLAN_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
+      const cal = calendar();
+      const todos = cal.openTasks(user.id).catch(() => [] as PlanTodo[]);
+      const events = cal.list(user.id, { from: today, to: until, tz }).then((l) => l.events as PlanEvent[]).catch(() => [] as PlanEvent[]);
+      const code = read<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((j) => j?.schedules ?? []);
+      const meet = read<{ upcoming?: PlanMeeting[] }>("/v1/meet/overview").then((j) => j?.upcoming ?? []);
+      const mail = read<{ waiting?: PlanMail[] }>("/v1/mail/overview").then((j) => j?.waiting ?? []);
+
+      const [rows, sessions, bots, schedules, todoList, eventList, codeList, meetList, mailList] =
+        await Promise.all([feed, threads, mine, routines, todos, events, code, meet, mail]);
 
       // Each thread's turns: where `by` and `did` are. Read together, and a thread that fails to read is simply not
       // one of the activities rather than the end of the page.
@@ -94,7 +121,11 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
         return { name: b?.name ?? (slug === "tailzu" ? "X0" : slug), color: botLook(slug, b?.colour).color };
       };
 
-      return reply.send(activitiesFrom({ sessions, turns, rows, routines: schedules, look }));
+      const upcoming = planFrom({
+        now, tz, routines: schedules, codeSchedules: codeList, todos: todoList, events: eventList, meetings: meetList, mail: mailList, rows, look,
+      });
+      const days = daysFrom({ now, tz, sessions, turns, rows, look });
+      return reply.send({ upcoming, days, ...activitiesFrom({ sessions, turns, rows, routines: schedules, look }) });
     } catch (err) { return fail(req, reply, err); }
   });
 }

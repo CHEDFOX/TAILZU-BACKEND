@@ -10,6 +10,8 @@
  *                                              saved and on: 201 { routine }
  *   PATCH  /v1/routines/:id { status?, task?, schedule?, tz?, bot? }
  *                                              pause ("paused"), resume ("on"), or change it: { routine }
+ *   POST   /v1/routines/:id/change { task?, when?, tz? }
+ *                                       changed in words from its page (bots.routine): `when` read as Ask reads it -> { routine }
  *   DELETE /v1/routines/:id                    gone: 204
  *   POST   /v1/routines/:id/run                once now, its schedule unchanged: { routine } (429 too_soon within a minute of its last run)
  *
@@ -103,6 +105,18 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     if (!id) return reply;
     try {
       return reply.send({ routine: await w.r.update(w.user.id, id, { status: (req.body as { status?: unknown } | null)?.status }) });
+    } catch (err) { return fail(req, reply, err); }
+  });
+
+  // A routine changed in words from its page: { task?, when?, tz? } (POST: the screens' call() has no PATCH).
+  app.post("/v1/routines/:id/change", RL, async (req, reply) => {
+    const w = await who(req, reply);
+    if (!w) return reply;
+    const id = idOf(req, reply);
+    if (!id) return reply;
+    const b = (req.body ?? {}) as { task?: unknown; when?: unknown; tz?: unknown };
+    try {
+      return reply.send({ routine: await w.r.change(w.user.id, id, { task: b.task, when: b.when, tz: b.tz }) });
     } catch (err) { return fail(req, reply, err); }
   });
 
