@@ -1355,12 +1355,13 @@ const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS 
  * the ones BotCard and BotStage already use. The window's CSS mapping has no meaning for them and drops them, so a window
  * that ever drew this bar would show a pill with its 1 px border and no shadow, not a broken one.
  *
- * The bottom inset is ADDED to the 14 under the pill ("add", not "max"): the gap is measured from the safe-area edge.
+ * THE ROOM UNDER THE PILL is the larger of 14 and the phone's bottom inset ("max"): the pill sits just over the home indicator,
+ * and 14 off the edge on a phone without one. Adding the two ("add") floated it about 48 pt up on an iPhone.
  */
 export function tabBar(active: TabId, live: BotsLive): Node {
   return {
     type: "SafeArea",
-    props: { edges: ["bottom"], inset: "add" },
+    props: { edges: ["bottom"], inset: "max" },
     style: { flexGrow: 0, flexShrink: 0, flexDirection: "column", alignItems: "center", paddingTop: 6, paddingBottom: 14, backgroundColor: C.paper },
     children: [row(
       tabsNow().map((t) => labelled(

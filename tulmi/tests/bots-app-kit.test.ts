@@ -206,7 +206,7 @@ describe("the frames", () => {
     expect(s.root).toMatchObject({ type: "SafeArea", props: { edges: ["top"], barStyle: "dark-content" } });
     const kids = s.root!.children!;
     expect(kids[0]!.type).toBe("Screen");
-    expect(kids.at(-1)).toMatchObject({ type: "SafeArea", props: { edges: ["bottom"], inset: "add" } });
+    expect(kids.at(-1)).toMatchObject({ type: "SafeArea", props: { edges: ["bottom"], inset: "max" } });
     const tabs = kids.at(-1)!.children![0]!.children!;
     // TWO TABS — Talk and Activities — the same as the bootstrap sends (experience/bots/index.ts botsNav): a bar
     // whose order differs from the shell's is a bar that lies about where you are. The one you are on has no action.

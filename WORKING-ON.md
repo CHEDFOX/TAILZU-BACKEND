@@ -3,7 +3,7 @@
 ## 12 Dec: THE PHONE'S TAB BAR IS A FLOATING PILL WITH NO WORDS, AND ACTIVITIES IS AN OPEN BOOK
 
 The bar at the foot of every Bots page is no longer a full-width strip with a divider and a word under each icon. It is a white pill
-(radius 28, 1 px border, soft shadow, 6 px inside) raised 14 px off the bottom safe-area edge and centred, holding the tabs' icons
+(radius 28, 1 px border, soft shadow, 6 px inside) raised off the bottom (just over the home indicator, or 14 px up without one) and centred, holding the tabs' icons
 close together: cells 56 x 48, 4 px apart, glyphs at 28. No text: each cell carries its title as its accessibility label, and the
 inactive ones still switch tab. It stays a footer outside the scroll (white round the pill, no divider), so the body ends where the
 bar starts and nothing is hidden under it; no absolute positioning. The shadow uses React Native's own keys, which the window
