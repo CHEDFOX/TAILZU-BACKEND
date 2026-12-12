@@ -190,16 +190,20 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
     loadTrace(deps, ctx.user?.id),
   ]);
   // Could not be read: the head still says who you were talking to, so Try again tries the same chat.
-  if (!read) return { down: true, notices, ...(chosen ? { in: { slug: chosen, name: nameOf(ctx, chosen) } } : {}) };
+  // (The one place this load reads ctx.live: it may be running beside the live reads, so it waits for them here, only when it needs them.)
+  if (!read) return { down: true, notices, ...(chosen ? { in: { slug: chosen, name: nameOf(ctx.liveLater ? { ...ctx, live: await ctx.liveLater } : ctx, chosen) } } : {}) };
   const newest = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.finds);
   const id = newest?.did?.finds;
-  const finds = id
-    ? await deps.api<{ cards: Card[] }>("GET", `/v1/everyday/finds/${encodeURIComponent(id)}`).then((r: { cards: Card[] }) => r.cards).catch(() => undefined)
-    : undefined;
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
-  const orderWait = waiting ? await loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined;
-  const research = await loadResearched(ctx, deps, read.turns ?? []);
+  // The cards, the order's plan and the research each need only the thread just read, not one another: all three at once.
+  const [finds, orderWait, research] = await Promise.all([
+    id
+      ? deps.api<{ cards: Card[] }>("GET", `/v1/everyday/finds/${encodeURIComponent(id)}`).then((r: { cards: Card[] }) => r.cards).catch(() => undefined)
+      : undefined,
+    waiting ? loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined,
+    loadResearched(ctx, deps, read.turns ?? []),
+  ]);
   // An order waiting on its read draws its own reader; the rest are read here, unseen.
   const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
   return {

@@ -158,6 +158,7 @@ export const codeWorkScreens: BotsScreen[] = [
   }),
   screen<DoneData>({
     id: SCREENS.done,
+    usesLive: true, // shippedThisWeek reads ctx.live.now
     load: async (ctx, deps) => {
       const job = await readJob(deps, ctx.params.id);
       if (!job) throw new Error("no job");

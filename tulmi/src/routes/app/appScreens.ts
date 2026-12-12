@@ -26,7 +26,7 @@ import { deskVoices } from "../../experience/appLists.js";
 import { ASSISTANT_SCREENS } from "../../experience/assistant/screens.js";
 import { buildBootstrap } from "../../experience/bootstrap/bootstrap.js";
 import { BOT_FACES_CAPABILITY, FONT_BRICOLAGE_CAPABILITY, LAUNCH_FACE_CAPABILITY } from "../../../../shared/types/sdui.js";
-import { botsAppOn, botsOnly, isBotsScreen, botsDepsFor, emptyDeps, buildBotsScreen, RETIRED_SCREENS } from "../../experience/bots/index.js";
+import { botsAppOn, botsOnly, isBotsScreen, botsDepsFor, emptyDeps, buildBotsScreen, RETIRED_SCREENS, type BotsTiming } from "../../experience/bots/index.js";
 import { looksCan, playsFormat } from "../../experience/bots/looks.js";
 import { BOTS_HANDOFF_IDS } from "../../experience/bots/screens/handoff.js";
 import { bumpCacheVersion, currentCacheVersion } from "../../experience/cacheVersion.js";
@@ -563,13 +563,18 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       return reply.code(400).send({ code: "bad_request", message: "Missing 'screenId'" });
     }
 
+    const tRoute = performance.now();
     const user = await resolveUser(req.headers["authorization"]);
+    const tUser = performance.now();
     // A tapped push opens its screen with the push's data as the params, so its
     // id comes back here: the engine counts it as answered (src/push).
     if (user && typeof body.params?.pushId === "string") pushEngine()?.markOpened(user.id, body.params.pushId, typeof body.params.kind === "string" ? body.params.kind.slice(0, 40) : undefined);
-    const [personality, profile] = user
-      ? await Promise.all([getPersonality(user), getProfile(user)])
-      : [{}, null];
+    // Both reads start together. The Bots app's path needs only the profile before it can start (the name, the language); the
+    // personality is waited for beside the screen's own reads, a failure of it still failing the request as it always did.
+    const personalityRead = user ? getPersonality(user) : undefined;
+    personalityRead?.catch(() => undefined);
+    const profile = user ? await getProfile(user) : null;
+    const tPrefs = performance.now();
     const screenFormFactor = body.capabilities?.device?.formFactor === "desktop" ? "desktop" : "phone";
     const screenCtx = (screen: string) => ({
       surface: "screen" as const,
@@ -612,7 +617,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
         : emptyDeps();
       // A screen that is gone (the old Bots home, the old Activity): drawn as the one that replaced it, answered under the id asked.
       const drawn = RETIRED_SCREENS[botsId] ?? botsId;
-      const built = await buildBotsScreen({
+      const timing: BotsTiming = {};
+      const [built] = await Promise.all([buildBotsScreen({
         screenId: drawn, client: screenFormFactor, params: botsParams, tzOffsetMinutes: tz, can: comps,
         // The vocabulary-2 blocks this client really has, so a builder can tell before it writes a screen that needs one
         // (empty while SDUI_V2 is off). The same reading `serveScreen` gates with below.
@@ -625,7 +631,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
         ...(viewportOf(body.capabilities?.device) ? { viewport: viewportOf(body.capabilities?.device) } : {}),
         // Which country's sites the directory offers first (sites/region.ts). The tag only, never kept.
         ...(typeof body.capabilities?.device?.locale === "string" ? { locale: body.capabilities.device.locale.slice(0, 35) } : {}),
-      }, deps);
+      }, deps, timing), personalityRead]);
+      const tBuilt = performance.now();
       const screen = drawn === botsId ? built : { ...built, screenId: botsId };
       // THE UPDATE CARD, IN THE BOTS APP TOO. It was only ever added to the old desk pages (buildDeskScreen), so a window
       // on the Bots app never showed one — and the tray's "X0 Bot … is ready. Click to update." opened a window with
@@ -649,8 +656,25 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       if (heldBack(body.capabilities?.off).includes(botsId)) {
         req.log.warn({ screen: botsId, bundle: clip(body.capabilities?.bundle, 40), appVersion: clip(body.capabilities?.appVersion, 40) }, "[screen] a phone held this screen back; drawn through its fallback");
       }
-      return reply.send(drawHeldBack(await localize(withControl(req, reply, gated.screen, screenCtx(botsId)), profile?.language ?? "auto"), body.capabilities?.off));
+      const tLocalize = performance.now();
+      const sent = reply.send(drawHeldBack(await localize(withControl(req, reply, gated.screen, screenCtx(botsId)), profile?.language ?? "auto"), body.capabilities?.off));
+      const tEnd = performance.now();
+      // Where this screen's time went, in ms: no content, no ids beyond what the route already logs.
+      const r = (n: number | undefined): number | undefined => (n === undefined ? undefined : Math.round(n * 10) / 10);
+      req.log.info({
+        screen: botsId,
+        ms: {
+          user: r(tUser - tRoute), prefs: r(tPrefs - tUser), live: r(timing.live), load: r(timing.load), build: r(timing.build),
+          // The wait for the live reads and the load together (they overlap unless the screen reads ctx.live in its load), the page's
+          // own assembly after them, and the language.
+          buildScreen: r(tBuilt - tPrefs), post: r(tLocalize - tBuilt), localize: r(tEnd - tLocalize) /* with the held-back fallback and the send */, total: r(tEnd - tRoute),
+        },
+        overlapped: timing.overlapped ?? false,
+      }, "[screen] timing");
+      return sent;
     }
+
+    const personality = user ? await personalityRead! : {};
 
     // Load per-screen aggregates only for the screens that need them.
     // usageSummary covers legacy stats numbers; statsForUser adds the

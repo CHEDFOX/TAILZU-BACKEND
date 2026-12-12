@@ -69,6 +69,11 @@ export interface BotsCtx {
   params: Record<string, string | number | boolean | undefined>;
   /** What is going on right now (live.ts). The tab bar and the sidebar draw it. */
   live: BotsLive;
+  /**
+   * Only while a screen's `load` runs beside the live reads (buildBotsScreen): the same `live`, as a promise. `ctx.live` itself is not
+   * readable until it is in, so a `load` that needs it awaits this (screens/bots/talkDoor.ts loadTalk). Absent everywhere else.
+   */
+  liveLater?: Promise<BotsLive>;
   /** The person, when signed in. */
   user: { id: string; name?: string; email?: string } | null;
   /** What the asking build can draw (capabilities.components). */
