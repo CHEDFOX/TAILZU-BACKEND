@@ -1196,45 +1196,62 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(big.gestures[0].into).toBe("face64");
   });
 
-  it("the antennas are alive on the face at rest: springs that wake when the launch has landed, twitch now and then, and sway with the finger", async () => {
-    const { modeHead, ANTENNA, ring, faceUrl } = await import("../src/experience/bots/screens/shell/modeHead.js");
+  it("the antennas are alive at every angle: their own 3D sheets, bent about their feet by a spring that trails the turn, wakes once the launch has landed, and twitches now and then", async () => {
+    const { modeHead, ANTENNA, ring, swingAlong, footAt, turnSheetUrl, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
     const { existsSync } = await import("node:fs");
     const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
     const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
     type N = Record<string, any>;
     const turner = walk(modeHead(ctx, "talk")).find((n) => Array.isArray((n as N).gestures)) as N;
     const F = turner.style.width as number;
-    const rest = (turner.children as N[])[2]!;
-    const [picture, lively] = rest.children as N[];
-    // The picture the launch lands on stays; over it, the page's white where its antennas are, and the two that move.
-    expect(picture!.props.source).toEqual({ asset: "LaunchFace" });
-    const [cut, left, right] = lively!.children as N[];
-    expect(cut!.props.source).toEqual({ url: faceUrl("antenna-cut") });
-    for (const f of ["antenna-cut", "antenna-l", "antenna-r"]) expect(existsSync(`faces/${f}.png`), f).toBe(true);
-    // Shown only at rest and only once the launch has landed: held off by a step at `live`.
+    const [, , rest, lively] = turner.children as N[];
+    // The picture the launch lands on stays as it is; the antennas are a layer of their own over every angle.
+    expect(rest!.children[0].props.source).toEqual({ asset: "LaunchFace" });
     expect(lively!.motion.enter.opacity.k).toEqual([[0, 0], [ANTENNA.live, 1, "step"]]);
+    const [cut, left, right] = lively!.children as N[];
+    const sheet = (n: N) => walk(n as never).find((m) => m.type === "Image")!.props!.source;
+    expect(sheet(cut!)).toEqual({ url: turnSheetUrl(".cut") });
+    for (const f of ["cut", "antenna-l", "antenna-r"]) expect(existsSync(`faces/turn/${f}.webp`), f).toBe(true);
     const at = (k: Array<[number, number, string?]>, v: number) => { let out = k[0]![1]; for (const f of k) if (f[0] <= v) out = f[1]; return out; };
-    expect(at(lively!.motion.drive.opacity.k, 0)).toBe(1);
-    expect(at(lively!.motion.drive.opacity.k, 20)).toBe(0);
+    const quarter = (90 / 180) * SPIN.perHalf, tipDown = 45;
     for (const [side, n] of [["L", left], ["R", right]] as const) {
       const a = ANTENNA[side];
-      // A square centred on the antenna's foot, so turning it bends the antenna about its foot.
+      expect(sheet(n!)).toEqual({ url: turnSheetUrl(`.antenna-${side.toLowerCase()}`) });
+      // A square centred on the foot; turned, it follows the foot, and the window inside goes back by as much, so the antenna
+      // stays where the head has it and only bends.
       expect(n!.style.left + n!.style.width / 2).toBeCloseTo(a.x * F, 1);
-      expect(n!.style.top + n!.style.height / 2).toBeCloseTo(a.y * F, 1);
-      expect(walk(n as never).find((m) => m.type === "Image")!.props!.source).toEqual({ url: faceUrl(`antenna-${side.toLowerCase()}`) });
-      const enter = n!.motion.enter.rotate.k as Array<[number, number, string?]>, loop = n!.motion.loop.rotate;
-      for (const k of [enter, loop.k as Array<[number, number, string?]>]) {
-        expect(k.length).toBeLessThanOrEqual(64);
-        for (let i = 1; i < k.length; i++) expect(k[i]![0]).toBeGreaterThanOrEqual(k[i - 1]![0]);
-        for (const f of k) expect(Math.abs(f[1])).toBeLessThanOrEqual(10);
+      const bend = n!.children[0] as N, tip = bend.children[0] as N, win = tip.children[0] as N;
+      for (const [x, y] of [[0, 0], [quarter, 0], [-quarter, tipDown], [SPIN.perHalf, -tipDown]]) {
+        expect(at(n!.motion.drive.translateX.k, x!) + at(win.motion.drive.translateX.k, x!)).toBeCloseTo(0, 5);
+        expect(at(n!.motion.drive.translateY.k, y!) + at(win.motion.drive.translateY.k, y!)).toBeCloseTo(0, 5);
       }
-      // Still until they come on, then a ring that dies away (each swing smaller than the last), and still again.
+      expect(at(n!.motion.drive.translateX.k, quarter)).toBeCloseTo((footAt(a, 90, 0).x - a.x) * F, 1);
+      // Every track: within the device's limits, in order.
+      for (const m of walk(n as never) as N[]) for (const sec of ["enter", "loop", "drive"]) for (const t of Object.values((m.motion?.[sec] ?? {}) as Record<string, any>)) {
+        expect(t.k.length).toBeLessThanOrEqual(64);
+        for (let i = 1; i < t.k.length; i++) expect(t.k[i][0]).toBeGreaterThanOrEqual(t.k[i - 1][0]);
+      }
+      // The turn: still at rest; turning right it trails left first (a turn the other way, the other way), then swings past
+      // and rings down as the turn goes on.
+      const swing = bend.motion.drive.rotate;
+      expect(swing.by).toBe("ui.faceHead.x");
+      const peaks = (swing.k as Array<[number, number, string?]>).filter((f) => f[0] > 0 && f[0] < SPIN.reach + SPIN.rubber).map((f) => f[1]);
+      expect(at(swing.k, 0)).toBe(0);
+      expect(peaks[0]).toBeLessThan(-a.turn * 0.7);
+      expect(peaks[1]).toBeGreaterThan(0);
+      for (let i = 1; i < peaks.length; i++) expect(Math.abs(peaks[i]!)).toBeLessThan(Math.abs(peaks[i - 1]!));
+      expect(swingAlong(a, a.turn, 100).filter((f) => f[0] < 0 && f[0] > -100).pop()![1]).toBeGreaterThan(0);
+      // Tipped down they splay apart first: the left turns left, the right right.
+      expect(tip.motion.drive.rotate.by).toBe("ui.faceHead.y");
+      const firstTip = (tip.motion.drive.rotate.k as Array<[number, number]>).find((f) => f[0] > 0)![1];
+      expect(Math.sign(firstTip)).toBe(side === "L" ? -1 : 1);
+      // Waking: still until `live`, then a ring that dies away.
+      const enter = bend.motion.enter.rotate.k as Array<[number, number, string?]>;
       expect(enter.slice(0, 2)).toEqual([[0, 0], [ANTENNA.live, 0]]);
       const swings = enter.slice(2, -1).map((f) => Math.abs(f[1]));
-      expect(swings.length).toBeGreaterThan(5);
       for (let i = 1; i < swings.length; i++) expect(swings[i]).toBeLessThan(swings[i - 1]!);
-      expect(enter[enter.length - 1]![1]).toBe(0);
-      // The idle ring goes round without a jump, and is near rest the moment they come on (its period divides `live`).
+      // Idle: round without a jump, and near rest when they come on.
+      const loop = bend.motion.loop.rotate;
       expect(loop.loop).toBe(true);
       expect(loop.k[0][1]).toBe(loop.k[loop.k.length - 1][1]);
       const lin = (k: Array<[number, number, string?]>, t: number) => {
@@ -1242,18 +1259,13 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
         return k[k.length - 1]![1];
       };
       expect(Math.abs(lin(loop.k, ANTENNA.live % a.period))).toBeLessThan(0.5);
-      // The finger: still at rest and at the edge of rest (where the turned head takes over), swaying between.
-      const sway = n!.motion.drive.rotate;
-      expect(sway.by).toBe("ui.faceHead.x");
-      expect(at(sway.k, 0)).toBe(0);
-      expect(Math.abs(at(sway.k, -1.9))).toBeGreaterThan(2);
     }
     // ring is a damped spring: a push of 5 degrees peaks near 5 (a little under, for the damping), sooner the stiffer it is.
     const stiff = ring({ hz: 2, zeta: 0.1 }, [[0, 5]], 0, 4), soft = ring({ hz: 1, zeta: 0.1 }, [[0, 5]], 0, 4);
     expect(stiff[1]![1]).toBeGreaterThan(4); expect(stiff[1]![1]).toBeLessThan(5);
     expect(stiff[1]![0]).toBeLessThan(soft[1]![0]);
-    // The head's motion stays well inside a screen's 64 moving nodes, with room for the big face too.
-    expect(walk(turner as never).filter((m) => (m as N).motion).length).toBeLessThanOrEqual(16);
+    // Two faces on one screen (the head and an empty chat's big face) stay inside a screen's 64 moving nodes.
+    expect(2 * walk(turner as never).filter((m) => (m as N).motion).length).toBeLessThanOrEqual(56);
   });
 
   it("the Talk screen that sends the turn states the blocks it needs; the launch still finds Xobe's bundled face in it", async () => {
@@ -1265,6 +1277,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(s.needs).toEqual(expect.arrayContaining(["gesture", "motion"]));
     expect(walk(s.root!).some((n) => n.type === "Image" && (n.props?.source as { asset?: string } | undefined)?.asset === "LaunchFace")).toBe(true);
     expect(lintTree(s.root!, { needs: s.needs })).toEqual([]);
+    expect(walk(s.root!).filter((n) => (n as Record<string, unknown>).motion).length).toBeLessThanOrEqual(64);
     // Without the blocks, the same face, still, and nothing stated.
     const still = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },

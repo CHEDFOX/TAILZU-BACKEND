@@ -18,12 +18,19 @@ The server sends a sheet and the drag that picks an angle from it (src/experienc
   head with black glass. Mode `uv` renders where the glass is in the art.
 - `compose.py`: one frame's glass painted from the art (also usable on its own for a preview).
 - `sheets.py`: each colour's sheet, 18 angles across, the two halves of the turn one under the other, 7 rows each.
+- `antenna_sheets.py`: the antennas' own sheets, for every colour (modeHead.ts `livelyAntennas` bends them): each antenna alone
+  (modes `antL`, `antR`: lit as the head, the head hiding what it hides) and the cut, the page's white over the head's own
+  antennas outside the head (mode `head`: the head without them).
 
 ```
 node artpng.cjs <TAILZU-FRONTEND>/tools/media/brand/visor-icon art
 blender -b -P head3d.py -- geo.json out/b 48 all 384 beauty
 blender -b -P head3d.py -- geo.json out/u 1 all 384 uv
 python3 sheets.py out/b out/u art ../../faces/turn 136 80
+blender -b -P head3d.py -- geo.json out/antL 48 all 384 antL
+blender -b -P head3d.py -- geo.json out/antR 48 all 384 antR
+blender -b -P head3d.py -- geo.json out/head 1 all 384 head
+python3 antenna_sheets.py out/antL out/antR out/head ../../faces/turn 136 80
 ```
 
 Then bump `TURN_SHEET.v` so phones fetch the new pictures.

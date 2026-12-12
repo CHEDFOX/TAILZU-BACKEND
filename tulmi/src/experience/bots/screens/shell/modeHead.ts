@@ -235,7 +235,7 @@ export function spun(image: Node, o: { asset: string; into: string; onPress?: Ac
       ...image, props: pic,
       style: { position: "absolute", left: 0, top: 0, width: F, height: H, borderRadius: 0 },
       motion: { drive: { opacity: { by: x, k: steps(atFront, [-AT_REST_X, AT_REST_X]) } } },
-    } as Node, livelyAntennas(F, H, x, y)],
+    } as Node],
   } as Node;
   return {
     type: "Stack",
@@ -245,33 +245,49 @@ export function spun(image: Node, o: { asset: string; into: string; onPress?: Ac
       ...(o.onPress ? [{ kind: "tap", do: o.onPress }] : []),
       { kind: "drag", into: o.into, axis: "both", min: -SPIN.reach, max: SPIN.reach, snap: [0], rubber: SPIN.rubber, projectMs: 0, springK: SPIN.k, springDamp: SPIN.damp },
     ],
-    children: [anyAngle, frontTipped, rest],
+    children: [anyAngle, frontTipped, rest, livelyAntennas(F, H, x, y)],
   } as Node;
 }
 
 /**
- * THE ANTENNAS ARE ALIVE. Each is a little spring, rooted where it meets the head: the numbers below are its stiffness (`hz`, how
- * fast it swings) and damping ratio (`zeta`, how long it rings), and every move it makes is that spring's own answer to a push,
- * worked out here (ring) and sent as the turning points of its swing, which the phone eases between on its UI thread. They live
- * on the face at rest, the picture the launch lands on (a turned head is the rendered sheet's, antennas and all):
- *   - `cut` (faces/antenna-cut.png): the page's white over where that picture has its antennas, outside the head, so the moving
- *     ones never leave a copy behind; then each antenna (faces/antenna-l|r.png), in a square centred on its foot, so a turn of
- *     the square bends it about its foot. All of it is from the art's own outline (scripts/antennas), on the face's square.
- *   - at `live` seconds, once the launch has landed on the face: a push, and they ring down (enter). Until then the picture's own
- *     antennas are all there is, held still, as the launch hands over to it.
- *   - after that, now and then a small push of their own (`idle`: when, and how far it swings), round and round (loop), each
- *     on its own `period` so the two never fall into step. The loop's clock runs from the start, so the pushes are timed to
- *     have rung down at `live` (within a fraction of a degree): they come on at rest, where the picture's own were.
- *   - the finger: as a turn passes through the face, and as it springs home and swings past, they sway with it (drive).
- * The face sits on the page's white everywhere it turns (talkDoor, centreFace), which is what the cut is painted.
+ * THE ANTENNAS ARE ALIVE. Each is a little spring rooted where it meets the head: its stiffness (`hz`, how fast it swings) and
+ * damping ratio (`zeta`, how long it rings). Every move it makes is that spring's own answer, worked out here and sent as the
+ * turning points of its swing, which the phone eases between on its UI thread. They live at every angle the head turns to:
+ *   - each antenna was rendered alone in 3D from every angle, the head hiding what it hides (scripts/head3d, `antL`/`antR`), one
+ *     sheet for all colours (faces/turn/antenna-l|r.webp), shown through a window the same drag picks the angle of. That window
+ *     sits in a square centred on the antenna's foot as it is at that angle (`footAt`), so turning the square bends it there;
+ *   - `cut` (faces/turn/cut.webp): the page's white over where the head's own picture has its antennas, outside the head, at every
+ *     angle, so the moving ones never leave a copy behind. The face is on the page's white wherever it turns (talkDoor,
+ *     centreFace);
+ *   - the finger: turning the head is a push. The phone gives the server's motion only where the finger is, not how fast it
+ *     goes, so the swing is laid along the turn as the spring answers a turn taken at `pace` points a second: the antennas trail
+ *     the way it turns, swing past and ring down as it goes on (drive, by the drag across; tipping it up and down splays them
+ *     apart and back). Let go and the head springs home through the same swing the other way;
+ *   - at `live` seconds, once the launch has landed: a push, and they ring down (enter); now and then a small push of their own
+ *     (`idle`: when, and how far it swings), round and round (loop), each on its own `period` so the two never fall into step,
+ *     timed to have rung down at `live`. Until `live` all of it is hidden and the head's own antennas are all there is, held
+ *     still, as the launch hands over to the face.
  */
 export const ANTENNA = {
   live: 4.5,
-  L: { x: 0.3342, y: 0.334, r: 0.2281, hz: 1.8, zeta: 0.09, wake: 6, period: 4.5, idle: [[0.35, 2.2], [2.4, -1.1]] },
-  R: { x: 0.6673, y: 0.3336, r: 0.2987, hz: 1.25, zeta: 0.07, wake: -8, period: 9, idle: [[0.2, -2.8], [4.7, 1.6]] },
+  pace: 120,
+  L: { x: 0.3342, y: 0.334, r: 0.2281, hz: 1.8, zeta: 0.09, wake: 6, turn: 8, tip: 5, period: 4.5, idle: [[0.35, 2.2], [2.4, -1.1]] },
+  R: { x: 0.6673, y: 0.3336, r: 0.2987, hz: 1.25, zeta: 0.07, wake: -8, turn: 10, tip: 6, period: 9, idle: [[0.2, -2.8], [4.7, 1.6]] },
 } as const;
 type Spring = { hz: number; zeta: number };
 type Key = [number, number] | [number, number, "inout" | "step"];
+
+/** The middle the head turns about, on the face's square (scripts/head3d: the art's (1000.5, 1109) on its square). */
+const PIVOT = { x: 0.50002, y: 0.64287 } as const;
+/**
+ * Where an antenna's foot is on the face's square with the head turned `yaw` and tipped `pitch` degrees: across exactly (it
+ * moves only with the turn), up and down as the tip moves it at the front (the turn's share in that is a few points at most,
+ * and only bends the antenna about a point that much off its foot).
+ */
+export function footAt(a: { x: number; y: number }, yaw: number, pitch: number): { x: number; y: number } {
+  const r = Math.PI / 180;
+  return { x: PIVOT.x + (a.x - PIVOT.x) * Math.cos(yaw * r), y: PIVOT.y + (a.y - PIVOT.y) * Math.cos(pitch * r) };
+}
 
 /**
  * A spring's swing after pushes ([second, degrees it would swing to]), from `from` to `to` seconds, as the times and angles it
@@ -299,41 +315,74 @@ export function ring(sp: Spring, pushes: ReadonlyArray<readonly [number, number]
   return [[from, at], ...keys, [to, at, "inout"]];
 }
 
+/**
+ * The swing laid along a drag: the spring pushed at rest and timed by the turn going at `pace` points a second, so `deg` is how
+ * far it swings first (trailing: against the drag's sign) and each point of drag is 1/pace of a second of its ringing. Both
+ * ways from rest, mirrored; past `reach` it holds.
+ */
+export function swingAlong(sp: Spring, deg: number, reach: number): Key[] {
+  const one = ring(sp, [[0, -deg]], 0, reach / ANTENNA.pace).slice(1, -1).map(([t, v]) => [r3(t * ANTENNA.pace), v] as const);
+  const last = one.length ? one[one.length - 1]![1] : 0;
+  return [
+    [-reach, -last], ...one.slice().reverse().map(([p, v]): Key => [-p, -v, "inout"]),
+    [0, 0, "inout"],
+    ...one.map(([p, v]): Key => [p, v, "inout"]), [reach, last, "inout"],
+  ];
+}
+
 function livelyAntennas(F: number, H: number, x: string, y: string): Node {
   const s = Math.min(F, H), ox = (F - s) / 2, oy = (H - s) / 2, at = (v: number): number => Math.round(v * 100) / 100;
-  const url = (f: string): { url: string } => ({ url: faceUrl(f) });
-  const T = ANTENNA.live;
-  const sway = (deg: number, edge: number): Key[] =>
-    [[-END, 0], [-edge, 0], [-edge / 2, deg, "inout"], [0, 0, "inout"], [edge / 2, -deg, "inout"], [edge, 0, "inout"], [END, 0]];
+  const rows = TURN_SHEET.pitches * Math.ceil(TURN_SHEET.yaws / TURN_SHEET.cols);
+  const whole = { position: "absolute", left: 0, top: 0, width: TURN_SHEET.cols * F, height: rows * H, borderRadius: 0 };
+  const yawOf = (v: number): number => yawIndex(v) * TURN_SHEET.yawStep;
+  const pitchOf = (v: number): number => (pitchRow(v) - (TURN_SHEET.pitches - 1) / 2) * TURN_SHEET.pitchStep;
+  // A face-sized window onto one of the shared sheets, the drag picking the angle as the head's does.
+  const sheetIn = (file: string, style: Record<string, unknown>, motion?: Record<string, unknown>): Node => ({
+    type: "Stack", style: { ...style, width: F, height: H, overflow: "hidden" }, ...(motion ? { motion } : {}),
+    children: [{
+      type: "Stack", style: { ...whole },
+      motion: { drive: { translateY: { by: x, k: steps((v) => -Math.floor(yawIndex(v) / TURN_SHEET.cols) * TURN_SHEET.pitches * H, YAW_EDGES) } } },
+      children: [{
+        type: "Image", props: { source: { url: turnSheetUrl(`.${file}`) }, contentFit: "fill", radius: 0 }, style: { ...whole },
+        motion: { drive: {
+          translateX: { by: x, k: steps((v) => -(yawIndex(v) % TURN_SHEET.cols) * F, YAW_EDGES) },
+          translateY: { by: y, k: steps((v) => -pitchRow(v) * H, PITCH_EDGES) },
+        } },
+      } as Node],
+    } as Node],
+  } as Node);
   const antenna = (side: "L" | "R"): Node => {
-    const a = ANTENNA[side], box = { position: "absolute", left: at(ox + (a.x - a.r) * s), top: at(oy + (a.y - a.r) * s), width: at(2 * a.r * s), height: at(2 * a.r * s) };
-    const fill = { position: "absolute", left: 0, top: 0, width: box.width, height: box.height };
+    const a = ANTENNA[side], size = at(2 * a.r * s), left = at(ox + (a.x - a.r) * s), top = at(oy + (a.y - a.r) * s);
+    // the foot, as the turn and the tip move it: the square follows it, and the window inside goes back by as much
+    const across = (v: number): number => at((footAt(a, yawOf(v), 0).x - a.x) * s);
+    const down = (v: number): number => at((footAt(a, 0, pitchOf(v)).y - a.y) * s);
+    const fill = { position: "absolute", left: 0, top: 0, width: size, height: size };
     return {
-      type: "Stack", style: box,
-      motion: {
-        enter: { rotate: { k: [[0, 0], ...ring(a, [[T, a.wake]], T, T + 6)] } },
-        loop: { rotate: { k: ring(a, a.idle, 0, a.period, true), loop: true } },
-        drive: { rotate: { by: x, k: sway(side === "L" ? 5 : 6, AT_REST_X) } },
-      },
+      type: "Stack", style: { position: "absolute", left, top, width: size, height: size },
+      motion: { drive: { translateX: { by: x, k: steps(across, YAW_EDGES) }, translateY: { by: y, k: steps(down, PITCH_EDGES) } } },
       children: [{
         type: "Stack", style: fill,
-        // tipping up and down splays them apart and back
-        motion: { drive: { rotate: { by: y, k: sway(side === "L" ? 3 : -3.5, AT_REST_Y) } } },
-        children: [{ type: "Image", props: { source: url(`antenna-${side.toLowerCase()}`), contentFit: "fill", radius: 0 }, style: { ...fill, borderRadius: 0 } } as Node],
+        motion: {
+          enter: { rotate: { k: [[0, 0], ...ring(a, [[ANTENNA.live, a.wake]], ANTENNA.live, ANTENNA.live + 6)] } },
+          loop: { rotate: { k: ring(a, a.idle, 0, a.period, true), loop: true } },
+          drive: { rotate: { by: x, k: swingAlong(a, a.turn, SPIN.reach + SPIN.rubber) } },
+        },
+        children: [{
+          type: "Stack", style: fill,
+          // tipped down they splay apart first, tipped up they close
+          motion: { drive: { rotate: { by: y, k: swingAlong(a, side === "L" ? a.tip : -a.tip, SPIN.reach + SPIN.rubber) } } },
+          children: [sheetIn(`antenna-${side.toLowerCase()}`, { position: "absolute", left: -left, top: -top }, {
+            drive: { translateX: { by: x, k: steps((v) => -across(v), YAW_EDGES) }, translateY: { by: y, k: steps((v) => -down(v), PITCH_EDGES) } },
+          })],
+        } as Node],
       } as Node],
     } as Node;
   };
   return {
     type: "Stack",
     style: { position: "absolute", left: 0, top: 0, width: F, height: H },
-    motion: {
-      drive: { opacity: { by: x, k: steps((v) => (Math.abs(v) < AT_REST_X ? 1 : 0), [-AT_REST_X, AT_REST_X]) } },
-      enter: { opacity: { k: [[0, 0], [T, 1, "step"]] } },
-    },
-    children: [
-      { type: "Image", props: { source: url("antenna-cut"), contentFit: "fill", radius: 0 }, style: { position: "absolute", left: at(ox), top: at(oy), width: at(s), height: at(s), borderRadius: 0 } } as Node,
-      antenna("L"), antenna("R"),
-    ],
+    motion: { enter: { opacity: { k: [[0, 0], [ANTENNA.live, 1, "step"]] } } },
+    children: [sheetIn("cut", { position: "absolute", left: 0, top: 0 }), antenna("L"), antenna("R")],
   } as Node;
 }
 

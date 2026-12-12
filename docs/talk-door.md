@@ -97,11 +97,13 @@ all the way round in 10 degrees, tipped to ±45 in 15), the glass painted with e
 A box in the face's place that never moves takes a tap (the picker) and a drag both ways into `ui.<into>` (`faceHead` for the
 header, `face64` for an empty chat's big face, so two faces never turn together); the drag slides the sheet behind a window the
 face's size so the angle under the finger shows (`step` keys, on the phone's UI thread), and let go it springs home to facing you
-(`SPIN`: k 28, damping ratio 0.71). At rest the art itself shows, the very face the launch lands on, and its antennas are alive
-(`ANTENNA`, `livelyAntennas`): the page's white covers the picture's own antennas outside the head (`/faces/antenna-cut.png`) and
-two moving ones (`/faces/antenna-l|r.png`, tulmi/scripts/antennas, from the art's outline) bend about their feet. Each is a damped
-spring whose swings are worked out on the server (`ring`) and sent as keyframes. They wake with a ring once the launch has landed
-(`live`, 4.5 s), twitch now and then (`loop`), and sway as the finger turns the head through rest and it springs home (`drive`). A screen that
+(`SPIN`: k 28, damping ratio 0.71). At rest the art itself shows, the very face the launch lands on. The antennas are alive at every angle
+(`ANTENNA`, `livelyAntennas`). Each was rendered alone in 3D from every angle (one sheet each for every colour,
+`/faces/turn/antenna-l|r.webp`), and a white cut (`/faces/turn/cut.webp`) covers the head's own antennas outside the head. Each
+antenna is bent about its foot by a damped spring whose swings are worked out on the server (`ring`) and sent as keyframes. The
+phone gives motion only where the finger is, not how fast it goes, so the swing is laid along the turn (`swingAlong`): turning,
+they trail the way the head turns, swing past and ring down; tipped, they splay; let go, the head springs home through the same
+swing the other way. They wake with a ring once the launch has landed (`live`, 4.5 s) and twitch now and then (`loop`). A screen that
 sends it states the blocks in its `needs` (bots/index.ts `statingGestures`). Under each answer the line is the answering bot's face and the time; names stay in
 accessibility labels and in the picker. Every other build keeps the head above.
 

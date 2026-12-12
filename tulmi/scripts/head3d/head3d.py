@@ -11,6 +11,8 @@ own picture, through the texture coordinates the `uv` pass writes, so its colour
 
   beauty  the head lit as the art is (matte, deep black, a faint edge of light), the glass black
   uv      where each pixel of glass is in the art (R = across, G = down, B = how much of the pixel is glass), all else nothing
+  antL    the left antenna alone, lit as in beauty, where the head does not hide it (antR: the right)
+  head    the head without its antennas (only its coverage is used: what the antennas' cut must leave alone)
 
 Frame i (0..251): yaw index j = i // 7 (0..35, j*10 degrees, the face turning to the screen's right), pitch index p = i % 7
 (0..6, -45 + 15p degrees, the face tipping down for p > 3). Written as <out>/<i:04d>.png (and, for uv, <i:04d>.npy).
@@ -169,7 +171,7 @@ for side in ("L", "R"):
     cut("ant" + side, [tuple(p) for p in geo["ant" + side]], 0.040, M_HEAD)
     kn = geo["KNOBS"][side]
     bpy.ops.mesh.primitive_uv_sphere_add(radius=kn["r"] * U, segments=48, ring_count=24)
-    kb = bpy.context.active_object; X, Z = to3(*kn["c"]); kb.location = (X, 0, Z)
+    kb = bpy.context.active_object; kb.name = "knob" + side; X, Z = to3(*kn["c"]); kb.location = (X, 0, Z)
     for p in kb.data.polygons: p.use_smooth = True
     kb.data.materials.append(M_HEAD); own(kb)
 
@@ -216,6 +218,17 @@ for i in range(n):
 for i in range(n):
     a_, b_ = 2 * i, 2 * ((i + 1) % n); lf.append((a_, b_, b_ + 1, a_ + 1))
 mesh("lip", lv, lf, M_GLASS)
+
+# ---------------------------------------------------------------- one antenna alone, or the head alone
+if MODE in ("antL", "antR"):
+    keep = MODE[-1]
+    for ob in sc.objects:
+        if ob.name in ("ant" + keep, "knob" + keep): continue
+        if ob.name.startswith(("ant", "knob")): ob.hide_render = True
+        elif ob.type in ("MESH", "CURVE"): ob.is_holdout = True        # the head hides what it hides, and is not drawn
+elif MODE == "head":
+    for ob in sc.objects:
+        if ob.name.startswith(("ant", "knob")): ob.hide_render = True
 
 # ---------------------------------------------------------------- light (beauty only): a faint edge, from behind and above
 if MODE != "uv":
