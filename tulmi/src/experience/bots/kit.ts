@@ -43,7 +43,6 @@ import { blipLoopFor, type BlipPose } from "./art.js";
 import { blipSize, blipUrl as blipLoopUrl } from "../blipLoops.js";
 import { icon, peekKey, statusMark, tabGlyph, tailzuMark, type IconName, type Mark, type TabId } from "./glyphs.js";
 import { animatedTabIcon } from "./tabMotion.js";
-import { vocab2 } from "../sdui2/build.js";
 import type { BotsLive, LiveBot, NeedsItem } from "./live.js";
 import { C, botLook, type BotLook } from "./palette.js";
 import { botRoute, SCREENS } from "./ids.js";
@@ -1628,8 +1627,10 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
       ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: canTabMotion(ctx) })] : []),
     ],
   };
-  // The moving icons are vocabulary 2: the page says it needs `motion`, which only a client that declared it was asked to get.
-  return o.tab && canTabMotion(ctx) ? vocab2(response(ctx, o, root)) : response(ctx, o, root);
+  // The moving icons are vocabulary 2: the page says it needs `motion`, which only a client that declared it is sent. It says it
+  // needs ONLY that, on purpose, and not whatever else a lint might read in the page: a client lacking any block a screen names
+  // draws the fallback instead of the page, and every other block on these pages stays exactly as off as it was before.
+  return o.tab && canTabMotion(ctx) ? { ...response(ctx, o, root), needs: ["motion"] } : response(ctx, o, root);
 }
 
 /** The window's main column: the whole width beside the sidebar, up to this (only a very wide screen leaves room over). */
