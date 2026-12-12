@@ -670,6 +670,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
           buildScreen: r(tBuilt - tPrefs), post: r(tLocalize - tBuilt), localize: r(tEnd - tLocalize) /* with the held-back fallback and the send */, total: r(tEnd - tRoute),
         },
         overlapped: timing.overlapped ?? false,
+        // The load read ctx.live before it was in and ran again after it: that screen wants `usesLive` (registry.ts).
+        ...(timing.rerun ? { rerun: true } : {}),
       }, "[screen] timing");
       return sent;
     }

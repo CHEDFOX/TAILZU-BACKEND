@@ -215,10 +215,13 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?:
     ...(req.viewport ? { viewport: req.viewport } : {}),
     ...(req.locale ? { locale: req.locale } : {}),
   } as BotsCtx;
+  // Whether the `load` reached for ctx.live before it was in (a screen that should be marked usesLive): then its result is not
+  // trusted, even where the load caught the throw itself, and it runs again the old way, after the live reads.
+  let early = false;
   if (live) ctx.live = live;
   else {
     // Not there yet: not an own enumerable property (a spread of ctx skips it), and reading it says which screen should be marked.
-    Object.defineProperty(ctx, "live", { enumerable: false, configurable: true, get: () => { throw new Error(`ctx.live read before the live reads finished: mark ${screenId} usesLive`); } });
+    Object.defineProperty(ctx, "live", { enumerable: false, configurable: true, get: () => { early = true; throw new Error(`ctx.live read before the live reads finished: mark ${screenId} usesLive`); } });
     ctx.liveLater = livePromise!;
   }
   if (timing) timing.overlapped = overlap;
@@ -233,12 +236,15 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?:
   }
   const t1 = performance.now();
   const loaded = def.load ? def.load(ctx, deps).catch(() => undefined).finally(() => { if (timing) timing.load = performance.now() - t1; }) : undefined;
-  const [liveIn, data] = await Promise.all([livePromise, loaded]);
+  const [liveIn, first] = await Promise.all([livePromise, loaded]);
   if (liveIn) {
     // Now it is a plain value, as it always was for the builder.
     Object.defineProperty(ctx, "live", { value: liveIn, enumerable: true, writable: true, configurable: true });
     delete ctx.liveLater;
   }
+  // A load that read ctx.live too early: never a page drawn without its data for it, the load once more with live in hand.
+  const data = early && def.load ? await def.load(ctx, deps).catch(() => undefined) : first;
+  if (timing && early) timing.rerun = true;
   const t2 = performance.now();
   const out = withLiveTopics(statingGestures(await def.build(ctx, data)), ctx.params);
   if (timing) timing.build = performance.now() - t2;
@@ -246,7 +252,7 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?:
 }
 
 /** Where a screen's time went, in ms (filled in by buildBotsScreen when asked; never part of the screen). */
-export interface BotsTiming { live?: number; load?: number; build?: number; overlapped?: boolean }
+export interface BotsTiming { live?: number; load?: number; build?: number; overlapped?: boolean; rerun?: boolean }
 
 /**
  * A screen that sends a gesture says so. The face you can turn (shell/modeHead.ts spun) is a drag and a tap as data, sent only to

@@ -98,6 +98,30 @@ describe("buildBotsScreen overlaps the live reads with the screen's load", () =>
     expect(s.screenId).toBe("bots.activities");
   });
 
+  it("a load that reads ctx.live too early (even one that catches the throw) runs again after the live reads, never drawn without it", async () => {
+    const def = BOTS_SCREENS.get("bots.activities")!;
+    const was = def.load!;
+    let runs = 0;
+    // Stands in for a screen someone forgot to mark usesLive: it swallows the early read's throw and would have answered nothing.
+    def.load = (async (ctx: BotsCtx, deps: BotsDeps) => {
+      runs++;
+      let now: number | undefined;
+      try { now = ctx.live.now; } catch { now = undefined; }
+      return now === undefined ? undefined : was(ctx, deps);
+    }) as typeof def.load;
+    try {
+      const api = { [`GET /v1/botsapp/activities?tz=330`]: { upcoming: [], days: [] } };
+      const timing: BotsTiming = {};
+      const built = await buildBotsScreen({ screenId: "bots.activities", ...REQ, user: USER }, fakeDeps({ api }), timing);
+      def.load = was;
+      expect(runs).toBe(2);
+      expect(timing.rerun).toBe(true);
+      expect(built).toEqual(await serialReference("bots.activities", {}, fakeDeps({ api })));
+    } finally {
+      def.load = was;
+    }
+  });
+
   it("no load that runs beside the live reads touches ctx.live (a screen that does is marked usesLive)", async () => {
     const touched: string[] = [];
     for (const [id, def] of BOTS_SCREENS) {
