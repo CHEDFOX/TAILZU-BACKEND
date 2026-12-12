@@ -24,6 +24,7 @@ import {
   type BotsCtx, page, col, row, text, meta, grow, box, C, open, SCREENS, sectionLabel, emptyState, botAvatar,
   statusMark, roundButton, labelled, icon, title as pageTitle, hasSpaces, RADIUS, botLook, call, seq, when, chip, quietButton, secondaryButton,
 } from "../../kit.js";
+import { verbatim } from "../../../verbatim.js";
 import { shapes } from "../../glyphs.js";
 import { refresh, setState, toast } from "./parts.js";
 
@@ -159,7 +160,7 @@ function planRow(it: PlanItem, first: boolean): Node {
   const head = labelled(row([
     botAvatar({ ...botLook(it.bot.slug), color: it.bot.color }, 24),
     col([
-      text(it.title, { size: 14, weight: 600, lineHeight: 19, lines: 1 }),
+      verbatim(text(it.title, { size: 14, weight: 600, lineHeight: 19, lines: 1 })),
       meta([it.when, it.sub].filter(Boolean).join(" · "), { size: 12, lines: 1, ...(it.state === "overdue" ? { color: C.ink } : {}) }),
     ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0, ...faint }),
     ...planMark(it),
@@ -213,8 +214,8 @@ function threadRow(ctx: BotsCtx, t: ActivityThread, first: boolean): Node {
     // The heads in a slot of one width (two heads joined), so every title starts at the same place.
     box([botThread(t.bots.slice(0, 2), 20)], { width: 52, flexShrink: 0 }),
     col([
-      text(t.title, { size: 14, weight: 600, lineHeight: 19, lines: 1 }),
-      ...(t.line ? [meta(t.line, { size: 12, lines: 1 })] : []),
+      verbatim(text(t.title, { size: 14, weight: 600, lineHeight: 19, lines: 1 })),
+      ...(t.line ? [verbatim(meta(t.line, { size: 12, lines: 1 }))] : []),
     ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
     col([meta(clock(t.at, tz), { size: 11, lineHeight: 14 }), ...threadMark(t)], { gap: 4, alignItems: "flex-end", flexShrink: 0 }),
   ], { gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 },
@@ -224,7 +225,7 @@ function threadRow(ctx: BotsCtx, t: ActivityThread, first: boolean): Node {
   const thread = col([
     col(steps.map((st) => row([
       meta(clock(st.at, tz), { size: 11, lineHeight: 17, style: { width: 54, flexShrink: 0 } }),
-      text(st.text, { size: 13, lineHeight: 17, lines: 2, color: st.by === "you" ? C.meta : C.grey70, style: { flexShrink: 1 } }),
+      verbatim(text(st.text, { size: 13, lineHeight: 17, lines: 2, color: st.by === "you" ? C.meta : C.grey70, style: { flexShrink: 1 } })),
       ...(st.state === "needs" ? [statusMark("needs", { size: 7 })] : []),
     ], { gap: 8, alignItems: "flex-start" }, st.open ? open(st.open.screenId, st.open.params) : undefined)), {
       gap: 8, borderLeftWidth: 1.5, borderLeftColor: C.line, paddingLeft: 12, marginLeft: 9,

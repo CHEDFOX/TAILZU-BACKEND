@@ -782,3 +782,14 @@ and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.j
   nobody uses them, the marks are decoration and the starters are what matter.
 * **The thread's length over weeks.** Forty turns are drawn and everything is kept; a year of one conversation has
   never been looked at here.
+
+## 12. Translation: what is the UI's and what is the person's
+
+`localize()` (`tulmi/src/experience/i18n.ts`) rewrites a screen's copy into the person's language. A chat's words are not copy:
+the person's bubble (`parts.ts` `bubble`), a bot's answer (`answerBlocks`; the bots answer in the language they were asked in),
+file names on sent files, and the Activities rows' titles and lines are marked `verbatim` (`experience/verbatim.ts`, a
+`props.verbatim: true` on the node). A marked subtree is never collected, never sent to the translator and never rewritten, and
+every screen has the mark stripped on its way out (English readers too), so the phone never sees it.
+
+A screen also waits at most `LOCALIZE_WAIT_MS` (700 ms) for words it has not translated yet. Those go out in English this once;
+the translation finishes in the background and fills the cache, so the next fetch has it.

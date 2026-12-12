@@ -50,6 +50,7 @@ import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
 import { askMoment, askMomentInThread, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
+import { verbatim } from "../../../verbatim.js";
 import { answerBlocks, answerShare, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
 import { starters as botStarterLines } from "./botDesk.js";
 import { findsCards } from "../finds.js";
@@ -857,7 +858,7 @@ function sentFiles(ctx: BotsCtx, files: readonly TurnFile[], underlay = false): 
       return copyablePicture(ctx, underlay ? underThePicture(pic, files.indexOf(f)) : pic, url, f.name);
     }), { gap: 6, flexWrap: "wrap", justifyContent: "flex-end" })] : []),
     ...rest.map((f) => row([
-      row([icon(f.kind === "image" ? "camera" : "clip", { size: 14, color: C.meta }), text(f.name, { size: 13, lineHeight: 18, lines: 1, style: { flexShrink: 1 } })], {
+      row([icon(f.kind === "image" ? "camera" : "clip", { size: 14, color: C.meta }), verbatim(text(f.name, { size: 13, lineHeight: 18, lines: 1, style: { flexShrink: 1 } }))], {
         gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper,
         alignItems: "center", maxWidth: "80%",
       }),
