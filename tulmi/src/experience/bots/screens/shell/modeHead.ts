@@ -99,18 +99,20 @@ export function botFace(ctx: BotsCtx, slug: string, size: number, o: { colour?: 
     props: { source: faceSource(ctx, slug, o.colour), contentFit: "contain", radius: 0, ...(o.label ? { accessibilityLabel: o.label } : {}) },
     style: { width: size, height: size, flexShrink: 0, borderRadius: 0 },
   };
-  return o.turn ? turnable(ctx, image) : image;
+  return o.turn ? turnable(ctx, image, undefined, { asset: botFaceAsset(ctx, slug, o.colour), into: `face${size}` }) : image;
 }
 
 /**
  * THE FACE AS A HEAD YOU CAN TURN: the same picture in the same box, which a finger turns and which swings back to rest by itself,
  * with the back of the head behind it. `onPress` goes on the face itself, not on a box round it, so the phone can tell a tap from
- * a turn. A build that draws TurnFace (shared/types/sdui.ts) turns it in real 3D; a phone that has the gesture and motion blocks
- * (every build in people's hands) is sent the turn as data (spun); anything else gets the picture, and the tap, as they were.
+ * a turn. A build that draws TurnFace (shared/types/sdui.ts) turns it in 3D itself; a phone that has the gesture and motion blocks
+ * (every build in people's hands) is sent the head rendered in 3D from every angle and the drag that picks one (spun), `turn`
+ * naming whose head (its face asset) and the drag's own value (two faces on one screen turn apart); anything else gets the
+ * picture, and the tap, as they were.
  */
-export function turnable(ctx: BotsCtx, image: Node, onPress?: ActionRef): Node {
+export function turnable(ctx: BotsCtx, image: Node, onPress?: ActionRef, turn?: { asset: string; into: string }): Node {
   if (ctx.client !== "phone") return image;
-  if (!ctx.can.has(TURN_FACE_COMPONENT)) return canSpin(ctx) ? spun(image, onPress) : image;
+  if (!ctx.can.has(TURN_FACE_COMPONENT)) return canSpin(ctx) && turn ? spun(image, { ...turn, ...(onPress ? { onPress } : {}) }) : image;
   return {
     type: TURN_FACE_COMPONENT,
     props: { ...(image.props ?? {}), back: { asset: LAUNCH_HEAD_ASSET } },
@@ -124,74 +126,126 @@ export function turnable(ctx: BotsCtx, image: Node, onPress?: ActionRef): Node {
 export const canSpin = (ctx: BotsCtx): boolean => ctx.client === "phone" && hasBlock(ctx, "gesture") && hasBlock(ctx, "motion");
 
 /**
- * HOW THE SENT TURN FEELS. A finger's drag of `perHalf` points turns the head half round (180 degrees), so about 70 points is a
- * quarter turn; up and down it tips at most `tip` degrees, never over. Let go and it springs home to facing you: a damped spring
- * of stiffness `k` and damping ratio `damp` (mass 1), slow and smooth with one soft swing past, as the TurnFace pendulum (k 28,
- * c 7.5) does. `reach` is how far the drag runs before its rubber band (`rubber` points more at most).
+ * THE HEAD IN 3D, AS THE SERVER SENDS IT. The bot's head was built in 3D from the art's own outline (its round body, ear pads,
+ * two antennas and the visor laid on its face) and rendered (scripts/head3d: Blender, Cycles) from every angle a finger can turn
+ * it to: all the way round in `yawStep` degrees, and tipped up and down to ±45 in `pitchStep`, with the light staying where it is
+ * as the head turns under it. One picture per colour holds every angle (tulmi/faces/turn/<colour>.webp, served at /faces/turn/):
+ * `cols` angles across and, for the two halves of the turn, `pitches` rows each, so it fits a phone's largest picture. The phone
+ * shows one angle at a time through a window the face's size, the drag sliding the picture so the angle under the finger is
+ * in it: a step from one to the next (the motion block's `step` keys), drawn on the phone's own UI thread.
+ *
+ * How it feels: `perHalf` points of drag turn it half round (180 degrees), `pitchPerQuarter` tip it 90 (it stops at 45). Let go
+ * and the drag springs home to 0, facing you: a damped spring of stiffness `k` and damping ratio `damp` (mass 1), slow and smooth
+ * with one soft swing past, as TurnFace's pendulum (k 28, c 7.5). `reach` is how far the drag runs before its rubber band.
  */
-export const SPIN = { perHalf: 143, tip: 55, reach: 150, rubber: 40, k: 28, damp: 0.71, lean: 7 } as const;
-const SPIN_INTO = "face";
+export const SPIN = { perHalf: 143, pitchPerQuarter: 143, reach: 150, rubber: 30, k: 28, damp: 0.71 } as const;
+export const TURN_SHEET = { yaws: 36, yawStep: 10, pitches: 7, pitchStep: 15, cols: 18, v: 1 } as const;
+
+/** The sheet of a face's head: its colour's ("LaunchFace" is Xobe's red, "LaunchFace.moss" moss). */
+export const turnSheetUrl = (asset: string): string =>
+  `${process.env.PUBLIC_ORIGIN || "https://api.x0bot.com"}/faces/turn/${asset.includes(".") ? asset.slice(asset.indexOf(".") + 1) : "red"}.webp?v=${TURN_SHEET.v}`;
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
-/** Keyframes of `f(angle)` against the drag (points), 15 degrees apart over the whole run: the motion block reads them linearly. */
-function frames(f: (a: number) => number, toAngle: (p: number) => number): number[][] {
-  const out: number[][] = [];
-  const end = SPIN.reach + SPIN.rubber;
-  const step = SPIN.perHalf / 12;
-  out.push([-end, r3(f(toAngle(-end)))]);
-  for (let i = -12; i <= 12; i++) out.push([r3(i * step), r3(f(toAngle(i * step)))]);
-  out.push([end, r3(f(toAngle(end)))]);
+const END = SPIN.reach + SPIN.rubber + 20;     // past anything the drag reaches, rubber band and all
+/** The drag (points) where the turn crosses `deg` degrees across. */
+const yawAt = (deg: number): number => (deg / 180) * SPIN.perHalf;
+/** And up and down. */
+const pitchAt = (deg: number): number => (deg / 90) * SPIN.pitchPerQuarter;
+/** The yaw angle's index at a drag, 0..yaws-1 (0 facing you; turning to the screen's right counts up). */
+const yawIndex = (x: number): number => {
+  const j = Math.round((x / SPIN.perHalf) * 180 / TURN_SHEET.yawStep);
+  return ((j % TURN_SHEET.yaws) + TURN_SHEET.yaws) % TURN_SHEET.yaws;
+};
+
+/**
+ * A track that holds a value for each angle and steps at the boundaries between them: `value(i)` for the angle index i of a
+ * drag, over the whole of the drag's run. `boundaryOf(k)` is the drag at the k-th boundary; the steps are `step` keys, which hold
+ * until the drag reaches them (the motion block's own).
+ */
+function steps(value: (x: number) => number, boundaries: number[]): Array<[number, number] | [number, number, "step"]> {
+  const out: Array<[number, number] | [number, number, "step"]> = [[-END, r3(value(-END))]];
+  for (const t of boundaries) out.push([r3(t), r3(value(t + 0.001)), "step"]);
   return out;
 }
-const turnOf = (p: number): number => Math.max(-Math.PI, Math.min(Math.PI, (p / SPIN.perHalf) * Math.PI));
-const tipOf = (p: number): number => Math.max(-1, Math.min(1, p / SPIN.perHalf)) * (SPIN.tip * Math.PI / 180);
-/** cos, kept off exactly 0: a scale of nothing is a flat matrix some phones will not draw. */
-const squash = (a: number): number => { const c = Math.cos(a); return Math.abs(c) < 0.02 ? (c < 0 ? -0.02 : 0.02) : c; };
+/** The drag at every boundary between two yaw angles within the run, in order. */
+const YAW_EDGES = (() => {
+  const out: number[] = [];
+  for (let k = -40; k <= 40; k++) { const x = yawAt((k + 0.5) * TURN_SHEET.yawStep); if (x > -END && x < END) out.push(x); }
+  return out;
+})();
+const PITCH_EDGES = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((k) => pitchAt(k * TURN_SHEET.pitchStep));
+/** The pitch row at a drag, 0..pitches-1 (3 level; up the screen tips the face up). */
+const pitchRow = (y: number): number => {
+  const half = (TURN_SHEET.pitches - 1) / 2;
+  return Math.max(0, Math.min(TURN_SHEET.pitches - 1, Math.round(((y / SPIN.pitchPerQuarter) * 90) / TURN_SHEET.pitchStep) + half));
+};
+const AT_REST_X = yawAt(TURN_SHEET.yawStep / 2), AT_REST_Y = pitchAt(TURN_SHEET.pitchStep / 2);
 
 /**
- * One side of the head (front or back) as the turn moves it. Across: its width is the turn's cosine (it goes edge-on at a
- * quarter turn and, past it, is drawn mirrored, as the far side of a head is), leaning a little with the turn's sine for depth;
- * up and down the same with the tip. The front shows while facing you (|turn| under 90 degrees), the back after.
+ * THE TURN, SENT AS DATA for a phone without TurnFace. A box in the picture's place takes the finger, and never moves itself: a tap
+ * (the picker, when there is one) and a drag both ways into `ui.<into>`, which springs home when let go (SPIN). Inside it:
+ *   - the art itself while the drag is at rest (|turn| under half an angle each way): the very picture the launch lands on and
+ *     the app holds hidden until it has, so nothing else may show there then;
+ *   - the rendered angle everywhere else, through two windows onto the same sheet: one for any angle off the front (the drag across
+ *     picks the column and the half, the drag up and down the row), one for the front tipped up or down.
+ * Each window shows only where the others do not, so exactly one picture is ever there.
  */
-function side(n: Node, front: boolean): Node {
-  const x = `ui.${SPIN_INTO}.x`, y = `ui.${SPIN_INTO}.y`;
-  const q = SPIN.perHalf / 2, end = SPIN.reach + SPIN.rubber;
-  const on = (facing: boolean): number => (facing === front ? 1 : 0);
-  return {
-    ...n,
-    style: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", borderRadius: 0 },
-    motion: { drive: {
-      scaleX: { by: x, k: frames(squash, turnOf) },
-      skewY: { by: x, k: frames((a) => Math.sin(a) * -SPIN.lean, turnOf) },
-      // A hard switch at the quarter turn, where both sides are edge-on: a step, not a fade.
-      opacity: { by: x, k: [[-end, on(false)], [-q - 0.01, on(false)], [-q, on(true)], [q, on(true)], [q + 0.01, on(false)], [end, on(false)]] },
-      scaleY: { by: y, k: frames(Math.cos, tipOf) },
-      skewX: { by: y, k: frames((a) => Math.sin(a) * SPIN.lean, tipOf) },
-    } },
-  } as Node;
-}
-
-/**
- * THE TURN, SENT AS DATA for a phone without TurnFace: a box in the picture's place takes the finger (a tap, and a drag both ways
- * into `ui.face`), and never moves itself, so a tap is never taken for a turn and the turn never runs off the finger; inside it
- * the front (the picture as it was) and the back of the head (served by address), each turned by the drag on the phone's own UI
- * thread. Let go and the drag springs home to 0 (SPIN). The tap is a gesture of its own on the same box: the phone gives a touch
- * to the tap only while it has not moved, and to the drag once it has.
- */
-export function spun(image: Node, onPress?: ActionRef): Node {
+export function spun(image: Node, o: { asset: string; into: string; onPress?: ActionRef }): Node {
   const st = (image.style ?? {}) as Record<string, unknown>;
   const { accessibilityLabel, ...pic } = (image.props ?? {}) as Record<string, unknown>;
-  const front = side({ ...image, props: pic }, true);
-  const back = side({ type: "Image", props: { source: { url: faceUrl("head") }, contentFit: pic.contentFit ?? "contain", radius: 0 } }, false);
+  const F = Number(st.width) || 44, H = Number(st.height) || F;
+  const x = `ui.${o.into}.x`, y = `ui.${o.into}.y`;
+  const rows = TURN_SHEET.pitches * Math.ceil(TURN_SHEET.yaws / TURN_SHEET.cols);
+  const sheet = { url: turnSheetUrl(o.asset) };
+  const whole = { position: "absolute", left: 0, top: 0, width: TURN_SHEET.cols * F, height: rows * H, borderRadius: 0 };
+  const fill = { position: "absolute", left: 0, top: 0, width: F, height: H, overflow: "hidden" };
+  const offFront = (v: number): number => (Math.abs(v) >= AT_REST_X ? 1 : 0);
+  const atFront = (v: number): number => (Math.abs(v) < AT_REST_X ? 1 : 0);
+  const level = (v: number): number => (Math.abs(v) < AT_REST_Y ? 1 : 0);
+  const tipped = (v: number): number => (Math.abs(v) >= AT_REST_Y ? 1 : 0);
+  const anyAngle: Node = {
+    type: "Stack", style: fill, motion: { drive: { opacity: { by: x, k: steps(offFront, [-AT_REST_X, AT_REST_X]) } } },
+    children: [{
+      type: "Stack", style: { ...whole },
+      // which half of the turn: its rows are below the first half's
+      motion: { drive: { translateY: { by: x, k: steps((v) => -Math.floor(yawIndex(v) / TURN_SHEET.cols) * TURN_SHEET.pitches * H, YAW_EDGES) } } },
+      children: [{
+        type: "Image", props: { source: sheet, contentFit: "fill", radius: 0 }, style: { ...whole },
+        motion: { drive: {
+          translateX: { by: x, k: steps((v) => -(yawIndex(v) % TURN_SHEET.cols) * F, YAW_EDGES) },
+          translateY: { by: y, k: steps((v) => -pitchRow(v) * H, PITCH_EDGES) },
+        } },
+      } as Node],
+    } as Node],
+  } as Node;
+  const frontTipped: Node = {
+    type: "Stack", style: fill, motion: { drive: { opacity: { by: x, k: steps(atFront, [-AT_REST_X, AT_REST_X]) } } },
+    children: [{
+      type: "Image", props: { source: sheet, contentFit: "fill", radius: 0 }, style: { ...whole },
+      motion: { drive: {
+        translateY: { by: y, k: steps((v) => -pitchRow(v) * H, PITCH_EDGES) },
+        opacity: { by: y, k: steps(tipped, [-AT_REST_Y, AT_REST_Y]) },
+      } },
+    } as Node],
+  } as Node;
+  const rest: Node = {
+    type: "Stack", style: { position: "absolute", left: 0, top: 0, width: F, height: H },
+    motion: { drive: { opacity: { by: y, k: steps(level, [-AT_REST_Y, AT_REST_Y]) } } },
+    children: [{
+      ...image, props: pic,
+      style: { position: "absolute", left: 0, top: 0, width: F, height: H, borderRadius: 0 },
+      motion: { drive: { opacity: { by: x, k: steps(atFront, [-AT_REST_X, AT_REST_X]) } } },
+    } as Node],
+  } as Node;
   return {
     type: "Stack",
-    props: { ...(typeof accessibilityLabel === "string" ? { accessibilityLabel } : {}), ...(onPress ? { accessibilityRole: "button" } : {}) },
+    props: { ...(typeof accessibilityLabel === "string" ? { accessibilityLabel } : {}), ...(o.onPress ? { accessibilityRole: "button" } : {}) },
     style: { ...st, overflow: "visible" },
     gestures: [
-      ...(onPress ? [{ kind: "tap", do: onPress }] : []),
-      { kind: "drag", into: SPIN_INTO, axis: "both", min: -SPIN.reach, max: SPIN.reach, snap: [0], rubber: SPIN.rubber, projectMs: 0, springK: SPIN.k, springDamp: SPIN.damp },
+      ...(o.onPress ? [{ kind: "tap", do: o.onPress }] : []),
+      { kind: "drag", into: o.into, axis: "both", min: -SPIN.reach, max: SPIN.reach, snap: [0], rubber: SPIN.rubber, projectMs: 0, springK: SPIN.k, springDamp: SPIN.damp },
     ],
-    children: [back, front],
+    children: [anyAngle, frontTipped, rest],
   } as Node;
 }
 
@@ -305,7 +359,7 @@ function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
   const label = `Talking to ${name}. Switch bot`, pick: ActionSpec = { kind: "setState", path: SWITCHING, value: true };
   // A face that turns takes the tap itself (it tells a tap from a turn); the box round it then only holds its place.
   if (ctx.can.has(TURN_FACE_COMPONENT) || canSpin(ctx)) {
-    const face = turnable(ctx, labelled(picture, label), pick);
+    const face = turnable(ctx, labelled(picture, label), pick, { asset: botFaceAsset(ctx, slug), into: "faceHead" });
     return box([face], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" });
   }
   return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, pick), label);

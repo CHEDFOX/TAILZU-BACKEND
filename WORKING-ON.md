@@ -4,12 +4,13 @@
 
 Every phone that says LaunchFace (8.9.3 on) now gets the centred-face head, the coloured faces in the picker and under each answer,
 no names on the chat, and a face that turns under a finger and springs home, all sent by the server: colour faces and the back of
-the head by address (tulmi/faces, `/faces/`), the turn as gesture + motion data (`spun`), and the launch's landing as the middle
+the head in 3D (the matte black head rendered from every angle in Blender, tulmi/scripts/head3d, one sheet per colour at
+`/faces/turn/`, the drag picking the angle: `spun`), and the launch's landing as the middle
 of that phone's own screen (`faceLookFor(botFaces, screenWidth)`). BotFaces/TurnFace builds keep their own. No migration.
 
 Holds: `tulmi/src/experience/bots/screens/shell/modeHead.ts`, `bots/index.ts` (`statingGestures`), `phone/launchFace.ts`,
 `phone/launch.ts`, `bootstrap/bootstrap.ts`, `routes/app/appScreens.ts`, `routes/app/staticFiles.ts`, `tulmi/faces/`,
-`tulmi/Dockerfile`, tests talk-door / talk-one-chat / launch-motion / onboard-store, docs/talk-door.md, docs/launch.md.
+`tulmi/scripts/head3d/`, `tulmi/Dockerfile`, tests talk-door / talk-one-chat / launch-motion / onboard-store, docs/talk-door.md, docs/launch.md.
 Remove this item when it lands.
 
 ## 10 Dec: CINEMA: THE ROUTERS STUDIED AGAIN, THE RECORD, THE EDITOR'S PACKAGE, 3D TO TAKE AWAY

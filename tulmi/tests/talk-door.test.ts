@@ -1135,52 +1135,65 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(JSON.stringify(modeHead(ctxOf(released, "desktop"), "talk"))).toContain("Switch to another bot");
   });
 
-  it("with the gesture and motion blocks, the face turns as data: a still box takes a tap and a drag, the front and the back of the head turn inside it, and it springs home", async () => {
-    const { modeHead, faceUrl, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
+  it("with the gesture and motion blocks, the head turns in 3D from the server: a still box takes a tap and a drag, the drag picks the rendered angle, and it springs home", async () => {
+    const { modeHead, botFace, turnSheetUrl, SPIN, TURN_SHEET } = await import("../src/experience/bots/screens/shell/modeHead.js");
     const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
     const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
     const head = modeHead(ctx, "talk");
-    const turner = walk(head).find((n) => Array.isArray((n as { gestures?: unknown[] }).gestures))! as Record<string, unknown> & { children?: Array<Record<string, any>> };
-    const gestures = turner.gestures as Array<Record<string, unknown>>;
-    expect(gestures.map((g) => g.kind)).toEqual(["tap", "drag"]);
-    expect(gestures[0]!.do).toEqual({ kind: "setState", path: "switchingBot", value: true });
-    expect(gestures[1]).toMatchObject({ into: "face", axis: "both", snap: [0], springK: SPIN.k, springDamp: SPIN.damp, projectMs: 0 });
-    expect((turner.props as Record<string, unknown>).accessibilityLabel).toBe("Talking to Xobe. Switch bot");
-    // The box that takes the finger never moves; only the two sides inside it do, each turned by the drag.
+    type N = Record<string, any>;
+    const turner = walk(head).find((n) => Array.isArray((n as N).gestures)) as N;
+    expect(turner.gestures.map((g: N) => g.kind)).toEqual(["tap", "drag"]);
+    expect(turner.gestures[0].do).toEqual({ kind: "setState", path: "switchingBot", value: true });
+    expect(turner.gestures[1]).toMatchObject({ into: "faceHead", axis: "both", snap: [0], springK: SPIN.k, springDamp: SPIN.damp, projectMs: 0 });
+    expect(turner.props.accessibilityLabel).toBe("Talking to Xobe. Switch bot");
+    // The box that takes the finger never moves; the slot round it takes no press: one thing takes the tap.
     expect(turner.motion).toBeUndefined();
-    const [back, front] = turner.children!;
-    expect(front!.props.source).toEqual({ asset: "LaunchFace" });
-    expect(back!.props.source).toEqual({ url: faceUrl("head") });
-    for (const side of [front!, back!]) {
-      expect(Object.keys(side.motion.drive).sort()).toEqual(["opacity", "scaleX", "scaleY", "skewX", "skewY"]);
-      expect(side.motion.drive.scaleX.by).toBe("ui.face.x");
-      expect(side.motion.drive.scaleY.by).toBe("ui.face.y");
-      // Keyframes in order of the drag, at most the phone's 64.
-      for (const t of Object.values(side.motion.drive) as Array<{ k: number[][] }>) {
-        expect(t.k.length).toBeLessThanOrEqual(64);
-        for (let i = 1; i < t.k.length; i++) expect(t.k[i]![0]!).toBeGreaterThan(t.k[i - 1]![0]!);
-      }
+    expect(walk(head).find((n) => (n.children ?? []).includes(turner as never))!.on).toBeUndefined();
+    const F = turner.style.width as number;
+    const [anyAngle, frontTipped, rest] = turner.children as N[];
+    // At rest: the art itself, the bundled face the launch lands on.
+    expect(rest.children[0].props.source).toEqual({ asset: "LaunchFace" });
+    // Off rest: the head's sheet, Xobe's red; a bot's own colour for a bot.
+    const sheetOf = (n: N) => walk(n as never).find((m) => m.type === "Image")!.props!.source;
+    expect(sheetOf(anyAngle)).toEqual({ url: turnSheetUrl("LaunchFace") });
+    expect(sheetOf(frontTipped)).toEqual({ url: turnSheetUrl("LaunchFace") });
+    expect(turnSheetUrl("LaunchFace")).toMatch(/\/faces\/turn\/red\.webp\?v=\d+$/);
+    expect(sheetOf(walk(modeHead(ctx, { mode: "talk", bot: { slug: "plan", name: "Nudj" } })).find((n) => Array.isArray((n as N).gestures)) as N)).toEqual({ url: turnSheetUrl("LaunchFace.clay") });
+    // A step track read as the phone reads it: the last key at or before the drag.
+    const at = (k: Array<[number, number, string?]>, v: number) => { let out = k[0]![1]; for (const f of k) if (f[0] <= v) out = f[1]; return out; };
+    const tracks = (n: N): Array<{ by: string; k: Array<[number, number, string?]> }> => walk(n as never).flatMap((m) => Object.values(((m as N).motion?.drive ?? {}) as Record<string, any>));
+    for (const t of [...tracks(anyAngle), ...tracks(frontTipped), ...tracks(rest)]) {
+      expect(t.k.length).toBeLessThanOrEqual(64);
+      for (let i = 1; i < t.k.length; i++) expect(t.k[i]![0]).toBeGreaterThan(t.k[i - 1]![0]);
+      expect(["ui.faceHead.x", "ui.faceHead.y"]).toContain(t.by);
     }
-    // The value a track gives at a drag, read as the phone does: linearly between its keyframes.
-    const at = (k: number[][], x: number) => {
-      const i = k.findIndex((f) => f[0]! >= x);
-      if (k[i]![0] === x || i === 0) return k[i]![1]!;
-      const [a, b] = [k[i - 1]!, k[i]!];
-      return a[1]! + ((b[1]! - a[1]!) * (x - a[0]!)) / (b[0]! - a[0]!);
-    };
-    // Facing you: full width, front shown; half round: mirrored (the far side of a head), the back shown.
-    expect(at(front!.motion.drive.scaleX.k, 0)).toBe(1);
-    expect(at(front!.motion.drive.opacity.k, 0)).toBe(1);
-    expect(at(back!.motion.drive.opacity.k, 0)).toBe(0);
-    expect(at(back!.motion.drive.scaleX.k, SPIN.perHalf)).toBeCloseTo(-1, 2);
-    expect(at(back!.motion.drive.opacity.k, SPIN.perHalf)).toBe(1);
-    expect(at(front!.motion.drive.opacity.k, SPIN.perHalf)).toBe(0);
-    // Up and down it tips, never over: still upright at the end of the run.
-    expect(at(front!.motion.drive.scaleY.k, SPIN.reach + SPIN.rubber)).toBeGreaterThan(0.5);
-    // The slot round it holds its place and takes no press: one thing takes the tap.
-    const slot = walk(head).find((n) => (n.children ?? []).includes(turner as never))!;
-    expect(slot.on).toBeUndefined();
+    // Exactly one picture shows, whatever the drag: the art at rest, the front tipped, or any other angle.
+    const opacityAt = (n: N, x: number, y: number) => walk(n as never).reduce((o, m) => {
+      const d = ((m as N).motion?.drive ?? {}) as Record<string, any>;
+      return d.opacity ? o * at(d.opacity.k, d.opacity.by.endsWith(".x") ? x : y) : o;
+    }, 1);
+    for (const [x, y] of [[0, 0], [2, 3], [30, 0], [-80, 20], [0, 40], [3, -60], [170, -170]]) {
+      expect(opacityAt(anyAngle, x!, y!) + opacityAt(frontTipped, x!, y!) + opacityAt(rest, x!, y!), `${x},${y}`).toBe(1);
+    }
+    expect(opacityAt(rest, 0, 0)).toBe(1);
+    // The drag picks the angle: a quarter turn right is the 9th column; half round (180) is the second half's first; tipped down a row below level.
+    const img = walk(anyAngle as never).find((m) => m.type === "Image") as N, band = (anyAngle.children as N[])[0]!;
+    const quarter = (90 / 180) * SPIN.perHalf;
+    expect(at(img.motion.drive.translateX.k, quarter)).toBe(-9 * F);
+    expect(at(band.motion.drive.translateY.k, quarter)).toBe(-0);
+    expect(at(img.motion.drive.translateX.k, SPIN.perHalf)).toBe(-0);
+    expect(at(band.motion.drive.translateY.k, SPIN.perHalf)).toBe(-TURN_SHEET.pitches * F);
+    expect(at(img.motion.drive.translateY.k, 0)).toBe(-3 * F);
+    expect(at(img.motion.drive.translateY.k, 30)).toBe(-4 * F);
+    expect(at(img.motion.drive.translateY.k, -200)).toBe(-0);
+    // Turning left counts down round the turn: a step left is the last column of the second half.
+    expect(at(img.motion.drive.translateX.k, -8)).toBe(-17 * F);
+    expect(at(band.motion.drive.translateY.k, -8)).toBe(-TURN_SHEET.pitches * F);
     expect(lintTree(head, { needs: ["gesture", "motion"] })).toEqual([]);
+    // The big face on an empty chat turns too, on a value of its own, so the two never turn together.
+    const big = botFace(ctx, "plan", 64, { turn: true }) as N;
+    expect(big.gestures.map((g: N) => g.kind)).toEqual(["drag"]);
+    expect(big.gestures[0].into).toBe("face64");
   });
 
   it("the Talk screen that sends the turn states the blocks it needs; the launch still finds Xobe's bundled face in it", async () => {

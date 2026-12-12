@@ -468,13 +468,20 @@ describe("through the server", () => {
     expect((await app.inject({ method: "GET", url: "/blip/nope.webp" })).statusCode).toBe(404);
   });
 
-  it("serves the bots' faces and the back of the head, immutable, from /faces/ (the builds that carry only Xobe's are sent the rest)", async () => {
-    const { BOT_FACE_COLOURS } = await import("../../shared/types/sdui.js");
-    const { faceUrl } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    for (const file of [...BOT_FACE_COLOURS.map((c) => `face-${c}`), "head"]) {
-      const r = await app.inject({ method: "GET", url: new URL(faceUrl(file)).pathname + new URL(faceUrl(file)).search });
+  it("serves the bots' faces and each head in 3D, immutable, from /faces/ (the builds that carry only Xobe's are sent the rest)", async () => {
+    const { BOT_FACE_COLOURS, LAUNCH_FACE_ASSET } = await import("../../shared/types/sdui.js");
+    const { faceUrl, turnSheetUrl } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const path = (u: string) => new URL(u).pathname + new URL(u).search;
+    for (const file of BOT_FACE_COLOURS.map((c) => `face-${c}`)) {
+      const r = await app.inject({ method: "GET", url: path(faceUrl(file)) });
       expect(r.statusCode, file).toBe(200);
       expect(r.headers["content-type"]).toContain("image/png");
+      expect(r.headers["cache-control"]).toContain("immutable");
+    }
+    for (const asset of [LAUNCH_FACE_ASSET, ...BOT_FACE_COLOURS.map((c) => `${LAUNCH_FACE_ASSET}.${c}`)]) {
+      const r = await app.inject({ method: "GET", url: path(turnSheetUrl(asset)) });
+      expect(r.statusCode, asset).toBe(200);
+      expect(r.headers["content-type"]).toContain("image/webp");
       expect(r.headers["cache-control"]).toContain("immutable");
     }
     expect((await app.inject({ method: "GET", url: "/faces/nope.png" })).statusCode).toBe(404);

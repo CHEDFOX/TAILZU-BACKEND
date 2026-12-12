@@ -90,10 +90,12 @@ face as one you can turn with a finger (it springs back on its own, and a tap st
 **All of it is the server's** (shell/modeHead.ts): a build without `BotFaces` carries only Xobe's red face, so it is sent every
 other colour's face, and the back of the head, by address (`faceSource`, `/faces/face-<colour>.png` and `/faces/head.png`,
 tulmi/faces, served immutable by routes/app/staticFiles.ts). A phone without `TurnFace` that has the `gesture` and `motion` blocks
-is sent the turn as data (`spun`): a box in the face's place that never moves takes a tap (the picker) and a drag both ways into
-`ui.face`; inside it the front and the back each follow the drag on the phone's UI thread (width = the turn's cosine, mirrored past
-a quarter turn, a small skew for depth, the front shown while facing you and the back after; up and down it tips at most 55
-degrees), and let go, the drag springs home to 0 (`SPIN`: k 28, damping ratio 0.71, the TurnFace pendulum's feel). A screen that
+is sent the head in 3D (`spun`): the matte black head built in Blender from the art's own outline and rendered from every angle
+(tulmi/scripts/head3d; all the way round in 10 degrees, tipped to ±45 in 15), one sheet per colour at `/faces/turn/<colour>.webp`.
+A box in the face's place that never moves takes a tap (the picker) and a drag both ways into `ui.<into>` (`faceHead` for the
+header, `face64` for an empty chat's big face, so two faces never turn together); the drag slides the sheet behind a window the
+face's size so the angle under the finger shows (`step` keys, on the phone's UI thread), and let go it springs home to facing you
+(`SPIN`: k 28, damping ratio 0.71). At rest the art itself shows, the very face the launch lands on. A screen that
 sends it states the blocks in its `needs` (bots/index.ts `statingGestures`). Under each answer the line is the answering bot's face and the time; names stay in
 accessibility labels and in the picker. Every other build keeps the head above.
 

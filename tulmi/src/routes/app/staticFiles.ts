@@ -115,8 +115,9 @@ export async function registerStaticFileRoutes(app: FastifyInstance, deps: Stati
 
   // --- The bots' faces, for the builds already in people's hands -----------------
   // A phone that bundles only Xobe's red face (LaunchFace, no BotFaces) is drawn every other bot's face, in its own glasses'
-  // colour, from here, and the back of the head its face turns to (experience/bots/screens/shell/modeHead.ts faceSource).
-  // Shipped in the image (tulmi/faces: the app's own pictures, face-<colour>.png and head.png), immutable, and the URLs carry
+  // colour, from here (experience/bots/screens/shell/modeHead.ts faceSource), and each head rendered in 3D from every angle
+  // (faces/turn/<colour>.webp, scripts/head3d; modeHead.ts spun).
+  // Shipped in the image (tulmi/faces: the app's own pictures, face-<colour>.png, and turn/), immutable, and the URLs carry
   // a ?v= so a changed picture is a new file to the app's cache.
   const FACES_DIR = process.env.FACES_DIR || path.join(process.cwd(), "faces");
   if (fs.existsSync(FACES_DIR)) {
