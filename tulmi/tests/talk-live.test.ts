@@ -675,7 +675,8 @@ describe("how a live part ends", () => {
     expect(bye).toContain("goodbye");
     done({ metadata: { kind: "goodbye" }, usage: { output_token_details: { audio_tokens: 4 } } });
     await waitFor(() => expect(hangups).toHaveLength(1));
-    expect((await get(U, LIVE)).json()).toMatchObject({ state: "ended" });
+    // The fake records the hangup as the request arrives; the view is set once its answer is back, so wait for it.
+    await waitFor(async () => expect((await get(U, LIVE)).json()).toMatchObject({ state: "ended" }));
     expect(live.busy(U)).toBe(false);
   });
 
@@ -707,14 +708,14 @@ describe("how a live part ends", () => {
     await live.ready({ id: U } as never);
     await waitFor(() => expect(sent.some((e) => e.response?.metadata?.kind === "goodbye")).toBe(true));
     await vi.waitFor(() => expect(hangups).toHaveLength(2), { timeout: 4_000, interval: 20 });
-    expect((await get(U, LIVE)).json().state).toBe("ended");
+    await waitFor(async () => expect((await get(U, LIVE)).json().state).toBe("ended"));
   });
 
   it("park on stop, and resume: the same conversation, with a line of its own instead of the hello", async () => {
     await talking();
     expect((await post(U, `${XOBE}/stop`)).json()).toEqual({ ok: true });
     await waitFor(() => expect(hangups).toHaveLength(1));
-    expect((await get(U, LIVE)).json().state).toBe("stopped");
+    await waitFor(async () => expect((await get(U, LIVE)).json().state).toBe("stopped"));
     sent.length = 0;
     await goLive(XOBE, { resume: true });
     await post(U, `${XOBE}/ready`);
@@ -738,7 +739,7 @@ describe("how a live part ends", () => {
     await waitFor(() => expect(hangups).toHaveLength(1));
     expect(sent.some((e) => e.type === "response.cancel")).toBe(true);
     expect((await get(U, LIVE)).statusCode).toBe(200);
-    expect(live.view(U).state).toBe("ended");
+    await waitFor(() => expect(live.view(U).state).toBe("ended"));
 
     consented.add(U);
     await talking();
@@ -758,7 +759,7 @@ describe("how a live part ends", () => {
     await talking();
     side!.close();
     await waitFor(() => expect(hangups).toHaveLength(1));
-    expect(live.view(U).state).toBe("dropped");
+    await waitFor(() => expect(live.view(U).state).toBe("dropped"));
   });
 
   it("a stop that arrives while the start is still in flight hangs the new session up as soon as it exists", async () => {
