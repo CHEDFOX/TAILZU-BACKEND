@@ -88,14 +88,20 @@ passes `dots`), it is the switcher alone, since the launch could not land there.
 face as one you can turn with a finger (it springs back on its own, and a tap still opens the picker).
 
 **All of it is the server's** (shell/modeHead.ts): a build without `BotFaces` carries only Xobe's red face, so it is sent every
-other colour's face, and the back of the head, by address (`faceSource`, `/faces/face-<colour>.png` and `/faces/head.png`,
+other colour's face by address (`faceSource`, `/faces/face-<colour>.png`,
 tulmi/faces, served immutable by routes/app/staticFiles.ts). A phone without `TurnFace` that has the `gesture` and `motion` blocks
-is sent the head in 3D (`spun`): the matte black head built in Blender from the art's own outline and rendered from every angle
-(tulmi/scripts/head3d; all the way round in 10 degrees, tipped to ±45 in 15), one sheet per colour at `/faces/turn/<colour>.webp`.
+is sent the head in 3D (`spun`): the art's exact figure built in Blender (its outline, ears and antennas given depth, matte deep
+black, the camera straight on without perspective so facing you it is the picture) and rendered from every angle (tulmi/scripts/head3d;
+all the way round in 10 degrees, tipped to ±45 in 15), the glass painted with each colour's own art, one sheet per colour at
+`/faces/turn/<colour>.webp`.
 A box in the face's place that never moves takes a tap (the picker) and a drag both ways into `ui.<into>` (`faceHead` for the
 header, `face64` for an empty chat's big face, so two faces never turn together); the drag slides the sheet behind a window the
 face's size so the angle under the finger shows (`step` keys, on the phone's UI thread), and let go it springs home to facing you
-(`SPIN`: k 28, damping ratio 0.71). At rest the art itself shows, the very face the launch lands on. A screen that
+(`SPIN`: k 28, damping ratio 0.71). At rest the art itself shows, the very face the launch lands on, and its antennas are alive
+(`ANTENNA`, `livelyAntennas`): the page's white covers the picture's own antennas outside the head (`/faces/antenna-cut.png`) and
+two moving ones (`/faces/antenna-l|r.png`, tulmi/scripts/antennas, from the art's outline) bend about their feet. Each is a damped
+spring whose swings are worked out on the server (`ring`) and sent as keyframes. They wake with a ring once the launch has landed
+(`live`, 4.5 s), twitch now and then (`loop`), and sway as the finger turns the head through rest and it springs home (`drive`). A screen that
 sends it states the blocks in its `needs` (bots/index.ts `statingGestures`). Under each answer the line is the answering bot's face and the time; names stay in
 accessibility labels and in the picker. Every other build keeps the head above.
 

@@ -139,7 +139,7 @@ export const canSpin = (ctx: BotsCtx): boolean => ctx.client === "phone" && hasB
  * with one soft swing past, as TurnFace's pendulum (k 28, c 7.5). `reach` is how far the drag runs before its rubber band.
  */
 export const SPIN = { perHalf: 143, pitchPerQuarter: 143, reach: 150, rubber: 30, k: 28, damp: 0.71 } as const;
-export const TURN_SHEET = { yaws: 36, yawStep: 10, pitches: 7, pitchStep: 15, cols: 18, v: 1 } as const;
+export const TURN_SHEET = { yaws: 36, yawStep: 10, pitches: 7, pitchStep: 15, cols: 18, v: 2 } as const;
 
 /** The sheet of a face's head: its colour's ("LaunchFace" is Xobe's red, "LaunchFace.moss" moss). */
 export const turnSheetUrl = (asset: string): string =>
@@ -235,7 +235,7 @@ export function spun(image: Node, o: { asset: string; into: string; onPress?: Ac
       ...image, props: pic,
       style: { position: "absolute", left: 0, top: 0, width: F, height: H, borderRadius: 0 },
       motion: { drive: { opacity: { by: x, k: steps(atFront, [-AT_REST_X, AT_REST_X]) } } },
-    } as Node],
+    } as Node, livelyAntennas(F, H, x, y)],
   } as Node;
   return {
     type: "Stack",
@@ -246,6 +246,94 @@ export function spun(image: Node, o: { asset: string; into: string; onPress?: Ac
       { kind: "drag", into: o.into, axis: "both", min: -SPIN.reach, max: SPIN.reach, snap: [0], rubber: SPIN.rubber, projectMs: 0, springK: SPIN.k, springDamp: SPIN.damp },
     ],
     children: [anyAngle, frontTipped, rest],
+  } as Node;
+}
+
+/**
+ * THE ANTENNAS ARE ALIVE. Each is a little spring, rooted where it meets the head: the numbers below are its stiffness (`hz`, how
+ * fast it swings) and damping ratio (`zeta`, how long it rings), and every move it makes is that spring's own answer to a push,
+ * worked out here (ring) and sent as the turning points of its swing, which the phone eases between on its UI thread. They live
+ * on the face at rest, the picture the launch lands on (a turned head is the rendered sheet's, antennas and all):
+ *   - `cut` (faces/antenna-cut.png): the page's white over where that picture has its antennas, outside the head, so the moving
+ *     ones never leave a copy behind; then each antenna (faces/antenna-l|r.png), in a square centred on its foot, so a turn of
+ *     the square bends it about its foot. All of it is from the art's own outline (scripts/antennas), on the face's square.
+ *   - at `live` seconds, once the launch has landed on the face: a push, and they ring down (enter). Until then the picture's own
+ *     antennas are all there is, held still, as the launch hands over to it.
+ *   - after that, now and then a small push of their own (`idle`: when, and how far it swings), round and round (loop), each
+ *     on its own `period` so the two never fall into step. The loop's clock runs from the start, so the pushes are timed to
+ *     have rung down at `live` (within a fraction of a degree): they come on at rest, where the picture's own were.
+ *   - the finger: as a turn passes through the face, and as it springs home and swings past, they sway with it (drive).
+ * The face sits on the page's white everywhere it turns (talkDoor, centreFace), which is what the cut is painted.
+ */
+export const ANTENNA = {
+  live: 4.5,
+  L: { x: 0.3342, y: 0.334, r: 0.2281, hz: 1.8, zeta: 0.09, wake: 6, period: 4.5, idle: [[0.35, 2.2], [2.4, -1.1]] },
+  R: { x: 0.6673, y: 0.3336, r: 0.2987, hz: 1.25, zeta: 0.07, wake: -8, period: 9, idle: [[0.2, -2.8], [4.7, 1.6]] },
+} as const;
+type Spring = { hz: number; zeta: number };
+type Key = [number, number] | [number, number, "inout" | "step"];
+
+/**
+ * A spring's swing after pushes ([second, degrees it would swing to]), from `from` to `to` seconds, as the times and angles it
+ * turns round at (mass 1, stepped at 1/600 s); `wrap` repeats the pushes every (to - from) seconds and keeps the swing it settles
+ * into, so the last key meets the first.
+ */
+export function ring(sp: Spring, pushes: ReadonlyArray<readonly [number, number]>, from: number, to: number, wrap = false): Key[] {
+  const w = 2 * Math.PI * sp.hz, c = 2 * sp.zeta * w, dt = 1 / 600, n = Math.round((to - from) / dt);
+  const kick = new Map<number, number>();
+  for (const [t, deg] of pushes) kick.set(Math.round((t - from) / dt), (kick.get(Math.round((t - from) / dt)) ?? 0) + deg * w);
+  let th = 0, v = 0, rest = 0;
+  const keys: Key[] = [];
+  const laps = wrap ? 3 : 1;
+  for (let lap = 0; lap < laps; lap++) {
+    if (lap === laps - 1) rest = th;
+    for (let i = 0; i < n; i++) {
+      const was = v;
+      v += kick.get(i) ?? 0;
+      v += (-w * w * th - c * v) * dt;
+      th += v * dt;
+      if (lap === laps - 1 && i > 0 && was !== 0 && Math.sign(v) !== Math.sign(was) && Math.abs(th) > 0.08) keys.push([r3(from + i * dt), r3(th), "inout"]);
+    }
+  }
+  const at = wrap ? r3(rest) : 0;
+  return [[from, at], ...keys, [to, at, "inout"]];
+}
+
+function livelyAntennas(F: number, H: number, x: string, y: string): Node {
+  const s = Math.min(F, H), ox = (F - s) / 2, oy = (H - s) / 2, at = (v: number): number => Math.round(v * 100) / 100;
+  const url = (f: string): { url: string } => ({ url: faceUrl(f) });
+  const T = ANTENNA.live;
+  const sway = (deg: number, edge: number): Key[] =>
+    [[-END, 0], [-edge, 0], [-edge / 2, deg, "inout"], [0, 0, "inout"], [edge / 2, -deg, "inout"], [edge, 0, "inout"], [END, 0]];
+  const antenna = (side: "L" | "R"): Node => {
+    const a = ANTENNA[side], box = { position: "absolute", left: at(ox + (a.x - a.r) * s), top: at(oy + (a.y - a.r) * s), width: at(2 * a.r * s), height: at(2 * a.r * s) };
+    const fill = { position: "absolute", left: 0, top: 0, width: box.width, height: box.height };
+    return {
+      type: "Stack", style: box,
+      motion: {
+        enter: { rotate: { k: [[0, 0], ...ring(a, [[T, a.wake]], T, T + 6)] } },
+        loop: { rotate: { k: ring(a, a.idle, 0, a.period, true), loop: true } },
+        drive: { rotate: { by: x, k: sway(side === "L" ? 5 : 6, AT_REST_X) } },
+      },
+      children: [{
+        type: "Stack", style: fill,
+        // tipping up and down splays them apart and back
+        motion: { drive: { rotate: { by: y, k: sway(side === "L" ? 3 : -3.5, AT_REST_Y) } } },
+        children: [{ type: "Image", props: { source: url(`antenna-${side.toLowerCase()}`), contentFit: "fill", radius: 0 }, style: { ...fill, borderRadius: 0 } } as Node],
+      } as Node],
+    } as Node;
+  };
+  return {
+    type: "Stack",
+    style: { position: "absolute", left: 0, top: 0, width: F, height: H },
+    motion: {
+      drive: { opacity: { by: x, k: steps((v) => (Math.abs(v) < AT_REST_X ? 1 : 0), [-AT_REST_X, AT_REST_X]) } },
+      enter: { opacity: { k: [[0, 0], [T, 1, "step"]] } },
+    },
+    children: [
+      { type: "Image", props: { source: url("antenna-cut"), contentFit: "fill", radius: 0 }, style: { position: "absolute", left: at(ox), top: at(oy), width: at(s), height: at(s), borderRadius: 0 } } as Node,
+      antenna("L"), antenna("R"),
+    ],
   } as Node;
 }
 

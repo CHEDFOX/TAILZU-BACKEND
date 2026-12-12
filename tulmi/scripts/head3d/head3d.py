@@ -160,7 +160,9 @@ for k, run in enumerate(runs):
     left = e[:, 0].mean() < CX
     inner = CX - 560 if left else CX + 560          # closed well inside the head
     poly = [tuple(p) for p in e] + [(inner, e[-1, 1]), (inner, e[0, 1])]
-    slab("ear%d" % k, poly, 0.13, 0.05, M_HEAD)
+    ear = cut("ear%d" % k, poly, 0.26, M_HEAD)          # a solid tab of the exact outline, its edges then rounded
+    bv = ear.modifiers.new("round", "BEVEL"); bv.width = 0.045; bv.segments = 6; bv.limit_method = "ANGLE"
+    for p in ear.data.polygons: p.use_smooth = True
 
 # ---------------------------------------------------------------- the antennas: the art's own outline, stalk and knob, round
 for side in ("L", "R"):
