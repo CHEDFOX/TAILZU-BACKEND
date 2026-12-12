@@ -3,8 +3,8 @@
  *
  * The red glasses on black, the light swaying while the app gets ready; then, once it is, they shrink and fly to the top left
  * of Xobe's header, the black lifts off the app, the bot's head grows out round them with a small overshoot, one glint
- * crosses the glass, and the launch is gone: the header shows that same face, in the same place and size, where the dotted
- * mark was (experience/bots/screens/shell/modeHead.ts faceMark). docs/launch.md "Format 3".
+ * crosses the glass, and the launch is gone. (No header draws the face any more, so the phone plays `calm` instead of this
+ * flight, and the flight has nothing to land on: docs/launch.md "Format 3".)
  *
  * It is a look in the spirit of format 2 (launch.ts): phases whose fields are numbers or formulas in the bots' motion language
  * of t and L (and, in `open`, `end`), checked here as the app compiles them (TAILZU-FRONTEND app/src/launch/launchCore.ts).
@@ -15,9 +15,9 @@
  *   calm   the dissolve of format 2's `open`, played when Reduce Motion is on or the screen under the launch has no face
  *          (signed out, a deep link, onboarding)
  *   land   WHERE IT ENDS, in points from the screen's left edge and from the safe area's top (the notch, the Dynamic Island or the
- *          status bar is not in it): x and y are the glasses' middle, width is the glass's. The header is laid out in exactly that
- *          frame (a page's SafeArea pads the top only, its head 20 in from the side), and its face is drawn from the same three
- *          numbers (faceBox below, through modeHead.ts faceMark), so the launch and the app cannot disagree; the phone adds its own
+ *          status bar is not in it): x and y are the glasses' middle, width is the glass's. The header used to be laid out in exactly that
+ *          frame (a page's SafeArea pads the top only, its head 20 in from the side), with its face drawn from the same three
+ *          numbers (faceBox below), so the launch and the app could not disagree; the phone adds its own
  *          safe-area top to y, so one number is right on every phone and no screen size is in the look.
  * There is no `art` and no `rig` here: the head is the build's own picture, drawn round the build's own glasses
  * (app/assets/launch/head.png, face.png), so the glasses cannot come from the server.
@@ -182,7 +182,7 @@ export function faceRig(): FaceRig | null {
 /**
  * THE HEADER'S FACE, drawn so the glasses' middle is at `land` and the glass is `land.width` wide: where its picture (the
  * head's square, with the glasses in it) goes relative to the glasses' middle, and how big it is, in points. The caller puts
- * the middle at `land` (modeHead.ts faceMark: the slot the dotted mark had, and where that slot is on the screen).
+ * the middle at `land` (the slot the header's face used to have; no header draws it now).
  */
 export function faceBox(land: FaceSpec["land"], rig: FaceRig): { w: number; h: number; left: number; top: number } {
   const s = land.width / rig.glass.w;   // points for each picture px

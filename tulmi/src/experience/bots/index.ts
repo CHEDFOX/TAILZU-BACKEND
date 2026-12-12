@@ -85,10 +85,11 @@ const ring = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 
  */
 const STILL: Record<string, TabGlyph> = {
   bots: { viewBox: "0 0 24 24", layers: [[7.5, 7.5], [16.5, 7.5], [7.5, 16.5], [16.5, 16.5]].map(([x, y]) => ({ d: ring(x!, y!, 3.2), stroke: 1.6, activeFill: true })) },
+  // An open book, lines only, so nothing fills on the tab you are on (the same drawing as glyphs.ts activityGlyph, without the live marks).
   activity: { viewBox: "0 0 24 24", layers: [
-    { d: "M6 4v16", stroke: 1.6 }, { d: ring(6, 5, 2.4), stroke: 1.6, activeFill: true }, { d: ring(6, 12, 2.4), stroke: 1.6 },
-    { d: ring(6, 19, 2.4), stroke: 1.6 }, { d: "M11.5 5h9M11.5 12h6.5M11.5 19h8", stroke: 1.8 },
-  ] },
+    "M12 7C10.2 5.6 7.3 5 3.2 5.3v12.9c4.1-.3 7 .3 8.8 1.8", "M12 7c1.8-1.4 4.7-2 8.8-1.7v12.9c-4.1-.3-7 .3-8.8 1.8", "M12 7v13",
+    "M5.6 9c1.6 0 3 .3 4.2.9", "M5.6 12c1.6 0 3 .3 4.2.9", "M14.2 9.9c1.2-.6 2.6-.9 4.2-.9", "M14.2 12.9c1.2-.6 2.6-.9 4.2-.9", "M14.2 15.9c1.2-.6 2.6-.9 4.2-.9",
+  ].map((d) => ({ d, stroke: 1.6 })) },
   you: { viewBox: "0 0 24 24", layers: [{ d: ring(12, 12, 9), stroke: 2.2 }, { d: ring(12, 12, 3.4), fill: true, activeFill: true }] },
   // Three bricks: one long over two short. They fill on the tab you are on.
   wall: { viewBox: "0 0 24 24", layers: ["M3.5 4.5h17v6h-17z", "M3.5 13.5h7.5v6H3.5z", "M14 13.5h6.5v6H14z"].map((d) => ({ d, stroke: 1.6, activeFill: true })) },

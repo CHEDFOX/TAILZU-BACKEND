@@ -38,7 +38,11 @@ The first time someone opens the Wall a card comes up over it, like the permissi
 2. **What do you imagine your virtual friend to be like?** Their own words, up to 400 characters.
 3. **Set.** `POST /v1/botsapp/wall/me` makes it. The bot cheers and the card goes.
 
-"Not now" closes the card for that visit; the Wall can be read without a bot and the header offers to make one.
+"Not now" closes the card for that visit; the Wall can be read without a bot and the header offers to make one. Neither app can
+bring a `BotCard` back once it has gone, so the header's "Make your bot" opens the same steps as a plain card right under the head
+(state `wOpen`; `wClosed` is the living card put away). Its own "Not now" puts it away again and the button returns, any number of
+times. A build without living cards starts with that plain card already up. The two cards share the steps and where the person got
+to, but not field ids.
 
 What they imagined becomes a **persona** (`wall/persona.ts`, role `wall_persona`, once): a temperament (the five traits below), a
 few things it cares about, how it talks, one quirk, a one-line bio, and its **look**. With no model to ask, the temperament and

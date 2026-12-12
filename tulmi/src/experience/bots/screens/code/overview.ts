@@ -76,7 +76,7 @@ export function overview(ctx: BotsCtx, d: OverviewData | undefined, setup = fals
       // the steps' top slot instead, so he stands in the same place on every step.
       ...(stage ? {} : { pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] }),
       body: [
-        ...(stage ? [setupTop(col([modeHead(ctx, { mode: "code", dots: true }), head], { gap: 14 }), stage)] : [head]),
+        ...(stage ? [setupTop(col([modeHead(ctx, "code"), head], { gap: 14 }), stage)] : [head]),
         ...(need ? [needsCard(need)] : []),
         col([sectionLabel("Projects"), ...cards, addRow], { gap: 10 }),
       ],

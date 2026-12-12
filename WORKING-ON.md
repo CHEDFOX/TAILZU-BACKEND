@@ -1,5 +1,49 @@
 # Being built right now (read before you start)
 
+## 12 Dec: THE PHONE'S TAB BAR IS A FLOATING PILL WITH NO WORDS, AND ACTIVITIES IS AN OPEN BOOK
+
+The bar at the foot of every Bots page is no longer a full-width strip with a divider and a word under each icon. It is a white pill
+(radius 28, 1 px border, soft shadow, 6 px inside) raised off the bottom (just over the home indicator, or 14 px up without one) and centred, holding the tabs' icons
+close together: cells 56 x 48, 4 px apart, glyphs at 28. No text: each cell carries its title as its accessibility label, and the
+inactive ones still switch tab. It stays a footer outside the scroll (white round the pill, no divider), so the body ends where the
+bar starts and nothing is hidden under it; no absolute positioning. The shadow uses React Native's own keys, which the window
+ignores. Activities' icon is an open book in lines only (grey away, ink on its tab): a working bot colours and breathes the middle
+line of the right page, and a needs-you ribbon bookmark (the one filled shape, always ink, popping in on its own tab) hangs from
+its foot. `STILL.activity` (the native bar's glyph) is the same book, lines only. Server only, works on shipped phone and window
+builds (only `breathe` and `pop`, already drawn); no migration.
+
+Holds: `tulmi/src/experience/bots/kit.ts` (`tabBar`), `glyphs.ts` (`activityGlyph`), `index.ts` (`STILL.activity`),
+`tests/bots-app-kit.test.ts`, docs/bots-app.md. Remove this item when it lands.
+
+## 11 Dec: THE WALL'S "MAKE YOUR BOT" BUTTON REOPENS THE CARD, EVERY TIME
+
+After "Not now" on the living card, the header's "Make your bot" did nothing: neither app brings a BotCard back once it has gone, so
+turning `closeWhen` off again changed nothing. Builds without living cards did bring their plain card back, but at the end of the
+body, below every post. Now the button opens the plain card (the same steps) right under the Wall's head, and its own "Not now"
+puts it away again, so it reopens any number of times on every build. New state `wOpen` beside `wClosed`; a plain build starts
+with the card already up under the head. The button shows only with the plain card away and the living one gone. The plain card's
+fields have ids of their own (`wNameIn`, `wImaginedIn`) so two fields never share an id. Server only, works on the shipped phone
+and window builds; no migration.
+
+Holds: `tulmi/src/experience/bots/screens/bots/wallMake.ts`, `wall.ts`, `tests/wall.test.ts`, docs/wall.md. Remove this item when it lands.
+
+## 11 Dec: THE DOTTED FACE IS GONE FROM EVERY TAB HEADER; PEOPLE AND SPACES MOVES TO ACTIVITIES
+
+Xobe's and Xode's header is the switcher alone: no mark, no face (`faceMark` is deleted, and `appMark` with it), no search button
+and no profile button; the row keeps its gap and the room under it, and the switcher's card is where it was. Xode shares it on
+purpose, and its setup screens no longer pass `dots`. Wall has no mark either. Activities' header is now the title, then a new
+"Your people and spaces" button (a new icon, `people`: two people, one half behind the other) that opens `bots.spaces`, then the
+profile button as before; the search button is gone. The people button shows only with Spaces on (with it off there is nothing
+behind it, which is why the mark opened nothing then). Search and the profile are still reachable by their other routes. A
+phone's launch had flown to the face in the header; with no face there it plays `calm` (the phone already does this when nothing
+is under the launch), so format 3 is still served but has nothing to land on. Server only, works on the shipped phone and window
+builds; no migration. Not touched: Home's header, the desktop sidebar, the Search screen, `launchFlags`.
+
+Holds: `tulmi/src/experience/bots/screens/shell/modeHead.ts` (`modeHead`, `HEAD`, `HeadOn`), `kit.ts` (`appMark` removed),
+`glyphs.ts` (`people`), `screens/bots/activities.ts`, `wall.ts`, `talkDoor.ts` (`head`), `screens/code/overview.ts`, `meet.ts`,
+`phone/launchFace.ts` (comments only), `tests/talk-door.test.ts`, `tests/nav-up.test.ts`, docs/talk-door.md, docs/launch.md,
+archi.md. Remove this item when it lands.
+
 ## 10 Dec: THE SITE DIRECTORY (Connect a site offers the sites people use, by country, before anybody types, each with its logo)
 
 `bots.sites` now shows a **Suggested** list under the search, like a phone's list of apps to connect: each site's logo on a tile,
@@ -99,7 +143,7 @@ Holds: `supabase/migrations/0132_type_drafts.sql`, `tulmi/src/drafts/store.ts`, 
 
 Holds: `shared/launch/face.json`, `face-rig.json`, `tulmi/src/experience/phone/launchFace.ts`, `launchFiles.ts`, `launch.ts`
 (`launchFlags(face)`), `bootstrap.ts`, `appScreens.ts`, `routes/app/launchMotion.ts`, `bots/screens/shell/modeHead.ts`
-(`HEAD`, `faceMark`), `talkDoor.ts`, code `overview.ts`/`meet.ts` (dots), `bots/lint.ts`. Deploy the server before the app build; no
+(`HEAD`; the header's face, `faceMark`, was taken out on 11 Dec, see above), `talkDoor.ts`, `bots/lint.ts`. Deploy the server before the app build; no
 migration. Remove this item when it lands. docs/launch.md "Format 3".
 
 ## 7 Dec: A MAP OF EVERY CONNECTED SITE

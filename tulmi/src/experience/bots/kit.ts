@@ -567,29 +567,6 @@ export function liveMark(size: number, lit: string[], onPress?: ActionRef, label
   };
 }
 
-/**
- * THE APP'S MARK IN A HEADER, AND WHAT IT OPENS: your people and your spaces.
- *
- * The mark used to open nothing — it only squished and followed your finger. It is the one thing in every header, it
- * is made of dots, and a person in this app is drawn as their own tiny bot and never as initials (docs/spaces.md), so
- * it is the honest place for the people half of the product now that neither a tab nor a pill is going spare
- * (docs/talk-door.md).
- *
- * WITH SPACES SWITCHED OFF it opens nothing at all, as it always did: with `SPACES_ENABLED` false nobody is connected
- * to anybody, so there is nothing behind it to show (botsBots/spacesSwitch.ts).
- *
- * It lights as it always has — a dot per working bot, in that bot's colour. Lighting it for people waiting on you
- * instead would need a read of the spaces on the app's landing screen, which is the one screen worth not adding a
- * call to; that is a separate decision, not a side effect of this one.
- */
-export function appMark(ctx: BotsCtx, size: number, lit: string[] = []): Node {
-  const open2 = hasSpaces(ctx) ? open(SCREENS.spaces) : undefined;
-  const label = open2 ? "Your people and spaces" : "X0 Bot";
-  if (canHead(ctx)) return liveMark(size, lit, open2, label);
-  const mark = tailzuMark(size);
-  return open2 ? labelled(box([mark], { flexShrink: 0 }, open2), label) : mark;
-}
-
 /** A compact bar over the top of the page that comes in once the page has scrolled past `at` (page()'s `pinned`). */
 export function headBar(children: Node[], at: number): Node {
   return { type: "HeadBar", props: { at }, children };
@@ -1365,19 +1342,37 @@ const ALL_TABS: Array<{ id: TabId; title: string }> = [
 /** The Wall's tab is there only while the Wall is on (WALL), exactly as in botsNav. */
 const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS : ALL_TABS.filter((t) => t.id !== "wall"));
 
-/** The phone's tab bar: three living icons with their words, live state from ctx.live. Last child of a top-level page. */
+/**
+ * The phone's tab bar: a white pill raised off the screen, centred, holding the tabs' living icons close together and no words
+ * (each cell is still announced by its title). Live state from ctx.live. Last child of a top-level page.
+ *
+ * WHY A FOOTER AND NOT AN OVERLAY. The bar is the page root's last child, outside the scroll view, so the body already ends
+ * where the bar begins and its last items can never sit under the pill; that holds on the phone and in the window (whose
+ * page never gets this bar: it has the sidebar). The page is white (C.paper), so the strip round the pill is white too: no
+ * divider, no absolute positioning (which the window's CSS would also have to be trusted with).
+ *
+ * THE SHADOW is React Native's own keys (shadowColor, shadowOpacity, shadowRadius, shadowOffset; `elevation` for Android),
+ * the ones BotCard and BotStage already use. The window's CSS mapping has no meaning for them and drops them, so a window
+ * that ever drew this bar would show a pill with its 1 px border and no shadow, not a broken one.
+ *
+ * THE ROOM UNDER THE PILL is the larger of 14 and the phone's bottom inset ("max"): the pill sits just over the home indicator,
+ * and 14 off the edge on a phone without one. Adding the two ("add") floated it about 48 pt up on an iPhone.
+ */
 export function tabBar(active: TabId, live: BotsLive): Node {
   return {
     type: "SafeArea",
     props: { edges: ["bottom"], inset: "max" },
-    style: {
-      flexGrow: 0, flexShrink: 0, flexDirection: "row", borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 6, paddingBottom: 16,
-      backgroundColor: C.paper,
-    },
-    children: tabsNow().map((t) => col([
-      tabGlyph(t.id, t.id === active, live.tab, 26),
-      text(t.title, { size: 11, weight: t.id === active ? 600 : 400, color: t.id === active ? C.ink : C.meta, lineHeight: 14 }),
-    ], { flexGrow: 1, flexBasis: 0, alignItems: "center", justifyContent: "center", gap: 3, minHeight: 48 }, t.id === active ? undefined : toTab(t.id))),
+    style: { flexGrow: 0, flexShrink: 0, flexDirection: "column", alignItems: "center", paddingTop: 6, paddingBottom: 14, backgroundColor: C.paper },
+    children: [row(
+      tabsNow().map((t) => labelled(
+        box([tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? undefined : toTab(t.id)),
+        t.title,
+      )),
+      {
+        gap: 4, padding: 6, borderRadius: 28, borderWidth: 1, borderColor: C.line, backgroundColor: "#ffffff",
+        shadowColor: "#000000", shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 6,
+      },
+    )],
   };
 }
 
