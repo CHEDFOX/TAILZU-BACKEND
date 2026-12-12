@@ -254,7 +254,7 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"], roo
   }
   const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
   // The read found no orders: picks for the hour, never a question back (plan.ts starterPicks).
-  return orderCardsOf(ctx, starterPicks([site], ask, Date.now(), ctx.tzOffsetMinutes));
+  return orderCardsOf(ctx, starterPicks([site], ask, ctx.live.now, ctx.tzOffsetMinutes));
 }
 
 /**
