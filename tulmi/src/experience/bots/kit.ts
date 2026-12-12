@@ -42,6 +42,8 @@ import { healthAllowed, sleepAllowed } from "../../bots/healthGate.js";
 import { blipLoopFor, type BlipPose } from "./art.js";
 import { blipSize, blipUrl as blipLoopUrl } from "../blipLoops.js";
 import { icon, peekKey, statusMark, tabGlyph, tailzuMark, type IconName, type Mark, type TabId } from "./glyphs.js";
+import { animatedTabIcon } from "./tabMotion.js";
+import { vocab2 } from "../sdui2/build.js";
 import type { BotsLive, LiveBot, NeedsItem } from "./live.js";
 import { C, botLook, type BotLook } from "./palette.js";
 import { botRoute, SCREENS } from "./ids.js";
@@ -608,6 +610,12 @@ export const canCall = (ctx: BotsCtx): boolean => ctx.client === "phone" && ctx.
 export const canRealtimeCall = (ctx: BotsCtx): boolean => canCall(ctx) && canVoice(ctx) && ctx.can.has(VOICE_REALTIME_CAPABILITY);
 /** This client has that vocabulary-2 block, and may be sent a screen that needs it (BotsCtx.blocks; empty while SDUI_V2 is off). */
 export const hasBlock = (ctx: BotsCtx, block: BlockName): boolean => !!ctx.blocks?.has(block);
+/**
+ * A phone that declares the `motion` block gets the tab icons that move (tabMotion.ts). The window also declares `motion`, so the
+ * client is checked as well: the window's sidebar keeps the still glyphs, and a phone that does not declare the block gets the
+ * page it always had, byte for byte.
+ */
+export const canTabMotion = (ctx: BotsCtx): boolean => ctx.client === "phone" && hasBlock(ctx, "motion");
 
 /** The window whose one key talks to the bot on screen while X0 is in front (ScreenResponse.talkTo). */
 export const canDeskTalk = (ctx: BotsCtx): boolean => ctx.client === "desktop" && canVoice(ctx) && ctx.can.has(DESK_TALK_TO_CAPABILITY);
@@ -1358,14 +1366,14 @@ const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS 
  * THE ROOM UNDER THE PILL is the larger of 14 and the phone's bottom inset ("max"): the pill sits just over the home indicator,
  * and 14 off the edge on a phone without one. Adding the two ("add") floated it about 48 pt up on an iPhone.
  */
-export function tabBar(active: TabId, live: BotsLive): Node {
+export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean } = {}): Node {
   return {
     type: "SafeArea",
     props: { edges: ["bottom"], inset: "max" },
     style: { flexGrow: 0, flexShrink: 0, flexDirection: "column", alignItems: "center", paddingTop: 6, paddingBottom: 14, backgroundColor: C.paper },
     children: [row(
       tabsNow().map((t) => labelled(
-        box([tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? undefined : toTab(t.id)),
+        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? undefined : toTab(t.id)),
         t.title,
       )),
       {
@@ -1617,10 +1625,11 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
           : { paddingHorizontal: 20, paddingTop: 8, paddingBottom: o.tab ? 22 : 16, gap: 12, backgroundColor: C.paper }),
         props: { keyboard: "above" },
       }] : []),
-      ...(o.tab ? [tabBar(o.tab, ctx.live)] : []),
+      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: canTabMotion(ctx) })] : []),
     ],
   };
-  return response(ctx, o, root);
+  // The moving icons are vocabulary 2: the page says it needs `motion`, which only a client that declared it was asked to get.
+  return o.tab && canTabMotion(ctx) ? vocab2(response(ctx, o, root)) : response(ctx, o, root);
 }
 
 /** The window's main column: the whole width beside the sidebar, up to this (only a very wide screen leaves room over). */
