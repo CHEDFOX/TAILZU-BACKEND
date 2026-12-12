@@ -294,3 +294,39 @@ describe("the screens", async () => {
     });
   }
 });
+
+describe("a routine changed in words (Activities, bots.routine)", () => {
+  const who = (id: string) => ({ authorization: `Bearer ${id}` });
+  const build = async () => {
+    const w = world();
+    const app = Fastify();
+    registerRoutineRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, routines: w.r });
+    await app.ready();
+    const d = await app.inject({ method: "POST", url: "/v1/routines/draft", headers: who("u1"), payload: { message: "Every Friday at 5, sum up my week", tz: IST } });
+    const saved = await app.inject({ method: "POST", url: "/v1/routines", headers: who("u1"), payload: { token: d.json().draft.token } });
+    return { app, w, id: saved.json().routine.id as string };
+  };
+
+  it("reads a new time as Ask reads it, keeps a new task, and works out the next run", async () => {
+    const { app, id } = await build();
+    const r = await app.inject({ method: "POST", url: `/v1/routines/${id}/change`, headers: who("u1"), payload: { task: "Plan my week", when: "every Monday at 9am", tz: IST } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().routine).toMatchObject({ task: "Plan my week", when: "Every Monday at 9 am", status: "on" });
+    // T0 is a Sunday: the next Monday is tomorrow.
+    expect(r.json().routine.next.words).toBe("Tomorrow at 9 am");
+  });
+
+  it("leaves the time alone when it is said back as it was, and refuses one it cannot read", async () => {
+    const { app, id } = await build();
+    const same = await app.inject({ method: "POST", url: `/v1/routines/${id}/change`, headers: who("u1"), payload: { task: "Sum up my week", when: "Every Friday at 5 pm", tz: IST } });
+    expect(same.json().routine).toMatchObject({ task: "Sum up my week", when: "Every Friday at 5 pm" });
+    const bad = await app.inject({ method: "POST", url: `/v1/routines/${id}/change`, headers: who("u1"), payload: { when: "whenever", tz: IST } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toMatchObject({ code: "bad_schedule" });
+  });
+
+  it("is the person's own", async () => {
+    const { app, id } = await build();
+    expect((await app.inject({ method: "POST", url: `/v1/routines/${id}/change`, headers: who("u2"), payload: { task: "Mine now" } })).statusCode).toBe(404);
+  });
+});

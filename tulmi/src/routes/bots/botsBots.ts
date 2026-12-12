@@ -6,7 +6,7 @@
  *                                                      the answer is written down for Activity, as Ask's are (shell/events.ts)
  *   DELETE /v1/botsapp/bots/chat/:slug                 -> { ok }                          start the chat over
  *   /v1/botsapp/talk...                                 TALK, the one screen's one thread, where every bot answers: routes/bots/botsTalk.ts
- *   GET    /v1/botsapp/activities?tz=                  -> { schedules, now, done }        what the work turned into: routes/bots/botsActivities.ts
+ *   GET    /v1/botsapp/activities?tz=                  -> { upcoming, days, ... }        what is coming, and what happened: routes/bots/botsActivities.ts
  *   GET    /v1/botsapp/bots/sessions/:slug             -> { sessions }                    the bot's thread, newest first
  *   POST   /v1/botsapp/bots/sessions/:slug             -> { session }                     the + : a new session, whatever is open
  *   GET    /v1/botsapp/bots/session/:id                -> { session, turns, proposal?, made? }  one session, oldest first; with the

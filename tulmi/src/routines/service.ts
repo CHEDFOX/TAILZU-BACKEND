@@ -262,6 +262,30 @@ export class Routines {
     return this.view(out);
   }
 
+  /**
+   * A routine changed in words, from its page (bots.routine): what it does, and when in words ("every Monday at 9"), read by the same
+   * rules as Ask's card. Either may be left out; a time the rules cannot read is refused, never guessed.
+   */
+  async change(userId: string, id: string, body: { task?: unknown; when?: unknown; tz?: unknown }): Promise<RoutineView> {
+    const r = await this.store.get(userId, id);
+    if (!r) throw new RoutineError("not_found", "There is no such routine.", 404);
+    const task = typeof body.task === "string" && body.task.trim() ? this.taskOf(body.task) : r.task;
+    const tzRaw = Number(body.tz);
+    const tz = Number.isFinite(tzRaw) && body.tz !== "" && body.tz !== null ? Math.max(-720, Math.min(840, Math.round(tzRaw))) : r.tz;
+    const patch: { task?: string; schedule?: Schedule; tz?: number } = {};
+    if (task !== r.task) patch.task = task;
+    const said = typeof body.when === "string" ? oneLine(body.when, 200) : "";
+    if (said && said.toLowerCase() !== scheduleWords(r.schedule).toLowerCase()) {
+      // The rules read a schedule out of a sentence that also says what to do; the task is the rest.
+      const read = readRoutine(`${said} ${task}`, this.now(), tz);
+      if (!read) throw new RoutineError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
+      patch.schedule = read.schedule;
+      patch.tz = tz;
+    }
+    if (!patch.task && !patch.schedule) return this.view(r);
+    return this.update(userId, id, patch);
+  }
+
   async remove(userId: string, id: string): Promise<void> {
     if (!(await this.store.remove(userId, id))) throw new RoutineError("not_found", "There is no such routine.", 404);
     this.tell(userId);

@@ -4,6 +4,7 @@
  *   POST   /v1/code/schedules { projectId, task, schedule, tz?, budgetPaise? }  -> { schedule }  kept, on, its first run worked out
  *   GET    /v1/code/schedules                                                  -> { schedules }  the person's own, newest first
  *   PATCH  /v1/code/schedules/:id { task?, schedule?, budgetPaise?, status? }  -> { schedule }  a new task, time or budget; paused or resumed
+ *   POST   /v1/code/schedules/:id/status { status }                            -> { schedule }  paused or turned on (the screens send POST)
  *   DELETE /v1/code/schedules/:id                                              -> { ok: true }
  *   POST   /v1/code/schedules/:id/run                                          -> { schedule }  once now, its schedule unchanged
  *
@@ -110,6 +111,19 @@ export function registerCodeScheduleRoutes(app: FastifyInstance, d: CodeSchedule
     const b = (req.body ?? {}) as Record<string, unknown>;
     try {
       return reply.send({ schedule: await s.update(user.id, req.params.id, b) });
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // Pause or turn on, from the screens (their call() has no PATCH): { status: "on" | "paused" }.
+  app.post<{ Params: { id: string }; Body: unknown }>("/v1/code/schedules/:id/status", RL, async (req, reply) => {
+    const s = on();
+    if (!s) return off(reply);
+    const user = await resolveUser(req.headers["authorization"]);
+    if (!user) return reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" });
+    const status = ((req.body ?? {}) as { status?: unknown }).status;
+    if (status !== "on" && status !== "paused") return reply.code(400).send({ code: "bad_request", message: "status is on or paused." });
+    try {
+      return reply.send({ schedule: await s.update(user.id, req.params.id, { status }) });
     } catch (err) { return fail(reply, err); }
   });
 

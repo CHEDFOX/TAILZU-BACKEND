@@ -16,6 +16,7 @@ import {
   row, SCREENS, secondaryButton, sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
+import { field, inputBox } from "./bots/parts.js";
 import { CODE_SLUG } from "../../../bots/builtin.js";
 import { nextRun, nextWords, openDraft, scheduleWords, type BotChoice, type RoutineView } from "../../../routines/index.js";
 
@@ -176,6 +177,59 @@ export function routinesRow(ctx: BotsCtx, d: RoutinesData | undefined): Node[] {
   }, open(SCREENS.routines)), `Routines. ${line}`)];
 }
 
+// ===================================================================== one routine, changed
+
+/**
+ * ONE ROUTINE, CHANGED (bots.routine, params: id), from Activities: what it does and when, both in words, as it was first said.
+ * Save reads the time by the same rules as Ask's card (POST /v1/routines/:id/change); a time they cannot read is said back,
+ * never guessed. Pause, Run now and Delete are under it, as on the list.
+ */
+function routinePage(ctx: BotsCtx, d: RoutinesData | undefined, id: string) {
+  const r = d?.routines.find((x) => x.id === id);
+  const desk = ctx.client === "desktop";
+  if (!r) {
+    return page(ctx, {
+      back: true, title: "Routine", gap: 16, maxWidth: 640, ...(desk ? { nav: "activity" } : {}),
+      body: [emptyState({ pose: "think", title: d ? "That routine is gone" : "Couldn't open it", body: d ? "It may have been deleted." : "Check your connection and try again." })],
+    });
+  }
+  const paused = r.status === "paused";
+  const save = call("POST", `${ROUTINES_PATH}/${r.id}/change`, { task: "$state.task", when: "$state.when", tz: ctx.tzOffsetMinutes }, {
+    ok: seq(toast("Saved"), { kind: "navigateBack" }), fail: toast("Couldn't save that. Say when like “every Monday at 9”.", "error"),
+  });
+  const toggle = call("POST", `${ROUTINES_PATH}/${r.id}/status`, { status: paused ? "on" : "paused" }, {
+    ok: seq(toast(paused ? "Turned on" : "Paused"), { kind: "refresh" }), fail: toast("Couldn't change it. Try again.", "error"),
+  });
+  const run = call("POST", `${ROUTINES_PATH}/${r.id}/run`, {}, { ok: toast(`${r.bot.name} did it`), fail: toast("It didn't run. Try again in a minute.", "error") });
+  const remove = call("DELETE", `${ROUTINES_PATH}/${r.id}`, undefined, { ok: seq(toast("Routine deleted"), { kind: "navigateBack" }), fail: toast("Couldn't delete it. Try again.", "error") });
+  const box2 = (label: string, f: Node): Node => col([sectionLabel(label), inputBox([f], { radius: 16 })], { gap: 8 });
+  return page(ctx, {
+    back: true, title: "Routine", gap: 18, maxWidth: 640, live: ["routines"], ...(desk ? { nav: "activity" } : {}),
+    state: { task: r.task, when: r.when, del: false },
+    body: [
+      row([face(ctx, r.bot.slug, 36), col([title("Routine"), meta(`${r.bot.name} · ${paused ? "paused" : r.next ? `next ${r.next.words}` : r.when}`, { size: 13, lines: 1 })], { gap: 2, flexShrink: 1, minWidth: 0 })], { gap: 12, alignItems: "center" }),
+      box2("What it does", field("routine-task", "task", "Sum up my week", { multiline: true })),
+      box2("When", field("routine-when", "when", "Every Friday at 5 pm")),
+      meta("Say it as you would: “every weekday at 8”, “every Sunday evening”, “on the 1st of every month”.", { size: 12 }),
+      primaryButton("Save", save, { wide: true }),
+      when({ falsy: "del" }, row([
+        quietButton("Run now", run), quietButton(paused ? "Turn on" : "Pause", toggle), grow(),
+        quietButton("Delete", { kind: "setState", path: "del", value: true }),
+      ], { gap: 4, flexWrap: "wrap" })),
+      when({ truthy: "del" }, row([
+        meta("Delete this routine?", { size: 13 }), grow(),
+        quietButton("Keep", { kind: "setState", path: "del", value: false }),
+        secondaryButton("Delete", remove),
+      ], { gap: 6, alignItems: "center" })),
+    ],
+  });
+}
+
 export const routinesScreens: BotsScreen[] = [
+  screen<RoutinesData>({
+    id: SCREENS.routine,
+    load: (_ctx, deps) => deps.api<RoutinesData>("GET", ROUTINES_PATH).catch(() => undefined as unknown as RoutinesData),
+    build: (ctx, d) => routinePage(ctx, d, String(ctx.params?.id ?? "")),
+  }),
   screen<RoutinesData>({ id: SCREENS.routines, load: (_ctx, deps) => deps.api<RoutinesData>("GET", ROUTINES_PATH), build: routinesPage }),
 ];
