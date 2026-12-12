@@ -171,7 +171,7 @@ an automatic charge, and **no amount on any screen** (section 12): not what Tail
 | `askBar(client)` · `askAction(client)` · `keptOffline(client, o, send)` | "Ask any bot…": sends to POST /v1/shell/ask (POST /v1/ask, bot "any", written down for Activity), opens bots.ask with the answer and its hand-off; offline, keeps the ask in the outbox instead. A phone page's footer stays above the keyboard while its field has it (`keyboard: "above"`) |
 | `emptyState({ pose, title, body, action })` · `blip(pose, height)` · `notice(text, { ink, mark })` · `infoChip(text)` | moments and states |
 | `icon(name, { size, color, weight })` · `shapes(list)` · `tailzuMark(size)` · `tabGlyph(tab, active, live.tab)` | glyphs (ICONS lists the names) |
-| `tabBar(active, live)` · `sidebar(ctx, active)` | the frames' chrome (page() adds them) |
+| `tabBar(active, live)` · `sidebar(ctx, active)` | the frames' chrome (page() adds them). The phone's bar is a white pill raised off the page, centred, with the tabs' icons close together (28) and no words; each cell is announced by its title. The Activities icon is an open book in lines only: a working bot colours and breathes the middle line of the right page, and a needs-you ribbon hangs from its foot |
 | `duration(minutes)` | "2 h". There is no money helper: no screen shows an amount (section 12) |
 | `C` · `PALETTE_HEX` · `botLook(slug, colour)` · `FACE` · `SPACE` · `RADIUS` · `BOTS_THEME` | tokens |
 
