@@ -505,7 +505,7 @@ describe("Talk's screen", () => {
   const build = (api: Record<string, unknown>, client: "phone" | "desktop" = "phone") =>
     buildBotsScreen({
       screenId: SCREENS.talk, client, params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
-      can: { has: (c: string) => c !== "BotFaces" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
+      can: { has: (c: string) => c !== "LaunchFace" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
     }, fakeDeps({ api }));
 
   it("keeps to the kit: every node a build can draw, on both clients and either way (lintTree)", async () => {
@@ -646,7 +646,7 @@ describe("Talk's screen", () => {
 
   it("Xode's pages wear the same switcher, with Xode where you are", async () => {
     const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const ctx = { client: "phone", can: { has: (c: string) => c !== "BotFaces" }, live: { bots: [{ slug: "plan", name: "Nudj", purpose: "Your days", color: "#c90", working: false }], now: 0 }, user: { id: U } };
+    const ctx = { client: "phone", can: { has: (c: string) => c !== "LaunchFace" }, live: { bots: [{ slug: "plan", name: "Nudj", purpose: "Your days", color: "#c90", working: false }], now: 0 }, user: { id: U } };
     const json = JSON.stringify(modeHead(ctx as never, "code"));
     expect(json).toContain("Talking to Xode. Switch to another bot");
     expect(json).toContain("Xode, where you are");
@@ -962,21 +962,21 @@ describe("a picture the bot made, in the thread", () => {
 
 // ===================================================================== 4. Xobe's header: the switcher alone
 
-describe("Xobe's and Xode's header is the switcher alone: no mark, no search, no profile button", () => {
+describe("without the face (a phone without LaunchFace, and the window): the header is the switcher alone, no mark, no search, no profile button", () => {
   const build = (can: (c: string) => boolean, o: { client?: "phone" | "desktop"; api?: Record<string, unknown>; spaces?: boolean } = {}) =>
     buildBotsScreen({
       screenId: SCREENS.talk, client: o.client ?? "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can: { has: can } as unknown as Set<string>, desk: { pages: o.client === "desktop", notes: true }, ...(o.spaces === false ? { spaces: false } : {}),
     }, fakeDeps({ api: o.api ?? (TALK_API as Record<string, unknown>) }));
-  // Every build that does not say BotFaces (a BotFaces phone centres the bot's face instead: pinned in section 5 below).
-  const everything = (c: string) => c !== "BotFaces";
+  // A phone that says LaunchFace centres the bot's face instead (section 5 below); the window never does, whatever it says.
+  const everything = () => true;
   const withoutFace = (c: string) => c !== "LaunchFace";
 
-  it("has the switcher and nothing else in its row, on a phone with and without LaunchFace and on the desktop", async () => {
+  it("has the switcher and nothing else in its row, on a phone without LaunchFace and on the desktop", async () => {
     const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
     for (const [name, ctx] of [
-      ["phone, LaunchFace", { client: "phone", can: { has: everything }, live: { bots: [], now: 0 }, user: { id: U } }],
       ["phone, no LaunchFace", { client: "phone", can: { has: withoutFace }, live: { bots: [], now: 0 }, user: { id: U } }],
+      ["phone, BotFaces without LaunchFace", { client: "phone", can: { has: (c: string) => c !== "LaunchFace" && c !== "TurnFace" }, live: { bots: [], now: 0 }, user: { id: U } }],
       ["desktop", { client: "desktop", can: { has: everything }, live: { bots: [], now: 0 }, user: { id: U } }],
     ] as const) {
       for (const on of ["talk", "code"] as const) {
@@ -995,8 +995,8 @@ describe("Xobe's and Xode's header is the switcher alone: no mark, no search, no
   });
 
   it("draws no face and no dotted mark on the whole Talk screen, on either client, and the tree is still well formed", async () => {
-    for (const can of [everything, withoutFace]) {
-      for (const client of ["phone", "desktop"] as const) {
+    for (const [can, client] of [[withoutFace, "phone"], [withoutFace, "desktop"], [everything, "desktop"]] as const) {
+      {
         const s = await build(can, { client, api: TALK_EMPTY_API as Record<string, unknown> });
         const json = JSON.stringify(s);
         expect(json).not.toContain('"asset":"LaunchFace"');
@@ -1050,7 +1050,6 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     ({ client, can: { has }, live: { bots: BOTS, now: 0 }, user: { id: U } }) as never;
   // Everything but the face you can turn: these pin the BotFaces head with its plain picture (TurnFace is pinned below).
   const bf = (c: string) => c !== "TurnFace";
-  const old = (c: string) => c !== "BotFaces";
   const assets = (n: unknown) => walk(n as never).filter((x) => x.type === "Image").map((x) => (x.props?.source as { asset?: string } | undefined)?.asset);
   const labelsOf = (n: unknown) => walk(n as never).map((x) => x.props?.accessibilityLabel).filter(Boolean);
 
@@ -1118,18 +1117,88 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(labelsOf(head)).toEqual(expect.arrayContaining(["Xobe, where you are", "Talk to Nudj", "Talk to Xode"]));
   });
 
-  it("a LaunchFace-only phone and the window keep the switcher-alone head", async () => {
-    const { modeHead } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    // The other builds: the switcher alone (section 4), so no face for the launch to land on, and the phone plays calm.
-    const before = JSON.stringify(modeHead(ctxOf(old), "talk").children![0]);
-    expect(before).toContain("Talking to Xobe. Switch to another bot");
-    expect(before).not.toContain("Your people and spaces");
-    expect(before).not.toContain('"asset":"LaunchFace');
-    // BotFaces without LaunchFace is nothing, and the window never has either.
-    const alone = JSON.stringify(modeHead(ctxOf((c) => c !== "LaunchFace"), "talk"));
-    expect(alone).toContain("Switch to another bot");
-    expect(alone).not.toContain("LaunchFace");
-    expect(JSON.stringify(modeHead(ctxOf(bf, "desktop"), "talk"))).toContain("Switch to another bot");
+  it("a phone in people's hands (LaunchFace, no BotFaces): the same centred head from the server alone, the other colours sent by address", async () => {
+    const { modeHead, botFace, faceUrl } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const head = modeHead(ctxOf(released), "talk");
+    expect(head.children![0]!.children).toHaveLength(3);
+    const sources = walk(head).filter((n) => n.type === "Image").map((n) => n.props?.source);
+    // Xobe's red face is the bundled one (the launch lands on it); every other colour comes from the server, Xode's too.
+    expect(sources[0]).toEqual({ asset: "LaunchFace" });
+    expect(sources).toEqual(expect.arrayContaining([{ url: faceUrl("face-clay") }, { url: faceUrl("face-made") }, { url: faceUrl("face-moss") }]));
+    expect(faceUrl("face-clay")).toMatch(/^https:\/\/.+\/faces\/face-clay\.png\?v=\d+$/);
+    expect(walk(modeHead(ctxOf(released), { mode: "talk", bot: { slug: "plan", name: "Nudj" } })).find((n) => n.type === "Image")?.props?.source).toEqual({ url: faceUrl("face-clay") });
+    expect(botFace(ctxOf(released), "tailzu", 22).props?.source).toEqual({ asset: "LaunchFace" });
+    expect(JSON.stringify(head.children![0])).not.toContain("Switch to another bot");
+    expect(lintTree(head)).toEqual([]);
+    // The window keeps the switcher, whatever it says.
+    expect(JSON.stringify(modeHead(ctxOf(released, "desktop"), "talk"))).toContain("Switch to another bot");
+  });
+
+  it("with the gesture and motion blocks, the face turns as data: a still box takes a tap and a drag, the front and the back of the head turn inside it, and it springs home", async () => {
+    const { modeHead, faceUrl, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
+    const head = modeHead(ctx, "talk");
+    const turner = walk(head).find((n) => Array.isArray((n as { gestures?: unknown[] }).gestures))! as Record<string, unknown> & { children?: Array<Record<string, any>> };
+    const gestures = turner.gestures as Array<Record<string, unknown>>;
+    expect(gestures.map((g) => g.kind)).toEqual(["tap", "drag"]);
+    expect(gestures[0]!.do).toEqual({ kind: "setState", path: "switchingBot", value: true });
+    expect(gestures[1]).toMatchObject({ into: "face", axis: "both", snap: [0], springK: SPIN.k, springDamp: SPIN.damp, projectMs: 0 });
+    expect((turner.props as Record<string, unknown>).accessibilityLabel).toBe("Talking to Xobe. Switch bot");
+    // The box that takes the finger never moves; only the two sides inside it do, each turned by the drag.
+    expect(turner.motion).toBeUndefined();
+    const [back, front] = turner.children!;
+    expect(front!.props.source).toEqual({ asset: "LaunchFace" });
+    expect(back!.props.source).toEqual({ url: faceUrl("head") });
+    for (const side of [front!, back!]) {
+      expect(Object.keys(side.motion.drive).sort()).toEqual(["opacity", "scaleX", "scaleY", "skewX", "skewY"]);
+      expect(side.motion.drive.scaleX.by).toBe("ui.face.x");
+      expect(side.motion.drive.scaleY.by).toBe("ui.face.y");
+      // Keyframes in order of the drag, at most the phone's 64.
+      for (const t of Object.values(side.motion.drive) as Array<{ k: number[][] }>) {
+        expect(t.k.length).toBeLessThanOrEqual(64);
+        for (let i = 1; i < t.k.length; i++) expect(t.k[i]![0]!).toBeGreaterThan(t.k[i - 1]![0]!);
+      }
+    }
+    // The value a track gives at a drag, read as the phone does: linearly between its keyframes.
+    const at = (k: number[][], x: number) => {
+      const i = k.findIndex((f) => f[0]! >= x);
+      if (k[i]![0] === x || i === 0) return k[i]![1]!;
+      const [a, b] = [k[i - 1]!, k[i]!];
+      return a[1]! + ((b[1]! - a[1]!) * (x - a[0]!)) / (b[0]! - a[0]!);
+    };
+    // Facing you: full width, front shown; half round: mirrored (the far side of a head), the back shown.
+    expect(at(front!.motion.drive.scaleX.k, 0)).toBe(1);
+    expect(at(front!.motion.drive.opacity.k, 0)).toBe(1);
+    expect(at(back!.motion.drive.opacity.k, 0)).toBe(0);
+    expect(at(back!.motion.drive.scaleX.k, SPIN.perHalf)).toBeCloseTo(-1, 2);
+    expect(at(back!.motion.drive.opacity.k, SPIN.perHalf)).toBe(1);
+    expect(at(front!.motion.drive.opacity.k, SPIN.perHalf)).toBe(0);
+    // Up and down it tips, never over: still upright at the end of the run.
+    expect(at(front!.motion.drive.scaleY.k, SPIN.reach + SPIN.rubber)).toBeGreaterThan(0.5);
+    // The slot round it holds its place and takes no press: one thing takes the tap.
+    const slot = walk(head).find((n) => (n.children ?? []).includes(turner as never))!;
+    expect(slot.on).toBeUndefined();
+    expect(lintTree(head, { needs: ["gesture", "motion"] })).toEqual([]);
+  });
+
+  it("the Talk screen that sends the turn states the blocks it needs; the launch still finds Xobe's bundled face in it", async () => {
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const s = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: released } as unknown as Set<string>, blocks: new Set(["gesture", "motion", "expr"]), desk: { pages: false, notes: true },
+    }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
+    expect(s.needs).toEqual(expect.arrayContaining(["gesture", "motion"]));
+    expect(walk(s.root!).some((n) => n.type === "Image" && (n.props?.source as { asset?: string } | undefined)?.asset === "LaunchFace")).toBe(true);
+    expect(lintTree(s.root!, { needs: s.needs })).toEqual([]);
+    // Without the blocks, the same face, still, and nothing stated.
+    const still = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: released } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
+    expect(still.needs).toBeUndefined();
+    expect(JSON.stringify(still)).not.toContain('"gestures"');
   });
 
   it("a build that draws TurnFace: the head's face turns, takes the tap itself, has the back of the head, and the plain picture as its fallback", async () => {
@@ -1177,8 +1246,8 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(texts).not.toContain("Nudj");
     // "for <person>" is a person's name, kept.
     expect(JSON.stringify(s)).toContain("for Mom");
-    // Older builds and the window: the name stays.
-    const before = JSON.stringify(await chat(old, api));
+    // A phone without LaunchFace, and the window: the name stays.
+    const before = JSON.stringify(await chat((c) => c !== "LaunchFace", api));
     expect(before).toContain('"Nudj"');
     expect(before).not.toContain("LaunchFace.clay");
     expect(JSON.stringify(await chat(bf, api, {}, "desktop"))).toContain('"Nudj"');

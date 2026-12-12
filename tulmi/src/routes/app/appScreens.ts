@@ -316,6 +316,9 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       // A build that ends its launch on the bot's face is told the launch that does (phone/launchFace.ts); the header draws the face for it too.
       launchFace: (reqBody.capabilities?.components ?? []).includes(LAUNCH_FACE_CAPABILITY),
       botFaces: (reqBody.capabilities?.components ?? []).includes(BOT_FACES_CAPABILITY),
+      // Where the middle of its top is, for a launch that lands on the face there (phone/launchFace.ts faceLookFor).
+      ...(viewportOf((reqBody.capabilities as { device?: { width?: number; height?: number } } | undefined)?.device)
+        ? { screenWidth: viewportOf((reqBody.capabilities as { device?: { width?: number; height?: number } }).device)!.width } : {}),
       onboarded: isReviewer || botsIn || (!newOnboarding && micGranted && keyboardReady) || dictatedBefore || (profile?.onboarded ?? false),
       // Have they ever been inside the app before? A reviewer always has — a
       // fresh account walked into You on every submission otherwise, which is

@@ -48,6 +48,11 @@ glasses' size, 1 at the start; the name `end` is the size that lands them on `la
   `land` replaced by the file's **`center`** landing (`{x:0, y:30, width:23.5, from:"center"}`): `from: "center"` makes `x`
   points from the MIDDLE of the screen (0 = the middle, -200..200; without `from` it is from the left, 0..400). The `center`
   key itself is never sent (`faceLookFor`), so older parsers never meet it; LaunchFace-only builds keep `land {x:35,...}`.
+  A LaunchFace build WITHOUT `BotFaces` (the ones in people's hands) reads `land.x` only from the left, so it is sent the same
+  centre landing as points from the left of its own screen: half the `device.width` its capabilities state, plus `center.x`
+  (`faceLookFor(botFaces, screenWidth)`, through the bootstrap's `screenWidth`). Told no width, or a screen too wide for the
+  app's 0..400 points, it is sent the glasses look instead, which dissolves rather than flying to the wrong place. (A phone
+  plays the look its last bootstrap left it, so its first start after the server changes may still fly to the old landing once.)
   The head then draws the face at the top centre of Xobe's header (`centreFace` in `modeHead.ts`), the face opens the bot
   picker, each bot's face wears its colour (assets `LaunchFace.<colour>`: moss clay ochre sea pine plum sand stone ash slate
   made; `LaunchFace` is Xobe's red; `faceAssetFor` in `shared/types/sdui.ts`), and the chat shows bots by face, not name. If a

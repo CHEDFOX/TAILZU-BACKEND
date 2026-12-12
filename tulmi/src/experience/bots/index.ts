@@ -9,6 +9,7 @@
  * The screens live in screens/*.ts, one file per area, each a list this module joins. Add a screen to the file of
  * its area; this file does not change.
  */
+import { vocab2 } from "../sdui2/build.js";
 import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shared/types/sdui.js";
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { comingSoon, type BotsCtx, type Client } from "./kit.js";
@@ -215,7 +216,24 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
     return drawn ? withLiveTopics(drawn, ctx.params) : comingSoon(ctx);
   }
   const data = def.load ? await def.load(ctx, deps).catch(() => undefined) : undefined;
-  return withLiveTopics(await def.build(ctx, data), ctx.params);
+  return withLiveTopics(statingGestures(await def.build(ctx, data)), ctx.params);
+}
+
+/**
+ * A screen that sends a gesture says so. The face you can turn (shell/modeHead.ts spun) is a drag and a tap as data, sent only to
+ * a phone that has the gesture and motion blocks, in the head of Talk and of Xode's pages alike; a phone draws a gesture only on a
+ * screen whose `needs` name its block, so a screen that has one and says nothing is stated here, once, for all of them.
+ */
+function statingGestures(s: ScreenResponse): ScreenResponse {
+  if (s.needs?.length) return s;
+  const queue: unknown[] = [s.root];
+  for (let seen = 0; queue.length > 0 && seen < 4000; seen++) {
+    const n = queue.shift() as { gestures?: unknown; children?: unknown } | null | undefined;
+    if (!n || typeof n !== "object") continue;
+    if (Array.isArray(n.gestures) && n.gestures.length) return vocab2(s);
+    if (Array.isArray(n.children)) queue.push(...n.children);
+  }
+  return s;
 }
 
 /** The topics a screen listens to (live/topics.ts), joined with any its own page() named: a change to one reloads it. */

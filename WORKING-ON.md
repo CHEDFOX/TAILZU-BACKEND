@@ -1,5 +1,17 @@
 # Being built right now (read before you start)
 
+## 12 Dec: THE BOT'S FACE AT THE TOP CENTRE, SERVER ONLY (no app update)
+
+Every phone that says LaunchFace (8.9.3 on) now gets the centred-face head, the coloured faces in the picker and under each answer,
+no names on the chat, and a face that turns under a finger and springs home, all sent by the server: colour faces and the back of
+the head by address (tulmi/faces, `/faces/`), the turn as gesture + motion data (`spun`), and the launch's landing as the middle
+of that phone's own screen (`faceLookFor(botFaces, screenWidth)`). BotFaces/TurnFace builds keep their own. No migration.
+
+Holds: `tulmi/src/experience/bots/screens/shell/modeHead.ts`, `bots/index.ts` (`statingGestures`), `phone/launchFace.ts`,
+`phone/launch.ts`, `bootstrap/bootstrap.ts`, `routes/app/appScreens.ts`, `routes/app/staticFiles.ts`, `tulmi/faces/`,
+`tulmi/Dockerfile`, tests talk-door / talk-one-chat / launch-motion / onboard-store, docs/talk-door.md, docs/launch.md.
+Remove this item when it lands.
+
 ## 10 Dec: CINEMA: THE ROUTERS STUDIED AGAIN, THE RECORD, THE EDITOR'S PACKAGE, 3D TO TAKE AWAY
 
 Holds: `tulmi/src/cinema/models.ts`, `route.ts`, `imageModels.ts`, `pictures.ts`, `record.ts` (new), `archetypes.ts` (new),

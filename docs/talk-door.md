@@ -79,13 +79,22 @@ settings from Activities' header (and the Wall's, in the window). The row keeps 
 Xode's pages share this header on purpose. Because this header draws no face, a phone's launch plays its `calm` dissolve
 instead of flying to it (docs/launch.md "Format 3").
 
-**The head on a `BotFaces` phone** (capabilities `LaunchFace` and `BotFaces`, launch.md "Format 3"): the face of who you are
+**The head on a phone that says `LaunchFace`** (every build in people's hands from 8.9.3; launch.md "Format 3"): the face of who you are
 talking to sits alone at the top centre (row: grow, face, grow; no search or profile button, as on every build), in that bot's
 colour (Xobe red, Xode moss, a bot its palette colour). A tap on it opens the picker (the switcher's card, whose lines wear
 each bot's face); there is no name pill and no chevron, and the face does not open people and spaces, which are in
 Activities' header (above), You ("Spaces and chats") and on Home. Where the head is not pinned at the top (Xode's setup stage
 passes `dots`), it is the switcher alone, since the launch could not land there. A build that also says `TurnFace` draws the
-face as one you can turn with a finger (it springs back on its own, and a tap still opens the picker). Under each answer the line is the answering bot's face and the time; names stay in
+face as one you can turn with a finger (it springs back on its own, and a tap still opens the picker).
+
+**All of it is the server's** (shell/modeHead.ts): a build without `BotFaces` carries only Xobe's red face, so it is sent every
+other colour's face, and the back of the head, by address (`faceSource`, `/faces/face-<colour>.png` and `/faces/head.png`,
+tulmi/faces, served immutable by routes/app/staticFiles.ts). A phone without `TurnFace` that has the `gesture` and `motion` blocks
+is sent the turn as data (`spun`): a box in the face's place that never moves takes a tap (the picker) and a drag both ways into
+`ui.face`; inside it the front and the back each follow the drag on the phone's UI thread (width = the turn's cosine, mirrored past
+a quarter turn, a small skew for depth, the front shown while facing you and the back after; up and down it tips at most 55
+degrees), and let go, the drag springs home to 0 (`SPIN`: k 28, damping ratio 0.71, the TurnFace pendulum's feel). A screen that
+sends it states the blocks in its `needs` (bots/index.ts `statingGestures`). Under each answer the line is the answering bot's face and the time; names stay in
 accessibility labels and in the picker. Every other build keeps the head above.
 
 ## 2. The two marks: "/" and "@"

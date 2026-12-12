@@ -164,7 +164,7 @@ describe("the Talk screen on a bot", () => {
   };
   const build = (api: Record<string, unknown>, client: "phone" | "desktop" = "phone") => buildBotsScreen({
     screenId: SCREENS.talk, client, params: { in: "plan" }, tzOffsetMinutes: IST, user: { id: ALICE, name: "Aanya" },
-    can: { has: (c: string) => c !== "BotFaces" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
+    can: { has: (c: string) => c !== "LaunchFace" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
   }, fakeDeps({ api }));
 
   it("is the bot's own chat: its name, its turns, a dotted line where each session began, and a box that sends to it", async () => {

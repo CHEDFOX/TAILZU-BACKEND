@@ -98,6 +98,8 @@ COPY --from=build /app/tulmi/blip ./blip
 COPY --from=build /app/tulmi/icons ./icons
 # The written places' photographs, served at /photos/ (routes/app/staticFiles.ts).
 COPY --from=build /app/tulmi/photos ./photos
+# The bots' faces and the back of the head, for builds that bundle only Xobe's (routes/app/staticFiles.ts /faces/).
+COPY --from=build /app/tulmi/faces ./faces
 # Art for keys nothing has been uploaded to yet: the sign-in email's mark
 # (/media/k/email.mark, see routes/media.ts).
 COPY --from=build /app/tulmi/brand ./brand

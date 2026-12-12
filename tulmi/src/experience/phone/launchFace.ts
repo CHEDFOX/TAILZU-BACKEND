@@ -200,15 +200,25 @@ export function faceBox(land: Land, rig: FaceRig): { w: number; h: number; left:
 }
 
 /**
- * The face look as a build is served it. A build that says BotFaces and the look has a `center` landing gets `land` replaced by
- * it (and no `center` key, so the app's parser never meets one); every other build gets the look as it is, its `land` from the
- * left and no `center`. Null when no face look is served.
+ * The face look as a build is served it, never with a `center` key (so the app's parser never meets one):
+ *   - a build that says BotFaces reads `from: "center"`, so it gets the centre landing as it is;
+ *   - a build without it reads `land.x` only from the screen's LEFT, so it gets the same centre landing turned into points from
+ *     the left of ITS screen (`screenWidth`, which the phone states in its capabilities: half of it, plus the centre's x). That is
+ *     where the head draws its face on that phone, in the middle of the row (shell/modeHead.ts centreFace);
+ *   - a build without it that did not say how wide it is, or is too wide for the app's 0..400 range, gets null: the glasses look
+ *     (format 2) instead, which dissolves, rather than a flight to a place the face is not.
+ * Null when no face look is served.
  */
-export function faceLookFor(botFaces: boolean): FaceSpec | null {
+export function faceLookFor(botFaces: boolean, screenWidth?: number): FaceSpec | null {
   const f = activeFace();
   if (!f) return null;
   const { center, ...rest } = f;
-  return botFaces && center ? { ...rest, land: center } : rest;
+  if (!center) return rest;
+  if (botFaces) return { ...rest, land: center };
+  if (!(typeof screenWidth === "number" && Number.isFinite(screenWidth) && screenWidth > 0)) return null;
+  const x = Math.round((screenWidth / 2 + center.x) * 100) / 100;
+  if (x < 0 || x > 400) return null;
+  return { ...rest, land: { x, y: center.y, width: center.width } };
 }
 
 /** Whether a build that says BotFaces gets the new head: a face look with the centre landing is served, and the art's geometry is here. */

@@ -113,6 +113,23 @@ export async function registerStaticFileRoutes(app: FastifyInstance, deps: Stati
     });
   }
 
+  // --- The bots' faces, for the builds already in people's hands -----------------
+  // A phone that bundles only Xobe's red face (LaunchFace, no BotFaces) is drawn every other bot's face, in its own glasses'
+  // colour, from here, and the back of the head its face turns to (experience/bots/screens/shell/modeHead.ts faceSource).
+  // Shipped in the image (tulmi/faces: the app's own pictures, face-<colour>.png and head.png), immutable, and the URLs carry
+  // a ?v= so a changed picture is a new file to the app's cache.
+  const FACES_DIR = process.env.FACES_DIR || path.join(process.cwd(), "faces");
+  if (fs.existsSync(FACES_DIR)) {
+    await app.register(fastifyStatic, {
+      root: FACES_DIR,
+      prefix: "/faces/",
+      decorateReply: false,
+      cacheControl: true,
+      maxAge: "365d",
+      immutable: true,
+    });
+  }
+
   // --- The bots' sounds ---------------------------------------------------------
   // Pull-a-bot's and the bots' moments' sounds (experience/bots/sounds.ts), made by scripts/make-bot-sounds.py and kept
   // in shared/bots/sounds: served the way the typefaces are, immutable, each URL carrying its file's hash.

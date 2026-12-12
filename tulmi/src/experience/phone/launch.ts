@@ -359,9 +359,10 @@ export function dropArt(name: string): boolean {
  * Xobe's header draws the face for it, bots/screens/shell/modeHead.ts) is served the face look, format 3 (launchFace.ts), while
  * one is being served (a build that says BotFaces too: with the centre landing); every other build, including 8.9.2 and 8.9.3 as shipped, is served format 2 as it always was.
  */
-export function launchFlags(face = false, botFaces = false): Record<string, unknown> {
-  // A build that also says BotFaces is served the same look with its landing at the top centre (faceLookFor); the others, the left one.
-  const c = activeLaunch(), look = (face ? faceLookFor(face && botFaces) : null) ?? activeGlasses();
+export function launchFlags(face = false, botFaces = false, screenWidth?: number): Record<string, unknown> {
+  // Every LaunchFace build lands at the top centre (faceLookFor): a BotFaces one from the screen's middle, the others from the
+  // left of their own screen; one that cannot be told where the middle is gets the glasses look, which dissolves.
+  const c = activeLaunch(), look = (face ? faceLookFor(botFaces, screenWidth) : null) ?? activeGlasses();
   return { ...(c ? { "app.launch": c } : {}), ...(look ? { "app.splash.look": look } : {}) };
 }
 
