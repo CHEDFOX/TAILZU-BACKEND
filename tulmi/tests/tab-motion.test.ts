@@ -55,6 +55,9 @@ const busy = { ...live, needs: 2, workingColor: "#4F7A3A" };
 const calm = { ...live, needs: 0, workingColor: undefined };
 const walk = (n: Node, out: Node[] = []): Node[] => { out.push(n); (n.children ?? []).forEach((c) => walk(c, out)); return out; };
 const loops = (n: Node): Record<string, { k: K[]; loop: boolean }> => (n.motion as { loop: Record<string, { k: K[]; loop: boolean }> }).loop;
+type Sh = { fill?: string; stroke?: string; d?: string };
+const shapesOf = (n: Node): Sh[] => (n.props?.shapes ?? []) as Sh[];
+const isCover = (n: Node): boolean => shapesOf(n).length === 1 && shapesOf(n)[0].fill === "#ffffff" && !shapesOf(n)[0].stroke;
 const moving = (n: Node): Node[] => walk(n).filter((x) => x.motion);
 
 describe("tab icon motion: what is sent is within the phone's limits", () => {
@@ -78,8 +81,10 @@ describe("tab icon motion: what is sent is within the phone's limits", () => {
             expect(L).toBeGreaterThanOrEqual(24);
             // seamless: the last key is the first, and the first is the rest pose
             expect(ks[ks.length - 1][1], name).toBe(ks[0][1]);
+            // the first key is the rest pose: only a cover (white, scaleX) rests at 0 or 1 by what it hides; nothing else moves off 0 / 1
+            const covers = tab === "activity" && name === "scaleX" && isCover(node);
             const rest = name === "scaleX" || name === "opacity" ? 1 : 0;
-            if (!(tab === "activity" && name === "opacity" && node.type === "Stack")) expect(Math.abs(ks[0][1] - rest) < 1e-9 || (tab === "activity" && name === "opacity"), `${tab}.${name} rest`).toBe(true);
+            expect(covers || Math.abs(ks[0][1] - rest) < 1e-9 || name === "opacity", `${tab}.${name} rest`).toBe(true);
             let last = -1;
             for (const k of ks) {
               expect(Number.isFinite(k[0]) && Number.isFinite(k[1])).toBe(true);
@@ -114,7 +119,8 @@ describe("tab icon motion: what is sent is within the phone's limits", () => {
       for (const node of moving(animatedTabIcon(tab, busy))) {
         for (const [name, tr] of Object.entries(loops(node))) {
           const v = tr.k[0][1];
-          if (name === "opacity") expect([0, 1]).toContain(v);   // the turning page rests visible; the pen rests on the middle line
+          if (name === "opacity") expect([0, 1]).toContain(v);   // the pen's line rests hidden, the middle line's colour shows
+          else if (name === "scaleX" && tab === "activity" && isCover(node)) expect([0, 1]).toContain(v);  // a cover: 0 shows its line, 1 hides the left page's third
           else expect(v).toBe(name === "scaleX" ? 1 : 0);
         }
       }
@@ -187,6 +193,14 @@ describe("the balloons", () => {
 });
 
 describe("the book", () => {
+  it("never draws a line half see-through: every opacity key is 0 or 1, and no line node is ever scaled", () => {
+    for (const node of moving(animatedTabIcon("activity", busy))) {
+      const tr = loops(node);
+      if (tr.opacity) for (const k of tr.opacity.k) expect([0, 1]).toContain(k[1]);
+      const isLine = shapesOf(node).length === 1 && /^M14\.2 /.test(shapesOf(node)[0].d ?? "");
+      if (isLine) expect(tr.scaleX).toBeUndefined();
+    }
+  });
   it("the right page turns through 0 to -1 about the spine and lands, and the ribbon only exists when something needs you", () => {
     const icon = animatedTabIcon("activity", busy);
     const page = moving(icon).find((n) => loops(n).skewY)!;

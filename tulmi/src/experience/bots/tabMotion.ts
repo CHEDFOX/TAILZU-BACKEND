@@ -399,13 +399,17 @@ export const BOOK_SECONDS = 32;
 /** One turn of the book takes this long, and four fit the loop. */
 const CYCLE = 8;
 const CYCLES = BOOK_SECONDS / CYCLE;
-/** Moments inside one cycle, in seconds: when the page starts to turn, when each line starts, how long a pen stroke is, the clean-up at the end. */
-const T = { turn: 0.9, write: [2.1, 3.4, 4.7], pen: 0.95, fadeOutAt: 6.25, fadeOutEnd: 6.6, reset: 6.65, resetEnd: 6.8, fadeInAt: 6.85, fadeInEnd: 7.2 };
+/**
+ * Moments inside one cycle, in seconds: the page starts to turn, the left page's third line is let show under the landed page,
+ * each right-page line starts being written, how long a stroke is, the landed page is put back, and the third left line is wiped.
+ */
+const T = { turn: 0.9, land: 2.4, write: [2.1, 3.4, 4.7], pen: 0.95, reset: 6.25, wipe: 6.3, wipeEnd: 6.8 };
 
 const BOOK_PAGES = ["M12 7C10.2 5.6 7.3 5 3.2 5.3v12.9c4.1-.3 7 .3 8.8 1.8", "M12 7c1.8-1.4 4.7-2 8.8-1.7v12.9c-4.1-.3-7 .3-8.8 1.8", "M12 7v13"];
 const BOOK_LEFT_LINES = ["M5.6 9c1.6 0 3 .3 4.2.9", "M5.6 12c1.6 0 3 .3 4.2.9"];
+/** The left page's third line, which the turned page brings over; the still glyph has none, so it is covered at rest. */
+const LEFT_THIRD = "M5.6 15c1.6 0 3 .3 4.2.9";
 const LINE_Y = [9, 12, 15];
-/** A right-page line, starting at its left end (14.2) so that scaling it about its own box centre draws it from that end. */
 const lineD = (y: number): string => `M14.2 ${y + 0.9}c1.2-.6 2.6-.9 4.2-.9`;
 const LINE_HALF = 5.3;
 const BOOK_RIBBON = "M15.6 18h1.8v4.6l-.9-1.1-.9 1.1z";
@@ -424,7 +428,7 @@ function simPage(L: number): { scale: Float64Array; skew: Float64Array; jumps: n
   let th = 0, om = 0, c = 0, cv = 0;
   for (let i = 0; i <= n; i++) {
     const local = (i * DT) % CYCLE;
-    if (local < T.turn || local >= T.resetEnd) { th = 0; om = 0; }
+    if (local < T.turn) { th = 0; om = 0; }
     else if (local < T.reset) {
       const since = local - T.turn;
       const wind = since < windFor ? windPeak * Math.sin((Math.PI * since) / windFor) ** 2 : 0;
@@ -433,7 +437,8 @@ function simPage(L: number): { scale: Float64Array; skew: Float64Array; jumps: n
       if (th < 0) { th = 0; om = Math.max(0, om); }
       if (th > Math.PI) { th = Math.PI; om = -om * bounce; }
     } else {
-      // Gone from the left by now (faded out): it is put back flat on the right in one step, unseen.
+      // The landed page is the same drawing as the left page under it, so it can be lifted off and put back flat on the right in
+      // one step (the right page, written by now, is the same drawing too): nothing changes on screen, and nothing fades.
       if (th !== 0) { th = 0; om = 0; if (i > 0) jumps.push(i - 1); }
     }
     scale[i] = Math.cos(th);
@@ -470,55 +475,67 @@ function simRibbon(L: number): Float64Array {
   return out;
 }
 
-/** The five pieces of the book that move, as keys. */
-function bakeBook(L: number): { pageScale: Key[]; pageSkew: Key[]; pageFade: Key[]; ribbon: Key[]; written: Key[][]; pen: { x: Key[]; y: Key[]; fade: Key[]; row: Key[] } } {
+/**
+ * WRITING WITHOUT SCALING A LINE. A thick round-capped stroke squashed in X shows as a blob, so a line is never scaled. It is
+ * drawn whole and still, and a WHITE COVER over it hides it: a plain white rectangle (no stroke, inside the page's own outline,
+ * about 1.2 units beyond the line for its caps) that shrinks in X about its RIGHT end, so the line is uncovered from left to
+ * right with its caps intact. The cover's box is centred on that right end, which is how the pivot is chosen (no client has an
+ * origin). Hiding a line again is a step of the cover back to full size, done while the turning page is over it.
+ */
+const COVER = { from: 13, to: 19.6, up: 1.2, down: 2.1 };
+const coverShape = (y: number, from = COVER.from, to = COVER.to): SvgShape => ({ d: `M${from} ${y - COVER.up}H${to}V${y + COVER.down}H${from}z`, fill: PAPER });
+/** A cover as a node: a box twice as wide as the rectangle, centred on the rectangle's right end. */
+const coverPiece = (y: number, motion: NodeMotion, from = COVER.from, to = COVER.to): Node =>
+  piece(from, y - COVER.up, 2 * (to - from), COVER.up + COVER.down, [coverShape(y, from, to)], motion);
+
+/** The moving pieces of the book as keys. Steps only where something is hidden; nothing is ever half see-through. */
+function bakeBook(L: number) {
   const page = simPage(L);
-  const fade: Key[] = [[0, 1]];
-  const written: Key[][] = [[], [], []];
-  const penY: Key[] = [[0, 0]], penFade: Key[] = [[0, 1]], penRow: Key[] = [[0, 1]];
+  const cover: Key[][] = [[], [], []];
+  const third: Key[] = [], penY: Key[] = [], penCover: Key[] = [], penOn: Key[] = [[0, 0]], mark: Key[] = [[0, 1]];
   const lines = T.write;
   for (let c = 0; c < CYCLES; c++) {
-    const at = (s: number) => c * CYCLE + s;
-    // The page that has landed on the left is put away, then a copy of the written page comes back onto the right.
-    fade.push([at(T.fadeOutAt), 1], [at(T.fadeOutEnd), 0, "inout"], [at(T.fadeInAt), 0], [at(T.fadeInEnd), 1, "inout"]);
-    for (let i = 0; i < 3; i++) {
-      // Under the lifting page the written lines vanish (the page covers them), then are written one after another.
-      written[i].push([at(T.turn), 0, "step"], [at(lines[i]), 0], [at(lines[i] + T.pen), 1, "inout"]);
-    }
-    // The pen, in the bot's colour: gone while the page turns, hopping to each line as it starts, then back to the middle.
-    penFade.push([at(T.turn), 1], [at(T.turn + 0.15), 0, "inout"], [at(lines[0]), 1, "step"], [at(lines[2] + T.pen + 0.1), 1], [at(lines[2] + T.pen + 0.4), 0, "inout"], [at(T.fadeInAt), 0], [at(T.fadeInEnd), 1, "inout"]);
+    const at = (x: number) => c * CYCLE + x;
+    const end = lines[2] + T.pen;
+    for (let i = 0; i < 3; i++) cover[i].push([at(T.turn), 1, "step"], [at(lines[i]), 1], [at(lines[i] + T.pen), 0, "inout"]);
+    third.push([at(T.land), 0, "step"], [at(T.wipe), 0], [at(T.wipeEnd), 1, "inout"]);
+    // The pen: the coloured copy of each line in turn, uncovered by its own cover, hopping line to line; the middle line's colour
+    // (the still glyph's rest) is put back when the last line is done.
     for (let i = 0; i < 3; i++) {
       penY.push([at(lines[i]), (LINE_Y[i] - LINE_Y[1]) * S, "step"]);
-      penRow.push([at(lines[i]), 0, "step"], [at(lines[i] + T.pen), 1, "inout"]);
+      penCover.push([at(lines[i]), 1, "step"], [at(lines[i] + T.pen), 0, "inout"]);
     }
-    penY.push([at(lines[2] + T.pen + 0.45), 0, "step"]);
-    penRow.push([at(T.turn + 0.2), 0, "step"]);
+    penY.push([at(end + 0.1), 0, "step"]);
+    penOn.push([at(lines[0]), 1, "step"], [at(end), 0, "step"]);
+    mark.push([at(T.turn), 0, "step"], [at(end), 1, "step"]);
   }
   return {
     pageScale: fit({ v: page.scale, jumps: page.jumps }, 0.01, "page scale"), pageSkew: fit({ v: page.skew, jumps: [] }, 0.3, "page skew"),
-    pageFade: keys(L, fade), ribbon: fit({ v: simRibbon(L), jumps: [] }, 0.25, "ribbon"),
-    written: written.map((w) => keys(L, [[0, 1], ...w])),
-    pen: { x: [], y: keys(L, penY), fade: keys(L, penFade), row: keys(L, penRow) },
+    ribbon: fit({ v: simRibbon(L), jumps: [] }, 0.25, "ribbon"),
+    cover: cover.map((k) => keys(L, [[0, 0], ...k])), third: keys(L, [[0, 1], ...third]),
+    pen: { y: keys(L, [[0, 0], ...penY]), cover: keys(L, [[0, 0], ...penCover]), on: keys(L, penOn) }, mark: keys(L, mark),
   };
 }
 
 function bookIcon(live: TabLive): Node {
   const b = baked().book;
-  const still = [...BOOK_PAGES.map((d) => pen({ d })), ...BOOK_LEFT_LINES.map((d) => pen({ d }))];
+  // Everything that is still: the page outlines, the spine, the left page's two lines and the right page's three, whole.
+  const still = [...BOOK_PAGES.map((d) => pen({ d })), ...BOOK_LEFT_LINES.map((d) => pen({ d })), pen({ d: LEFT_THIRD }), ...LINE_Y.map((y) => pen({ d: lineD(y) }))];
   const layers: Node[] = [piece(0, 0, 24, 24, still)];
-  // The three right-page lines, each in a box centred on its left end so that growing it in X writes it left to right.
-  LINE_Y.forEach((y, i) => layers.push(piece(14.2 - LINE_HALF, y - 1.2, 2 * LINE_HALF, 3.2, [pen({ d: lineD(y) })], loopOf({ scaleX: b.written[i] }))));
-  // The turning page: the right page and its three lines, filled white so it hides what is under it, in a box centred on
-  // the spine so that a scale of 1 to -1 swings it over onto the left.
-  const page: SvgShape[] = [
-    pen({ d: `${BOOK_PAGES[1]}z`, fill: PAPER }),
-    ...LINE_Y.map((y) => pen({ d: lineD(y) })),
-  ];
-  layers.push(piece(12 - 9.8, 4, 19.6, 17, page, loopOf({ scaleX: b.pageScale, skewY: b.pageSkew, opacity: b.pageFade })));
-  // A working bot: one pen line, 2.0 thick in its colour, on top of the page; its rest is the middle line, as in the still glyph.
+  LINE_Y.forEach((y, i) => layers.push(coverPiece(y, loopOf({ scaleX: b.cover[i] }))));
+  layers.push(coverPiece(LINE_Y[2], loopOf({ scaleX: b.third }), 4.4, 11));
+  // A working bot: its colour on the line being written, 2.0 thick, under the turning page (which hides it at rest).
   if (live.workingColor) {
-    layers.push(piece(14.2 - LINE_HALF, 12 - 1.2, 2 * LINE_HALF, 3.2, [pen({ d: lineD(12), stroke: live.workingColor, strokeWidth: 2 })],
-      loopOf({ translateY: b.pen.y, scaleX: b.pen.row, opacity: b.pen.fade })));
+    layers.push(piece(14.2 - LINE_HALF, 12 - 1.2, 2 * LINE_HALF, 3.2, [pen({ d: lineD(12), stroke: live.workingColor, strokeWidth: 2 })], loopOf({ translateY: b.pen.y, opacity: b.pen.on })));
+    layers.push(coverPiece(12, loopOf({ translateY: b.pen.y, scaleX: b.pen.cover })));
+  }
+  // The turning page: the right page and its three lines on white, in a box centred on the spine, so that a scale of 1 to -1 swings
+  // it over onto the left, where it is exactly the left page's drawing.
+  const page: SvgShape[] = [pen({ d: `${BOOK_PAGES[1]}z`, fill: PAPER }), ...LINE_Y.map((y) => pen({ d: lineD(y) }))];
+  layers.push(piece(12 - 9.8, 4, 19.6, 17, page, loopOf({ scaleX: b.pageScale, skewY: b.pageSkew })));
+  // The middle line in the bot's colour at rest (the still glyph's), above the page; gone while the page turns and is written.
+  if (live.workingColor) {
+    layers.push(piece(14.2 - LINE_HALF, 12 - 1.2, 2 * LINE_HALF, 3.2, [pen({ d: lineD(12), stroke: live.workingColor, strokeWidth: 2 })], loopOf({ opacity: b.mark })));
   }
   // Something needs you: the ribbon, always ink, hanging from the foot of the page and swinging about its top.
   if (live.needs > 0) {
