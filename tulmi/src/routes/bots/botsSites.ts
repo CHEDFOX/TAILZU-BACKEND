@@ -64,6 +64,7 @@ import { fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "
 import { suggestedSites } from "../../sites/catalog.js";
 import { countryParam } from "../../sites/region.js";
 import { SITE_ICON_PATH, readSiteIcon, siteIconUrl, warmSiteIcons } from "../../sites/icon.js";
+import { appForSite, switchedOnApps } from "../../sites/apps.js";
 import type { SearchOptions, SearchOutcome } from "../../web/search/engine.js";
 import type { Panels } from "../../sites/panel.js";
 import { SiteError, type Sites } from "../../sites/service.js";
@@ -144,6 +145,7 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
     // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
     const shown = results.slice(0, 8);
+    const apps = switchedOnApps();
     if (web) await warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 });
     else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
     // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
@@ -153,7 +155,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
       q: asked ? q : "", web: web && asked,
       results: shown.map((e) => {
         const icon = siteIconUrl(e.host);
-        return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}) };
+        // A site whose company runs its own server is added as that app (sites/apps.ts), not signed in to in a browser.
+        const own = appForSite(e.host, apps);
+        return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}), ...(own ? { app: own } : {}) };
       }),
     };
   }));
@@ -167,13 +171,15 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     const query = (req.query as Record<string, unknown> | undefined) ?? {};
     const cc = countryParam(query.cc);
     const rows = suggestedSites(cc, 16).map(fromCatalog);
+    const apps = switchedOnApps();
     await warmSiteIcons(rows.map((e) => e.host), { waitMs: 1_500 });
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
     return {
       cc: cc ?? "",
       results: rows.map((e) => {
         const icon = siteIconUrl(e.host);
-        return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}) };
+        const own = appForSite(e.host, apps);
+        return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}), ...(own ? { app: own } : {}) };
       }),
     };
   }));

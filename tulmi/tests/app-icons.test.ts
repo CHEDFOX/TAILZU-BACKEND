@@ -109,7 +109,8 @@ describe("the logos on disk", () => {
 
 describe("every app in the catalog has a logo or keeps its letter badge", () => {
   // Decided here, so a new app in the catalog is a choice: cut its logo, or add it to this list.
-  const BADGE = ["granola", "otter", "fireflies", "monday", "composio", "pipedream", "phone", "upi", "shopping", "play"];
+  // Zepto, Upstox and Dhan: no glyph in Simple Icons yet.
+  const BADGE = ["granola", "otter", "fireflies", "monday", "composio", "pipedream", "zepto", "upstox", "dhan", "phone", "upi", "shopping", "play"];
 
   it("the apps without a logo are the ones Simple Icons has no glyph for, or that are no one company's", () => {
     const every = [...CATALOG, ...ALWAYS_ON].map((c) => c.id);

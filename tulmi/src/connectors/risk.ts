@@ -61,8 +61,25 @@ function words(s: string): string[] {
     .map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
 }
 
+/**
+ * WHAT SPENDS WITHOUT SAYING "PAY". A shop's or a broker's server names its money moves after the thing, not the money:
+ * place_order, checkout_cart, confirm_order, create_trade, book_table. An order, a checkout or a trade that is placed,
+ * changed or called off is a payment here; so is booking a table, a seat, a ticket, a flight or a room. A look at one
+ * (get_order, track_order, list_trades) is still a read: the looking verb comes first.
+ */
+const SPEND_NOUN = new Set(["order", "checkout", "trade"]);
+const SPEND_VERB = new Set(["place", "submit", "confirm", "complete", "execute", "create", "modify", "update", "cancel", "checkout", "buy", "sell"]);
+const BOOKED = new Set(["table", "ticket", "seat", "flight", "hotel", "room", "event", "show", "reservation"]);
+
+function spends(ws: string[]): boolean {
+  if (READ_FIRST.has(ws[0] ?? "")) return false;
+  if (ws[0] === "checkout") return true;
+  if (ws.some((w) => SPEND_NOUN.has(w)) && ws.some((w) => SPEND_VERB.has(w))) return true;
+  return ws.includes("book") && ws.some((w) => BOOKED.has(w));
+}
+
 function tierOf(ws: string[], leading: boolean): Risk | undefined {
-  if (ws.some((w) => PAY.has(w))) return "pay";
+  if (ws.some((w) => PAY.has(w)) || (leading && spends(ws))) return "pay";
   if (ws.some((w) => DESTRUCTIVE.has(w))) return "destructive";
   if (ws.some((w) => SEND_STRONG.has(w))) return "send";
   if (ws.includes("draft")) return "write";

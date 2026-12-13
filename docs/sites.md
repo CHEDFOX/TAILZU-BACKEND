@@ -2,6 +2,10 @@
 
 `CLOUD_BROWSER`, off. Nothing here runs, and nothing is kept, until it is on.
 
+**A company's own MCP server comes first** (13 Dec 2026, [connectors-consumer.md](connectors-consumer.md)). Where the company
+behind a site runs one (Swiggy, Zomato, Zepto, Turkish Airlines, Wise), that is the way in: Add on the site opens its app in
+Connected apps once the app is switched on (`sites/apps.ts`). This browser is for the sites with no server of their own.
+
 Most of what people want checked lives behind a login on a site with no API, and never will have one: where the
 parcel is, whether the passport moved, what the bill is. Nobody is going to write a connector for a state
 electricity board. So instead of an integration per site, there is a browser per person, signed in once, read

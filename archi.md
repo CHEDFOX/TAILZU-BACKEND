@@ -359,6 +359,7 @@ ads/               Meta and Google Tag Manager events
 | The website's own pages (privacy, terms, support, pricing, delete account) | `tulmi/src/routes/site/policies/` (their look in `policies/shell.ts`); the pay page `routes/billing/pay.ts` |
 | Xode | `tulmi/src/code/` and `routes/code/`; jobs on Cloudflare in `jobs/` (docs/code-*.md, docs/cloudflare-jobs.md, docs/github-app.md) |
 | Connected apps | `tulmi/src/connectors/` |
+| Consumer apps over MCP (Swiggy, Zepto, Zomato, brokers, Turkish Airlines, Wise…) | `tulmi/src/connectors/catalog.ts` `CONSUMER_APPS`, `tulmi/src/sites/apps.ts`, docs/connectors-consumer.md |
 | Settings (env) | `tulmi/src/config.ts`, `.env.example` |
 | Knobs (labels and flags the apps read) | generated `experience/appKnobsData.ts` and `keyboardKnobsData.ts`, merged in `experience/appKnobs.ts`; live rules in `control/` |
 | Database | `tulmi/supabase/migrations/`, `tulmi/supabase/full_schema.sql` (docs/SUPABASE.md) |

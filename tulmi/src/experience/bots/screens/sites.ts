@@ -22,6 +22,7 @@ import {
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
 import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { appForSite, switchedOnApps } from "../../../sites/apps.js";
 import { rowLine } from "../../../sites/find.js";
 import { siteIconNode } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
@@ -134,6 +135,8 @@ const nameText = (content: string, bind?: string): Node => text(content, { size:
 const lineText = (content: string, bind?: string): Node => text(content, { size: 12, color: C.meta, lineHeight: 16, lines: 1, ...(bind ? { bind } : {}) });
 const connectButton = (onPress: ActionRef): Node => button("Add", onPress, { kind: "secondary", size: "md" });
 const signInAt = (url: string): ActionRef => ({ kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }) as ActionRef;
+/** A site with its own app (sites/apps.ts) is added there: Connected apps' own screen, signed in on the company's page. */
+const connectApp = (id: string): ActionRef => ({ kind: "navigate", screenId: SCREENS.appConnect, params: { id } }) as ActionRef;
 
 /**
  * THE SITES PEOPLE USE, READY BEFORE ANYBODY TYPES (catalog.ts suggestedSites, docs/sites.md "The directory"): the high-demand
@@ -144,14 +147,16 @@ const signInAt = (url: string): ActionRef => ({ kind: "navigate", screenId: SCRE
 function suggestedBlock(sites: readonly SiteEntry[], connected: ReadonlySet<string>, country?: string): Node | null {
   if (!sites.length) return null;
   const where = country ? countryName(country) : undefined;
+  const apps = switchedOnApps();
   const rows = sites.map((e) => {
     const face = siteIconNode(e.host, LOGO) ?? icon("link", { size: 18 });
     const on = connected.has(e.host);
+    const own = appForSite(e.host, apps);
     return siteRow({
       face: faceTile([face]),
       name: nameText(e.name),
       line: lineText(rowLine(e.category, e.host)),
-      connect: on ? null : connectButton(signInAt(e.signIn)),
+      connect: on ? null : connectButton(own ? connectApp(own) : signInAt(e.signIn)),
       connected: on ? meta("Added", { size: 12 }) : null,
     });
   });
@@ -215,7 +220,11 @@ function findBlock(suggested: Node | null): Node[] {
       name: nameText("", `${at}.name`),
       // What it is for and its host, so what they are about to sign in to is never a surprise.
       line: lineText("", `${at}.line`),
-      connect: { ...connectButton(signIn), visibleIf: { falsy: `${at}.connected` } },
+      connect: col([
+        { ...connectButton(signIn), visibleIf: { all: [{ falsy: `${at}.connected` }, { falsy: `${at}.app` }] } } as Node,
+        // Its company's own app, when the answer names one (sites/apps.ts).
+        { ...connectButton(connectApp(`$state.${at}.app`)), visibleIf: { all: [{ falsy: `${at}.connected` }, { truthy: `${at}.app` }] } } as Node,
+      ]),
       connected: { ...meta("Added", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
     });
     return { ...(i ? col([divider(), line]) : line), visibleIf: { truthy: `${at}.id` } } as Node;

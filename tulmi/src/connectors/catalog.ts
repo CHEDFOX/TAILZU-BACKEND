@@ -348,7 +348,138 @@ export const CATALOG: readonly ConnectorDef[] = [
     docs: "https://pipedream.com/docs/connect/mcp/users",
     notes: "The docs and the 2025-10-01 changelog give https://mcp.pipedream.net/v2 and \"OAuth authentication with a static URL\", but neither the transport nor how a client registers: the docs don't state it; live metadata offers dynamic client registration; try once live. The 401 names no resource_metadata and /.well-known/oauth-protected-resource/v2 is a 404; the root one names https://mcp.pipedream.com (register at /api/oauth/register, token auth none), and the SDK falls back to the root on that 404. An app not yet linked in Pipedream answers a tool call with a link to connect it, which reaches the planner only as text. remote.mcp.pipedream.net is the developer server: not this.",
   },
+  ...CONSUMER_APPS(),
 ];
+
+/**
+ * THE SERVICES PEOPLE BUY, EAT, TRAVEL AND SAVE WITH, IN THEIR OWN MCP SERVERS (docs/connectors-consumer.md).
+ *
+ * The way in to a consumer service is the company's own MCP server, signed in to as the person, never its web pages read
+ * in a browser (the App-environment's site path, which a site may refuse at any time). Only servers the COMPANY runs are
+ * here, read from its own docs and probed live on 2026-12-13 (an initialize, its 401 and its OAuth metadata; nobody signed
+ * in and no client was registered). Each acts on the person's own account. A server made for one assistant (a path with
+ * "claude" or another assistant's affiliate id in it) is not ours to use and is not here, nor is one that only searches
+ * with no account (those belong with the everyday tools, src/everyday/).
+ *
+ * WHY MOST ARE NOT `verified` YET. Every one of these registers a client on its own (dynamic registration, or a client
+ * document), which oauth.ts drives as it is. What stands between us and them is the COMPANY: most sign in only to the
+ * callbacks on their list (Claude's, ChatGPT's, VS Code's, localhost), so CONNECTOR_REDIRECT_URL has to be put on it, and
+ * some want a partner application first. `notes` says what each one asks for, and where. Switch one on
+ * (CONNECTORS_ENABLED_IDS) only after that, and one sign-in end to end.
+ *
+ * MONEY. These are the first apps whose tools spend: an order placed, a table or a ticket booked, a trade. risk.ts reads
+ * those as "pay", which asks the person every time, at every level, whatever the server's annotations say.
+ */
+function CONSUMER_APPS(): ConnectorDef[] {
+  const swiggyNotes = (what: string) =>
+    `${what} Docs name Streamable HTTP (stateless JSON: no Mcp-Session-Id, no SSE). OAuth 2.1 with PKCE S256 and dynamic client registration at https://mcp.swiggy.com/auth/register ("You don't need to apply for a client identifier"); token auth none; the person signs in with their phone number and a code. Access tokens last 5 days, refresh tokens 30 and rotate. One sign-in serves all four Swiggy servers (resource https://mcp.swiggy.com). NOT YET OURS: redirect URIs are matched exactly against Swiggy's list (Claude, ChatGPT, VS Code, Postman, localhost), and a new one is added through Builders Club (mcp.swiggy.com/builders/access, invite-based: staging first, production after 48 green hours; builders@swiggy.in), with partner terms and Swiggy's DPDP data terms (no training on its data; a DPA when answers are processed outside India). India only.`;
+  return [
+    {
+      id: "swiggy-food", name: "Swiggy", category: "Food",
+      oneLine: "Find restaurants and dishes, build a cart, order food and track it on Swiggy.",
+      aliases: ["swiggy", "swiggy food", "food", "food delivery", "khana", "khana mangwao", "restaurant", "biryani", "pizza"],
+      url: "https://mcp.swiggy.com/food", auth: "oauth", verified: false,
+      docs: "https://mcp.swiggy.com/builders/docs/",
+      notes: swiggyNotes("Food: restaurant and menu search, cart, coupons, addresses, placing the order (UPI, Swiggy Money, cash on delivery), order history and live tracking."),
+    },
+    {
+      id: "swiggy-instamart", name: "Swiggy Instamart", category: "Groceries",
+      oneLine: "Search groceries and household things, fill a cart and order them on Swiggy Instamart.",
+      aliases: ["instamart", "swiggy instamart", "groceries", "grocery", "sabzi", "doodh", "milk", "quick delivery"],
+      url: "https://mcp.swiggy.com/im", auth: "oauth", verified: false,
+      docs: "https://mcp.swiggy.com/builders/docs/",
+      notes: swiggyNotes("Instamart is at /im (the press release's /instamart is not in the docs; any path answers 401, so a 401 proves nothing). Product search, cart, checkout, orders and tracking."),
+    },
+    {
+      id: "swiggy-dineout", name: "Swiggy Dineout", category: "Going out",
+      oneLine: "Find restaurants to eat out at and book a table on Swiggy Dineout.",
+      aliases: ["dineout", "swiggy dineout", "reservation", "dinner out", "eat out"],
+      url: "https://mcp.swiggy.com/dineout", auth: "oauth", verified: false,
+      docs: "https://mcp.swiggy.com/builders/docs/",
+      notes: swiggyNotes("Dineout: restaurant search, offers, available slots and table booking."),
+    },
+    {
+      id: "swiggy-scenes", name: "Swiggy Scenes", category: "Going out",
+      oneLine: "Find events and shows near you and book tickets on Swiggy Scenes.",
+      aliases: ["scenes", "swiggy scenes", "shows", "concert", "gig"],
+      url: "https://mcp.swiggy.com/scenes", auth: "oauth", verified: false,
+      docs: "https://mcp.swiggy.com/builders/docs/start/developer/",
+      notes: swiggyNotes("Scenes, the fourth server, is in the developer quickstart (the overview page lists three): events, shows and ticket booking."),
+    },
+    {
+      id: "zepto", name: "Zepto", category: "Groceries",
+      oneLine: "Search groceries, fill a cart and order on Zepto, and see past orders.",
+      aliases: ["zepto", "groceries", "grocery", "instant delivery", "sabzi", "doodh"],
+      url: "https://mcp.zepto.co.in/mcp", auth: "oauth", verified: false,
+      docs: "https://github.com/zeptonow/mcp",
+      notes: "The docs show only `--transport http` and mcp-remote, never naming Streamable HTTP. Sign-in seen in live metadata only: auth server https://auth.zepto.co.in with dynamic client registration (/register), token auth none, PKCE S256, refresh tokens; scopes tools:read, tools:write and the UCP shopping scopes; the person signs in with an Indian phone number and a code. Tools: product search, cart, placing real orders (cash on delivery, a UPI link, cards, Zepto Cash), order history. NOT YET OURS: redirects are on Zepto's list (Claude, VS Code, Postman, localhost); a new one is asked for by raising an issue on the GitHub repo. India only.",
+    },
+    {
+      id: "zomato", name: "Zomato", category: "Food",
+      oneLine: "Find restaurants and dishes, build a cart, order food and track it on Zomato.",
+      aliases: ["zomato", "food", "food delivery", "khana", "restaurant"],
+      url: "https://mcp-server.zomato.com/mcp", auth: "oauth", verified: false,
+      docs: "https://github.com/Zomato/mcp-server-manifest",
+      notes: "The docs show only \"type\": \"http\" and mcp-remote. Live metadata: dynamic client registration at https://mcp-server.zomato.com/register, token auth none, PKCE S256, refresh tokens; the 401 names no resource_metadata, and the root /.well-known/oauth-protected-resource answers. Tools: restaurant search, menus, cart and its offers, checkout (a UPI QR or link), saved addresses, order history and tracking. NOT OURS: the README says \"We are not allowing any third party apps to be built on top of Zomato MCP right now due to security and legal considerations\" and to reach out for integration talks; redirects are on its list (Claude, ChatGPT, VS Code, Postman; no localhost). Do not switch on without a written yes from Zomato (Eternal). India only.",
+    },
+    {
+      id: "kite", name: "Zerodha Kite", category: "Investments",
+      oneLine: "See your Zerodha holdings, positions, funds, orders and quotes. Reads only.",
+      aliases: ["zerodha", "kite", "zerodha kite", "portfolio", "holdings", "stocks", "shares", "mutual funds"],
+      url: "https://mcp.kite.trade/mcp", auth: "oauth", verified: false,
+      docs: "https://github.com/zerodha/kite-mcp-server",
+      notes: "The README calls /mcp \"HTTP mode\" (mcp-go's streamable server) and recommends it over /sse, which now answers 404. Sign-in in live metadata only: dynamic client registration at https://mcp.kite.trade/register, token auth none, PKCE S256, authorization_code with no refresh token, so the person signs in through Kite again each trading day. The hosted server leaves out placing, changing and cancelling orders on purpose: portfolio, holdings, positions, margins, mutual funds, orders, trades, quotes and history only. No redirect list is published; try once live. India only, a Zerodha account.",
+    },
+    {
+      id: "upstox", name: "Upstox", category: "Investments",
+      oneLine: "See your Upstox holdings, positions, funds and orders. Reads only.",
+      aliases: ["upstox", "portfolio", "holdings", "stocks", "shares", "mutual funds"],
+      url: "https://mcp.upstox.com/mcp", auth: "oauth", verified: false,
+      docs: "https://upstox.com/developer/api-documentation/mcp-integration/",
+      notes: "The docs say only \"over HTTP\". Live metadata: dynamic client registration at https://mcp.upstox.com/register, token auth none allowed, PKCE S256, refresh tokens; client_id_metadata_document_supported false. The docs say a person authorises again every day and that it \"cannot place orders\": holdings, orders, positions, mutual funds, funds and profile, for analysis only. No redirect list is published; try once live. India only.",
+    },
+    {
+      id: "dhan", name: "Dhan", category: "Investments",
+      oneLine: "See your Dhan portfolio and funds, get quotes, and place, change or cancel orders.",
+      aliases: ["dhan", "dhan app", "portfolio", "holdings", "stocks", "shares", "trade"],
+      url: "https://mcp.dhan.co/mcp", auth: "oauth", verified: false,
+      docs: "https://docs.dhanhq.co/markdown/mcp/getting-started/installation.md",
+      notes: "The docs name \"Streamable HTTP\" (ChatGPT's setup) and say no pre-registered client id is needed; live metadata (seen by the research run) gives dynamic client registration at https://mcp.dhan.co/register, token auth none, PKCE S256, refresh tokens. Tools read the portfolio, funds, holdings and positions, and place, modify and cancel orders (Super Orders too); live quotes need Dhan's Data API plan. No redirect list is published. On 2026-12-13 a probe from a US address got 403 from its web server, so it may answer only from India: try once live from our own servers. India only (NSE, BSE, MCX).",
+    },
+    {
+      id: "turkish-airlines", name: "Turkish Airlines", category: "Travel",
+      oneLine: "Search Turkish Airlines flights and fares, see your bookings and baggage, and get upgrade and stopover offers.",
+      aliases: ["turkish airlines", "turkish", "thy", "miles and smiles", "flight", "flights", "pnr", "baggage"],
+      url: "https://mcp-app.turkishtechlab.com/mcp", auth: "oauth", verified: false,
+      docs: "https://mcp.turkishtechlab.com/",
+      notes: "The page says \"Any client that speaks Streamable HTTP\"; the person signs in with Miles&Smiles. Live metadata: auth server https://mcp-app.turkishtechlab.com/ with dynamic client registration (/register) AND client_id_metadata_document_supported true, token auth none, PKCE S256; scopes profile:read, bookings:read, flights:search. Tools search flights and fare calendars, read a booking (by PNR), baggage allowance, upgrade offers (a payment LINK, paid on their site), stopovers and hotel packages; nothing is paid in the chat. How it treats a client nobody listed is not documented: try once live. Worldwide.",
+    },
+    {
+      id: "wise", name: "Wise", category: "Money",
+      oneLine: "See your Wise balances, recipients, activity and live exchange rates, and get a quote. Reads only.",
+      aliases: ["wise", "transferwise", "exchange rate", "transfer abroad", "balance", "multi currency"],
+      url: "https://mcp.wise.com/mcp", auth: "oauth", verified: false,
+      docs: "https://docs.wise.com/mcp/wise-mcp",
+      notes: "The docs say to choose Streamable HTTP. OAuth with PKCE at a Wise consent page where the person picks profiles and permission groups; access lasts 90 days. Live metadata: no registration endpoint, client_id_metadata_document_supported true, token auth none, so oauth.ts signs in with our client document (CONNECTOR_CLIENT_METADATA_URL). The docs list ChatGPT, Codex CLI and Claude Code as supported clients and ask that the T&Cs be read before connecting, so Wise may let in only clients it knows: try once live, and ask Wise if it refuses. Tools list profiles, balances, recipients and activity, and make quotes; nothing moves money. Worldwide where Wise is.",
+    },
+    {
+      id: "coinbase", name: "Coinbase", category: "Investments",
+      oneLine: "See your Coinbase portfolio and prices, and buy, sell or move crypto.",
+      aliases: ["coinbase", "crypto", "bitcoin", "btc", "ethereum", "eth"],
+      url: "https://agents.coinbase.com/mcp", auth: "oauth", verified: false,
+      docs: "https://docs.cdp.coinbase.com/coinbase-for-agents/overview",
+      notes: "Live metadata: auth server login.coinbase.com with dynamic client registration (/oauth2/register) and client documents; scopes include orders:create, trades:create and transfers:create. NOT YET OURS: the docs say \"Coinbase still approves clients through allowlisting, including DCR clients\" (ChatGPT, Claude, Perplexity and others listed); another client asks on Coinbase's Discord. Tools trade crypto, equities and derivatives and make payments: every one of those asks the person (risk.ts).",
+    },
+    {
+      id: "robinhood", name: "Robinhood", category: "Investments",
+      oneLine: "See your Robinhood positions, quotes and watchlists, and place trades.",
+      aliases: ["robinhood", "stocks", "shares", "portfolio", "watchlist", "trade"],
+      url: "https://agent.robinhood.com/mcp/trading", auth: "oauth", verified: false,
+      docs: "https://robinhood.com/us/en/support/articles/onboarding-an-external-agent/",
+      notes: "The docs name Streamable HTTP (Codex's steps). Live metadata: dynamic client registration at https://agent.robinhood.com/oauth/trading/register, token auth none, PKCE S256. The person needs Robinhood's separate agentic account. NOT YET OURS: the docs list the clients it works with (Claude, ChatGPT, Codex, Cursor, Perplexity and others, and \"any localhost platform\") and say to contact support to connect from another. Tools: quotes, positions, orders, watchlists, placing trades. US only.",
+    },
+  ];
+}
 
 /**
  * Apps that are simply there when CONNECTORS is on, with nothing to connect:

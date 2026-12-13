@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 13 Dec: CONSUMER SERVICES THROUGH THEIR OWN MCP SERVERS, NOT THE BROWSER
+
+Thirteen consumer apps in the connector catalog, each the company's own server, all off until named in CONNECTORS_ENABLED_IDS:
+Swiggy (food, Instamart, Dineout, Scenes), Zepto, Zomato, Zerodha Kite, Upstox, Dhan, Turkish Airlines, Wise, Coinbase, Robinhood.
+None is `verified`: most companies sign in only to callbacks on their list, so ours has to be added first (docs/connectors-consumer.md
+says who and how). risk.ts now reads placing an order, a checkout, a trade or a booking as a payment (always asks). intent.ts
+has food, groceries and portfolio jobs (an order of biryani no longer goes to an Amazon search). A directory site with a switched-on
+app is added through that app (sites/apps.ts). No migration.
+
+Holds: `tulmi/src/connectors/catalog.ts`, `intent.ts`, `risk.ts`, `tulmi/src/sites/apps.ts` (new), `routes/bots/botsSites.ts`,
+`experience/bots/screens/sites.ts`, tests (connectors-core, connector-routing and its cases, sites-panel, sites-screens),
+docs/connectors-consumer.md (new). Remove this item when it lands.
+
 ## 12 Dec: THE PHONE'S IDLE TAB ICONS MOVE, SERVER ONLY (no app update)
 
 Xobe's balloons sway on their strings and lift off the top of the cell once a loop, the Wall's bricks re-stack like a sliding puzzle, and

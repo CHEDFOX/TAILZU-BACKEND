@@ -49,6 +49,22 @@ describe("risk tiers", () => {
     for (const n of ["pay_invoice", "charge_customer", "purchase_plan", "transfer_funds"]) expect(riskOf({ name: n }), n).toBe("pay");
   });
 
+  it("calls placing, changing or calling off an order, a checkout or a trade a payment, and so is booking a seat", () => {
+    for (const n of ["place_order", "placeFoodOrder", "confirm_order", "submit_order", "checkout", "checkout_cart", "complete_checkout",
+      "create_order", "modify_order", "cancel_order", "create_trade", "book_table", "book_tickets", "book_flight", "buy_order"]) {
+      expect(riskOf({ name: n }), n).toBe("pay");
+    }
+    // Even when the server says it only reads.
+    expect(riskOf({ name: "place_order", annotations: { readOnlyHint: true } })).toBe("pay");
+    // Asks every time, at every level that lets it run at all.
+    expect(gate(riskOf({ name: "place_order" }), "send", true)).toBe("approve");
+    // A look at one is still a look; a cart, a calendar booking and a support ticket are not money.
+    for (const n of ["get_order", "get_order_history", "list_trades", "search_orders", "get_checkout"]) expect(riskOf({ name: n }), n).toBe("read");
+    for (const n of ["update_cart", "add_to_cart", "create_cart", "create_booking", "create_ticket", "create_table", "reorder_tasks", "track_order"]) {
+      expect(riskOf({ name: n }), n).not.toBe("pay");
+    }
+  });
+
   it("calls a name that opens with a looking verb a read, even with a message in it", () => {
     for (const n of ["get_message", "list_messages", "search_posts", "fetch_email", "find_replies"]) expect(riskOf({ name: n }), n).toBe("read");
   });
@@ -225,10 +241,12 @@ describe("the catalog", () => {
   const google = ["google-calendar", "google-docs", "google-tasks", "google-sheets", "google-forms", "google-classroom"];
   /** The MCP apps read on 2026-10-22, in the catalog's order (its order of usefulness). */
   const more = ["todoist", "calendly", "granola", "otter", "fireflies", "evernote", "clickup", "trello", "calcom", "airtable", "monday", "make", "composio", "pipedream"];
+  /** The consumer services' own servers, read and probed on 2026-12-13 (catalog.ts CONSUMER_APPS). */
+  const consumer = ["swiggy-food", "swiggy-instamart", "swiggy-dineout", "swiggy-scenes", "zepto", "zomato", "kite", "upstox", "dhan", "turkish-airlines", "wise", "coinbase", "robinhood"];
   const byId = (id: string) => CATALOG.find((c) => c.id === id)!;
 
   it("marks only the apps whose official docs confirm URL, transport and sign-in, and nothing is on until it is named", () => {
-    expect(CATALOG.map((c) => c.id)).toEqual(["notion", "linear", "github", "atlassian", "asana", "zapier", ...google, ...more]);
+    expect(CATALOG.map((c) => c.id)).toEqual(["notion", "linear", "github", "atlassian", "asana", "zapier", ...google, ...more, ...consumer]);
     expect(CATALOG.filter((c) => c.verified).map((c) => c.id)).toEqual(["notion", "linear", "zapier", ...google, "todoist", "granola", "evernote", "monday"]);
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length);
     expect(CATALOG.every((c) => c.docs?.startsWith("https://") && c.notes)).toBe(true);
@@ -264,10 +282,29 @@ describe("the catalog", () => {
     expect(enabledCatalog(enabledIds("monday, Todoist,trello")).map((c) => c.id)).toEqual(["todoist", "trello", "monday"]);
   });
 
+  it("adds each consumer service's own server, signed in as the person, and none of them as ready before the company lets us in", () => {
+    for (const id of consumer) {
+      const d = byId(id);
+      expect(d, id).toMatchObject({ auth: "oauth", verified: false });
+      expect(d.kind, id).toBeUndefined();
+      expect(d.preRegistered, id).toBeUndefined();
+      // Never a server made for one assistant: no "claude" or "chatgpt" in its address.
+      expect(d.url, id).not.toMatch(/claude|chatgpt|openai/i);
+      // Each says what stands in the way: a list of callbacks, a partner programme, or a live try.
+      expect(d.notes, id).toMatch(/NOT (?:YET )?OURS|try once live/);
+    }
+    // Swiggy's four servers share one sign-in, each at its own path.
+    expect(consumer.filter((id) => id.startsWith("swiggy-")).map((id) => new URL(byId(id).url).pathname)).toEqual(["/food", "/im", "/dineout", "/scenes"]);
+    // Zomato says no third-party apps: it says so where whoever switches it on will read it.
+    expect(byId("zomato").notes).toMatch(/not allowing any third party apps/);
+    // The brokers that only read say so in their one line, so nobody asks them to trade.
+    for (const id of ["kite", "upstox"]) expect(byId(id).oneLine, id).toMatch(/Reads only/);
+  });
+
   it("gives a new app no word a Google app or a hand-off already answers to", () => {
     const phrase = (s: string) => ` ${wordsOf(s).join(" ")} `;
     const theirs = [...CATALOG.filter((c) => c.provider === "google"), ...ALWAYS_ON].flatMap((c) => [c.name, ...c.aliases]).map(phrase);
-    for (const id of more) {
+    for (const id of [...more, ...consumer]) {
       for (const w of [byId(id).name, ...byId(id).aliases].map(phrase)) {
         for (const t of theirs) expect(t.includes(w) || w.includes(t), `${id}:${w}/${t}`).toBe(false);
       }

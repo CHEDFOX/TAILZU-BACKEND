@@ -209,6 +209,79 @@ const MCP_TOOLS: Record<string, ToolInfo[]> = {
     t("list_workflows", "List the user's Pipedream workflows."),
     t("run_workflow", "Trigger a workflow with a payload.", { workflow_id: "string" }),
   ],
+  // The consumer apps (catalog.ts CONSUMER_APPS): the shapes their docs describe, cut down to what routing needs.
+  "swiggy-food": [
+    t("search_restaurants", "Search restaurants and dishes near an address.", { query: "string", addressId: "string" }),
+    t("get_restaurant_menu", "Get a restaurant's menu.", { restaurantId: "string" }),
+    t("update_food_cart", "Add or change items in the food cart.", { restaurantId: "string", items: "array" }),
+    t("place_food_order", "Place the order in the cart.", { paymentMethod: "string" }),
+    t("track_food_order", "Track a food order.", { orderId: "string" }),
+  ],
+  "swiggy-instamart": [
+    t("search_products", "Search Instamart products near an address.", { query: "string", addressId: "string" }),
+    t("update_cart", "Add or change items in the Instamart cart.", { items: "array" }),
+    t("checkout", "Place the Instamart order in the cart.", { paymentMethod: "string" }),
+    t("get_orders", "List past Instamart orders."),
+  ],
+  "swiggy-dineout": [
+    t("search_restaurants_dineout", "Search restaurants to eat out at.", { query: "string" }),
+    t("get_available_slots", "Get a restaurant's open tables.", { restaurantId: "string", date: "string" }),
+    t("book_table", "Book a table.", { restaurantId: "string", slotId: "string", guests: "number" }),
+  ],
+  "swiggy-scenes": [
+    t("search_events", "Search events and shows.", { query: "string" }),
+    t("book_tickets", "Book tickets for an event.", { eventId: "string", quantity: "number" }),
+  ],
+  zepto: [
+    t("search_products", "Search Zepto products.", { query: "string" }),
+    t("add_to_cart", "Add a product to the cart.", { productId: "string", quantity: "number" }),
+    t("place_order", "Place the order in the cart.", { paymentMethod: "string" }),
+    t("get_order_history", "List past orders."),
+  ],
+  zomato: [
+    t("get_restaurants_for_keyword", "Search restaurants by dish or name.", { keyword: "string" }),
+    t("get_menu_items_listing", "Get a restaurant's menu.", { res_id: "number" }),
+    t("create_cart", "Create a cart with items.", { res_id: "number", items: "array" }),
+    t("checkout_cart", "Check out the cart and pay.", { cart_id: "string" }),
+    t("get_order_tracking_info", "Track an order.", { order_id: "string" }),
+  ],
+  kite: [
+    t("get_holdings", "Get the user's holdings."),
+    t("get_positions", "Get the user's open positions."),
+    t("get_margins", "Get the user's funds and margins."),
+    t("get_quotes", "Get quotes for instruments.", { instruments: "array" }),
+  ],
+  upstox: [
+    t("get_holdings", "Get the user's holdings."),
+    t("get_positions", "Get the user's positions."),
+    t("get_funds", "Get the user's funds."),
+  ],
+  dhan: [
+    t("get_holdings", "Get the user's holdings."),
+    t("get_positions", "Get the user's positions."),
+    t("place_order", "Place an order.", { securityId: "string", quantity: "number", transactionType: "string" }),
+  ],
+  "turkish-airlines": [
+    t("search_flights", "Search Turkish Airlines flights.", { origin: "string", destination: "string", date: "string" }),
+    t("get_booking_details", "Get a booking by its PNR and surname.", { pnr: "string", surname: "string" }),
+    t("get_booking_baggage_allowance", "Get the baggage allowance of a booking.", { pnr: "string", surname: "string" }),
+  ],
+  wise: [
+    t("wise_list_profiles", "List the user's Wise profiles."),
+    t("wise_list_multi_currency_accounts", "List balances.", { profileId: "number" }),
+    t("wise_get_exchange_rate", "Get the live exchange rate.", { source: "string", target: "string" }),
+    t("wise_create_quote", "Make a quote for a transfer.", { profileId: "number", source: "string", target: "string" }),
+  ],
+  coinbase: [
+    t("get_portfolio", "Get the user's portfolio."),
+    t("get_product_price", "Get a product's price.", { productId: "string" }),
+    t("create_order", "Create a buy or sell order.", { productId: "string", side: "string", size: "string" }),
+  ],
+  robinhood: [
+    t("get_positions", "Get the user's positions."),
+    t("get_quote", "Get a quote.", { symbol: "string" }),
+    t("place_order", "Place an order.", { symbol: "string", side: "string", quantity: "number" }),
+  ],
 };
 
 function toolsOf(id: string): ToolInfo[] {

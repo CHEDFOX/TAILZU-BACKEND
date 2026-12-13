@@ -82,6 +82,16 @@ const SPECS: Spec[] = [
   // above already.
   { id: "swiggy", slug: "swiggy", look: "dark" },
   { id: "zomato", slug: "zomato", look: "dark" },
+  // The consumer apps over MCP (catalog.ts CONSUMER_APPS): Swiggy's four servers wear Swiggy's mark.
+  { id: "swiggy-food", slug: "swiggy", look: "dark" },
+  { id: "swiggy-instamart", slug: "swiggy", look: "dark" },
+  { id: "swiggy-dineout", slug: "swiggy", look: "dark" },
+  { id: "swiggy-scenes", slug: "swiggy", look: "dark" },
+  { id: "kite", slug: "zerodha", look: "dark" },
+  { id: "turkish-airlines", slug: "turkishairlines", look: "dark" },
+  { id: "wise", slug: "wise", look: "dark" },
+  { id: "coinbase", slug: "coinbase", look: "dark" },
+  { id: "robinhood", slug: "robinhood", look: "dark" },
   { id: "bigbasket", slug: "bigbasket", look: "light" },
   { id: "paytm", slug: "paytm", look: "light" },
   { id: "phonepe", slug: "phonepe", look: "dark" },

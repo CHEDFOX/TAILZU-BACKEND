@@ -411,6 +411,26 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     expect(off.labels).not.toContain("App-environment");
   });
 
+  it("a suggested site with its own app switched on is added in Connected apps, and a found one says which app", async () => {
+    vi.stubEnv("CONNECTORS", "true");
+    vi.stubEnv("CONNECTORS_ENABLED_IDS", "swiggy-food");
+    resetConfigForTests();
+    try {
+      const on = await drawWith(PANEL_CAN, { "GET /v1/botsapp/bots/sites": { ...VIEW, logins: [] } });
+      expect(lintTree(on.s.root!)).toEqual([]);
+      const all = JSON.stringify(on.s);
+      // Swiggy, suggested in India, opens its app's own connect screen; Zomato, with no app switched on, its sign-in.
+      expect(all).toContain(`"screenId":"bots.app-connect","params":{"id":"swiggy-food"}`);
+      expect(all).toContain("https://www.zomato.com/login");
+      expect(all).not.toContain("https://www.swiggy.com/auth");
+      // A found row carries its app in the answer, and the right button shows for it.
+      expect(all).toContain('"id":"$state.found.results.0.app"');
+    } finally {
+      vi.unstubAllEnvs();
+      resetConfigForTests();
+    }
+  });
+
   it("a site is added by searching for it, and only with the panel", async () => {
     const fresh = { ...VIEW, canAdd: ["swiggy.com", "zomato.com"], logins: [{ site: "swiggy.com", who: "Rahul" }] };
     const on = await drawWith(PANEL_CAN, { "GET /v1/botsapp/bots/sites": fresh });

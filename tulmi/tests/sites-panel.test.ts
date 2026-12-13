@@ -547,6 +547,20 @@ describe("finding a site (GET .../sites/search)", () => {
     await app.close();
   });
 
+  it("a site whose company runs its own server is added as that app, once the app is switched on (sites/apps.ts)", async () => {
+    const { app, get } = await server();
+    // Off: Swiggy is signed in to in the browser, as before.
+    expect((await get("swiggy")).results[0]).not.toHaveProperty("app");
+    vi.stubEnv("CONNECTORS", "true");
+    vi.stubEnv("CONNECTORS_ENABLED_IDS", "swiggy-food, zepto");
+    resetConfigForTests();
+    expect((await get("swiggy")).results[0]).toMatchObject({ id: "swiggy", app: "swiggy-food" });
+    expect((await get("zepto")).results[0]).toMatchObject({ id: "zepto", app: "zepto" });
+    // Zomato's app is not switched on here: its own sign-in stays the way in.
+    expect((await get("zomato")).results[0]).not.toHaveProperty("app");
+    await app.close();
+  });
+
   it("any site typed as its address: its own row at once, opened as typed", async () => {
     const { app, get } = await server();
     const m = await get("fabindia.com");

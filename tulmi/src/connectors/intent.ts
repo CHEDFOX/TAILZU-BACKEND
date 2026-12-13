@@ -51,6 +51,7 @@ export type Job =
   | "calendar" | "booking-links" | "tasks" | "notes" | "wiki" | "docs" | "sheets" | "forms" | "classroom"
   | "issues" | "code" | "boards" | "meeting-notes"
   | "message" | "sms" | "email" | "call" | "pay" | "directions" | "places" | "ride" | "hotels" | "shopping"
+  | "food" | "groceries" | "portfolio"
   | "play" | "video-search";
 
 export type Verb = "read" | "free" | "create" | "move" | "delete" | "complete" | "append" | "send";
@@ -174,6 +175,8 @@ interface Product {
   jobs?: readonly Job[];
   /** A channel the person talks on, not a place they keep things, though reached through a hub (Slack). */
   channelApp?: boolean;
+  /** A service the person buys from (Swiggy, Zerodha): where money was spent, never where a note or an expense is kept. */
+  shop?: boolean;
 }
 
 const BEFORE = "(?:in|on|into|onto|to|from|via|using|use|through|with|my|our|mere|meri|mera)";
@@ -237,8 +240,22 @@ const PRODUCTS: readonly Product[] = [
   { label: "Threads", re: framed("threads", "posts?"), ids: ["threads"] },
   { label: "Booking.com", re: /\bbooking\.com\b|\bbooking dot com\b/, ids: ["booking"] },
   // Apps Tailzu has no way into: named, so nothing else stands in for them.
-  { label: "Swiggy", re: /\bswiggy\b/, ids: [], jobs: ["shopping"] },
-  { label: "Zomato", re: /\bzomato\b/, ids: [], jobs: ["shopping"] },
+  // The consumer apps with their own MCP servers (catalog.ts CONSUMER_APPS). Swiggy's servers by their own names first.
+  { label: "Swiggy Instamart", re: /\b(?:swiggy )?instamart\b/, ids: ["swiggy-instamart"], shop: true },
+  { label: "Swiggy Dineout", re: /\b(?:swiggy )?dine ?out\b/, ids: ["swiggy-dineout"], shop: true },
+  { label: "Swiggy Scenes", re: /\bswiggy scenes\b/, ids: ["swiggy-scenes"], shop: true },
+  { label: "Swiggy", re: /\bswiggy\b/, ids: ["swiggy-food"], shop: true },
+  { label: "Zomato", re: /\bzomato\b/, ids: ["zomato"], shop: true },
+  { label: "Zepto", re: /\bzepto\b/, ids: ["zepto"], shop: true },
+  { label: "Zerodha", re: /\bzerodha\b|\bkite (?:app|account|holdings|portfolio)\b|\b(?:on|in|my) kite\b/, ids: ["kite"], shop: true },
+  { label: "Upstox", re: /\bupstox\b/, ids: ["upstox"], shop: true },
+  // "dhan" is also a word (wealth): only as the app.
+  { label: "Dhan", re: framed("dhan", "app|account|holdings|portfolio|orders?|positions?"), ids: ["dhan"], shop: true },
+  { label: "Turkish Airlines", re: /\bturkish airlines?\b|\bmiles ?(?:&|and) ?smiles\b|\bthy\b/, ids: ["turkish-airlines"], shop: true },
+  // "wise" is a word: only as the app ("on wise", "wise account", "transferwise").
+  { label: "Wise", re: /\btransfer ?wise\b|\bwise\.com\b|\b(?:on|in|via|using|through|my) wise\b(?! (?:man|men|woman|words?|choice|decision|move|idea|enough|one|old)\b)|\bwise (?:account|balance|card|transfer)\b/, ids: ["wise"], shop: true },
+  { label: "Coinbase", re: /\bcoin ?base\b/, ids: ["coinbase"], shop: true },
+  { label: "Robinhood", re: /\brobin ?hood (?:app|account|portfolio|holdings|positions?)\b|\b(?:on|in|via|using|my) robin ?hood\b/, ids: ["robinhood"], shop: true },
   { label: "Ola", re: /\bola\b/, ids: [], jobs: ["ride"] },
   { label: "Rapido", re: /\brapido\b/, ids: [], jobs: ["ride"] },
   { label: "Outlook", re: /\boutlook\b/, ids: [], jobs: ["calendar", "email"] },
@@ -258,9 +275,9 @@ const PRODUCTS: readonly Product[] = [
   { label: "TickTick", re: /\btick ?tick\b/, ids: [], jobs: ["tasks"] },
   { label: "Google Drive", re: /\bgoogle drive\b/, ids: [], jobs: ["docs", "sheets"] },
   { label: "Dropbox", re: /\bdropbox\b/, ids: [], jobs: ["docs"] },
-  { label: "Blinkit", re: /\bblinkit\b/, ids: [], jobs: ["shopping"] },
-  { label: "Zepto", re: /\bzepto\b/, ids: [], jobs: ["shopping"] },
-  { label: "BigBasket", re: /\bbig ?basket\b/, ids: [], jobs: ["shopping"] },
+  { label: "Blinkit", re: /\bblinkit\b/, ids: [], jobs: ["groceries"] },
+  { label: "BigBasket", re: /\bbig ?basket\b/, ids: [], jobs: ["groceries"] },
+  { label: "Groww", re: /\bgroww\b/, ids: [], jobs: ["portfolio"] },
   { label: "Myntra", re: /\bmyntra\b/, ids: [], jobs: ["shopping"] },
   { label: "Netflix", re: /\bnetflix\b/, ids: [], jobs: ["play"] },
   { label: "Hotstar", re: /\bhotstar\b/, ids: [], jobs: ["play"] },
@@ -317,7 +334,7 @@ function findNamed(t: string, from = 0, until = t.length, own: readonly OwnApp[]
       if (!out.some((o) => o.label === p.label)) {
         out.push({
           label: p.label, ids: p.ids, phrase: core.trim(), via, at, framed, channel,
-          workspace: !!p.own || (p.ids.length > 0 && !handoff && !p.channelApp),
+          workspace: !!p.own || (p.ids.length > 0 && !handoff && !p.channelApp && !p.shop),
           ...(p.tool ? { tool: p.tool } : {}), ...(p.jobs ? { jobs: p.jobs } : {}),
         });
       }
@@ -467,6 +484,22 @@ function command(t: string): Read | null {
   if ((/\bhotels?\b(?! (?:management|industry|business|chain|career|jobs?|course|degree|staff|manager|school)\b)|\bhostels?\b|\bresorts?\b|\bhomestays?\b|\bplaces? to stay\b|\brooms? (?:in|dikhao|chahiye|book)\b|\bmein .{0,30}\brooms?\b/.test(t))
     && (/\b(?:in|near|at|around|close to|mein|me|for|book|find|show|search|look(?:ing)? for|get|need|want|cheap|budget|dikhao|chahiye|stay|nights?|raat)\b/.test(t) || DAY.test(t))) {
     return { job: "hotels", verb: "read" };
+  }
+  // A meal to order, groceries to get, a look at their investments: the consumer apps' own jobs (catalog.ts CONSUMER_APPS),
+  // asked before "something to buy", which would send biryani to Amazon.
+  if (starts(t, /^(?:order|get|bring)(?: me| us)? .{0,30}\b(?:food|khana|dinner|lunch|breakfast|biryani|pizza|burgers?|momos|dosa|thali|noodles)\b/)
+    || starts(t, /^(?:track|where(?:'s| is)) (?:my|the) (?:food|food order|order from (?:swiggy|zomato))\b/)
+    || /\b(?:khana|biryani|pizza) (?:order karo|order kar do|mangwa\w*|manga do|mangao)\b/.test(t)) {
+    return { job: "food", verb: /^(?:track|where)/.test(head(t)) ? "read" : "create" };
+  }
+  // Said as the ask ("order milk and eggs"), never inside a to-do ("add buy milk to todoist", "mark buy milk as done").
+  if (!/\b(?:grocery|groceries|shopping) list\b/.test(t)
+    && (starts(t, /^(?:order|buy|get)(?: me| us)? .{0,30}\b(?:groceries|grocery|sabzi|vegetables|veggies|fruits?|milk|doodh|eggs|bread|atta)\b/)
+      || /\b(?:groceries|sabzi|doodh|milk|atta) (?:mangwa\w*|manga do|mangao|order karo|order kar do)\b/.test(t))) {
+    return { job: "groceries", verb: "create" };
+  }
+  if (/\b(?:my|mera|meri|our) (?:stock |share |investment |trading )?(?:portfolio|holdings|positions|investments)\b|\bhow (?:are|is) my (?:stocks|shares|investments|portfolio)\b/.test(t)) {
+    return { job: "portfolio", verb: "read" };
   }
   // Something to buy: not "order these names alphabetically", "order of operations".
   if ((starts(t, /^(?:buy|order|shop for|purchase)\b(?! (?:of|these|this|that|them|it|the (?:list|names|rows|items|columns|results|data|steps|words|cards))\b)/)
@@ -682,6 +715,11 @@ export const JOB_APPS: Readonly<Record<Job, readonly string[]>> = {
   ride: ["uber"],
   hotels: ["booking"],
   shopping: ["shopping"],
+  // The consumer apps with their own servers (catalog.ts CONSUMER_APPS): Swiggy first where both are connected.
+  food: ["swiggy-food", "zomato"],
+  groceries: ["swiggy-instamart", "zepto"],
+  // Read-only servers first: a look at the portfolio needs none of the ones that trade.
+  portfolio: ["kite", "upstox", "dhan", "robinhood", "coinbase"],
   play: ["play"],
   "video-search": ["youtube"],
 };

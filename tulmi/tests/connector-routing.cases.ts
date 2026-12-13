@@ -50,7 +50,9 @@ export type Kind =
   | "message" | "email" | "call" | "pay" | "travel" | "shopping" | "play" | "social"
   | "named" | "overlap" | "followup" | "lookalike" | "nothing" | "not-connected"
   // Round two of the review: misspelt, two requests in one, an app named inside what is said, a question about apps.
-  | "typo" | "two-in-one" | "inside" | "opinion";
+  | "typo" | "two-in-one" | "inside" | "opinion"
+  // The consumer apps with their own servers: food, groceries, going out, money and a trip.
+  | "consumer";
 
 export interface RoutingCase {
   said: string;
@@ -404,6 +406,32 @@ export const CASES: RoutingCase[] = [
   { said: "book an ola to the airport", connected: NONE, expect: { app: null }, kind: "not-connected" },
   { said: "open a jira ticket for the login bug", connected: ["linear"], expect: { app: null }, kind: "not-connected" },
   { said: "add dentist to my outlook calendar at 4", connected: G, expect: { app: null }, kind: "not-connected" },
+  { said: "show my zerodha holdings", connected: G, expect: { app: null }, kind: "not-connected" },
+
+  // ------------------------------------------------------------ the consumer apps (catalog.ts CONSUMER_APPS)
+  { said: "order biryani from swiggy", connected: [...G, "swiggy-food"], expect: { app: "swiggy-food" }, kind: "consumer" },
+  { said: "order dinner", connected: [...G, "zomato"], expect: { app: "zomato" }, kind: "consumer" },
+  { said: "order pizza", connected: ["zomato", "swiggy-food"], expect: { app: "swiggy-food" }, kind: "consumer" },
+  { said: "order pizza on zomato", connected: ["zomato", "swiggy-food"], expect: { app: "zomato" }, kind: "consumer" },
+  { said: "where is my food order", connected: ["swiggy-food"], expect: { app: "swiggy-food" }, kind: "consumer" },
+  { said: "order milk and eggs", connected: ["swiggy-instamart", "zepto"], expect: { app: "swiggy-instamart" }, kind: "consumer" },
+  { said: "order groceries on instamart", connected: [...G, "swiggy-instamart"], expect: { app: "swiggy-instamart" }, kind: "consumer" },
+  { said: "order milk and bread on zepto", connected: ["swiggy-instamart", "zepto"], expect: { app: "zepto" }, kind: "consumer" },
+  { said: "book a table for 4 tonight on dineout", connected: ["swiggy-food", "swiggy-dineout"], expect: { app: "swiggy-dineout" }, kind: "consumer" },
+  { said: "find concerts this weekend on swiggy scenes", connected: ["swiggy-scenes"], expect: { app: "swiggy-scenes" }, kind: "consumer" },
+  { said: "show my zerodha holdings", connected: ["kite", "upstox"], expect: { app: "kite" }, kind: "consumer" },
+  { said: "how is my portfolio doing", connected: [...G, "upstox"], expect: { app: "upstox" }, kind: "consumer" },
+  { said: "check my positions on upstox", connected: ["kite", "upstox"], expect: { app: "upstox" }, kind: "consumer" },
+  { said: "what are my holdings on dhan", connected: ["dhan"], expect: { app: "dhan" }, kind: "consumer" },
+  { said: "find turkish airlines flights to istanbul next friday", connected: G, expect: { app: null }, kind: "not-connected" },
+  { said: "find turkish airlines flights to istanbul next friday", connected: [...G, "turkish-airlines"], expect: { app: "turkish-airlines" }, kind: "consumer" },
+  { said: "what's my wise balance", connected: ["wise"], expect: { app: "wise" }, kind: "consumer" },
+  { said: "what's bitcoin at on coinbase", connected: ["coinbase", "robinhood"], expect: { app: "coinbase" }, kind: "consumer" },
+  { said: "show my robinhood portfolio", connected: ["coinbase", "robinhood"], expect: { app: "robinhood" }, kind: "consumer" },
+  // A shop is where it was spent, not where the expense goes.
+  { said: "spent 450 on zepto today, add it to the expenses sheet", connected: [...G, "zepto"], expect: { app: "google-sheets", tool: "append_rows" }, kind: "inside" },
+  // "wise" and "dhan" are words before they are apps.
+  { said: "is it wise to call her now", connected: ["wise"], expect: { app: null }, kind: "lookalike" },
 ];
 
 /**
