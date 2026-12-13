@@ -270,6 +270,31 @@ describe("in the tab bar", () => {
     expect(motionNodes(animatedTabIcon("talk", busy)) + motionNodes(animatedTabIcon("wall", busy)) + motionNodes(animatedTabIcon("activity", busy))).toBeLessThanOrEqual(16);
   });
 
+  it("every tab page, built whole for a phone that declares its blocks, is let through the server's gate: never 'Open X0 again'", async () => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    const { SCREENS } = await import("../src/experience/bots/ids.js");
+    const { gateScreen } = await import("../src/experience/sdui2/gate.js");
+    // A phone of today: every block it has, the moving icons included. The Wall uses paint, which a page stating only `motion`
+    // left out: the gate refused the whole page and the phone was sent the "a piece of X0 is on its way" screen instead.
+    const ALL = ["expr", "templates", "rules", "defs", "motion", "gesture", "paint", "device", "local", "data", "shell", "list", "inputs", "media"];
+    for (const id of [SCREENS.talk, SCREENS.wall, SCREENS.activities, SCREENS.home].filter(Boolean)) {
+      const s = await buildBotsScreen({
+        screenId: id, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+        can: new Set(["LaunchFace", "Image", "Stack", "Text"]) as never, blocks: new Set(ALL) as never, desk: { pages: false, notes: false },
+      } as never, fakeDeps({}));
+      const r = gateScreen(s as never, { vocab: 2, blocks: ALL as never, client: "phone", platform: "android", runtime: "x" });
+      expect(r.errors, id).toEqual([]);
+      expect(r.served, id).toBe("screen");
+    }
+    // A page that uses a block besides the moving icons keeps still icons and says nothing, exactly as before them.
+    const painted = phonePage(phone(["motion", "paint"]), { tab: "wall", body: [{ type: "Stack", style: { backdropBlur: 12 } } as Node] });
+    if (lintScreen({ ...painted, needs: [] } as never).needs.includes("paint")) {
+      expect(painted.needs).toBeUndefined();
+      expect(motionNodes(painted.root)).toBe(0);
+    }
+  }, 60000);
+
   it("the window's sidebar is unchanged", async () => {
     const { sidebar } = await import("../src/experience/bots/kit.js");
     expect(motionNodes(sidebar(phone(["motion"], "desktop"), "talk"))).toBe(0);
