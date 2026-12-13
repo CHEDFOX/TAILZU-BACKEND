@@ -43,6 +43,7 @@ import { blipLoopFor, type BlipPose } from "./art.js";
 import { blipSize, blipUrl as blipLoopUrl } from "../blipLoops.js";
 import { icon, peekKey, statusMark, tabGlyph, tailzuMark, type IconName, type Mark, type TabId } from "./glyphs.js";
 import { animatedTabIcon } from "./tabMotion.js";
+import { vocab2 } from "../sdui2/build.js";
 import type { BotsLive, LiveBot, NeedsItem } from "./live.js";
 import { C, botLook, type BotLook } from "./palette.js";
 import { botRoute, SCREENS } from "./ids.js";
@@ -1606,7 +1607,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   const footer = [...(o.footer ?? []), ...(o.dock ?? [])];
   // pinBack: the back arrow over the scroll, in the page's own padding, so it never scrolls away.
   const pinBack = !!o.pinBack && !!o.back;
-  const root: Node = {
+  const pageOf = (moving: boolean): Node => ({
     type: "SafeArea",
     props: { edges: ["top"], barStyle: "dark-content" },
     style: { flex: 1, flexDirection: "column", backgroundColor: C.paper },
@@ -1629,13 +1630,17 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
           : { paddingHorizontal: 20, paddingTop: 8, paddingBottom: o.tab ? 22 : 16, gap: 12, backgroundColor: C.paper }),
         props: { keyboard: "above" },
       }] : []),
-      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: canTabMotion(ctx) })] : []),
+      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: moving })] : []),
     ],
-  };
-  // The moving icons are vocabulary 2: the page says it needs `motion`, which only a client that declared it is sent. It says it
-  // needs ONLY that, on purpose, and not whatever else a lint might read in the page: a client lacking any block a screen names
-  // draws the fallback instead of the page, and every other block on these pages stays exactly as off as it was before.
-  return o.tab && canTabMotion(ctx) ? { ...response(ctx, o, root), needs: ["motion"] } : response(ctx, o, root);
+  });
+  if (!(o.tab && canTabMotion(ctx))) return response(ctx, o, pageOf(false));
+  // The moving icons are vocabulary 2, and a page that states one block is held to all of them: the server's gate (sdui2/gate.ts)
+  // refuses a stated page that uses a block it leaves out, and the phone is sent "Open X0 again" instead of the page. So the page
+  // states everything it uses, and has the moving icons only while that is motion and the head's gesture, which this phone has.
+  // A page that also uses anything else (the Wall's paint) keeps still icons and is sent exactly as before, as vocabulary 1, so
+  // every other block on it stays as off as it always was.
+  const moving = vocab2(response(ctx, o, pageOf(true)), { needs: ["motion"] });
+  return (moving.needs ?? []).every((b) => (b === "motion" || b === "gesture") && hasBlock(ctx, b)) ? moving : response(ctx, o, pageOf(false));
 }
 
 /** The window's main column: the whole width beside the sidebar, up to this (only a very wide screen leaves room over). */

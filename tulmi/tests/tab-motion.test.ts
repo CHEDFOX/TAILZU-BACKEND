@@ -270,8 +270,90 @@ describe("in the tab bar", () => {
     expect(motionNodes(animatedTabIcon("talk", busy)) + motionNodes(animatedTabIcon("wall", busy)) + motionNodes(animatedTabIcon("activity", busy))).toBeLessThanOrEqual(16);
   });
 
+  it("every tab page, built whole for a phone that declares its blocks, is let through the server's gate: never 'Open X0 again'", async () => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    const { SCREENS } = await import("../src/experience/bots/ids.js");
+    const { gateScreen } = await import("../src/experience/sdui2/gate.js");
+    // A phone of today: every block it has, the moving icons included. The Wall uses paint, which a page stating only `motion`
+    // left out: the gate refused the whole page and the phone was sent the "a piece of X0 is on its way" screen instead.
+    const ALL = ["expr", "templates", "rules", "defs", "motion", "gesture", "paint", "device", "local", "data", "shell", "list", "inputs", "media"];
+    for (const id of [SCREENS.talk, SCREENS.wall, SCREENS.activities, SCREENS.home].filter(Boolean)) {
+      const s = await buildBotsScreen({
+        screenId: id, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+        can: new Set(["LaunchFace", "Image", "Stack", "Text"]) as never, blocks: new Set(ALL) as never, desk: { pages: false, notes: false },
+      } as never, fakeDeps({}));
+      const r = gateScreen(s as never, { vocab: 2, blocks: ALL as never, client: "phone", platform: "android", runtime: "x" });
+      expect(r.errors, id).toEqual([]);
+      expect(r.served, id).toBe("screen");
+    }
+    // A page that uses a block besides the moving icons keeps still icons and says nothing, exactly as before them.
+    const painted = phonePage(phone(["motion", "paint"]), { tab: "wall", body: [{ type: "Stack", style: { backdropBlur: 12 } } as Node] });
+    if (lintScreen({ ...painted, needs: [] } as never).needs.includes("paint")) {
+      expect(painted.needs).toBeUndefined();
+      expect(motionNodes(painted.root)).toBe(0);
+    }
+  }, 60000);
+
   it("the window's sidebar is unchanged", async () => {
     const { sidebar } = await import("../src/experience/bots/kit.js");
     expect(motionNodes(sidebar(phone(["motion"], "desktop"), "talk"))).toBe(0);
   });
+});
+
+describe("no page answers 'Open X0 again' when it has a page to give", () => {
+  it("every Bots screen, built for a phone with any of the blocks a phone may lack, is let through the server's gate", async () => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    const { SCREENS } = await import("../src/experience/bots/ids.js");
+    const { gateScreen } = await import("../src/experience/sdui2/gate.js");
+    const { TALK_API, TALK_EMPTY_API } = await import("../scripts/bots-render/samples/talk.js");
+    const ALL = ["expr", "templates", "rules", "defs", "motion", "gesture", "paint", "device", "local", "data", "shell", "list", "inputs", "media", "call"];
+    const phones = [ALL, ...ALL.filter((b) => b !== "motion" && b !== "gesture").map((b) => ALL.filter((x) => x !== b)), ["motion", "gesture"], ["motion"]];
+    const can = new Set(["LaunchFace", "Image", "Stack", "Text", "BotsKit"]);
+    const refused: string[] = [];
+    for (const blocks of phones) {
+      for (const id of Object.values(SCREENS)) {
+        for (const api of id === SCREENS.talk ? [TALK_API, TALK_EMPTY_API] : [{}]) {
+          let s;
+          try {
+            s = await buildBotsScreen({
+              screenId: id, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+              can: can as never, blocks: new Set(blocks) as never, desk: { pages: false, notes: false },
+            } as never, fakeDeps({ api: api as Record<string, unknown> }));
+          } catch { continue; }
+          const r = gateScreen(s as never, { vocab: 2, blocks: blocks as never, client: "phone", platform: "android", runtime: "x" });
+          if (r.served !== "screen") refused.push(`${id} without ${ALL.filter((b) => !blocks.includes(b)).join("+") || "nothing"}: ${r.missing.join("+")} ${r.errors[0] ?? ""}`);
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+    // A person's own thread: one answer longer than a phone takes in a single string (8 KB). The page with the head that turns
+    // was refused whole for it, and the phone showed "a piece of X0 is on its way"; now it is the page, its face drawn still.
+    const thread = (TALK_API as Record<string, any>)["GET /v1/botsapp/talk?limit=40"];
+    const long = { id: "long", role: "bot", text: "Here is the plan, step by step. ".repeat(400), at: 2e12, opens: [], approvals: [], paise: 0, by: "plan" };
+    const talk = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+      can: can as never, blocks: new Set(ALL) as never, desk: { pages: false, notes: false },
+    } as never, fakeDeps({ api: { ...TALK_API, "GET /v1/botsapp/talk?limit=40": { ...thread, turns: [...thread.turns, long] } } }));
+    expect(gateScreen(talk as never, { vocab: 2, blocks: ALL as never, client: "phone", platform: "android", runtime: "x" }).served).toBe("screen");
+    // ...and with the head that turns still on it: the long words went in pieces, not the page's blocks.
+    expect(talk.needs).toEqual(expect.arrayContaining(["motion", "gesture"]));
+    const { walk } = await import("../src/experience/bots/lint.js");
+    const nodes = walk(talk.root!) as Array<Record<string, any>>;
+    expect(nodes.some((n) => Array.isArray(n.gestures) && n.gestures.some((g: Record<string, unknown>) => g.kind === "drag"))).toBe(true);
+    // Every piece is a phone's string, and together they are the answer, word for word.
+    const shown = nodes.filter((n) => n.type === "Text" && String(n.props?.content ?? "").includes("step by step")).map((n) => String(n.props.content));
+    expect(shown.length).toBeGreaterThan(1);
+    for (const p of shown) expect(Buffer.byteLength(p)).toBeLessThanOrEqual(8192);
+    expect(shown.join(" ").replace(/\s+/g, " ").trim()).toBe(long.text.trim());
+    // Copy still copies the whole answer: the phone fills the pieces back in from the state (fill.ts fillText).
+    const copies = JSON.stringify(talk.root).match(/"text":"((?:\$state\.longWords\.[A-Za-z0-9_]+)+)"/g) ?? [];
+    expect(copies.length).toBeGreaterThan(0);
+    const state = (talk.state as Record<string, any>).longWords as Record<string, string>;
+    for (const c of copies) {
+      const filled = JSON.parse(`{${c}}`).text.replace(/\$state\.longWords\.([A-Za-z0-9_]+)/g, (_m: string, k: string) => state[k]!);
+      expect(filled.trim()).toBe(long.text.trim());
+    }
+  }, 300000);
 });

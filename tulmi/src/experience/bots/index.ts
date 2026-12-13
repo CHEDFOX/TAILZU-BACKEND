@@ -10,6 +10,8 @@
  * its area; this file does not change.
  */
 import { vocab2 } from "../sdui2/build.js";
+import { gateScreen } from "../sdui2/gate.js";
+import { fitLongWords } from "./fit.js";
 import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shared/types/sdui.js";
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { comingSoon, type BotsCtx, type Client } from "./kit.js";
@@ -246,9 +248,35 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?:
   const data = early && def.load ? await def.load(ctx, deps).catch(() => undefined) : first;
   if (timing && early) timing.rerun = true;
   const t2 = performance.now();
-  const out = withLiveTopics(statingGestures(await def.build(ctx, data)), ctx.params);
-  if (timing) timing.build = performance.now() - t2;
-  return out;
+  try {
+    return await drawLoaded(def, ctx, data);
+  } finally {
+    if (timing) timing.build = performance.now() - t2;
+  }
+}
+
+/** The builder, once the live reads and the load are in: long words fitted for a phone, and the gate's own question asked. */
+async function drawLoaded(def: BotsScreen, ctx: BotsCtx, data: unknown): Promise<ScreenResponse> {
+  const built = statingGestures(await def.build(ctx, data));
+  // A phone's page that asks for a block holds every string to 8 KB: long words go in pieces (fit.ts) rather than cost the page.
+  const made = ctx.client === "phone" && built.needs?.length ? fitLongWords(built) : built;
+  // NEVER "OPEN X0 AGAIN" FOR A PAGE THAT HAS ONE TO GIVE, as a last resort: anything still too much for a phone (a thread past
+  // a page's 512 KB, say) is the page again, plainly. The blocks a page asks for (the head that turns, the tab bar's moving
+  // icons) make it vocabulary 2, and the server's gate then holds it to every block it uses and to the phone's limits: one the page
+  // leaves out or this phone has not got, or too much of anything, and the phone is sent the "a piece of X0 is on its way" screen
+  // instead of the page. So the page is asked the gate's own question here, and when the answer is still no it is built again
+  // without the blocks: exactly the page it was before any of them, still, and whole.
+  if (ctx.blocks?.size && !letThrough(made, ctx)) {
+    const { blocks: _asked, ...plain } = ctx;
+    return withLiveTopics(statingGestures(await def.build(plain, data)), ctx.params);
+  }
+  return withLiveTopics(made, ctx.params);
+}
+
+/** Would the server's gate (sdui2/gate.ts) send this page to the phone it was built for, rather than its "open X0 again" screen? */
+function letThrough(s: ScreenResponse, ctx: BotsCtx): boolean {
+  const blocks = [...(ctx.blocks ?? [])] as Parameters<typeof gateScreen>[1]["blocks"];
+  return gateScreen(s, { vocab: 2, blocks, client: ctx.client === "desktop" ? "desktop" : "phone", ...(ctx.platform ? { platform: ctx.platform } : {}) }).served === "screen";
 }
 
 /** Where a screen's time went, in ms (filled in by buildBotsScreen when asked; never part of the screen). */
