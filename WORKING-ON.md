@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 13 Dec: SITES FOR THE PERSON'S OWN COUNTRY, AND THE SIGN-IN AS A FULL PAGE (server only, no app update)
+
+The site sign-in is a full page with a clean top bar (close, logo, name, padlock and address) and the site at full height, not a
+small card. The sites page says whose sites they are ("Sites for India · Change") and a picker changes it, kept on the account.
+The country is the chosen one, else the phone number's, else a clock only one country keeps (+5:30 is India even on an
+English (UK) phone), else the language tag and clock as before. IKEA, Apple, Samsung, FedEx, UPS, Dell, HP, Lenovo and Nike open at
+the person's country's own address where it answered 200. **Migration 0140** (`site_prefs`): until it is run, a chosen country
+lasts until the server restarts.
+
+Holds: `tulmi/src/sites/region.ts`, `src/sites/directory/local.ts`, `catalog.ts` (`signInFor`), `find.ts`, `store.ts`,
+`service.ts`, `routes/bots/botsSites.ts`, `routes/app/appScreens.ts`, `experience/bots/index.ts`, `kit.ts` (`browserPage`),
+`screens/sites.ts`, `ids.ts`, `shared/types/api.ts`, migration 0140, tests site-country, docs/sites.md. Remove this item when it lands.
+
 ## 13 Dec: CONNECTING AN APP STAYS IN THE APP (GitHub, Zapier and every connected app's sign-in)
 
 The sign-in page for a connected app, "Connect GitHub" for Xode (and "Open GitHub" to add repos), and "Open mcp.zapier.com" no

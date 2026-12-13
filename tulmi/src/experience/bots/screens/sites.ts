@@ -13,7 +13,7 @@
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta,
-  listCard, page, row, SCREENS, sectionLabel, seq, siteView, text, title,
+  listCard, listRow, page, row, SCREENS, sectionLabel, seq, siteView, text, title, browserPage, labelled, grow,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
 import {
@@ -21,7 +21,7 @@ import {
   loadPanel, loadSites, panelOrigin, signOutPath, sitesOn,
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
-import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { DIRECTORY_COUNTRIES, SIGN_IN_HANDOFFS, catalogFor, catalogSite, signInFor, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
 import { appForSite, switchedOnApps } from "../../../sites/apps.js";
 import { rowLine } from "../../../sites/find.js";
 import { siteIconNode } from "../../../sites/icon.js";
@@ -156,7 +156,7 @@ function suggestedBlock(sites: readonly SiteEntry[], connected: ReadonlySet<stri
       face: faceTile([face]),
       name: nameText(e.name),
       line: lineText(rowLine(e.category, e.host)),
-      connect: on ? null : connectButton(own ? connectApp(own) : signInAt(e.signIn)),
+      connect: on ? null : connectButton(own ? connectApp(own) : signInAt(signInFor(e, country))),
       connected: on ? meta("Added", { size: 12 }) : null,
     });
   });
@@ -257,7 +257,26 @@ function findBlock(suggested: Node | null): Node[] {
 }
 
 /** What the page reads before it is drawn: whether sites are on for them, and which sites they have connected already. */
-interface SitesLoad { on: boolean; connected: string[] }
+interface SitesLoad { on: boolean; connected: string[]; country?: string }
+
+/** The country this screen offers sites for: the one they chose, the phone number's, then the device's (sites/region.ts). */
+const countryFor = (ctx: BotsCtx, chosen?: string): string | undefined =>
+  countryOf({ ...(ctx.locale ? { locale: ctx.locale } : {}), tzOffsetMinutes: ctx.tzOffsetMinutes, ...(chosen ? { chosen } : {}), ...(ctx.phoneCountry ? { phoneCountry: ctx.phoneCountry } : {}) });
+
+/** A country's flag, drawn from its code ("IN" → 🇮🇳): the phone draws every one; the window's Windows would draw two letters, so it gets none. */
+const flagOf = (ctx: BotsCtx, cc: string): string =>
+  ctx.client === "desktop" || !/^[A-Z]{2}$/.test(cc) ? "" : String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+
+/** "Sites for India · Change": the country is said, and one tap changes it. */
+function countryLine(ctx: BotsCtx, cc: string | undefined): Node {
+  const name = cc ? countryName(cc) ?? cc : undefined;
+  const flag = cc ? flagOf(ctx, cc) : "";
+  return row([
+    text(name ? `${flag ? `${flag}  ` : ""}Sites for ${name}` : "Sites everybody uses", { size: 14, weight: 500, lines: 1, style: { flexShrink: 1 } }),
+    grow(),
+    text(name ? "Change" : "Choose your country", { size: 14, weight: 600, style: { textDecorationLine: "underline" } }),
+  ], { gap: 8, alignItems: "center", minHeight: 40 }, { kind: "navigate", screenId: SCREENS.siteCountry, params: cc ? { cc } : {} } as ActionRef);
+}
 
 /**
  * THE PAGE: A SEARCH, AND THE SITES PEOPLE USE UNDER IT. No checking and no list of what is signed in: what they connected is
@@ -268,15 +287,53 @@ function sitesPage(ctx: BotsCtx, d: SitesLoad): ScreenResponse {
   const head = title(ENV_HEAD);
   if (!d.on) return page(ctx, { title: ENV_NAME, body: [head, emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
   const body: Node[] = [head];
-  const cc = countryOf({ ...(ctx.locale ? { locale: ctx.locale } : {}), tzOffsetMinutes: ctx.tzOffsetMinutes });
+  const cc = countryFor(ctx, d.country);
   if (canLive(ctx) || canSiteView(ctx)) {
     const suggested = suggestedBlock(suggestedSites(cc, SUGGESTED), new Set(d.connected), cc);
-    body.push(...findBlock(suggested));
+    body.push(countryLine(ctx, cc), ...findBlock(suggested));
   }
   // The window has no browser of its own to sign in with yet: it says where to connect one.
   else if (ctx.client === "desktop") body.push(meta(`Open ${ENV_NAME} on your phone.`, { size: 13, color: C.idle, lines: 2 }));
   else body.push(meta(PANEL_NO_DRAW, { size: 13, color: C.idle, lines: 3 }));
   return page(ctx, { title: ENV_NAME, body, back: back(), state: { q: "", found: {}, cc: cc ?? "" } });
+}
+
+// ===================================================================== which country
+
+/**
+ * WHICH COUNTRY'S SITES: every country the directory has sites of, by name, the one in use ticked. A tap keeps it on the account
+ * (PUT /sites/country), so every device offers the same sites and opens them at the same country's addresses; "Work it out"
+ * goes back to the phone number's country, then the device's.
+ */
+function countryPage(ctx: BotsCtx): ScreenResponse {
+  // Switched off, there is no route to keep a country with: the page says so, as the sites page does.
+  if (!sitesOn(ctx.user?.id)) {
+    return page(ctx, { title: "Your country", body: [title("Your country"), emptyState({ title: "Not switched on", body: NONE_ALLOWED })], back: back() });
+  }
+  const current = typeof ctx.params.cc === "string" ? ctx.params.cc : "";
+  const choose = (cc: string): ActionRef => call("PUT", `${SITES_API}/country`, { cc }, {
+    ok: seq({ kind: "navigateBack" }, refresh),
+    fail: oops("Couldn't change that just now. Try again."),
+  });
+  const tick = (on: boolean): Node | undefined => (on ? icon("check", { size: 18 }) : undefined);
+  const all = [...DIRECTORY_COUNTRIES].map((cc) => ({ cc, name: countryName(cc) ?? cc })).sort((a, b) => a.name.localeCompare(b.name));
+  const rowOf = (c: { cc: string; name: string }): Node => {
+    const flag = flagOf(ctx, c.cc);
+    const right = tick(c.cc === current);
+    return listRow({ label: `${flag ? `${flag}  ` : ""}${c.name}`, onPress: choose(c.cc), chevron: false, ...(right ? { right } : {}) });
+  };
+  const mine = current ? all.find((c) => c.cc === current) : undefined;
+  return page(ctx, {
+    title: "Your country",
+    back: back(),
+    body: [
+      title("Your country"),
+      meta("The sites you're offered, and the addresses they open at, are this country's.", { size: 13, lines: 2 }),
+      ...(mine ? [listCard([rowOf(mine)], { title: "Now" })] : []),
+      listCard([listRow({ label: "Work it out for me", sub: "From your phone number, else this device", onPress: choose(""), chevron: false })]),
+      listCard(all.map(rowOf), { title: "All countries" }),
+    ],
+  });
 }
 
 // ===================================================================== signed in on the phone (SiteView)
@@ -305,17 +362,39 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
     ok: seq(toast(`${name} added`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
-  return page(ctx, {
+  // The site, the whole screen, as a browser shows it: its own page under a strip that says whose page it is.
+  return browserPage(ctx, {
     title: name,
-    body: [
-      siteView({
-        mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
-        hosts: [site, ...SIGN_IN_HANDOFFS], scripts: SCRIPTS,
-      }, { ctx, onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
-    ],
-    back: back(),
+    bar: browserBar(name, site, back()),
+    under: trustLine(name),
+    view: siteView({
+      mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
+      hosts: [site, ...SIGN_IN_HANDOFFS], scripts: SCRIPTS,
+    }, { ctx, onComplete: connected }),
+    nav: "settings",
   });
 }
+
+/**
+ * THE STRIP OVER A SITE: the way out, the site's own logo, its name, and a padlock with the address it is on, so what they are
+ * about to type a password into is never a guess. A browser's address bar, made small.
+ */
+export function browserBar(name: string, site: string, close: ActionRef): Node {
+  const logo = siteIconNode(site, 22) ?? icon("link", { size: 16 });
+  return row([
+    labelled(box([icon("close", { size: 20 })], { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", flexShrink: 0 }, close), "Close"),
+    box([logo], { width: 34, height: 34, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }),
+    col([
+      text(name, { size: 15, weight: 600, lineHeight: 19, lines: 1 }),
+      row([icon("lock", { size: 11, color: C.meta }), text(site, { size: 12, color: C.meta, lineHeight: 15, lines: 1 })], { gap: 4, alignItems: "center" }),
+    ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 }),
+  ], { gap: 10, alignItems: "center", paddingHorizontal: 10, paddingVertical: 8, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.divider, backgroundColor: C.paper });
+}
+
+/** One quiet line under the strip: how this works, in the words that matter (the password is theirs and the site's). */
+const trustLine = (name: string): Node =>
+  row([text(`Sign in the way you always do. Your password goes only to ${name}, never to X0 Bot.`, { size: 12, color: C.meta, lineHeight: 16, lines: 2 })],
+    { paddingHorizontal: 16, paddingVertical: 8, backgroundColor: C.surface });
 
 // ===================================================================== the panel: their own browser, drawn
 
@@ -375,9 +454,14 @@ export const sitesScreens: BotsScreen[] = [
     load: async (ctx, deps) => {
       if (!sitesOn(ctx.user?.id)) return { on: false, connected: [] };
       const sites = await loadSites(deps, ctx.user?.id);
-      return { on: true, connected: (sites?.logins ?? []).map((l) => l.site) };
+      return { on: true, connected: (sites?.logins ?? []).map((l) => l.site), ...(sites?.country ? { country: sites.country } : {}) };
     },
     build: (ctx, d) => sitesPage(ctx, d ?? { on: false, connected: [] }),
+  }),
+  screen<undefined>({
+    id: SCREENS.siteCountry,
+    load: () => Promise.resolve(undefined),
+    build: (ctx) => countryPage(ctx),
   }),
   screen<PanelOpened | undefined>({
     id: SCREENS.sitePanel,

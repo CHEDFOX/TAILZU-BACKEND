@@ -1046,6 +1046,8 @@ export interface SitesView {
   canAdd: string[];
   /** How many things one person may have being watched at once. */
   most: number;
+  /** The country they chose for their sites ("IN"), when they chose one (PUT /sites/country). */
+  country?: string;
 }
 
 

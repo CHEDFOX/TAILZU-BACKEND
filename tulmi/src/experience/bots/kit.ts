@@ -94,6 +94,8 @@ export interface BotsCtx {
    * a decision the server must make about what to offer (sites/region.ts: which country's sites come first), never for words.
    */
   locale?: string;
+  /** The country of the account's phone number (sites/region.ts countryOfPhone): the country only, never the number. */
+  phoneCountry?: string;
   /**
    * The asking device's window, in points (capabilities.device, appScreens.ts viewportOf). Absent when it did not say. Only for a
    * screen whose layout must be a whole screen tall in numbers (Chamen's reel: pages a screen tall, a drag that snaps by one).
@@ -1672,6 +1674,28 @@ export function deskPage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   const column = o.pinned?.length ? col([...o.pinned, backed], { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", position: "relative" }) : backed;
   const root = row([sidebar(ctx, o.tab ?? o.nav), column], { height: "100%", minHeight: 600, alignItems: "stretch", backgroundColor: C.paper });
   return response(ctx, o, root);
+}
+
+/**
+ * A PAGE THAT IS A BROWSER: a real site, edge to edge (a site's own sign-in, sites/ screens). No heading, no padding, no card and no
+ * scroll of ours around it: the site's page scrolls itself, the way it does in a browser. `bar` is the strip across the top (whose
+ * site this is, and the way out), `under` an optional line beneath it, `view` the site and grows to fill what is left. The phone:
+ * under the status bar, over the whole screen. The window: beside the sidebar, the whole height.
+ */
+export function browserPage(ctx: BotsCtx, o: { title: string; bar: Node; under?: Node; view: Node; nav?: string; state?: Record<string, unknown> }): ScreenResponse {
+  const view: Node = { ...o.view, style: { ...(o.view.style ?? {}), flexGrow: 1, flexShrink: 1, minHeight: 0 } };
+  const stack = [o.bar, ...(o.under ? [o.under] : []), view];
+  const opts: PageOpts = { title: o.title, body: [], keep: false, ...(o.state ? { state: o.state } : {}) };
+  if (ctx.client === "desktop") {
+    const column = col(stack, { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", gap: 0, backgroundColor: C.paper });
+    return response(ctx, opts, row([sidebar(ctx, o.nav), column], { height: "100%", minHeight: 600, alignItems: "stretch", backgroundColor: C.paper }));
+  }
+  return response(ctx, opts, {
+    type: "SafeArea",
+    props: { edges: ["top"], barStyle: "dark-content" },
+    style: { flex: 1, flexDirection: "column", backgroundColor: C.paper },
+    children: stack,
+  });
 }
 
 /** The window's sheet (PageOpts.sheet): the sidebar, then a wash with the body on one card, at most 960 wide, that scrolls inside. */

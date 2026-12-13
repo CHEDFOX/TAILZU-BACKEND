@@ -20,7 +20,7 @@
 import { mergePlaces, placesOf } from "./map.js";
 import { hostOf, mayUseCloudBrowser, serverBrowserOn, siteAllowed, siteOf, watchLimits } from "./gate.js";
 import { looksSignedOut, readCard, type ReadDeps } from "./read.js";
-import { catalogFor } from "./catalog.js";
+import { DIRECTORY_COUNTRIES, catalogFor } from "./catalog.js";
 import { cleanSession, type SiteSession } from "./session.js";
 import { findOrdersPage } from "./ordersPage.js";
 import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteLogin, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
@@ -232,6 +232,21 @@ export class Sites {
     // Signed out on THIS device: its own copy is dead, so it goes, and the device opens with the account's newest next time.
     if (read.outcome === "signed_out" && device) await this.store.forgetDeviceSession(userId, w.site, device).catch(() => undefined);
     return read;
+  }
+
+  /** The country they chose for their sites, or null (sites/region.ts countryOf puts it first). */
+  async country(userId: string): Promise<string | null> {
+    return this.store.country(userId).catch(() => null);
+  }
+
+  /** Choose the country their sites are offered and opened for: a known two-letter code, or null to go back to working it out. */
+  async setCountry(userId: string, raw: unknown): Promise<string | null> {
+    // A missing or empty code is "work it out again"; anything else must be a country the directory lists.
+    if (raw !== undefined && raw !== null && typeof raw !== "string") throw new SiteError("bad_country", "That isn't a country I have sites for.", 400);
+    const cc = (raw ?? "").trim().toUpperCase();
+    if (cc && !DIRECTORY_COUNTRIES.has(cc)) throw new SiteError("bad_country", "That isn't a country I have sites for.", 400);
+    await this.store.setCountry(userId, cc || null);
+    return cc || null;
   }
 
   async signOut(userId: string, site: string): Promise<void> {

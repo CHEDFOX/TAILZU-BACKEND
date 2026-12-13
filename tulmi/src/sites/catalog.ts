@@ -27,6 +27,7 @@
  *   categoryOf(e)       what an entry is for, as sites/known.ts names kinds
  */
 import { DIRECTORY } from "./directory.js";
+import { localStart } from "./directory/local.js";
 import { isCategory, type SiteCategory } from "./known.js";
 import { CATEGORY_WORDS } from "./dossier/category.js";
 
@@ -418,6 +419,12 @@ export function suggestedSites(country?: string, limit = 12): SiteEntry[] {
   }
   return [...first, ...later].slice(0, limit);
 }
+
+/**
+ * WHERE A SITE STARTS FOR A PERSON: their own country's site when the site keeps one on its own address (directory/local.ts),
+ * otherwise the entry's own sign-in page.
+ */
+export const signInFor = (e: Pick<SiteEntry, "id" | "signIn">, country?: string): string => localStart(e.id, country) ?? e.signIn;
 
 export const catalogSite = (host: string): SiteEntry | undefined => SITE_CATALOG.find((e) => e.host === norm(host));
 /** The entry a host belongs to, subdomains included ("www.swiggy.com" is Swiggy's). */

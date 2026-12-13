@@ -15,7 +15,7 @@
  * Every address is a public name (gate.ts publicHost) opened over https. The server's own browser is held to public
  * addresses again where it dials (web/browser/guard.ts); on the phone, the page is the person's own, as in any browser.
  */
-import { catalogFor, searchSites, type SiteEntry } from "./catalog.js";
+import { catalogFor, searchSites, signInFor, type SiteEntry } from "./catalog.js";
 import { hostOf, publicHost, siteOf } from "./gate.js";
 import type { SearchOptions, SearchOutcome } from "../web/search/engine.js";
 import type { SearchPlan } from "../web/search/types.js";
@@ -40,8 +40,9 @@ const WEB_MOST = 3;
 /** The line under a row's name: what it is for, then its address. The address is never left out (docs/sites.md). */
 export const rowLine = (category: string, host: string): string => (category && category !== "Website" ? `${category} · ${host}` : host);
 
-export const fromCatalog = (e: SiteEntry): FoundSite => ({
-  id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, checked: true, line: rowLine(e.category, e.host),
+/** A directory site as a row; `country` opens its own country's site where it keeps one (catalog.ts signInFor). */
+export const fromCatalog = (e: SiteEntry, country?: string): FoundSite => ({
+  id: e.id, name: e.name, host: e.host, signIn: signInFor(e, country), category: e.category, checked: true, line: rowLine(e.category, e.host),
 });
 
 /** "myntra.com" → "Myntra"; "zeptonow.com" → "Zeptonow". A name to show over the address when the site gave none. */
@@ -150,7 +151,7 @@ export async function webSites(q: string, search: SearchFn, o: { signal?: AbortS
  * one of those already). The web is the route's to add, on Find (webSites).
  */
 export function typedSites(q: string, country?: string): FoundSite[] {
-  const rows = searchSites(q, { ...(country ? { country } : {}) }).map(fromCatalog);
+  const rows = searchSites(q, { ...(country ? { country } : {}) }).map((e) => fromCatalog(e, country));
   const addr = addressSite(q);
   if (addr && !rows.some((r) => r.host === addr.host)) rows.unshift(addr);
   return rows;

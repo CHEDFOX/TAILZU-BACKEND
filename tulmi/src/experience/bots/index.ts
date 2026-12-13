@@ -184,6 +184,8 @@ export interface BotsRequest {
   viewport?: BotsCtx["viewport"];
   /** The device's language tag (capabilities.device.locale), when it said. */
   locale?: string;
+  /** The country of the account's phone number (sites/region.ts countryOfPhone): the country only, never the number. */
+  phoneCountry?: string;
 }
 
 /**
@@ -205,6 +207,7 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
     ...(req.blocks?.size ? { blocks: req.blocks } : {}), desk: req.desk, tzOffsetMinutes: tz, ...(req.platform ? { platform: req.platform } : {}), ...(spaces ? {} : { spaces: false }), ...(files ? {} : { files: false }),
     ...(req.viewport ? { viewport: req.viewport } : {}),
     ...(req.locale ? { locale: req.locale } : {}),
+    ...(req.phoneCountry ? { phoneCountry: req.phoneCountry } : {}),
   };
   const def = BOTS_SCREENS.get(screenId);
   // An id nobody built. With SCREEN_DRAW on and a door to a model, it is drawn from the blocks a bot draws under its

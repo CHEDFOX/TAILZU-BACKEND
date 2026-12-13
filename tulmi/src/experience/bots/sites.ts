@@ -55,6 +55,8 @@ export interface SitesView {
   /** The hosts this server allows at all. Empty means none, and the screen says so rather than offering a dead box. */
   canAdd: string[];
   most: number;
+  /** The country this person chose for their sites (two capital letters); none means worked out from the phone. */
+  country?: string;
 }
 
 // ===================================================================== the switch
@@ -135,6 +137,7 @@ export function cleanSites(raw: unknown): SitesView {
   const logins = Array.isArray(r.logins) ? r.logins : [];
   return {
     most: num(r.most) ?? 6,
+    ...(typeof r.country === "string" && /^[A-Z]{2}$/.test(r.country) ? { country: r.country } : {}),
     canAdd: (Array.isArray(r.canAdd) ? r.canAdd : []).map((x) => str(x, 120)).filter(Boolean),
     logins: logins.map((x) => {
       const l = (x ?? {}) as Record<string, unknown>;

@@ -83,6 +83,7 @@ export class SiteStore {
   private readonly logins = new Map<string, SiteLogin>();
   private readonly watches = new Map<string, SiteWatch>();
   private readonly devices = new Map<string, { blob: string; at: number }>();
+  private readonly countries = new Map<string, string>();
 
   constructor(private readonly db: SupabaseClient | null = supabase()) {}
 
@@ -278,6 +279,27 @@ export class SiteStore {
     if (!this.db) return [...this.devices.keys()].filter((k) => k.startsWith(`${this.key(ownerId, site)}\u0000`)).length;
     const { count } = await this.db.from("site_sessions").select("device", { count: "exact", head: true }).eq("owner_id", ownerId).eq("site", site);
     return count ?? 0;
+  }
+
+  // ------------------------------------------------------------------ the country they chose (0140)
+
+  /**
+   * The country this person chose for their sites ("IN"), or null when they have not. Kept in memory too, so a choice made before
+   * migration 0140 is run still holds until the server restarts.
+   */
+  async country(ownerId: string): Promise<string | null> {
+    const held = this.countries.get(ownerId) ?? null;
+    if (!this.db) return held;
+    const { data, error } = await this.db.from("site_prefs").select("country").eq("owner_id", ownerId).maybeSingle();
+    if (error) return held;
+    return data?.country && /^[A-Z]{2}$/.test(String(data.country)) ? String(data.country) : null;
+  }
+
+  /** Keep the country they chose; null forgets it (back to working it out). */
+  async setCountry(ownerId: string, country: string | null): Promise<void> {
+    if (country) this.countries.set(ownerId, country); else this.countries.delete(ownerId);
+    if (!this.db) return;
+    await this.db.from("site_prefs").upsert({ owner_id: ownerId, country, updated_at: new Date().toISOString() }, { onConflict: "owner_id" });
   }
 
   // ------------------------------------------------------------------ the things watched

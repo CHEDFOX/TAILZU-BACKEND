@@ -2,6 +2,7 @@
  * The server-driven app: POST /v1/app/bootstrap, POST /v1/app/screen, and the screens' cache version.
  */
 
+import { countryOfPhone } from "../../sites/region.js";
 import { storeUpdateCard as deskStoreUpdateCard, updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
 import { DESKTOP_LATEST, desktopOs, publishedRelease, storeUpdateFor, updateFor } from "../../experience/desktopRelease.js";
 import { greetingName, providerNameToSave } from "../bots/botsFirstRun.js";
@@ -625,6 +626,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
         ...(viewportOf(body.capabilities?.device) ? { viewport: viewportOf(body.capabilities?.device) } : {}),
         // Which country's sites the directory offers first (sites/region.ts). The tag only, never kept.
         ...(typeof body.capabilities?.device?.locale === "string" ? { locale: body.capabilities.device.locale.slice(0, 35) } : {}),
+        // And the country of the account's phone number, which is surer than either: the country only, never the number.
+        ...(countryOfPhone(user?.phone) ? { phoneCountry: countryOfPhone(user?.phone) } : {}),
       }, deps);
       const screen = drawn === botsId ? built : { ...built, screenId: botsId };
       // THE UPDATE CARD, IN THE BOTS APP TOO. It was only ever added to the old desk pages (buildDeskScreen), so a window

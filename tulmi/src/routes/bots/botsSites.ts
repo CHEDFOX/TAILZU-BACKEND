@@ -12,6 +12,7 @@
  *                                                                      everybody's, before anything is typed (catalog.ts
  *                                                                      suggestedSites), each with its logo
  *   POST   /v1/botsapp/bots/sites/connected { site, who? }   -> { view }    signed in on the phone: a host name, never a session
+ *   PUT    /v1/botsapp/bots/sites/country { cc }        -> { view }    the country their sites are for ("" = work it out again)
  *   GET    /v1/site-icon/<site>.png?v=&sig=            -> the picture   a site's own logo (sites/icon.ts), for a link this
  *                                                                      server made; no sign-in, since an Image sends none
  *   POST   /v1/botsapp/bots/sites/watch/:id/read { url, title, text, elements } -> { outcome, view }
@@ -119,9 +120,15 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
 
   /** Everything the screens draw, from one read. */
   const view = async (userId: string): Promise<SitesView> => {
-    const [logins, watches] = await Promise.all([o.sites.logins(userId), o.sites.list(userId)]);
-    return { logins, watches, canAdd: allowedSites(), most: watchLimits().most };
+    const [logins, watches, country] = await Promise.all([o.sites.logins(userId), o.sites.list(userId), o.sites.country(userId)]);
+    return { logins, watches, canAdd: allowedSites(), most: watchLimits().most, ...(country ? { country } : {}) };
   };
+
+  // THE COUNTRY THEIR SITES ARE FOR, as they chose it on the sites page: { cc } ("" goes back to working it out).
+  app.put(`${AREA}/sites/country`, RL, run(async (user, req) => {
+    await o.sites.setCountry(user.id, body(req).cc);
+    return { view: await view(user.id) };
+  }));
 
   app.get(`${AREA}/sites`, RL, run(async (user) => view(user.id)));
 
@@ -174,7 +181,7 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   app.get(`${AREA}/sites/suggested`, RL, run(async (user, req) => {
     const query = (req.query as Record<string, unknown> | undefined) ?? {};
     const cc = countryParam(query.cc);
-    const rows = suggestedSites(cc, 16).map(fromCatalog);
+    const rows = suggestedSites(cc, 16).map((e) => fromCatalog(e, cc));
     const apps = switchedOnApps();
     await warmSiteIcons(rows.map((e) => e.host), { waitMs: 1_500 });
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));

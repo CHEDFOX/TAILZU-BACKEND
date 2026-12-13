@@ -199,10 +199,26 @@ send visitors to another address). Three more went because no logo of theirs cou
   list is still connected by typing its address.
 * **Every site wears its logo** ("Logos" below): a file in this image for every entry, checked by `tests/site-logos.test.ts`.
 
-**Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
-(`capabilities.device.locale`, "en-IN") and its UTC offset. The tag decides, except a stock "en-US" on a clock plainly
-elsewhere (most Indian laptops), where an offset that is one country (+5:30 India) decides; nothing else is looked up or
-kept. It reaches the screen as `BotsCtx.locale`, and every search carries it as `cc`.
+**Which country** (`src/sites/region.ts` `countryOf`), most certain first:
+
+1. **The one they chose.** The sites page says whose sites they are ("🇮🇳 Sites for India · Change"); Change opens
+   `bots.sites.country`, every country the directory lists, A to Z, the one in use ticked, and "Work it out for me". A tap is
+   `PUT .../sites/country { cc }` ("" goes back to working it out), kept on the account (`site_prefs`, migration 0140), so every
+   device offers the same sites. A code the directory does not list is a 400. `GET .../sites` carries it as `country`.
+2. **The country of the account's phone number** (`countryOfPhone`, by calling code; +1 and +7 are shared and say nothing).
+   Only the country reaches the screen (`BotsCtx.phoneCountry`), never the number.
+3. **A clock only one country keeps** (+5:30 India, +5:45 Nepal): an Indian phone set to English (UK) says "en-GB", and was
+   offered British sites.
+4. Then the device's language tag (`capabilities.device.locale`, "en-IN") and its UTC offset: the tag decides, except a stock
+   "en-US" on a clock plainly elsewhere. Nothing is looked up. The device's own reaches the screen as `BotsCtx.locale`, and
+   every search carries the country as `cc`.
+
+**Each country's own address** (`src/sites/directory/local.ts`, `catalog.ts signInFor`). A global shop that keeps a site per
+country on its own host opens at the person's country's ("ikea.com/in/en/", "apple.com/uk/"), not at the US page or a
+"choose your country" page: IKEA, Apple, Samsung, FedEx, UPS, Dell, HP, Lenovo, Nike. Only addresses that answered 200 for that
+country are listed; a country a site sends to another company host (nike.in, nike.com.br) is left out, since the sign-in keeps
+to the site's own host, and opens the bare address for the site to move them itself. Anything not listed opens the entry's own
+`signIn`. The search, the suggested list and the sites page's rows all go through `signInFor`.
 
 **The suggested list** (`catalog.ts` `suggestedSites`): the country's sites and everybody's, by rank with the country's own
 a little ahead, at most three of a kind at the top so the first screenful reads as the things people do, one entry a name
@@ -556,6 +572,10 @@ The panel streamed a desktop browser in the cloud to the phone. On real sites it
 a desktop size nobody could touch, and a datacenter address is what shops' bot checks are built to stop. So for a
 build that declares **`SiteView`**, the sign-in and the reading both happen **on the phone**, in a real WebView, and
 the panel is only what an older build gets.
+
+**The sign-in is a full page, not a card** (`kit.ts browserPage`): a bar with a close button, the site's logo, its name and
+padlock and address, one line under it ("Your password goes only to {site}, never to X0 Bot."), and the site at the full
+height of the screen under them; the window draws the same column beside its sidebar.
 
 **The sign-in is the site's own page, on their phone.** `bots.site.signin` draws a `SiteView` (shared/types/sdui.ts
 3e) at the catalog's `signIn` address: full size, their own keyboard, the SMS code filling itself in. Unlike

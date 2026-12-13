@@ -53,6 +53,7 @@ export const SCREENS = {
   billing: "bots.billing",           // Billing / DBilling
   planShare: "bots.plan.share",      // Share your plan with people you share a space with: tick as many as you like (screens/you/planShareCard.ts; no board)
   sites: "bots.sites",               // Things being watched on sites they are signed in to (screens/sites.ts; CLOUD_BROWSER, off)
+  siteCountry: "bots.sites.country", // Which country's sites: the person's own choice, kept on the account (screens/sites.ts; CLOUD_BROWSER, off)
   sitePanel: "bots.site.signin",     // Their own browser, drawn: the one place a site is signed in (screens/sites.ts; CLOUD_BROWSER, off)
   sitePortrait: "bots.site.portrait", // For you on one site: what is ready, and what X0 did there (screens/sites/forYou.ts; params: site; CLOUD_BROWSER, off)
   siteAct: "bots.site.act",          // Steps a made bot got ready on a site, done on their phone when they tap Start (screens/sites/act.ts; params: t)
