@@ -35,6 +35,7 @@ import { checkSecretUrl, type Connectors } from "../../connectors/index.js";
 import { connectorList, mayConnect } from "../../connectors/list.js";
 import { plainSignInError } from "./connectorsCustom.js";
 import { beginGoogleOAuth, completeGoogleOAuth, otherGoogleApps, revokeGoogleAccess } from "../../connectors/google/index.js";
+import { API_SPECS, beginApiOAuth, completeApiOAuth, revokeApiAccess } from "../../connectors/rest/index.js";
 import { beginOAuth, completeOAuth, ConnectorError, verifyState } from "../../connectors/oauth.js";
 import type { Level } from "../../connectors/risk.js";
 import { ConnectorsNeedAccount } from "../../connectors/store.js";
@@ -75,6 +76,7 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
   const RL = { config: deps.rateLimit };
   const c = deps.connectors;
 
+  const apiDeps = (x: NonNullable<typeof c>) => ({ store: x.store, redirectUrl: x.redirectUrl, clients: x.apiClients, specs: API_SPECS, fetchFn: x.fetchFn });
   const off = (reply: FastifyReply) => reply.code(404).send({ code: "connectors_off", message: "Connected apps are not switched on." });
   const fail = (reply: FastifyReply, err: unknown) => {
     if (err instanceof ConnectorsNeedAccount) return reply.code(403).send({ code: "needs_account", message: err.message });
@@ -146,10 +148,12 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
       const before = await c.store.getConnection(user.id, def.id);
       if (!before?.tokensEnc) await c.store.upsertConnection(user.id, def.id, { level: "send" });
       if (def.auth === "oauth") {
-        // Google's own apps sign in with our OAuth client; every other app through MCP.
-        const authorizeUrl = def.kind === "native"
-          ? await beginGoogleOAuth({ store: c.store, redirectUrl: c.redirectUrl, google: c.google }, user.id, def)
-          : await beginOAuth({ store: c.store, redirectUrl: c.redirectUrl, ...c.signIn }, user.id, def);
+        // Google's own apps and the API apps sign in with our OAuth client at that vendor; every other app through MCP.
+        const authorizeUrl = def.kind === "native" && def.provider === "api"
+          ? await beginApiOAuth(apiDeps(c), user.id, def)
+          : def.kind === "native"
+            ? await beginGoogleOAuth({ store: c.store, redirectUrl: c.redirectUrl, google: c.google }, user.id, def)
+            : await beginOAuth({ store: c.store, redirectUrl: c.redirectUrl, ...c.signIn }, user.id, def);
         return reply.send({ authorizeUrl });
       }
       const url = checkSecretUrl(def, (req.body ?? {}).url);
@@ -183,12 +187,15 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
     try {
       // The signed state says whose sign-in and which app this is, and so which sign-in finishes it.
       const st = await verifyState(state);
-      const native = (await c.hub.resolve(st.userId, st.connectorId))?.kind === "native";
+      const started = await c.hub.resolve(st.userId, st.connectorId);
+      const native = started?.kind === "native";
       const deps = { store: c.store, redirectUrl: c.redirectUrl };
       // An MCP app's sign-in is held to the auth server it started at (RFC 9207): `iss` goes along.
-      const { userId, def } = native
-        ? await completeGoogleOAuth({ ...deps, google: c.google }, (id) => c.hub.def(id), code, state)
-        : await completeOAuth({ ...deps, ...c.signIn }, (id, uid) => c.hub.resolve(uid, id), code, state, iss);
+      const { userId, def } = native && started?.provider === "api"
+        ? await completeApiOAuth(apiDeps(c), (id) => c.hub.def(id), code, state)
+        : native
+          ? await completeGoogleOAuth({ ...deps, google: c.google }, (id) => c.hub.def(id), code, state)
+          : await completeOAuth({ ...deps, ...c.signIn }, (id, uid) => c.hub.resolve(uid, id), code, state, iss);
       await c.hub.forget(userId, def.id);
       return reply.send(page("You're connected", `${def.name} is ready. You can go back to X0 Bot.`));
     } catch (err) {
@@ -240,6 +247,8 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
       if (def?.provider === "google") {
         await revokeGoogleAccess({ store: c.store, redirectUrl: c.redirectUrl, google: c.google }, user.id, def, otherGoogleApps(def, c.hub.catalog));
       }
+      // An API app's token is revoked at the vendor where it has a way to.
+      if (def?.provider === "api") await revokeApiAccess(apiDeps(c), user.id, def);
       await c.store.deleteConnection(user.id, req.params.id);
       await c.hub.forget(user.id, req.params.id);
       return reply.send({ ok: true });

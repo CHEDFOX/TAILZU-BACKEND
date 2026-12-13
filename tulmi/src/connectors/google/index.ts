@@ -46,7 +46,7 @@ export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions)
   };
   const out: NativeSet = {};
   for (const def of catalog) {
-    if (def.kind !== "native") continue;
+    if (def.kind !== "native" || def.provider === "api") continue;
     const made = ours[def.id]?.() ?? handoffConnector(def.id, { now: o.now });
     if (made) out[def.id] = made;
   }

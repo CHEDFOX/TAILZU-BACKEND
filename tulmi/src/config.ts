@@ -133,6 +133,33 @@ export function connectorOAuthClients(raw: string | undefined, warn: (line: stri
   return out;
 }
 
+/** Our own OAuth client at an API app's vendor (CONNECTOR_API_CLIENTS), made in its developer console. */
+export interface ConnectorApiClient { client_id: string; client_secret?: string }
+
+const ApiClientSchema = z.object({ client_id: z.string().min(1), client_secret: z.string().min(1).optional() });
+
+/**
+ * CONNECTOR_API_CLIENTS, read: {id: {client_id, client_secret?}} for the apps
+ * reached through their REST API (connectors/rest). Bad JSON is ignored whole
+ * and a bad entry alone, each with a warning that names the id, never a value.
+ */
+export function connectorApiClients(raw: string | undefined, warn: (line: string) => void = (l) => console.warn(l)): Record<string, ConnectorApiClient> {
+  if (!raw?.trim()) return {};
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    warn("[config] CONNECTOR_API_CLIENTS is not a JSON object of {id: {client_id, client_secret?}}: it is ignored, so no API app can be connected.");
+    return {};
+  }
+  const out: Record<string, ConnectorApiClient> = {};
+  for (const [id, value] of Object.entries(parsed)) {
+    const ok = ApiClientSchema.safeParse(value);
+    if (ok.success) out[id.trim().toLowerCase()] = ok.data;
+    else warn(`[config] CONNECTOR_API_CLIENTS["${id.slice(0, 40)}"] needs a client_id (client_secret is optional): that entry is ignored.`);
+  }
+  return out;
+}
+
 /** The reader's User-Agent when WEB_BOT_UA is not set (or is not a usable header value). */
 export const DEFAULT_WEB_BOT_UA = "Mozilla/5.0 (compatible; TailzuBot/1.0; +https://x0bot.com/bot)";
 
@@ -613,6 +640,8 @@ const EnvSchema = z.object({
    * apps answer "not set up" instead of the server not starting.
    */
   CONNECTOR_OAUTH_CLIENTS: z.string().optional(),
+  // Our OAuth clients at the API apps' vendors: {"spotify":{"client_id":"…","client_secret":"…"}} (connectors/rest).
+  CONNECTOR_API_CLIENTS: z.string().optional(),
   /**
    * Apps a person adds themselves, by pasting an MCP server's address
    * (POST /v1/connectors/custom, migration 0018). Off by default: they are

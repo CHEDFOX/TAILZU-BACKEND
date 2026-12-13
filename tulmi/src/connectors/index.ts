@@ -29,7 +29,7 @@ import { stableBlock } from "../principles/roles.js";
 import type { AgentStepRequest } from "../../../shared/types/api.js";
 import type { ConnectorPlan, ConnectorsRuntime } from "../agent/run.js";
 import { fenceTags, stripFenceTags } from "../pipeline/assistPrompt.js";
-import { connectorOAuthClients, getConfig } from "../config.js";
+import { connectorApiClients, connectorOAuthClients, getConfig } from "../config.js";
 import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
 import { ALWAYS_ON, enabledCatalog, enabledIds, type ConnectorDef } from "./catalog.js";
@@ -37,6 +37,7 @@ import { ConnectorHub } from "./client.js";
 import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
 import { buildNatives, type GoogleOAuth, type NotesSource } from "./google/index.js";
 import { linkKind, onPhone } from "./handoffs/index.js";
+import { buildApiApps, type ApiClients } from "./rest/index.js";
 import { MAX_CONNECTORS, cardOf, route, toolCards, type Card, type Missing } from "./router.js";
 import type { SignInConfig } from "./oauth.js";
 import { directoryStore, type DirectoryStore } from "./registry.js";
@@ -145,6 +146,8 @@ export interface ConnectorsOptions {
   catalog?: ConnectorDef[];
   /** Google's OAuth client for the native Google apps. Default: GOOGLE_CONNECT_CLIENT_ID / _SECRET; null when unset. */
   google?: GoogleOAuth | null;
+  /** Our OAuth clients at the API apps' vendors (connectors/rest). Default: CONNECTOR_API_CLIENTS. */
+  apiClients?: ApiClients;
   /** Where save_note reads the person's notes. Default: src/notes/store. */
   notes?: NotesSource;
   /** YouTube's search key. Default: YOUTUBE_API_KEY; without one, a search opens YouTube's own instead. */
@@ -175,6 +178,10 @@ export interface Connectors {
   signIn: SignInConfig;
   /** The OAuth client the native Google apps sign in with; null when the server has none. */
   google: GoogleOAuth | null;
+  /** Our OAuth clients at the API apps' vendors, by catalog id. */
+  apiClients: ApiClients;
+  /** The fetch the API apps' sign-in uses (tests hand in a fake); the egress guard otherwise. */
+  fetchFn?: typeof fetch;
   /** Apps added by link: on or off, and how many a person may have. */
   custom: CustomSettings;
   /** More apps: the MCP Registry's remote servers, synced while apps added by link are on. */
@@ -199,7 +206,11 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   const withFetch = google && o.fetchFn ? { ...google, fetchFn: o.fetchFn } : google;
   const custom: CustomSettings = o.custom ?? { enabled: cfg.CUSTOM_CONNECTORS, max: cfg.CUSTOM_CONNECTORS_MAX };
   const youtubeKey = o.youtubeKey !== undefined ? o.youtubeKey : cfg.YOUTUBE_API_KEY || null;
-  const natives = buildNatives(catalog, { store, google: withFetch, notes: o.notes ?? storedNotes(), youtubeKey, fetchFn: o.fetchFn, now: o.now });
+  const apiClients = o.apiClients ?? connectorApiClients(cfg.CONNECTOR_API_CLIENTS);
+  const natives = {
+    ...buildNatives(catalog, { store, google: withFetch, notes: o.notes ?? storedNotes(), youtubeKey, fetchFn: o.fetchFn, now: o.now }),
+    ...buildApiApps(catalog, { store, clients: apiClients, fetchFn: o.fetchFn, now: o.now }),
+  };
   const hub = new ConnectorHub({ store, catalog, natives, redirectUrl, signIn, custom: custom.enabled, callTimeoutMs: o.callTimeoutMs, now: o.now });
   const tasks = new TaskService({ store, hub, now: o.now, notify: o.notify });
 
@@ -280,7 +291,7 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
     settle: (runId, ending) => tasks.settle(userId, runId, ending),
   });
 
-  return { store, hub, tasks, redirectUrl, signIn, google: withFetch, custom, directory: o.directory ?? directoryStore(), runtimeFor };
+  return { store, hub, tasks, redirectUrl, signIn, google: withFetch, apiClients, fetchFn: o.fetchFn, custom, directory: o.directory ?? directoryStore(), runtimeFor };
 }
 
 /**

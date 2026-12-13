@@ -75,8 +75,8 @@ export interface ConnectorDef {
   kind?: "mcp" | "native" | "device";
   /** Device apps only: the capability a request must carry for the planner to be offered this app. */
   capability?: string;
-  /** Native only: whose OAuth it is. */
-  provider?: "google";
+  /** Native only: whose OAuth it is. "api": the app's own REST API with our client there (connectors/rest, CONNECTOR_API_CLIENTS). */
+  provider?: "google" | "api";
   /** Native OAuth only: the scopes asked, only when the person taps Connect on this app. All must be granted. */
   scopes?: string[];
   /** Not listed as an app to connect (the screens never see it); its tools are simply there. */
