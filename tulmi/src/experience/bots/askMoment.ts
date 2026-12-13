@@ -40,7 +40,7 @@ export const SENT_WORDS = `$state.${SENT}`;
  * for the words). A send that fails puts them back on the box.
  */
 const SENT_FILES = "sentFiles";
-const SENT_SHOTS = "sentShots";
+export const SENT_SHOTS = "sentShots";
 const SENT_SIZES = "sentSizes";
 export const SENT_ATTACHMENTS = `$state.${SENT_FILES}`;
 /**
@@ -182,6 +182,86 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
     ...doing,
     when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),
   ], { gap: 10 });
+}
+
+/**
+ * THE MOMENT INSIDE THE THREAD (the phone's chat): the same pieces as `askMoment`, drawn as the thread's own turns are, at its end, so
+ * a send is the chat going on and not a second pane over the box. What was sent is the person's turn as the thread draws it (the
+ * pictures at the thread's sizes, from this phone's own copy, the words in the thread's bubble, whole); the answer as it comes is the
+ * bot's turn as the thread draws it (`head`: the line that says who answers, then the words at the thread's size). When the kept turn
+ * comes in by the quiet reload, the moment goes in the same frame (`shown`) and the turn stands where it stood, the same size.
+ *
+ * Each piece is its own child of the page, so the page's gap between turns is the gap here too.
+ */
+export function askMomentInThread(ctx: BotsCtx, o: MomentOpts & { head?: Node; shown: Condition }): Node[] {
+  const busy: Condition = { truthy: o.busy };
+  const and = (c: Condition): Condition => ({ all: [c, o.shown] });
+  // Exactly parts.ts `bubble(ctx, s, true)`: the kept turn's own bubble, so the words do not move when it comes in.
+  const bubble = row([box([text("", { size: 15, lineHeight: 21, color: C.paper, bind: SENT })], {
+    maxWidth: "80%", backgroundColor: C.ink, paddingVertical: 10, paddingHorizontal: 14,
+    borderTopLeftRadius: 18, borderTopRightRadius: 18, borderBottomLeftRadius: 18, borderBottomRightRadius: 6,
+  })], { justifyContent: "flex-end" });
+  const mine = col([
+    ...(o.files ? [threadFiles()] : []),
+    when({ truthy: SENT }, bubble),
+  ], { gap: 6 });
+  // The answer's words as the kept turn's paragraphs are set (parts.ts answerBlocks at 15), under the line that says who answers.
+  const words = text("", { size: 15, lineHeight: Math.round(15 * 1.45), color: C.ink, bind: `${REPLY}.text` });
+  const answer = col([...(o.head ? [o.head] : []), words], { gap: 10 });
+  const lane = canCarry(ctx)
+    ? botBuddy({
+      kind: o.kind, color: o.color, life: `carry.${o.slug}`, height: 68, size: 44, state: "idle", act: "carry",
+      doneWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
+    })
+    : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
+  const doing = canStream(ctx)
+    ? [when(busy, row([
+      when({ truthy: `${REPLY}.step` }, text("", { size: 13, lineHeight: 17, color: C.meta, bind: `${REPLY}.step`, lines: 1, style: { flexShrink: 1 } })),
+      grow(),
+      labelled(box([text("Stop", { size: 13, weight: 500, lineHeight: 17, style: { fontFamily: FACE.medium } })], {
+        height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.outline, alignItems: "center", justifyContent: "center", flexShrink: 0,
+      }, stop()), "Stop"),
+    ], { gap: 10, minHeight: 32 }))]
+    : [];
+  return [
+    when(and({ any: [{ truthy: SENT }, { truthy: `${SENT_FILES}.0` }] }), mine),
+    when(and({ truthy: `${REPLY}.text` }), answer),
+    when(busy, lane),
+    ...doing,
+    when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),
+  ];
+}
+
+/** The thread's own picture sizes (talkDoor.ts sentFiles): 200 for one, 120 for several. */
+export const THREAD_PICTURE_ONE = 200;
+export const THREAD_PICTURE_SOME = 120;
+
+/**
+ * What went with the words, in the thread: each picture at the size the kept turn will draw it, from this phone's own copy (so it is
+ * there at once, and the kept turn lays its own over the same copy: talkDoor.ts sentFiles), any other file as the thread's chip.
+ */
+function threadFiles(): Node {
+  // A slot with nothing in it is not drawn at all, so it takes no gap in the row.
+  const slot = (i: number, size: number): Node => when({ truthy: `${SENT_FILES}.${i}` }, col([
+    when({ truthy: `${SENT_SHOTS}.${i}` }, box([{
+      type: "Image", bind: { source: `${SENT_SHOTS}.${i}` }, props: { contentFit: "cover" },
+      style: { width: "100%", height: "100%" },
+    }], { width: size, height: size, borderRadius: 16, backgroundColor: C.surface, overflow: "hidden", flexShrink: 0 })),
+    when({ all: [{ truthy: `${SENT_FILES}.${i}` }, { falsy: `${SENT_SHOTS}.${i}` }] }, row([
+      icon("clip", { size: 14, color: C.meta }),
+      text("File", { size: 13, lineHeight: 18, lines: 1, bind: `${SENT_FILES}.${i}.name`, style: { flexShrink: 1 } }),
+    ], {
+      gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper,
+      alignItems: "center", maxWidth: 240,
+    })),
+  ]));
+  const rowOf = (size: number, n: number): Node => row(Array.from({ length: n }, (_, i) => slot(i, size)), {
+    gap: 6, flexWrap: "wrap", justifyContent: "flex-end",
+  });
+  return when({ truthy: `${SENT_FILES}.0` }, col([
+    when({ falsy: `${SENT_FILES}.1` }, rowOf(THREAD_PICTURE_ONE, 1)),
+    when({ truthy: `${SENT_FILES}.1` }, rowOf(THREAD_PICTURE_SOME, MOST_FILES)),
+  ]));
 }
 
 /**

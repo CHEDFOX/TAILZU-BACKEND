@@ -16,7 +16,7 @@ import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shar
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { comingSoon, type BotsCtx, type Client } from "./kit.js";
 import { drawScreen, drawnOn } from "../../drawn/draw.js";
-import { loadLive, type BotsDeps } from "./live.js";
+import { loadLive, type BotsDeps, type BotsLive } from "./live.js";
 import { isBotsScreen, type BotsScreen } from "./registry.js";
 import { botsScreens } from "./screens/bots.js";
 import { discoverScreens } from "./screens/discoverFeed.js";
@@ -192,9 +192,8 @@ export interface BotsRequest {
  * A Bots app screen: the live reads, the screen's own `load`, its builder. An id nobody has built yet answers the
  * "on its way" page, so a link to it is never a dead end. A failed read draws the screen without it.
  */
-export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise<ScreenResponse> {
+export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?: BotsTiming): Promise<ScreenResponse> {
   const tz = req.tzOffsetMinutes ?? 0;
-  const live = await loadLive(deps, tz, req.user?.id);
   // Spaces switched off: a link, a widget row or a notification into one of its screens opens the app's landing
   // (Talk), with none of its params. It used to open Home, which is no longer a tab.
   const spaces = req.spaces ?? spacesOn();
@@ -202,13 +201,32 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
   const files = req.files ?? filesOn();
   const away = !spaces && isSpacesScreen(req.screenId);
   const screenId = away ? "bots.talk" : req.screenId;
-  const ctx: BotsCtx = {
-    screenId, client: req.client, params: away ? {} : req.params ?? {}, live, user: req.user, can: req.can,
+  const def = BOTS_SCREENS.get(screenId);
+  // THE LIVE READS AND THE SCREEN'S OWN `load` START TOGETHER. They never needed each other (a `load` reads through deps.api,
+  // the live reads through deps.bots/jobs/...), so a page used to pay both one after the other. A `load` that reads ctx.live
+  // says so (`usesLive`) and keeps waiting for it; any other is given a ctx whose `live` is not readable until it is in.
+  const overlap = !!def?.load && !def.usesLive;
+  const t0 = performance.now();
+  const liveRead = (): Promise<BotsLive> => loadLive(deps, tz, req.user?.id).finally(() => { if (timing) timing.live = performance.now() - t0; });
+  let livePromise: Promise<BotsLive> | undefined;
+  if (overlap) { livePromise = liveRead(); livePromise.catch(() => undefined); } // a failure is rethrown below, where it always was
+  const live = overlap ? undefined : await liveRead();
+  const ctx = {
+    screenId, client: req.client, params: away ? {} : req.params ?? {}, user: req.user, can: req.can,
     ...(req.blocks?.size ? { blocks: req.blocks } : {}), desk: req.desk, tzOffsetMinutes: tz, ...(req.platform ? { platform: req.platform } : {}), ...(spaces ? {} : { spaces: false }), ...(files ? {} : { files: false }),
     ...(req.viewport ? { viewport: req.viewport } : {}),
     ...(req.locale ? { locale: req.locale } : {}),
-  };
-  const def = BOTS_SCREENS.get(screenId);
+  } as BotsCtx;
+  // Whether the `load` reached for ctx.live before it was in (a screen that should be marked usesLive): then its result is not
+  // trusted, even where the load caught the throw itself, and it runs again the old way, after the live reads.
+  let early = false;
+  if (live) ctx.live = live;
+  else {
+    // Not there yet: not an own enumerable property (a spread of ctx skips it), and reading it says which screen should be marked.
+    Object.defineProperty(ctx, "live", { enumerable: false, configurable: true, get: () => { early = true; throw new Error(`ctx.live read before the live reads finished: mark ${screenId} usesLive`); } });
+    ctx.liveLater = livePromise!;
+  }
+  if (timing) timing.overlapped = overlap;
   // An id nobody built. With SCREEN_DRAW on and a door to a model, it is drawn from the blocks a bot draws under its
   // words and the kit's own look (docs/screen-draw.md); anything short of a screen that passes the checker and the
   // app's design rules — the switch off, no door, no money, a model down — is the "coming soon" it has always been.
@@ -218,7 +236,27 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
       : null;
     return drawn ? withLiveTopics(drawn, ctx.params) : comingSoon(ctx);
   }
-  const data = def.load ? await def.load(ctx, deps).catch(() => undefined) : undefined;
+  const t1 = performance.now();
+  const loaded = def.load ? def.load(ctx, deps).catch(() => undefined).finally(() => { if (timing) timing.load = performance.now() - t1; }) : undefined;
+  const [liveIn, first] = await Promise.all([livePromise, loaded]);
+  if (liveIn) {
+    // Now it is a plain value, as it always was for the builder.
+    Object.defineProperty(ctx, "live", { value: liveIn, enumerable: true, writable: true, configurable: true });
+    delete ctx.liveLater;
+  }
+  // A load that read ctx.live too early: never a page drawn without its data for it, the load once more with live in hand.
+  const data = early && def.load ? await def.load(ctx, deps).catch(() => undefined) : first;
+  if (timing && early) timing.rerun = true;
+  const t2 = performance.now();
+  try {
+    return await drawLoaded(def, ctx, data);
+  } finally {
+    if (timing) timing.build = performance.now() - t2;
+  }
+}
+
+/** The builder, once the live reads and the load are in: long words fitted for a phone, and the gate's own question asked. */
+async function drawLoaded(def: BotsScreen, ctx: BotsCtx, data: unknown): Promise<ScreenResponse> {
   const built = statingGestures(await def.build(ctx, data));
   // A phone's page that asks for a block holds every string to 8 KB: long words go in pieces (fit.ts) rather than cost the page.
   const made = ctx.client === "phone" && built.needs?.length ? fitLongWords(built) : built;
@@ -240,6 +278,9 @@ function letThrough(s: ScreenResponse, ctx: BotsCtx): boolean {
   const blocks = [...(ctx.blocks ?? [])] as Parameters<typeof gateScreen>[1]["blocks"];
   return gateScreen(s, { vocab: 2, blocks, client: ctx.client === "desktop" ? "desktop" : "phone", ...(ctx.platform ? { platform: ctx.platform } : {}) }).served === "screen";
 }
+
+/** Where a screen's time went, in ms (filled in by buildBotsScreen when asked; never part of the screen). */
+export interface BotsTiming { live?: number; load?: number; build?: number; overlapped?: boolean; rerun?: boolean }
 
 /**
  * A screen that sends a gesture says so. The face you can turn (shell/modeHead.ts spun) is a drag and a tap as data, sent only to

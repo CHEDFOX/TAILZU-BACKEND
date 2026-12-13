@@ -20,6 +20,7 @@ import { getConfig } from "../config.js";
 import { CATALOG } from "../connectors/catalog.js";
 import { hinglishSeeds } from "../connectors/words.js";
 import { onboardHinglishSeeds } from "./onboard/copy.js";
+import { isVerbatim, stripVerbatim } from "./verbatim.js";
 import { homeLineSeeds, settingsHinglishSeeds } from "./settingsWords.js";
 import type {
   ActionRef,
@@ -219,6 +220,8 @@ const NODE_TYPE_TEXT_PROPS: Record<string, { props: readonly string[]; rows?: { 
 };
 
 function transformNode(node: Node, fn: StrFn): Node {
+  // Somebody's own words (a chat bubble, a bot's answer): not collected, not rewritten, nor anything under it.
+  if (isVerbatim(node)) return node;
   const out: Node = { ...node };
   if (node.props) {
     const p: Record<string, unknown> = { ...node.props };
@@ -588,6 +591,26 @@ export async function localize<T extends AnyResponse>(
   resp: T,
   language: string | undefined,
 ): Promise<T> {
+  return stripMarks(await translateScreen(resp, language));
+}
+
+/** How long a screen waits for words not yet translated before it goes out with those in English. */
+export const LOCALIZE_WAIT_MS = 700;
+
+/** Take the verbatim mark off every node of a screen (same object where there was none). Runs on every path. */
+function stripMarks<T extends AnyResponse>(resp: T): T {
+  const r = resp as unknown as { root?: Node; blocks?: Node[] };
+  const root = r.root ? stripVerbatim(r.root) : undefined;
+  const blocks = Array.isArray(r.blocks) ? r.blocks.map(stripVerbatim) : undefined;
+  const same = root === r.root && (!blocks || blocks.every((b, i) => b === r.blocks![i]));
+  if (same) return resp;
+  return { ...(resp as object), ...(root ? { root } : {}), ...(blocks ? { blocks } : {}) } as T;
+}
+
+async function translateScreen<T extends AnyResponse>(
+  resp: T,
+  language: string | undefined,
+): Promise<T> {
   const info = langInfo(language);
   if (!info) return resp;
 
@@ -604,7 +627,19 @@ export async function localize<T extends AnyResponse>(
   if (found.size === 0 && !own) return resp;
 
   // Translate (cached) then Pass 2 — substitute.
-  const map = found.size > 0 ? await ensureTranslations(info.code, info.name, [...found]) : new Map<string, string>();
+  // A screen never waits long on the model: words not ready in LOCALIZE_WAIT_MS go out in English this time, the
+  // translation finishes behind the response and fills the cache, and the next fetch has them.
+  let map = new Map<string, string>();
+  if (found.size > 0) {
+    const pending = ensureTranslations(info.code, info.name, [...found]);
+    pending.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    map = await Promise.race([
+      pending,
+      new Promise<Map<string, string>>((resolve) => { timer = setTimeout(() => resolve(memory.get(info.code) ?? new Map()), LOCALIZE_WAIT_MS); }),
+    ]).catch(() => new Map<string, string>());
+    if (timer) clearTimeout(timer);
+  }
   // An empty translation is a missing one, not a blank label. `??` treated ""
   // as an answer, so any string the model returned empty for — short button
   // words were the ones it dropped — rendered as nothing on every screen for

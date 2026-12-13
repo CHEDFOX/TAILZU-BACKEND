@@ -23,6 +23,12 @@ export interface BotsScreen<D = unknown> {
   id: string;
   /** What the screen reads besides ctx.live. Its failure draws the screen with `undefined` data, never an error page. */
   load?: (ctx: BotsCtx, deps: BotsDeps) => Promise<D>;
+  /**
+   * `true` when `load` (or anything it calls) reads `ctx.live`. buildBotsScreen runs a `load` without this flag AT THE SAME TIME as
+   * the live reads, with a ctx whose `live` is not there yet (reading it throws); one with it waits for them, as every load once did.
+   * Talk's own `load` is the one that reads it late and says so: it waits on `ctx.liveLater` where it needs it.
+   */
+  usesLive?: boolean;
   /** The screen, for ctx.client. Pure. */
   build: (ctx: BotsCtx, data: D | undefined) => ScreenResponse;
 }

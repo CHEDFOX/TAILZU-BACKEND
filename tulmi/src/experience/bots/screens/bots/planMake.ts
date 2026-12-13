@@ -376,6 +376,7 @@ export function makePage(ctx: BotsCtx, setup: MakeSetup) {
 export const planMakeScreens: BotsScreen[] = [
   screen<MakeSetup>({
     id: SCREENS.planMake,
+    usesLive: true, // setupFallback reads ctx.live.now
     // Only the card reads anything; the old form reads nothing. A failed read is the card with no people and no AI.
     load: async (ctx, deps) => (makeFor(ctx)
       ? deps.api<MakeSetup>("GET", `${MK}?tz=${ctx.tzOffsetMinutes}`).catch(() => setupFallback(ctx))

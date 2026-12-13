@@ -104,16 +104,20 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
       const meet = read<{ upcoming?: PlanMeeting[] }>("/v1/meet/overview").then((j) => j?.upcoming ?? []);
       const mail = read<{ waiting?: PlanMail[] }>("/v1/mail/overview").then((j) => j?.waiting ?? []);
 
-      const [rows, sessions, bots, schedules, todoList, eventList, codeList, meetList, mailList] =
-        await Promise.all([feed, threads, mine, routines, todos, events, code, meet, mail]);
-
       // Each thread's turns: where `by` and `did` are. Read together, and a thread that fails to read is simply not
-      // one of the activities rather than the end of the page.
-      const turns = new Map<string, readonly ChatTurn[]>();
-      await Promise.all(sessions.map(async (s) => {
-        const t = await chat.ofSession(user.id, s.id, TURNS).catch(() => []);
-        turns.set(s.id, t);
-      }));
+      // one of the activities rather than the end of the page. They start the moment the thread list is in, not after the
+      // feed, the schedules and the plan have all come back too.
+      const turnsOf = threads.then(async (list) => {
+        const turns = new Map<string, readonly ChatTurn[]>();
+        await Promise.all(list.map(async (s) => {
+          const t = await chat.ofSession(user.id, s.id, TURNS).catch(() => []);
+          turns.set(s.id, t);
+        }));
+        return turns;
+      });
+
+      const [rows, sessions, bots, schedules, todoList, eventList, codeList, meetList, mailList, turns] =
+        await Promise.all([feed, threads, mine, routines, todos, events, code, meet, mail, turnsOf]);
 
       const names = new Map(bots.map((b) => [b.slug, b]));
       const look = (slug: string): { name: string; color: string } => {

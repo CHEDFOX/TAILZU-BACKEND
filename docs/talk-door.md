@@ -233,7 +233,8 @@ message being written:
   words the bot is told what came ("Have a look at this photo.") and the person's turn keeps no made-up words, only the files.
 * **After sending** the box empties at once and the files go up with the bubble; a send that fails puts the words and the files
   (with their sizes) back in the box, in the row.
-* **The voice strip, the mic card, the ask moment and the insert card** stay where they were, above the box. In a window with
+* **The voice strip, the mic card and the insert card** stay where they were, above the box; on the phone the ask moment is
+  in the thread (section 5a), in the window it is above the box. In a window with
   `BoxFiles` the insert card draws the pictures too, not only their names.
 * **Level keys.** The +, the field's line and the keys share one middle in every box, on one line and as the words grow:
   * The phone's "/" field is 52 tall on one line (8 of padding, a 36 line of 20 with 8 above and under it, 8), and grows upward a
@@ -354,6 +355,29 @@ deleted. Clearing is the person's own to do.
 
 **The read is the whole chat** (`chat.recent`, every session of it, oldest first, the last forty turns), and the screen
 draws a line where each session began (section 4). `?session=` still reads one session alone, for a link to it.
+
+### 5a. Sending on the phone: one chat, going on in one place (12 Dec)
+
+On the phone, what is sent and the answer as it comes are drawn **at the end of the thread**, as its own turns are
+(`askMoment.ts askMomentInThread`, `talkDoor.ts threadMoment`), not in a pane over the box: the person's bubble is the
+thread's own bubble (`parts.ts bubble`, words whole), their pictures are drawn at the thread's sizes (200 for one, 120 for
+several) from this phone's own copy (`sentShots`), and the answer is written in under the thread's line for the bot of the
+chat. The page follows the end while it is near it, as a chat does (no `holdEndWhile` on the phone).
+
+**A send that lands does not refresh.** The kept turn comes in by the quiet reload the send's own POST sets off (the door
+publishes `bot:talk`, which Talk listens to): the Store, the scroll and the box are kept, and there is no spinner. The
+screen's state carries `talkAt`, the newest turn this draw of the thread has; the send notes it in `talkWait` before the
+call goes out, and the moment is drawn while the ask is out or the thread still ends there. The quiet reload brings a tree
+that ends at the kept turn, so the moment goes in the same frame the turn comes in. If no reload has come after 4 s
+(`LAND_FALLBACK_MS`: no live socket, an older build) the send refreshes as it always did, and never while a voice
+conversation is on (`TALK_REFRESH`).
+
+**The newest picture lies over this phone's copy** (`sentFiles` `underlay`): the kept turn's signed link is drawn over the
+picture that was in the moment, so it does not go blank while the link loads. A screen drawn afresh has no copy and draws as
+before. **A file still going up holds the send** ("One moment, your file is still going up."): sent then, the words would go
+without it and it would land in the box after them. An empty thread's starters give way to the first thing sent.
+
+The window is unchanged: its moment stays over the box and a send refreshes.
 
 ## 6. The door
 
@@ -495,11 +519,8 @@ mergeLiveState`). So the thread can be reloaded under a conversation that carrie
   while one is on waits for the quiet reload instead (below).
 * **Nothing starts by itself.** No `onAppear`: the key starts it, and a reload draws the same tree with the state it had.
 
-**Typing while talking.** The box sends as it always does. With no conversation on, a send that lands runs exactly the steps it
-always ran. While one is on, it does not refresh: the kept turn comes in by the quiet reload the send's own POST sets off (the door
-publishes `bot:talk`, which Talk listens to), usually within a second. Until then what was sent and the answer as it was written
-stay above the box: `v.wait` takes the newest turn the server last drew (`v.at`), and the moment is drawn while that is still the
-newest (askMoment's `shown`). The starter chips on an empty Talk do the same. What was typed, and its answer, are also told to a live
+**Typing while talking.** The box sends as it always does: on the phone no send refreshes (section 5a), so a conversation is
+never ended by one; the fallback refresh after 4 s is skipped while one is on. The starter chips on an empty Talk do the same. What was typed, and its answer, are also told to a live
 conversation on the same thread (`talkLive.told`: two items of the conversation, the person's words marked as typed and the answer as
 it would be said, each cut to 600 characters, with no reply asked for), so "what did it say?" makes sense to the voice. A message
 typed on another device is told the same way. The live conversation's own `ask` carries a mark (`x-talk-live: ask`) and is never
@@ -761,3 +782,14 @@ and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.j
   nobody uses them, the marks are decoration and the starters are what matter.
 * **The thread's length over weeks.** Forty turns are drawn and everything is kept; a year of one conversation has
   never been looked at here.
+
+## 12. Translation: what is the UI's and what is the person's
+
+`localize()` (`tulmi/src/experience/i18n.ts`) rewrites a screen's copy into the person's language. A chat's words are not copy:
+the person's bubble (`parts.ts` `bubble`), a bot's answer (`answerBlocks`; the bots answer in the language they were asked in),
+file names on sent files, and the Activities rows' titles and lines are marked `verbatim` (`experience/verbatim.ts`, a
+`props.verbatim: true` on the node). A marked subtree is never collected, never sent to the translator and never rewritten, and
+every screen has the mark stripped on its way out (English readers too), so the phone never sees it.
+
+A screen also waits at most `LOCALIZE_WAIT_MS` (700 ms) for words it has not translated yet. Those go out in English this once;
+the translation finishes in the background and fills the cache, so the next fetch has it.

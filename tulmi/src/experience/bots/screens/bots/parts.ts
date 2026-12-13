@@ -12,6 +12,7 @@ import {
   keepDraft,
   when,
 } from "../../kit.js";
+import { verbatim } from "../../../verbatim.js";
 import { shareTo } from "../../shareAction.js";
 import { reportAnswer } from "../../reportAction.js";
 import { said } from "../../said.js";
@@ -225,7 +226,8 @@ export function answerBlocks(textIn: string, color: string, size = 14, o: { list
   }
   flushPara();
   flushList();
-  return out.length || o.lists === false ? out : [text("…", { size, lineHeight: 20 })];
+  // A bot's answer is its own words, in the language it was asked in: the localizer leaves it alone (verbatim.ts).
+  return (out.length || o.lists === false ? out : [text("…", { size, lineHeight: 20 })]).map(verbatim);
 }
 
 /** What a bot turn leaves to do: the changes waiting for the person's yes (still waiting), and the links to finish in another app. */
@@ -247,7 +249,8 @@ export function bubble(ctx: BotsCtx, s: string, big = false): Node {
   const desk = isDesk(ctx);
   // White on black in the window as on the phone: the grey the window had read as one more card beside the bot's.
   // Copyable (copy.ts): its words selectable, or a long press that copies them on a phone that cannot select.
-  const words = selectable(ctx, text(s, { size: big ? 15 : 14, lineHeight: big ? 21 : 20, color: C.paper }));
+  // The person's own words: never translated (verbatim.ts).
+  const words = verbatim(selectable(ctx, text(s, { size: big ? 15 : 14, lineHeight: big ? 21 : 20, color: C.paper })));
   return row([
     copyableWords(ctx, box([words], {
       maxWidth: desk ? "82%" : "80%", backgroundColor: C.ink, paddingVertical: 10, paddingHorizontal: 14,

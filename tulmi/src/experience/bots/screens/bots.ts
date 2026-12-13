@@ -876,6 +876,7 @@ export const botsScreens: BotsScreen[] = [
   }),
   screen<(PlanRead & { work?: WorkRead }) | (PlanTodayData & { work?: WorkRead }) | (PlanDayData & { work?: WorkRead })>({
     id: SCREENS.plan,
+    usesLive: true, // planWeek reads ctx.live.now
     // The threaded home (screens/bots/planHome.ts) where it's on, with Work in space's tabs as the week page had them; else the simpler
     // page (screens/bots/planPage.ts); else the week, with Work in space's people too (screens/work/workTab.ts), never failing the page.
     // The simpler page has no Work in space tab: what others set is on the list already, with their tiny bot.

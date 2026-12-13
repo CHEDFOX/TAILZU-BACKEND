@@ -1,32 +1,18 @@
 # Being built right now (read before you start)
 
-## 12 Dec: THE PHONE'S IDLE TAB ICONS MOVE, SERVER ONLY (no app update)
+## 12 Dec: THE PHONE'S CHAT GOES ON IN ONE PLACE, SERVER ONLY (no app update)
 
-Xobe's balloons sway on their strings and lift off the top of the cell once a loop, the Wall's bricks re-stack like a sliding puzzle, and
-Activities' book writes its lines and turns its page (a working bot's colour on the line being written, the needs-you ribbon swinging
-from each turn). The tab you are on keeps today's still glyph. Server only, works on shipped phones that declare the `motion` block;
-the window's sidebar and any client without the block get today's still glyphs byte for byte; no migration. The keyframes are baked once
-per process from fixed-step (120 Hz) simulations and cut to at most 60 keys a track; loops are seamless and the first key is the rest
-pose, so Reduce Motion (which stops a loop at its first key) shows the still glyph's geometry. Neither client has a transform origin, so
-each moving piece is a box centred on its pivot inside its own plain holder.
+On the phone, a send is the chat going on, not a second pane over the box: what was sent (the thread's own bubble, words whole, and
+its pictures at the thread's sizes from this phone's own copy) and the answer as it comes (under the thread's line for the bot) are
+drawn at the end of the thread, and the page follows the end while it is near it (no `holdEndWhile` on the phone). A send that lands
+does not refresh: the kept turn comes in by the quiet reload (`bot:talk`), with the Store, scroll and box kept and no spinner, and the
+moment goes in the same frame (`talkAt` / `talkWait`); a refresh only if no reload came in 4 s, and never during a voice conversation.
+The newest sent picture lies over the phone's copy while its signed link loads; a file still uploading holds the send. The voice path's
+own landing (`v.wait`, `whileTalking`) is gone: every phone lands this way. The window is unchanged. No migration.
 
-Holds: `tulmi/src/experience/bots/tabMotion.ts` (new), `kit.ts` (`tabBar`, `canTabMotion`, `phonePage`), `tests/tab-motion.test.ts`,
-docs/bots-app.md. Remove this item when it lands.
-
-## 12 Dec: THE PHONE'S TAB BAR IS A FLOATING PILL WITH NO WORDS, AND ACTIVITIES IS AN OPEN BOOK
-
-The bar at the foot of every Bots page is no longer a full-width strip with a divider and a word under each icon. It is a white pill
-(radius 28, 1 px border, soft shadow, 6 px inside) raised off the bottom (just over the home indicator, or 14 px up without one) and centred, holding the tabs' icons
-close together: cells 56 x 48, 4 px apart, glyphs at 28. No text: each cell carries its title as its accessibility label, and the
-inactive ones still switch tab. It stays a footer outside the scroll (white round the pill, no divider), so the body ends where the
-bar starts and nothing is hidden under it; no absolute positioning. The shadow uses React Native's own keys, which the window
-ignores. Activities' icon is an open book in lines only (grey away, ink on its tab): a working bot colours and breathes the middle
-line of the right page, and a needs-you ribbon bookmark (the one filled shape, always ink, popping in on its own tab) hangs from
-its foot. `STILL.activity` (the native bar's glyph) is the same book, lines only. Server only, works on shipped phone and window
-builds (only `breathe` and `pop`, already drawn); no migration.
-
-Holds: `tulmi/src/experience/bots/kit.ts` (`tabBar`), `glyphs.ts` (`activityGlyph`), `index.ts` (`STILL.activity`),
-`tests/bots-app-kit.test.ts`, docs/bots-app.md. Remove this item when it lands.
+Holds: `tulmi/src/experience/bots/askMoment.ts` (`askMomentInThread`), `screens/bots/talkDoor.ts` (`send`, `threadMoment`,
+`sentFiles`, `talkPage`), `screens/bots/talkVoice.ts`, `tests/talk-door.test.ts`, `tests/talk-voice.test.ts`, docs/talk-door.md 5a.
+Remove this item when it lands.
 
 ## 12 Dec: THE BOT'S FACE AT THE TOP CENTRE, SERVER ONLY (no app update)
 
