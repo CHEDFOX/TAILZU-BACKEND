@@ -10,6 +10,7 @@
  * its area; this file does not change.
  */
 import { vocab2 } from "../sdui2/build.js";
+import { gateScreen } from "../sdui2/gate.js";
 import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shared/types/sdui.js";
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { comingSoon, type BotsCtx, type Client } from "./kit.js";
@@ -217,7 +218,23 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
     return drawn ? withLiveTopics(drawn, ctx.params) : comingSoon(ctx);
   }
   const data = def.load ? await def.load(ctx, deps).catch(() => undefined) : undefined;
-  return withLiveTopics(statingGestures(await def.build(ctx, data)), ctx.params);
+  const made = statingGestures(await def.build(ctx, data));
+  // NEVER "OPEN X0 AGAIN" FOR A PAGE THAT HAS ONE TO GIVE. The blocks a page asks for (the head that turns, the tab bar's moving
+  // icons) make it vocabulary 2, and the server's gate then holds it to every block it uses: one the page leaves out, or one this
+  // phone has not got (a person's own thread, cards and posts use more than any sample), and the phone is sent the "a piece of X0
+  // is on its way" screen instead of the page. So the page is asked the gate's own question here, and when the answer is no it is
+  // built again without the blocks: exactly the page it was before any of them, still, and whole.
+  if (ctx.blocks?.size && !letThrough(made, ctx)) {
+    const { blocks: _asked, ...plain } = ctx;
+    return withLiveTopics(statingGestures(await def.build(plain, data)), ctx.params);
+  }
+  return withLiveTopics(made, ctx.params);
+}
+
+/** Would the server's gate (sdui2/gate.ts) send this page to the phone it was built for, rather than its "open X0 again" screen? */
+function letThrough(s: ScreenResponse, ctx: BotsCtx): boolean {
+  const blocks = [...(ctx.blocks ?? [])] as Parameters<typeof gateScreen>[1]["blocks"];
+  return gateScreen(s, { vocab: 2, blocks, client: ctx.client === "desktop" ? "desktop" : "phone", ...(ctx.platform ? { platform: ctx.platform } : {}) }).served === "screen";
 }
 
 /**

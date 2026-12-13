@@ -300,3 +300,43 @@ describe("in the tab bar", () => {
     expect(motionNodes(sidebar(phone(["motion"], "desktop"), "talk"))).toBe(0);
   });
 });
+
+describe("no page answers 'Open X0 again' when it has a page to give", () => {
+  it("every Bots screen, built for a phone with any of the blocks a phone may lack, is let through the server's gate", async () => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    const { SCREENS } = await import("../src/experience/bots/ids.js");
+    const { gateScreen } = await import("../src/experience/sdui2/gate.js");
+    const { TALK_API, TALK_EMPTY_API } = await import("../scripts/bots-render/samples/talk.js");
+    const ALL = ["expr", "templates", "rules", "defs", "motion", "gesture", "paint", "device", "local", "data", "shell", "list", "inputs", "media", "call"];
+    const phones = [ALL, ...ALL.filter((b) => b !== "motion" && b !== "gesture").map((b) => ALL.filter((x) => x !== b)), ["motion", "gesture"], ["motion"]];
+    const can = new Set(["LaunchFace", "Image", "Stack", "Text", "BotsKit"]);
+    const refused: string[] = [];
+    for (const blocks of phones) {
+      for (const id of Object.values(SCREENS)) {
+        for (const api of id === SCREENS.talk ? [TALK_API, TALK_EMPTY_API] : [{}]) {
+          let s;
+          try {
+            s = await buildBotsScreen({
+              screenId: id, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+              can: can as never, blocks: new Set(blocks) as never, desk: { pages: false, notes: false },
+            } as never, fakeDeps({ api: api as Record<string, unknown> }));
+          } catch { continue; }
+          const r = gateScreen(s as never, { vocab: 2, blocks: blocks as never, client: "phone", platform: "android", runtime: "x" });
+          if (r.served !== "screen") refused.push(`${id} without ${ALL.filter((b) => !blocks.includes(b)).join("+") || "nothing"}: ${r.missing.join("+")} ${r.errors[0] ?? ""}`);
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+    // A person's own thread: one answer longer than a phone takes in a single string (8 KB). The page with the head that turns
+    // was refused whole for it, and the phone showed "a piece of X0 is on its way"; now it is the page, its face drawn still.
+    const thread = (TALK_API as Record<string, any>)["GET /v1/botsapp/talk?limit=40"];
+    const long = { id: "long", role: "bot", text: "Here is the plan, step by step. ".repeat(400), at: 2e12, opens: [], approvals: [], paise: 0, by: "plan" };
+    const talk = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+      can: can as never, blocks: new Set(ALL) as never, desk: { pages: false, notes: false },
+    } as never, fakeDeps({ api: { ...TALK_API, "GET /v1/botsapp/talk?limit=40": { ...thread, turns: [...thread.turns, long] } } }));
+    expect(gateScreen(talk as never, { vocab: 2, blocks: ALL as never, client: "phone", platform: "android", runtime: "x" }).served).toBe("screen");
+    expect(JSON.stringify(talk)).toContain("Here is the plan, step by step.");
+  }, 300000);
+});
