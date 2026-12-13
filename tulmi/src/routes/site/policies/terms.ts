@@ -7,7 +7,7 @@
  */
 import { siteShell } from "./shell.js";
 import { crumbsLd, pageLd } from "../../../seo/head.js";
-export const TERMS_EFFECTIVE = "October 30, 2026";
+export const TERMS_EFFECTIVE = "December 13, 2026";
 
 const TERMS_BODY = `
 <h1>Terms of Service</h1>
@@ -147,8 +147,10 @@ const TERMS_BODY = `
 
 <h2>10. Third-party apps and services</h2>
 <ul>
-  <li>The Service works with services we do not control: GitHub, Google's apps, the other apps you connect (such as Notion or Zapier), the apps X0 Bot opens for you (such as WhatsApp, Gmail, Google Maps or your UPI app), the app stores, payment processors, and the AI model providers named in our Privacy Policy. Their own terms and privacy policies apply to your use of them, and you must follow them.</li>
-  <li>When you connect an app, you authorise X0 Bot to access and use your account there as you direct, within the permissions you gave.</li>
+  <li>The Service works with services we do not control: GitHub, Google's apps, the other apps you connect (such as Gmail, Outlook, Slack, Zoom, Spotify, Notion or Zapier), the apps X0 Bot opens for you (such as WhatsApp, Gmail, Google Maps or your UPI app), the app stores, payment processors, and the AI model providers named in our Privacy Policy. Their own terms and privacy policies apply to your use of them, and you must follow them.</li>
+  <li>When you connect an app, you authorise X0 Bot to access and use your account there as you direct, within the permissions you gave. Connect only accounts that are yours, or that you are allowed to use this way (a work account only as your employer allows).</li>
+  <li>What X0 Bot does in an app for you, such as a post on LinkedIn, Reddit or X, a message in Slack or Google Chat, or a file you share, stays subject to that app's rules, and you are responsible for it as for anything you post or send yourself. X0 Bot may refuse or limit an action to keep within an app's rules or limits.</li>
+  <li>You can disconnect an app at any time in Connected apps. X0 Bot then stops using it and deletes its access, as our <a href="https://x0bot.com/privacy#connected-apps">Privacy Policy</a> says.</li>
   <li>We do not endorse those services and are not responsible for their availability, accuracy, security, how they handle your data, or what they charge. They may change or end what they offer, and a connection, a hand-off or a feature that depends on them may then stop working. We may add, change or remove a connection to any of them at any time.</li>
 </ul>
 

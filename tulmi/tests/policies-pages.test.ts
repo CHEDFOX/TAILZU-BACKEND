@@ -31,6 +31,7 @@ import { IDLE_REVOKE_MS, OAUTH_SCOPES } from "../src/code/oauth.js";
 import { gate, gateTool } from "../src/connectors/risk.js";
 // eslint-disable-next-line import/first
 import { RESULT_MAX } from "../src/connectors/client.js";
+import { API_SPECS } from "../src/connectors/rest/apps/index.js";
 // eslint-disable-next-line import/first
 import { KEEP_DAYS as ACTIVITY_DAYS, cleanEvent } from "../src/shell/events.js";
 // eslint-disable-next-line import/first
@@ -119,7 +120,11 @@ describe("other connected apps (privacy, Section 13)", () => {
   it("says what goes to the model at a time, and that disconnecting does not tell the app", () => {
     expect(RESULT_MAX).toBe(1500);
     expect(apps).toContain("at most 1,500 characters at a time");
-    expect(apps).toContain("Unlike Google, the app is not told");
+    expect(apps).toContain("Most apps are not told; to end X0 Bot's access at the app's end too, remove X0 Bot in that app's own settings.");
+    // The ones that are told: the API apps with a revoke address (connectors/rest/apps).
+    const told = Object.values(API_SPECS).filter((a) => a.oauth.revokeUrl).map((a) => a.app).sort();
+    expect(told).toEqual(["Box", "Discord", "Reddit", "Salesforce", "TikTok", "Twitch"]);
+    expect(apps).toContain("TikTok, Reddit, Twitch, Discord, Box and Salesforce are told: X0 Bot also asks them to end its access.");
   });
 });
 
@@ -185,7 +190,7 @@ describe("purchases (privacy 1.3 and Section 3)", () => {
 
 describe("the terms", () => {
   it("are dated with the policy", () => {
-    expect(TERMS_EFFECTIVE).toBe("October 30, 2026");
+    expect(TERMS_EFFECTIVE).toBe("December 13, 2026");
   });
 
   it("number their sections 1 to 20, once each, in order", () => {
@@ -265,7 +270,7 @@ describe("served", () => {
   it("/terms with the new date, and the sitemap with /support", async () => {
     const t = await app.inject({ method: "GET", url: "/terms" });
     expect(t.statusCode).toBe(200);
-    expect(t.body).toContain("Effective: October 30, 2026");
+    expect(t.body).toContain("Effective: December 13, 2026");
     expect(t.body).toContain("<h2>9. Xode and GitHub</h2>");
     const map = await app.inject({ method: "GET", url: "/sitemap.xml" });
     expect(map.body).toContain("<loc>https://x0bot.com/support</loc>");

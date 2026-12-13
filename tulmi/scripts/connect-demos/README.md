@@ -90,6 +90,6 @@ Only apps whose every step has `rehearsal` data are recorded: today, Gmail (`goo
 
 ## Before submitting to Google
 
-Google compares the video with the privacy policy. Section 11 of the policy (`src/routes/site/policies/privacy.ts`) names
-only Calendar, Docs, Tasks, Sheets, Forms and Classroom. It also says Gmail "is not a connected app" and that X0 Bot
-"reads none of your email". Update it for Gmail, Drive, Slides, Contacts, Chat, Meet and YouTube before you submit.
+Google compares the video with the privacy policy. Section 11 (`src/routes/site/policies/privacy.ts`, served at
+x0bot.com/privacy#google-user-data) covers every Google app on the board, as of December 13, 2026. Before you submit,
+check it is live on the site.

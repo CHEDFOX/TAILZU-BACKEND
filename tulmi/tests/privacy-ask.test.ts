@@ -29,6 +29,7 @@ import { sensitiveApp } from "../src/pipeline/sensitive.js";
 import { buildApp } from "../src/server.js";
 // eslint-disable-next-line import/first
 import { ALWAYS_ON, CATALOG } from "../src/connectors/catalog.js";
+import { API_SPECS } from "../src/connectors/rest/apps/index.js";
 // eslint-disable-next-line import/first
 import { RESULT_MAX } from "../src/connectors/client.js";
 // eslint-disable-next-line import/first
@@ -54,9 +55,9 @@ const ask = policy.slice(policy.indexOf("10. Ask, on the desktop app"), policy.i
 const google = policy.slice(policy.indexOf("11. Google apps you connect"), policy.indexOf("12. Xode and GitHub"));
 
 describe("the policy's date and shape", () => {
-  it("is effective from the day Nudj could call and be talked back to", () => {
-    expect(PRIVACY_POLICY_EFFECTIVE).toBe("November 14, 2026");
-    expect(PRIVACY_POLICY_HTML).toContain("Effective: November 14, 2026");
+  it("is effective from the day the Google apps and the other connected apps were written in", () => {
+    expect(PRIVACY_POLICY_EFFECTIVE).toBe("December 13, 2026");
+    expect(PRIVACY_POLICY_HTML).toContain("Effective: December 13, 2026");
   });
 
   it("numbers its sections 1 to 17, once each, in order", () => {
@@ -77,7 +78,7 @@ describe("the policy's date and shape", () => {
   it("says, with the terms, that deleting an account waits 7 days, stops the bots, and can be kept until then", async () => {
     const { TERMS_HTML, TERMS_EFFECTIVE } = await import("../src/routes/site/policies/terms.js");
     const terms = text(TERMS_HTML);
-    expect(TERMS_EFFECTIVE).toBe("October 30, 2026");
+    expect(TERMS_EFFECTIVE).toBe("December 13, 2026");
     for (const words of [policy, terms]) {
       expect(words).toContain("7 days");
       expect(words).toContain("your bots stop working");
@@ -261,24 +262,48 @@ describe("the Google apps section", () => {
     expect(google).toContain("Google lets it reach only the forms X0 Bot made.");
   });
 
-  it("says YouTube's search is no connected app: no sign-in and no scope, as the catalog has it", () => {
+  it("says YouTube's search needs no sign-in, and your YouTube account is its own app with only the tools it says", () => {
     const yt = ALWAYS_ON.find((c) => c.id === "youtube")!;
     expect(yt.auth).toBe("none");
     expect(yt.scopes).toBeUndefined();
-    expect(CATALOG.some((c) => c.id === "google-youtube")).toBe(false);
-    expect(google).toContain("YouTube is not a connected app either.");
+    expect(google).toContain("Searching YouTube needs no sign-in.");
     expect(google).toContain("it sends only the words to search for to Google's YouTube Data API, with X0 Bot's own key");
-    expect(google).not.toMatch(/playlist/i);
+    // The account app: reads playlists, likes and subscriptions, and adds to a playlist; nothing else.
+    const tools = API_SPECS["youtube-account"]!.tools.map((t) => t.name).sort();
+    expect(tools).toEqual(["add_to_playlist", "list_liked_videos", "list_my_playlists", "list_playlist", "list_subscriptions"]);
+    expect(google).toContain("It adds a video to one of your playlists when you ask. It does not upload, delete, like, comment or subscribe.");
   });
 
-  it("says Gmail and Maps are hand-offs with no access, as the catalog has them", () => {
+  it("says Gmail reads and drafts but never sends, and Maps is a hand-off, as the catalog has them", () => {
     for (const id of ["email-handoff", "maps"]) {
       const h = ALWAYS_ON.find((c) => c.id === id)!;
       expect(h.auth, id).toBe("none");
       expect(h.scopes, id).toBeUndefined();
     }
-    expect(google).toContain("it opens Gmail's own compose window with the email written");
-    expect(google).toContain("X0 Bot has no access to either, and it reads none of your email.");
+    // Google's Gmail server without send, reply and forward (/mcp/v1self), and only read + compose asked.
+    const gmail = CATALOG.find((c) => c.id === "gmail")!;
+    expect(gmail.url).toBe("https://gmailmcp.googleapis.com/mcp/v1self");
+    expect(gmail.scopes).toEqual(["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"]);
+    expect(google).toContain("It cannot send, reply to or forward an email: X0 Bot's connection to Gmail has no way to.");
+    expect(google).toContain("it opens Gmail's own compose window with the email written, for you to check and send yourself; it never sends one for you.");
+    expect(google).toContain("Google Maps is not a connected app");
+    // Contacts only reads.
+    expect(CATALOG.find((c) => c.id === "google-contacts")!.scopes).toEqual(["https://www.googleapis.com/auth/contacts.readonly", "https://www.googleapis.com/auth/userinfo.profile"]);
+    expect(google).toContain("Google Contacts — only reads");
+  });
+
+  it("names every Google app a person can connect", () => {
+    const names = CATALOG.filter((c) => (c.scopes ?? []).some((x) => x.startsWith("https://www.googleapis.com/auth/"))).map((c) => c.name.replace(/ \(your account\)$/, ""));
+    for (const n of names) expect(google, n).toContain(n.replace(/^YouTube$/, "your YouTube account"));
+  });
+
+  it("says which Google apps are revoked at Google on disconnect, as the code does", () => {
+    // Only provider "google" apps revoke there (routes/connectors/connectors.ts); the MCP ones and the Google API specs do not.
+    const google6 = CATALOG.filter((c) => c.provider === "google").map((c) => c.name).sort();
+    expect(google6).toEqual(["Google Calendar", "Google Classroom", "Google Docs", "Google Forms", "Google Sheets", "Google Tasks"]);
+    for (const id of ["google-meet", "youtube-account"]) expect(API_SPECS[id]!.oauth.revokeUrl, id).toBeUndefined();
+    expect(google).toContain("At Google's end, for Google Calendar, Docs, Tasks, Sheets, Forms and Classroom:");
+    expect(google).toContain("At Google's end, for Gmail, Drive, Slides, Contacts, Chat, Meet and your YouTube account: disconnecting deletes X0 Bot's access and X0 Bot stops using it, but X0 Bot does not ask Google to revoke the permission.");
   });
 
   it("names the planner's models as the config sends to them, and the cut on what is read", () => {
@@ -358,9 +383,9 @@ describe("served at /privacy", () => {
     // The anchor the Google verification pack links to (docs/google-verification.md).
     expect(res.body).toContain(`<h2 id="google-user-data">11. Google apps you connect</h2>`);
     expect(res.body).toContain("including the Limited Use requirements.");
-    expect(res.body).toContain("Effective: November 14, 2026");
+    expect(res.body).toContain("Effective: December 13, 2026");
     const meta = await app.inject({ method: "GET", url: "/policies.json" });
-    expect(meta.json().privacy).toEqual({ url: "https://x0bot.com/privacy", effective: "November 14, 2026" });
+    expect(meta.json().privacy).toEqual({ url: "https://x0bot.com/privacy", effective: "December 13, 2026" });
   });
 });
 

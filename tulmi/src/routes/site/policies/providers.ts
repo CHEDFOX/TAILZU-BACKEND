@@ -50,7 +50,7 @@ const BODY = `
 
 <h3>Google apps you connect (see Section 11)</h3>
 <ul>
-  <li><strong>Google</strong> (policies.google.com/privacy) — Google Calendar, Docs, Tasks, Sheets, Forms and Classroom, for the ones you connect, and YouTube's search (see 11.1).</li>
+  <li><strong>Google</strong> (policies.google.com/privacy) — Gmail, Google Drive, Docs, Sheets, Slides, Forms, Calendar, Tasks, Contacts, Chat, Meet, Classroom and your YouTube account, for the ones you connect, and YouTube's search (see 11.1).</li>
   <li><strong>OpenRouter</strong>, <strong>OpenAI</strong> and <strong>Anthropic</strong> — the same models that answer Ask's questions about the text on your screen work out what to do in the apps you connect, on your phone and on your computer.</li>
 </ul>
 
@@ -62,7 +62,7 @@ const BODY = `
 
 <h3>Other apps you connect, and bots (see Sections 13 and 14)</h3>
 <ul>
-  <li><strong>Each app you connect</strong> (for example Notion, Linear or Todoist) receives what X0 Bot reads or writes there for you, and handles it under its own privacy policy.</li>
+  <li><strong>Each app you connect</strong> (for example Outlook, Slack, Zoom, Spotify, Notion or Todoist) receives what X0 Bot reads or writes there for you, and handles it under its own privacy policy.</li>
   <li><strong>OpenRouter</strong> — passes a bot's work to AI models made by companies such as OpenAI, Anthropic, Google, DeepSeek and Z.ai, only to providers that neither keep nor train on what they are sent. The models in "Google apps you connect" above work out what to do in the apps you connect when you ask X0 Bot itself.</li>
   <li><strong>Search and map services</strong> — when a bot searches the web, the words it searches for go to search services such as DuckDuckGo and Brave Search, and it reads public web pages; when the Plan or Nomaz works out a place or a travel time, the places go to map services built on OpenStreetMap. None of them is sent your account.</li>
 </ul>

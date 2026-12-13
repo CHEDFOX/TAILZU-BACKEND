@@ -10,7 +10,7 @@
  */
 import { siteShell } from "./shell.js";
 import { crumbsLd, pageLd } from "../../../seo/head.js";
-export const PRIVACY_POLICY_EFFECTIVE = "November 14, 2026";
+export const PRIVACY_POLICY_EFFECTIVE = "December 13, 2026";
 
 const PRIVACY_POLICY_BODY = `
 <h1>Privacy Policy</h1>
@@ -356,11 +356,18 @@ on this alone.</p>
 <hr>
 
 <h2 id="google-user-data">11. Google apps you connect</h2>
-<p>You can connect Google apps to X0 Bot: Google Calendar, Google Docs, Google Tasks, Google Sheets, Google Forms and Google Classroom. Then you can ask X0 Bot, on your phone or with Ask on your computer, to do things in them for you. You connect each app yourself, in Connected apps in X0 Bot: tap Connect, and Google asks whether to allow it. This section says what X0 Bot reads and changes in those apps, where that goes, what we keep, and how to end it.</p>
+<p>You can connect Google apps to X0 Bot: Gmail, Google Drive, Google Docs, Google Sheets, Google Slides, Google Forms, Google Calendar, Google Tasks, Google Contacts, Google Chat, Google Meet, Google Classroom and your YouTube account. Connected apps in X0 Bot shows which of them you can connect today. Then you can ask X0 Bot, on your phone, in the chat or with Ask on your computer, to do things in them for you. You connect each app yourself, in Connected apps in X0 Bot: tap Connect, and Google asks whether to allow it. This section says what X0 Bot reads and changes in those apps, where that goes, what we keep, and how to end it.</p>
 
 <h3>11.1 What X0 Bot does in each app</h3>
-<p>Google asks you for an app's permissions only when you tap Connect on it, and X0 Bot connects only if you allow all of them. Signing in to X0 Bot with Google never asks for them. Connecting does not give X0 Bot your Google account's name or email address.</p>
+<p>Google asks you for an app's permissions only when you tap Connect on it. Signing in to X0 Bot with Google never asks for them. For Google Calendar, Docs, Tasks, Sheets, Forms, Classroom, Meet and your YouTube account, X0 Bot connects only if you allow all of the permissions it asks for. For Gmail, Drive, Slides, Contacts and Chat, Google lets you untick one; whatever needs it then does not work. Connecting Calendar, Docs, Tasks, Sheets, Forms or Classroom does not give X0 Bot your Google account's name or email address; Google Contacts shows X0 Bot your name and profile picture, which it uses only to know which contacts are yours.</p>
 <ul>
+  <li><strong>Gmail</strong> — searches and reads your email when you ask about it (who sent a message, to whom, when, its subject and what it says) and your labels. It writes a draft when you ask, which waits in your Gmail drafts for you to read and send yourself. It cannot send, reply to or forward an email: X0 Bot's connection to Gmail has no way to.</li>
+  <li><strong>Google Drive</strong> — searches your Drive and reads the files you ask about. It makes a new file when you ask, and can share or move to the trash only a file X0 Bot made or you picked; it cannot change or delete your other files.</li>
+  <li><strong>Google Slides</strong> — reads a deck you name, and changes it when you ask (adding a slide, changing its words).</li>
+  <li><strong>Google Contacts</strong> — only reads: the people in your contacts (names, phone numbers, email addresses, birthdays and the like), to answer what you ask about them. It never changes your contacts. Those details are other people's, and everything in this section applies to them too.</li>
+  <li><strong>Google Chat</strong> — reads the spaces and direct messages you are in, who is in them and their messages, when you ask about them. It sends a message in one when you ask. Those messages include other people's, and everything in this section applies to them too.</li>
+  <li><strong>Google Meet</strong> — makes a Meet link when you ask, and reads your recent calls and, where Meet made one, their transcript, to tell you what was said. A transcript holds what other people said, and everything in this section applies to it too.</li>
+  <li><strong>Your YouTube account</strong> — reads your playlists, the videos you liked and the channels you subscribe to. It adds a video to one of your playlists when you ask. It does not upload, delete, like, comment or subscribe.</li>
   <li><strong>Google Calendar</strong> — reads your events (their titles, times, and guests' names and email addresses), when you are free or busy, and your calendar's time zone. It adds, moves or cancels an event when you ask. If the event has guests, Google emails them the invite, the new time or the cancellation.</li>
   <li><strong>Google Docs</strong> — makes a new Doc from your words, or from one of your X0 Bot meeting notes (its summary, key points and people, or its transcript if it has no summary). It does not read your Docs. Google lets it reach only the files X0 Bot made, never the rest of your Drive.</li>
   <li><strong>Google Tasks</strong> — reads your task lists and tasks. It adds a task, ticks one off or deletes one when you ask.</li>
@@ -368,13 +375,13 @@ on this alone.</p>
   <li><strong>Google Forms</strong> — makes a form with your questions and publishes it, and reads the answers people send: the totals for each choice and the latest three answers. Google lets it reach only the forms X0 Bot made. Those answers are other people's, and everything in this section applies to them too.</li>
   <li><strong>Google Classroom</strong> — only reads: your classes, the classwork that is due and whether you turned it in (with your grade, once it is returned), and your classes' latest announcements. It never changes anything in Classroom.</li>
 </ul>
-<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email.</p>
-<p><strong>YouTube is not a connected app either.</strong> When you ask X0 Bot to find a video, it sends only the words to search for to Google's YouTube Data API, with X0 Bot's own key (or, when it can't, opens YouTube's own search on your device). There is no sign-in, and nothing from your Google account is read or changed.</p>
+<p><strong>Sending an email, and Google Maps.</strong> When you ask X0 Bot to send an email, it opens Gmail's own compose window with the email written, for you to check and send yourself; it never sends one for you. If you have not connected Gmail, X0 Bot reads none of your email. Google Maps is not a connected app: when you ask for directions, X0 Bot opens Google Maps, and has no access to it.</p>
+<p><strong>Searching YouTube needs no sign-in.</strong> When you ask X0 Bot to find a video, it sends only the words to search for to Google's YouTube Data API, with X0 Bot's own key (or, when it can't, opens YouTube's own search on your device). Nothing from your Google account is read or changed. Only if you connect your YouTube account (above) does X0 Bot reach your own YouTube.</p>
 
 <h3>11.2 Only when you ask</h3>
 <ul>
   <li>X0 Bot reaches into a Google app only to do what you just asked for. It never looks around in your apps on its own, in the background or on a schedule.</li>
-  <li><strong>Looking something up</strong> (your calendar, your tasks, a sheet, a form's answers, your classes) happens right away.</li>
+  <li><strong>Looking something up</strong> (your email, your files, your calendar, your tasks, your contacts, a sheet, a form's answers, your classes) happens right away.</li>
   <li><strong>Changes wait for your OK.</strong> The first time X0 Bot makes a kind of change in an app (adding an event, adding a task), it shows you a card with the exact change, and nothing happens until you tap Approve; tap Not now, and nothing is done. Once you approve, X0 Bot makes that kind of change in that app without asking again. Deleting always asks, every time. You choose how far X0 Bot can go in each app (Can look, Can draft or Can send): at Can draft every change asks, and at Can look X0 Bot changes nothing.</li>
 </ul>
 
@@ -382,7 +389,7 @@ on this alone.</p>
 <ul>
   <li><strong>To the AI model that works out the next step.</strong> What X0 Bot reads in a Google app, at most 1,500 characters at a time, goes from our server with your request to the AI model that answers you, from our AI service providers, with a second and a third model ready if the first fails (see Section 3). With Ask on your computer, the text list of your screen goes with it (see 10.2). On every one of these requests, X0 Bot asks only for providers that do not collect it to train models. The providers handle it under their own privacy policies, which may let them keep it for a short time after X0 Bot has dropped it.</li>
   <li><strong>To you.</strong> X0 Bot's answer, and the card asking for your OK, are shown in X0 Bot on your phone or computer.</li>
-  <li><strong>To Google.</strong> What you asked X0 Bot to write there: an event and its guests' email addresses, a Doc with your words or your meeting note, a task, rows in a sheet, a form's questions; and the words of a YouTube search (see 11.1). When you connect, X0 Bot also sends Google your X0 Bot account ID, which Google sends straight back so we know the sign-in is yours.</li>
+  <li><strong>To Google.</strong> What you asked X0 Bot to write there: a draft email, a new file, a slide, a Chat message, a Meet link, an event and its guests' email addresses, a Doc with your words or your meeting note, a task, rows in a sheet, a form's questions, a video added to a playlist; and the words of a YouTube search (see 11.1). When you connect, X0 Bot also sends Google your X0 Bot account ID, which Google sends straight back so we know the sign-in is yours.</li>
   <li><strong>Nowhere else.</strong> When a change is waiting for your OK, the notification on your phone names only the app. Apart from Supabase, which stores what 11.4 lists, no one else receives your Google data.</li>
 </ul>
 
@@ -390,7 +397,7 @@ on this alone.</p>
 <ul>
   <li><strong>Your access to each app.</strong> The keys Google gives X0 Bot for an app ("tokens") are encrypted (AES-256-GCM) before they are stored, and kept until you disconnect that app or delete your account. If X0 Bot stops offering an app you connected, its keys are no longer used, and they are deleted when you delete your account, or sooner if you email <a href="mailto:privacy@x0bot.com">privacy@x0bot.com</a>.</li>
   <li><strong>Your Tasks list.</strong> For each request that used an app: the first 80 characters of what you asked, and short steps like "Google Calendar: list events", so you can see what X0 Bot did. Only you can see it in X0 Bot.</li>
-  <li><strong>A change waiting for your OK</strong> keeps its details, which can include what X0 Bot read in Google to show it to you (an event's title, time and guests, or the name of a task, task list or sheet), until you tap Approve or Not now. Then they are deleted. If you never answer, they stay until you delete your account.</li>
+  <li><strong>A change waiting for your OK</strong> keeps its details, which can include what X0 Bot read in Google to show it to you (an event's title, time and guests, a draft email's recipients and words, a Chat message, or the name of a task, task list, sheet or file), until you tap Approve or Not now. Then they are deleted. If you never answer, they stay until you delete your account.</li>
   <li><strong>A record of each action:</strong> which app and action, whether it ran, failed or you said no, and when. It holds nothing that was read or written.</li>
   <li><strong>Your recent requests, on your phone.</strong> The first 80 characters of what you asked and how it ended, for 30 days, shown in Activity on the You tab; and, when a request failed having changed nothing, your words for a day, for Try again. Only you can see them in X0 Bot. How each request went (how it ended, how long it took, how many changes it made) is kept until you delete your account, without your words. None of it holds what X0 Bot read in your Google apps.</li>
   <li><strong>Nothing else.</strong> Apart from a change waiting for your OK, what X0 Bot reads in your Google apps is used for that one request and not stored, and we do not write it into our logs. On your phone, a question X0 Bot asks you back is kept with your request until your next request, and used with it only if that comes within five minutes, so your answer makes sense; then it is deleted. A question that comes after X0 Bot read something in a Google app is held only in our server's memory, since it may repeat what was read. Your calendar's time zone is held in memory too, and read from Google again at most once an hour.</li>
@@ -410,10 +417,11 @@ on this alone.</p>
 <h3>11.6 Disconnecting, and deleting what we keep</h3>
 <ul>
   <li><strong>Disconnect an app</strong> in Connected apps in X0 Bot. X0 Bot deletes its stored access to that app right away and stops using it.</li>
-  <li><strong>At Google's end:</strong> Google keeps one permission for all the Google apps you connect to X0 Bot. When you disconnect the last of them, X0 Bot also asks Google to revoke it. Until then, Google keeps X0 Bot's permission for every Google app you connected, including the one you just disconnected, though X0 Bot no longer uses it for that app. You can also remove X0 Bot yourself at any time in your Google Account (myaccount.google.com/connections), for example if Google could not be reached when you disconnected.</li>
+  <li><strong>At Google's end, for Google Calendar, Docs, Tasks, Sheets, Forms and Classroom:</strong> Google keeps one permission for all of these you connect to X0 Bot. When you disconnect the last of them, X0 Bot also asks Google to revoke it. Until then, Google keeps X0 Bot's permission for every Google app you connected, including the one you just disconnected, though X0 Bot no longer uses it for that app. You can also remove X0 Bot yourself at any time in your Google Account (myaccount.google.com/connections), for example if Google could not be reached when you disconnected.</li>
+  <li><strong>At Google's end, for Gmail, Drive, Slides, Contacts, Chat, Meet and your YouTube account:</strong> disconnecting deletes X0 Bot's access and X0 Bot stops using it, but X0 Bot does not ask Google to revoke the permission. To end it at Google's end too, remove X0 Bot in your Google Account (myaccount.google.com/connections).</li>
   <li><strong>What stays after you disconnect:</strong> your Tasks list, the record of actions, and any change still waiting for your OK (see 11.4). They are kept until you delete your account. To have them deleted sooner, email <a href="mailto:privacy@x0bot.com">privacy@x0bot.com</a>.</li>
   <li><strong>Deleting your account</strong> deletes all of it: your access to your Google apps, your Tasks list and the record. It does not tell Google, so disconnect your Google apps first, or remove X0 Bot in your Google Account afterwards.</li>
-  <li>What X0 Bot made or changed in your Google apps (events, Docs, tasks, sheets, forms) is yours. It stays there until you change it in Google.</li>
+  <li>What X0 Bot made or changed in your Google apps (drafts, files, slides, messages, Meet links, events, Docs, tasks, sheets, forms, playlists) is yours. It stays there until you change it in Google.</li>
 </ul>
 
 <hr>
@@ -488,11 +496,11 @@ on this alone.</p>
 <hr>
 
 <h2 id="connected-apps">13. Other apps you connect, and apps X0 Bot opens for you</h2>
-<p>Besides Google's (Section 11), X0 Bot can connect to other apps, for example Notion, Linear or Todoist. Which ones you can connect is listed in Connected apps in X0 Bot, and changes over time.</p>
+<p>Besides Google's (Section 11), X0 Bot can connect to other apps, for example Outlook, Microsoft Teams, OneDrive, Slack, Zoom, Dropbox, Spotify, Notion or Todoist. Which ones you can connect is listed in Connected apps in X0 Bot, and changes over time.</p>
 
 <h3>13.1 How they connect</h3>
 <ul>
-  <li>You connect each app yourself: tap Connect, sign in on the app's own page, and allow X0 Bot there. X0 Bot then works in the app through the connection the app itself offers to AI assistants (its "MCP server").</li>
+  <li>You connect each app yourself: tap Connect, sign in on the app's own page, and allow X0 Bot there. X0 Bot then works in the app through the connection the app itself offers to AI assistants (its "MCP server"), or, for an app that offers none (such as Outlook, Spotify, LinkedIn or Pinterest), through the app's own official API, with only the permissions you allowed on its page.</li>
   <li>Zapier connects with a private link you copy from your Zapier account instead. That link is a key to your account, and we treat it as one.</li>
   <li>Where X0 Bot lets you add an app by its address, it treats that app as one nobody at X0 Bot has checked: anything it can do that is not plainly a read asks you first, and you choose for each of its actions whether it may run, asks first, or is off.</li>
 </ul>
@@ -512,7 +520,7 @@ on this alone.</p>
 
 <h3>13.4 Disconnecting</h3>
 <ul>
-  <li><strong>Disconnect an app</strong> in Connected apps in X0 Bot: X0 Bot deletes its stored access to that app right away and stops using it. Unlike Google, the app is not told; to end X0 Bot's access at the app's end too, remove X0 Bot in that app's own settings.</li>
+  <li><strong>Disconnect an app</strong> in Connected apps in X0 Bot: X0 Bot deletes its stored access to that app right away and stops using it. Most apps are not told; to end X0 Bot's access at the app's end too, remove X0 Bot in that app's own settings. TikTok, Reddit, Twitch, Discord, Box and Salesforce are told: X0 Bot also asks them to end its access.</li>
   <li>Your Tasks list and the record of actions stay until you delete your account, as in 11.6. Deleting your account deletes all of it, but does not tell the apps.</li>
 </ul>
 

@@ -309,7 +309,7 @@ describe("the policy and the store answers say the same", () => {
   });
 
   it("the effective date moved with the change", () => {
-    expect(PRIVACY_POLICY_EFFECTIVE).toBe("November 14, 2026");
+    expect(PRIVACY_POLICY_EFFECTIVE).toBe("December 13, 2026");
     expect(PRIVACY_POLICY_HTML).toContain(`Effective: ${PRIVACY_POLICY_EFFECTIVE}`);
   });
 

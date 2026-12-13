@@ -5,10 +5,10 @@
 `tulmi/scripts/connect-demos`: records each vendor review's video from the real desktop app against a backend (storyboards
 per review, Playwright recorder, ffmpeg composer with the address bar and captions), and a `--rehearsal` mode that runs the
 whole thing locally with the vendor and the model stood in for. Pinterest no longer asks for `pins:write` (no tool used it).
-The privacy policy's section 11 still says X0 Bot reads no email: it needs updating before Google's review.
+The privacy policy (sections 11 and 13, the providers page), the terms (section 10) and the support page now cover the new apps, dated December 13, 2026.
 
 Holds: `tulmi/scripts/connect-demos/` (new), `tests/connect-demos.test.ts` (new), `src/connectors/rest/apps/social.ts`
-(Pinterest scopes), docs/connectors-top100.md. Remove this item when it lands.
+(Pinterest scopes), `src/routes/site/policies/` (privacy, providers, terms, support) and their tests, docs/connectors-top100.md. Remove this item when it lands.
 
 ## 13 Dec: THE 100 MOST-USED APPS, ROUND ONE (34 NEW CONNECTORS)
 

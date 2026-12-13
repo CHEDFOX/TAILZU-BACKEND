@@ -14,7 +14,7 @@
 import { siteShell } from "./shell.js";
 import { crumbsLd, pageLd } from "../../../seo/head.js";
 
-export const SUPPORT_UPDATED = "October 30, 2026";
+export const SUPPORT_UPDATED = "December 13, 2026";
 export const SUPPORT_EMAIL = "support@x0bot.com";
 
 const mail = (address: string) => `<a href="mailto:${address}">${address}</a>`;
@@ -45,8 +45,18 @@ const SUPPORT_BODY = `
 <h3>The microphone</h3>
 <p>X0 Bot asks for the microphone when you first dictate. If you said no, turn it back on in your phone's settings, under X0 Bot (on a Mac: System Settings, Privacy &amp; Security, Microphone). Your audio is turned into text and then deleted, unless you turn on session history. On iPhone, Flow keeps the microphone ready so you can dictate from the keyboard: iPhone shows the recording indicator the whole time, and Flow ends after a while with nothing said, or when you end it.</p>
 
-<h3>Connecting GitHub and other apps</h3>
-<p>Connect apps in X0 Bot under <strong>You, Connected apps</strong>: each one asks you to sign in on its own page, and X0 Bot can then do only what you allowed there. For GitHub, tap <strong>Connect GitHub</strong> in Xode and choose which repos X0 Bot may see; it works only in the repos you add as projects. To stop, disconnect the app in Connected apps; for GitHub, also uninstall the X0 Bot app in your GitHub settings, under Applications. Our <a href="https://x0bot.com/privacy#github">Privacy Policy</a> says what each connection reads and keeps.</p>
+<h3>Connecting your apps (Gmail, Google Drive, Outlook, Slack, Spotify and more)</h3>
+<p>Connect apps in X0 Bot under <strong>You, Connected apps</strong> (on a computer: <strong>Settings, Connected apps</strong>). Tap <strong>Connect</strong>, sign in on the app's own page, and allow X0 Bot there. X0 Bot can then do only what you allowed. Connected apps lists the apps you can connect today; more arrive as each company approves X0 Bot.</p>
+<ul>
+  <li><strong>Using one:</strong> just ask, for example "find the electricity bill in my Gmail" or "what's on my calendar tomorrow". X0 Bot looks only when you ask, never in the background.</li>
+  <li><strong>Before it changes anything</strong> (writes a draft, adds an event, sends a message) it shows you exactly what it will do and waits for your yes. Deleting and paying ask every time. You choose for each app how far it may go: Can look, Can draft or Can send.</li>
+  <li><strong>Gmail:</strong> X0 Bot reads and searches your email and writes drafts. It never sends an email for you: you send it from Gmail.</li>
+  <li><strong>"Sign in again":</strong> some apps end X0 Bot's access after a while (LinkedIn after 60 days), or after you change your password. Tap <strong>Connect</strong> on the app again.</li>
+  <li><strong>Something went wrong in an app?</strong> Write to us with the app's name, what you asked, and when. Never send us a password or a key from the app.</li>
+</ul>
+<p><strong>To stop</strong>, disconnect the app in Connected apps: X0 Bot deletes its access at once. To end it at the app's end too, remove X0 Bot there as well: for Google, at myaccount.google.com/connections; for other apps, in that app's settings, under connected or authorised apps.</p>
+<p><strong>GitHub</strong>: tap <strong>Connect GitHub</strong> in Xode and choose which repos X0 Bot may see; it works only in the repos you add as projects. To stop, disconnect it, and uninstall the X0 Bot app in your GitHub settings, under Applications.</p>
+<p>Our Privacy Policy says what each connection reads and keeps: <a href="https://x0bot.com/privacy#google-user-data">Google apps</a>, <a href="https://x0bot.com/privacy#connected-apps">other apps</a> and <a href="https://x0bot.com/privacy#github">GitHub</a>.</p>
 
 <h3>Plans, billing and refunds</h3>
 <p>What is free, and what plans cost, is at <a href="https://x0bot.com/pricing">x0bot.com/pricing</a>.</p>
