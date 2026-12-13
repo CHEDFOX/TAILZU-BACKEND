@@ -90,7 +90,8 @@ async function startRehearsalServer(): Promise<void> {
     REHEARSAL_FILE: file, STANDIN_LOG: path.join(out, "standin.log"),
   };
   const log = fs.openSync(path.join(out, "server.log"), "w");
-  server = spawn("npx", ["tsx", "--import", path.join(here, "rehearsal", "standin.mjs"), "src/server.ts"], { cwd: tulmi, env, stdio: ["ignore", log, log] });
+  // Its own process group, so stopping it stops npx's children too.
+  server = spawn("npx", ["tsx", "--import", path.join(here, "rehearsal", "standin.mjs"), "src/server.ts"], { cwd: tulmi, env, stdio: ["ignore", log, log], detached: true });
   for (let i = 0; i < 90; i++) {
     if (await fetch(`${base}/v1/connectors`, { headers: { authorization: "Bearer dev" } }).then((r) => r.ok).catch(() => false)) return;
     if (server.exitCode !== null) break;
@@ -315,4 +316,4 @@ function endCard(): string {
 Privacy policy: https://x0bot.com/privacy · Delete your data: https://x0bot.com/delete-account · Support: support@x0bot.com</div></div>`;
 }
 
-main().catch((err) => { console.error(err); process.exitCode = 1; }).finally(async () => { await browser?.close().catch(() => {}); server?.kill("SIGTERM"); });
+main().catch((err) => { console.error(err); process.exitCode = 1; }).finally(async () => { await browser?.close().catch(() => {}); if (server?.pid) { try { process.kill(-server.pid, "SIGTERM"); } catch { /* already gone */ } } });
