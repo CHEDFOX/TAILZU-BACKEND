@@ -171,31 +171,45 @@ export class Sites {
   }
 
   /**
-   * THE ACCOUNT'S SESSION FOR A SITE, for the person's own app (routes/bots/botsSites.ts GET). Null when there is no login for
-   * the site (the app clears the site: signed out everywhere), and also for a login the server's own browser holds (the panel's):
-   * that one is the server's browser's state, read by the server, and handing it to a device is not trivially safe. A login with
-   * no cookies yet is an empty session, not a missing one.
+   * THE SESSION FOR A SITE, for the person's own app (routes/bots/botsSites.ts GET). Null when there is no login for the site (the
+   * app clears the site: signed out everywhere), and also for a login the server's own browser holds (the panel's): that one is the
+   * server's browser's state, read by the server, and handing it to a device is not trivially safe. A login with no cookies yet is
+   * an empty session, not a missing one.
+   *
+   * WHICH COPY (docs/sites.md "The sign-in is the account's"). `device` is the sign-in the request carries (auth/supabase.ts
+   * signInOf), one per phone or computer:
+   *   - a device with a copy of its own gets its own, so one device renewing the session never knocks another out;
+   *   - a device with none gets the account's newest copy, so signing in once is enough everywhere;
+   *   - on a sign-in screen (`signIn`), whichever of the two is newer, so "sign in again" first tries what another device holds;
+   *   - a request with no device (a token with no sign-in in it) gets the account's newest, as before there were copies.
    */
-  async sessionOf(userId: string, host: string): Promise<SiteSession | null> {
+  async sessionOf(userId: string, host: string, o: { device?: string; signIn?: boolean } = {}): Promise<SiteSession | null> {
     const site = siteOf(host);
     this.allowed(userId, site);
     const login = await this.store.login(userId, site);
     if (!login?.profile.onPhone) return null;
+    const own = o.device ? await this.store.deviceSession(userId, site, o.device) : null;
+    const useOwn = !!own && (!o.signIn || own.at >= (login.usedAt ?? 0));
+    const profile = useOwn ? own!.profile : login.profile;
     return {
-      cookies: cleanSession(site, { cookies: login.profile.cookies }).cookies,
-      storage: cleanSession(site, { storage: login.profile.storage }).storage,
+      cookies: cleanSession(site, { cookies: profile.cookies }).cookies,
+      storage: cleanSession(site, { storage: profile.storage }).storage,
     };
   }
 
   /**
-   * KEEP THE ACCOUNT'S SESSION (PUT): judged by cleanSession, saved with the fact that the app reads this site, on the row that is
-   * there (who, the orders page and the map stay) or a new one. A server-held (panel) login that gets one becomes the app's.
+   * KEEP THE SESSION (PUT): judged by cleanSession, saved as the account's newest copy with the fact that the app reads this site,
+   * on the row that is there (who, the orders page and the map stay) or a new one, and as this device's own copy when the request
+   * says which device it is. A server-held (panel) login that gets one becomes the app's.
    */
-  async keepSession(userId: string, host: string, raw: unknown): Promise<void> {
+  async keepSession(userId: string, host: string, raw: unknown, device?: string): Promise<void> {
     const site = siteOf(host);
     this.allowed(userId, site);
     const { cookies, storage } = cleanSession(site, raw);
-    await this.store.saveSession(userId, site, { cookies, storage, onPhone: true });
+    const profile: SiteProfile = { cookies, storage, onPhone: true };
+    const at = this.now();
+    await this.store.saveSession(userId, site, profile, at);
+    if (device) await this.store.saveDeviceSession(userId, site, device, profile, at);
   }
 
   /**
@@ -206,7 +220,7 @@ export class Sites {
    * The manners are the server's, not the phone's: a read before the watch is due is answered with what it already
    * has and goes no further, so an app that asks too often costs a database read and never a model call.
    */
-  async phoneRead(userId: string, watchId: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">) {
+  async phoneRead(userId: string, watchId: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, device?: string) {
     const w = await this.store.watch(watchId);
     if (!w || w.ownerId !== userId) throw new SiteError("not_found", "That is not something I am watching.", 404);
     if (w.state !== "open") return { card: w.card ?? null, outcome: "skipped" as const };
@@ -214,7 +228,10 @@ export class Sites {
     const login = await this.store.login(userId, w.site);
     if (!login?.profile.onPhone) throw new SiteError("not_on_phone", "That one is not signed in on your phone.", 409);
     if (w.nextAt && w.nextAt > this.now()) return { card: w.card ?? null, outcome: "early" as const };
-    return this.took(w, { ...page, state: { cookies: [] } }, { fromPhone: true, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
+    const read = await this.took(w, { ...page, state: { cookies: [] } }, { fromPhone: true, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
+    // Signed out on THIS device: its own copy is dead, so it goes, and the device opens with the account's newest next time.
+    if (read.outcome === "signed_out" && device) await this.store.forgetDeviceSession(userId, w.site, device).catch(() => undefined);
+    return read;
   }
 
   async signOut(userId: string, site: string): Promise<void> {

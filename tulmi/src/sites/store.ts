@@ -5,9 +5,11 @@
  * Rahul" — and that is all that is ever written here, encrypted with CONNECTOR_TOKEN_KEY exactly as a connector's
  * token is. The password and the one-time code go from the person to the SITE and are kept nowhere, by anyone, ever.
  *
- * THE SESSION IS THE ACCOUNT'S, NOT A DEVICE'S: signed in once on any device, it is used on every device. So the row
- * holds the cookies and storage the app's site view sent (sites/session.ts), and they go back only to that person's own
- * signed-in app, one site at a time. They never go into a list, a log or a card.
+ * THE SESSION IS THE ACCOUNT'S, AND EACH DEVICE KEEPS ITS OWN COPY: signed in once on any device, it is used on every device. The
+ * login row holds the account's newest copy (the cookies and storage a site view last sent, sites/session.ts), which a device with
+ * no copy of its own starts from; from then on that device's copy is its own (site_sessions, 0139), so one device renewing its
+ * session never overwrites another's. They go back only to that person's own signed-in app, one site at a time, and never into a
+ * list, a log or a card.
  *
  * ONE PROFILE PER SITE, not one per person. A person signed in to four shops has four rows and four separate cookie
  * jars, so one shop's session being read tells you nothing about the other three, and no site can see its neighbour.
@@ -68,11 +70,19 @@ export interface SiteWatch {
 /** Three refusals in a row and the site has stopped believing the slip: the person is asked to sign in again. */
 export const FAILS_BEFORE_SIGN_IN = 3;
 
+/** One device's own copy of a site's session (0139), and when that device last sent it. */
+export interface DeviceSession { profile: SiteProfile; at: number }
+/** The most devices a person keeps a copy of one site on; past it the copy unused longest goes. */
+export const DEVICES_MAX = 8;
+/** A device that has not opened the site in this long has its copy dropped (it starts again from the account's newest). */
+export const DEVICE_IDLE_MS = 120 * 24 * 3600 * 1000;
+
 const ms = (s: string | null | undefined): number | undefined => (s ? new Date(s).getTime() : undefined);
 
 export class SiteStore {
   private readonly logins = new Map<string, SiteLogin>();
   private readonly watches = new Map<string, SiteWatch>();
+  private readonly devices = new Map<string, { blob: string; at: number }>();
 
   constructor(private readonly db: SupabaseClient | null = supabase()) {}
 
@@ -154,12 +164,11 @@ export class SiteStore {
    * they are (saveLogin would clear the count and, in memory, forget who). Creates the login when there is none, which is what a
    * sign-in whose session arrives before "connected" needs.
    */
-  async saveSession(ownerId: string, site: string, profile: SiteProfile): Promise<void> {
+  async saveSession(ownerId: string, site: string, profile: SiteProfile, now = Date.now()): Promise<void> {
     const blob = encrypt(JSON.stringify(profile));
-    const now = Date.now();
     if (!this.db) {
       const was = this.logins.get(this.key(ownerId, site));
-      if (was) { was.profile = profile; return; }
+      if (was) { was.profile = profile; was.usedAt = now; return; }
       this.logins.set(this.key(ownerId, site), { site, profile, fails: 0, usedAt: now });
       return;
     }
@@ -203,9 +212,72 @@ export class SiteStore {
     await this.db.from("site_profiles").update({ places }).eq("owner_id", ownerId).eq("site", site);
   }
 
+  /** Signed out: the login and every device's copy of it (the table cascades too; this says so where the table cannot). */
   async forgetLogin(ownerId: string, site: string): Promise<void> {
-    if (!this.db) { this.logins.delete(this.key(ownerId, site)); return; }
+    if (!this.db) {
+      this.logins.delete(this.key(ownerId, site));
+      for (const k of [...this.devices.keys()]) if (k.startsWith(`${this.key(ownerId, site)}\u0000`)) this.devices.delete(k);
+      return;
+    }
+    await this.db.from("site_sessions").delete().eq("owner_id", ownerId).eq("site", site);
     await this.db.from("site_profiles").delete().eq("owner_id", ownerId).eq("site", site);
+  }
+
+  // ------------------------------------------------------------------ each device's own copy (0139)
+
+  /**
+   * THIS DEVICE'S OWN COPY of the session, or null when it has none. `device` is the hash of the sign-in its requests carry
+   * (auth/supabase.ts signInOf). A copy that cannot be read is no copy: the device starts again from the account's newest.
+   */
+  async deviceSession(ownerId: string, site: string, device: string): Promise<DeviceSession | null> {
+    let row: { blob: string; at: number } | null = null;
+    if (!this.db) row = this.devices.get(`${this.key(ownerId, site)}\u0000${device}`) ?? null;
+    else {
+      const { data } = await this.db.from("site_sessions").select("blob, updated_at")
+        .eq("owner_id", ownerId).eq("site", site).eq("device", device).maybeSingle();
+      if (data?.blob) row = { blob: String(data.blob), at: ms(data.updated_at as string) ?? 0 };
+    }
+    if (!row) return null;
+    try { return { profile: JSON.parse(decrypt(row.blob)) as SiteProfile, at: row.at }; } catch { return null; }
+  }
+
+  /**
+   * Keep this device's own copy, then tidy: a copy unused for DEVICE_IDLE_MS goes, and past DEVICES_MAX the one unused longest
+   * goes. Only on a login that is there (the account's copy is written first, by saveSession).
+   */
+  async saveDeviceSession(ownerId: string, site: string, device: string, profile: SiteProfile, now = Date.now()): Promise<void> {
+    const blob = encrypt(JSON.stringify(profile));
+    const stale = now - DEVICE_IDLE_MS;
+    if (!this.db) {
+      if (!this.logins.has(this.key(ownerId, site))) return;
+      const pre = `${this.key(ownerId, site)}\u0000`;
+      this.devices.set(`${pre}${device}`, { blob, at: now });
+      const mine = [...this.devices.entries()].filter(([k]) => k.startsWith(pre));
+      for (const [k, v] of mine) if (v.at < stale) this.devices.delete(k);
+      const kept = mine.filter(([k]) => this.devices.has(k)).sort((a, b) => b[1].at - a[1].at);
+      for (const [k] of kept.slice(DEVICES_MAX)) this.devices.delete(k);
+      return;
+    }
+    const iso = new Date(now).toISOString();
+    await this.db.from("site_sessions").upsert({ owner_id: ownerId, site, device, blob, updated_at: iso }, { onConflict: "owner_id,site,device" });
+    await this.db.from("site_sessions").delete().eq("owner_id", ownerId).eq("site", site).lt("updated_at", new Date(stale).toISOString());
+    const { data } = await this.db.from("site_sessions").select("device").eq("owner_id", ownerId).eq("site", site)
+      .order("updated_at", { ascending: false });
+    const extra = (data ?? []).slice(DEVICES_MAX).map((r) => String(r.device));
+    if (extra.length) await this.db.from("site_sessions").delete().eq("owner_id", ownerId).eq("site", site).in("device", extra);
+  }
+
+  /** This device's copy stopped working (the site signed it out): it goes, and the device starts again from the account's newest. */
+  async forgetDeviceSession(ownerId: string, site: string, device: string): Promise<void> {
+    if (!this.db) { this.devices.delete(`${this.key(ownerId, site)}\u0000${device}`); return; }
+    await this.db.from("site_sessions").delete().eq("owner_id", ownerId).eq("site", site).eq("device", device);
+  }
+
+  /** How many devices hold a copy of their own: for the tests and the docs' promise, never shown with anything in it. */
+  async deviceCount(ownerId: string, site: string): Promise<number> {
+    if (!this.db) return [...this.devices.keys()].filter((k) => k.startsWith(`${this.key(ownerId, site)}\u0000`)).length;
+    const { count } = await this.db.from("site_sessions").select("device", { count: "exact", head: true }).eq("owner_id", ownerId).eq("site", site);
+    return count ?? 0;
   }
 
   // ------------------------------------------------------------------ the things watched

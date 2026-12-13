@@ -1,5 +1,17 @@
 # Being built right now (read before you start)
 
+## 13 Dec: A SITE SIGN-IN PER DEVICE, SYNCED THROUGH THE ACCOUNT (server only, no app update)
+
+Each phone and computer keeps its own copy of a site's session, so one device renewing it no longer signs another out. A device
+with no copy starts from the account's newest; a sign-in screen (`.../session/:site/signin`) takes the newer of the two; a read
+that lands on a sign-in page drops only that device's copy; disconnect clears every device. The device is a hash of the
+Supabase sign-in the token already carries. **Migration 0139** (`site_sessions`): until it is run, PUTs still keep the account's
+copy and GETs fall back to it.
+
+Holds: `tulmi/src/auth/supabase.ts` (`signInOf`, `AuthedUser.signIn`), `src/sites/store.ts`, `service.ts`, `history/service.ts`,
+`routes/bots/botsSites.ts`, `botsSiteHistory.ts`, `experience/bots/kit.ts` (`siteView`), migration 0139, tests site-session and
+sites, docs/sites.md. Remove this item when it lands.
+
 ## 13 Dec: REVIEW VIDEOS FOR THE CONNECTED APPS (scripts only, nothing served changes but Pinterest's scopes)
 
 `tulmi/scripts/connect-demos`: records each vendor review's video from the real desktop app against a backend (storyboards

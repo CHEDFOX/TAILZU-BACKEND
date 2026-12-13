@@ -21,10 +21,14 @@
  *   POST   /v1/botsapp/bots/sites/check/:id            -> { view }    look now, if the floor allows (the pull-to-refresh)
  *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere, and
  *                                                                      forget what was learned of them there (dossier, research)
- *   GET    /v1/botsapp/bots/sites/session/:site        -> { cookies, storage } | 404   the account's session for one site, to the
- *                                                                      person's own app (no-store); 404 = signed out everywhere
+ *   GET    /v1/botsapp/bots/sites/session/:site        -> { cookies, storage } | 404   the session for one site, to the person's
+ *                                                                      own app (no-store): this device's own copy, or the account's
+ *                                                                      newest when it has none; 404 = signed out everywhere
  *   PUT    /v1/botsapp/bots/sites/session/:site { cookies, storage? } -> { ok }   the app's site view sends the session back, after a
- *                                                                      sign-in and after a read (512 KB at most)
+ *                                                                      sign-in and after a read (512 KB at most): this device's copy
+ *                                                                      and the account's newest
+ *   GET|PUT /v1/botsapp/bots/sites/session/:site/signin                the same, for a sign-in screen: GET gives the newer of this
+ *                                                                      device's copy and the account's newest
  *
  * THE PANEL, where a sign-in actually happens (src/sites/panel.ts):
  *
@@ -225,7 +229,7 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     }) : [];
     const read = await o.sites.phoneRead(user.id, param(req, "id"), {
       finalUrl: str(b.url, URL_MAX), title: str(b.title, 200), text: str(b.text, 20_000), elements,
-    });
+    }, user.signIn);
     return { outcome: read.outcome, view: await view(user.id) };
   }));
 
@@ -263,18 +267,22 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     return site;
   };
 
-  app.get(`${AREA}/sites/session/:site`, RL, run(async (user, req, reply) => {
-    reply.header("cache-control", "no-store");
-    const got = await o.sites.sessionOf(user.id, siteParam(req));
-    if (!got) return reply.code(404).send({ code: "not_found", message: "Not signed in to that one." });
-    return got;
-  }));
-
-  app.put(`${AREA}/sites/session/:site`, { ...RL, bodyLimit: SESSION_BODY_LIMIT }, run(async (user, req, reply) => {
-    reply.header("cache-control", "no-store");
-    await o.sites.keepSession(user.id, siteParam(req), body(req));
-    return { ok: true };
-  }));
+  // Each device keeps its own copy (sites/service.ts sessionOf): `user.signIn` says which device this is. A sign-in screen is told
+  // the same address with "/signin" on the end (kit.ts siteView), so its GET takes the newer of its own copy and the account's.
+  for (const signIn of [false, true]) {
+    const at = `${AREA}/sites/session/:site${signIn ? "/signin" : ""}`;
+    app.get(at, RL, run(async (user, req, reply) => {
+      reply.header("cache-control", "no-store");
+      const got = await o.sites.sessionOf(user.id, siteParam(req), { ...(user.signIn ? { device: user.signIn } : {}), signIn });
+      if (!got) return reply.code(404).send({ code: "not_found", message: "Not signed in to that one." });
+      return got;
+    }));
+    app.put(at, { ...RL, bodyLimit: SESSION_BODY_LIMIT }, run(async (user, req, reply) => {
+      reply.header("cache-control", "no-store");
+      await o.sites.keepSession(user.id, siteParam(req), body(req), user.signIn);
+      return { ok: true };
+    }));
+  }
 
   app.delete(`${AREA}/sites/:site`, RL, run(async (user, req) => {
     const site = param(req, "site").toLowerCase();

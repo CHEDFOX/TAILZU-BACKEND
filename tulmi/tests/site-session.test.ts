@@ -18,12 +18,19 @@ vi.hoisted(() => {
 
 vi.mock("../src/auth/supabase.js", async (orig) => {
   const real = await orig<typeof import("../src/auth/supabase.js")>();
-  return { ...real, resolveUser: async (h: string | undefined) => { const id = h?.replace(/^Bearer\s+/i, "").trim(); return id ? { id } : null; } };
+  // "Bearer <id>" is a person; "Bearer <id>@<device>" is that person on one device (the sign-in its requests carry).
+  return { ...real, resolveUser: async (h: string | undefined) => {
+    const t = h?.replace(/^Bearer\s+/i, "").trim();
+    if (!t) return null;
+    const [id, signIn] = t.split("@");
+    return signIn ? { id, signIn } : { id };
+  } };
 });
 
 const { cleanSession, domainBelongs } = await import("../src/sites/session.js");
+const { signInOf } = await import("../src/auth/supabase.js");
 const { Sites, SiteError } = await import("../src/sites/service.js");
-const { SiteStore } = await import("../src/sites/store.js");
+const { SiteStore, DEVICES_MAX, DEVICE_IDLE_MS } = await import("../src/sites/store.js");
 const { registerSitesRoutes } = await import("../src/routes/bots/botsSites.js");
 const { siteView } = await import("../src/experience/bots/kit.js");
 const { resetConfigForTests } = await import("../src/config.js");
@@ -223,6 +230,117 @@ describe("keepSession and sessionOf", () => {
   });
 });
 
+describe("each device keeps its own copy, synced through the account", () => {
+  const jar = (value: string) => ({ cookies: [cookie(".swiggy.com", { value })], storage: [] });
+  const valueOf = (got: { cookies: Array<{ value: string }> } | null) => got?.cookies[0]?.value;
+  /** A clock that moves only when told, so "newer" is never a tie the machine decided. */
+  const clocked = () => { let t = 1_000_000; const store = new SiteStore(null); return { store, sites: new Sites({ store, now: () => t }), tick: (ms = 1000) => { t += ms; return t; } }; };
+
+  it("a device with no copy starts from the account's newest, then keeps its own: one renewing never overwrites another", async () => {
+    const { sites, tick } = clocked();
+    await sites.keepSession(U, "swiggy.com", jar("phone-1"), "phone");
+    // The laptop has none of its own: it opens with what the phone sent.
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "laptop" }))).toBe("phone-1");
+    tick();
+    await sites.keepSession(U, "swiggy.com", jar("laptop-1"), "laptop");
+    // The site renewed the laptop's session; the phone still opens with its own.
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "phone" }))).toBe("phone-1");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "laptop" }))).toBe("laptop-1");
+    tick();
+    await sites.keepSession(U, "swiggy.com", jar("phone-2"), "phone");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "laptop" }))).toBe("laptop-1");
+    // A third device, new to the site, starts from the newest anyone sent.
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "tablet" }))).toBe("phone-2");
+  });
+
+  it("a sign-in screen opens with the newer of its own copy and the account's, so signing in again first tries the other device's", async () => {
+    const { sites, tick } = clocked();
+    await sites.keepSession(U, "swiggy.com", jar("phone-1"), "phone");
+    tick();
+    await sites.keepSession(U, "swiggy.com", jar("laptop-1"), "laptop");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "phone", signIn: true }))).toBe("laptop-1");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "laptop", signIn: true }))).toBe("laptop-1");
+    // A read on the phone is still its own.
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "phone" }))).toBe("phone-1");
+  });
+
+  it("a request that says no device gets and sets the account's newest, as before there were copies", async () => {
+    const { sites, tick } = clocked();
+    await sites.keepSession(U, "swiggy.com", jar("phone-1"), "phone");
+    tick();
+    await sites.keepSession(U, "swiggy.com", jar("plain-1"));
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com"))).toBe("plain-1");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "phone" }))).toBe("phone-1");
+  });
+
+  it("a copy the site signed out goes, and that device opens with the account's newest again", async () => {
+    const { store, sites, tick } = clocked();
+    await sites.keepSession(U, "swiggy.com", jar("laptop-1"), "laptop");
+    tick();
+    await sites.keepSession(U, "swiggy.com", jar("phone-1"), "phone");
+    await store.forgetDeviceSession(U, "swiggy.com", "laptop");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "laptop" }))).toBe("phone-1");
+    expect(valueOf(await sites.sessionOf(U, "swiggy.com", { device: "phone" }))).toBe("phone-1");
+  });
+
+  it("sign out removes every device's copy, and the next GET is 'signed out everywhere'", async () => {
+    const { store, sites } = clocked();
+    await sites.keepSession(U, "swiggy.com", jar("phone-1"), "phone");
+    await sites.keepSession(U, "swiggy.com", jar("laptop-1"), "laptop");
+    expect(await store.deviceCount(U, "swiggy.com")).toBe(2);
+    await sites.signOut(U, "swiggy.com");
+    expect(await store.deviceCount(U, "swiggy.com")).toBe(0);
+    expect(await sites.sessionOf(U, "swiggy.com", { device: "phone" })).toBeNull();
+  });
+
+  it("holds a copy only on a login that is there, at most DEVICES_MAX of them, and drops one idle for DEVICE_IDLE_MS", async () => {
+    const store = new SiteStore(null);
+    await store.saveDeviceSession(U, "swiggy.com", "early", { cookies: [], onPhone: true });
+    expect(await store.deviceCount(U, "swiggy.com")).toBe(0);
+    const t0 = 5_000_000_000;
+    await store.saveSession(U, "swiggy.com", { cookies: [], onPhone: true }, t0);
+    await store.saveDeviceSession(U, "swiggy.com", "old", { cookies: [], onPhone: true }, t0);
+    for (let i = 0; i < DEVICES_MAX + 2; i++) await store.saveDeviceSession(U, "swiggy.com", `d${i}`, { cookies: [], onPhone: true }, t0 + DEVICE_IDLE_MS + 1 + i);
+    expect(await store.deviceCount(U, "swiggy.com")).toBe(DEVICES_MAX);
+    expect(await store.deviceSession(U, "swiggy.com", "old")).toBeNull();
+    expect(await store.deviceSession(U, "swiggy.com", "d0")).toBeNull();
+    expect(await store.deviceSession(U, "swiggy.com", `d${DEVICES_MAX + 1}`)).not.toBeNull();
+  });
+
+  it("knows a device by a hash of its sign-in, never the sign-in itself", () => {
+    const jwt = (claims: Record<string, unknown>) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+    const a = signInOf(jwt({ session_id: "11111111-aaaa-4bbb-8ccc-000000000001" }));
+    expect(a).toMatch(/^s[0-9a-f]{24}$/);
+    expect(a).toBe(signInOf(jwt({ session_id: "11111111-aaaa-4bbb-8ccc-000000000001", exp: 9 })));
+    expect(a).not.toBe(signInOf(jwt({ session_id: "11111111-aaaa-4bbb-8ccc-000000000002" })));
+    expect(a).not.toContain("11111111");
+    expect(signInOf(jwt({ sub: "x" }))).toBeUndefined();
+    expect(signInOf("not-a-jwt")).toBeUndefined();
+  });
+
+  it("through the routes: each device reads its own, a sign-in screen the newest, disconnect clears every device", async () => {
+    let t = 1_000_000;
+    const app = Fastify();
+    registerSitesRoutes(app, RL as never, { sites: new Sites({ store: new SiteStore(null), now: () => (t += 1000) }) });
+    await app.ready();
+    const put = (who: string, value: string) => app.inject({ method: "PUT", url: `${AT}/swiggy.com`, headers: as(who), payload: jar(value) });
+    const get = async (who: string, signIn = false) => {
+      const r = await app.inject({ method: "GET", url: `${AT}/swiggy.com${signIn ? "/signin" : ""}`, headers: as(who) });
+      return r.statusCode === 200 ? r.json().cookies[0]?.value : r.statusCode;
+    };
+    expect((await put(`${U}@phone`, "phone-1")).statusCode).toBe(200);
+    expect(await get(`${U}@laptop`)).toBe("phone-1");
+    expect((await app.inject({ method: "PUT", url: `${AT}/swiggy.com/signin`, headers: as(`${U}@laptop`), payload: jar("laptop-1") })).statusCode).toBe(200);
+    expect(await get(`${U}@phone`)).toBe("phone-1");
+    expect(await get(`${U}@phone`, true)).toBe("laptop-1");
+    expect(await get(`${U}@laptop`)).toBe("laptop-1");
+    expect(await get(`${V}@phone`)).toBe(404);
+    expect((await app.inject({ method: "DELETE", url: "/v1/botsapp/bots/sites/swiggy.com", headers: as(`${U}@phone`) })).statusCode).toBe(200);
+    expect(await get(`${U}@laptop`)).toBe(404);
+    expect(await get(`${U}@laptop`, true)).toBe(404);
+  });
+});
+
 describe("the session routes", () => {
   async function server() {
     const app = Fastify();
@@ -277,7 +395,13 @@ describe("the session routes", () => {
 describe("the SiteView node", () => {
   const P = { mode: "signin" as const, url: "https://www.swiggy.com/", site: "www.swiggy.com", hosts: ["swiggy.com"], scripts: { shape: "s", findLogin: "f", read: "r" } };
   const ctx = (platform: "ios" | "android" | undefined, ...can: string[]) => ({ can: new Set(can), ...(platform ? { platform } : {}) }) as never;
-  const sessionAt = { session: { at: `${AT}/www.swiggy.com` } };
+  const sessionAt = { session: { at: `${AT}/www.swiggy.com/signin` } };
+
+  it("gives a sign-in screen the address ending in /signin, and a read the plain one", () => {
+    const can = ctx("android", "SiteView", SITE_VIEW_SESSION);
+    expect(siteView(P, { ctx: can }).props).toMatchObject({ session: { at: `${AT}/www.swiggy.com/signin` } });
+    expect(siteView({ ...P, mode: "read" }, { ctx: can }).props).toMatchObject({ session: { at: `${AT}/www.swiggy.com` } });
+  });
 
   it("gives an Android build that says SiteViewSession the session", () => {
     expect(siteView(P, { ctx: ctx("android", "SiteView", SITE_VIEW_SESSION) }).props).toMatchObject(sessionAt);

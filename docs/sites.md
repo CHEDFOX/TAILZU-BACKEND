@@ -590,7 +590,8 @@ by the route; the most a lying page can do is fake a read of itself for the one 
 
 ## The sign-in is the account's
 
-A site sign-in belongs to the account, not to a device: sign in once on any device, use it on every device. (It used to
+A site sign-in belongs to the account, not to a device: sign in once on any device, use it on every device. Each device
+then keeps its own copy (below). (It used to
 be the opposite: "the session never leaves the phone".) `onPhone: true` still means only that the app reads this site and
 the server's own browser never does, since a data-centre address is what the big shops block; such a row may now also
 carry cookies and storage.
@@ -611,11 +612,27 @@ bundles held the site view on about:blank, which took the app down on iPhones (8
 are told on either name. A build without it works as before, the session staying in that one view. A login the
 server's own browser holds (the panel's) is not handed out.
 
-**Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers
-404 and a device clears that site.
+**Each device keeps its own copy (migration 0139, `site_sessions`).** One copy for the whole account broke in two ways:
+many sites replace the session every time it is used, so the laptop's upload of an older copy signed the phone out, and
+the same session showing up on two devices at once is what a site's fraud checks look for. Now:
+
+* **Which device.** Every phone and computer signs in to Supabase on its own, and the token says which sign-in it is
+  (`session_id`, kept through every refresh). The server keeps a hash of it (`auth/supabase.ts signInOf`, `AuthedUser.signIn`),
+  never the id and nothing about the device. No app update was needed for this.
+* **What `GET` gives.** A device with a copy of its own gets its own. A device with none gets the account's newest copy
+  (the login row's blob, written by every `PUT`), so signing in once is still enough everywhere. A sign-in screen is told
+  the address with `/signin` on the end (`kit.ts siteView`) and gets whichever of the two is newer, so "sign in again"
+  first tries what another device holds. A token with no sign-in in it gets the account's newest, as before.
+* **What `PUT` keeps.** This device's copy and the account's newest, both encrypted.
+* **When a copy stops working.** A read on a device that lands on a sign-in page (`signed_out`, from a watch or the orders
+  page) drops that device's copy only, so it opens with the account's newest next time.
+* **Tidy.** At most 8 devices per site; a copy unused for 120 days goes (`store.ts DEVICES_MAX`, `DEVICE_IDLE_MS`).
+
+**Sign out removes it everywhere.** Disconnect deletes the login row and every device's copy (the table also cascades from
+the login). `GET` then answers 404 and a device clears that site.
 
 **One honest limit.** Some sites tie a session to the device that made it (a fingerprint, a device cookie) and may ask to
-sign in again on a new device. That sign-in then replaces the held session, and the first device picks it up next time.
+sign in again on a new device. That device then keeps the session it signed in with, and the others keep theirs.
 
 ## What is built, and what is not
 

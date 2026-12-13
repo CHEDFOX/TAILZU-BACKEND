@@ -34,16 +34,32 @@ export const VERIFY_CACHE_MS = 60_000;
 const VERIFY_CACHE_MAX = 1_000;
 const verified = new Map<string, { user: AuthedUser; until: number }>();
 
-/** The second of a JWT's three parts, as milliseconds, or 0 when it cannot be read. Already verified by Supabase. */
-function expiryOf(token: string): number {
+/** A JWT's middle part, or {} when it cannot be read. Only ever asked of a token Supabase has verified. */
+function claimsOf(token: string): Record<string, unknown> {
   const part = token.split(".")[1];
-  if (!part) return 0;
+  if (!part) return {};
   try {
-    const json = JSON.parse(Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")) as { exp?: unknown };
-    return typeof json.exp === "number" && Number.isFinite(json.exp) ? json.exp * 1000 : 0;
+    const json = JSON.parse(Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")) as unknown;
+    return json && typeof json === "object" ? json as Record<string, unknown> : {};
   } catch {
-    return 0;
+    return {};
   }
+}
+
+/** The JWT's expiry, as milliseconds, or 0 when it cannot be read. Already verified by Supabase. */
+function expiryOf(token: string): number {
+  const exp = claimsOf(token).exp;
+  return typeof exp === "number" && Number.isFinite(exp) ? exp * 1000 : 0;
+}
+
+/**
+ * WHICH SIGN-IN THIS IS: a hash of the JWT's `session_id`, which Supabase makes once per sign-in on a device and keeps through every
+ * refresh, so a phone and a computer signed in to one account carry different ones. Never the id itself (it is what a refresh is
+ * tied to), and nothing about the device. Undefined when the token has none.
+ */
+export function signInOf(token: string): string | undefined {
+  const id = claimsOf(token).session_id;
+  return typeof id === "string" && id.length >= 8 ? `s${digest(`sign-in\u0000${id}`).toString("hex").slice(0, 24)}` : undefined;
 }
 
 /** Forget every verified token. For tests, and for a sign-out that must bite on this instance at once. */
@@ -107,6 +123,8 @@ export interface AuthedUser {
   /** Signed in with a terminal's own token (Xode in the terminal, auth/deviceTokens.ts): which terminal. Such a request
    *  only reaches Xode's routes (http/deviceScope.ts). */
   deviceId?: string;
+  /** Which sign-in the request carries (`signInOf`): one per device the person signed in on. Absent for a token without one. */
+  signIn?: string;
 }
 
 /**
@@ -196,6 +214,8 @@ export async function resolveUser(
     ...(provider ? { provider } : {}),
     ...(metaName ? { providerName: metaName.trim().slice(0, 120) } : {}),
   };
+  const signIn = signInOf(token);
+  if (signIn) user.signIn = signIn;
   // Never past the token's own expiry, so a cached answer can never outlive the JWT it came from.
   const exp = expiryOf(token);
   const until = exp > 0 ? Math.min(now + VERIFY_CACHE_MS, exp) : now + VERIFY_CACHE_MS;

@@ -1764,12 +1764,13 @@ export const canSiteSession = (ctx: BotsCtx | undefined): boolean =>
  * `ctx`: the client asking. A client that `canSiteSession` (an iPhone that declares SITE_VIEW_SESSION_2, an Android
  * or a window that declares either name) is told where the account's session for this site is kept (`session.at`,
  * routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build gets the node it always got.
+ * A sign-in screen's address ends in "/signin", so it opens with the newer of this device's copy and the account's newest.
  */
 export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style; ctx?: BotsCtx } = {}): Node {
   const on = { ...(o.onComplete ? { onComplete: o.onComplete } : {}), ...(o.onResult ? { onResult: o.onResult } : {}), ...(o.onError ? { onError: o.onError } : {}) };
   return {
     type: "SiteView",
-    props: { ...p, ...(canSiteSession(o.ctx) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
+    props: { ...p, ...(canSiteSession(o.ctx) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}${p.mode === "signin" ? "/signin" : ""}` } } : {}) },
     style: { backgroundColor: C.paper, overflow: "hidden", ...o.style },
     ...(Object.keys(on).length ? { on } : {}),
   };

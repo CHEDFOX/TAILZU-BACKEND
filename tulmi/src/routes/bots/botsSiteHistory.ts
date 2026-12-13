@@ -112,7 +112,7 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
     }) : [];
     return o.histories.phoneRead(user.id, param(req, "site"), {
       finalUrl: str(b.url, 2000), title: str(b.title, 200), text: str(b.text, 20_000), elements,
-    });
+    }, user.signIn);
   }));
 
   // A cart filled on their phone, as the order screen opened (screens/sites/order.ts). `ref` is the order's own id, so the same

@@ -322,6 +322,17 @@ describe("signed in on the phone", () => {
     expect((await store.watch(w.id))?.state).toBe("stopped");
   });
 
+  it("a sign-in page read on one device drops that device's own copy of the session, and no other's", async () => {
+    const { sites, store } = phoneRig();
+    await sites.connectedOnPhone(U, "swiggy.com");
+    await sites.keepSession(U, "swiggy.com", { cookies: [{ name: "sid", value: "a", domain: ".swiggy.com", path: "/" }] }, "phone");
+    await sites.keepSession(U, "swiggy.com", { cookies: [{ name: "sid", value: "b", domain: ".swiggy.com", path: "/" }] }, "laptop");
+    const w = await sites.watch(U, PAGE.finalUrl, "Dinner");
+    expect((await sites.phoneRead(U, w.id, { ...PAGE, finalUrl: "https://swiggy.com/auth", title: "Login" }, "laptop")).outcome).toBe("signed_out");
+    expect(await store.deviceSession(U, "swiggy.com", "laptop")).toBeNull();
+    expect((await store.deviceSession(U, "swiggy.com", "phone"))?.profile.cookies).toHaveLength(1);
+  });
+
   it("reads only for the person who owns the watch, and only a login that is on the phone", async () => {
     const { sites } = phoneRig();
     await sites.connectedOnPhone(U, "swiggy.com");

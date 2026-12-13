@@ -172,7 +172,7 @@ export class SiteHistories {
    * WHAT THE ORDERS PAGE SAID, READ ON THE PHONE. Held to the floor before anything else, so an app that asks too often costs
    * a database read and never a model call; then the page has to be the site's, and has to be them signed in.
    */
-  async phoneRead(userId: string, rawSite: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">): Promise<{ outcome: HistoryOutcome; added: number }> {
+  async phoneRead(userId: string, rawSite: string, page: Pick<VisitedPage, "finalUrl" | "title" | "text" | "elements">, device?: string): Promise<{ outcome: HistoryOutcome; added: number }> {
     const site = siteOf(rawSite);
     const login = siteAllowed(site) ? await this.logins.login(userId, site) : null;
     await this.allowed(userId, site, login);
@@ -180,6 +180,8 @@ export class SiteHistories {
     page = await this.mapped(userId, site, login, page);
     const out = await this.learn(userId, site, page, { due: () => this.due(userId, site) });
     await this.watched(userId, site, login, page, out.outcome);
+    // Signed out on THIS device: its own copy of the session is dead and goes (sites/store.ts), so it opens with the account's newest.
+    if (out.outcome === "signed_out" && device) await this.logins.forgetDeviceSession(userId, site, device).catch(() => undefined);
     // A site the catalog has no orders page for: the page the phone's read ended on, once orders were read off it, IS their
     // orders page (the read found the site's own link to it). Kept, so the next read opens it straight away. A read that
     // found none (a home page that redirected, say) teaches nothing about where their orders are.
