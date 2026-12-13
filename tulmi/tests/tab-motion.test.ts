@@ -337,6 +337,23 @@ describe("no page answers 'Open X0 again' when it has a page to give", () => {
       can: can as never, blocks: new Set(ALL) as never, desk: { pages: false, notes: false },
     } as never, fakeDeps({ api: { ...TALK_API, "GET /v1/botsapp/talk?limit=40": { ...thread, turns: [...thread.turns, long] } } }));
     expect(gateScreen(talk as never, { vocab: 2, blocks: ALL as never, client: "phone", platform: "android", runtime: "x" }).served).toBe("screen");
-    expect(JSON.stringify(talk)).toContain("Here is the plan, step by step.");
+    // ...and with the head that turns still on it: the long words went in pieces, not the page's blocks.
+    expect(talk.needs).toEqual(expect.arrayContaining(["motion", "gesture"]));
+    const { walk } = await import("../src/experience/bots/lint.js");
+    const nodes = walk(talk.root!) as Array<Record<string, any>>;
+    expect(nodes.some((n) => Array.isArray(n.gestures) && n.gestures.some((g: Record<string, unknown>) => g.kind === "drag"))).toBe(true);
+    // Every piece is a phone's string, and together they are the answer, word for word.
+    const shown = nodes.filter((n) => n.type === "Text" && String(n.props?.content ?? "").includes("step by step")).map((n) => String(n.props.content));
+    expect(shown.length).toBeGreaterThan(1);
+    for (const p of shown) expect(Buffer.byteLength(p)).toBeLessThanOrEqual(8192);
+    expect(shown.join(" ").replace(/\s+/g, " ").trim()).toBe(long.text.trim());
+    // Copy still copies the whole answer: the phone fills the pieces back in from the state (fill.ts fillText).
+    const copies = JSON.stringify(talk.root).match(/"text":"((?:\$state\.longWords\.[A-Za-z0-9_]+)+)"/g) ?? [];
+    expect(copies.length).toBeGreaterThan(0);
+    const state = (talk.state as Record<string, any>).longWords as Record<string, string>;
+    for (const c of copies) {
+      const filled = JSON.parse(`{${c}}`).text.replace(/\$state\.longWords\.([A-Za-z0-9_]+)/g, (_m: string, k: string) => state[k]!);
+      expect(filled.trim()).toBe(long.text.trim());
+    }
   }, 300000);
 });

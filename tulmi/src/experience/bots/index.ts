@@ -11,6 +11,7 @@
  */
 import { vocab2 } from "../sdui2/build.js";
 import { gateScreen } from "../sdui2/gate.js";
+import { fitLongWords } from "./fit.js";
 import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shared/types/sdui.js";
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { comingSoon, type BotsCtx, type Client } from "./kit.js";
@@ -218,12 +219,15 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps): Promise
     return drawn ? withLiveTopics(drawn, ctx.params) : comingSoon(ctx);
   }
   const data = def.load ? await def.load(ctx, deps).catch(() => undefined) : undefined;
-  const made = statingGestures(await def.build(ctx, data));
-  // NEVER "OPEN X0 AGAIN" FOR A PAGE THAT HAS ONE TO GIVE. The blocks a page asks for (the head that turns, the tab bar's moving
-  // icons) make it vocabulary 2, and the server's gate then holds it to every block it uses: one the page leaves out, or one this
-  // phone has not got (a person's own thread, cards and posts use more than any sample), and the phone is sent the "a piece of X0
-  // is on its way" screen instead of the page. So the page is asked the gate's own question here, and when the answer is no it is
-  // built again without the blocks: exactly the page it was before any of them, still, and whole.
+  const built = statingGestures(await def.build(ctx, data));
+  // A phone's page that asks for a block holds every string to 8 KB: long words go in pieces (fit.ts) rather than cost the page.
+  const made = ctx.client === "phone" && built.needs?.length ? fitLongWords(built) : built;
+  // NEVER "OPEN X0 AGAIN" FOR A PAGE THAT HAS ONE TO GIVE, as a last resort: anything still too much for a phone (a thread past
+  // a page's 512 KB, say) is the page again, plainly. The blocks a page asks for (the head that turns, the tab bar's moving
+  // icons) make it vocabulary 2, and the server's gate then holds it to every block it uses and to the phone's limits: one the page
+  // leaves out or this phone has not got, or too much of anything, and the phone is sent the "a piece of X0 is on its way" screen
+  // instead of the page. So the page is asked the gate's own question here, and when the answer is still no it is built again
+  // without the blocks: exactly the page it was before any of them, still, and whole.
   if (ctx.blocks?.size && !letThrough(made, ctx)) {
     const { blocks: _asked, ...plain } = ctx;
     return withLiveTopics(statingGestures(await def.build(plain, data)), ctx.params);
