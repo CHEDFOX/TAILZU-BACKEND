@@ -201,8 +201,9 @@ const PRODUCTS: readonly Product[] = [
   { label: "Google Pay", re: /\bgoogle pay\b|\bg ?pay\b/, ids: ["upi"] },
   { label: "YouTube Music", re: /\b(?:youtube|yt) music\b/, ids: ["play"], tool: "youtube_music" },
   // Two apps: play it (the play hand-off's YouTube), or search it (YouTube's search). The job says which.
-  { label: "YouTube", re: /\byou ?tube\b|\byt\b/, ids: ["play", "youtube"], tool: "youtube" },
-  { label: "Spotify", re: /\bspotify\b/, ids: ["play"], tool: "spotify" },
+  { label: "YouTube", re: /\byou ?tube\b|\byt\b/, ids: ["play", "youtube", "youtube-account"], tool: "youtube" },
+  // Play it (the play hand-off opens Spotify), or the person's own Spotify (their playlists, what is playing): the job says which.
+  { label: "Spotify", re: /\bspotify\b/, ids: ["play", "spotify"], tool: "spotify" },
   { label: "Notion", re: framed("notion", "pages?|docs?|database|workspace|wiki|notes?"), ids: ["notion"] },
   { label: "Linear", re: framed("linear", "issues?|tickets?|projects?|cycles?|teams?|boards?"), ids: ["linear"] },
   { label: "GitHub", re: /\bgit ?hub\b/, ids: ["github"] },
@@ -211,8 +212,8 @@ const PRODUCTS: readonly Product[] = [
   { label: "Atlassian", re: /\batlassian\b/, ids: ["atlassian"] },
   { label: "Asana", re: /\basana\b/, ids: ["asana"] },
   { label: "Zapier", re: /\bzapier\b/, ids: ["zapier"], hub: true },
-  // Tailzu reaches Slack only through Zapier. Not "slack off", "cut me some slack".
-  { label: "Slack", re: /(?<!\bsome |\ba little |\bany )\bslack\b(?! off\b)/, ids: ["zapier"], jobs: ["message"], channelApp: true },
+  // Slack's own server, else through Zapier. Not "slack off", "cut me some slack".
+  { label: "Slack", re: /(?<!\bsome |\ba little |\bany )\bslack\b(?! off\b)/, ids: ["slack", "zapier"], jobs: ["message"], channelApp: true },
   { label: "Todoist", re: /\btodoist\b|\bto doist\b/, ids: ["todoist"] },
   { label: "Calendly", re: /\bcalendly\b/, ids: ["calendly"] },
   { label: "Cal.com", re: /\bcal\.com\b|\bcalcom\b|\bcal dot com\b/, ids: ["calcom"] },
@@ -227,7 +228,8 @@ const PRODUCTS: readonly Product[] = [
   { label: "Make", re: /\bmake\.com\b|\bmake dot com\b|\bintegromat\b|\b(?:in|on|via|using|use|through|my) make\b|\bmake scenarios?\b/, ids: ["make"], hub: true },
   { label: "Composio", re: /\bcomposio\b/, ids: ["composio"], hub: true },
   { label: "Pipedream", re: /\bpipe ?dream\b/, ids: ["pipedream"], hub: true },
-  { label: "Gmail", re: /\bg ?mail\b/, ids: ["email-handoff"] },
+  // Their own Gmail (search, read, drafts) where connected; else the email hand-off writes one.
+  { label: "Gmail", re: /\bg ?mail\b/, ids: ["gmail", "email-handoff"] },
   // Said as the way: "let the client know by email", "tell her over sms".
   { label: "Email", re: /\b(?:on|by|via|over|through) e-?mail\b/, ids: ["email-handoff"] },
   { label: "SMS", re: /\b(?:on|by|via|over|through) (?:sms|text message)\b/, ids: ["phone"], tool: "text" },
@@ -258,23 +260,47 @@ const PRODUCTS: readonly Product[] = [
   { label: "Robinhood", re: /\brobin ?hood (?:app|account|portfolio|holdings|positions?)\b|\b(?:on|in|via|using|my) robin ?hood\b/, ids: ["robinhood"], shop: true },
   { label: "Ola", re: /\bola\b/, ids: [], jobs: ["ride"] },
   { label: "Rapido", re: /\brapido\b/, ids: [], jobs: ["ride"] },
-  { label: "Outlook", re: /\boutlook\b/, ids: [], jobs: ["calendar", "email"] },
-  { label: "Microsoft Teams", re: /\bmicrosoft teams\b|\bms teams\b|\b(?:on|in|via|over) teams\b|\bteams (?:pe|par)\b/, ids: [], jobs: ["message", "calendar"] },
+  { label: "Outlook Calendar", re: /\boutlook calendar\b|\bmicrosoft calendar\b/, ids: ["outlook-calendar"] },
+  { label: "Outlook", re: /\boutlook\b|\bhotmail\b/, ids: ["outlook-mail", "outlook-calendar"], jobs: ["calendar", "email"] },
+  { label: "Microsoft Teams", re: /\bmicrosoft teams\b|\bms teams\b|\b(?:on|in|via|over) teams\b|\bteams (?:pe|par|chat)\b/, ids: ["microsoft-teams"], jobs: ["message", "calendar"], channelApp: true },
   { label: "Apple Calendar", re: /\bapple calendar\b|\bical\b/, ids: [], jobs: ["calendar"] },
   { label: "Instagram", re: /\binstagram\b|\binsta\b/, ids: [], jobs: ["message"] },
   { label: "Facebook", re: /\bfacebook\b|\bfb messenger\b/, ids: [], jobs: ["message"] },
-  { label: "LinkedIn", re: /\blinked ?in\b/, ids: [], jobs: ["message"] },
-  { label: "X", re: /\btwitter\b|\btweet\b/, ids: [] },
-  { label: "Discord", re: /\bdiscord\b/, ids: [], jobs: ["message"] },
+  { label: "LinkedIn", re: /\blinked ?in\b/, ids: ["linkedin"], jobs: ["message"] },
+  { label: "X", re: /\btwitter\b|\btweet(?:s|ed)?\b|\bx\.com\b|\b(?:on|to) x\b(?! ray)/, ids: ["x-twitter"] },
+  { label: "Discord", re: /\bdiscord\b/, ids: ["discord"], jobs: ["message"], channelApp: true },
   { label: "Signal", re: /\b(?:on|in|via) signal\b/, ids: [], jobs: ["message"] },
   { label: "Snapchat", re: /\bsnapchat\b|\bsnap chat\b/, ids: [], jobs: ["message"] },
   { label: "Google Keep", re: /\bgoogle keep\b/, ids: [], jobs: ["notes", "tasks"] },
   { label: "Apple Notes", re: /\bapple notes\b/, ids: [], jobs: ["notes"] },
-  { label: "OneNote", re: /\bone ?note\b/, ids: [], jobs: ["notes"] },
-  { label: "Microsoft To Do", re: /\bmicrosoft to ?do\b/, ids: [], jobs: ["tasks"] },
+  { label: "OneNote", re: /\bone ?note\b/, ids: ["onenote"], jobs: ["notes"] },
+  { label: "Microsoft To Do", re: /\bmicrosoft to ?do\b|\bms to ?do\b/, ids: ["microsoft-to-do"], jobs: ["tasks"] },
   { label: "TickTick", re: /\btick ?tick\b/, ids: [], jobs: ["tasks"] },
-  { label: "Google Drive", re: /\bgoogle drive\b/, ids: [], jobs: ["docs", "sheets"] },
-  { label: "Dropbox", re: /\bdropbox\b/, ids: [], jobs: ["docs"] },
+  { label: "Google Drive", re: /\bgoogle drive\b|\bgdrive\b/, ids: ["google-drive"], jobs: ["docs", "sheets"] },
+  { label: "Dropbox", re: /\bdropbox\b/, ids: ["dropbox"], jobs: ["docs"] },
+  // The most-used apps, round one (catalogTop.ts).
+  { label: "Google Slides", re: /\bgoogle slides?\b/, ids: ["google-slides"] },
+  { label: "Google Contacts", re: /\bgoogle contacts?\b/, ids: ["google-contacts"] },
+  { label: "Google Chat", re: /\bgoogle chat\b|\bgchat\b/, ids: ["google-chat"], jobs: ["message"], channelApp: true },
+  { label: "Google Meet", re: /\bgoogle meet\b|\bgmeet\b|\bmeet link\b/, ids: ["google-meet"] },
+  // Not "zoom in", "zoom out" on a photo.
+  { label: "Zoom", re: /\bzoom\b(?! (?:in|out|into)\b)/, ids: ["zoom"] },
+  { label: "OneDrive", re: /\bone ?drive\b/, ids: ["onedrive"], jobs: ["docs", "sheets"] },
+  { label: "Canva", re: /\bcanva\b/, ids: ["canva"] },
+  { label: "Miro", re: /\bmiro\b/, ids: ["miro"] },
+  { label: "Figma", re: /\bfigma\b/, ids: ["figma"] },
+  { label: "HubSpot", re: /\bhub ?spot\b/, ids: ["hubspot"] },
+  { label: "Salesforce", re: /\bsales ?force\b|\bsfdc\b/, ids: ["salesforce"] },
+  { label: "DocuSign", re: /\bdocu ?sign\b/, ids: ["docusign"] },
+  // "box" is a word: only as the app.
+  { label: "Box", re: /\bbox\.com\b|\b(?:on|in|from|to|into|my) box (?:account|folder|drive)\b|\bbox (?:folder|drive|account)\b|\b(?:on|in|from|into) box\b(?! of\b)/, ids: ["box"] },
+  { label: "Reddit", re: /\breddit\b|\bsubreddit\b|\br\/\w+/, ids: ["reddit"] },
+  { label: "Pinterest", re: /\bpinterest\b/, ids: ["pinterest"] },
+  { label: "TikTok", re: /\btik ?tok\b/, ids: ["tiktok"] },
+  { label: "Twitch", re: /\btwitch\b/, ids: ["twitch"] },
+  { label: "Expedia", re: /\bexpedia\b/, ids: ["expedia"], jobs: ["hotels"], shop: true },
+  { label: "Shop", re: /\bshop app\b|\bshop pay\b|\bshopify\b/, ids: ["shop"], shop: true },
+  { label: "Mercado Libre", re: /\bmercado ?li(?:bre|vre)\b/, ids: ["mercado-libre"], jobs: ["shopping"], shop: true },
   { label: "Blinkit", re: /\bblinkit\b/, ids: [], jobs: ["groceries"] },
   { label: "BigBasket", re: /\bbig ?basket\b/, ids: [], jobs: ["groceries"] },
   { label: "Groww", re: /\bgroww\b/, ids: [], jobs: ["portfolio"] },
@@ -296,7 +322,7 @@ const CHANNEL_BEFORE = /\b(?:on|in|via|using|use|through|over|with)\s*$/;
 const CHANNEL_AFTER = /^\s*(?:pe|par|pr|se|mein|me)\b/;
 const FRAME_BEFORE = /\b(?:in|on|into|onto|to|from|via|using|use|through|with|over|my|our|mere|meri|mera)\s*$/;
 /** "notion page", "jira ticket", "trello board": the app said as where a thing is. */
-const APP_NOUN = /^(?:'s\b|\s+(?:pages?|docs?|database|workspace|wiki|notes?|notebooks?|issues?|tickets?|projects?|boards?|cards?|bases?|tables?|tasks?|lists?|channels?|account|repos?|inbox|calendar|events?|transcripts?|recordings?|meetings?|scenarios?|workflows?|zaps?|links?|bookings?|messages?|chats?|dms?|groups?|posts?)\b)/;
+const APP_NOUN = /^(?:'s\b|\s+(?:pages?|docs?|database|workspace|wiki|notes?|notebooks?|issues?|tickets?|projects?|boards?|cards?|bases?|tables?|tasks?|lists?|channels?|account|repos?|inbox|calendar|events?|transcripts?|recordings?|meetings?|scenarios?|workflows?|zaps?|links?|bookings?|messages?|chats?|dms?|groups?|posts?|servers?|videos?|subreddits?|feed|profile|playlists?|streams?|followers)\b)/;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A name the person gave an app, as words that may be said with or without a plural "s". */
 const ownName = (name: string) => {
@@ -690,11 +716,11 @@ function readLine(line: string, own: readonly OwnApp[] = []): Intent & { weak?: 
 
 /** The ids that do each job, best first: the person's preference when they did not name one. */
 export const JOB_APPS: Readonly<Record<Job, readonly string[]>> = {
-  calendar: ["google-calendar"],
+  calendar: ["google-calendar", "outlook-calendar"],
   "booking-links": ["calendly", "calcom"],
   // Todoist keeps a reminder's time; Google Tasks keeps only the day.
-  tasks: ["todoist", "google-tasks", "asana", "clickup"],
-  notes: ["evernote", "notion", "google-docs"],
+  tasks: ["todoist", "google-tasks", "asana", "clickup", "microsoft-to-do"],
+  notes: ["evernote", "notion", "google-docs", "onenote"],
   wiki: ["notion", "atlassian"],
   docs: ["google-docs", "notion"],
   sheets: ["google-sheets", "airtable"],

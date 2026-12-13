@@ -60,6 +60,7 @@
  * sign-in (`custom.authless`): "none" means "nothing to ask permission for"
  * here, and every app a person added asks.
  */
+import { TOP_APPS } from "./catalogTop.js";
 export interface ConnectorDef {
   id: string;
   name: string;
@@ -77,8 +78,13 @@ export interface ConnectorDef {
   capability?: string;
   /** Native only: whose OAuth it is. "api": the app's own REST API with our client there (connectors/rest, CONNECTOR_API_CLIENTS). */
   provider?: "google" | "api";
-  /** Native OAuth only: the scopes asked, only when the person taps Connect on this app. All must be granted. */
+  /**
+   * The scopes asked, only when the person taps Connect on this app. Native: all must be granted. MCP: asked instead of
+   * every scope the server lists (Google's MCP servers list their widest, restricted ones too).
+   */
   scopes?: string[];
+  /** MCP sign-in only: more parameters on the sign-in URL (Google: access_type=offline and prompt=consent, or no refresh token comes back). */
+  authParams?: Record<string, string>;
   /** Not listed as an app to connect (the screens never see it); its tools are simply there. */
   hidden?: boolean;
   /**
@@ -349,6 +355,7 @@ export const CATALOG: readonly ConnectorDef[] = [
     notes: "The docs and the 2025-10-01 changelog give https://mcp.pipedream.net/v2 and \"OAuth authentication with a static URL\", but neither the transport nor how a client registers: the docs don't state it; live metadata offers dynamic client registration; try once live. The 401 names no resource_metadata and /.well-known/oauth-protected-resource/v2 is a 404; the root one names https://mcp.pipedream.com (register at /api/oauth/register, token auth none), and the SDK falls back to the root on that 404. An app not yet linked in Pipedream answers a tool call with a link to connect it, which reaches the planner only as text. remote.mcp.pipedream.net is the developer server: not this.",
   },
   ...CONSUMER_APPS(),
+  ...TOP_APPS(),
 ];
 
 /**

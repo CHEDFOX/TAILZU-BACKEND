@@ -698,6 +698,23 @@ with our client document or by registering itself, nothing needs to be made.
 Then restart, and try the app once end to end (Connect, sign in, one read, one
 write) before its id goes in `CONNECTORS_ENABLED_IDS` and its entry becomes
 `verified: true`.
+
+### Apps reached through their own API (`CONNECTOR_API_CLIENTS`)
+
+Apps with an official API and no MCP server we can use (Outlook, OneDrive,
+Teams, Spotify, LinkedIn, Box, Salesforce... the `provider: "api"` entries in
+`tulmi/src/connectors/catalogTop.ts`) sign in with our own client at that
+company, made in its developer console with the callback
+`https://api.x0bot.com/v1/connectors/callback` allowed:
+
+```
+CONNECTOR_API_CLIENTS={"outlook-mail":{"client_id":"...","client_secret":"..."},"spotify":{"client_id":"...","client_secret":"..."}}
+```
+
+Keyed by catalog id; no issuer. One Microsoft Entra app serves all six
+Microsoft ids and the Google web client serves google-meet and youtube-account:
+list it under each id. Without an entry, Connect answers 503 "isn't set up on
+this server yet". Each company's review and limits: docs/connectors-top100.md.
 ### More MCP apps: which to switch on
 
 Vendors' own remote MCP servers, read 2026-10-22 (`catalog.ts` has each one's

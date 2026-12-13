@@ -24,6 +24,7 @@ const reject = (message: string) => new ConnectorError("rejected", message);
 
 function schemaOf(p: ApiParam): Record<string, unknown> {
   if (p.type === "array") return { type: "array", items: { type: p.items ?? "string" }, ...(p.description ? { description: p.description } : {}) };
+  if (p.type === "object") return { type: "object", ...(p.description ? { description: p.description } : {}) };
   return { type: p.type, ...(p.enum ? { enum: p.enum } : {}), ...(p.description ? { description: p.description } : {}) };
 }
 
@@ -71,8 +72,21 @@ function valueOf(p: ApiParam, v: unknown, app: string): unknown {
       if (v === "true" || v === "false") return v === "true";
       throw bad();
     case "array": {
-      const list = Array.isArray(v) ? v : [v];
-      return list.slice(0, 100).map((x) => (p.items && p.items !== "string" ? Number(x) : String(x).slice(0, p.max ?? STRING_MAX)));
+      const list = (Array.isArray(v) ? v : [v]).slice(0, 100).map((x) => (p.items && p.items !== "string" ? Number(x) : String(x).slice(0, p.max ?? STRING_MAX)));
+      if (!p.each) return list;
+      return list.map((x) => { const o: Record<string, unknown> = {}; setAt(o, p.each!, x); return o; });
+    }
+    case "object": {
+      // A flat map of names to plain values (Salesforce's fields), small.
+      if (!v || typeof v !== "object" || Array.isArray(v)) throw bad();
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v).slice(0, 50)) {
+        if (!/^[A-Za-z][\w.]{0,80}$/.test(k)) throw bad();
+        if (typeof x === "string") out[k] = x.slice(0, p.max ?? STRING_MAX);
+        else if (typeof x === "number" || typeof x === "boolean" || x === null) out[k] = x;
+        else throw bad();
+      }
+      return out;
     }
   }
 }
@@ -98,6 +112,31 @@ function segment(v: unknown, p: ApiParam, app: string): string {
 export interface BuiltRequest { url: string; method: string; body?: string; contentType?: string }
 
 /** The request a call makes. Throws a sentence for arguments that don't fit. */
+/** {account.key} in a fixed body string, filled. */
+function fillAccount(v: unknown, account: Record<string, string>, app: string): unknown {
+  if (typeof v === "string") {
+    return v.replace(/\{account\.(\w+)\}/g, (_, k: string) => {
+      if (!account[k]) throw new ConnectorError("needs_reconnect", `${app} needs you to sign in again.`);
+      return account[k]!;
+    });
+  }
+  if (Array.isArray(v)) return v.map((x) => fillAccount(x, account, app));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fillAccount(x, account, app)]));
+  return v;
+}
+
+/** The API's address: the spec's, or the account's own where the vendor gives each account one. */
+function baseOf(spec: ApiSpec, account: Record<string, string>): string {
+  if (!spec.baseFromAccount) return spec.base;
+  const raw = account[spec.baseFromAccount.key];
+  let u: URL | null = null;
+  try { u = raw ? new URL(raw) : null; } catch { u = null; }
+  if (!u || u.protocol !== "https:" || !u.hostname.endsWith(spec.baseFromAccount.hostSuffix) || u.username || u.password) {
+    throw new ConnectorError("needs_reconnect", `${spec.app} needs you to sign in again.`);
+  }
+  return u.origin + new URL(spec.base).pathname;
+}
+
 export function buildRequest(spec: ApiSpec, tool: ApiTool, args: Args, account: Record<string, string> = {}): BuiltRequest {
   const vals = new Map<ApiParam, unknown>();
   for (const p of tool.params ?? []) {
@@ -111,14 +150,20 @@ export function buildRequest(spec: ApiSpec, tool: ApiTool, args: Args, account: 
   });
   for (const [p, v] of vals) if (p.in === "path") path = path.split(`{${p.name}}`).join(segment(v, p, spec.app));
   if (/\{\w+\}/.test(path)) throw reject(`${spec.app} needs more to do that.`);
-  const url = new URL(/^https:\/\//.test(path) ? path : spec.base.replace(/\/$/, "") + (path.startsWith("/") ? path : `/${path}`));
+  const url = new URL(/^https:\/\//.test(path) ? path : baseOf(spec, account).replace(/\/$/, "") + (path.startsWith("/") ? path : `/${path}`));
   // Only ever the vendor's own HTTPS host: a spec cannot point a token anywhere else.
   if (url.protocol !== "https:") throw new ConnectorError("failed", `${spec.app} ran into a problem.`);
-  for (const [k, v] of Object.entries(tool.query ?? {})) url.searchParams.set(k, v);
-  const body: Record<string, unknown> = structuredClone(tool.body ?? {});
+  for (const [k, v] of Object.entries(tool.query ?? {})) url.searchParams.set(k, fillAccount(v, account, spec.app) as string);
+  const body = fillAccount(structuredClone(tool.body ?? {}), account, spec.app) as Record<string, unknown>;
   for (const [p, v] of vals) {
-    if (p.in === "query") url.searchParams.set(p.as ?? p.name, Array.isArray(v) ? v.join(",") : String(v));
-    else if (p.in === "body") setAt(body, p.as ?? p.name, v);
+    const where = Array.isArray(p.as) ? p.as : [p.as ?? p.name];
+    if (p.in === "query") url.searchParams.set(where[0]!, Array.isArray(v) ? v.join(",") : String(v));
+    else if (p.in === "body") {
+      for (const w of where) {
+        if (w === "." && v && typeof v === "object" && !Array.isArray(v)) Object.assign(body, v);
+        else setAt(body, w, v);
+      }
+    }
   }
   const hasBody = tool.method !== "GET" && tool.method !== "DELETE" ? true : Object.keys(body).length > 0;
   if (!hasBody) return { url: url.toString(), method: tool.method };
@@ -159,7 +204,7 @@ export function apiConnector(spec: ApiSpec, session: ApiSession): NativeConnecto
     async call(userId, name, args): Promise<CallOutcome> {
       const tool = byName.get(name);
       if (!tool) throw reject(`${spec.app} doesn't have an action called ${name.slice(0, 40)}.`);
-      const account = spec.account ? (await session.load(userId, spec.id)).account ?? {} : {};
+      const account = spec.account || spec.tokenFields ? (await session.load(userId, spec.id)).account ?? {} : {};
       const req = buildRequest(spec, tool, args ?? {}, account);
       const json = await session.request(spec, userId, req.url, { method: req.method, body: req.body, contentType: req.contentType, notFound: tool.notFound });
       const kept = prune(json, keeps.get(name) ?? null);

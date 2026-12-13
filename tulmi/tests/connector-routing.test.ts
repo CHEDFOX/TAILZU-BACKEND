@@ -36,6 +36,8 @@ import { googleSheets } from "../src/connectors/google/sheets.js";
 import { googleTasks } from "../src/connectors/google/tasks.js";
 import { youtubeSearch } from "../src/connectors/google/youtube.js";
 import { handoffConnector } from "../src/connectors/handoffs/index.js";
+import { API_SPECS } from "../src/connectors/rest/apps/index.js";
+import { toolsOf as apiToolsOf } from "../src/connectors/rest/engine.js";
 import { MAX_CONNECTORS, MAX_TOOLS, route, toolCards, type Card } from "../src/connectors/router.js";
 import { CONNECTOR_ADDENDUM, pickLine } from "../src/connectors/index.js";
 import { KNOWN_IDS } from "../src/connectors/intent.js";
@@ -282,6 +284,90 @@ const MCP_TOOLS: Record<string, ToolInfo[]> = {
     t("get_quote", "Get a quote.", { symbol: "string" }),
     t("place_order", "Place an order.", { symbol: "string", side: "string", quantity: "number" }),
   ],
+  // The most-used apps, round one (catalogTop.ts): the names their servers published to our probe.
+  gmail: [
+    t("search_threads", "Search the user's Gmail threads with Gmail search syntax.", { query: "string" }),
+    t("get_thread", "Get a Gmail thread with its messages.", { threadId: "string" }),
+    t("create_draft", "Create a draft email.", { to: "array", subject: "string", body: "string" }),
+    t("list_labels", "List the user's Gmail labels.", {}),
+    t("label_thread", "Add labels to a thread.", { threadId: "string", labelIds: "array" }),
+    t("trash_thread", "Move a thread to the trash.", { threadId: "string" }),
+  ],
+  "google-drive": [
+    t("search_files", "Search the user's Google Drive files.", { query: "string" }),
+    t("read_file_content", "Read a Drive file's content.", { fileId: "string" }),
+    t("list_recent_files", "List recently changed files.", {}),
+    t("create_file", "Create a file in Drive.", { name: "string", content: "string" }),
+    t("share_file", "Share a file with people.", { fileId: "string", emails: "array" }),
+    t("trash_file", "Move a file to the trash.", { fileId: "string" }),
+  ],
+  "google-slides": [
+    t("read_presentation", "Read a Google Slides presentation.", { presentationId: "string" }),
+    t("read_slide_page", "Read one slide.", { presentationId: "string", pageId: "string" }),
+    t("update_presentation", "Change a presentation with batch requests.", { presentationId: "string", requests: "array" }),
+  ],
+  "google-contacts": [
+    t("search_contacts", "Search the user's Google contacts by name, email or phone.", { query: "string" }),
+    t("get_user_profile", "Get the signed-in user's profile.", {}),
+  ],
+  "google-chat": [
+    t("search_conversations", "Search Google Chat spaces and DMs.", { query: "string" }),
+    t("list_messages", "List messages in a Chat space.", { space: "string" }),
+    t("send_message", "Send a message in a Chat space.", { space: "string", text: "string" }),
+  ],
+  slack: [
+    t("slack_search_public_and_private", "Search Slack messages and files.", { query: "string" }),
+    t("slack_read_channel", "Read the recent messages of a channel.", { channel_id: "string" }),
+    t("slack_send_message", "Send a message to a channel or DM.", { channel_id: "string", message: "string" }),
+    t("slack_search_users", "Find people in the workspace.", { query: "string" }),
+  ],
+  zoom: [
+    t("search_meetings", "Search the user's Zoom meetings.", { query: "string" }),
+    t("create_meeting", "Schedule a Zoom meeting.", { topic: "string", start_time: "string", duration: "number" }),
+    t("update_meeting", "Change a Zoom meeting.", { meeting_id: "string" }),
+    t("delete_meeting", "Delete a Zoom meeting.", { meeting_id: "string" }),
+    t("get_meeting_summary", "Get the AI summary of a past meeting.", { meeting_id: "string" }),
+  ],
+  dropbox: [
+    t("search", "Search files and folders in Dropbox.", { query: "string" }),
+    t("read_file", "Read a Dropbox file.", { path: "string" }),
+    t("create_shared_link", "Make a shared link for a file.", { path: "string" }),
+  ],
+  canva: [
+    t("search-designs", "Search the user's Canva designs.", { query: "string" }),
+    t("generate-design", "Generate a Canva design from a brief.", { query: "string", design_type: "string" }),
+    t("export-design", "Export a design as PDF or PNG.", { design_id: "string", format: "string" }),
+  ],
+  hubspot: [
+    t("search_crm_objects", "Search HubSpot contacts, companies and deals.", { objectType: "string", query: "string" }),
+    t("get_crm_object", "Get one CRM record.", { objectType: "string", objectId: "string" }),
+    t("manage_crm_objects", "Create or update CRM records.", { objectType: "string", properties: "object" }),
+  ],
+  miro: [
+    t("board_list_items", "List the items on a Miro board.", { board_id: "string" }),
+    t("diagram_create", "Create a diagram on a board.", { board_id: "string", description: "string" }),
+    t("board_create_sticky_note", "Add a sticky note to a board.", { board_id: "string", content: "string" }),
+  ],
+  docusign: [
+    t("list_envelopes", "List the user's DocuSign envelopes and their status.", { status: "string" }),
+    t("get_envelope", "Get one envelope and its recipients.", { envelopeId: "string" }),
+    t("send_envelope", "Send a document for signature.", { templateId: "string", recipients: "array" }),
+  ],
+  "x-twitter": [
+    t("get_home_timeline", "Read the user's home timeline.", {}),
+    t("search_posts", "Search recent posts on X.", { query: "string" }),
+    t("create_post", "Publish a post on X as the user.", { text: "string" }),
+    t("get_bookmarks", "List the user's bookmarks.", {}),
+  ],
+  expedia: [
+    t("search_hotels", "Search Expedia hotels for a place and dates.", { destination: "string", check_in: "string", check_out: "string" }),
+    t("search_flights", "Search Expedia flights.", { origin: "string", destination: "string", date: "string" }),
+    t("get_trips", "List the user's Expedia trips.", {}),
+  ],
+  shop: [
+    t("search_products", "Search products across Shopify stores.", { query: "string" }),
+    t("get_orders", "List the user's orders and their tracking.", {}),
+  ],
 };
 
 function toolsOf(id: string): ToolInfo[] {
@@ -298,6 +384,8 @@ function toolsOf(id: string): ToolInfo[] {
     default: {
       const h = handoffConnector(id);
       if (h) return h.tools();
+      const spec = API_SPECS[id];
+      if (spec) return apiToolsOf(spec);
       const m = MCP_TOOLS[id];
       if (!m) throw new Error(`no tools for ${id}`);
       return m;

@@ -87,7 +87,7 @@ export async function beginApiOAuth(d: ApiDeps, userId: string, def: ConnectorDe
   const params = new URLSearchParams(url.search);
   for (const [k, v] of Object.entries({
     ...(o.extraAuthParams ?? {}),
-    client_id: client.client_id,
+    [o.clientIdParam ?? "client_id"]: client.client_id,
     redirect_uri: d.redirectUrl,
     response_type: "code",
     state: await signState(userId, def.id, now),
@@ -112,13 +112,14 @@ export function at(json: unknown, path: string): unknown {
 async function tokenRequest(d: Pick<ApiDeps, "fetchFn">, spec: ApiSpec, client: ApiClient, form: Record<string, string>) {
   const o = spec.oauth;
   const basic = o.tokenAuth === "basic";
-  const fields: Record<string, string> = { ...form, client_id: client.client_id, ...(!basic && client.client_secret ? { client_secret: client.client_secret } : {}) };
+  const refreshing = form.grant_type === "refresh_token";
+  const fields: Record<string, string> = { ...form, [o.clientIdParam ?? "client_id"]: client.client_id, ...(!basic && client.client_secret ? { client_secret: client.client_secret } : {}) };
   const headers: Record<string, string> = {
     accept: "application/json",
     "content-type": o.tokenBody === "json" ? "application/json" : "application/x-www-form-urlencoded",
     ...(basic ? { authorization: `Basic ${Buffer.from(`${client.client_id}:${client.client_secret ?? ""}`).toString("base64")}` } : {}),
   };
-  const res = await (d.fetchFn ?? guarded)(o.tokenUrl, {
+  const res = await (d.fetchFn ?? guarded)(refreshing && o.refreshUrl ? o.refreshUrl : o.tokenUrl, {
     method: "POST", headers,
     body: o.tokenBody === "json" ? JSON.stringify(fields) : new URLSearchParams(fields).toString(),
     signal: AbortSignal.timeout(REQUEST_MS),
@@ -150,6 +151,19 @@ function tokensFrom(tok: Record<string, unknown>, json: Record<string, unknown>,
   };
 }
 
+/** Sign-in scopes no vendor lists among what was granted: they are about the sign-in, not about the person's things. */
+const UNREPORTED = new Set(["offline_access", "openid", "profile", "email"]);
+
+/** Was `scope` granted? Any case, and as Microsoft may report it, under its resource ("https://graph.microsoft.com/Mail.Send"). */
+export function granted(grantedList: string, scope: string): boolean {
+  if (UNREPORTED.has(scope)) return true;
+  const want = scope.toLowerCase();
+  return grantedList.split(/[\s,]+/).some((g) => {
+    const s = g.toLowerCase();
+    return s === want || s.endsWith(`/${want}`);
+  });
+}
+
 /** Step two: the vendor sent the person back with a code. Returns who and which. */
 export async function completeApiOAuth(
   d: ApiDeps,
@@ -176,20 +190,28 @@ export async function completeApiOAuth(
   if (!tokens) throw new ConnectorError("failed", `${def.name} didn't accept the sign-in. Try connecting again.`);
   // A vendor that says what was granted, and left a box unticked: the tools would fail one by one, so say so now.
   if (tokens.scope) {
-    const granted = new Set(tokens.scope.split(/[\s,]+/).filter(Boolean));
-    if (spec.oauth.scopes.some((s) => !granted.has(s))) {
+    if (spec.oauth.scopes.some((s) => !granted(tokens.scope, s))) {
       throw new ConnectorError("failed", `${def.name} needs every permission it asked for. Try connecting again and leave them all on.`);
     }
   }
-  if (spec.account) tokens.account = await readAccount(d, spec, tokens.access_token);
+  const fromToken: Record<string, string> = {};
+  for (const [k, path] of Object.entries(spec.tokenFields ?? {})) {
+    const v = at(r.token, path) ?? at(r.json, path);
+    if (typeof v === "string" || typeof v === "number") fromToken[k] = String(v);
+  }
+  const read = spec.account ? await readAccount(d, spec, tokens.access_token, client) : {};
+  if (Object.keys(fromToken).length || spec.account) tokens.account = { ...fromToken, ...read };
   await d.store.upsertConnection(userId, def.id, { tokensEnc: encrypt(JSON.stringify(tokens)) });
   return { userId, def };
 }
 
 /** What the calls need about the account, read once with the new token. */
-async function readAccount(d: Pick<ApiDeps, "fetchFn">, spec: ApiSpec, token: string): Promise<Record<string, string>> {
+async function readAccount(d: Pick<ApiDeps, "fetchFn">, spec: ApiSpec, token: string, client: ApiClient): Promise<Record<string, string>> {
   const res = await (d.fetchFn ?? guarded)(spec.account!.url, {
-    headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(spec.headers ?? {}) },
+    headers: {
+      authorization: `Bearer ${token}`, accept: "application/json", ...(spec.headers ?? {}),
+      ...(spec.clientIdHeader ? { [spec.clientIdHeader]: client.client_id } : {}),
+    },
     signal: AbortSignal.timeout(REQUEST_MS),
   });
   const json = res.ok ? await res.json().catch(() => null) : null;
@@ -286,6 +308,7 @@ export class ApiSession {
       method: init.method ?? "GET",
       headers: {
         authorization: `Bearer ${token}`, accept: "application/json", ...(spec.headers ?? {}),
+        ...(spec.clientIdHeader && this.o.clients[spec.id] ? { [spec.clientIdHeader]: this.o.clients[spec.id]!.client_id } : {}),
         ...(init.body !== undefined ? { "content-type": init.contentType ?? "application/json" } : {}),
       },
       ...(init.body !== undefined ? { body: init.body } : {}),

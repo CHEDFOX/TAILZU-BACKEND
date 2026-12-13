@@ -310,6 +310,9 @@ describe("the provider: who we are, and what the auth server must be", () => {
     // With no resource metadata the SDK makes the server's URL from the origin, with a "/".
     const legacy = new UserOAuthProvider(newStore(), "u1", "x", REDIRECT, true, { strict: true });
     expect(() => legacy.saveDiscoveryState(discovered(meta(), "https://as.example/", false))).not.toThrow();
+    // Google's resource metadata names "https://accounts.google.com/" for the issuer without the "/": that one "/" only.
+    const google = new UserOAuthProvider(newStore(), "u1", "x", REDIRECT, true, { strict: true });
+    expect(() => google.saveDiscoveryState(discovered(meta(), "https://as.example/", true))).not.toThrow();
   });
 
   it("requires PKCE with S256 of an app outside the catalog, and only logs it for a catalog app", () => {
@@ -424,6 +427,17 @@ describe("signing in, end to end", () => {
     await completeOAuth(deps, () => app({ preRegistered: true }), "the-code", stateOf(url.href));
     expect(seen.tokens[0]!.form).toMatchObject({ client_id: "pre-1", client_secret: "s3cret" });
     expect(JSON.stringify(await store.getConnection("u1", "oapp"))).not.toContain("s3cret");
+  });
+
+  it("asks the catalog's scopes, never everything the server lists, and adds its sign-in parameters", async () => {
+    const clients = { oapp: { client_id: "pre-1", client_secret: "s3cret", issuer: base } };
+    const deps = { store: newStore(), redirectUrl: REDIRECT, clients };
+    const url = new URL(await beginOAuth(deps, "u1", app({ preRegistered: true, scopes: ["a.read", "b.write"], authParams: { access_type: "offline", prompt: "consent", client_id: "evil" } })));
+    expect(url.searchParams.get("scope")).toBe("a.read b.write");
+    expect(url.searchParams.get("access_type")).toBe("offline");
+    expect(url.searchParams.get("prompt")).toBe("consent");
+    // Never one the flow sets itself.
+    expect(url.searchParams.get("client_id")).toBe("pre-1");
   });
 
   it("will not show a pre-registered client to another auth server, nor register one there instead", async () => {

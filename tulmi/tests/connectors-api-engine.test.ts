@@ -261,8 +261,9 @@ describe("every API app", () => {
       for (const t of spec.tools) {
         expect(t.name, spec.id).toMatch(/^[a-z][a-z0-9_]{1,40}$/);
         expect(t.description.length, `${spec.id}.${t.name}`).toBeGreaterThan(10);
-        const args = Object.fromEntries((t.params ?? []).map((p) => [p.name, p.enum?.[0] ?? (p.type === "string" ? "abc" : p.type === "array" ? ["abc"] : p.type === "boolean" ? true : 1)]));
-        const account = Object.fromEntries(Object.keys(spec.account?.fields ?? {}).map((k) => [k, "acct"]));
+        const args = Object.fromEntries((t.params ?? []).map((p) => [p.name, p.enum?.[0] ?? (p.type === "string" ? "abc" : p.type === "array" ? ["abc"] : p.type === "boolean" ? true : p.type === "object" ? { Name: "abc" } : 1)]));
+        const account: Record<string, string> = Object.fromEntries([...Object.keys(spec.account?.fields ?? {}), ...Object.keys(spec.tokenFields ?? {})].map((k) => [k, "acct"]));
+        if (spec.baseFromAccount) account[spec.baseFromAccount.key] = `https://org${spec.baseFromAccount.hostSuffix}`;
         const r = buildRequest(spec, t, args, account);
         expect(new URL(r.url).protocol, `${spec.id}.${t.name}`).toBe("https:");
         // Every {placeholder} in the path is one of its params or the account's.

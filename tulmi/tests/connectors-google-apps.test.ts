@@ -176,7 +176,8 @@ describe("the Google family in the catalog", () => {
     };
     expect(Object.fromEntries(CATALOG.filter((c) => c.provider === "google").map((c) => [c.id, c.scopes]))).toEqual(want);
     const every = [...CATALOG, ...ALWAYS_ON].flatMap((c) => c.scopes ?? []);
-    expect(every.filter((s) => /youtube/i.test(s))).toEqual([]);
+    // Only the person's own YouTube account (an API app they connect on its own, catalogTop.ts) asks for YouTube.
+    expect([...CATALOG, ...ALWAYS_ON].filter((c) => c.scopes?.some((s) => /youtube/i.test(s))).map((c) => c.id)).toEqual(["youtube-account"]);
     expect(every).not.toContain(S("calendar.readonly"));
     expect(CATALOG.some((c) => c.id === "google-youtube")).toBe(false);
     // YouTube is now an always-on app with nothing to connect: no OAuth, no scopes, not Google's grant.

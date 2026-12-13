@@ -97,6 +97,8 @@ export interface ProviderOptions {
   expectIssuer?: string;
   /** Where a catalog app's lapse is logged. */
   warn?: (line: string) => void;
+  /** More parameters on the sign-in URL (catalog `authParams`: Google's access_type=offline). Never one the flow sets itself. */
+  authParams?: Record<string, string>;
 }
 
 /** A client we present as it is: from CONNECTOR_OAUTH_CLIENTS, or the one a person gave for their own app. */
@@ -197,8 +199,10 @@ export class UserOAuthProvider implements OAuthClientProvider {
     }
     // RFC 8414: the document names the server it was asked for, exactly. The one
     // slack: with no resource metadata the SDK made the server's URL up itself,
-    // from the origin, with a "/" that no issuer carries.
-    if (m && m.issuer !== server && !(!s.resourceMetadata && `${m.issuer}/` === server)) {
+    // from the origin, with a "/" that no issuer carries; and Google's resource
+    // metadata names "https://accounts.google.com/" for the issuer without it.
+    // Only that one "/" on the same origin, never another server.
+    if (m && m.issuer !== server && `${m.issuer}/` !== server) {
       throw new ConnectorError("unsupported", `${name}'s sign-in server didn't identify itself properly, so I stopped.`);
     }
     if (this.o.expectIssuer !== undefined && issuer !== this.o.expectIssuer) {
@@ -241,6 +245,7 @@ export class UserOAuthProvider implements OAuthClientProvider {
 
   redirectToAuthorization(url: URL): void {
     if (!this.interactive) throw new ConnectorError("needs_reconnect", "This app needs you to sign in again.");
+    for (const [k, v] of Object.entries(this.o.authParams ?? {})) if (!url.searchParams.has(k)) url.searchParams.set(k, v);
     this.authUrl = url;
   }
 
@@ -295,7 +300,7 @@ function documentUrl(url: string | undefined): string | undefined {
  */
 export function providerOptions(cfg: SignInConfig, def: ConnectorDef): ProviderOptions {
   const base = { name: def.name, cimdUrl: documentUrl(cfg.clientMetadataUrl), strict: !CATALOG.some((c) => c.id === def.id && c.url === def.url) };
-  if (!def.custom) return { ...base, staticClient: cfg.clients?.[def.id] };
+  if (!def.custom) return { ...base, staticClient: cfg.clients?.[def.id], ...(def.authParams ? { authParams: def.authParams } : {}) };
   const own = def.custom.client;
   return {
     ...base,
@@ -350,7 +355,9 @@ export async function beginOAuth(d: OAuthDeps, userId: string, def: ConnectorDef
   if (!opts.staticClient && madeForAnotherAddress(await provider.clientInformation(), d.redirectUrl, opts.cimdUrl)) {
     await provider.invalidateCredentials("client");
   }
-  const result = await auth(provider, { serverUrl: def.url, fetchFn: d.fetchFn ?? oauthFetch }).catch((err) => { throw inWords(err, def); });
+  // The scopes the catalog names, when it names them: never everything the server lists (Gmail's includes the whole mailbox).
+  const scope = def.scopes?.length ? def.scopes.join(" ") : undefined;
+  const result = await auth(provider, { serverUrl: def.url, fetchFn: d.fetchFn ?? oauthFetch, ...(scope ? { scope } : {}) }).catch((err) => { throw inWords(err, def); });
   if (result !== "REDIRECT" || !provider.authUrl) {
     throw new ConnectorError("unsupported", `${def.name} didn't offer a sign-in page. It may not support connecting this way yet.`);
   }

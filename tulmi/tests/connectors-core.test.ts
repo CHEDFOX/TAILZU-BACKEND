@@ -243,17 +243,23 @@ describe("the catalog", () => {
   const more = ["todoist", "calendly", "granola", "otter", "fireflies", "evernote", "clickup", "trello", "calcom", "airtable", "monday", "make", "composio", "pipedream"];
   /** The consumer services' own servers, read and probed on 2026-12-13 (catalog.ts CONSUMER_APPS). */
   const consumer = ["swiggy-food", "swiggy-instamart", "swiggy-dineout", "swiggy-scenes", "zepto", "zomato", "kite", "upstox", "dhan", "turkish-airlines", "wise", "coinbase", "robinhood"];
+  // The most-used apps, round one (catalogTop.ts): their own MCP servers, then their official APIs (connectors/rest).
+  const topMcp = ["gmail", "google-drive", "google-slides", "google-contacts", "google-chat", "slack", "zoom", "dropbox", "canva", "hubspot", "miro", "docusign", "x-twitter", "expedia", "shop"];
+  const topApi = ["outlook-mail", "outlook-calendar", "onedrive", "microsoft-to-do", "onenote", "microsoft-teams", "google-meet", "youtube-account", "linkedin", "tiktok", "reddit", "pinterest", "twitch", "discord", "spotify", "box", "figma", "salesforce", "mercado-libre"];
   const byId = (id: string) => CATALOG.find((c) => c.id === id)!;
 
   it("marks only the apps whose official docs confirm URL, transport and sign-in, and nothing is on until it is named", () => {
-    expect(CATALOG.map((c) => c.id)).toEqual(["notion", "linear", "github", "atlassian", "asana", "zapier", ...google, ...more, ...consumer]);
-    expect(CATALOG.filter((c) => c.verified).map((c) => c.id)).toEqual(["notion", "linear", "zapier", ...google, "todoist", "granola", "evernote", "monday"]);
+    expect(CATALOG.map((c) => c.id)).toEqual(["notion", "linear", "github", "atlassian", "asana", "zapier", ...google, ...more, ...consumer, ...topMcp, ...topApi]);
+    expect(CATALOG.filter((c) => c.verified).map((c) => c.id)).toEqual([
+      "notion", "linear", "zapier", ...google, "todoist", "granola", "evernote", "monday", "miro",
+      ...topApi.filter((id) => !["reddit", "figma", "salesforce", "mercado-libre"].includes(id)),
+    ]);
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length);
     expect(CATALOG.every((c) => c.docs?.startsWith("https://") && c.notes)).toBe(true);
     expect(CATALOG.every((c) => new URL(c.url).protocol === "https:")).toBe(true);
     expect(CATALOG.find((c) => c.id === "zapier")!.auth).toBe("url");
     // The vendors that register no client themselves wait for one of ours, and stay unverified until it has been tried.
-    expect(CATALOG.filter((c) => c.preRegistered).map((c) => c.id)).toEqual(["github", "asana"]);
+    expect(CATALOG.filter((c) => c.preRegistered).map((c) => c.id)).toEqual(["github", "asana", ...topMcp.filter((id) => id !== "miro")]);
     // Atlassian's auth server takes our client document (or registers us) and no console-made client, so it is not waited on.
     expect(CATALOG.find((c) => c.id === "atlassian")).toMatchObject({ auth: "oauth", verified: false });
     expect(CATALOG.find((c) => c.id === "atlassian")!.preRegistered).toBeUndefined();

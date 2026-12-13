@@ -52,7 +52,9 @@ export type Kind =
   // Round two of the review: misspelt, two requests in one, an app named inside what is said, a question about apps.
   | "typo" | "two-in-one" | "inside" | "opinion"
   // The consumer apps with their own servers: food, groceries, going out, money and a trip.
-  | "consumer";
+  | "consumer"
+  // The most-used apps, round one: their own MCP servers and their official APIs.
+  | "top";
 
 export interface RoutingCase {
   said: string;
@@ -432,6 +434,48 @@ export const CASES: RoutingCase[] = [
   { said: "spent 450 on zepto today, add it to the expenses sheet", connected: [...G, "zepto"], expect: { app: "google-sheets", tool: "append_rows" }, kind: "inside" },
   // "wise" and "dhan" are words before they are apps.
   { said: "is it wise to call her now", connected: ["wise"], expect: { app: null }, kind: "lookalike" },
+
+  // ------------------------------------------------------------ the most-used apps, round one (catalogTop.ts)
+  { said: "search my gmail for the electricity bill", connected: [...G, "gmail"], expect: { app: "gmail" }, kind: "top" },
+  { said: "find the pitch deck in google drive", connected: [...G, "google-drive"], expect: { app: "google-drive" }, kind: "top" },
+  { said: "read my google slides deck for the board meeting", connected: [...G, "google-slides"], expect: { app: "google-slides" }, kind: "top" },
+  { said: "what's priya's number in google contacts", connected: [...G, "google-contacts"], expect: { app: "google-contacts" }, kind: "top" },
+  { said: "tell the design team on google chat that the build is out", connected: [...G, "google-chat"], expect: { app: "google-chat" }, kind: "top" },
+  { said: "make a google meet link for the standup", connected: [...G, "google-meet"], expect: { app: "google-meet" }, kind: "top" },
+  { said: "search slack for the launch thread", connected: [...G, "slack"], expect: { app: "slack" }, kind: "top" },
+  { said: "post in slack that i'm running late", connected: ["slack", "zapier"], expect: { app: "slack" }, kind: "top" },
+  { said: "schedule a zoom call with the team tomorrow at 4", connected: [...G, "zoom"], expect: { app: "zoom" }, kind: "top" },
+  { said: "zoom in on this photo", connected: ["zoom"], expect: { app: null }, kind: "lookalike" },
+  { said: "share the contract from my dropbox", connected: ["dropbox"], expect: { app: "dropbox" }, kind: "top" },
+  { said: "make an instagram post design in canva", connected: ["canva"], expect: { app: "canva" }, kind: "top" },
+  { said: "update the acme deal in hubspot to closed won", connected: ["hubspot"], expect: { app: "hubspot" }, kind: "top" },
+  { said: "add a sticky note to the miro board", connected: ["miro"], expect: { app: "miro" }, kind: "top" },
+  { said: "who still has to sign the lease on docusign", connected: ["docusign"], expect: { app: "docusign" }, kind: "top" },
+  { said: "tweet that we just launched", connected: ["x-twitter"], expect: { app: "x-twitter" }, kind: "top" },
+  { said: "find a hotel in goa on expedia for next weekend", connected: ["expedia"], expect: { app: "expedia" }, kind: "top" },
+  { said: "track my order on the shop app", connected: ["shop"], expect: { app: "shop" }, kind: "top" },
+  { said: "any new mail in outlook from my boss", connected: ["outlook-mail"], expect: { app: "outlook-mail" }, kind: "top" },
+  { said: "what's on my outlook calendar tomorrow", connected: ["outlook-mail", "outlook-calendar"], expect: { app: "outlook-calendar" }, kind: "top" },
+  { said: "open the budget sheet on onedrive", connected: ["onedrive"], expect: { app: "onedrive" }, kind: "top" },
+  { said: "add buy milk to microsoft to do", connected: ["microsoft-to-do"], expect: { app: "microsoft-to-do" }, kind: "top" },
+  { said: "find my onenote page on the trip plan", connected: ["onenote"], expect: { app: "onenote" }, kind: "top" },
+  { said: "message the team on ms teams that the demo moved", connected: ["microsoft-teams"], expect: { app: "microsoft-teams" }, kind: "top" },
+  { said: "show my liked videos on youtube", connected: ["youtube-account"], expect: { app: "youtube-account" }, kind: "top" },
+  { said: "post on linkedin about my new job", connected: ["linkedin"], expect: { app: "linkedin" }, kind: "top" },
+  { said: "how many views did my tiktok videos get this week", connected: ["tiktok"], expect: { app: "tiktok" }, kind: "top" },
+  { said: "search reddit for the best budget headphones", connected: ["reddit"], expect: { app: "reddit" }, kind: "top" },
+  { said: "show my pinterest boards", connected: ["pinterest"], expect: { app: "pinterest" }, kind: "top" },
+  { said: "who's live on twitch right now", connected: ["twitch"], expect: { app: "twitch" }, kind: "top" },
+  { said: "which discord servers am i in", connected: ["discord"], expect: { app: "discord" }, kind: "top" },
+  { said: "what's playing on my spotify", connected: ["spotify"], expect: { app: "spotify" }, kind: "top" },
+  { said: "find the q3 report in box", connected: ["box"], expect: { app: "box" }, kind: "top" },
+  { said: "put the old toys in a box", connected: ["box"], expect: { app: null }, kind: "lookalike" },
+  { said: "read the comments on the figma file", connected: ["figma"], expect: { app: "figma" }, kind: "top" },
+  { said: "add a lead in salesforce for ravi at acme", connected: ["salesforce"], expect: { app: "salesforce" }, kind: "top" },
+  { said: "what did i buy on mercado libre last month", connected: ["mercado-libre"], expect: { app: "mercado-libre" }, kind: "top" },
+  // Their own app first where they have it: Outlook's calendar or To Do when it is the only one of its kind connected.
+  { said: "what's on my calendar tomorrow", connected: ["outlook-calendar"], expect: { app: "outlook-calendar" }, kind: "top" },
+  { said: "remind me to call the bank on friday", connected: ["microsoft-to-do"], expect: { app: "microsoft-to-do" }, kind: "top" },
 ];
 
 /**

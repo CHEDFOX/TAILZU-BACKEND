@@ -35,6 +35,10 @@ export interface ApiOAuth {
   extraAuthParams?: Record<string, string>;
   /** Where the token is in the token response, when it is not at the top (Slack's user token is under "authed_user"). */
   tokenAt?: string;
+  /** Where a refresh goes, when not to tokenUrl (Figma). */
+  refreshUrl?: string;
+  /** The name our client id goes by, on the sign-in URL and the token request, when not client_id (TikTok's client_key). */
+  clientIdParam?: string;
   /** Revoke on disconnect: POST the token here as a form field `token` (RFC 7009). */
   revokeUrl?: string;
 }
@@ -45,16 +49,18 @@ export type ParamIn = "path" | "query" | "body";
 export interface ApiParam {
   name: string;
   in: ParamIn;
-  type: "string" | "integer" | "number" | "boolean" | "array";
+  type: "string" | "integer" | "number" | "boolean" | "array" | "object";
   required?: boolean;
   description?: string;
   /** For an array: the type of its items. Default "string". */
   items?: "string" | "integer" | "number";
   enum?: string[];
-  /** Where it goes in the body, dotted ("message.text"), when not at the top under its own name. Query and path: the name sent. */
-  as?: string;
+  /** Where it goes in the body, dotted ("message.text"), when not at the top under its own name; "." spreads an object over the body. Query and path: the name sent. */
+  as?: string | string[];
   /** A string is cut to this many characters. Default 4000. */
   max?: number;
+  /** For an array: each item is put at this dotted path in an object of its own (Graph's recipients: "emailAddress.address"). */
+  each?: string;
 }
 
 export interface ApiTool {
@@ -70,9 +76,9 @@ export interface ApiTool {
    */
   path: string;
   params?: ApiParam[];
-  /** Fixed query parameters (Spotify's type=track). */
+  /** Fixed query parameters (Spotify's type=track). A value may name {account.key}. */
   query?: Record<string, string>;
-  /** Fixed body fields, merged under the arguments. */
+  /** Fixed body fields, merged under the arguments. A string in them may name {account.key}. */
   body?: Record<string, unknown>;
   /** The request body as a form instead of JSON. */
   form?: boolean;
@@ -94,6 +100,13 @@ export interface ApiSpec {
   /** Every relative tool path is under this. */
   base: string;
   oauth: ApiOAuth;
+  /**
+   * The API's address is the account's own (Salesforce's instance_url, from the token answer): that account key, and the
+   * host suffix it must have. The tool paths are then under it.
+   */
+  baseFromAccount?: { key: string; hostSuffix: string };
+  /** A header every call carries our client id in (Twitch's Client-Id). */
+  clientIdHeader?: string;
   /** Headers every call carries (Notion-Version, an Accept the vendor wants). */
   headers?: Record<string, string>;
   /**
@@ -102,5 +115,7 @@ export interface ApiSpec {
    * `fields` maps a key to a dotted path in the answer ("0.id").
    */
   account?: { url: string; fields: Record<string, string> };
+  /** Kept from the token answer itself, as account keys (Salesforce's instance_url). key -> dotted path. */
+  tokenFields?: Record<string, string>;
   tools: ApiTool[];
 }

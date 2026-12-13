@@ -1,5 +1,19 @@
 # Being built right now (read before you start)
 
+## 13 Dec: THE 100 MOST-USED APPS, ROUND ONE (34 NEW CONNECTORS)
+
+Fifteen more apps on their own MCP servers (Gmail, Google Drive/Slides/Contacts/Chat, Slack, Zoom, Dropbox, Canva, HubSpot,
+Miro, DocuSign, X, Expedia, Shop) and nineteen through their official APIs on a new engine, connectors/rest: one spec per
+app (Outlook mail and calendar, OneDrive, To Do, OneNote, Teams, Google Meet, YouTube account, LinkedIn, TikTok, Reddit,
+Pinterest, Twitch, Discord, Spotify, Box, Figma, Salesforce, Mercado Libre), signed in with our client at that company
+(CONNECTOR_API_CLIENTS, new). The MCP sign-in now asks a catalog entry's `scopes` instead of every scope the server lists,
+adds its `authParams` (Google's offline access) and takes Google's issuer with a trailing "/". Slack is Slack's own app
+where connected, else Zapier's. All off until named; the team's checklist per company is docs/connectors-top100.md.
+
+Holds: `tulmi/src/connectors/catalogTop.ts` (new), `rest/` (new), `catalog.ts`, `oauth.ts`, `intent.ts`, `router.ts`,
+`index.ts`, `routes/connectors/connectors.ts`, `config.ts`, tests (connectors-api-engine new, connectors-core,
+connector-routing and its cases, connectors-signin). Remove this item when it lands.
+
 ## 13 Dec: CONSUMER SERVICES THROUGH THEIR OWN MCP SERVERS, NOT THE BROWSER
 
 Thirteen consumer apps in the connector catalog, each the company's own server, all off until named in CONNECTORS_ENABLED_IDS:

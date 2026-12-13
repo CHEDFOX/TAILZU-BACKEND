@@ -148,7 +148,8 @@ function pickFor(c: Intent, have: Candidate[], now: number, front = " "): { pick
     if (!take && unresolved.length) return { missing: unresolved.map((n) => ({ label: n.label, ids: n.ids })) };
     if (!take) return c.job ? jobPick(c, have, now, base) : {};
     // A name with two apps behind it (YouTube: play it, or search it): the job says which.
-    const app = (c.job && take.apps.find((h) => JOB_APPS[c.job!].includes(h.def.id))) || take.apps[0]!;
+    // With no job, the person's own account (Spotify, YouTube) before the hand-off that only opens it.
+    const app = (c.job && take.apps.find((h) => JOB_APPS[c.job!].includes(h.def.id))) || (!c.job && take.apps.find((h) => h.def.auth === "oauth")) || take.apps[0]!;
     return { pick: { id: app.def.id, score: 10, by: "name", ...base, ...(take.n.tool ? { tool: take.n.tool } : {}) } };
   }
   return c.job ? jobPick(c, have, now, base) : {};
