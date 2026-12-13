@@ -111,9 +111,9 @@ const IDS: Array<[string, Record<string, string>?]> = [
   ["bots.app-connect", { id: "google-calendar" }], ["bots.app-connect", { id: "zapier" }], ["bots.settings"],
 ];
 
-const build = (screenId: string, client: "phone" | "desktop", api: Record<string, unknown> | undefined, params?: Record<string, string>) =>
+const build = (screenId: string, client: "phone" | "desktop", api: Record<string, unknown> | undefined, params?: Record<string, string>, can: string[] = []) =>
   buildBotsScreen({
-    screenId, client, tzOffsetMinutes: IST, user: { id: UID, name: "Aanya Rao", email: "aanya@example.in" }, can: new Set(["BotsKit"]),
+    screenId, client, tzOffsetMinutes: IST, user: { id: UID, name: "Aanya Rao", email: "aanya@example.in" }, can: new Set(["BotsKit", ...can]),
     desk: { pages: client === "desktop", notes: false }, ...(params ? { params } : {}),
   }, fakeDeps(api ? { api } : {}));
 const texts = (root: unknown) => walk(root as never).map((n) => String((n as { props?: { content?: unknown } }).props?.content ?? ""));
@@ -557,10 +557,16 @@ describe("connecting an app that asks for a pasted link", () => {
       const t = texts(s.root);
       expect(t, client).toContain("Its link");
       expect(t, client).toContain("Sign in at mcp.zapier.com, make a server, and copy the link it gives you.");
-      // A button that opens the page it names, and names the host it opens.
+      // A button that opens the page it names, and names the host it opens: inside the app on the phone; the window's system
+      // browser here, since this window does not say it has a sign-in window.
       expect(t, client).toContain("Open mcp.zapier.com");
-      expect(JSON.stringify(s.root), client).toContain('"kind":"openUrl","url":"https://mcp.zapier.com"');
+      expect(JSON.stringify(s.root), client).toContain(client === "phone" ? '"kind":"openInAppBrowser","url":"https://mcp.zapier.com"' : '"kind":"openUrl","url":"https://mcp.zapier.com"');
     }
+  });
+
+  it("a window with a sign-in window of its own opens the page there", async () => {
+    const s = await build("bots.app-connect", "desktop", ANSWERS, { id: "zapier" }, ["SignInWindow"]);
+    expect(JSON.stringify(s.root)).toContain('"kind":"openInAppBrowser","url":"https://mcp.zapier.com"');
   });
 
   it("an app that signs in the usual way is told none of it", async () => {
@@ -568,7 +574,7 @@ describe("connecting an app that asks for a pasted link", () => {
     const t = texts(s.root);
     expect(t).not.toContain("Its link");
     expect(t.some((w) => w.startsWith("Open mcp."))).toBe(false);
-    // Its own sign-in still opens a page: that openUrl is the OAuth one, carrying the link the route names.
-    expect(JSON.stringify(s.root)).toContain('"kind":"openUrl","url":"$state.link.authorizeUrl"');
+    // Its own sign-in still opens a page, inside the app: the OAuth one, carrying the link the route names, then the screen again.
+    expect(JSON.stringify(s.root)).toContain('{"kind":"sequence","actions":[{"kind":"openInAppBrowser","url":"$state.link.authorizeUrl"},{"kind":"refresh"}]}');
   });
 });

@@ -156,8 +156,8 @@ describe("the phone, with apps added by link switched on", () => {
     const step = nodes(sheet, (n) => n.visibleIf?.truthy === "added.authorizeUrl")[0]!;
     expect(texts(step)).toContain(EN["add.at"]);
     expect(binds(step)).toContain("added.signInHost");
-    const go = actions(step).find((a) => a.kind === "openUrl");
-    expect(go).toEqual({ kind: "openUrl", url: "$state.added.authorizeUrl" });
+    const go = actions(step).find((a) => a.kind === "openInAppBrowser");
+    expect(go).toEqual({ kind: "openInAppBrowser", url: "$state.added.authorizeUrl" });
     // The form hides once the server has it.
     expect(nodes(sheet, (n) => n.visibleIf?.falsy === "added.authorizeUrl")).toHaveLength(1);
   });

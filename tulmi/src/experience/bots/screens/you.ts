@@ -28,9 +28,9 @@ import { siteActScreens } from "./sites/act.js";
 import { spaceScreens } from "./you/space.js";
 import { bookScreens } from "./you/book.js";
 import { devicesScreens } from "./you/devicesPage.js";
-import type { Node, ActionRef, ActionSpec } from "../../../../../shared/types/sdui.js";
+import type { Node, ActionRef } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, type IconName, box, icon, C, row, FACE, text, whenEq, seq, botAvatar, percent, primaryButton, open, SCREENS, usageMeter,
+  type BotsCtx, type IconName, box, icon, C, row, FACE, text, whenEq, seq, signInPage, botAvatar, percent, primaryButton, open, SCREENS, usageMeter,
   whenWords, card, divider, notice, page, title, col, meta, call, listCard, listRow, quietButton, secondaryButton, switchMark, when,
   sectionLabel, switchRow, body, grow, table, button, back, emptyState, shapes, botLook, botRoute, hasSpaces,
 } from "../kit.js";
@@ -632,7 +632,10 @@ function appsDesk(ctx: BotsCtx, d: AppsData | undefined) {
 
 // ===================================================================== bots.app-connect
 
-/** Connect: the phone opens the sign-in page the route names; the window does it all with its own action. A pasted link goes in the body. */
+/**
+ * Connect: the phone opens the sign-in page the route names in its in-app browser sheet, and the screen is asked again once it is
+ * back; the window does it all with its own action (in its own sign-in window where it has one). A pasted link goes in the body.
+ */
 function connectAction(ctx: BotsCtx, a: AppData["app"]): ActionRef {
   const done = seq(toast(`${a.name} connected`), refresh);
   if (ctx.client === "desktop") {
@@ -640,7 +643,7 @@ function connectAction(ctx: BotsCtx, a: AppData["app"]): ActionRef {
   }
   return call("POST", `/v1/connectors/${encodeURIComponent(a.id)}/connect`, a.auth === "url" ? { url: "$state.url" } : {}, {
     assignTo: "link",
-    ok: when2("link.authorizeUrl", { kind: "openUrl", url: "$state.link.authorizeUrl" }, done),
+    ok: when2("link.authorizeUrl", seq(signInPage(ctx, "$state.link.authorizeUrl"), refresh), done),
     fail: oops("connect it"),
   });
 }
@@ -705,7 +708,7 @@ function appConnectBody(ctx: BotsCtx, d: AppData): Node[] {
       field("url", "Paste the link from the app", { keyboard: "url" }),
       ...(a.linkHelp ? [meta(a.linkHelp.how, { size: 12 })] : []),
       ...(a.linkHelp && hostOf(a.linkHelp.at)
-        ? [button(`Open ${hostOf(a.linkHelp.at)}`, { kind: "openUrl", url: a.linkHelp.at } as ActionSpec, { kind: "secondary", size: "md" })]
+        ? [button(`Open ${hostOf(a.linkHelp.at)}`, signInPage(ctx, a.linkHelp.at), { kind: "secondary", size: "md" })]
         : []),
     ], { gap: 8 })] : []),
   ];

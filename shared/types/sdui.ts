@@ -1344,6 +1344,14 @@ export const SITE_VIEW_SESSION = "SiteViewSession";
  */
 export const SITE_VIEW_SESSION_2 = "SiteViewSession2";
 
+/**
+ * A window that shows another app's sign-in INSIDE the app (connecting GitHub, Zapier…), declared by a desktop build whose main
+ * process has one (TAILZU-DESKTOP src/main/signInWindow.js). Such a build runs `openInAppBrowser` there and waits for it to close
+ * before the next action of a `sequence`; it closes by itself on the server's done page. A desktop build that does not say it gets
+ * `openUrl` (the system browser). The phone has always had `openInAppBrowser` (its in-app browser sheet).
+ */
+export const SIGN_IN_WINDOW = "SignInWindow";
+
 /** One cookie of a site's session, as the site view holds it (expires: seconds since epoch; absent = a session cookie, still kept and handed over). */
 export interface SiteCookie {
   name: string;

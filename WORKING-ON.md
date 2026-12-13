@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 13 Dec: CONNECTING AN APP STAYS IN THE APP (GitHub, Zapier and every connected app's sign-in)
+
+The sign-in page for a connected app, "Connect GitHub" for Xode (and "Open GitHub" to add repos), and "Open mcp.zapier.com" no
+longer leave the app. The phone opens them in its in-app browser sheet (`openInAppBrowser`, every shipped build has it) and asks the
+screen again when it closes. The window opens them in a sign-in window of its own (TAILZU-DESKTOP src/main/signInWindow.js: the
+page's host shown at the top, "Open in browser" for a sign-in it cannot do, closes itself on our done page); a desktop build says
+so with the `SignInWindow` capability, and one that does not still gets the system browser. Phone: server only. Window: needs the
+desktop build. `kit.ts signInPage` picks.
+
+Holds: `shared/types/sdui.ts` (SIGN_IN_WINDOW), `tulmi/src/experience/bots/kit.ts`, `screens/you.ts`, `screens/code/meet.ts`,
+`code/pickProjects.ts`, `experience/assistant/apps.ts`, `routes/connectors/connectors.ts` (done page words), tests (bots-you, bots-code,
+assistant-phone, custom-connector-screens). Remove this item when it lands.
+
 ## 13 Dec: A SITE SIGN-IN PER DEVICE, SYNCED THROUGH THE ACCOUNT (server only, no app update)
 
 Each phone and computer keeps its own copy of a site's session, so one device renewing it no longer signs another out. A device

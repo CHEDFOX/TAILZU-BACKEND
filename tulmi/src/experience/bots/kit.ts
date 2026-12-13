@@ -19,7 +19,7 @@
 import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, BotTileKind, BotTileSpec, BotTilesProps, BuddyAct, Condition, Node, ScreenResponse, ThemeTokens } from "../../../../shared/types/sdui.js";
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
-import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
+import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, SIGN_IN_WINDOW, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { PULL_BOT_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
@@ -1774,6 +1774,17 @@ export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult
     style: { backgroundColor: C.paper, overflow: "hidden", ...o.style },
     ...(Object.keys(on).length ? { on } : {}),
   };
+}
+
+/**
+ * ANOTHER APP'S SIGN-IN, KEPT INSIDE THE APP (connecting GitHub, Zapier…): the phone's in-app browser sheet, or the window's own
+ * sign-in window (SIGN_IN_WINDOW), each of which comes back to the app when it closes. A desktop build without that window gets the
+ * system browser, as before. Follow it with `refresh` (or a screen) in a `seq`: both wait for it to close (Android's sheet does
+ * not say when it closes; its screen is fetched again when the app comes back to the front).
+ */
+export function signInPage(ctx: Pick<BotsCtx, "client" | "can"> | undefined, url: string): ActionSpec {
+  if (ctx?.client === "desktop" && !ctx.can.has(SIGN_IN_WINDOW)) return { kind: "openUrl", url };
+  return { kind: "openInAppBrowser", url };
 }
 
 /** A build that keeps an outbox: asks typed offline wait on the device and go out once, in order, when the connection is back. */

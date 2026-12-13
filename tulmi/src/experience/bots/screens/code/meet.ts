@@ -4,10 +4,10 @@
 
 import type { ScreenResponse, ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, open, SCREENS, seq, primaryButton, button, secondaryButton, meta, notice, page, row, blip, col, title, body, C, text, grow,
+  type BotsCtx, open, SCREENS, seq, signInPage, primaryButton, button, secondaryButton, meta, notice, page, row, blip, col, title, body, C, text, grow,
   statusMark, icon, sectionLabel, box,
 } from "../../kit.js";
-import { type MeetData, openUrl, setupBuddy, setupTop, numberDot } from "./parts.js";
+import { type MeetData, setupBuddy, setupTop, numberDot } from "./parts.js";
 import { modeHead, pinnedHead } from "../shell/modeHead.js";
 
 /** Enter1 / DEnter1: who Xode is, and Connect GitHub. */
@@ -15,7 +15,8 @@ export function meet(ctx: BotsCtx, d: MeetData | undefined): ScreenResponse {
   const desk = ctx.client === "desktop";
   const connected = !!d?.gh?.connected;
   const pick = open(SCREENS.codeStart, { step: "pick" });
-  const connect: ActionRef | undefined = connected ? pick : d?.installUrl ? seq(openUrl(d.installUrl), pick) : undefined;
+  // GitHub's page opens inside the app (signInPage), and the projects to pick come up once it closes.
+  const connect: ActionRef | undefined = connected ? pick : d?.installUrl ? seq(signInPage(ctx, d.installUrl), pick) : undefined;
   const ways = [
     connect ? primaryButton(connected ? "Pick your projects" : "Connect GitHub", connect, { icon: connected ? undefined : "link", wide: !desk })
       : button("Connect GitHub", undefined, { kind: "disabled", wide: !desk }),

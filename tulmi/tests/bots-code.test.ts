@@ -215,6 +215,14 @@ describe("the screens, for the phone and the window", () => {
       expect(meet.lint).toEqual([]);
       expect(meet.words).toContain("Hi, I'm Xode.");
       expect(meet.json).toContain("https://github.com/apps/tailzu/installations/new?state=s");
+      // GitHub's page opens inside the app: the phone's sheet; a window that says it has a sign-in window, there; an older one, the browser.
+      expect(meet.json).toContain(client === "phone"
+        ? '{"kind":"openInAppBrowser","url":"https://github.com/apps/tailzu/installations/new?state=s"}'
+        : '{"kind":"openUrl","url":"https://github.com/apps/tailzu/installations/new?state=s"}');
+      if (client === "desktop") {
+        const inApp = await build("bots.code.start", client, { step: "meet" }, { ...API, "GET /v1/code/github": { connected: false, installations: [] }, "POST /v1/code/github/connect": { installUrl: "https://github.com/apps/tailzu/installations/new?state=s" } }, ["BotsKit", "SignInWindow"]);
+        expect(inApp.json).toContain('{"kind":"openInAppBrowser","url":"https://github.com/apps/tailzu/installations/new?state=s"}');
+      }
       const pick = await build("bots.code.start", client, { step: "pick" });
       expect(pick.lint).toEqual([]);
       expect(pick.words).toContain("api-server");

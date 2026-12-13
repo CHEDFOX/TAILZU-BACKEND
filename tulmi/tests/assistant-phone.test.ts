@@ -117,16 +117,16 @@ describe("Connected apps", () => {
     expect(s.state!.lvl).toMatchObject({ linear: "draft" });
   });
 
-  it("Connect asks the server for the sign-in page and opens it in the system browser", () => {
+  it("Connect asks the server for the sign-in page, opens it in the in-app browser sheet, and asks the screen again after", () => {
     const tile = nodes(s.root, (n) => n.props?.pressOpacity === 0.7 && n.on?.onPress?.kind === "sequence"
       && actions(n.on.onPress).some((a) => a.kind === "callEndpoint" && a.path === "/v1/connectors/notion/connect"))[0]!;
     const c = actions(tile.on!.onPress).find((a) => a.kind === "callEndpoint");
-    expect(c).toMatchObject({ method: "POST", path: "/v1/connectors/notion/connect", body: {}, assignTo: "link", onSuccess: { kind: "openUrl", url: "$state.link.authorizeUrl" } });
+    expect(c).toMatchObject({ method: "POST", path: "/v1/connectors/notion/connect", body: {}, assignTo: "link", onSuccess: { kind: "sequence", actions: [{ kind: "openInAppBrowser", url: "$state.link.authorizeUrl" }, { kind: "refresh" }] } });
   });
 
   it("a build that cannot open the page is not sent the tap, and is told why", () => {
     const old = build("assistant_apps", { assistant: { apps, names } }, []);
-    expect(actions(old.root).filter((a) => a.kind === "openUrl")).toHaveLength(0);
+    expect(actions(old.root).filter((a) => a.kind === "openUrl" || a.kind === "openInAppBrowser")).toHaveLength(0);
     expect(texts(old.root)).toContain(EN["apps.update"]);
     expect(actions(old.root).some((a) => a.kind === "callEndpoint" && /\/connect$/.test(a.path))).toBe(true); // Zapier's paste sheet still works
   });

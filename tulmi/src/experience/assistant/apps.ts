@@ -82,11 +82,11 @@ export function appsScreen(ctx: Ctx, ui: You): ScreenResponse {
   return page(ctx, "assistant_apps", ui, en("apps.h"), en("apps.p"), body, { state });
 }
 
-/** Start an app's sign-in: ask the server for the page, open it in the system browser. */
+/** Start an app's sign-in: ask the server for the page, open it in the phone's in-app browser sheet, then ask the screen again. */
 function connectFlow(a: ConnectorInfo): ActionSpec {
   return seq(haptic("selection"), call("POST", `/v1/connectors/${a.id}/connect`, {
     assignTo: "link",
-    onSuccess: { kind: "openUrl", url: "$state.link.authorizeUrl" },
+    onSuccess: seq({ kind: "openInAppBrowser", url: "$state.link.authorizeUrl" }, { kind: "refresh" }),
     onError: toast(en("err.connect"), "error"),
   }));
 }
@@ -332,7 +332,7 @@ function addSheet(ui: You): Node {
       word(en("add.trust"), "ui", 13, dim()),
       GAP(14),
       pill(ui, en("add.cont"), seq(
-        haptic("selection"), { kind: "openUrl", url: "$state.added.authorizeUrl" },
+        haptic("selection"), { kind: "openInAppBrowser", url: "$state.added.authorizeUrl" },
         setState("addOpen", false), setState("added", {}), { kind: "refresh" },
       ), "primary"),
       GAP(8),
@@ -373,7 +373,7 @@ function customSheet(a: ConnectorInfo, ui: You, canOpen: boolean): Node {
     onSuccess: {
       kind: "condition", if: { truthy: "link.connected" },
       then: seq(haptic("success"), close, { kind: "refresh" }),
-      else: { kind: "openUrl", url: "$state.link.authorizeUrl" },
+      else: seq({ kind: "openInAppBrowser", url: "$state.link.authorizeUrl" }, { kind: "refresh" }),
     },
     onError: seq(toast(en("err.connect"), "error"), { kind: "refresh" }),
   }));

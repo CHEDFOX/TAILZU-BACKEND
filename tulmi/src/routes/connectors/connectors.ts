@@ -66,8 +66,9 @@ export const page = (title: string, line: string, openApp = true, openUrl = OPEN
   `a{display:inline-block;margin-top:22px;padding:12px 26px;border-radius:999px;background:#1b1b1f;color:#faf8f5;font-weight:600;text-decoration:none}` +
   `@media(prefers-color-scheme:dark){a{background:#f2f0ed;color:#16161a}}</style>` +
   `<main><h1>${esc(title)}</h1><p>${esc(line)}</p>${openApp ? `<a href="${esc(openUrl)}">Open X0 Bot</a>` +
+    // Inside the app (the phone's browser sheet; the window's own sign-in window closes by itself), closing this is going back.
     // An older desktop app, or a browser that won't hand the link on, does nothing on a tap.
-    `<p style="margin-top:14px;font-size:14px">Nothing opened? Close this tab and go back to X0 Bot.</p>` : ""}</main>`;
+    `<p style="margin-top:14px;font-size:14px">Or close this page to go back to X0 Bot.</p>` : ""}</main>`;
 
 /** A task as the API sends it: its approval is the plain-words card, never the call's arguments. */
 const taskOut = (t: TaskView): AssistantTask => t as AssistantTask;

@@ -5,10 +5,10 @@
 import type { ScreenResponse, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, call, SCREENS, row, meta, text, C, col, icon, title, emptyState, box, statusMark, open, page, primaryButton, sectionLabel,
-  grow,
+  grow, seq, signInPage,
 } from "../../kit.js";
 import {
-  type Github, type Project, str, toast, openUrl, field, plural, REFRESH, tickBox, short, setupBuddy, setupTop, backButton, enterTop,
+  type Github, type Project, str, toast, field, plural, REFRESH, tickBox, short, setupBuddy, setupTop, backButton, enterTop,
 } from "./parts.js";
 
 interface Repo { id: number; fullName: string; private: boolean; defaultBranch: string }
@@ -34,7 +34,7 @@ export function pickProjects(ctx: BotsCtx, d: PickData | undefined): ScreenRespo
   const missing = row([
     meta("Missing one?", { size: desk ? 13 : 12 }),
     ...(manage ? [text("Give X0 Bot access to it on GitHub.", { size: desk ? 13 : 12, color: C.ink, weight: 500, lineHeight: 17, style: { textDecorationLine: "underline" } })] : []),
-  ], { gap: 4, flexWrap: "wrap" }, manage ? openUrl(manage) : undefined);
+  ], { gap: 4, flexWrap: "wrap" }, manage ? seq(signInPage(ctx, manage), REFRESH) : undefined);
   const heading = col([
     row([icon("check", { size: 16 }), text(login ? `GitHub connected · @${login}` : d?.gh?.connected ? "GitHub connected" : "GitHub not connected yet", { size: 13, weight: 500, lineHeight: 17 })], { gap: 8 }),
     title("Which projects should I work on?", { size: 26, tracking: -0.6, lineHeight: 32 }),
@@ -49,10 +49,10 @@ export function pickProjects(ctx: BotsCtx, d: PickData | undefined): ScreenRespo
     empty = emptyState({
       pose: "listen", title: d?.gh?.connected ? "I couldn't reach GitHub" : "Connect GitHub first",
       body: d?.gh?.connected ? "Try again in a moment." : "Once you allow X0 Bot on GitHub, your repositories show here.",
-      action: d?.gh?.connected || !d?.installUrl ? { label: "Try again", onPress: REFRESH } : { label: "Connect GitHub", onPress: openUrl(d.installUrl) },
+      action: d?.gh?.connected || !d?.installUrl ? { label: "Try again", onPress: REFRESH } : { label: "Connect GitHub", onPress: seq(signInPage(ctx, d.installUrl), REFRESH) },
     });
   } else if (!all.length) {
-    empty = emptyState({ pose: "listen", title: "No repositories yet", body: "Give X0 Bot access to one on GitHub, then come back.", action: manage ? { label: "Open GitHub", onPress: openUrl(manage) } : { label: "Try again", onPress: REFRESH } });
+    empty = emptyState({ pose: "listen", title: "No repositories yet", body: "Give X0 Bot access to one on GitHub, then come back.", action: manage ? { label: "Open GitHub", onPress: seq(signInPage(ctx, manage), REFRESH) } : { label: "Try again", onPress: REFRESH } });
   } else if (!shown.length) {
     empty = emptyState({ pose: "think", title: `Nothing called "${q}"`, action: { label: "Show all", onPress: search("") } });
   }
