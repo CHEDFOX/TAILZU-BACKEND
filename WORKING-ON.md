@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 13 Dec: REVIEW VIDEOS FOR THE CONNECTED APPS (scripts only, nothing served changes but Pinterest's scopes)
+
+`tulmi/scripts/connect-demos`: records each vendor review's video from the real desktop app against a backend (storyboards
+per review, Playwright recorder, ffmpeg composer with the address bar and captions), and a `--rehearsal` mode that runs the
+whole thing locally with the vendor and the model stood in for. Pinterest no longer asks for `pins:write` (no tool used it).
+The privacy policy's section 11 still says X0 Bot reads no email: it needs updating before Google's review.
+
+Holds: `tulmi/scripts/connect-demos/` (new), `tests/connect-demos.test.ts` (new), `src/connectors/rest/apps/social.ts`
+(Pinterest scopes), docs/connectors-top100.md. Remove this item when it lands.
+
 ## 13 Dec: THE 100 MOST-USED APPS, ROUND ONE (34 NEW CONNECTORS)
 
 Fifteen more apps on their own MCP servers (Gmail, Google Drive/Slides/Contacts/Chat, Slack, Zoom, Dropbox, Canva, HubSpot,

@@ -119,7 +119,8 @@ export const PINTEREST: ApiSpec = {
     authorizeUrl: "https://www.pinterest.com/oauth/",
     tokenUrl: "https://api.pinterest.com/v5/oauth/token",
     tokenAuth: "basic", pkce: false, scopeSeparator: ",",
-    scopes: ["user_accounts:read", "boards:read", "pins:read", "boards:write", "pins:write"],
+    // No pins:write: no tool here saves or makes a pin, and a reviewer refuses a permission that is never used.
+    scopes: ["user_accounts:read", "boards:read", "pins:read", "boards:write"],
   },
   tools: [
     {
