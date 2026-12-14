@@ -239,6 +239,23 @@ describe("in Talk the picker understands (door.ts understand)", () => {
     expect(p.reasons).toContain("model:understood");
   });
 
+  it("Xobe reasons before it assigns: the cheap tier, room to think, and it says when the answer needs careful thought", async () => {
+    const m = brain(() => ({ json: { think: "A savings plan with trade-offs: nobody's job, Xobe's own, and worth thinking through.", bot: null, confidence: 0.9, deep: true } }));
+    const p = await pickBot({ call: m.call, understand: {} }, ALICE, "should I pay off my loan early or invest the money?", builtinBots(), none);
+    expect(m.sent[0]!.tier).toBe("cheap");
+    expect(m.sent[0]!.maxTokens).toBeGreaterThanOrEqual(300);
+    expect(m.sent[0]!.system).toContain('"deep"');
+    expect(p.bot).toBeNull();
+    expect(p.deep).toBe(true);
+    expect(p.reasons).toContain("model:deep");
+    // Its reasoning is never shown or kept: only short ids leave the door.
+    expect(JSON.stringify(p)).not.toContain("savings plan");
+    // A plain assignment is not deep.
+    const plain = await pickBot({ call: brain(() => ({ json: { bot: "travel", confidence: 0.9, deep: false } })).call, understand: {} }, ALICE, "find flights to delhi", builtinBots(), none);
+    expect(plain.bot?.slug).toBe("travel");
+    expect(plain.deep).toBeUndefined();
+  });
+
   it("no bot's job is nobody: the normal answer takes it", async () => {
     const call = brain(() => ({ json: { bot: null, confidence: 0.9 } })).call;
     const p = await pickBot({ call, understand: {} }, ALICE, "who won the match yesterday", builtinBots(), none);

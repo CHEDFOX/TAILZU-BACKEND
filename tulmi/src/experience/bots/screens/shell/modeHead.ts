@@ -1,12 +1,12 @@
 /**
- * THE HEAD OF TALK AND XODE: WHO YOU ARE TALKING TO, and nothing to pick (docs/talk-door.md section 4).
+ * THE HEAD OF TALK: XOBE, and nothing to pick (docs/talk-door.md section 4).
  *
  * XOBE IS THE ONE DOOR. There is no switcher and no card of bots: every message goes to Xobe, and Xobe routes it to the bot
  * whose workflow it is (bots/door.ts; "/" in the box still names one, "@" a person). A bot's own page still opens from
- * where it always did, and its "Message" doorway opens Xobe. So the head only says who this is: on Talk, Xobe (its black
- * head and its name, or on a phone that draws the faces, its face at the top centre, which a finger turns); on Xode's own
- * pages, Xode. Talk's is not a button: there is nowhere else to go from it. Xode's takes you back to Xobe, because Xode's own
- * home has no back arrow and, on the phone, nothing else that leads there.
+ * where it always did, and its doorway opens Xobe. So the head only says who this is: Xobe (its black head and its name, or
+ * on a phone that draws the faces, its face at the top centre, which a finger turns). It is not a button: there is nowhere
+ * else to go from it. Xode has no head of its own and no switch to it: it is one of the bots Xobe routes to, and its pages
+ * (projects, jobs) are ordinary pages with a back arrow to Xobe.
  */
 import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
@@ -16,7 +16,7 @@ import {
 import { colourNameOf } from "../../palette.js";
 import { avatarOf, colorOf } from "./parts.js";
 
-export type Mode = "talk" | "code";
+export type Mode = "talk";
 
 /** To Xobe: the Talk tab, alone on the stack. Every way to "talk to a bot" ends here now: Xobe routes the message. */
 export const toTalk: ActionSpec = toTab("talk");
@@ -430,50 +430,41 @@ export function pinnedHead(ctx: BotsCtx, head: Node): Node {
     : col([head], { paddingTop: HEAD.padTop, paddingHorizontal: HEAD.padX, flexShrink: 0, backgroundColor: C.paper });
 }
 
-/**
- * Which head: Talk's (Xobe) or Xode's pages. `dots`: the name plate, even for a build that draws the face, where the head is not
- * pinned at the top (Xode's setup stage draws it lower, so the face would not be where the launch lands).
- */
+/** Talk's head. `dots`: the name plate, even for a build that draws the face (where the face would not be where the launch lands). */
 export interface HeadOn { mode: Mode; dots?: boolean }
 
 /** Xobe's own Blip: the black head ("tailzu", art.ts BOT_INK), the one under every answer Xobe gives itself. */
 const XOBE = "tailzu";
 
-const whoOf = (on: HeadOn): { slug: string; name: string } => (on.mode === "code" ? { slug: "code", name: "Xode" } : { slug: XOBE, name: "Xobe" });
+const XOBE_WHO = { slug: XOBE, name: "Xobe" } as const;
 
-/** On Xode's pages the head is the way back to Xobe; on Talk it does nothing. */
-const backOf = (on: HeadOn): { go: ActionSpec; label: string } | null => (on.mode === "code" ? { go: toTalk, label: "Xode. Back to Xobe" } : null);
-
-/**
- * THE NAME PLATE: who this is, its Blip and its name. On Talk not a button: Xobe is the one door, so there is nothing to switch
- * to. On Xode's pages, a tap goes back to Xobe.
- */
-function nameplate(ctx: BotsCtx, on: HeadOn): Node {
-  const who = whoOf(on), back = backOf(on);
+/** THE NAME PLATE: Xobe's Blip and its name. Not a button: Xobe is the one door, so there is nothing to switch to. */
+function nameplate(ctx: BotsCtx): Node {
+  const who = XOBE_WHO;
   return labelled(row([
     avatarOf(ctx, who.slug, 24),
     text(who.name, { size: 16, weight: 600, lineHeight: 20, lines: 1, style: { flexShrink: 1 } }),
   ], {
     gap: 7, alignItems: "center", minHeight: HEAD.row, paddingLeft: 6, paddingRight: 12, borderRadius: 18,
     borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, marginLeft: 8, flexShrink: 1, minWidth: 0,
-  }, back?.go), back?.label ?? who.name);
+  }), who.name);
 }
 
 /**
- * THE FACE AT THE TOP CENTRE, for a phone that draws the faces (botFacesOn): the face of who you are talking to. A finger turns
- * it; a tap does nothing on Talk, as there is no one else to pick, and on Xode's pages goes back to Xobe.
+ * THE FACE AT THE TOP CENTRE, for a phone that draws the faces (botFacesOn): Xobe's face. A finger turns it; a tap does nothing,
+ * as there is no one else to pick.
  *
  * Where the middle comes from: the row is [grow, face slot, grow], padded HEAD.padX at both sides (pinnedHead), so the two grows
  * share what is left equally and the slot is exactly in the middle of the screen. The picture is laid in the slot so the
  * GLASSES' middle is at the look's landing: the slot's middle plus `land.x` (0, from the screen's middle), and `land.y` under the
  * safe area's top, with faceBox for the art's geometry. (A build without BotFaces reads its landing from the left: the server
  * sends it the middle of its own screen, launchFace.ts faceLookFor.)
- * Xobe wears the red face (`LaunchFace`, the one the launch lands on, as Talk opens on Xobe), Xode's pages moss.
+ * Xobe wears the red face (`LaunchFace`, the one the launch lands on, as Talk opens on Xobe).
  */
-function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
+function centreFace(ctx: BotsCtx): Node | null {
   const at = faceLanding(true);
   if (!at) return null;
-  const { slug, name } = whoOf(on), back = backOf(on), label = back?.label ?? name;
+  const { slug, name } = XOBE_WHO;
   const b = faceBox(at.land, at.rig), slotY = HEAD.padTop + (HEAD.row - HEAD.mark) / 2;
   const pt = (v: number): number => Math.round(v * 100) / 100;
   const picture: Node = {
@@ -483,25 +474,25 @@ function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
   };
   // A face that turns takes the finger itself; the box round it only holds its place.
   if (ctx.can.has(TURN_FACE_COMPONENT) || canSpin(ctx)) {
-    const face = turnable(ctx, labelled(picture, label), back?.go, { asset: botFaceAsset(ctx, slug), into: "faceHead" });
+    const face = turnable(ctx, labelled(picture, name), undefined, { asset: botFaceAsset(ctx, slug), into: "faceHead" });
     return box([face], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" });
   }
-  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, back?.go), label);
+  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }), name);
 }
 
 /**
- * THE HEAD both pages open with. On a phone that draws the bots' faces (BotFaces), the face of whom you are talking to, alone,
+ * THE HEAD Talk opens with. On a phone that draws the bots' faces (BotFaces), the face of whom you are talking to, alone,
  * in the middle of the row: the launch lands on it; no name is written, the face says who it is. Everywhere else (an older
- * build, the window, Xode's setup and the welcome that keep `dots`), the name plate alone. Nothing else is
+ * build, the window, and a head that keeps `dots`), the name plate alone. Nothing else is
  * in the row: search and the profile left it, and the way to your people and spaces is in Activities' header.
  */
 export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const o: HeadOn = typeof on === "string" ? { mode: on } : on;
   const desk = ctx.client === "desktop";
-  const centred = !o.dots && botFacesOn(ctx) ? centreFace(ctx, o) : null;
+  const centred = !o.dots && botFacesOn(ctx) ? centreFace(ctx) : null;
   // The row is padded alike on both sides (pinnedHead), so two equal grows put the slot's middle at the screen's middle.
   const head = centred
     ? row([grow(), centred, grow()], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
-    : row([nameplate(ctx, o)], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+    : row([nameplate(ctx)], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
   return col([head], { gap: 8 });
 }

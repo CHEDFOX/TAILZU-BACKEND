@@ -160,7 +160,7 @@ export interface KeyAnswer {
 
 /** Where "Ask any bot" sends a message. */
 export type Target =
-  | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number }
+  | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number; /** Xobe's router judged it needs careful thought (bots/door.ts). */ deep?: boolean }
   | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number };
 
 const notFound = (): BotError => new BotError("not_found", "There is no such bot.", 404);
@@ -825,7 +825,7 @@ export class Bots {
         ...(o.everyApp ? { understand: { ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true } } : {}),
       }, userId, message, defs, ctx);
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
-        return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise };
+        return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
       }
       return { kind: "bot", bot: picked.bot, by: picked.by === "none" ? "rules" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise };
     }

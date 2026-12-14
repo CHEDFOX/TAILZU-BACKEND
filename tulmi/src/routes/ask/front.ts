@@ -353,7 +353,8 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           const tag = target.bot ? tagOf(target.bot, target.by === "none" ? "rules" : target.by) : null;
           if (tag) emit({ t: "bot", bot: tag });
           // The front door's own events, as they were; the one that ends the stream says which bot it was.
-          const r = await front.ask(target.message, ctx, { signal: stop, emit: (ev) => emit(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
+          // Xobe judged it needs careful thought: its own answer is reasoned on the strong tier (front/decide.ts).
+          const r = await front.ask(target.message, target.deep ? { ...ctx, think: "deep" } : ctx, { signal: stop, emit: (ev) => emit(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
           own = target.paise + (r.result?.paise ?? 0);
           return { id: r.id, decision: r.decision, result: r.result, ...(tag ? { bot: tag } : {}) };
         }

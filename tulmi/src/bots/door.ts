@@ -18,7 +18,9 @@
  *                      down or over budget costs nothing but the rules' own answer
  *
  * IN TALK (`understand`, Xobe: the one door) the model reads every message, whatever the rules say; the rules answer only when it
- * cannot be asked, and then only when they are sure.
+ * cannot be asked, and then only when they are sure. It reasons before it assigns (`think`, on the cheap tier) and says when the
+ * answer itself needs careful thought (`deep`): Xobe then answers on the strong tier (front/decide.ts). The desktop's one key asks
+ * the same router (POST /v1/shell/route).
  *
  * Nothing about the message is kept: `reasons` are short ids.
  */
@@ -36,8 +38,12 @@ import { SKILL_NAMES, type BotDef } from "./types.js";
 
 /** What the picker role answers with (the contract of bot_pick names these fields). */
 export const BotPickReply = z.object({
+  /** Its reasoning, written before it picks (Xobe thinks, then assigns): never shown, never kept. */
+  think: z.string().max(800).optional(),
   bot: z.string().max(60).nullable(),
   confidence: z.number().min(0).max(1),
+  /** Answering it well needs careful thought (maths, a plan, a hard why, a choice with trade-offs): Xobe answers it on the strong tier. */
+  deep: z.boolean().optional(),
 }).strict();
 export type BotPickReply = z.infer<typeof BotPickReply>;
 
@@ -294,6 +300,8 @@ export interface Picked {
   /** The message with an @name taken off its front. */
   message: string;
   paise: number;
+  /** Talk: the router judged it needs careful thought to answer well (BotPickReply.deep). */
+  deep?: boolean;
 }
 
 export interface DoorDeps {
@@ -382,17 +390,20 @@ async function pickBotRequest(
   if (d.understand) {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
     const all = bots.slice(0, 16);
+    // Xobe's own reasoning: the cheap tier (as fast as the tiny one, and a better reader), which writes why before it picks.
     const r = await askJson(model, {
-      tier: "tiny", purpose: "bot.pick", role: "bot_pick",
+      tier: "cheap", purpose: "bot.pick", role: "bot_pick",
       user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
-      schema: BotPickReply, maxTokens: 80,
+      schema: BotPickReply, maxTokens: 320,
     });
     if (r.ok) {
+      const deep = r.value.deep === true ? { deep: true } : {};
+      const why = r.value.deep === true ? ["model:deep"] : [];
       // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
       if (d.understand.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
       const chosen = r.value.bot ? all.find((b) => b.slug === r.value.bot) : undefined;
-      if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood"], message, paise: r.paise };
-      return { ...none(["model:none"]), paise: r.paise };
+      if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", ...why], message, paise: r.paise, ...deep };
+      return { ...none(["model:none", ...why]), paise: r.paise, ...deep };
     }
     // The model could not be asked (down, over budget): the rules decide, but only when they are SURE (SURE_POINTS and a clear
     // lead), so Xobe still routes a plain "find flights to delhi" to the bot whose job it is. Anything less sure is nobody's,
@@ -418,7 +429,7 @@ async function pickBotRequest(
   // Not sure: the small model, once, between the bots that scored.
   const contenders = scored.filter((s) => s.points >= 1).slice(0, 6).map((s) => s.bot);
   const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-  const r = await askJson(model, { tier: "tiny", purpose: "bot.pick", role: "bot_pick", user: pickerUser(message, contenders), schema: BotPickReply, maxTokens: 80 });
+  const r = await askJson(model, { tier: "tiny", purpose: "bot.pick", role: "bot_pick", user: pickerUser(message, contenders), schema: BotPickReply, maxTokens: 320 });
   if (r.ok) {
     const chosen = r.value.bot ? contenders.find((b) => b.slug === r.value.bot) ?? bots.find((b) => b.slug === r.value.bot) : undefined;
     if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: [...best.reasons, "model:tiny"], message, paise: r.paise };

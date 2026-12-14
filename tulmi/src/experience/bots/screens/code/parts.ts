@@ -10,7 +10,7 @@ import {
   canBuddy, botBuddy, meta, grow, open,
   up,
 } from "../../kit.js";
-import { modeHead, pinnedHead } from "../shell/modeHead.js";
+import { toTalk } from "../shell/modeHead.js";
 import { askFiles, insertCard, insertKey, INSERT_PATHS, ON_ASK } from "../../ask.js";
 import { pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles } from "../../copy.js";
@@ -198,12 +198,12 @@ export function withAside(resp: ScreenResponse, aside: Node[], width = 380): Scr
 }
 
 /**
- * The failure page: what could not be read, and the way back. `home`: it IS Xode's home (the list could not be read), which has
- * the bot switcher over it and no back arrow, like the home it stands in for (shell/modeHead.ts).
+ * The failure page: what could not be read, and the way back. `home`: it IS Xode's home (the list could not be read), whose
+ * back arrow goes to Xobe, like the home it stands in for.
  */
 export function unreachable(ctx: BotsCtx, what: string, o: { nav?: string; home?: boolean } = {}): ScreenResponse {
   return page(ctx, {
-    ...(o.home ? { back: false, pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] } : { back: true }), nav: o.nav ?? "code", title: "Xode",
+    back: o.home ? toTalk : true, nav: o.nav ?? "code", title: "Xode",
     body: [emptyState({ pose: "think", title: `I couldn't open ${what}`, body: "It may have been removed, or X0 Bot can't reach GitHub right now.", action: { label: "Try again", onPress: REFRESH } })],
   });
 }
@@ -344,7 +344,7 @@ export const CODE_BUSY = { any: [{ truthy: "starting" }, { truthy: "asking" }] }
 
 /**
  * The window's top line on the getting-started pages: back (the step before), "Xode", the steps. `null`: no back — the last step
- * is Xode's own home, and Xode's home has no way back out (the bot switcher is how you leave it: shell/modeHead.ts).
+ * is Xode's own home (the window's sidebar leads from it).
  */
 export const enterTop = (to: ActionRef | null, current: number): Node =>
   row([...(to ? [backButton(to)] : []), meta("Xode", { size: 13 }), grow(), enterSteps(current)], { gap: 6 });

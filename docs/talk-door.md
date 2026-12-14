@@ -76,15 +76,14 @@ The header is Xobe's name plate alone (except on a `BotFaces` phone, below): its
 search and the person's profile button at the right; all of them are gone. The way to your people and spaces is now a button in
 Activities' header (shown only with Spaces on), search is reached from the other places that open it, and the profile and
 settings from Activities' header (and the Wall's, in the window). The row keeps its gap and the room under it.
-Xode's pages share this header on purpose. Because this header draws no face, a phone's launch plays its `calm` dissolve
+Xode has no header of its own (14 Dec): its pages are ordinary pages with a back arrow to Xobe. Because this header draws no face, a phone's launch plays its `calm` dissolve
 instead of flying to it (docs/launch.md "Format 3").
 
 **The head on a phone that says `LaunchFace`** (every build in people's hands from 8.9.3; launch.md "Format 3"): the face of who you are
 talking to sits alone at the top centre (row: grow, face, grow; no search or profile button, as on every build), in that bot's
-colour (Xobe red on Talk, Xode moss on its pages). A tap on it does nothing on Talk (there is no one else to pick) and goes back
-to Xobe on Xode's pages; there is no name pill and no chevron, and the face does not open people and spaces, which are in
-Activities' header (above), You ("Spaces and chats") and on Home. Where the head is not pinned at the top (Xode's setup stage
-passes `dots`), it is the name plate alone, since the launch could not land there. A build that also says `TurnFace` draws the
+colour (Xobe red). A tap on it does nothing (there is no one else to pick); there is no name pill and no chevron, and the face
+does not open people and spaces, which are in Activities' header (above), You ("Spaces and chats") and on Home. Where the head is
+not pinned at the top (`dots`), it is the name plate alone, since the launch could not land there. A build that also says `TurnFace` draws the
 face as one you can turn with a finger (it springs back on its own).
 
 **All of it is the server's** (shell/modeHead.ts): a build without `BotFaces` carries only Xobe's red face, so it is sent every
@@ -310,17 +309,19 @@ goes to Xobe, and Xobe routes it to the bot whose workflow it is (section 6, `bo
 does and picks, for every message. The answer lands in Xobe's thread with `by` saying which bot gave it. **"/" and "@"
 stay**: "/plan …" names a bot (answered in Xobe's thread), "@Mom" names a person.
 
-* **The head** (`shell/modeHead.ts`): on Talk, Xobe's name plate (its black head and "Xobe"), or on a `BotFaces` phone its face
-  at the top centre; not a button. On Xode's own pages, Xode's plate, and a tap on it goes back to Xobe (Xode's home has no back
-  arrow, and on the phone nothing else leads there).
+* **The head** (`shell/modeHead.ts`): Xobe's name plate (its black head and "Xobe"), or on a `BotFaces` phone its face at the
+  top centre; not a button. It is the only head: **Xode has no head, plate or switcher of its own**. Xode's pages (its home,
+  meeting it, its projects) are ordinary pages whose back arrow goes to Xobe (`back: toTalk`; while getting started the arrow
+  rides in the steps' top slot, `setupTop(backButton(toTalk), stage)`, so its buddy stands in one place on every step).
 * **`in` is not read any more.** A screen or link from before that opens `bots.talk { in: slug }` gets Xobe: its thread, its
   title, its box (`talk`). A message that still says `in` is Xobe's like any other, through the door, and never refused (it
   used to be 404 for a bot that was not theirs). `GET /v1/botsapp/talk` answers `in: null`.
 * **A bot's page is a place, not a chat.** It says what the bot is for and keeps its own work (a trip, a day, a film). Its foot is
   **"Ask Xobe… /slug"**, which opens Xobe (`botSessions.ts talkKey`, `toTalk`); a starter tapped there is said to Xobe with that
   bot named, as "/" names it (`sayToXobe`: `POST /v1/botsapp/talk { message, bot }`), and Xobe opens with the answer in its thread.
-* **Xode** answers here too: a project's work asked for in plain words goes to it by the same route, and the answer is the job
-  card. Its own pages (projects, jobs) are still places, reached from those cards.
+* **Xode works from plain words in Talk.** A project's work asked for in plain words goes to it by the same route, and Xobe
+  works out WHICH project from the words (section 6d): nobody opens a project first. The answer is the job card. Its own pages
+  (projects, jobs) are still places, reached from those cards.
 
 **Every chat is still one chat, throughout.** Nobody starts a new one. A session still begins and ends underneath
 (`botsBots/sessions.ts`), and the chat draws **a dotted line where one began**, with when ("Today, 5:40 pm")
@@ -642,6 +643,24 @@ A message without `mode`, or with `mode: "text"`, gets exactly the answer it alw
 * A box holding only spaces counts as not empty, so the mic and voice keys do not show (and neither does the "/" field's
   send). The app's conditions have no way to say "only spaces" (no trim and no pattern), so this stays until they do.
 
+### 6f. Xobe thinks, then assigns; and works out the rest itself (14 Dec)
+
+Xobe is the front; every bot works behind it. The aim is the least asked of the person: what can be worked out is worked out.
+
+* **The router reasons before it assigns** (`bots/door.ts` understand, role `bot_pick`): on the cheap tier (as quick as the
+  tiny one and a better reader), it writes a short `think` (what they want done, whose job that is) before `bot`. The
+  reasoning is never shown or kept; only short ids (`model:understood`, `model:deep`) leave the door.
+* **It says when the answer needs careful thought** (`deep`: maths, a plan, a hard why, a choice with trade-offs). When nobody
+  else's job, Xobe answers it itself on the strong tier with its reasoning on (`FrontCtx.think: "deep"` → `front/decide.ts`
+  `xobe:deep`; a code question it marks deep is the strong tier's too). A lookup, a task and small talk stay cheap.
+* **Xode from plain words** (`front/decide.ts`): sent from Talk (no project in hand) by someone with projects, the front door's
+  model reads every message with their projects listed and names the one it is about; a change is then a job in it and a
+  question is the code's, as if sent from inside it. One project only and a change to code: it can only be that one
+  (`project:only_one`). Named none and more than one: a chat answer, as before.
+* **The desktop's one key asks the same router.** `POST /v1/shell/route` (which bot the one key's words go to) is Xobe's
+  understanding pick, not the rules-first match, and an ask sent to Xobe's own bot (`talk`) gets Talk's reach (every app,
+  their sites). The desktop's Talk is the same screen as the phone's (server-driven), with the same door.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have
@@ -710,7 +729,7 @@ four above say otherwise.
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
-| the head (Xobe's name plate or face; Xode's, back to Xobe) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
+| the head (Xobe's name plate or face; the only one) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
 | the line where a session began | `tulmi/src/experience/bots/screens/bots/parts.ts` `threadBreak` |
 | a bot page's doorway to its chat | `tulmi/src/experience/bots/screens/bots/botSessions.ts` `talkKey` |
 | the job / pay / waits cards, shared with Ask | `tulmi/src/experience/bots/screens/shell/doorCards.ts` |
@@ -733,8 +752,9 @@ simply not found, a job-only turn, a refusal keeping nothing, picks going back t
 sessions); the screen (who answered, the cards in the chat, no switcher and no card of bots, the empty thread, an older build's
 box, the thread that would not read). `tests/talk-one-chat.test.ts`: no bot's own chat on Talk — a message that says `in`
 routed by the door and kept in Xobe's thread (never refused), "@" riding along, "/" naming a bot answering in Xobe's thread,
-the whole chat in order; the screen opened with `in` is Xobe's. `tests/nav-up.test.ts`: the name plate in the same place on
-Talk and Xode, Talk's no button and Xode's back to Xobe. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
+the whole chat in order; the screen opened with `in` is Xobe's. `tests/nav-up.test.ts`: Xobe's name plate, no button, and
+no Xode head. `tests/bots-code.test.ts`: Xode's pages' back arrow to Xobe. `tests/front-decide.test.ts`: a project picked from
+the words keeps the code road; one project is picked without asking; `think: "deep"` is the strong tier. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
 Xobe, and its starters said to Xobe with the bot named. `tests/bots-door.test.ts`: the model picks for every message in
 Talk, and when it cannot be asked the rules route only what they are sure of.
 The welcome and the line of the day: the hello by name and what it changes to, the card waiting on `cardDue`, welcome

@@ -86,6 +86,8 @@ export interface FrontCtx {
   projects?: ReadonlyArray<{ id: string; name: string; about?: string }>;
   /** The OTHER projects one goal spans, once the router has picked (front/index.ts): the job's own `projects`. */
   alsoProjects?: string[];
+  /** Xobe's router (bots/door.ts) judged the message needs careful thought: the answer is reasoned on the strong tier. */
+  think?: "deep";
   /** The start of the chat's last answer: what "it", "that" and "do the same" point at, for the router. */
   lastAnswer?: string;
   /** The conversation about the project's code this message belongs to (a uuid the app makes): its short rolling summary is what a follow-up leans on (code/chat). */

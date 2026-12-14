@@ -6,8 +6,9 @@
  *   GET  /v1/shell/activity?tz=&bot=&type=   one feed across Xode jobs, answers bots gave, payments, Keylessbord's words and connected-app
  *                                            tasks (src/shell/feed.ts), newest first, money per row; and the week (done, spent, saved)
  *   GET  /v1/shell/search?q=&tz=             projects, chats, notes, files and bots that match (src/shell/search.ts)
- *   POST /v1/shell/route { message, bot? }   who will answer, WITHOUT answering: "Ask any bot"'s own pick (the rules, the tiny tier only
- *                                            when unsure, counted on the person's front-door day); `bot` the person chose: echoed back
+ *   POST /v1/shell/route { message, bot? }   who will answer, WITHOUT answering: Xobe's own pick, as in Talk (the model reads every bot's
+ *                                            job, the rules only when it is down; counted on the person's front-door day); `bot` the person
+ *                                            chose: echoed back
  *   POST /v1/shell/ask { message, bot?, device?, mode?, attachments?, projectId?, clientId?, typedAt?, tz? }
  *                                            POST /v1/ask as the person (same guard, same money), and the answer written down for Activity.
  *                                            Words that ask for something done on a schedule ("every Friday at 5, ...") are not answered:
@@ -229,8 +230,9 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       // Talk's thread draws the answer, so the bot that answers is asked what to draw under its words (docs/show.md
       // section 2, docs/talk-door.md). Only a caller that passes this gets a drawing; Ask and the outbox pass none.
       ...(b.draw === true ? { draw: true } : {}),
-      // Talk: every app the person connected, and their sites (docs/talk-door.md section 6b). Only Talk passes it.
-      ...(b.everyApp === true ? { everyApp: true } : {}),
+      // Talk: every app the person connected, and their sites (docs/talk-door.md section 6b). Talk passes it; an ask sent to Xobe's own
+      // bot ("talk", as the desktop's one key does when Xobe's router named it) gets the same reach.
+      ...(b.everyApp === true || bot === "talk" ? { everyApp: true } : {}),
       // What they said just before in the thread (Talk): a follow-up is read with it (POST /v1/ask checks it).
       ...(Array.isArray(b.recent) && b.recent.length ? { recent: b.recent.slice(-3) } : {}),
       // The thread before those, outlined (Talk; bots/thread.ts): the bot that answers is shown it, read in layers when long.

@@ -4,14 +4,19 @@
 
 The bot switcher is gone: no "Xobe ⌄" card of bots, no bot's own chat in Talk's place. Talk is Xobe's one chat and every message
 is routed by the door to the bot whose workflow it is (the model picks for every message, as before). "/" and "@" stay. The head is
-Xobe's name plate (or its face on a BotFaces phone), not a button; on Xode's pages Xode's, and a tap goes back to Xobe. `in` is not
+Xobe's name plate (or its face on a BotFaces phone), not a button, and the only head: Xode has none, its pages have a back arrow
+to Xobe. `in` is not
 read: an old screen or link that sends it gets Xobe, and a message that says it is routed by the door, never 404. A bot's page ends
 in "Ask Xobe… /slug", which opens Xobe; its starters are said to Xobe with the bot named (`POST /v1/botsapp/talk { message, bot }`).
-The router, when the model cannot be asked, now routes what the rules are sure of (6 points, lead 3) instead of nobody. Works on the
-shipped phone and window builds; no migration.
+The router, when the model cannot be asked, now routes what the rules are sure of (6 points, lead 3) instead of nobody. Xobe
+reasons before it assigns (cheap tier, `think`) and flags what needs careful thought (`deep`: answered on the strong tier). Xode
+works from plain words in Talk: the front door's model names which of their projects it is about (one project: that one), and the
+code road is kept. The desktop's one key routes through the same Xobe pick (`/v1/shell/route`). Works on the shipped phone and
+window builds; no migration.
 
 Holds: `tulmi/src/experience/bots/screens/shell/modeHead.ts`, `screens/bots/talkDoor.ts`, `talkVoice.ts`, `botSessions.ts`
-(`talkKey`, `sayToXobe`), `botDesk.ts`, `screens/bots.ts`, `routes/bots/botsTalk.ts`, `bots/door.ts`, tests talk-door / talk-one-chat
+(`talkKey`, `sayToXobe`), `botDesk.ts`, `screens/bots.ts`, `routes/bots/botsTalk.ts`, `bots/door.ts`, `bots/service.ts`, `front/decide.ts`, `routes/ask/front.ts`,
+`shell/read.ts`, `screens/code/{overview,meet,parts}.ts`, tests front-decide / bots-shell / talk-door / talk-one-chat
 / nav-up / drafts / talk-voice / talk-live / bots-bots / bots-door / bots-code / bots-app-boot, docs/talk-door.md section 4,
 docs/bots.md section 7. Remove this item when it lands.
 

@@ -7,8 +7,8 @@ import {
   type BotsCtx, open, SCREENS, seq, primaryButton, button, secondaryButton, meta, notice, page, row, blip, col, title, body, C, text, grow,
   statusMark, icon, sectionLabel, box,
 } from "../../kit.js";
-import { type MeetData, openUrl, setupBuddy, setupTop, numberDot } from "./parts.js";
-import { modeHead, pinnedHead } from "../shell/modeHead.js";
+import { type MeetData, openUrl, setupBuddy, setupTop, backButton, numberDot } from "./parts.js";
+import { toTalk } from "../shell/modeHead.js";
 
 /** Enter1 / DEnter1: who Xode is, and Connect GitHub. */
 export function meet(ctx: BotsCtx, d: MeetData | undefined): ScreenResponse {
@@ -31,12 +31,11 @@ export function meet(ctx: BotsCtx, d: MeetData | undefined): ScreenResponse {
   const stage = setupBuddy(ctx, "wave");
   if (!desk) {
     return page(ctx, {
-      title: "Xode", nav: "code",
-      // The bot switcher over the scroll, where Talk has it (shell/modeHead.ts). With his stage he stands in the top slot's
-      // place, as on every getting-started step.
-      ...(stage ? {} : { pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] }),
+      // A page like any other, whose back arrow goes to Xobe: Xode is a bot Xobe routes to, not a mode to switch to.
+      // While getting started (his stage) the chevron rides in the steps' top slot, so he stands in one place on every step.
+      title: "Xode", nav: "code", back: stage ? false : toTalk,
       body: [
-        ...(stage ? [setupTop(modeHead(ctx, { mode: "code", dots: true }), stage)] : [row([blip("think", 210)], { justifyContent: "center" })]),
+        ...(stage ? [setupTop(backButton(toTalk), stage)] : [row([blip("think", 210)], { justifyContent: "center" })]),
         col([title("Hi, I'm Xode.", { size: 30, tracking: -0.8, lineHeight: 36 }), body("Tell me what you want built or fixed. I'll do the work and show you the proof.", { color: C.grey70 })], { gap: 8 }),
         col(how.map((h, i) => row([numberDot(i + 1, "plain", 24), body(h, { style: { flexShrink: 1 } })], { gap: 12 })), { gap: 14 }),
         ...offLine,
@@ -53,7 +52,6 @@ export function meet(ctx: BotsCtx, d: MeetData | undefined): ScreenResponse {
   const allow = [["check", "Reading the projects you pick"], ["check", "Making branches and pull requests"], ["lock", "Changing main: never without you"]] as const;
   return page(ctx, {
     title: "Xode", nav: "code", maxWidth: 1100, gap: 18,
-    pinned: [pinnedHead(ctx, modeHead(ctx, "code"))],
     body: [
       row([
         col([

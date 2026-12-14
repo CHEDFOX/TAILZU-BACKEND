@@ -429,6 +429,53 @@ describe("the small model", () => {
       expect(JSON.stringify(m2.sent)).not.toContain("Their code projects");
     });
 
+    /**
+     * FROM XOBE, XODE DOES THE WORK. A message from no project that names one of theirs is that project's: a change is a job and a
+     * question about it is answered from the code, not turned into a chat reply for want of a project in hand (front/index.ts then
+     * puts the picked one in hand). With no project named, a code ask is still an answer.
+     */
+    it("a code ask that names one of their projects keeps its road: a change is a job, a question is the code's", async () => {
+      const task = model(() => decideJson({ intent: "code_task", confidence: 0.9, projects: ["aanya/storefront"] }));
+      const d = await decide("the cart total in storefront rounds wrong, fix it", withProjects(), { call: task.call, tiers, fx: 88, jobBudgetPaise: 3000 });
+      expect(d.projects).toEqual([MINE[0]!.id]);
+      expect(d.intent).toBe("code_task");
+      expect(d.route).toBe("code_job");
+      expect(d.reasons).not.toContain("no_project");
+      const q = model(() => decideJson({ intent: "code_question", confidence: 0.9, projects: ["aanya/api-server"] }));
+      const dq = await decide("how does the orders API check stock?", withProjects(), { call: q.call, tiers, fx: 88, jobBudgetPaise: 3000 });
+      expect(dq.intent).toBe("code_question");
+      expect(dq.projects).toEqual([MINE[1]!.id]);
+      // Named none: still a chat answer, as before.
+      const none = model(() => decideJson({ intent: "code_task", confidence: 0.9, projects: [] }));
+      const dn = await decide("fix the login bug", withProjects(), { call: none.call, tiers, fx: 88, jobBudgetPaise: 3000 });
+      expect(dn.intent).toBe("answer");
+      expect(dn.reasons).toContain("no_project");
+    });
+
+    it("with one project, a change asked from Xobe can only be that one: nobody is asked which", async () => {
+      const m = model(() => decideJson({ intent: "code_task", confidence: 0.9, projects: [] }));
+      const d = await decide("the cart total rounds wrong in the checkout code, fix it", ctx({ projects: [MINE[0]!] }), { call: m.call, tiers, fx: 88, jobBudgetPaise: 3000 });
+      expect(d.projects).toEqual([MINE[0]!.id]);
+      expect(d.intent).toBe("code_task");
+      expect(d.reasons).toContain("project:only_one");
+    });
+
+    it("reads every message from Xobe with the model when they have projects, so a project is picked from the words alone", async () => {
+      const m = model(() => decideJson({ intent: "answer", confidence: 0.9, projects: [] }));
+      await decide("what is the capital of France?", withProjects(), { call: m.call, tiers, fx: 88, jobBudgetPaise: 3000 });
+      expect(m.sent).toHaveLength(1);
+      // With no projects, a sure rules read still costs nothing.
+      await decide("what is the capital of France?", ctx(), free());
+    });
+
+    it("knows a project named in the words, whole-word and case-blind", async () => {
+      const { namesProject } = await import("../src/front/decide.js");
+      expect(namesProject("the cart in Storefront is broken", MINE)).toBe(true);
+      expect(namesProject("the api server times out", MINE)).toBe(true);
+      expect(namesProject("my storefronts are many", MINE)).toBe(false);
+      expect(namesProject("hello", [{ name: "me/ui" }])).toBe(false);
+    });
+
     it("gives back the id, not the name it was shown", async () => {
       const m = model(() => decideJson({ intent: "code_task", confidence: 0.9, projects: ["aanya/storefront"] }));
       const d = await decide("the cart total is wrong", withProjects(), { call: m.call, tiers, fx: 88, jobBudgetPaise: 3000 });
@@ -633,6 +680,17 @@ describe("the road: route, tier, budget", () => {
     expect(risky.budgetPaise).toBeGreaterThanOrEqual(job.budgetPaise);
     const small = await decide("change the button color to red", inProject(), { ...free(), jobBudgetPaise: 1000 });
     expect(small.budgetPaise).toBe(400); // an easy change gets 0.4 of the job budget
+  });
+
+  it("reasons on the strong tier when Xobe's router judged it needs careful thought", async () => {
+    const plain = await ruled("should I pay off my loan early or invest the money?");
+    const deep = await decide("should I pay off my loan early or invest the money?", ctx({ think: "deep" }), free());
+    expect(deep.tier).toBe("strong");
+    expect(deep.reasons).toContain("xobe:deep");
+    expect(deep.budgetPaise).toBeGreaterThan(plain.budgetPaise);
+    expect(plain.tier).not.toBe("strong");
+    // Small talk stays small, whatever was judged.
+    expect((await decide("hi", ctx({ think: "deep" }), free())).tier).not.toBe("strong");
   });
 
   it("goes deeper for research that asks for it, and quicker for a lookup", async () => {

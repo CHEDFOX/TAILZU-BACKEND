@@ -184,6 +184,20 @@ export function usableClarify(c: DecideReply["clarify"] | undefined): Clarify | 
 
 const clarifyKind = (intent: Intent): ClarifyKind => (intent === "code_task" ? "code" : intent === "design" ? "design" : intent === "research" ? "research" : "general");
 
+/**
+ * Whether the words name one of their projects: the repo's own name ("storefront" for acme/storefront), whole-word and case-blind,
+ * three letters at least so "ui" or "x" names nothing. Free, so Xobe can tell "fix the cart in storefront" is about code without asking.
+ */
+export function namesProject(text: string, projects: ReadonlyArray<{ name: string }>): boolean {
+  const t = text.toLowerCase();
+  return projects.some((p) => {
+    const short = (p.name.split("/").pop() ?? p.name).trim().toLowerCase();
+    if (short.length < 3) return false;
+    const words = [short, short.replace(/[-_.]+/g, " ")];
+    return words.some((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(t));
+  });
+}
+
 // ------------------------------------------------------------------ decide
 
 /** One request: its model calls (the small read of the message) are rounded up to the paise once, together, and with the dispatch's when `ask` joins them (brain/spend.ts). */
@@ -224,7 +238,12 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // In a project's chat, words alone can't tell a question from a change ("what do you understand of the project", "this isn't a bug, just
   // explain"): the small model always reads the message there, and is not shown what the rules guessed. A reaction ("??", "why?") and a
   // hand-off ("ok, change it") are already known from the turn before, and keep the rules' answer; with no model to ask, the rules stand in.
-  const always = !!ctx.projectId && !rules.reaction && !rules.handoff;
+  // From Xobe (no project in hand, theirs listed) the model reads it too, whatever the rules say: "how does checkout work?" may be about
+  // one of their projects, which only a reading with the list in front of it can tell. It picks WHICH project, so the person is never
+  // asked to open one first. The least asked of them; the router's own reading does the work.
+  const pickable = !ctx.projectId && !!ctx.projects?.length;
+  const codeAsk = pickable && (rules.signals.includes("answer:code_no_project") || namesProject(text, ctx.projects ?? []));
+  const always = (!!ctx.projectId || pickable) && !rules.reaction && !rules.handoff;
   if ((always || confidence < (deps.threshold ?? RULES_SURE)) && text) {
     const got = await askModel(text, ctx, always ? null : rules, confidence, deps);
     if ("read" in got) {
@@ -240,11 +259,6 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
       reasons.push(`model:skipped:${got.skipped}`);
     }
   }
-
-  // 3. What cannot be: no project, nothing to change or ask about; nothing attached, nothing to ask about it; something attached, it is about that.
-  if (!hasProject && (intent === "code_question" || intent === "code_task")) { intent = "answer"; reasons.push("no_project"); }
-  if (ctx.attachments.length) intent = "file_question";
-  else if (intent === "file_question") intent = "answer";
 
   // 3b. WHICH OF THEIR PROJECTS, when the message came from none. The router answered with names it was shown;
   // they are matched back to ids here, exactly and case-blind, so a name it invented picks nothing rather than
@@ -266,13 +280,31 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
     }
   }
 
+  // One project only, and a change to code asked from Xobe: it can only be that one. Nobody is asked which.
+  if (!picked.length && codeAsk && ctx.projects!.length === 1 && (intent === "code_task" || intent === "code_question" || rules.signals.includes("answer:code_no_project"))) {
+    picked.push(ctx.projects![0]!.id);
+    reasons.push("project:only_one");
+  }
+  // A project picked from the words is in hand from here: the road is the code's, as if they had sent it from inside it.
+  const inHand = hasProject || picked.length > 0;
+  // The rules could only call a code change with no project "a question about how"; with one picked, it is the change it was.
+  if (!hasProject && picked.length && intent === "answer" && rules.signals.includes("answer:code_no_project") && via === "rules") intent = "code_task";
+
+  // 3. What cannot be: no project, nothing to change or ask about; nothing attached, nothing to ask about it; something attached, it is about that.
+  if (!inHand && (intent === "code_question" || intent === "code_task")) { intent = "answer"; reasons.push("no_project"); }
+  if (ctx.attachments.length) intent = "file_question";
+  else if (intent === "file_question") intent = "answer";
+
   // 4. The road, the shape and the money.
   const depth = intent === "research" ? rules.depth ?? "standard" : undefined;
   const route = routeOf(intent);
   // A deep why (a slow page, a leak, a race) or what a change reaches is where a cheap model is most often confidently wrong: the strong tier, and the reason is written down.
-  const deep = intent === "code_question" && deepCodeQuestion(text);
+  const deep = intent === "code_question" && (ctx.think === "deep" || deepCodeQuestion(text));
   if (deep) reasons.push("code:deep");
-  const tier = tierOf(intent, { hasImage, hasProject, ...(depth ? { depth } : {}), ...(deep ? { deep } : {}), cls: rules.cls });
+  // Xobe's router judged it needs careful thought (bots/door.ts deep): a reply or a plan is reasoned on the strong tier, not written cheap.
+  const thinks = ctx.think === "deep" && (intent === "answer" || intent === "plan") && !hasImage;
+  if (thinks) reasons.push("xobe:deep");
+  const tier = thinks ? "strong" : tierOf(intent, { hasImage, hasProject: inHand, ...(depth ? { depth } : {}), ...(deep ? { deep } : {}), cls: rules.cls });
   // How long the answer is when written; spoken, it is brief (below), but a visual is judged on the written length: a spoken comparison still has a table to offer.
   const written = length ?? lengthOf(text, intent, "text");
   length = ctx.mode === "voice" ? spoken(written, LONG.test(text)) : written;
@@ -285,7 +317,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // A table is part of a reply the reply role writes. A research answer, a code answer and a plan are written by their own roles, with their own shape.
   if (visual && visual.via === "inline" && route !== "reply" && route !== "file") { reasons.push(`visual:skip:no_table_on_${route}`); visual = null; }
   const budgetPaise = budgetOf({
-    intent, route, tier, length, ...(depth ? { depth } : {}), visual, hasProject, images: ctx.attachments.filter((a) => a.kind === "image").length,
+    intent, route, tier, length, ...(depth ? { depth } : {}), visual, hasProject: inHand, images: ctx.attachments.filter((a) => a.kind === "image").length,
     difficulty: rules.cls.difficulty, jobBudgetPaise: jobBudget, tiers, fx,
   });
 
@@ -314,7 +346,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // Research in a project's chat is the loop's too: the question is looked into with the project in front of it (what it uses now, its settings),
   // which a search alone does not know.
   const loopTakes = LOOP_ROUTES.has(route) || (route === "code_job" && !handOff) || route === "research";
-  if (agentChat && hasProject && !ctx.attachments.length && loopTakes && !bareChange) {
+  if (agentChat && inHand && !ctx.attachments.length && loopTakes && !bareChange) {
     const pictured = visual?.via === "inline" ? null : visual;
     // Talk said in passing ("you're fast lol") is answered as talk: the loop is told, and given a line's room.
     const kind = route === "code_job" ? "agent_change" : route === "research" ? "agent_research" : intent === "chat" && !rules.reaction ? "agent_talk" : null;
@@ -328,6 +360,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
       ...(route === "research" ? { depth: depth ?? "standard" } : {}),
       // "??", "why?": what the words ask of the last answer, as the rules read them; the loop is told it beside the person's own words.
       ...(rules.reaction ? { reask: rules.reaction.ask } : {}),
+      ...(picked.length ? { projects: picked } : {}),
     };
   }
 

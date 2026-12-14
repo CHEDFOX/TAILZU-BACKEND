@@ -216,7 +216,9 @@ export async function routeOf(d: BotsAreaDeps, userId: string, message: string, 
   if (chosen === "tailzu") return previewOf("tailzu", "X0", "chosen", 1);
   const daily = defaultGuard().daily;
   if (daily.leftPaise(userId) > 0) {
-    const t = await d.bots.target(userId, "any", message, ctx, signal);
+    // Xobe's router, the one Talk uses (bots/door.ts understand): the model reads what every bot does and assigns the words to the one
+    // whose job it is, so the desktop's one key sends an ask where Talk would, from just what was said.
+    const t = await d.bots.target(userId, "any", message, ctx, signal, { everyApp: true });
     daily.add(userId, t.paise);
     return t.bot ? previewOf(t.bot.slug, t.bot.name, t.by, t.confidence) : previewOf("tailzu", "X0", "none", t.confidence);
   }

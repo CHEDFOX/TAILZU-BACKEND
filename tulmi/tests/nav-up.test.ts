@@ -37,8 +37,8 @@ describe("up", () => {
   });
 });
 
-describe("Talk and Xode: one head, in one place, and nothing to pick (Xobe is the one door)", () => {
-  it("both heads open with a name plate in the same place; Talk's is no button, Xode's goes back to Xobe, and no card of bots is anywhere", async () => {
+describe("Xobe's head: one, and nothing to pick (Xobe is the one door; Xode has no head of its own)", () => {
+  it("opens with Xobe's name plate, which is no button, and no card of bots is anywhere", async () => {
     const mod = await import("../src/experience/bots/screens/shell/modeHead.js");
     const { modeHead, toTalk } = mod;
     expect(toTalk).toEqual({ kind: "switchTab", tabId: "talk" });
@@ -46,19 +46,14 @@ describe("Talk and Xode: one head, in one place, and nothing to pick (Xobe is th
     for (const gone of ["talkTo", "openTalkTo", "toXode", "SWITCHING"]) expect(gone in mod, gone).toBe(false);
     for (const client of ["phone", "desktop"] as const) {
       const ctx = ctxFor(SCREENS.talk, client);
-      const talk = modeHead(ctx, "talk"), code = modeHead(ctx, "code");
-      // The head is its row alone: no card under it.
+      const talk = modeHead(ctx, "talk");
+      // The head is its row alone: no card under it, and the plate is the row's only child.
       expect(talk.children).toHaveLength(1);
-      expect(code.children).toHaveLength(1);
-      const [tRow, cRow] = [talk.children![0]!, code.children![0]!];
-      // The plate is the only child of both rows, in the same place: it never moves.
-      expect(tRow.children).toHaveLength(1);
-      for (const k of ["marginLeft", "minHeight", "borderRadius"]) expect(tRow.children![0]!.style?.[k], k).toEqual(cRow.children![0]!.style?.[k]);
-      // Talk's is nothing to tap: no picker, no navigation. Xode's is the way back to Xobe (its home has no back arrow).
+      expect(talk.children![0]!.children).toHaveLength(1);
+      // Nothing to tap: no picker, no navigation.
       expect(actions(talk)).toEqual([]);
-      expect(actions(code)).toEqual([toTalk]);
       expect(JSON.stringify(talk)).toContain('"accessibilityLabel":"Xobe"');
-      expect(JSON.stringify(code)).toContain('"accessibilityLabel":"Xode. Back to Xobe"');
+      expect(JSON.stringify(talk)).not.toContain("Xode");
     }
   });
 });

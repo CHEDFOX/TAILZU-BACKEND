@@ -5,14 +5,14 @@
 import { ASK_BAR_STATE } from "../../ask.js";
 import type { ScreenResponse, ActionRef } from "../../../../../../shared/types/sdui.js";
 import { firstTasks, builtWith, testsLine } from "../../../../botsCode/brain.js";
-import { modeHead, pinnedHead } from "../shell/modeHead.js";
+import { toTalk } from "../shell/modeHead.js";
 import {
   type BotsCtx, type Mark, C, row, box, text, icon, open, SCREENS, col, grow, statusMark, meta, botAvatar, headerBuddy, page, needsCard,
   sectionLabel, duration, meter, percent, title, secondaryButton,
 } from "../../kit.js";
 import {
   type Project, type Job, cut, MOSS, ago, type OverviewData, unreachable, short, startTask, codeAsk, setupBuddy, CODE,
-  CODE_BUSY, setupTop, taskBar, enterTop, addProjectRow,
+  CODE_BUSY, setupTop, backButton, taskBar, enterTop, addProjectRow,
 } from "./parts.js";
 
 /** A project's "now": what its jobs are doing, or when it last shipped. */
@@ -65,18 +65,15 @@ export function overview(ctx: BotsCtx, d: OverviewData | undefined, setup = fals
         ...(facts.length ? [row(facts.map((f) => meta(f)), { gap: 14, flexWrap: "wrap" })] : []),
       ], { borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, gap: 8 }, open(SCREENS.code, { project: p.id }));
     });
-    // Xode's home opens with the bot switcher where Talk has it (shell/modeHead.ts): that is the way back to Talk, and
-    // there is no back arrow out to Bots any more.
+    // Xode is one of the bots Xobe routes to, not a mode to switch to: its home is a page like any other, whose back arrow goes
+    // to Xobe (never out to Bots).
     const head = row([botAvatar(CODE, 40), col([text("Xode", { size: 20, weight: 600, tracking: -0.3, lineHeight: 25 }), text(statusLine, { size: 12, weight: 500, color: working.length ? MOSS : C.meta, lineHeight: 16 })], { gap: 2, flexGrow: 1, flexShrink: 1 }),
       ...(stage ? [] : headerBuddy(ctx, "code", { lookTo: "down", thinkWhen: CODE_BUSY }))], { gap: 10 });
     return page(ctx, {
-      back: false, nav: "code", title: "Xode",
-      // With his stage (getting started), the switch rides in the top slot so he stands where he does on every step.
-      // The bot switcher over the scroll, where Talk has it (shell/modeHead.ts). While getting started (his stage) it rides in
-      // the steps' top slot instead, so he stands in the same place on every step.
-      ...(stage ? {} : { pinned: [pinnedHead(ctx, modeHead(ctx, "code"))] }),
+      back: stage ? false : toTalk, nav: "code", title: "Xode",
       body: [
-        ...(stage ? [setupTop(col([modeHead(ctx, { mode: "code", dots: true }), head], { gap: 14 }), stage)] : [head]),
+        // With his stage (getting started) the chevron rides in the steps' top slot, so he stands where he does on every step.
+        ...(stage ? [setupTop(backButton(toTalk), stage), head] : [head]),
         ...(need ? [needsCard(need)] : []),
         col([sectionLabel("Projects"), ...cards, addRow], { gap: 10 }),
       ],
@@ -117,7 +114,6 @@ export function overview(ctx: BotsCtx, d: OverviewData | undefined, setup = fals
   ], { width: 300, flexShrink: 0, gap: 8 });
   return page(ctx, {
     title: "Xode", nav: "code", maxWidth: 1100, gap: 18,
-    pinned: [pinnedHead(ctx, modeHead(ctx, "code"))],
     body: [
       ...(stage ? [enterTop(null, 4), stage] : []),
       row([

@@ -214,7 +214,8 @@ describe("the shell's routes", () => {
   it("route: who will answer, decided without answering; a bot the person chose is echoed", async () => {
     const calls: string[] = [];
     const bots = {
-      target: async (_u: string, bot: string) => { calls.push(`target:${bot}`); return { kind: "bot", bot: { slug: "travel", name: "Nomaz" }, by: "rules", confidence: 0.9, paise: 0, message: "", reasons: [] }; },
+      // Xobe's router, the one Talk uses (everyApp: the model understands every bot's job), for the desktop's one key too.
+      target: async (_u: string, bot: string, _m: string, _c: unknown, _s: unknown, o?: { everyApp?: boolean }) => { calls.push(`target:${bot}${o?.everyApp ? ":xobe" : ""}`); return { kind: "bot", bot: { slug: "travel", name: "Nomaz" }, by: "rules", confidence: 0.9, paise: 0, message: "", reasons: [] }; },
       get: async (_u: string, slug: string) => { calls.push(`get:${slug}`); return { slug, name: "Nudj" }; },
       ask: async () => { calls.push("ask"); throw new Error("must not answer"); },
     };
@@ -223,7 +224,7 @@ describe("the shell's routes", () => {
     expect(r.json()).toMatchObject({ slug: "travel", say: "Nomaz will take this", hint: "Tap to send · Nomaz shows the plan before it books", color: "#3E6E8E" });
     const chosen = await app.inject({ method: "POST", url: "/v1/shell/route", headers: who("u1"), payload: { message: "x", bot: "plan" } });
     expect(chosen.json()).toMatchObject({ slug: "plan", by: "chosen" });
-    expect(calls).toEqual(["target:any", "get:plan"]);
+    expect(calls).toEqual(["target:any:xobe", "get:plan"]);
     expect(asked).toEqual([]);
     expect((await app.inject({ method: "POST", url: "/v1/shell/route", headers: who("u1"), payload: {} })).statusCode).toBe(400);
   });
