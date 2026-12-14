@@ -26,6 +26,7 @@ import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { resolveUser, supabase, type AuthedUser } from "../../auth/supabase.js";
+import { deviceTokens } from "../../auth/deviceTokens.js";
 import { cleanEmail } from "../../botsBots/mail.js";
 import { getConfig } from "../../config.js";
 import { deleteAccountHtml, deletePageCsp } from "../site/policies/deleteAccount.js";
@@ -112,6 +113,8 @@ async function leaveDevices(user: AuthedUser, log: { warn: (o: object, m: string
     const { error } = await admin.from("push_tokens").delete().eq("user_id", user.id);
     if (error) log.warn({ error: error.message }, "account deletion: push tokens stayed");
   } catch (err) { log.warn({ error: (err as Error)?.name }, "account deletion: push tokens stayed"); }
+  // The desktop app's keys too: otherwise a computer would sign itself back in (auth/deviceTokens.ts, kind "desktop").
+  try { await deviceTokens().revokeKind(user.id, "desktop"); } catch (err) { log.warn({ error: (err as Error)?.name }, "account deletion: desktop keys stayed"); }
   if (!user.token) return;
   try {
     const { error } = await admin.auth.admin.signOut(user.token, "global");

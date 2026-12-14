@@ -19,6 +19,14 @@
  *
  * A token is only for Xode: http/deviceScope.ts answers 403 to it on every other route.
  * Nothing here logs a token or its hash.
+ *
+ * THE DESKTOP APP'S KEY (kind "desktop", "xdk_" and 32 random bytes; routes/account/devices.ts /v1/auth/desktop/…). The desktop
+ * app holds its account's Supabase session, and Supabase can end that session for reasons of its own (a refresh token presented
+ * twice, a token lost on the way). The person saw that as being signed out again and again. So the app also keeps a key of its
+ * own, made once while it is signed in, which signs NOTHING in as a bearer (resolveUser reads only "xdt_"): it is only traded at
+ * /v1/auth/desktop/resume for a fresh one-time sign-in to the same account. It ends when the person signs out on that computer
+ * (forget), when the account is being deleted (revokeKind), or for a suspended account (the trade checks the ban). Kept the same
+ * way: only its SHA-256, in the same table.
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { supabase, type AuthedUser } from "./supabase.js";
@@ -27,6 +35,9 @@ import { realEmail } from "./signInAddress.js";
 export const DEVICE_TOKEN_PREFIX = "xdt_";
 /** A token as the server makes them: the prefix, then 32 random bytes in base64url. */
 export const DEVICE_TOKEN_RE = /^xdt_[A-Za-z0-9_-]{43}$/;
+/** The desktop app's key: traded for a sign-in, never a bearer. */
+export const DESKTOP_KEY_PREFIX = "xdk_";
+export const DESKTOP_KEY_RE = /^xdk_[A-Za-z0-9_-]{43}$/;
 /** How long what a token names is kept in memory: also how long a removed one can still work on another instance. */
 export const CACHE_MS = 60_000;
 /** last_used_at is written no more often than this. */
@@ -44,6 +55,8 @@ export function isDeviceBearer(authorization: unknown): boolean {
 }
 
 export type DevicePlatform = "mac" | "windows" | "linux" | "";
+/** "cli": Xode in a terminal (a bearer for Xode's routes). "desktop": the desktop app's key (traded for a sign-in, nothing else). */
+export type DeviceKind = "cli" | "desktop";
 
 export interface DeviceRow {
   id: string;
@@ -51,7 +64,7 @@ export interface DeviceRow {
   tokenHash: string;
   name: string;
   platform: DevicePlatform;
-  kind: "cli";
+  kind: DeviceKind;
   createdAt: number;
   lastUsedAt: number | null;
   revokedAt: number | null;
@@ -75,6 +88,8 @@ export interface DeviceTokenStore {
   listFor(userId: string): Promise<DeviceRow[]>;
   /** Marks it removed, only when it is the person's and not removed yet. True when it was. */
   revoke(userId: string, id: string, at: number): Promise<boolean>;
+  /** Marks every one of the person's of this kind removed. How many were. */
+  revokeKind(userId: string, kind: DeviceKind, at: number): Promise<number>;
   touch(id: string, at: number): Promise<void>;
 }
 
@@ -90,7 +105,12 @@ export interface DeviceTokenDeps {
 }
 
 export interface DeviceTokens {
-  issue(o: { userId: string; name: string; platform: DevicePlatform }): Promise<{ token: string; id: string }>;
+  /** A new token ("cli", the default) or desktop key ("desktop"). */
+  issue(o: { userId: string; name: string; platform: DevicePlatform; kind?: DeviceKind }): Promise<{ token: string; id: string }>;
+  /** The account a desktop key is for, and the key's id, or null: not one of ours, removed, or not a desktop key. */
+  desktopKey(key: string): Promise<{ userId: string; id: string } | null>;
+  /** Removes every desktop key of the person's (the account is being deleted). */
+  revokeKind(userId: string, kind: DeviceKind): Promise<number>;
   /** The person a token signs in (with deviceId set), or null: not one of ours, or removed. */
   user(token: string): Promise<AuthedUser | null>;
   /** One of the person's terminals, not removed. */
@@ -105,7 +125,7 @@ function sameHash(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 const base64url = (b: Buffer): string => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const viewOf = (r: DeviceRow): DeviceView => ({ id: r.id, name: r.name, platform: r.platform, kind: r.kind, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt });
+const viewOf = (r: DeviceRow): DeviceView => ({ id: r.id, name: r.name, platform: r.platform, kind: "cli", createdAt: r.createdAt, lastUsedAt: r.lastUsedAt });
 const cleanPlatform = (raw: unknown): DevicePlatform => (raw === "mac" || raw === "windows" || raw === "linux" ? raw : "");
 
 export function createDeviceTokens(deps: DeviceTokenDeps): DeviceTokens {
@@ -119,10 +139,11 @@ export function createDeviceTokens(deps: DeviceTokenDeps): DeviceTokens {
 
   return {
     async issue(o) {
-      const token = DEVICE_TOKEN_PREFIX + base64url(random(32));
+      const kind: DeviceKind = o.kind === "desktop" ? "desktop" : "cli";
+      const token = (kind === "desktop" ? DESKTOP_KEY_PREFIX : DEVICE_TOKEN_PREFIX) + base64url(random(32));
       const row: DeviceRow = {
         id: randomUUID(), userId: o.userId, tokenHash: sha256(token), name: o.name.slice(0, 64), platform: cleanPlatform(o.platform),
-        kind: "cli", createdAt: now(), lastUsedAt: null, revokedAt: null,
+        kind, createdAt: now(), lastUsedAt: null, revokedAt: null,
       };
       await store.insert(row);
       return { token, id: row.id };
@@ -136,7 +157,8 @@ export function createDeviceTokens(deps: DeviceTokenDeps): DeviceTokens {
       if (!hit || hit.until <= at) {
         cache.delete(h);
         const row = await store.byHash(h);
-        if (!row || !sameHash(h, row.tokenHash) || row.revokedAt != null) return null;
+        // A desktop key is never a bearer, whatever its text (its prefix already keeps it out of here).
+        if (!row || !sameHash(h, row.tokenHash) || row.revokedAt != null || row.kind !== "cli") return null;
         // The account's address and name, as a session has them; without them the token still signs the person in.
         const account = deps.account ? await deps.account(row.userId).catch((): Account => ({})) : {};
         hit = { row, account, until: at + CACHE_MS };
@@ -151,17 +173,35 @@ export function createDeviceTokens(deps: DeviceTokenDeps): DeviceTokens {
       return { ...hit.account, id: row.userId, deviceId: row.id };
     },
 
+    async desktopKey(key) {
+      if (!DESKTOP_KEY_RE.test(key)) return null;
+      const h = sha256(key);
+      // Read every time: a key is traded rarely (only when Supabase has ended a sign-in), and one removed must stop at once.
+      const row = await store.byHash(h);
+      if (!row || !sameHash(h, row.tokenHash) || row.revokedAt != null || row.kind !== "desktop") return null;
+      const at = now();
+      void store.touch(row.id, at).catch(() => { /* the next use tries again */ });
+      return { userId: row.userId, id: row.id };
+    },
+
+    async revokeKind(userId, kind) {
+      const n = await store.revokeKind(userId, kind, now());
+      for (const [h, e] of cache) if (e.row.userId === userId && e.row.kind === kind) cache.delete(h);
+      return n;
+    },
+
     async device(userId, id) {
       if (!ID_RE.test(id)) return null;
       const row = await store.byId(id);
-      if (!row || row.userId !== userId || row.revokedAt != null) return null;
+      if (!row || row.userId !== userId || row.revokedAt != null || row.kind !== "cli") return null;
       // This instance may have used it since the table was last written.
       for (const e of cache.values()) if (e.row.id === id && (e.row.lastUsedAt ?? 0) > (row.lastUsedAt ?? 0)) row.lastUsedAt = e.row.lastUsedAt;
       return viewOf(row);
     },
 
     async list(userId) {
-      return (await store.listFor(userId)).map(viewOf);
+      // Terminal sign-ins: the desktop app's keys are not terminals, and removing one there would only sign that app out.
+      return (await store.listFor(userId)).filter((r) => r.kind === "cli").map(viewOf);
     },
 
     async revoke(userId, id) {
@@ -196,6 +236,11 @@ export function memoryDeviceTokenStore(): DeviceTokenStore & { rows: Map<string,
       r.revokedAt = at;
       return true;
     },
+    async revokeKind(userId, kind, at) {
+      let n = 0;
+      for (const r of rows.values()) if (r.userId === userId && r.kind === kind && r.revokedAt == null) { r.revokedAt = at; n += 1; }
+      return n;
+    },
     async touch(id, at) { const r = rows.get(id); if (r) r.lastUsedAt = at; },
   };
 }
@@ -207,12 +252,12 @@ interface DbRow {
 const iso = (ms: number) => new Date(ms).toISOString();
 const ms = (s: string | null): number | null => (s ? Date.parse(s) : null);
 const fromDb = (d: DbRow): DeviceRow => ({
-  id: d.id, userId: d.user_id, tokenHash: d.token_hash, name: d.name, platform: cleanPlatform(d.platform), kind: "cli",
+  id: d.id, userId: d.user_id, tokenHash: d.token_hash, name: d.name, platform: cleanPlatform(d.platform), kind: d.kind === "desktop" ? "desktop" : "cli",
   createdAt: ms(d.created_at)!, lastUsedAt: ms(d.last_used_at), revokedAt: ms(d.revoked_at),
 });
 
 /**
- * Supabase (migration 0066, public.device_tokens), through the service client only: row-level security is on with no policies,
+ * Supabase (migrations 0066 and 0141, public.device_tokens), through the service client only: row-level security is on with no policies,
  * so no person's own session reads or writes the table.
  */
 function supabaseDeviceTokenStore(): DeviceTokenStore | null {
@@ -248,6 +293,12 @@ function supabaseDeviceTokenStore(): DeviceTokenStore | null {
         .select("id").maybeSingle();
       fail("revoke", error);
       return !!data;
+    },
+    async revokeKind(userId, kind, at) {
+      const { data, error } = await sb.from(T).update({ revoked_at: iso(at) }).eq("user_id", userId).eq("kind", kind).is("revoked_at", null)
+        .select("id");
+      fail("revoke", error);
+      return (data ?? []).length;
     },
     async touch(id, at) {
       const { error } = await sb.from(T).update({ last_used_at: iso(at) }).eq("id", id);

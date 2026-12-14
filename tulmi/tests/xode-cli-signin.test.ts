@@ -18,7 +18,7 @@ process.env.STATIC_BEARER_TOKENS = "test-static-token-0123456789";
 delete process.env.SUPABASE_SERVICE_KEY;
 delete process.env.DEVICE_PAGE_ORIGIN;
 
-const { createDeviceLinks, memoryLinkStore, LINK_TTL_MS, EXCHANGE_GRACE_MS } = await import("../src/auth/deviceLink.js");
+const { createDeviceLinks, memoryLinkStore, LINK_TTL_MS, EXCHANGE_GRACE_MS, resumeSignIn } = await import("../src/auth/deviceLink.js");
 const { createDeviceTokens, memoryDeviceTokenStore, useDeviceTokens, DEVICE_TOKEN_RE, CACHE_MS, TOUCH_MS, isDeviceBearer } = await import("../src/auth/deviceTokens.js");
 const { resolveUser } = await import("../src/auth/supabase.js");
 const { registerDeviceLinkRoutes } = await import("../src/routes/account/deviceLink.js");
@@ -477,5 +477,124 @@ describe("Xode's own inner calls", () => {
     expect((await at({ ...bearer, [INNER_MARK]: "f".repeat(64) })).statusCode).toBe(403);
     expect((await at({ ...bearer, [INNER_MARK]: innerMark() })).statusCode).toBe(200);
     await app.close();
+  });
+});
+
+// The desktop app's key (auth/deviceTokens.ts kind "desktop", routes/account/devices.ts /v1/auth/desktop/…): a sign-in that
+// Supabase ended is traded back for a fresh one instead of signing the person out.
+describe("the desktop app's key", () => {
+  const AANYA_KEY_RE = /^xdk_[A-Za-z0-9_-]{43}$/;
+  function harness(o: { resume?: (userId: string) => Promise<{ tokenHash: string; type: string } | { error: "gone" | "failed" | "no_email" }> } = {}) {
+    const s = service();
+    const resumed: string[] = [];
+    const app = Fastify();
+    const resolve = async (h: string | undefined) => {
+      if (h === "Bearer aanya") return { id: AANYA.id, email: AANYA.email };
+      if (h === "Bearer ravi") return { id: RAVI.id, email: RAVI.email };
+      const t = h?.replace(/^Bearer\s+/i, "") ?? "";
+      return t.startsWith("xdt_") || t.startsWith("xdk_") ? s.tokens.user(t) : null;
+    };
+    registerDeviceScope(app);
+    registerDeviceRoutes(app, {
+      tokens: s.tokens, limits: false, resolve, nameOf: async () => undefined,
+      resume: o.resume ?? (async (id) => { resumed.push(id); return { tokenHash: `hash-for-${id}`, type: "magiclink" }; }),
+    });
+    app.get("/v1/you", async (req) => ({ who: (await resolve(req.headers.authorization))?.id ?? null }));
+    const post = (url: string, payload: unknown, auth?: string) =>
+      app.inject({ method: "POST", url, payload: payload as Record<string, unknown>, headers: auth ? { authorization: auth } : {} });
+    return { s, app, post, resumed };
+  }
+
+  it("is made with a session, traded for a one-time sign-in to the same account, and signs nothing in as a bearer", async () => {
+    const { s, app, post, resumed } = harness();
+    const made = await post("/v1/auth/desktop/key", { name: "Aanya's PC", platform: "windows" }, "Bearer aanya");
+    expect(made.statusCode).toBe(200);
+    const { key } = made.json() as { key: string; id: string };
+    expect(key).toMatch(AANYA_KEY_RE);
+    expect(JSON.stringify([...s.tokenStore.rows.values()])).not.toContain(key);
+    const back = await post("/v1/auth/desktop/resume", { key });
+    expect(back.statusCode).toBe(200);
+    expect(back.json()).toEqual({ tokenHash: `hash-for-${AANYA.id}`, type: "magiclink" });
+    expect(resumed).toEqual([AANYA.id]);
+    // Not a bearer anywhere, and not on the person's list of terminals.
+    expect(await s.tokens.user(key)).toBeNull();
+    expect((await app.inject({ method: "GET", url: "/v1/you", headers: { authorization: `Bearer ${key}` } })).json()).toEqual({ who: null });
+    expect(await s.tokens.list(AANYA.id)).toEqual([]);
+    await app.close();
+  });
+
+  it("needs a session to be made, never a terminal's token", async () => {
+    const { app, post } = harness();
+    expect((await post("/v1/auth/desktop/key", {})).statusCode).toBe(401);
+    const { s } = harness();
+    const t = await s.tokens.issue({ userId: AANYA.id, name: "t", platform: "mac" });
+    const r = await post("/v1/auth/desktop/key", {}, `Bearer ${t.token}`);
+    expect(r.statusCode).toBe(403);
+    await app.close();
+  });
+
+  it("ends when the person signs out on that computer, and a replaced key ends with the new one made", async () => {
+    const { app, post, resumed } = harness();
+    const first = (await post("/v1/auth/desktop/key", {}, "Bearer aanya")).json() as { key: string };
+    const second = (await post("/v1/auth/desktop/key", { replaces: first.key }, "Bearer aanya")).json() as { key: string };
+    expect((await post("/v1/auth/desktop/resume", { key: first.key })).json()).toEqual({ code: "gone" });
+    expect((await post("/v1/auth/desktop/forget", { key: second.key })).json()).toEqual({ ok: true });
+    const gone = await post("/v1/auth/desktop/resume", { key: second.key });
+    expect(gone.statusCode).toBe(401);
+    expect(gone.json()).toEqual({ code: "gone" });
+    // Someone else's key is never removed by a replace.
+    const ravi = (await post("/v1/auth/desktop/key", {}, "Bearer ravi")).json() as { key: string };
+    await post("/v1/auth/desktop/key", { replaces: ravi.key }, "Bearer aanya");
+    expect((await post("/v1/auth/desktop/resume", { key: ravi.key })).statusCode).toBe(200);
+    expect(resumed).toEqual([RAVI.id]);
+    // Nonsense and unknown keys read the same as removed ones.
+    expect((await post("/v1/auth/desktop/resume", { key: "xdk_" + "a".repeat(43) })).statusCode).toBe(401);
+    expect((await post("/v1/auth/desktop/resume", {})).statusCode).toBe(401);
+    expect((await post("/v1/auth/desktop/forget", { key: 5 })).json()).toEqual({ ok: true });
+    await app.close();
+  });
+
+  it("is refused for a suspended account (and removed), and answers 503 when no sign-in could be made now", async () => {
+    let answer: { error: "gone" | "failed" } = { error: "failed" };
+    const { app, post } = harness({ resume: async () => answer });
+    const { key } = (await post("/v1/auth/desktop/key", {}, "Bearer aanya")).json() as { key: string };
+    expect((await post("/v1/auth/desktop/resume", { key })).statusCode).toBe(503);
+    answer = { error: "gone" };
+    expect((await post("/v1/auth/desktop/resume", { key })).statusCode).toBe(401);
+    answer = { error: "failed" };
+    // Removed by the "gone": the key does not come back.
+    expect((await post("/v1/auth/desktop/resume", { key })).statusCode).toBe(401);
+    await app.close();
+  });
+
+  it("all of a person's keys go when their account is being deleted", async () => {
+    const { s, app, post } = harness();
+    const a = (await post("/v1/auth/desktop/key", {}, "Bearer aanya")).json() as { key: string };
+    const b = (await post("/v1/auth/desktop/key", {}, "Bearer aanya")).json() as { key: string };
+    const t = await s.tokens.issue({ userId: AANYA.id, name: "terminal", platform: "mac" });
+    expect(await s.tokens.revokeKind(AANYA.id, "desktop")).toBe(2);
+    expect((await post("/v1/auth/desktop/resume", { key: a.key })).statusCode).toBe(401);
+    expect((await post("/v1/auth/desktop/resume", { key: b.key })).statusCode).toBe(401);
+    // A terminal's own sign-in is not a desktop key, and stays.
+    expect(await s.tokens.user(t.token)).toMatchObject({ id: AANYA.id });
+    await app.close();
+  });
+});
+
+describe("resumeSignIn", () => {
+  const fakeSb = (user: Record<string, unknown> | null, err?: string) => ({
+    auth: { admin: {
+      getUserById: async () => (err ? { data: { user: null }, error: { message: err } } : { data: { user }, error: null }),
+      generateLink: async () => ({ data: { properties: { hashed_token: "h1" } }, error: null }),
+      updateUserById: async () => ({ error: null }),
+    } },
+  }) as never;
+  it("mints for an account in good standing, and says gone for a suspended or deleted one", async () => {
+    expect(await resumeSignIn("u", fakeSb({ id: "u", email: "a@example.in" }))).toEqual({ tokenHash: "h1", type: "magiclink" });
+    expect(await resumeSignIn("u", fakeSb({ id: "u", email: "a@example.in", banned_until: "2999-01-01T00:00:00Z" }))).toEqual({ error: "gone" });
+    expect(await resumeSignIn("u", fakeSb({ id: "u", email: "a@example.in", banned_until: "2001-01-01T00:00:00Z" }))).toEqual({ tokenHash: "h1", type: "magiclink" });
+    expect(await resumeSignIn("u", fakeSb(null, "User not found"))).toEqual({ error: "gone" });
+    expect(await resumeSignIn("u", fakeSb(null, "timeout"))).toEqual({ error: "failed" });
+    expect(await resumeSignIn("u", null)).toEqual({ error: "failed" });
   });
 });

@@ -436,6 +436,21 @@ export async function mintSignIn(userId: string, sbIn?: ReturnType<typeof supaba
   return { tokenHash, type: "magiclink" };
 }
 
+/**
+ * The desktop app's key traded for a sign-in (routes/account/devices.ts /v1/auth/desktop/resume): the same one-time sign-in
+ * as above, unless the account is suspended (banned in Supabase Auth, routes/bots/safety.ts) or gone, which answer "gone".
+ */
+export async function resumeSignIn(userId: string, sbIn?: ReturnType<typeof supabase>): Promise<Minted | { error: "gone" }> {
+  const sb = sbIn === undefined ? supabase() : sbIn;
+  if (!sb) return { error: "failed" };
+  const { data: got, error } = await sb.auth.admin.getUserById(userId);
+  if (error && /not.?found/i.test(error.message ?? "")) return { error: "gone" };
+  if (error || !got?.user) return { error: "failed" };
+  const banned = (got.user as { banned_until?: string | null }).banned_until;
+  if (banned && Date.parse(banned) > Date.now()) return { error: "gone" };
+  return mintSignIn(userId, sb);
+}
+
 /** The real service: on whenever the server holds the service key (it can mint then), else null and the routes say so. */
 export function defaultDeviceLinks(): DeviceLinks | null {
   const store = supabaseLinkStore();
