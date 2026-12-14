@@ -281,13 +281,17 @@ async function servedBots() {
   return { app, bots, slug, post };
 }
 
+/** The route wires its own clock (the real one, as the server does), so its day is yesterday in the body's zone, not NOW's:
+ *  a fixed date falls out of the last 31 days a month after it was written. */
+const ROUTE_DAYS = { ...DAYS, days: [{ ...DAYS.days[0]!, day: new Date(Date.now() + 5.5 * 3_600_000 - 86_400_000).toISOString().slice(0, 10) }] };
+
 describe("the route that stores a fitness bot's days", () => {
   afterEach(() => { for (const k of PERM) delete process.env[k]; resetConfigForTests?.(); });
 
   it("is off until its own switch is on: nothing is drawn, so nothing is stored", async () => {
     const { app, post } = await servedBots();
     expect(getConfig().PERM_HEALTH_IOS).toBe(false);
-    const r = await post({ ...DAYS, enable: true });
+    const r = await post({ ...ROUTE_DAYS, enable: true });
     expect([r.statusCode, r.json().code]).toEqual([403, "health_off"]);
     await app.close();
   });
@@ -295,7 +299,7 @@ describe("the route that stores a fitness bot's days", () => {
   it("takes the days once the switch is on, and says how many it kept", async () => {
     envSet({ PERM_HEALTH_IOS: "true" });
     const { app, bots, slug, post } = await servedBots();
-    const r = await post({ ...DAYS, enable: true });
+    const r = await post({ ...ROUTE_DAYS, enable: true });
     expect([r.statusCode, r.json()]).toEqual([200, { on: true, kept: 1 }]);
     expect((await bots.get(OWNER, slug)).skills.health).toBe(true);
     await app.close();
@@ -306,7 +310,7 @@ describe("the route that stores a fitness bot's days", () => {
     const { app, slug } = await servedBots();
     const r = await app.inject({
       method: "POST", url: `/v1/bots/${slug}/health/days`,
-      headers: { authorization: `Bearer ${A_KEY}` }, payload: { ...DAYS, enable: true } as never,
+      headers: { authorization: `Bearer ${A_KEY}` }, payload: { ...ROUTE_DAYS, enable: true } as never,
     });
     expect([r.statusCode, r.json().code]).toEqual([403, "not_for_keys"]);
     await app.close();
@@ -315,7 +319,7 @@ describe("the route that stores a fitness bot's days", () => {
   it("nobody signed in at all is a 401", async () => {
     envSet({ PERM_HEALTH_IOS: "true" });
     const { app, slug } = await servedBots();
-    const r = await app.inject({ method: "POST", url: `/v1/bots/${slug}/health/days`, payload: { ...DAYS, enable: true } as never });
+    const r = await app.inject({ method: "POST", url: `/v1/bots/${slug}/health/days`, payload: { ...ROUTE_DAYS, enable: true } as never });
     expect(r.statusCode).toBe(401);
     await app.close();
   });
@@ -323,7 +327,7 @@ describe("the route that stores a fitness bot's days", () => {
   it("the Android list is the reviewer's stage: on it the row's days are taken, off it they are not", async () => {
     envSet({ PERM_HEALTH_ANDROID: "true", PERM_HEALTH_ANDROID_USERS: "someone-else" });
     const { app, post } = await servedBots();
-    const body = { ...DAYS, platform: "android", enable: true };
+    const body = { ...ROUTE_DAYS, platform: "android", enable: true };
     expect((await post(body)).statusCode).toBe(403);
     envSet({ PERM_HEALTH_ANDROID_USERS: OWNER });
     expect((await post(body)).statusCode).toBe(200);
@@ -333,7 +337,7 @@ describe("the route that stores a fitness bot's days", () => {
   it("an iPhone switch does not open the Android door, and the other way round", async () => {
     envSet({ PERM_HEALTH_IOS: "true" });
     const { app, post } = await servedBots();
-    expect((await post({ ...DAYS, platform: "android", enable: true })).statusCode).toBe(403);
+    expect((await post({ ...ROUTE_DAYS, platform: "android", enable: true })).statusCode).toBe(403);
     await app.close();
   });
 
@@ -343,7 +347,7 @@ describe("the route that stores a fitness bot's days", () => {
     envSet({ PERM_HEALTH_IOS: "true" });
     const { app, slug } = await servedBots();
     const android = { authorization: `Bearer ${OWNER}`, "user-agent": "okhttp/4.12.0" };
-    const said = { tz: DAYS.tz, days: DAYS.days, enable: true };   // no `platform`, as the phone sends it today
+    const said = { tz: ROUTE_DAYS.tz, days: ROUTE_DAYS.days, enable: true };   // no `platform`, as the phone sends it today
     const r = await app.inject({ method: "POST", url: `/v1/bots/${slug}/health/days`, headers: android, payload: said as never });
     expect([r.statusCode, r.json().code]).toEqual([403, "health_off"]);
     envSet({ PERM_HEALTH_ANDROID: "true" });
