@@ -37,7 +37,7 @@ import { EgressRefused, mcpFetch, oauthFetch, type FetchLike } from "./egress.js
 import { acceptPatch, cleanTools, pinList, reviewTools, visibleTools } from "./hygiene.js";
 import { ConnectorError, providerOptions, UserOAuthProvider, type SignInConfig } from "./oauth.js";
 import type { Args, Handoff, NativeConnector, NativeSet } from "./native.js";
-import { riskOf as riskByName, type Risk } from "./risk.js";
+import { riskIn, type Risk } from "./risk.js";
 import { CUSTOM_ID, type Connection, type ConnectorStore, type ToolsPin } from "./store.js";
 
 export interface Fail { code: string; message: string }
@@ -210,7 +210,7 @@ export class ConnectorHub {
   /** A tool's risk without looking at any arguments: a native tool's own, an MCP tool's by its annotations and name. */
   toolRisk(def: ConnectorDef, info: ToolInfo): Risk {
     const n = this.native(def);
-    return n ? n.tools().find((t) => t.name === info.name)?.risk ?? "write" : riskByName(info);
+    return n ? n.tools().find((t) => t.name === info.name)?.risk ?? "write" : riskIn(info, def.spendsCredits);
   }
 
   /**
@@ -221,7 +221,7 @@ export class ConnectorHub {
    */
   async riskFor(userId: string, def: ConnectorDef, info: ToolInfo, args: Args): Promise<Risk> {
     const n = this.native(def);
-    if (!n) return riskByName(info);
+    if (!n) return riskIn(info, def.spendsCredits);
     const own = n.tools().find((t) => t.name === info.name)?.risk ?? "write";
     return (await n.riskOf?.(userId, info.name, args)) ?? own;
   }

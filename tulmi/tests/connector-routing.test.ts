@@ -343,6 +343,11 @@ const MCP_TOOLS: Record<string, ToolInfo[]> = {
     t("get_crm_object", "Get one CRM record.", { objectType: "string", objectId: "string" }),
     t("manage_crm_objects", "Create or update CRM records.", { objectType: "string", properties: "object" }),
   ],
+  higgsfield: [
+    t("generate_image", "Generate an image from a prompt.", { prompt: "string" }),
+    t("generate_video", "Generate a video from a prompt or an image.", { prompt: "string" }),
+    t("workspace_credits", "How many credits are left.", {}),
+  ],
   miro: [
     t("board_list_items", "List the items on a Miro board.", { board_id: "string" }),
     t("diagram_create", "Create a diagram on a board.", { board_id: "string", description: "string" }),

@@ -94,6 +94,11 @@ export interface ConnectorDef {
    * "not set up yet" (503) instead of sending anyone to a page that fails.
    */
   preRegistered?: true;
+  /**
+   * Every tool that is not plainly a look spends the person's credits or money (an image, a video, a render, a GPU): it is a
+   * payment to risk.ts (riskIn), asked every time at every level, whatever the server's annotations or names say.
+   */
+  spendsCredits?: true;
   /** The vendor's official docs confirm the URL, the transport and a sign-in route this code can drive. */
   verified: boolean;
   /** What the docs say about transport and sign-in, and what is still missing. For us, never shown. */
@@ -356,6 +361,14 @@ export const CATALOG: readonly ConnectorDef[] = [
   },
   ...CONSUMER_APPS(),
   ...TOP_APPS(),
+  {
+    id: "higgsfield", name: "Higgsfield", category: "Design",
+    oneLine: "Make images, videos and voice-overs with Higgsfield's AI models, on your Higgsfield credits.",
+    aliases: ["higgsfield", "higgs field", "higgsfield ai", "ai video", "ai image"],
+    url: "https://mcp.higgsfield.ai/mcp", auth: "oauth", spendsCredits: true, verified: false,
+    docs: "https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-connect-higgsfield-to-claude",
+    notes: "Higgsfield's own server. The docs give the URL (added to Claude as a custom connector), OAuth sign-in with the Higgsfield account and no API key, and that everything made through it spends the person's credits on any plan; they name neither the transport nor how a client registers. LIVE, 2026-12-14: the 401 names resource metadata whose auth server is https://higgsfield.ai/_clerk (Clerk); its metadata's issuer is exactly that, PKCE S256, iss in the response (RFC 9207), token auth none, dynamic client registration at /_clerk/oauth/register and CIMD. Registering X0 Bot (token auth none, redirect https://api.x0bot.com/v1/connectors/callback) answered 201; its sign-in sent us on to higgsfield.ai/auth/sign-in, and a redirect it was not registered with was refused (400): no allowlist of clients. Our client document on api.tailzu.space (domainHold.ts) is taken too. The resource metadata's hint lists Claude, Claude Code, OpenClaw and Hermes, which is a hint, not a gate. Scopes openid email offline_access. Not yet tried: a whole sign-in with a real account, the tool list, and the MCP protocol version. Every tool but a look is a payment (spendsCredits).",
+  },
 ];
 
 /**

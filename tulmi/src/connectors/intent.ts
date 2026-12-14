@@ -288,6 +288,7 @@ const PRODUCTS: readonly Product[] = [
   { label: "OneDrive", re: /\bone ?drive\b/, ids: ["onedrive"], jobs: ["docs", "sheets"] },
   { label: "Canva", re: /\bcanva\b/, ids: ["canva"] },
   { label: "Miro", re: /\bmiro\b/, ids: ["miro"] },
+  { label: "Higgsfield", re: /\bhiggs ?field\b/, ids: ["higgsfield"] },
   { label: "Figma", re: /\bfigma\b/, ids: ["figma"] },
   { label: "HubSpot", re: /\bhub ?spot\b/, ids: ["hubspot"] },
   { label: "Salesforce", re: /\bsales ?force\b|\bsfdc\b/, ids: ["salesforce"] },

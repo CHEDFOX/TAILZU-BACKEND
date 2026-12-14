@@ -137,3 +137,26 @@ export function gateTool(risk: Risk, policy: Policy): Gate {
 export function policiesFor(risk: Risk): readonly Policy[] {
   return risk === "destructive" || risk === "pay" ? ["ask", "off"] : POLICIES;
 }
+
+/**
+ * A tool of an app whose every making spends the person's credits (catalog `spendsCredits`: Higgsfield's images, videos and
+ * GPUs). It is a payment, asked every time at every level, unless it is plainly a look: risk.ts calls it a read, or its name
+ * has a looking word ("canvas_read", "gpu_job_status", "estimate_video_cost") and no making one ("gpu_rental_generate").
+ * A server's own annotations cannot make a making free: a generate that says read-only is still a payment.
+ */
+// Spelled as words() spells them ("status" is "statu" once its s is taken off).
+const LOOKS = new Set([...READ_FIRST, "status", "wait", "estimate", "quote", "price", "explore", "usage", "credit", "preset", "info"].flatMap(words));
+const MAKES = new Set([
+  "generate", "create", "make", "render", "run", "start", "rent", "train", "upscale", "execute", "edit", "animate", "export",
+  "separate", "enroll", "join", "submit", "update", "save", "set", "add", "assign", "upload", "import", "download", "write",
+  "prepare", "launch", "stop", "cancel", "share", "disable", "pause", "renew", "request", "register", "connect", "apply",
+].flatMap(words));
+
+export function riskIn(tool: ToolLike, spendsCredits: boolean | undefined): Risk {
+  const r = riskOf(tool);
+  if (!spendsCredits || r === "destructive" || r === "pay") return r;
+  const ws = words(tool.name);
+  if (ws.some((w) => MAKES.has(w))) return "pay";
+  if (r === "read" || ws.some((w) => LOOKS.has(w))) return "read";
+  return "pay";
+}

@@ -450,6 +450,8 @@ export const CASES: RoutingCase[] = [
   { said: "make an instagram post design in canva", connected: ["canva"], expect: { app: "canva" }, kind: "top" },
   { said: "update the acme deal in hubspot to closed won", connected: ["hubspot"], expect: { app: "hubspot" }, kind: "top" },
   { said: "add a sticky note to the miro board", connected: ["miro"], expect: { app: "miro" }, kind: "top" },
+  { said: "make a short video of a cat surfing on higgsfield", connected: ["higgsfield"], expect: { app: "higgsfield" }, kind: "top" },
+  { said: "use higgsfield to make a poster image for my bakery", connected: ["higgsfield", "canva"], expect: { app: "higgsfield" }, kind: "top" },
   { said: "who still has to sign the lease on docusign", connected: ["docusign"], expect: { app: "docusign" }, kind: "top" },
   { said: "tweet that we just launched", connected: ["x-twitter"], expect: { app: "x-twitter" }, kind: "top" },
   { said: "find a hotel in goa on expedia for next weekend", connected: ["expedia"], expect: { app: "expedia" }, kind: "top" },

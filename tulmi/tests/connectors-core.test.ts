@@ -9,7 +9,7 @@ import { ALWAYS_ON, CATALOG, enabledCatalog, enabledIds, type ConnectorDef } fro
 import { NoTokenKey, decrypt, encrypt, stateKey, tokenKey } from "../src/connectors/crypto.js";
 import { ConnectorError, STATE_TTL_SEC, signState, verifyState } from "../src/connectors/oauth.js";
 import { checkSecretUrl, withConnectorContext } from "../src/connectors/index.js";
-import { gate, riskOf, type Level, type Risk } from "../src/connectors/risk.js";
+import { gate, riskIn, riskOf, type Level, type Risk } from "../src/connectors/risk.js";
 import { MAX_CONNECTORS, MAX_TOOLS, pickConnectors, pickTools, wordsOf } from "../src/connectors/router.js";
 import { previewOf } from "../src/connectors/tasks.js";
 import { LineReader, parseLine } from "../src/agent/lines.js";
@@ -79,6 +79,31 @@ describe("risk tiers", () => {
     expect(riskOf({ name: "do_it", description: "Permanently deletes the record." })).toBe("destructive");
     expect(riskOf({ name: "create_page", description: "Creates a new page in a database." })).toBe("write");
     expect(riskOf({ name: "update_issue" })).toBe("write");
+  });
+});
+
+describe("an app whose makings spend credits (catalog spendsCredits: Higgsfield)", () => {
+  const t = (name: string, annotations?: Record<string, boolean>) => ({ name, description: "", ...(annotations ? { annotations } : {}) });
+
+  it("everything that makes something is a payment, asked every time at every level", () => {
+    for (const name of ["generate_image", "generate_video", "editing_room_render_timeline", "gpu_rent", "gpu_rental_generate", "canvas_run", "soul_train_wizard", "separate_stems", "upscale"]) {
+      expect(riskIn(t(name), true), name).toBe("pay");
+      expect(gate(riskIn(t(name), true), "send", true), name).toBe("approve");
+    }
+    // A server that calls a making read-only is not believed.
+    expect(riskIn(t("generate_image", { readOnlyHint: true }), true)).toBe("pay");
+  });
+
+  it("a look stays a look, and a delete stays a delete", () => {
+    for (const name of ["workspace_credits", "gpu_job_status", "estimate_video_cost", "canvas_read", "jobs_wait", "show_usage_limits", "list_assets", "gpu_job_quote"]) {
+      expect(riskIn(t(name), true), name).toBe("read");
+    }
+    expect(riskIn(t("delete_asset"), true)).toBe("destructive");
+  });
+
+  it("an app that does not spend is judged as before", () => {
+    expect(riskIn(t("generate_image"), undefined)).toBe(riskOf(t("generate_image")));
+    expect(CATALOG.filter((c) => c.spendsCredits).map((c) => c.id)).toEqual(["higgsfield"]);
   });
 });
 
@@ -249,7 +274,7 @@ describe("the catalog", () => {
   const byId = (id: string) => CATALOG.find((c) => c.id === id)!;
 
   it("marks only the apps whose official docs confirm URL, transport and sign-in, and nothing is on until it is named", () => {
-    expect(CATALOG.map((c) => c.id)).toEqual(["notion", "linear", "github", "atlassian", "asana", "zapier", ...google, ...more, ...consumer, ...topMcp, ...topApi]);
+    expect(CATALOG.map((c) => c.id)).toEqual(["notion", "linear", "github", "atlassian", "asana", "zapier", ...google, ...more, ...consumer, ...topMcp, ...topApi, "higgsfield"]);
     expect(CATALOG.filter((c) => c.verified).map((c) => c.id)).toEqual([
       "notion", "linear", "zapier", ...google, "todoist", "granola", "evernote", "monday", "miro",
       ...topApi.filter((id) => !["reddit", "figma", "salesforce", "mercado-libre"].includes(id)),

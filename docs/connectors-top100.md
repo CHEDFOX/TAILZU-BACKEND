@@ -66,6 +66,13 @@ The person signs in to the company's own MCP server; we only hold the token. Cod
 | Expedia (`expedia`) | www.expedia.com/mcp | **Partner conversation**: Expedia issues the clients (no DCR, no CIMD) and must allowlist our backend. Scopes trips.all, search.all. | Blocked until Expedia agrees. The Booking/sites hand-off covers it meanwhile. |
 | Shop (`shop`) | mcp.shop.com | Create a Shop app in the Shopify Dev Dashboard, enabled for scope `personal_agent`. **Engineering:** the server speaks only MCP protocol 2026-07-28, and our SDK speaks up to 2025-11-25, so upgrade `@modelcontextprotocol/sdk` when it supports it. | Blocked on the SDK upgrade. |
 
+**Higgsfield (`higgsfield`, added 2026-12-14): nothing to register.** Its server (mcp.higgsfield.ai/mcp) signs in at
+higgsfield.ai/_clerk, which takes our client document and dynamic registration; both were tried live and reach Higgsfield's
+own sign-in page, and a return address it was not registered with is refused. Every image, video or render spends the
+person's Higgsfield credits, so each of those tools asks every time (catalog `spendsCredits`, risk.ts `riskIn`). Still to do,
+with a real Higgsfield account: one whole sign-in, a look at its tool list, and a cheap generation. Then add `higgsfield` to
+`CONNECTORS_ENABLED_IDS`.
+
 **Already in the catalog (no new work beyond what DEPLOY.md lists):**
 
 - Notion, Linear, GitHub, Atlassian (Jira + Confluence), Asana, Zapier, Todoist, Evernote, ClickUp, Trello, Airtable, Monday, Calendly.

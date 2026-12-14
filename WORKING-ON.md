@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 14 Dec: HIGGSFIELD AS A CONNECTED APP (server only, off until switched on)
+
+Higgsfield's own MCP server is in the catalog (`higgsfield`). It needs no registration: its sign-in takes our client document and
+registers us itself (tried live). Every tool that makes something spends the person's credits, so it asks every time at every
+level (catalog `spendsCredits`, `connectors/risk.ts riskIn`, used by `client.ts`). Named routing only ("on Higgsfield"). Off until
+`higgsfield` is in CONNECTORS_ENABLED_IDS, after one sign-in with a real account.
+
+Holds: `tulmi/src/connectors/catalog.ts`, `risk.ts`, `client.ts`, `intent.ts`, tests connectors-core, connector-routing (+cases),
+app-icons, docs/connectors-top100.md. Remove this item when it lands.
+
 ## 13 Dec: SITES FOR THE PERSON'S OWN COUNTRY, AND THE SIGN-IN AS A FULL PAGE (server only, no app update)
 
 The site sign-in is a full page with a clean top bar (close, logo, name, padlock and address) and the site at full height, not a
