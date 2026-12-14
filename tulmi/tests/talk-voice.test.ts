@@ -372,15 +372,16 @@ describe("talking by voice, inside Talk: the turn loop", () => {
     expect(JSON.stringify(await talk("phone", VOICE_CAN))).not.toContain('"onAppear":{"kind":"checkPermission"');
   });
 
-  it("with a bot chosen on Talk, the same chat with that bot", async () => {
-    const api = { ...TALK_EMPTY_API, "GET /v1/botsapp/talk?limit=40&in=plan": { ...(TALK_EMPTY_API["GET /v1/botsapp/talk?limit=40"] as Any), in: { slug: "plan", name: "Nudj" } } };
+  it("opened with `in` (an old link to a bot), the conversation is Xobe's: no bot's own chat on Talk", async () => {
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: { in: "plan" }, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
       can: VOICE_CAN, desk: { pages: false, notes: true }, platform: "ios",
-    }, fakeDeps({ api: api as Record<string, unknown> }));
+    }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
     const call = specs((s.actions as Any).vReply).find((x) => x.kind === "callEndpoint")!;
-    expect(call.body).toMatchObject({ in: "plan", mode: "voice" });
-    expect(JSON.stringify(s.root)).toContain("End the conversation with Nudj");
+    expect(call.body).toMatchObject({ mode: "voice" });
+    expect((call.body as Record<string, unknown>).in).toBeUndefined();
+    expect(JSON.stringify(s.root)).not.toContain("with Nudj");
+    expect(JSON.stringify(s.root)).toContain("End the conversation with Xobe");
   });
 });
 

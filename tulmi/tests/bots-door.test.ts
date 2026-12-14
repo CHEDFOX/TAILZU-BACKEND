@@ -245,11 +245,18 @@ describe("in Talk the picker understands (door.ts understand)", () => {
     expect(p.bot).toBeNull();
   });
 
-  it("when the model cannot be asked, no bot is guessed from words: the normal answer takes it", async () => {
+  it("when the model cannot be asked, the rules route only what they are sure of, for nothing; anything less is nobody's", async () => {
     const call = brain(() => new Error("down")).call;
-    const p = await pickBot({ call, understand: {} }, ALICE, "find flights to delhi next friday", builtinBots(), none);
-    expect(p.bot).toBeNull();
-    expect(p.reasons[0]).toMatch(/^model:down/);
+    // Sure: Xobe still gets a plain travel ask to the travel bot, at no cost.
+    const sure = await pickBot({ call, understand: {} }, ALICE, "find flights to delhi next friday", builtinBots(), none);
+    expect(sure.bot?.slug).toBe("travel");
+    expect(sure.by).toBe("rules");
+    expect(sure.paise).toBe(0);
+    expect(sure.reasons.some((r) => r.startsWith("model:down"))).toBe(true);
+    // Not sure: no guessing from a word in common. The normal answer takes it.
+    const vague = await pickBot({ call, understand: {} }, ALICE, "who won the match yesterday", builtinBots(), none);
+    expect(vague.bot).toBeNull();
+    expect(vague.reasons[0]).toMatch(/^model:down/);
   });
 });
 

@@ -2,7 +2,7 @@
  * TALK BY VOICE, INSIDE TALK (talkDoor.ts places what this file makes; docs/talk-door.md section 6e). The person taps the voice key
  * in Talk's box and stays where they are: the thread is still there and keeps up as the conversation is kept on it, the box still
  * types and sends, and a small strip just above the box says what is going on and holds two keys, pause and End. Hands free, with
- * Xobe or with the bot chosen on Talk's switcher (`in`).
+ * Xobe, which routes what is said to the bot it is for, as it routes what is typed.
  *
  * LIVE FIRST, TURNS AS THE FALLBACK. A store build that can hold a live call (kit canRealtimeCall: VoiceRealtime) for a person Talk's
  * live conversation is on for (botsBots/talkLiveSwitch.ts) holds ONE live conversation, exactly as Nudj's call does (planCall.ts
@@ -24,8 +24,7 @@
  *   send while one is on waits for the quiet reload its own POST sets off (the door publishes `bot:talk`, which Talk listens to).
  *   NO onAppear. Nothing here starts by itself: the key starts it, and a reload draws the same tree with the state it had.
  *
- * Navigating away ends it (a bot's page, Activities, a link), and so does switching the bot on Talk's switcher, which opens Talk
- * again with another `in`: the app ends a screen's call, listening and speech when its Store goes, and the live call's leaveCall
+ * Navigating away ends it (a bot's page, Activities, a link): the app ends a screen's call, listening and speech when its Store goes, and the live call's leaveCall
  * posts `/stop` itself.
  *
  * The state, all under `v`:
@@ -73,7 +72,7 @@ const PAUSED = ["idle", "ended"];
 export const voiceOn: Condition = { in: [PHASE, [...ACTIVE, ...PAUSED]] };
 export const voiceOff: Condition = { not: voiceOn };
 
-/** Who this is with: Xobe, or the bot chosen on Talk's switcher (the door's own answer: TalkData.in). */
+/** Who this is with: Xobe, always (`in` stays empty; the live view's path keeps its shape). */
 interface Who { slug: string; name: string; in: string }
 
 const cond = (c: Condition, then: ActionRef, otherwise?: ActionRef): ActionSpec =>
@@ -93,11 +92,12 @@ export interface TalkVoice {
 
 /**
  * THE CONVERSATION FOR THIS TALK, or null where it cannot be held (canTalkVoice). `live`: Talk's live conversation is on for this
- * person (talkLiveSwitch.ts); with a phone that can hold one it is live first. `bot`: the bot chosen on the switcher, else Xobe.
+ * person (talkLiveSwitch.ts); with a phone that can hold one it is live first. Always with Xobe.
  */
-export function talkVoice(ctx: BotsCtx, o: { live: boolean; bot: { slug: string; name: string } | null }): TalkVoice | null {
+export function talkVoice(ctx: BotsCtx, o: { live: boolean }): TalkVoice | null {
   if (!canTalkVoice(ctx)) return null;
-  const w: Who = o.bot ? { slug: o.bot.slug, name: o.bot.name, in: o.bot.slug } : { slug: "tailzu", name: "Xobe", in: "" };
+  // Always Xobe: it is the one door, and routes what is said to whichever bot it is for.
+  const w: Who = { slug: "tailzu", name: "Xobe", in: "" };
   const rt = o.live && canRealtimeCall(ctx);
   return {
     state: {

@@ -194,10 +194,10 @@ describe("the screens, for the phone and the window", () => {
      * in — project, job, project, task, overview, project — when what they wanted was out of the bot.
      */
     it(`bots.code (${client}): the list leaves Xode, a project goes up to it, a job to its project`, async () => {
-      // The list is Xode's home: it opens with the Talk/Xode switch where Talk has it (shell/modeHead.ts), and no back arrow
-      // out to Bots. Talk is the Talk tab; Xode is itself, as a place of its own.
+      // The list is Xode's home: it opens with Xode's name plate where Talk has Xobe's (shell/modeHead.ts), nothing to pick, and
+      // no back arrow out to Bots. Xobe is the Talk tab; Xode is itself, as a place of its own.
       const list = await build("bots.code", client, {});
-      expect(list.words).toEqual(expect.arrayContaining(["Xobe", "Xode"]));
+      expect(list.words).toEqual(expect.arrayContaining(["Xode"]));
       expect(list.json).toContain('{"kind":"switchTab","tabId":"talk"}');
       expect(list.json, "nothing leads out to Bots").not.toContain('"screenId":"bots.home"');
       const inside = await build("bots.code", client, { project: P });

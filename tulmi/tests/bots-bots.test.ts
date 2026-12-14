@@ -72,7 +72,7 @@ describe("the screens, from the boards' day", () => {
   const CASES: Array<[string, Record<string, string>, string[]]> = [
     // ONE CHAT EACH (docs/talk-door.md): the bot's page has no list of conversations and no "+", and its foot is the way into
     // its one chat, on Talk with the bot chosen (screens/bots/botSessions.ts talkKey).
-    ["bots.bot", { slug: "gym-bot" }, ["Gym bot", "Rules · 3", "Remembers · 4 things", "Message Gym bot…"]],
+    ["bots.bot", { slug: "gym-bot" }, ["Gym bot", "Rules · 3", "Remembers · 4 things", "Ask Xobe…"]],
     ["bots.chat", { slug: "gym-bot" }, ["Gym bot", "Legs done, 40 minutes"]],
     ["bots.make", {}, ["Make a bot", "Make it", "Keep my shop's stock"]],
     ["bots.edit", { slug: "gym-bot" }, ["Never plan on days I'm travelling", "In Find a bot", "Delete this bot"]],
@@ -105,23 +105,28 @@ describe("the screens, from the boards' day", () => {
     }
   });
 
-  it("wires the bot page to its ONE chat on Talk, its edit page and its keys — and starts no new conversation", async () => {
+  it("wires the bot page to Xobe (the one door), its edit page and its keys — and starts no new conversation", async () => {
     for (const client of ["phone", "desktop"] as const) {
       const { nodes } = await build("bots.bot", client, { slug: "gym-bot" });
       // No new conversation, anywhere: every bot keeps one chat throughout (docs/talk-door.md "One chat each").
       expect(posts(nodes), client).not.toContain(`POST ${AREA}/sessions/gym-bot`);
       expect(texts(nodes).join("\n"), client).not.toMatch(/Your conversations|Start a new chat/);
-      // The way in: the Talk tab, then Talk with this bot chosen, in its place (shell/modeHead.ts openTalkTo).
+      // The way in is Xobe: the Talk tab, and never Talk on this bot's own chat (there is none; botSessions.ts talkKey).
       const all = actions(nodes);
       expect(all.some((a) => a.kind === "switchTab" && a.tabId === "talk"), client).toBe(true);
-      expect(all.some((a) => a.kind === "navigate" && a.screenId === "bots.talk" && (a.params as Record<string, unknown>)?.in === "gym-bot" && a.replace === true), client).toBe(true);
+      expect(all.some((a) => a.kind === "navigate" && a.screenId === "bots.talk"), client).toBe(false);
       const navs = all.filter((a) => a.kind === "navigate").map((a) => a.screenId);
       expect(navs, client).toEqual(expect.arrayContaining(["bots.edit", "bots.keys"]));
     }
-    // A thing to say (a bot with nothing said yet) is sent to its one chat, which then opens on Talk.
+    // A thing to say (a bot with nothing said yet) is said to Xobe with this bot named, as "/" names it, and Xobe then opens.
     const fresh = { ...(await sampleApi()), [`GET ${AREA}/chat/gym-bot?limit=30`]: { turns: [] } };
-    const { nodes } = await build("bots.bot", "phone", { slug: "gym-bot" }, fresh);
-    expect(posts(nodes)).toContain(`POST ${AREA}/chat/gym-bot`);
+    for (const client of ["phone", "desktop"] as const) {
+      const { nodes } = await build("bots.bot", client, { slug: "gym-bot" }, fresh);
+      expect(posts(nodes), client).toContain("POST /v1/botsapp/talk");
+      expect(posts(nodes), client).not.toContain(`POST ${AREA}/chat/gym-bot`);
+      const said = actions(nodes).find((a) => a.kind === "callEndpoint" && a.path === "/v1/botsapp/talk");
+      expect((said?.body as Record<string, unknown>)?.bot, client).toBe("gym-bot");
+    }
   });
 
   it("wires Make a bot to the maker: questions to the next step, the made bot to its page", async () => {

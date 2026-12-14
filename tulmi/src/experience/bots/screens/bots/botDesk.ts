@@ -5,13 +5,12 @@
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, type LiveBot, col, row, sectionLabel, grow, C, open, SCREENS, text, meta, mono, body, chip, box, page, botAvatar, title,
-  headerBuddy, quietButton, secondaryButton, call,
+  headerBuddy, quietButton, secondaryButton,
 } from "../../kit.js";
 import {
   type BotView, type Linked, link, type BotPageData, lookOf, dotLine, plural, ANSWERING, write, A, enc, toast, chatTurns,
 } from "./parts.js";
-import { talkKey } from "./botSessions.js";
-import { openTalkTo } from "../shell/modeHead.js";
+import { sayToXobe, talkKey } from "./botSessions.js";
 
 export const liveOf = (ctx: BotsCtx, slug: string): LiveBot | undefined => ctx.live.bots.find((b) => b.slug === slug);
 
@@ -72,10 +71,10 @@ export function botDesk(ctx: BotsCtx, d: BotPageData) {
       meta("Same rules as here. Your memory stays with you.", { size: 12 }),
     ], true)]),
   ], { width: 300, flexShrink: 0, paddingLeft: 24, borderLeftWidth: 1, borderLeftColor: C.divider, gap: 18 });
-  // THE MAIN COLUMN IS THIS BOT'S ONE CHAT, as far as it has gone: its last few turns, a line where each session began
-  // (parts.ts chatTurns), and at the foot the way in — Talk with this bot chosen (botSessions.ts talkKey). With nothing said
-  // yet, what the bot is FOR and a few things to say, each sent to its chat, which then opens.
-  const say = (words: string) => call("POST", `${A}/chat/${enc(bot.slug)}`, { message: words }, { ok: openTalkTo(bot.slug), fail: toast("Couldn't send that. Try again.", true) });
+  // THE MAIN COLUMN: what this bot has said in its own chat before, its last few turns (parts.ts chatTurns), and at the foot the
+  // way in, which is Xobe (botSessions.ts talkKey). With nothing said yet, what the bot is FOR and a few things to say, each said
+  // to Xobe with this bot named, and Xobe then opened.
+  const say = (words: string) => sayToXobe(ctx, bot.slug, words, toast("Couldn't send that. Try again.", true));
   const chat = col([
     col(turns.length
       ? chatTurns(ctx, bot, turns.slice(-6), { days: true })

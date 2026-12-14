@@ -38,8 +38,8 @@ glasses' size, 1 at the start; the name `end` is the size that lands them on `la
 
 * Serving: `launchFlags(face)` serves `activeFace()` when the build declared `LaunchFace` and a face look is served, else
   `activeGlasses()` (format 2). `"app.launch"` and the 8.9.2 rule are untouched, so old builds keep getting format 2.
-* **Only a BotFaces phone's header draws the face** (11 Dec): on every other build Talk's and Xode's header is the switcher
-  alone, and Activities and Wall have no mark either. The phone checks `launchFaceUnder()` and, with no face under the launch,
+* **Only a BotFaces phone's header draws the face** (11 Dec): on every other build Talk's and Xode's header is the name plate
+  alone (no switcher since 14 Dec: Xobe is the one door), and Activities and Wall have no mark either. The phone checks `launchFaceUnder()` and, with no face under the launch,
   plays `calm` (the dissolve) instead of the flight. So a LaunchFace-only build is still served format 3 (`launchFlags`) but has
   nothing to land on; a build that also says BotFaces flies to the face at the top centre (below). `HEAD` in `modeHead.ts`
   (padding 20/12, row 36, the face's box 30) is where that face is, and the launch knows it only from those numbers.

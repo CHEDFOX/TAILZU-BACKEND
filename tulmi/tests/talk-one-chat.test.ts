@@ -1,13 +1,13 @@
 /**
- * ONE CHAT EACH (docs/talk-door.md): every bot keeps one chat throughout, talked to on Talk with the bot chosen on the switcher.
+ * XOBE IS THE ONE DOOR (docs/talk-door.md section 4): no bot is picked to talk to on Talk. Every message is Xobe's, routed by
+ * the door to the bot whose workflow it is, and kept in Xobe's one thread. "/" and "@" stay.
  *
- *   the door with `in` (routes/bots/botsTalk.ts): a message goes to the chosen bot's OWN chat route — the one its page uses, so
- *     its history, its tools and its budget — and is kept in that chat, never in Xobe's
+ *   the door (routes/bots/botsTalk.ts): a message that still says `in` (an old screen, an old link) is Xobe's like any other:
+ *     through the front door, kept in Xobe's thread, never in that bot's own chat, and never refused
  *   "@" rides along: the bot is told who it is for, and the person's turn keeps their own words and the name
- *   "/" naming ANOTHER bot from a bot's chat: that bot answers through the front door, in THIS chat
- *   an `in` that is not theirs is refused, never quietly put in Xobe's chat
- *   the read is the whole chat, every session of it; the screen draws a dotted line where each began (parts.ts threadBreak)
- *   the screen on a bot: its name, its chat, its empty state, and a box that sends to it with "/" and "@"
+ *   "/" still names a bot: that bot answers through the front door, in Xobe's thread
+ *   the read is the whole chat, every session of it, and `in` is always null
+ *   the screen opened with `in`: Xobe, its thread, its box, and "/" offering every bot
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
@@ -86,73 +86,68 @@ async function served() {
 
 const texts = (turns: unknown) => (turns as Array<{ text: string }>).map((t) => t.text);
 
-describe("a bot's own chat, on Talk", () => {
+describe("no bot's own chat on Talk: every message is Xobe's", () => {
   beforeEach(() => resetAreaTablesForTests());
 
-  it("a message goes to the chosen bot's OWN chat and is kept there — the chat its page reads — never in Xobe's", async () => {
+  it("a message that still says `in` is routed by the door and kept in Xobe's thread — never in that bot's own chat", async () => {
     const t = await served();
     const r = await t.say({ message: "move the dentist to Friday", in: "plan" });
     expect(r.statusCode).toBe(200);
-    expect(r.json().shell.bot).toMatchObject({ slug: "plan", name: "Nudj" });
-    // Its own pipeline asked the model; the front door was never asked.
-    expect(t.said.some((u) => u.includes("move the dentist to Friday"))).toBe(true);
-    expect(t.asked).toHaveLength(0);
-    const plan = (await t.read("plan")).json();
-    expect(plan.in).toEqual({ slug: "plan", name: "Nudj" });
-    expect(texts(plan.turns)).toEqual(["move the dentist to Friday", "Booked for Friday."]);
-    // The same chat its own page reads: one chat with each bot, wherever it is opened.
-    expect(texts((await t.page("plan")).json().turns)).toEqual(texts(plan.turns));
-    // Xobe's chat is untouched.
-    expect((await t.read()).json().turns).toEqual([]);
+    // The front door was asked, to pick: nobody was chosen for it.
+    expect(t.asked).toHaveLength(1);
+    expect(t.asked[0]).toMatchObject({ bot: "any", message: "move the dentist to Friday" });
+    const xobe = (await t.read()).json();
+    expect(xobe.in).toBeNull();
+    expect(texts(xobe.turns)).toEqual(["move the dentist to Friday", "Two trains at 7."]);
+    // The bot's own chat, which its page reads, is untouched.
+    expect((await t.page("plan")).json().turns).toEqual([]);
   });
 
   it('"@" rides along: the bot is told who it is for, and the person\'s turn keeps their own words and the name', async () => {
     const t = await served();
-    await t.say({ message: "remind her about the advance", to: "u-mom", in: "plan" });
-    expect(t.said.some((u) => u.includes(forLine("Mom")))).toBe(true);
-    const [mine] = (await t.read("plan")).json().turns;
+    await t.say({ message: "remind her about the advance", to: "u-mom" });
+    expect(String(t.asked[0]!.message)).toContain(forLine("Mom"));
+    const [mine] = (await t.read()).json().turns;
     expect(mine).toMatchObject({ role: "me", text: "remind her about the advance", forName: "Mom" });
   });
 
-  it('"/" naming ANOTHER bot from a bot\'s chat: that bot answers, through the front door, in THIS chat', async () => {
+  it('"/" still names a bot: that bot answers, through the front door, in Xobe\'s thread', async () => {
     const t = await served();
-    await t.say({ message: "/travel trains to Pune on Saturday", in: "plan" });
+    await t.say({ message: "/travel trains to Pune on Saturday" });
     expect(t.asked[0]).toMatchObject({ bot: "travel", message: "trains to Pune on Saturday" });
-    const turns = (await t.read("plan")).json().turns as Array<{ text: string; by?: { slug: string } }>;
+    const turns = (await t.read()).json().turns as Array<{ text: string; by?: { slug: string } }>;
     expect(texts(turns)).toEqual(["/travel trains to Pune on Saturday", "Two trains at 7."]);
     expect(turns[1]!.by).toMatchObject({ slug: "travel" });
-    expect((await t.read()).json().turns).toEqual([]);
+    expect((await t.page("travel")).json().turns).toEqual([]);
   });
 
-  it("an `in` that is not theirs is refused, never quietly put in Xobe's chat — and a read of one is Xobe's", async () => {
+  it("an `in` that is not theirs, or Xode, is never refused: it is Xobe's too, and a read with one is Xobe's", async () => {
     const t = await served();
-    expect((await t.say({ message: "hi", in: "someone-elses-bot" })).statusCode).toBe(404);
-    // Xode is not a chat here either: it keeps its own page.
-    expect((await t.say({ message: "hi", in: "code" })).statusCode).toBe(404);
-    expect((await t.read()).json().turns).toEqual([]);
-    expect(t.asked).toHaveLength(0);
-    expect((await t.read("someone-elses-bot")).json().in).toBeNull();
-    // Talk itself is Xobe's.
-    expect((await t.say({ message: "hi", in: TALK_SLUG })).statusCode).toBe(200);
+    for (const inSlug of ["someone-elses-bot", "code", TALK_SLUG]) expect((await t.say({ message: "hi", in: inSlug })).statusCode, inSlug).toBe(200);
+    expect(t.asked.map((a) => a.bot)).toEqual(["any", "any", "any"]);
+    const read = (await t.read("someone-elses-bot")).json();
+    expect(read.in).toBeNull();
+    expect(texts(read.turns)).toHaveLength(6);
   });
 
   it("reads the whole chat, every session of it, in order", async () => {
     const t = await served();
-    await t.say({ message: "plan my week", in: "plan" });
-    // A second session, as an older build's "+" made them; and a long silence before the next words.
-    await t.sessions.open(ALICE, "plan");
+    await t.say({ message: "plan my week" });
+    // A second session, and a long silence before the next words.
+    await t.sessions.open(ALICE, TALK_SLUG);
     t.clock.t += 7 * 3_600_000;
-    await t.say({ message: "and next week?", in: "plan" });
-    const turns = (await t.read("plan")).json().turns as Array<{ text: string; session: string }>;
-    expect(texts(turns)).toEqual(["plan my week", "Booked for Friday.", "and next week?", "Booked for Friday."]);
+    await t.say({ message: "and next week?" });
+    const turns = (await t.read()).json().turns as Array<{ text: string; session: string }>;
+    expect(texts(turns)).toEqual(["plan my week", "Two trains at 7.", "and next week?", "Two trains at 7."]);
     expect(new Set(turns.map((x) => x.session)).size).toBe(2);
   });
 });
 
-describe("the Talk screen on a bot", () => {
+describe("the Talk screen opened with `in` (an old link to a bot's chat)", () => {
   const HOUR = 3_600_000;
   const turn = (id: string, role: "me" | "bot", text: string, at: number, session: string) =>
     ({ id, role, text, at, session, opens: [], approvals: [], paise: 0 });
+  // A server from before still answering with `in`: the screen does not read it.
   const CHAT = {
     turns: [
       turn("a1", "me", "plan my week", FIXED_NOW - 30 * HOUR, "s1"),
@@ -167,37 +162,36 @@ describe("the Talk screen on a bot", () => {
     can: { has: (c: string) => c !== "LaunchFace" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
   }, fakeDeps({ api }));
 
-  it("is the bot's own chat: its name, its turns, a dotted line where each session began, and a box that sends to it", async () => {
+  it("is Xobe: its name, Xobe's thread with a dotted line where each session began, and a box that sends to Xobe", async () => {
     for (const client of ["phone", "desktop"] as const) {
-      const s = await build({ "GET /v1/botsapp/talk?limit=40&in=plan": CHAT }, client);
+      const s = await build({ "GET /v1/botsapp/talk?limit=40": CHAT }, client);
       expect(lintTree(s.root!), client).toEqual([]);
       const json = JSON.stringify(s);
-      expect(s.title).toBe("Nudj");
-      expect(json).toContain("Talking to Nudj. Switch to another bot");
+      expect(s.title).toBe("Xobe");
+      expect(json).not.toContain("Switch to another bot");
       expect(json).toContain("Dentist at 10.");
-      // The line where the second session began: dotted, with when.
       expect(json).toContain('"dash":"1 7"');
       expect(json).toMatch(/Today, \d{1,2}:\d{2} (am|pm)/);
-      // The box sends to this bot, through the door, with "/" and "@" as on Xobe.
-      expect(json).toContain('"in":"plan"');
-      expect(json).toContain("Message Nudj…");
-      // A word half-typed to this bot waits in this bot's box, not in Xobe's (the field's `life` is the bot's).
-      expect(json).toContain('"talk.compose.plan"');
+      // Nothing sends to a bot's own chat.
+      expect(json).not.toContain('"in":"plan"');
+      expect(json).not.toContain("/v1/botsapp/bots/chat/");
+      expect(json).not.toContain("Message Nudj");
+      expect(json).toContain('"talk.compose"');
+      expect(json).not.toContain('"talk.compose.plan"');
     }
   });
 
-  it('"/" there names ANOTHER bot: the chosen one is not in its own list', async () => {
-    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40&in=plan": CHAT }));
+  it('"/" offers every bot of theirs, as on any Xobe', async () => {
+    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40": CHAT }));
     const field = s.match(/"type":"MentionField".*?"bots":(\[.*?\])/);
     expect(field).not.toBeNull();
-    expect(field![1]).not.toContain('"slug":"plan"');
+    expect(field![1]).toContain('"slug":"plan"');
     expect(field![1]).toContain('"slug":"travel"');
   });
 
-  it("empty, it says what the bot is for and offers things to say to it — never Xobe's welcome", async () => {
-    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40&in=plan": { ...CHAT, turns: [] } }));
-    expect(s).toContain("names another bot, to answer here");
-    expect(s).toContain("Plan my week");
-    expect(s).not.toContain("Whichever bot it belongs to answers here");
+  it("empty, it is Xobe's empty thread — never a bot's own starters", async () => {
+    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40": { ...CHAT, turns: [] } }));
+    expect(s).toContain("Whichever bot it belongs to answers here");
+    expect(s).not.toContain("names another bot, to answer here");
   });
 });

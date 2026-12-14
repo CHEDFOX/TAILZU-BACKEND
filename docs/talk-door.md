@@ -16,7 +16,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 * [1. The screen](#1-the-screen)
 * [2. The two marks: "/" and "@"](#2-the-two-marks--and-)
 * [3. What draws in the chat](#3-what-draws-in-the-chat)
-* [4. The switcher: one chat each](#4-the-switcher-one-chat-each)
+* [4. Xobe is the one door: nothing to pick](#4-xobe-is-the-one-door-nothing-to-pick)
 * [5. The thread](#5-the-thread)
 * [6. The door](#6-the-door)
 * [7. The asks that moved with the landing](#7-the-asks-that-moved-with-the-landing)
@@ -29,7 +29,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 
 ```
 ┌──────────────────────────────────────────┐
-│  ( Xobe ⌄ )                              │   the switcher, alone
+│  ( ● Xobe )                              │   who this is; nothing to pick
 ├──────────────────────────────────────────┤
 │                      what's on tomorrow? │   your words
 │  ● Plan Ease  2:32 pm                    │   WHO answered — one thread, every bot
@@ -72,20 +72,20 @@ An empty thread opens on the bot in a dashed box. **One bot, in one place:**
 Only on an empty thread: someone who already has turns gets their thread and no hello over it. A build that cannot
 move (no `BotsMotion`) draws the hello still, inside the box. Closing the card ends the welcome on Talk and Home alike.
 
-The header is the switcher alone (except on a `BotFaces` phone, below). It used to carry the dotted face at the left (the bot's face, for a phone with `LaunchFace`) and
+The header is Xobe's name plate alone (except on a `BotFaces` phone, below): its Blip and its name, and not a button (section 4). It used to carry the dotted face at the left (the bot's face, for a phone with `LaunchFace`) and
 search and the person's profile button at the right; all of them are gone. The way to your people and spaces is now a button in
 Activities' header (shown only with Spaces on), search is reached from the other places that open it, and the profile and
-settings from Activities' header (and the Wall's, in the window). The row keeps its gap and the room under it, and the switcher's card stays under it.
+settings from Activities' header (and the Wall's, in the window). The row keeps its gap and the room under it.
 Xode's pages share this header on purpose. Because this header draws no face, a phone's launch plays its `calm` dissolve
 instead of flying to it (docs/launch.md "Format 3").
 
 **The head on a phone that says `LaunchFace`** (every build in people's hands from 8.9.3; launch.md "Format 3"): the face of who you are
 talking to sits alone at the top centre (row: grow, face, grow; no search or profile button, as on every build), in that bot's
-colour (Xobe red, Xode moss, a bot its palette colour). A tap on it opens the picker (the switcher's card, whose lines wear
-each bot's face); there is no name pill and no chevron, and the face does not open people and spaces, which are in
+colour (Xobe red on Talk, Xode moss on its pages). A tap on it does nothing on Talk (there is no one else to pick) and goes back
+to Xobe on Xode's pages; there is no name pill and no chevron, and the face does not open people and spaces, which are in
 Activities' header (above), You ("Spaces and chats") and on Home. Where the head is not pinned at the top (Xode's setup stage
-passes `dots`), it is the switcher alone, since the launch could not land there. A build that also says `TurnFace` draws the
-face as one you can turn with a finger (it springs back on its own, and a tap still opens the picker).
+passes `dots`), it is the name plate alone, since the launch could not land there. A build that also says `TurnFace` draws the
+face as one you can turn with a finger (it springs back on its own).
 
 **All of it is the server's** (shell/modeHead.ts): a build without `BotFaces` carries only Xobe's red face, so it is sent every
 other colour's face by address (`faceSource`, `/faces/face-<colour>.png`,
@@ -303,35 +303,29 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
 * **Off with the cinema bot** (`CINEMA`): with no engine, an ask for a picture goes through the door like anything else.
 * The door is not asked for these, so a picture has no Activity row.
 
-## 4. The switcher: one chat each
+## 4. Xobe is the one door: nothing to pick
 
-**Every bot keeps one chat, throughout.** Nobody starts a new one anywhere — not in Talk, not on a bot's page. A session
-still begins and ends underneath (`botsBots/sessions.ts`), and the chat draws **a dotted line where one began**, with when
-("Today, 5:40 pm"), in the language a cinema session already draws its silences in. That is all a session is to the person
-now (`screens/bots/parts.ts threadBreak`: a turn of another session than the one before it, or one after a silence longer
-than `GAP_MS`; a plain day rule where the day changes).
+**No bot is picked to talk to.** There is no switcher and no card of bots (14 Dec). Talk is Xobe's one chat, every message
+goes to Xobe, and Xobe routes it to the bot whose workflow it is (section 6, `bots/door.ts`): the model reads what every bot
+does and picks, for every message. The answer lands in Xobe's thread with `by` saying which bot gave it. **"/" and "@"
+stay**: "/plan …" names a bot (answered in Xobe's thread), "@Mom" names a person.
 
-**Talk opens on Xobe.** At the left of the header is the switcher (`shell/modeHead.ts`): who you are talking to, its Blip (Xobe's own
-black head, `head-tailzu.png`, the one under its answers; a bot's or Xode's their own) and a chevron. A tap opens a card — over the screen where the build draws an overlay card, under the head elsewhere — of **Xobe** (every bot,
-one chat), **each of the person's bots**, and **Xode**:
+* **The head** (`shell/modeHead.ts`): on Talk, Xobe's name plate (its black head and "Xobe"), or on a `BotFaces` phone its face
+  at the top centre; not a button. On Xode's own pages, Xode's plate, and a tap on it goes back to Xobe (Xode's home has no back
+  arrow, and on the phone nothing else leads there).
+* **`in` is not read any more.** A screen or link from before that opens `bots.talk { in: slug }` gets Xobe: its thread, its
+  title, its box (`talk`). A message that still says `in` is Xobe's like any other, through the door, and never refused (it
+  used to be 404 for a bot that was not theirs). `GET /v1/botsapp/talk` answers `in: null`.
+* **A bot's page is a place, not a chat.** It says what the bot is for and keeps its own work (a trip, a day, a film). Its foot is
+  **"Ask Xobe… /slug"**, which opens Xobe (`botSessions.ts talkKey`, `toTalk`); a starter tapped there is said to Xobe with that
+  bot named, as "/" names it (`sayToXobe`: `POST /v1/botsapp/talk { message, bot }`), and Xobe opens with the answer in its thread.
+* **Xode** answers here too: a project's work asked for in plain words goes to it by the same route, and the answer is the job
+  card. Its own pages (projects, jobs) are still places, reached from those cards.
 
-* **A bot**: Talk again, in its own place, with that bot chosen (`navigate bots.talk { in: slug }`, `root` + `replace`).
-  The screen is then that bot's own chat — the whole of it, its name on the page, its empty state, and the same box:
-  **"/" names another bot**, which answers *in this chat* (its turn says who), and **"@" names a person** as it does on
-  Xobe. A tab root takes no params, so the bot rides on this one screen; tapping the Talk tab is always Xobe's.
-* **Xobe**: the Talk tab (`switchTab`), alone on the stack.
-* **Xode**: its own page, in Talk's place. Xode answers with a project, a branch, a plan, a job and a pull request, and has
-  to know which project first: a place, not a chat. Asking Xode in plain language still works from Talk — the door routes
-  a code task to it, and the answer is the job card.
-
-Switching swaps, never stacks, so Back is never a way from one to another. Xode's own pages wear the same switcher with
-Xode where you are.
-
-**A bot's page is the doorway, not a list.** It used to be the bot's conversations and a round "+"; now it says what the bot
-is for, a few things to say (each sent to its chat, which then opens), and at its foot **"Message Nudj… / or @"**, which
-opens Talk on that bot (`botSessions.ts talkKey`, `openTalkTo`: the Talk tab first, then the bot). The window's page shows
-the chat's last few turns above it. The head's balloons ("Your conversations") went with the lists; `bots.talk.threads`
-still answers an old link, with a line that says so and the way to Xobe.
+**Every chat is still one chat, throughout.** Nobody starts a new one. A session still begins and ends underneath
+(`botsBots/sessions.ts`), and the chat draws **a dotted line where one began**, with when ("Today, 5:40 pm")
+(`screens/bots/parts.ts threadBreak`: a turn of another session than the one before it, or one after a silence longer than
+`GAP_MS`; a plain day rule where the day changes).
 
 ## 5. The thread
 
@@ -383,7 +377,7 @@ The window is unchanged: its moment stays over the box and a send refreshes.
 
 ```
 POST /v1/botsapp/talk { message | picks, in?, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt? }
-   │  in: a bot of theirs (else 404) — and no other bot named → POST /v1/botsapp/bots/chat/:in, that bot's own chat
+   │  in: not read (an old screen's; the message is Xobe's like any other)
    │  readTalk: "/" → a bot of theirs, "@" → an id checked against their own people, "/new" → starts nothing
    ▼
 POST /v1/shell/ask  (unchanged: the routine draft, the Activity row, the outbox's answer-once)  + draw: true
@@ -401,13 +395,9 @@ chat.keepDoor       both turns on the thread, with `by`, `did` and the drawing
 | `POST /v1/botsapp/talk` | one message, done, and kept: in Xobe's chat, or with `in` in that bot's |
 | `DELETE /v1/botsapp/talk` | start Xobe's over |
 
-**With `in`** (the switcher's bot): it is checked against the person's own bots — one that is not theirs, or Xode, is 404,
-never quietly put in Xobe's chat. With no other bot named, the message goes to **that bot's own chat route** (`POST
-/v1/botsapp/bots/chat/:slug`, the one its page uses: its history, its tools, its budget, its "/" commands, its words as
-they are written), carrying the words as typed (`shown`), who it was for (`forName`) and the files, so the person's turn
-reads as they sent it. "/" naming another bot goes through the front door below with that bot, and is kept in this chat
-with `by`. A drawing on its turns is answered by that bot's own route too. Xobe's own paths (a picture, an order) are
-Xobe's alone.
+**`in`** (the switcher's bot, before 14 Dec) is not read: every message is Xobe's and goes through the door, kept in Xobe's
+thread. A bot named with "/" (or the field's chip, or a bot page's starter) is checked against the person's own bots and
+answers through the door, in Xobe's thread with `by`.
 
 **A refusal keeps nothing.** When the door says no — the day's allowance spent, overloaded, stopped — its own answer
 goes back as it is and the thread is untouched. A thread holding the person's words with no answer under them reads as
@@ -495,8 +485,8 @@ for a bot's chat with "/" commands, and the plain box's own path otherwise.
 * Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
 
 **Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a bold white
-soundwave on an ink circle, the size of the box's other keys. A tap starts a hands-free conversation with Xobe, or with the bot
-chosen on the switcher (`in`), and you stay where you are. The thread is still there and keeps up as the conversation is kept on
+soundwave on an ink circle, the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
+what is said as it routes what is typed, and you stay where you are. The thread is still there and keeps up as the conversation is kept on
 it, the box still types and sends, and a compact strip just above the box says what is going on. There is no separate talking
 screen any more (`bots.talk.voice` is gone). It is **live first, with turns as the fallback** (`screens/bots/talkVoice.ts`,
 placed by `talkDoor.ts`).
@@ -604,7 +594,7 @@ Nudj's call (docs/plan-ease.md "Realtime voice", app docs/STREAMING.md "The real
 
 **What ends a conversation.** End. A pause (it can be resumed). Leaving Talk any way at all: a bot's page, Activities, a link, the
 app going to the background (the app ends a screen's call, listening and speech when its store goes, and the live call posts `/stop`
-itself). Switching the bot on Talk's switcher, which opens Talk again with another `in`. Live, the server ends it after 60 s with
+itself). Live, the server ends it after 60 s with
 nobody saying anything (`TALK_RT_IDLE_SEC`; an ask still out or a reply still being made puts it off), with a short goodbye, and at
 the hard length of 15 minutes over all its pauses (`TALK_RT_MAX_SEC`, a goodbye 15 s before); either way it shows as paused. The AI
 permission taken back: at once. And a tap on the thread that still refreshes (the list above). **An abandoned session** (a phone
@@ -720,7 +710,7 @@ four above say otherwise.
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
-| the switcher and its card | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
+| the head (Xobe's name plate or face; Xode's, back to Xobe) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
 | the line where a session began | `tulmi/src/experience/bots/screens/bots/parts.ts` `threadBreak` |
 | a bot page's doorway to its chat | `tulmi/src/experience/bots/screens/bots/botSessions.ts` `talkKey` |
 | the job / pay / waits cards, shared with Ask | `tulmi/src/experience/bots/screens/shell/doorCards.ts` |
@@ -740,11 +730,13 @@ four above say otherwise.
 "@" line last, a name cut down, `/new` starting nothing); the door (both turns kept with `by` and the drawing, `/plan` routing for
 nothing while the thread keeps what was typed, "@Mom" with the name read off their own people and a stranger's id
 simply not found, a job-only turn, a refusal keeping nothing, picks going back through the door, the whole chat read across
-sessions); the screen (who answered, the cards in the chat, the switcher and its card, the empty thread, an older build's
-box, the thread that would not read). `tests/talk-one-chat.test.ts`: a bot's own chat on Talk — a message to the bot's own
-route and kept there, "@" riding along, "/" naming another bot answering in this chat, an `in` that is not theirs refused,
-the whole chat in order; the screen on a bot with its dotted session line. `tests/nav-up.test.ts`: the switcher in the same
-place on Talk and Xode, and its card swapping. `tests/bots-bots.test.ts`: a bot's page with no "+" and its way into Talk.
+sessions); the screen (who answered, the cards in the chat, no switcher and no card of bots, the empty thread, an older build's
+box, the thread that would not read). `tests/talk-one-chat.test.ts`: no bot's own chat on Talk — a message that says `in`
+routed by the door and kept in Xobe's thread (never refused), "@" riding along, "/" naming a bot answering in Xobe's thread,
+the whole chat in order; the screen opened with `in` is Xobe's. `tests/nav-up.test.ts`: the name plate in the same place on
+Talk and Xode, Talk's no button and Xode's back to Xobe. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
+Xobe, and its starters said to Xobe with the bot named. `tests/bots-door.test.ts`: the model picks for every message in
+Talk, and when it cannot be asked the rules route only what they are sure of.
 The welcome and the line of the day: the hello by name and what it changes to, the card waiting on `cardDue`, welcome
 back, no hello over a thread, the still build, the line for each part of the day and the next day's line.
 Files: a photo on its own, words with files, a gap in the list skipped, refs that are not refs refused, the photo drawn by its

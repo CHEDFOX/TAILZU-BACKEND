@@ -17,6 +17,9 @@
  *   3. the small model in between: role bot_pick on the tiny tier, at most 30 paise, shown each bot's slug, purpose and skills. A model that is
  *                      down or over budget costs nothing but the rules' own answer
  *
+ * IN TALK (`understand`, Xobe: the one door) the model reads every message, whatever the rules say; the rules answer only when it
+ * cannot be asked, and then only when they are sure.
+ *
  * Nothing about the message is kept: `reasons` are short ids.
  */
 import { JOB_APPS, readIntent } from "../connectors/intent.js";
@@ -391,7 +394,15 @@ async function pickBotRequest(
       if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood"], message, paise: r.paise };
       return { ...none(["model:none"]), paise: r.paise };
     }
-    // The model could not be asked: no guessing from words. The normal answer takes it, as it takes anything no bot is for.
+    // The model could not be asked (down, over budget): the rules decide, but only when they are SURE (SURE_POINTS and a clear
+    // lead), so Xobe still routes a plain "find flights to delhi" to the bot whose job it is. Anything less sure is nobody's,
+    // and the normal answer takes it, as it takes anything no bot is for. The rules cost nothing.
+    const [best, second] = scoreBots(message, all, ctx, d.connected);
+    const sure = d.sure ?? { points: SURE_POINTS, lead: SURE_LEAD };
+    const lead = best ? best.points - (second?.points ?? 0) : 0;
+    if (best && best.points >= sure.points && lead >= sure.lead) {
+      return { bot: best.bot, by: "rules", confidence: 0.6, reasons: [...best.reasons, `model:down:${r.reason}`], message, paise: 0 };
+    }
     return none([`model:down:${r.reason}`]);
   }
 

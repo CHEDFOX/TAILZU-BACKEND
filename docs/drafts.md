@@ -47,7 +47,7 @@ build that says the capability **`DraftKeep`** (`keepDraft(ctx, box)` in kit.ts;
 | Box | Where |
 |---|---|
 | `talk` | Talk's box on Xobe's own chat (`talkDoor.ts` `bar`) |
-| `chat.<slug>` | a bot's own chat (`parts.ts` `chatBar`), and Talk when that bot is chosen on the switcher: the same conversation, the same box |
+| `chat.<slug>` | a bot's own chat (`parts.ts` `chatBar`). Talk never uses it: there is no bot chosen on Talk (docs/talk-door.md section 4) |
 
 A slug is lowered; one that does not fit the box pattern gets no `keep`.
 

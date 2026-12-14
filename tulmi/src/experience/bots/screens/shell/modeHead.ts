@@ -1,51 +1,29 @@
 /**
- * THE HEAD OF TALK AND XODE: THE BOT SWITCHER, or on a phone that draws the bots' faces, the face of whom you talk to in the
- * middle, which opens the same card (docs/talk-door.md "One chat each").
+ * THE HEAD OF TALK AND XODE: WHO YOU ARE TALKING TO, and nothing to pick (docs/talk-door.md section 4).
  *
- * Talk opens on Xobe, every bot's one chat. The switcher (or the face) says who you are talking to — Xobe, a bot, or Xode —
- * and a tap on it opens a card of all of them. Pick a bot and Talk is that bot's own chat: the whole of it, every session, a
- * line where each began, with the same box ("/" names another bot, "@" a person). Pick Xobe and it is Xobe's again; pick
- * Xode and Xode's page takes Talk's place, as the old pill did. It used to be two pills, Xobe and Xode, and a balloons button
- * for "Your conversations"; there are no other conversations now — every bot keeps one chat throughout — so both are gone.
- *
- * Switching SWAPS, never stacks:
- *   - to a bot: Talk again, in its own place, with that bot chosen (`root` starts it afresh in the window; `replace` takes the
- *     phone's top). A tab root takes no params, so the bot rides on this one screen; the Talk tab itself is always Xobe's.
- *   - to Xobe: the Talk tab (switchTab), which every build answers with Talk alone on the stack.
- *   - to Xode: Xode as a place of its own, in Talk's place.
- * Back on any of them is therefore never a way to another, nor to Bots.
+ * XOBE IS THE ONE DOOR. There is no switcher and no card of bots: every message goes to Xobe, and Xobe routes it to the bot
+ * whose workflow it is (bots/door.ts; "/" in the box still names one, "@" a person). A bot's own page still opens from
+ * where it always did, and its "Message" doorway opens Xobe. So the head only says who this is: on Talk, Xobe (its black
+ * head and its name, or on a phone that draws the faces, its face at the top centre, which a finger turns); on Xode's own
+ * pages, Xode. Talk's is not a button: there is nowhere else to go from it. Xode's takes you back to Xobe, because Xode's own
+ * home has no back arrow and, on the phone, nothing else that leads there.
  */
 import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
-import { slashBots } from "../../../../botsBots/talkWords.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
-  type BotsCtx, C, DESK_COLUMN, SCREENS, botCard, box, canMove, canScroll, card, col, grow, icon, labelled, meta, row,
-  hasBlock, scrollBox, seq, text, toTab, when,
+  type BotsCtx, C, DESK_COLUMN, box, col, grow, labelled, row, hasBlock, text, toTab,
 } from "../../kit.js";
-import { cardBack } from "../firstRun/parts.js";
 import { colourNameOf } from "../../palette.js";
 import { avatarOf, colorOf } from "./parts.js";
 
 export type Mode = "talk" | "code";
 
-/** Where the switcher's card is open: page state, on Talk and on Xode's pages alike. */
-export const SWITCHING = "switchingBot";
-
-/** To Xode, in Talk's place. */
-export const toXode: ActionSpec = { kind: "navigate", screenId: SCREENS.code, root: true, replace: true };
-/** To Talk on Xobe, alone on the stack. */
+/** To Xobe: the Talk tab, alone on the stack. Every way to "talk to a bot" ends here now: Xobe routes the message. */
 export const toTalk: ActionSpec = toTab("talk");
-/** To Talk on one bot's own chat, in this screen's place (the switcher's card, on Talk or on Xode). */
-export const talkTo = (slug: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.talk, params: { in: slug }, root: true, replace: true });
-/**
- * From anywhere else (a bot's own page, on another tab): the Talk tab first, then that bot's chat in its place — so the Talk
- * tab is lit and Back is not a way out of it to the page you came from.
- */
-export const openTalkTo = (slug: string): ActionRef => seq(toTalk, talkTo(slug));
 
 /**
  * THE PHONE'S HEAD, IN POINTS, in one place: the room round the row (the page's side room and the room over it, under the safe
- * area's top), the row's height (the switcher's, the tallest thing in it) and the face's box, centred on the row (centreFace).
+ * area's top), the row's height (the name plate's, the tallest thing in it) and the face's box, centred on the row (centreFace).
  * The launch lands on the face drawn in that box, and it knows where the box is only from these numbers, so nothing else in
  * this head may say 12, 20, 36 or 30 for them.
  */
@@ -56,7 +34,7 @@ export const HEAD = { padX: 20, padTop: 12, row: 36, mark: 30, button: 34, gap: 
  * the picker's lines and the answer's line wear faces, and no name is written. A build that also says BotFaces carries every
  * colour's face itself; the builds already in people's hands carry only Xobe's red one, and are drawn the others from the server
  * (faceSource), so all of it is the server's to send and no app update is needed. The window, and a phone without LaunchFace
- * (its launch has no face to fly to), keep the switcher.
+ * (its launch has no face to fly to), keep the name plate.
  */
 export function botFacesOn(ctx: BotsCtx): boolean {
   return ctx.client === "phone" && ctx.can.has(LAUNCH_FACE_CAPABILITY) && botFacesServed();
@@ -453,94 +431,49 @@ export function pinnedHead(ctx: BotsCtx, head: Node): Node {
 }
 
 /**
- * Who the head says you are talking to: Xode, the bot chosen, or Xobe. `dots`: the switcher, even for a build that draws the
- * face, where the head is not pinned at the top (Xode's setup stage draws it lower, so the face would not be where the launch lands).
+ * Which head: Talk's (Xobe) or Xode's pages. `dots`: the name plate, even for a build that draws the face, where the head is not
+ * pinned at the top (Xode's setup stage draws it lower, so the face would not be where the launch lands).
  */
-export interface HeadOn { mode: Mode; bot?: { slug: string; name: string } | null | undefined; dots?: boolean }
+export interface HeadOn { mode: Mode; dots?: boolean }
 
 /** Xobe's own Blip: the black head ("tailzu", art.ts BOT_INK), the one under every answer Xobe gives itself. */
 const XOBE = "tailzu";
 
+const whoOf = (on: HeadOn): { slug: string; name: string } => (on.mode === "code" ? { slug: "code", name: "Xode" } : { slug: XOBE, name: "Xobe" });
+
+/** On Xode's pages the head is the way back to Xobe; on Talk it does nothing. */
+const backOf = (on: HeadOn): { go: ActionSpec; label: string } | null => (on.mode === "code" ? { go: toTalk, label: "Xode. Back to Xobe" } : null);
+
 /**
- * THE SWITCHER: who you are talking to, its Blip, and a chevron. Xobe wears its own black head, a bot and Xode theirs, so
- * the one you are on is a face as well as a name.
+ * THE NAME PLATE: who this is, its Blip and its name. On Talk not a button: Xobe is the one door, so there is nothing to switch
+ * to. On Xode's pages, a tap goes back to Xobe.
  */
-function switcher(ctx: BotsCtx, on: HeadOn): Node {
-  const slug = on.mode === "code" ? "code" : on.bot?.slug ?? XOBE;
-  const name = on.mode === "code" ? "Xode" : on.bot?.name ?? "Xobe";
+function nameplate(ctx: BotsCtx, on: HeadOn): Node {
+  const who = whoOf(on), back = backOf(on);
   return labelled(row([
-    avatarOf(ctx, slug, 24),
-    text(name, { size: 16, weight: 600, lineHeight: 20, lines: 1, style: { flexShrink: 1 } }),
-    icon("down", { size: 16, color: C.meta }),
+    avatarOf(ctx, who.slug, 24),
+    text(who.name, { size: 16, weight: 600, lineHeight: 20, lines: 1, style: { flexShrink: 1 } }),
   ], {
-    gap: 7, alignItems: "center", minHeight: HEAD.row, paddingLeft: 6, paddingRight: 10, borderRadius: 18,
+    gap: 7, alignItems: "center", minHeight: HEAD.row, paddingLeft: 6, paddingRight: 12, borderRadius: 18,
     borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, marginLeft: 8, flexShrink: 1, minWidth: 0,
-  }, { kind: "setState", path: SWITCHING, value: true }), `Talking to ${name}. Switch to another bot`);
-}
-
-/** The card's way out, and what every choice does first. */
-const shut: ActionSpec = { kind: "setState", path: SWITCHING, value: false };
-
-/** One line of the card: the face, the name, what it is for, and a tick on the one you are on. */
-function choice(face: Node, name: string, line: string, here: boolean, go: ActionRef): Node {
-  return labelled(row([
-    face,
-    col([
-      text(name, { size: 15, weight: 600, lineHeight: 20, lines: 1 }),
-      ...(line ? [meta(line, { size: 12, lines: 1 })] : []),
-    ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-    ...(here ? [icon("check", { size: 18, color: C.ink })] : []),
-  ], { gap: 12, alignItems: "center", minHeight: 52, paddingVertical: 6 }, here ? shut : seq(shut, go)), here ? `${name}, where you are` : `Talk to ${name}`);
+  }, back?.go), back?.label ?? who.name);
 }
 
 /**
- * THE CARD OF EVERY BOT, each with its Blip: Xobe first (the default, every bot in one chat), then each of the person's own, then Xode. Over the
- * screen where the build draws an overlay card (motion), with its way out at the top (firstRun/parts.ts cardBack); under the
- * head in a plain card elsewhere, so every build can switch.
- */
-function switchCard(ctx: BotsCtx, on: HeadOn): Node[] {
-  const xobe = on.mode === "talk" && !on.bot;
-  // A BotFaces phone: each line wears that bot's face (its colour's glasses) where the others have the Blip.
-  const face = (slug: string): Node => (botFacesOn(ctx) ? botFace(ctx, slug, 32) : avatarOf(ctx, slug, 32));
-  const lines: Node[] = [
-    choice(face(XOBE), "Xobe", "Every bot, one chat", xobe, toTalk),
-    ...slashBots(ctx.live.bots).map((b) => choice(face(b.slug), b.name, b.purpose, on.mode === "talk" && on.bot?.slug === b.slug, talkTo(b.slug))),
-    choice(face("code"), "Xode", "Your code: projects and jobs", on.mode === "code", toXode),
-  ];
-  const desk = ctx.client === "desktop";
-  // A person with many bots: the list scrolls in its own box where the build can, so the card never runs off the screen.
-  const list = lines.length > 7 && canScroll(ctx) ? scrollBox(lines, { maxHeight: desk ? 460 : 400, gap: 2 }) : col(lines, { gap: 2 });
-  if (canMove(ctx)) {
-    return [when({ truthy: SWITCHING }, botCard([cardBack(shut, "Close"), col([
-      text("Talk to", { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }),
-      list,
-    ], { gap: 10, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 16 })], {
-      kind: "custom", color: C.ink, stageHeight: 72, overlay: true, width: desk ? 380 : 340, label: "Talk to a bot", onLeave: shut,
-    }))];
-  }
-  return [when({ truthy: SWITCHING }, card([
-    row([text("Talk to", { size: 17, weight: 600, lineHeight: 22 }), grow(), labelled(row([icon("close", { size: 18, color: C.meta })], { minHeight: 36, minWidth: 36, alignItems: "center", justifyContent: "center" }, shut), "Close")], { alignItems: "center" }),
-    list,
-  ], { gap: 2 }))];
-}
-
-
-/**
- * THE FACE AT THE TOP CENTRE, for a phone that draws the faces (botFacesOn): the face of who you are talking to, which opens the
- * bot picker.
+ * THE FACE AT THE TOP CENTRE, for a phone that draws the faces (botFacesOn): the face of who you are talking to. A finger turns
+ * it; a tap does nothing on Talk, as there is no one else to pick, and on Xode's pages goes back to Xobe.
  *
  * Where the middle comes from: the row is [grow, face slot, grow], padded HEAD.padX at both sides (pinnedHead), so the two grows
  * share what is left equally and the slot is exactly in the middle of the screen. The picture is laid in the slot so the
  * GLASSES' middle is at the look's landing: the slot's middle plus `land.x` (0, from the screen's middle), and `land.y` under the
  * safe area's top, with faceBox for the art's geometry. (A build without BotFaces reads its landing from the left: the server
  * sends it the middle of its own screen, launchFace.ts faceLookFor.)
- * Xobe wears the red face (`LaunchFace`, the one the launch lands on, as Talk opens on Xobe), a bot its colour's, Xode's pages moss.
+ * Xobe wears the red face (`LaunchFace`, the one the launch lands on, as Talk opens on Xobe), Xode's pages moss.
  */
 function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
   const at = faceLanding(true);
   if (!at) return null;
-  const slug = on.mode === "code" ? "code" : on.bot?.slug ?? XOBE;
-  const name = on.mode === "code" ? "Xode" : on.bot?.name ?? "Xobe";
+  const { slug, name } = whoOf(on), back = backOf(on), label = back?.label ?? name;
   const b = faceBox(at.land, at.rig), slotY = HEAD.padTop + (HEAD.row - HEAD.mark) / 2;
   const pt = (v: number): number => Math.round(v * 100) / 100;
   const picture: Node = {
@@ -548,19 +481,18 @@ function centreFace(ctx: BotsCtx, on: HeadOn): Node | null {
     props: { source: faceSource(ctx, slug), contentFit: "contain", radius: 0 },
     style: { position: "absolute", left: pt(HEAD.mark / 2 + at.land.x + b.left), top: pt(at.land.y - slotY + b.top), width: pt(b.w), height: pt(b.h), borderRadius: 0 },
   };
-  const label = `Talking to ${name}. Switch bot`, pick: ActionSpec = { kind: "setState", path: SWITCHING, value: true };
-  // A face that turns takes the tap itself (it tells a tap from a turn); the box round it then only holds its place.
+  // A face that turns takes the finger itself; the box round it only holds its place.
   if (ctx.can.has(TURN_FACE_COMPONENT) || canSpin(ctx)) {
-    const face = turnable(ctx, labelled(picture, label), pick, { asset: botFaceAsset(ctx, slug), into: "faceHead" });
+    const face = turnable(ctx, labelled(picture, label), back?.go, { asset: botFaceAsset(ctx, slug), into: "faceHead" });
     return box([face], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" });
   }
-  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, pick), label);
+  return labelled(box([picture], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" }, back?.go), label);
 }
 
 /**
  * THE HEAD both pages open with. On a phone that draws the bots' faces (BotFaces), the face of whom you are talking to, alone,
- * in the middle of the row: the launch lands on it, and a tap on it opens the picker; no name is written, the face says who it is.
- * Everywhere else (an older build, the window, Xode's setup and the welcome that keep `dots`), the switcher alone. Nothing else is
+ * in the middle of the row: the launch lands on it; no name is written, the face says who it is. Everywhere else (an older
+ * build, the window, Xode's setup and the welcome that keep `dots`), the name plate alone. Nothing else is
  * in the row: search and the profile left it, and the way to your people and spaces is in Activities' header.
  */
 export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
@@ -570,6 +502,6 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   // The row is padded alike on both sides (pinnedHead), so two equal grows put the slot's middle at the screen's middle.
   const head = centred
     ? row([grow(), centred, grow()], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
-    : row([switcher(ctx, o)], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
-  return col([head, ...switchCard(ctx, o)], { gap: 8 });
+    : row([nameplate(ctx, o)], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+  return col([head], { gap: 8 });
 }

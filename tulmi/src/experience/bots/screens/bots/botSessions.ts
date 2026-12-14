@@ -1,16 +1,24 @@
 /**
- * A BOT'S PAGE, AND THE WAY TO TALK TO IT (screens/bots.ts botPhone, botDesk.ts; docs/talk-door.md "One chat each").
+ * A BOT'S PAGE, AND THE WAY TO ASK IT (screens/bots.ts botPhone, botDesk.ts; docs/talk-door.md section 4).
  *
- * The page used to be the bot's conversations — a list, newest first — and a round "+" to begin another. There is one chat
- * with each bot now, throughout, with a line where each session began, and it is talked to where every bot is: on Talk, the
- * bot chosen on its switcher (shell/modeHead.ts), with the same box ("/" names another bot, "@" a person).
- *
- * So the foot of a bot's page is that box's doorway: "Message Nudj…", and a tap is Talk on Nudj's own chat. Not a box of
- * its own — a box here would be a second place to say the same thing, with fewer ways to say it.
+ * A bot's page says what it is for and keeps its own work (a trip, a day, a film). It is not a chat of its own: Xobe is the
+ * one door, so the foot of the page is Xobe's doorway, and a starter tapped here is said to Xobe with this bot named ("/",
+ * which the box keeps too), and answered in Xobe's one thread.
  */
-import type { Node } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, C, botAvatar, grow, labelled, meta, row, text } from "../../kit.js";
-import { openTalkTo } from "../shell/modeHead.js";
+import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
+import { type BotsCtx, C, botAvatar, call, grow, labelled, meta, row, text } from "../../kit.js";
+import { toTalk } from "../shell/modeHead.js";
+
+/** Xobe's door (routes/bots/botsTalk.ts). */
+const XOBE_TALK = "/v1/botsapp/talk";
+
+/**
+ * WORDS SAID TO XOBE FROM A BOT'S PAGE, with that bot named as "/" names it (the door checks it is one of theirs), then Xobe
+ * opened on the Talk tab, where the answer is in its one thread.
+ */
+export function sayToXobe(ctx: BotsCtx, slug: string, words: string, fail: ActionRef): ActionSpec {
+  return call("POST", XOBE_TALK, { message: words, bot: slug, device: ctx.client, mode: "text", tz: ctx.tzOffsetMinutes }, { ok: toTalk, fail });
+}
 
 /** A conversation with a bot (botsBots/sessions.ts Session), as the sessions route serves it. */
 export interface BotSession {
@@ -21,15 +29,15 @@ export interface BotSession {
   touchedAt: number;
 }
 
-/** THE DOORWAY TO THIS BOT'S ONE CHAT, at the foot of its page: it looks like the box it opens, and opens Talk on this bot. */
+/** XOBE'S DOORWAY, at the foot of a bot's page: it looks like the box it opens, and opens Xobe. "/<slug>" names this bot there. */
 export function talkKey(ctx: BotsCtx, bot: { slug: string; name: string; look: Parameters<typeof botAvatar>[0] }): Node {
   return labelled(row([
     botAvatar(bot.look, 26),
-    text(`Message ${bot.name}…`, { size: 15, lineHeight: 20, color: C.meta, lines: 1, style: { flexShrink: 1 } }),
+    text("Ask Xobe…", { size: 15, lineHeight: 20, color: C.meta, lines: 1, style: { flexShrink: 1 } }),
     grow(),
-    meta("/ or @", { size: 13 }),
+    meta(`/${bot.slug}`, { size: 13 }),
   ], {
     gap: 10, alignItems: "center", minHeight: ctx.client === "desktop" ? 48 : 52, paddingHorizontal: 12, borderRadius: 26,
     borderWidth: 1, borderColor: C.outline, backgroundColor: C.paper,
-  }, openTalkTo(bot.slug)), `Talk to ${bot.name}`);
+  }, toTalk), `Ask Xobe. /${bot.slug} names ${bot.name}`);
 }

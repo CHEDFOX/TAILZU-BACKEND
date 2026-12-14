@@ -1,17 +1,17 @@
 /**
  * Bots app · TALK: the one screen, and its one thread (docs/talk-door.md; the screen is experience/bots/screens/bots/talkDoor.ts).
  *
- *   GET    /v1/botsapp/talk?limit=&in= -> { turns, session, people, commands, in }    the chat oldest first, and what "/" and "@" offer
- *   POST   /v1/botsapp/talk { message, in?, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt?, mode? }
+ *   GET    /v1/botsapp/talk?limit=     -> { turns, session, people, commands, in: null } the chat oldest first, and what "/" and "@" offer
+ *   POST   /v1/botsapp/talk { message, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt?, mode? }
  *                                      -> { turns, shell }                            one message, done, and kept on the chat
  *                                         mode "voice" (the talking screen) adds { spoken, shown, more } (botsBots/talkSpoken.ts)
  *   DELETE /v1/botsapp/talk            -> { ok, cleared }                             start it over (the person's own to do)
  *
- * ONE CHAT EACH, THROUGHOUT. Talk is Xobe's chat, and with `in` it is one bot's own chat instead (the switcher at the top
- * of the screen: experience/bots/screens/shell/modeHead.ts). Either way it is the WHOLE chat, every session of it, oldest
- * first: nobody starts a new one. A session still begins and ends (botsBots/sessions.ts), and the screen draws a line where
- * one does — that is all a session is to the person now. With `in`, a message is that bot's own (POST .../bots/chat/:slug:
- * its history, its tools, its own "/" commands) unless "/" names another bot, which then answers in this bot's chat.
+ * XOBE IS THE ONE DOOR. Talk is Xobe's chat, and there is no other here: no bot is picked to talk to, every message comes
+ * to Xobe and Xobe routes it to the bot whose workflow it is (bots/door.ts), in this one thread. `in` (the bot a switcher
+ * once chose) is no longer read: a screen or link that still sends it is answered by Xobe, as anything else is. It is the
+ * WHOLE chat, every session of it, oldest first: nobody starts a new one. A session still begins and ends
+ * (botsBots/sessions.ts), and the screen draws a line where one does.
  *
  * WHAT THIS IS, AND WHAT IT IS NOT. It is NOT another brain. Every message goes through the door that already exists
  * (`POST /v1/shell/ask` -> `POST /v1/ask`: the front door's rules, its picking of a bot, its guards, its budgets, its
@@ -195,16 +195,6 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     slashBots(await bots.list(userId).catch(() => [])).map((b) => ({ slug: b.slug, name: b.name }));
 
   /**
-   * THE BOT TALK IS ON (`in`, the switcher's choice): one of the person's own, as "/" offers them. Anything else — nothing,
-   * Talk itself, Xode, a slug that is not theirs — is no bot, and Talk is Xobe's.
-   */
-  const inOf = async (bots: Bots, userId: string, raw: unknown): Promise<{ slug: string; name: string } | null> => {
-    const slug = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-    if (!slug || slug === TALK_SLUG) return null;
-    return (await slashList(bots, userId)).find((b) => b.slug === slug) ?? null;
-  };
-
-  /**
    * Who "@" offers, and the one place a person's name is decided. With Spaces off nobody is connected to anybody, so the
    * list is empty and "@" offers nothing — exactly as every other screen behaves while it is off (docs/spaces.md).
    */
@@ -218,7 +208,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     const s = await who(req, reply);
     if (!s) return reply;
     try {
-      const q = req.query as { limit?: unknown; session?: unknown; in?: unknown } | undefined;
+      const q = req.query as { limit?: unknown; session?: unknown } | undefined;
       const want = Number(q?.limit ?? TURNS);
       const limit = Number.isFinite(want) ? Math.max(1, Math.min(Math.round(want), TURNS)) : TURNS;
       // THE WHOLE CHAT, every session of it (chat.recent): one chat each, throughout. The screen draws a line where a session
@@ -227,9 +217,10 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // `session` reads one session alone, for a link to it from search; an id that is not this person's simply has no turns
       // (ofSession matches on user_id as well), so nothing of anyone else's can be read by naming it.
       const asked = typeof q?.session === "string" && q.session ? q.session : "";
-      const [chosen, people] = await Promise.all([inOf(s.bots, s.user.id, q?.in), peopleList(s.user.id)]);
-      const turns = asked ? await s.chat.ofSession(s.user.id, asked, limit) : await s.chat.recent(s.user.id, chosen?.slug ?? TALK_SLUG, limit);
-      return reply.send({ turns, session: asked || null, people, commands: TALK_COMMANDS, in: chosen });
+      const people = await peopleList(s.user.id);
+      const turns = asked ? await s.chat.ofSession(s.user.id, asked, limit) : await s.chat.recent(s.user.id, TALK_SLUG, limit);
+      // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
+      return reply.send({ turns, session: asked || null, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -270,41 +261,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
      */
     const tellLive = (words: string): void => {
       if (req.headers[TALK_ASK_HEADER] === "ask" || !said) return;
-      try { talkLive().told(s.user.id, chosen?.slug ?? "", said, spokenOf(words)); } catch { /* the chat's answer is never held up by the voice */ }
+      try { talkLive().told(s.user.id, "", said, spokenOf(words)); } catch { /* the chat's answer is never held up by the voice */ }
     };
 
-    // THE BOT TALK IS ON (`in`, the switcher's choice), checked against the person's own bots. One that is not theirs (any
-    // more) is refused, rather than the message landing in Xobe's chat when they were talking to a bot.
-    const inSlug = typeof b.in === "string" ? b.in.trim().toLowerCase() : "";
-    const chosen = inSlug && inSlug !== TALK_SLUG ? await inOf(s.bots, s.user.id, inSlug).catch(() => null) : null;
-    if (inSlug && inSlug !== TALK_SLUG && !chosen) return reply.code(404).send({ code: "not_found", message: "That bot isn't one of yours." });
-    // Where the turns are kept: the chosen bot's own chat, else Xobe's.
-    const thread = chosen?.slug ?? TALK_SLUG;
-
-    /**
-     * INTO THE CHOSEN BOT'S OWN CHAT: the route its own page sends to (routes/bots/botsBots.ts POST .../chat/:slug), so the
-     * answer is exactly the one that page would give — its history, its tools, its budget, its own "/" commands, its words
-     * as they are written. Its refusal goes back as it is, and its answer back in Talk's shape.
-     */
-    const own = async (bot: { slug: string; name: string }, payload: Record<string, unknown>): Promise<FastifyReply> => {
-      const r = await app.inject({
-        method: "POST", url: `/v1/botsapp/bots/chat/${encodeURIComponent(bot.slug)}`,
-        payload: { ...payload, ...(session ? { session } : {}), ...(streamId ? { streamId } : {}) }, headers,
-      });
-      let j: { text?: unknown; turns?: unknown };
-      try { j = JSON.parse(r.body) as typeof j; } catch { return reply.code(r.statusCode >= 400 ? r.statusCode : 502).send({ code: "ask_failed", message: "Couldn't answer that" }); }
-      if (r.statusCode < 200 || r.statusCode >= 300) return reply.code(r.statusCode).send(j);
-      const turns = Array.isArray(j.turns) ? (j.turns as ChatTurn[]) : [];
-      const by = { slug: bot.slug, name: bot.name, color: botLook(bot.slug).color };
-      // `mode` is not passed on: the bot's own chat route takes none (its answer is shaped for a chat). For the talking screen the
-      // words the voice says are made plain here all the same (`answer`).
-      return reply.send(answer({ turns, shell: { bot: by, text: String(j.text ?? "") }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
-    };
-
-    // A drawing answered on a chosen bot's turn is that bot's to read: its own chat turns the picks into words.
-    if (chosen && b.picks && typeof b.picks === "object") {
-      try { return await own(chosen, { picks: b.picks }); } catch (err) { return fail(req, reply, err); }
-    }
     // A DRAWING ANSWERED instead of typed (a choice of several, a form: docs/show.md section 3). The picks become the
     // person's words here and then go through the door like anything typed — so what they picked is routed on its own
     // merits, and not handed back to whichever bot happened to draw the choice.
@@ -328,7 +287,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const read = readTalk(said, { bots: mine, bot: b.bot, to: person?.name });
       // What was said just before in this thread: so a follow-up is read as one, by the order path and by the door alike.
       // The whole thread is read once: its last turns as they are, and all of it for the outline a long talk is covered by.
-      const all = await (session ? s.chat.ofSession(s.user.id, session, CHAT_KEEP) : s.chat.recent(s.user.id, thread, CHAT_KEEP)).catch(() => [] as ChatTurn[]);
+      const all = await (session ? s.chat.ofSession(s.user.id, session, CHAT_KEEP) : s.chat.recent(s.user.id, TALK_SLUG, CHAT_KEEP)).catch(() => [] as ChatTurn[]);
       const before = all.slice(-6);
       // AN ANSWER TO A BOT'S OWN QUESTION GOES BACK TO THAT BOT, unless they named another with "/" or the chip.
       const asker = read.by === "any" && !read.command ? askedBy(before, said, picksTurn, mine) : "";
@@ -339,22 +298,13 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const message = read.message || (files.length ? filesLine(files) : "");
       if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });
 
-      // A BOT CHOSEN, AND NO OTHER NAMED: its own chat answers. "@" rides along as it does in Xobe (the bot is told who it is
-      // for, and the person's turn says so); "/" naming ANOTHER bot goes through the door below and answers in this chat.
-      if (chosen && (read.bot === "any" || read.bot === chosen.slug)) {
-        return await own(chosen, {
-          message, shown: said, ...(read.forName ? { forName: read.forName } : {}), ...(sent.length ? { attachments: sent } : {}),
-        });
-      }
-
       // A PICTURE, ASKED FOR: made by the picture engine and kept as the cinema bot's answer, with the picture on its turn.
       // Read off the words alone (botsBots/pictureAsk.ts, no model), and narrowly, because a picture costs money.
       const engine = parts.pictures?.() ?? null;
       // A follow-up about the photo they just sent ("turn it into a cartoon") sends no photo of its own: the thread's last one is meant.
       const sentPhotos = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
       const photoIds = sentPhotos.length ? sentPhotos : threadPhotos(before);
-      // Xobe's own: with a bot chosen, that bot (or the one "/" named) answers as it would on its own page.
-      if (!chosen && engine && !asker && isPictureAsk(read.message || said, { photos: photoIds.length })) {
+      if (engine && !asker && isPictureAsk(read.message || said, { photos: photoIds.length })) {
         let text: string, images: Array<{ id: string; type: string }> = [];
         try {
           const made = await engine.make(s.user.id, { words: read.message || said, photoIds });
@@ -381,7 +331,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // here: it goes through the door below, where the bot has the book's own tools.
       const book = parts.book?.() ?? null;
       // Not with "@": words meant for someone else are the bot's to read, not a line for the book.
-      if (!chosen && book && !files.length && !asker && !read.forName) {
+      if (book && !files.length && !asker && !read.forName) {
         const q = await book.quick(s.user.id, read.message || said, { now: Date.now(), tz: tzOf(b) }).catch(() => null);
         if (q) {
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
@@ -401,7 +351,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // A tapped choice is the answer to a bot's question and goes back to it, unless the label tapped is itself an order
       // ("Order ghee podi idli"): then it is read as an order like typed words, and only that (no short follow-up for a tap).
       const tappedOrder = !!asker && asker === TALK_SLUG && readOrderAsk(read.message || said) != null;
-      if (!chosen && orders && !files.length && (!asker || tappedOrder)) {
+      if (orders && !files.length && (!asker || tappedOrder)) {
         const tz = tzOf(b);
         // Only a phone can read the site's own search for a thing they name: the same reading of the client the door gets.
         const phone = b.device !== "desktop";
@@ -482,7 +432,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         .filter((i): i is { id: string; type: string } => !!i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string" && typeof (i as { type?: unknown }).type === "string")
         .slice(0, 4).map((i) => ({ id: i.id, type: i.type }));
       const text = String(shell.text ?? j.result?.text ?? "");
-      const turns = await s.chat.keepDoor(s.user.id, thread, {
+      const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
         said, text, by, did,
         ...(opens.length ? { opens } : {}),

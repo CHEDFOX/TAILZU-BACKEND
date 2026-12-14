@@ -237,13 +237,10 @@ describe("the screens", () => {
     expect(noKeep(withIt)).toBe(noKeep(without));
   });
 
-  it("Talk with a bot chosen keeps its words in that bot's chat box", async () => {
-    const api = { ...(TALK_EMPTY_API as Record<string, unknown>), "GET /v1/botsapp/talk?limit=40&in=plan": { turns: [], session: null, people: [], commands: [], in: { slug: "plan", name: "Nudj" } } };
-    const s = await build(() => true, { in: "plan" }, api);
-    expect(keeps(s.root)).toEqual([{ type: "MentionField", keep: { box: "chat.plan", path: "/v1/botsapp/drafts/chat.plan" } }]);
-    const off = await build((c) => c !== DRAFT_KEEP_CAPABILITY, { in: "plan" }, api);
-    expect(keeps(off.root)).toEqual([]);
-    expect(noKeep(s)).toBe(noKeep(off));
+  it("Talk opened with `in` (an old link to a bot) keeps its words in Xobe's box: there is no bot's own chat on Talk", async () => {
+    const s = await build(() => true, { in: "plan" });
+    expect(keeps(s.root)).toEqual([{ type: "MentionField", keep: { box: "talk", path: "/v1/botsapp/drafts/talk" } }]);
+    expect(JSON.stringify(s)).not.toContain("chat.plan");
   });
 
   describe("a bot's own chat", () => {

@@ -824,8 +824,8 @@ describe("Talk's voice conversation, live first", () => {
     screenId: SCREENS.talk, client: "phone", params, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
     can: new Set(can), desk: { pages: false, notes: false }, platform: "ios",
   }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
-  const direct = (can: string[], live: boolean, bot: { slug: string; name: string } | null = null) =>
-    talkVoice(ctxFor(SCREENS.talk, "phone", sampleLive(), { can: new Set(can) }), { live, bot })!;
+  const direct = (can: string[], live: boolean) =>
+    talkVoice(ctxFor(SCREENS.talk, "phone", sampleLive(), { can: new Set(can) }), { live })!;
 
   it("a phone with VoiceRealtime, Talk's live conversation on: vCall is the voiceCall with Talk's paths, all under v", () => {
     const a = direct(RT, true).actions as Record<string, Any>;
@@ -841,9 +841,7 @@ describe("Talk's voice conversation, live first", () => {
     expect(JSON.stringify(a.vTap)).toContain('"onGranted":"vCall"');
     expect(JSON.stringify(a.vTap)).toContain('"path":"v.mode","value":"rt"');
     expect((direct(RT, true).state as Any)[VOICE]).toMatchObject({ phase: "off", mode: "rt", rt: { spoke: false } });
-    // With a bot chosen, the bot is in the path.
-    const gym = specs((direct(RT, true, { slug: "gym-bot", name: "Gym bot" }).actions as Any).vCall).find((x) => x.kind === "voiceCall")!;
-    expect(gym.path).toBe("/v1/botsapp/talk/live/gym-bot/330");
+    // Always Xobe's: there is no bot chosen on Talk to put in the path (Xobe is the one door).
   });
 
   it("the fallback reaches the turn loop with no tap: turns mode, then listen", () => {

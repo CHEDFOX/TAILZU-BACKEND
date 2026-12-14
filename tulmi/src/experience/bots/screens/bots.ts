@@ -58,8 +58,7 @@ import { wallPage, type WallData } from "./bots/wall.js";
 import { wallBotPage, wallMePage, wallPostPage, wallRoomPage } from "./bots/wallPages.js";
 import { wallLookPage } from "./bots/wallLook.js";
 import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage, RoomPage as WallRoomPage } from "../../../wall/index.js";
-import { talkKey } from "./bots/botSessions.js";
-import { openTalkTo } from "./shell/modeHead.js";
+import { sayToXobe, talkKey } from "./bots/botSessions.js";
 import { botsStartPage } from "./bots/botsStart.js";
 import { oraclePage, type OracleSkyView, type OraclePageData } from "./bots/oraclePage.js";
 import type { CircleView } from "../../../oracle/people.js";
@@ -191,9 +190,9 @@ function botPhone(ctx: BotsCtx, d: BotPageData) {
       mono(apiLine(bot.slug)),
     ], { gap: 8, paddingVertical: 14, paddingHorizontal: 16 }, open(SCREENS.keys, { slug: bot.slug }))]),
   ];
-  // ONE CHAT WITH EACH BOT, talked to on Talk with the bot chosen (screens/bots/botSessions.ts talkKey): the page says what
-  // the bot is FOR and a few things to say — each sent to its chat, which then opens — and its foot is the way in.
-  const say = (words: string) => call("POST", `${A}/chat/${enc(bot.slug)}`, { message: words }, { ok: openTalkTo(bot.slug), fail: toast("Couldn't send that. Try again.", true) });
+  // XOBE IS THE ONE DOOR (screens/bots/botSessions.ts): the page says what the bot is FOR and a few things to say — each said to
+  // Xobe with this bot named, and Xobe then opened — and its foot is Xobe's doorway.
+  const say = (words: string) => sayToXobe(ctx, bot.slug, words, toast("Couldn't send that. Try again.", true));
   return page(ctx, {
     title: bot.name, nav: bot.slug,
     state: { ...(bot.skills.health ? HEALTH_PAGE_STATE : {}) },
