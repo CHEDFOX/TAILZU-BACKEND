@@ -35,7 +35,7 @@ process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_ANON_KEY = "anon";
 process.env.STATIC_BEARER_TOKENS = Object.values(T).join(",");
 process.env.CONNECTORS = "true";
-process.env.CONNECTORS_ENABLED_IDS = "notion, linear, github, atlassian, asana, zapier";
+process.env.CONNECTORS_ENABLED_IDS = "github, higgsfield, zapier, google-calendar, google-docs, google-tasks";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
 // The reviewer is a user the server knows by id, and a static token's id is
@@ -293,7 +293,7 @@ describe("who gets it, through the server", () => {
     expect(stepIds(phone)).toEqual(STEPS.ios);
     expect(phone.root.props.of).toBe(10);
     // The five tiles are the catalog's own apps that sign in: Zapier takes a link.
-    expect(phone.state.n).toEqual({ notion: "Notion", linear: "Linear", github: "GitHub", atlassian: "Jira and Confluence", asana: "Asana" });
+    expect(phone.state.n).toEqual({ github: "GitHub", higgsfield: "Higgsfield", "google-calendar": "Google Calendar", "google-docs": "Google Docs", "google-tasks": "Google Tasks" });
     expect(phone.state.langs).toEqual(["hinglish", "hi", "en"]);
     expect(phone.state.step).toBe(0);
 
@@ -839,8 +839,8 @@ describe("Connect your apps", () => {
     expect(JSON.stringify(step)).not.toContain('"Notion"');
     expect(find(step, (n) => n.bind?.content === "n.notion").length).toBeGreaterThan(0);
     // An app with its company's logo wears that (appIcons.ts); the one without keeps its letter, from state.
-    expect(find(step, (n) => n.bind?.content === "ini.notion")).toHaveLength(0);
-    expect(find(step, (n) => n.type === "Image" && String(n.props?.source?.url).includes("/icons/notion.png")).length).toBeGreaterThan(0);
+    expect(find(step, (n) => n.bind?.content === "ini.github")).toHaveLength(0);
+    expect(find(step, (n) => n.type === "Image" && String(n.props?.source?.url).includes("/icons/github.png")).length).toBeGreaterThan(0);
     expect(s.state.ini.notion).toBe("N");
     const bare = screen({ assistant: { apps: [notion("granola", "Granola")], names: {} } });
     expect(find((bare.root.children as N[])[STEPS.ios.indexOf("apps")]!, (n) => n.bind?.content === "ini.granola").length).toBeGreaterThan(0);

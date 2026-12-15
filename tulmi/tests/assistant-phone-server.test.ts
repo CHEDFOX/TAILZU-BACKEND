@@ -14,7 +14,7 @@ process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_ANON_KEY = "anon";
 process.env.STATIC_BEARER_TOKENS = "test-static-token-0123456789";
 process.env.CONNECTORS = "true";
-process.env.CONNECTORS_ENABLED_IDS = "notion, zapier";
+process.env.CONNECTORS_ENABLED_IDS = "higgsfield, zapier";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
 const { buildApp } = await import("../src/server.js");
@@ -34,8 +34,8 @@ describe("the phone's assistant screens, through the server", () => {
     const r = await screen("assistant_apps");
     expect(r.statusCode).toBe(200);
     const body = r.body;
-    for (const w of ["Suggested for you", "Notion", "Zapier", "Connect"]) expect(body, w).toContain(w);
-    expect(body).toContain('"path":"/v1/connectors/notion/connect"');
+    for (const w of ["Suggested for you", "Higgsfield", "Zapier", "Connect"]) expect(body, w).toContain(w);
+    expect(body).toContain('"path":"/v1/connectors/higgsfield/connect"');
     expect(body).toContain('"url":"$state.link.authorizeUrl"');
     expect(body).not.toContain("I can’t reach your apps just yet.");
     // Apps added by link are off here (CUSTOM_CONNECTORS): none of their parts are sent.

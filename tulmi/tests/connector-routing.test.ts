@@ -64,28 +64,6 @@ const t = (name: string, description: string, args: Record<string, string> = {})
 
 /** Stand-ins for the MCP apps' tools, in the shape their servers publish. */
 const MCP_TOOLS: Record<string, ToolInfo[]> = {
-  notion: [
-    t("notion-search", "Search the Notion workspace and connected sources for pages and databases.", { query: "string" }),
-    t("notion-fetch", "Fetch a Notion page or database by its URL or id.", { id: "string" }),
-    t("notion-create-pages", "Create one or more Notion pages with properties and content.", { pages: "array" }),
-    t("notion-update-page", "Update a Notion page's properties or content.", { page_id: "string" }),
-    t("notion-move-pages", "Move pages or databases to a new parent.", { page_ids: "array" }),
-    t("notion-create-database", "Create a new Notion database.", { title: "string" }),
-    t("notion-create-comment", "Add a comment to a page.", { page_id: "string" }),
-    t("notion-get-comments", "List the comments on a page.", { page_id: "string" }),
-    t("notion-get-users", "List the users in the workspace."),
-  ],
-  linear: [
-    t("list_issues", "List issues in the user's Linear workspace.", { query: "string" }),
-    t("get_issue", "Retrieve a Linear issue by id.", { id: "string" }),
-    t("create_issue", "Create a new Linear issue.", { title: "string", team: "string" }),
-    t("update_issue", "Update an existing Linear issue.", { id: "string" }),
-    t("create_comment", "Create a comment on a Linear issue.", { issueId: "string", body: "string" }),
-    t("list_projects", "List projects in the user's Linear workspace."),
-    t("list_cycles", "List the cycles of a team."),
-    t("list_teams", "List teams in the user's Linear workspace."),
-    t("list_issue_statuses", "List the issue statuses of a team."),
-  ],
   github: [
     t("search_repositories", "Search for GitHub repositories.", { query: "string" }),
     t("get_file_contents", "Get the contents of a file or directory from a GitHub repository.", { owner: "string", repo: "string", path: "string" }),
@@ -97,25 +75,10 @@ const MCP_TOOLS: Record<string, ToolInfo[]> = {
     t("list_commits", "Get list of commits of a branch in a GitHub repository.", { owner: "string", repo: "string" }),
     t("create_branch", "Create a new branch in a GitHub repository.", { owner: "string", repo: "string", branch: "string" }),
   ],
-  atlassian: [
-    t("searchJiraIssuesUsingJql", "Search Jira issues using JQL.", { jql: "string" }),
-    t("getJiraIssue", "Get the details of a Jira issue by its key.", { issueIdOrKey: "string" }),
-    t("createJiraIssue", "Create a new Jira issue in a project.", { projectKey: "string", summary: "string" }),
-    t("editJiraIssue", "Update the fields of a Jira issue.", { issueIdOrKey: "string" }),
-    t("transitionJiraIssue", "Move a Jira issue to another status.", { issueIdOrKey: "string" }),
-    t("addCommentToJiraIssue", "Add a comment to a Jira issue.", { issueIdOrKey: "string", body: "string" }),
-    t("searchConfluenceUsingCql", "Search Confluence pages using CQL.", { cql: "string" }),
-    t("getConfluencePage", "Get a Confluence page by id.", { pageId: "string" }),
-    t("createConfluencePage", "Create a new Confluence page.", { spaceId: "string", title: "string" }),
-    t("updateConfluencePage", "Update an existing Confluence page.", { pageId: "string" }),
-  ],
-  asana: [
-    t("asana_search_tasks", "Search tasks in a workspace.", { text: "string" }),
-    t("asana_get_task", "Get the details of a task.", { task_id: "string" }),
-    t("asana_create_task", "Create a new task in a project.", { name: "string" }),
-    t("asana_update_task", "Update a task: its name, due date, assignee or completion.", { task_id: "string" }),
-    t("asana_get_projects", "List the projects in a workspace."),
-    t("asana_list_workspaces", "List the workspaces the user can reach."),
+  higgsfield: [
+    t("generate_image", "Generate an image from a text prompt, optionally with reference images.", { prompt: "string" }),
+    t("generate_video", "Generate a video from a text prompt or an image.", { prompt: "string" }),
+    t("jobs_wait", "Wait for generation jobs to finish and return their results.", { job_ids: "array" }),
   ],
   zapier: [
     t("slack_send_channel_message", "Post a message to a Slack channel.", { channel: "string", text: "string" }),
@@ -124,90 +87,6 @@ const MCP_TOOLS: Record<string, ToolInfo[]> = {
     t("google_calendar_quick_add_event", "Create a Google Calendar event from a sentence.", { text: "string" }),
     t("google_calendar_find_events", "Find events in Google Calendar.", { search_term: "string" }),
     t("google_sheets_create_spreadsheet_row", "Add a row to a Google Sheets spreadsheet.", { spreadsheet: "string" }),
-  ],
-  todoist: [
-    t("todoist-create-task", "Create a task in Todoist, with a due date and time.", { content: "string", due_string: "string" }),
-    t("todoist-list-uncompleted-tasks", "List the uncompleted tasks, optionally filtered by project or due date.", { filter: "string" }),
-    t("todoist-update-task", "Update a task's content or due date.", { task_id: "string" }),
-    t("todoist-mark-task-completed", "Mark a task as completed.", { task_id: "string" }),
-    t("todoist-delete-task", "Delete a task.", { task_id: "string" }),
-    t("todoist-list-projects", "List the user's projects."),
-  ],
-  calendly: [
-    t("list_event_types", "List the user's Calendly event types."),
-    t("list_scheduled_events", "List the meetings booked with the user.", { min_start_time: "string" }),
-    t("get_available_times", "Get the open times for an event type.", { event_type: "string" }),
-    t("create_scheduling_link", "Create a single-use scheduling link for an event type.", { event_type: "string" }),
-    t("cancel_event", "Cancel a scheduled event.", { uuid: "string" }),
-  ],
-  granola: [
-    t("query_granola_meetings", "Ask a question about the user's meetings and get an answer from their notes.", { query: "string" }),
-    t("list_meetings", "List recent meetings with their titles and dates."),
-    t("get_meetings", "Get the notes of meetings by id.", { ids: "array" }),
-    t("get_meeting_transcript", "Get the transcript of a meeting.", { id: "string" }),
-  ],
-  otter: [
-    t("search", "Search the user's Otter meetings.", { query: "string" }),
-    t("fetch", "Get a meeting's transcript and summary.", { id: "string" }),
-  ],
-  fireflies: [
-    t("fireflies_get_transcripts", "List meeting transcripts.", { keyword: "string" }),
-    t("fireflies_get_transcript", "Get one meeting transcript.", { id: "string" }),
-    t("fireflies_get_summary", "Get a meeting's summary and action items.", { id: "string" }),
-    t("fireflies_share_meeting", "Share a meeting with people by email.", { id: "string", emails: "array" }),
-  ],
-  evernote: [
-    t("search_notes", "Search notes by words.", { query: "string" }),
-    t("get_note", "Read a note.", { guid: "string" }),
-    t("create_note", "Create a note in a notebook.", { title: "string", content: "string" }),
-    t("list_notebooks", "List the user's notebooks."),
-  ],
-  clickup: [
-    t("clickup_search", "Search tasks, lists and docs in the workspace.", { query: "string" }),
-    t("clickup_create_task", "Create a task in a list.", { name: "string", list_id: "string" }),
-    t("clickup_update_task", "Update a task.", { task_id: "string" }),
-    t("clickup_get_tasks", "Get the tasks of a list, with due dates.", { list_id: "string" }),
-    t("clickup_create_doc", "Create a doc.", { name: "string" }),
-  ],
-  trello: [
-    t("get_boards", "List the user's boards."),
-    t("get_cards_by_list", "List the cards on a list.", { listId: "string" }),
-    t("add_card_to_list", "Add a card to a list.", { listId: "string", name: "string" }),
-    t("move_card", "Move a card to another list.", { cardId: "string", listId: "string" }),
-    t("get_lists", "List the lists on a board.", { boardId: "string" }),
-  ],
-  calcom: [
-    t("get_bookings", "List the user's bookings.", { status: "string" }),
-    t("create_booking", "Book a slot on an event type.", { eventTypeId: "number", start: "string" }),
-    t("reschedule_booking", "Move a booking to a new time.", { uid: "string", start: "string" }),
-    t("cancel_booking", "Cancel a booking.", { uid: "string" }),
-    t("get_available_slots", "Get the open slots of an event type.", { eventTypeId: "number" }),
-  ],
-  airtable: [
-    t("list_bases", "List the bases the user can reach."),
-    t("list_tables", "List the tables of a base.", { baseId: "string" }),
-    t("search_records", "Search records in a table.", { baseId: "string", tableId: "string", query: "string" }),
-    t("create_record", "Create a record in a table.", { baseId: "string", tableId: "string" }),
-    t("update_records", "Update records in a table.", { baseId: "string", tableId: "string" }),
-  ],
-  monday: [
-    t("get_board_items", "Get the items on a board.", { boardId: "number" }),
-    t("create_item", "Create an item on a board.", { boardId: "number", name: "string" }),
-    t("change_item_column_values", "Update an item's columns.", { itemId: "number" }),
-    t("search", "Search boards and items.", { query: "string" }),
-  ],
-  make: [
-    t("scenarios_list", "List the on-demand scenarios the user built in Make."),
-    t("scenarios_run", "Run an on-demand scenario.", { scenarioId: "number" }),
-  ],
-  composio: [
-    t("COMPOSIO_SEARCH_TOOLS", "Find the actions of the user's linked apps for a task.", { use_case: "string" }),
-    t("COMPOSIO_MULTI_EXECUTE_TOOL", "Run one or more actions of the user's linked apps.", { tools: "array" }),
-    t("COMPOSIO_MANAGE_CONNECTIONS", "See or link the user's apps.", { toolkits: "array" }),
-  ],
-  pipedream: [
-    t("list_workflows", "List the user's Pipedream workflows."),
-    t("run_workflow", "Trigger a workflow with a payload.", { workflow_id: "string" }),
   ],
 };
 
@@ -457,18 +336,11 @@ describe("connector routing: the tool of an MCP app", () => {
 
   it("names the tool that finds the id a change needs, on the pick: line itself", () => {
     expect(lineFor("move my 3pm meeting to 5", ["google-calendar"])).toBe("pick: google-calendar.move_event (get its id with google-calendar.list_events first)");
-    expect(lineFor("close the bug about the dark mode toggle", WORK_APPS)).toBe("pick: linear.update_issue (get its id with linear.list_issues first)");
-    // The meetings booked with them, not the kinds of meeting they offer.
-    expect(lineFor("cancel my calendly meeting with Sam tomorrow", ["calendly"])).toBe("pick: calendly.cancel_event (get its id with calendly.list_scheduled_events first)");
-    // Confluence's search for a Confluence page, not Jira's.
-    expect(lineFor("update the roadmap page in confluence", ["atlassian"])).toBe("pick: atlassian.updateConfluencePage (get its id with atlassian.searchConfluenceUsingCql first)");
-    expect(lineFor("move the logo card to done on trello", ["trello"])).toBe("pick: trello.move_card (get its id with trello.get_cards_by_list first)");
     // A new thing needs no id.
     expect(lineFor("add dentist tomorrow at 4", ["google-calendar"])).toBe("pick: google-calendar.create_event");
   });
 });
 
-const WORK_APPS = ["google-calendar", "notion", "linear", "granola", "zapier"];
 
 describe("connector routing: an app the person added by link", () => {
   const acme = customDef({ id: "c_00000000-0000-4000-8000-0000000000a1", userId: "u", name: "Acme CRM", url: "https://mcp.acme.example/mcp", auth: "none", clientId: null, clientSecretEnc: null, clientIssuer: null });

@@ -43,7 +43,7 @@ process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_ANON_KEY = "anon";
 process.env.STATIC_BEARER_TOKENS = Object.values(T).join(",");
 process.env.CONNECTORS = "true";
-process.env.CONNECTORS_ENABLED_IDS = "notion, linear, github, atlassian, asana, zapier";
+process.env.CONNECTORS_ENABLED_IDS = "github, higgsfield, zapier, google-calendar, google-docs, google-tasks";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
 const { resolveUser } = await import("../src/auth/supabase.js");
@@ -389,7 +389,7 @@ describe("through the server", () => {
     const withApps = await askScreen(T.fresh, [...DECLARED, "ActionUrl"]);
     expect(stepIds(withApps)).toEqual(["welcome", "languages", "keyboard", "try", "yours", "apps", "careful", "done"]);
     // The apps come from the server, read fresh, as for the stage's build.
-    expect(withApps.state.n).toEqual({ notion: "Notion", linear: "Linear", github: "GitHub", atlassian: "Jira and Confluence", asana: "Asana" });
+    expect(withApps.state.n).toEqual({ github: "GitHub", higgsfield: "Higgsfield", "google-calendar": "Google Calendar", "google-docs": "Google Docs", "google-tasks": "Google Tasks" });
     // Today's first step for a build that is not either.
     expect((await askScreen(T.fresh, OLD)).screenId).toBe("onboarding");
     expect((await askScreen(T.fresh, DECLARED, { formFactor: "desktop" })).screenId).toBe("onboarding");

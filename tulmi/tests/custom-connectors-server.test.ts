@@ -17,7 +17,7 @@ process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_ANON_KEY = "anon";
 process.env.STATIC_BEARER_TOKENS = "test-static-token-0123456789";
 process.env.CONNECTORS = "true";
-process.env.CONNECTORS_ENABLED_IDS = "notion, linear";
+process.env.CONNECTORS_ENABLED_IDS = "higgsfield, github";
 process.env.CUSTOM_CONNECTORS = "true";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
@@ -36,7 +36,7 @@ describe("apps added by link, switched on, through the server", () => {
 
   it("wants a session for every route of theirs", async () => {
     for (const [method, url] of [
-      ["GET", "/v1/connectors/directory?q=notion"], ["POST", "/v1/connectors/custom"], ["DELETE", "/v1/connectors/custom/c_x"],
+      ["GET", "/v1/connectors/directory?q=higgsfield"], ["POST", "/v1/connectors/custom"], ["DELETE", "/v1/connectors/custom/c_x"],
       ["GET", "/v1/connectors/c_x/tools"], ["POST", "/v1/connectors/c_x/tools/policy"], ["POST", "/v1/connectors/c_x/tools/accept"],
     ] as const) {
       expect((await app.inject({ method, url, ...(method === "POST" ? { payload: {} } : {}) })).statusCode, `${method} ${url}`).toBe(401);
@@ -44,9 +44,9 @@ describe("apps added by link, switched on, through the server", () => {
   });
 
   it("More apps answers with our own app first, before any sync has run", async () => {
-    const res = await app.inject({ method: "GET", url: "/v1/connectors/directory?q=notion", headers: auth });
+    const res = await app.inject({ method: "GET", url: "/v1/connectors/directory?q=higgsfield", headers: auth });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ q: "notion", count: 1, apps: [{ id: "notion", source: "catalog", name: "Notion" }] });
+    expect(res.json()).toMatchObject({ q: "higgsfield", count: 1, apps: [{ id: "higgsfield", source: "catalog", name: "Higgsfield" }] });
   });
 
   it("the phone's Connected apps has Add by link and the search", async () => {

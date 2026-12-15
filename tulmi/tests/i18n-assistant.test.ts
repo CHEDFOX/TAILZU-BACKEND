@@ -39,24 +39,24 @@ const { EN, HG, hinglishSeeds, wordsFor } = await import("../src/connectors/word
 
 const ctx = (extra: Record<string, unknown>) =>
   ({ personality: {}, language: "hinglish", formFactor: "desktop", can: new Set(["DeskShell", "DeskConnectors"]), ...extra }) as never;
-const notion = { id: "notion", name: "Notion", category: "Docs", oneLine: "Pages.", auth: "oauth", connected: true, level: "draft", auto: [] };
+const higgsfield = { id: "higgsfield", name: "Higgsfield", category: "Docs", oneLine: "Pages.", auth: "oauth", connected: true, level: "draft", auto: [] };
 
 describe("the assistant's words", () => {
   it("every English line has its Hinglish", () => {
     expect(Object.keys(HG).sort()).toEqual(Object.keys(EN).sort());
     expect(wordsFor("hinglish")("a2.q", { app: "Gmail" })).toBe("Gmail mein main kitna kar sakta hoon?");
     expect(wordsFor("en")("a2.q", { app: "Gmail" })).toBe("How far can I go in Gmail?");
-    expect(hinglishSeeds(["Notion"]).get("Disconnect Notion")).toBe("Notion hatao");
+    expect(hinglishSeeds(["Higgsfield"]).get("Disconnect Higgsfield")).toBe("Higgsfield hatao");
   });
 
   it("a Hinglish profile reads the design's words on the desk, and the model is not asked for them", async () => {
     seen.items.length = 0;
-    const s = buildScreen("desk_settings", ctx({ assistant: { apps: [notion], names: { notion: "Notion" } } }))!;
+    const s = buildScreen("desk_settings", ctx({ assistant: { apps: [higgsfield], names: { higgsfield: "Higgsfield" } } }))!;
     const json = JSON.stringify(await localize(s, "hinglish"));
-    for (const w of ["Jude hue apps", "Jud gaya", "Dekh sakta hoon", "Draft kar sakta hoon", "Bhej sakta hoon", "Notion mein main kitna kar sakta hoon?", "Notion hatao", "Main draft likhta hoon. Kuch bahar nahi jaata."]) {
+    for (const w of ["Jude hue apps", "Jud gaya", "Dekh sakta hoon", "Draft kar sakta hoon", "Bhej sakta hoon", "Higgsfield mein main kitna kar sakta hoon?", "Higgsfield hatao", "Main draft likhta hoon. Kuch bahar nahi jaata."]) {
       expect(json, w).toContain(w);
     }
-    for (const w of ["Connected apps", "Can look", "How far can I go in Notion?", "Disconnect Notion"]) expect(seen.items, w).not.toContain(w);
+    for (const w of ["Connected apps", "Can look", "How far can I go in Higgsfield?", "Disconnect Higgsfield"]) expect(seen.items, w).not.toContain(w);
   });
 
   it("the Tasks page too", async () => {

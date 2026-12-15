@@ -1,5 +1,23 @@
 # Being built right now (read before you start)
 
+## 15 Dec: A SHORT LIST OF SITES AND APPS TO CONNECT, SERVER ONLY (no app update)
+
+Sites: the directory is cut from 1,148 to 280 (`tulmi/src/sites/directory/*.ts`): in each country its three most asked-for
+sites for food, quick commerce and groceries, stays and fashion, its own Amazon and Airbnb, and the valued global ones
+(Netflix, Prime Video, Spotify, YouTube, Booking.com, Agoda, Uber, Uber Eats, Apple, Zara, H&M, Nike, SHEIN, DHL). The six
+known in full are unchanged. The suggested list is still by the person's country. The tiles of the removed sites are gone
+(`icons/sites/`, `siteLogoData.ts`). A person can still connect a site that is not listed by typing its address
+(docs/sites.md "The manners" 4): not changed here.
+Apps: the catalog is GitHub, Higgsfield (new: `https://mcp.higgsfield.ai/mcp`, OAuth, `verified: false`, try once live),
+Zapier and Google's own. Notion, Linear, Jira and Confluence, Asana, Todoist, Calendly, Cal.com, Granola, Otter, Fireflies,
+Evernote, ClickUp, Trello, Airtable, Monday.com, Make, Composio and Pipedream are taken out, with their logos; a person who
+names one is told it is not in X0 Bot, and nothing stands in (intent.ts). An old id left in `CONNECTORS_ENABLED_IDS` is
+ignored. The no-sign-in hand-offs (Gmail, WhatsApp, Maps, UPI…) are unchanged. No migration.
+
+Holds: `tulmi/src/sites/directory/`, `src/connectors/catalog.ts`, `src/connectors/intent.ts`, `experience/appIconData.ts`,
+`scripts/make-app-icons.ts`, `icons/`, tests (site-directory, connectors-*, connector-routing, onboard, app-icons…), DEPLOY.md,
+docs/sites.md. Remove this item when it lands.
+
 ## 12 Dec: THE PHONE'S CHAT GOES ON IN ONE PLACE, SERVER ONLY (no app update)
 
 On the phone, a send is the chat going on, not a second pane over the box: what was sent (the thread's own bubble, words whole, and

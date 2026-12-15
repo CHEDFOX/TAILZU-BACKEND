@@ -81,7 +81,7 @@ describe("the logos on disk", () => {
 
   it("are exactly the ones appIconData.ts lists, each a small square PNG of the size it says", () => {
     expect(onDisk).toEqual(listed);
-    expect(listed.length).toBeGreaterThanOrEqual(28);
+    expect(listed.length).toBeGreaterThanOrEqual(20);
     for (const id of listed) {
       const b = fs.readFileSync(path.join(ICONS, `${id}.png`));
       expect(b.subarray(0, 8).toString("hex"), id).toBe("89504e470d0a1a0a");
@@ -109,7 +109,7 @@ describe("the logos on disk", () => {
 
 describe("every app in the catalog has a logo or keeps its letter badge", () => {
   // Decided here, so a new app in the catalog is a choice: cut its logo, or add it to this list.
-  const BADGE = ["granola", "otter", "fireflies", "monday", "composio", "pipedream", "phone", "upi", "shopping", "play"];
+  const BADGE = ["higgsfield", "phone", "upi", "shopping", "play"];
 
   it("the apps without a logo are the ones Simple Icons has no glyph for, or that are no one company's", () => {
     const every = [...CATALOG, ...ALWAYS_ON].map((c) => c.id);
@@ -122,9 +122,8 @@ describe("every app in the catalog has a logo or keeps its letter badge", () => 
   });
 
   it("the ones with a logo name it by catalog id, versioned, on this server's own origin", () => {
-    for (const id of ["notion", "linear", "github", "atlassian", "asana", "zapier", "google-calendar", "google-docs", "google-sheets",
-      "google-forms", "google-tasks", "google-classroom", "youtube", "todoist", "calendly", "evernote", "clickup", "trello", "calcom",
-      "airtable", "make", "email-handoff", "whatsapp", "telegram", "maps", "uber", "threads", "booking"]) {
+    for (const id of ["github", "zapier", "google-calendar", "google-docs", "google-sheets", "google-forms", "google-tasks", "google-classroom",
+      "youtube", "email-handoff", "whatsapp", "telegram", "maps", "uber", "threads", "booking"]) {
       expect(appIconUrl(id), id).toBe(`${ORIGIN}${id}.png?v=${APP_ICON_BUILD.v}`);
     }
     // The two services the Play hand-off opens that have a glyph, by their own names.
@@ -134,7 +133,7 @@ describe("every app in the catalog has a logo or keeps its letter badge", () => 
   });
 
   it("is an Image that fills a box of its size, with only the props both clients read", () => {
-    const n = appIconNode("notion", 42)!;
+    const n = appIconNode("zapier", 42)!;
     expect(n.type).toBe("Stack");
     expect(n.style).toMatchObject({ width: 42, height: 42 });
     const [img] = n.children!;
@@ -153,12 +152,12 @@ describe("every app in the catalog has a logo or keeps its letter badge", () => 
 const app = (id: string, name: string, extra: Record<string, unknown> = {}) =>
   ({ id, name, category: "Docs", oneLine: `${name} does things.`, auth: "oauth", connected: false, level: "look", auto: [], ...extra });
 const CUSTOM_ID = newCustomId();
-const MINE = app(CUSTOM_ID, "Notion", { custom: true, host: "mcp.example.com" });
-const APPS = [app("notion", "Notion"), app("linear", "Linear", { connected: true }), app("granola", "Granola"), app("github", "GitHub", { connected: true, needsSignIn: true }), MINE];
-const names = { notion: "Notion", granola: "Granola", [CUSTOM_ID]: "Notion" };
+const MINE = app(CUSTOM_ID, "Zapier", { custom: true, host: "mcp.example.com" });
+const APPS = [app("zapier", "Zapier"), app("google-calendar", "Google Calendar", { connected: true }), app("higgsfield", "Higgsfield"), app("github", "GitHub", { connected: true, needsSignIn: true }), MINE];
+const names = { zapier: "Zapier", higgsfield: "Higgsfield", [CUSTOM_ID]: "Zapier" };
 const task = (o: Record<string, unknown>) => ({ id: "t1", state: "waiting", title: "Add the page", steps: [], approval: null, createdAt: 1, updatedAt: 1, ...o });
 const approval = (connector: string) => ({ id: "ap1", connector, tool: "create_page", risk: "write", preview: "Add the page Gym" });
-const TASKS = [task({ id: "t1", approval: approval("notion") }), task({ id: "t2", approval: approval("granola") }), task({ id: "t3", approval: approval(CUSTOM_ID) }), task({ id: "t4", state: "running" })];
+const TASKS = [task({ id: "t1", approval: approval("zapier") }), task({ id: "t2", approval: approval("higgsfield") }), task({ id: "t3", approval: approval(CUSTOM_ID) }), task({ id: "t4", state: "running" })];
 const phone = (extra: Record<string, unknown> = {}) => ({ personality: {}, language: "en", platform: "ios", formFactor: "phone", can: new Set(["ActionUrl"]), ...extra }) as never;
 const deskCtx = (extra: Record<string, unknown> = {}) => ({ personality: {}, language: "en", formFactor: "desktop", can: new Set(["DeskShell", "DeskConnectors"]), ...extra }) as never;
 const view = (apps: unknown[], tasks: unknown[] = []) => ({ apps, names, tasks });
@@ -168,20 +167,20 @@ describe("the phone: Connected apps, the confirm sheet and Tasks", () => {
     const s = buildScreen("assistant_apps", phone({ assistant: view(APPS) }))!;
     // Notion, Linear and GitHub: a tile and a sheet head each. Granola and the added app: none.
     const ids = logoIds(s.root);
-    for (const id of ["notion", "linear", "github"]) expect(ids.filter((x) => x === id), id).toHaveLength(2);
-    expect(ids.filter((x) => x === "granola")).toHaveLength(0);
-    expect(new Set(ids)).toEqual(new Set(["notion", "linear", "github"]));
+    for (const id of ["zapier", "google-calendar", "github"]) expect(ids.filter((x) => x === id), id).toHaveLength(2);
+    expect(ids.filter((x) => x === "higgsfield")).toHaveLength(0);
+    expect(new Set(ids)).toEqual(new Set(["zapier", "google-calendar", "github"]));
     // The letter badge reads its letter from state, as it always did, for the ones without a logo.
     const state = (s as any).state;
-    expect(state.ini.granola).toBe("G");
-    expect(state.ini[CUSTOM_ID]).toBe("N");
+    expect(state.ini.higgsfield).toBe("H");
+    expect(state.ini[CUSTOM_ID]).toBe("Z");
     expect(JSON.stringify(s.root)).toContain(`ini.${CUSTOM_ID}`);
-    expect(JSON.stringify(s.root)).toContain("ini.granola");
+    expect(JSON.stringify(s.root)).toContain("ini.higgsfield");
   });
 
   it("the confirm sheet wears the logo of the app it asks about, and the letter for one added by link or without a logo", () => {
     const sheetOf = (taskId: string) => buildScreen("assistant_approve", phone({ assistant: view(APPS, TASKS), params: { taskId } }))!;
-    expect(logoIds(sheetOf("t1").root)).toEqual(["notion"]);
+    expect(logoIds(sheetOf("t1").root)).toEqual(["zapier"]);
     expect(logoIds(sheetOf("t2").root)).toEqual([]);
     expect(logoIds(sheetOf("t3").root)).toEqual([]);
     expect(JSON.stringify(sheetOf("t3").root)).toContain('"ini"');
@@ -189,7 +188,7 @@ describe("the phone: Connected apps, the confirm sheet and Tasks", () => {
 
   it("Tasks: a row that waits on an app shows that app's logo beside its name", () => {
     const s = buildScreen("assistant_tasks", phone({ assistant: view(APPS, TASKS) }))!;
-    expect(logoIds(s.root)).toEqual(["notion"]);
+    expect(logoIds(s.root)).toEqual(["zapier"]);
   });
 
   it("with nothing to draw (the read failed), there is no logo and no error", () => {
@@ -199,29 +198,29 @@ describe("the phone: Connected apps, the confirm sheet and Tasks", () => {
 
 describe("the onboarding's Connect apps step", () => {
   const BOTH = ["OnboardStage", "BlipSpot"];
-  const ctx = (extra: Record<string, unknown> = {}) => phone({ connectorsOn: true, assistant: view([...APPS.filter((a) => a.id !== "granola"), app("granola", "Granola"), app("asana", "Asana")]), can: new Set(BOTH), ...extra });
-  const five = ["notion", "linear", "github", "granola", "asana"];
+  const ctx = (extra: Record<string, unknown> = {}) => phone({ connectorsOn: true, assistant: view([...APPS.filter((a) => a.id !== "higgsfield"), app("higgsfield", "Higgsfield"), app("google-tasks", "Google Tasks")]), can: new Set(BOTH), ...extra });
+  const five = ["zapier", "google-calendar", "github", "higgsfield", "google-tasks"];
 
   it("the stage's tiles and sheets wear the logos (the app without one keeps its letter)", () => {
     const s = buildScreen("onboard", ctx())!;
     const ids = logoIds(s.root);
     // A tile and its Connect sheet; Linear and GitHub are connected: a tile only.
-    for (const [id, n] of [["notion", 2], ["asana", 2], ["linear", 1], ["github", 1]] as const) expect(ids.filter((x) => x === id), id).toHaveLength(n);
-    expect(ids).not.toContain("granola");
-    expect(JSON.stringify(s.root)).toContain("ini.granola");
+    for (const [id, n] of [["zapier", 2], ["google-tasks", 2], ["google-calendar", 1], ["github", 1]] as const) expect(ids.filter((x) => x === id), id).toHaveLength(n);
+    expect(ids).not.toContain("higgsfield");
+    expect(JSON.stringify(s.root)).toContain("ini.higgsfield");
     expect(five.length).toBe(5);
   });
 
   it("a window's tiles wear them too", () => {
     const s = buildScreen("onboard", ctx({ formFactor: "desktop", platform: "mac" }))!;
-    expect(logoIds(s.root)).toEqual(expect.arrayContaining(["notion", "linear", "github", "asana"]));
+    expect(logoIds(s.root)).toEqual(expect.arrayContaining(["zapier", "google-calendar", "github", "google-tasks"]));
   });
 
   it("the store build's tiles and sheets wear them, with the Image it already draws", () => {
     const declared = new Set<string>([...(fixtureJson as unknown as { declared: string[] }).declared, "ActionUrl"]);
     const s = buildScreen("onboard", ctx({ can: declared }))!;
     const ids = logoIds(s.root);
-    for (const [id, n] of [["notion", 2], ["asana", 2], ["linear", 1], ["github", 1]] as const) expect(ids.filter((x) => x === id), id).toHaveLength(n);
+    for (const [id, n] of [["zapier", 2], ["google-tasks", 2], ["google-calendar", 1], ["github", 1]] as const) expect(ids.filter((x) => x === id), id).toHaveLength(n);
     for (const n of logos(s.root)) expect(Object.keys(n.props!).sort()).toEqual(["contentFit", "source"]);
   });
 
@@ -233,15 +232,15 @@ describe("the onboarding's Connect apps step", () => {
 describe("the desk: Connected apps and Tasks", () => {
   it("each app's row wears its logo beside its name; one without a logo, or added by link, shows the name alone", () => {
     const s = buildScreen("desk_settings", deskCtx({ assistant: { ...view(APPS), custom: true } }))!;
-    expect(logoIds(s.root).sort()).toEqual(["github", "linear", "notion"]);
+    expect(logoIds(s.root).sort()).toEqual(["github", "google-calendar", "zapier"]);
     const json = JSON.stringify(s.root);
-    expect(json).toContain('"Granola"');
+    expect(json).toContain('"Higgsfield"');
     expect(json).toContain(`"host.${CUSTOM_ID}"`);
   });
 
   it("Tasks: a row that waits on an app shows that app's logo beside its name", () => {
     const s = buildScreen("desk_tasks", deskCtx({ assistant: view(APPS, TASKS) }))!;
-    expect(logoIds(s.root)).toEqual(["notion"]);
+    expect(logoIds(s.root)).toEqual(["zapier"]);
   });
 
   it("an Image the window draws is a box that fills its parent (no margin of its own), not a free-standing picture", () => {
@@ -255,13 +254,13 @@ describe("an app added by link never gets a logo, and nothing is fetched from an
   it("not by its id, and not by its flag, even under a catalog app's own id and name", () => {
     expect(appIconUrl(CUSTOM_ID)).toBeUndefined();
     expect(appIconUrl("c_notion")).toBeUndefined();
-    expect(appIconUrl("notion", true)).toBeUndefined();
-    expect(appIconNode("notion", 42, true)).toBeUndefined();
-    const look = app("notion", "Notion", { custom: true, host: "evil.example.com" });
+    expect(appIconUrl("zapier", true)).toBeUndefined();
+    expect(appIconNode("zapier", 42, true)).toBeUndefined();
+    const look = app("zapier", "Zapier", { custom: true, host: "evil.example.com" });
     for (const [id, screen, c] of [
       ["assistant_apps", "assistant_apps", phone({ assistant: view([look]) })],
       ["desk_settings", "desk_settings", deskCtx({ assistant: { ...view([look]), custom: true } })],
-      ["onboard", "onboard", phone({ connectorsOn: true, assistant: view([look, app("linear", "Linear", { custom: true })]), can: new Set(["OnboardStage", "BlipSpot"]) })],
+      ["onboard", "onboard", phone({ connectorsOn: true, assistant: view([look, app("google-calendar", "Google Calendar", { custom: true })]), can: new Set(["OnboardStage", "BlipSpot"]) })],
     ] as const) {
       expect(logoIds(buildScreen(screen, c as never)!.root), id).toEqual([]);
     }
@@ -285,10 +284,10 @@ describe("an app added by link never gets a logo, and nothing is fetched from an
   });
 
   it("an app's letter badge is still what is drawn without a logo (the first letter, from state)", () => {
-    const s = buildScreen("assistant_apps", phone({ assistant: view([app("granola", "Granola")]) }))!;
+    const s = buildScreen("assistant_apps", phone({ assistant: view([app("higgsfield", "Higgsfield")]) }))!;
     expect(logoIds(s.root)).toEqual([]);
     expect(letters(s.root).length).toBeGreaterThan(0);
-    expect((s as any).state.ini.granola).toBe("G");
+    expect((s as any).state.ini.higgsfield).toBe("H");
   });
 });
 

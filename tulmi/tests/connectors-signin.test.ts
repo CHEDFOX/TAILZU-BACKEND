@@ -325,7 +325,7 @@ describe("the provider: who we are, and what the auth server must be", () => {
   });
 
   it("is lenient only with a vetted catalog app at its vetted address", () => {
-    const notion = CATALOG.find((c) => c.id === "notion")!;
+    const notion = CATALOG.find((c) => c.id === "higgsfield")!;
     expect(providerOptions({}, notion).strict).toBe(false);
     expect(providerOptions({}, { ...notion, url: "https://evil.example/mcp" }).strict).toBe(true);
     expect(providerOptions({}, { ...notion, id: "c_123" }).strict).toBe(true);
@@ -334,7 +334,7 @@ describe("the provider: who we are, and what the auth server must be", () => {
   });
 
   it("offers our client document only at an https address with a path (the SDK would throw on any other)", () => {
-    const notion = CATALOG.find((c) => c.id === "notion")!;
+    const notion = CATALOG.find((c) => c.id === "higgsfield")!;
     expect(providerOptions({ clientMetadataUrl: CIMD }, notion).cimdUrl).toBe(CIMD);
     for (const bad of ["http://api.example.com/doc.json", "https://api.example.com/", "https://api.example.com", "nope", ""]) {
       expect(providerOptions({ clientMetadataUrl: bad }, notion).cimdUrl, bad).toBeUndefined();

@@ -43,11 +43,7 @@ interface Spec { id: string; slug: string; look: Look; }
 
 /** The catalog's ids (and the services the hand-offs open) that have a glyph. Everything else keeps the badge. */
 const SPECS: Spec[] = [
-  { id: "notion", slug: "notion", look: "light" },
-  { id: "linear", slug: "linear", look: "dark" },
   { id: "github", slug: "github", look: "dark" },
-  { id: "atlassian", slug: "atlassian", look: "dark" },
-  { id: "asana", slug: "asana", look: "dark" },
   { id: "zapier", slug: "zapier", look: "dark" },
   { id: "google-calendar", slug: "googlecalendar", look: "light" },
   { id: "google-docs", slug: "googledocs", look: "light" },
@@ -56,14 +52,6 @@ const SPECS: Spec[] = [
   { id: "google-tasks", slug: "googletasks", look: "light" },
   { id: "google-classroom", slug: "googleclassroom", look: "light" },
   { id: "youtube", slug: "youtube", look: "light" },
-  { id: "todoist", slug: "todoist", look: "dark" },
-  { id: "calendly", slug: "calendly", look: "dark" },
-  { id: "evernote", slug: "evernote", look: "dark" },
-  { id: "clickup", slug: "clickup", look: "dark" },
-  { id: "trello", slug: "trello", look: "dark" },
-  { id: "calcom", slug: "caldotcom", look: "dark" },
-  { id: "airtable", slug: "airtable", look: "light" },
-  { id: "make", slug: "make", look: "dark" },
   // The hand-offs. Gmail, Maps, WhatsApp, Telegram, Uber, Threads and Booking.com are catalog ids;
   // Spotify and YouTube Music are two of the three services the Play hand-off opens (and Amazon and
   // Flipkart, the Shopping hand-off's, have no glyph), so they go by their own names, not Play's.

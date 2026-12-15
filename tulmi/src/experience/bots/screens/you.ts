@@ -103,7 +103,7 @@ interface AppData {
 
 const botByName = (ctx: BotsCtx, name: string) => ctx.live.bots.find((b) => b.name === name);
 
-const APP_ICON: Record<string, IconName> = { Calendar: "calendar", Tasks: "check", Docs: "notes", Code: "code", School: "book", Projects: "today", Notes: "notes", "Meeting notes": "notes" };
+const APP_ICON: Record<string, IconName> = { Calendar: "calendar", Tasks: "check", Docs: "notes", Code: "code", School: "book", Projects: "today", Notes: "notes", "Meeting notes": "notes", Creative: "spark" };
 /**
  * An app's mark in its rounded box: its company's logo when there is one (appIcons.ts for an app, sites/icon.ts for a
  * site), else the glyph for its kind.

@@ -120,22 +120,6 @@ export interface CustomApp {
 
 export const CATALOG: readonly ConnectorDef[] = [
   {
-    id: "notion", name: "Notion", category: "Docs",
-    oneLine: "Search, read and write pages, databases and notes in Notion.",
-    aliases: ["notion", "notes", "wiki", "page", "pages", "database"],
-    url: "https://mcp.notion.com/mcp", auth: "oauth", verified: true,
-    docs: "https://developers.notion.com/guides/mcp/get-started-with-mcp",
-    notes: "Streamable HTTP at /mcp (recommended); /sse is a supported fallback. OAuth, and the server supports dynamic client registration (RFC 7591), per developers.notion.com/guides/mcp/build-mcp-client; keep the client_id it returns, since registering again orphans earlier grants. Business and Enterprise workspaces can also issue an MCP token sent as a bearer.",
-  },
-  {
-    id: "linear", name: "Linear", category: "Projects",
-    oneLine: "Find, create and update issues, projects and cycles in Linear.",
-    aliases: ["linear", "issue", "issues", "ticket", "tickets", "bug", "bugs", "sprint", "cycle"],
-    url: "https://mcp.linear.app/mcp", auth: "oauth", verified: true,
-    docs: "https://linear.app/docs/mcp",
-    notes: "Streamable HTTP at /mcp is primary (/mcp/readonly exposes read tools only); /sse is a deprecated fallback. OAuth 2.1 with dynamic client registration. An OAuth token or API key in an Authorization bearer header is also accepted.",
-  },
-  {
     id: "github", name: "GitHub", category: "Code",
     oneLine: "Read repositories, issues and pull requests, and comment or open them on GitHub.",
     aliases: ["github", "repo", "repository", "pull request", "pr", "commit", "commits", "branch"],
@@ -144,20 +128,12 @@ export const CATALOG: readonly ConnectorDef[] = [
     notes: "The docs show type http but never name Streamable HTTP. OAuth is the default sign-in, but each MCP host application must configure its own GitHub App or OAuth App (a pre-registered client id, in CONNECTOR_OAUTH_CLIENTS with issuer https://github.com/login/oauth, the auth server its resource metadata names); dynamic client registration is not documented (also docs.github.com/en/copilot/how-tos/provide-context/use-mcp/set-up-the-github-mcp-server). A personal access token sent as a bearer is the documented alternative.",
   },
   {
-    id: "atlassian", name: "Jira and Confluence", category: "Projects",
-    oneLine: "Search and update Jira issues and read or write Confluence pages.",
-    aliases: ["jira", "confluence", "atlassian", "ticket", "tickets", "issue", "issues", "epic", "backlog"],
-    url: "https://mcp.atlassian.com/v2/mcp", auth: "oauth", verified: false,
-    docs: "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
-    notes: "v2 is the current endpoint (github.com/atlassian/atlassian-mcp-server: new setups should use /v2/mcp); the older /v1/mcp moves to v2 on 2027-03-01 and clients may need to clear cached client ids; /v1/sse ended 2026-06-30. The docs show type http but do not name Streamable HTTP. They say OAuth 2.1 (or an API token, if an admin allows it) but not how a client registers. The v2 authorization server (auth.atlassian.com, named by the 401's resource_metadata) offers both dynamic client registration and CIMD in its live metadata, but sign-in only works from an allowed domain: the default list is Atlassian's own (claude.ai, chatgpt.com, vscode.dev, localhost and others), so until Atlassian puts X0 Bot's callback domain on it, each org's admin must add it (support.atlassian.com/security-and-access-policies/docs/available-atlassian-rovo-mcp-server-domains/). Jira Service Management tools take an API token only. Not preRegistered: Atlassian's MCP server does not take a client made in its developer console (jira.atlassian.com/browse/ROVO-870, open as of 2026-07), so X0 Bot signs in with its client document (CIMD), else registers itself; the live try is what tells.",
-  },
-  {
-    id: "asana", name: "Asana", category: "Projects",
-    oneLine: "See, create and complete tasks and projects in Asana.",
-    aliases: ["asana", "task", "tasks", "to-do", "todo", "project", "projects"],
-    url: "https://mcp.asana.com/v2/mcp", auth: "oauth", preRegistered: true, verified: false,
-    docs: "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
-    notes: "V2 is generally available at /v2/mcp over Streamable HTTP (developers.asana.com/docs/using-asanas-mcp-server); the old /sse beta is deprecated, shutdown 05/11/2026. OAuth, but \"Dynamic client registration is not supported\": the MCP app must be pre-registered in Asana's developer console for a client id and secret, which go in CONNECTOR_OAUTH_CLIENTS (issuer https://app.asana.com, per its live metadata on 2026-10-22). Bearer access tokens last one hour; refresh tokens renew them.",
+    id: "higgsfield", name: "Higgsfield", category: "Creative",
+    oneLine: "Make pictures and videos in Higgsfield, from what you describe or a picture you give it.",
+    aliases: ["higgsfield", "higgs field", "higgs"],
+    url: "https://mcp.higgsfield.ai/mcp", auth: "oauth", verified: false,
+    docs: "https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-connect-higgsfield-to-claude",
+    notes: "The help centre gives https://mcp.higgsfield.ai/mcp, added as a custom connector and signed in with the person's Higgsfield account (a paid plan is needed); it does not name the transport or how a client registers. Live metadata, read 2026-12-15: the 401 names resource_metadata https://mcp.higgsfield.ai/.well-known/oauth-protected-resource/mcp, whose authorization server is https://higgsfield.ai/_clerk (Clerk), offering dynamic client registration (/_clerk/oauth/register, token auth none) and client ID metadata documents, PKCE S256, scopes openid email offline_access. Try once live. Generating costs the person's Higgsfield credits.",
   },
   {
     id: "zapier", name: "Zapier", category: "Automation",
@@ -228,125 +204,6 @@ export const CATALOG: readonly ConnectorDef[] = [
     url: "https://classroom.googleapis.com/v1", auth: "oauth", verified: true,
     docs: "https://developers.google.com/workspace/classroom/reference/rest",
     notes: "Our own code against Classroom API v1, read only: courses.list (classroom.courses.readonly), courses.courseWork.list and courses.courseWork.studentSubmissions.list with userId=me (classroom.coursework.me.readonly), courses.announcements.list (classroom.announcements.readonly). All three sensitive. Due dates and times come in UTC. A school's Google Workspace admin can block third-party apps from Classroom data; then sign-in fails for that school's accounts.",
-  },
-  // More MCP apps, read 2026-10-22. Each offers dynamic client registration,
-  // in its docs or only in its live metadata (then `verified: false`).
-  // Their aliases are the product's name, and a job word only where no Google
-  // app or hand-off says it: "tasks", "meeting" and "booking" are already
-  // theirs. An app with no alias in the words still gets a little from a word
-  // shared with its oneLine, so a oneLine leaves out a name that is an
-  // everyday word ("monday", or the "com" of a .com).
-  {
-    id: "todoist", name: "Todoist", category: "Tasks",
-    oneLine: "See, add, reschedule and complete tasks and projects in your Todoist to-do list.",
-    aliases: ["todoist", "to doist"],
-    url: "https://ai.todoist.net/mcp", auth: "oauth", verified: true,
-    docs: "https://developer.todoist.com/api/v1/",
-    notes: "\"Primary URL (Streamable HTTP): https://ai.todoist.net/mcp\". Dynamic client registration is documented (POST https://api.todoist.com/oauth/register, no auth, rate-limited, HTTPS redirect URIs, no review step); the live metadata points at todoist.com/oauth/register, which also exists, and the SDK uses the one it discovers. Registration defaults to client_secret_post, so ask for token_endpoint_auth_method none, as oauth.ts does. Scope data:read_write (deletes are data:delete, not asked). CIMD is documented too. On 2026-10-22 a registration with X0 Bot's details came back 201 and /authorize kept our redirect URI; the redirect after a real login was not tried.",
-  },
-  {
-    id: "calendly", name: "Calendly", category: "Calendar",
-    oneLine: "See your Calendly event types, open times and booked meetings, and book or cancel one.",
-    aliases: ["calendly", "scheduling link"],
-    url: "https://mcp.calendly.com", auth: "oauth", verified: false,
-    docs: "https://developer.calendly.com/calendly-mcp-server",
-    notes: "The docs give the URL (hosted at https://mcp.calendly.com, no path) and the sign-in: OAuth 2.1 with dynamic client registration (RFC 7591, https://calendly.com/oauth/register), PKCE S256, token_endpoint_auth_method none; no pre-registered app, no personal tokens. Scopes mcp:scheduling:read and mcp:scheduling:write. The docs never name the transport; live, a POST answers 401 with resource_metadata and an Mcp-Session-Id header, which is Streamable HTTP. Try once live. Registration is rate-limited; oauth.ts registers once per person and app and keeps it.",
-  },
-  {
-    id: "granola", name: "Granola", category: "Meeting notes",
-    oneLine: "Ask about your meetings in Granola: their notes, transcripts and what was decided.",
-    aliases: ["granola", "transcript"],
-    url: "https://mcp.granola.ai/mcp", auth: "oauth", verified: true,
-    docs: "https://docs.granola.ai/help-center/sharing/integrations/mcp",
-    notes: "Streamable HTTP at /mcp, OAuth found by metadata discovery, and \"Granola MCP uses Dynamic Client Registration\": no client id or secret to enter, no API key route. CIMD is documented only for Enterprise clients (private_key_jwt); the live metadata offers it generally. Nine tools, almost all reads (query_granola_meetings, list_meetings, get_meeting_transcript...). A free plan sees only the last 30 days and some tools are paid-only; an Enterprise admin must switch MCP on.",
-  },
-  {
-    id: "otter", name: "Otter", category: "Meeting notes",
-    oneLine: "Search your Otter meetings and read their transcripts and summaries.",
-    aliases: ["otter", "transcript"],
-    url: "https://mcp.otter.ai/mcp", auth: "oauth", verified: false,
-    docs: "https://help.otter.ai/hc/en-us/articles/35287607569687-Otter-MCP-Server",
-    notes: "The help article (refuses scripted reads; its text is at help.otter.ai/api/v2/help_center/en-us/articles/35287607569687.json, updated 2026-10-15) gives the URL and \"All access is OAuth-authenticated\", and states no plan requirement. It names neither the transport nor how a client registers: the docs don't state it; live metadata offers dynamic client registration (https://otter.ai/oauth/register) and the server answers as Streamable HTTP; try once live. Three tools, all reads (search, fetch, user info); scopes profile:read and conversations:read. Otter has no public API key.",
-  },
-  {
-    id: "fireflies", name: "Fireflies", category: "Meeting notes",
-    oneLine: "Search your Fireflies meetings, read their transcripts and summaries, and share one.",
-    aliases: ["fireflies", "fire flies", "transcript"],
-    url: "https://api.fireflies.ai/mcp", auth: "oauth", verified: false,
-    docs: "https://docs.fireflies.ai/getting-started/mcp-configuration",
-    notes: "Streamable HTTP only, at POST https://api.fireflies.ai/mcp (not docs.fireflies.ai/mcp, which only searches the docs). Sign-in is OAuth with the Fireflies account, or an API key as a bearer. How a client registers: the docs don't state it; live metadata offers dynamic client registration (https://api.fireflies.ai/register) and CIMD; try once live. fireflies_share_meeting sends a transcript to email addresses, but no word in its name reads as a send to risk.ts, so check on the live try that its annotations make it more than a write.",
-  },
-  {
-    id: "evernote", name: "Evernote", category: "Notes",
-    oneLine: "Search, read and create notes, notebooks and tags in Evernote.",
-    aliases: ["evernote", "ever note"],
-    url: "https://mcp.evernote.com/mcp", auth: "oauth", verified: true,
-    docs: "https://dev.evernote.com/mcp/clients/any",
-    notes: "\"A standard remote MCP server over Streamable HTTP with OAuth. Any compliant client can connect\", and clients with OAuth dynamic client registration \"connect with no manual setup\" (live: https://accounts.evernote.com/auth/register, token auth none, scopes read, create, write, delete). In beta, and only for paid personal, Business and Teams plans: a free (Basic) account is refused, which looks like a broken Connect.",
-  },
-  {
-    id: "clickup", name: "ClickUp", category: "Projects",
-    oneLine: "Find, create and update tasks, lists and docs in ClickUp.",
-    aliases: ["clickup"],
-    url: "https://mcp.clickup.com/mcp", auth: "oauth", verified: false,
-    docs: "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server",
-    notes: "The docs give the URL, \"We only support OAuth\" (OAuth 2.1 with PKCE, no API keys) and, on the setup page (…-mcp-server-1), \"Dynamic Discovery (DCR)\". The transport appears only as --transport http and \"Transport Type: HTTP\", never named. ClickUp's blog says it \"maintains an allowlist of vetted MCP clients\" and says nowhere how to get on it, so whether our hosted redirect is accepted is untried. The live metadata grants authorization_code only, no refresh_token: expect \"Sign in again\" whenever a token runs out. Try once live.",
-  },
-  {
-    id: "trello", name: "Trello", category: "Projects",
-    oneLine: "See, add and move cards and lists on your Trello boards.",
-    aliases: ["trello"],
-    url: "https://mcp.trello.com/v1", auth: "oauth", verified: false,
-    docs: "https://support.atlassian.com/trello/docs/connect-trello-to-ai-assistants-with-trello-mcp/",
-    notes: "The docs give the URL, \"Trello MCP uses OAuth 2.0\" and no API tokens for MCP; the transport only as type http in a Cursor link. How a client registers: the docs don't state it; live metadata offers dynamic client registration and CIMD, on the same Atlassian authorization server as Jira (auth.atlassian.com); try once live. The same allowlist applies: \"Access to the domain is restricted\" means an org admin must allow X0 Bot's callback domain (Atlassian Administration, Connectors, Atlassian MCP server) until Atlassian adds it for everyone, and a Trello user with no admin cannot. Cards and lists are archived, never deleted.",
-  },
-  {
-    id: "calcom", name: "Cal.com", category: "Calendar",
-    oneLine: "See, book, reschedule or cancel your bookings, and check your availability.",
-    aliases: ["cal.com", "calcom", "cal dot com"],
-    url: "https://mcp.cal.com/mcp", auth: "oauth", verified: false,
-    docs: "https://cal.com/docs/mcp-server",
-    notes: "\"The hosted server uses Streamable HTTP transport with OAuth 2.1 authentication\", at https://mcp.cal.com/mcp, no API key. How a client registers: the docs don't state it; live metadata offers dynamic client registration (https://mcp.cal.com/oauth/register, PKCE S256, token auth none); try once live. The npx @calcom/cal-mcp server takes an API key and runs locally: not this.",
-  },
-  {
-    id: "airtable", name: "Airtable", category: "Docs",
-    oneLine: "Find, add and update records in your Airtable bases.",
-    aliases: ["airtable"],
-    url: "https://mcp.airtable.com/mcp", auth: "oauth", verified: false,
-    docs: "https://airtable.com/developers/agents/mcp/getting-started",
-    notes: "The docs give the URL and \"Our server supports Dynamic Client Registration (DCR)\" (also an admin-approved pre-registered app, and personal access tokens for scripts). No page names the transport: only claude mcp add --transport http in the support article. CIMD is in the live metadata only. Scopes include data.records:read/write and schema.bases:read/write. Try once live.",
-  },
-  {
-    id: "monday", name: "Monday.com", category: "Projects",
-    oneLine: "Find, create and update items on your boards.",
-    aliases: ["monday.com", "monday dot com"],
-    url: "https://mcp.monday.com/mcp", auth: "oauth", verified: true,
-    docs: "https://developer.monday.com/api-reference/docs/mcp-dynamic-client-registration",
-    notes: "\"Supports Streamable HTTP only at https://mcp.monday.com/mcp\" (developer.monday.com/api-reference/docs/integrate-with-monday-mcp; SSE is not supported). CIMD is recommended and dynamic client registration is the documented alternative: \"Any developer can use this path\". The docs name https://mcp.monday.com/register, but discovery gives https://auth.monday.com/oauth_ms/oauth/register, which the SDK uses. Until monday pre-approves X0 Bot (its MCP integration form), the consent screen says \"Admin approval required\" and an account admin must approve it and its redirect URI once: a person who is not their account's admin cannot connect before that. A personal API token as a bearer is the other route.",
-  },
-  {
-    id: "make", name: "Make.com", category: "Automation",
-    oneLine: "Run the on-demand scenarios you built in Make.",
-    aliases: ["make.com", "make dot com", "make scenario", "integromat"],
-    url: "https://mcp.make.com", auth: "oauth", verified: false,
-    docs: "https://developers.make.com/mcp-server/make-mcp-server",
-    notes: "OAuth at the universal URL https://mcp.make.com over \"stateless Streamable HTTP\"; the person picks the organization and the scopes (\"Run your scenarios\"). How a client registers: the docs don't state it; live metadata offers dynamic client registration (https://www.make.com/oauth/v2/register/mcp); try once live. Its token endpoint takes client_secret_post only, so registration may refuse a public client or hand back a client secret, which the store would keep beside the client id, not encrypted. Only on-demand scenarios are exposed, but one can send, post or change data in any app it touches. The token URL (https://<zone>/mcp/u/<token>) changes host by zone, so the pasted-URL route cannot take it.",
-  },
-  {
-    id: "composio", name: "Composio", category: "Automation",
-    oneLine: "Act in the many apps you linked to Composio.",
-    aliases: ["composio"],
-    url: "https://connect.composio.dev/mcp", auth: "oauth", verified: false,
-    docs: "https://connect.composio.dev/api/onboarding/setup",
-    notes: "\"Transport: HTTP (streamable HTTP)\" at https://connect.composio.dev/mcp, with an OAuth sign-in prompt; a consumer API key (ck_...) in x-consumer-api-key is the other route. How a client registers: the docs don't state it; live metadata offers dynamic client registration (https://login.composio.dev/oauth2/register, token auth none); try once live. Never the developer URLs (backend.composio.dev/v3/mcp/...), and docs.composio.dev/mcp describes an old SSE host. Its tools act in 1000+ apps, each judged by risk.ts.",
-  },
-  {
-    id: "pipedream", name: "Pipedream", category: "Automation",
-    oneLine: "Act in the many apps you linked to Pipedream.",
-    aliases: ["pipedream", "pipe dream"],
-    url: "https://mcp.pipedream.net/v2", auth: "oauth", verified: false,
-    docs: "https://pipedream.com/docs/connect/mcp/users",
-    notes: "The docs and the 2025-10-01 changelog give https://mcp.pipedream.net/v2 and \"OAuth authentication with a static URL\", but neither the transport nor how a client registers: the docs don't state it; live metadata offers dynamic client registration; try once live. The 401 names no resource_metadata and /.well-known/oauth-protected-resource/v2 is a 404; the root one names https://mcp.pipedream.com (register at /api/oauth/register, token auth none), and the SDK falls back to the root on that 404. An app not yet linked in Pipedream answers a tool call with a link to connect it, which reaches the planner only as text. remote.mcp.pipedream.net is the developer server: not this.",
   },
 ];
 
@@ -523,7 +380,7 @@ export function customDef(row: {
  * still caught; Notion's and Linear's are their MCP hosts' sites, counted
  * from the catalog itself.
  */
-const VENDOR_SIGN_IN_HOSTS = ["github.com", "auth.atlassian.com", "app.asana.com", "accounts.google.com"];
+const VENDOR_SIGN_IN_HOSTS = ["github.com", "accounts.google.com"];
 
 /**
  * Second-level labels under which a registrable domain takes three labels

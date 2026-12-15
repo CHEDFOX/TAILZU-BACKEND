@@ -221,7 +221,7 @@ describe("assistantView reads the runs with the tasks, and never fails for them"
 
 // ---- the card ---------------------------------------------------------------------------
 
-const names = { "google-tasks": "Google Tasks", notion: "Notion" };
+const names = { "google-tasks": "Google Tasks", zapier: "Zapier" };
 const you = (activity: ActivityItem[] | undefined, extra: Record<string, unknown> = {}, tasks: AssistantTask[] = []) =>
   buildScreen("personality", {
     personality: {}, language: "en", name: "Asha", platform: "ios", tzOffsetMinutes: 330, connectorsOn: true,
@@ -278,7 +278,7 @@ describe("You: Activity", () => {
 
   it("each row: its mark, their words and the line from state, and nothing of theirs in a node", () => {
     const act = [
-      item("w", "waiting", { taskId: "t1", app: "notion", outcome: "needs_you", reason: "approval" }),
+      item("w", "waiting", { taskId: "t1", app: "zapier", outcome: "needs_you", reason: "approval" }),
       item("q", "waiting", { outcome: "needs_you", reason: "question" }),
       item("r", "running", { outcome: "running" }),
       item("d", "done", { outcome: "done" }),
@@ -299,7 +299,7 @@ describe("You: Activity", () => {
     });
     expect(JSON.stringify(activityCard(s))).not.toContain("rahul");
     // The marks: the app's logo for a card, the dot while running, the neon tick when done, "!" in a circle when it failed.
-    expect(nodes(rows[0], (n) => n.type === "Image" && /notion/.test(String(n.props?.source?.url))).length).toBe(1);
+    expect(nodes(rows[0], (n) => n.type === "Image" && /zapier/.test(String(n.props?.source?.url))).length).toBe(1);
     expect(nodes(rows[2], (n) => n.style?.borderRadius === 5).length).toBe(1);
     expect(nodes(rows[3], (n) => n.type === "SVG" && n.props?.stroke === NEON).length).toBe(1);
     const failed = nodes(rows[4], (n) => n.type === "SVG")[0]!;

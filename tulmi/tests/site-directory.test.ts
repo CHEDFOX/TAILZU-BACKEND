@@ -17,6 +17,7 @@ const { countryOf, countryOfLocale, countryParam } = await import("../src/sites/
 const { kindOf } = await import("../src/sites/history/kinds.js");
 const { SITE_CATEGORIES } = await import("../src/sites/known.js");
 const { DIRECTORY_CATEGORIES } = await import("../src/sites/directory/entry.js");
+const { DIRECTORY } = await import("../src/sites/directory.js");
 
 const ids = (xs: ReadonlyArray<{ id: string }>): string[] => xs.map((x) => x.id);
 
@@ -25,7 +26,8 @@ describe("the directory's entries", () => {
     const hosts = SITE_CATALOG.map((e) => e.host);
     expect(new Set(hosts).size).toBe(hosts.length);
     expect(new Set(ids(SITE_CATALOG)).size).toBe(SITE_CATALOG.length);
-    expect(SITE_CATALOG.length).toBeGreaterThan(200);
+    // A short list on purpose: a few a country, and the valued global ones (docs/sites.md "The directory").
+    expect(SITE_CATALOG.length).toBeLessThanOrEqual(300);
     const LABELS = new Set<string>(DIRECTORY_CATEGORIES);
     for (const e of SITE_CATALOG) {
       const u = new URL(e.signIn);
@@ -86,28 +88,33 @@ describe("the list before anybody types (suggestedSites)", () => {
     for (const [k, n] of kinds) expect(n, k).toBeLessThanOrEqual(3);
   });
 
-  it("each country gets its own: the US Walmart, the UK Tesco, Germany Zalando, the Emirates noon", () => {
-    expect(ids(suggestedSites("US", 16))).toEqual(expect.arrayContaining(["amazon-us", "walmart"]));
-    expect(ids(suggestedSites("GB", 16))).toEqual(expect.arrayContaining(["amazon-uk", "tesco"]));
-    expect(ids(suggestedSites("DE", 16))).toEqual(expect.arrayContaining(["amazon-de", "zalando"]));
-    expect(ids(suggestedSites("AE", 16))).toEqual(expect.arrayContaining(["noon", "talabat"]));
-    expect(ids(suggestedSites("ID", 16))).toEqual(expect.arrayContaining(["shopee-id", "tokopedia"]));
+  it("each country gets its own food, quick commerce, stays and fashion: the US DoorDash, the UK Tesco, Germany Zalando, India Blinkit", () => {
+    expect(ids(suggestedSites("US", 16))).toEqual(expect.arrayContaining(["amazon-us", "doordash"]));
+    expect(ids(suggestedSites("GB", 16))).toEqual(expect.arrayContaining(["amazon-uk", "deliveroo-uk", "tesco"]));
+    expect(ids(suggestedSites("IN", 16))).toEqual(expect.arrayContaining(["blinkit", "zepto"]));
+    expect(ids(suggestedSites("DE", 16))).toEqual(expect.arrayContaining(["amazon-de", "zalando", "lieferando", "airbnb-de"]));
+    expect(ids(suggestedSites("AE", 16))).toEqual(expect.arrayContaining(["talabat", "namshi"]));
   });
 
-  it("the smaller markets lead with their own, and an everywhere site is not offered where it does not work", () => {
-    expect(ids(suggestedSites("NO", 12))[0]).toBe("finn");
-    expect(ids(suggestedSites("CH", 12))[0]).toBe("sbb");
-    expect(ids(suggestedSites("GR", 12)).slice(0, 2)).toEqual(["skroutz", "efood"]);
-    expect(ids(suggestedSites("UA", 12)).slice(0, 2)).toEqual(expect.arrayContaining(["novaposhta", "rozetka"]));
-    expect(ids(suggestedSites("KZ", 12))[0]).toBe("kaspi");
+  it("a country's own sites are only its food, quick commerce and groceries, stays and fashion (and its own Amazon and Airbnb), at most three of each", () => {
+    for (const cc of DIRECTORY_COUNTRIES) {
+      const own = DIRECTORY.filter((e) => e.regions?.includes(cc));
+      for (const e of own) {
+        const kept = ["Food", "Grocery", "Stays", "Fashion"].includes(e.category) || e.name === "Amazon" || e.name === "Airbnb";
+        expect(kept, `${cc} ${e.id} ${e.category}`).toBe(true);
+      }
+      for (const k of ["Food", "Grocery", "Stays", "Fashion"]) {
+        const byKind = own.filter((e) => e.category === k && e.name !== "Airbnb");
+        // Three a country; a site listed in many countries (Wolt, Glovo) is among another country's three as well.
+        expect(byKind.filter((e) => e.regions!.length === 1).length, `${cc} ${k}`).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it("an everywhere site is not offered where it does not work", () => {
+    expect(ids(suggestedSites("GR", 12))[0]).toBe("efood");
     expect(ids(suggestedSites("VN", 16))).not.toContain("uber");
     expect(ids(suggestedSites("DZ", 16))).not.toContain("ubereats");
-    // Every country listed has at least a handful of its own, kinds a person has errands in.
-    for (const cc of ["NO", "DK", "FI", "BE", "AT", "CH", "PT", "GR", "CZ", "RO", "UA", "IL", "HK", "LK", "NP", "VN", "KZ"]) {
-      expect(SITE_CATALOG.filter((e) => e.regions?.includes(cc)).length, cc).toBeGreaterThanOrEqual(5);
-    }
-    expect(ids(searchSites("medicine", { country: "NO" }))).toEqual(expect.arrayContaining(["apotek1"]));
-    expect(ids(searchSites("train", { country: "CH" }))[0]).toBe("sbb");
   });
 
   it("a country the directory does not list, or none, is offered what everybody uses", () => {
@@ -149,18 +156,17 @@ describe("the smart search (searchSites)", () => {
     expect(food.slice(0, 3)).toEqual(expect.arrayContaining(["swiggy", "zomato"]));
     expect(food).not.toContain("deliveroo-uk");
     expect(ids(searchSites("food", { country: "GB" })).slice(0, 4)).toEqual(expect.arrayContaining(["deliveroo-uk", "justeat-uk"]));
-    expect(ids(searchSites("groceries", { country: "IN" }))).toEqual(expect.arrayContaining(["blinkit", "zepto", "bigbasket"]));
     expect(ids(searchSites("train", { country: "IN" }))[0]).toBe("irctc");
-    expect(ids(searchSites("cab", { country: "IN" }))).toEqual(expect.arrayContaining(["uber", "ola"]));
-    expect(ids(searchSites("recharge", { country: "IN" }))).toEqual(expect.arrayContaining(["paytm", "phonepe"]));
-    expect(ids(searchSites("medicine", { country: "IN" }))).toEqual(expect.arrayContaining(["pharmeasy", "tata1mg"]));
-    expect(ids(searchSites("cricket", { country: "IN" }))[0]).toBe("jiohotstar");
-    expect(ids(searchSites("movies", { country: "IN" }))).toEqual(expect.arrayContaining(["bookmyshow", "netflix"]));
+    expect(ids(searchSites("groceries", { country: "IN" }))).toEqual(expect.arrayContaining(["blinkit", "zepto", "bigbasket"]));
+    expect(ids(searchSites("cab", { country: "IN" }))).toContain("uber");
+    expect(ids(searchSites("hotel", { country: "IN" }))).toEqual(expect.arrayContaining(["oyo", "booking"]));
+    expect(ids(searchSites("fashion", { country: "IN" })).slice(0, 3)).toEqual(expect.arrayContaining(["myntra", "nykaa"]));
+    expect(ids(searchSites("movies", { country: "IN" }))).toContain("netflix");
   });
 
   it("finds another country's site by its name, but never by what it sells", () => {
-    expect(searchSites("tesco", { country: "IN" })[0]!.id).toBe("tesco");
-    expect(ids(searchSites("medicine", { country: "IN" }))).not.toContain("cvs");
+    expect(searchSites("doordash", { country: "IN" })[0]!.id).toBe("doordash");
+    expect(ids(searchSites("food", { country: "IN" }))).not.toContain("doordash");
   });
 
   it("an address finds only the entry whose host it is; one letter finds nothing", () => {

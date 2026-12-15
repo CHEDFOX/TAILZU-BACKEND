@@ -32,7 +32,7 @@ describe("the directory's logos", () => {
       expect(url, e.id).toMatch(/^https:\/\/api\.x0bot\.com\/icons\//);
       expect(JSON.stringify(I.siteIconNode(e.host, 44)), e.id).toContain(url);
     }
-    expect(I.siteIconUrl("www.trendyol.com")).toMatch(/\/icons\/sites\/trendyol\.com\.png\?v=[\w-]{8}$/);
+    expect(I.siteIconUrl("www.lieferando.de")).toMatch(/\/icons\/sites\/lieferando\.de\.png\?v=[\w-]{8}$/);
   });
 
   it("only for the host itself: a name beside a site's is never given its logo", () => {

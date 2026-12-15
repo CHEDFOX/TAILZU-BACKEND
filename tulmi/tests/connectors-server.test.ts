@@ -19,7 +19,7 @@ process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_ANON_KEY = "anon";
 process.env.STATIC_BEARER_TOKENS = "test-static-token-0123456789";
 process.env.CONNECTORS = "true";
-process.env.CONNECTORS_ENABLED_IDS = "notion, linear";
+process.env.CONNECTORS_ENABLED_IDS = "higgsfield, github";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
 const llm = vi.hoisted(() => ({ calls: [] as Array<{ body: Record<string, any> }> }));
@@ -54,8 +54,8 @@ const auth = { authorization: "Bearer test-static-token-0123456789" };
 describe("connected apps, switched on", () => {
   it("wants a session on every route but the vendor's callback", async () => {
     for (const [method, url] of [
-      ["GET", "/v1/connectors"], ["POST", "/v1/connectors/notion/connect"], ["POST", "/v1/connectors/notion/level"],
-      ["POST", "/v1/connectors/notion/auto"], ["DELETE", "/v1/connectors/notion"], ["GET", "/v1/tasks"],
+      ["GET", "/v1/connectors"], ["POST", "/v1/connectors/higgsfield/connect"], ["POST", "/v1/connectors/higgsfield/level"],
+      ["POST", "/v1/connectors/higgsfield/auto"], ["DELETE", "/v1/connectors/higgsfield"], ["GET", "/v1/tasks"],
       ["POST", "/v1/tasks/x/approve"], ["POST", "/v1/tasks/x/deny"],
     ] as const) {
       const res = await app.inject({ method, url, ...(method === "POST" ? { payload: {} } : {}) });
@@ -68,11 +68,11 @@ describe("connected apps, switched on", () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.enabled).toBe(true);
-    expect(body.connectors.map((c: { id: string }) => c.id)).toEqual(["notion", "linear"]);
+    expect(body.connectors.map((c: { id: string }) => c.id)).toEqual(["github", "higgsfield"]);
     expect(body.connectors.every((c: { connected: boolean; level: string }) => !c.connected && c.level === "look")).toBe(true);
     expect((await app.inject({ method: "GET", url: "/v1/tasks", headers: auth })).json()).toEqual({ tasks: [] });
-    expect((await app.inject({ method: "POST", url: "/v1/connectors/github/connect", headers: auth, payload: {} })).statusCode).toBe(404);
-    expect((await app.inject({ method: "POST", url: "/v1/connectors/notion/level", headers: auth, payload: { level: "send" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: "/v1/connectors/zapier/connect", headers: auth, payload: {} })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: "/v1/connectors/higgsfield/level", headers: auth, payload: { level: "send" } })).statusCode).toBe(404);
   });
 
   it("publishes X0 Bot's OAuth client document, with no session, built from the config", async () => {

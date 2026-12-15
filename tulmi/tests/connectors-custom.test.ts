@@ -110,7 +110,7 @@ beforeAll(async () => {
     if (path === "/.well-known/oauth-protected-resource/vendor/mcp") return json(res, 200, { resource: `${base}/vendor/mcp`, authorization_servers: [`${base}/vendoras`] });
     if (path === "/.well-known/oauth-protected-resource/private/mcp") return json(res, 200, { resource: `${base}/private/mcp`, authorization_servers: ["https://10.0.0.7"] });
     // A stranger's auth server whose sign-in page is Notion's.
-    if (path === "/.well-known/oauth-authorization-server/vendoras") return json(res, 200, asMeta(`${base}/vendoras`, { authorization_endpoint: "https://mcp.notion.com/authorize" }));
+    if (path === "/.well-known/oauth-authorization-server/vendoras") return json(res, 200, asMeta(`${base}/vendoras`, { authorization_endpoint: "https://mcp.higgsfield.ai/authorize" }));
     if (path === "/.well-known/oauth-authorization-server") return json(res, 200, asMeta(base));
     if (path === "/register" && req.method === "POST") {
       as.registered += 1;
@@ -287,7 +287,7 @@ describe("signing in at a catalog vendor's from somewhere else", () => {
   const sites = vendorSites(["https://login.example-sso.com/oauth"]);
 
   it("knows the vendors' sites, and what a site is", () => {
-    for (const s of ["notion.com", "linear.app", "github.com", "githubcopilot.com", "atlassian.com", "asana.com", "zapier.com", "google.com", "googleapis.com", "example-sso.com"]) {
+    for (const s of ["higgsfield.ai", "github.com", "githubcopilot.com", "zapier.com", "google.com", "googleapis.com", "example-sso.com"]) {
       expect(sites.has(s), s).toBe(true);
     }
     expect(siteOf("auth.Notion.com.")).toBe("notion.com");
@@ -297,10 +297,10 @@ describe("signing in at a catalog vendor's from somewhere else", () => {
   });
 
   it("refuses any address of the auth server on a vendor's site, unless the app is on that site too", () => {
-    expect(vendorSignIn("https://evil.example/mcp", ["https://evil.example", "https://mcp.notion.com/authorize"], sites)).toBe("mcp.notion.com");
+    expect(vendorSignIn("https://evil.example/mcp", ["https://evil.example", "https://mcp.higgsfield.ai/authorize"], sites)).toBe("mcp.higgsfield.ai");
     expect(vendorSignIn("https://evil.example/mcp", ["https://github.com/login/oauth"], sites)).toBe("github.com");
     expect(vendorSignIn("https://mcp.evil.example/mcp", ["https://login.example-sso.com/x"], sites)).toBe("login.example-sso.com");
-    expect(vendorSignIn("https://tools.notion.com/mcp", ["https://auth.notion.com"], sites)).toBeUndefined();
+    expect(vendorSignIn("https://tools.higgsfield.ai/mcp", ["https://auth.higgsfield.ai"], sites)).toBeUndefined();
     expect(vendorSignIn("https://evil.example/mcp", ["https://auth.evil.example", undefined, "not a url"], sites)).toBeUndefined();
   });
 });
@@ -670,9 +670,9 @@ describe("adding an app by link", () => {
   });
 
   it("refuses a server whose sign-in is at a catalog vendor's, and keeps nothing", async () => {
-    const res = await r.add("ann", { name: "Totally Notion", url: `${base}/vendor/mcp` });
+    const res = await r.add("ann", { name: "Totally Higgsfield", url: `${base}/vendor/mcp` });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ refused: { code: "vendor_sign_in", message: "Totally Notion wants you to sign in at mcp.notion.com, which belongs to another app, so I stopped." } });
+    expect(res.json()).toEqual({ refused: { code: "vendor_sign_in", message: "Totally Higgsfield wants you to sign in at mcp.higgsfield.ai, which belongs to another app, so I stopped." } });
     expect(await r.store.listCustom("ann")).toEqual([]);
     expect(await r.store.listConnections("ann")).toEqual([]);
   });

@@ -1,7 +1,9 @@
 /**
  * THE SITES PEOPLE ACTUALLY USE, READY BEFORE ANYBODY TYPES (docs/sites.md "The directory").
  *
- *   DIRECTORY   the high-demand sites and apps, worldwide and country by country: each with its real address, what it is for,
+ *   DIRECTORY   a short list, on purpose (docs/sites.md "The directory"): in each country the three most asked-for sites for
+ *               food, quick commerce and groceries, stays and fashion, and its own Amazon and Airbnb; and the valued global
+ *               ones. Each with its real address, what it is for,
  *               where it is in demand and how much, and the words people look for it by. catalog.ts puts these after its own
  *               six (whose sign-in, orders and search pages are known in full) to make SITE_CATALOG.
  *

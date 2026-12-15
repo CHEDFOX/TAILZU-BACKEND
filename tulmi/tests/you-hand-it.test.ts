@@ -253,7 +253,7 @@ describe("You: Hand it to me", () => {
   });
 
   it("a waiting task shows the app's logo (or its letter), its title, and a Needs your OK pill that opens the sheet for that task", () => {
-    const s = you({ assistant: { apps: [app("notion", "Notion")], names, tasks: [waiting("w1", "notion"), waiting("w2", "trello")] } });
+    const s = you({ assistant: { apps: [app("zapier", "Zapier")], names, tasks: [waiting("w1", "zapier"), waiting("w2", "trello")] } });
     const [first, second] = upRows(cardOf(s));
     expect(SW["y.ok"].en).toBe("Needs your OK");
     for (const [row, id] of [[first!, "w1"], [second!, "w2"]] as const) {
@@ -262,15 +262,15 @@ describe("You: Hand it to me", () => {
       // The row itself leads there too.
       expect(actions(row.on).find((a) => a.kind === "navigate")).toEqual({ kind: "navigate", screenId: "assistant_approve", params: { taskId: id } });
     }
-    // Notion has a logo; Trello has none here, so it keeps its letter from state.
-    expect(APP_ICON_IDS).toContain("notion");
-    expect(nodes(first!, (n) => n.type === "Image" && /\/icons\/notion\.png/.test(String(n.props?.source?.url))).length).toBe(1);
+    // Zapier has a logo; Trello has none here, so it keeps its letter from state.
+    expect(APP_ICON_IDS).toContain("zapier");
+    expect(nodes(first!, (n) => n.type === "Image" && /\/icons\/zapier\.png/.test(String(n.props?.source?.url))).length).toBe(1);
     if (!APP_ICON_IDS.includes("trello")) {
       expect(nodes(second!, (n) => n.bind?.content === "ini.trello").length).toBe(1);
       expect(s.state.ini.trello).toBe("T");
     }
     // The person's and the app's words are in state, never in a node.
-    expect(s.state.up[0]).toEqual({ title: "Task w1", sub: "Notion" });
+    expect(s.state.up[0]).toEqual({ title: "Task w1", sub: "Zapier" });
     expect(JSON.stringify(cardOf(s))).not.toContain("Task w1");
     expect(JSON.stringify(cardOf(s))).not.toContain("Add the page Gym");
   });

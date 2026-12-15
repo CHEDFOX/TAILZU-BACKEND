@@ -12,7 +12,7 @@ process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_ANON_KEY = "anon";
 process.env.STATIC_BEARER_TOKENS = "test-static-token-0123456789";
 process.env.CONNECTORS = "true";
-process.env.CONNECTORS_ENABLED_IDS = "notion, zapier";
+process.env.CONNECTORS_ENABLED_IDS = "higgsfield, zapier";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
 const seen = vi.hoisted(() => ({ items: [] as string[] }));
@@ -61,9 +61,9 @@ const ids = (nav: unknown) => (nav as { tabs: Array<{ id: string }> }).tabs.map(
 const CAN = ["DeskShell", "DeskConnectors"];
 const ctx = (extra: Record<string, unknown>, can = CAN) =>
   ({ personality: {}, language: "en", formFactor: "desktop", can: new Set(can), ...extra }) as never;
-const names = { notion: "Notion", zapier: "Zapier" };
+const names = { higgsfield: "Higgsfield", zapier: "Zapier" };
 const app = (o: Record<string, unknown>) => ({
-  id: "notion", name: "Notion", category: "Docs", oneLine: "Search, read and write pages.", auth: "oauth",
+  id: "higgsfield", name: "Higgsfield", category: "Docs", oneLine: "Search, read and write pages.", auth: "oauth",
   connected: false, level: "look", auto: [], ...o,
 });
 
@@ -78,10 +78,10 @@ describe("Connected apps in the desk's Settings", () => {
     const json = JSON.stringify(s);
     for (const w of ["Connected apps", "What I can reach, and how far I can go.", "Not connected"]) expect(json, w).toContain(w);
     const [connect] = labelled(s.root, "Connect");
-    expect(connect!.on!.onPress).toMatchObject({ kind: "connector.connect", id: "notion" });
+    expect(connect!.on!.onPress).toMatchObject({ kind: "connector.connect", id: "higgsfield" });
     expect(connect!.on!.onPress).not.toHaveProperty("urlPath");
     // Nothing to set until it is connected.
-    expect(json).not.toContain("How far can I go in Notion?");
+    expect(json).not.toContain("How far can I go in Higgsfield?");
     expect(labelled(s.root, "Can look")).toHaveLength(0);
   });
 
@@ -89,7 +89,7 @@ describe("Connected apps in the desk's Settings", () => {
     const s = buildScreen("desk_settings", ctx({ assistant: { apps: [app({ connected: true, level: "draft" })], names } }))!;
     const json = JSON.stringify(s);
     expect(json).toContain("Connected");
-    expect(json).toContain("How far can I go in Notion?");
+    expect(json).toContain("How far can I go in Higgsfield?");
     expect(json).toContain("I write drafts for you. Nothing goes out.");
     expect(labelled(s.root, "Connect")).toHaveLength(0);
     const on = labelled(s.root, "Can draft")[0]!;
@@ -98,9 +98,9 @@ describe("Connected apps in the desk's Settings", () => {
     for (const [label, level] of [["Can look", "look"], ["Can send", "send"]] as const) {
       const b = labelled(s.root, label)[0]!;
       expect(b.props!.cls).toBe("d-seg-item");
-      expect(b.on!.onPress).toMatchObject({ kind: "callEndpoint", method: "POST", path: "/v1/connectors/notion/level", body: { level } });
+      expect(b.on!.onPress).toMatchObject({ kind: "callEndpoint", method: "POST", path: "/v1/connectors/higgsfield/level", body: { level } });
     }
-    expect(labelled(s.root, "Disconnect Notion")[0]!.on!.onPress).toMatchObject({ kind: "callEndpoint", method: "DELETE", path: "/v1/connectors/notion" });
+    expect(labelled(s.root, "Disconnect Higgsfield")[0]!.on!.onPress).toMatchObject({ kind: "callEndpoint", method: "DELETE", path: "/v1/connectors/higgsfield" });
   });
 
   it("an app that asked for a new sign-in says so and offers Connect again", () => {
@@ -121,7 +121,7 @@ describe("Connected apps in the desk's Settings", () => {
 describe("the Tasks page", () => {
   const task = (o: Record<string, unknown>) => ({ id: "t1", state: "done", title: "Post standup summary", steps: [], approval: null, createdAt: 1, updatedAt: 2, ...o });
   const tasks = [
-    task({ id: "w1", state: "waiting", title: "Post to #design", steps: [{ at: 1, text: "Waiting for you: Post message in Notion" }], approval: { id: "ap1", connector: "notion", tool: "post", risk: "send", preview: "Post message in Notion - text: Ready" } }),
+    task({ id: "w1", state: "waiting", title: "Post to #design", steps: [{ at: 1, text: "Waiting for you: Post message in Higgsfield" }], approval: { id: "ap1", connector: "higgsfield", tool: "post", risk: "send", preview: "Post message in Higgsfield - text: Ready" } }),
     task({ id: "r1", state: "running", title: "Collect issues", steps: [{ at: 1, text: "Linear: List issues" }] }),
     task({ id: "d1", state: "done", title: "Reply to Priya", steps: [{ at: 1, text: "Gmail: Send email (you approved)" }] }),
     task({ id: "d2", state: "cancelled", title: "Delete the page", steps: [{ at: 1, text: "You said no to Delete page" }] }),
@@ -134,14 +134,14 @@ describe("the Tasks page", () => {
     expect(at("Waiting for you")).toBeGreaterThan(-1);
     expect(at("Waiting for you")).toBeLessThan(at("\"Running\""));
     expect(at("\"Running\"")).toBeLessThan(at("\"Done\""));
-    for (const w of ["Post to #design", "Notion · needs your OK", "Collect issues", "Linear: List issues", "Done ✓ Gmail: Send email (you approved)", "You said no to Delete page", "That’s everything."]) {
+    for (const w of ["Post to #design", "Higgsfield · needs your OK", "Collect issues", "Linear: List issues", "Done ✓ Gmail: Send email (you approved)", "You said no to Delete page", "That’s everything."]) {
       expect(json, w).toContain(w);
     }
   });
 
   it("Approve and Not now call the task routes; the exact words are on the page", () => {
     const s = buildScreen("desk_tasks", ctx({ assistant: { tasks, names } }))!;
-    expect(JSON.stringify(s)).toContain("Post message in Notion - text: Ready");
+    expect(JSON.stringify(s)).toContain("Post message in Higgsfield - text: Ready");
     expect(labelled(s.root, "Approve")[0]!.on!.onPress).toMatchObject({ kind: "callEndpoint", method: "POST", path: "/v1/tasks/w1/approve", body: { approvalId: "ap1" } });
     expect(labelled(s.root, "Not now")[0]!.on!.onPress).toMatchObject({ kind: "callEndpoint", method: "POST", path: "/v1/tasks/w1/deny" });
     // Only the waiting one can be answered.
@@ -213,7 +213,7 @@ describe("through the server", () => {
     const page = await server.inject({ method: "POST", url: "/v1/app/screen", headers: auth, payload: { screenId: "desk_settings", capabilities: caps(CAN) } });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Connected apps");
-    expect(page.body).toContain("Notion");
+    expect(page.body).toContain("Higgsfield");
     expect(page.body).toContain("Zapier");
     expect(page.body).toContain('"kind":"connector.connect"');
     const tasks = await server.inject({ method: "POST", url: "/v1/app/screen", headers: auth, payload: { screenId: "desk_tasks", capabilities: caps(CAN) } });

@@ -375,7 +375,7 @@ drives while `desktop.files.everywhere` is on, never their system, Library,
 AppData or hidden folders); keep the privacy policy's list of folders in step
 with those knobs.
 
-## Connected apps (Ask acting in Notion, Linear, Jira and so on)
+## Connected apps (Ask acting in GitHub, Higgsfield, Zapier and Google's apps)
 
 Off by default. While `CONNECTORS` is false nothing changes: Ask's planner gets
 exactly the prompt it always did and `/v1/connectors` answers `{"enabled":false}`.
@@ -397,7 +397,7 @@ To switch it on:
    **Who Tailzu is to the apps.** `CONNECTOR_CLIENT_METADATA_URL` defaults to
    `https://api.x0bot.com/oauth/client-metadata.json`, which this server
    serves (built from the redirect above). An app whose auth server reads client
-   documents (Notion and Linear say they do) signs people in with that instead
+   documents (Higgsfield's sign-in offers them) signs people in with that instead
    of registering a new client each time. A staging server sets its own host
    here, or `""` to turn it off: the vendor only sends people back to the
    redirect the document lists.
@@ -413,19 +413,19 @@ To switch it on:
    sits in front of the API (Cloudflare's bot fight or "under attack" mode,
    for example), exempt `/oauth/client-metadata.json` and
    `/v1/connectors/callback`.
-4. **Which apps.** `CONNECTORS_ENABLED_IDS=notion,linear` (ids from
-   `src/connectors/catalog.ts`). **Every catalog entry ships disabled.** Unless
+4. **Which apps.** `CONNECTORS_ENABLED_IDS=github,higgsfield,zapier` (ids from
+   `src/connectors/catalog.ts`). The catalog is a short list on purpose
+   (December 2026): GitHub, Higgsfield, Zapier and Google's own apps. An id
+   that is not in it is ignored. **Every catalog entry ships disabled.** Unless
    the table under "More MCP apps" says it can go in now, try an app end to end
    against the live service before its id goes in this list: the MCP URL still
    answers, it signs in (our client document, dynamic client registration, or
    for a per-user URL like Zapier, the pasted link works), a real sign-in comes
    back to the callback, `tools/list` returns tools, and one read and one write
-   behave. Then set that entry's `verified`. GitHub and Asana are
-   `preRegistered`: register Tailzu with the vendor first (below, "Registering
-   Tailzu with a vendor"). Until then Connect answers "not set up yet" (503).
-   Jira and Confluence (`atlassian`) is not: it signs in with our client
-   document, so there is nothing to register, but see the Atlassian note below
-   before trying it.
+   behave. Then set that entry's `verified`. GitHub is `preRegistered`:
+   register Tailzu with GitHub first (below, "Registering Tailzu with a
+   vendor"). Until then Connect answers "not set up yet" (503). Higgsfield is
+   not: it signs in with our client document or registers itself.
 5. `CONNECTORS=true`, then `docker compose up -d --build`.
 
 Anything that changes, sends, deletes or pays is confirmed by the person first
@@ -604,7 +604,7 @@ client document (CIMD), no dynamic registration. For those, register Tailzu as
 an OAuth app in the vendor's own console and give the server the result:
 
 ```
-CONNECTOR_OAUTH_CLIENTS={"github":{"client_id":"...","client_secret":"...","issuer":"https://github.com/login/oauth"},"asana":{"client_id":"...","client_secret":"...","issuer":"https://app.asana.com"}}
+CONNECTOR_OAUTH_CLIENTS={"github":{"client_id":"...","client_secret":"...","issuer":"https://github.com/login/oauth"}}
 ```
 
 One line of JSON in `tulmi/.env`, keyed by the **catalog id** (a client is only
@@ -641,33 +641,6 @@ with our client document or by registering itself, nothing needs to be made.
   a client secret. Leave device flow off. Issuer
   `https://github.com/login/oauth`. (A GitHub App works too and its user
   tokens expire and refresh; its callback list takes several URLs.)
-- **Asana** (catalog `asana`, `preRegistered`; Asana says outright that it does
-  not support dynamic registration). app.asana.com/0/my-apps → Create new app
-  (name, what it is for). Under OAuth, add the redirect URL; copy the Client
-  ID and Client secret. Under distribution, allow any workspace, or only your
-  own while testing. Follow Asana's "Integrating with Asana's MCP server" page
-  (the catalog's `docs` link) for the app type and scopes its MCP server
-  needs. Issuer `https://app.asana.com`.
-- **Jira and Confluence** (catalog `atlassian`, **not** `preRegistered`:
-  nothing to register). Atlassian says its MCP server signs clients in by
-  registering them (OAuth 2.1 with dynamic registration), and taking an
-  OAuth 2.0 (3LO) app made at developer.atlassian.com is still an open request
-  (jira.atlassian.com/browse/ROVO-870), so there is no console app to make.
-  Its auth server (`https://auth.atlassian.com/<tenant>`, the issuer its
-  resource metadata names) takes client documents and lets a client with no secret in, so
-  Connect signs in with `CONNECTOR_CLIENT_METADATA_URL` (step 3 above), or
-  registers itself where that is off. Check before trying it:
-  `curl -s https://mcp.atlassian.com/.well-known/oauth-protected-resource/v2/mcp`
-  names the auth server, and that server's
-  `/.well-known/oauth-authorization-server/<tenant>` should still say
-  `"client_id_metadata_document_supported":true` and list `"none"` in
-  `token_endpoint_auth_methods_supported` (both true on 2026-10-22). Each
-  Atlassian organisation's admin decides which domains may connect to its
-  sites (Atlassian Administration → Rovo → Rovo MCP server → Domains;
-  Atlassian's "Control Atlassian MCP server settings"), so try it with an
-  organisation that allows Tailzu's domain, and expect a person whose admin
-  has not allowed it to be refused on Atlassian's page. Leave `atlassian` out
-  of `CONNECTOR_OAUTH_CLIENTS`.
 - **Slack** (no catalog entry yet; it would be `slack`). api.slack.com/apps →
   Create New App → From scratch (a name and a workspace to build it in).
   OAuth & Permissions → Redirect URLs → add it and Save; choose User Token
@@ -698,26 +671,17 @@ with our client document or by registering itself, nothing needs to be made.
 Then restart, and try the app once end to end (Connect, sign in, one read, one
 write) before its id goes in `CONNECTORS_ENABLED_IDS` and its entry becomes
 `verified: true`.
-### More MCP apps: which to switch on
+### The MCP apps: which to switch on
 
-Vendors' own remote MCP servers, read 2026-10-22 (`catalog.ts` has each one's
-docs page and what it says). Each signs in with the vendor's OAuth through
-Tailzu's client document or dynamic client registration, which `oauth.ts`
-already does: no keys, nothing to
-register with the vendor. Each is off until its id is in
-`CONNECTORS_ENABLED_IDS`.
+The catalog keeps a short list (December 2026; Notion, Linear, Jira, Asana,
+Todoist and the other productivity apps were taken out). Each is off until its
+id is in `CONNECTORS_ENABLED_IDS`.
 
 | id | switch on | why |
 | --- | --- | --- |
-| `todoist` | now | The docs confirm the URL, Streamable HTTP and registration; a registration with Tailzu's details was accepted on 2026-10-22. |
-| `granola` | now | The docs confirm all three. A free Granola plan sees only its last 30 days. |
-| `evernote` | now | The docs confirm all three. In beta, and paid plans only: a free account is refused. |
-| `monday` | live try first | The docs confirm all three, but until monday pre-approves Tailzu (its MCP integration form) each account's admin must approve it once; nobody else in that account can connect before that. |
-| `clickup` | live try first | The docs give the URL and registration, not the transport; ClickUp's blog mentions an allowlist of vetted clients. No refresh token: "Sign in again" whenever one runs out. |
-| `airtable`, `calendly` | live try first | The docs give the URL and registration, not the transport. |
-| `calcom`, `fireflies`, `make`, `composio` | live try first | The docs don't say how a client registers; the live metadata offers registration. Make may hand back a client secret, which would be stored unencrypted with the client id. |
-| `otter`, `pipedream` | live try first | Same, and the docs don't name the transport either. |
-| `atlassian`, `trello` | live try first, likely refused | Atlassian's sign-in offers registration, but only from an allowed domain. Until Atlassian adds `api.x0bot.com` to its own list, each org's admin must add it (Atlassian Administration, Connectors, Atlassian MCP server); a person with no admin cannot connect. |
+| `zapier` | now | The person pastes the link mcp.zapier.com makes them; the docs confirm the URL and transport. |
+| `github` | after registering | `preRegistered`: needs Tailzu's GitHub OAuth app in `CONNECTOR_OAUTH_CLIENTS` (above). |
+| `higgsfield` | live try first | Higgsfield's help centre gives `https://mcp.higgsfield.ai/mcp` and a sign-in with the person's Higgsfield account (a paid plan); only its live metadata (Clerk, at `higgsfield.ai/_clerk`) shows the registration and client documents, read 2026-12-15. Generating spends the person's Higgsfield credits. |
 
 A try that passes means the id can go in. One that fails leaves it out; the
 entry's `notes` say what to look at.
@@ -761,7 +725,7 @@ later.
    Without both, the apps list but Connect answers "not set up" (503), and the
    server warns at start-up.
 2. **Switch the apps on**: add them to `CONNECTORS_ENABLED_IDS`, e.g.
-   `CONNECTORS_ENABLED_IDS=notion,linear,google-calendar,google-docs`, with
+   `CONNECTORS_ENABLED_IDS=github,zapier,google-calendar,google-docs`, with
    `CONNECTORS=true` and the key/migration steps above. Then
    `docker compose up -d --build`. They are off until named here. Each can be
    switched on alone.
@@ -860,7 +824,7 @@ does the job.
      studentSubmissions.list, announcements.list).
 3. **Switch them on**: add the ids to `CONNECTORS_ENABLED_IDS`, any of them
    alone, e.g.
-   `CONNECTORS_ENABLED_IDS=notion,linear,google-calendar,google-docs,google-tasks,google-sheets,google-forms,google-classroom`,
+   `CONNECTORS_ENABLED_IDS=github,zapier,google-calendar,google-docs,google-tasks,google-sheets,google-forms,google-classroom`,
    then `docker compose up -d --build`. `google-youtube` is gone (2026-10-22):
    an old one left in the list is ignored.
 4. **Google's review.** The sensitive ones (Tasks, Classroom) live

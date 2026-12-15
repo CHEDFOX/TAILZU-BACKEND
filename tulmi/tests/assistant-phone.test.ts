@@ -66,22 +66,22 @@ const texts = (root: unknown) => nodes(root, (n) => n.type === "Text").map((n) =
 const pressing = (root: unknown, text: string) =>
   nodes(root, (n) => !!n.on?.onPress && texts(n.children).includes(text))[0];
 
-const names = { notion: "Notion", linear: "Linear", zapier: "Zapier", github: "GitHub" };
+const names = { higgsfield: "Higgsfield", "google-docs": "Google Docs", zapier: "Zapier", github: "GitHub" };
 const app = (o: Record<string, unknown>) => ({
-  id: "notion", name: "Notion", category: "Docs", oneLine: "Pages.", auth: "oauth", connected: false, level: "look", auto: [], ...o,
+  id: "higgsfield", name: "Higgsfield", category: "Docs", oneLine: "Pages.", auth: "oauth", connected: false, level: "look", auto: [], ...o,
 });
 const apps = [
   app({}),
-  app({ id: "linear", name: "Linear", connected: true, level: "draft" }),
+  app({ id: "google-docs", name: "Google Docs", connected: true, level: "draft" }),
   app({ id: "zapier", name: "Zapier", auth: "url" }),
   app({ id: "github", name: "GitHub", connected: true, needsSignIn: true }),
 ];
-const PREVIEW = "Add comment in Notion — page: \"Launch checklist\"; text: \"Standup: shipped onboarding. Rahul reviews pricing copy.\"";
+const PREVIEW = "Add comment in Higgsfield — page: \"Launch checklist\"; text: \"Standup: shipped onboarding. Rahul reviews pricing copy.\"";
 const task = (o: Record<string, unknown>) => ({ id: "t1", state: "done", title: "Post the standup summary", steps: [], approval: null, createdAt: 1, updatedAt: 2, ...o });
 const tasks = [
-  task({ id: "w1", state: "waiting", steps: [{ at: 1, text: "Waiting for you: Add comment in Notion" }],
-    approval: { id: "ap1", connector: "notion", tool: "add_comment", risk: "send", preview: PREVIEW } }),
-  task({ id: "r1", state: "running", title: "Collect this week's issues", steps: [{ at: 1, text: "Linear: List issues" }] }),
+  task({ id: "w1", state: "waiting", steps: [{ at: 1, text: "Waiting for you: Add comment in Higgsfield" }],
+    approval: { id: "ap1", connector: "higgsfield", tool: "add_comment", risk: "send", preview: PREVIEW } }),
+  task({ id: "r1", state: "running", title: "Collect this week's issues", steps: [{ at: 1, text: "Google Docs: List issues" }] }),
   task({ id: "d1", state: "done", title: "Reply to Priya", steps: [{ at: 1, text: "Gmail: Send email (you approved)" }] }),
   task({ id: "d2", state: "cancelled", title: "Delete the page", steps: [{ at: 1, text: "You said no to Delete page" }] }),
 ];
@@ -107,21 +107,21 @@ describe("Connected apps", () => {
     expect(labels.indexOf(EN["s6.sug"])).toBeLessThan(labels.lastIndexOf(EN["apps.h"]));
     const grids = nodes(s.root, (n) => n.type === "Grid");
     expect(grids).toHaveLength(2);
-    expect(grids[0]!.children).toHaveLength(2); // Notion, Zapier not connected yet
-    expect(grids[1]!.children).toHaveLength(2); // Linear, GitHub
+    expect(grids[0]!.children).toHaveLength(2); // Higgsfield, Zapier not connected yet
+    expect(grids[1]!.children).toHaveLength(2); // Google Docs, GitHub
   });
 
   it("an app's name and the person's own words are drawn from state, never written into a node", () => {
-    expect(JSON.stringify(s.root)).not.toContain("Notion\"");
-    expect(s.state!.n).toMatchObject({ notion: "Notion", linear: "Linear" });
-    expect(s.state!.lvl).toMatchObject({ linear: "draft" });
+    expect(JSON.stringify(s.root)).not.toContain("Higgsfield\"");
+    expect(s.state!.n).toMatchObject({ higgsfield: "Higgsfield", "google-docs": "Google Docs" });
+    expect(s.state!.lvl).toMatchObject({ "google-docs": "draft" });
   });
 
   it("Connect asks the server for the sign-in page and opens it in the system browser", () => {
     const tile = nodes(s.root, (n) => n.props?.pressOpacity === 0.7 && n.on?.onPress?.kind === "sequence"
-      && actions(n.on.onPress).some((a) => a.kind === "callEndpoint" && a.path === "/v1/connectors/notion/connect"))[0]!;
+      && actions(n.on.onPress).some((a) => a.kind === "callEndpoint" && a.path === "/v1/connectors/higgsfield/connect"))[0]!;
     const c = actions(tile.on!.onPress).find((a) => a.kind === "callEndpoint");
-    expect(c).toMatchObject({ method: "POST", path: "/v1/connectors/notion/connect", body: {}, assignTo: "link", onSuccess: { kind: "openUrl", url: "$state.link.authorizeUrl" } });
+    expect(c).toMatchObject({ method: "POST", path: "/v1/connectors/higgsfield/connect", body: {}, assignTo: "link", onSuccess: { kind: "openUrl", url: "$state.link.authorizeUrl" } });
   });
 
   it("a build that cannot open the page is not sent the tap, and is told why", () => {
@@ -132,14 +132,14 @@ describe("Connected apps", () => {
   });
 
   it("a connected app's sheet has the three levels, each calling the level route, and Disconnect", () => {
-    const sheet = nodes(s.root, (n) => n.type === "BottomSheet" && n.bind?.open === "sheet.linear")[0]!;
+    const sheet = nodes(s.root, (n) => n.type === "BottomSheet" && n.bind?.open === "sheet.google-docs")[0]!;
     const t = texts(sheet);
-    for (const w of [EN["a2.q"].replace("{app}", "Linear"), EN["lv.look"], EN["lv.look.d"], EN["lv.draft.d"], EN["lv.send"], EN["lv.send.d"], EN["a2.foot"], EN["a2.dis"].replace("{app}", "Linear")]) {
+    for (const w of [EN["a2.q"].replace("{app}", "Google Docs"), EN["lv.look"], EN["lv.look.d"], EN["lv.draft.d"], EN["lv.send"], EN["lv.send.d"], EN["a2.foot"], EN["a2.dis"].replace("{app}", "Google Docs")]) {
       expect(t, w).toContain(w);
     }
-    const levels = actions(sheet).filter((a) => a.kind === "callEndpoint" && a.path === "/v1/connectors/linear/level");
+    const levels = actions(sheet).filter((a) => a.kind === "callEndpoint" && a.path === "/v1/connectors/google-docs/level");
     expect(levels.map((a) => a.body.level).sort()).toEqual(["draft", "look", "send"]);
-    expect(actions(sheet).find((a) => a.kind === "callEndpoint" && a.method === "DELETE")).toMatchObject({ path: "/v1/connectors/linear" });
+    expect(actions(sheet).find((a) => a.kind === "callEndpoint" && a.method === "DELETE")).toMatchObject({ path: "/v1/connectors/google-docs" });
   });
 
   it("an app that asked for a new sign-in says so and offers it again", () => {
@@ -172,7 +172,7 @@ describe("Tasks", () => {
     expect(at(EN["a4.w"])).toBeGreaterThan(-1);
     expect(at(EN["a4.w"])).toBeLessThan(at(EN["a4.r"]));
     expect(at(EN["a4.r"])).toBeLessThan(at(EN["a4.d"]));
-    expect(t).toContain(EN["a4.wm"].replace("{app}", "Notion"));
+    expect(t).toContain(EN["a4.wm"].replace("{app}", "Higgsfield"));
     expect(t).toContain(EN["a4.end"]);
     const rows = (s.state as { t: Array<{ title: string; step: string }> }).t;
     expect(rows.map((r) => r.title)).toEqual(["Post the standup summary", "Collect this week's issues", "Reply to Priya", "Delete the page"]);
@@ -190,7 +190,7 @@ describe("Tasks", () => {
   it("a waiting task has Approve and Not now; Approve is only reachable through Face ID or a fingerprint", () => {
     const approve = pressing(s.root, EN["a3.ok"])!;
     const gate = approve.on!.onPress;
-    expect(gate).toMatchObject({ kind: "biometricPrompt", reason: EN["a3.reason"].replace("{app}", "Notion") });
+    expect(gate).toMatchObject({ kind: "biometricPrompt", reason: EN["a3.reason"].replace("{app}", "Higgsfield") });
     // The route is behind the check, never beside it.
     expect(actions(gate.onSuccess).find((a) => a.kind === "callEndpoint")).toMatchObject({
       method: "POST", path: "/v1/tasks/w1/approve", body: { approvalId: "ap1" },
@@ -213,9 +213,9 @@ describe("The confirm sheet", () => {
 
   it("is a bottom sheet, open, with the card's own words and the exact preview", () => {
     expect(sheet.bind).toEqual({ open: "open" });
-    expect(s.state).toMatchObject({ open: true, plain: false, preview: PREVIEW, app: "Notion" });
+    expect(s.state).toMatchObject({ open: true, plain: false, preview: PREVIEW, app: "Higgsfield" });
     const t = texts(sheet);
-    for (const w of [EN["a3.h.send"], EN["a3.lab.send"], EN["a3.once"].replace("{app}", "Notion"), EN["a3.ok"], EN["a3.edit"], EN["a3.later"]]) expect(t, w).toContain(w);
+    for (const w of [EN["a3.h.send"], EN["a3.lab.send"], EN["a3.once"].replace("{app}", "Higgsfield"), EN["a3.ok"], EN["a3.edit"], EN["a3.later"]]) expect(t, w).toContain(w);
     expect(JSON.stringify(sheet)).not.toContain("Standup: shipped");
     expect(nodes(sheet, (n) => n.bind?.content === "preview")).toHaveLength(1);
   });
@@ -349,17 +349,17 @@ describe("in Hinglish", () => {
     const json = JSON.stringify(done);
     const want = [
       HG["s6.sug"], HG["apps.h"], HG["lv.look"], HG["lv.draft"], HG["lv.send"], HG["st.ok"], HG.connect,
-      HG["a2.q"].replace("{app}", "Linear"), HG["a2.dis"].replace("{app}", "Linear"),
-      HG["a4.w"], HG["a4.r"], HG["a4.d"], HG["a4.wm"].replace("{app}", "Notion"), HG["a4.end"],
-      HG["a3.h.send"], HG["a3.lab.send"], HG["a3.once"].replace("{app}", "Notion"), HG["a3.ok"], HG["a3.edit"], HG["a3.later"],
-      HG["a3.reason"].replace("{app}", "Notion"), HG["a3.nobio"], HG["a3.left"], HG["a3.change"],
+      HG["a2.q"].replace("{app}", "Google Docs"), HG["a2.dis"].replace("{app}", "Google Docs"),
+      HG["a4.w"], HG["a4.r"], HG["a4.d"], HG["a4.wm"].replace("{app}", "Higgsfield"), HG["a4.end"],
+      HG["a3.h.send"], HG["a3.lab.send"], HG["a3.once"].replace("{app}", "Higgsfield"), HG["a3.ok"], HG["a3.edit"], HG["a3.later"],
+      HG["a3.reason"].replace("{app}", "Higgsfield"), HG["a3.nobio"], HG["a3.left"], HG["a3.change"],
       HG["ask.h"], HG["ask.p"], HG["ask.ph"], HG["ask.go"], HG["ask.mic"], HG["ask.try"], HG["ask.busy"], HG["ask.empty"], HG["ask.ex1"],
     ];
     for (const w of want) expect(json, w).toContain(w);
     // The model is asked for nothing that is ours, and for nothing that is theirs.
     const ours = [...Object.values(EN)].filter((x) => !x.includes("{app}"));
     for (const w of ours) expect(seen.items, w).not.toContain(w);
-    for (const w of [PREVIEW, "Post the standup summary", "Reply to Priya", "Notion", "Linear"]) expect(seen.items, w).not.toContain(w);
+    for (const w of [PREVIEW, "Post the standup summary", "Reply to Priya", "Higgsfield", "Google Docs"]) expect(seen.items, w).not.toContain(w);
     expect(seen.items.filter((x) => /Standup|shipped/.test(x))).toEqual([]);
   });
 });

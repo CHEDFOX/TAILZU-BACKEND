@@ -142,18 +142,16 @@ emptying the box brings it back. It is all drawn by the server, so the phone and
 deploys, with no app release.
 
 **What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
-catalog.ts's six to make `SITE_CATALOG`): 1,148 sites and apps across 92 countries. The ones everybody uses (Netflix,
-Uber, Booking.com, Spotify, Wise, Marriott, Klook, 17TRACK…), and each country's own:
-India, the US, Canada and Latin America (Brazil, Mexico, Argentina, Chile, Colombia, Peru); the UK, Ireland, Germany, France,
-Spain, Italy, the Netherlands, Poland, Sweden and Türkiye; the Emirates, Saudi Arabia, Egypt, Qatar, Kuwait, Bahrain and Oman;
-Nigeria, Kenya, South Africa, Ghana and Morocco; Australia, New Zealand, Japan, South Korea, Singapore, Malaysia, Indonesia, the
-Philippines, Thailand, Vietnam, Hong Kong, Taiwan, Pakistan, Bangladesh, Nepal and Sri Lanka; and, since 11 Dec 2026, the
-smaller markets with their own sites too: Norway, Denmark, Finland, Belgium, Austria, Switzerland, Portugal, Greece, Czechia,
-Slovakia, Hungary, Romania, Bulgaria, Ukraine, Israel, Jordan, Iraq, Lebanon, Algeria, Tunisia, Côte d'Ivoire, Senegal, Uganda,
-Kazakhstan, Ecuador, Uruguay and Central America. Every country listed has at least five of its own. **Only sites the app can act on
-for a person are listed**, in twelve kinds (`DIRECTORY_CATEGORIES`, 11 Dec 2026): Shopping 290, Travel 202, Grocery 126,
-Parcels 93, Food 87, Fashion 82, Pharmacy 78, Streaming 73, Tickets 52, Finance 32, Stays 27, and Bills 6 (the wallets people pay
-bills from: Paytm, PhonePe, MobiKwik, Freecharge, CRED, Fawry). Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
+catalog.ts's six to make `SITE_CATALOG`): **a short list on purpose** (15 Dec 2026, cut from 1,148): 280 sites across 87
+countries, and catalog.ts's six. In each country, the three it asks for most (by `rank`) in each of four kinds: **Food**,
+**Grocery** (quick commerce and grocery delivery: Blinkit, Zepto, BigBasket, Instacart, Getir…), **Stays** and **Fashion**,
+and its own Amazon and Airbnb. Then the valued global ones, offered everywhere they work: Netflix, Prime Video, Spotify,
+YouTube, Booking.com, Agoda, Uber, Uber Eats, Apple, Zara, H&M, Nike, SHEIN and DHL. Everything else (pharmacies, tickets,
+parcels, bills, finance, the long tail of shops and travel) was taken out; a country with none of its own left (Ethiopia,
+Senegal, Bulgaria, Algeria, Tunisia) is offered the global ones. `tests/site-directory.test.ts` holds the rule: a country's
+own sites are only those four kinds and its Amazon and Airbnb, three of each at most. Adding one back is a reviewed change
+here, as before. The kinds an entry may be (`DIRECTORY_CATEGORIES`) are unchanged, so an entry added back needs no new
+code. Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
 unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
 country codes, or `*` for everywhere), `rank` (1 to 100, how much it is asked for there), the other names people type, and
 `keywords` for what it sells. A company that keeps each country on its own address is listed once per country (Amazon,
@@ -259,7 +257,8 @@ fails the day an entry is added without one.
    which a game or a namesake can pass, so every tile is looked at before it ships. Of the 1,148 sites, 11 Dec: 110 wear a
    Simple Icons tile and 1,038 their own (340 from their app, 645 from Google's service, 53 from the site itself), 1,020 of
    those from a logo of 96 px or more; all of them were looked over on contact sheets, and identical tiles are only ever
-   one company's (Amazon's twenty countries, Just Eat Takeaway's brands, Elkjøp's Nordic names). 7.6 MB in all.
+   one company's (Amazon's twenty countries, Just Eat Takeaway's brands, Elkjøp's Nordic names). 7.6 MB in all. On 15 Dec the directory
+   was cut to its short list, and the tiles of the sites taken out went with it: 242 tiles are left.
 3. **The site's own**, for any other site: its apple-touch-icon, the icon its page names, or its favicon.ico, asked
    for by the server **from the site itself** first, through the same guard as every outbound read (public addresses
    only), with the honest bot name. An .ico becomes a PNG (a phone's Image does not draw .ico); an SVG is skipped.
