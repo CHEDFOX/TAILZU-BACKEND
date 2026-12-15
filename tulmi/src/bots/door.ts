@@ -14,7 +14,7 @@
  *                        - the apps the message names or the job it describes, against the connected apps a bot was given (connectors/intent.ts)
  *                        - what the bot can do: an attached file wants Files, a chart wants Artifacts, "the latest" wants Web or Research
  *                      Sure when the best bot has 6 points and leads the next by 3; nothing scored two points: no bot, no model asked
- *   3. the small model in between: role bot_pick on the tiny tier, at most 30 paise, shown each bot's slug, purpose and skills. A model that is
+ *   3. the small model in between: role bot_pick on the tiny tier, at most PICK_CAP_PAISE (worst case), shown each bot's slug, purpose and skills. A model that is
  *                      down or over budget costs nothing but the rules' own answer
  *
  * IN TALK (`understand`, Xobe: the one door) the model reads every message, whatever the rules say; the rules answer only when it
@@ -49,7 +49,13 @@ export type BotPickReply = z.infer<typeof BotPickReply>;
 
 export const SURE_POINTS = 6;
 const SURE_LEAD = 3;
-const PICK_CAP_PAISE = 30;
+/**
+ * What one pick may cost AT MOST, as the gateway reckons it before the call: all of the prompt, and all of maxTokens written,
+ * at the dearest rung's price. That reckoning is several times the real cost (a pick is a few paise), and at 30 it refused the
+ * call outright for a long message from someone with a few bots of their own: the model was never asked, and the rules or the
+ * normal answer took a message a bot should have had. 80 holds PICK_MOST bots, an 800-character message and PICK_MAX_TOKENS.
+ */
+export const PICK_CAP_PAISE = 80;
 const STOP = new Set([
   "the", "and", "for", "with", "that", "this", "from", "into", "your", "you", "are", "was", "can", "will", "all", "any", "not", "but", "its", "has", "have", "who", "what", "when", "where", "how", "why",
   "bot", "bots", "tailzu", "please", "help", "make", "get", "give", "tell", "show", "want", "need", "like", "just", "about", "some", "more", "my", "me", "mera", "meri", "mere", "ka", "ki", "ke", "ko", "se", "me",
@@ -367,6 +373,49 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
   ].join("\n");
 }
 
+/**
+ * HOW MANY BOTS THE PICKER IS SHOWN AT ONCE. Every built-in, always; past that the person's own, the one that answered last first
+ * (a follow-up goes where the last ask went), then by how well the rules say they fit. It used to be the first sixteen in
+ * order: built-ins first, so a person with many bots of their own could never be sent to the newest of them.
+ */
+export const PICK_MOST = 24;
+/**
+ * The picker's answer: its reasoning (up to 800 characters) and then the pick. 320 tokens cut a long `think` short — in Hindi
+ * or another script a character is more than a quarter of a token — and a cut answer does not parse, so the model's pick was
+ * lost and the rules guessed instead.
+ */
+export const PICK_MAX_TOKENS = 560;
+
+/** The bots the picker is shown for this message (PICK_MOST). */
+export function shortlist(
+  message: string, bots: readonly BotDef[], ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, connected?: ReadonlySet<string>,
+): BotDef[] {
+  if (bots.length <= PICK_MOST) return [...bots];
+  const out: BotDef[] = bots.filter((b) => b.ownerId === null);
+  const has = (b: BotDef) => out.some((x) => x.id === b.id);
+  const last = [...(ctx.recent ?? [])].reverse().find((t) => t.by)?.by;
+  const lastBot = last ? bots.find((b) => b.slug === last) : undefined;
+  if (lastBot && !has(lastBot)) out.push(lastBot);
+  for (const s of scoreBots(message, bots.filter((b) => b.ownerId !== null && !has(b)), ctx, connected)) {
+    if (out.length >= PICK_MOST) break;
+    out.push(s.bot);
+  }
+  return out;
+}
+
+/**
+ * The bot the picker named. Its slug as given; else the same slug written otherwise ("@Plan", "plan."), or the bot's name
+ * ("Chamen" for oracle). Nothing it names that is not on the list: an invented slug is nobody's.
+ */
+export function namedBot(said: string | null | undefined, bots: readonly BotDef[]): BotDef | undefined {
+  if (typeof said !== "string") return undefined;
+  const exact = bots.find((b) => b.slug === said);
+  if (exact) return exact;
+  const k = said.normalize("NFKC").trim().replace(/^@+/, "").replace(/[.,;:!?"'`]+$/g, "").trim().toLowerCase();
+  if (!k || k === "null" || k === "none") return undefined;
+  return bots.find((b) => b.slug.toLowerCase() === k) ?? bots.find((b) => b.name.trim().toLowerCase() === k);
+}
+
 export function pickBot(
   d: DoorDeps, userId: string, message: string, bots: readonly BotDef[], ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">,
 ): Promise<Picked> {
@@ -389,19 +438,19 @@ async function pickBotRequest(
   // cannot be asked (down, over budget), so a bot is never chosen because a word matched when it could have been understood.
   if (d.understand) {
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-    const all = bots.slice(0, 16);
+    const all = shortlist(message, bots, ctx, d.connected);
     // Xobe's own reasoning: the cheap tier (as fast as the tiny one, and a better reader), which writes why before it picks.
     const r = await askJson(model, {
       tier: "cheap", purpose: "bot.pick", role: "bot_pick",
       user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
-      schema: BotPickReply, maxTokens: 320,
+      schema: BotPickReply, maxTokens: PICK_MAX_TOKENS,
     });
     if (r.ok) {
       const deep = r.value.deep === true ? { deep: true } : {};
       const why = r.value.deep === true ? ["model:deep"] : [];
       // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
       if (d.understand.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
-      const chosen = r.value.bot ? all.find((b) => b.slug === r.value.bot) : undefined;
+      const chosen = namedBot(r.value.bot, all);
       if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", ...why], message, paise: r.paise, ...deep };
       return { ...none(["model:none", ...why]), paise: r.paise, ...deep };
     }
@@ -429,9 +478,9 @@ async function pickBotRequest(
   // Not sure: the small model, once, between the bots that scored.
   const contenders = scored.filter((s) => s.points >= 1).slice(0, 6).map((s) => s.bot);
   const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-  const r = await askJson(model, { tier: "tiny", purpose: "bot.pick", role: "bot_pick", user: pickerUser(message, contenders), schema: BotPickReply, maxTokens: 320 });
+  const r = await askJson(model, { tier: "tiny", purpose: "bot.pick", role: "bot_pick", user: pickerUser(message, contenders), schema: BotPickReply, maxTokens: PICK_MAX_TOKENS });
   if (r.ok) {
-    const chosen = r.value.bot ? contenders.find((b) => b.slug === r.value.bot) ?? bots.find((b) => b.slug === r.value.bot) : undefined;
+    const chosen = namedBot(r.value.bot, contenders) ?? namedBot(r.value.bot, bots);
     if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: [...best.reasons, "model:tiny"], message, paise: r.paise };
     return { ...none(["model:none"]), paise: r.paise };
   }

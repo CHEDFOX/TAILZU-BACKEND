@@ -12,7 +12,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; process.env.DEV_SKIP_AUTH = "true"; });
 
 const { ALICE, BOB, rig, def, brain } = await import("./bots-rig.js");
-const { pickBot, scoreBots, wordsOf, pickerUser, SURE_POINTS } = await import("../src/bots/door.js");
+const { pickBot, scoreBots, wordsOf, pickerUser, SURE_POINTS, PICK_MOST, PICK_MAX_TOKENS, PICK_CAP_PAISE, namedBot, shortlist } = await import("../src/bots/door.js");
+const { compose } = await import("../src/principles/roles.js");
+const { charsOf, worstCasePaise } = await import("../src/code/brain/money.js");
 const { builtinBots } = await import("../src/bots/builtin.js");
 type BotDef = import("../src/bots/types.js").BotDef;
 
@@ -127,7 +129,7 @@ describe("pickBot", () => {
     const p = await pickBot({ call: m.call }, ALICE, message, ALL, none);
     expect(m.sent).toHaveLength(1);
     expect(m.sent[0]).toMatchObject({ purpose: "bot.pick", tier: "tiny" });
-    expect(m.sent[0]!.capPaise).toBeLessThanOrEqual(30);
+    expect(m.sent[0]!.capPaise).toBeLessThanOrEqual(PICK_CAP_PAISE);
     expect(m.sent[0]!.user).toContain("- workout-buddy: Plans my workouts and checks my calendar. Skills: connected apps.");
     // A built-in is described by what it is for and not for, beside its purpose (door.ts BRIEF).
     expect(m.sent[0]!.user).toMatch(/- plan: Turns a goal into short ordered steps with timings, and puts them on your calendar and task list\. For: their days and goals[^\n]*Not for: trips and travel\. Skills: artifacts, connected apps\./);
@@ -274,6 +276,47 @@ describe("in Talk the picker understands (door.ts understand)", () => {
     const vague = await pickBot({ call, understand: {} }, ALICE, "who won the match yesterday", builtinBots(), none);
     expect(vague.bot).toBeNull();
     expect(vague.reasons[0]).toMatch(/^model:down/);
+  });
+});
+
+describe("the picker never loses a pick it could have made", () => {
+  const many = (n: number): BotDef[] => Array.from({ length: n }, (_, i) => custom({
+    slug: `my-bot-${i}`, name: `My bot ${i}`, purpose: "Tracks my spending each month and tells me where the money went.",
+  }));
+
+  it("a bot named otherwise is still that bot: @slug, a capital, a full stop, the bot's name; an invented one is nobody", () => {
+    const bots = [...builtinBots(), RECIPES];
+    expect(namedBot("travel", bots)?.slug).toBe("travel");
+    expect(namedBot("@Travel.", bots)?.slug).toBe("travel");
+    expect(namedBot("Fridge chef", bots)?.slug).toBe("fridge-chef");
+    expect(namedBot("FRIDGE-CHEF", bots)?.slug).toBe("fridge-chef");
+    for (const x of ["null", "none", "", "astrologer", null, undefined]) expect(namedBot(x as string | null, bots), String(x)).toBeUndefined();
+  });
+
+  it("past PICK_MOST bots: every built-in, the one that answered last, then the best fits; never just the first ones in order", async () => {
+    const own = many(30);
+    const chef = custom({ slug: "fridge-chef", name: "Fridge chef", purpose: "Suggests recipes and meal ideas from what is in my fridge." });
+    const bots = [...builtinBots(), ...own, chef];
+    const list = shortlist("what can I cook with paneer and spinach for dinner", bots, { ...none, recent: [{ said: "budget?", by: "my-bot-29" }] });
+    expect(list.length).toBe(PICK_MOST);
+    for (const b of builtinBots()) expect(list.some((x) => x.slug === b.slug), b.slug).toBe(true);
+    expect(list.some((x) => x.slug === "my-bot-29")).toBe(true);
+    expect(list.some((x) => x.slug === "fridge-chef")).toBe(true);
+    // And the model can pick it: the 32nd bot is on the list it is shown.
+    const m = brain(() => ({ json: { bot: "fridge-chef", confidence: 0.9 } }));
+    const p = await pickBot({ call: m.call, understand: {} }, ALICE, "what can I cook with paneer and spinach for dinner", bots, none);
+    expect(p.bot?.slug).toBe("fridge-chef");
+    expect(m.sent[0]!.user).toContain("fridge-chef");
+  });
+
+  it("room to think and a cap that holds: the worst case of the biggest pick is under its own cap, so it is never refused", () => {
+    const bots = [...builtinBots(), ...many(PICK_MOST)].slice(0, PICK_MOST);
+    const recent = [1, 2].map(() => ({ said: "y".repeat(200), by: "plan", answer: "z".repeat(160) }));
+    const user = pickerUser("x".repeat(800), bots, { recent, reach: "r".repeat(600), make: true });
+    const chars = charsOf(compose("bot_pick", [{ role: "user" as const, content: user }]) as never);
+    // The cheap tier's estimate: $1 in and $5 out a million tokens, at 88 rupees (code/brain/tiers.ts, money.ts).
+    expect(worstCasePaise({ chars, maxTokens: PICK_MAX_TOKENS, usdPerMIn: 1, usdPerMOut: 5 }, 88)).toBeLessThanOrEqual(PICK_CAP_PAISE);
+    expect(PICK_MAX_TOKENS).toBeGreaterThanOrEqual(500);
   });
 });
 
