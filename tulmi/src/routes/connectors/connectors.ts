@@ -26,6 +26,7 @@
  * are on, the stuck-task sweeper (connectors/sweeper.ts) runs once the server
  * is ready and every minute after, and stops when it closes.
  */
+import { needMet } from "../../botsBots/needs.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AssistantTask } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
@@ -166,6 +167,8 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
         const f = err instanceof ConnectorError ? err : new ConnectorError("failed", `${def.name} didn't accept that link.`);
         return reply.code(400).send({ code: f.code, message: f.message });
       }
+      // An ask in Talk waiting for this app is picked up now (botsBots/needs.ts).
+      needMet(user.id, { kind: "app", ref: def.id });
       return reply.send({ connected: true });
     } catch (err) { return fail(reply, err); }
   });
@@ -190,6 +193,8 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
         ? await completeGoogleOAuth({ ...deps, google: c.google }, (id) => c.hub.def(id), code, state)
         : await completeOAuth({ ...deps, ...c.signIn }, (id, uid) => c.hub.resolve(uid, id), code, state, iss);
       await c.hub.forget(userId, def.id);
+      // An ask in Talk waiting for this app is picked up now (botsBots/needs.ts).
+      needMet(userId, { kind: "app", ref: def.id });
       return reply.send(page("You're connected", `${def.name} is ready. You can go back to X0 Bot.`));
     } catch (err) {
       req.log.warn({ code: (err as { code?: string })?.code }, "connector callback failed");

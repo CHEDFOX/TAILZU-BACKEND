@@ -270,7 +270,7 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
   /** GitHub just connected for this person: an ask waiting for it in Talk is started in the background. True when there was one. */
   const pickUp = async (userId: string): Promise<boolean> => {
     const resume = deps.resume?.() ?? null;
-    if (!resume || !(await resume.pending(userId).catch(() => false))) return false;
+    if (!resume || !(await resume.pending(userId, { kind: "github" }).catch(() => false))) return false;
     void resume.connected(userId).catch(() => false);
     return true;
   };

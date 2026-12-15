@@ -43,6 +43,7 @@ import { places as defaultPlaces } from "../../places/index.js";
 import type { Place } from "../../places/types.js";
 import { randomUUID } from "node:crypto";
 import { dateWords, hasPlace, isComplete, partsOf, readBirth, skyLine, timeWords, whenFromParts, whenLine, whenOf, type BirthWhen, type Sky, type SkyDraft } from "../../oracle/birth.js";
+import { needMet } from "../../botsBots/needs.js";
 import { circleView, isOwnRef, oracleSpaces, parseRef, readFor } from "../../oracle/people.js";
 import { OTHERS_MAX, type OracleGender } from "../../oracle/store.js";
 import { getProfile } from "../../profile/store.js";
@@ -141,6 +142,8 @@ export function registerOracleRoutes(app: FastifyInstance, deps: OracleRouteDeps
       const got = await skyFromWords(part("words"), (q) => finder().place(q));
       if (!got.sky) return bad(reply, got.missing ?? "date");
       await store().setSky(user.id, got.sky, now());
+      // A reading asked in Talk before the chart was there is picked up now (botsBots/needs.ts).
+      needMet(user.id, { kind: "birth" });
       return reply.send(skyView(got.sky));
     }
 
@@ -169,6 +172,7 @@ export function registerOracleRoutes(app: FastifyInstance, deps: OracleRouteDeps
     if (!when) return bad(reply, "date");
     const sky: SkyDraft = { ...when, ...(at ?? {}) };
     await store().setSky(user.id, sky, now());
+    if (isComplete(sky)) needMet(user.id, { kind: "birth" });
     return reply.send(skyView(sky));
   });
 
@@ -214,6 +218,8 @@ export function registerOracleRoutes(app: FastifyInstance, deps: OracleRouteDeps
     await store().setCircle(user.id, { others: [...others, { id, name, gender: genderIn(b.gender), sky, at: now() }], active: `p:${id}` }, now());
     // A new person's questions start fresh: the last route was read against another chart.
     await store().setRoute(user.id, null, now()).catch(() => undefined);
+    // A reading asked in Talk about someone not added yet is picked up now: the name in it finds them (oracle/people.ts namedIn).
+    needMet(user.id, { kind: "birth_person" });
     reply.code(201);
     return reply.send(await circleView(user.id, await profileOf(user), store()));
   });

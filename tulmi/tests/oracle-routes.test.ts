@@ -31,6 +31,17 @@ async function app(o: { on?: boolean; birthPlaces?: BirthPlaces; worker?: unknow
 const put = (a: Awaited<ReturnType<typeof app>>["a"], payload: Record<string, unknown>) => a.inject({ method: "PUT", url: "/v1/oracle/sky", payload });
 
 describe("Chamen's card", () => {
+  it("a whole chart kept tells Talk, which picks up a reading asked before it (botsBots/needs.ts)", async () => {
+    const { onNeedMet } = await import("../src/botsBots/needs.js");
+    const met: unknown[] = [];
+    onNeedMet((_u, n) => { met.push(n); });
+    try {
+      const { a } = await app();
+      expect((await put(a, { words: "13 July 1994, 9:30 am, Mumbai" })).statusCode).toBe(200);
+      expect(met).toEqual([{ kind: "birth" }]);
+    } finally { onNeedMet(null); }
+  });
+
   it("is off unless Chamen is set up", async () => {
     const { a } = await app({ on: false });
     expect((await a.inject({ method: "GET", url: "/v1/oracle/sky" })).json()).toMatchObject({ code: "oracle_off" });

@@ -678,7 +678,7 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
   opens Xode's first step (`x0-open:code.connect` → `bots.code.start { step: meet }`), which makes GitHub's install link fresh:
   a turn is drawn again days later, and GitHub's link is signed and short lived. Other callers get the words only.
 * **Once connected, the ask goes on by itself** (`botsBots/talkResume.ts`). The answer with the card is marked on its turn
-  (`did.connect`, `botsTalk.ts`). When GitHub sends them back connected (the App's install callback, or "Sign in with GitHub"'s:
+  (`did.need: "github"`, `botsTalk.ts`; `did.connect` on turns kept before 15 Dec). When GitHub sends them back connected (the App's install callback, or "Sign in with GitHub"'s:
   `routes/code/code.ts pickUp`), the ask before it is run again as theirs through the same front door (what was kept about their
   projects forgotten first), and its answer is put in Talk as Xode's turn: "GitHub's connected. Picking up where we left off."
   and the job card (or "which project?" with its taps), pushed, and the open screen reloaded (`bot:talk`). GitHub's page says
@@ -688,6 +688,37 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
 * **The desktop's one key asks the same router.** `POST /v1/shell/route` (which bot the one key's words go to) is Xobe's
   understanding pick, not the rules-first match, and an ask sent to Xobe's own bot (`talk`) gets Talk's reach (every app,
   their sites). The desktop's Talk is the same screen as the phone's (server-driven), with the same door.
+
+### 6g. Every bot says what it needs first, and Talk picks the ask up once it is there (15 Dec)
+
+The GitHub flow (6f), for every bot (`botsBots/needs.ts`). A bot that is short of something leaves **one button** under its words:
+a link in its answer's `opens` whose url is a need, `x0-need:<kind>[:<ref>]`. Everything already carries `opens` (the envelope,
+the door, Talk's kept turn), so nothing new rides beside the answer. Talk reads the need off it and marks the turn
+(`did.need`); the screens draw the button as the screen that gives it (`screens/bots/parts.ts needAction`).
+
+| Need | Who leaves it | The button opens | Given when (`needMet`) |
+|---|---|---|---|
+| `github` | Xode, through the front door (6f) | Xode's connect step | GitHub's install or sign-in callback (`routes/code/code.ts`) |
+| `birth` | Chamen with no whole chart (`oracle/run.ts`): "Add your birth details" / "Add your birthplace" | Chamen's cards (`edit=1`) | `PUT /v1/oracle/sky` keeps a whole chart (`routes/bots/oracle.ts`) |
+| `birth_person` | Chamen asked about someone not added ("Rahul isn't one of your people in Chamen yet", "Add Rahul"), or added without a whole chart ("Add Riya's details", ref `p:<id>`) | Chamen's page; for someone not added, Add someone open with the name in it (`add=1&name=`) | `POST /v1/oracle/people` |
+| `mail_setup` | the mail bot with no business ("Set up mail"), or one begun and not finished ("Finish mail setup"): `mail/digest.ts NO_BUSINESS`, `SETUP_UNFINISHED`, read in `bots/run.ts` | the mail bot's page | a business of their own comes back `ready` from any write (`routes/bots/mail.ts`) |
+| `app` | any bot in Talk whose words name an app that is not connected, by its own name ("check my Gmail"): `bots/run.ts` | that app's Connect (`ref` = its id) | `POST /v1/connectors/:id/connect` (a pasted link that works) or the sign-in callback |
+
+**Chamen reads who the question names.** "(This is for Riya.)" (Talk's "@") or the name of one they added ("what about Mom's
+month?", by whole name or first name) is read for that person, not whoever is picked on the page (`oracle/people.ts namedIn`).
+A capitalised name after "for", "about" or "of", or before "'s", that is none of theirs is said back with "Add <name>", and
+nothing is read against the wrong chart. Days, months, planets and their own name are never taken for one.
+
+**Picking it up** (`botsBots/talkResume.ts`). The route that saves the thing calls `needMet(userId, need)` (never throws, never
+waits); server.ts hands it to Talk's pick-up. If Talk's newest turn is marked with that need (the same kind, and the same app
+or person where both name one) and is under a day old, the words that asked are asked again: of Xode through the front door
+for `github`, else of the bot that answered (`Bots.ask`, drawn, every app; a turn kept without who answered goes to the
+need's own bot: Chamen, mail, Talk). The answer lands in Talk as that bot's turn, after a line saying what was given ("Got your
+birth details. Here's what you asked."), pushed, and the open screen reloads. Still short of something, the new turn is marked
+again, so giving that picks it up too. Once, one at a time per person; a failure says so in the thread.
+
+**Adding one.** A kind in `NEED_KINDS`, its screen in `needAction`, its line in `talkResume` `RESUMED`, the bot leaving
+`needButton(...)` in `opens` where it finds the gap, and `needMet` where it is saved.
 
 ## 7. The asks that moved with the landing
 

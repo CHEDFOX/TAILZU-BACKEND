@@ -252,6 +252,9 @@ export class FrontError extends Error {
 
 /**
  * Where Talk's "Connect GitHub" button goes: not GitHub's own page (its link is signed and short lived, and a turn is drawn again
- * days later) but Xode's first step, which makes a fresh one (screens/bots/parts.ts).
+ * days later) but Xode's first step, which makes a fresh one (screens/bots/parts.ts). It is a need (botsBots/needs.ts), as every
+ * bot's "give me this first" is, so Talk marks the turn and picks the ask up once it is connected.
  */
-export const CONNECT_GITHUB_URL = "x0-open:code.connect";
+export const CONNECT_GITHUB_URL = "x0-need:github";
+/** The same button as turns kept before 15 Dec have it. */
+export const CONNECT_GITHUB_URL_OLD = "x0-open:code.connect";

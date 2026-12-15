@@ -24,6 +24,7 @@
  * THE WORDS: nothing a person said or the bot answered is logged here. The answer is checked once more on the way out: a string that looks like a
  * secret, or one of our API keys, is taken out, whatever the model was told.
  */
+import { needButton, needOf } from "../botsBots/needs.js";
 import { blueprintWords } from "./blueprint/tools.js";
 import { randomUUID } from "node:crypto";
 import { BudgetExceeded, callModel, type GatewayDeps } from "../code/brain/gateway.js";
@@ -48,7 +49,7 @@ import { ORACLE_SLUG, runOracle, type OracleDeps } from "../oracle/run.js";
 import { CINEMA_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn } from "./builtin.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
-import { mailDigest } from "../mail/digest.js";
+import { mailDigest, NO_BUSINESS, SETUP_UNFINISHED } from "../mail/digest.js";
 import { lingoDigest } from "../lingo/digest.js";
 import type { MailWorker } from "../mail/worker.js";
 import { drawFor, SHOW_CAP_PAISE, showOn, worthDrawing } from "../show/design.js";
@@ -126,6 +127,10 @@ export function scrub(text: string): { text: string; cleaned: boolean } {
 }
 
 /** One request: every turn of the run, its tools' model calls and what it remembers are rounded up to the paise once over all of them (code/brain/spend.ts). */
+/** An app's name, as a word in what was said ("Google Calendar" in "what's on my google calendar"). */
+const nameIn = (said: string, name: string): boolean =>
+  new RegExp(`(^|[^\\p{L}\\p{N}])${name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}($|[^\\p{L}\\p{N}])`, "iu").test(said);
+
 export function runBot(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   return inRequestSpend(() => runBotRequest(d, r));
 }
@@ -136,9 +141,11 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const t0 = (d.now ?? Date.now)();
   // In Talk, the apps they connected that this message is about (the bot's own list first, then those, each once); every
   // one of them only when the words do not say which (apps.ts).
-  const theirs = r.everyApp && d.ports.connectors
-    ? (await d.ports.connectors.catalog(r.userId).catch(() => [])).filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }))
-    : [];
+  const every = r.everyApp && d.ports.connectors ? await d.ports.connectors.catalog(r.userId).catch(() => []) : [];
+  const theirs = every.filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }));
+  // An app the words name that is not connected (Talk): the answer ends with its Connect, and Talk picks the ask up once it is
+  // (botsBots/needs.ts). Named by its own name, as a word ("check my Gmail"), never guessed from what the ask is about.
+  const unconnected = every.find((a) => !a.connected && a.name.trim().length >= 3 && nameIn(r.message, a.name));
   const connected = appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "");
   const bot = connected.length
     ? { ...r.bot, skills: { ...r.bot.skills, connectors: [...new Set([...r.bot.skills.connectors, ...connected])] } }
@@ -334,6 +341,10 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     text, paise: meter.spent, tools: record.tools, approvals: record.approvals, artifacts: record.artifacts, opens: record.opens,
     notes: [...new Set(notes)], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ...(shown ? { show: shown } : {}), ms: (d.now ?? Date.now)() - t0,
   };
+  // The mail bot with no business yet: Set up mail, and the ask is picked up once it is.
+  const mailShort = mail === NO_BUSINESS ? "Set up mail" : mail?.includes(SETUP_UNFINISHED) ? "Finish mail setup" : "";
+  if (mailShort && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "mail_setup" }, mailShort)];
+  if (unconnected && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "app", ref: unconnected.id }, `Connect ${unconnected.name}`)];
   // What the everyday tools found: kept for the answer's page, which draws them as cards.
   const finds = record.cards.length && d.ports.everyday ? d.ports.everyday.keep(r.userId, record.cards) : "";
   if (finds) answer.finds = finds;

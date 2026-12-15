@@ -74,6 +74,11 @@ function line(r: MailRunView, tz: number): string {
   return `- ${when(r.createdAt, tz)} [${tags}] from ${clip(r.sender, 80) || "unknown"}: "${clip(r.subject, 100) || "(no subject)"}"${what}`;
 }
 
+/** What the mail bot is told when there is no business yet; its answer then ends with Set up mail (bots/run.ts, botsBots/needs.ts). */
+/** And when their business is begun but its set-up is not finished. */
+export const SETUP_UNFINISHED = "Their mail set-up is not finished yet (the domain's records or the business's brief), so nothing is sent from it. Say so in a line when it matters to the ask, and that the button under your words finishes it.";
+export const NO_BUSINESS = "They have no business on the mail bot yet: nothing has arrived and nothing can be sent. Say so in a line, and that the button under your words sets one up (the business's name and its domain); once it is, the ask is picked up by itself.";
+
 /** The person's mail as the chat reads it, or null when they have no business here (or the worker is not set up or not answering). */
 export async function mailDigest(userId: string, o: { worker?: MailWorker | null; tzOffsetMinutes?: number; now?: number } = {}): Promise<string | null> {
   const worker = o.worker !== undefined ? o.worker : mailWorker();
@@ -87,10 +92,12 @@ export async function mailDigest(userId: string, o: { worker?: MailWorker | null
     if (err instanceof MailError) return "The mail service couldn't be reached just now, so nothing about the mail is known this turn. Say so, plainly.";
     throw err;
   }
-  if (!overview.businesses?.length) return "They have no business on the mail bot yet: nothing has arrived. Setting one up is on the mail bot's page (the business's name and its domain).";
+  if (!overview.businesses?.length) return NO_BUSINESS;
   const recent = await Promise.all(overview.businesses.slice(0, 3).map((b) =>
     worker.call<{ runs: MailRunView[] }>(owner, "GET", `/businesses/${encodeURIComponent(b.id)}/activity?limit=${RECENT}`).then((r) => r.runs).catch(() => [] as MailRunView[])));
   const out: string[] = [`Now: ${when(o.now ?? Date.now(), tz)} (their time).`];
+  // Begun and not finished (the domain's records, the brief): nothing goes out yet, and the answer ends with the way to finish.
+  if (overview.businesses.every((b) => !b.ready && (b.access ?? "own") === "own")) out.push(SETUP_UNFINISHED);
   const t = overview.today;
   out.push(`The last 24 hours, every business: ${t.received} received, ${t.answered} answered, ${t.drafted} waiting as drafts, ${t.needsPerson} needing a person, ${t.filed} filed without an answer.`);
   overview.businesses.forEach((b, i) => {

@@ -62,6 +62,7 @@
  * own, then each member's (access "admin", owner), then each business where they answer addresses (access "handler", owner); an address of
  * a business they may change carries who answers it (handledBy).
  */
+import { needMet } from "../../botsBots/needs.js";
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
@@ -555,6 +556,8 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
               if (a.userId === me) continue;
               await push(a.userId, { kind: "space_mail", key: made.id, vars: { name: a.memberName || "Someone", domain }, data: { slug: "mail", b: made.id } }).catch(() => undefined);
             }
+            // Set up whole at once: an ask in Talk waiting for mail is picked up now (botsBots/needs.ts).
+            if ((made as { ready?: unknown }).ready === true) needMet(me, { kind: "mail_setup" });
             return answer(reply, { ...out, business: await dress(made, { ownerId: me, access: "own" }) }, r.keepOwner ? 201 : 200);
           }
 
@@ -575,6 +578,8 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
           if (r.forget === "address") await handlers().forgetAddress(p.id, Number(p.aid)).catch(kept("forget"));
           if (r.handler === "thread" && r.method === "GET") return answer(reply, signAttachments(out, me, p.id, p.tid!));
           if (r.handler === "messages") return answer(reply, signList(out, me, p.id));
+          // Their own business's set-up finished (its brief kept): an ask in Talk waiting for mail is picked up now.
+          if (r.method !== "GET" && reach.access === "own" && out && typeof out === "object" && isBusiness(out.business) && (out.business as { ready?: unknown }).ready === true) needMet(me, { kind: "mail_setup" });
           return answer(reply, out && typeof out === "object" && isBusiness(out.business) ? { ...out, business: await dress(out.business, reach) } : out);
         } catch (err) {
           return fail(reply, err);

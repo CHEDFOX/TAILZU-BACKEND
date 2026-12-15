@@ -101,6 +101,52 @@ export async function circleView(viewerId: string, profile: { name?: string; gen
 
 export interface ReadFor { ref: string; name: string; sky: Sky | null; person: OraclePerson | null; own: boolean; why?: "not_ready" | "gone" }
 
+/** One they added, read for (the chart, the name and the gender they gave). */
+export function readOther(o: OtherPerson): ReadFor {
+  const gender = o.gender === "male" || o.gender === "female" ? o.gender : undefined;
+  return { ref: `p:${o.id}`, name: o.name, sky: isComplete(o.sky) ? o.sky as Sky : null, person: { name: o.name, ...(gender ? { gender } : {}) }, own: false, ...(isComplete(o.sky) ? {} : { why: "not_ready" as const }) };
+}
+
+/** Words that look like a name after "for" or before "'s" and are not one: days, months, and a question's own words. */
+const NOT_NAMES = new Set([
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today", "tomorrow", "tonight", "yesterday",
+  "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+  "me", "my", "you", "your", "us", "him", "her", "them", "this", "that", "the", "what", "which", "how", "why", "when", "where",
+  "next", "this", "year", "month", "week", "life", "love", "work", "career", "money", "health", "marriage", "god", "india", "chamen",
+  "vedic", "western", "chinese", "tarot", "kp", "lal", "kitab", "numerology", "mercury", "venus", "mars", "jupiter", "saturn", "rahu", "ketu", "moon", "sun",
+]);
+const firstOf = (name: string): string => name.trim().split(/\s+/)[0]!.toLowerCase();
+const word = (w: string): RegExp => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu");
+
+/**
+ * WHO A QUESTION NAMES, when it names someone (Talk's "@", which adds "(This is for Rahul.)", or "Rahul's career", "what about
+ * Priya"): one they added, by their name or first name; or a name that is none of theirs (`name`), so Chamen can say so and
+ * offer to add them rather than read the picked chart as if it were theirs. Nothing named: neither. Never their own name.
+ */
+export function namedIn(message: string, others: readonly OtherPerson[], own?: string | null): { person?: OtherPerson; name?: string } {
+  const mine = (own ?? "").trim().toLowerCase();
+  const isOwn = (n: string): boolean => !!mine && (n.toLowerCase() === mine || firstOf(n) === firstOf(mine));
+  const byName = (n: string): OtherPerson | undefined => {
+    const l = n.trim().toLowerCase();
+    return others.find((o) => o.name.trim().toLowerCase() === l) ?? others.find((o) => firstOf(o.name) === firstOf(l));
+  };
+  const tagged = /\(This is for (.{1,60}?)\.\)/.exec(message)?.[1]?.trim();
+  if (tagged) {
+    if (isOwn(tagged)) return {};
+    const p = byName(tagged);
+    return p ? { person: p } : { name: tagged };
+  }
+  // One they added, named in the words (whole words: "Ram" is not in "Ramesh").
+  const hits = others.filter((o) => word(o.name.trim()).test(message) || (firstOf(o.name).length >= 3 && word(firstOf(o.name)).test(message)));
+  if (hits.length === 1) return { person: hits[0]! };
+  if (hits.length > 1) return {};
+  // A name that is none of theirs: a capitalised word after "for", "about" or "of", or before "'s".
+  const m = /\b(?:for|about|of)\s+([A-Z][\p{L}]{2,20})\b/u.exec(message) ?? /\b([A-Z][\p{L}]{2,20})['’]s\b/u.exec(message);
+  const name = m?.[1] ?? "";
+  if (!name || NOT_NAMES.has(name.toLowerCase()) || isOwn(name)) return {};
+  return { name };
+}
+
 /**
  * Who the next question is read against. The person's own chart unless they picked someone; a pick that no longer points at anyone (taken
  * out, or the share taken back) is read as their own, and says so (`why: "gone"`).

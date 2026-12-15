@@ -43,7 +43,7 @@ function rig(o: { fail?: boolean } = {}) {
   /** What Talk keeps for a code ask answered with the Connect GitHub card (routes/bots/botsTalk.ts). */
   const askedBeforeConnecting = () => chat.keepDoor(U, "talk", {
     said: "the cart total in my shop rounds wrong, fix it", text: "Round once, at the end.\n\nConnect GitHub and I'll pick this up.",
-    by: { slug: "tailzu", name: "X0", color: "#000" }, did: { connect: "github" }, opens: [{ label: "Connect GitHub", url: "x0-open:code.connect" }],
+    by: { slug: "tailzu", name: "X0", color: "#000" }, did: { need: "github" }, opens: [{ label: "Connect GitHub", url: "x0-open:code.connect" }],
   }).then((t) => { clock.t += 60_000; return t; });
   return { clock, chat, resume, asked, forgot, published, used, askedBeforeConnecting };
 }
@@ -52,7 +52,7 @@ describe("picking up the ask once GitHub is connected", () => {
   it("runs the ask again as theirs, and its answer (the job) is Xode's turn in Talk, reloaded", async () => {
     const r = rig();
     const kept = await r.askedBeforeConnecting();
-    expect(kept[1]!.did).toEqual({ connect: "github" });
+    expect(kept[1]!.did).toEqual({ need: "github" });
     expect(await r.resume.pending(U)).toBe(true);
     expect(await r.resume.connected(U)).toBe(true);
     expect(r.forgot).toEqual([U]);

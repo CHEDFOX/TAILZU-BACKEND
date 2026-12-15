@@ -21,6 +21,7 @@
  * drawing instead of typing: `picks` names the turn and carries what they picked and typed in it, which becomes their message in
  * plain words (show/answer.ts), so the bot, the history and the chat read it like anything typed.
  */
+import { needFromKey, needKey } from "./needs.js";
 import { outlineOfTurns } from "../bots/thread.js";
 import { randomUUID } from "node:crypto";
 import { BotError, LIMITS, type AskInput, type BotAnswer, type Bots } from "../bots/index.js";
@@ -86,10 +87,11 @@ export interface TurnDid {
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
   made?: string;
   /**
-   * The answer asked them to connect GitHub to do this (front/decide.ts `connect`): once they do, the ask before it is picked up
-   * by itself (botsBots/talkResume.ts), while this is still the newest turn.
+   * What the answer needs first (botsBots/needs.ts, "kind" or "kind:ref"): GitHub connected, birth details, a mail address, an
+   * app. Once it is given, the ask before it is picked up by itself (botsBots/talkResume.ts), while this is still the newest turn.
+   * A turn kept before 15 Dec says `connect: "github"`, read as the need for GitHub.
    */
-  connect?: "github";
+  need?: string;
 }
 
 export interface ChatTurn {
@@ -223,8 +225,9 @@ function didOf(v: unknown): TurnDid | null {
   const made = typeof o.made === "string" && o.made.length <= 6000 && o.made.startsWith("{") ? o.made : "";
   const upi = typeof o.upi === "string" && /^upi:\/\//i.test(o.upi) ? o.upi.slice(0, 1000) : "";
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
-  const connect = o.connect === "github" ? "github" as const : null;
-  const did: TurnDid = { ...(connect ? { connect } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
+  const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
+  const need = needs0 ? needKey(needs0) : null;
+  const did: TurnDid = { ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
   return Object.keys(did).length ? did : null;
 }
 

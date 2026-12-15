@@ -36,6 +36,7 @@ import type { PicturePort } from "../../bots/ports.js";
 import { outlineOf } from "../../bots/thread.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
+import { needIn, needKey } from "../../botsBots/needs.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
 import { moreOf, shownOf, spokenOf } from "../../botsBots/talkSpoken.js";
 import { talkLive } from "../../botsBots/talkLive.js";
@@ -436,12 +437,14 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         ...(shell.routine ? { routine: JSON.stringify(shell.routine).slice(0, 4000) } : {}),
         // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
         ...(shell.made && typeof shell.made === "object" ? { made: JSON.stringify(shell.made).slice(0, 6000) } : {}),
-        // It asked them to connect GitHub: once they do, this ask is picked up by itself (botsBots/talkResume.ts).
-        ...(j.decision?.connect === "github" ? { connect: "github" as const } : {}),
       };
       // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
       // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
       const opens = (Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url));
+      // WHAT IT NEEDS FIRST (botsBots/needs.ts): GitHub, birth details, a mail address, an app. Its button is one of the links;
+      // the turn is marked, so once it is given the ask is picked up by itself (botsBots/talkResume.ts).
+      const need = needIn(opens) ?? (j.decision?.connect === "github" ? { kind: "github" as const } : null);
+      if (need) did.need = needKey(need);
       // The pictures the bot made with its make_picture tool (bots/tools.ts): kept on the turn like the quick road's.
       const images = (Array.isArray(j.answer?.images) ? j.answer.images : [])
         .filter((i): i is { id: string; type: string } => !!i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string" && typeof (i as { type?: unknown }).type === "string")

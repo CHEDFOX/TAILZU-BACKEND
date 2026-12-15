@@ -223,7 +223,21 @@ describe("the Talk door", () => {
     });
     await t.say({ message: "the cart rounds 99.5 down, fix it" });
     const turns = (await t.read()).json().turns as Array<Record<string, unknown>>;
-    expect(turns[1]).toMatchObject({ did: { connect: "github" }, opens: [{ label: "Connect GitHub", url: "x0-open:code.connect" }] });
+    expect(turns[1]).toMatchObject({ did: { need: "github" }, opens: [{ label: "Connect GitHub", url: "x0-open:code.connect" }] });
+  });
+
+  it("any bot's need under its words marks the turn the same way: birth details, someone to add, mail, an app", async () => {
+    for (const [url, need] of [["x0-need:birth", "birth"], ["x0-need:birth_person", "birth_person"], ["x0-need:mail_setup", "mail_setup"], ["x0-need:app:gmail", "app:gmail"]] as const) {
+      const t = served({
+        answer: () => ({ status: 200, body: { result: { text: "Not yet.", paise: 0 }, bot: { slug: "oracle", name: "Chamen" }, answer: { opens: [{ label: "Add it", url }] } } }),
+      });
+      const turns = (await t.say({ message: "what does my week look like?" })).json().turns as Array<Record<string, unknown>>;
+      expect(turns[turns.length - 1]).toMatchObject({ did: { need }, opens: [{ label: "Add it", url }] });
+    }
+    // A link that only looks like one is no need.
+    const t = served({ answer: () => ({ status: 200, body: { result: { text: "Hm.", paise: 0 }, answer: { opens: [{ label: "x", url: "x0-need:launch_missiles" }] } } }) });
+    const all = (await t.say({ message: "hi" })).json().turns as Array<{ did?: unknown }>;
+    expect(all[all.length - 1]!.did).toBeUndefined();
   });
 
   it("a bot made from Talk keeps its card on the turn: its questions, or the bot made", async () => {

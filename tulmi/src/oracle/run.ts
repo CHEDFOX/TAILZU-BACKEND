@@ -28,7 +28,8 @@ import { BotError, type BotAnswer } from "../bots/types.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import { getProfile } from "../profile/store.js";
 import { isComplete, readBirth, skyLine, skyOf, type Sky } from "./birth.js";
-import { readFor } from "./people.js";
+import { namedIn, readFor, readOther } from "./people.js";
+import { needButton } from "../botsBots/needs.js";
 import { bareAsk, isDrawn, labelOf, menuText, systemOf } from "./systems.js";
 import { oracleStore, type OracleStore } from "./store.js";
 import { oracleWorker, OracleUnavailable, type OraclePerson, type OracleWorker } from "./worker.js";
@@ -112,26 +113,39 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   const chosen = asked && "system" in asked ? asked.system : null;
   const question = chosen ? asked!.rest || bareAsk(chosen) : r.message;
 
+  /** Said instead of a reading (no model, no charge), with the button for what it needs first (botsBots/needs.ts). */
+  const said0 = (text: string, opens: BotAnswer["opens"]): BotAnswer => {
+    r.onText?.(text);
+    emit({ t: "text", text });
+    const out: BotAnswer = {
+      bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null },
+      text, paise: 0, tools: [], approvals: [], artifacts: [], opens, notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: now() - t0,
+    };
+    emit({ t: "result", result: out });
+    return out;
+  };
+
   emit({ t: "status", stage: "reading" });
   const [row, mem, profile] = await Promise.all([
     store.get(r.userId).catch(() => null),
     remember ? memoryFor(d.store, r.userId, bot.id).catch(() => ({ facts: [], thread: null })) : Promise.resolve({ facts: [], thread: null }),
     (d.oracle?.person ?? profilePerson)(r.userId).catch(() => null),
   ]);
-  // Who this question is about: the one picked on the page (themselves unless they picked someone).
-  const who = await readFor(r.userId, profile, store);
+  // Who this question is about: someone it names ("@" in Talk, or a name of one they added), else the one picked on the page
+  // (themselves unless they picked someone).
+  const named = namedIn(question, row?.others ?? [], profile?.name);
+  // A name that is none of theirs: said so, with the way to add them, and not read against whoever is picked. Talk picks the
+  // question up by itself once they are added (botsBots/needs.ts), and then the name finds them.
+  if (named.name) {
+    const text = `${named.name} isn't one of your people in Chamen yet. Add them with when and where they were born, and I'll read for them.`;
+    return said0(text, [needButton({ kind: "birth_person" }, `Add ${named.name}`)]);
+  }
+  const who = named.person ? readOther(named.person) : await readFor(r.userId, profile, store);
   const person = who.person;
 
   if (!who.own && !who.sky) {
-    const text = `I don't have all of ${who.name}'s birth details yet, so I can't read for them. Pick yourself, or add the rest of theirs.`;
-    r.onText?.(text);
-    emit({ t: "text", text });
-    const out: BotAnswer = {
-      bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null },
-      text, paise: 0, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: now() - t0,
-    };
-    emit({ t: "result", result: out });
-    return out;
+    const text = `I don't have all of ${who.name}'s birth details yet, so I can't read for them. Add the rest of theirs, and I'll read for them.`;
+    return said0(text, [needButton({ kind: "birth_person", ref: who.ref }, `Add ${who.name}'s details`)]);
   }
   if (!who.own) notes.push(`Read for ${who.name}.`);
 
@@ -150,14 +164,7 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
   // No reading without a chart: the engine is not asked and nothing is charged. They are sent to the cards (Chamen's page) instead.
   if (!sky) {
     const text = said.missing === "found" ? FOUND_NOT : row?.sky ? NEEDS_PLACE : NEEDS_SKY;
-    r.onText?.(text);
-    emit({ t: "text", text });
-    const out: BotAnswer = {
-      bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null },
-      text, paise: 0, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: now() - t0,
-    };
-    emit({ t: "result", result: out });
-    return out;
+    return said0(text, [needButton({ kind: "birth" }, row?.sky ? "Add your birthplace" : "Add your birth details")]);
   }
 
   const history = r.history?.length ? r.history : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];

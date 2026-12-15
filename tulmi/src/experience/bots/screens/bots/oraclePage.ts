@@ -255,7 +255,9 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
     // "/" reads through one system (oracle/systems.ts): the bar lists the ones people reach for; any of them can be typed.
     footer: known ? [chatBar(ctx, bot.slug, bot.name, "Ask Chamen…  / a system", undefined, { commands: PICKER, commandsTitle: "Read through one system" })] : [],
     gap: 18,
-    state: { ...peopleState(randomUUID()), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false, [TODAY_OPEN]: false, [SAY_DRAFT]: {} },
+    // `add=1` (Talk's "Add <name>" under a reading it could not give, botsBots/needs.ts): the add-someone card is open, with the
+    // name they used already in it, once their own chart is in (it is drawn only then).
+    state: { ...peopleState(randomUUID()), ...(ctx.params.add === "1" && people.length ? { [PP.add]: true, [PP.name]: typeof ctx.params.name === "string" ? ctx.params.name.slice(0, 60) : "" } : {}), ...(cardsDue(ctx, d) ? cardsState(ctx, d) : {}), [KNOW]: false, [TODAY_OPEN]: false, [SAY_DRAFT]: {} },
   });
   // The nudge is vocabulary-2 motion: the screen says it needs the motion block (only a build that has it is sent one).
   return canNudge(ctx, rowCards.length) ? vocab2(built) : built;

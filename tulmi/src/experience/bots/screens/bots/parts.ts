@@ -3,7 +3,8 @@
  */
 
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
-import { CONNECT_GITHUB_URL } from "../../../../front/types.js";
+import { CONNECT_GITHUB_URL_OLD } from "../../../../front/types.js";
+import { needOf, type Need } from "../../../../botsBots/needs.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
@@ -231,6 +232,29 @@ export function answerBlocks(textIn: string, color: string, size = 14, o: { list
   return (out.length || o.lists === false ? out : [text("…", { size, lineHeight: 20 })]).map(verbatim);
 }
 
+/**
+ * WHERE A NEED'S BUTTON GOES (botsBots/needs.ts): the screen that gives what the answer was short of. Talk picks the ask up by
+ * itself once it is given (botsBots/talkResume.ts), so the screen is all there is to do.
+ *   github        Xode's first step, which makes GitHub's link fresh (its own is signed and short lived)
+ *   birth         Chamen's cards, for when and where they were born
+ *   birth_person  Chamen's page; for someone not added yet, with Add someone open and the name they used in it ("Add <name>")
+ *   mail_setup    the mail bot's page, whose first card sets up a business and its address
+ *   app           that app's Connect screen (the apps, when it names none)
+ */
+export function needAction(n: Need, label = ""): ActionRef {
+  switch (n.kind) {
+    case "github": return open(SCREENS.codeStart, { step: "meet" });
+    case "birth": return open(SCREENS.chat, { slug: "oracle", edit: "1" });
+    case "birth_person": {
+      const named = /^Add (.+?)(?:'s? (?:birth )?details)?$/.exec(label.trim())?.[1] ?? "";
+      // Someone added whose chart is not whole: Chamen's page, where they are. Someone not added: Add someone, open.
+      return n.ref ? open(SCREENS.chat, { slug: "oracle" }) : open(SCREENS.chat, { slug: "oracle", add: "1", ...(named ? { name: named } : {}) });
+    }
+    case "mail_setup": return open(SCREENS.bot, { slug: "mail" });
+    case "app": return n.ref ? open(SCREENS.appConnect, { id: n.ref }) : open(SCREENS.apps);
+  }
+}
+
 /** What a bot turn leaves to do: the changes waiting for the person's yes (still waiting), and the links to finish in another app. */
 export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">): Node[] {
   const out: Node[] = [];
@@ -239,9 +263,9 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
     if (need) out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
   // Steps a made bot got ready on a site (bots/blueprint/siteAct.ts) open the screen that does them; any other link opens the app it is for.
-  // "Connect GitHub" under an answer about their code opens Xode's first step, which makes GitHub's link fresh (front/types.ts).
-  const go = (o: { url: string }): ActionRef => (o.url === CONNECT_GITHUB_URL
-    ? open(SCREENS.codeStart, { step: "meet" })
+  // What the answer needs first (botsBots/needs.ts: GitHub, birth details, a mail address, an app) opens the screen that gives it.
+  const go = (o: { url: string; label?: string }): ActionRef => (o.url === CONNECT_GITHUB_URL_OLD || needOf(o.url)
+    ? needAction(needOf(o.url) ?? { kind: "github" }, o.label)
     : o.url.startsWith(SITE_ACT_SCHEME)
       ? open(SCREENS.siteAct, { t: o.url.slice(SITE_ACT_SCHEME.length) })
       : { kind: "openUrl", url: o.url, handoff: true } as ActionRef);

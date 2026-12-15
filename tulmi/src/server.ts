@@ -46,6 +46,7 @@ import { registerArtifactRoutes } from "./routes/artifacts.js";
 import { liveViewerOf } from "./artifacts/livehost.js";
 import { AttachmentRegistry, createFront } from "./front/index.js";
 import { talkResume, type TalkResume } from "./botsBots/talkResume.js";
+import { onNeedMet } from "./botsBots/needs.js";
 import { planOf } from "./http/guarded.js";
 import type { AuthedUser } from "./auth/supabase.js";
 import { createMedia, registerMedia, startMediaSweep } from "./media/index.js";
@@ -625,16 +626,25 @@ const botsParts = botsAreaParts({ bots, connectors });
 routineChat = botsParts.chat;
 // A change asked in Talk before GitHub was connected is picked up by itself once it is (routes/code/code.ts calls it from GitHub's
 // return page): run again through the front door as theirs, its answer kept in Talk's thread, pushed and reloaded.
-if (front && botsParts.chat) {
+// The same for every bot (botsBots/needs.ts): birth details for Chamen, someone added, mail set up, an app connected. The route
+// that saves the thing calls needMet; the ask is asked again of the bot that answered it, drawn, with every app, as Talk asks.
+if (botsParts.chat) {
   const frontDoor = front;
   talkResumer = talkResume({
     front: frontDoor, chat: botsParts.chat, publish: livePublish, log: app.log,
     plan: (userId) => planOf({ id: userId } as AuthedUser),
+    askBot: async (userId, slug, said) => {
+      if (!bots) throw new Error("bots off");
+      const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, ctx: { attachments: [], recent: [], mode: "text" } });
+      return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), paise: a.paise };
+    },
     used: (userId, paise) => {
-      frontDoor.guard.daily.add(userId, paise);
+      frontDoor?.guard.daily.add(userId, paise);
       you.spending.record(userId, "tailzu", paise);
     },
   });
+  const resumer = talkResumer;
+  onNeedMet((userId, given) => { void resumer.met(userId, given).catch(() => false); });
 }
 // `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
