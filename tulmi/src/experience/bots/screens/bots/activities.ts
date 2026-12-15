@@ -21,7 +21,7 @@ import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { Activity, ActivityBot, ActivitySchedule } from "../../../../botsBots/activities.js";
 import { clock, type ActivityDay, type ActivityThread, type PlanItem } from "../../../../botsBots/activityPlan.js";
 import {
-  type BotsCtx, page, col, row, text, meta, grow, box, C, open, SCREENS, sectionLabel, emptyState, botAvatar,
+  type BotsCtx, page, col, row, text, meta, grow, box, C, open, SCREENS, botRoute, sectionLabel, emptyState, botAvatar,
   statusMark, roundButton, labelled, icon, title as pageTitle, hasSpaces, RADIUS, botLook, call, seq, when, chip, quietButton, secondaryButton,
 } from "../../kit.js";
 import { verbatim } from "../../../verbatim.js";
@@ -273,13 +273,31 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
         body: "Ask for something in Xobe, or set something to happen, and it shows up here.",
       })] : []),
     ],
-    // THE "+" IS THE BOTS: the roster, as the place you go to start something.
-    footer: [row([grow(), labelled(box([icon("plus", { size: 26, color: C.paper, weight: 2.6 })], {
-      width: 56, height: 56, borderRadius: 28, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
-    }, open(SCREENS.start)), "Start something: your bots")], {})],
+    // THE PILL, where the "+" was: the two bots kept closest to hand, mail (its inbox) and Keylessbord, a tap each.
+    footer: quickPill(ctx),
     gap: 22,
   });
 }
 
 /** Kept for older readers of the type: an activity card's shape (the tab now draws threads). */
 export type { Activity };
+
+/**
+ * THE PILL AT THE FOOT OF ACTIVITIES: one ink pill with the mail bot (an envelope) and Keylessbord (a keyboard), each opening its
+ * own page (ids.ts botRoute). Only the ones this person has; with neither, nothing at all.
+ */
+function quickPill(ctx: BotsCtx): Node[] {
+  const has = (slug: string) => ctx.live.bots.some((b) => b.slug === slug);
+  const keys = [
+    ...(has("mail") ? [{ glyph: "mail" as const, slug: "mail", label: "Mail" }] : []),
+    ...(has("keybot") ? [{ glyph: "keyboard" as const, slug: "keybot", label: "Keylessbord" }] : []),
+  ];
+  if (!keys.length) return [];
+  const half = (k: (typeof keys)[number]): Node => labelled(box([icon(k.glyph, { size: 24, color: C.paper })], {
+    width: 60, height: 56, alignItems: "center", justifyContent: "center",
+  }, botRoute(k.slug)), k.label);
+  const parts = keys.flatMap((k, i) => [...(i ? [box([], { width: 1, height: 24, backgroundColor: "rgba(255,255,255,0.28)" })] : []), half(k)]);
+  return [row([grow(), row(parts, {
+    height: 56, borderRadius: 28, backgroundColor: C.ink, alignItems: "center", paddingHorizontal: 4, flexShrink: 0,
+  })], {})];
+}

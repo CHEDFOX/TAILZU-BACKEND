@@ -258,9 +258,10 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
     const words: AskStream | null = openAskStream(user.id, (req.body as { streamId?: unknown } | null)?.streamId, { guard: (t) => scrub(t).cleaned });
     if (words) words.signal.addEventListener("abort", () => gone.abort(), { once: true });
     /** The front door's events, to the live stream too: its words in pieces, its stages as a short line. */
-    const toWords = (ev: { t: string; text?: unknown; stage?: unknown }): void => {
+    const toWords = (ev: { t: string; text?: unknown; stage?: unknown; bot?: { slug?: unknown } }): void => {
       if (!words) return;
-      if (ev.t === "text" && typeof ev.text === "string") words.text(ev.text);
+      if (ev.t === "bot" && typeof ev.bot?.slug === "string") words.bot(ev.bot.slug);
+      else if (ev.t === "text" && typeof ev.text === "string") words.text(ev.text);
       else if (ev.t === "reset") words.reset();
       else if (ev.t === "status" && typeof ev.stage === "string") words.step(ev.stage);
     };

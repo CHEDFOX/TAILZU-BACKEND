@@ -1436,6 +1436,8 @@ export interface AskStreamState {
   text: string;
   /** What it is doing now, in a few words ("Looking at cart.ts…"), from the server's real steps. */
   step: string;
+  /** Who is answering, once Xobe has picked: a bot's slug (none until then; a build that does not keep it never has it). */
+  bot?: string;
 }
 
 /** One live event's `data` on the topic `ask:<id>`. */
@@ -1444,6 +1446,8 @@ export interface AskStreamPiece {
   /** More words, to append (whole words and characters: never half of one). */
   text?: string;
   step?: string;
+  /** Who is answering (a bot's slug), once Xobe has picked: kept as the state's `bot`. */
+  bot?: string;
   /** The words so far are dropped (the bot went to use a tool after writing a little): start over. */
   reset?: true;
   end?: true;

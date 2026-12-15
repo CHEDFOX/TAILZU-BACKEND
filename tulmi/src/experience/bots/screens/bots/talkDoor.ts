@@ -48,7 +48,7 @@ import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
 import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
-import { askMoment, askMomentInThread, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed } from "../../askMoment.js";
+import { askMoment, askMomentInThread, type MomentBot, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
 import { verbatim } from "../../../verbatim.js";
 import { answerBlocks, answerShare, shownWords, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
@@ -538,13 +538,23 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
  * ends where it ended when it was sent; the kept turn coming in by the quiet reload takes its place in the same frame. The line over
  * the answer is the thread's own (byLine), for Xobe, who is working out whose it is.
  */
+/**
+ * WHO MAY ANSWER, as their cards draw them (kit.ts botTileSpec): each bot's own play and colour, a made bot's own Blip. Xobe routes
+ * the ask, so the bot at the corner starts as Xobe's own and becomes the one the server picked as soon as it says (askMoment.ts).
+ */
+function answerers(ctx: BotsCtx): MomentBot[] {
+  return ctx.live.bots
+    .filter((b) => b.slug !== "talk" && b.slug !== "tailzu")
+    .map((b) => ({ slug: b.slug, kind: botKind(b.slug), color: b.color, ...(b.look ? { avatar: b.look.avatar } : {}) }));
+}
+
 function threadMoment(ctx: BotsCtx, d: TalkData, up: boolean): Node[] {
   const slug = "tailzu", name = "Xobe";
   const head = botFacesOn(ctx)
     ? labelled(row([botFace(ctx, slug, 22)], { gap: 7, alignItems: "center" }), name)
     : row([avatarOf(ctx, slug, 22), text(name, { size: 12, weight: 500, lineHeight: 16, color: C.meta })], { gap: 7, alignItems: "center" });
   const shown: Condition = { any: [{ truthy: "asking" }, { eq: [TALK_WAIT, newestOf(d)] }] };
-  return askMomentInThread(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", files: up, head, shown });
+  return askMomentInThread(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", files: up, head, shown });
 }
 
 /** The newest turn the thread draws, as the conversation's state keeps it ("none" for an empty thread). */
@@ -635,7 +645,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
   // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles): into the same row.
   const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, ...sizes, max: INSERT_PATHS.most }) : undefined;
   const moment = inThread(ctx) ? null
-    : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", busy: "asking", line: "Working on it…", size: 15, files: up });
+    : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", size: 15, files: up });
   // The box's name on the account: Xobe's own (docs/drafts.md).
   const kept = keepDraft(ctx, "talk");
   const v = voice ? { voice: true } : {};

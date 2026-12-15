@@ -130,4 +130,31 @@ describe("the moment an ask is out", () => {
     }
   });
 
+
+  describe("in Talk, the bot at the corner is the one answering, in its own look", () => {
+    it("Xobe's own until the server says who; then that bot's, as its card draws it", async () => {
+      const { askMoment } = await import("../src/experience/bots/askMoment.js");
+      const ctx = { client: "phone", can: new Set([...NEW, "BotMoments"]), live: { bots: [], now: 0 } } as never;
+      const who = [
+        { slug: "oracle", kind: "custom" as const, color: "#7a5", avatar: "seer" },
+        { slug: "code", kind: "code" as const, color: "#4F7A3A" },
+      ];
+      const all = walk(askMoment(ctx, { slug: "tailzu", color: "#0a0a0a", kind: "custom", who, busy: "asking", line: "Working on it…" }));
+      const buddies = all.filter((n) => n.type === "BotBuddy" && n.props?.moment === "t.prepare");
+      expect(buddies.map((b) => b.props!.life)).toEqual(["prepare.tailzu", "prepare.oracle", "prepare.code"]);
+      expect(buddies.find((b) => b.props!.life === "prepare.oracle")!.props).toMatchObject({ avatar: "seer", color: "#7a5" });
+      // Each is held by its condition: the picked one's slug, or (Xobe's own) none of theirs picked yet.
+      const json = JSON.stringify(all.find((n) => n.children?.length === 3)!.children);
+      expect(json).toContain('"eq":["reply.bot","oracle"]');
+      expect(json).toContain('"eq":["reply.bot","code"]');
+      expect(json).toContain('"not":{"in":["reply.bot",["oracle","code"]]}');
+    });
+    it("a chat of one bot draws only that bot, as before", async () => {
+      const { askMoment } = await import("../src/experience/bots/askMoment.js");
+      const ctx = { client: "phone", can: new Set([...NEW, "BotMoments"]), live: { bots: [], now: 0 } } as never;
+      const all = walk(askMoment(ctx, { slug: "gym-bot", color: "#123", kind: "custom", busy: "sending", line: "…" }));
+      expect(all.filter((n) => n.type === "BotBuddy")).toHaveLength(1);
+    });
+  });
+
 });

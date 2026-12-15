@@ -19,7 +19,7 @@
  * A build without BotMoments or BotBuddyCarry gets today's line ("Asking Xode…") under the bubble; one without AskStream, no Stop and no
  * step line, and the whole answer at the end. No model names, no money: short, plain words.
  */
-import type { ActionRef, ActionSpec, BotTileKind, Condition, Node } from "../../../../shared/types/sdui.js";
+import type { ActionRef, ActionSpec, BotAvatarRef, BotTileKind, Condition, Node } from "../../../../shared/types/sdui.js";
 import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types/sdui.js";
 import { botBuddy, botMoment, canBuddy, canMoments, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
@@ -124,11 +124,19 @@ const stop = (): ActionSpec => ({
   ],
 });
 
+/** A bot that may answer, as its card draws it: its kind's play, its colour, and a made bot's own Blip. */
+export interface MomentBot { slug: string; kind: BotTileKind; color: string; avatar?: BotAvatarRef }
+
 export interface MomentOpts {
   /** The chat's bot: its slug (the lane's life), colour and look. */
   slug: string;
   color: string;
   kind: BotTileKind;
+  /**
+   * The bots that may answer (Talk: Xobe routes the ask). Once the server has picked one (`reply.bot`, the stream's `bot`), the
+   * one at the corner is THAT bot, in its own look, as on its card; until then, and for a bot not in this list, the chat's own.
+   */
+  who?: readonly MomentBot[];
   /** The state that holds while the ask is out ("asking", "sending"). */
   busy: string;
   /** Today's line, for a build that cannot carry: "Asking Xode…". */
@@ -163,22 +171,32 @@ export interface MomentOpts {
 const BLEED = 56;
 const STAGE = 240;
 function workLane(ctx: BotsCtx, o: MomentOpts, height: number, size: number): Node {
+  // The chat's own bot, and (Talk) each bot that may answer, shown only once the server says it is the one (whoIsIt).
+  const own: MomentBot = { slug: o.slug, kind: o.kind, color: o.color };
+  const whoIsIt = (make: (b: MomentBot) => Node): Node[] => {
+    const others = (o.who ?? []).filter((b) => b.slug !== o.slug);
+    if (!others.length) return [make(own)];
+    const picked = `${REPLY}.bot`;
+    return [
+      when({ not: { in: [picked, others.map((b) => b.slug)] } }, make(own)),
+      ...others.map((b) => when({ eq: [picked, b.slug] }, make(b))),
+    ];
+  };
   if (canMoments(ctx)) {
     const edge = o.edge ?? (ctx.client === "desktop" ? 0 : 20);
     return box([
-      box([botBuddy({
-        kind: o.kind, color: o.color, life: `prepare.${o.slug}`, width: STAGE, height, size, state: "idle", act: "settle",
+      box(whoIsIt((b) => botBuddy({
+        kind: b.kind, color: b.color, ...(b.avatar ? { avatar: b.avatar } : {}), life: `prepare.${b.slug}`, width: STAGE, height, size, state: "idle", act: "settle",
         ...botMoment(ctx, "t.prepare", "loop"),
         momentEndWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
-      })], { width: STAGE, marginLeft: -BLEED }),
+      })), { width: STAGE, marginLeft: -BLEED }),
     ], { height, marginLeft: -edge, overflow: "hidden", alignSelf: "stretch" });
   }
-  return canCarry(ctx)
-    ? botBuddy({
-      kind: o.kind, color: o.color, life: `carry.${o.slug}`, height, size, state: "idle", act: "carry",
-      doneWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
-    })
-    : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
+  const carry = canCarry(ctx) ? whoIsIt((b) => botBuddy({
+    kind: b.kind, color: b.color, life: `carry.${b.slug}`, height, size, state: "idle", act: "carry",
+    doneWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
+  })) : [];
+  return carry.length ? (carry.length === 1 ? carry[0]! : col(carry)) : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
 }
 
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */

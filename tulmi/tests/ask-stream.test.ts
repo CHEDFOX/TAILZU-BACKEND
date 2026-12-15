@@ -115,6 +115,14 @@ describe("the stream of one ask", () => {
     s.end();
   });
 
+  it("says who is answering once, as a slug, so the chat's waiting bot becomes that bot", () => {
+    const r = rig();
+    const s = openAskStream("asha", ID + "w", r.opts)!;
+    s.bot("oracle"); s.bot("oracle"); s.bot("Not A Slug"); s.bot("code");
+    expect(r.got.map((g) => (g.data as { bot?: string }).bot).filter(Boolean)).toEqual(["oracle", "code"]);
+    s.end();
+  });
+
   it("is stopped only by the person who asked, and only while it is out", () => {
     const r = rig();
     const s = openAskStream("asha", ID + "c", r.opts)!;

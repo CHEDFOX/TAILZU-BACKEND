@@ -42,6 +42,8 @@ export interface AskStream {
   whole(text: string): void;
   /** A stage of the work ("reading", "tool:web_search", "code:read:src/cart.ts"): said in a few words when there are some for it. */
   step(stage: string): void;
+  /** Who is answering, once Xobe has picked (a bot's slug): the chat's waiting bot becomes that bot (askMoment.ts workLane). */
+  bot(slug: string): void;
   /** The words so far are void. */
   reset(): void;
   /** The ask is over: what is gathering goes, and the stream ends. */
@@ -146,6 +148,7 @@ export function openAskStream(userId: string, id: unknown, o: AskStreamOptions =
   let done = false;
 
   const say = (piece: Record<string, unknown>): void => { bus.publish([userId], topic, { n: n++, ...piece }); };
+  let lastBot = "";
   const stepTo = (words: string): void => { if (words && words !== lastStep) { lastStep = words; say({ step: words }); } };
   const flush = (final: boolean): void => {
     if (timer != null) { clearTimer(timer); timer = null; }
@@ -186,6 +189,11 @@ export function openAskStream(userId: string, id: unknown, o: AskStreamOptions =
       if (done) return;
       const words = stepWords(stage);
       if (words) stepTo(words);
+    },
+    bot(slug: string) {
+      if (done || typeof slug !== "string" || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug) || slug === lastBot) return;
+      lastBot = slug;
+      say({ bot: slug });
     },
     reset() {
       if (done) return;

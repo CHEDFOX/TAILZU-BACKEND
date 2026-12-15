@@ -221,6 +221,25 @@ describe("the tab", () => {
     }
   });
 
+  it("has a pill at its foot where the + was: mail opens the mail bot, the keyboard Keylessbord", async () => {
+    const { SAMPLE_BOTS } = await import("../src/experience/bots/fixtures.js");
+    const bots = [...SAMPLE_BOTS, { slug: "mail", name: "Mail", colour: "ochre", purpose: "Your mail.", builtin: true }];
+    const s = await buildBotsScreen({
+      screenId: SCREENS.activities, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ bots, api: { "GET /v1/botsapp/activities?tz=330": data } } as never));
+    expect(JSON.stringify(s)).not.toContain("Start something: your bots");
+    const nodes = walk(s.root!) as Node[];
+    const by = (label: string) => JSON.stringify(nodes.find((n) => n.props?.accessibilityLabel === label) ?? null);
+    expect(by("Mail")).toContain('"screenId":"bots.bot","params":{"slug":"mail"}');
+    expect(by("Keylessbord")).toContain('"screenId":"bots.keybot"');
+    expect(lintTree(s.root!, { client: "phone" })).toEqual([]);
+    // Without the mail bot, the pill is the keyboard alone.
+    const only = walk((await build("phone")).root!) as Node[];
+    expect(only.some((n) => n.props?.accessibilityLabel === "Mail")).toBe(false);
+    expect(only.some((n) => n.props?.accessibilityLabel === "Keylessbord")).toBe(true);
+  });
+
   it("says when nothing is on, and when it could not be read", async () => {
     const empty = await buildBotsScreen({
       screenId: SCREENS.activities, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
