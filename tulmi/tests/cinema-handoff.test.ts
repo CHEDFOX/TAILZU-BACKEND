@@ -653,7 +653,8 @@ describe("the door", () => {
   it("refuses a tampered link, an expired one, and a file's link", async () => {
     const a = await app();
     const good = signPack(OWNER, "f1");
-    expect((await a.inject({ method: "GET", url: good.replace(/sig=./, "sig=x") })).statusCode).toBe(403);
+    // Its signature's first character changed, always to another one: "x" over an "x" was the same link (1 run in 64).
+    expect((await a.inject({ method: "GET", url: good.replace(/sig=(.)/, (_m, c: string) => `sig=${c === "x" ? "y" : "x"}`) })).statusCode).toBe(403);
     expect((await a.inject({ method: "GET", url: good.replace("exp=", "exp=1") })).statusCode).toBe(403);
     expect((await a.inject({ method: "GET", url: signPack(OWNER, "f1", { now: Date.now() - 3 * 86_400_000 }) })).statusCode).toBe(403);
     expect((await a.inject({ method: "GET", url: "/v1/cinema/pack/u/x/cinema/films/f1/package.zip" })).statusCode).toBe(403);
