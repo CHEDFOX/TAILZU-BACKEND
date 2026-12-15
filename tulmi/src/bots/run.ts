@@ -152,6 +152,24 @@ export function scrub(text: string): { text: string; cleaned: boolean } {
 const nameIn = (said: string, name: string): boolean =>
   new RegExp(`(^|[^\\p{L}\\p{N}])${name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}($|[^\\p{L}\\p{N}])`, "iu").test(said);
 
+/**
+ * An app the words MEAN, not a word that is also an app's name: "check my Gmail", "add it to Notion", "my asana board", "connect
+ * Linear" — never "a yoga asana for back pain" or "a nonlinear story", which drew a Connect button under a plain answer and asked
+ * the question again once that app was connected. The name, as a word, with an app's cue before it (my, in, on, from, to, into,
+ * via, with, using, connect, open, check, sync) or after it (account, app, inbox, workspace, board, page, notes, calendar, tasks,
+ * project, mail).
+ */
+const CUE_BEFORE = "(?:my|in|on|from|to|into|via|with|using|connect|link|open|check|sync|through)";
+const CUE_AFTER = "(?:account|app|inbox|workspace|board|boards|page|pages|notes|calendar|tasks|task|project|projects|mail|mails|messages|doc|docs|drive|channel)";
+export function appMeant(said: string, name: string): boolean {
+  if (!nameIn(said, name)) return false;
+  const n = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const edge = "(?:^|[^\\p{L}\\p{N}])";
+  const end = "(?=$|[^\\p{L}\\p{N}])";
+  return new RegExp(`${edge}${CUE_BEFORE}\\s+(?:the\\s+|my\\s+)?${n}${end}`, "iu").test(said)
+    || new RegExp(`${edge}${n}\\s+${CUE_AFTER}${end}`, "iu").test(said);
+}
+
 export function runBot(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   return inRequestSpend(() => runBotRequest(d, r));
 }
@@ -166,7 +184,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const theirs = every.filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }));
   // An app the words name that is not connected (Talk): the answer ends with its Connect, and Talk picks the ask up once it is
   // (botsBots/needs.ts). Named by its own name, as a word ("check my Gmail"), never guessed from what the ask is about.
-  const unconnected = every.find((a) => !a.connected && a.name.trim().length >= 3 && nameIn(r.message, a.name));
+  const unconnected = every.find((a) => !a.connected && a.name.trim().length >= 3 && appMeant(r.message, a.name));
   // Every app only for the bot whose job is their apps (Talk's own); any other gets the apps the words are about, or none.
   const talkOwn = r.bot.ownerId === null && r.bot.slug === TALK_BOT;
   const connected = appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "", { all: talkOwn });

@@ -173,3 +173,14 @@ describe("Talk picks the ask up once it is given, whichever bot it was", () => {
     expect(turns[turns.length - 1]!.did).toEqual({ need: "birth" });
   });
 });
+
+describe("a Connect button only for an app the words mean", async () => {
+  const { appMeant } = await import("../src/bots/run.js");
+  it("never for a word that is also an app's name", () => {
+    for (const [s, n, want] of [["suggest a yoga asana for back pain", "Asana", false], ["check my gmail", "Gmail", true], ["add it to Notion", "Notion", true],
+      ["my asana board", "Asana", true], ["connect Linear", "Linear", true], ["a nonlinear story", "Linear", false], ["linear algebra help", "Linear", false],
+      ["what's on my google calendar", "Google Calendar", true], ["anything in Slack today?", "Slack", true], ["slack off a bit", "Slack", false]] as const) {
+      expect(appMeant(s, n), s).toBe(want);
+    }
+  });
+});
