@@ -70,6 +70,7 @@ import type { WebLookup } from "./webLookup.js";
 import { botAnswerBlock, type BotBrief, type BotDoor } from "./botDoor.js";
 import { imageSize } from "../media/strip.js";
 import type { Effort } from "./reasoning.js";
+import { POINTS_BACK } from "../talk/followup.js";
 
 export interface StepContext {
   req: AgentStepRequest;
@@ -328,9 +329,14 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   const done = (path: StepPath, extra: Partial<StepResult> = {}): StepResult =>
     ({ path, mode, words: 0, audioSeconds, ...extra });
 
+  // A FOLLOW-UP THAT POINTS BACK ("open it", "what about that one", "isse bhej do"), in a conversation (req.thread): its words mean
+  // nothing without the turns before, which only the model reads. The free paths read the words alone ("open it" is no app called
+  // "it"), so they are passed by and the model answers, as Talk's follow-ups go to theirs (talk/followup.ts).
+  const pointsBack = !!req.thread?.length && POINTS_BACK.test(said);
+
   // 2–4. The free paths, and what each would have done, as a line.
-  const g: GrammarAction | null = mode === "do" ? grammar(clean, req.platform, req.screen.elements) : null;
-  const ask = resolverAsk(clean);
+  const g: GrammarAction | null = mode === "do" && !pointsBack ? grammar(clean, req.platform, req.screen.elements) : null;
+  const ask = pointsBack ? null : resolverAsk(clean);
   const hit = ask && (ask.verb === "press") === (mode === "do") ? resolve(ask, req.screen.elements) : null;
   // A browser's labels are written by the page, so there the resolver may
   // show a control but never press one on its own say-so.

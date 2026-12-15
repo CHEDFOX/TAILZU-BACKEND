@@ -26,7 +26,7 @@
  * way: a WebM or an MP4 by its first bytes as well as its label.
  */
 import type {
-  AgentElement, AgentEvent, AgentFlowAsk, AgentJob, AgentPicture, AgentRegion, AgentStepRequest, AgentTurn, AgentVideo, AudioFormat,
+  AgentElement, AgentEvent, AgentFlowAsk, AgentJob, AgentPicture, AgentRegion, AgentStepRequest, AgentThreadTurn, AgentTurn, AgentVideo, AudioFormat,
 } from "../../../shared/types/api.js";
 import { readPage } from "../talk/page.js";
 import { elementLine } from "./prompt.js";
@@ -40,6 +40,10 @@ export const LIMITS = {
   selection: 8000,
   text: 4000,
   history: 16,
+  /** A conversation's earlier questions (AgentThreadTurn): more is dropped from the front, not refused. */
+  thread: 12,
+  threadAsked: 500,
+  threadAnswered: 1500,
   app: 60,
   label: 80,
   value: 120,
@@ -187,6 +191,23 @@ function readTurn(v: unknown): AgentTurn | null {
   return turn.said || turn.did || turn.note ? turn : null;
 }
 
+/** The conversation's earlier questions, the newest LIMITS.thread of them: a turn with no question is dropped, words past
+ *  the limits are cut. The answers were ours, but they were read off screens and pages, so they are screen text too. */
+function readThread(v: unknown): AgentThreadTurn[] {
+  if (!Array.isArray(v)) return [];
+  const out: AgentThreadTurn[] = [];
+  for (const t of v.slice(-LIMITS.thread)) {
+    if (!t || typeof t !== "object") continue;
+    const o = t as Record<string, unknown>;
+    const asked = oneLine(o.asked, LIMITS.threadAsked);
+    if (!asked) continue;
+    const answered = typeof o.answered === "string" ? withoutUrlSecrets(block(o.answered).slice(0, LIMITS.threadAnswered).trim()) : "";
+    const app = oneLine(o.app, LIMITS.app);
+    out.push({ asked, ...(app ? { app } : {}), ...(answered ? { answered } : {}) });
+  }
+  return out;
+}
+
 const bad = (message: string): { refusal: Refusal } => ({ refusal: { status: 400, code: "bad_request", message } });
 const tooBig = (message: string): { refusal: Refusal } => ({ refusal: { status: 413, code: "too_large", message } });
 
@@ -285,6 +306,8 @@ export function readStepRequest(
     for (let i = history.length - 1; i >= 0; i--) if (history[i]!.data && ++kept > 2) delete history[i]!.data;
     req.history = history;
   }
+  const thread = readThread(o.thread);
+  if (thread.length) req.thread = thread;
   const capabilities = Array.isArray(o.capabilities)
     ? [...new Set(o.capabilities.filter((c): c is string => typeof c === "string" && /^[A-Za-z][A-Za-z0-9]{0,31}$/.test(c)))].slice(0, LIMITS.capabilities)
     : [];

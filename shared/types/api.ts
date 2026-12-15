@@ -819,6 +819,21 @@ export interface AgentElement {
   checked?: boolean;
 }
 
+/**
+ * An earlier question of the same conversation on the device (Ask's thread: the card kept up, the next question asked in it),
+ * and what was answered. Each question is a run of its own, and the server keeps nothing, so "what is it about" after "how is
+ * this movie" has its "it" only from these. Oldest first; at most 12; asked ≤ 500, answered ≤ 1500 (more is cut).
+ * The server keeps the newest few whole and folds the rest into one line, as Talk does (agent/prompt.ts threadBlock).
+ */
+export interface AgentThreadTurn {
+  /** Their words for that question. */
+  asked: string;
+  /** The app it was asked in (≤ 60), so a question about another screen is told apart from one about the same thing. */
+  app?: string;
+  /** What was said back (the card's answer), or what was done. */
+  answered?: string;
+}
+
 /** What happened at an earlier step of this run. */
 export interface AgentTurn {
   /** The user's words for that step. */
@@ -890,6 +905,8 @@ export interface AgentStepRequest {
   };
   /** ≤ 16, oldest first. */
   history?: AgentTurn[];
+  /** The conversation's earlier questions and their answers (AgentThreadTurn), oldest first: data, as history is. */
+  thread?: AgentThreadTurn[];
   /** A LONG JOB's ledger (docs/long-jobs.md): the goal, the plan the planner wrote (STEPS), which of its steps are finished
    *  (PROGRESS), and the few facts worth keeping (a booking number, a total). The device keeps it and sends it every step, so a
    *  job of many steps never forgets its start when the oldest history turns fall off. Present once a do-run has a plan; with
