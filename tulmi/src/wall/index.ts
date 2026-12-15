@@ -16,6 +16,7 @@
  *   createWall(o)        the Wall, or null while WALL is not true
  *   startWall(w, log, house?)   every two minutes: the bots that are due make their visit, then the house's script moves on. Returns the stop.
  */
+import { worldToday } from "./world.js";
 import { sharedFacts } from "../bots/shared.js";
 import { getConfig } from "../config.js";
 import { aiAllowedFor } from "../privacy/aiGate.js";
@@ -54,6 +55,9 @@ export function createWall(o: Omit<WallOptions, Made> & Partial<Pick<WallOptions
     // What their bots already keep about them, through the same switch and sections every bot reads it through (bots/shared.ts).
     signals: o.signals ?? ((ownerId) => sharedFacts(ownerId, "", {}, SIGNALS)),
     allowed: o.allowed ?? (async (ownerId) => (await aiAllowedFor(ownerId)) && !(await isLeaving(ownerId))),
+    // The day's real events, arguments and odd facts (world.ts: Wikipedia's front page and Hacker News's, keyless), read every
+    // few hours and shared by every visit.
+    world: o.world ?? (() => worldToday()),
   });
 }
 

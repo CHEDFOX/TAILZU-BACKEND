@@ -549,6 +549,42 @@ describe("Talk's screen", () => {
       can: { has: (c: string) => c !== "LaunchFace" } as unknown as Set<string>, desk: { pages: client === "desktop", notes: true },
     }, fakeDeps({ api }));
 
+  it("is one surface on the phone: the head, the box and the tab bar float over the thread with no ground or line", async () => {
+    const s = await build(TALK_API as Record<string, unknown>);
+    const nodes = walk(s.root!) as Node[];
+    // The head (top 0) and the foot (bottom 0): the floating siblings of the thread's Screen.
+    const frame = nodes.find((n) => n.children?.some((c) => c.type === "Screen"))!;
+    const floating = (frame.children ?? []).filter((n) => (n.style as { position?: string } | undefined)?.position === "absolute");
+    expect(floating).toHaveLength(2);
+    for (const f of floating) {
+      expect((f.style as Record<string, unknown>).backgroundColor, "no ground").toBeUndefined();
+      for (const k of f.children ?? []) {
+        const st = (k.style ?? {}) as Record<string, unknown>;
+        expect(st.backgroundColor, "no ground under it").toBeUndefined();
+        expect(st.borderTopWidth ?? 0).toBe(0);
+        expect(st.borderBottomWidth ?? 0).toBe(0);
+      }
+    }
+    // The thread leaves room at its ends, and the window is laid out as before.
+    const screen = nodes.find((n) => n.type === "Screen")!;
+    expect((screen.style as { paddingTop?: number }).paddingTop).toBeGreaterThan(40);
+    const desk = walk((await build(TALK_API as Record<string, unknown>, "desktop")).root!) as Node[];
+    expect(desk.some((n) => (n.style as { position?: string } | undefined)?.position === "absolute" && n.children?.some((c) => c.type === "SafeArea"))).toBe(false);
+  });
+
+  it("the tab you are on, tapped again, plays its pull and refreshes: for a build that runs it", async () => {
+    const tapOf = async (can: (c: string) => boolean) => {
+      const s = await buildBotsScreen({
+        screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+        can: { has: can } as unknown as Set<string>, desk: { pages: false, notes: true },
+      }, fakeDeps({ api: TALK_API as Record<string, unknown> }));
+      const tab = (walk(s.root!) as Node[]).find((n) => n.props?.accessibilityLabel === "Xobe" && n.on?.onPress);
+      return tab?.on?.onPress;
+    };
+    expect(await tapOf((c) => c !== "LaunchFace")).toEqual({ kind: "tabAgain" });
+    expect(await tapOf((c) => c !== "LaunchFace" && c !== "TabAgain")).toBeUndefined();
+  });
+
   it("keeps to the kit: every node a build can draw, on both clients and either way (lintTree)", async () => {
     for (const api of [TALK_API, TALK_EMPTY_API] as Array<Record<string, unknown>>) {
       for (const client of ["phone", "desktop"] as const) {
@@ -658,8 +694,9 @@ describe("Talk's screen", () => {
     // The head says it is Xobe, with its own Blip (the black head), and is not a button (shell/modeHead.ts nameplate).
     const labelledAs = (n: unknown, label: string): unknown => {
       if (!n || typeof n !== "object") return undefined;
-      // The label sits in the node's own props, one level down: the node is the one that holds them.
-      if (Object.values(n).some((v) => v && typeof v === "object" && !Array.isArray(v) && Object.values(v).includes(label))) return n;
+      // The label sits in the node's own props, one level down: the node is the one that holds them. Its accessibility label,
+      // not a word drawn somewhere in the thread (a chip that says "Xobe"), which comes first now that the thread is under the head.
+      if ((n as { props?: { accessibilityLabel?: unknown } }).props?.accessibilityLabel === label) return n;
       for (const v of Object.values(n)) { const hit = labelledAs(v, label); if (hit) return hit; }
       return undefined;
     };

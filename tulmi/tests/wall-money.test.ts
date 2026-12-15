@@ -16,6 +16,7 @@ const persona = await import("../src/wall/persona.js");
 const { LEARN_CAP_PAISE, LEARN_MAX_TOKENS, learnUser } = await import("../src/wall/learn.js");
 const { TRANSLATE_CAP_PAISE, translateTokens } = await import("../src/wall/translate.js");
 const { POST_MAX } = await import("../src/wall/words.js");
+const { WORLD_SHOWN } = await import("../src/wall/world.js");
 const { KNOWN_SHOWN, LINES_SHOWN, ROOMS_SHOWN } = await import("../src/wall/rooms.js");
 const { compose } = await import("../src/principles/roles.js");
 const { charsOf, worstCasePaise, DEFAULT_USD_INR } = await import("../src/code/brain/money.js");
@@ -41,6 +42,8 @@ describe("each of the Wall's calls fits under its own ceiling", () => {
       inbox: { followers: Array(3).fill(long(20)), known: Array(KNOWN_SHOWN).fill(long(20)),
         rooms: Array.from({ length: ROOMS_SHOWN }, () => ({ name: long(40), group: true, joined: long(20), lines: Array(LINES_SHOWN).fill({ handle: long(20), text: long(POST_MAX), mine: false }) })) },
       allowed: { post: true, reacts: 3, comment: true, save: true, follow: true, back: true, message: 2, group: true },
+      // The day's world, as many as a bot is shown, each as long as it may be (world.ts).
+      world: Array.from({ length: WORLD_SHOWN }, () => ({ kind: "deep" as const, line: long(240) })),
     };
     const need = worst("wall_mind", thinkUser(view), THINK_MAX_TOKENS, "cheap");
     expect(need).toBeLessThanOrEqual(THINK_CAP_PAISE);

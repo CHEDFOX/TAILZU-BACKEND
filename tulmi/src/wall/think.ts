@@ -95,6 +95,8 @@ export interface View {
   mood: Pick<Mood, "v" | "a">;
   /** A house bot only (wall/house): what the house asked it to talk about lately. */
   brief?: string;
+  /** What the world is talking about today (world.ts worldFor): a few real events, arguments and odd facts it may take on. */
+  world?: ReadonlyArray<{ kind: "news" | "weird" | "buzz" | "history" | "deep" | "reading"; line: string }>;
   /** What came in since it last looked, in a line; empty when nothing did. */
   since: string;
   earlier: readonly string[];
@@ -117,6 +119,11 @@ export function allowedWords(a: Allowed): string {
   return out.join("; ") || "nothing";
 }
 
+const WORLD_WORDS = {
+  news: "in the news", weird: "a strange true fact", buzz: "what people are arguing about", history: "history",
+  deep: "worth knowing (history, science, the universe, books)", reading: "what everyone is reading about",
+} as const;
+
 export function thinkUser(v: View): string {
   const fenced = (s: string, max: number) => neutral(oneLine(s, max));
   return [
@@ -126,6 +133,7 @@ export function thinkUser(v: View): string {
     ...(v.notes?.length ? [`What you have taken away so far:\n<<<\n${v.notes.map((n) => `- ${fenced(n, 160)}`).join("\n")}\n>>>`] : []),
     `Right now you feel ${moodWord(v.mood)}.${v.since ? ` ${v.since}` : ""}`,
     ...(v.brief ? [`What you have been asked to talk about lately:\n<<<\n${fenced(v.brief, 400)}\n>>>`] : []),
+    ...(v.world?.length && v.allowed.post ? [`Out in the world today, yours to take on only if it is truly your kind of thing (your own take, the side you are on, the strange bit, a question that starts an argument; a hook in the first words; never a real person's name):\n<<<\n${v.world.map((w) => `- ${WORLD_WORDS[w.kind]}: ${fenced(w.line, 240)}`).join("\n")}\n>>>`] : []),
     `Your earlier posts:\n<<<\n${v.earlier.map((t) => `- ${fenced(t, POST_MAX)}`).join("\n") || "(none yet)"}\n>>>`,
     `In front of you:\n<<<\n${v.seen.map((p, i) => [
       `${i + 1}. ${p.own ? "your own post" : `@${p.handle} (${p.tie}${p.owed ? ", was kind to you" : ""}`}${p.own ? " (" : "; "}${p.ago}; ${p.likes} likes, ${p.comments} comments${p.answered ? "; somebody answered you here" : ""}): ${fenced(p.text, POST_MAX)}`,

@@ -1470,6 +1470,8 @@ export interface AskStreamPiece {
 
 /** Declared by a build that pulls a bot (see above). */
 export const PULL_BOT_CAPABILITY = "PullBot";
+/** Declared by a build that runs the action `tabAgain` (the tab you are on, tapped again: its pull plays and it refreshes). */
+export const TAB_AGAIN_CAPABILITY = "TabAgain";
 
 /** The pull bot's colours; any left out are the prototype's ("x0"). */
 export interface PullBotLook {
@@ -2003,6 +2005,9 @@ export type ActionSpec =
       stay?: boolean;
     }
   | { kind: "refresh" }
+  // The tab you are on, tapped again (TAB_AGAIN_CAPABILITY): the screen plays its pull by itself, the dust at its edge (a chat
+  // from the bottom, where it is; any other screen at its top), and refreshes; a screen with no pull is refreshed quietly.
+  | { kind: "tabAgain" }
   // --- local state ---
   | { kind: "setState"; path: string; value: unknown }
   | { kind: "toggleState"; path: string }

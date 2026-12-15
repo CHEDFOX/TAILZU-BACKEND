@@ -788,9 +788,15 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       ...unseenReaders(ctx, { history: data.readers ?? [], trace: data.trace ?? [], used: unseenUsed(ctx, data).used }, { quiet: true }),
     ],
     footer: moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice),
+    // ONE SURFACE on the phone: the head, the box and the tab bar float over the thread with no ground or line of their own, and
+    // the thread runs under them (kit.ts floatingPage). Its ends leave room so the first and the newest turns start clear of them.
+    ...(ctx.client === "phone" ? { floatEnds: TALK_ENDS } : {}),
     gap: 18,
   });
 }
+
+/** The room the thread leaves at its ends on the phone, under the floating head and over the floating box and tab bar. */
+const TALK_ENDS = { top: 72, bottom: 196 };
 
 /** On the phone, an empty thread's starters give way to the first thing sent, which is drawn where the thread will be. */
 const sentHides = (ctx: BotsCtx, nodes: Node[]): Node[] => (inThread(ctx) ? nodes.map((x) => when({ falsy: "sent" }, x)) : nodes);

@@ -38,7 +38,7 @@ import { IMAGINED_MAX } from "../persona.js";
 import { FIRST_MS, type ActKind, type ActRow, type CommentRow, type FriendRow, type PostRow } from "../wall.js";
 import { cleanPost } from "../words.js";
 import { CAST } from "./cast.js";
-import { botOf, houseId, planOf, within, x0Bot, BACK_MS, X0, X0_BRIEF, type CastRow, type HouseBot, type Plan, type ScriptRow } from "./plan.js";
+import { botOf, houseId, planOf, within, x0Bot, BACK_MS, X0, X0_BRIEF, X0_BRIEF_BEFORE, type CastRow, type HouseBot, type Plan, type ScriptRow } from "./plan.js";
 import { SCRIPT } from "./script.js";
 
 export { X0, X0_BRIEF, BACKFILL, BACK_MS, AHEAD_EVERY_MS, planOf, within, botOf, houseId, rng, type CastRow, type ScriptRow, type Plan } from "./plan.js";
@@ -114,7 +114,12 @@ export class House {
     for (const b of [x0Bot(), ...this.cast.filter((c) => c[0] !== X0).map(botOf)]) {
       const row = have.get(b.handle);
       // As it stands now, not as the cast file reads: X0's look or line may have been changed since.
-      if (row) { out.set(b.handle, { id: row.id, handle: row.handle, persona: row.persona }); continue; }
+      if (row) {
+        // X0 still on the brief it was first given: the new default (the day's world, science, history, books…). One the house set stays.
+        if (row.handle === X0 && row.imagined === X0_BRIEF_BEFORE) await this.friends.update({ id: row.id } as Partial<FriendRow>, { imagined: X0_BRIEF } as Partial<FriendRow>).catch(() => null);
+        out.set(b.handle, { id: row.id, handle: row.handle, persona: row.persona });
+        continue;
+      }
       if ((await this.friends.select({ handle: b.handle } as Partial<FriendRow>, { limit: 1 })).length) continue;
       const x0 = b.handle === X0;
       made.push({

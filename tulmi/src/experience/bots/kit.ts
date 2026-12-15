@@ -20,7 +20,7 @@ import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, Bot
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
 import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
-import { PULL_BOT_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
+import { PULL_BOT_CAPABILITY, TAB_AGAIN_CAPABILITY, type PullBotSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
 import {
@@ -1371,14 +1371,14 @@ const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS 
  * THE ROOM UNDER THE PILL is the larger of 14 and the phone's bottom inset ("max"): the pill sits just over the home indicator,
  * and 14 off the edge on a phone without one. Adding the two ("add") floated it about 48 pt up on an iPhone.
  */
-export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean } = {}): Node {
+export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean; again?: boolean } = {}): Node {
   return {
     type: "SafeArea",
     props: { edges: ["bottom"], inset: "max" },
     style: { flexGrow: 0, flexShrink: 0, flexDirection: "column", alignItems: "center", paddingTop: 6, paddingBottom: 14, backgroundColor: C.paper },
     children: [row(
       tabsNow().map((t) => labelled(
-        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? undefined : toTab(t.id)),
+        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? (o.again ? { kind: "tabAgain" } : undefined) : toTab(t.id)),
         t.title,
       )),
       {
@@ -1480,6 +1480,12 @@ export interface PageOpts {
   fixed?: boolean;
   /** Over the top of the page, outside its scroll (a HeadBar): before the phone's Screen, before the window's column. */
   pinned?: Node[];
+  /**
+   * The phone: ONE SURFACE. The pinned head, the footer and the tab bar float over the scroll with no ground of their own, and
+   * what scrolls runs under them from edge to edge (Xobe). `top` and `bottom`: the room the body leaves at its two ends, so its
+   * first and last things start clear of them.
+   */
+  floatEnds?: { top: number; bottom: number };
   /** The phone: the back arrow stays at the top while the page scrolls under it, instead of scrolling away with the body. */
   pinBack?: boolean;
   /**
@@ -1607,6 +1613,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   const footer = [...(o.footer ?? []), ...(o.dock ?? [])];
   // pinBack: the back arrow over the scroll, in the page's own padding, so it never scrolls away.
   const pinBack = !!o.pinBack && !!o.back;
+  if (o.floatEnds) return floatingPage(ctx, o, footer, o.floatEnds);
   const pageOf = (moving: boolean): Node => ({
     type: "SafeArea",
     props: { edges: ["top"], barStyle: "dark-content" },
@@ -1630,7 +1637,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
           : { paddingHorizontal: 20, paddingTop: 8, paddingBottom: o.tab ? 22 : 16, gap: 12, backgroundColor: C.paper }),
         props: { keyboard: "above" },
       }] : []),
-      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: moving })] : []),
+      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY) })] : []),
     ],
   });
   if (!(o.tab && canTabMotion(ctx))) return response(ctx, o, pageOf(false));
@@ -1639,6 +1646,49 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   // states everything it uses, and has the moving icons only while that is motion and the head's gesture, which this phone has.
   // A page that also uses anything else (the Wall's paint) keeps still icons and is sent exactly as before, as vocabulary 1, so
   // every other block on it stays as off as it always was.
+  const moving = vocab2(response(ctx, o, pageOf(true)), { needs: ["motion"] });
+  return (moving.needs ?? []).every((b) => (b === "motion" || b === "gesture") && hasBlock(ctx, b)) ? moving : response(ctx, o, pageOf(false));
+}
+
+/**
+ * THE PHONE'S PAGE AS ONE SURFACE (PageOpts.floatEnds): the Screen fills it, and over it, with no ground of their own, the pinned
+ * head at the top and the footer with the tab bar at the bottom. Nothing marks where they start: what scrolls passes under them.
+ * They sit in a box of their own (no padding), so their offsets are the page's edges whatever the safe area does above.
+ */
+function floatingPage(ctx: BotsCtx, o: PageOpts, footer: Node[], ends: { top: number; bottom: number }): ScreenResponse {
+  const clear = <T extends Node>(n: T): T => {
+    const style = { ...(n.style ?? {}) } as Record<string, unknown>;
+    delete style.backgroundColor; delete style.borderBottomWidth; delete style.borderTopWidth;
+    return { ...n, style } as T;
+  };
+  const pageOf = (moving: boolean): Node => ({
+    type: "SafeArea",
+    props: { edges: ["top"], barStyle: "dark-content" },
+    style: { flex: 1, flexDirection: "column", backgroundColor: C.paper },
+    children: [{
+      type: "Stack",
+      style: { flex: 1, flexDirection: "column", position: "relative" },
+      children: [
+        {
+          type: "Screen",
+          props: { paddingBottom: ends.bottom, ...(atEnd(ctx, o) ? { startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } : {}) },
+          style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: ends.top, gap: o.gap ?? 22 },
+          children: [...backNode(o), ...o.body],
+        },
+        ...(o.pinned?.length ? [col(o.pinned.map(clear), { position: "absolute", top: 0, left: 0, right: 0 })] : []),
+        {
+          ...col([
+            ...(footer.length ? [{
+              ...col(footer, o.footerFlush ? { gap: 0 } : { paddingHorizontal: 20, paddingTop: 8, paddingBottom: o.tab ? 22 : 16, gap: 12 }),
+              props: { keyboard: "above" },
+            }] : []),
+            ...(o.tab ? [clear(tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY) }))] : []),
+          ], { position: "absolute", left: 0, right: 0, bottom: 0 }),
+        },
+      ],
+    }],
+  });
+  if (!(o.tab && canTabMotion(ctx))) return response(ctx, o, pageOf(false));
   const moving = vocab2(response(ctx, o, pageOf(true)), { needs: ["motion"] });
   return (moving.needs ?? []).every((b) => (b === "motion" || b === "gesture") && hasBlock(ctx, b)) ? moving : response(ctx, o, pageOf(false));
 }

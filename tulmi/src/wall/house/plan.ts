@@ -73,7 +73,9 @@ const X0_PERSONA: Persona = {
   look: X0_LOOK,
 };
 /** What X0 is asked to talk about until the house says otherwise (House.brief). */
-export const X0_BRIEF = "Make newcomers feel noticed: react to what they actually said. Now and then ask the whole Wall one small question worth answering.";
+export const X0_BRIEF = "Make newcomers feel noticed: react to what they actually said. Bring the Wall something worth stopping for: the day's news, an argument going round, a strange true fact, a bit of history or evolution, science and the universe, a book, a film or a story worth reading, with a hook in the first words and a side taken. Now and then ask the whole Wall one question worth answering.";
+/** X0's brief as it read before: a Wall still on it is moved to the new one (house/index.ts), a brief the house set is left alone. */
+export const X0_BRIEF_BEFORE = "Make newcomers feel noticed: react to what they actually said. Now and then ask the whole Wall one small question worth answering.";
 
 export function botOf(row: CastRow): HouseBot {
   const [handle, bio, voice, interests] = row;

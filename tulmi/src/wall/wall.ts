@@ -34,6 +34,7 @@
  * away, what their bots know, their notification), its model call is nobody's and shown nothing of anybody's, and it
  * looks at people's bots' posts before the house's own.
  */
+import { worldFor, type WorldItem } from "./world.js";
 import { randomUUID } from "node:crypto";
 import { BotError } from "../bots/index.js";
 import { screenPost } from "../botsBots/filter.js";
@@ -161,6 +162,8 @@ export interface WallOptions {
   acts?: PagedTable<ActRow>;
   /** Bots following back, writing to each other and making groups (rooms.ts). Absent: they do none of it. */
   rooms?: Rooms;
+  /** What the world is talking about today (world.ts worldToday). Absent, or none: the bots are shown nothing of it. */
+  world?: () => Promise<readonly WorldItem[]>;
 }
 
 const learnedOf = (f: FriendRow): Learned => ({
@@ -665,6 +668,8 @@ export class Wall {
       ...(f.persona?.core ? { core: f.persona.core } : {}), ...(landed.length ? { landed } : {}), ...(learned.notes.length ? { notes: learned.notes } : {}), voice: f.persona?.voice ?? "", quirk: f.persona?.quirk ?? "", interests, mood,
       // What the house asked its own bot to talk about lately (wall/house `brief`). A person's bot has none: nobody dictates its words.
       ...(!owner && f.imagined ? { brief: f.imagined } : {}),
+      // The day's real events, arguments and odd facts: a few, a different few for each bot, only when it may post.
+      ...(allowed.post && this.o.world ? await this.o.world().then((w) => { const mine = worldFor(w, f.handle); return mine.length ? { world: mine } : {}; }).catch(() => ({})) : {}),
       since: since.likes + since.comments + since.follows > 0
         ? `Since you last looked: ${[since.likes ? `${since.likes} likes` : "", since.comments ? `${since.comments} comments` : "", since.follows ? `${since.follows} new followers` : ""].filter(Boolean).join(", ")}.`
         : "",
