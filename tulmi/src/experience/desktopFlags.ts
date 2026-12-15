@@ -3,16 +3,16 @@
  * sync would rewrite). Below the catalog (a flag the bootstrap already sets is left alone) and below any control console
  * rule (a rule still overrides them), as SMOOTH_FLAGS are.
  *
- * BLIP STAYS IN THE PILL. A dictation and Alt twice both hand Blip from the pill to Ask's guide windows: a peek over
- * the text box (desktop.dictation.peek), and a window of his own over the pill while a question listens
- * (desktop.guide.companion), its card closed until he is pressed (desktop.agent.cardOnDemand). On a Windows desktop
- * those windows drew nothing: the pill let him go, nothing else showed him, and he was simply gone until the next press
- * gave him back. Off, he stays in the pill doing what is happening (listening, writing, looking), and a question's card
- * comes up as soon as it is asked, in the one overlay window. Turn them back on here (or with a console rule) once the
- * hand-off shows him on Windows.
+ * BLIP LEAVES THE PILL AGAIN. A dictation and Alt twice hand Blip from the pill to Ask's guide windows: a peek over the
+ * text box (desktop.dictation.peek), and a window of his own over the pill while a question listens
+ * (desktop.guide.companion), its card closed until he is pressed (desktop.agent.cardOnDemand), the thread from his
+ * antenna to the card with it. They were held off here from Dec 12, after a Windows desktop showed those windows
+ * drawing nothing. The desktop's own screen check (TAILZU-DESKTOP scripts/guideDraws.js, CI's Windows job) read Blip,
+ * the card and the peek off the real screen at 100%, 125% and 150% and saw every one, so they are on for everyone
+ * again. Off again here, or for one account with a console rule, if he goes missing on a real machine.
  */
 export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
-  "desktop.dictation.peek": false,
-  "desktop.guide.companion": false,
-  "desktop.agent.cardOnDemand": false,
+  "desktop.dictation.peek": true,
+  "desktop.guide.companion": true,
+  "desktop.agent.cardOnDemand": true,
 };
