@@ -48,7 +48,7 @@ describe("a need, as a link", () => {
     expect(needAction({ kind: "birth" })).toMatchObject({ screenId: SCREENS.chat, params: { slug: "oracle", edit: "1" } });
     expect(needAction({ kind: "birth_person" }, "Add Rahul")).toMatchObject({ screenId: SCREENS.chat, params: { slug: "oracle", add: "1", name: "Rahul" } });
     expect(needAction({ kind: "birth_person", ref: "p:ab" }, "Add Riya's details")).toMatchObject({ screenId: SCREENS.chat, params: { slug: "oracle" } });
-    expect(needAction({ kind: "mail_setup" })).toMatchObject({ screenId: SCREENS.bot, params: { slug: "mail" } });
+    expect(needAction({ kind: "mail_setup" })).toMatchObject({ screenId: SCREENS.bot, params: { slug: "mail", add: "1" } });
     expect(needAction({ kind: "app", ref: "gmail" })).toMatchObject({ screenId: SCREENS.appConnect, params: { id: "gmail" } });
   });
 

@@ -136,13 +136,17 @@ export function imagesOf(v: unknown): TurnImage[] {
   return out;
 }
 
+/** The longest link a turn keeps: a web address 2,000; a site's steps (`x0-act:`, a signed token of up to 12,000, bots/blueprint/siteAct.ts)
+ *  that much, or its button was lost and the steps could never be done. */
+const urlMost = (url: string): number => url.startsWith("x0-act:") ? 12_100 : 2000;
+
 /** Links read off a door's reply: a label and an address each, cut to what a button holds, at most six (as `send` keeps). */
 export function opensOf(v: unknown): Array<{ label: string; url: string }> {
   if (!Array.isArray(v)) return [];
   const out: Array<{ label: string; url: string }> = [];
   for (const x of v) {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    if (typeof o.url !== "string" || !o.url.trim() || o.url.length > 2000 || typeof o.label !== "string" || !o.label.trim()) continue;
+    if (typeof o.url !== "string" || !o.url.trim() || o.url.length > urlMost(o.url) || typeof o.label !== "string" || !o.label.trim()) continue;
     out.push({ label: o.label.trim().slice(0, 80), url: o.url.trim() });
     if (out.length >= 6) break;
   }

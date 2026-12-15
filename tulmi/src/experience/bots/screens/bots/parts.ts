@@ -196,8 +196,10 @@ export function colourDot(name: string, o: { chosen: boolean; taken?: string; on
 /**
  * A bot's text as blocks: paragraphs, and runs of "- " lines as a card with the bot's colour on its edge (the boards' plan table).
  * `lists: false`: the lists are left out, because what the bot drew shows them (a choice, a table, the steps: show/types.ts lists).
+ * `drawn`: the words of what the bot drew (shownWords): only a list the drawing holds most of is left out, so a second list the
+ * drawing never showed (the steps under a table of prices) still reaches the person.
  */
-export function answerBlocks(textIn: string, color: string, size = 14, o: { lists?: boolean; ctx?: BotsCtx } = {}): Node[] {
+export function answerBlocks(textIn: string, color: string, size = 14, o: { lists?: boolean; drawn?: string; ctx?: BotsCtx } = {}): Node[] {
   const out: Node[] = [];
   // With the screen's ctx, each paragraph and line can be selected and copied where the build can (copy.ts).
   const text = (s: string, t: Parameters<typeof kitText>[1]): Node => (o.ctx ? selectable(o.ctx, kitText(s, t)) : kitText(s, t));
@@ -207,7 +209,7 @@ export function answerBlocks(textIn: string, color: string, size = 14, o: { list
   const flushPara = () => { if (para.join(" ").trim()) out.push(text(para.join(" ").replace(/\*\*/g, "").trim(), { size, lineHeight: Math.round(size * 1.45) })); para = []; };
   const flushList = () => {
     if (!list.length) return;
-    if (o.lists === false) { list = []; return; }
+    if (o.lists === false || (o.drawn !== undefined && inDrawing(list, o.drawn))) { list = []; return; }
     const rows: Node[] = [];
     list.forEach((l, i) => {
       if (i) rows.push(divider());
@@ -219,17 +221,60 @@ export function answerBlocks(textIn: string, color: string, size = 14, o: { list
     out.push(col(rows, { borderWidth: 1, borderColor: C.line, borderLeftWidth: 3, borderLeftColor: color, borderRadius: 12, overflow: "hidden" }));
     list = [];
   };
+  let code: string[] | null = null;
   for (const raw of lines) {
-    const l = raw.trim();
+    // A code fence is drawn as it was written, in mono, never folded into a paragraph or read as a list.
+    if (/^\s*```/.test(raw)) {
+      if (code) { if (code.length) out.push(box([kitText(code.join("\n"), { size: 12, mono: true, color: C.ink, lineHeight: 17 })], { background: C.surface, borderRadius: 10, padding: 10 })); code = null; }
+      else { flushPara(); flushList(); code = []; }
+      continue;
+    }
+    if (code) { code.push(raw.replace(/\s+$/, "")); continue; }
+    const l = unmark(raw.trim());
+    // A markdown heading is a line of its own, a little heavier: never "## " on the screen.
+    const head = /^#{1,6}\s+(.+)$/.exec(l);
+    if (head) { flushPara(); flushList(); out.push(text(head[1]!.replace(/\*\*/g, "").trim(), { size: size + 1, weight: 600, lineHeight: Math.round((size + 1) * 1.35) })); continue; }
     const item = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l);
     if (item) { flushPara(); list.push(item[1]!.replace(/\*\*/g, "")); continue; }
     flushList();
     if (!l) flushPara(); else para.push(l);
   }
+  if (code?.length) out.push(box([kitText(code.join("\n"), { size: 12, mono: true, color: C.ink, lineHeight: 17 })], { background: C.surface, borderRadius: 10, padding: 10 }));
   flushPara();
   flushList();
   // A bot's answer is its own words, in the language it was asked in: the localizer leaves it alone (verbatim.ts).
-  return (out.length || o.lists === false ? out : [text("…", { size, lineHeight: 20 })]).map(verbatim);
+  return (out.length || o.lists === false || o.drawn !== undefined ? out : [text("…", { size, lineHeight: 20 })]).map(verbatim);
+}
+
+/** A line's markdown links as words: "[the guide](https://…)" reads "the guide (https://…)", a bare "<https://…>" its address. */
+export function unmark(l: string): string {
+  return l.replace(/\[([^\]]{1,120})\]\((\S{1,2000}?)\)/g, (_, label: string, url: string) => label.trim() === url ? url : `${label.trim()} (${url})`)
+    .replace(/<(https?:\/\/[^>\s]+)>/g, "$1");
+}
+
+const fold = (s: string): string => s.toLowerCase().replace(/[*_`]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Every word a drawing holds, folded: its texts, labels, cells and choices (any string in its blocks). */
+export function shownWords(show: { blocks: unknown[] } | undefined | null): string {
+  const out: string[] = [];
+  const walk = (v: unknown, depth: number): void => {
+    if (depth > 8 || out.length > 2000) return;
+    if (typeof v === "string") { out.push(v); return; }
+    if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
+    if (v && typeof v === "object") for (const x of Object.values(v)) walk(x, depth + 1);
+  };
+  walk(show?.blocks ?? [], 0);
+  return ` ${fold(out.join(" "))} `;
+}
+
+/** Whether a drawing already shows a list: at least half its items, each found by its first words (a label, or up to four words). */
+export function inDrawing(items: readonly string[], drawn: string): boolean {
+  if (!items.length || !drawn.trim()) return false;
+  const found = items.filter((l) => {
+    const head = fold(/^(.{1,40}?)\s*[:—–]\s+/.exec(l)?.[1] ?? l).split(" ").filter(Boolean).slice(0, 4).join(" ");
+    return head.length >= 2 && drawn.includes(` ${head}`);
+  }).length;
+  return found * 2 >= items.length;
 }
 
 /**
@@ -250,7 +295,8 @@ export function needAction(n: Need, label = ""): ActionRef {
       // Someone added whose chart is not whole: Chamen's page, where they are. Someone not added: Add someone, open.
       return n.ref ? open(SCREENS.chat, { slug: "oracle" }) : open(SCREENS.chat, { slug: "oracle", add: "1", ...(named ? { name: named } : {}) });
     }
-    case "mail_setup": return open(SCREENS.bot, { slug: "mail" });
+    // Straight to the card that sets up a business and its address (mailCards.ts, add=1), not the page above it.
+    case "mail_setup": return open(SCREENS.bot, { slug: "mail", add: "1" });
     case "app": return n.ref ? open(SCREENS.appConnect, { id: n.ref }) : open(SCREENS.apps);
   }
 }
@@ -260,7 +306,12 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
   const out: Node[] = [];
   for (const a of t.approvals ?? []) {
     const need = ctx.live.needs.find((n) => n.id === `task:${a.taskId}`);
-    if (need) out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
+    // What the yes does, in the app's own words, over its buttons: a bare "Yes, do it" leaves the person guessing.
+    // An approval no longer waiting (said yes or no to, or swept) is not live, and draws nothing.
+    if (!need) continue;
+    const what = (a.preview || need.detail || "").trim();
+    if (what) out.push(text(what.length > 280 ? `${what.slice(0, 279)}…` : what, { size: 13, color: C.idle, lineHeight: 19 }));
+    out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
   // Steps a made bot got ready on a site (bots/blueprint/siteAct.ts) open the screen that does them; any other link opens the app it is for.
   // What the answer needs first (botsBots/needs.ts: GitHub, birth details, a mail address, an app) opens the screen that gives it.
@@ -307,7 +358,7 @@ export function botTurn(ctx: BotsCtx, look: { color: string; icon: Parameters<ty
   const drawn = t.show && draw
     ? showNodes(ctx, t.show, { slug: draw.slug, turn: t.id, live: draw.live, fresh, ...(draw.picked !== undefined ? { picked: draw.picked } : {}), ...(draw.budget ? { budget: draw.budget } : {}) })
     : [];
-  const words = answerBlocks(t.text, look.color, big ? 15 : 14, { ctx, ...(drawn.length && t.show?.lists === "drawn" ? { lists: false } : {}) });
+  const words = answerBlocks(t.text, look.color, big ? 15 : 14, { ctx, ...(drawn.length && t.show?.lists === "drawn" ? { drawn: shownWords(t.show) } : {}) });
   const blocks = [...words, ...drawn, ...turnActions(ctx, t)];
   if (!isDesk(ctx)) return col(blocks, { gap: 12 });
   return row([botAvatar(look, 26), col(blocks, { gap: 10, flexGrow: 1, flexShrink: 1, minWidth: 0 })], { gap: 10, alignItems: "flex-start", maxWidth: "92%" });

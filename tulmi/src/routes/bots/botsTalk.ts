@@ -434,9 +434,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         ...(typeof shell.needs === "number" && shell.needs > 0 ? { needs: shell.needs } : {}),
         // A routine is a card to save and not an answer: its sealed draft rides on the turn, so the card is still there
         // when the thread is drawn again (src/routines; the door makes it with no model call).
-        ...(shell.routine ? { routine: JSON.stringify(shell.routine).slice(0, 4000) } : {}),
+        ...(keptRoutine(shell.routine) ? { routine: keptRoutine(shell.routine) } : {}),
         // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
-        ...(shell.made && typeof shell.made === "object" ? { made: JSON.stringify(shell.made).slice(0, 6000) } : {}),
+        ...(keptMade(shell.made) ? { made: keptMade(shell.made) } : {}),
       };
       // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
       // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
@@ -494,4 +494,29 @@ export function threadPhotos(turns: readonly ChatTurn[]): string[] {
     if (ids.length) return ids.slice(0, 4);
   }
   return [];
+}
+
+/**
+ * A card kept on a turn is JSON read back when the thread is drawn (talkDoor.ts openRoutine, madeCards), so it is kept
+ * whole or not at all: only the fields the card draws, and never cut mid-string (a cut one never parses, and the card was lost).
+ */
+export function keptRoutine(v: unknown): string {
+  const token = v && typeof v === "object" ? (v as { token?: unknown }).token : undefined;
+  if (typeof token !== "string" || !token) return "";
+  const out = JSON.stringify({ token });
+  return out.length <= 4000 ? out : "";
+}
+
+export function keptMade(v: unknown): string {
+  if (!v || typeof v !== "object") return "";
+  const m = v as Record<string, unknown>;
+  const words = (x: unknown, n: number): string[] => Array.isArray(x) ? x.filter((w): w is string => typeof w === "string").slice(0, n).map((w) => w.slice(0, 300)) : [];
+  const card = m.kind === "questions" && typeof m.token === "string" ? { kind: "questions", token: m.token, asks: words(m.asks, 2) }
+    : m.kind === "made" && typeof m.slug === "string" ? { kind: "made", slug: m.slug, name: String(m.name ?? m.slug).slice(0, 80), said: words(m.said, 6) }
+    : null;
+  if (!card) return "";
+  const out = JSON.stringify(card);
+  if (out.length <= 6000) return out;
+  const bare = JSON.stringify({ ...card, ...(card.kind === "questions" ? { asks: [] } : { said: [] }) });
+  return bare.length <= 6000 ? bare : "";
 }

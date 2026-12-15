@@ -56,7 +56,8 @@ async function oraclePage(o: { blocks?: string[]; client?: "phone" | "desktop"; 
   return {
     screen: s, calls, nodes, card, state: (s as unknown as { state?: Record<string, unknown> }).state ?? {}, needs: (s as unknown as { needs?: string[] }).needs ?? [],
     texts: nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content)),
-    buddies: nodes.filter((n) => n.type === "BotBuddy").map((n) => n.props as Record<string, unknown>),
+    // The page's own characters: not the one at his corner while an ask is out (askMoment.ts workLane, life "prepare.<slug>", hidden till then).
+    buddies: nodes.filter((n) => n.type === "BotBuddy" && !String((n.props as { life?: unknown })?.life ?? "").startsWith("prepare.")).map((n) => n.props as Record<string, unknown>),
     every: (n: Node = root) => actions(n).flatMap(flat),
   };
 }

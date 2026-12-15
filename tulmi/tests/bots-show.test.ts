@@ -363,14 +363,15 @@ describe("on the screen", () => {
     const base = { opens: [], approvals: [], paise: 0 };
     const turns: Turn[] = [
       { id: "a", role: "me", text: "plan a weekend", at, ...base },
-      { id: "b", role: "bot", text: QUESTION, at: at + 1, ...base, show: { blocks: [shown.blocks.at(-1)!], lists: "drawn" } },
+      { id: "b", role: "bot", text: QUESTION, at: at + 1, ...base, show: { blocks: [...checkShown(DRAWN, { seen: { has: () => false } })!.blocks, shown.blocks.at(-1)!], lists: "drawn" } },
       { id: "c", role: "me", text: "Villa", at: at + 2, ...base },
       { id: "d", role: "bot", text: QUESTION, at: at + 3, ...base, show: { blocks: [shown.blocks.at(-1)!] } },
     ];
     const nodes = chatTurns(ctxFor("bots.chat", "phone"), { slug: "travel" }, turns);
     expect(JSON.stringify(nodes).match(/"message":"Beach hut"/g)).toHaveLength(1);
     // the first answer's list is drawn by its choice, the last's is not (Share and Report carry the words, but draw none of them)
-    const drawn = walk({ type: "Stack", children: nodes }).filter((n) => n.type === "Text" && String(n.props?.content).includes("Lonavala"));
+    // (only a list the drawing holds is left out: the last turn's drawing shows stays, not trips, so its list is in its words)
+    const drawn = walk({ type: "Stack", children: nodes }).filter((n) => n.type === "Text" && String(n.props?.content).startsWith("1.5 hours"));
     expect(drawn).toHaveLength(1);
   });
 });

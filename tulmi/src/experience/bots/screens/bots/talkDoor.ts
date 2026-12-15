@@ -51,7 +51,7 @@ import type { BotsDeps } from "../../live.js";
 import { askMoment, askMomentInThread, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed } from "../../askMoment.js";
 import { showNodes } from "../../show.js";
 import { verbatim } from "../../../verbatim.js";
-import { answerBlocks, answerShare, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
+import { answerBlocks, answerShare, shownWords, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
 import { findsCards } from "../finds.js";
 import { isRoutineToken, routineCard, routineCardState } from "../routines.js";
 import { didCards } from "../shell/doorCards.js";
@@ -397,7 +397,7 @@ function openRoutine(raw: string): string {
 function answerWords(ctx: BotsCtx, t: ChatTurn, color: string, drawnLists: boolean): Node[] {
   if (!t.text.trim()) return [];
   // `ctx`: each paragraph selectable where the build can (copy.ts), as every chat's are.
-  return answerBlocks(t.text, color, 15, { ctx, ...(drawnLists && t.show?.lists === "drawn" ? { lists: false } : {}) });
+  return answerBlocks(t.text, color, 15, { ctx, ...(drawnLists && t.show?.lists === "drawn" ? { drawn: shownWords(t.show) } : {}) });
 }
 
 /**

@@ -381,12 +381,16 @@ function partNode(ctx: BotsCtx, b: Extract<Block, { type: "part" }>, o: ShowOpts
   }
   const look = boxLook(b.role);
   const inner = look.card ? room - 28 : room;
-  const kids = (b.children ?? []).map((c, i) => node(ctx, c, o, inner, `${key}.${i}`)).filter((n): n is Node => !!n);
-  if (!kids.length) return null;
+  const children = b.children ?? [];
   if (look.row) {
-    const each = Math.max(96, (room - 10 * (kids.length - 1)) / kids.length);
-    return row(kids.map((k, i) => box([node(ctx, (b.children ?? [])[i]!, o, each, `${key}.${i}`) ?? k], { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 96 })), { gap: 10, alignItems: "stretch", flexWrap: "wrap" });
+    // Each child is drawn once, at its share of the row, with its own key (a child that draws nothing never shifts the others).
+    const each = Math.max(96, (room - 10 * (children.length - 1)) / Math.max(1, children.length));
+    const cells = children.map((c, i) => node(ctx, c, o, each, `${key}.${i}`)).filter((n): n is Node => !!n);
+    if (!cells.length) return null;
+    return row(cells.map((k) => box([k], { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 96 })), { gap: 10, alignItems: "stretch", flexWrap: "wrap" });
   }
+  const kids = children.map((c, i) => node(ctx, c, o, inner, `${key}.${i}`)).filter((n): n is Node => !!n);
+  if (!kids.length) return null;
   if (!look.card) return col(kids, { gap: 10 });
   return card(kids, { padding: 14, gap: 10, radius: 16, style: dottedEdge(look.tone === "warn" ? C.ink : C.dashed) });
 }
