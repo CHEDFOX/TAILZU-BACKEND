@@ -74,8 +74,10 @@ const AGENT_CHAT_PAISE = 500;
 const AGENT_STRONG_PAISE = 1_500;
 
 /** How many of their projects the router is shown, and the most it may name for one goal. */
-const PROJECTS_SHOWN = 12;
+const PROJECTS_SHOWN = 40;
 const PROJECTS_PICKED = 4;
+/** How many projects "which project?" offers to tap. Any other is said by name. */
+const PICK_OFFERED = 4;
 
 /** What the small model is held to. Strict: a field it was not asked for is a bad answer, and gets one repair. */
 export const DecideReply = z.object({
@@ -184,6 +186,9 @@ export function usableClarify(c: DecideReply["clarify"] | undefined): Clarify | 
 
 const clarifyKind = (intent: Intent): ClarifyKind => (intent === "code_task" ? "code" : intent === "design" ? "design" : intent === "research" ? "research" : "general");
 
+/** A project's name as people say it: the repo's own name ("storefront" for acme/storefront). */
+export const shortName = (name: string): string => (name.split("/").pop() ?? name).trim();
+
 /**
  * Whether the words name one of their projects: the repo's own name ("storefront" for acme/storefront), whole-word and case-blind,
  * three letters at least so "ui" or "x" names nothing. Free, so Xobe can tell "fix the cart in storefront" is about code without asking.
@@ -191,7 +196,7 @@ const clarifyKind = (intent: Intent): ClarifyKind => (intent === "code_task" ? "
 export function namesProject(text: string, projects: ReadonlyArray<{ name: string }>): boolean {
   const t = text.toLowerCase();
   return projects.some((p) => {
-    const short = (p.name.split("/").pop() ?? p.name).trim().toLowerCase();
+    const short = shortName(p.name).toLowerCase();
     if (short.length < 3) return false;
     const words = [short, short.replace(/[-_.]+/g, " ")];
     return words.some((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(t));
@@ -242,7 +247,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // one of their projects, which only a reading with the list in front of it can tell. It picks WHICH project, so the person is never
   // asked to open one first. The least asked of them; the router's own reading does the work.
   const pickable = !ctx.projectId && !!ctx.projects?.length;
-  const codeAsk = pickable && (rules.signals.includes("answer:code_no_project") || namesProject(text, ctx.projects ?? []));
+  const codeAsk = pickable && (rules.signals.includes("answer:code_no_project") || !!ctx.xode || namesProject(text, ctx.projects ?? []));
   const always = (!!ctx.projectId || pickable) && !rules.reaction && !rules.handoff;
   if ((always || confidence < (deps.threshold ?? RULES_SURE)) && text) {
     const got = await askModel(text, ctx, always ? null : rules, confidence, deps);
@@ -290,8 +295,20 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // The rules could only call a code change with no project "a question about how"; with one picked, it is the change it was.
   if (!hasProject && picked.length && intent === "answer" && rules.signals.includes("answer:code_no_project") && via === "rules") intent = "code_task";
 
+  // What it was read as before "no project" takes it: what the two below go on.
+  const wanted = intent;
   // 3. What cannot be: no project, nothing to change or ask about; nothing attached, nothing to ask about it; something attached, it is about that.
   if (!inHand && (intent === "code_question" || intent === "code_task")) { intent = "answer"; reasons.push("no_project"); }
+  // Their code, and GitHub not connected: the answer is still given, with the card to connect it under it (routes/ask/front.ts).
+  const aboutCode = wanted === "code_task" || wanted === "code_question" || rules.signals.includes("answer:code_no_project") || !!ctx.xode;
+  const connect = !inHand && ctx.github === "none" && aboutCode && !ctx.attachments.length;
+  if (connect) reasons.push("github:connect");
+  // A CHANGE TO CODE FROM XOBE, SEVERAL PROJECTS IT COULD BE, AND THE WORDS NAMED NONE: asked once, with them to tap, rather than
+  // answered as a chat about code or started in a guess. Their added projects come first in the list, then their repos.
+  const change = wanted === "code_task" || (rules.signals.includes("answer:code_no_project") && wanted === "answer") || (!!ctx.xode && wanted === "code_question");
+  const pickFrom = !inHand && pickable && ctx.projects!.length > 1 && change && !ctx.attachments.length
+    ? ctx.projects!.slice(0, PICK_OFFERED).map((p) => ({ id: p.id, name: p.name })) : [];
+  if (pickFrom.length) reasons.push("project:which");
   if (ctx.attachments.length) intent = "file_question";
   else if (intent === "file_question") intent = "answer";
 
@@ -331,6 +348,11 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
     reasons.push("clarify");
     if (bare) reasons.push("clarify:bare");
   }
+  // Which project: the one question asked, with the projects as its options (a short name each, as they would say it).
+  if (pickFrom.length) {
+    clarify = { question: "Which project is this for?", options: pickFrom.map((p) => shortName(p.name)) };
+    reasons.push("clarify");
+  }
 
   // 6. A project's chat as one loop (code/chat/converse.ts): what was read here decides only what is done. A change is a job, a UI to make is a
   // design, fresh facts from the web are research, a file attached is the file's road; a change asked with nothing that says what is a question
@@ -367,6 +389,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   return {
     intent, shape: { length, visual }, route, tier, budgetPaise, confidence, ...(clarify ? { clarify } : {}), via, ...(depth ? { depth } : {}),
     ...(picked.length ? { projects: picked } : {}),
+    ...(connect ? { connect: "github" as const } : {}), ...(pickFrom.length ? { pickFrom } : {}),
     language: rules.reaction?.language ?? rules.cls.language, ...(rules.followUp ? { followUp: rules.followUp.base } : {}),
     ...(rules.reaction ? { reask: rules.reaction.ask } : {}),
     ...(rules.handoff && intent === "code_task" ? { handoff: true } : {}), ...(rules.openEnded && intent === "code_task" ? { mode: "freeform" as const } : {}),

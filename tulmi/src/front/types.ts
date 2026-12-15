@@ -82,12 +82,19 @@ export interface FrontCtx {
    * project and nobody had named one: `needCode` threw "Pick a project first". The work was never the problem —
    * the branch, the job and the agent loop all existed — only knowing which repo the words were about. So the
    * router is given the list, in the same shape the one project was given in: a name and a line about it.
+   *
+   * It holds their repos on GitHub too, the ones not added yet, as `repo:<GitHub id>` (front/index.ts): one picked is added as a
+   * project there and then, so connecting GitHub is all it takes; nobody has to pick projects first.
    */
   projects?: ReadonlyArray<{ id: string; name: string; about?: string }>;
   /** The OTHER projects one goal spans, once the router has picked (front/index.ts): the job's own `projects`. */
   alsoProjects?: string[];
   /** Xobe's router (bots/door.ts) judged the message needs careful thought: the answer is reasoned on the strong tier. */
   think?: "deep";
+  /** Xobe's router gave the message to Xode (bots/door.ts): it is about their code. */
+  xode?: true;
+  /** GitHub is set up on this server but this person has not connected it (front/index.ts): a code ask gets the card to connect it. */
+  github?: "none";
   /** The start of the chat's last answer: what "it", "that" and "do the same" point at, for the router. */
   lastAnswer?: string;
   /** The conversation about the project's code this message belongs to (a uuid the app makes): its short rolling summary is what a follow-up leans on (code/chat). */
@@ -164,6 +171,17 @@ export interface Decision {
    * each its own branch, plan and pull request (code/team).
    */
   projects?: string[];
+  /**
+   * GITHUB IS NOT CONNECTED and this was a change to their code (or Xobe gave it to Xode): the answer carries the card to connect
+   * it (routes/ask/front.ts), so the next time it is said, it is done.
+   */
+  connect?: "github";
+  /**
+   * WHICH PROJECT, ASKED ONCE: a change to code from Xobe, several projects or repos it could be, and the words named none. The
+   * decision is a question back (`clarify`) with these as its taps; the ask is remembered for a while, and the project tapped
+   * (or named) next runs it there, whole (front/index.ts).
+   */
+  pickFrom?: Array<{ id: string; name: string }>;
   /** A code task the person asked a team for ("on": a lead splits it and helpers build the parts in parallel) or asked not to have one ("off"): code/team, docs/code-team.md. Absent: the plan decides. */
   team?: "on" | "off";
   /** Short ids of why: the rules' hits, and the learning's adjustments. Never the message. */
@@ -231,3 +249,9 @@ export class FrontError extends Error {
     this.name = "FrontError";
   }
 }
+
+/**
+ * Where Talk's "Connect GitHub" button goes: not GitHub's own page (its link is signed and short lived, and a turn is drawn again
+ * days later) but Xode's first step, which makes a fresh one (screens/bots/parts.ts).
+ */
+export const CONNECT_GITHUB_URL = "x0-open:code.connect";

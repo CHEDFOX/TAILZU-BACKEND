@@ -200,7 +200,7 @@ async function projectBrief(d: HandlerDeps, c: RouteCall): Promise<string> {
   return [`${project.fullName}`, cut(view.welcome ?? "", 700), ...view.features.slice(0, 6).map((f) => `${f.name}: ${cut(f.summary, 90)}`), book].filter(Boolean).join("\n");
 }
 
-const projectDeps = (code: Code): ProjectDeps => ({ store: code.store, github: code.github!, approvals: code.approvals, oauth: code.oauth });
+export const projectDeps = (code: Code): ProjectDeps => ({ store: code.store, github: code.github!, approvals: code.approvals, oauth: code.oauth });
 
 function needCode(d: HandlerDeps, c: RouteCall): { code: Code; pd: ProjectDeps; projectId: string } {
   const code = d.code;

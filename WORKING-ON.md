@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 15 Dec: XODE FROM TALK WITH NOTHING SET UP FIRST, SERVER ONLY (no app update)
+
+GitHub not connected: a code ask in Talk is answered with a Connect GitHub button under it (opens Xode's connect step, which
+makes a fresh link). Connected: the router is shown their GitHub repos beside their projects; one it picks is added as a project
+there and then and the work goes on in it. Several it could be and none named: "Which project is this for?" with the projects to
+tap; the tap runs the ask it was about, whole, in that project (remembered 15 minutes, in the process's memory: on a server with
+several processes a tap that lands on another is read as a new ask). No migration.
+
+Holds: `tulmi/src/front/{index,decide,types,handlers}.ts`, `routes/ask/front.ts` (`tapsOf`), `screens/bots/parts.ts`
+(`turnActions`), tests front-github, docs/talk-door.md 6f. Remove this item when it lands.
+
 ## 14 Dec: XOBE IS THE ONE DOOR: NO BOT SELECTION ON TALK, SERVER ONLY (no app update)
 
 The bot switcher is gone: no "Xobe ⌄" card of bots, no bot's own chat in Talk's place. Talk is Xobe's one chat and every message

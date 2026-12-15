@@ -656,7 +656,21 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
 * **Xode from plain words** (`front/decide.ts`): sent from Talk (no project in hand) by someone with projects, the front door's
   model reads every message with their projects listed and names the one it is about; a change is then a job in it and a
   question is the code's, as if sent from inside it. One project only and a change to code: it can only be that one
-  (`project:only_one`). Named none and more than one: a chat answer, as before.
+  (`project:only_one`).
+* **Connecting GitHub is all it takes** (15 Dec, `front/index.ts`). Beside their projects the router is shown their GitHub repos
+  not added yet (`listRepos`: their own, and others' they can write to; 28 at most, names only), as `repo:<id>`. One it picks is
+  added as a project there and then (`addProject`, as "Pick projects" adds it, its brain's first read started in the
+  background), and the work goes on in it. Nobody picks projects first.
+* **Which project, asked once.** A change from Talk, several projects or repos it could be, and the words named none: "Which
+  project is this for?" (`pickFrom`, `project:which`), with up to four drawn as a choice to tap (`routes/ask/front.ts tapsOf`).
+  The ask is remembered for 15 minutes; a project tapped or named next (80 characters at most) runs it, whole, in that project.
+  Anything else said is a new ask, and the question is let go. A question about code that names none is answered across them.
+* **GitHub not connected: the card.** GitHub set up on the server, nothing of theirs connected (`github: "none"`), and the ask
+  was about their code (a change, a code question, or Xobe gave it to Xode): it is answered, with "Connect GitHub and I'll make
+  changes like this in your code myself." and a **Connect GitHub** button (`decision.connect`, `github:connect`). The button
+  opens Xode's first step (`x0-open:code.connect` → `bots.code.start { step: meet }`), which makes GitHub's install link fresh:
+  a turn is drawn again days later, and GitHub's link is signed and short lived. Once connected, the same words are done.
+  Other callers get the words only.
 * **The desktop's one key asks the same router.** `POST /v1/shell/route` (which bot the one key's words go to) is Xobe's
   understanding pick, not the rules-first match, and an ask sent to Xobe's own bot (`talk`) gets Talk's reach (every app,
   their sites). The desktop's Talk is the same screen as the phone's (server-driven), with the same door.
