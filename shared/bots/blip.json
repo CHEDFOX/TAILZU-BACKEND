@@ -1,5 +1,5 @@
 {
- "v": 2,
+ "v": 3,
  "format": 1,
  "note": "Blip on the desktop: his moves (gestures), the poses he peeks over Ask's card in (card), and the poses he stands in on the ground (ground). Every number is a number or an expression in the bots' motion language over t (seconds into the move) and v (the voice, 0 to 1), with the lets before it and the macros below. Raise v with every change; push with PUT /v1/admin/blip.",
  "macros": {
@@ -1636,6 +1636,44 @@
     "lid": 0.25,
     "antSpin": "0.8*s",
     "sqy": "1-0.03*abs(b)"
+   }
+  },
+  "periscope": {
+   "length": 3.2,
+   "quirk": true,
+   "let": [
+    [
+     "k",
+     "io(cl(t/0.7))*io(cl((3.2-t)/0.6))"
+    ],
+    [
+     "s",
+     "sin(t*2.2)"
+    ]
+   ],
+   "pose": {
+    "headLift": "1.25*k",
+    "look": [
+     "0.9*s*k",
+     "-0.3*k"
+    ],
+    "eye": "wide",
+    "lid": 0,
+    "brows": "0.4+0.5*k",
+    "antLen": "1+0.3*k",
+    "antSpin": "0.3*s*k",
+    "tilt": "0.12*s*k",
+    "ra": [
+     0.35,
+     0.25
+    ],
+    "la": [
+     0.3,
+     0.2
+    ],
+    "mouth": "o",
+    "mouthOpen": "0.3*k",
+    "sqy": "1+0.03*k"
    }
   }
  },
