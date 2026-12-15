@@ -39,11 +39,21 @@ const NOT = [
 
 const EDIT = /\b(?:remove|erase|replace|change|swap|edit|retouch|recolou?r|colou?ri[sz]e|blur|brighten|fix|clean\s+up|add|put)\b[^.?!]{0,40}\b(?:background|sky|colou?r|face|hair|person|people|object|text|logo|it|this|that|him|her|them|light|lighting)\b|\b(?:make|turn)\s+(?:it|this|that|me|him|her|them|the\s+photo|the\s+picture)\s+(?:into|look|like|a|an)\b|\b(?:cartoon|anime|ghibli|pixar|sketch|watercolou?r|oil\s+painting|pencil\s+drawing)\s+(?:style|version)\b/i;
 
-/** Whether these words ask for a picture to be made (or, with a photo attached, a photo to be changed). */
-export function isPictureAsk(words: string, o: { photos?: number } = {}): boolean {
+/**
+ * A change to a photo sent EARLIER in the thread, not with these words: only a change that can be nothing but a picture's. "Fix
+ * it", "add this to my calendar", "change that text in the mail", said a few turns after a photo, are about something else, and
+ * go to Xobe like any other message; "remove the background", "make it look like a sketch" still mean the photo.
+ */
+const EDIT_EARLIER = /\b(?:remove|erase|replace|change|swap|edit|retouch|recolou?r|colou?ri[sz]e|blur|brighten|clean\s+up)\b[^.?!]{0,40}\b(?:background|sky|face|hair|lighting|(?:the\s+)?(?:photo|picture|image|pic)(?:'s)?\b)|\b(?:make|turn)\s+(?:it|this|that|me|him|her|them|the\s+photo|the\s+picture)\s+(?:into|look)\b|\b(?:cartoon|anime|ghibli|pixar|sketch|watercolou?r|oil\s+painting|pencil\s+drawing)\s+(?:style|version)\b/i;
+
+/**
+ * Whether these words ask for a picture to be made (or, with a photo attached, a photo to be changed). `earlier`: the photo is
+ * one sent before in the thread, not with these words, so only a plainly visual change counts (EDIT_EARLIER).
+ */
+export function isPictureAsk(words: string, o: { photos?: number; earlier?: boolean } = {}): boolean {
   const w = String(words ?? "").replace(/\s+/g, " ").trim();
   if (w.length < 4 || w.length > 2000) return false;
   if (NOT.some((r) => r.test(w))) return false;
   if (ASK.some((r) => r.test(w))) return true;
-  return (o.photos ?? 0) > 0 && EDIT.test(w);
+  return (o.photos ?? 0) > 0 && (o.earlier ? EDIT_EARLIER : EDIT).test(w);
 }

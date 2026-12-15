@@ -95,3 +95,15 @@ describe("Hinglish and Hindi schedule words", () => {
     expect(read("raat ko kuch nahi")).toBeNull();
   });
 });
+
+describe("a repeat word used as a plain word is no routine", () => {
+  const now = Date.UTC(2026, 11, 15, 6);
+  it("a weekend trip, this weekend, daily notes, a weekly template, a monthly budget", () => {
+    for (const w of ["plan a weekend trip to Goa for us", "what to do this weekend in Pune", "write my daily standup notes for the team",
+      "make a weekly report template for sales", "set a monthly budget for food and rent", "weekday lunch ideas for the office"]) expect(readRoutine(w, now, 330), w).toBeNull();
+  });
+  it("a real repeat still is", () => {
+    for (const w of ["send me a daily summary of my mails at 9", "summarize my inbox daily", "check my sales numbers weekly", "post a joke daily at 8am", "water the plants on weekends"])
+      expect(readRoutine(w, now, 330), w).not.toBeNull();
+  });
+});

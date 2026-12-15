@@ -67,3 +67,11 @@ describe("a turn's links and kept cards", () => {
     expect(keptMade({ kind: "other" })).toBe("");
   });
 });
+
+describe("a short message after an order", () => {
+  it("answers the order only when it is about it", async () => {
+    const { orderReply } = await import("../src/routes/bots/botsTalk.js");
+    for (const w of ["veg", "you choose", "something cheaper", "Indiranagar", "anything spicy?", "what else is there", "less oily please"]) expect(orderReply(w), w).toBe(true);
+    for (const w of ["thanks", "remind me at 6", "what's the weather", "send it to Riya", "who won the match", "hi there"]) expect(orderReply(w), w).toBe(false);
+  });
+});

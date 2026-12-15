@@ -1067,6 +1067,13 @@ describe("an ask for a picture (botsBots/pictureAsk.ts)", () => {
     expect(isPictureAsk("remove the background")).toBe(false);
     expect(isPictureAsk("what does this say?", { photos: 1 })).toBe(false);
   });
+  it("with a photo sent earlier in the thread, only a plainly visual change counts", async () => {
+    const { isPictureAsk } = await import("../src/botsBots/pictureAsk.js");
+    for (const w of ["remove the background", "make it look like a ghibli movie", "turn this into a sketch", "blur the face", "cartoon style version please"])
+      expect(isPictureAsk(w, { photos: 1, earlier: true }), w).toBe(true);
+    for (const w of ["fix it", "add this to my calendar", "change that text in the mail", "put that in my notes", "edit this paragraph for me"])
+      expect(isPictureAsk(w, { photos: 1, earlier: true }), w).toBe(false);
+  });
 });
 
 describe("a picture the bot made, in the thread", () => {

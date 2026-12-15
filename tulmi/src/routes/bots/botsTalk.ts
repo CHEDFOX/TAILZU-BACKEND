@@ -318,7 +318,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // A follow-up about the photo they just sent ("turn it into a cartoon") sends no photo of its own: the thread's last one is meant.
       const sentPhotos = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
       const photoIds = sentPhotos.length ? sentPhotos : threadPhotos(before);
-      if (engine && !asker && isPictureAsk(read.message || said, { photos: photoIds.length })) {
+      // Only when nobody else was named (or the cinema bot was): "@mail fix this" is the mail bot's, never a picture.
+      const pictureMine = read.by === "any" || read.by === PICTURE_BY.slug;
+      if (engine && !asker && pictureMine && isPictureAsk(read.message || said, { photos: photoIds.length, earlier: !sentPhotos.length })) {
         let text: string, images: Array<{ id: string; type: string }> = [];
         try {
           const made = await engine.make(s.user.id, { words: read.message || said, photoIds });
@@ -372,7 +374,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         let plan: Awaited<ReturnType<TalkOrders["plan"]>> = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
         // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light", or the area a research run asked for): read
         // with the order it answers, so the thread carries on instead of starting over. Only right after Talk's own order turn.
-        if (!plan && !asker && said.split(/\s+/).length <= 6) {
+        if (!plan && !asker && read.by === "any" && said.split(/\s+/).length <= 6 && orderReply(said)) {
           const lastBot = [...before].reverse().find((t) => t.role === "bot");
           const lastMe = [...before].reverse().find((t) => t.role === "me");
           const researched = lastBot?.did?.research;
@@ -519,4 +521,18 @@ export function keptMade(v: unknown): string {
   if (out.length <= 6000) return out;
   const bare = JSON.stringify({ ...card, ...(card.kind === "questions" ? { asks: [] } : { said: [] }) });
   return bare.length <= 6000 ? bare : "";
+}
+
+/**
+ * Whether a short message right after Talk's order turn answers it ("veg", "you choose", "something cheaper", "Indiranagar")
+ * rather than starting something else ("remind me at 6", "what's the weather", "thanks"). Something else goes to Xobe like any
+ * other message: glued onto the order it would have come back as a second order card.
+ */
+const OTHER_ASK = /^(?:tell|send|write|remind|call|play|set|open|text|message|mail|email|book|plan|create|draft|translate|schedule|summari[sz]e|explain|thanks?|thank you|ty|ok(?:ay)?\s+thanks|hi|hello|hey|bye|good\s+(?:morning|night|evening))\b|\b(?:weather|news|score|meeting|calendar|inbox|reminder)\b/i;
+const QUESTION_START = /^(?:what|who|why|how|when|where|is|are|can|could|should|will|do|does)\b/i;
+const ORDER_CUE = /\b(?:cheap|cheaper|price|cost|deliver|delivery|veg|non-?veg|spicy|light|option|options|else|other|order|eat|food|dish|meal|portion|rating|near|nearby|fast|quick)\w*\b/i;
+export function orderReply(said: string): boolean {
+  const w = said.trim();
+  if (!w || OTHER_ASK.test(w)) return false;
+  return !QUESTION_START.test(w) || ORDER_CUE.test(w);
 }

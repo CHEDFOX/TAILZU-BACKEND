@@ -127,11 +127,30 @@ function findEvery(s: string, now: number, tz: number): { found: Found; rest: st
   for (const [re, fn] of tries) {
     const m = re.exec(s);
     if (!m) continue;
+    if (aWordNotARepeat(s, m)) continue;
     const found = fn(m);
     if (!found) continue;
     return { found, rest: `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}` };
   }
   return null;
+}
+
+/**
+ * A repeat word used as a plain word, not a schedule: "plan a weekend trip", "this weekend", "my daily standup notes", "a weekly
+ * report template", "monthly budget". Only a bare one counts (never "every"/"each"/"on" before it). "this/next…" before it is one
+ * time, never a repeat. Otherwise, with no time of day said ("a daily summary at 9" is one), it is a word when "the/a/my…" comes
+ * before it (a thing) or a word follows it that it describes ("weekend trip").
+ */
+const BARE_REPEAT = /^(?:weekends?|week\s?days?|work\s?days?|working days|business days|weekly|monthly|daily)$/i;
+const ONE_TIME = /\b(?:this|next|last|that|coming|one|same|long)\s+$/i;
+const BEFORE_THING = /\b(?:the|a|an|my|our|your|his|her|their)\s+$/i;
+const AFTER_SCHEDULE = /^\s*(?:$|[,.;:!]|(?:at|on|in|from|and|or|before|after|by|till|until|around|starting|basis|too|also|please)\b)/i;
+function aWordNotARepeat(s: string, m: RegExpExecArray): boolean {
+  if (!BARE_REPEAT.test(m[0].trim())) return false;
+  const before = s.slice(0, m.index);
+  if (ONE_TIME.test(before)) return true;
+  if (CLOCK.test(s)) return false;
+  return BEFORE_THING.test(before) || !AFTER_SCHEDULE.test(s.slice(m.index + m[0].length));
 }
 
 /** "at 8", "8am", "at 7:30 pm", or a part of the day ("in the evening"), taken out of the words. */
