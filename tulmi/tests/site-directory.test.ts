@@ -18,6 +18,7 @@ const { kindOf } = await import("../src/sites/history/kinds.js");
 const { SITE_CATEGORIES } = await import("../src/sites/known.js");
 const { DIRECTORY_CATEGORIES } = await import("../src/sites/directory/entry.js");
 const { DIRECTORY } = await import("../src/sites/directory.js");
+const { catalogHosts, siteName } = await import("../src/sites/catalog.js");
 
 const ids = (xs: ReadonlyArray<{ id: string }>): string[] => xs.map((x) => x.id);
 
@@ -96,11 +97,14 @@ describe("the list before anybody types (suggestedSites)", () => {
     expect(ids(suggestedSites("AE", 16))).toEqual(expect.arrayContaining(["talabat", "namshi"]));
   });
 
-  it("a country's own sites are only its food, quick commerce and groceries, stays and fashion (and its own Amazon and Airbnb), at most three of each", () => {
+  /** Sites asked for by name, past the rule (15 Dec 2026: Meesho). */
+  const PICKED = ["meesho"];
+
+  it("a country's own sites are only its food, quick commerce and groceries, stays and fashion (and its own Amazon and Airbnb, and the few picked by name), at most three of each", () => {
     for (const cc of DIRECTORY_COUNTRIES) {
       const own = DIRECTORY.filter((e) => e.regions?.includes(cc));
       for (const e of own) {
-        const kept = ["Food", "Grocery", "Stays", "Fashion"].includes(e.category) || e.name === "Amazon" || e.name === "Airbnb";
+        const kept = ["Food", "Grocery", "Stays", "Fashion"].includes(e.category) || e.name === "Amazon" || e.name === "Airbnb" || PICKED.includes(e.id);
         expect(kept, `${cc} ${e.id} ${e.category}`).toBe(true);
       }
       for (const k of ["Food", "Grocery", "Stays", "Fashion"]) {
@@ -109,6 +113,18 @@ describe("the list before anybody types (suggestedSites)", () => {
         expect(byKind.filter((e) => e.regions!.length === 1).length, `${cc} ${k}`).toBeLessThanOrEqual(3);
       }
     }
+  });
+
+  it("Meesho is India's, found by name and offered in India alone", () => {
+    expect(ids(searchSites("meesho", { country: "IN" }))[0]).toBe("meesho");
+    expect(ids(suggestedSites("IN", 40))).toContain("meesho");
+    expect(ids(suggestedSites("US", 40))).not.toContain("meesho");
+    expect(catalogHosts()).toContain("meesho.com");
+    expect(siteName("meesho.com")).toBe("Meesho");
+    expect(siteName("www.meesho.com")).toBe("Meesho");
+    // A host an operator added is named from its first word, never shown as an address.
+    expect(siteName("freshbasket.in")).toBe("Freshbasket");
+    expect(siteName("www.freshbasket.in")).toBe("Freshbasket");
   });
 
   it("an everywhere site is not offered where it does not work", () => {
@@ -188,13 +204,18 @@ describe("the smart search (searchSites)", () => {
     expect(queryWords("H&M")).toEqual(["h&m"]);
   });
 
-  it("typedSites carries the country, and every row a line with its address in it", () => {
+  it("typedSites carries the country, and every row says what the site is for, never its address", () => {
     const rows = typedSites("food", "IN");
     expect(rows[0]!.checked).toBe(true);
-    for (const r of rows) expect(r.line).toContain(r.host);
-    expect(rowLine("Food", "swiggy.com")).toBe("Food · swiggy.com");
-    expect(rowLine("Website", "example.com")).toBe("example.com");
-    expect(typedSites("example.co.in")[0]).toMatchObject({ host: "example.co.in", checked: false, line: "example.co.in" });
+    for (const r of rows) {
+      expect(r.line).not.toContain(r.host);
+      expect(r.line).not.toMatch(/\.(com|in|co)\b/);
+    }
+    expect(rowLine("Food")).toBe("Food delivery");
+    expect(rowLine("Grocery")).toBe("Groceries, delivered fast");
+    expect(rowLine("Website")).toBe("");
+    // An address that is not on the list finds nothing (15 Dec 2026: the list only).
+    expect(typedSites("example.co.in")).toEqual([]);
   });
 });
 

@@ -60,11 +60,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { SitesView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, watchLimits } from "../../sites/gate.js";
-import { fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { fromCatalog, typedSites, type FoundSite } from "../../sites/find.js";
 import { suggestedSites } from "../../sites/catalog.js";
 import { countryParam } from "../../sites/region.js";
 import { SITE_ICON_PATH, readSiteIcon, siteIconUrl, warmSiteIcons } from "../../sites/icon.js";
-import type { SearchOptions, SearchOutcome } from "../../web/search/engine.js";
 import type { Panels } from "../../sites/panel.js";
 import { SiteError, type Sites } from "../../sites/service.js";
 import { heldFreeUse } from "../../trust/actions.js";
@@ -85,8 +84,6 @@ const param = (req: FastifyRequest, k: string): string => String((req.params as 
 
 export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: {
   sites: Sites; panels?: Panels; now?: () => number;
-  /** Our web search, for a site's name we do not know (Find). Without it, Find answers what typing does. */
-  webSearch?: (q: string, opts: SearchOptions) => Promise<SearchOutcome>;
   /** What else was learned of them on a site (its dossier, its research), cleared when they sign out of it. */
   forget?: (userId: string, site: string) => Promise<void>;
 }): void {
@@ -121,36 +118,25 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   app.get(`${AREA}/sites`, RL, run(async (user) => view(user.id)));
 
   /**
-   * ANY SITE A PERSON WANTS (src/sites/find.ts). As it is typed: the catalog's sites by name, each with its OWN sign-in
-   * page, and what was typed as an address. On Find (web=1), a name we do not know, looked up on the web. Every row
-   * shows its address, and its logo (`icon`) when one is held (sites/icon.ts).
+   * THE LIST'S SITES (src/sites/find.ts), as it is typed: by name, by what they sell, by address, each with its OWN sign-in
+   * page. Nothing off the list, and the web is not asked (an old client's web=1 answers what typing does). Every row shows
+   * its address, and its logo (`icon`) when one is held (sites/icon.ts).
    */
   app.get(`${AREA}/sites/search`, RL, run(async (user, req) => {
     const query = (req.query as Record<string, unknown> | undefined) ?? {};
     const q = str(query.q, 300);
-    const web = query.web === "1" || query.web === "true";
     const cc = countryParam(query.cc);
     const asked = q.replace(/\s+/g, " ").length >= 2;
-    let results: FoundSite[] = asked ? typedSites(q, cc) : [];
-    // The web, only when they pressed Find on a name nothing else answered, and only so often a day.
-    if (web && asked && !results.length && o.webSearch && takeWebFind(user.id, now())) {
-      results = await webSites(q, o.webSearch).catch((err: unknown) => {
-        req.log.warn({ err: (err as Error)?.name }, "sites: the web lookup failed");
-        return [];
-      });
-    }
+    const results: FoundSite[] = asked ? typedSites(q, cc) : [];
     const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
-    // LOGOS. Every directory site's is a file in this image (icons/, icons/sites/), shown at once and never looked for. Any
-    // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
-    // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
+    // LOGOS. Every list site's is a file in this image (icons/, icons/sites/), shown at once. Every row carries a face: its
+    // logo, or its mark (sites/mark.ts).
     const shown = results.slice(0, 8);
-    if (web) await warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 });
-    else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
+    void warmSiteIcons(shown.map((e) => e.host));
     // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
-    // nothing is searched, so it comes back empty: typing the first letter is not "Nothing by that name". `web` says
-    // whether the web was asked too, so the screen offers Find only where it has not been.
+    // nothing is searched, so it comes back empty: typing the first letter is not "Nothing by that name".
     return {
-      q: asked ? q : "", web: web && asked,
+      q: asked ? q : "",
       results: shown.map((e) => {
         const icon = siteIconUrl(e.host);
         return { ...e, connected: signedIn.has(e.host), ...(icon ? { icon: { url: icon } } : {}) };

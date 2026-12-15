@@ -137,6 +137,7 @@
     "makro.pro": { bytes: 6316, from: "google", side: 152, v: "2ZlYwVAy" },
     "mango.com": { bytes: 3440, from: "google", side: 256, v: "chdxwVj5" },
     "marksandspencer.com": { bytes: 10408, from: "site", side: 144, v: "-g8tYKRI" },
+    "meesho.com": { bytes: 14866, from: "app", side: 512, v: "m9YlMH71" },
     "menulog.com.au": { bytes: 8050, from: "google", side: 32, v: "VoSryubS" },
     "mercadona.es": { bytes: 11343, from: "app", side: 512, v: "AbtQCtSU" },
     "metromart.com": { bytes: 6618, from: "app", side: 512, v: "j7J_q-W6" },

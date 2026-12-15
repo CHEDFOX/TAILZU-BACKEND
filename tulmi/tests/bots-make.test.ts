@@ -123,7 +123,7 @@ describe("the screens", async () => {
       const p = await build("bots.bot", client, { slug: "shop-stock", made: "1", said: ["Made Shop stock.", "Low stock: every day at 8 pm."] }, api);
       expect(lintTree(p.root!), client).toEqual([]);
       const s = JSON.stringify(p);
-      for (const want of ["Shop stock is ready", "Undo", "Items", "Add to Stock", "Rice", "Low stock", "Every day at 8 pm", "Where it works", "Connect", "seller.example.com", "Ask Shop stock"]) expect(s, `${client}: ${want}`).toContain(want);
+      for (const want of ["Shop stock is ready", "Undo", "Items", "Add to Stock", "Rice", "Low stock", "Every day at 8 pm", "Where it works", "Connect", "\"Seller\"", "Ask Shop stock"]) expect(s, `${client}: ${want}`).toContain(want);
       expect(s).toContain("POST");
       expect(s).toContain("/v1/bots/shop-stock/rows");
       expect(s).toContain("/v1/bots/shop-stock/jobs/low");

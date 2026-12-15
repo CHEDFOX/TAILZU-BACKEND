@@ -24,7 +24,6 @@ const { siteAllowed, allowedSites, hostOf, publicHost, siteOf } = await import("
 const { SITE_CATALOG, catalogHosts, searchSites } = await import("../src/sites/catalog.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { cardOf, looksSignedOut } = await import("../src/sites/read.js");
-const { nameFromTitle } = await import("../src/sites/find.js");
 import type { VisitOptions, VisitedPage } from "../src/web/browser/types.js";
 
 const U = "11111111-1111-4111-8111-111111111111";
@@ -44,14 +43,16 @@ function rig(visit: (o: VisitOptions) => Promise<VisitedPage>, card: unknown = {
 }
 
 describe("the gates", () => {
-  it("any public site may be connected; never an address, this machine, or a private name", () => {
+  it("only a site on the list may be connected (or the owner's own list); never an address, this machine, or a private name", () => {
     expect(siteAllowed("swiggy.com")).toBe(true);
     expect(siteAllowed("www.swiggy.com")).toBe(true);
     expect(siteAllowed("SWIGGY.COM")).toBe(true);
-    // On no list at all: a person connects whatever site they want.
     expect(siteAllowed("myntra.com")).toBe(true);
-    expect(siteAllowed("shop.example.co.in")).toBe(true);
-    expect(siteAllowed("xn--h2brj9c.com")).toBe(true);
+    // The owner's own list (CLOUD_BROWSER_SITES) adds a site, and the names under it.
+    expect(siteAllowed("shop.example.org")).toBe(true);
+    // On no list at all: a public site, and still not connected (15 Dec 2026).
+    for (const h of ["fabindia.com", "shop.example.co.in", "xn--h2brj9c.com", "swiggy.com.evil.net"]) expect(siteAllowed(h), h).toBe(false);
+    expect(publicHost("fabindia.com")).toBe(true);
     // Not a public site, however it is written.
     for (const h of ["127.0.0.1", "10.0.0.5", "0x7f.1", "127.1", "[::1]", "::1", "localhost", "my.localhost", "nas.local", "db.internal",
       "router.lan", "files.corp", "intranet", "evil.example", "a.test", "x.invalid", "1.0.0.127.in-addr.arpa", "abc.onion", "bad_name.com", "-x.com", ""]) {
@@ -70,13 +71,6 @@ describe("the gates", () => {
     expect(siteOf("accounts.myntra.com")).toBe("myntra.com");
     expect(siteOf("accounts.fabindia.com")).toBe("accounts.fabindia.com");
     expect(siteOf("www.com")).toBe("www.com");
-  });
-
-  it("a site found on the web is named by its title's first part, else by its address", () => {
-    expect(nameFromTitle("Zepto: 10-minute grocery delivery", "www.zeptonow.com")).toBe("Zepto");
-    expect(nameFromTitle("Online Shopping for Women, Men, Kids Fashion & Lifestyle - Myntra", "www.myntra.com")).toBe("Myntra");
-    expect(nameFromTitle("Myntra | Fashion", "www.myntra.com")).toBe("Myntra");
-    expect(nameFromTitle("Groceries delivered in minutes", "www.zeptonow.com")).toBe("Zeptonow");
   });
 
   it("the catalog is allowed without anybody listing it, and the env list still only adds", () => {

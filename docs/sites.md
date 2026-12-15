@@ -54,15 +54,12 @@ A shop that shuts a real person's account has cost them more than this feature i
    one look while a parcel is out reads as a person; the same site seeing a heartbeat all day reads as a scraper.
 2. **Never sooner than `CLOUD_BROWSER_EVERY_MIN`** (20), whoever asks.
 3. **At most `CLOUD_BROWSER_WATCHES`** (6) things open per person.
-4. **Any public site, and nothing that is not one.** A person connects whatever site they want (December: it used
-   to be the catalog's six and `CLOUD_BROWSER_SITES`). What is refused is anything that is not a public name
-   (`sites/gate.ts` `publicHost`): an IP address in any spelling, `localhost`, the names that only mean something on
-   a private network (`.local`, `.internal`, `.lan`, `.corp`…) and the ones set aside for tests and examples. What a
-   public name *resolves to* is checked where the server's own browser dials it (`web/browser/guard.ts`), so a name
-   that answers a private address is refused there too. On the phone the page is the person's own, as in any
-   browser. The catalog and `CLOUD_BROWSER_SITES` still decide what a host is kept under (`siteOf`: "www.swiggy.com"
-   is "swiggy.com", never "swiggy.com.evil.net") and which sites are found by name alone; a site on neither is kept
-   under its own name without a leading "www." or "m.".
+4. **The list, and nothing else** (15 Dec 2026; from early December until then it was any public site). A person
+   connects a site on the list: the catalog and its directory ("The directory"), or a host the server's owner added on
+   purpose (`CLOUD_BROWSER_SITES`), and the names under them (`sites/gate.ts` `siteAllowed`). Any other address is not
+   signed in to, watched or read, however it is typed; a look-alike ("swiggy.com.evil.net") is not Swiggy. What a name
+   *resolves to* is still checked where the server's own browser dials it (`web/browser/guard.ts`). A site somebody
+   connected before the change and that is off the list now stays in their list, and nothing is read from it.
 
 ## Being signed out
 
@@ -106,7 +103,7 @@ is given nothing it could act on even if it were talked into wanting to.
 
 **What a person calls it: their App-environment** (11 Dec 2026). The way in, under Connect more in Connected apps and on
 the window's settings card, is the one word **App-environment**; the page's only words of its own are its heading, **Create
-your app environment**, and the search's "Search, or type an address". A row's button is **Add** (and "Added" once it is
+your app environment**, and the search's "Search sites". A row's button is **Add** (and "Added" once it is
 theirs); a sign-in that lands says "Swiggy added". The explanation that used to sit under the search is gone. The names are
 `ENV_NAME` and `ENV_HEAD` in `experience/bots/sites.ts`; the code, the routes and these docs still say "sites".
 
@@ -115,7 +112,7 @@ below). No cards, no checking, no list of what is signed in: the sites a person 
 settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
 (`screens/sites.ts` `connectedSite`). "App-environment" under Connect more is the way in to the search.
 
-The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
+The search answers from the list alone, as it is typed (`src/sites/find.ts`; 15 Dec 2026):
 
 1. **The sites we have checked** (`src/sites/catalog.ts` and its directory, `src/sites/directory.ts`): by name, by a slip
    of the keyboard, by what they sell or by what kind of site they are, the person's country's first ("The directory"
@@ -123,33 +120,34 @@ The search takes a name or an address, and answers as it is typed (`src/sites/fi
    domain and judge it. A site that moves its sign-in
    is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
    which is what the order history needs.
-2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
-   https exactly as typed. A catalog site typed as its address is the catalog's own row.
-3. **A name we do not know, on Find.** Find (or the return key) looks it up with our web search
-   (`web/search/engine.ts`, "<name> official website"). A result is kept only where its address carries the name
-   ("zepto" finds zeptonow.com), never a site about other sites (an encyclopaedia, a review site, an app store), one
-   row a site, at most three. Held to 30 lookups a person a day; typing never asks the web.
+2. **Nothing else.** A site on the list typed as its address is its own row; any other address, and any name not on
+   the list, finds nothing, and the page says "That one isn't on the list." There is no Find button and the web is not
+   asked (an old client's `web=1` answers what typing does).
 
-**The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
-there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
+**A company's name, never its address** (15 Dec 2026). Every row is the company's name, and under it what the site is
+for ("Food delivery", `find.ts` `rowLine`); no screen shows a site's address, and nobody has to read one, because every
+row is a site on the list. Everywhere a site is named, on screen or by the assistant, it is `catalog.ts` `siteName`: the
+list's name, or for a host the owner added a name from its first word ("freshbasket.in" is "Freshbasket"). The host
+stays inside, where cookies, pages and tools need it. The screen says nothing else about a site.
 
 ## The directory
 
 Before anybody types, the page offers the sites people actually use, the way a phone's settings offer the apps to connect:
-a **Suggested** list, each row the site's logo on a tile, its name, what it is for and its address ("Food · swiggy.com"),
+a **Suggested** list, each row the site's logo on a tile, its name and what it is for ("Food delivery"),
 and Connect, which opens that site's own sign-in. A site they have shows "Connected". Typing hides the list and searches;
 emptying the box brings it back. It is all drawn by the server, so the phone and the window get a new list the day it
 deploys, with no app release.
 
 **What is in it** (`src/sites/directory.ts`, which gathers `src/sites/directory/*.ts`, one file a part of the world, after
-catalog.ts's six to make `SITE_CATALOG`): **a short list on purpose** (15 Dec 2026, cut from 1,148): 280 sites across 87
+catalog.ts's six to make `SITE_CATALOG`): **a short list on purpose** (15 Dec 2026, cut from 1,148): 281 sites across 87
 countries, and catalog.ts's six. In each country, the three it asks for most (by `rank`) in each of four kinds: **Food**,
 **Grocery** (quick commerce and grocery delivery: Blinkit, Zepto, BigBasket, Instacart, Getir…), **Stays** and **Fashion**,
 and its own Amazon and Airbnb. Then the valued global ones, offered everywhere they work: Netflix, Prime Video, Spotify,
-YouTube, Booking.com, Agoda, Uber, Uber Eats, Apple, Zara, H&M, Nike, SHEIN and DHL. Everything else (pharmacies, tickets,
+YouTube, Booking.com, Agoda, Uber, Uber Eats, Apple, Zara, H&M, Nike, SHEIN and DHL. And the few asked for by name past
+that rule: Meesho (India, put back 15 Dec 2026). Everything else (pharmacies, tickets,
 parcels, bills, finance, the long tail of shops and travel) was taken out; a country with none of its own left (Ethiopia,
 Senegal, Bulgaria, Algeria, Tunisia) is offered the global ones. `tests/site-directory.test.ts` holds the rule: a country's
-own sites are only those four kinds and its Amazon and Airbnb, three of each at most. Adding one back is a reviewed change
+own sites are only those four kinds, its Amazon and Airbnb and the ones picked by name (`PICKED`), three of each at most. Adding one back is a reviewed change
 here, as before. The kinds an entry may be (`DIRECTORY_CATEGORIES`) are unchanged, so an entry added back needs no new
 code. Each entry is a host (what its cookies belong to), a start for the sign-in (its front page
 unless its sign-in page is known: the phone presses the site's own "Sign in" from there), what it is for, `regions` (ISO
@@ -189,8 +187,8 @@ send visitors to another address). Three more went because no logo of theirs cou
   number), and anything that closed or moved into another company. And, since 11 Dec 2026, everything a person has no
   errand for in the app: utilities (power, gas cylinders, water: BSNL, Indane, HP Gas…), phone, TV and broadband carriers'
   self-care portals, government (passports, tax, ID), insurance, health, jobs, property, cars, gaming, news, learning,
-  tools and home services. 252 such entries were listed on 10 Dec and taken out; a site the person wants that is not in the
-  list is still connected by typing its address.
+  tools and home services. 252 such entries were listed on 10 Dec and taken out; since 15 Dec a site that is not in the
+  list cannot be connected (the list only, "The manners" 4).
 * **Every site wears its logo** ("Logos" below): a file in this image for every entry, checked by `tests/site-logos.test.ts`.
 
 **Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
@@ -555,7 +553,15 @@ the panel is only what an older build gets.
 **The sign-in is the site's own page, on their phone.** `bots.site.signin` draws a `SiteView` (shared/types/sdui.ts
 3e) at the catalog's `signIn` address: full size, their own keyboard, the SMS code filling itself in. Unlike
 LiveView this WebView *keeps* what the site sets, so they stay signed in there the way any browser does. It may go
-only to the site and the sign-ins it hands off to (`SIGN_IN_HANDOFFS`: Google, Apple), and the host is always shown.
+only to the site and the sign-ins it hands off to (`SIGN_IN_HANDOFFS`: Google, Apple). Over it the app shows "Secure" and
+the company's name (the node's `name`), or "Google" or "Apple" while the sign-in is with them; never an address. Since
+the page can be nowhere else, a name is never a disguise.
+
+**The whole screen** (15 Dec 2026). The sign-in, the steps a bot runs on a site and the order pages are each a
+`kit.ts` `sitePage`: the back bar, at most a short summary over the site, the site filling every bit of the screen under
+it edge to edge, and a line under it. Before, the site was a box 560 to 600 tall with rounded corners on a card, inside a
+page that scrolled: a small page in a small card, its own form scrolling inside a scroll. The window's panel is the same,
+in a column that does not scroll.
 
 **It always lands on the sign-in.** The catalog's address is only a start. The phone looks at the page every two
 seconds (`phone.ts` `PAGE_SHAPE`); if it is not a sign-in, it presses the site's own "Sign in" (`FIND_LOGIN`), and

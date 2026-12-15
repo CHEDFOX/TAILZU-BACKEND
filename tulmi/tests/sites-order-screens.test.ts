@@ -59,7 +59,7 @@ describe("the best pick", () => {
     const t = texts(bestCard(BEST, { ctx: ctxOf() }));
     expect(t).toEqual(expect.arrayContaining([
       "BEST PICK", "Ambrane 65W GaN Charger", "₹1,299", "4.4 · 9,120 ratings", BEST.why, "“Runs my phone and my laptop at once and it never gets hot.”",
-      "someone who bought it, on reddit.com", "Worth knowing: “The cable is a little short”", "Compared 12 on Amazon · read 5 reviews",
+      "someone who bought it, on Reddit", "Worth knowing: “The cable is a little short”", "Compared 12 on Amazon · read 5 reviews",
     ]));
     expect(lintTree(bestCard(BEST, { ctx: ctxOf() }))).toEqual([]);
   });

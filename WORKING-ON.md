@@ -1,13 +1,23 @@
 # Being built right now (read before you start)
 
-## 15 Dec: A SHORT LIST OF SITES AND APPS TO CONNECT, SERVER ONLY (no app update)
+## 15 Dec: A SHORT LIST OF SITES AND APPS TO CONNECT; SITES BY NAME; THE SIGN-IN FULL SCREEN (server, and one app change)
 
-Sites: the directory is cut from 1,148 to 280 (`tulmi/src/sites/directory/*.ts`): in each country its three most asked-for
+Sites: the directory is cut from 1,148 to 281 (`tulmi/src/sites/directory/*.ts`): in each country its three most asked-for
 sites for food, quick commerce and groceries, stays and fashion, its own Amazon and Airbnb, and the valued global ones
-(Netflix, Prime Video, Spotify, YouTube, Booking.com, Agoda, Uber, Uber Eats, Apple, Zara, H&M, Nike, SHEIN, DHL). The six
+(Netflix, Prime Video, Spotify, YouTube, Booking.com, Agoda, Uber, Uber Eats, Apple, Zara, H&M, Nike, SHEIN, DHL), and
+Meesho, asked for by name. The six
 known in full are unchanged. The suggested list is still by the person's country. The tiles of the removed sites are gone
-(`icons/sites/`, `siteLogoData.ts`). A person can still connect a site that is not listed by typing its address
-(docs/sites.md "The manners" 4): not changed here.
+(`icons/sites/`, `siteLogoData.ts`). **List only**: a person connects a site on the
+list and nothing else (`sites/gate.ts` `siteAllowed`; docs/sites.md "The manners" 4). Typing an address that is not on it
+finds nothing ("That one isn't on the list."); the Find button and its web lookup are gone (`sites/find.ts`,
+`routes/bots/botsSites.ts`, `screens/sites.ts`). The owner's `CLOUD_BROWSER_SITES` still adds hosts. A site somebody
+connected before that is off the list now stays in their list, and nothing is signed in to, watched or read on it.
+**Names, not addresses**: no screen shows a site's address. Each row is the company's name and what it is for ("Food
+delivery", `find.ts` `rowLine`); a site is named everywhere by `catalog.ts` `siteName` (an owner-added host by its first
+word). The assistant is told a site's name and to use it. The sign-in's bar in the app shows the company's name, or Google
+or Apple during a hand-off (APP CHANGE: tailzu-frontend `siteViewCore.ts` `shownName`; an older build still shows the
+address). **Full screen**: the sign-in, a bot's steps on a site and the order pages fill the screen edge to edge
+(`kit.ts` `sitePage`), instead of a 560-600 tall box on a card inside a scrolling page.
 Apps: the catalog is GitHub, Higgsfield (new: `https://mcp.higgsfield.ai/mcp`, OAuth, `verified: false`, try once live),
 Zapier and Google's own. Notion, Linear, Jira and Confluence, Asana, Todoist, Calendly, Cal.com, Granola, Otter, Fireflies,
 Evernote, ClickUp, Trello, Airtable, Monday.com, Make, Composio and Pipedream are taken out, with their logos; a person who

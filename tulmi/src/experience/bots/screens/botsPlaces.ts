@@ -16,6 +16,7 @@ import {
 } from "../kit.js";
 import { line, permitStep } from "./firstRun/parts.js";
 import { LOCATE, locateLines } from "./permitWords.js";
+import { siteName } from "../../../sites/catalog.js";
 
 const A = "/v1/botsapp/bots";
 const MIN = 60_000;
@@ -342,7 +343,7 @@ function stayLines(s: StayView, x: TripExtrasView): string[] {
 }
 
 /** Where the price is: on the booking site, never here. */
-const pricesOn = (s: StayView) => (s.host ? `Prices on ${s.host}` : "Prices on their site");
+const pricesOn = (s: StayView) => (s.host ? `Prices on ${siteName(s.host)}` : "Prices on their site");
 
 function stayCard(trip: TripLite, s: StayView, x: TripExtrasView): Node {
   const top = s.label === "Your pick" || s.label === "Nomaz's pick";

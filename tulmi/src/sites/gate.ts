@@ -6,13 +6,10 @@
  *
  *   on()            CLOUD_BROWSER. Off by default. Off means no screen, no row, nothing kept
  *   mayUse(userId)  CLOUD_BROWSER_USERS, when it names anyone. Empty means the switch alone decides
- *   siteAllowed()   ANY PUBLIC SITE (publicHost): a person connects whatever site they want, by its name or its address.
- *                   What is refused is anything that is not a public name: an IP address, this machine, the network
- *                   behind it (".local", ".internal", ".lan"…) and the names set aside for tests and examples. The
- *                   server's own browser is held to public addresses again where it dials (web/browser/guard.ts), so a
- *                   public name that answers a private address is refused there too. The catalog (catalog.ts) and
- *                   CLOUD_BROWSER_SITES still say what a site is KEPT UNDER (siteOf) and which sites are found by name
- *                   alone (the search); they no longer say which sites exist
+ *   siteAllowed()   THE LIST ONLY (15 Dec 2026): a site in the catalog (catalog.ts and its directory, a reviewed list in
+ *                   code) or one the server's owner added on purpose (CLOUD_BROWSER_SITES). Nothing else is signed in
+ *                   to, watched or read, whatever address is typed. The server's own browser is still held to public
+ *                   addresses where it dials (web/browser/guard.ts)
  *
  * The key matters too: the session is kept the way a connector's token is (connectors/crypto.ts) or it is not kept
  * at all, so with no CONNECTOR_TOKEN_KEY this is off however the switches are set.
@@ -83,14 +80,14 @@ export function publicHost(host: string): boolean {
 }
 
 /**
- * A HOST A PERSON MAY CONNECT: any public site (publicHost), with the switch on. The allowed lists still matter for what
- * a host is kept under ("www.swiggy.com" is "swiggy.com", never "swiggy.com.example.net": siteOf), not for whether it is.
+ * A HOST A PERSON MAY CONNECT: one on the list (allowedSites), or a name under one ("www.swiggy.com" is swiggy.com's), with
+ * the switch on. A look-alike is not: "swiggy.com.example.net" is no name under swiggy.com.
  */
 export function siteAllowed(host: string): boolean {
   if (!cloudBrowserOn()) return false;
   const h = host.trim().toLowerCase().replace(/\.$/, "");
   if (!h || h.includes("/") || h.includes(" ")) return false;
-  return allowedSites().some((a) => h === a || h.endsWith(`.${a}`)) || publicHost(h);
+  return allowedSites().some((a) => h === a || h.endsWith(`.${a}`));
 }
 
 /**

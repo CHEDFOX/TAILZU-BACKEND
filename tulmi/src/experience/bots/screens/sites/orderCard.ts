@@ -10,7 +10,7 @@
  *
  * In the app's look: ink on paper, greys, colour only for the bot (the spark beside the reason is Talk's).
  */
-import { catalogFor } from "../../../../sites/catalog.js";
+import { siteName } from "../../../../sites/catalog.js";
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import { itemWords, money } from "../../../../sites/history/portrait.js";
 import { mayPlaceCod } from "../../../../sites/gate.js";
@@ -21,7 +21,6 @@ import { type BotsCtx, C, box, button, canSiteView, card, col, divider, grow, ic
 import { botLook } from "../../palette.js";
 
 /** The site as people say it ("Swiggy", "Amazon"), from the catalog. */
-const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
 /**
  * The order screen for one option. The option travels as its own token, and is checked again when the screen opens. `pay`:
@@ -165,7 +164,7 @@ export function freshCard(o: OrderOption, o2: { primary?: boolean; ctx?: BotsCtx
       box([], { width: 3, borderRadius: 2, backgroundColor: C.line, alignSelf: "stretch" }),
       col([
         text(`“${o.said}”`, { size: 14, lineHeight: 20, lines: 4, style: { fontStyle: "italic" } }),
-        ...(o.host ? [meta(`someone who ${kindOf(o.site).kind === "food" ? "ate there" : "bought it"}, on ${o.host}`, { size: 12 })] : []),
+        ...(o.host ? [meta(`someone who ${kindOf(o.site).kind === "food" ? "ate there" : "bought it"}, on ${siteName(o.host)}`, { size: 12 })] : []),
       ], { gap: 4, flexShrink: 1 }),
     ], { gap: 10 })] : []),
     ...paid(o2.ctx, o, button("Try this", orderAction(o), { kind: o2.primary === false ? "secondary" : "primary", size: "md", icon: "spark", wide: true }),
@@ -216,7 +215,7 @@ export function bestCard(o: OrderOption, o2: { ctx?: BotsCtx } = {}): Node {
       box([], { width: 3, borderRadius: 2, backgroundColor: C.line, alignSelf: "stretch" }),
       col([
         text(`“${o.said}”`, { size: 14, lineHeight: 20, lines: 4, style: { fontStyle: "italic" } }),
-        ...(o.host ? [meta(`someone who ${food ? "ate there" : "bought it"}, on ${o.host}`, { size: 12 })] : []),
+        ...(o.host ? [meta(`someone who ${food ? "ate there" : "bought it"}, on ${siteName(o.host)}`, { size: 12 })] : []),
       ], { gap: 4, flexShrink: 1 }),
     ], { gap: 10 })] : []),
     ...(o.caveat ? [text(`Worth knowing: “${o.caveat}”`, { size: 13, color: C.grey70, lineHeight: 18, lines: 3 })] : []),

@@ -325,7 +325,6 @@ describe("the panel", () => {
 // ===================================================================== the ticket, and the page it is written into
 
 const { registerSitesRoutes: regRoutes } = await import("../src/routes/bots/botsSites.js");
-const { resetWebFindsForTests, WEB_FINDS_DAILY } = await import("../src/sites/find.js");
 const { Sites: SitesSvc } = await import("../src/sites/service.js");
 const { panelPage, PANEL_PAGE_CLOCK } = await import("../src/sites/panelHost.js");
 const { createHash } = await import("node:crypto");
@@ -510,9 +509,9 @@ describe("the page the panel is drawn in", () => {
   });
 });
 
-/** "Connect a site" (src/sites/find.ts): any site, by its name or its address; a name we do not know looked up on Find. */
+/** "Connect a site" (src/sites/find.ts): a site on the list, by its name or its address. Nothing off the list, and never the web. */
 describe("finding a site (GET .../sites/search)", () => {
-  async function server(webSearch?: (q: string) => Promise<{ results: Array<{ title: string; url: string }> }>) {
+  async function server() {
     // From a clean slate: a test above leaves CLOUD_BROWSER_USERS naming somebody else.
     vi.unstubAllEnvs();
     vi.stubEnv("CLOUD_BROWSER", "true");
@@ -520,81 +519,45 @@ describe("finding a site (GET .../sites/search)", () => {
     vi.stubEnv("CONNECTOR_TOKEN_KEY", Buffer.alloc(32, 3).toString("base64"));
     vi.stubEnv("DEV_SKIP_AUTH", "true");
     resetConfigForTests();
-    resetWebFindsForTests();
-    const asked: string[] = [];
     const app = Fast();
     regRoutes(app, RL2 as never, {
       sites: new SitesSvc({ visit: async () => ({ finalUrl: "", title: "", text: "", elements: [], state: { cookies: [] } }), store: new SiteStore(null) }),
-      ...(webSearch ? { webSearch: (async (q: string) => { asked.push(q); return { plan: {}, via: [], cached: false, ...(await webSearch(q)) }; }) as never } : {}),
     });
     await app.ready();
     type Row = { id: string; name: string; host: string; signIn: string; checked: boolean };
     const get = async (q: string, web = false) => (await app.inject({
       method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}${web ? "&web=1" : ""}`, headers: { authorization: `Bearer ${U}` },
-    })).json() as { q: string; web: boolean; results: Row[] };
-    return { app, get, asked };
+    })).json() as { q: string; results: Row[] };
+    return { app, get };
   }
   afterEach(() => { vi.unstubAllEnvs(); resetConfigForTests(); });
 
-  it("the sites we checked by name, at their own sign-in page; under two letters nothing was searched", async () => {
+  it("the sites on the list by name, at their own sign-in page; under two letters nothing was searched", async () => {
     const { app, get } = await server();
     const swi = await get("swi");
     expect(swi.q).toBe("swi");
     expect(swi.results[0]).toMatchObject({ id: "swiggy", signIn: "https://www.swiggy.com/auth", checked: true });
     // The first letter: nothing searched, and not "Nothing by that name" either.
-    expect(await get("s")).toEqual({ q: "", web: false, results: [] });
-    expect(await get(" ")).toEqual({ q: "", web: false, results: [] });
+    expect(await get("s")).toEqual({ q: "", results: [] });
+    expect(await get(" ")).toEqual({ q: "", results: [] });
     await app.close();
   });
 
-  it("any site typed as its address: its own row at once, opened as typed", async () => {
+  it("a site on the list typed as its address is its own row; any other address finds nothing", async () => {
     const { app, get } = await server();
-    const m = await get("fabindia.com");
-    expect(m.results).toEqual([expect.objectContaining({ name: "Fabindia", host: "fabindia.com", signIn: "https://fabindia.com/", checked: false, line: "fabindia.com" })]);
-    expect(m.results[0]).not.toHaveProperty("note");
-    // Written any way: a path is kept, http becomes https, the "www." is not what it is kept under.
-    expect((await get("http://www.chumbak.com/login")).results[0]).toMatchObject({ host: "chumbak.com", signIn: "https://www.chumbak.com/login" });
-    // A directory site typed as its address is the directory's own row (src/sites/directory.ts).
-    expect((await get("myntra.com")).results).toEqual([expect.objectContaining({ id: "myntra", host: "myntra.com", checked: true, line: "Fashion · myntra.com" })]);
-    // A catalog site typed as its address is the catalog's own row, at its own sign-in page.
+    expect((await get("myntra.com")).results).toEqual([expect.objectContaining({ id: "myntra", host: "myntra.com", checked: true, line: "Fashion" })]);
     expect((await get("swiggy.com")).results).toEqual([expect.objectContaining({ id: "swiggy", signIn: "https://www.swiggy.com/auth", checked: true })]);
-    // Never an address that is not a public site.
-    for (const q of ["127.0.0.1", "localhost:3000", "router.lan", "https://10.0.0.1/", "user:pw@myntra.com", "javascript:alert(1)", "files.internal"]) {
+    for (const q of ["fabindia.com", "http://www.chumbak.com/login", "127.0.0.1", "localhost:3000", "router.lan", "user:pw@myntra.com", "javascript:alert(1)"]) {
       expect((await get(q)).results, q).toEqual([]);
     }
     await app.close();
   });
 
-  it("a name we do not know: nothing as it is typed, then its official site from the web on Find", async () => {
-    const { app, get, asked } = await server(async () => ({ results: [
-      { title: "Fabindia: Wikipedia", url: "https://en.wikipedia.org/wiki/Fabindia" },
-      { title: "Fabindia Reviews | Read Customer Service Reviews", url: "https://www.trustpilot.com/review/fabindia.com" },
-      { title: "Online Shopping for Ethnic Wear & Home Decor - Fabindia", url: "https://www.fabindia.com/" },
-      { title: "Fabindia - Online Shopping App", url: "https://www.fabindia.com/shop/app" },
-      { title: "Cheap kurta sale", url: "https://kurta-deals.example.net/" },
-    ] }));
-    const typed = await get("fabindia");
-    expect(typed).toEqual({ q: "fabindia", web: false, results: [] });
-    expect(asked).toEqual([]);
-    const found = await get("fabindia", true);
-    expect(found.web).toBe(true);
-    // One row a site, only where the address carries the name: never the encyclopaedia, the review site or a stranger.
-    expect(found.results).toEqual([expect.objectContaining({ host: "fabindia.com", signIn: "https://www.fabindia.com/", checked: false })]);
-    expect(found.results[0]).not.toHaveProperty("note");
-    expect(asked).toHaveLength(1);
-    // A name the catalog knows never asks the web.
-    await get("swiggy", true);
-    expect(asked).toHaveLength(1);
-    await app.close();
-  });
-
-  it("the web is asked only so often a day, and a lookup that fails is just nothing found", async () => {
-    let n = 0;
-    const { app, get } = await server(async () => { n++; if (n === 1) throw new Error("down"); return { results: [{ title: "Chumbak", url: "https://www.chumbak.com/" }] }; });
-    expect(await get("chumbak", true)).toEqual({ q: "chumbak", web: true, results: [] });
-    expect((await get("chumbak", true)).results[0]).toMatchObject({ host: "chumbak.com", name: "Chumbak" });
-    for (let i = 0; i < 40; i++) await get("chumbak", true);
-    expect(n).toBe(WEB_FINDS_DAILY);
+  it("a name not on the list finds nothing, and Find (an old client's web=1) never asks the web", async () => {
+    const { app, get } = await server();
+    expect(await get("fabindia")).toEqual({ q: "fabindia", results: [] });
+    expect(await get("fabindia", true)).toEqual({ q: "fabindia", results: [] });
+    expect((await get("swiggy", true)).results[0]).toMatchObject({ id: "swiggy" });
     await app.close();
   });
 });

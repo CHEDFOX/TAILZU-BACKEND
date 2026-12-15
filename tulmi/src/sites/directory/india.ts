@@ -13,6 +13,7 @@ export const INDIA: readonly SiteEntry[] = [
   e("dominos-in", "Domino's", "dominos.co.in", "Food", ["IN"], 66, { aliases: ["dominos", "dominoes"], keywords: ["pizza"] }),
   e("oyo", "OYO", "oyorooms.com", "Stays", ["IN"], 66, { aliases: ["oyo rooms"] }),
   // ------------------------------------------------------------ India: more shops
+  e("meesho", "Meesho", "meesho.com", "Shopping", ["IN"], 82),
   // ------------------------------------------------------------ India: food
   e("pizzahut-in", "Pizza Hut", "pizzahut.co.in", "Food", ["IN"], 50, { keywords: ["pizza"] }),
   e("mcdonalds-in", "McDonald's", "mcdelivery.co.in", "Food", ["IN"], 50, { aliases: ["mcdonalds", "mcd", "mcdelivery"], keywords: ["burger"] }),

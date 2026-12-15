@@ -20,7 +20,7 @@
 import { SITE_VIEW_WAIT } from "../../../../../../shared/types/sdui.js";
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
 import type { TraceReader } from "../../../../sites/dossier/types.js";
-import { catalogFor } from "../../../../sites/catalog.js";
+import { siteName } from "../../../../sites/catalog.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
 import { historyRead } from "../../../../sites/history/phone.js";
 import { itemWords, money } from "../../../../sites/history/portrait.js";
@@ -37,7 +37,6 @@ import { forgetHistoryPath, historyReadPath, loadPortrait, type PortraitView, ty
 import { loadDossier, onCard, traceReaders, UNSEEN_MOST, type DossierSite } from "./dossier.js";
 import { freshCard, orderAction, othersCard, photo, thumb } from "./orderCard.js";
 
-const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
 /** What the lead card says it is, from why it was picked. */
 function leadLabel(o: OrderOption): string {

@@ -12,7 +12,7 @@
  * The page is the site's, so it is held to the site: the option's address must be https on that site, the site must be one
  * this server allows, and the SiteView may go nowhere else.
  */
-import { catalogFor } from "../../../../sites/catalog.js";
+import { siteName } from "../../../../sites/catalog.js";
 import { createHash } from "node:crypto";
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
 import { codMaxRupees, mayPlaceCod, siteAllowed } from "../../../../sites/gate.js";
@@ -24,7 +24,7 @@ import { SITES_API } from "../../sites.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
 import { READ_PAGE } from "../../../../sites/phone.js";
-import { type BotsCtx, C, RADIUS, back, box, button, call, canSiteView, card, col, divider, emptyState, grow, icon, meta, page, row, SCREENS, seq, siteView, text, when } from "../../kit.js";
+import { type BotsCtx, C, back, box, button, call, canSiteView, card, col, divider, emptyState, grow, icon, meta, page, row, SCREENS, seq, sitePage, siteView, text, when } from "../../kit.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { refresh, setState, toast } from "../bots/parts.js";
 import { oops } from "../keybotParts.js";
@@ -32,7 +32,6 @@ import { loadDossier } from "./dossier.js";
 import { whyLine } from "./orderCard.js";
 
 /** The site as people say it ("Swiggy", "Amazon"), from the catalog. */
-const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
 /**
  * The order's id: what was pressed is kept under it on the phone, so opening the same order twice in a day never adds the
@@ -133,23 +132,27 @@ function checkoutPage(ctx: BotsCtx, o: OrderOption, token: string, pay: Pay, d: 
   const step = orderStep({ id, place: o.place, items: names, mode: kind.cart ?? "menu" });
   const shape = checkoutShape({ id, pay, items: names.length, ...(pay === "cod" && cap !== undefined ? { cap } : {}), place: pay === "cod" && may });
   const live = siteView({
-    mode: "signin", url: o.url, site: o.site, hosts: [o.site],
+    mode: "signin", url: o.url, site: o.site, name, hosts: [o.site],
     scripts: { shape, findLogin: step, read: READ_PAGE },
-  }, { ctx, onComplete: placed(o, id, pay, name), style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } });
+  }, { ctx, onComplete: placed(o, id, pay, name) });
   const browser: ActionRef = { kind: "openUrl", url: d?.cartUrl ?? `https://${o.site}/`, external: true } as ActionRef;
-  const running = col([
-    live,
+  const runningFoot = col([
     meta(pay === "cod" ? `This is ${name}'s own page, signed in as you. ${may ? "I place it only when the total is within what you confirmed." : "I stop before Place order."}` : `This is ${name}'s own page, signed in as you. I take you to the payment and you pay.`, { size: 12, color: C.idle, lines: 3, align: "center" }),
     ...(pay === "online" ? [button(`Open ${name} in your browser`, browser, { kind: "secondary", size: "md", icon: "link", wide: true })] : []),
   ], { gap: 10 });
-  return page(ctx, {
+  // The summary stays over the top; under it, before Start the cash-on-delivery check, after it the site's own page filling
+  // the rest of the screen (kit sitePage).
+  return sitePage(ctx, {
     title: o.place, keep: false, back: back(), state: { started: pay === "online" },
-    body: [
+    top: [
       summary(o, true, pay === "cod"
         ? `I'll fill the cart on ${name}, choose cash on delivery and ${may ? "place the order" : "stop before Place order"}.`
         : `I'll fill the cart on ${name} and take you to the payment. You pay.`),
-      ...(pay === "cod" ? [when({ falsy: "started" }, confirm(o, d, { name, cap, place: may })), when({ truthy: "started" }, running)] : [running]),
     ],
+    fill: pay === "cod"
+      ? [when({ falsy: "started" }, { type: "Screen", props: { paddingBottom: 24 }, style: { backgroundColor: C.paper, paddingHorizontal: 20 }, children: [confirm(o, d, { name, cap, place: may })] } as Node), when({ truthy: "started" }, live)]
+      : [live],
+    foot: [pay === "cod" ? when({ truthy: "started" }, runningFoot) : runningFoot],
   });
 }
 
@@ -179,18 +182,18 @@ function orderPage(ctx: BotsCtx, d?: OrderData): ScreenResponse {
   const pay = payOf(ctx, o);
   if (pay) return checkoutPage(ctx, o, token, pay, d);
   const step = orderStep({ id: orderId(token), place: o.place, items: o.search || !kind.cart ? [] : o.items.map((i) => i.name), mode: kind.cart ?? "menu" });
-  return page(ctx, {
+  return sitePage(ctx, {
     title: o.place,
     // The page holds nothing secret, but it is one order for one moment: it is not kept to be drawn again from a cache.
     keep: false,
-    body: [
-      summary(o, !o.search),
+    top: [summary(o, !o.search)],
+    fill: [
       siteView({
-        mode: "signin", url: o.url, site: o.site, hosts: [o.site],
+        mode: "signin", url: o.url, site: o.site, name, hosts: [o.site],
         scripts: { shape: ORDER_SHAPE, findLogin: step, read: READ_PAGE },
-      }, { ctx, style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } }),
-      meta(`This is ${name}'s own page, signed in as you. I never press pay.`, { size: 12, color: C.idle, lines: 2, align: "center" }),
+      }, { ctx }),
     ],
+    foot: [meta(`This is ${name}'s own page, signed in as you. I never press pay.`, { size: 12, color: C.idle, lines: 2, align: "center" })],
     back: back(),
   });
 }

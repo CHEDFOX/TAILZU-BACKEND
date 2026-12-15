@@ -51,6 +51,7 @@ const HOME = "Groceries, fruits, vegetables, dairy and daily essentials from you
 
 beforeEach(() => {
   vi.stubEnv("CLOUD_BROWSER", "true");
+  vi.stubEnv("CLOUD_BROWSER_SITES", "freshbasket.in"); // a site off the list, added by the owner (sites/gate.ts)
   vi.stubEnv("CONNECTOR_TOKEN_KEY", KEY);
   resetConfigForTests();
   resetKnownForTests();

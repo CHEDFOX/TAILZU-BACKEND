@@ -143,7 +143,9 @@ describe("the steps screen", () => {
     const build = (client: "phone" | "desktop", user = ALICE) => buildBotsScreen({ screenId: SCREENS.siteAct, client, params: { t }, tzOffsetMinutes: IST, user: { id: user, name: "A" },
       can: new Set(["BotsKit", "SiteView"]) as never, desk: { pages: client === "desktop", notes: false } } as never, fakeDeps({}));
     const phone = JSON.stringify(await build("phone"));
-    expect(phone).toContain("Shop keeper on seller.example.com");
+    // The site by its name, never its address (catalog.ts siteName).
+    expect(phone).toContain("Shop keeper on Seller");
+    expect(phone).not.toContain("on seller.example.com");
     expect(phone).toContain("press \\\"Edit Rice\\\"");
     expect(phone).toContain("Start");
     expect(phone).toContain("x0-act-");

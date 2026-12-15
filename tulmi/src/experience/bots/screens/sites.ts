@@ -12,7 +12,7 @@
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta,
+  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta, sitePage,
   listCard, page, row, SCREENS, sectionLabel, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
@@ -21,7 +21,7 @@ import {
   loadPanel, loadSites, panelOrigin, signOutPath, sitesOn,
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
-import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry, siteName } from "../../../sites/catalog.js";
 import { rowLine } from "../../../sites/find.js";
 import { siteIconNode } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
@@ -91,7 +91,7 @@ export function connectedGroups(logins: readonly SiteLoginView[], groups: readon
  * otherwise Disconnect, which forgets the slip here and does not sign them out of the site itself.
  */
 export function connectedSite(ctx: BotsCtx, l: SiteLoginView, d?: DossierView): { name: string; sub: string; action: Node } {
-  const name = catalogFor(l.site)?.name ?? l.site;
+  const name = siteName(l.site);
   // The app reads these, and the sign-in is the account's, kept with it (docs/sites.md): so it is not "on this phone".
   const held = l.onPhone ? "Signed in on all your devices" : "Signed in";
   const what = d && d.category !== "unknown" ? WHAT_IT_IS[d.category] : undefined;
@@ -115,9 +115,8 @@ const faceTile = (children: Node[]): Node =>
   box(children, { width: TILE, height: TILE, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0 });
 
 /**
- * ONE ROW, AS THE SUGGESTED LIST AND THE SEARCH BOTH DRAW IT: the face, the name, what it is for and its address under it, and
- * Connect (or "Connected"). The address is always in the line under the name: for a site off the directory it is the thing
- * to look at before signing in.
+ * ONE ROW, AS THE SUGGESTED LIST AND THE SEARCH BOTH DRAW IT: the face, the company's name, what it is for under it, and
+ * Connect (or "Connected"). Never its address (15 Dec 2026): every row is a site on the list, so there is none to check.
  */
 function siteRow(o: { face: Node; name: Node; line: Node; connect: Node | null; connected: Node | null }): Node {
   return row([
@@ -137,7 +136,7 @@ const signInAt = (url: string): ActionRef => ({ kind: "navigate", screenId: SCRE
 
 /**
  * THE SITES PEOPLE USE, READY BEFORE ANYBODY TYPES (catalog.ts suggestedSites, docs/sites.md "The directory"): the high-demand
- * sites of the person's country and the ones everybody uses, each with its logo, what it is for, its address, and Connect,
+ * sites of the person's country and the ones everybody uses, each with its logo, its name, what it is for, and Connect,
  * which opens that site's own sign-in. Drawn by the server, so a new list reaches every app at once. Hidden while a search is
  * being typed, and back when the box is emptied.
  */
@@ -150,7 +149,7 @@ function suggestedBlock(sites: readonly SiteEntry[], connected: ReadonlySet<stri
     return siteRow({
       face: faceTile([face]),
       name: nameText(e.name),
-      line: lineText(rowLine(e.category, e.host)),
+      line: lineText(rowLine(e.category)),
       connect: on ? null : connectButton(signInAt(e.signIn)),
       connected: on ? meta("Added", { size: 12 }) : null,
     });
@@ -178,20 +177,15 @@ function countryName(cc: string): string | undefined {
 }
 
 /**
- * CONNECT ANY SITE: BY ITS NAME, OR BY ITS ADDRESS (src/sites/find.ts).
+ * CONNECT A SITE ON THE LIST (src/sites/find.ts).
  *
- * As it is typed: the directory's sites, found by name, by a slip of the keyboard, by what they sell or what kind of site they
- * are, the person's country's first, each signed in to at its own page (catalog.ts); and what was typed as an address
- * ("myntra.com"), opened as it was typed. Find (or the return key) also looks a name we do not know up on the web. Every row
- * carries its address under its name, and it is never hidden.
+ * As it is typed: the list's sites, found by name, by a slip of the keyboard, by what they sell or what kind of site they
+ * are, by their address, the person's country's first, each signed in to at its own page (catalog.ts). A site that is not on
+ * the list is not found, and cannot be connected (15 Dec 2026). Every row is the company's name, and what it is for under it.
  */
 function findBlock(suggested: Node | null): Node[] {
   // The country rides on every search, so "food" in Delhi answers Swiggy and in Leeds Deliveroo (state `cc`, sitesPage).
   const search = call("GET", `${SITES_API}/search?q=$state.q&cc=$state.cc`, undefined, {
-    assignTo: "found", fail: toast("Couldn't search just now."),
-  });
-  // Find: the same, and a name nothing else answers is looked up on the web.
-  const find = call("GET", `${SITES_API}/search?q=$state.q&web=1&cc=$state.cc`, undefined, {
     assignTo: "found", fail: toast("Couldn't search just now."),
   });
   // A row a result, filled from the answer. A row with no result behind it is not there. The line above it travels INSIDE
@@ -213,7 +207,7 @@ function findBlock(suggested: Node | null): Node[] {
     const line = siteRow({
       face,
       name: nameText("", `${at}.name`),
-      // What it is for and its host, so what they are about to sign in to is never a surprise.
+      // What it is for, in words: never its address.
       line: lineText("", `${at}.line`),
       connect: { ...connectButton(signIn), visibleIf: { falsy: `${at}.connected` } },
       connected: { ...meta("Added", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
@@ -229,19 +223,13 @@ function findBlock(suggested: Node | null): Node[] {
   };
   return [
     row([
-      // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
-      // reads as "nothing found". The server answers nothing under two letters. Find and the return key look on the web too.
-      inputBox([field("q", "q", "Search, or type an address", { onSubmit: find, onChange: search })]),
-      button("Find", find, { kind: "secondary", size: "md" }),
+      // AS IT IS TYPED, as Spaces' username search is. The server answers nothing under two letters.
+      inputBox([field("q", "q", "Search sites", { onSubmit: search, onChange: search })]),
     ], { gap: 8, alignItems: "center" }),
     results,
     {
-      ...meta("Not one we know yet. Tap Find to look for it, or type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
-      visibleIf: { all: [{ truthy: "q" }, { truthy: "found.q" }, { falsy: "found.results.0.id" }, { falsy: "found.web" }] },
-    } as Node,
-    {
-      ...meta("Couldn't find that site. Type its address, like myntra.com.", { size: 13, color: C.idle, lines: 2 }),
-      visibleIf: { all: [{ truthy: "q" }, { truthy: "found.q" }, { falsy: "found.results.0.id" }, { truthy: "found.web" }] },
+      ...meta("That one isn't on the list. X0 Bot connects a short list of sites.", { size: 13, color: C.idle, lines: 2 }),
+      visibleIf: { all: [{ truthy: "q" }, { truthy: "found.q" }, { falsy: "found.results.0.id" }] },
     } as Node,
     ...(suggested ? [suggested] : []),
   ];
@@ -280,8 +268,8 @@ const SCRIPTS = { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: READ_PAGE };
  * filling itself in; the WebView keeps what the site sets, so they stay signed in there. When the phone sees the
  * sign-in give way to a signed-in page it tells us the host — that, and nothing else, is what "connected" is here.
  *
- * Any public site over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
- * in. Anything else — not https, an IP address, a private name — draws a line, not a browser.
+ * A site on the list over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
+ * in. Anything else draws a line, not a browser. The screen is the site, edge to edge, named by its company (kit sitePage).
  */
 function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   const host = hostOf(url);
@@ -289,22 +277,22 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   if (!site || !url.startsWith("https://") || !siteAllowed(site)) {
     return page(ctx, { title: "Sign in", body: [emptyState({ title: "Couldn't start", body: PANEL_NO_OPEN })], back: back() });
   }
-  const entry = catalogFor(site);
-  const name = entry?.name ?? site;
+  const name = siteName(site);
   // Their first reads of the site start at once, on its own page (screens/sites/forYou.ts).
   const connected = call("POST", `${SITES_API}/connected`, { site }, {
     ok: seq(toast(`${name} added`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
-  return page(ctx, {
+  // The whole screen is the site's sign-in (kit sitePage), named over it by its company's name, never its address.
+  return sitePage(ctx, {
     title: name,
-    body: [
-      siteView({
-        mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
-        hosts: [site, ...SIGN_IN_HANDOFFS], scripts: SCRIPTS,
-      }, { ctx, onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
-    ],
     back: back(),
+    fill: [
+      siteView({
+        mode: "signin", url, home: `${new URL(url).origin}/`, site: host, name,
+        hosts: [site, ...SIGN_IN_HANDOFFS], scripts: SCRIPTS,
+      }, { ctx, onComplete: connected }),
+    ],
   });
 }
 
@@ -341,18 +329,19 @@ function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
   // Whatever the page says it is over with, the screen does the same thing: go back, and read the list again. The
   // words the person sees came from the server already, through the page.
   const leave: ActionRef = seq({ kind: "navigateBack" }, refresh);
-  return page(ctx, {
-    title: d.site,
+  const name = siteName(d.site);
+  return sitePage(ctx, {
+    title: name,
     // NEVER KEPT. A page with a cache time is written to AsyncStorage, and this one carries the panel's ticket: a
     // live credential has no business on disk, however short its life. `keep: false` makes cacheTtlSeconds 0, so
     // the ticket exists in memory, for as long as the screen is on screen, and nowhere else.
     keep: false,
-    body: [
+    fill: [
       liveView({
         html: made.html, origin: made.origin, waitForReady: true,
-        title: `Signing in to ${d.site}`,
+        title: `Signing in to ${name}`,
         loadingText: "Opening…", errorText: PANEL_NO_OPEN, retryText: "Try again",
-      }, { onResult: leave, onError: leave, style: { flexGrow: 1, minHeight: 420 } }),
+      }, { onResult: leave, onError: leave, style: { minHeight: 420 } }),
     ],
     back: back(),
   });

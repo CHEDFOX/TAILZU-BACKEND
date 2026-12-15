@@ -15,7 +15,7 @@
  * When they name something they have never ordered there, the honest answer is the site's own search for it, said as that.
  * When they have no history at all there is no plan: Talk answers in words, as it did before.
  */
-import { catalogFor } from "../catalog.js";
+import { siteName } from "../catalog.js";
 import { searchUrlOf } from "../known.js";
 import { kindOf } from "./kinds.js";
 import { rebuysOf } from "./taste/features.js";
@@ -250,7 +250,7 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
     if (!discovery) {
       const site = ask.site && searchUrlOf(ask.site) ? ask.site : usable.find((h) => searchUrlOf(h.site))?.site;
       const words = ask.want.join(" ");
-      if (site) add({ site, place: words, items: [], search: true, url: startUrl(site, words), why: `You haven't ordered ${words} on ${catalogFor(site)?.name ?? site} before. I'll open its search.` });
+      if (site) add({ site, place: words, items: [], search: true, url: startUrl(site, words), why: `You haven't ordered ${words} on ${siteName(site)} before. I'll open its search.` });
     }
     known.forEach(add);
   } else if (ask.usual || ask.last || ask.want.length || chooser !== "explorer") {
@@ -293,7 +293,7 @@ export function planFromLogins(logins: readonly string[], ask: OrderAsk): OrderO
     ?? usable.find((h) => !ask.kind || kindOf(h).kind === ask.kind)
     ?? (ask.kind ? undefined : usable[0]);
   if (!site) return [];
-  const name = catalogFor(site)?.name ?? site;
+  const name = siteName(site);
   const words = ask.want.join(" ");
   if (words) return [{ site, place: words, items: [], search: true, url: startUrl(site, words), why: `Here's ${words} on ${name}. Pick one there; the cart and paying are yours.` }];
   return [{ site, place: name, items: [], search: true, url: `https://www.${site}/`, why: `${name} is ready. What would you like? Name a dish and I'll open it there, or tap to look around.` }];
@@ -320,7 +320,7 @@ export function starterPicks(logins: readonly string[], ask: OrderAsk, now: numb
   const hosts = logins.map((l) => l.toLowerCase().replace(/^www\./, ""));
   const site = (ask.site && hosts.includes(ask.site) ? ask.site : undefined) ?? hosts.find((h) => searchUrlOf(h) && kindOf(h).kind === "food");
   if (!site) return planFromLogins(logins, ask);
-  const name = catalogFor(site)?.name ?? site;
+  const name = siteName(site);
   const slot = ask.slot ?? slotOf(hourOf(localNow(now, tz)) ?? 20);
   const veg = ask.want.some((w) => w === "veg" || w === "vegetarian" || w === "vegan" || w === "jain");
   const meal = slot === "late" ? "a late bite" : slot === "evening" ? "a snack" : slot;

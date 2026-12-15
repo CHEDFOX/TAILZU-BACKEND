@@ -5,6 +5,7 @@
  *   searchSites(q)   the entries that match what was typed, best first
  *   catalogSite(h)   the entry for a host, if it is one of ours
  *   catalogHosts()   every host here, for the gate
+ *   siteName(h)      what a site is called on screen: its company's name, never its address
  *
  * WHY THIS IS CODE AND NOT A SETTING. A search that sends somebody to sign in is the one screen in the product
  * where landing on the wrong host costs them their password, so what it may offer is a reviewed change with a
@@ -424,6 +425,18 @@ export const catalogSite = (host: string): SiteEntry | undefined => SITE_CATALOG
 export const catalogFor = (host: string): SiteEntry | undefined => {
   const h = norm(host).replace(/\.$/, "");
   return SITE_CATALOG.find((e) => h === e.host || h.endsWith(`.${e.host}`));
+};
+
+/**
+ * A SITE BY ITS COMPANY'S NAME, NEVER ITS ADDRESS (15 Dec 2026): what every screen and every line to the person calls a site.
+ * The list's own name ("swiggy.com" is "Swiggy", "www.swiggy.com" too); a host an operator added (CLOUD_BROWSER_SITES) is
+ * named from its first word ("freshbasket.in" is "Freshbasket"). The host stays inside, where cookies and pages need it.
+ */
+export const siteName = (host: string): string => {
+  const known = catalogFor(host)?.name;
+  if (known) return known;
+  const first = norm(host).replace(/\.$/, "").replace(/^(www|m)\./, "").split(".")[0] ?? "";
+  return first ? first[0]!.toUpperCase() + first.slice(1) : host;
 };
 
 /**

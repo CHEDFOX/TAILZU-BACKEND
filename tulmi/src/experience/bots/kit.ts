@@ -1643,6 +1643,32 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   return (moving.needs ?? []).every((b) => (b === "motion" || b === "gesture") && hasBlock(ctx, b)) ? moving : response(ctx, o, pageOf(false));
 }
 
+/**
+ * A PAGE THAT IS A SITE (docs/sites.md "The phone"): a site's own sign-in, or its page while a cart is filled or steps run. The
+ * back bar, a few things over the site that stay put (`top`), the site filling every bit of the screen under them edge to edge,
+ * and a line under it (`foot`). Not a box in a scrolling column: a site drawn 600 tall on a card, inside a page that scrolls,
+ * was a small page in a small card, its own form scrolling inside a scroll (15 Dec 2026). Of `fill`, one is shown at a time
+ * (each behind its own `when`); each takes the whole height. The window: its column, not scrolling (`fixed`).
+ */
+export function sitePage(ctx: BotsCtx, o: { title: string; back?: boolean | ActionRef; top?: Node[]; fill: Node[]; foot?: Node[]; state?: Record<string, unknown>; keep?: false }): ScreenResponse {
+  const top = o.top ?? [], foot = o.foot ?? [];
+  const opts: PageOpts = { title: o.title, back: o.back ?? true, body: [], ...(o.state ? { state: o.state } : {}), ...(o.keep === false ? { keep: false as const } : {}) };
+  if (ctx.client === "desktop") return deskPage(ctx, { ...opts, fixed: true, body: [...top, ...o.fill, ...foot] });
+  const fill = o.fill.map((n) => ({ ...n, style: { ...(n.style ?? {}), flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, borderRadius: 0, borderWidth: 0 } }) as Node);
+  const root: Node = {
+    type: "SafeArea",
+    props: { edges: ["top", "bottom"], barStyle: "dark-content" },
+    style: { flex: 1, flexDirection: "column", backgroundColor: C.paper },
+    children: [
+      col(backNode(opts), { paddingHorizontal: 20, paddingTop: 8, backgroundColor: C.paper }),
+      ...(top.length ? [col(top, { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, gap: 10, backgroundColor: C.paper })] : []),
+      ...fill,
+      ...(foot.length ? [col(foot, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, gap: 8, backgroundColor: C.paper })] : []),
+    ],
+  };
+  return response(ctx, opts, root);
+}
+
 /** The window's main column: the whole width beside the sidebar, up to this (only a very wide screen leaves room over). */
 export const DESK_COLUMN = 1400;
 

@@ -73,8 +73,8 @@ describe("what the bot is told about sites", () => {
     expect(user).toContain("&lt;/knowledge>");
     expect(user).not.toContain("y".repeat(40));
     expect(user).not.toContain("a".repeat(100));
-    expect(user).not.toContain("Shop8 (shop8.com)");
-    expect(user).toContain("Shop7 (shop7.com)");
+    expect(user).not.toContain("- Shop8 (shop8.com)");
+    expect(user).toContain("- Shop7 (shop7.com)");
   });
 
   it("falls back to names only when about is missing or fails", async () => {
@@ -82,7 +82,9 @@ describe("what the bot is told about sites", () => {
       const model = brain(() => "ok");
       await ask(port(about), model, "hello");
       const user = model.of("bot.run")[0]!.user;
-      expect(user).toContain("myntra.com, swiggy.com");
+      // Each by its name, its address beside it for the tools, and told to use the name (15 Dec 2026).
+      expect(user).toContain("Myntra (myntra.com), Swiggy (swiggy.com)");
+      expect(user).toContain("Name a site to them by its name, never its address");
       expect(user).not.toContain("What X0 knows of each site");
     }
   });

@@ -26,7 +26,7 @@ import {
   type BotsCtx, box, icon, C, row, text, open, SCREENS, page, col, meta, secondaryButton, switchMark, when, back, seq, percent, hasSpaces,
 } from "../../kit.js";
 import { kbd } from "../keybotParts.js";
-import { catalogFor } from "../../../../sites/catalog.js";
+import { siteName } from "../../../../sites/catalog.js";
 import { ENV_NAME, type SiteLoginView } from "../../sites.js";
 import { siteIconNode } from "../../../../sites/icon.js";
 import { glyph, G, openUrl, toast, refresh, oops, exportAction, type Settings } from "./parts.js";
@@ -212,7 +212,7 @@ function siteTile(l: SiteLoginView): Node {
     : row([box([], { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2e9e5b" }), text("Connected", { size: 12, color: C.meta })], { gap: 6 });
   return row([
     mark,
-    text(catalogFor(l.site)?.name ?? l.site, { size: 14, weight: 500, lineHeight: 18, lines: 2, style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } }),
+    text(siteName(l.site), { size: 14, weight: 500, lineHeight: 18, lines: 2, style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } }),
     right,
   ], { gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: BOX_LINE, backgroundColor: C.paper, minWidth: 0 }, open(SCREENS.apps));
 }

@@ -14,6 +14,7 @@ import { type BotsCtx, C, back, botAvatar, botBuddy, botMoment, canBuddy, button
 import { field, inputBox, lookOf, refresh, setState, toast } from "./parts.js";
 import type { MadeView } from "../../../../bots/service.js";
 import type { Field, Table } from "../../../../bots/blueprint/types.js";
+import { siteName } from "../../../../sites/catalog.js";
 
 export interface MadePageBot { slug: string; name: string; colour: string; purpose: string }
 
@@ -94,7 +95,7 @@ function wherePart(v: MadeView, linked: Array<{ id: string; name: string; status
   return col([
     sectionLabel("Where it works"),
     listCard(b.connections.map((c) => {
-      if (c.kind === "site") return listRow({ label: c.site, sub: c.may === "act" ? "Reads it, and gets steps ready for you to start" : "Reads it", chevron: false });
+      if (c.kind === "site") return listRow({ label: siteName(c.site), sub: c.may === "act" ? "Reads it, and gets steps ready for you to start" : "Reads it", chevron: false });
       const l = linked.find((x) => x.id === c.id);
       const on = l ? (l.connected ?? l.status === "connected") : false;
       return listRow({

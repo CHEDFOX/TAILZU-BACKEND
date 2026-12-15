@@ -8,7 +8,7 @@
  * to be free and it has to say the same thing twice. Everything here is counting: a habit is a thing that happened again,
  * and nothing is said that the orders do not show. A person who ordered once has a portrait of one order, said as one.
  */
-import { catalogFor } from "../catalog.js";
+import { siteName } from "../catalog.js";
 import { SLOTS, type OrderItem, type PlacePortrait, type SiteOrder, type SitePortrait, type Slot, type Usual } from "./types.js";
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
@@ -180,7 +180,7 @@ export function portraitOf(site: string, all: readonly SiteOrder[], now = Date.n
   const spendMedian = median(totals);
   const usual = usualOf(valid);
   const base: Omit<SitePortrait, "noticed"> = {
-    site, name: catalogFor(site)?.name ?? site, orders: valid.length,
+    site, name: siteName(site), orders: valid.length,
     places: placesOf(valid),
     recent: valid.slice(0, 5),
     dishes: [...dishes.values()].sort((a, b) => b.count - a.count).slice(0, 12),

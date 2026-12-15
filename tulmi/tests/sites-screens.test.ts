@@ -374,8 +374,9 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
   it("each connected site is listed with the apps, with Disconnect, and nothing about checking it", async () => {
     const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "fabindia.com", usedAt: 1, onPhone: true }] });
     expect(lintTree(d.s.root!)).toEqual([]);
-    // A site the directory names wears its name; any other its address.
-    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "fabindia.com", "Signed in on all your devices", "Disconnect"]));
+    // A site the directory names wears its name; any other a name made from its address, never the address (15 Dec 2026).
+    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "Fabindia", "Signed in on all your devices", "Disconnect"]));
+    expect(d.labels).not.toContain("fabindia.com");
     expect(d.labels).not.toContain("Behrouz Biryani");
     expect(d.labels).not.toContain("Watch orders");
     const acts = JSON.stringify(d.nodes.flatMap((n) => Object.values(n.on ?? {})));
@@ -426,19 +427,17 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     // As it is typed, not only on Find: a name typed and nothing pressed used to show nothing at all.
     const q = nodes.find((n) => n.type === "TextField" && (n.bind as { value?: string })?.value === "q")!;
     expect(JSON.stringify(q.on?.onChange)).toContain("/v1/botsapp/bots/sites/search?q=$state.q");
-    // Typing never asks the web; Find and the return key do, for a name nothing else answers (sites/find.ts).
-    expect(JSON.stringify(q.on?.onChange)).not.toContain("web=1");
-    expect(JSON.stringify(q.on?.onSubmit)).toContain("/v1/botsapp/bots/sites/search?q=$state.q&web=1");
-    // The Find button: a row whose words are "Find", pressing the same search with the web.
-    const findButton = nodes.find((n) => n.on?.onPress && (n.children ?? []).some((c) => JSON.stringify(c).includes('"Find"')));
-    expect(JSON.stringify(findButton?.on?.onPress ?? null)).toContain("&web=1");
-    // Any site: a name or an address. A row shows its address and nothing more about it; nothing found says what to try.
+    // The list only (15 Dec 2026): nothing asks the web, and there is no Find button.
+    expect(search).not.toContain("web=1");
+    expect(nodes.some((n) => n.on?.onPress && (n.children ?? []).some((c) => JSON.stringify(c).includes('"Find"')))).toBe(false);
+    // A row shows the company's name and what it is for, never its address; nothing found says the site is not on the list.
     const all = JSON.stringify(on.s);
-    expect(all).toContain("Search, or type an address");
-    // What it is for and its address, always: the line under the name is "Food · swiggy.com" (find.ts rowLine).
+    expect(all).toContain("Search sites");
+    // What it is for, in words: the line under the name is "Food delivery" (find.ts rowLine).
     expect(all).toContain("found.results.0.line");
     expect(all).not.toContain(".note");
-    expect(all).toContain("type its address, like myntra.com");
+    expect(all).toContain("That one isn't on the list.");
+    expect(all).not.toContain("type its address");
     expect(all).not.toContain("the ones we have checked");
     // Each row signs in at the page the catalog names for that site, never at a host typed in here.
     expect(search).toContain("$state.found.results.0.signIn");
@@ -475,6 +474,20 @@ describe("signed in on the phone (SiteView)", () => {
     expect(done).toContain("/v1/botsapp/bots/sites/connected");
     expect(done).toContain('"site":"swiggy.com"');
     expect(done).not.toContain("$event");
+  });
+
+  it("the sign-in is the whole screen, named by the company, never an address, and not a box in a scrolling page", async () => {
+    const d = await panel(PHONE_CAN, {}, "https://www.swiggy.com/auth");
+    expect(d.s.title).toBe("Swiggy");
+    // Nothing scrolls round it: a site drawn on a card inside a page that scrolls was a small page in a small card.
+    expect(d.nodes.some((n) => n.type === "Screen")).toBe(false);
+    const sv = d.nodes.find((n) => n.type === "SiteView")!;
+    expect(sv.props).toMatchObject({ name: "Swiggy" });
+    expect(sv.style).toMatchObject({ flexGrow: 1, minHeight: 0, borderRadius: 0, borderWidth: 0 });
+    // The page's root holds it straight: the back bar, then the site.
+    expect((d.s.root!.children ?? []).some((c) => c === sv)).toBe(true);
+    const words = d.nodes.filter((n) => n.type === "Text").map((n) => String(n.props?.content ?? ""));
+    expect(words.some((w) => /swiggy\.com/.test(w))).toBe(false);
   });
 
   it("once they are through, the app opens that site's page, so its first reads start at once", async () => {

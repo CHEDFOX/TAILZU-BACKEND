@@ -24,7 +24,7 @@
  * phone only reads, and the order itself starts with a tap on a card (screens/sites/order.ts).
  */
 import { randomUUID } from "node:crypto";
-import { catalogFor } from "../catalog.js";
+import { catalogFor, siteName as siteNameOf } from "../catalog.js";
 import { mayUseCloudBrowser, siteAllowed } from "../gate.js";
 import { looksSignedOut } from "../read.js";
 import { SiteError } from "../service.js";
@@ -187,7 +187,7 @@ export class SiteResearch {
     if (r.state !== "reviewing") return this.view(r);
     const found = r.candidates ?? [];
     const picks = shortlist(r.brief, found, 3);
-    const siteName = catalogFor(r.site)?.name ?? r.site;
+    const siteName = siteNameOf(r.site);
     const rules = (): { ranked: Ranked[]; pagesRead: number } =>
       ({ ranked: picks.map((c) => ({ c, why: ruleWhy(r.brief, c, siteName) })), pagesRead: 0 });
     let result = rules();
@@ -212,7 +212,7 @@ export class SiteResearch {
   private optionOf(r: Research, x: Ranked, best: boolean, looked: string, siteName: string): OrderOption {
     const c = x.c;
     const food = r.brief.kind === "food";
-    const place = (food ? (c.by ?? c.name) : (c.by ?? catalogFor(r.site)?.name ?? r.site)).slice(0, 80) || siteName;
+    const place = (food ? (c.by ?? c.name) : (c.by ?? siteNameOf(r.site))).slice(0, 80) || siteName;
     const items = [{ name: c.name.slice(0, 80), qty: 1 }];
     return {
       site: r.site, place, items, why: x.why, url: c.url ?? startFor(r.site, place, items), looked,

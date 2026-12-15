@@ -64,7 +64,7 @@ import { loadResearchTurn, researchNodes, researchReader, withoutReader, type Re
 import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
 import { readOrderAsk } from "../../../../sites/history/ask.js";
-import { catalogFor } from "../../../../sites/catalog.js";
+import { siteName } from "../../../../sites/catalog.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
 import { nameOf, avatarOf, colorOf } from "../shell/parts.js";
 // Home's asks, drawn here because this is the screen the app opens on (see TalkData.notices).
@@ -247,7 +247,7 @@ async function loadOrderWait(ctx: BotsCtx, deps: BotsDeps, t: ChatTurn): Promise
  */
 function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"], room: number): Node[] {
   const [site = "", words = ""] = (t.did?.orderWait ?? "").split("|");
-  const name = catalogFor(site)?.name ?? site;
+  const name = siteName(site);
   if (w && w.turn === t.id && w.options.length) return orderCardsOf(ctx, w.options);
   if (w && w.turn === t.id && w.readers.length) {
     return [card([

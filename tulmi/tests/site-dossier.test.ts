@@ -17,6 +17,8 @@ process.env.DEV_SKIP_AUTH = "true";
 process.env.OPENROUTER_API_KEY = "k";
 process.env.GROQ_API_KEY = "k";
 process.env.CLOUD_BROWSER = "true";
+// Sites the server's owner added (CLOUD_BROWSER_SITES): only a site on the list or here is signed in to (sites/gate.ts).
+process.env.CLOUD_BROWSER_SITES = "freshbasket.in, acme.in, learned.in, refused.in, other.in, nothing.in, unknown.in, smartwatch.in, nowhere.in";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.alloc(32, 7).toString("base64");
 
 const { resetConfigForTests } = await import("../src/config.js");

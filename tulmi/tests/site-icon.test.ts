@@ -307,16 +307,14 @@ describe("the route (GET /v1/site-icon/<site>.png)", () => {
     await app.close();
   });
 
-  it("the search carries each row's face: its drawn mark as it is typed, its logo once found", async () => {
-    I.setSiteIconFetchForTests(async (url: string) => (url.endsWith("/apple-touch-icon.png") ? new Response(new Uint8Array(png(64))) : new Response("no", { status: 404 })));
+  it("the search carries each row's face: a site on the list wears its own logo, at once", async () => {
     const app = await server();
-    const get = async (q: string, web = false) => (await app.inject({
-      method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}${web ? "&web=1" : ""}`, headers: { authorization: `Bearer ${U}` },
+    const get = async (q: string) => (await app.inject({
+      method: "GET", url: `/v1/botsapp/bots/sites/search?q=${encodeURIComponent(q)}`, headers: { authorization: `Bearer ${U}` },
     })).json() as { results: Array<{ host: string; icon?: { url: string } }> };
-    // As it is typed, a half-typed address is never fetched: it carries its drawn mark. On Find, its logo is looked for.
-    expect((await get("fabindia.com")).results[0]!.icon?.url).toMatch(/\/v1\/site-icon\/fabindia\.com\.png\?v=m/);
-    const found = await get("fabindia.com", true);
-    expect(found.results[0]!.icon?.url).toMatch(/\/v1\/site-icon\/fabindia\.com\.png\?v=[\w-]{8}&/);
+    expect((await get("lieferando")).results[0]!.icon?.url).toMatch(/\/icons\/sites\/lieferando\.de\.png\?v=[\w-]{8}$/);
+    // A site off the list is not found, so it carries no face at all.
+    expect((await get("fabindia.com")).results).toEqual([]);
     await app.close();
   });
 });

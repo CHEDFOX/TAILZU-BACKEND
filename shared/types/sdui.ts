@@ -1362,8 +1362,13 @@ export interface SiteViewProps {
   url: string;
   /** The site's home, tried once when the start is not a sign-in and has nothing to press. */
   home?: string;
-  /** The host shown to the person. */
+  /** The site's own host: what the page is held to and its session kept under. Not shown (15 Dec 2026). */
   site: string;
+  /**
+   * The company's name, shown over the page instead of an address ("Swiggy"; "Google" or "Apple" while a sign-in is handed off
+   * to them, the app decides). A build before it shows the address; one without a name sent makes a name from the host.
+   */
+  name?: string;
   /** Host names the page itself may go to: the site's, and the social sign-ins it hands off to. */
   hosts: string[];
   scripts: { shape: string; findLogin: string; read: string };

@@ -16,7 +16,7 @@
  */
 import { SITE_VIEW_WAIT } from "../../../../../../shared/types/sdui.js";
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
-import { catalogFor } from "../../../../sites/catalog.js";
+import { siteName } from "../../../../sites/catalog.js";
 import { readOrderToken } from "../../../../sites/history/token.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
 import { searchRead } from "../../../../sites/research/phone.js";
@@ -105,7 +105,7 @@ function readerNode(ctx: BotsCtx, id: string, r: NonNullable<ResearchView["reade
 
 function progress(site: string, want: string, line: string, more: Node[]): Node {
   return card([
-    row([icon("search", { size: 18 }), text(catalogFor(site)?.name ?? site, { size: 12, weight: 600, lineHeight: 16, color: C.meta })], { gap: 8, alignItems: "center" }),
+    row([icon("search", { size: 18 }), text(siteName(site), { size: 12, weight: 600, lineHeight: 16, color: C.meta })], { gap: 8, alignItems: "center" }),
     text(want ? `Finding the best ${want}` : "Finding the best pick", { size: 19, weight: 600, lineHeight: 24, lines: 2 }),
     meta(line, { size: 13, lines: 3 }),
     ...more,
@@ -119,7 +119,7 @@ export function researchNodes(ctx: BotsCtx, s: ResearchShown | undefined): Node[
   const v = s.view;
   if (!v || v.state === "asking" || v.state === "failed") return [];
   if (v.state === "done") return orderCardsOf(ctx, v.options);
-  const name = catalogFor(v.site)?.name ?? v.site;
+  const name = siteName(v.site);
   const reader = researchReader(ctx, s);
   if (v.state === "reading" && reader) {
     return [progress(v.site, v.want, `Looking at what ${name} has, then at what people who bought it say.`, [readerNode(ctx, v.id, reader)])];

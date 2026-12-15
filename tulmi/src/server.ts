@@ -80,7 +80,7 @@ import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
 import { historyStore } from "./sites/history/store.js";
-import { catalogFor } from "./sites/catalog.js";
+import { siteName } from "./sites/catalog.js";
 import { planLine, planOrder, starterPicks, wantsNew } from "./sites/history/plan.js";
 import { SITE_TASTE_PAISE } from "./sites/history/taste/profile.js";
 import { SITE_DISCOVER_PAISE, nearWords, type Hit, type Page } from "./sites/history/taste/discover.js";
@@ -729,7 +729,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       watch: async (userId, url, label) => { const w = await sites.watch(userId, url, label); return { id: w.id, site: w.site, label: w.label }; },
       // What Xobe answers "what did I order" from (bots/tools.ts site_orders, bots/run.ts reachOf).
       orders: async (userId, q) => (await histories.ordersFor(userId, q)).map((h) => ({
-        site: h.site, name: catalogFor(h.site)?.name ?? h.site, count: h.total,
+        site: h.site, name: siteName(h.site), count: h.total,
         lines: h.orders.map((o) => orderLine(o, true)),
         ...(h.readAt ? { readAt: h.readAt } : {}), ...(h.outcome ? { outcome: h.outcome } : {}),
       })),
@@ -753,8 +753,6 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, {
       sites, ...(panels ? { panels } : {}),
-      // A site's name we do not know, looked up on Find (the App-environment's search, sites/find.ts webSites).
-      webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
       forget: forgetLearned,
     });
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId), forget: forgetLearned });
@@ -775,7 +773,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         if (o?.phone && ask.want.length && !ask.usual && !ask.last && (!ordered || wantsNew(had, ask) || asksForBest(words))) {
           const row = await research.start(userId, ask, words, tz).catch(() => null);
           if (row) {
-            const name = catalogFor(row.site)?.name ?? row.site;
+            const name = siteName(row.site);
             const want = row.brief.want;
             const line = row.state === "asking"
               ? `Which area should it come to? Tell me your area and city, and I'll find the best ${want} near you.`
@@ -790,7 +788,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
           const readable = logins.find((l) => l.onPhone && historySite(l.site) && (!ask.site || ask.site === l.site) && (!ask.kind || kindOf(l.site).kind === ask.kind));
           // Only while that read is really due: one that ran and found nothing is not waited on again.
           if (readable && (await histories.due(userId, readable.site).catch(() => false))) {
-            const name = catalogFor(readable.site)?.name ?? readable.site;
+            const name = siteName(readable.site);
             return { options: [], wait: { site: readable.site, words }, line: `Let me look at what you order on ${name}.` };
           }
           // Nothing known of them: picks for the hour, never a question back (plan.ts starterPicks).

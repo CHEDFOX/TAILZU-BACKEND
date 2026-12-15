@@ -20,7 +20,7 @@
 import { z } from "zod";
 import { askJson } from "../../code/work/model.js";
 import { fenced } from "../../agent/prompt.js";
-import { catalogFor } from "../catalog.js";
+import { siteName as siteNameOf } from "../catalog.js";
 import type { Hit, Page } from "../history/taste/discover.js";
 import { ruleWhy } from "./rank.js";
 import type { Brief, Candidate } from "./types.js";
@@ -145,7 +145,7 @@ export function verdictsFrom(reply: z.infer<typeof VerdictReply>, brief: Brief, 
  * simply not there. With no page at all, or no model, the picks come back in the order given, with rule-made reasons.
  */
 export async function judge(userId: string, brief: Brief, picks: readonly Candidate[], d: ReviewsDeps): Promise<{ ranked: Ranked[]; pagesRead: number; hosts: number }> {
-  const siteName = catalogFor(brief.site)?.name ?? brief.site;
+  const siteName = siteNameOf(brief.site);
   const found = await Promise.all(picks.map(async (c, k) => {
     const hits = await d.find(reviewQuery(brief, c), 4).catch(() => [] as Hit[]);
     const own = (Array.isArray(hits) ? hits : []).filter((h) => h && typeof h.url === "string" && !ownHost(hostOf(h.url), brief.site)).slice(0, PAGES_PER);
