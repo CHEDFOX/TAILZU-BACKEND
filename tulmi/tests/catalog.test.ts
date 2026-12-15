@@ -1236,6 +1236,12 @@ describe("buildKeyboardConfig", () => {
     expect(buildBootstrap({ profileComplete: true }).flags?.["profile.complete"]).toBe(true);
   });
 
+  it("in the Bots app, nothing is owed before the keyboard's mic: no name or gender still lets it turn the mic on", () => {
+    // False sent the keyboard's arm tap to You instead of arming, and the Bots app never asks for either: every tap
+    // opened the app again.
+    expect(buildBootstrap({ botsApp: true }).flags?.["profile.complete"]).toBe(true);
+  });
+
   it("tells the app the same free-word cap the server enforces", () => {
     // The app shows progress against this and decides when to put the paywall
     // up. If it disagreed with what the server enforces, a user would hit a

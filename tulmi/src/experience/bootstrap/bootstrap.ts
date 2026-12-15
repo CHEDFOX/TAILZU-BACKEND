@@ -585,7 +585,12 @@ export function buildBootstrap(
         // SERVER. It used to be a flag in the phone's own storage, which meant
         // a reinstall or a second device asked the same user again. Their
         // answers live on the profile now, so this follows the account.
-        "profile.complete": opts.profileComplete === true,
+        //
+        // NOT IN THE BOTS APP. The app reads this in ONE place: a keyboard mic tap that opened it to turn the background mic on
+        // (useKeyboardEntry firstRunOwed) goes to `profile.hostScreenId` INSTEAD of arming while it is false. The Bots app never
+        // asks for a name or gender (nothing comes between sign-in and Home), so for anyone without them it stayed false for
+        // ever: every mic tap opened You, the mic was never turned on, and the next tap opened the app again.
+        "profile.complete": botsApp || opts.profileComplete === true,
         // Art behind the name-and-gender card. The app has read this flag
         // since the card was built, and nothing ever served it — the slot was
         // wired at one end only. A plain url, because the card is native and
