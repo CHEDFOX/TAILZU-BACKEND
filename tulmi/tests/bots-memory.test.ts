@@ -72,7 +72,7 @@ describe("learning", () => {
     const asked = r.model.of("bot.memory");
     expect(asked).toHaveLength(1);
     expect(asked[0]!.tier).toBe("tiny");
-    expect(asked[0]!.capPaise).toBeLessThanOrEqual(40);
+    expect(asked[0]!.capPaise).toBeLessThanOrEqual(60);
     expect(asked[0]!.user).toContain("said: I'm vegetarian and I train at 6am on weekdays");
     const m = await r.bots.memory(ALICE, "buddy");
     expect(m.facts.map((f) => f.text)).toEqual(["Is vegetarian.", "Trains at 6am on weekdays."]);

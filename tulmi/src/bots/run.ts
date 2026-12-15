@@ -40,7 +40,7 @@ import { memoryFor, recentTurnsOf, rememberTurn } from "./memory.js";
 import { sharedFacts, usableForBots, type SharedDeps } from "./shared.js";
 import { Meter } from "./meter.js";
 import type { BotPorts } from "./ports.js";
-import { botUserMessage, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
+import { botUserMessage, cutTo, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
 import { scopeMessage } from "./scope.js";
 import type { BotStore } from "./store.js";
 import { aboutLine, buildTools, CALLS_PER_STEP, newRecord } from "./tools.js";
@@ -107,10 +107,31 @@ export interface RunRequest {
    * a change asks the person first.
    */
   everyApp?: boolean;
+  /** Needs careful thought (Xobe's router said so): the reasoning tier, at the same prices, never the tiny one. */
+  deep?: boolean;
 }
 
 /** How many turns the model gets: tool rounds, then one to say the answer. */
 const MAX_TURNS = 5;
+/** Room on a turn that may call a tool, whatever the answer's own length (scope.ts). */
+const TOOL_TURN_TOKENS = 1_500;
+/** What each tool result keeps when the last turn is written from them on what is left of the budget. */
+const SQUEEZED_RESULT = 1_200;
+/** Talk's own bot: their apps and the sites they are signed in to are its job. */
+const TALK_BOT = "talk";
+
+/**
+ * An answer that ran into its cap ends at its last whole sentence (or line), never mid-word: what is said stands, and it says
+ * there was more. One with no sentence end in its last two thirds is kept as it is, with the mark.
+ */
+export function endedClean(text: string): string {
+  const t = text.trimEnd();
+  if (!t) return "";
+  let cut = -1;
+  for (const m of t.matchAll(/[.!?।…)\]]["'”’)]?(?=\s)|\n/g)) cut = (m.index ?? 0) + m[0].length;
+  const kept = cut > t.length / 3 ? t.slice(0, cut).trimEnd() : t;
+  return `${kept}\n\n(There's more: ask me to go on.)`;
+}
 const KEY_SHAPE = /\btzb_[A-Za-z0-9_-]{16,}/g;
 
 const isAbort = (e: unknown): boolean => (e as { name?: unknown } | null)?.name === "AbortError";
@@ -146,7 +167,9 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   // An app the words name that is not connected (Talk): the answer ends with its Connect, and Talk picks the ask up once it is
   // (botsBots/needs.ts). Named by its own name, as a word ("check my Gmail"), never guessed from what the ask is about.
   const unconnected = every.find((a) => !a.connected && a.name.trim().length >= 3 && nameIn(r.message, a.name));
-  const connected = appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "");
+  // Every app only for the bot whose job is their apps (Talk's own); any other gets the apps the words are about, or none.
+  const talkOwn = r.bot.ownerId === null && r.bot.slug === TALK_BOT;
+  const connected = appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "", { all: talkOwn });
   const bot = connected.length
     ? { ...r.bot, skills: { ...r.bot.skills, connectors: [...new Set([...r.bot.skills.connectors, ...connected])] } }
     : r.bot;
@@ -216,15 +239,20 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   // The cinema bot reads their films and pictures (cinema/digest.ts).
   const cinema = bot.ownerId === null && bot.slug === CINEMA_SLUG ? await cinemaDigest(r.userId).catch(() => null) : null;
   // In Talk: what they connected and the sites they are signed in to, so the bot knows what it can reach and what it cannot.
-  const reach = r.everyApp ? await reachOf(d, r.userId, connected, `${r.message} ${[...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? ""}`).catch(() => null) : null;
+  // The sites in full (what each is, their orders, where things are, watches) only for Talk's own bot, whose job they are, or
+  // when the words name one; any other bot is told only which sites they are signed in to.
+  const reachWords = `${r.message} ${[...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? ""}`;
+  const reach = r.everyApp ? await reachOf(d, r.userId, connected, reachWords, { full: talkOwn }).catch(() => null) : null;
   // A made bot's blueprint: its tables, jobs and where it works, so it uses its tools for them (bots/blueprint).
   const made = bot.blueprint ? blueprintWords(bot.blueprint) : "";
   const knowledge = [made, know?.text, mail, meet, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
   // The addresses this turn reads: the only ones a drawing may link to or show (show/links.ts). Every tool's result joins them below.
+  // `found`: what this turn itself turned up (the message, its files, every tool's result): whether a drawing is worth asking for,
+  // and the links offered first. What the bot was handed to read (its digests, the sites' own page maps) is added after them:
+  // a drawing may still use those, but a turn is not drawn for them, and they do not crowd out what the turn found.
   const read = new Seen();
-  read.add(r.message);
-  for (const a of r.attached ?? []) read.add(a.text);
-  read.add(knowledge);
+  const found = new Seen();
+  for (const x of [read, found]) { x.add(r.message); for (const a of r.attached ?? []) x.add(a.text); }
 
   // The photos make_picture works from: this message's own, else the one sent just before it (Talk sends those as ctx.photos).
   const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
@@ -258,9 +286,29 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
+    ...(scope.intent !== "design" ? { length: scope.length } : {}),
     message: r.message,
   });
   const messages: ChatMessage[] = compose("bot_run", [{ role: "user" as const, content: user }]);
+  // Never the tiny tier with tools in front of it: it picks a near miss among them. A tool turn gets room for the tool's own
+  // arguments (an email's body, a picture's words), which the answer's length is no measure of; a cut call does not parse.
+  const plainTier = kit.defs.length && scope.tier === "tiny" ? "cheap" : scope.tier;
+  // The reasoning tier's thinking is room on top of the answer's: a bot whose budget for one ask cannot hold it writes on its
+  // own tier instead (below), never an error over a question that could have been answered.
+  let tier = r.deep && scope.tier !== "code" ? "code" as const : plainTier;
+  const turnTokens = (last: boolean): number => (kit.defs.length && !last ? Math.max(scope.maxTokens, TOOL_TURN_TOKENS) : scope.maxTokens);
+  /** One last call with no tools, the tools' long results cut down: the answer from what was found, when the budget is nearly spent. */
+  const finishFrom = async (msgs: readonly ChatMessage[]): Promise<string> => {
+    const left = meter.left();
+    if (left < 2) return "";
+    const squeezed = msgs.map((m) => (m.role === "tool" && typeof m.content === "string" && m.content.length > SQUEEZED_RESULT
+      ? { ...m, content: `${m.content.slice(0, SQUEEZED_RESULT)}\n(…cut short)` } : m));
+    const res = await call({
+      tier, messages: squeezed, maxTokens: scope.maxTokens, purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, left) },
+      ...(kit.defs.length ? { tools: kit.defs, toolChoice: "none" as const } : {}), ...(r.signal ? { signal: r.signal } : {}),
+    }, d.gateway);
+    return res.truncated ? endedClean(res.text) : res.text.trim();
+  };
 
   let text = "";
   let waiting = false;
@@ -276,22 +324,27 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
       let res;
       try {
         res = await call({
-          tier: scope.tier, messages, maxTokens: scope.maxTokens, purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, meter.left()) },
+          tier, messages, maxTokens: turnTokens(last), purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, meter.left()) },
           ...(kit.defs.length ? { tools: kit.defs, toolChoice: last ? ("none" as const) : ("auto" as const) } : {}), ...(r.signal ? { signal: r.signal } : {}),
           ...(words ?? {}),
         }, d.gateway);
       } catch (err) {
         if (isAbort(err)) throw err;
         const over = err instanceof BudgetExceeded || (err as { code?: unknown } | null)?.code === "budget_exceeded";
+        if (turn === 0 && over && tier !== plainTier) { tier = plainTier; turn -= 1; continue; }
         if (turn === 0) {
           throw over
             ? new BotError("budget", "That would cost more than this bot may spend on one request. Ask for less, or raise the bot's budget.", 402)
             : new BotError("model_down", "No model could be reached just now. Nothing was changed; try again in a moment.", 503);
         }
+        // What the tools found is in hand: the answer is written from it, with the long results cut down and no more tools,
+        // rather than "I couldn't put an answer together" over work that was done.
+        const finished = over ? await finishFrom(messages).catch(() => "") : "";
+        if (finished) { text = finished; break; }
         notes.push(over ? "This bot ran out of what one request may cost, so this is as far as it got." : "The model could not be reached again, so this is as far as it got.");
         break;
       }
-      if (!res.toolCalls.length || last) { text = res.text.trim(); break; }
+      if (!res.toolCalls.length || last) { text = res.truncated ? endedClean(res.text) : res.text.trim(); break; }
       words?.onReset();
       messages.push({ role: "assistant", content: res.text || null, tool_calls: res.toolCalls });
       const calls = res.toolCalls.slice(0, CALLS_PER_STEP);
@@ -299,6 +352,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
         emit({ t: "status", stage: `tool:${c.name}` });
         const out = await kit.run(c);
         read.add(out.content);
+        found.add(out.content);
         messages.push({ role: "tool", tool_call_id: c.id, content: out.content });
       }
       for (const c of res.toolCalls.slice(CALLS_PER_STEP)) messages.push({ role: "tool", tool_call_id: c.id, content: "Skipped: too many tool calls in one step. Ask again if it still matters." });
@@ -320,8 +374,9 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
 
   // What to draw under the words, where they are drawn (`draw`): never for an API caller, never over a yes the person is being asked
   // (its own card is that), never for words that were cut for a secret. Its call is charged to the request as it goes (meter.wrap).
+  read.add(knowledge);
   const draws = r.draw === true && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !clean.cleaned && showOn(r.userId)
-    && worthDrawing(text, { links: read.list(1).length });
+    && worthDrawing(text, { links: found.list(1).length });
   const drawing = draws
     ? drawFor({ call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, leftPaise: meter.left(), ...(r.signal ? { signal: r.signal } : {}) },
       { asked: r.message, answer: text, seen: read }).catch(() => null)
@@ -363,7 +418,7 @@ const ORDERS_SHOWN = 5;
 /** How many sites the bot is told about, each with a capped line. */
 const ABOUT_SITES = 8;
 
-async function reachOf(d: RunDeps, userId: string, connected: readonly string[], words = ""): Promise<string | null> {
+async function reachOf(d: RunDeps, userId: string, connected: readonly string[], words = "", o: { full?: boolean } = {}): Promise<string | null> {
   const lines: string[] = [];
   if (connected.length && d.ports.connectors) {
     const names = (await d.ports.connectors.catalog(userId).catch(() => [])).filter((a) => connected.includes(a.id)).map((a) => a.name);
@@ -375,6 +430,12 @@ async function reachOf(d: RunDeps, userId: string, connected: readonly string[],
       sites.snapshot(userId).catch(() => null),
       sites.orders ? sites.orders(userId, { limit: ORDERS_SHOWN }).catch(() => []) : Promise.resolve([]),
     ]);
+    // Not Talk's own bot, and the words name none of their sites: which sites, and nothing more.
+    const full = o.full === true || (snap?.logins ?? []).some((l) => namesSite(words, l.site));
+    if (snap?.logins.length && !full) {
+      lines.push(`Sites they are signed in to (their orders and pages there are Talk's own bot's to read): ${snap.logins.map((l) => l.site).join(", ")}.`);
+      return lines.join("\n");
+    }
     if (snap?.logins.length) {
       lines.push(`Sites they are signed in to (X0 reads their orders on them, and you can watch a page with site_watch). For a thing they name, X0 compares what the site offers with what buyers say and shows the best pick as a card; from the card X0 fills the cart and, when they choose cash on delivery, takes the order through the site's checkout. X0 never pays online and never types a card number, a UPI PIN or a code. You never say you ordered, placed or paid for anything yourself: when they want something from a site, they are already in Talk, where the order card appears: the card comes when they say it in words ("order …", "buy …"), so once they have settled on a thing, ask once whether to order it and give the exact words, and never tell them to go to Talk or to say it in Talk; site_about tells you more about a site. Never call your access read-only): ${snap.logins.map((l) => `${l.site}${l.needsSignIn ? " (needs signing in again)" : ""}`).join(", ")}.`);
       // WHAT EACH SITE IS (sites/dossier): the one the words name in full, the rest by name and what it is for. Words the sites wrote.
@@ -413,6 +474,8 @@ async function reachOf(d: RunDeps, userId: string, connected: readonly string[],
       lines.push(`Watching on ${w.site}: ${w.label}${w.card ? ` — ${w.card.title}: ${w.card.line}${w.card.detail ? `; ${w.card.detail}` : ""}${w.card.done ? " (finished)" : ""}` : " — not read yet"}${ago}.`);
     }
   }
-  return lines.length ? lines.join("\n") : null;
+  return lines.length ? cutTo(lines.join("\n"), REACH_CHARS) : null;
 }
+/** The most the sites' part of what the bot is handed may take (KNOWLEDGE_CHARS holds the whole). */
+const REACH_CHARS = 4_000;
 

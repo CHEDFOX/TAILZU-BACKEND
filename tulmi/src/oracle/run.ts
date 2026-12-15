@@ -167,7 +167,13 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
     return said0(text, [needButton({ kind: "birth" }, row?.sky ? "Add your birthplace" : "Add your birth details")]);
   }
 
-  const history = r.history?.length ? r.history : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
+  // In Talk the conversation is the THREAD's (as runBot reads it): "and next month?" after a reading there is a follow-up to it,
+  // even when Chamen's own thread holds an older talk. Another bot's answer is said to be that bot's.
+  const thread = (r.ctx?.recent ?? []).filter((t) => t.answer).flatMap((t) => [
+    { role: "user" as const, content: t.said },
+    { role: "assistant" as const, content: t.by && t.by !== bot.slug ? `(${t.by} answered) ${t.answer!}` : t.answer! },
+  ]);
+  const history = r.history?.length ? r.history : thread.length ? thread : remember && !r.fresh ? recentTurnsOf(mem.thread) : [];
   let answer;
   try {
     answer = await worker.answer({

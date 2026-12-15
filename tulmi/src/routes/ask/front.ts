@@ -343,6 +343,8 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               // Drawn under its words only where the caller really draws it (Talk's thread): the drawing's own cap comes
               // off this request's meter, as it does in a bot's chat (docs/show.md section 9).
               ...(input.draw === true ? { draw: true as const } : {}),
+              // Xobe judged it needs careful thought: the bot writes it on the reasoning tier.
+              ...(target.kind === "bot" && target.deep ? { deep: true as const } : {}),
               ...(input.everyApp === true ? { everyApp: true as const } : {}),
             });
             if (read?.notes.length) answer.notes.push(...read.notes.map((n) => n.note ?? "").filter(Boolean));

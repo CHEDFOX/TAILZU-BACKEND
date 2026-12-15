@@ -150,6 +150,8 @@ export interface AskInput {
   draw?: boolean;
   /** Talk: the bot may use every app the person connected, and knows their signed-in sites (run.ts everyApp). */
   everyApp?: boolean;
+  /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on the reasoning tier. */
+  deep?: boolean;
 }
 
 export interface KeyAnswer {
@@ -161,7 +163,7 @@ export interface KeyAnswer {
 /** Where "Ask any bot" sends a message. */
 export type Target =
   | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number; /** Xobe's router judged it needs careful thought (bots/door.ts). */ deep?: boolean }
-  | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number };
+  | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number; /** As for "front": the bot thinks harder (run.ts). */ deep?: boolean };
 
 const notFound = (): BotError => new BotError("not_found", "There is no such bot.", 404);
 
@@ -669,6 +671,7 @@ export class Bots {
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
       ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}),
+      ...(i.deep ? { deep: true } : {}),
     };
   }
 
@@ -827,7 +830,7 @@ export class Bots {
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
       }
-      return { kind: "bot", bot: picked.bot, by: picked.by === "none" ? "rules" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise };
+      return { kind: "bot", bot: picked.bot, by: picked.by === "none" ? "rules" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
     }
     const found = await this.resolve(userId, bot);
     if (!found) throw notFound();

@@ -34,7 +34,13 @@ export const BotMemoryReply = z.object({
 }).strict();
 export type BotMemoryReply = z.infer<typeof BotMemoryReply>;
 
-const MEMORY_CAP_PAISE = 40;
+/**
+ * What the note may cost at most, as the gateway reckons it before the call (all of the input, all of MEMORY_TOKENS written):
+ * 60 leaves the facts and turns some 14,000 characters; under it the call is refused and nothing is remembered.
+ */
+const MEMORY_CAP_PAISE = 60;
+/** A summary and three facts in Hindi run past 400 tokens, and a cut answer keeps nothing. */
+const MEMORY_TOKENS = 560;
 const FOLD_EVERY = 4;
 const BUFFER_MAX = 6;
 const TURN_CHARS = 220;
@@ -139,7 +145,7 @@ export async function rememberTurn(d: MemoryDeps, t: Turn): Promise<Remembered> 
   if ((aboutMe || fold) && t.leftPaise >= 5 && !t.signal?.aborted) {
     const facts = await d.store.listFacts(t.userId, t.botId);
     const ctx: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: t.userId, budget: { maxPaise: Math.min(MEMORY_CAP_PAISE, t.leftPaise) }, ...(t.signal ? { signal: t.signal } : {}) };
-    const r = await askJson(ctx, { tier: "tiny", purpose: "bot.memory", role: "bot_memory", user: memoryUser(facts, thread), schema: BotMemoryReply, maxTokens: 400 });
+    const r = await askJson(ctx, { tier: "tiny", purpose: "bot.memory", role: "bot_memory", user: memoryUser(facts, thread), schema: BotMemoryReply, maxTokens: MEMORY_TOKENS });
     if (r.ok) {
       out.paise += r.paise;
       const drop = [...new Set(r.value.drop)].map((n) => facts[n - 1]).filter((f): f is Fact => !!f);

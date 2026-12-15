@@ -30,7 +30,8 @@ export const ShowReply = z.object({ blocks: z.array(z.unknown()), lists: z.unkno
 export const SHOW_CAP_PAISE = 70;
 /** Below this left on the request, no drawing is asked for. */
 const SHOW_MIN_PAISE = 4;
-const SHOW_TOKENS = 600;
+/** Room for the contract's blocks (a table, steps, a form) in any language: 600 cut a Hindi table short, and a cut answer draws nothing. */
+const SHOW_TOKENS = 1_000;
 /** What of the answer the model reads: its head is where a question, a list or a warning is. */
 const ANSWER_CHARS = 2_400;
 const ASKED_CHARS = 600;

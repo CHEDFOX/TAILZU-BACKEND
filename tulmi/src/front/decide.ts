@@ -166,7 +166,7 @@ async function askModel(text: string, ctx: FrontCtx, rules: RuleRead | null, con
     budget: { maxPaise: Math.min(DECIDE_CAP_PAISE, left) }, ...(d.signal ? { signal: d.signal } : {}),
   };
   const r = await askJson(model, {
-    tier: "tiny", purpose: "front.decide", role: "front_decide", user: decideMessage(text, ctx, rules ? { intent: rules.intent, confidence } : null), schema: DecideReply, maxTokens: 260,
+    tier: "tiny", purpose: "front.decide", role: "front_decide", user: decideMessage(text, ctx, rules ? { intent: rules.intent, confidence } : null), schema: DecideReply, maxTokens: 400, // a question back with three options, in Hindi, runs past 260
   });
   if (!r.ok) return { skipped: r.reason };
   d.daily?.add(ctx.userId, r.paise);

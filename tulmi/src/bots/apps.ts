@@ -42,13 +42,18 @@ function read(message: string, connected: readonly ConnectedApp[]): string[] {
   return connected.filter((a) => want.has(a.id) || says(words, a.name)).map((a) => a.id);
 }
 
-/** The connected apps this message is about, in the order they were given; every one of them when the words do not say. */
-export function appsAbout(message: string, connected: readonly ConnectedApp[], before = ""): string[] {
-  if (connected.length <= 1) return connected.map((a) => a.id);
+/**
+ * The connected apps this message is about, in the order they were given. When the words do not say: every one of them with
+ * `all` (the bot whose job IS their apps: Talk's own, for "where's my parcel"), else none. Every bot used to get them all, so
+ * "rewrite this politely" was answered by a model shown some forty tools it had no use for, and picked a near miss among them.
+ */
+export function appsAbout(message: string, connected: readonly ConnectedApp[], before = "", o: { all?: boolean } = {}): string[] {
+  const all = o.all !== false;
   const now = read(message, connected);
   if (now.length) return now;
   const then = before.trim() ? read(before, connected) : [];
-  return then.length ? then : connected.map((a) => a.id);
+  if (then.length) return then;
+  return all ? connected.map((a) => a.id) : [];
 }
 
 /**
