@@ -130,7 +130,7 @@ rad = np.hypot(pts[:, 0] - CX, pts[:, 1] - CY) * U
 o = np.argsort(ang); ang, rad = ang[o], rad[o]
 def Rs(phi): return np.interp((np.asarray(phi) + np.pi) % (2 * np.pi) - np.pi, ang, rad, period=2 * np.pi)
 
-DEPTH = 0.60
+DEPTH = 0.68                          # half the depth: the head seen side on is as round as it is tall
 def front_y(X, Z):
     rn = np.hypot(X, Z) / Rs(np.arctan2(Z, X))
     return -DEPTH * np.sqrt(np.clip(1 - rn * rn, 0, 1))

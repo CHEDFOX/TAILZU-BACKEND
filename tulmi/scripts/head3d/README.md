@@ -1,7 +1,8 @@
 # The bot's head in 3D (the turn a phone is sent without an app update)
 
 The head is the art's exact figure, built in Blender and rendered from every angle a finger can turn it to. The body is the
-art's outline given round depth, and the ears and antennas are the art's own outlines given thickness. It is matte deep black.
+art's outline given round depth (`DEPTH`, half of it: as deep as the head is tall, so side on it is round, not a slab;
+0.60 until 15 Dec, now 0.68, the most the art's square holds with the head tipped 45 degrees), and the ears and antennas are the art's own outlines given thickness. It is matte deep black.
 The camera looks straight on with no perspective, framed on the art's square, so the head facing you is the picture the app
 draws. The glass is not shaded in 3D: each colour's sheet paints it with that colour's own art, so its colours, glow, lip and
 streaks are the art's. A `uv` pass records where on the art each pixel of glass lies (`compose.py`).
@@ -32,5 +33,7 @@ blender -b -P head3d.py -- geo.json out/antR 48 all 384 antR
 blender -b -P head3d.py -- geo.json out/head 1 all 384 head
 python3 antenna_sheets.py out/antL out/antR out/head ../../faces/turn 136 80
 ```
+
+Without Blender, the `bpy` package (pip, with numpy and pillow) runs the same script: `python head3d.py -- geo.json …`.
 
 Then bump `TURN_SHEET.v` so phones fetch the new pictures.

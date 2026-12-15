@@ -120,7 +120,7 @@ export const canSpin = (ctx: BotsCtx): boolean => ctx.client === "phone" && hasB
  * with one soft swing past, as TurnFace's pendulum (k 28, c 7.5). `reach` is how far the drag runs before its rubber band.
  */
 export const SPIN = { perHalf: 143, pitchPerQuarter: 143, reach: 150, rubber: 30, k: 28, damp: 0.71 } as const;
-export const TURN_SHEET = { yaws: 36, yawStep: 10, pitches: 7, pitchStep: 15, cols: 18, v: 2 } as const;
+export const TURN_SHEET = { yaws: 36, yawStep: 10, pitches: 7, pitchStep: 15, cols: 18, v: 3 } as const;
 
 /** The sheet of a face's head: its colour's ("LaunchFace" is Xobe's red, "LaunchFace.moss" moss). */
 export const turnSheetUrl = (asset: string): string =>
