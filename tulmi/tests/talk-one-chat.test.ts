@@ -130,16 +130,17 @@ describe("no bot's own chat on Talk: every message is Xobe's", () => {
     expect(texts(read.turns)).toHaveLength(6);
   });
 
-  it("reads the whole chat, every session of it, in order", async () => {
+  it("reads the chat you are in: a new one starts empty, and the earlier one is still in Your chats", async () => {
     const t = await served();
     await t.say({ message: "plan my week" });
-    // A second session, and a long silence before the next words.
+    // A new chat (Start new), and a long silence before the next words.
     await t.sessions.open(ALICE, TALK_SLUG);
     t.clock.t += 7 * 3_600_000;
     await t.say({ message: "and next week?" });
-    const turns = (await t.read()).json().turns as Array<{ text: string; session: string }>;
-    expect(texts(turns)).toEqual(["plan my week", "Two trains at 7.", "and next week?", "Two trains at 7."]);
-    expect(new Set(turns.map((x) => x.session)).size).toBe(2);
+    const body = (await t.read()).json() as { turns: Array<{ text: string; session: string }>; sessions: Array<{ id: string }> };
+    expect(texts(body.turns)).toEqual(["and next week?", "Two trains at 7."]);
+    expect(new Set(body.turns.map((x) => x.session)).size).toBe(1);
+    expect(body.sessions.length).toBe(2);
   });
 });
 
