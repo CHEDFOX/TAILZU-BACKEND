@@ -1280,10 +1280,14 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     ];
     // Without the chats (any other screen) there is no balloon.
     expect(labelsOf(modeHead(ctxOf(all), "talk"))).not.toContain("Your chats");
+    expect(labelsOf(modeHead(ctxOf(all), "talk"))).not.toContain("Make a bot");
     for (const ctx of [ctxOf(all), ctxOf(bf), ctxOf(released3), ctxOf(all, "desktop")]) {
       const head = modeHead(ctx, { mode: "talk", sessions: { list, current: "s2" } });
       const json = JSON.stringify(head);
       expect(labelsOf(head)).toContain("Your chats");
+      // And beside it, on Talk only, Make a bot: straight to the make screen.
+      expect(labelsOf(head)).toContain("Make a bot");
+      expect(json).toContain('"screenId":"bots.make"');
       expect(json).toContain(`"path":"${SESSIONS_OPEN}"`);
       // The one on screen is ticked and only closes the card; another is carried on; an unnamed (empty) one is not listed.
       expect(labelsOf(head)).toEqual(expect.arrayContaining(["Plan three days in Goa, open now", "Open Why is login slow"]));
@@ -1293,9 +1297,10 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
       expect(json).toContain("Start new");
       expect(lintTree(head)).toEqual([]);
     }
-    // With the face in the middle, a space as wide as the balloon on the left keeps the face at the screen's middle.
+    // With the face in the middle, Make a bot on the left, as wide as the balloon, keeps the face at the screen's middle.
     const row = modeHead(ctxOf(bf), { mode: "talk", sessions: { list, current: "s2" } }).children![0]!;
     expect(row.children!.length).toBe(5);
+    expect(labelsOf(row.children![0]!)).toContain("Make a bot");
     // On an empty chat, Start new is that chat: it makes no other.
     const empty = JSON.stringify(modeHead(ctxOf(all), { mode: "talk", sessions: { list, current: "s0" } }));
     expect(empty).not.toContain("/v1/botsapp/bots/sessions/talk");

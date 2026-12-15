@@ -329,8 +329,9 @@ it was last going and a tick on the one on screen, and **Start new**. A chat tap
 (`POST /v1/botsapp/bots/session/:id/here`) and Start new opens one (`POST /v1/botsapp/bots/sessions/talk`); either makes it
 the current one, Talk refreshes onto it, and what is said next goes there. A chat nothing has been said in is not listed, and
 while Talk is on one, Start new makes no other. It is an overlay card where the build draws one (`BotsMotion`), a plain card
-under the head elsewhere. With the face at the top centre, an empty box as wide as the balloon on the left keeps the face at
-the screen's middle, where the launch lands. Within a chat a dotted line still marks a long silence and a rule the day
+under the head elsewhere. At the head's left edge, on Talk only, a plus of the same size, **Make a bot**, opens the make screen
+(`bots.make`) straight from Xobe; being as wide as the balloon, it keeps the face at the top centre at the screen's middle,
+where the launch lands. Within a chat a dotted line still marks a long silence and a rule the day
 (`screens/bots/parts.ts threadBreak`).
 
 ## 5. The thread

@@ -5,14 +5,15 @@
  * whose workflow it is (bots/door.ts; "/" in the box still names one, "@" a person). A bot's own page still opens from
  * where it always did, and its doorway opens Xobe. So the head only says who this is: Xobe (its black head and its name, or
  * on a phone that draws the faces, its face at the top centre, which a finger turns). It is not a button: there is nowhere
- * else to go from it. At the row's right edge, on Talk only, one balloon opens the card of Xobe's chats (chatsCard). Xode has no head of its own and no switch to it: it is one of the bots Xobe routes to, and its pages
+ * else to go from it. At the row's right edge, on Talk only, one balloon opens the card of Xobe's chats (chatsCard); at its left
+ * edge, a plus makes a bot (the make screen). Xode has no head of its own and no switch to it: it is one of the bots Xobe routes to, and its pages
  * (projects, jobs) are ordinary pages with a back arrow to Xobe.
  */
 import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
   type BotsCtx, C, DESK_COLUMN, botCard, box, call, canMove, canScroll, card, col, grow, icon, labelled, meta, row, hasBlock,
-  scrollBox, seq, text, toTab, when, button,
+  scrollBox, seq, text, toTab, when, button, open, SCREENS,
 } from "../../kit.js";
 import { cardBack } from "../firstRun/parts.js";
 import { agoWords } from "../bots/wallParts.js";
@@ -459,10 +460,23 @@ const failed: ActionSpec = { kind: "toast", message: "That didn't go through. Tr
  * modeHead draws it only when it is given the chats, and only Talk gives them.
  */
 function chatsButton(): Node {
-  return labelled(box([icon("balloon", { size: 20, color: C.ink })], {
+  return headButton("balloon", openChats, "Your chats");
+}
+
+/**
+ * MAKE A BOT: a plus at the head's left edge, opposite the balloon, which opens the make screen (one sentence is enough).
+ * Only on Talk, beside the chats: Xobe is where a bot is asked for, so making one is a tap from where you are.
+ */
+function makeButton(): Node {
+  return headButton("plus", open(SCREENS.make), "Make a bot");
+}
+
+/** One round button of the head: the balloon's size and edge, so the two sides match. */
+function headButton(name: Parameters<typeof icon>[0], onPress: ActionRef, label: string): Node {
+  return labelled(box([icon(name, { size: 20, color: C.ink })], {
     width: HEAD.button, height: HEAD.button, borderRadius: HEAD.button / 2, alignItems: "center", justifyContent: "center",
     borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, flexShrink: 0,
-  }, openChats), "Your chats");
+  }, onPress), label);
 }
 
 /** One chat in the card: its name (from its first words), when it was last going, and a tick on the one Talk is showing. */
@@ -570,10 +584,11 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const centred = !o.dots && botFacesOn(ctx) ? centreFace(ctx) : null;
   // The balloon, at the right edge, on Talk only; with the face in the middle, a space as wide on the left keeps it there.
   const chats = o.sessions ? chatsButton() : null;
-  const twin = chats ? [box([], { width: HEAD.button, height: HEAD.button, flexShrink: 0 })] : [];
+  // Make a bot, at the left edge on Talk: the same size as the balloon, so the face stays in the middle between them.
+  const make = chats ? makeButton() : null;
   // The row is padded alike on both sides (pinnedHead), so two equal grows put the slot's middle at the screen's middle.
   const head = centred
-    ? row([...twin, grow(), centred, grow(), ...(chats ? [chats] : [])], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
-    : row([nameplate(ctx), ...(chats ? [grow(), chats] : [])], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+    ? row([...(make ? [make] : []), grow(), centred, grow(), ...(chats ? [chats] : [])], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
+    : row([nameplate(ctx), ...(chats ? [grow(), make!, chats] : [])], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
   return col([head, ...(o.sessions ? chatsCard(ctx, o.sessions) : [])], { gap: 8 });
 }
