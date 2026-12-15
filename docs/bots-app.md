@@ -264,6 +264,12 @@ written in as it comes (`reply.text`, callEndpoint `stream`): the first words ar
 the lane folds away. What happens once the answer is whole is the chat's own, as before. Stop (POST /v1/ask/stop) keeps what was
 written, marked Stopped; a failure puts the words back in the box. Reduce Motion: he stands still with the bag, "Working on it…"
 beside him. A build without BotBuddyCarry gets today's "Asking…" line; without AskStream, no step line, no Stop, the answer whole.
+**Since 15 Dec, a build that plays the catalog's moments (BotMoments) gets him at his corner instead of the lane** (`workLane`):
+the catalog's "t.prepare" loop, on a 240 stage that starts 56 past the screen's left edge and is clipped there (on the phone the
+clip reaches over the page's 20; `MomentOpts.edge` for another padding). He keeps to the left near x 0.49, types at a laptop, a hand at
+his chin, an "aha", a book; about one loop in four (`chance` 0.25) he pops out past the left edge and is back. The first words are
+`momentEndWhen`: a hop, a wave, and off the left edge; then he sits out of sight (act `settle`) until the lane folds. The carry above
+is what a build without BotMoments still gets.
 **An answer as it is written** (shared/types/sdui.ts 3f, `src/live/askStream.ts`): with a `streamId` in the body, POST /v1/ask and
 POST /v1/botsapp/bots/chat/:slug stream the model's words (the gateway's `onText`) to the asker over the live channel, topic
 `ask:<id>`, whole words at a time (never half a Devanagari word or an emoji), numbered; nothing more once they look like a secret.

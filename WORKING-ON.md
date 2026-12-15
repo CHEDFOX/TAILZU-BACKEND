@@ -1,5 +1,28 @@
 # Being built right now (read before you start)
 
+## 15 Dec: WHILE IT THINKS, THE BOT STAYS AT HIS CORNER ON THE LEFT, SERVER ONLY (no app update)
+
+The ask's lane (`experience/bots/askMoment.ts` workLane) no longer walks the bot across the screen with a bag. For a build that
+plays the catalog's moments he keeps to the left, getting it ready (`shared/bots/looks.json` "t.prepare", v 9: types at a
+laptop, a hand at his chin, an "aha", looks it up in a book), and about one loop in four pops out past the left edge and is
+back. His stage starts 56 px past the screen's edge and is clipped there (on the phone it reaches over the page's 20), so the
+moment's x 0 is out of sight. The first words: a hop, a wave, and off the left edge (the moment's end). Older builds keep the
+carry, or the line. The app's starter catalog (genStarter.mjs) catches up at its next release; until then it is fetched.
+
+Holds: `experience/bots/askMoment.ts`, `shared/bots/looks.json`, tests/bots-ask-moment.test.ts
+
+## 15 Dec: EVERY BOT SAYS WHAT IT NEEDS FIRST, AND TALK PICKS THE ASK UP, SERVER ONLY (no app update)
+
+The GitHub flow below, for every bot (`botsBots/needs.ts`, docs/talk-door.md 6g): Chamen without birth details, or asked about
+someone not added (it now reads who the question names); mail with no business or an unfinished set-up; an app named in Talk
+that is not connected. One button under the words opens the screen that gives it; once saved, the ask is asked again of the
+bot that answered and lands in Talk. `did.connect` became `did.need` (old turns still read). Also: Talk's head has a balloon
+that opens Your chats and Start new (6/4), and the turning head is round (DEPTH 0.68, sheets v3). No migration.
+
+Holds: `botsBots/{needs,talkResume,chat}.ts`, `oracle/{run,people}.ts`, `routes/bots/{oracle,mail,botsTalk}.ts`,
+`routes/connectors/connectors.ts`, `bots/run.ts`, `mail/digest.ts`, `screens/bots/{parts,oraclePage}.ts`, `server.ts`, tests
+needs / talk-door / talk-resume / oracle-routes. Remove this item when it lands.
+
 ## 15 Dec: XODE FROM TALK WITH NOTHING SET UP FIRST, SERVER ONLY (no app update)
 
 GitHub not connected: a code ask in Talk is answered with a Connect GitHub button under it (opens Xode's connect step, which

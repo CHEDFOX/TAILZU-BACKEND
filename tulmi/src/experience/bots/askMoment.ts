@@ -1,11 +1,13 @@
 /**
  * THE MOMENT AN ASK IS OUT, IN EVERY CHAT: Xode's project chat and its task bar, every bot's chat, Ask and Home's ask bar.
  *
- * The person sends: their words go up at once as their bubble (bound to `sent`) and the box is cleared. Under the bubble, a lane
- * where the bot of the chat (its colour and its look; Tailzu's own in Ask) carries the ask as a bag, trip after trip, heavier each
- * trip (BotBuddy act "carry", component BotBuddyCarry). Under him, what he is really doing, in a few words, from the server's own
- * steps (`reply.step`), and Stop. When the answer's first words come (`reply.text`, written in as they are written: callEndpoint
- * `stream`, capability AskStream) he sets the bag down and walks off and the words flow in where he was. What happens when the
+ * The person sends: their words go up at once as their bubble (bound to `sent`) and the box is cleared. Under the bubble, the bot
+ * of the chat (its colour and its look; Tailzu's own in Ask) at his corner on the left, getting it ready (`workLane`: the catalog's
+ * "t.prepare" — typing, a hand at his chin, a book — and now and then out past the left edge for something and back). A build
+ * without the moments: the old lane, where he carries the ask as a bag across it, trip after trip (BotBuddy act "carry").
+ * Under him, what he is really doing, in a few words, from the server's own steps (`reply.step`), and Stop. When the answer's
+ * first words come (`reply.text`, written in as they are written: callEndpoint `stream`, capability AskStream) he hops, waves
+ * and goes off the left edge (the moment's end) and the words flow in. What happens when the
  * answer is whole is the chat's own, as before (it opens the answer, or the chat fills in). Stopped: what was written stays, marked.
  *
  *   start(...)           the actions before the call: the bubble, the box cleared, the stream reset, busy; with `files`, what was
@@ -14,12 +16,12 @@
  *   failed(...)          the call's onError: stopped, it stays; else the words go back in the box and the chat's own words say why
  *   askMoment(ctx, o)    the nodes, for above the box
  *
- * A build without BotBuddyCarry gets today's line ("Asking Xode…") under the bubble; one without AskStream, no Stop and no
+ * A build without BotMoments or BotBuddyCarry gets today's line ("Asking Xode…") under the bubble; one without AskStream, no Stop and no
  * step line, and the whole answer at the end. No model names, no money: short, plain words.
  */
 import type { ActionRef, ActionSpec, BotTileKind, Condition, Node } from "../../../../shared/types/sdui.js";
 import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types/sdui.js";
-import { botBuddy, canBuddy, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
+import { botBuddy, botMoment, canBuddy, canMoments, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
 /** A build whose BotBuddy carries an ask (a lane under it). */
 const canCarry = (ctx: BotsCtx): boolean => canBuddy(ctx) && ctx.can.has(BOT_BUDDY_CARRY);
@@ -142,6 +144,41 @@ export interface MomentOpts {
    * still on its way by a quiet reload: Talk while a voice conversation is on). Without it, they show exactly as they always have.
    */
   shown?: Condition;
+  /**
+   * How far the screen's left edge is from where the moment is drawn (the page's own side padding): the bot's corner reaches
+   * out to the edge, so when he pops out he goes off the screen, not into a wall. None: the phone page's 20; the window, 0.
+   */
+  edge?: number;
+}
+
+/**
+ * WHILE IT IS BEING WORKED OUT: the bot at his corner on the left (the catalog's "t.prepare", a loop): he types it up at a
+ * laptop, thinks with a hand at his chin, has it, looks it up in a book, and now and then pops out past the left edge for
+ * something and is back. He keeps to his place: the lane is no longer a walk across the screen. When the answer's first words
+ * come, the moment's end: a hop and a wave, and he goes off the left edge the way he came (then he sits, out of sight).
+ *
+ * His stage starts BLEED past the screen's edge (and is clipped at it), so the moment's x 0, where its walls let him stand, is
+ * out of sight. A build without the moments keeps the carry (the bag across the lane); one without that, the line.
+ */
+const BLEED = 56;
+const STAGE = 240;
+function workLane(ctx: BotsCtx, o: MomentOpts, height: number, size: number): Node {
+  if (canMoments(ctx)) {
+    const edge = o.edge ?? (ctx.client === "desktop" ? 0 : 20);
+    return box([
+      box([botBuddy({
+        kind: o.kind, color: o.color, life: `prepare.${o.slug}`, width: STAGE, height, size, state: "idle", act: "settle",
+        ...botMoment(ctx, "t.prepare", "loop"),
+        momentEndWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
+      })], { width: STAGE, marginLeft: -BLEED }),
+    ], { height, marginLeft: -edge, overflow: "hidden", alignSelf: "stretch" });
+  }
+  return canCarry(ctx)
+    ? botBuddy({
+      kind: o.kind, color: o.color, life: `carry.${o.slug}`, height, size, state: "idle", act: "carry",
+      doneWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
+    })
+    : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
 }
 
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */
@@ -156,12 +193,7 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
   })], { justifyContent: "flex-end" });
   // The answer's words, where the bot was: the head of them while they come (the whole answer follows in the chat).
   const words = text("", { size, lineHeight: Math.round(size * 1.45), color: C.ink, bind: `${REPLY}.text`, lines: desk ? 14 : 9 });
-  const lane = canCarry(ctx)
-    ? botBuddy({
-      kind: o.kind, color: o.color, life: `carry.${o.slug}`, height: desk ? 70 : 68, size: desk ? 46 : 44, state: "idle", act: "carry",
-      doneWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
-    })
-    : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
+  const lane = workLane(ctx, o, desk ? 70 : 68, desk ? 46 : 44);
   const stream = canStream(ctx);
   const doing = stream
     ? [when(busy, row([
@@ -208,12 +240,7 @@ export function askMomentInThread(ctx: BotsCtx, o: MomentOpts & { head?: Node; s
   // The answer's words as the kept turn's paragraphs are set (parts.ts answerBlocks at 15), under the line that says who answers.
   const words = text("", { size: 15, lineHeight: Math.round(15 * 1.45), color: C.ink, bind: `${REPLY}.text` });
   const answer = col([...(o.head ? [o.head] : []), words], { gap: 10 });
-  const lane = canCarry(ctx)
-    ? botBuddy({
-      kind: o.kind, color: o.color, life: `carry.${o.slug}`, height: 68, size: 44, state: "idle", act: "carry",
-      doneWhen: { truthy: `${REPLY}.text` }, label: "Working on it…",
-    })
-    : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
+  const lane = workLane(ctx, o, 68, 44);
   const doing = canStream(ctx)
     ? [when(busy, row([
       when({ truthy: `${REPLY}.step` }, text("", { size: 13, lineHeight: 17, color: C.meta, bind: `${REPLY}.step`, lines: 1, style: { flexShrink: 1 } })),

@@ -111,4 +111,23 @@ describe("the moment an ask is out", () => {
     });
   }
 
+  describe("a build that plays the catalog's moments: the bot at his corner, not across the lane", () => {
+    const MOVES = [...NEW, "BotMoments"];
+    for (const c of CASES) {
+      it(`${c.name}: "t.prepare" on a stage that starts past the left edge, clipped there; ends when the words come`, async () => {
+        const { s, nodes } = await build(c.id, "phone", c.params, MOVES, await c.api());
+        expect(lintTree(s.root!)).toEqual([]);
+        expect(lanes(nodes)).toHaveLength(0);
+        const bot = nodes.find((n) => n.type === "BotBuddy" && n.props?.moment === "t.prepare");
+        expect(bot, c.name).toBeTruthy();
+        expect(bot!.props).toMatchObject({ momentMode: "loop", act: "settle", width: 240, momentEndWhen: { truthy: "reply.text" } });
+        // The stage, BLEED past the edge, inside a box that reaches the screen's edge (the phone page's 20) and clips there.
+        const stage = nodes.find((n) => n.children?.includes(bot!));
+        expect(stage!.style).toMatchObject({ width: 240, marginLeft: -56 });
+        const clip = nodes.find((n) => n.children?.includes(stage!));
+        expect(clip!.style).toMatchObject({ marginLeft: -20, overflow: "hidden" });
+      });
+    }
+  });
+
 });

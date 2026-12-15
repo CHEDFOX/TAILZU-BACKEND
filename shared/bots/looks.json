@@ -1,5 +1,5 @@
 {
-  "v": 8,
+  "v": 9,
   "format": 2,
   "note": "The bots' looks and moments (docs/bots-app.md, 'Looks and moments'). Data the apps draw and play: change it, raise v by one, and the apps take it at their next start. tulmi/src/experience/bots/looks.ts checks every field; the apps' starter copy is generated from this file.",
   "parts": {
@@ -910,6 +910,56 @@
         { "do": "glow", "at": 1.3, "v": 8 },
         { "do": "hop", "at": 1.75, "h": 0.22 }
       ]
+    },
+    "t.prepare": {
+      "label": "Gets the answer ready at his corner: types it up, thinks, looks it up, and now and then pops out for something",
+      "note": "The ask's lane (askMoment.ts): he keeps to the left, near home, and goes off the left edge only now and then. The lane's stage starts past the screen's edge, so x 0 is out of sight.",
+      "dur": 16, "mode": "loop", "loopFrom": 1.0, "still": 6.8, "fallback": "think",
+      "tracks": [
+        { "note": "his place, near the left, held for the whole recipe", "do": "walk", "x": 0.49, "speed": 0.9 },
+        { "do": "look", "at": 0, "to": 1.0, "target": "ahead" },
+        { "note": "at the laptop on the floor, typing it up", "do": "prop", "at": 1.0, "to": 5.8, "part": "laptop", "on": "ground", "x": 0.2, "scale": 1.3, "paint": "ink", "pop": true },
+        { "do": "crouch", "at": 1.0, "to": 5.8, "v": "0.38*smooth(0, 0.4, t)" },
+        { "do": "lean", "at": 1.0, "to": 5.8, "v": "0.18*smooth(0, 0.4, t) + 0.015*sin(t*9)" },
+        { "do": "arm", "at": 1.2, "to": 5.6, "hand": "front", "x": 0.28, "y": "0.24 + 0.025*sign(sin(t*26))", "k": 900 },
+        { "do": "arm", "at": 1.2, "to": 5.6, "hand": "back", "x": 0.19, "y": "0.24 + 0.025*sign(sin(t*26 + 2))", "k": 900 },
+        { "do": "look", "at": 1.0, "to": 5.8, "target": "ahead", "x": -2.4, "y": 1.6 },
+        { "do": "lid", "at": 1.2, "to": 5.6, "v": 0.3 },
+        { "note": "a glance up at you, still typing", "do": "look", "at": 3.4, "to": 3.9, "target": "screen" },
+        { "do": "eyes", "at": 3.4, "to": 3.9, "state": "happy" },
+        { "note": "a hand to his chin, eyes up: thinking it through", "do": "arm", "at": 6.0, "to": 8.4, "hand": "front", "from": "face", "x": 0.05, "y": 0.13, "k": 500 },
+        { "do": "arm", "at": 6.0, "to": 8.4, "hand": "back", "x": 0.1, "y": 0.12, "k": 420 },
+        { "do": "look", "at": 6.0, "to": 8.4, "target": "up", "x": 0.5, "y": -0.6 },
+        { "do": "tilt", "at": 6.0, "to": 8.4, "v": "0.14*smooth(0, 0.5, t) + 0.03*sin(tau*t/1.6)" },
+        { "do": "eyes", "at": 6.0, "to": 8.4, "state": "half" },
+        { "do": "mouth", "at": 6.0, "to": 8.4, "state": "line" },
+        { "do": "emit", "at": 6.3, "to": 8.1, "part": "bubble", "from": "crown", "x": 0.1, "every": 0.6, "vx": 0.15, "vy": -0.5, "g": -0.1, "drag": 1.2, "life": 1.2, "size": 0.5, "grow": 1.4, "alpha": 0.7 },
+        { "note": "got it", "do": "arm", "at": 8.4, "to": 9.3, "hand": "front", "x": 0.18, "y": -0.3, "k": 900 },
+        { "do": "eyes", "at": 8.4, "to": 8.7, "state": "wide" },
+        { "do": "eyes", "at": 8.7, "to": 9.6, "state": "happy" },
+        { "do": "hop", "at": 8.5, "h": 0.1 },
+        { "do": "glow", "at": 8.5, "v": 6 },
+        { "do": "emit", "at": 8.5, "part": "star", "from": "crown", "n": 3, "vy": -1, "spread": 0.9, "g": 1.1, "life": 0.9, "size": 0.55, "alpha": 0.9 },
+        { "note": "and he looks it up, to be sure", "do": "prop", "at": 9.6, "to": 13.2, "part": "book", "on": "hand_front", "x": -0.08, "y": -0.035, "pop": true },
+        { "do": "arm", "at": 9.6, "to": 13.2, "hand": "front", "x": 0.31, "y": 0.06, "k": 360 },
+        { "do": "arm", "at": 9.6, "to": 13.2, "hand": "back", "x": "0.2 + 0.07*sin(tau*t/0.32)*smooth(0.4, 0.6, t)*(1 - smooth(1.9, 2.1, t))", "y": 0.02, "k": 700 },
+        { "do": "emit", "at": 10.05, "to": 11.6, "part": "page", "from": "hand_front", "x": -0.06, "y": -0.07, "every": 0.14, "vx": 0.15, "vy": -0.45, "g": 0.6, "drag": 1, "life": 0.42, "size": 1, "spin": 7 },
+        { "do": "look", "at": 9.6, "to": 13.2, "target": "hand" },
+        { "do": "lid", "at": 9.6, "to": 13.2, "v": 0.32 },
+        { "do": "crouch", "at": 11.8, "to": 13.2, "v": "0.03*sin(tau*t/0.9)" },
+        { "note": "now and then he pops out at the left for something, and is back", "do": "walk", "at": 13.4, "to": 16, "x": "t < 1.3 ? 0 : 0.49", "speed": 1.1, "chance": 0.25 },
+        { "do": "look", "at": 13.4, "to": 14.6, "target": "ahead" },
+        { "do": "look", "at": 14.6, "to": 16, "target": "screen" },
+        { "do": "mouth", "at": 14.7, "to": 15.6, "state": "smile", "v": 0.5 }
+      ],
+      "end": { "dur": 1.8, "tracks": [
+        { "note": "the words are coming: a hop, a wave, and off he goes the way he came", "do": "look", "to": 0.6, "target": "screen" },
+        { "do": "eyes", "at": 0.05, "state": "happy" },
+        { "do": "hop", "at": 0.1, "h": 0.14 },
+        { "do": "glow", "at": 0.1, "v": 8 },
+        { "do": "arm", "at": 0.15, "to": 0.7, "hand": "front", "x": 0.3, "y": "-0.25 + 0.05*sin(t*20)", "k": 900 },
+        { "do": "walk", "at": 0.6, "x": 0, "speed": 1.3 }
+      ] }
     },
     "sweat": {
       "label": "Works hard", "dur": 1.6, "mode": "loop", "still": 0.4, "fallback": "think",
