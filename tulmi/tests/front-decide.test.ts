@@ -460,6 +460,14 @@ describe("the small model", () => {
       expect(d.reasons).toContain("project:only_one");
     });
 
+    it("after Xobe read it and named nobody, Xode included, no project is picked and GitHub is not offered", async () => {
+      const m = model(() => decideJson({ intent: "code_task", confidence: 0.9, projects: ["aanya/api-server"] }));
+      const d = await decide("fix the login bug", { ...withProjects(), notCode: true, github: "none" }, { call: m.call, tiers, fx: 88, jobBudgetPaise: 3000 });
+      expect(d.projects ?? []).toEqual([]);
+      expect(d.intent).not.toBe("code_task");
+      expect(d.reasons).not.toContain("github:connect");
+    });
+
     it("reads every message from Xobe with the model when they have projects, so a project is picked from the words alone", async () => {
       const m = model(() => decideJson({ intent: "answer", confidence: 0.9, projects: [] }));
       await decide("what is the capital of France?", withProjects(), { call: m.call, tiers, fx: 88, jobBudgetPaise: 3000 });

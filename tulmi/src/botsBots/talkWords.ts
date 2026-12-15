@@ -83,6 +83,11 @@ export const forLine = (name: string): string => `(This is for ${name}.)`;
  */
 export function readTalk(raw: unknown, o: { bots: readonly TalkBotRef[]; bot?: unknown; to?: unknown } = { bots: [] }): TalkRead {
   const words = String(raw ?? "").replace(/\r\n?/g, "\n").trim();
+  // "/chamen" as well as "/oracle": a bot is named by its slug or its own name (one word, any case), so the name the person sees works.
+  const slugOf = (w: string): string => {
+    const k = w.toLowerCase();
+    return o.bots.find((b) => b.slug === k)?.slug ?? o.bots.find((b) => b.name.trim().toLowerCase() === k)?.slug ?? "";
+  };
   const has = (slug: string): boolean => o.bots.some((b) => b.slug === slug);
   const forName = talkName(o.to);
 
@@ -97,9 +102,10 @@ export function readTalk(raw: unknown, o: { bots: readonly TalkBotRef[]; bot?: u
   if (picked) return { message: withFor(words, forName), bot: picked, command: "", by: "picked", forName };
 
   // A typed "/slug" that is one of their own bots. One that is not stays in the words, for that bot's own commands.
-  if (named && has(named)) {
+  const namedSlug = named ? slugOf(named) : "";
+  if (namedSlug) {
     const rest = words.slice(cmd![0].length).trim();
-    return { message: withFor(rest || words, forName), bot: named, command: "", by: "slash", forName };
+    return { message: withFor(rest || words, forName), bot: namedSlug, command: "", by: "slash", forName };
   }
 
   return { message: withFor(words, forName), bot: "any", command: "", by: "any", forName };

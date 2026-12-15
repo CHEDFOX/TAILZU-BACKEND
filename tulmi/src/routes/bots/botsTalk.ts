@@ -34,6 +34,7 @@ import type { BotChat, ChatTurn, TurnBy, TurnDid, TurnFile } from "../../botsBot
 import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import type { PicturePort } from "../../bots/ports.js";
 import { outlineOf } from "../../bots/thread.js";
+import { GAP_MS } from "../../botsBots/sessions.js";
 import { isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { needIn, needKey } from "../../botsBots/needs.js";
@@ -150,8 +151,17 @@ export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string
 }
 
 /** The thread before its last few exchanges, one short numbered line each: what the answering bot is shown of a long talk. */
-export function earlierLines(all: readonly ChatTurn[]): string[] {
-  return outlineOf(everyExchange(all).slice(0, -RECENT_EXCHANGES));
+export function earlierLines(all: readonly ChatTurn[], recentCount = RECENT_EXCHANGES): string[] {
+  const every = everyExchange(all);
+  return outlineOf(every.slice(0, Math.max(0, every.length - recentCount)));
+}
+
+/** The turns of this sitting: those after the last silence longer than GAP_MS (none, when the newest is that old). */
+export function sinceGap(turns: readonly ChatTurn[], now: number): ChatTurn[] {
+  if (!turns.length || now - turns[turns.length - 1]!.at > GAP_MS) return [];
+  let i = turns.length - 1;
+  while (i > 0 && turns[i]!.at - turns[i - 1]!.at <= GAP_MS) i -= 1;
+  return turns.slice(i);
 }
 
 /**
@@ -299,7 +309,10 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // The chat it goes into: the one named, else the current one (as keepDoor files it), so the context is that chat's own.
       const into = session ?? (await parts.sessions.list(s.user.id, TALK_SLUG, 1).catch(() => []))[0]?.id ?? null;
       const all = await (into ? s.chat.ofSession(s.user.id, into, CHAT_KEEP) : s.chat.recent(s.user.id, TALK_SLUG, CHAT_KEEP)).catch(() => [] as ChatTurn[]);
-      const before = all.slice(-6);
+      // Only this sitting's turns are "just before": after a silence of hours (GAP_MS, the line the chat draws) a message is
+      // read on its own — an old question does not take the answer, an old order does not take a short reply, and the picker
+      // is not told an old bot answered last. What came before the silence still goes, as the outline (earlierLines).
+      const before = sinceGap(all, parts.sessions.clock()).slice(-6);
       // AN ANSWER TO A BOT'S OWN QUESTION GOES BACK TO THAT BOT, unless they named another with "/" or the chip.
       const asker = read.by === "any" && !read.command ? askedBy(before, said, picksTurn, mine) : "";
 
@@ -362,7 +375,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // Read off the words alone (no model) and answered with no model either; nothing is spent, and the card only opens the
       // site with the cart filled — they still check it and pay there. With no history to go on, the door answers as before.
       const recent = exchanges(before);
-      const earlier = earlierLines(all);
+      const earlier = earlierLines(all, recent.length);
       const orders = parts.orders?.() ?? null;
       // A tapped choice is the answer to a bot's question and goes back to it, unless the label tapped is itself an order
       // ("Order ghee podi idli"): then it is read as an order like typed words, and only that (no short follow-up for a tap).

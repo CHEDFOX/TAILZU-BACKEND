@@ -246,7 +246,8 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // From Xobe (no project in hand, theirs listed) the model reads it too, whatever the rules say: "how does checkout work?" may be about
   // one of their projects, which only a reading with the list in front of it can tell. It picks WHICH project, so the person is never
   // asked to open one first. The least asked of them; the router's own reading does the work.
-  const pickable = !ctx.projectId && !!ctx.projects?.length;
+  // Xobe already read it and named nobody, Xode included (ctx.notCode): no project is picked for it, and no model is asked to.
+  const pickable = !ctx.projectId && !!ctx.projects?.length && !ctx.notCode;
   const codeAsk = pickable && (rules.signals.includes("answer:code_no_project") || !!ctx.xode || namesProject(text, ctx.projects ?? []));
   const always = (!!ctx.projectId || pickable) && !rules.reaction && !rules.handoff;
   if ((always || confidence < (deps.threshold ?? RULES_SURE)) && text) {
@@ -269,7 +270,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // they are matched back to ids here, exactly and case-blind, so a name it invented picks nothing rather than
   // something near it. Only for the roads that are ABOUT a project — a chat about the weather names none.
   const picked: string[] = [];
-  if (!ctx.projectId && ctx.projects?.length && modelProjects.length) {
+  if (pickable && ctx.projects && modelProjects.length) {
     // Matched on the name as it was shown (the prompt shows each through forModel and cut to one line of 80) as well as
     // the full name, so a name the prompt changed still matches; a shown form two projects share picks neither.
     const byName = new Map<string, string | null>(ctx.projects.map((p) => [p.name.toLowerCase(), p.id]));
@@ -300,7 +301,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // 3. What cannot be: no project, nothing to change or ask about; nothing attached, nothing to ask about it; something attached, it is about that.
   if (!inHand && (intent === "code_question" || intent === "code_task")) { intent = "answer"; reasons.push("no_project"); }
   // Their code, and GitHub not connected: the answer is still given, with the card to connect it under it (routes/ask/front.ts).
-  const aboutCode = wanted === "code_task" || wanted === "code_question" || rules.signals.includes("answer:code_no_project") || !!ctx.xode;
+  const aboutCode = !ctx.notCode && (wanted === "code_task" || wanted === "code_question" || rules.signals.includes("answer:code_no_project") || !!ctx.xode);
   const connect = !inHand && ctx.github === "none" && aboutCode && !ctx.attachments.length;
   if (connect) reasons.push("github:connect");
   // A CHANGE TO CODE FROM XOBE, SEVERAL PROJECTS IT COULD BE, AND THE WORDS NAMED NONE: asked once, with them to tap, rather than

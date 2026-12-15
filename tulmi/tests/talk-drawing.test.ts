@@ -75,3 +75,21 @@ describe("a short message after an order", () => {
     for (const w of ["thanks", "remind me at 6", "what's the weather", "send it to Riya", "who won the match", "hi there"]) expect(orderReply(w), w).toBe(false);
   });
 });
+
+describe("what counts as just before", () => {
+  it("only this sitting's turns: none after hours of silence, and none from before a gap", async () => {
+    const { sinceGap } = await import("../src/routes/bots/botsTalk.js");
+    const H = 3_600_000, t0 = Date.UTC(2026, 11, 1, 9);
+    const turn = (id: string, at: number) => ({ id, role: "me", text: id, at, opens: [], approvals: [], paise: 0 }) as never;
+    const turns = [turn("old", t0), turn("a", t0 + 8 * H), turn("b", t0 + 8 * H + 60_000)];
+    expect(sinceGap(turns, t0 + 8 * H + 120_000).map((t: { id: string }) => t.id)).toEqual(["a", "b"]);
+    expect(sinceGap(turns, t0 + 20 * H)).toEqual([]);
+  });
+  it("a bot is named with / by its own name too", async () => {
+    const { readTalk } = await import("../src/botsBots/talkWords.js");
+    const bots = [{ slug: "oracle", name: "Chamen" }, { slug: "mail", name: "Mail" }];
+    expect(readTalk("/chamen what about today", { bots })).toMatchObject({ bot: "oracle", by: "slash", message: "what about today" });
+    expect(readTalk("/oracle what about today", { bots })).toMatchObject({ bot: "oracle" });
+    expect(readTalk("/nobody hi", { bots })).toMatchObject({ bot: "any" });
+  });
+});

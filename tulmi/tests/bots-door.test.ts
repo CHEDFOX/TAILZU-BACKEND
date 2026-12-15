@@ -132,7 +132,7 @@ describe("pickBot", () => {
     expect(m.sent[0]!.capPaise).toBeLessThanOrEqual(PICK_CAP_PAISE);
     expect(m.sent[0]!.user).toContain("- workout-buddy: Plans my workouts and checks my calendar. Skills: connected apps.");
     // A built-in is described by what it is for and not for, beside its purpose (door.ts BRIEF).
-    expect(m.sent[0]!.user).toMatch(/- plan: Turns a goal into short ordered steps with timings, and puts them on your calendar and task list\. For: their days and goals[^\n]*Not for: trips and travel\. Skills: artifacts, connected apps\./);
+    expect(m.sent[0]!.user).toMatch(/- plan \([^)]+\): Turns a goal into short ordered steps with timings, and puts them on your calendar and task list\. For: their days and goals[^\n]*Not for: trips and travel\. Skills: artifacts, connected apps\./);
     // only the bots that scored are shown
     expect(m.sent[0]!.user).not.toContain("invoice-reader");
     expect(m.sent[0]!.user).toContain(`Message:\n<<<\n${message}\n>>>`);
@@ -374,5 +374,26 @@ describe("dubbing is off for now (cinema/switches.ts)", () => {
       expect(bot.principles.join(" ")).toContain("Dub a video on the cinema page");
       expect(bot.principles.join(" ")).not.toContain("Dubbing is not offered");
     });
+  });
+});
+
+describe("a bot named by its own name, and a follow-up kept with it", () => {
+  const oracle = builtinBots().find((b) => b.slug === "oracle");
+  it("@Name goes to the bot as @slug does", async () => {
+    if (!oracle || oracle.name.toLowerCase() === "oracle") return;
+    const p = await pickBot({}, ALICE, `@${oracle.name} what does today hold`, ALL, none);
+    expect(p).toMatchObject({ by: "name", message: "what does today hold" });
+    expect(p.bot?.slug).toBe("oracle");
+  });
+  it("the picker sees a built-in's name beside its slug", () => {
+    if (!oracle || oracle.name.toLowerCase() === "oracle") return;
+    expect(pickerUser("hi", [oracle])).toContain(`- oracle (${oracle.name}):`);
+  });
+  it("the bot that answered last is kept at a lower certainty; another bot is not", async () => {
+    const recent = [{ said: "plan my workouts this week", by: "workout-buddy", answer: "Here is your week." }];
+    const kept = brain(() => ({ json: { bot: "workout-buddy", confidence: 0.35 } }));
+    expect((await pickBot({ call: kept.call, understand: {} }, ALICE, "and tomorrow?", ALL, { ...none, recent } as never)).bot?.slug).toBe("workout-buddy");
+    const other = brain(() => ({ json: { bot: "fridge-chef", confidence: 0.35 } }));
+    expect((await pickBot({ call: other.call, understand: {} }, ALICE, "and tomorrow?", ALL, { ...none, recent } as never)).bot).toBeNull();
   });
 });

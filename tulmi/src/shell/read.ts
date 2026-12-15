@@ -202,8 +202,11 @@ export function previewOf(slug: string, name: string, by: RoutePreview["by"], co
  * bots: the rules for nothing, the tiny tier once when they are not sure), counted against the person's front-door day like the
  * ask itself. With the day spent, or the bots platform off, the rules alone. `chosen`: the person picked; nothing is asked.
  */
-export async function routeOf(d: BotsAreaDeps, userId: string, message: string, chosen?: string, signal?: AbortSignal): Promise<RoutePreview> {
-  const ctx = { attachments: [], recent: [], mode: "text" as const };
+export async function routeOf(
+  d: BotsAreaDeps, userId: string, message: string, chosen?: string, signal?: AbortSignal, recent: ReadonlyArray<{ said: string; by?: string; answer?: string }> = [],
+): Promise<RoutePreview> {
+  // What was said just before (the desktop's own talk, when it sends it): a follow-up goes where the last ask went, as in Talk.
+  const ctx = { attachments: [], recent: recent.slice(-3).map((t) => ({ ...t })), mode: "text" as const };
   if (!d.bots) {
     const rules = readByRules(message, ctx);
     return rules.intent === "code_task" || rules.intent === "code_question"

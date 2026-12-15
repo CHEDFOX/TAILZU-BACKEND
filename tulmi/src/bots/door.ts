@@ -360,7 +360,12 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
     const brief = b.ownerId === null ? builtinBrief(b.slug) : b.brief;
     // A bot of their own: its purpose and the first of its owner's rules, which are their words for what it is for.
     const own = b.ownerId !== null && b.principles.length ? ` Its rules: ${neutral(oneLine(b.principles.slice(0, 2).join("; "), 160))}.` : "";
-    return `- ${b.slug}: ${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
+    // Its name beside its slug, so "ask Chamen" finds the oracle. Talk's own is described by its brief alone: its purpose is
+    // written for its page and reads like it does everything, which pulled asks another bot is for.
+    const name = b.name.trim() && b.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") !== b.slug ? ` (${neutral(oneLine(b.name, 40))})` : "";
+    const about = b.ownerId === null && b.slug === "talk" && brief ? `For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}`
+      : `${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}`;
+    return `- ${b.slug}${name}: ${about}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
   }).join("\n");
   // Who answered each, and how its answer began (Talk's thread): "a follow-up goes where the last ask went" needs to know where that was.
   const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}${t.by || t.answer ? ` -> ${t.by ?? "no bot"}${t.answer ? `: ${neutral(oneLine(forModel(t.answer), 160))}` : ""}` : ""}`).join("\n");
@@ -430,7 +435,9 @@ async function pickBotRequest(
 
   const mention = MENTION.exec(message);
   if (mention) {
-    const bot = bots.find((b) => b.slug === mention[1]!.toLowerCase());
+    // "@oracle" or "@Chamen": its slug or its own one-word name.
+    const k = mention[1]!.toLowerCase();
+    const bot = bots.find((b) => b.slug === k) ?? bots.find((b) => b.name.trim().toLowerCase() === k);
     if (bot) return { bot, by: "name", confidence: 1, reasons: ["mention"], message: message.slice(mention[0].length).trim() || message, paise: 0 };
   }
 
@@ -451,7 +458,11 @@ async function pickBotRequest(
       // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
       if (d.understand.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
       const chosen = namedBot(r.value.bot, all);
-      if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", ...why], message, paise: r.paise, ...deep };
+      // A follow-up to the bot that answered last needs less certainty (0.3): staying in the conversation is the safe guess,
+      // and dropping it to nobody lost what "and for tomorrow?" was about. Any other bot still needs 0.5.
+      const lastBy = [...(ctx.recent ?? [])].reverse().find((t) => t.by)?.by;
+      const enough = chosen && chosen.slug === lastBy ? 0.3 : 0.5;
+      if (chosen && r.value.confidence >= enough) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", ...why], message, paise: r.paise, ...deep };
       return { ...none(["model:none", ...why]), paise: r.paise, ...deep };
     }
     // The model could not be asked (down, over budget): the rules decide, but only when they are SURE (SURE_POINTS and a clear

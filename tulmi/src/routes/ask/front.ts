@@ -359,7 +359,10 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // The front door's own events, as they were; the one that ends the stream says which bot it was.
           // Xobe judged it needs careful thought: its own answer is reasoned on the strong tier (front/decide.ts). Xobe gave it to
           // Xode: it is about their code, which the front door goes on when no project is named (or GitHub is not connected).
-          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}) };
+          // Xobe's model read every bot, Xode among them, and named none: it is not about their code, so the front door does not
+          // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree.
+          const notCode = target.by === "none" && target.reasons.includes("model:none") && !ctx.projectId;
+          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}) };
           const r = await front.ask(target.message, onCtx, { signal: stop, emit: (ev) => emit(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
           own = target.paise + (r.result?.paise ?? 0);
           const left = tapsOf(r.decision, r.result, input.everyApp === true);

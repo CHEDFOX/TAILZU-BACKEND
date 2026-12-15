@@ -6,7 +6,7 @@
  *   GET  /v1/shell/activity?tz=&bot=&type=   one feed across Xode jobs, answers bots gave, payments, Keylessbord's words and connected-app
  *                                            tasks (src/shell/feed.ts), newest first, money per row; and the week (done, spent, saved)
  *   GET  /v1/shell/search?q=&tz=             projects, chats, notes, files and bots that match (src/shell/search.ts)
- *   POST /v1/shell/route { message, bot? }   who will answer, WITHOUT answering: Xobe's own pick, as in Talk (the model reads every bot's
+ *   POST /v1/shell/route { message, bot?, recent? }   who will answer, WITHOUT answering: Xobe's own pick, as in Talk (the model reads every bot's
  *                                            job, the rules only when it is down; counted on the person's front-door day); `bot` the person
  *                                            chose: echoed back
  *   POST /v1/shell/ask { message, bot?, device?, mode?, attachments?, projectId?, clientId?, typedAt?, tz? }
@@ -185,13 +185,19 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
   app.post("/v1/shell/route", { config: { rateLimit: { max: Math.min(60, deps.rateLimit.rateLimit.max), timeWindow: deps.rateLimit.rateLimit.timeWindow } } }, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
-    const b = (req.body ?? {}) as { message?: unknown; bot?: unknown };
+    const b = (req.body ?? {}) as { message?: unknown; bot?: unknown; recent?: unknown };
     const message = typeof b.message === "string" ? b.message.trim() : "";
     if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });
+    // What was said just before, when the app sends it ({ said, by?, answer? }, the last three): a follow-up is read as one.
+    const recent = (Array.isArray(b.recent) ? b.recent : []).slice(-3).flatMap((t) => {
+      const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
+      if (typeof o.said !== "string" || !o.said.trim()) return [];
+      return [{ said: o.said.slice(0, 600), ...(typeof o.by === "string" && SLUG.test(o.by) ? { by: o.by } : {}), ...(typeof o.answer === "string" ? { answer: o.answer.slice(0, 600) } : {}) }];
+    });
     if (message.length > MESSAGE_MAX) return reply.code(413).send({ code: "bad_request", message: `A message may be ${MESSAGE_MAX} characters at most.` });
     const bot = typeof b.bot === "string" && SLUG.test(b.bot) ? b.bot : undefined;
     try {
-      return reply.send(await routeOf(deps, user.id, message.slice(0, MESSAGE_MAX), bot));
+      return reply.send(await routeOf(deps, user.id, message.slice(0, MESSAGE_MAX), bot, undefined, recent));
     } catch {
       // Nobody could be asked: the front door answers it, as it always has.
       return reply.send(previewOf("tailzu", "X0", "none", 0));

@@ -61,6 +61,9 @@ export class Sessions {
     private readonly rows: Table<SessionRow> = table<SessionRow>("bot_sessions"),
   ) {}
 
+  /** The time as this store keeps it (a test's clock in tests): what "how long ago" is measured against. */
+  clock(): number { return this.now(); }
+
   /** Newest first. Two touched in the same millisecond are ordered by which began last, so a session just opened is always the current one. */
   async list(userId: string, bot: string, limit = THREAD_KEEP): Promise<Session[]> {
     const found = await this.rows.select({ user_id: userId, bot: bot.toLowerCase() }, { order: "touched_ms", desc: true, limit });
