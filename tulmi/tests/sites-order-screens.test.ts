@@ -25,6 +25,7 @@ const { orderToken, readOrderToken } = await import("../src/sites/history/token.
 const { checkoutShape, capFor } = await import("../src/sites/history/checkout.js");
 const { orderStep } = await import("../src/sites/history/phone.js");
 const { READ_PAGE } = await import("../src/sites/phone.js");
+const { compact } = await import("../src/sites/history/work.js");
 import type { OrderOption } from "../src/sites/history/types.js";
 import type { Node } from "../../shared/types/sdui.js";
 
@@ -138,11 +139,11 @@ describe("how to pay, on a card", () => {
   });
 });
 
-async function order(params: Record<string, string>, o: { client?: "phone" | "desktop"; can?: string[]; dossier?: unknown; calls?: Array<{ method: string; path: string; body?: unknown }> } = {}) {
+async function order(params: Record<string, string>, o: { client?: "phone" | "desktop"; can?: string[]; dossier?: unknown; run?: unknown; calls?: Array<{ method: string; path: string; body?: unknown }> } = {}) {
   const s = await buildBotsScreen({
     screenId: "bots.site.order", client: o.client ?? "phone", params, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
     can: new Set(o.can ?? PHONE), desk: { pages: o.client === "desktop", notes: false },
-  }, fakeDeps({ api: { [`POST ${API}/did`]: { ok: true }, ...(o.dossier ? { [`GET ${API}/dossier/${(o.dossier as { dossier: { site: string } }).dossier.site}`]: o.dossier } : {}) }, ...(o.calls ? { calls: o.calls } : {}) }));
+  }, fakeDeps({ api: { [`POST ${API}/did`]: { ok: true }, [`POST ${API}/placed`]: { ok: true }, ...(o.run ? { [`POST ${API}/order/run`]: { run: o.run } } : {}), ...(o.dossier ? { [`GET ${API}/dossier/${(o.dossier as { dossier: { site: string } }).dossier.site}`]: o.dossier } : {}) }, ...(o.calls ? { calls: o.calls } : {}) }));
   expect(lintTree(s.root!)).toEqual([]);
   return { s, nodes: walk(s.root!), texts: texts(s.root!) };
 }
@@ -240,6 +241,100 @@ describe("the order screen, paying online", () => {
     expect(open(without)).toEqual([{ kind: "openUrl", url: "https://swiggy.com/", external: true }]);
     const hostile = await order({ o: token, pay: "online" }, { dossier: DOSSIER("swiggy.com", [{ kind: "cart", label: "Cart", url: "javascript:alert(1)" }]) });
     expect(open(hostile)).toEqual([{ kind: "openUrl", url: "https://swiggy.com/", external: true }]);
+  });
+});
+
+describe("the order screen, done for them unseen (history/work.ts)", () => {
+  const token = orderToken([FOOD]);
+  const RUN = (x: Record<string, unknown> = {}) => ({
+    id: orderId(token), site: "swiggy.com", pay: "cod", state: "running", url: FOOD.url, start: FOOD.url, phase: "fill", placed: false,
+    added: [], missed: [], items: ["Chicken Dum Biryani", "Gulab Jamun"], seed: { order: "", co: "" }, stretches: 0, at: 1, ...x,
+  });
+  // kit.button: a pill (54 or 44 tall) with a press, its words in the Text inside it.
+  const buttonWords = (nodes: Node[]) => nodes.filter((n) => n.on?.onPress && (n.style?.height === 54 || n.style?.height === 44) && n.style?.borderRadius)
+    .map((n) => String((n.children ?? []).find((c) => c.type === "Text")?.props?.content ?? ""));
+
+  it("while it works: the steps, nothing for them to do, Stop, and the site nowhere on the screen", async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const r = await order({ o: token, pay: "cod" }, { run: RUN({ phase: "go", added: ["Chicken Dum Biryani", "Gulab Jamun"] }), dossier: DOSSIER("swiggy.com"), calls });
+    expect(calls.find((c) => c.path === `${API}/order/run`)?.body).toEqual({ o: token, pay: "cod" });
+    expect(r.texts).toEqual(expect.arrayContaining(["Open Behrouz Biryani", "Add the 2 items to the cart", "Go to checkout", "Choose your saved address", "Choose cash on delivery",
+      "I'm doing this on Swiggy for you. You don't need to do anything."]));
+    expect(r.texts).not.toContain("BEFORE I START");
+    expect(buttonWords(r.nodes)).toEqual(["Stop"]);
+    // The one SiteView is unseen: a read, of the run's own script, at where the run is.
+    const sv = r.nodes.filter((n) => n.type === "SiteView");
+    expect(sv).toHaveLength(1);
+    expect(sv[0]!.props).toMatchObject({ mode: "read", url: FOOD.url, site: "swiggy.com", hosts: ["swiggy.com"] });
+    const read = String((sv[0]!.props!.scripts as { read: string }).read);
+    expect(read).toContain(`x0-run-${orderId(token)}`);
+    // At checkout, the checkout alone (made smaller, not different: work.ts compact).
+    expect(read).toContain(compact(checkoutShape({ id: orderId(token), pay: "cod", items: 2, cap: capFor(458, 3000)!, place: false })).slice(40, 4_000));
+    expect(read).not.toContain("x0order");
+    expect(JSON.stringify(sv[0]!.on?.onResult)).toContain(`${API}/order/run/${orderId(token)}/stretch`);
+    expect(JSON.stringify(sv[0]!.on?.onError)).toContain(`${API}/order/run/${orderId(token)}/failed`);
+    expect(r.texts).toContain("To Home · Koramangala, Bengaluru · Cash on delivery · Only if the total is ₹670 or less");
+  });
+
+  it("placed: it says so, notes it once, and there is nothing else to do", async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const r = await order({ o: token, pay: "cod" }, { run: RUN({ state: "placed", placed: true, total: 458 }), calls });
+    expect(r.texts).toEqual(expect.arrayContaining(["Order placed", "Swiggy has it: ₹458, cash on delivery. I'll keep an eye on it."]));
+    expect(buttonWords(r.nodes)).toEqual(["Done"]);
+    expect(r.nodes.some((n) => n.type === "SiteView")).toBe(false);
+    expect(calls.find((c) => c.path === `${API}/placed`)?.body).toMatchObject({ site: "swiggy.com", ref: orderId(token), pay: "cod" });
+  });
+
+  it("a dish that is gone: one question, order the rest or stop", async () => {
+    const r = await order({ o: token, pay: "cod" }, { run: RUN({ state: "missing", why: "partial", added: ["Chicken Dum Biryani"], missed: ["Gulab Jamun"] }) });
+    expect(r.texts).toEqual(expect.arrayContaining(["Gulab Jamun isn't available right now", "The rest is in your cart: Chicken Dum Biryani."]));
+    expect(buttonWords(r.nodes)).toEqual(["Order the rest", "Stop"]);
+    expect(JSON.stringify(r.nodes)).toContain(`${API}/order/run/${orderId(token)}/without`);
+  });
+
+  it("left to them (to pay, or the last press): one button to the site, as it is, where it stopped", async () => {
+    const pay = await order({ o: token, pay: "online" }, { run: RUN({ pay: "online", state: "pay", url: "https://www.swiggy.com/payment" }) });
+    expect(pay.texts).toContain("Your order is at Swiggy's payment. Choose how to pay and finish there.");
+    expect(buttonWords(pay.nodes)).toEqual(["Pay on Swiggy"]);
+    const ready = await order({ o: token, pay: "cod" }, { run: RUN({ state: "ready", why: "ready", url: "https://www.swiggy.com/payment" }) });
+    expect(ready.texts).toContain("Everything is chosen. Press Place order on Swiggy to finish.");
+    expect(buttonWords(ready.nodes)).toEqual(["Finish on Swiggy"]);
+    expect(JSON.stringify(ready.nodes)).toContain('"show":"1"');
+    // Shown: the whole screen is the site where it stopped, and nothing on it is pressed.
+    const shown = await order({ o: token, pay: "cod", show: "1" }, { run: RUN({ state: "ready", why: "ready", url: "https://www.swiggy.com/payment" }) });
+    const sv = shown.nodes.find((n) => n.type === "SiteView")!;
+    expect(sv.props).toMatchObject({ mode: "signin", url: "https://www.swiggy.com/payment", name: "Swiggy" });
+    expect((sv.props!.scripts as { findLogin: string }).findLogin).toBe("({ clicked: null })");
+    expect(shown.nodes.some((n) => n.type === "Screen")).toBe(false);
+  });
+
+  it("after the first stretch the screen is going, and an order the server lost is said plainly and never started again", async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const r = await order({ o: token, pay: "cod" }, { run: RUN({ phase: "go" }), calls });
+    const sv = r.nodes.find((n) => n.type === "SiteView")!;
+    expect(JSON.stringify(sv.on?.onResult)).toContain('"going":"1"');
+    const going = await order({ o: token, pay: "cod", going: "1" }, { run: RUN(), calls });
+    expect(calls.filter((c) => c.path === `${API}/order/run`).map((c) => c.body)).toEqual([{ o: token, pay: "cod" }, { o: token, pay: "cod", resume: true }]);
+    expect(going.nodes.some((n) => n.type === "SiteView")).toBe(true);
+    const s = await buildBotsScreen({
+      screenId: "bots.site.order", client: "phone", params: { o: token, pay: "cod", going: "1" }, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
+      can: new Set(PHONE), desk: { pages: false, notes: false },
+    }, fakeDeps({ api: { [`POST ${API}/did`]: { ok: true }, [`POST ${API}/order/run`]: { lost: true } } }));
+    expect(texts(s.root!)).toContain("I lost track of this order partway, so I've stopped rather than add anything twice. Check your cart on Swiggy.");
+    expect(walk(s.root!).some((n) => n.type === "SiteView")).toBe(false);
+  });
+
+  it("signed out: sign in, then carry on", async () => {
+    const r = await order({ o: token, pay: "cod" }, { run: RUN({ state: "signin" }) });
+    expect(buttonWords(r.nodes)).toEqual(["Sign in to Swiggy", "Carry on"]);
+    expect(JSON.stringify(r.nodes)).toContain(`${API}/order/run/${orderId(token)}/again`);
+  });
+
+  it("a phone that cannot wait on a site gets the site on the screen, as before", async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const r = await order({ o: token, pay: "cod" }, { can: PHONE.filter((c) => c !== "SiteViewWait"), run: RUN(), calls });
+    expect(calls.some((c) => c.path === `${API}/order/run`)).toBe(false);
+    expect(r.texts).toContain("BEFORE I START");
   });
 });
 

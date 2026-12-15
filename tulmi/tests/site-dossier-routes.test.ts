@@ -37,6 +37,7 @@ const { Sites } = await import("../src/sites/service.js");
 const { SiteStore } = await import("../src/sites/store.js");
 const { resetKnownForTests } = await import("../src/sites/known.js");
 const { resetConfigForTests } = await import("../src/config.js");
+const { orderToken } = await import("../src/sites/history/token.js");
 import type { DossierView } from "../src/sites/dossier/types.js";
 
 const U = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -218,5 +219,72 @@ describe("forgetting a site", () => {
     expect(r.statusCode).toBe(200);
     expect(forgot).toEqual([`${U}:${SHOP}`]);
     expect(await logins.login(U, SHOP)).toBeNull();
+  });
+});
+
+describe("an order done unseen: its run (history/work.ts)", () => {
+  async function runs() {
+    const { OrderRuns, orderId } = await import("../src/sites/history/work.js");
+    const histories = new SiteHistories({ store: new HistoryStore(null), logins: new SiteStore(null), now: () => NOW });
+    const app = Fastify();
+    const kept = new OrderRuns();
+    registerSiteHistoryRoutes(app, RL as never, { histories, runs: kept, now: () => NOW });
+    await app.ready();
+    return { app, kept, orderId };
+  }
+  const FOOD = { site: "swiggy.com", place: "Behrouz Biryani", items: [{ name: "Chicken Dum Biryani", qty: 1 }], total: 458, why: "Your usual", url: "https://www.swiggy.com/restaurants/behrouz" };
+  const post = (app: any, url: string, payload?: unknown, u = U) => app.inject({ method: "POST", url: `${AT}${url}`, headers: as(u), ...(payload !== undefined ? { payload } : {}) });
+
+  it("starts once, at the order's own page, with the items the cart filler is given; the same order again is the same run", async () => {
+    const h = await runs();
+    const token = orderToken([FOOD]);
+    const a = await post(h.app, "/order/run", { o: token, pay: "cod" });
+    expect(a.statusCode).toBe(200);
+    expect(a.json().run).toMatchObject({ id: h.orderId(token, NOW), site: "swiggy.com", pay: "cod", state: "running", url: FOOD.url, items: ["Chicken Dum Biryani"] });
+    const b = await post(h.app, "/order/run", { o: token, pay: "cod" });
+    expect(b.json().run.id).toBe(a.json().run.id);
+    // Another person's run of the same order is not theirs to see or move.
+    expect((await post(h.app, `/order/run/${a.json().run.id}/stop`, undefined, V)).statusCode).toBe(404);
+  });
+
+  it("an order already going that this server no longer has is never started again", async () => {
+    const h = await runs();
+    const token = orderToken([FOOD]);
+    expect((await post(h.app, "/order/run", { o: token, pay: "cod", resume: true })).json()).toEqual({ lost: true });
+    expect(h.kept.get(U, h.orderId(token, NOW))).toBeUndefined();
+    const a = (await post(h.app, "/order/run", { o: token, pay: "cod" })).json().run;
+    expect((await post(h.app, "/order/run", { o: token, pay: "cod", resume: true })).json().run.id).toBe(a.id);
+  });
+
+  it("refuses what is no order: a search, no way to pay, a site off the list, a broken token", async () => {
+    const h = await runs();
+    expect((await post(h.app, "/order/run", { o: orderToken([{ ...FOOD, search: true, items: [] }]), pay: "cod" })).statusCode).toBe(400);
+    expect((await post(h.app, "/order/run", { o: orderToken([FOOD]), pay: "card" })).statusCode).toBe(400);
+    expect((await post(h.app, "/order/run", { o: orderToken([{ ...FOOD, site: "evil.example", url: "https://evil.example/r" }]), pay: "cod" })).statusCode).toBe(400);
+    expect((await post(h.app, "/order/run", { o: "{nonsense", pay: "cod" })).statusCode).toBe(400);
+  });
+
+  it("takes a stretch's report held to the site, and a report off the site, or none, stops it", async () => {
+    const h = await runs();
+    const id = (await post(h.app, "/order/run", { o: orderToken([FOOD]), pay: "cod" })).json().run.id;
+    const ok = await post(h.app, `/order/run/${id}/stretch`, { url: "https://www.swiggy.com/checkout", out: "", phase: "addr", placed: false, added: ["Chicken Dum Biryani"], missed: [], order: "{}", co: "{}" });
+    expect(ok.json().run).toMatchObject({ state: "running", phase: "addr", url: "https://www.swiggy.com/checkout", stretches: 1 });
+    const off = await post(h.app, `/order/run/${id}/stretch`, { url: "https://evil.example/pay", out: "placed" });
+    expect(off.json().run).toMatchObject({ state: "stuck", why: "error" });
+    // Over is over: a late report changes nothing.
+    expect((await post(h.app, `/order/run/${id}/stretch`, { url: "https://www.swiggy.com/done", out: "placed" })).json().run.state).toBe("stuck");
+  });
+
+  it("a stretch that failed stops it; signed in again carries on from the start; stopped is stopped", async () => {
+    const h = await runs();
+    const id = (await post(h.app, "/order/run", { o: orderToken([FOOD]), pay: "cod" })).json().run.id;
+    expect((await post(h.app, `/order/run/${id}/failed`)).json().run).toMatchObject({ state: "stuck", why: "error" });
+    // Only a sign-in is carried on from.
+    expect((await post(h.app, `/order/run/${id}/again`)).json().run.state).toBe("stuck");
+    const two = (await post(h.app, "/order/run", { o: orderToken([{ ...FOOD, place: "Meghana Foods" }]), pay: "cod" })).json().run.id;
+    await post(h.app, `/order/run/${two}/stretch`, { url: "https://www.swiggy.com/login", out: "signin", phase: "fill", added: [], missed: [], order: "", co: "" });
+    expect((await post(h.app, `/order/run/${two}/again`)).json().run).toMatchObject({ state: "running", url: FOOD.url });
+    expect((await post(h.app, `/order/run/${two}/stop`)).json().run.state).toBe("stopped");
+    expect((await post(h.app, "/order/run/0000000000000000/stop")).statusCode).toBe(404);
   });
 });

@@ -13,7 +13,6 @@
  * this server allows, and the SiteView may go nowhere else.
  */
 import { siteName } from "../../../../sites/catalog.js";
-import { createHash } from "node:crypto";
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
 import { codMaxRupees, mayPlaceCod, siteAllowed } from "../../../../sites/gate.js";
 import { capFor, checkoutShape } from "../../../../sites/history/checkout.js";
@@ -24,6 +23,8 @@ import { SITES_API } from "../../sites.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
 import { READ_PAGE } from "../../../../sites/phone.js";
+import { givenItems, orderId, workRead, type OrderRun } from "../../../../sites/history/work.js";
+import { SITE_VIEW_WAIT } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, C, back, box, button, call, canSiteView, card, col, divider, emptyState, grow, icon, meta, page, row, SCREENS, seq, sitePage, siteView, text, when } from "../../kit.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { refresh, setState, toast } from "../bots/parts.js";
@@ -33,13 +34,7 @@ import { whyLine } from "./orderCard.js";
 
 /** The site as people say it ("Swiggy", "Amazon"), from the catalog. */
 
-/**
- * The order's id: what was pressed is kept under it on the phone, so opening the same order twice in a day never adds the
- * dishes twice. A new day is a new order.
- */
-export function orderId(token: string, now = Date.now()): string {
-  return createHash("sha256").update(`${token}|${new Date(now).toISOString().slice(0, 10)}`).digest("hex").slice(0, 16);
-}
+export { orderId } from "../../../../sites/history/work.js";
 
 /** The card above the page: what goes in the cart, and the promise about paying. */
 function summary(o: OrderOption, watching: boolean, words?: string): Node {
@@ -67,21 +62,14 @@ function payOf(ctx: BotsCtx, o: OrderOption): Pay | undefined {
   return pay && ctx.client === "phone" && canSiteView(ctx) && kindOf(o.site).cart && !o.search && o.items.length ? pay : undefined;
 }
 
-/** What the order screen loads when a payment was chosen: where the site delivers and where its cart is. */
-export interface OrderData { deliversTo?: string; cartUrl?: string }
+/** What the order screen loads when a payment was chosen: where the site delivers, where its cart is, and the run. */
+export interface OrderData { deliversTo?: string; cartUrl?: string; run?: OrderRun; lost?: boolean }
 
 type Pay = "cod" | "online";
 
 /** What the order is called when it is noted as placed: the dish's place, or the thing bought. */
 const titleOf = (o: OrderOption): string => (kindOf(o.site).kind === "food" ? o.place : itemWords(o.items)).slice(0, 120);
 
-/** How many items the cart filler is given for this option: a product site adds only the first (history/phone.ts). */
-function givenItems(o: OrderOption): string[] {
-  const kind = kindOf(o.site);
-  if (o.search || !kind.cart) return [];
-  const names = o.items.map((i) => i.name);
-  return kind.cart === "product" ? names.slice(0, 1) : names;
-}
 
 /** What the order is at a glance, for the confirm card: the items, one to a line, each with its count. */
 function itemLines(o: OrderOption): Node[] {
@@ -156,6 +144,167 @@ function checkoutPage(ctx: BotsCtx, o: OrderOption, token: string, pay: Pay, d: 
   });
 }
 
+// ===================================================================== done for them, unseen (history/work.ts)
+
+/**
+ * A PHONE THAT CAN HAVE THE ORDER DONE FOR IT: it holds a site unseen and can be told "not yet" (SiteViewWait). Then the site
+ * is never on the screen while X0 works; anywhere else the order is the site's page with X0 pressing through it.
+ */
+export const canWork = (ctx: BotsCtx): boolean => ctx.client === "phone" && canSiteView(ctx) && ctx.can.has(SITE_VIEW_WAIT);
+
+const RUN_API = `${SITES_API}/order/run`;
+const runPath = (id: string, what: string): string => `${RUN_API}/${encodeURIComponent(id)}/${what}`;
+
+/** The steps, as the card lists them, and which are done. */
+function runSteps(o: OrderOption, r: OrderRun, may: boolean): Array<{ words: string; done: boolean }> {
+  const food = kindOf(o.site).kind === "food";
+  const n = r.items.length;
+  const past = (p: string): boolean => ["fill", "go", "addr", "cod"].indexOf(r.phase) > ["fill", "go", "addr", "cod"].indexOf(p) || r.placed || r.state === "placed" || r.state === "pay";
+  const steps = [
+    { words: food ? `Open ${o.place}` : `Find ${r.items[0] ?? o.place}`, done: r.added.length > 0 || past("fill") },
+    { words: n === 1 ? "Add it to the cart" : `Add the ${n} items to the cart`, done: past("fill") },
+    { words: "Go to checkout", done: past("go") },
+    { words: "Choose your saved address", done: past("addr") },
+  ];
+  if (r.pay === "online") return [...steps, { words: "Open the payment for you", done: r.state === "pay" }];
+  return [
+    ...steps,
+    { words: "Choose cash on delivery", done: r.placed || r.state === "placed" },
+    { words: may ? "Place the order" : "Have it ready for you to place", done: r.state === "placed" },
+  ];
+}
+
+function stepRow(words: string, done: boolean, now: boolean): Node {
+  const mark = done
+    ? box([icon("check", { size: 14, color: C.paper })], { width: 22, height: 22, borderRadius: 11, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" })
+    : box([], { width: 22, height: 22, borderRadius: 11, borderWidth: now ? 2 : 1, borderColor: now ? C.ink : C.line });
+  return row([mark, text(words, { size: 15, lineHeight: 20, lines: 1, ...(done || now ? {} : { color: C.meta }), ...(now ? { weight: 600 } : {}) })], { gap: 12, alignItems: "center" });
+}
+
+/** The unseen stretch: the site, worked on where the last stretch stopped; what it did goes to the server, then the screen is drawn again. */
+function stretchNode(ctx: BotsCtx, o: OrderOption, token: string, r: OrderRun, may: boolean, cap: number | undefined): Node {
+  const kind = kindOf(o.site);
+  // Filling the cart, or at checkout: one script a stretch, for the phone takes none over 20,000 characters (work.ts).
+  const work = r.phase === "fill"
+    ? { step: orderStep({ id: r.id, place: o.place, items: r.items, mode: kind.cart ?? "menu" }) }
+    : { checkout: checkoutShape({ id: r.id, pay: r.pay, items: r.items.length, ...(r.pay === "cod" && cap !== undefined ? { cap } : {}), place: r.pay === "cod" && may }) };
+  const failed = call("POST", runPath(r.id, "failed"), undefined, { ok: refresh, fail: refresh });
+  // After the first stretch the screen is "going" (`going=1`): from then on, an order this server has lost is never started again.
+  const next: ActionRef = { kind: "navigate", screenId: SCREENS.siteOrder, params: { o: token, pay: r.pay, going: "1" }, replace: true } as ActionRef;
+  return siteView({
+    mode: "read", url: r.url, site: o.site, name: siteName(o.site), hosts: [o.site],
+    scripts: { shape: ORDER_SHAPE, findLogin: NOTHING_TO_PRESS, read: workRead({ id: r.id, items: r.items, seed: r.seed, ...work }) },
+  }, { ctx, onResult: { kind: "callEndpoint", method: "POST", path: runPath(r.id, "stretch"), body: "$event", onSuccess: next, onError: next } as ActionRef, onError: failed });
+}
+
+/** For a page shown to them as it is: never a sign-in, and nothing pressed. */
+const NOTHING_TO_PRESS = "({ clicked: null })";
+
+/** What is left for them, in a line, when the run has stopped short. */
+function leftWords(r: OrderRun, name: string): string {
+  const why = r.why;
+  if (r.state === "pay") return `Your order is at ${name}'s payment. Choose how to pay and finish there.`;
+  if (r.state === "late") return `I pressed Place order, and ${name} hasn't confirmed it yet. Check it there.`;
+  if (r.state === "ready" && why === "ready") return `Everything is chosen. Press Place order on ${name} to finish.`;
+  if (r.state === "ready" && why === "none") return `Your cart on ${name} is ready.`;
+  if (why === "over") return `The total came to ${r.total ? money(r.total) : "more"}, more than this order was allowed. It's yours to decide on ${name}.`;
+  if (why === "nocod") return `${name} doesn't offer cash on delivery for this. Choose how to pay there.`;
+  if (why === "unsure") return `I couldn't be sure cash on delivery was chosen. Check it on ${name} and press Place order.`;
+  if (why === "nototal") return `I couldn't read the total. Check it on ${name} and press Place order.`;
+  if (why === "needsyou") return `${name} is asking for something only you can give. Finish it there.`;
+  if (why === "partial") return `I couldn't find what you asked for on ${name}.`;
+  return `I couldn't get all the way through ${name}. It's as far as I got: finish it there.`;
+}
+
+/**
+ * THE ORDER, DONE FOR THEM. The site is never shown while X0 works: what is being ordered, the steps with the ones done
+ * ticked, and Stop. When it is over it says so; when something is left that only they can do, one button takes them to it,
+ * and nothing else is asked of them.
+ */
+function runPage(ctx: BotsCtx, o: OrderOption, token: string, pay: Pay, r: OrderRun, d: OrderData | undefined): ScreenResponse {
+  const name = siteName(o.site);
+  const cap = capFor(o.price ?? o.total, codMaxRupees());
+  const may = mayPlaceCod(ctx.user?.id ?? "") && cap !== undefined;
+  const steps = runSteps(o, r, may);
+  const first = steps.findIndex((x) => !x.done);
+  const list = card(steps.map((x, i) => stepRow(x.words, x.done, r.state === "running" && i === first)), { gap: 12, padding: 16 });
+  const show: ActionRef = { kind: "navigate", screenId: SCREENS.siteOrder, params: { o: token, pay, going: "1", show: "1" } } as ActionRef;
+  const stop = call("POST", runPath(r.id, "stop"), undefined, { ok: refresh, fail: refresh });
+  const where = pay === "cod"
+    ? [d?.deliversTo ? `To ${d.deliversTo}` : "To your saved address", "Cash on delivery", ...(cap !== undefined ? [`Only if the total is ${money(cap)} or less`] : [])].join(" · ")
+    : "You pay on the payment page, as yourself";
+  const body: Node[] = [summary(o, true, where)];
+  if (r.state === "running") {
+    body.push(
+      list,
+      meta(`I'm doing this on ${name} for you. You don't need to do anything.`, { size: 13, color: C.idle, lines: 2, align: "center" }),
+      button("Stop", stop, { kind: "quiet", size: "md", wide: true }),
+      stretchNode(ctx, o, token, r, may, cap),
+    );
+  } else if (r.state === "placed") {
+    body.push(card([
+      row([box([icon("check", { size: 18, color: C.paper })], { width: 32, height: 32, borderRadius: 16, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }),
+        text("Order placed", { size: 19, weight: 600, lineHeight: 24 })], { gap: 12, alignItems: "center" }),
+      meta(`${name} has it${r.total ? `: ${money(r.total)}, cash on delivery` : ", cash on delivery"}. I'll keep an eye on it.`, { size: 14, lines: 3 }),
+    ], { gap: 10, padding: 16 }), button("Done", { kind: "navigateBack" } as ActionRef, { kind: "primary", size: "lg", wide: true }));
+  } else if (r.state === "missing") {
+    const gone = r.missed.join(", ");
+    body.push(card([
+      text(`${gone} ${r.missed.length === 1 ? "isn't" : "aren't"} available right now`, { size: 17, weight: 600, lineHeight: 22, lines: 3 }),
+      meta(`The rest is in your cart: ${r.added.join(", ")}.`, { size: 14, lines: 3 }),
+    ], { gap: 8, padding: 16 }),
+    button("Order the rest", call("POST", runPath(r.id, "without"), undefined, { ok: refresh, fail: refresh }), { kind: "primary", size: "lg", wide: true }),
+    button("Stop", stop, { kind: "quiet", size: "md", wide: true }));
+  } else if (r.state === "signin") {
+    body.push(card([meta(`${name} asked you to sign in again. Sign in, then I'll carry on.`, { size: 14, lines: 3 })], { padding: 16 }),
+      button(`Sign in to ${name}`, { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: o.url } } as ActionRef, { kind: "primary", size: "lg", wide: true }),
+      button("Carry on", call("POST", runPath(r.id, "again"), undefined, { ok: refresh, fail: refresh }), { kind: "secondary", size: "md", wide: true }));
+  } else if (r.state === "stopped") {
+    body.push(card([meta(`Stopped. Nothing was ordered. Anything already in your cart on ${name} stays there.`, { size: 14, lines: 3 })], { padding: 16 }),
+      button("Done", { kind: "navigateBack" } as ActionRef, { kind: "primary", size: "lg", wide: true }));
+  } else {
+    // Pay, ready, late, stuck: one thing left, and it is theirs. The site, as it is, one tap away.
+    body.push(list, card([meta(leftWords(r, name), { size: 14, lines: 4 })], { padding: 16 }),
+      button(r.state === "pay" ? `Pay on ${name}` : `Finish on ${name}`, show, { kind: "primary", size: "lg", wide: true }));
+  }
+  return page(ctx, { title: o.place, keep: false, back: back(), body });
+}
+
+/** The site as it is, for what is left to them: the whole screen, where the run stopped, nothing pressed. */
+function showPage(ctx: BotsCtx, o: OrderOption, r: OrderRun): ScreenResponse {
+  const name = siteName(o.site);
+  return sitePage(ctx, {
+    title: name, keep: false, back: back(),
+    top: [meta(leftWords(r, name), { size: 13, lines: 2 })],
+    fill: [siteView({ mode: "signin", url: r.url, site: o.site, name, hosts: [o.site], scripts: { shape: ORDER_SHAPE, findLogin: NOTHING_TO_PRESS, read: READ_PAGE } }, { ctx })],
+  });
+}
+
+/** An order that was going and that this server no longer has: said plainly, and the site one tap away, never started again. */
+function lostPage(ctx: BotsCtx, o: OrderOption, pay: Pay): ScreenResponse {
+  const name = siteName(o.site);
+  const lost: OrderRun = {
+    id: "lost", site: o.site, pay, state: "stuck", why: "error", url: o.url, start: o.url, phase: "fill", placed: false,
+    added: [], missed: [], items: [], seed: { order: "", co: "" }, stretches: 0, at: 0,
+  };
+  if (ctx.params.show === "1") return showPage(ctx, o, lost);
+  return page(ctx, {
+    title: o.place, keep: false, back: back(),
+    body: [
+      summary(o, false),
+      card([meta(`I lost track of this order partway, so I've stopped rather than add anything twice. Check your cart on ${name}.`, { size: 14, lines: 4 })], { padding: 16 }),
+      button(`Open ${name}`, { kind: "navigate", screenId: SCREENS.siteOrder, params: { o: String(ctx.params.o ?? ""), pay, going: "1", show: "1" } } as ActionRef, { kind: "primary", size: "lg", wide: true }),
+    ],
+  });
+}
+
+/** The run's shape as it came back from this server's own route; anything else is no run. */
+function cleanRun(raw: unknown): OrderRun | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<OrderRun>;
+  return typeof r.id === "string" && typeof r.state === "string" && typeof r.url === "string" && Array.isArray(r.items) && Array.isArray(r.added) && Array.isArray(r.missed) && r.seed
+    ? r as OrderRun : undefined;
+}
+
 function orderPage(ctx: BotsCtx, d?: OrderData): ScreenResponse {
   const token = String(ctx.params.o ?? "");
   const o = readOrderToken(token)[0];
@@ -180,6 +329,8 @@ function orderPage(ctx: BotsCtx, d?: OrderData): ScreenResponse {
   }
   const kind = kindOf(o.site);
   const pay = payOf(ctx, o);
+  if (pay && d?.lost) return lostPage(ctx, o, pay);
+  if (pay && d?.run) return ctx.params.show === "1" ? showPage(ctx, o, d.run) : runPage(ctx, o, token, pay, d.run, d);
   if (pay) return checkoutPage(ctx, o, token, pay, d);
   const step = orderStep({ id: orderId(token), place: o.place, items: o.search || !kind.cart ? [] : o.items.map((i) => i.name), mode: kind.cart ?? "menu" });
   return sitePage(ctx, {
@@ -211,11 +362,28 @@ export const orderScreens: BotsScreen[] = [
         line: kindOf(o.site).kind === "food" ? itemWords(o.items) : siteName(o.site),
         ...(o.image ? { image: o.image } : {}),
       }).catch(() => undefined);
-      if (!payOf(ctx, o)) return undefined;
-      // Where it delivers, and where the site's own cart is: from what is known of the site (screens/sites/dossier.ts).
-      const view = (await loadDossier(deps, ctx.user?.id, o.site))?.dossier;
+      const pay = payOf(ctx, o);
+      if (!pay) return undefined;
+      // Where it delivers, and where the site's own cart is: from what is known of the site (screens/sites/dossier.ts). And,
+      // on a phone that can have it done for it, the order itself: started as the screen first opens, where it is after.
+      const [view, got] = await Promise.all([
+        loadDossier(deps, ctx.user?.id, o.site).then((x) => x?.dossier),
+        canWork(ctx)
+          ? deps.api<{ run?: unknown; lost?: boolean }>("POST", RUN_API, { o: token, pay, ...(ctx.params.going === "1" ? { resume: true } : {}) })
+            .then((x) => (x?.lost === true ? "lost" as const : cleanRun(x?.run))).catch(() => undefined)
+          : Promise.resolve(undefined),
+      ]);
+      if (got === "lost") return { lost: true };
+      const run = got;
+      if (run?.state === "placed") {
+        const line = kindOf(o.site).kind === "food" ? itemWords(o.items) : siteName(o.site);
+        await deps.api("POST", `${SITES_API}/placed`, {
+          site: o.site, ref: run.id, title: titleOf(o), line: line.slice(0, 160), ...(o.image ? { image: o.image } : {}), pay,
+        }).catch(() => undefined);
+      }
       const cartUrl = view?.places?.find((p) => p.kind === "cart")?.url;
-      return view ? { ...(view.deliversTo ? { deliversTo: view.deliversTo } : {}), ...(cartUrl ? { cartUrl } : {}) } : undefined;
+      const out: OrderData = { ...(view?.deliversTo ? { deliversTo: view.deliversTo } : {}), ...(cartUrl ? { cartUrl } : {}), ...(run ? { run } : {}) };
+      return Object.keys(out).length ? out : undefined;
     },
     build: (ctx, d) => orderPage(ctx, d),
   }),

@@ -13,6 +13,14 @@
  *   POST   /v1/botsapp/bots/sites/placed { site, ref, title, line?, image?, pay } -> { ok }
  *                                                                                      an order taken through checkout on the phone
  *   POST   /v1/botsapp/bots/sites/order/plan { words, tz }  -> { options, line }       what X0 would order for them now
+ *   POST   /v1/botsapp/bots/sites/order/run { o, pay, resume? } -> { run } | { lost }  an order done for them unseen: started,
+ *                                                                                      or where it is (history/work.ts); with
+ *                                                                                      resume, never started again
+ *   POST   /v1/botsapp/bots/sites/order/run/:id/stretch     -> { run }                 what one unseen stretch came back with
+ *   POST   /v1/botsapp/bots/sites/order/run/:id/failed      -> { run }                 a stretch that came back with nothing
+ *   POST   /v1/botsapp/bots/sites/order/run/:id/without     -> { run }                 order what was found, without the rest
+ *   POST   /v1/botsapp/bots/sites/order/run/:id/again       -> { run }                 signed in again: carry on
+ *   POST   /v1/botsapp/bots/sites/order/run/:id/stop        -> { run }                 they stopped it
  *
  * There is no route that places an order. An order is a screen (screens/sites/order.ts) that opens the site on their
  * phone and fills the cart while they watch; they pay on the site, as themselves. `placed` only hears that it happened.
@@ -28,8 +36,13 @@ import { SiteError } from "../../sites/service.js";
 import { heldFreeUse } from "../../trust/actions.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 import type { DidView, SitePortrait } from "../../sites/history/types.js";
+import { readOrderToken } from "../../sites/history/token.js";
+import { afterFailure, afterStretch, cleanWork, givenItems, orderId, OrderRuns, withoutMissing, type OrderRun } from "../../sites/history/work.js";
+import { siteAllowed } from "../../sites/gate.js";
 
 const AREA = "/v1/botsapp/bots/sites";
+/** The server's orders in flight. */
+const ORDER_RUNS = new OrderRuns();
 const OFF = { code: "sites_off", message: "That isn't switched on here." };
 const NOT_NOW = { code: "not_now", message: "That can't be done right now. Try again later." };
 
@@ -66,9 +79,12 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
   histories: SiteHistories; watches?: WatchesOf; now?: () => number;
   /** What else was learned of them on a site (its dossier, its research), cleared with its history. */
   forget?: (userId: string, site: string) => Promise<void>;
+  /** Orders in flight (history/work.ts): one for the server, or a test's own. */
+  runs?: OrderRuns;
 }): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
+  const runs = o.runs ?? ORDER_RUNS;
 
   const run = (fn: (user: AuthedUser, req: FastifyRequest) => Promise<unknown>) =>
     async (req: FastifyRequest, reply: FastifyReply) => {
@@ -146,6 +162,52 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
       ref, title, pay: b.data.pay, ...(line ? { line } : {}), ...(image ? { image } : {}),
     });
     return { ok: true };
+  }));
+
+  // AN ORDER DONE FOR THEM, UNSEEN (history/work.ts). The order screen starts it (or reads where it is) as it opens, each
+  // stretch on the phone reports here, and the screen draws the next from what is kept.
+  const known = (user: AuthedUser, req: FastifyRequest): OrderRun => {
+    const r = runs.get(user.id, str(param(req, "id"), 16), now());
+    if (!r) throw new SiteError("not_found", "That order isn't going any more.", 404);
+    return r;
+  };
+  app.post(`${AREA}/order/run`, RL, run(async (user, req) => {
+    const b = body(req);
+    const token = typeof b.o === "string" ? b.o : "";
+    const opt = readOrderToken(token)[0];
+    const pay = b.pay === "cod" || b.pay === "online" ? b.pay : undefined;
+    if (!opt || !pay || !siteAllowed(opt.site) || opt.search) throw new SiteError("bad_request", "That isn't an order I can do.", 400);
+    const items = givenItems(opt);
+    if (!items.length) throw new SiteError("bad_request", "That isn't an order I can do.", 400);
+    const id = orderId(token, now());
+    // An order already going that this server no longer has (it restarted): never started again, for the cart may already
+    // hold what the first run added. The screen says it lost track, and shows them the site.
+    if (b.resume === true && !runs.get(user.id, id, now())) return { lost: true };
+    return { run: runs.start(user.id, { id, site: opt.site, pay, url: opt.url, items }, now()) };
+  }));
+  app.post(`${AREA}/order/run/:id/stretch`, RL, run(async (user, req) => {
+    const r = known(user, req);
+    if (r.state !== "running") return { run: r };
+    const w = cleanWork(body(req), r.site);
+    return { run: runs.put(user.id, w ? afterStretch(r, w, now()) : afterFailure(r, now())) };
+  }));
+  app.post(`${AREA}/order/run/:id/failed`, RL, run(async (user, req) => {
+    const r = known(user, req);
+    return { run: r.state === "running" ? runs.put(user.id, afterFailure(r, now())) : r };
+  }));
+  app.post(`${AREA}/order/run/:id/without`, RL, run(async (user, req) => {
+    const r = known(user, req);
+    return { run: r.state === "missing" ? runs.put(user.id, withoutMissing(r, now())) : r };
+  }));
+  // Signed in again: on from where it was. Only from there: a stretch that failed may have pressed what was never heard of.
+  app.post(`${AREA}/order/run/:id/again`, RL, run(async (user, req) => {
+    const r = known(user, req);
+    // From the order's own start: the page that asked for the sign-in is no place to carry on from.
+    return { run: r.state === "signin" ? runs.put(user.id, { ...r, state: "running", url: r.start, at: now() }) : r };
+  }));
+  app.post(`${AREA}/order/run/:id/stop`, RL, run(async (user, req) => {
+    const r = known(user, req);
+    return { run: r.state === "running" || r.state === "missing" ? runs.put(user.id, { ...r, state: "stopped", at: now() }) : r };
   }));
 
   // What X0 would order now. The same planner Talk uses; words that are no ask to order still get their usual.

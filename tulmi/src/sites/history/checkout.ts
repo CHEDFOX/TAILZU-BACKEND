@@ -291,7 +291,9 @@ function run() {
   // THE CART: its checkout button, each once on each page. "Place order" only on a cart that says nothing of paying, and for Cash on Delivery only within the cap.
   function cart(isCart) {
     st.ph = "go";
-    var L = ["proceed to checkout", "proceed to buy", "checkout", "check out", "continue to checkout", "proceed", "continue", "proceed to pay"];
+    // Last, the way to the cart from a menu or a product page: the cart filler presses it, but an order done in stretches
+    // (work.ts) can open that page again after the filler is done, and then the checkout takes itself there.
+    var L = ["proceed to checkout", "proceed to buy", "checkout", "check out", "continue to checkout", "proceed", "continue", "proceed to pay", "view cart", "go to cart"];
     function exact(w) { return btns(function (t) { return t.replace(/ \(?\d+ items?\)?$/, "") === w; }, 40).filter(on)[0]; }
     for (var i = 0; i < L.length; i++) {
       if (L[i] === "proceed to pay" && payText()) continue;

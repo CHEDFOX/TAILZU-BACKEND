@@ -239,7 +239,9 @@ export function orderStep(o: OrderStep): string {
   }
   if (MODE === "product") { setTimeout(productTick, 1400); return { clicked: null }; }
 
-  var tries = 0, looks = 0;
+  // How long a dish has been looked for is kept with the order (st.lk), so an order done in stretches (work.ts) gives up on it
+  // as one that is watched does, and does not start counting again with every page it opens.
+  var tries = 0;
   function tick() {
     tries++;
     if (!ITEMS.length || tries > 60) return;
@@ -256,10 +258,10 @@ export function orderStep(o: OrderStep): string {
       return setTimeout(tick, 1500);
     }
     var name = pending[0], el = dish(name), add = el && addFor(el);
-    if (add) { st.added.push(name); save(); looks = 0; press(add); return setTimeout(tick, 1600); }
+    if (add) { st.added.push(name); st.lk = 0; save(); press(add); return setTimeout(tick, 1600); }
     // Not drawn yet: menus load as they are scrolled. A dish not found after a good look is left for the person.
-    looks++;
-    if (looks > 10) { st.missed.push(name); save(); looks = 0; window.scrollTo(0, 0); return setTimeout(tick, 600); }
+    st.lk = (st.lk || 0) + 1; save();
+    if (st.lk > 10) { st.missed.push(name); st.lk = 0; save(); window.scrollTo(0, 0); return setTimeout(tick, 600); }
     window.scrollBy(0, 650);
     setTimeout(tick, 900);
   }

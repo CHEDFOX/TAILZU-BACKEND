@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 15 Dec (later): AN ORDER DONE FOR THEM, UNSEEN (server only)
+
+The order screen no longer shows the site while X0 works: on a phone with `SiteViewWait`, the card's Cash on delivery / Pay
+online starts it at once (no "Before I start"), the site runs unseen in stretches of about eight seconds (`tulmi/src/sites/
+history/work.ts`, routes `…/order/run…` in `botsSiteHistory.ts`), and the screen shows the steps ticking off and Stop
+(`screens/sites/order.ts` `runPage`). The person is asked only for a dish that is gone (Order the rest), a sign-in, paying
+online, or the last press when placing is off (`SITE_COD_PLACE`). Runs are kept in memory: after a restart an order that was
+going is never started again (its cart may hold what was added); the screen says it lost track and offers the site. The checkout now also presses
+"View cart" / "Go to cart" on a menu page, and the cart filler keeps how long it has looked for a dish. Not yet: a bot's
+steps on a site (`screens/sites/act.ts`) still run on the visible site after Start. docs/site-portrait.md §3c.
+
 ## 15 Dec: A SHORT LIST OF SITES AND APPS TO CONNECT; SITES BY NAME; THE SIGN-IN FULL SCREEN (server, and one app change)
 
 Sites: the directory is cut from 1,148 to 281 (`tulmi/src/sites/directory/*.ts`): in each country its three most asked-for

@@ -263,6 +263,48 @@ Paying online has no switch and no press: X0 never does it.
   one button, and the order screen opens the site.
 * **A product site adds one item.** The cart filler adds the first item of a shop's order, as it always did.
 
+## 3c. Done for them, unseen (15 Dec 2026)
+
+Until now the order screen was the site's own page with X0 pressing through it while the person watched, and stopping on the
+site whenever anything was unclear: the person ended up working the site themselves. Now, on a phone that can hold a site
+unseen and be told "not yet" (`SiteView` and `SiteViewWait`), **the site is never on the screen while X0 works**
+(`history/work.ts`, `screens/sites/order.ts` `runPage`). The tap on the card's **Cash on delivery** or **Pay online** is the
+go-ahead: there is no "Before I start" step any more. The screen shows what is being ordered, where it goes and the most it
+may come to, the steps with the ones done ticked (open the restaurant, add the items, checkout, the saved address, cash on
+delivery, place it), the line "You don't need to do anything", and Stop.
+
+**In stretches, with no new app.** The phone's unseen SiteView gives up 25 seconds after it opens, so the order is done in
+stretches of about eight seconds' work: each opens the site where the last stopped, puts back what the scripts had kept (their
+sessionStorage), runs, and reports to `POST …/order/run/:id/stretch`; the server keeps the run (`OrderRuns`, in memory, a few
+hours) and the screen draws the next. A stretch fills the cart (the cart filler) or works the checkout (the checkout), never
+both, because the phone takes no script over 20,000 characters (`compact` takes out comment lines and indents; a test holds
+every stretch under the limit). Between stretches the marks of which buttons were pressed on which page are dropped, so a way
+through a page can be pressed again on a page opened afresh; what was added, how long a dish has been looked for, and the
+moment of the last press are kept.
+
+**Nothing twice, nothing blind.** A stretch reports a few seconds after the last press, whatever its time, so the press is
+never lost with the tab. A stretch that comes back with nothing (`…/failed`), or with a report off the site, may have pressed
+what the server never heard of: the run stops there (`stuck`) and is never tried again blind. Runs live in this server's
+memory: after the first stretch the screen is "going" (`going=1`, so it asks with `resume`), and an order the server no longer
+has (it restarted) is never started again, for its cart may already hold what was added. The screen says "I lost track of
+this order partway" and offers the site.
+
+**When they are asked**, and only then, with one button:
+* **A dish is gone** (`missing`): "Gulab Jamun isn't available right now", with **Order the rest** (`…/without`: the items
+  become what is in the cart and the checkout goes on from it) or Stop.
+* **Signed out** (`signin`: a password box, or a page that says it is a sign-in with a box to type in, twice in a row, before
+  the address step): **Sign in to Swiggy**, then **Carry on** (`…/again`, from the order's own start).
+* **Paying online** (`pay`): **Pay on Swiggy** opens the site's payment page, the whole screen, for them to pay.
+* **The last press is theirs** (`ready`: placing is switched off, `SITE_COD_PLACE`; or the total, cash on delivery or the
+  total's limit could not be confirmed): **Finish on Swiggy** opens the site where it stopped. With `SITE_COD_PLACE` off,
+  every cash-on-delivery order ends here.
+* **Stuck** (it could not get through, or a stretch failed): the same, with the reason in a line.
+
+Placed, it says **Order placed** with what the site took, notes it in "Done for you" (`/placed`) and offers Done. A phone without
+`SiteViewWait`, and the window, get the order as before (§3, §3b), the site now the whole screen (docs/sites.md). Tests:
+`tests/site-work.test.ts` (whole orders in a real Chromium on a fixture restaurant, a fresh tab each stretch),
+`sites-order-screens.test.ts`, `site-dossier-routes.test.ts`.
+
 ## 4. The page: Ready for you, Done for you
 
 `bots.site.portrait` (screens/sites/forYou.ts), one per site, the same for every kind:
