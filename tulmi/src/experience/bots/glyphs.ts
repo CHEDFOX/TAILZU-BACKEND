@@ -82,6 +82,8 @@ export const ICONS = {
   balloons: circ(6.4, 7.1, 2.7) + circ(17.6, 7.1, 2.7) + circ(12, 4.8, 2.7)
     + "M6.4 9.8C7.6 13.4 10.6 15.6 12 18.6M17.6 9.8C16.4 13.4 13.4 15.6 12 18.6M12 7.5C12.5 11.8 11.6 15.4 12 18.6"
     + "M10.6 20.4c1-1.4 1.8-1.4 2.8 0",
+  // One balloon on its string: Talk's chats (the head's button, shell/modeHead.ts). The tab's three are every bot; one is a chat.
+  balloon: "M12 3.5c-3.5 0-6 2.7-6 6.1 0 3.7 3 6.8 6 7.4 3-.6 6-3.7 6-7.4 0-3.4-2.5-6.1-6-6.1zM10.9 18.7 12 17l1.1 1.7zM12 18.7c-1.3 1 1.3 1.7 0 2.8",
 } as const;
 export type IconName = keyof typeof ICONS;
 

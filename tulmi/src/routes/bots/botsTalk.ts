@@ -1,7 +1,7 @@
 /**
  * Bots app · TALK: the one screen, and its one thread (docs/talk-door.md; the screen is experience/bots/screens/bots/talkDoor.ts).
  *
- *   GET    /v1/botsapp/talk?limit=     -> { turns, session, people, commands, in: null } the chat oldest first, and what "/" and "@" offer
+ *   GET    /v1/botsapp/talk?limit=     -> { turns, session, sessions, people, commands, in: null } the current chat oldest first, every chat, and what "/" and "@" offer
  *   POST   /v1/botsapp/talk { message, bot?, to?, session?, streamId?, attachments?, tz?, clientId?, typedAt?, mode? }
  *                                      -> { turns, shell }                            one message, done, and kept on the chat
  *                                         mode "voice" (the talking screen) adds { spoken, shown, more } (botsBots/talkSpoken.ts)
@@ -10,8 +10,8 @@
  * XOBE IS THE ONE DOOR. Talk is Xobe's chat, and there is no other here: no bot is picked to talk to, every message comes
  * to Xobe and Xobe routes it to the bot whose workflow it is (bots/door.ts), in this one thread. `in` (the bot a switcher
  * once chose) is no longer read: a screen or link that still sends it is answered by Xobe, as anything else is. It is the
- * WHOLE chat, every session of it, oldest first: nobody starts a new one. A session still begins and ends
- * (botsBots/sessions.ts), and the screen draws a line where one does.
+ * CURRENT chat (the session last touched), oldest first, with every chat listed (`sessions`) for the head's balloon card,
+ * which carries one on or starts one (routes/bots/botsBots.ts session/:id/here, sessions/talk); "/new" starts one too.
  *
  * WHAT THIS IS, AND WHAT IT IS NOT. It is NOT another brain. Every message goes through the door that already exists
  * (`POST /v1/shell/ask` -> `POST /v1/ask`: the front door's rules, its picking of a bot, its guards, its budgets, its
@@ -60,6 +60,8 @@ export const TALK_SLUG = "talk";
 
 /** The most turns one read of the thread hands back (the chat's own limit; botsBots/chat.ts CHAT_KEEP caps it again). */
 const TURNS = 40;
+/** The most chats Talk's GET lists for the head's card (shell/modeHead.ts SESSIONS_SHOWN). */
+const CHATS_LISTED = 30;
 const MESSAGE_MAX = 2000;
 
 export interface TalkRoutesParts {
@@ -211,16 +213,22 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const q = req.query as { limit?: unknown; session?: unknown } | undefined;
       const want = Number(q?.limit ?? TURNS);
       const limit = Number.isFinite(want) ? Math.max(1, Math.min(Math.round(want), TURNS)) : TURNS;
-      // THE WHOLE CHAT, every session of it (chat.recent): one chat each, throughout. The screen draws a line where a session
-      // begins (experience/bots/screens/bots/parts.ts threadBreak), which is all a session is to the person now.
+      // THE CURRENT CHAT: the session last touched (sessions.ts current), which is where what is said next goes. The head's
+      // balloon lists every chat (`sessions`), and carrying one on or starting one makes it the current one, so this read
+      // follows. With no session yet (nothing said, or only before sessions existed), the turns as they were kept.
       //
       // `session` reads one session alone, for a link to it from search; an id that is not this person's simply has no turns
       // (ofSession matches on user_id as well), so nothing of anyone else's can be read by naming it.
       const asked = typeof q?.session === "string" && q.session ? q.session : "";
-      const people = await peopleList(s.user.id);
-      const turns = asked ? await s.chat.ofSession(s.user.id, asked, limit) : await s.chat.recent(s.user.id, TALK_SLUG, limit);
+      const [people, list] = await Promise.all([
+        peopleList(s.user.id),
+        parts.sessions.list(s.user.id, TALK_SLUG, CHATS_LISTED).catch(() => []),
+      ]);
+      const showing = asked || list[0]?.id || "";
+      const turns = showing ? await s.chat.ofSession(s.user.id, showing, limit) : await s.chat.recent(s.user.id, TALK_SLUG, limit);
+      const sessions = list.map((x) => ({ id: x.id, title: x.title, startedAt: x.startedAt, touchedAt: x.touchedAt }));
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
-      return reply.send({ turns, session: asked || null, people, commands: TALK_COMMANDS, in: null });
+      return reply.send({ turns, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -287,13 +295,18 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const read = readTalk(said, { bots: mine, bot: b.bot, to: person?.name });
       // What was said just before in this thread: so a follow-up is read as one, by the order path and by the door alike.
       // The whole thread is read once: its last turns as they are, and all of it for the outline a long talk is covered by.
-      const all = await (session ? s.chat.ofSession(s.user.id, session, CHAT_KEEP) : s.chat.recent(s.user.id, TALK_SLUG, CHAT_KEEP)).catch(() => [] as ChatTurn[]);
+      // The chat it goes into: the one named, else the current one (as keepDoor files it), so the context is that chat's own.
+      const into = session ?? (await parts.sessions.list(s.user.id, TALK_SLUG, 1).catch(() => []))[0]?.id ?? null;
+      const all = await (into ? s.chat.ofSession(s.user.id, into, CHAT_KEEP) : s.chat.recent(s.user.id, TALK_SLUG, CHAT_KEEP)).catch(() => [] as ChatTurn[]);
       const before = all.slice(-6);
       // AN ANSWER TO A BOT'S OWN QUESTION GOES BACK TO THAT BOT, unless they named another with "/" or the chip.
       const asker = read.by === "any" && !read.command ? askedBy(before, said, picksTurn, mine) : "";
 
-      // "/new", from habit: every chat is one now, so it starts nothing — and, being Talk's own, it is never asked of a model.
-      if (read.command === "new") return reply.send({ turns: [], session: null });
+      // "/new": a new chat, as the card's Start new — and, being Talk's own, it is never asked of a model.
+      if (read.command === "new") {
+        const fresh = await parts.sessions.open(s.user.id, TALK_SLUG);
+        return reply.send({ turns: [], session: fresh.id });
+      }
       // With no words of their own (or only "/plan"), the bot is told what came, so the file is the question.
       const message = read.message || (files.length ? filesLine(files) : "");
       if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });

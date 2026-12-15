@@ -153,9 +153,8 @@ by their username: Spaces' own search as it is typed, and Spaces' own door to ad
 screen refreshes; asked, once they say yes. Only where Spaces is on, and for a build that declares `MentionAdd` and draws an
 overlay card (`BotsMotion`); anything else keeps the words (`talkDoor.ts` `addPersonCard`).
 
-**Talk's own names.** None are offered now (`TALK_COMMANDS` is empty): every chat is one chat throughout (section 4), so
-there is nothing to start afresh. `/new`, typed from habit, is still Talk's own (`TALK_KEPT`) — never sent to a model, never
-read as a bot — and it starts nothing.
+**Talk's own names.** None are offered (`TALK_COMMANDS` is empty). `/new` is still Talk's own (`TALK_KEPT`) — never sent to
+a model, never read as a bot — and it starts a new chat, as the head's balloon card's Start new does (section 4).
 
 ## 3. What draws in the chat
 
@@ -323,10 +322,16 @@ stay**: "/plan …" names a bot (answered in Xobe's thread), "@Mom" names a pers
   works out WHICH project from the words (section 6d): nobody opens a project first. The answer is the job card. Its own pages
   (projects, jobs) are still places, reached from those cards.
 
-**Every chat is still one chat, throughout.** Nobody starts a new one. A session still begins and ends underneath
-(`botsBots/sessions.ts`), and the chat draws **a dotted line where one began**, with when ("Today, 5:40 pm")
-(`screens/bots/parts.ts threadBreak`: a turn of another session than the one before it, or one after a silence longer than
-`GAP_MS`; a plain day rule where the day changes).
+**Xobe's chats: the balloon (15 Dec).** Talk shows the **current chat** (the session last touched,
+`botsBots/sessions.ts`). At the head's right edge, on Talk only, a button with one balloon (`glyphs.ts balloon`) opens
+**Your chats** (`shell/modeHead.ts chatsCard`): every chat with Xobe, newest first, named from its first words, with when
+it was last going and a tick on the one on screen, and **Start new**. A chat tapped is carried on
+(`POST /v1/botsapp/bots/session/:id/here`) and Start new opens one (`POST /v1/botsapp/bots/sessions/talk`); either makes it
+the current one, Talk refreshes onto it, and what is said next goes there. A chat nothing has been said in is not listed, and
+while Talk is on one, Start new makes no other. It is an overlay card where the build draws one (`BotsMotion`), a plain card
+under the head elsewhere. With the face at the top centre, an empty box as wide as the balloon on the left keeps the face at
+the screen's middle, where the launch lands. Within a chat a dotted line still marks a long silence and a rule the day
+(`screens/bots/parts.ts threadBreak`).
 
 ## 5. The thread
 
@@ -348,8 +353,10 @@ answer. A turn with neither words nor anything done is the one case there is not
 Sessions work as they do everywhere (`botsBots/sessions.ts`): a message joins the one last touched, and nothing is
 deleted. Clearing is the person's own to do.
 
-**The read is the whole chat** (`chat.recent`, every session of it, oldest first, the last forty turns), and the screen
-draws a line where each session began (section 4). `?session=` still reads one session alone, for a link to it.
+**The read is the current chat** (`chat.ofSession` of the session last touched, oldest first, the last forty turns; the
+turns as kept when there is no session yet), with `sessions` (the last thirty chats) for the balloon card, and a message
+with no session named is read in, and kept to, that chat (section 4). `?session=` still reads one session alone, for a link
+to it.
 
 ### 5a. Sending on the phone: one chat, going on in one place (12 Dec)
 
@@ -392,7 +399,7 @@ chat.keepDoor       both turns on the thread, with `by`, `did` and the drawing
 
 | Route | |
 |---|---|
-| `GET /v1/botsapp/talk?limit=&in=&session=` | the whole chat oldest first — Xobe's, or with `in` that bot's own (`in` comes back: the bot, or null for one that is not theirs) — and who "@" offers |
+| `GET /v1/botsapp/talk?limit=&session=` | the current chat oldest first, every chat (`sessions`) for the balloon card, and who "@" offers (`in` is always null) |
 | `POST /v1/botsapp/talk` | one message, done, and kept: in Xobe's chat, or with `in` in that bot's |
 | `DELETE /v1/botsapp/talk` | start Xobe's over |
 

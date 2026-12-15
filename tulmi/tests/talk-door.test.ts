@@ -335,33 +335,44 @@ describe("the Talk door", () => {
     });
   });
 
-  it('"/new" starts nothing and asks nothing: the chat stays one', async () => {
+  it('"/new" starts a new chat and asks nothing: Talk then shows it, and what is said next goes there', async () => {
     const t = served();
     await t.say({ message: "first" });
     const asked = t.asked.length;
     const r = await t.say({ message: "/new" });
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ turns: [], session: null });
+    expect(r.json().turns).toEqual([]);
+    expect(typeof r.json().session).toBe("string");
     expect(t.asked).toHaveLength(asked);
+    expect(((await t.read()).json().turns as unknown[])).toEqual([]);
     await t.say({ message: "second" });
-    const texts = ((await t.read()).json().turns as Array<{ text: string }>).map((x) => x.text);
-    expect(texts).toEqual(["first", "Three things tomorrow.", "second", "Three things tomorrow."]);
-    // And there is no door to a new one any more.
+    const j = (await t.read()).json();
+    expect((j.turns as Array<{ text: string }>).map((x) => x.text)).toEqual(["second", "Three things tomorrow."]);
+    expect(j.session).toBe(r.json().session);
+    // The first chat is kept, and listed for the head's balloon card, newest first.
+    expect((j.sessions as Array<{ title: string }>).map((x) => x.title)).toEqual(["second", "first"]);
+    // And there is no door to a new one but these.
     expect((await t.app.inject({ method: "POST", url: "/v1/botsapp/talk/new", headers: who })).statusCode).toBe(404);
   });
 
-  it("reads the WHOLE chat, every session of it — a session is a line on the screen, not a page", async () => {
+  it("reads the CURRENT chat, and lists every chat for the balloon card", async () => {
     const t = served();
     await t.say({ message: "first" });
-    // A second session (an older build's "+" made them): its turns are read with the first's, in order.
+    const first = (await t.read()).json().session as string;
+    // A second chat (the card's Start new): Talk shows it alone, and lists both.
     const second = await t.sessions.open(U, TALK_SLUG);
     await t.say({ message: "second", session: second.id });
     const j = (await t.read()).json();
-    expect((j.turns as Array<{ text: string }>).map((x) => x.text)).toEqual(["first", "Three things tomorrow.", "second", "Three things tomorrow."]);
-    expect(new Set((j.turns as Array<{ session: string }>).map((x) => x.session)).size).toBe(2);
-    expect(j.session).toBeNull();
+    expect((j.turns as Array<{ text: string }>).map((x) => x.text)).toEqual(["second", "Three things tomorrow."]);
+    expect(j.session).toBe(second.id);
+    expect((j.sessions as Array<{ id: string }>).map((x) => x.id)).toEqual([second.id, first]);
     expect(j.in).toBeNull();
-    // One session alone still reads, for a link to it; nothing was deleted or moved.
+    // Carrying the first on makes it current again, and Talk follows (nothing was deleted or moved).
+    await t.sessions.touch(U, first);
+    const back = (await t.read()).json();
+    expect((back.turns as Array<{ text: string }>).map((x) => x.text)).toEqual(["first", "Three things tomorrow."]);
+    expect(back.session).toBe(first);
+    // One session alone still reads, for a link to it.
     const one = (await t.read({ session: second.id })).json();
     expect((one.turns as unknown[]).length).toBe(2);
     expect(one.session).toBe(second.id);
@@ -1155,6 +1166,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     ({ client, can: { has }, live: { bots: BOTS, now: 0 }, user: { id: U } }) as never;
   // Everything but the face you can turn: these pin the BotFaces head with its plain picture (TurnFace is pinned below).
   const bf = (c: string) => c !== "TurnFace";
+  const released3 = (c: string) => c !== "BotFaces" && c !== "TurnFace";
   const assets = (n: unknown) => walk(n as never).filter((x) => x.type === "Image").map((x) => (x.props?.source as { asset?: string } | undefined)?.asset);
   const labelsOf = (n: unknown) => walk(n as never).map((x) => x.props?.accessibilityLabel).filter(Boolean);
 
@@ -1235,6 +1247,37 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(lintTree(head)).toEqual([]);
     // The window keeps the name plate, whatever it says.
     expect(JSON.stringify(modeHead(ctxOf(released, "desktop"), "talk"))).toContain('"accessibilityLabel":"Xobe"');
+  });
+
+  it("the balloon at the head's right edge opens the card of chats, on Talk only: each chat carries on, Start new starts one", async () => {
+    const { modeHead, SESSIONS_OPEN } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const all = () => true;
+    const list = [
+      { id: "s2", title: "Plan three days in Goa", startedAt: 5, touchedAt: 9 },
+      { id: "s0", title: "", startedAt: 3, touchedAt: 3 },
+      { id: "s1", title: "Why is login slow", startedAt: 1, touchedAt: 2 },
+    ];
+    // Without the chats (any other screen) there is no balloon.
+    expect(labelsOf(modeHead(ctxOf(all), "talk"))).not.toContain("Your chats");
+    for (const ctx of [ctxOf(all), ctxOf(bf), ctxOf(released3), ctxOf(all, "desktop")]) {
+      const head = modeHead(ctx, { mode: "talk", sessions: { list, current: "s2" } });
+      const json = JSON.stringify(head);
+      expect(labelsOf(head)).toContain("Your chats");
+      expect(json).toContain(`"path":"${SESSIONS_OPEN}"`);
+      // The one on screen is ticked and only closes the card; another is carried on; an unnamed (empty) one is not listed.
+      expect(labelsOf(head)).toEqual(expect.arrayContaining(["Plan three days in Goa, open now", "Open Why is login slow"]));
+      expect(json).toContain("/v1/botsapp/bots/session/s1/here");
+      expect(json).not.toContain("/session/s0/here");
+      expect(json).toContain("/v1/botsapp/bots/sessions/talk");
+      expect(json).toContain("Start new");
+      expect(lintTree(head)).toEqual([]);
+    }
+    // With the face in the middle, a space as wide as the balloon on the left keeps the face at the screen's middle.
+    const row = modeHead(ctxOf(bf), { mode: "talk", sessions: { list, current: "s2" } }).children![0]!;
+    expect(row.children!.length).toBe(5);
+    // On an empty chat, Start new is that chat: it makes no other.
+    const empty = JSON.stringify(modeHead(ctxOf(all), { mode: "talk", sessions: { list, current: "s0" } }));
+    expect(empty).not.toContain("/v1/botsapp/bots/sessions/talk");
   });
 
   it("with the gesture and motion blocks, the head turns in 3D from the server: a still box takes a drag (no tap: nothing to pick), the drag picks the rendered angle, and it springs home", async () => {

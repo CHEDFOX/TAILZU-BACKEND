@@ -1,18 +1,21 @@
 /**
- * THE HEAD OF TALK: XOBE, and nothing to pick (docs/talk-door.md section 4).
+ * THE HEAD OF TALK: XOBE, no bot to pick, and its chats (docs/talk-door.md section 4).
  *
  * XOBE IS THE ONE DOOR. There is no switcher and no card of bots: every message goes to Xobe, and Xobe routes it to the bot
  * whose workflow it is (bots/door.ts; "/" in the box still names one, "@" a person). A bot's own page still opens from
  * where it always did, and its doorway opens Xobe. So the head only says who this is: Xobe (its black head and its name, or
  * on a phone that draws the faces, its face at the top centre, which a finger turns). It is not a button: there is nowhere
- * else to go from it. Xode has no head of its own and no switch to it: it is one of the bots Xobe routes to, and its pages
+ * else to go from it. At the row's right edge, on Talk only, one balloon opens the card of Xobe's chats (chatsCard). Xode has no head of its own and no switch to it: it is one of the bots Xobe routes to, and its pages
  * (projects, jobs) are ordinary pages with a back arrow to Xobe.
  */
 import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
-  type BotsCtx, C, DESK_COLUMN, box, col, grow, labelled, row, hasBlock, text, toTab,
+  type BotsCtx, C, DESK_COLUMN, botCard, box, call, canMove, canScroll, card, col, grow, icon, labelled, meta, row, hasBlock,
+  scrollBox, seq, text, toTab, when, button,
 } from "../../kit.js";
+import { cardBack } from "../firstRun/parts.js";
+import { agoWords } from "../bots/wallParts.js";
 import { colourNameOf } from "../../palette.js";
 import { avatarOf, colorOf } from "./parts.js";
 
@@ -430,8 +433,83 @@ export function pinnedHead(ctx: BotsCtx, head: Node): Node {
     : col([head], { paddingTop: HEAD.padTop, paddingHorizontal: HEAD.padX, flexShrink: 0, backgroundColor: C.paper });
 }
 
-/** Talk's head. `dots`: the name plate, even for a build that draws the face (where the face would not be where the launch lands). */
-export interface HeadOn { mode: Mode; dots?: boolean }
+/** One of Talk's chats (botsBots/sessions.ts Session), as Talk's GET sends them for the head's card. */
+export interface TalkSession { id: string; title: string; startedAt: number; touchedAt: number }
+
+/**
+ * Talk's head. `dots`: the name plate, even for a build that draws the face (where the face would not be where the launch lands).
+ * `sessions`: Talk's chats, newest first, and the one Talk is showing: the head then has its balloon button and the card.
+ */
+export interface HeadOn { mode: Mode; dots?: boolean; sessions?: { list: TalkSession[]; current: string | null } }
+
+/** Where the card of chats is open: page state. */
+export const SESSIONS_OPEN = "talkChatsOpen";
+/** The most chats the card lists (the store keeps more; search finds them). */
+export const SESSIONS_SHOWN = 30;
+const openChats: ActionSpec = { kind: "setState", path: SESSIONS_OPEN, value: true };
+const shutChats: ActionSpec = { kind: "setState", path: SESSIONS_OPEN, value: false };
+/** The session routes (routes/bots/botsBots.ts): carry one on, or start one. Talk reads the current one, so a refresh shows it. */
+const SESSION_HERE = (id: string): string => `/v1/botsapp/bots/session/${encodeURIComponent(id)}/here`;
+const SESSIONS_NEW = "/v1/botsapp/bots/sessions/talk";
+const reload: ActionSpec = { kind: "refresh" };
+const failed: ActionSpec = { kind: "toast", message: "That didn't go through. Try again.", tone: "error" };
+
+/**
+ * THE BALLOON: one balloon on its string, at the head's right edge, which opens the card of chats. Only on Talk (Xobe's tab):
+ * modeHead draws it only when it is given the chats, and only Talk gives them.
+ */
+function chatsButton(): Node {
+  return labelled(box([icon("balloon", { size: 20, color: C.ink })], {
+    width: HEAD.button, height: HEAD.button, borderRadius: HEAD.button / 2, alignItems: "center", justifyContent: "center",
+    borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, flexShrink: 0,
+  }, openChats), "Your chats");
+}
+
+/** One chat in the card: its name (from its first words), when it was last going, and a tick on the one Talk is showing. */
+function chatLine(ctx: BotsCtx, s: TalkSession, here: boolean): Node {
+  const name = s.title.trim() || "New chat";
+  const go: ActionSpec = call("POST", SESSION_HERE(s.id), {}, { ok: reload, fail: failed });
+  return labelled(row([
+    col([
+      text(name, { size: 15, weight: here ? 600 : 500, lineHeight: 20, lines: 1 }),
+      meta(agoWords(s.touchedAt, ctx.live.now, ctx.tzOffsetMinutes), { size: 12, lines: 1 }),
+    ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+    ...(here ? [icon("check", { size: 18, color: C.ink })] : []),
+  ], { gap: 12, alignItems: "center", minHeight: 52, paddingVertical: 6 }, here ? shutChats : seq(shutChats, go)), here ? `${name}, open now` : `Open ${name}`);
+}
+
+/**
+ * THE CARD OF CHATS: every chat with Xobe, newest first, the one on screen ticked, and Start new. A chat tapped becomes the
+ * current one (session/:id/here) and Talk, which shows the current one, refreshes onto it; Start new opens a session, which is
+ * then the current one, so Talk refreshes empty and what is said next goes there. Over the screen where the build draws an
+ * overlay card, with its way out at the top; under the head in a plain card elsewhere, so every build has it.
+ */
+function chatsCard(ctx: BotsCtx, on: NonNullable<HeadOn["sessions"]>): Node[] {
+  const desk = ctx.client === "desktop";
+  // A chat nothing has been said in yet has no name (sessions.ts names it from the first words): it is not listed, and while
+  // Talk is on one, Start new is that one, so a second tap never makes a pile of empty chats.
+  const fresh = on.list.some((s) => s.id === on.current && !s.title.trim());
+  const startNew = button("Start new", fresh ? shutChats : seq(shutChats, call("POST", SESSIONS_NEW, {}, { ok: reload, fail: failed })), { icon: "plus", size: "md", wide: true });
+  const shown = on.list.filter((s) => s.title.trim()).slice(0, SESSIONS_SHOWN);
+  const lines = shown.length
+    ? shown.map((s) => chatLine(ctx, s, s.id === on.current))
+    : [meta("Nothing said yet. What you say starts your first chat.", { size: 13 })];
+  const list = lines.length > 6 && canScroll(ctx) ? scrollBox(lines, { maxHeight: desk ? 420 : 360, gap: 2 }) : col(lines, { gap: 2 });
+  if (canMove(ctx)) {
+    return [when({ truthy: SESSIONS_OPEN }, botCard([cardBack(shutChats, "Close"), col([
+      text("Your chats", { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }),
+      list,
+      startNew,
+    ], { gap: 12, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 16 })], {
+      kind: "custom", color: C.ink, stageHeight: 72, overlay: true, width: desk ? 380 : 340, label: "Your chats", onLeave: shutChats,
+    }))];
+  }
+  return [when({ truthy: SESSIONS_OPEN }, card([
+    row([text("Your chats", { size: 17, weight: 600, lineHeight: 22 }), grow(), labelled(row([icon("close", { size: 18, color: C.meta })], { minHeight: 36, minWidth: 36, alignItems: "center", justifyContent: "center" }, shutChats), "Close")], { alignItems: "center" }),
+    list,
+    startNew,
+  ], { gap: 8 }))];
+}
 
 /** Xobe's own Blip: the black head ("tailzu", art.ts BOT_INK), the one under every answer Xobe gives itself. */
 const XOBE = "tailzu";
@@ -490,9 +568,12 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const o: HeadOn = typeof on === "string" ? { mode: on } : on;
   const desk = ctx.client === "desktop";
   const centred = !o.dots && botFacesOn(ctx) ? centreFace(ctx) : null;
+  // The balloon, at the right edge, on Talk only; with the face in the middle, a space as wide on the left keeps it there.
+  const chats = o.sessions ? chatsButton() : null;
+  const twin = chats ? [box([], { width: HEAD.button, height: HEAD.button, flexShrink: 0 })] : [];
   // The row is padded alike on both sides (pinnedHead), so two equal grows put the slot's middle at the screen's middle.
   const head = centred
-    ? row([grow(), centred, grow()], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
-    : row([nameplate(ctx)], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
-  return col([head], { gap: 8 });
+    ? row([...twin, grow(), centred, grow(), ...(chats ? [chats] : [])], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
+    : row([nameplate(ctx), ...(chats ? [grow(), chats] : [])], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+  return col([head, ...(o.sessions ? chatsCard(ctx, o.sessions) : [])], { gap: 8 });
 }

@@ -22,8 +22,10 @@
  *
  * XOBE IS THE ONE DOOR (docs/talk-door.md section 4). There is no picking a bot here: no switcher, no bot's own chat in
  * Talk's place. Every message goes to Xobe, and Xobe routes it to the bot whose workflow it is (bots/door.ts). "/" in the
- * box still names a bot and "@" a person; either way the answer lands in this one thread. Nobody starts a new chat; a
- * session is a line, not a page.
+ * box still names a bot and "@" a person; either way the answer lands in this one thread.
+ *
+ * CHATS: Talk shows the current chat (the session last touched). The head's balloon opens the card of every chat, to carry
+ * an older one on or start a new one (shell/modeHead.ts chatsCard); either way Talk refreshes onto it.
  *
  * XODE ANSWERS HERE TOO. Asking for something in a project in plain language goes to Xode by the same route, and the answer
  * is the job card, which opens the job.
@@ -66,7 +68,7 @@ import type { OrderOption } from "../../../../sites/history/types.js";
 import { nameOf, avatarOf } from "../shell/parts.js";
 // Home's asks, drawn here because this is the screen the app opens on (see TalkData.notices).
 import { homeNotices } from "../shell/home.js";
-import { botFace, botFacesOn, modeHead, pinnedHead } from "../shell/modeHead.js";
+import { botFace, botFacesOn, modeHead, pinnedHead, type TalkSession } from "../shell/modeHead.js";
 import { WELCOME_CARD_AFTER, WELCOME_STATE, afterWelcome, fadeInWithBox, talkFrame, welcomeFrame, welcomeMoves } from "./talkWelcome.js";
 import { type DeletionState, DELETION_PATH } from "../accountGrace.js";
 import { type AiConsent, AI_CONSENT_PATH } from "../firstRun/aiConsentCard.js";
@@ -127,7 +129,9 @@ export const TALK_TURNS = 40;
 /** What the screen reads: the thread, who "@" offers, and the cards for the newest answer that found something. */
 export interface TalkData {
   turns?: ChatTurn[];
+  /** The chat Talk is showing (the current session), and every chat, newest first, for the head's card (shell/modeHead.ts). */
   session?: string | null;
+  sessions?: TalkSession[];
   people?: Array<{ id: string; name: string; bot?: unknown }>;
   /** The everyday tools' cards for the newest answer that has any (GET /v1/everyday/finds/:id), as the Ask page reads them. */
   finds?: { turn: string; cards: Card[] } | undefined;
@@ -709,9 +713,9 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
  * the thread is what the screen is for, and a header that took a third of the first screen (Home's does, on purpose) would
  * push the conversation off it.
  */
-function head(ctx: BotsCtx): Node {
-  // The same row Xode opens with, so the head never moves (shell/modeHead.ts).
-  return modeHead(ctx, "talk");
+function head(ctx: BotsCtx, d: TalkData): Node {
+  // The balloon and its card of chats, wherever the thread was read (a screen that could not read it has nothing to list).
+  return modeHead(ctx, d.down ? "talk" : { mode: "talk", sessions: { list: d.sessions ?? [], current: d.session ?? null } });
 }
 
 // ===================================================================== the page
@@ -756,7 +760,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
     // The head carries the notifications check where that ask is due, as Home's does (n.head), and stays over the scroll on
     // both clients (shell/modeHead.ts pinnedHead). During the hello there is only the bot: the head comes in with the box (it
     // keeps its room meanwhile, so he never moves).
-    pinned: [pinnedHead(ctx, moving ? fadeInWithBox(n.head(head(ctx))) : n.head(head(ctx)))],
+    pinned: [pinnedHead(ctx, moving ? fadeInWithBox(n.head(head(ctx, data))) : n.head(head(ctx, data)))],
     body: [
       // The deletion notice comes before anything else and nothing else asks while it is up (homeNotices' own rule).
       ...n.leaving,
