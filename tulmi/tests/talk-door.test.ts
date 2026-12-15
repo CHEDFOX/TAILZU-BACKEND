@@ -211,6 +211,21 @@ describe("the Talk door", () => {
     expect(turns[1]).toMatchObject({ text: "", did: { job: TALK_JOB } });
   });
 
+  it("an answer that asked them to connect GitHub keeps the button and is marked, so the ask is picked up once they do", async () => {
+    const t = served({
+      answer: () => ({
+        status: 200,
+        body: {
+          decision: { intent: "answer", route: "reply", connect: "github" }, result: { text: "Round once.\n\nConnect GitHub and I'll pick this up.", paise: 3 },
+          answer: { opens: [{ label: "Connect GitHub", url: "x0-open:code.connect" }] },
+        },
+      }),
+    });
+    await t.say({ message: "the cart rounds 99.5 down, fix it" });
+    const turns = (await t.read()).json().turns as Array<Record<string, unknown>>;
+    expect(turns[1]).toMatchObject({ did: { connect: "github" }, opens: [{ label: "Connect GitHub", url: "x0-open:code.connect" }] });
+  });
+
   it("a bot made from Talk keeps its card on the turn: its questions, or the bot made", async () => {
     const made = { kind: "made", slug: "rent-keeper", name: "Rent keeper", said: ["Made Rent keeper.", "Reminder: on the 1st of every month at 9 am."] };
     const t = served({

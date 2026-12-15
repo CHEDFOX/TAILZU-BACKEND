@@ -55,7 +55,7 @@ type Fake = InstanceType<typeof FakeGithub>;
 type Store = InstanceType<typeof MemoryCodeStore>;
 
 /** The routes on a bare Fastify, with a fake GitHub behind them. */
-async function rig(o: { webhookSecret?: string | null; github?: boolean; signin?: "on" | "off" | "unset" } = {}) {
+async function rig(o: { webhookSecret?: string | null; github?: boolean; signin?: "on" | "off" | "unset"; resume?: { pending(u: string): Promise<boolean>; connected(u: string): Promise<boolean> } } = {}) {
   const fake: Fake = new FakeGithub(KEYS);
   const store: Store = new MemoryCodeStore(() => fake.clock.t);
   const code = createCode({
@@ -68,7 +68,7 @@ async function rig(o: { webhookSecret?: string | null; github?: boolean; signin?
     fetchFn: fake.fetchFn, now: () => fake.clock.t,
   });
   const app = Fastify();
-  registerCodeRoutes(app, { rateLimit: RL, code });
+  registerCodeRoutes(app, { rateLimit: RL, code, ...(o.resume ? { resume: () => o.resume! } : {}) });
   await app.ready();
   const call = (user: string | null, method: "GET" | "POST" | "DELETE", url: string, payload?: unknown) =>
     app.inject({ method, url, ...(user ? { headers: who(user) } : {}), ...(payload !== undefined ? { payload: payload as object } : {}) });
@@ -246,6 +246,26 @@ describe("connecting GitHub", () => {
     });
     // It is alice's and nobody's else.
     expect((await r.call("bob", "GET", "/v1/code/github")).json().installations).toEqual([]);
+    await r.app.close();
+  });
+
+  it("picks up what they asked in Talk once connected, and the page says so (botsBots/talkResume.ts)", async () => {
+    const picked: string[] = [];
+    let waiting = true;
+    const r = await rig({ resume: { pending: async (u) => u === "alice" && waiting, connected: async (u) => { picked.push(u); return true; } } });
+    r.fake.addInstall(101, "alice", { selection: "all" });
+    r.fake.addPerson("code-1", "gho_alice", [101]);
+    const { installUrl } = (await r.call("alice", "POST", "/v1/code/github/connect", {})).json();
+    const back = await r.app.inject({ method: "GET", url: `/v1/code/github/callback?code=code-1&installation_id=101&setup_action=install&state=${encodeURIComponent(parse(installUrl))}` });
+    expect(back.statusCode).toBe(200);
+    expect(back.body).toContain("Xode is picking up what you asked for.");
+    await new Promise((ok) => setImmediate(ok));
+    expect(picked).toEqual(["alice"]);
+    // Nothing waiting: the plain page, nothing picked up.
+    waiting = false;
+    const again = await r.app.inject({ method: "GET", url: `/v1/code/github/callback?code=code-1&installation_id=101&setup_action=install&state=${encodeURIComponent(parse((await r.call("alice", "POST", "/v1/code/github/connect", {})).json().installUrl))}` });
+    expect(again.body).not.toContain("picking up");
+    expect(picked).toEqual(["alice"]);
     await r.app.close();
   });
 

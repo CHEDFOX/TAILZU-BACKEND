@@ -85,6 +85,8 @@ export interface Front {
   dispatch(decision: Decision, message: string, ctx: FrontCtx, o?: DispatchOptions): Promise<{ id: string | null; result: FrontResult }>;
   /** decide, then dispatch. */
   ask(message: string, ctx: FrontCtx, o?: DispatchOptions): Promise<{ id: string | null; decision: Decision; result: FrontResult }>;
+  /** Forget what is kept about their projects and repos (GitHub just connected): the next message reads them afresh. */
+  forget(userId: string): void;
   /** What the person did with an answer: closed or kept its visual, a thumb. False when it is not theirs. */
   feedback(userId: string, id: string, outcome: Outcome): Promise<boolean>;
   /** What is attached, read the way the front door reads it (once, by SHA-256, only the part that matters): for a bot with the Files skill (docs/bots.md). */
@@ -245,6 +247,7 @@ export function createFront(o: FrontOptions = {}): Front | null {
       userId, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })),
       { question, lang: "en", budget: { maxPaise: opts.maxPaise }, model: { ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}), userId, ...(opts.signal ? { signal: opts.signal } : {}) } },
     )),
+    forget(userId) { lists.delete(userId); },
     async feedback(userId, id, outcome) {
       if (!(PERSON_OUTCOMES as readonly string[]).includes(outcome)) return false;
       const ok = await store.setOutcome(userId, id, outcome);

@@ -85,6 +85,11 @@ export interface TurnDid {
   research?: string;
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
   made?: string;
+  /**
+   * The answer asked them to connect GitHub to do this (front/decide.ts `connect`): once they do, the ask before it is picked up
+   * by itself (botsBots/talkResume.ts), while this is still the newest turn.
+   */
+  connect?: "github";
 }
 
 export interface ChatTurn {
@@ -218,7 +223,8 @@ function didOf(v: unknown): TurnDid | null {
   const made = typeof o.made === "string" && o.made.length <= 6000 && o.made.startsWith("{") ? o.made : "";
   const upi = typeof o.upi === "string" && /^upi:\/\//i.test(o.upi) ? o.upi.slice(0, 1000) : "";
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
-  const did: TurnDid = { ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
+  const connect = o.connect === "github" ? "github" as const : null;
+  const did: TurnDid = { ...(connect ? { connect } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
   return Object.keys(did).length ? did : null;
 }
 
@@ -394,10 +400,13 @@ export class BotChat {
     const said = String(text ?? "").trim();
     if (!said) return;
     const bot = slug.toLowerCase();
+    // Who answered, what it left to do and what it drew, on a thread every bot answers in (Talk: an ask picked up by itself).
+    const by = byOf(o.extra?.by), did = didOf(o.extra?.did), show = keptShown(o.extra?.show);
     const extra: ChatTurnRow["extra"] = {
       ...(o.extra?.opens?.length ? { opens: o.extra.opens.slice(0, 6) } : {}),
       ...(o.extra?.approvals?.length ? { approvals: o.extra.approvals.slice(0, 6) } : {}),
       ...(typeof o.extra?.paise === "number" ? { paise: o.extra.paise } : {}),
+      ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}),
     };
     // Every turn belongs to a session, and nothing is deleted: the branch that brought sessions retired the pruning this
     // used to do, so CHAT_KEEP is now only how many are handed back. `extra` is kept - the branch sent none and lost the

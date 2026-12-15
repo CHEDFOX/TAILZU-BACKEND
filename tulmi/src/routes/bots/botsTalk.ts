@@ -423,6 +423,8 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         ...(shell.routine ? { routine: JSON.stringify(shell.routine).slice(0, 4000) } : {}),
         // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
         ...(shell.made && typeof shell.made === "object" ? { made: JSON.stringify(shell.made).slice(0, 6000) } : {}),
+        // It asked them to connect GitHub: once they do, this ask is picked up by itself (botsBots/talkResume.ts).
+        ...(j.decision?.connect === "github" ? { connect: "github" as const } : {}),
       };
       // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
       // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
@@ -451,6 +453,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 /** What the shell's door answers, as much of it as Talk reads (routes/bots/botsShell.ts). */
 interface DoorReply {
   result?: { text?: string } | undefined;
+  decision?: { connect?: unknown } | undefined;
   answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };

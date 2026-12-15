@@ -148,6 +148,7 @@
  * then lost its access is turned away: 403 no_access. A link from before their
  * login was kept answers 403 needs_reconnect ("connect GitHub again").
  */
+import type { TalkResume } from "../../botsBots/talkResume.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { resolveUser } from "../../auth/supabase.js";
 import { NoTokenKey, tokenKey } from "../../connectors/crypto.js";
@@ -188,6 +189,11 @@ export interface CodeRoutesDeps {
    * is the server's, and what is set on it is what the next delivery uses.
    */
   hooks?: WebhookHooks;
+  /**
+   * Talk picking up an ask once GitHub is connected (botsBots/talkResume.ts). Read when GitHub sends them back, because the
+   * server makes it after these routes.
+   */
+  resume?: () => Pick<TalkResume, "pending" | "connected"> | null;
 }
 
 /** Where the phone's app is opened from the done page. The Code screen comes with the phone's side; for now, the app. */
@@ -261,6 +267,14 @@ function idOf(v: unknown): number | null {
 }
 
 export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): void {
+  /** GitHub just connected for this person: an ask waiting for it in Talk is started in the background. True when there was one. */
+  const pickUp = async (userId: string): Promise<boolean> => {
+    const resume = deps.resume?.() ?? null;
+    if (!resume || !(await resume.pending(userId).catch(() => false))) return false;
+    void resume.connected(userId).catch(() => false);
+    return true;
+  };
+
   const RL = { config: deps.rateLimit };
   const k = deps.code;
 
@@ -350,6 +364,8 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
           return reply.send(page("Waiting for your organisation's owner to approve X0 Bot", "Once they say yes, open X0 Bot and connect GitHub again.", false));
         }
         if (r.kind === "synced") return reply.send(page("GitHub updated", "X0 Bot has the latest from GitHub. You can go back to X0 Bot.", true, OPEN_APP));
+        // What they asked in Talk before connecting is picked up now, by itself; the page says so.
+        if (await pickUp(r.installation.userId)) return reply.send(page("GitHub connected", "Xode is picking up what you asked for. You can go back to X0 Bot.", true, OPEN_APP));
         return reply.send(page("GitHub connected", "X0 Bot can now see the repos you chose. You can go back to X0 Bot.", true, OPEN_APP));
       } catch (err) {
         // The code, the state and the installation are in the address: only what went wrong is logged.
@@ -427,7 +443,8 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
       return reply.code(400).send(again("That link didn't work", "Go back to X0 Bot and start connecting again."));
     }
     try {
-      await k.oauth.complete(code, state);
+      const signed = await k.oauth.complete(code, state);
+      if (await pickUp(signed.userId)) return reply.send(page("GitHub connected", "You signed in, and Xode is picking up what you asked for. You can go back to X0 Bot.", true, OPEN_APP));
       return reply.send(page("GitHub connected", "You signed in. Add the repos you want X0 Bot to work in, and only those are touched. You can go back to X0 Bot.", true, OPEN_APP));
     } catch (err) {
       // The code and the state are in the address: only what went wrong is logged.

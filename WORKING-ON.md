@@ -6,10 +6,13 @@ GitHub not connected: a code ask in Talk is answered with a Connect GitHub butto
 makes a fresh link). Connected: the router is shown their GitHub repos beside their projects; one it picks is added as a project
 there and then and the work goes on in it. Several it could be and none named: "Which project is this for?" with the projects to
 tap; the tap runs the ask it was about, whole, in that project (remembered 15 minutes, in the process's memory: on a server with
-several processes a tap that lands on another is read as a new ask). No migration.
+several processes a tap that lands on another is read as a new ask). Once GitHub is connected, the ask that got the card goes on by
+itself: GitHub's return page starts it, and its answer (the job) lands in Talk as Xode's turn, pushed (`botsBots/talkResume.ts`).
+No migration.
 
 Holds: `tulmi/src/front/{index,decide,types,handlers}.ts`, `routes/ask/front.ts` (`tapsOf`), `screens/bots/parts.ts`
-(`turnActions`), tests front-github, docs/talk-door.md 6f. Remove this item when it lands.
+(`turnActions`), `botsBots/{talkResume,chat}.ts`, `routes/bots/botsTalk.ts`, `routes/code/code.ts`, `server.ts`, tests
+front-github / talk-resume / code-routes / talk-door, docs/talk-door.md 6f. Remove this item when it lands.
 
 ## 14 Dec: XOBE IS THE ONE DOOR: NO BOT SELECTION ON TALK, SERVER ONLY (no app update)
 

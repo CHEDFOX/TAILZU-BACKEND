@@ -45,6 +45,9 @@ import { artifactStore } from "./artifacts/store.js";
 import { registerArtifactRoutes } from "./routes/artifacts.js";
 import { liveViewerOf } from "./artifacts/livehost.js";
 import { AttachmentRegistry, createFront } from "./front/index.js";
+import { talkResume, type TalkResume } from "./botsBots/talkResume.js";
+import { planOf } from "./http/guarded.js";
+import type { AuthedUser } from "./auth/supabase.js";
 import { createMedia, registerMedia, startMediaSweep } from "./media/index.js";
 import { registerFilesRoutes } from "./routes/files.js";
 import { registerFrontRoutes } from "./routes/ask/front.js";
@@ -458,7 +461,9 @@ const code = cfg.CODE_GITHUB ? createCode(jobsHandoff ? { brain: cfg.CODE_PROJEC
 // PR care (src/code/prcare) is made after the jobs and the agent it uses; the webhook reads its hooks on each delivery, so they are filled in below.
 const careHooks: WebhookHooks = {};
 let care: PrCare | null = null;
-registerCodeRoutes(app, { rateLimit: AUTHED_RL, code, hooks: careHooks });
+// Talk picking up an ask once GitHub is connected (botsBots/talkResume.ts): made below, with the front door and Talk's chat.
+let talkResumer: TalkResume | null = null;
+registerCodeRoutes(app, { rateLimit: AUTHED_RL, code, hooks: careHooks, resume: () => talkResumer });
 // The project brain (code/project): its lines go to the server's log, and its push timers stop with the server.
 if (code?.brain) {
   code.brain.useLog(app.log);
@@ -618,6 +623,19 @@ const you = registerBotsYouRoutes(app, botsAreaDeps);
 const botsParts = botsAreaParts({ bots, connectors });
 // A routine's answer goes into the same chat the app's own shows (above).
 routineChat = botsParts.chat;
+// A change asked in Talk before GitHub was connected is picked up by itself once it is (routes/code/code.ts calls it from GitHub's
+// return page): run again through the front door as theirs, its answer kept in Talk's thread, pushed and reloaded.
+if (front && botsParts.chat) {
+  const frontDoor = front;
+  talkResumer = talkResume({
+    front: frontDoor, chat: botsParts.chat, publish: livePublish, log: app.log,
+    plan: (userId) => planOf({ id: userId } as AuthedUser),
+    used: (userId, paise) => {
+      frontDoor.guard.daily.add(userId, paise);
+      you.spending.record(userId, "tailzu", paise);
+    },
+  });
+}
 // `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
 // chat message's files are simply ignored and its words asked as before.

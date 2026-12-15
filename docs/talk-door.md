@@ -669,8 +669,15 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
   was about their code (a change, a code question, or Xobe gave it to Xode): it is answered, with "Connect GitHub and I'll make
   changes like this in your code myself." and a **Connect GitHub** button (`decision.connect`, `github:connect`). The button
   opens Xode's first step (`x0-open:code.connect` → `bots.code.start { step: meet }`), which makes GitHub's install link fresh:
-  a turn is drawn again days later, and GitHub's link is signed and short lived. Once connected, the same words are done.
-  Other callers get the words only.
+  a turn is drawn again days later, and GitHub's link is signed and short lived. Other callers get the words only.
+* **Once connected, the ask goes on by itself** (`botsBots/talkResume.ts`). The answer with the card is marked on its turn
+  (`did.connect`, `botsTalk.ts`). When GitHub sends them back connected (the App's install callback, or "Sign in with GitHub"'s:
+  `routes/code/code.ts pickUp`), the ask before it is run again as theirs through the same front door (what was kept about their
+  projects forgotten first), and its answer is put in Talk as Xode's turn: "GitHub's connected. Picking up where we left off."
+  and the job card (or "which project?" with its taps), pushed, and the open screen reloaded (`bot:talk`). GitHub's page says
+  "Xode is picking up what you asked for." Only while the marked answer is still the newest turn and within a day: anything said
+  after it means they moved on. Picked up once (the new turn is the newest), one at a time per person; a failure says so in the
+  thread ("Say it again").
 * **The desktop's one key asks the same router.** `POST /v1/shell/route` (which bot the one key's words go to) is Xobe's
   understanding pick, not the rules-first match, and an ask sent to Xobe's own bot (`talk`) gets Talk's reach (every app,
   their sites). The desktop's Talk is the same screen as the phone's (server-driven), with the same door.
