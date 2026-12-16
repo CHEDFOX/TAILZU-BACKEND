@@ -108,6 +108,7 @@ export function wantsWords(said: string, names: string[] = []): boolean {
  */
 const CARD_WANTED = [
   /\b(?:show|open|bring up|pull up|put up|display|see)\b(?:\s+[\w']+){0,3}?\s+(?:the|your|ask'?s|that|this|a)\s+card\b/,
+  /\b(?:show|open|bring up|pull up|put up|display|see)\b(?:\s+[\w']+){0,2}?\s+(?:text|answer|answers|written|words|ask'?s|chat)\s+card\b/,
   /\b(?:show|put|write|display|keep|give)\b(?:\s+[\w']+){0,4}?\s+on\s+(?:the\s+|your\s+|a\s+|my\s+)?(?:card|screen)\b/,
   /\bcard\s+(?:dikhao|dikha\s*do|kholo|khol\s*do)\b/,
 ];
@@ -115,6 +116,54 @@ const OTHER_CARD = /\b(?:credit|debit|gift|sim|business|visiting|id|sd|memory|gr
 export function wantsCard(said: string, names: string[] = []): boolean {
   const clean = commandText(said, names);
   return CARD_WANTED.some((re) => re.test(clean)) && !OTHER_CARD.test(clean);
+}
+
+/**
+ * HOW ASK ITSELF SHOULD BEHAVE, SAID TO IT: "don't speak, just show me the text", "make it bigger", "talk to me again",
+ * "smaller". Sent to the device as generic `ui` events (run.ts), which Ask's pages carry out (TAILZU-DESKTOP
+ * src/agent/guide/ui.js): so a new command of this kind is this file and those pages, never an app release.
+ *   voice  { off }     no voice (its answers written on the card) / its voice again
+ *   text   { step }    the card's words a size bigger (1), smaller (-1), or back to normal (0)
+ *   card              the card open
+ * A voice turned off also opens the card: written is the only way the answer can be had then.
+ */
+export type UiCommand = { act: "voice"; off: boolean } | { act: "text"; step: 1 | -1 | 0 } | { act: "card" };
+const UI_RULES: Array<[RegExp, UiCommand]> = [
+  [/\b(?:don'?t|do not|dont|stop|no more|quit)\s+(?:speak(?:ing)?|talk(?:ing)?|reading (?:it )?(?:out|aloud)|saying (?:it|things|anything) (?:out loud|aloud))(?:\s+(?:out loud|aloud|to me))?\b|\b(?:be quiet|keep quiet|stay quiet|quiet please|shut up|go silent|be silent|silent mode|mute (?:yourself|your voice|the voice)|no voice|without (?:the |your |any )?voice|voice off|turn (?:off|down) (?:the |your )?voice|switch off (?:the |your )?voice|text only|only text|just text|in text only|mat bolo|chup raho|bolna band (?:karo|kar do))\b/, { act: "voice", off: true }],
+  [/\b(?:speak again|talk again|start (?:speaking|talking) again|talk to me again|speak to me again|voice on|turn (?:on|up) (?:the |your )?voice|switch on (?:the |your )?voice|unmute(?: yourself)?|use (?:your|the) voice(?: again)?|read (?:your answers|it) (?:out|aloud)(?: again)?|bol ke batao|bolo phir se)\b/, { act: "voice", off: false }],
+  [/\b(?:make|turn|set|put)\s+(?:it|that|the text|the card|the words|the font|the answer|the answers|the responses?|text|everything|them)\s+(?:a (?:bit|little) |much )?(?:bigger|larger|huge|large)\b|\b(?:bigger|larger) (?:text|font|words|letters|card)\b|\b(?:increase|enlarge) (?:the )?(?:text|font|card|size)(?: size)?\b|\bzoom in\b|\b(?:text|font) (?:size )?(?:up|bigger)\b|\bbada (?:karo|kar do)\b/, { act: "text", step: 1 }],
+  [/\b(?:make|turn|set|put)\s+(?:it|that|the text|the card|the words|the font|the answer|the answers|the responses?|text|everything|them)\s+(?:a (?:bit|little) |much )?(?:smaller|tiny|small)\b|\bsmaller (?:text|font|words|letters|card)\b|\b(?:decrease|reduce|shrink) (?:the )?(?:text|font|card|size)(?: size)?\b|\bzoom out\b|\b(?:text|font) (?:size )?(?:down|smaller)\b|\bchhota (?:karo|kar do)\b/, { act: "text", step: -1 }],
+  [/\b(?:normal|regular|default|original) (?:text |font )?size\b|\breset (?:the )?(?:text|font|size|zoom)\b/, { act: "text", step: 0 }],
+  // A word alone: "bigger", "smaller please".
+  [/^(?:a (?:bit|little) |much )?(?:bigger|larger)$/, { act: "text", step: 1 }],
+  [/^(?:a (?:bit|little) |much )?smaller$/, { act: "text", step: -1 }],
+  [/\b(?:show|give|write|put)\b(?:\s+[\w']+){0,4}?\s+(?:in|as) (?:text|writing)\b|\b(?:write it|written) (?:down|out)\b/, { act: "card" }],
+];
+/** The commands about Ask itself in what was said, in the order they were said; none, when there are none. */
+/** What they said, lower case and plain, before the tidying that drops "again" and "please" from the end. */
+const plainOf = (said: string) => said.toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}'\s]+/gu, " ").replace(/\s+/g, " ").trim();
+export function uiCommands(said: string, names: string[] = []): UiCommand[] {
+  const clean = commandText(said, names), plain = plainOf(said);
+  const found: Array<[number, UiCommand]> = [];
+  for (const [re, c] of UI_RULES) { const m = re.exec(plain) ?? re.exec(clean); if (m) found.push([m.index, c]); }
+  const out = found.sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  if (out.some((c) => c.act === "voice" && c.off) && !out.some((c) => c.act === "card")) out.push({ act: "card" });
+  return out;
+}
+/** Nothing was said but commands about Ask itself (and the card): no question left for the planner to answer. */
+const UI_FILLER = /^(?:\s|,|\.|!|and|also|then|please|pls|just|ok|okay|now|from now on|for now|the|your|responses?|answers?|replies|it|me|instead|thanks|thank you|i want|show|everything)*$/;
+export function onlyUiCommands(said: string, names: string[] = []): boolean {
+  if (!uiCommands(said, names).length) return false;
+  // What is left of it, the commands taken out and tidied as any command is (the name, "hey", "please", "again" go), is nothing
+  // but filler: from what they said as it was, or as tidied (a rule for a word alone matches only the tidied one).
+  const left = (text: string) => {
+    let rest = text;
+    for (const [re] of UI_RULES) rest = rest.replace(new RegExp(re.source, "g"), " ");
+    for (const re of CARD_WANTED) rest = rest.replace(new RegExp(re.source, "g"), " ");
+    rest = commandText(rest.replace(/\s+/g, " ").trim(), names);
+    return UI_FILLER.test(rest) || !rest.replace(/\b(?:again|please|hey|x0|bot)\b/g, "").trim();
+  };
+  return left(plainOf(said)) || left(commandText(said, names));
 }
 
 /**

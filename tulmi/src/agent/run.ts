@@ -54,7 +54,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
-import { aboutTheText, commandText, grammar, grammarLine, modeOf, wantsCard, wantsDetail, wantsWords, type GrammarAction } from "./grammar.js";
+import { aboutTheText, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type GrammarAction, type UiCommand } from "./grammar.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
 import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
@@ -196,7 +196,26 @@ const handedBlock = (answers: string[]): string => answers.join("\n");
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
 const foundBlock = (results: string[]): string => (results.length ? `<found>\n${results.join("\n\n")}\n</found>` : "");
 
-export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look";
+/**
+ * WHAT ASK SAYS TO A COMMAND ABOUT ITSELF, in its own voice (prompt.ts ASK_PERSONALITY): short, plain, a little dry, and
+ * never forgetting who is in charge. One line of a few, so it does not sound like a recording.
+ */
+const UI_ACK: Record<string, string[]> = {
+  "voice:off": ["Going quiet. It's all on the card, boss.", "Mouth shut, card open. Your call.", "Silent mode. I'll write instead of talk."],
+  "voice:on": ["Voice back on. You asked for it.", "Talking again. Stop me when you've had enough.", "Back on air."],
+  "text:1": ["Bigger. Squint less.", "Bigger it is.", "Turned up. Easier on the eyes."],
+  "text:-1": ["Smaller. Neater.", "Shrunk it.", "Smaller it is."],
+  "text:0": ["Back to normal size.", "Normal size again."],
+  "card": ["Card's open.", "Here it is, written."],
+};
+export function uiAck(cmds: UiCommand[], pick: (n: number) => number = (n) => Math.floor(Math.random() * n)): string {
+  const keys = cmds.map((c) => c.act === "voice" ? `voice:${c.off ? "off" : "on"}` : c.act === "text" ? `text:${c.step}` : "card");
+  // The card a voice turned off opens goes without saying.
+  const said = keys.filter((k, i) => !(k === "card" && keys.includes("voice:off")) && keys.indexOf(k) === i);
+  return said.map((k) => { const l = UI_ACK[k] ?? ["Done."]; return l[pick(l.length)]; }).join(" ");
+}
+
+export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui";
 
 /** What the step did, for metering and the log. Never any of its text. */
 export interface StepResult {
@@ -311,6 +330,16 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   if (flow) sink.emit({ t: "flow", ...flow });
   // They asked to see the card: it opens now, whatever the planner then writes (grammar.ts wantsCard).
   if (req.capabilities?.includes("CardOnDemand") && wantsCard(said, names)) sink.emit({ t: "card" });
+  // HOW ASK ITSELF SHOULD BEHAVE ("don't speak, just show me the text", "bigger"): carried out by Ask's pages (grammar.ts
+  // uiCommands). Said and nothing else, it is done here and said so in a line, with no model; with a question, the question
+  // is answered as it would be, the voice already off.
+  const ui = req.capabilities?.includes("UiEvents") ? uiCommands(said, names) : [];
+  for (const c of ui) sink.emit(c.act === "card" ? { t: "card" } : { t: "ui", v: 1, act: c.act, data: c.act === "voice" ? { off: c.off } : { step: c.step } });
+  if (ui.length && onlyUiCommands(said, names)) {
+    sink.emit({ t: "say", text: uiAck(ui) });
+    sink.emit({ t: "done" });
+    return { path: "ui", mode, words: 0, audioSeconds };
+  }
   if (flow?.media === "clip" || flow?.media === "picture") {
     sink.emit({ t: "look", why: flow.media === "clip" ? "something moving" : "something drawn" });
     return { path: "look", mode, words: 0, audioSeconds };
