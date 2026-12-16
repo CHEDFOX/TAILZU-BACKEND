@@ -282,9 +282,23 @@ every stretch under the limit). Between stretches the marks of which buttons wer
 through a page can be pressed again on a page opened afresh; what was added, how long a dish has been looked for, and the
 moment of the last press are kept.
 
-**Nothing twice, nothing blind.** A stretch reports a few seconds after the last press, whatever its time, so the press is
-never lost with the tab. A stretch that comes back with nothing (`…/failed`), or with a report off the site, may have pressed
-what the server never heard of: the run stops there (`stuck`) and is never tried again blind. Runs live in this server's
+**Tried again, then said kindly** (16 Dec 2026). A stretch that comes back with nothing (`…/failed`: the page would not load,
+or the phone gave up on it), a report off the site, or a checkout that lost its way (`lost`, `timeout`) is tried again from
+what the server last heard, with what it was stuck on taken off, up to `MOST_TRIES` (2) times. Past that the screen says,
+with no reason and nothing asked of them: "Sorry about this. We're having a little trouble with Swiggy right now, so I
+couldn't finish this order. Nothing was ordered. Please try again in a bit." with Done, and a quiet "Open Swiggy". Nothing
+found at all: "Swiggy doesn't seem to have Chicken Dum Biryani right now, so nothing was ordered."
+
+**Nothing twice.** What makes trying again safe:
+* **Place order is pressed only by a stretch that starts on the payment page with the server's leave** (`armed`): the stretch
+  before it chooses everything and stops at the button, and reports. The armed stretch reports a few seconds after the press,
+  whatever its time. If it fails, a press may have been made that was never heard of: from then on Place order is never
+  pressed (`noPlace`), and tried again it gets everything ready and leaves that press to them. Once a press is heard of,
+  nothing is tried again (`late`: they check it on the site).
+* **Each dish is reported a moment (1.2 s) after it is added.** A tab that dies inside that moment can take one dish the
+  server never heard of, and the stretch tried again would add it again. That needs a page that took about fifteen seconds
+  to load and a dish added in the last second of the phone's 25; the cap on the total for the last press stands either way.
+  A page that never loaded added nothing, and is the usual failure. Runs live in this server's
 memory: after the first stretch the screen is "going" (`going=1`, so it asks with `resume`), and an order the server no longer
 has (it restarted) is never started again, for its cart may already hold what was added. The screen says "I lost track of
 this order partway" and offers the site.

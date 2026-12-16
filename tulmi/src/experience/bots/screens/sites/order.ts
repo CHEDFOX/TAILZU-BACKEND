@@ -187,7 +187,7 @@ function stretchNode(ctx: BotsCtx, o: OrderOption, token: string, r: OrderRun, m
   // Filling the cart, or at checkout: one script a stretch, for the phone takes none over 20,000 characters (work.ts).
   const work = r.phase === "fill"
     ? { step: orderStep({ id: r.id, place: o.place, items: r.items, mode: kind.cart ?? "menu" }) }
-    : { checkout: checkoutShape({ id: r.id, pay: r.pay, items: r.items.length, ...(r.pay === "cod" && cap !== undefined ? { cap } : {}), place: r.pay === "cod" && may }) };
+    : { checkout: checkoutShape({ id: r.id, pay: r.pay, items: r.items.length, ...(r.pay === "cod" && cap !== undefined ? { cap } : {}), place: r.pay === "cod" && may && !!r.armed && !r.noPlace }) };
   const failed = call("POST", runPath(r.id, "failed"), undefined, { ok: refresh, fail: refresh });
   // After the first stretch the screen is "going" (`going=1`): from then on, an order this server has lost is never started again.
   const next: ActionRef = { kind: "navigate", screenId: SCREENS.siteOrder, params: { o: token, pay: r.pay, going: "1" }, replace: true } as ActionRef;
@@ -213,7 +213,19 @@ function leftWords(r: OrderRun, name: string): string {
   if (why === "nototal") return `I couldn't read the total. Check it on ${name} and press Place order.`;
   if (why === "needsyou") return `${name} is asking for something only you can give. Finish it there.`;
   if (why === "partial") return `I couldn't find what you asked for on ${name}.`;
-  return `I couldn't get all the way through ${name}. It's as far as I got: finish it there.`;
+  return troubleWords(r, name);
+}
+
+/**
+ * WHEN IT COULD NOT BE DONE, after it was tried again (work.ts MOST_TRIES): said kindly and plainly, what did not happen
+ * first, never how it went wrong.
+ */
+function troubleWords(r: OrderRun, name: string): string {
+  if (r.why === "partial" && !r.added.length) {
+    const what = r.items.length === 1 ? r.items[0] : "what you asked for";
+    return `${name} doesn't seem to have ${what} right now, so nothing was ordered.`;
+  }
+  return `We're having a little trouble with ${name} right now, so I couldn't finish this order. Nothing was ordered${r.added.length ? ", though a few things may be waiting in your cart" : ""}. Please try again in a bit.`;
 }
 
 /**
@@ -262,8 +274,16 @@ function runPage(ctx: BotsCtx, o: OrderOption, token: string, pay: Pay, r: Order
   } else if (r.state === "stopped") {
     body.push(card([meta(`Stopped. Nothing was ordered. Anything already in your cart on ${name} stays there.`, { size: 14, lines: 3 })], { padding: 16 }),
       button("Done", { kind: "navigateBack" } as ActionRef, { kind: "primary", size: "lg", wide: true }));
+  } else if (r.state === "stuck") {
+    // Tried, and tried again: said kindly, and nothing asked of them. The site is there if they want to look.
+    body.push(card([
+      text("Sorry about this", { size: 17, weight: 600, lineHeight: 22 }),
+      meta(troubleWords(r, name), { size: 14, lines: 5 }),
+    ], { gap: 8, padding: 16 }),
+    button("Done", { kind: "navigateBack" } as ActionRef, { kind: "primary", size: "lg", wide: true }),
+    button(`Open ${name}`, show, { kind: "quiet", size: "md", wide: true }));
   } else {
-    // Pay, ready, late, stuck: one thing left, and it is theirs. The site, as it is, one tap away.
+    // Pay, ready, late: one thing left, and it is theirs. The site, as it is, one tap away.
     body.push(list, card([meta(leftWords(r, name), { size: 14, lines: 4 })], { padding: 16 }),
       button(r.state === "pay" ? `Pay on ${name}` : `Finish on ${name}`, show, { kind: "primary", size: "lg", wide: true }));
   }
@@ -292,7 +312,10 @@ function lostPage(ctx: BotsCtx, o: OrderOption, pay: Pay): ScreenResponse {
     title: o.place, keep: false, back: back(),
     body: [
       summary(o, false),
-      card([meta(`I lost track of this order partway, so I've stopped rather than add anything twice. Check your cart on ${name}.`, { size: 14, lines: 4 })], { padding: 16 }),
+      card([
+        text("Sorry about this", { size: 17, weight: 600, lineHeight: 22 }),
+        meta(`Something went wrong on our side, so I stopped this order to be safe. Nothing more was added. You can check your cart on ${name}.`, { size: 14, lines: 4 }),
+      ], { gap: 8, padding: 16 }),
       button(`Open ${name}`, { kind: "navigate", screenId: SCREENS.siteOrder, params: { o: String(ctx.params.o ?? ""), pay, going: "1", show: "1" } } as ActionRef, { kind: "primary", size: "lg", wide: true }),
     ],
   });

@@ -8,7 +8,9 @@ history/work.ts`, routes `…/order/run…` in `botsSiteHistory.ts`), and the sc
 (`screens/sites/order.ts` `runPage`). The person is asked only for a dish that is gone (Order the rest), a sign-in, paying
 online, or the last press when placing is off (`SITE_COD_PLACE`). Runs are kept in memory: after a restart an order that was
 going is never started again (its cart may hold what was added); the screen says it lost track and offers the site. The checkout now also presses
-"View cart" / "Go to cart" on a menu page, and the cart filler keeps how long it has looked for a dish. Not yet: a bot's
+"View cart" / "Go to cart" on a menu page, and the cart filler keeps how long it has looked for a dish. A failed or lost
+stretch is tried again (twice), then the screen says kindly that it is having trouble and nothing was ordered; Place order is
+only pressed by a stretch that starts at the payment with the server's leave, and never again once such a stretch failed. Not yet: a bot's
 steps on a site (`screens/sites/act.ts`) still run on the visible site after Start. docs/site-portrait.md §3c.
 
 ## 15 Dec: A SHORT LIST OF SITES AND APPS TO CONNECT; SITES BY NAME; THE SIGN-IN FULL SCREEN (server, and one app change)

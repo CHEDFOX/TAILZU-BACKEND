@@ -320,8 +320,18 @@ describe("the order screen, done for them unseen (history/work.ts)", () => {
       screenId: "bots.site.order", client: "phone", params: { o: token, pay: "cod", going: "1" }, tzOffsetMinutes: IST, user: { id: U, name: "Rahul" },
       can: new Set(PHONE), desk: { pages: false, notes: false },
     }, fakeDeps({ api: { [`POST ${API}/did`]: { ok: true }, [`POST ${API}/order/run`]: { lost: true } } }));
-    expect(texts(s.root!)).toContain("I lost track of this order partway, so I've stopped rather than add anything twice. Check your cart on Swiggy.");
+    expect(texts(s.root!)).toContain("Something went wrong on our side, so I stopped this order to be safe. Nothing more was added. You can check your cart on Swiggy.");
     expect(walk(s.root!).some((n) => n.type === "SiteView")).toBe(false);
+  });
+
+  it("when it could not be done after trying again: said kindly, nothing asked of them", async () => {
+    const r = await order({ o: token, pay: "cod", going: "1" }, { run: RUN({ state: "stuck", why: "error", tries: 2, added: ["Chicken Dum Biryani"] }) });
+    expect(r.texts).toEqual(expect.arrayContaining(["Sorry about this",
+      "We're having a little trouble with Swiggy right now, so I couldn't finish this order. Nothing was ordered, though a few things may be waiting in your cart. Please try again in a bit."]));
+    expect(buttonWords(r.nodes)).toEqual(["Done", "Open Swiggy"]);
+    expect(r.nodes.some((n) => n.type === "SiteView")).toBe(false);
+    const none = await order({ o: orderToken([{ ...FOOD, items: [{ name: "Chicken Dum Biryani", qty: 1 }] }]), pay: "cod", going: "1" }, { run: RUN({ state: "stuck", why: "partial", items: ["Chicken Dum Biryani"] }) });
+    expect(none.texts).toContain("Swiggy doesn't seem to have Chicken Dum Biryani right now, so nothing was ordered.");
   });
 
   it("signed out: sign in, then carry on", async () => {

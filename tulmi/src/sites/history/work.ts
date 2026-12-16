@@ -45,6 +45,8 @@ export function givenItems(o: OrderOption): string[] {
 export const STRETCH_MS = 8_000;
 /** The most stretches one order is given: past this it is stuck, and shown to them as it is. */
 export const MOST_STRETCHES = 16;
+/** How many times an order is tried again when a stretch fails or loses its way, before it is said, kindly, that it could not. */
+export const MOST_TRIES = 2;
 /** How long a run is kept with nobody looking: an order is a matter of minutes. */
 const KEPT_MS = 3 * 60 * 60_000;
 /** The most runs held at once, oldest dropped first. */
@@ -131,9 +133,14 @@ export function workRead(o: WorkScripts): string {
   // an order is placed after the last press, and to open the cart after the filler pressed its way there.
   if (st.placed && !m.placed && !m.pAt) m.pAt = Date.now();
   if (!S.co && f.cart && !m.cAt) m.cAt = Date.now();
+  // Each dish added is reported a moment after, so a tab that dies never takes an unheard-of dish with it: a stretch tried
+  // again adds only what the server has not heard was added.
+  var nAdded = (f.added || []).length;
+  if (!S.co && m.n0 === undefined) m.n0 = nAdded;
+  if (!S.co && nAdded > m.n0 && !m.aAt) m.aAt = Date.now();
   put(S.r, JSON.stringify(m));
-  var holding = (m.pAt && Date.now() - m.pAt < 4000) || (m.cAt && Date.now() - m.cAt < 2500);
-  var over = !!(m.pAt || m.cAt) || Date.now() - m.t0 >= S.budget;
+  var holding = (m.pAt && Date.now() - m.pAt < 4000) || (m.cAt && Date.now() - m.cAt < 2500) || (m.aAt && Date.now() - m.aAt < 1200);
+  var over = !!(m.pAt || m.cAt || m.aAt) || Date.now() - m.t0 >= S.budget;
   if (!out && (holding || !over)) return { wait: true };
   return {
     url: location.href, out: out, phase: String(st.ph || (f.cart ? "go" : "fill")), placed: !!st.placed,
@@ -178,6 +185,18 @@ export interface OrderRun {
   items: string[];
   seed: { order: string; co: string };
   stretches: number;
+  /** How many times it has been tried again (MOST_TRIES). */
+  tries?: number;
+  /**
+   * Never press Place order from here on: a stretch failed while it was at the payment, so a press may have been made that
+   * was never heard of. Tried again, it gets everything ready and leaves that one press to them.
+   */
+  noPlace?: boolean;
+  /**
+   * Place order may be pressed in the next stretch. Only ever after a stretch has reported from the payment page with
+   * everything chosen, so the one stretch that can press it starts there, and the server knows it was its turn.
+   */
+  armed?: boolean;
   at: number;
 }
 
@@ -243,6 +262,14 @@ export function afterStretch(run: OrderRun, w: WorkResult, now = Date.now()): Or
     return w.added.length ? { ...next, state: "missing", why: "partial" } : { ...next, state: "stuck", why: "partial" };
   }
   const why = STOPS.find((s) => s === w.out);
+  // AT THE PAYMENT, EVERYTHING CHOSEN, and not yet allowed to place: the next stretch is, once, from right there.
+  if (why === "ready" && w.phase === "cod" && !next.armed && !next.noPlace) {
+    const co = parsed(next.seed.co);
+    delete co.stop;
+    return { ...next, state: "running", why: undefined, armed: true, seed: { ...next.seed, co: JSON.stringify(co) } };
+  }
+  // Lost its way (a page it did not know, a slow one): tried again from where it was, a fresh look at the page.
+  if ((why === "timeout" || why === "lost") && !next.placed) return tryAgain(next, why, now);
   if (why) return { ...next, state: why === "timeout" || why === "lost" ? "stuck" : "ready", why };
   if (next.stretches >= MOST_STRETCHES) return { ...next, state: "stuck", why: "timeout" };
   return { ...next, state: "running" };
@@ -261,8 +288,37 @@ export function withoutMissing(run: OrderRun, now = Date.now()): OrderRun {
   return { ...run, state: "running", why: undefined, items: run.added.slice(), missed: [], seed: { order: JSON.stringify(order), co: JSON.stringify(co) }, at: now };
 }
 
-/** A stretch that failed without reporting: whatever it pressed is unknown, so the run is stopped and shown as it is. */
-export const afterFailure = (run: OrderRun, now = Date.now()): OrderRun => ({ ...run, state: "stuck", why: "error", at: now });
+/**
+ * ONE MORE GO, OR AN HONEST END. Tried again from where it was, with what it had been stuck on taken off: its stop, how long
+ * it had stood on a page, how many looks it had taken. Past MOST_TRIES, it is stuck, and the screen says so kindly.
+ */
+function tryAgain(run: OrderRun, why: RunWhy, now: number, o: { noPlace?: boolean } = {}): OrderRun {
+  const tries = (run.tries ?? 0) + 1;
+  if (tries > MOST_TRIES) return { ...run, state: "stuck", why, at: now };
+  const co = parsed(run.seed.co);
+  for (const k of ["stop", "idle", "iu", "n", "pr", "presses", "c0"]) delete co[k];
+  const order = parsed(run.seed.order);
+  delete order.went;
+  return {
+    ...run, state: "running", why: undefined, tries, at: now, ...(o.noPlace || run.noPlace ? { noPlace: true } : {}),
+    seed: { order: Object.keys(order).length ? JSON.stringify(order) : "", co: Object.keys(co).length ? JSON.stringify(co) : "" },
+  };
+}
+
+/**
+ * A STRETCH THAT FAILED WITHOUT REPORTING (the phone gave up on the page, or it would not load). It is tried again from what
+ * the server last heard, and that is safe because of what the stretches report and when:
+ *   - a dish is reported a moment after it is added, so one added and not heard of is all a dead tab can take, and the cap
+ *     on the total still stands before anything is placed;
+ *   - Place order is only ever pressed by a stretch that started on the payment page with the server's leave (`armed`); if
+ *     that stretch fails, a press may have been made and not heard of, so from then on it is never pressed: tried again,
+ *     it gets everything ready and leaves that press to them (`noPlace`);
+ *   - once Place order was heard of, nothing is tried again: it is "late", and they check it on the site.
+ */
+export function afterFailure(run: OrderRun, now = Date.now()): OrderRun {
+  if (run.placed) return { ...run, state: "late", at: now };
+  return tryAgain(run, "error", now, { noPlace: !!run.armed });
+}
 
 /** EVERY ORDER IN FLIGHT, by person and order: on this server, for a few hours. A restart forgets them; an order is minutes. */
 export class OrderRuns {

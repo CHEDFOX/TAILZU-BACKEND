@@ -269,15 +269,19 @@ describe("an order done unseen: its run (history/work.ts)", () => {
     const id = (await post(h.app, "/order/run", { o: orderToken([FOOD]), pay: "cod" })).json().run.id;
     const ok = await post(h.app, `/order/run/${id}/stretch`, { url: "https://www.swiggy.com/checkout", out: "", phase: "addr", placed: false, added: ["Chicken Dum Biryani"], missed: [], order: "{}", co: "{}" });
     expect(ok.json().run).toMatchObject({ state: "running", phase: "addr", url: "https://www.swiggy.com/checkout", stretches: 1 });
+    // A report off the site is no report: as if the stretch had failed, it is tried again.
     const off = await post(h.app, `/order/run/${id}/stretch`, { url: "https://evil.example/pay", out: "placed" });
-    expect(off.json().run).toMatchObject({ state: "stuck", why: "error" });
+    expect(off.json().run).toMatchObject({ state: "running", tries: 1 });
+    expect((await post(h.app, `/order/run/${id}/stretch`, { url: "https://www.swiggy.com/done", out: "placed", placed: true })).json().run.state).toBe("placed");
     // Over is over: a late report changes nothing.
-    expect((await post(h.app, `/order/run/${id}/stretch`, { url: "https://www.swiggy.com/done", out: "placed" })).json().run.state).toBe("stuck");
+    expect((await post(h.app, `/order/run/${id}/stretch`, { url: "https://www.swiggy.com/x", out: "lost" })).json().run.state).toBe("placed");
   });
 
-  it("a stretch that failed stops it; signed in again carries on from the start; stopped is stopped", async () => {
+  it("a stretch that failed is tried again, then stuck; signed in again carries on from the start; stopped is stopped", async () => {
     const h = await runs();
     const id = (await post(h.app, "/order/run", { o: orderToken([FOOD]), pay: "cod" })).json().run.id;
+    expect((await post(h.app, `/order/run/${id}/failed`)).json().run).toMatchObject({ state: "running", tries: 1 });
+    await post(h.app, `/order/run/${id}/failed`);
     expect((await post(h.app, `/order/run/${id}/failed`)).json().run).toMatchObject({ state: "stuck", why: "error" });
     // Only a sign-in is carried on from.
     expect((await post(h.app, `/order/run/${id}/again`)).json().run.state).toBe("stuck");
