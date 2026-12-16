@@ -1328,11 +1328,14 @@ export type AgentEvent =
   /** Open Ask's card: they asked to see it written. Sent only to a device that said "CardOnDemand"; display only. */
   | { t: "card" }
   /**
-   * How Ask itself should behave or what it should show, for Ask's own pages to carry out (TAILZU-DESKTOP guide/ui.js); the app
-   * passes it on unread. Sent only to a device that said "UiEvents" (a board's, "UiBoard"). Display only, never terminal.
+   * How Ask itself should behave or what it should show. The desktop does voice and text itself (ask.js guide.ui) and
+   * passes every other act to Ask's pages unread (guide/messages.js, board.js). Sent only to a device that said "UiEvents"
+   * (a board's, "UiBoard"). Display only, never terminal.
    *   voice  { off }           no voice, its answers written / its voice again
    *   text   { step }          the card's words a size bigger (1), smaller (-1), or normal (0)
-   *   board  { open, title }   a tinted board over the screen, for a lesson; { items } drawn on it; { close }
+   *   board  { open, title }   a tinted board over the screen, for a lesson (agent/lesson.ts); { items, clear?, after }
+   *                            a step's drawing in board units (0 to 1000 across and down a square), not before `after`
+   *                            ms from the first step; { close }
    * A new `act` is this and the pages: an app that does not know one passes it on, and a page that does not ignores it.
    */
   | { t: "ui"; v: 1; act: string; data?: Record<string, unknown> }

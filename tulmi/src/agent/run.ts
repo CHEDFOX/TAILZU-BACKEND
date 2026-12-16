@@ -55,6 +55,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type GrammarAction, type UiCommand } from "./grammar.js";
+import { teach, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
 import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
@@ -107,7 +108,7 @@ export interface StepDeps {
   /** The planner's streamed answer (llm.planStream). `picture` on the
    *  picture path, whose user message then carries the picture as a part,
    *  and is built per model (it tells each how places in a picture are written). */
-  plan: (system: SystemPrompt, user: UserPrompt, signal?: AbortSignal, picture?: PictureCall, think?: Effort) => AsyncIterable<PlanChunk>;
+  plan: (system: SystemPrompt, user: UserPrompt, signal?: AbortSignal, picture?: PictureCall, think?: Effort, maxTokens?: number) => AsyncIterable<PlanChunk>;
   /** Aborted when the device goes away. */
   signal?: AbortSignal;
   /** The person's connected apps (src/connectors). Absent when the feature is
@@ -215,7 +216,7 @@ export function uiAck(cmds: UiCommand[], pick: (n: number) => number = (n) => Ma
   return said.map((k) => { const l = UI_ACK[k] ?? ["Done."]; return l[pick(l.length)]; }).join(" ");
 }
 
-export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui";
+export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui" | "lesson";
 
 /** What the step did, for metering and the log. Never any of its text. */
 export interface StepResult {
@@ -339,6 +340,14 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     sink.emit({ t: "say", text: uiAck(ui) });
     sink.emit({ t: "done" });
     return { path: "ui", mode, words: 0, audioSeconds };
+  }
+  // "EXPLAIN THE PYTHAGOREAN THEOREM": an idea, not their screen, taught on a board on a device that has one (lesson.ts).
+  const topic = req.step === 0 && req.capabilities?.includes("UiBoard") && !ctx.image && !ctx.video ? wantsLesson(said) : null;
+  if (topic) {
+    const taught = await teach(req, topic, said, deps, sink, getConfig().AGENT_LESSON_EFFORT);
+    if (!taught.steps) sink.emit({ t: "say", text: "I couldn't put that lesson together just now. Ask me again?" });
+    sink.emit({ t: "done" });
+    return { path: "lesson", mode, ...(taught.model ? { model: taught.model } : {}), words: 0, audioSeconds };
   }
   if (flow?.media === "clip" || flow?.media === "picture") {
     sink.emit({ t: "look", why: flow.media === "clip" ? "something moving" : "something drawn" });

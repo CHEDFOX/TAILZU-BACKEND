@@ -557,6 +557,8 @@ const EnvSchema = z.object({
    */
   AGENT_THINK_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("low"),
   AGENT_STUCK_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("medium"),
+  /** How hard a lesson on the board (agent/lesson.ts) is thought through before it is written. */
+  AGENT_LESSON_EFFORT: z.enum(["low", "medium", "high"]).default("medium"),
   AGENT_THINK_STEPS: z.enum(["all", "first"]).default("all"),
   AGENT_THINK_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(25_000),
   /**

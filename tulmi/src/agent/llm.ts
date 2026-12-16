@@ -157,6 +157,8 @@ export interface PlanOptions {
   breakers?: Breakers | null;
   /** This call thinks first, at this effort (run.ts thinkFor): it may then take AGENT_THINK_TIMEOUT_MS to write. */
   think?: Effort;
+  /** The answer's own limit, for an answer longer than a step's (a lesson on the board: lesson.ts). */
+  maxTokens?: number;
 }
 
 /** Thrown when every model in the ladder failed before writing anything. */
@@ -323,7 +325,7 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
   // Thinking comes before the first written word, so a call that thinks is given the time for it.
   const think = opts.think;
   const timeoutMs = think ? Math.max(baseTimeoutMs, cfg.AGENT_THINK_TIMEOUT_MS) : baseTimeoutMs;
-  const maxTokens = !picture ? AGENT_MAX_TOKENS : picture.deep ? VISION_DEEP_MAX_TOKENS : VISION_MAX_TOKENS;
+  const maxTokens = opts.maxTokens ?? (!picture ? AGENT_MAX_TOKENS : picture.deep ? VISION_DEEP_MAX_TOKENS : VISION_MAX_TOKENS);
   // Only the picture path asks for a provider: the text path's calls are
   // short and its models were never measured slow to start.
   const providerSort = picture ? opts.providerSort ?? cfg.AGENT_VISION_PROVIDER_SORT : "";
