@@ -545,7 +545,7 @@ function send(ctx: BotsCtx, o: { words: string; from: string; bot?: string; to?:
 function answerers(ctx: BotsCtx): MomentBot[] {
   return ctx.live.bots
     .filter((b) => b.slug !== "talk" && b.slug !== "tailzu")
-    .map((b) => ({ slug: b.slug, kind: botKind(b.slug), color: b.color, ...(b.look ? { avatar: b.look.avatar } : {}) }));
+    .map((b) => ({ slug: b.slug, name: b.name, kind: botKind(b.slug), color: b.color, ...(b.look ? { avatar: b.look.avatar } : {}) }));
 }
 
 function threadMoment(ctx: BotsCtx, d: TalkData, up: boolean): Node[] {

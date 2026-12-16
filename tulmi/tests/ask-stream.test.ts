@@ -123,6 +123,16 @@ describe("the stream of one ask", () => {
     s.end();
   });
 
+  it("puts the answering bot's name in front of every step from then on, so a build that keeps no `bot` knows it too", () => {
+    const r = rig();
+    const s = openAskStream("asha", ID + "n", r.opts)!;
+    s.step("thinking");
+    s.bot("oracle", "Chamen");
+    s.step("tool:web_search");
+    expect(r.got.map((g) => g.data.step).filter(Boolean)).toEqual(["Thinking…", "Chamen · Thinking…", "Chamen · Searching the web…"]);
+    s.end();
+  });
+
   it("is stopped only by the person who asked, and only while it is out", () => {
     const r = rig();
     const s = openAskStream("asha", ID + "c", r.opts)!;

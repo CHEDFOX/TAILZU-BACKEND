@@ -42,8 +42,12 @@ export interface AskStream {
   whole(text: string): void;
   /** A stage of the work ("reading", "tool:web_search", "code:read:src/cart.ts"): said in a few words when there are some for it. */
   step(stage: string): void;
-  /** Who is answering, once Xobe has picked (a bot's slug): the chat's waiting bot becomes that bot (askMoment.ts workLane). */
-  bot(slug: string): void;
+  /**
+   * Who is answering, once Xobe has picked (a bot's slug, and its name): the chat's waiting bot becomes that bot (askMoment.ts
+   * workLane). Every step from then on says who ("Chamen · Thinking…", STEP_BY), which is how a build that does not keep the
+   * `bot` piece knows it too: the step line is in every build's state.
+   */
+  bot(slug: string, name?: string): void;
   /** The words so far are void. */
   reset(): void;
   /** The ask is over: what is gathering goes, and the stream ends. */
@@ -75,6 +79,11 @@ export function stopAsk(userId: string, id: unknown): boolean {
 export const openAsks = (): number => open.size;
 
 /** A stage of the work in a few words, or null when there are none worth saying for it. */
+/** Between the answering bot's name and what it is doing, in the step line: "Chamen · Thinking…". */
+export const STEP_BY = " · ";
+/** A step line's words without the name in front of it. */
+const stepWordsOf = (line: string): string => { const i = line.indexOf(STEP_BY); return i >= 0 ? line.slice(i + STEP_BY.length) : line; };
+
 export function stepWords(stage: string): string | null {
   if (stage.startsWith("code:read:")) {
     const name = stage.slice("code:read:".length).split("/").filter(Boolean).pop() ?? "";
@@ -149,7 +158,12 @@ export function openAskStream(userId: string, id: unknown, o: AskStreamOptions =
 
   const say = (piece: Record<string, unknown>): void => { bus.publish([userId], topic, { n: n++, ...piece }); };
   let lastBot = "";
-  const stepTo = (words: string): void => { if (words && words !== lastStep) { lastStep = words; say({ step: words }); } };
+  /** The name of the bot answering, once known: each step says it first. */
+  let by = "";
+  const stepTo = (words: string): void => {
+    const line = by && words ? `${by}${STEP_BY}${stepWordsOf(words)}` : words;
+    if (line && line !== lastStep) { lastStep = line; say({ step: line }); }
+  };
   const flush = (final: boolean): void => {
     if (timer != null) { clearTimer(timer); timer = null; }
     if (blocked || !pending) return;
@@ -190,10 +204,12 @@ export function openAskStream(userId: string, id: unknown, o: AskStreamOptions =
       const words = stepWords(stage);
       if (words) stepTo(words);
     },
-    bot(slug: string) {
+    bot(slug: string, name?: string) {
       if (done || typeof slug !== "string" || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug) || slug === lastBot) return;
       lastBot = slug;
       say({ bot: slug });
+      const who = typeof name === "string" ? name.replace(/[·\n]+/g, " ").trim().slice(0, 30) : "";
+      if (who) { by = who; const was = lastStep; lastStep = ""; stepTo(stepWordsOf(was) || "On it…"); }
     },
     reset() {
       if (done) return;

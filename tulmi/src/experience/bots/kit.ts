@@ -1371,6 +1371,12 @@ const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS 
  * THE ROOM UNDER THE PILL is the larger of 14 and the phone's bottom inset ("max"): the pill sits just over the home indicator,
  * and 14 off the edge on a phone without one. Adding the two ("add") floated it about 48 pt up on an iPhone.
  */
+/**
+ * The tab you are on, tapped again, on a build that cannot play its pull (no TabAgain): a light tap felt, and the tab refreshed
+ * (the app's own refresh: fetched again; a chat such as Xobe opens again at its newest, never at its top).
+ */
+const TAB_AGAIN_NOW: ActionSpec = { kind: "sequence", actions: [{ kind: "haptic", style: "light" }, { kind: "refresh" }] } as ActionSpec;
+
 export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean; again?: boolean } = {}): Node {
   return {
     type: "SafeArea",
@@ -1378,7 +1384,7 @@ export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean; aga
     style: { flexGrow: 0, flexShrink: 0, flexDirection: "column", alignItems: "center", paddingTop: 6, paddingBottom: 14, backgroundColor: C.paper },
     children: [row(
       tabsNow().map((t) => labelled(
-        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? (o.again ? { kind: "tabAgain" } : undefined) : toTab(t.id)),
+        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? (o.again ? { kind: "tabAgain" } : TAB_AGAIN_NOW) : toTab(t.id)),
         t.title,
       )),
       {

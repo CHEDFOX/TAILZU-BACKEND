@@ -12,3 +12,17 @@ export const SMOOTH_FLAGS: Readonly<Record<string, number>> = {
   // animation; 4000 puts it after.
   "app.warmDelayMs": 4000,
 };
+
+/**
+ * THE PULL IS THE DUST ALONE, for the app already in people's hands (no update needed): pull-a-bot's bot wears a look with
+ * nothing to see (every colour clear) at the smallest size the app allows, so a pull is its shadow and, let go, the dust at the
+ * edge. The dust is drawn in the look's `limb` colour, so that one stays, the sand the dust always was (its arms and legs, at
+ * this size, are a speck in it). A build that can leave the bot out (PullBot.tsx knob pullBot.drawBot) draws no bot at all.
+ */
+const CLEAR = "rgba(0,0,0,0)";
+export const PULL_DUST_FLAGS: Readonly<Record<string, unknown>> = {
+  "pullBot.avatar": "dust",
+  "pullBot.looks": { dust: { shellTop: CLEAR, shellBottom: CLEAR, body: CLEAR, limb: "#D6B482", visor: CLEAR, glow: CLEAR, shine: CLEAR, accent: CLEAR } },
+  "pullBot.scale": 0.2,
+  "pullBot.drawBot": false,
+};

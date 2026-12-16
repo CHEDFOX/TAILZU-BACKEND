@@ -111,6 +111,19 @@ describe("pull-a-bot on the Bots app's main screens", () => {
   });
 });
 
+describe("the pull is the dust alone, for the app as it is", () => {
+  it("the bootstrap dresses the bot in a clear look at the smallest size; the dust keeps its sand", async () => {
+    const { withAppKnobs } = await import("../src/experience/appKnobs.js");
+    const flags = withAppKnobs({ labels: {}, flags: {} } as never).flags as Record<string, unknown>;
+    expect(flags["pullBot.avatar"]).toBe("dust");
+    expect(flags["pullBot.scale"]).toBe(0.2);
+    expect(flags["pullBot.drawBot"]).toBe(false);
+    const look = (flags["pullBot.looks"] as Record<string, Record<string, string>>).dust!;
+    for (const k of ["shellTop", "shellBottom", "body", "visor", "glow", "shine", "accent"]) expect(look[k], k).toBe("rgba(0,0,0,0)");
+    expect(look.limb).toBe("#D6B482");
+  });
+});
+
 describe("the app's knobs for it go out in the bootstrap", () => {
   it("every pull-a-bot knob and label, with the prototype's values", async () => {
     const { APP_KNOB_FLAGS, APP_KNOB_LABELS } = await import("../src/experience/appKnobsData.js");

@@ -136,7 +136,7 @@ describe("the moment an ask is out", () => {
       const { askMoment } = await import("../src/experience/bots/askMoment.js");
       const ctx = { client: "phone", can: new Set([...NEW, "BotMoments"]), live: { bots: [], now: 0 } } as never;
       const who = [
-        { slug: "oracle", kind: "custom" as const, color: "#7a5", avatar: "seer" },
+        { slug: "oracle", kind: "custom" as const, color: "#7a5", avatar: "seer", name: "Chamen" },
         { slug: "code", kind: "code" as const, color: "#4F7A3A" },
       ];
       const all = walk(askMoment(ctx, { slug: "tailzu", color: "#0a0a0a", kind: "custom", who, busy: "asking", line: "Working on it…" }));
@@ -147,7 +147,9 @@ describe("the moment an ask is out", () => {
       const json = JSON.stringify(all.find((n) => n.children?.length === 3)!.children);
       expect(json).toContain('"eq":["reply.bot","oracle"]');
       expect(json).toContain('"eq":["reply.bot","code"]');
-      expect(json).toContain('"not":{"in":["reply.bot",["oracle","code"]]}');
+      // Today's builds keep no reply.bot: the step line, which starts with the bot's name once it is known, says it there.
+      expect(json).toContain('"startsWith":["reply.step","Chamen · "]');
+      expect(json).toContain('"not":{"any":[');
     });
     it("a chat of one bot draws only that bot, as before", async () => {
       const { askMoment } = await import("../src/experience/bots/askMoment.js");

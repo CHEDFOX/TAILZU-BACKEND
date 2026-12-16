@@ -21,6 +21,7 @@
  */
 import type { ActionRef, ActionSpec, BotAvatarRef, BotTileKind, Condition, Node } from "../../../../shared/types/sdui.js";
 import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types/sdui.js";
+import { STEP_BY } from "../../live/askStream.js";
 import { botBuddy, botMoment, canBuddy, canMoments, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
 /** A build whose BotBuddy carries an ask (a lane under it). */
@@ -125,7 +126,7 @@ const stop = (): ActionSpec => ({
 });
 
 /** A bot that may answer, as its card draws it: its kind's play, its colour, and a made bot's own Blip. */
-export interface MomentBot { slug: string; kind: BotTileKind; color: string; avatar?: BotAvatarRef }
+export interface MomentBot { slug: string; kind: BotTileKind; color: string; avatar?: BotAvatarRef; name?: string }
 
 export interface MomentOpts {
   /** The chat's bot: its slug (the lane's life), colour and look. */
@@ -176,10 +177,15 @@ function workLane(ctx: BotsCtx, o: MomentOpts, height: number, size: number): No
   const whoIsIt = (make: (b: MomentBot) => Node): Node[] => {
     const others = (o.who ?? []).filter((b) => b.slug !== o.slug);
     if (!others.length) return [make(own)];
-    const picked = `${REPLY}.bot`;
+    // Picked, as the build can tell: a build that keeps the stream's `bot` has its slug; every build has the step line, which
+    // starts with the answering bot's name once it is known ("Chamen · Thinking…", live/askStream.ts STEP_BY).
+    const isIt = (b: MomentBot): Condition => ({ any: [
+      { eq: [`${REPLY}.bot`, b.slug] },
+      ...(b.name ? [{ startsWith: [`${REPLY}.step`, `${b.name}${STEP_BY}`] } as Condition] : []),
+    ] });
     return [
-      when({ not: { in: [picked, others.map((b) => b.slug)] } }, make(own)),
-      ...others.map((b) => when({ eq: [picked, b.slug] }, make(b))),
+      when({ not: { any: others.map(isIt) } }, make(own)),
+      ...others.map((b) => when(isIt(b), make(b))),
     ];
   };
   if (canMoments(ctx)) {

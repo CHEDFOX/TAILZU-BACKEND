@@ -582,7 +582,8 @@ describe("Talk's screen", () => {
       return tab?.on?.onPress;
     };
     expect(await tapOf((c) => c !== "LaunchFace")).toEqual({ kind: "tabAgain" });
-    expect(await tapOf((c) => c !== "LaunchFace" && c !== "TabAgain")).toBeUndefined();
+    // A build without it (the app in people's hands): a light tap felt, and the tab refreshed.
+    expect(await tapOf((c) => c !== "LaunchFace" && c !== "TabAgain")).toEqual({ kind: "sequence", actions: [{ kind: "haptic", style: "light" }, { kind: "refresh" }] });
   });
 
   it("keeps to the kit: every node a build can draw, on both clients and either way (lintTree)", async () => {
