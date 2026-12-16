@@ -224,7 +224,7 @@ describe("every Settings action still exists, with the same route and id", () =>
     const all = actions(s);
     // The tray-backed switches (desktop.config keys) are all still there.
     const keys = nodes(s, (n) => n.type === "Switch" && !!n.on?.onChange).map((n) => n.on!.onChange.key).filter(Boolean);
-    expect(keys.sort()).toEqual(["autoStart", "live", "pauseFlush", "pill", "tap"]);
+    expect(keys.sort()).toEqual(["autoStart", "live", "pauseFlush", "pill", "tap", "wake"]);
     // History's switch still saves through the same route with the same body.
     const save = all.find((a) => a.kind === "callEndpoint" && a.path === "/v1/personality");
     expect(save).toMatchObject({ method: "PUT", body: { retainHistory: "$state.retainHistory" } });

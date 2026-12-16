@@ -109,6 +109,9 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
       defRow("Write on a pause", say("d.pause"), sw("pauseFlush", "Write on a pause")),
       defRow("Live words", say("d.live"), sw("live", "Live words")),
       defRow("Start with the computer", say("d.auto"), sw("autoStart", "Start with the computer")),
+      // Call Blip by voice (the desktop's dictation/wake listener): its own switch, off until they turn it on. Shown only
+      // where the app has the listener and the server allows it (desktop.wakeReady: desktop.wake.allowed, in the app).
+      shownIf(defRow("Wake on your voice", say("d.wake"), sw("wake", "Wake on your voice")), { truthy: "desktop.wakeReady" }),
     ]),
 
     // ---- Privacy and data --------------------------------------------------
