@@ -28,6 +28,9 @@ import { slashBots } from "../../botsBots/talkWords.js";
 import { getConfig } from "../../config.js";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowedFor } from "../../privacy/aiGate.js";
 import { SDP_MAX } from "../../realtime/openaiCalls.js";
+import { COMMON, inFolder, run } from "../../cinema/ffmpeg.js";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 export const TALK_LIVE = "/v1/botsapp/talk/live";
@@ -86,7 +89,7 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
   };
 
   /** The SDP exchange, with its ordered checks. */
-  const start = async (req: FastifyRequest, reply: FastifyReply, where: { in: string; tz: number } | null) => {
+  const start = async (req: FastifyRequest, reply: FastifyReply, where: { in: string; tz: number } | null, video = false) => {
     const user = await who(req, reply);
     if (!user) return reply;
     try {
@@ -110,7 +113,7 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
       if (live.count() >= TALK_LIVE_MAX) return reply.code(503).send({ code: "rt_busy", message: "Try again in a moment." });
       const sdp = typeof body.sdp === "string" ? body.sdp : "";
       if (!sdp.trim() || sdp.length > SDP_MAX) return reply.code(400).send({ code: "bad_request", message: "That offer isn't one." });
-      const out = await live.start(user, authOf(req), { sdp, resume, bot: bot ?? null, tz: at.tz });
+      const out = await live.start(user, authOf(req), { sdp, resume, bot: bot ?? null, tz: at.tz, ...(video ? { video: true } : {}) });
       if ("status" in out) return reply.code(out.status).send({ code: out.code, message: out.message });
       return reply.header("cache-control", "no-store").send(out);
     } catch (err) { return fail(req, reply, err); }
@@ -151,5 +154,55 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
     return start(req, reply, where);
   });
   app.post(`${TALK_LIVE}/:who/:tz/ready`, tight(10), async (req, reply) => (pathWhere(req) ? ready(req, reply) : notFound(reply)));
+
+  // THE VIDEO CALL (docs/talk-door.md "Video call"): the same live conversation with Xobe, with the look and show tools, and the
+  // pictures the person shows it. The phone posts its offer to TALK_VIDEO/<tz>, then …/ready and …/stop, as for Talk's own.
+  const tzOf = (req: FastifyRequest): number | null => {
+    const n = Number((req.params as { tz?: unknown }).tz);
+    return Number.isFinite(n) && n >= -720 && n <= 840 ? Math.round(n) : null;
+  };
+  app.post(`${TALK_VIDEO}/:tz`, tight(6), async (req, reply) => {
+    const tz = tzOf(req);
+    return tz === null ? notFound(reply) : start(req, reply, { in: "", tz }, true);
+  });
+  app.post(`${TALK_VIDEO}/:tz/ready`, tight(10), async (req, reply) => (tzOf(req) === null ? notFound(reply) : ready(req, reply)));
+  app.post(`${TALK_VIDEO}/:tz/stop`, RL, async (req, reply) => (tzOf(req) === null ? notFound(reply) : stop(req, reply)));
+  // A picture the person showed (uploadFile, pick "camera", field "file"): made small, then into the call.
+  app.post(`${TALK_VIDEO}/frame`, tight(20), async (req, reply) => {
+    const user = await who(req, reply);
+    if (!user) return reply;
+    if (!talkRealtimeFor(user.id)) return reply.code(404).send(OFF);
+    let bytes: Buffer;
+    try {
+      const file = await req.file({ limits: { fileSize: FRAME_UPLOAD_MAX, files: 1 } });
+      if (!file) return reply.code(400).send({ code: "bad_request", message: "Missing the picture." });
+      bytes = await file.toBuffer();
+    } catch {
+      return reply.code(413).send({ code: "too_large", message: "That picture is too big." });
+    }
+    const small = await smallJpeg(bytes).catch(() => null);
+    if (!small) return reply.code(400).send({ code: "bad_image", message: "That isn't a picture I can read." });
+    const out = live.frame(user.id, small);
+    if ("status" in out) return reply.code(out.status).send({ code: out.code, message: out.message });
+    return reply.send({ ok: true });
+  });
   app.post(`${TALK_LIVE}/:who/:tz/stop`, RL, async (req, reply) => (pathWhere(req) ? stop(req, reply) : notFound(reply)));
+}
+
+/** The video call's own paths (talkVoice.ts videoCall reads them). */
+export const TALK_VIDEO = "/v1/botsapp/talk/video";
+/** A phone's photo as it is taken (several MB); what goes into the call is made small first. */
+export const FRAME_UPLOAD_MAX = 15 * 1024 * 1024;
+
+/** A picture as the call takes it: a JPEG at most 1024 wide (ffmpeg, which reads the phone's JPEG and HEIC). Null when it is not one. */
+export async function smallJpeg(bytes: Buffer): Promise<Buffer | null> {
+  if (bytes.length < 100) return null;
+  return inFolder(async (dir) => {
+    const src = join(dir, "in"), out = join(dir, "out.jpg");
+    await writeFile(src, bytes);
+    const r = await run("ffmpeg", [...COMMON, "-i", src, "-vf", "scale='min(1024,iw)':-2", "-frames:v", "1", "-q:v", "5", "-y", out], 30_000);
+    if (r.code !== 0) return null;
+    const jpg = await readFile(out);
+    return jpg.length > 100 ? jpg : null;
+  });
 }

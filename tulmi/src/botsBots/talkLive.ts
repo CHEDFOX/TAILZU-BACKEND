@@ -44,7 +44,7 @@ import { lockedMatches, pricesOf, sttUsdOfSeconds, turnsEchoed, usdOfUsage, keyw
 import {
   ASK_MS, ASKS_IN_A_ROW, CONV_KEEP_MS, STILL_MS, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, TALK_READY_MS, askOutput, goodbyeDirective,
   helloDirective, localTimeOf, requestOf, resumeDirective, stillDirective, talkInstructions, talkLockedOf, talkSessionConfig,
-  talkTurnsOff, talkTurnsOn, typedItems, type AskResult, type Exchange, type TalkGoodbye,
+  talkTurnsOff, talkTurnsOn, typedItems, guideOf, lookOf, type AskResult, type Exchange, type Guide, type TalkGoodbye,
 } from "./talkLiveWords.js";
 
 type Log = { info(o: object, m: string): void; warn(o: object, m: string): void };
@@ -70,7 +70,16 @@ export type TalkWhy = "parked" | "idle" | "max_len" | "consent" | "tampered" | "
  * ended it and the conversation is paused; anything else means it broke and the turn loop takes over). Nothing else: what an ask left
  * to see is in the thread, right under the strip, by the time the voice says it.
  */
-export interface TalkView { state: "live" | "ended" | "stopped" | "dropped" | "none" }
+/** The most pictures one video call takes in: each is a few hundred tokens of the model's attention, and its cost. */
+export const FRAMES_MAX = 40;
+
+export interface TalkView {
+  state: "live" | "ended" | "stopped" | "dropped" | "none";
+  /** The video call (docs/talk-door.md "Video call"): it is one, what the bot asked to see (the Show button lit), the guide on screen. */
+  video?: boolean;
+  wants?: string;
+  guide?: Guide;
+}
 
 /** What one `ask` sends through Talk's door: the person's sign-in, their words, the bot chosen and their clock. */
 export interface DoorAsk { auth: string; message: string; in: string; tz: number }
@@ -92,6 +101,11 @@ interface Live {
   callId: string;
   link: RtLink;
   locked: Locked;
+  /** A video call: the look and show tools, a picture the person shows taken in, and what is on their screen. */
+  video: boolean;
+  wants: string;
+  guide: Guide | null;
+  frames: number;
   resume: boolean;
   startedAt: number;
   readyMs: number | null;
@@ -245,7 +259,7 @@ export class TalkLive {
    * The SDP exchange and the sideband. The route has asked every check already, none of which looks at money. On any failure the
    * session is hung up at OpenAI if it got that far, and the phone, told no, carries on turn by turn by itself.
    */
-  async start(user: AuthedUser, auth: string, o: { sdp: string; resume?: boolean; bot: { slug: string; name: string } | null; tz: number }): Promise<TalkStart> {
+  async start(user: AuthedUser, auth: string, o: { sdp: string; resume?: boolean; bot: { slug: string; name: string } | null; tz: number; video?: boolean }): Promise<TalkStart> {
     // Claimed before the first await: two requests that arrive together cannot both reach OpenAI and leave a session nobody can end.
     if (this.busy(user.id)) return { status: 409, code: "rt_live", message: "A live conversation is already on." };
     this.starting.add(user.id);
@@ -258,7 +272,7 @@ export class TalkLive {
     }
   }
 
-  private async startClaimed(user: AuthedUser, auth: string, o: { sdp: string; resume?: boolean; bot: { slug: string; name: string } | null; tz: number }): Promise<TalkStart> {
+  private async startClaimed(user: AuthedUser, auth: string, o: { sdp: string; resume?: boolean; bot: { slug: string; name: string } | null; tz: number; video?: boolean }): Promise<TalkStart> {
     const cfg = getConfig();
     this.forget();
     // A fresh conversation starts its length again; a resume carries on with what it has used.
@@ -274,9 +288,10 @@ export class TalkLive {
     const i = {
       model: cfg.OPENAI_REALTIME_MODEL, effort: cfg.OPENAI_REALTIME_EFFORT,
       instructions: talkInstructions({
-        name, isXobe: !o.bot, recent: exchangesOf(turns),
+        name, isXobe: !o.bot, recent: exchangesOf(turns), video: o.video === true,
         person: { name: person.name, language: person.language, localTime: localTimeOf(this.now(), o.tz) },
       }),
+      video: o.video === true,
       voice: realtimeVoice(person.ttsVoice), speed: person.speed ?? 1,
       // What the transcription listens for: the bot's name and the person's.
       keywords: keywordsOf([name, person.name, "X0"]),
@@ -289,6 +304,7 @@ export class TalkLive {
       const link = await attachSideband(callId);
       const l: Live = {
         user, auth, bot: o.bot, tz: o.tz, callId, link, locked: talkLockedOf(i), resume: o.resume === true,
+        video: o.video === true, wants: "", guide: null, frames: 0,
         startedAt: this.now(), readyMs: null, firstAudioMs: null, usedSec, maxSec, cost: 0, responses: 0, asks: 0, failedAsks: 0,
         inARow: 0, asking: 0, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
         goodbyeWhy: null, speechStartMs: null, speechSec: 0, lastText: "", updatesAsked: 0, unasked: 0,
@@ -298,7 +314,7 @@ export class TalkLive {
       };
       this.live.set(user.id, l);
       this.convs.set(user.id, { usedSec, at: this.now() });
-      this.views.set(user.id, { view: { state: "live" }, at: this.now() });
+      this.views.set(user.id, { view: { state: "live", ...(o.video ? { video: true } : {}) }, at: this.now() });
       link.onEvent((e) => { void this.onEvent(l, e).catch(() => undefined); });
       link.onClosed(() => { if (!l.ending) void this.close(l, "dropped", "dropped").catch(() => undefined); });
       // The phone must connect and say ready; if it does not, nobody is there, and the session is hung up.
@@ -333,7 +349,7 @@ export class TalkLive {
     this.forget();
     const l = this.live.get(userId);
     if (l && auth) l.auth = auth;
-    if (l) return { state: "live" };
+    if (l) return { state: "live", ...(l.video ? { video: true, ...(l.wants ? { wants: l.wants } : {}), ...(l.guide ? { guide: l.guide } : {}) } : {}) };
     return this.views.get(userId)?.view ?? { state: "none" };
   }
 
@@ -480,8 +496,15 @@ export class TalkLive {
     for (const f of funcs) {
       const callId = String(f.call_id ?? f.id ?? "");
       l.inARow += 1;
+      const fname = String(f.name ?? "");
+      // The video call's two: nothing to ask anyone, only the person's screen to change (it reloads quietly; the call goes on).
+      if (l.video && (fname === "look" || fname === "show")) {
+        const said = fname === "look" ? this.wantToSee(l, lookOf(f.arguments)) : this.showGuide(l, guideOf(f.arguments));
+        if (callId) l.link.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output: said } });
+        continue;
+      }
       let out: AskResult;
-      if (String(f.name ?? "") !== "ask") out = { ok: false, why: "failed" };
+      if (fname !== "ask") out = { ok: false, why: "failed" };
       else if (l.inARow > ASKS_IN_A_ROW) out = { ok: false, why: "limit" };
       else out = await this.ask(l, requestOf(f.arguments));
       if (!this.mine(l) || l.ending) return;
@@ -489,6 +512,49 @@ export class TalkLive {
     }
     // The answer, said in the model's own words. Metadata "answer": the door kept it, so it is not kept again.
     this.say(l, "", { kind: "answer" });
+  }
+
+  // ------------------------------------------------------------------ the video call
+
+
+  /** The model asked to see something: the Show button lights up with its words. What the model is told back. */
+  private wantToSee(l: Live, what: string): string {
+    l.wants = what || "Show me";
+    this.toldScreen(l);
+    return "The Show button on their screen is lit with your words. Ask them, in a few words, to show you with their camera. The picture will come in as their next message.";
+  }
+
+  /** A guide on the person's screen, in place of the last one. */
+  private showGuide(l: Live, g: Guide | null): string {
+    if (!g) return "Nothing was shown: give a title and a few short steps.";
+    l.guide = g;
+    this.toldScreen(l);
+    return "It is on their screen now. Say the gist out loud, briefly.";
+  }
+
+  /** The screen changed under the call: Talk's topic, which the call screen listens to, so it reloads quietly and the call goes on. */
+  private toldScreen(l: Live): void {
+    try { this.publish(l.user.id, [botTopic(TALK_SLUG)]); } catch { /* a hint lost */ }
+  }
+
+  /**
+   * A picture the person showed (POST .../frame): into the conversation as their message, and answered. A JPEG at most 1024 wide,
+   * already made small by the route. Only on a video call that is on; the Show button goes out once a picture is in.
+   */
+  frame(userId: string, jpeg: Buffer): { ok: true } | { status: number; code: string; message: string } {
+    const l = this.live.get(userId);
+    if (!l || l.ending || !l.video) return { status: 409, code: "no_call", message: "There's no video call on." };
+    if (l.frames >= FRAMES_MAX) return { status: 429, code: "too_many", message: "That's a lot of pictures for one call." };
+    l.frames += 1;
+    l.wants = "";
+    l.link.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [
+      { type: "input_text", text: "(This is what my camera sees now.)" },
+      { type: "input_image", image_url: `data:image/jpeg;base64,${jpeg.toString("base64")}` },
+    ] } });
+    this.idleOff(l);
+    this.say(l, "", { kind: "reply" });
+    this.toldScreen(l);
+    return { ok: true };
   }
 
   /**

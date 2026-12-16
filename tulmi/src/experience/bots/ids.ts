@@ -75,7 +75,10 @@ export const SCREENS = {
   // screens/bots.ts: the bots themselves
   bot: "bots.bot",                   // BotPage / DBotPage (params: slug)
   talk: "bots.talk",                 // The bot you just talk to: the usual chat, as a TAB ROOT, so it takes no params
-  talkThreads: "bots.talk.threads",  // Talk's conversations: carry one on, or start a fresh one (screens/bots/talkThreads.ts)
+  talkThreads: "bots.talk.threads",
+  videoCall: "bots.call.video",      // A video call with Xobe: Blip on screen, the live voice, Show for the camera (screens/bots/videoCall.ts)
+  room: "bots.room",                 // A meeting in the room: what it is about, then the recording and what X0 makes of it (screens/bots/roomPage.ts)
+  roomMeeting: "bots.room.meeting",  // One in-person meeting, params { m }: recording, being read, or read  // Talk's conversations: carry one on, or start a fresh one (screens/bots/talkThreads.ts)
   make: "bots.make",                 // MakeBot / DMakeBot
   edit: "bots.edit",                 // BotEdit / DBotEdit (params: slug)
   keys: "bots.keys",                 // BotKeys / DBotKeys (params: slug)

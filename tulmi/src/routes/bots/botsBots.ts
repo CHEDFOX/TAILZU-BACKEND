@@ -81,6 +81,7 @@ import { registerWidgetRoutes } from "./widgets.js";
 import { registerPlanInRoutes } from "./planIn.js";
 import { registerTalkRoutes, type TalkRoutesParts } from "./botsTalk.js";
 import { registerTalkLiveRoutes } from "./talkLive.js";
+import { registerRoomRoutes } from "./room.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
 import { registerWallRoutes } from "./botsWall.js";
 import { registerDraftRoutes } from "./botsDrafts.js";
@@ -202,6 +203,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   // Talk's voice mode as one live conversation (routes/bots/talkLive.ts, botsBots/talkLive.ts): the phone talks straight to the voice
   // service, and every question the voice cannot answer itself goes through the route above, as the person.
   registerTalkLiveRoutes(app, deps, { chat: parts.chat });
+  // A meeting in the room (routes/bots/room.ts, src/room): what it is about, the recording in parts, and what X0 makes of it.
+  registerRoomRoutes(app, deps);
   // ACTIVITIES: what the work turned into, derived on every read from the feed, Talk's threads and the routines
   // (routes/bots/botsActivities.ts over botsBots/activities.ts). Nothing stored, nothing decided here.
   registerActivitiesRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions });

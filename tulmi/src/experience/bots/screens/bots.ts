@@ -86,6 +86,12 @@ import { sessionScreens } from "./bots/cinemaSession.js";
 import type { About } from "./firstRun/parts.js";
 import type { Moves } from "../../../bots/healthDays.js";
 import { HEALTH_PAGE_STATE, healthRefresh, movesLine } from "./bots/health.js";
+import { loadVideoCall, videoCallPage, type VideoCallData } from "./bots/videoCall.js";
+import { loadRoomList, loadRoomMeeting, roomListPage, roomMeetingPage, type RoomListData, type RoomMeetingData } from "./bots/roomPage.js";
+import { talkRealtimeFor } from "../../../botsBots/talkLiveSwitch.js";
+
+/** Whether the live conversation (and so the video call) is on for this person; a config that cannot be read: no. */
+const talkRealtimeOn = (userId: string): boolean => { try { return talkRealtimeFor(userId); } catch { return false; } };
 
 /** Nudj's simpler page: on while PLAN_V2_PAGE is, for a build that draws people as their tiny bots; an older one keeps the week. */
 const planV2 = (ctx: BotsCtx): boolean => planOn("page") && canPersonBot(ctx);
@@ -815,6 +821,15 @@ export const botsScreens: BotsScreen[] = [
     load: loadTalk,
     build: (ctx, d) => talkPage(ctx, d),
   }),
+  // A video call with Xobe (screens/bots/videoCall.ts): the live voice, Blip big, Show for the camera, steps on screen.
+  screen<VideoCallData>({
+    id: SCREENS.videoCall,
+    load: (ctx, deps) => loadVideoCall(deps, !!ctx.user?.id && talkRealtimeOn(ctx.user.id)),
+    build: (ctx, d) => videoCallPage(ctx, d),
+  }),
+  // A meeting in the room (screens/bots/roomPage.ts, src/room): what it is about and Start; one meeting recording, being read, or read.
+  screen<RoomListData>({ id: SCREENS.room, load: loadRoomList, build: (ctx, d) => roomListPage(ctx, d) }),
+  screen<RoomMeetingData>({ id: SCREENS.roomMeeting, load: loadRoomMeeting, build: (ctx, d) => roomMeetingPage(ctx, d) }),
   screen<TalkThreadsData>({
     id: SCREENS.talkThreads,
     // No list to read: every chat is one now, and this only points to it (talkThreads.ts).

@@ -721,6 +721,29 @@ again, so giving that picks it up too. Once, one at a time per person; a failure
 **Adding one.** A kind in `NEED_KINDS`, its screen in `needAction`, its line in `talkResume` `RESUMED`, the bot leaving
 `needButton(...)` in `opens` where it finds the gap, and `needMet` where it is saved.
 
+### 6h. Video call, and Xobe's character (16 Dec)
+
+**Video call** (screens/bots/videoCall.ts, `bots.call.video`; the head's camera button, where the live conversation is on and the phone
+can hold one). It is Talk's own live conversation (botsBots/talkLive.ts), started at `POST /v1/botsapp/talk/video/<tz>` (then `/ready`,
+`/stop`), which gives the session two more tools besides `ask`:
+
+- `look { what }`: Xobe wants to see something. The view (`GET /v1/botsapp/talk/live`) says `wants`, Talk's topic is told, and the call
+  screen reloads quietly (the call goes on) with the Show button lit and what Xobe asked.
+- `show { title, steps }`: a guide on the screen, up to six steps, in place of the last.
+
+The app in people's hands takes a picture only when the person taps Show: `uploadFile` with `pick: "camera"` opens the phone's own camera
+and posts to `POST /v1/botsapp/talk/video/frame`. The server makes it a JPEG at most 1024 wide (ffmpeg) and puts it into the call as the
+person's message (`input_image`), and Xobe answers (`talkLive.frame`, at most `FRAMES_MAX` a call). Pictures taken by themselves every few
+seconds need a build whose Camera can send what it takes: not this one. Blip fills the screen: a wave, an ear while you talk, his hands while
+he talks, the getting-ready loop while he thinks (the catalog's `w.wave`, `l.earcup`, `l.mouthit`, `t.prepare`, by `c.phase`).
+
+**Xobe's character** (the person asked for it): witty, wise, funny, plain and open; the person runs things and Xobe works for them; a
+telling-off when it is earned, briefly and warmly. It is in Talk's own bot (bots/builtin.ts: its tone and three rules) and in the live
+voice (talkLiveWords.ts `XOBE_CHARACTER`, for Xobe only: a person's own bot keeps its own tone). The meeting reader (docs/room.md) speaks
+the same way.
+
+**A meeting in the room** is the head's people button: docs/room.md.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have

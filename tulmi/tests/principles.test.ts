@@ -56,6 +56,7 @@ const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
 const { WallMindReply } = await import("../src/wall/think.js");
+const { MeetingRead } = await import("../src/room/read.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
@@ -357,6 +358,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   dub_listen: 1500,
   sub_proof: 1800,
   sub_translate: 1900,
+  room_read: 1650,
   cinema_picture_read: 3224, // 2931 measured (was 2728: it carries out how the request was read)
   cinema_picture_check: 1054, // 958 measured (was 851: it also says which checks were missed)
   cinema_still: 1500, // 1364 measured
@@ -477,6 +479,7 @@ describe("the contracts say what the parsers read", () => {
     ["wall_persona", WallPersonaReply],
     ["wall_learn", WallLearnReply],
     ["wall_mind", WallMindReply],
+    ["room_read", MeetingRead],
     ["bot_blueprint", BlueprintReply],
     ["ask_decide", AskDecideReply],
     ["bot_memory", BotMemoryReply],

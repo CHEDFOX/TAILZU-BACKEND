@@ -30,6 +30,7 @@
  * XODE ANSWERS HERE TOO. Asking for something in a project in plain language goes to Xode by the same route, and the answer
  * is the job card, which opens the job.
  */
+import { getConfig } from "../../../../config.js";
 import type { MadeCard } from "../../../../bots/types.js";
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
@@ -42,7 +43,7 @@ import {
   mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton, labelled,
   keepDraft, canBoxFiles,
-} from "../../kit.js";
+canRealtimeCall, } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
@@ -725,7 +726,12 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
  */
 function head(ctx: BotsCtx, d: TalkData): Node {
   // The balloon and its card of chats, wherever the thread was read (a screen that could not read it has nothing to list).
-  return modeHead(ctx, d.down ? "talk" : { mode: "talk", sessions: { list: d.sessions ?? [], current: d.session ?? null } });
+  return modeHead(ctx, d.down ? "talk" : {
+    mode: "talk", sessions: { list: d.sessions ?? [], current: d.session ?? null },
+    // A video call where the live conversation is on and the phone can hold one; a meeting in the room on a phone, where it is on.
+    video: canRealtimeCall(ctx) && liveFor(ctx),
+    room: ctx.client === "phone" && roomOn(),
+  });
 }
 
 // ===================================================================== the page
@@ -800,6 +806,11 @@ const TALK_ENDS = { top: 72, bottom: 196 };
 
 /** On the phone, an empty thread's starters give way to the first thing sent, which is drawn where the thread will be. */
 const sentHides = (ctx: BotsCtx, nodes: Node[]): Node[] => (inThread(ctx) ? nodes.map((x) => when({ falsy: "sent" }, x)) : nodes);
+
+/** Whether meetings in the room are on (ROOM); a config that cannot be read: no. */
+function roomOn(): boolean {
+  try { return getConfig().ROOM; } catch { return false; }
+}
 
 /** Whether Talk's live conversation is on for this person (the switch, the server's key, TALK_RT_ALLOW). A config that cannot be read: no. */
 function liveFor(ctx: BotsCtx): boolean {
