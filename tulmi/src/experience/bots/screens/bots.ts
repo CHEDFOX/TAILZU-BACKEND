@@ -87,6 +87,7 @@ import { sessionScreens } from "./bots/cinemaSession.js";
 import type { About } from "./firstRun/parts.js";
 import type { Moves } from "../../../bots/healthDays.js";
 import { HEALTH_PAGE_STATE, healthRefresh, movesLine } from "./bots/health.js";
+import { loadActs } from "./sites/act.js";
 
 /** Nudj's simpler page: on while PLAN_V2_PAGE is, for a build that draws people as their tiny bots; an older one keeps the week. */
 const planV2 = (ctx: BotsCtx): boolean => planOn("page") && canPersonBot(ctx);
@@ -244,7 +245,7 @@ function chatPage(ctx: BotsCtx, d: BotPageData, o: { root?: boolean } = {}) {
     body: [
       ...(isDesk(ctx) || o.root ? [head] : [phoneTop]),
       ...(turns.length
-        ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6 })
+        ? chatTurns(ctx, bot, turns, { big: !isDesk(ctx), days: isDesk(ctx) || turns.length > 6, ...(d.acts ? { acts: d.acts } : {}) })
         : [emptyState({ pose: "listen", title: `Ask ${bot.name} anything`, body: bot.purpose })]),
     ],
     footer: [chatBar(ctx, bot.slug, bot.name)],
@@ -835,7 +836,12 @@ export const botsScreens: BotsScreen[] = [
   }),
   screen<OraclePageData>({
     id: SCREENS.chat,
-    load: (ctx, deps) => loadBot(ctx, deps, 30),
+    // And the steps its newest answers got ready on a site, started as they are read (screens/sites/act.ts): no tap.
+    load: async (ctx, deps) => {
+      const d = await loadBot(ctx, deps, 30);
+      const acts = d.turns?.length ? await loadActs(ctx, deps, d.turns).catch(() => ({})) : {};
+      return Object.keys(acts).length ? { ...d, acts } : d;
+    },
     build: (ctx, d) => (!d?.bot ? noBot(ctx) : isOracle(d) ? oraclePage(ctx, d) : chatPage(ctx, d)),
   }),
   // Any kind of bot from one sentence (screens/bots/makeAny.ts): describe, at most two questions, made.

@@ -292,3 +292,50 @@ describe("an order done unseen: its run (history/work.ts)", () => {
     expect((await post(h.app, "/order/run/0000000000000000/stop")).statusCode).toBe(404);
   });
 });
+
+describe("a bot's steps on a site, done unseen: their run (bots/blueprint/actRun.ts)", () => {
+  async function acts() {
+    const { ActRuns } = await import("../src/bots/blueprint/actRun.js");
+    const { sealSiteAct } = await import("../src/bots/blueprint/siteAct.js");
+    const histories = new SiteHistories({ store: new HistoryStore(null), logins: new SiteStore(null), now: () => NOW });
+    const app = Fastify();
+    registerSiteHistoryRoutes(app, RL as never, { histories, acts: new ActRuns(), now: () => NOW });
+    await app.ready();
+    const seal = (site = "freshbasket.in", user = U) => {
+      const s = sealSiteAct({ userId: user, botId: "b", bot: "Shop keeper", site, steps: [{ do: "open", target: `https://www.${site}/stock` }, { do: "click", target: "Save" }], why: "stock", now: NOW });
+      return s.ok ? s.token : "";
+    };
+    return { app, seal };
+  }
+  const post = (app: any, url: string, payload?: unknown, u = U) => app.inject({ method: "POST", url: `${AT}${url}`, headers: as(u), ...(payload !== undefined ? { payload } : {}) });
+
+  it("starts at the steps' first page, once; only for its owner, within its hour, on a site this server allows", async () => {
+    const h = await acts();
+    const t = h.seal();
+    const a = (await post(h.app, "/act/run", { t })).json().run;
+    expect(a).toMatchObject({ state: "running", n: 0, total: 2, url: "https://www.freshbasket.in/stock" });
+    expect((await post(h.app, "/act/run", { t })).json().run.id).toBe(a.id);
+    expect((await post(h.app, "/act/run", { t }, V)).statusCode).toBe(410);
+    expect((await post(h.app, "/act/run", { t: "nonsense" })).statusCode).toBe(410);
+    expect((await post(h.app, "/act/run", { t: h.seal("notlisted.in") })).statusCode).toBe(410);
+    expect((await post(h.app, `/act/run/${a.id}/stop`, undefined, V)).statusCode).toBe(404);
+  });
+
+  it("goes on with each report, is done at the last step, a failure is tried again, and stopped is stopped", async () => {
+    const h = await acts();
+    const id = (await post(h.app, "/act/run", { t: h.seal() })).json().run.id;
+    expect((await post(h.app, `/act/run/${id}/stretch`, { url: "https://www.freshbasket.in/stock", n: 1 })).json().run).toMatchObject({ state: "running", n: 1 });
+    expect((await post(h.app, `/act/run/${id}/failed`)).json().run).toMatchObject({ state: "running", tries: 1 });
+    expect((await post(h.app, `/act/run/${id}/stretch`, { url: "https://www.freshbasket.in/stock", n: 2, out: "done" })).json().run.state).toBe("done");
+    expect((await post(h.app, `/act/run/${id}/stop`)).json().run.state).toBe("done");
+    const two = (await post(h.app, "/act/run", { t: h.seal() })).json().run.id;
+    expect((await post(h.app, `/act/run/${two}/stop`)).json().run.state).toBe("stopped");
+  });
+
+  it("signed out: carries on from the page it was on", async () => {
+    const h = await acts();
+    const id = (await post(h.app, "/act/run", { t: h.seal() })).json().run.id;
+    await post(h.app, `/act/run/${id}/stretch`, { url: "https://www.freshbasket.in/login", n: 1, out: "signin" });
+    expect((await post(h.app, `/act/run/${id}/again`)).json().run).toMatchObject({ state: "running", url: "https://www.freshbasket.in/stock", n: 1 });
+  });
+});

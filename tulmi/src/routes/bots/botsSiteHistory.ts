@@ -21,6 +21,12 @@
  *   POST   /v1/botsapp/bots/sites/order/run/:id/without     -> { run }                 order what was found, without the rest
  *   POST   /v1/botsapp/bots/sites/order/run/:id/again       -> { run }                 signed in again: carry on
  *   POST   /v1/botsapp/bots/sites/order/run/:id/stop        -> { run }                 they stopped it
+ *   POST   /v1/botsapp/bots/sites/act/run { t }             -> { run }                 a bot's steps on a site, done unseen:
+ *                                                                                      started, or where they are (actRun.ts)
+ *   POST   /v1/botsapp/bots/sites/act/run/:id/stretch       -> { run }                 what one unseen stretch came back with
+ *   POST   /v1/botsapp/bots/sites/act/run/:id/failed        -> { run }                 a stretch that came back with nothing
+ *   POST   /v1/botsapp/bots/sites/act/run/:id/again         -> { run }                 signed in again: carry on
+ *   POST   /v1/botsapp/bots/sites/act/run/:id/stop          -> { run }                 they stopped it
  *
  * There is no route that places an order. An order is a screen (screens/sites/order.ts) that opens the site on their
  * phone and fills the cart while they watch; they pay on the site, as themselves. `placed` only hears that it happened.
@@ -39,10 +45,14 @@ import type { DidView, SitePortrait } from "../../sites/history/types.js";
 import { readOrderToken } from "../../sites/history/token.js";
 import { afterFailure, afterStretch, cleanWork, givenItems, orderId, OrderRuns, withoutMissing, type OrderRun } from "../../sites/history/work.js";
 import { siteAllowed } from "../../sites/gate.js";
+import { openSiteAct } from "../../bots/blueprint/siteAct.js";
+import { ActRuns, afterActFailure, afterActStretch, cleanActWork, type ActRun } from "../../bots/blueprint/actRun.js";
 
 const AREA = "/v1/botsapp/bots/sites";
 /** The server's orders in flight. */
 const ORDER_RUNS = new OrderRuns();
+/** The server's bots' steps on sites in flight. */
+const ACT_RUNS = new ActRuns();
 const OFF = { code: "sites_off", message: "That isn't switched on here." };
 const NOT_NOW = { code: "not_now", message: "That can't be done right now. Try again later." };
 
@@ -81,10 +91,13 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
   forget?: (userId: string, site: string) => Promise<void>;
   /** Orders in flight (history/work.ts): one for the server, or a test's own. */
   runs?: OrderRuns;
+  /** A bot's steps on a site in flight (bots/blueprint/actRun.ts): one for the server, or a test's own. */
+  acts?: ActRuns;
 }): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
   const runs = o.runs ?? ORDER_RUNS;
+  const acts = o.acts ?? ACT_RUNS;
 
   const run = (fn: (user: AuthedUser, req: FastifyRequest) => Promise<unknown>) =>
     async (req: FastifyRequest, reply: FastifyReply) => {
@@ -208,6 +221,38 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
   app.post(`${AREA}/order/run/:id/stop`, RL, run(async (user, req) => {
     const r = known(user, req);
     return { run: r.state === "running" || r.state === "missing" ? runs.put(user.id, { ...r, state: "stopped", at: now() }) : r };
+  }));
+
+  // A BOT'S STEPS ON A SITE, DONE UNSEEN (bots/blueprint/actRun.ts). The chat's card (or the steps screen) starts them as it is
+  // drawn, with the seal the bot's answer carried; only its owner, only within its hour, only on a site this server allows.
+  const knownAct = (user: AuthedUser, req: FastifyRequest): ActRun => {
+    const r = acts.get(user.id, str(param(req, "id"), 64), now());
+    if (!r) throw new SiteError("not_found", "Those steps aren't going any more.", 404);
+    return r;
+  };
+  app.post(`${AREA}/act/run`, RL, run(async (user, req) => {
+    const a = openSiteAct(body(req).t, user.id, now());
+    if (!a || !siteAllowed(a.site)) throw new SiteError("gone", "These steps have run out.", 410);
+    return { run: acts.start(user.id, a, now()) };
+  }));
+  app.post(`${AREA}/act/run/:id/stretch`, RL, run(async (user, req) => {
+    const r = knownAct(user, req);
+    if (r.state !== "running") return { run: r };
+    const w = cleanActWork(body(req), r.site);
+    return { run: acts.put(user.id, w ? afterActStretch(r, w, now()) : afterActFailure(r, now())) };
+  }));
+  app.post(`${AREA}/act/run/:id/failed`, RL, run(async (user, req) => {
+    const r = knownAct(user, req);
+    return { run: r.state === "running" ? acts.put(user.id, afterActFailure(r, now())) : r };
+  }));
+  app.post(`${AREA}/act/run/:id/again`, RL, run(async (user, req) => {
+    const r = knownAct(user, req);
+    // On from the step it was on, at the page it was on before the site asked (actRun.ts keeps it).
+    return { run: r.state === "signin" ? acts.put(user.id, { ...r, state: "running", still: 0, at: now() }) : r };
+  }));
+  app.post(`${AREA}/act/run/:id/stop`, RL, run(async (user, req) => {
+    const r = knownAct(user, req);
+    return { run: r.state === "running" || r.state === "signin" ? acts.put(user.id, { ...r, state: "stopped", at: now() }) : r };
   }));
 
   // What X0 would order now. The same planner Talk uses; words that are no ask to order still get their usual.

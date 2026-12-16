@@ -133,24 +133,58 @@ describe("steps on a site", () => {
 });
 
 describe("the steps screen", () => {
-  it("shows the steps, waits for Start, then runs them on the site's own page; the window sends them to the phone", async () => {
+  async function setup() {
     const { buildBotsScreen } = await import("../src/experience/bots/index.js");
     const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
     const { SCREENS } = await import("../src/experience/bots/kit.js");
     const { sealSiteAct } = await import("../src/bots/blueprint/siteAct.js");
     const s = sealSiteAct({ userId: ALICE, botId: "b", bot: "Shop keeper", site: "seller.example.com", steps: [{ do: "click", target: "Edit Rice" }, { do: "type", target: "Stock", value: "12" }], why: "update rice", now: Date.now() });
     const t = s.ok ? s.token : "";
-    const build = (client: "phone" | "desktop", user = ALICE) => buildBotsScreen({ screenId: SCREENS.siteAct, client, params: { t }, tzOffsetMinutes: IST, user: { id: user, name: "A" },
-      can: new Set(["BotsKit", "SiteView"]) as never, desk: { pages: client === "desktop", notes: false } } as never, fakeDeps({}));
-    const phone = JSON.stringify(await build("phone"));
+    const id = t ? JSON.parse(Buffer.from(t.split(".")[0]!, "base64url").toString("utf8")).id as string : "";
+    const run = (x: Record<string, unknown> = {}) => ({ id, site: "seller.example.com", state: "running", n: 1, total: 2, url: "https://www.seller.example.com/", start: "https://www.seller.example.com/", still: 0, tries: 0, stretches: 1, at: 1, ...x });
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const build = (client: "phone" | "desktop", o: { user?: string; can?: string[]; run?: unknown } = {}) => buildBotsScreen({ screenId: SCREENS.siteAct, client, params: { t }, tzOffsetMinutes: IST, user: { id: o.user ?? ALICE, name: "A" },
+      can: new Set(o.can ?? ["BotsKit", "SiteView", "SiteViewWait"]) as never, desk: { pages: client === "desktop", notes: false } } as never,
+      fakeDeps({ api: o.run ? { "POST /v1/botsapp/bots/sites/act/run": { run: o.run } } : {}, calls }));
+    return { build, run, t, calls };
+  }
+
+  it("starts as it opens, with no Start: the steps ticked off as they are done, unseen, and nothing for them to do", async () => {
+    const { build, run, t, calls } = await setup();
+    const r = await build("phone", { run: run() });
+    expect(calls.find((c) => c.path === "/v1/botsapp/bots/sites/act/run")?.body).toEqual({ t });
+    const phone = JSON.stringify(r);
     // The site by its name, never its address (catalog.ts siteName).
     expect(phone).toContain("Shop keeper on Seller");
     expect(phone).not.toContain("on seller.example.com");
-    expect(phone).toContain("press \\\"Edit Rice\\\"");
-    expect(phone).toContain("Start");
+    expect(phone).toContain("Press \\\"Edit Rice\\\"");
+    expect(phone).toContain("You don't need to do anything.");
+    expect(phone).not.toContain("\"Start\"");
     expect(phone).toContain("x0-act-");
-    const desk = JSON.stringify(await build("desktop"));
-    expect(desk).toContain("runs in the X0 app on your phone");
-    expect(JSON.stringify(await build("phone", BOB))).toContain("These steps have run out");
+    expect(phone).toContain("/v1/botsapp/bots/sites/act/run/");
+    expect(phone).toContain('"mode":"read"');
+  });
+
+  it("done, signed out, or could not: said plainly, and kindly", async () => {
+    const { build, run } = await setup();
+    expect(JSON.stringify(await build("phone", { run: run({ state: "done", n: 2 }) }))).toContain("Done on Seller");
+    const out = JSON.stringify(await build("phone", { run: run({ state: "signin" }) }));
+    expect(out).toContain("Sign in to Seller");
+    expect(out).toContain("Carry on");
+    const stuck = JSON.stringify(await build("phone", { run: run({ state: "stuck" }) }));
+    expect(stuck).toContain("Sorry about this");
+    expect(stuck).toContain("We're having a little trouble with Seller right now, so I couldn't finish this. 1 of the 2 steps is done. Please try again in a bit.");
+  });
+
+  it("an older phone runs them on the site's own page at once; the window sends them to the phone; not theirs, run out", async () => {
+    const { build } = await setup();
+    const old = await build("phone", { can: ["BotsKit", "SiteView"] });
+    const sv = JSON.stringify(old);
+    expect(sv).toContain('"mode":"signin"');
+    expect(sv).toContain("x0-act-");
+    expect(sv).not.toContain("\"Start\"");
+    expect(JSON.stringify(await build("desktop"))).toContain("runs in the X0 app on your phone");
+    expect(JSON.stringify(await build("phone", { user: BOB }))).toContain("These steps have run out");
   });
 });
+

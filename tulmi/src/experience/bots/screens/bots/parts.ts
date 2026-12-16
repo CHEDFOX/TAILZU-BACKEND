@@ -3,6 +3,7 @@
  */
 
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
+import { actCard, actOf, type ActRunsShown } from "../sites/act.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
@@ -230,8 +231,12 @@ export function answerBlocks(textIn: string, color: string, size = 14, o: { list
   return (out.length || o.lists === false ? out : [text("…", { size, lineHeight: 20 })]).map(verbatim);
 }
 
-/** What a bot turn leaves to do: the changes waiting for the person's yes (still waiting), and the links to finish in another app. */
-export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">): Node[] {
+/**
+ * What a bot turn leaves to do: the changes waiting for the person's yes (still waiting), and the links to finish in another app.
+ * Steps a made bot got ready on a site, where the screen loaded their run (`o.acts`, screens/sites/act.ts loadActs), are not a
+ * button: they are already being done, and their card ticks them off; `o.room` is how many unseen pages this screen has left.
+ */
+export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">, o: { acts?: ActRunsShown; room?: { left: number }; readers?: ReadonlySet<string> } = {}): Node[] {
   const out: Node[] = [];
   for (const a of t.approvals ?? []) {
     const need = ctx.live.needs.find((n) => n.id === `task:${a.taskId}`);
@@ -241,7 +246,19 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
   const go = (o: { url: string }): ActionRef => (o.url.startsWith(SITE_ACT_SCHEME)
     ? open(SCREENS.siteAct, { t: o.url.slice(SITE_ACT_SCHEME.length) })
     : { kind: "openUrl", url: o.url, handoff: true } as ActionRef);
-  if (t.opens?.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
+  const links: Array<{ label: string; url: string }> = [];
+  for (const l of (t.opens ?? []).slice(0, 3)) {
+    const act = o.acts ? actOf(ctx, l.url) : null;
+    const run = act ? o.acts![act.a.id] : undefined;
+    if (act && run) {
+      // Given an unseen page: the screen says which (`readers`), or it is taken from what is left (`room`).
+      const room = o.room ?? { left: 0 };
+      const reader = run.state === "running" && (o.readers ? o.readers.has(act.a.id) : room.left > 0);
+      if (reader && !o.readers) room.left--;
+      out.push(actCard(ctx, act.a, run, { reader, token: act.token }));
+    } else links.push(l);
+  }
+  if (links.length) out.push(row(links.map((l, i) => button(l.label.length > 28 ? `${l.label.slice(0, 27)}…` : l.label, go(l), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
   return out;
 }
 
@@ -274,13 +291,13 @@ export const SCREEN_DOTS = 5_000;
  * its pictures spring in.
  */
 export function botTurn(ctx: BotsCtx, look: { color: string; icon: Parameters<typeof botAvatar>[0]["icon"]; head?: string }, t: Turn, big = false,
-  draw?: { slug: string; live: boolean; picked?: string; budget?: { left: number } }): Node {
+  draw?: { slug: string; live: boolean; picked?: string; budget?: { left: number }; acts?: ActRunsShown; room?: { left: number } }): Node {
   const fresh = !!draw?.live && ctx.live.now - t.at < FRESH_MS;
   const drawn = t.show && draw
     ? showNodes(ctx, t.show, { slug: draw.slug, turn: t.id, live: draw.live, fresh, ...(draw.picked !== undefined ? { picked: draw.picked } : {}), ...(draw.budget ? { budget: draw.budget } : {}) })
     : [];
   const words = answerBlocks(t.text, look.color, big ? 15 : 14, { ctx, ...(drawn.length && t.show?.lists === "drawn" ? { lists: false } : {}) });
-  const blocks = [...words, ...drawn, ...turnActions(ctx, t)];
+  const blocks = [...words, ...drawn, ...turnActions(ctx, t, { ...(draw?.acts ? { acts: draw.acts } : {}), ...(draw?.room ? { room: draw.room } : {}) })];
   if (!isDesk(ctx)) return col(blocks, { gap: 12 });
   return row([botAvatar(look, 26), col(blocks, { gap: 10, flexGrow: 1, flexShrink: 1, minWidth: 0 })], { gap: 10, alignItems: "flex-start", maxWidth: "92%" });
 }
@@ -341,18 +358,20 @@ export function answerShare(ctx: BotsCtx, slug: string, t: Turn, botName = slug)
 }
 
 /** The chat: turns oldest first, a day rule where the day changes (the window), the bot's answers with what they leave to do. */
-export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, turns: Turn[], o: { big?: boolean; days?: boolean } = {}): Node[] {
+export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, turns: Turn[], o: { big?: boolean; days?: boolean; acts?: ActRunsShown } = {}): Node[] {
   const look = lookOf(bot.slug, bot.colour);
   const name = ctx.live.bots.find((b) => b.slug === bot.slug)?.name ?? bot.slug;
   // The bot's turns, newest first, so the newest answer's pictures take the screen's dot budget before the older ones.
   const budget = { left: SCREEN_DOTS };
+  // The screen's two unseen pages go to the newest steps being done (screens/sites/act.ts).
+  const room = { left: 2 };
   const drawn = new Map<number, Node>();
   for (let i = turns.length - 1; i >= 0; i--) {
     const t = turns[i]!;
     if (t.role === "me") continue;
     // What it drew: live on the chat's last turn; on an older one, still, with what the person said next.
     const next = turns[i + 1];
-    const draw = { slug: bot.slug, live: i === turns.length - 1, budget, ...(next?.role === "me" ? { picked: next.text } : {}) };
+    const draw = { slug: bot.slug, live: i === turns.length - 1, budget, ...(next?.role === "me" ? { picked: next.text } : {}), ...(o.acts ? { acts: o.acts, room } : {}) };
     drawn.set(i, col([botTurn(ctx, look, t, o.big, draw), answerShare(ctx, bot.slug, t, name)], { gap: 4 }));
   }
   const out: Node[] = [];
@@ -486,6 +505,8 @@ export interface BotPageData {
   bot?: BotView; memory?: Memory; linked?: Linked[]; turns?: Turn[];
   /** Counts for the Moves line, from GET /v1/bots/:slug; only the owner's own fitness bot with its switch on has one. */
   moves?: Moves;
+  /** Steps it got ready on a site, being done (screens/sites/act.ts loadActs): the chat draws each as a card that ticks them off. */
+  acts?: ActRunsShown;
 }
 
 /** While a chat message is on its way to the bot and its answer is coming (sendToBot's `sending`): the bot thinks. */

@@ -88,6 +88,7 @@ import type { TurnFile } from "../../../../botsBots/chat.js";
 import { canLink, filePictureUrl, publicOrigin } from "../../../../media/link.js";
 import type { TurnImage } from "../../../../botsBots/chat.js";
 import { pictureKey, signMedia } from "../../../../cinema/media.js";
+import { actReaders, loadActs, type ActRunsShown } from "../sites/act.js";
 
 /** The door this screen sends everything to (routes/bots/botsTalk.ts). */
 const TALK_PATH = "/v1/botsapp/talk";
@@ -130,6 +131,8 @@ export const TALK_TURNS = 40;
 /** What the screen reads: the thread, who "@" offers, and the cards for the newest answer that found something. */
 export interface TalkData {
   turns?: ChatTurn[];
+  /** Steps a bot got ready on a site, being done (screens/sites/act.ts loadActs): drawn as cards that tick them off. */
+  acts?: ActRunsShown;
   session?: string | null;
   /**
    * THE BOT TALK IS ON (the switcher at the top: shell/modeHead.ts), and these turns are its own chat; null or absent, Talk is
@@ -197,12 +200,14 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
   // The cards, the order's plan and the research each need only the thread just read, not one another: all three at once.
-  const [finds, orderWait, research] = await Promise.all([
+  const [finds, orderWait, research, acts] = await Promise.all([
     id
       ? deps.api<{ cards: Card[] }>("GET", `/v1/everyday/finds/${encodeURIComponent(id)}`).then((r: { cards: Card[] }) => r.cards).catch(() => undefined)
       : undefined,
     waiting ? loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined,
     loadResearched(ctx, deps, read.turns ?? []),
+    // Steps a bot got ready on a site, started as they are read: the answer is the go-ahead (screens/sites/act.ts).
+    loadActs(ctx, deps, read.turns ?? []).catch(() => ({})),
   ]);
   // An order waiting on its read draws its own reader; the rest are read here, unseen.
   const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
@@ -210,6 +215,7 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
     ...read, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
     ...(rest.length ? { readers: rest } : {}),
     ...(trace.length ? { trace } : {}), ...(Object.keys(research).length ? { research } : {}),
+    ...(Object.keys(acts).length ? { acts } : {}),
   };
 }
 
@@ -337,7 +343,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn, bot?: TalkData["in"]): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`path`), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; bot?: TalkData["in"]; underlay?: boolean }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; bot?: TalkData["in"]; underlay?: boolean; acts?: ActRunsShown; readers?: ReadonlySet<string> }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -386,7 +392,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     // What the answer left to do, IN PLACE, as the bot's own chat draws it: the yes and no of a change that is waiting,
     // and the links to finish in another app. A turn that kept its approvals draws them here, so the row that sends
     // the person to Activity to find them is left out; a turn from before they were kept still gets that row.
-    ...turnActions(ctx, t),
+    ...turnActions(ctx, t, { ...(o.acts ? { acts: o.acts } : {}), ...(o.readers ? { readers: o.readers } : {}) }),
     ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
     answerShare(ctx, slug, t as Turn, t.by?.name ?? o.bot?.name ?? slug),
   ], { gap: 10 });
@@ -431,11 +437,15 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
   const turns = (d.turns ?? []).slice(-TALK_TURNS);
   // The newest answer's pictures take the screen's dot budget first, and every copy of a dot counts (parts.ts).
   const budget = { left: SCREEN_DOTS };
-  const { waitRoom } = unseenUsed(ctx, d);
+  const { waitRoom, used } = unseenUsed(ctx, d);
+  // What the screen's two unseen pages have left after research and orders go to steps being done, newest first.
+  const room = { left: Math.max(0, UNSEEN_MOST - used) };
   const lastBot = [...turns].reverse().find((t) => t.role === "bot");
   // The person's newest turn, on the phone: what they just sent, whose pictures this phone still has (sentFiles `underlay`).
   const lastMine = inThread(ctx) ? [...turns].reverse().find((t) => t.role === "me") : undefined;
   const out: Node[] = [];
+  // The steps' unseen pages go to the newest answers first, though the thread is drawn oldest first.
+  const readers = actReaders(ctx, turns, d.acts, room);
   turns.forEach((t, i) => {
     // ONE CHAT, THROUGHOUT: a line where each session begins and where the day changes (parts.ts threadBreak).
     const line = threadBreak(ctx, turns[i - 1], t, { days: true });
@@ -443,6 +453,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
     out.push(talkTurn(ctx, t, {
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(d.in ? { bot: d.in } : {}), ...(t === lastMine ? { underlay: true } : {}),
+      ...(d.acts ? { acts: d.acts, readers } : {}),
     }));
   });
   return out;

@@ -319,6 +319,28 @@ Placed, it says **Order placed** with what the site took, notes it in "Done for 
 `tests/site-work.test.ts` (whole orders in a real Chromium on a fixture restaurant, a fresh tab each stretch),
 `sites-order-screens.test.ts`, `site-dossier-routes.test.ts`.
 
+## 3d. A bot's steps on a site, done for them unseen (16 Dec 2026)
+
+A made bot that may act on a site (its blueprint says `may: "act"`) gets steps ready with its `site_act` tool: open a page,
+press a button by its words, type into a field by its label, pick from a list; never paying, placing an order or confirming a
+purchase (`bots/blueprint/siteAct.ts`, sealed for its owner, for an hour). They used to wait for a tap on the answer's button
+and then on Start, and run on the site's own page while the person watched. Now **nothing is tapped**: the chat (Talk, and a
+bot's own chat page) starts them as soon as it reads the answer (`screens/sites/act.ts` `loadActs`, `POST …/act/run`), and
+draws them as a card that ticks each step off, "I'm doing this on Freshbasket for you. You don't need to do anything.", with
+Stop. The site works unseen in stretches, as an order does (§3c; `bots/blueprint/actRun.ts`): each stretch puts back the step
+it is on, runs the steps' own runner, and reports a moment after each step, so a stretch tried again starts after the last
+step heard of.
+
+Asked of them only when the site wants a sign-in again (**Sign in**, then **Carry on**, from the page it was on). A stretch
+that fails is tried again (`ACT_TRIES`, 2); a step that cannot be found is looked for over several stretches; then the card
+says "Sorry about this. We're having a little trouble with Freshbasket right now, so I couldn't finish this. 1 of the 2 steps
+is done. Please try again in a bit." Done: "Done on Freshbasket". The bot is told the steps start at once and that it must not
+ask them to tap anything. Where the chat cannot host another unseen page (two a screen), the card offers "Watch it here",
+the steps screen, which does them itself; anywhere the run is not loaded (a bot's desk, the window) the answer keeps its
+button, and the steps screen starts them as it opens. An older phone (no `SiteViewWait`) gets the steps on the site's own page
+at once, with no Start. Tests: `tests/site-act-run.test.ts` (a real Chromium on a fixture seller site),
+`site-act-chat.test.ts`, `bots-blueprint.test.ts`, `site-dossier-routes.test.ts`.
+
 ## 4. The page: Ready for you, Done for you
 
 `bots.site.portrait` (screens/sites/forYou.ts), one per site, the same for every kind:

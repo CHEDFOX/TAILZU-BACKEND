@@ -10,8 +10,9 @@ online, or the last press when placing is off (`SITE_COD_PLACE`). Runs are kept 
 going is never started again (its cart may hold what was added); the screen says it lost track and offers the site. The checkout now also presses
 "View cart" / "Go to cart" on a menu page, and the cart filler keeps how long it has looked for a dish. A failed or lost
 stretch is tried again (twice), then the screen says kindly that it is having trouble and nothing was ordered; Place order is
-only pressed by a stretch that starts at the payment with the server's leave, and never again once such a stretch failed. Not yet: a bot's
-steps on a site (`screens/sites/act.ts`) still run on the visible site after Start. docs/site-portrait.md §3c.
+only pressed by a stretch that starts at the payment with the server's leave, and never again once such a stretch failed. A bot's steps on a site
+(16 Dec) run the same way with no tap at all: the chat starts them as it reads the answer and a card ticks them off
+(`screens/sites/act.ts`, `bots/blueprint/actRun.ts`, routes `…/act/run…`); docs/site-portrait.md §3c, §3d.
 
 ## 15 Dec: A SHORT LIST OF SITES AND APPS TO CONNECT; SITES BY NAME; THE SIGN-IN FULL SCREEN (server, and one app change)
 

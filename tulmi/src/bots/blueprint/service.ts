@@ -6,8 +6,8 @@
  *   change    one change to the bot (a field, a table, a job, a rule, a number on its screen), checked whole before it is
  *             kept, and said back in one line
  *   jobs      every job that runs by itself is a routine (src/routines): made, paused, changed or removed with the job
- *   siteAct   steps on a site it may act on, sealed for the phone to do while the person watches; nothing runs until they
- *             tap, and paying is never one of the steps (sites/act.ts)
+ *   siteAct   steps on a site it may act on, sealed for the phone, which does them unseen as soon as the answer is shown (actRun.ts);
+ *             paying is never one of the steps (siteAct.ts PAYING)
  */
 import { scheduleWords, type Schedule } from "../../routines/words.js";
 import type { Routines } from "../../routines/service.js";
@@ -208,7 +208,7 @@ export class MadeBots {
     if (!may) return { ok: false, errors: [`It may not act on ${host}. Its owner can allow it in its settings.`] };
     const sealed = sealSiteAct({ userId, botId: bot.id, bot: bot.name, site: host, steps, why, now: this.now() });
     if (!sealed.ok) return sealed;
-    return { ok: true, value: { token: sealed.token, site: host }, said: `Ready to do on ${host}: ${sealed.preview}. It waits for your tap.` };
+    return { ok: true, value: { token: sealed.token, site: host }, said: `Doing it now on ${host}, on their phone: ${sealed.preview}. The card under the answer ticks the steps off; nothing for them to tap.` };
   }
 
   // ------------------------------------------------------------------
