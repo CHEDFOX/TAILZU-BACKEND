@@ -23,7 +23,10 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import type { BotChat } from "../../botsBots/chat.js";
 import { onAiConsentOff } from "../../botsBots/planCallSeam.js";
 import { talkLive, talkRealtimeFor, type Door } from "../../botsBots/talkLive.js";
-import { TALK_ASK_HEADER, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, whoOfPath } from "../../botsBots/talkLiveWords.js";
+import { TALK_ASK_HEADER, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, wakeOf, whoOfPath } from "../../botsBots/talkLiveWords.js";
+import { transcribe } from "../../pipeline/stt.js";
+import { asPerson } from "../../privacy/aiGate.js";
+import type { AudioFormat } from "../../../../shared/types/api.js";
 import { slashBots } from "../../botsBots/talkWords.js";
 import { getConfig } from "../../config.js";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowedFor } from "../../privacy/aiGate.js";
@@ -167,6 +170,36 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
   });
   app.post(`${TALK_VIDEO}/:tz/ready`, tight(10), async (req, reply) => (tzOf(req) === null ? notFound(reply) : ready(req, reply)));
   app.post(`${TALK_VIDEO}/:tz/stop`, RL, async (req, reply) => (tzOf(req) === null ? notFound(reply) : stop(req, reply)));
+  // "HEY XO" (docs/talk-door.md): a few seconds the phone heard someone speak while Talk was open and listening. Heard, checked for the
+  // wake phrase (talkLiveWords.ts wakeOf), and forgotten: nothing of it is kept or logged. Called: what came with it waits for the live
+  // conversation the phone starts next, which answers it.
+  app.post(TALK_WAKE, tight(40), async (req, reply) => {
+    const user = await who(req, reply);
+    if (!user) return reply;
+    if (!talkRealtimeFor(user.id)) return reply.code(404).send(OFF);
+    if (!(await aiAllowedFor(user.id))) return reply.code(403).send({ code: AI_CONSENT_CODE, message: AI_CONSENT_TEXT });
+    let audio: Buffer | null = null;
+    let format: AudioFormat = "m4a";
+    try {
+      for await (const part of req.parts({ limits: { fileSize: WAKE_UPLOAD_MAX, files: 1, fields: 4 } })) {
+        if (part.type === "file") {
+          const ext = String(part.filename ?? "").split(".").pop()?.toLowerCase();
+          format = (["wav", "m4a", "webm", "mp3", "ogg"] as const).find((f) => f === ext) ?? "m4a";
+          audio = await part.toBuffer();
+        }
+      }
+    } catch {
+      return reply.code(413).send({ code: "too_large", message: "That's longer than a call." });
+    }
+    if (!audio) return reply.code(400).send({ code: "bad_request", message: "Missing the audio." });
+    const names = deps.bots ? slashBots(await deps.bots.list(user.id).catch(() => [])).map((b) => b.name) : [];
+    const heard = await asPerson(user.id, () => transcribe({ audio: audio!, format, vocabulary: ["Xo", "Xobe", "X0", ...names].join(", ") }))
+      .then((r) => r.text).catch(() => "");
+    const w = wakeOf(heard, names);
+    if (w.wake) live.woken(user.id, w.rest);
+    return reply.header("cache-control", "no-store").send({ wake: w.wake, ...(w.wake && w.rest ? { said: w.rest } : {}) });
+  });
+
   // A picture the person showed (uploadFile, pick "camera", field "file"): made small, then into the call.
   app.post(`${TALK_VIDEO}/frame`, tight(20), async (req, reply) => {
     const user = await who(req, reply);
@@ -188,6 +221,11 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
   });
   app.post(`${TALK_LIVE}/:who/:tz/stop`, RL, async (req, reply) => (pathWhere(req) ? stop(req, reply) : notFound(reply)));
 }
+
+/** Where the phone sends a burst of speech it heard while listening for the wake phrase. */
+export const TALK_WAKE = "/v1/botsapp/talk/wake";
+/** A burst is a few seconds: past this it is not one. */
+export const WAKE_UPLOAD_MAX = 600 * 1024;
 
 /** The video call's own paths (talkVoice.ts videoCall reads them). */
 export const TALK_VIDEO = "/v1/botsapp/talk/video";

@@ -664,6 +664,8 @@ export interface ScreenResponse {
   look?: "desk" | "bots";
   /** Pull to refresh with a bot in it, on this screen's scroll (section 3g; only for a build that declares PULL_BOT_CAPABILITY). */
   pullBot?: PullBotSpec;
+  /** Listen for the wake phrase while this screen is on show ("Hey Xo"; only for a build that declares WAKE_LISTEN_CAPABILITY). */
+  wake?: WakeSpec;
   /** DESK_TALK_TO_CAPABILITY only (section 3i). */
   talkTo?: TalkTo;
 
@@ -1470,6 +1472,16 @@ export interface AskStreamPiece {
 
 /** Declared by a build that pulls a bot (see above). */
 export const PULL_BOT_CAPABILITY = "PullBot";
+/**
+ * "HEY XO": while a screen that says `wake` is on show, the app in front and the microphone free (no call, no recording), the build
+ * listens on the phone by sound level alone; a burst of speech (a few seconds) is sent to `path` (multipart, field "file"), which
+ * answers { wake, said? }. Called: `onWake` runs. Nothing is sent while nobody speaks. The person can turn it off (action `wakeSet`),
+ * which the phone remembers; `statePath` is told "listening", "paused" or "off".
+ */
+export interface WakeSpec { path: string; onWake: ActionRef; statePath?: string }
+/** Declared by a build that listens for the wake phrase (ScreenResponse.wake, action wakeSet). */
+export const WAKE_LISTEN_CAPABILITY = "WakeListen";
+
 /** Declared by a build that runs the action `tabAgain` (the tab you are on, tapped again: its pull plays and it refreshes). */
 export const TAB_AGAIN_CAPABILITY = "TabAgain";
 
@@ -2008,6 +2020,8 @@ export type ActionSpec =
   // The tab you are on, tapped again (TAB_AGAIN_CAPABILITY): the screen plays its pull by itself, the dust at its edge (a chat
   // from the bottom, where it is; any other screen at its top), and refreshes; a screen with no pull is refreshed quietly.
   | { kind: "tabAgain" }
+  // Listening for the wake phrase on this phone, on or off (WAKE_LISTEN_CAPABILITY): remembered by the phone.
+  | { kind: "wakeSet"; on: boolean }
   // --- local state ---
   | { kind: "setState"; path: string; value: unknown }
   | { kind: "toggleState"; path: string }

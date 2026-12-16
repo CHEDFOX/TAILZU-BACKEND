@@ -621,6 +621,18 @@ function addPersonCard(ctx: BotsCtx): Node[] {
  * them: the plain box every build has had, which still sends everything through the same door — the marks are a way of
  * saying something faster, never the only way to say it. Plain language is the way in on every build.
  */
+/** Whether Talk is listening for its name, and the way to turn it off or on again (the app writes `wakeState`). */
+function wakeLine(): Node {
+  const line = (words: string, act: string, on: boolean): Node => row([
+    text(words, { size: 12, color: C.meta, lineHeight: 16 }),
+    labelled(text(act, { size: 12, weight: 600, lineHeight: 16 }), act),
+  ], { gap: 6, justifyContent: "center", alignItems: "center" }, { kind: "wakeSet", on } as ActionSpec);
+  return col([
+    when({ eq: ["wakeState", "listening"] }, line("Listening for \u201cHey Xo\u201d \u00b7", "Turn off", false)),
+    when({ eq: ["wakeState", "off"] }, line("\u201cHey Xo\u201d is off \u00b7", "Turn on", true)),
+  ]);
+}
+
 function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] {
   const up = canUpload(ctx);
   // A file on its way, the insert key and its card: the ask bar's own, so inserting a file is one thing in one place
@@ -704,7 +716,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     // grow it would grow DOWN over the thread, and a box that clips (as this one does, for the row) may be squeezed to nothing. So
     // there it neither grows nor shrinks (`keep`); it is as wide as the bar anyway, as a column's children are.
     const deskFiles = desk && !!top;
-    return [...(moment ? [moment] : []), ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
+    return [...(moment ? [moment] : []), ...(ctx.client === "phone" ? [wakeLine()] : []), ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
@@ -794,6 +806,9 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       ...unseenReaders(ctx, { history: data.readers ?? [], trace: data.trace ?? [], used: unseenUsed(ctx, data).used }, { quiet: true }),
     ],
     footer: moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice),
+    // "HEY XO": on a phone that can hold the live conversation, Talk listens for its name while it is on show (the app, by sound level;
+    // a burst of speech is checked by POST /v1/botsapp/talk/wake), and being called starts the conversation (talkVoice.ts vWake).
+    ...(ctx.client === "phone" && voice && canRealtimeCall(ctx) && liveFor(ctx) ? { wake: { path: "/v1/botsapp/talk/wake", onWake: "vWake", statePath: "wakeState" } } : {}),
     // ONE SURFACE on the phone: the head, the box and the tab bar float over the thread with no ground or line of their own, and
     // the thread runs under them (kit.ts floatingPage). Its ends leave room so the first and the newest turns start clear of them.
     ...(ctx.client === "phone" ? { floatEnds: TALK_ENDS } : {}),

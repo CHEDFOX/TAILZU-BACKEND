@@ -994,3 +994,61 @@ describe("the video call's screen, and its door in Xobe's head", () => {
     expect(none).not.toContain("Meeting in the room");
   });
 });
+
+// ===================================================================== "Hey Xo" (docs/talk-door.md)
+
+describe("Hey Xo", () => {
+  it("is a call at the start of what was heard, in the ways people say it; a mention is not", () => {
+    const call = (t: string, names: string[] = []) => words.wakeOf(t, names);
+    expect(call("Hey Xo, what is on today?")).toEqual({ wake: true, rest: "what is on today" });
+    expect(call("listen XO")).toEqual({ wake: true, rest: "" });
+    expect(call("Suno Xobe kal ka plan batao")).toEqual({ wake: true, rest: "kal ka plan batao" });
+    expect(call("Xobe, remind me at six")).toEqual({ wake: true, rest: "remind me at six" });
+    expect(call("hey Chamen what does today hold", ["Chamen"]).wake).toBe(true);
+    for (const t of ["I told Xobe yesterday", "hey so what", "Hey Joe", "hello everyone", ""]) expect(call(t).wake, t).toBe(false);
+  });
+
+  it("woken with a question: a word that it heard, then the question as their words, answered", async () => {
+    await makeApp();
+    live.woken(U, "what is on today");
+    await goLive();
+    await post(U, `${XOBE}/ready`);
+    await waitFor(() => expect(sent.some((e) => e.response?.metadata?.kind === "opening")).toBe(true));
+    const ack = sent.find((e) => e.type === "conversation.item.create" && e.item?.role === "system");
+    expect(JSON.stringify(ack)).toContain("called you by name");
+    done({ metadata: { kind: "opening" } });
+    await waitFor(() => expect(sent.some((e) => e.type === "conversation.item.create" && e.item?.role === "user")).toBe(true));
+    const said = sent.find((e) => e.type === "conversation.item.create" && e.item?.role === "user");
+    expect(said!.item.content[0].text).toBe("what is on today");
+    await waitFor(() => expect(sent.some((e) => e.response?.metadata?.kind === "reply")).toBe(true));
+    await live.closeAll(); await app.close();
+  });
+
+  it("a wake left too long ago is not answered: the plain hello", async () => {
+    await makeApp();
+    live.woken(U, "old question");
+    clock += 120_000;
+    await goLive();
+    await post(U, `${XOBE}/ready`);
+    await waitFor(() => expect(sent.some((e) => e.response?.metadata?.kind === "opening")).toBe(true));
+    expect(JSON.stringify(sent)).not.toContain("called you by name");
+    await live.closeAll(); await app.close();
+  });
+
+  it("Talk listens for it on a phone that can, and the line above the box turns it off or on", async () => {
+    const s = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: (c: string) => c !== "LaunchFace" } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
+    expect((s as Any).wake).toEqual({ path: "/v1/botsapp/talk/wake", onWake: "vWake", statePath: "wakeState" });
+    expect(JSON.stringify((s.actions as Any).vWake)).toContain('"vCall"');
+    const json = JSON.stringify(s);
+    expect(json).toContain('"kind":"wakeSet","on":false');
+    expect(json).toContain('"kind":"wakeSet","on":true');
+    const old = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: (c: string) => c !== "LaunchFace" && c !== "WakeListen" } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
+    expect((old as Any).wake).toBeUndefined();
+  });
+});

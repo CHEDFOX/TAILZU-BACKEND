@@ -43,7 +43,7 @@ import { botTopic } from "../live/topics.js";
 import { lockedMatches, pricesOf, sttUsdOfSeconds, turnsEchoed, usdOfUsage, keywordsOf, type Locked, type RealtimeUsage } from "./planCallLiveWords.js";
 import {
   ASK_MS, ASKS_IN_A_ROW, CONV_KEEP_MS, STILL_MS, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, TALK_READY_MS, askOutput, goodbyeDirective,
-  helloDirective, localTimeOf, requestOf, resumeDirective, stillDirective, talkInstructions, talkLockedOf, talkSessionConfig,
+  helloDirective, wakeAckDirective, localTimeOf, requestOf, resumeDirective, stillDirective, talkInstructions, talkLockedOf, talkSessionConfig,
   talkTurnsOff, talkTurnsOn, typedItems, guideOf, lookOf, type AskResult, type Exchange, type Guide, type TalkGoodbye,
 } from "./talkLiveWords.js";
 
@@ -106,6 +106,8 @@ interface Live {
   wants: string;
   guide: Guide | null;
   frames: number;
+  /** What the person said with the wake phrase ("hey Xo, what's on today?" → "what's on today?"), answered once the call is up. */
+  wakeSaid: string;
   resume: boolean;
   startedAt: number;
   readyMs: number | null;
@@ -304,7 +306,7 @@ export class TalkLive {
       const link = await attachSideband(callId);
       const l: Live = {
         user, auth, bot: o.bot, tz: o.tz, callId, link, locked: talkLockedOf(i), resume: o.resume === true,
-        video: o.video === true, wants: "", guide: null, frames: 0,
+        video: o.video === true, wants: "", guide: null, frames: 0, wakeSaid: this.takeWake(user.id),
         startedAt: this.now(), readyMs: null, firstAudioMs: null, usedSec, maxSec, cost: 0, responses: 0, asks: 0, failedAsks: 0,
         inARow: 0, asking: 0, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
         goodbyeWhy: null, speechStartMs: null, speechSec: 0, lastText: "", updatesAsked: 0, unasked: 0,
@@ -339,9 +341,24 @@ export class TalkLive {
     if (auth) l.auth = auth;
     if (l.readyMs) return { ok: true };
     l.readyMs = this.now();
-    this.say(l, l.resume ? resumeDirective() : helloDirective(), { kind: "opening", maxTokens: 120 });
+    // Woken with a question: a word to say it heard, then the question answered (onResponseDone's opening).
+    this.say(l, l.wakeSaid ? wakeAckDirective() : l.resume ? resumeDirective() : helloDirective(), { kind: "opening", maxTokens: 120 });
     this.armHard(l);
     return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ woken by voice (docs/talk-door.md "Hey Xo")
+
+  private readonly wakes = new Map<string, { said: string; at: number }>();
+  /** The phone heard the wake phrase (POST /v1/botsapp/talk/wake): what came with it waits a minute for the call it starts. */
+  woken(userId: string, said: string): void {
+    this.wakes.set(userId, { said: String(said ?? "").slice(0, 500), at: this.now() });
+    if (this.wakes.size > 5000) this.wakes.delete(this.wakes.keys().next().value!);
+  }
+  private takeWake(userId: string): string {
+    const w = this.wakes.get(userId);
+    this.wakes.delete(userId);
+    return w && this.now() - w.at < 60_000 ? w.said : "";
   }
 
   /** What the phone reads at `viewPath`. Its sign-in is taken as the freshest for the asks still to come. */
@@ -473,7 +490,15 @@ export class TalkLive {
       l.opened = true;
       // From here the model takes the turns itself and a person talking over it cuts it off.
       this.turns(l, talkTurnsOn());
-      if (l.answerAfterOpening) { l.answerAfterOpening = false; this.say(l, "", { kind: "reply" }); }
+      // Woken with a question: it goes in as their words (and is kept with the answer, as what they said), and is answered.
+      if (l.wakeSaid) {
+        const said = l.wakeSaid;
+        l.wakeSaid = "";
+        l.pendingSaid = said;
+        l.link.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: said }] } });
+        l.answerAfterOpening = false;
+        this.say(l, "", { kind: "reply" });
+      } else if (l.answerAfterOpening) { l.answerAfterOpening = false; this.say(l, "", { kind: "reply" }); }
     } else if (kind === "goodbye") {
       return this.afterGoodbye(l, l.goodbyeWhy ?? "idle", usage);
     } else if (kind !== "still" && kind !== "answer" && text) {

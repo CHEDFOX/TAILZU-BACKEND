@@ -165,6 +165,11 @@ export function helloDirective(): string {
     + "language in <person> (simple English if there is none). Nothing else.";
 }
 
+/** Woken by voice with a question in the same breath: a word that says it heard, and nothing else; the question is answered next. */
+export function wakeAckDirective(): string {
+  return "The person just called you by name with a question. Say one or two warm words that you heard them, like \"Yes?\" or \"Mm-hm\". Nothing else.";
+}
+
 /** The line after a pause: the conversation came back. */
 export function resumeDirective(): string {
   return "The conversation came back after a pause. Say in a few words, in the language the person has been speaking, that you are "
@@ -381,4 +386,30 @@ export function talkSessionConfig(i: TalkSessionInput): Record<string, unknown> 
 /** The locked parts of the session: what the echo must still say for the conversation to go on (planCallLiveWords lockedMatches). */
 export function talkLockedOf(i: TalkSessionInput): Locked {
   return { model: i.model, voice: i.voice, instructions: i.instructions, tools: [ASK_TOOL.name, ...(i.video ? [LOOK_TOOL.name, SHOW_TOOL.name] : [])] };
+}
+
+// ------------------------------------------------------------------ "Hey Xo": the wake phrase (docs/talk-door.md "Hey Xo")
+
+/** How the recogniser writes "Xo" and "Xobe" (and X0): what counts as the name. "so" and "joe" do not: they are everyday words. */
+const XO_NAMES = ["xo", "x o", "x-o", "ex o", "exo", "ekso", "zo", "zoe", "x0", "xobe", "x obe", "zobe", "zobi", "xobi", "ksobe", "zoby", "xoby", "जो़", "ज़ो", "एक्सो", "ज़ोबी"];
+/** What comes before the name when someone calls it, in the languages people mix. */
+const CALLS = ["hey", "hi", "hello", "ok", "okay", "listen", "yo", "oye", "oi", "arre", "suno", "sun", "excuse me", "हे", "सुनो", "अरे"];
+const fold = (s: string): string => String(s ?? "").toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}\s-]+/gu, " ").replace(/\s+/g, " ").trim();
+const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether what was heard calls Xobe: at its very start, a call word and the name ("hey Xo", "listen Xo", "suno Xobe"), or the name alone
+ * with something after it ("Xobe, what's on today?"), or one of the person's own bots' names after a call word. A name in the middle of
+ * a sentence ("I told Xobe yesterday") does not: that is talking about it, not to it. `rest`: what was said after the call.
+ */
+export function wakeOf(heard: string, botNames: readonly string[] = []): { wake: boolean; rest: string } {
+  const t = fold(heard);
+  if (!t) return { wake: false, rest: "" };
+  const names = [...XO_NAMES, ...botNames.map(fold).filter((n) => n.length >= 3)].sort((a, b) => b.length - a.length).map(esc).join("|");
+  const calls = CALLS.map(esc).join("|");
+  const called = new RegExp(`^(?:(?:${calls})\\s+)+(?:${names})(?=\\s|$)\\s*(.*)$`, "u").exec(t);
+  if (called) return { wake: true, rest: called[1]!.trim() };
+  const xobeFirst = new RegExp(`^(?:${XO_NAMES.filter((n) => n.length >= 3).map(esc).join("|")})(?=\\s|$)\\s*(.*)$`, "u").exec(t);
+  if (xobeFirst) return { wake: true, rest: xobeFirst[1]!.trim() };
+  return { wake: false, rest: "" };
 }
