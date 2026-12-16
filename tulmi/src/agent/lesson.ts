@@ -24,6 +24,7 @@ import type { EventSink } from "./protocol.js";
 import { parseDraw, plainMaths } from "./lines.js";
 import { ASK_PERSONALITY } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
+import { VOICE_NOTE } from "./voiceTags.js";
 
 /** What they asked to have explained, or null when this is not a lesson. */
 export function wantsLesson(said: string): string | null {
@@ -101,7 +102,7 @@ export async function teach(req: AgentStepRequest, topic: string, said: string, 
   effort: "low" | "medium" | "high" = "medium"): Promise<{ model?: string; steps: number }> {
   const lang = req.language && req.language !== "auto" ? `Their language: ${req.language}.` : "";
   // Ask's manner, in the message as in every step's (prompt.ts): the stable block is the role's (principles/roles.ts ask_lesson).
-  const user = [ASK_PERSONALITY, lang, `They asked: ${said}`, `Teach: ${topic}`].filter(Boolean).join("\n");
+  const user = [ASK_PERSONALITY, req.capabilities?.includes("VoiceTags") ? VOICE_NOTE : "", lang, `They asked: ${said}`, `Teach: ${topic}`].filter(Boolean).join("\n");
   // Said at once, while the lesson is being worked out: the board is coming.
   let opened = false;
   let atMs = 0;               // when the next step's sentence starts, from the board's opening (an estimate)

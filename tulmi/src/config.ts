@@ -1703,6 +1703,16 @@ const EnvSchema = z.object({
   /** What a character costs on that model, in US dollars (OpenRouter's listed price), for the read's own tally. */
   OPENROUTER_TTS_USD_PER_CHAR: z.coerce.number().min(0).max(1).default(0.00008),
   TTS_FORMAT: z.enum(["mp3", "opus", "aac", "flac", "wav", "pcm"]).default("mp3"),
+  /**
+   * ASK'S OWN VOICE (routes/ask/voice.ts, POST /v1/agent/voice): an expressive model that makes the feelings and sounds written in
+   * square brackets ("[warmly]", "[chuckles]": agent/voiceTags.ts), in a soft voice of the gender opposite to the person's (their
+   * profile's), the female one when it is not known. Its own daily allowance of characters a person, so it never eats the words
+   * dictation needs; past it, the app speaks in its built-in voice.
+   */
+  ASK_VOICE_MODEL: z.string().default("elevenlabs/eleven-v4-turbo"),
+  ASK_VOICE_FEMALE: z.string().default("lily"),
+  ASK_VOICE_MALE: z.string().default("eric"),
+  ASK_VOICE_DAILY_CHARS: z.coerce.number().int().min(0).max(1_000_000).default(30_000),
 
   /**
    * Sign in with Apple, ended when the account is (src/auth/appleSignIn.ts, migration 0061): the Sign in with Apple key from Apple

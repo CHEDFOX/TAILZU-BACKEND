@@ -53,6 +53,7 @@
  * better from four examples than from forty rules; the fixtures are how that
  * is measured now, instead of being paid for on every step.
  */
+import { VOICE_NOTE } from "./voiceTags.js";
 import { aboutX0, X0_GUIDE, X0_NOTE } from "./x0Guide.js";
 import type { AgentElement, AgentStepRequest } from "../../../shared/types/api.js";
 import { getConfig } from "../config.js";
@@ -130,6 +131,9 @@ export const ASK_PERSONALITY = "Your manner: you work for them. They are the bos
   + "and plain: say things straight and openly, no flattery, no corporate filler, no hedging when you know. "
   + "When they are about to do something careless or risky, or keep making the same mistake, tell them off briefly, the way a trusted old hand would, "
   + "then help anyway. Never mean, never about who they are, and never let a joke get in the way of the answer.";
+
+/** The device's voice makes the sounds in square brackets (voiceTags.ts): it is taught to use them. */
+const voiceTags = (req: AgentStepRequest): boolean => !!req.capabilities?.includes("VoiceTags");
 
 /**
  * A step's message with X0 Bot's lines for what this step may also do (SEARCH, CARD) among the other notes, before <screen>, and
@@ -399,7 +403,7 @@ export function agentUserMessage(
   const doing = mode === "do" && !onAPhone(req.platform);
   const about = aboutX0(req, said);
   const sees = doing && req.capabilities?.includes("PictureHands") === true;
-  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), TALK_NOTE, ASK_PERSONALITY, PRIVATE_NOTE, ...(doing ? [DO_NOTE, FIND_NOTE] : []), ...(doing && stuckOn(req) ? [STUCK_NOTE] : []), ...(sees ? [LOOK_TO_ACT_NOTE] : []), ...(about ? [X0_NOTE] : []), ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : []), ...(req.thread?.length ? [THREAD_NOTE] : [])];
+  const parts = [head.join(" "), ...(onAPhone(req.platform) ? [PHONE_NOTE] : []), TALK_NOTE, ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []), PRIVATE_NOTE, ...(doing ? [DO_NOTE, FIND_NOTE] : []), ...(doing && stuckOn(req) ? [STUCK_NOTE] : []), ...(sees ? [LOOK_TO_ACT_NOTE] : []), ...(about ? [X0_NOTE] : []), ...(chain ? [batchNote(batch!)] : []), ...(job ? [JOB_NOTE] : []), ...(signIn ? [SIGN_IN_NOTE] : []), ...(kept ? [CONTEXT_NOTE] : []), ...(page ? [PAGE_NOTE] : []), ...(req.thread?.length ? [THREAD_NOTE] : [])];
   if (about) parts.push(`<x0bot>\n${X0_GUIDE}\n</x0bot>`);
   if (kept) parts.push(`<context>\n${fenced(kept)}\n</context>`);
   if (page) parts.push(`<page>\n${fenced(page)}\n</page>`);
@@ -465,7 +469,7 @@ export function agentPictureMessage(req: AgentStepRequest, said: string, order: 
   const of = req.picture?.region === "element" ? "one image from the window" : "the whole window";
   const head = [`App: ${fenced(req.app) || "unknown"}. The picture is ${of}.`];
   if (req.language && req.language !== "auto") head.push(`Their language: ${req.language}.`);
-  const parts = [head.join(" "), placesNote(order), ASK_PERSONALITY, ...(req.thread?.length ? [THREAD_NOTE] : []), `<screen>\n${screenLines(req).join("\n")}\n</screen>`];
+  const parts = [head.join(" "), placesNote(order), ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []), ...(req.thread?.length ? [THREAD_NOTE] : []), `<screen>\n${screenLines(req).join("\n")}\n</screen>`];
   const thread = threadBlock(req);
   if (thread) parts.push(thread);
   const history = req.history ?? [];
@@ -494,6 +498,7 @@ export function agentVideoMessage(req: AgentStepRequest, said: string): string {
     head.join(" "),
     "Its frames moved while it was recorded, so mark only ids from the screen list: there are no places in this picture to draw at.",
     ASK_PERSONALITY,
+    ...(voiceTags(req) ? [VOICE_NOTE] : []),
     ...(req.thread?.length ? [THREAD_NOTE] : []),
     `<screen>\n${screenLines(req).join("\n")}\n</screen>`,
   ];
@@ -533,7 +538,7 @@ export function agentHandsMessage(req: AgentStepRequest, said: string, maxSteps:
     ? `What you act on: its id from the screen list when it is there (a line of text read off the window, o…, too: CLICK o12 | Email). Otherwise the box around it in the picture, [x,y,w,h], in the picture's own pixels from its top-left corner (it is ${pixels.w}×${pixels.h}): CLICK [x,y,w,h] | …, DRAG [x,y,w,h] -> [x,y,w,h] | …, tight around just that thing; it is clicked at its centre.`
     : "What you act on: its id from the screen list when it is there (a line of text read off the window, o…, too: CLICK o12 | Email). Otherwise the box around it in the picture, [x,y,w,h], in numbers from 0 to 1000 across from its left edge and down from its top: CLICK [x,y,w,h] | …, DRAG [x,y,w,h] -> [x,y,w,h] | …, tight around just that thing; it is clicked at its centre.";
   const job = !!req.job;
-  const parts = [head.join(" "), TALK_NOTE, ASK_PERSONALITY, PRIVATE_NOTE, DO_NOTE, FIND_NOTE, ...(stuckOn(req) ? [STUCK_NOTE] : []), ...(job ? [JOB_NOTE] : []), ...(req.thread?.length ? [THREAD_NOTE] : []), where, `<screen>\n${screenLines(req).join("\n")}\n</screen>`];
+  const parts = [head.join(" "), TALK_NOTE, ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []), PRIVATE_NOTE, DO_NOTE, FIND_NOTE, ...(stuckOn(req) ? [STUCK_NOTE] : []), ...(job ? [JOB_NOTE] : []), ...(req.thread?.length ? [THREAD_NOTE] : []), where, `<screen>\n${screenLines(req).join("\n")}\n</screen>`];
   if (job && req.job) parts.push(`<job>\n${jobLines(req.job).join("\n")}\n</job>`);
   const thread = threadBlock(req);
   if (thread) parts.push(thread);

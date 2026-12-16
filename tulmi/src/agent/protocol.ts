@@ -25,6 +25,7 @@
  * called. So may a clip, in place of the picture (readClip), read the same
  * way: a WebM or an MP4 by its first bytes as well as its label.
  */
+import { hasTags, shownText, spokenText } from "./voiceTags.js";
 import type {
   AgentElement, AgentEvent, AgentFlowAsk, AgentJob, AgentPicture, AgentRegion, AgentStepRequest, AgentThreadTurn, AgentTurn, AgentVideo, AudioFormat,
 } from "../../../shared/types/api.js";
@@ -541,7 +542,11 @@ export class EventSink {
     // Nor does the person's computer change a file in one: a look, only.
     if (e.t === "device" && this.mode === "show" && e.risk !== "read") e = { t: "done" };
     if (e.t === "say") {
-      e = { t: "say", text: e.text, ...(e.locale ? { locale: e.locale } : {}), ...(this.says > 0 ? { append: true } : {}) };
+      // A sentence with sounds in it ("[chuckles] Fair enough."): the card gets the words, the voice the words and the sounds (voiceTags.ts).
+      const spoken = hasTags(e.text) ? spokenText(e.text) : "";
+      const text = spoken ? shownText(e.text) : e.text;
+      if (!text) return;
+      e = { t: "say", text, ...(spoken && spoken !== text ? { spoken } : {}), ...(e.locale ? { locale: e.locale } : {}), ...(this.says > 0 ? { append: true } : {}) };
       this.says += 1;
     }
     if (TERMINAL.has(e.t)) {

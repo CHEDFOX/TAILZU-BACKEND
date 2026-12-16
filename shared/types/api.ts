@@ -1322,7 +1322,9 @@ export type AgentEvent =
   /** ≤ 240 chars, captioned and spoken. Every say after a step's first
    *  comes with `append: true`: it is the next sentence of the same answer,
    *  added to the card and spoken after the last, not a new answer. */
-  | { t: "say"; text: string; locale?: string; append?: boolean }
+  /** `spoken`: the same sentence with the sounds the voice makes in it ("[chuckles] Fair enough."), for a device whose voice reads
+   *  them (capability "VoiceTags"); `text` is always the words alone, for the card and any other voice. */
+  | { t: "say"; text: string; spoken?: string; locale?: string; append?: boolean }
   /** `id` is always one of this request's elements. */
   | { t: "point"; id: string; caption?: string }
   /** Open Ask's card: they asked to see it written. Sent only to a device that said "CardOnDemand"; display only. */
