@@ -766,9 +766,11 @@ conversation, the screen says `wake` and the phone listens for its name:
   never asks for the microphone itself. The line above the box says "Listening for "Hey Xo"" with Turn off (action `wakeSet`,
   remembered on the phone), or "is off" with Turn on.
 
-**The voice**: the one a person hears until they choose another is Sage, soft and calm, a woman's voice (ttsVoices.ts
-`DEFAULT_TTS_VOICE`, realtime/voices.ts `DEFAULT_REALTIME_VOICE`), and Xobe's character says its voice is soft, warm and unhurried, and
-that wit and a light joke are normal in how it talks.
+**The voice** (ttsVoices.ts `voiceFor`, in the live conversation, Nudj's calls, spoken answers and read-aloud): the one the person chose,
+always; else the opposite of theirs when the app knows it (a woman hears Onyx, Cedar in a live call: a man's voice, soft and steady);
+else Sage, soft and calm, a woman's voice. Xobe's character says its voice is soft, warm and unhurried, that wit and a light joke are
+normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
+an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
 ## 7. The asks that moved with the landing
 

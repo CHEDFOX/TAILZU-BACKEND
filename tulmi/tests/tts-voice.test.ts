@@ -294,3 +294,16 @@ describe("the desk read-aloud voice picker", () => {
     expect(json).toContain("The voice I read in"); // the row, under Writing
   });
 });
+
+describe("whose voice, by the person", () => {
+  it("the one they chose, always; else the opposite of theirs; else the soft woman's voice", async () => {
+    const { voiceFor } = await import("../src/experience/ttsVoices.js");
+    expect(voiceFor("nova", "female")).toBe("nova");
+    expect(voiceFor("onyx", "male")).toBe("onyx");
+    expect(voiceFor(undefined, "female")).toBe("onyx");
+    expect(voiceFor(undefined, "male")).toBe("sage");
+    expect(voiceFor(undefined, "other")).toBe("sage");
+    expect(voiceFor(undefined, undefined)).toBe("sage");
+    expect(voiceFor("not-a-voice", "female")).toBe("onyx");
+  });
+});

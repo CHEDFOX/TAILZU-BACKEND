@@ -27,6 +27,7 @@
  *
  * Logs hold counts only: never a key, an SDP, the person's words or the bot's.
  */
+import { voiceFor } from "../experience/ttsVoices.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import type { BotChat, ChatTurn, TurnBy } from "./chat.js";
 import { getConfig } from "../config.js";
@@ -186,7 +187,8 @@ async function readPerson(user: AuthedUser): Promise<PersonRead> {
   const name = full.split(/\s+/)[0] ?? "";
   const hint = personality?.languages?.[0];
   const language = (typeof hint === "string" ? hint : "") || (profile?.language && profile.language !== "auto" ? profile.language : "");
-  return { name, language, ...(personality?.ttsVoice ? { ttsVoice: personality.ttsVoice } : {}), ...(prefs ? { speed: readSpeed(prefs) } : {}) };
+  // Whose voice: the one they chose, else the opposite of theirs, else the soft woman's voice (ttsVoices.ts voiceFor).
+  return { name, language, ttsVoice: voiceFor(personality?.ttsVoice, profile?.gender), ...(prefs ? { speed: readSpeed(prefs) } : {}) };
 }
 
 /** Who said it, on Xobe's thread: X0's own look, as the door gives it when X0 answers (routes/bots/botsShell.ts). */
