@@ -142,7 +142,8 @@ describe("the phone's tab bar: a floating pill of icons, no words", () => {
     expect(labels[0]).toBe("Xobe");
     expect(labels.at(-1)).toBe("Activities");
     cells.forEach((c, i) => {
-      if (labels[i] === "Activities") expect(c.on).toBeUndefined();
+      // The tab you are on does not go anywhere: tapped again it refreshes, felt (kit.ts TAB_AGAIN_NOW; TabAgain builds play its pull).
+      if (labels[i] === "Activities") expect(c.on?.onPress).toEqual({ kind: "sequence", actions: [{ kind: "haptic", style: "light" }, { kind: "refresh" }] });
       else expect(c.on?.onPress).toMatchObject({ kind: "switchTab" });
     });
     expect(cells.find((c) => c.props?.accessibilityLabel === "Xobe")!.on!.onPress).toEqual({ kind: "switchTab", tabId: "talk" });
@@ -210,7 +211,7 @@ describe("the frames", () => {
     const tabs = kids.at(-1)!.children![0]!.children!;
     // TWO TABS — Talk and Activities — the same as the bootstrap sends (experience/bots/index.ts botsNav): a bar
     // whose order differs from the shell's is a bar that lies about where you are. The one you are on has no action.
-    expect(tabs.map((t) => t.on?.onPress ?? null)).toEqual([{ kind: "switchTab", tabId: "talk" }, null]);
+    expect(tabs.map((t) => t.on?.onPress ?? null)).toEqual([{ kind: "switchTab", tabId: "talk" }, { kind: "sequence", actions: [{ kind: "haptic", style: "light" }, { kind: "refresh" }] }]);
     expect(checkTree(s.root!)).toEqual([]);
   });
   it("a phone page's footer (the ask bar, a composer) stays above the keyboard; the window has none to clear", () => {
