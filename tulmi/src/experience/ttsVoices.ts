@@ -10,8 +10,9 @@
  * what a user can pick, what is stored, and what is forwarded to OpenAI.
  *
  * The ids are the voice names OpenAI expects, lowercase and exactly as sent;
- * the label and blurb are ours, for the picker. `nova` is the default — warm
- * and bright, the one a new user hears before they have chosen anything.
+ * the label and blurb are ours, for the picker. `sage` is the default — a soft,
+ * calm woman's voice, the one a new user hears before they have chosen anything
+ * (Xobe's own voice; the person asked for a soft-spoken female voice).
  */
 
 export interface TtsVoice {
@@ -24,13 +25,13 @@ export interface TtsVoice {
 }
 
 /**
- * The offered voices, in the order the picker shows them. The default (nova)
+ * The offered voices, in the order the picker shows them. The default (sage)
  * leads; the rest follow from warm to cool, with the original Tailzu voice
  * (alloy) last so it stays reachable without being the first thing offered.
  */
 export const TTS_VOICES: TtsVoice[] = [
-  { id: "nova", label: "Nova", blurb: "Warm and bright" },
   { id: "sage", label: "Sage", blurb: "Calm and soft" },
+  { id: "nova", label: "Nova", blurb: "Warm and bright" },
   { id: "onyx", label: "Onyx", blurb: "Deep and steady" },
   { id: "shimmer", label: "Shimmer", blurb: "Clear and upbeat" },
   { id: "fable", label: "Fable", blurb: "Expressive storyteller" },
@@ -41,7 +42,7 @@ export const TTS_VOICES: TtsVoice[] = [
 ];
 
 /** The voice a new user hears, and the fallback for any invalid choice. */
-export const DEFAULT_TTS_VOICE = "nova";
+export const DEFAULT_TTS_VOICE = "sage";
 
 /** Every offered id, for a quick membership check. */
 export const TTS_VOICE_IDS: ReadonlySet<string> = new Set(TTS_VOICES.map((v) => v.id));

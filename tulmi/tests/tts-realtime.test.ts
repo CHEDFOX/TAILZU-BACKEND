@@ -129,7 +129,7 @@ describe("reading aloud over the realtime socket", () => {
   it("gives a voice it does not know the one default, and carries the reading speed in the instructions", async () => {
     await synthesize({ text: "One line.", format: "pcm", voice: "a voice nobody has", speed: 1.2 });
     const session = frames.find((f) => f.type === "session.update")!.session;
-    expect(session.audio.output.voice).toBe("marin");
+    expect(session.audio.output.voice).toBe("sage");
     expect(session.instructions).toMatch(/faster than usual/);
   });
 
