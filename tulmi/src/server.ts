@@ -146,6 +146,7 @@ import { Blocks } from "./botsBots/blocks.js";
 import { googleEvents, startAutoJoin } from "./meet/calendar.js";
 import { GoogleSession } from "./connectors/google/oauth.js";
 import { registerBlipRoutes } from "./routes/bots/blipCatalog.js";
+import { registerSurfaceRoutes } from "./routes/surfaces.js";
 import { registerLaunchRoutes } from "./routes/app/launchMotion.js";
 import { registerBotSoundsRoutes } from "./routes/bots/botSounds.js";
 import { jobsHandoffFromConfig } from "./code/jobs/handoff/index.js";
@@ -978,6 +979,8 @@ if (cinema) {
 registerBotSoundsRoutes(app, { rateLimit: AUTHED_RL });
 // Blip on the desktop: his moves and poses, and pushing new ones (experience/bots/blip.ts).
 registerBlipRoutes(app, { rateLimit: AUTHED_RL });
+// New things on the desktop's screen: their pages' requests (routes/surfaces.ts), as the signed-in user.
+registerSurfaceRoutes(app, { rateLimit: AUTHED_RL });
 // The phone's launch motion, and pushing a new one (experience/phone/launch.ts).
 registerLaunchRoutes(app, { rateLimit: AUTHED_RL });
 const frontRoutes = registerFrontRoutes(app, {

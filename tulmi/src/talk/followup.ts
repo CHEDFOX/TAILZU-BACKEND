@@ -15,14 +15,14 @@ import type { TalkTurn } from "./session.js";
 import { foundLine } from "./session.js";
 
 /** Words that point back to something already said, in English, Hinglish and Hindi. */
-const BACK = /\b(?:that|this|it|those|these|them|same|ye|yeh|yah|woh|wo|vo|isse|isko|use|usko|unko|inko|wahi|yahi)\b|(?:^|\s)(?:यह|ये|वह|वो|इसे|उसे|इसको|उसको|वही|यही)(?=\s|$|[।,.!?])/iu;
+export const POINTS_BACK = /\b(?:that|this|it|those|these|them|same|ye|yeh|yah|woh|wo|vo|isse|isko|use|usko|unko|inko|wahi|yahi)\b|(?:^|\s)(?:यह|ये|वह|वो|इसे|उसे|इसको|उसको|वही|यही)(?=\s|$|[।,.!?])/iu;
 
 /** How much of the last answer goes with the goal. */
 export const FOLLOW_ANSWER_CHARS = 400;
 
 export function followUp(goal: string, words: string, last: Pick<TalkTurn, "answer" | "found"> | undefined): string {
   if (!last || !last.answer.trim()) return goal;
-  if (!BACK.test(words)) return goal;
+  if (!POINTS_BACK.test(words)) return goal;
   const figures = (last.found?.numbers ?? []).filter((n) => n.replace(/\D/g, "").length >= 3);
   if (figures.some((n) => goal.includes(n))) return goal;
   const found = foundLine(last.found);

@@ -34,7 +34,7 @@ export interface BlipCatalog {
 
 // ---------------------------------------------------------------- what the desktop knows (blipCatalog.js, kept in step)
 
-const NUM = ["tilt", "brows", "headLift", "headSpin", "antSpin", "antLen", "lid", "sqx", "sqy", "spin", "hop", "bob", "glow", "mouthOpen", "antWob", "thumb", "point"];
+const NUM = ["tilt", "brows", "headLift", "headSpin", "antSpin", "antLen", "lid", "sqx", "sqy", "spin", "hop", "bob", "glow", "mouthOpen", "antWob", "thumb", "point", "sit"];
 const PAIRS = ["ra", "la", "look"];
 const NAMES: Record<string, string[]> = { mouth: ["smile", "grin", "flat", "o"], eye: ["wide", "tiny", "spiral"] };
 const FLAGS = ["handsOver", "noBlink"];
