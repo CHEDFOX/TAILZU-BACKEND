@@ -131,11 +131,16 @@ export const STORE_PRODUCT_URL = "ms-windows-store://pdp/?ProductId=9N3GX0XHQ7MX
  * Not the site's latest: the Store certifies each build a couple of hours after the site has it, and a Store copy can
  * only be offered what the Store really has. The window says so only when the Store will not put it in by itself
  * (its automatic updates are off, or the network is metered); otherwise the copy updates itself and no card is needed.
+ *
+ * AND WHEN IT SAYS NOTHING, THE STORE'S OWN CATALOG (storeCatalog.ts, `published`): no Store install could ever say, its
+ * check refused for want of a package identity, so each stayed on the build it was installed with and saw no card. A
+ * build older than the one the Store has published is offered it; read only for a window that can show the card.
  */
-export function storeUpdateFor(appVersion: unknown, ready: unknown, can: ReadonlySet<string> | undefined): string | null {
+export function storeUpdateFor(appVersion: unknown, ready: unknown, can: ReadonlySet<string> | undefined, published?: () => string): string | null {
   if (!can?.has("DeskStore") || !can.has("DeskStoreUpdate")) return null;
   const current = String(appVersion ?? "").trim();
-  const next = String(ready ?? "").trim();
+  const said = String(ready ?? "").trim();
+  const next = said || (published ? String(published() ?? "").trim() : "");
   if (!VERSION.test(current) || !VERSION.test(next) || compareVersions(current, next) >= 0) return null;
   return next;
 }

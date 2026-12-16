@@ -16,6 +16,7 @@ import type { StatsForUser } from "../history/stats.js";
 import type { Allowance } from "../usage/allowance.js";
 import { DESK_SCREENS, buildDeskScreen } from "./desk/screens.js";
 import { DESKTOP_LATEST, storeUpdateFor, updateFor } from "./desktopRelease.js";
+import { storeCatalog } from "./storeCatalog.js";
 import { canOnboard } from "./onboard/screens.js";
 import { neuralField, fieldGrowth, FIELD_SIGNAL_AT_REST } from "./phone/neuralField.js";
 import { PAYWALL_CONFIG } from "./phone/paywall.js";
@@ -168,7 +169,7 @@ export function buildScreen(screenId: string, ctx: ScreenContext): ScreenRespons
       update: ctx.can?.has("DeskStore") ? undefined : updateFor(ctx.appVersion, ctx.os, DESKTOP_LATEST),
       selfUpdate: ctx.can?.has("DeskSelfUpdate") === true,
       // Except the one the Store itself has waiting, when the Store will not put it in by itself: asked for from here.
-      storeUpdate: storeUpdateFor(ctx.appVersion, ctx.storeUpdate, ctx.can),
+      storeUpdate: storeUpdateFor(ctx.appVersion, ctx.storeUpdate, ctx.can, () => storeCatalog().version()),
       field: screenId === "desk_train" && ctx.can?.has("DeskField")
         ? neuralField(0.5, fieldGrowth(ctx.personality), undefined, FIELD_SIGNAL_AT_REST)
         : undefined,
