@@ -111,7 +111,7 @@ function recording(m: RoomView): Node[] {
     when({ truthy: R("on") }, col([
       when(listening, text("Listening…", { size: 16, weight: 600, lineHeight: 21, style: { textAlign: "center" } })),
       when({ eq: [R("phase"), "busy"] }, meta("Saving this part…", { size: 13, style: { textAlign: "center" } })),
-      meta("Keep X0 open on this screen. I'll go through it when you stop.", { size: 12, style: { textAlign: "center" } }),
+      meta("Keep X0 open on this screen; it won't lock while it records. I'll go through it when you stop.", { size: 12, style: { textAlign: "center" } }),
       when({ falsy: R("stop") }, row([grow(), primaryButton("Stop and read it", "rStop"), grow()])),
       when({ truthy: R("stop") }, meta("Finishing…", { size: 13, style: { textAlign: "center" } })),
     ], { gap: 10 })),
@@ -198,7 +198,7 @@ export function roomMeetingPage(ctx: BotsCtx, data: RoomMeetingData | undefined)
   return page(ctx, {
     title: "Meeting", back: true, live: [TOPIC],
     state: { r: { phase: "idle", level: 0, last: "", stop: false, on: false, parts: 0, errs: 0, blocked: false }, allTurns: false },
-    ...(m.state === "recording" ? { actions: recordActions(m.id) } : {}),
+    ...(m.state === "recording" ? { actions: recordActions(m.id), keepAwake: true } : {}),
     body: [...body, ...(m.state === "recording" ? [] : [row([quietButton("Delete this meeting", remove)])])],
     gap: 16,
   });

@@ -15,8 +15,9 @@ meeting (R2 when there is a bucket, else memory) and answers at once without tra
 part. So a meeting is part after part with only the moment of sending between them, at most twelve parts (two hours).
 
 Stop sets `r.stop` and taps the recorder: the part being taken is sent, and `onDone`, seeing the stop, posts `/v1/room/<id>/end`. The
-phone has to stay on the meeting screen while it records: leaving the screen ends the recording (the recorder belongs to it), and there
-is no keep-awake in this build. The screen says so, and asks the person to let everyone in the room know they are recording.
+phone has to stay on the meeting screen while it records: leaving the screen ends the recording (the recorder belongs to it). On a build
+that says `KeepAwake` (sent over the air) the screen says `keepAwake` while it records, so the phone does not lock. The screen asks the
+person to let everyone in the room know they are recording.
 
 ## Reading it (once it ends, in the background)
 

@@ -215,7 +215,9 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
     }
     const small = await smallJpeg(bytes).catch(() => null);
     if (!small) return reply.code(400).send({ code: "bad_image", message: "That isn't a picture I can read." });
-    const out = live.frame(user.id, small);
+    // `?auto=1`: the camera's own picture, taken by itself every few seconds (kept for when Xobe looks); else one the person showed.
+    const auto = (req.query as { auto?: unknown } | undefined)?.auto === "1";
+    const out = live.frame(user.id, small, { auto });
     if ("status" in out) return reply.code(out.status).send({ code: out.code, message: out.message });
     return reply.send({ ok: true });
   });

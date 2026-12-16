@@ -20,7 +20,7 @@ import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, Bot
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
 import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
-import { PULL_BOT_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
+import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
 import {
@@ -1509,6 +1509,8 @@ export interface PageOpts {
   pullBot?: Omit<PullBotSpec, "font">;
   /** Listen for the wake phrase while this page is on show (only for a build that declares WAKE_LISTEN_CAPABILITY). */
   wake?: WakeSpec;
+  /** The phone does not lock while this page is on show (only for a build that declares KEEP_AWAKE_CAPABILITY). */
+  keepAwake?: boolean;
   /**
    * The window draws the body on a card over a soft wash, beside the sidebar, instead of across the whole page (Settings): it reads as
    * something opened over the app, closed with its own ×. The phone's page is unchanged.
@@ -1603,6 +1605,7 @@ function response(ctx: BotsCtx, o: PageOpts, root: Node): ScreenResponse {
     ...(o.live?.length ? { liveTopics: o.live } : {}),
     ...(pullBot ? { pullBot } : {}),
     ...(o.wake && ctx.can.has(WAKE_LISTEN_CAPABILITY) ? { wake: o.wake } : {}),
+    ...(o.keepAwake && ctx.can.has(KEEP_AWAKE_CAPABILITY) ? { keepAwake: true } : {}),
     ...(o.talkTo && canDeskTalk(ctx) ? { talkTo: o.talkTo } : {}),
   };
 }

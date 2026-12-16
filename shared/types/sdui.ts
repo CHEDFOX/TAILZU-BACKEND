@@ -666,6 +666,8 @@ export interface ScreenResponse {
   pullBot?: PullBotSpec;
   /** Listen for the wake phrase while this screen is on show ("Hey Xo"; only for a build that declares WAKE_LISTEN_CAPABILITY). */
   wake?: WakeSpec;
+  /** The phone does not lock while this screen is on show (a meeting being recorded; KEEP_AWAKE_CAPABILITY). */
+  keepAwake?: boolean;
   /** DESK_TALK_TO_CAPABILITY only (section 3i). */
   talkTo?: TalkTo;
 
@@ -1481,6 +1483,12 @@ export const PULL_BOT_CAPABILITY = "PullBot";
 export interface WakeSpec { path: string; onWake: ActionRef; statePath?: string }
 /** Declared by a build that listens for the wake phrase (ScreenResponse.wake, action wakeSet). */
 export const WAKE_LISTEN_CAPABILITY = "WakeListen";
+/** Declared by a build that keeps the phone awake for a screen that says `keepAwake`. */
+export const KEEP_AWAKE_CAPABILITY = "KeepAwake";
+/** Declared by a build whose Camera takes a picture every `everyMs` by itself. */
+export const CAMERA_EVERY_CAPABILITY = "CameraEvery";
+/** Declared by a build that runs the action `sendFile` (a file the phone already has, to one of our paths). */
+export const SEND_FILE_CAPABILITY = "SendFile";
 
 /** Declared by a build that runs the action `tabAgain` (the tab you are on, tapped again: its pull plays and it refreshes). */
 export const TAB_AGAIN_CAPABILITY = "TabAgain";
@@ -2022,6 +2030,8 @@ export type ActionSpec =
   | { kind: "tabAgain" }
   // Listening for the wake phrase on this phone, on or off (WAKE_LISTEN_CAPABILITY): remembered by the phone.
   | { kind: "wakeSet"; on: boolean }
+  // A file the phone already has (a Camera node's picture, "$event.uri") to one of our paths, multipart (SEND_FILE_CAPABILITY).
+  | { kind: "sendFile"; uri: string; path: string; field?: string; mime?: string; onSuccess?: ActionRef; onError?: ActionRef }
   // --- local state ---
   | { kind: "setState"; path: string; value: unknown }
   | { kind: "toggleState"; path: string }
@@ -3352,6 +3362,8 @@ export type BarcodeType = (typeof BARCODE_TYPES)[number];
 /** `Camera`: the viewfinder, and the code scanner. It never asks for the permission itself — the screen draws its
  *  own card first (the children), and `requestPermission` asks. */
 export interface CameraProps {
+  /** A picture every this many ms, by itself, each one `onComplete` (CAMERA_EVERY_CAPABILITY; 3000 at least). */
+  everyMs?: number;
   mode?: "photo" | "scan";
   facing?: "back" | "front";
   zoom?: number;

@@ -192,6 +192,8 @@ describe("the screens", () => {
     expect(JSON.stringify(a.rNext)).toContain('"rEnd"');
     expect(JSON.stringify(a.rEnd)).toContain(`/v1/room/${ID}/end`);
     expect(JSON.stringify(s)).toContain("Stop and read it");
+    // The phone does not lock while it records (a build that can keep it awake).
+    expect((s as { keepAwake?: boolean }).keepAwake).toBe(true);
     expect(lintTree(s.root!)).toEqual([]);
   });
 

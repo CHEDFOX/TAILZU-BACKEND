@@ -12,14 +12,16 @@
  * (its Store is kept, so the call goes on: talkVoice.ts), and draws what the view now says. Everything the call writes is under `c`.
  */
 import type { ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
+import { CAMERA_EVERY_CAPABILITY, SEND_FILE_CAPABILITY } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, C, box, botBuddy, botMoment, canRealtimeCall, card, col, icon, labelled, page, primaryButton, row, seq, text,
-  voiceCall, voiceCallSet, voiceStop, when, meta, title, emptyState, grow,
+  voiceCall, voiceCallSet, voiceStop, when, meta, title, emptyState, grow, hasBlock,
 } from "../../kit.js";
 import { setState, toast } from "./parts.js";
 import { botTopic } from "../../../../live/topics.js";
 import type { TalkView } from "../../../../botsBots/talkLive.js";
 import type { BotsDeps } from "../../live.js";
+import { vocab2 } from "../../../sdui2/build.js";
 
 /** Where the call keeps its state, and the paths the phone writes. */
 const P = (k: string): string => `c.${k}`;
@@ -74,6 +76,31 @@ function blip(ctx: BotsCtx): Node {
   ], { alignItems: "center", justifyContent: "center", minHeight: 280 });
 }
 
+/**
+ * THE CAMERA, ON BY ITSELF (a build with CameraEvery and SendFile): a small view of what the phone sees, a picture every few seconds
+ * sent to the call (`?auto=1`), where only the latest is kept and Xobe sees it when it looks (botsBots/talkLive.ts wantToSee). The back
+ * camera first (where they are), a tap to turn it round. Without the camera allowed: a card to allow it, in its place.
+ */
+function cameraView(): Node {
+  const flip: ActionSpec = { kind: "condition", if: { eq: [P("facing"), "front"] }, then: setState(P("facing"), "back"), else: setState(P("facing"), "front") } as ActionSpec;
+  const cam: Node = {
+    type: "Camera",
+    props: { mode: "photo", everyMs: CAMERA_EVERY_MS, quality: 0.5, facing: "back" },
+    bind: { facing: P("facing") },
+    on: { onComplete: { kind: "sendFile", uri: "$event.uri", path: `${VIDEO}/frame?auto=1` } as ActionSpec },
+    style: { width: 132, height: 176, borderRadius: 18, overflow: "hidden", backgroundColor: C.surface },
+    children: [col([
+      meta("Let Xobe see", { size: 12, style: { textAlign: "center" } }),
+      labelled(text("Allow camera", { size: 13, weight: 600, lineHeight: 17 }), "Allow the camera"),
+    ], { gap: 6, padding: 10, alignItems: "center", justifyContent: "center", flexGrow: 1 }, {
+      kind: "requestPermission", permission: "camera", onGranted: setState(P("camOk"), true), onDenied: toast("Xobe can't see without the camera."),
+    } as ActionSpec)],
+  } as Node;
+  return row([cam, labelled(box([icon("swap", { size: 18 })], { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" }, flip), "Turn the camera round")], { gap: 10, alignItems: "flex-end", justifyContent: "center" });
+}
+/** How often the camera takes a picture by itself during the call. */
+export const CAMERA_EVERY_MS = 5000;
+
 /** The steps Xobe put on the screen, numbered. */
 function guide(view: TalkView): Node[] {
   const g = view.guide;
@@ -87,7 +114,19 @@ function guide(view: TalkView): Node[] {
   ], { gap: 8 })];
 }
 
+const autoCamera = (ctx: BotsCtx): boolean => ctx.can.has(CAMERA_EVERY_CAPABILITY) && ctx.can.has(SEND_FILE_CAPABILITY);
+
 export function videoCallPage(ctx: BotsCtx, data: VideoCallData | undefined): ReturnType<typeof page> {
+  // The camera is the `media` block's (vocabulary 2): the screen says it needs it, and only a phone that has every block the screen
+  // then needs gets it. Any other gets the call as before, with Show.
+  if (autoCamera(ctx)) {
+    const withCamera = vocab2(callPage(ctx, data, true));
+    if ((withCamera.needs ?? []).every((b) => hasBlock(ctx, b))) return withCamera;
+  }
+  return callPage(ctx, data, false);
+}
+
+function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean): ReturnType<typeof page> {
   const d: VideoCallData = data ?? { view: { state: "none" }, on: false };
   if (!canRealtimeCall(ctx)) {
     return page(ctx, { title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls need a newer app", body: "Update X0 Bot to call Xobe." })] });
@@ -106,11 +145,13 @@ export function videoCallPage(ctx: BotsCtx, data: VideoCallData | undefined): Re
   }, "cEnd"), "End the call");
   return page(ctx, {
     title: "Video call", back: true, live: [botTopic("talk")],
-    state: { c: { phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0 } },
+    state: { c: { phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false } },
     actions: actions(ctx),
     body: [
       title("Video call with Xobe", { size: 22 }),
       blip(ctx),
+      // The camera on by itself, where the build can; else Show is the camera.
+      ...(camera ? [when(ON, cameraView())] : []),
       // What Xobe is saying, as it says it; what was heard, under it.
       when({ truthy: P("said") }, text("", { size: 16, lineHeight: 22, bind: P("said"), lines: 4, style: { textAlign: "center" } })),
       when({ eq: [PHASE, "connecting"] }, meta("Calling…", { size: 13, style: { textAlign: "center" } })),
@@ -129,7 +170,7 @@ export function videoCallPage(ctx: BotsCtx, data: VideoCallData | undefined): Re
       when({ not: ON }, row([grow(), primaryButton("Start the call", "cStart"), grow()])),
       when(ON, col([
         row([showKey, endKey], { gap: 12, justifyContent: "center" }),
-        meta("Show opens your camera; the picture goes to Xobe.", { size: 12, style: { textAlign: "center" } }),
+        meta(camera ? "Xobe sees through your camera when it needs to; Show sends a picture now." : "Show opens your camera; the picture goes to Xobe.", { size: 12, style: { textAlign: "center" } }),
       ], { gap: 8 })),
     ],
     gap: 16,

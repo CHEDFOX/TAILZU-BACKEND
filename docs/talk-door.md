@@ -742,7 +742,33 @@ telling-off when it is earned, briefly and warmly. It is in Talk's own bot (bots
 voice (talkLiveWords.ts `XOBE_CHARACTER`, for Xobe only: a person's own bot keeps its own tone). The meeting reader (docs/room.md) speaks
 the same way.
 
+**The camera on by itself** (a build with `CameraEvery` and `SendFile`, sent over the air; the call screen then states the `media` block):
+a small view of what the phone sees, the back camera first and a tap to turn it round. It takes a picture every 5 seconds and sends it
+to `…/video/frame?auto=1`; the server keeps only the latest and says nothing of it. When Xobe calls `look` and that view is under 15 seconds
+old (`SEEN_FRESH_MS`), it goes into the call at once as the person's message, and the Show button is not needed. Older builds: Show.
+
 **A meeting in the room** is the head's people button: docs/room.md.
+
+### 6i. "Hey Xo" (16 Dec)
+
+While Talk is on show, on a build that says `WakeListen` (sent over the air: no new binary) and a phone that can hold the live
+conversation, the screen says `wake` and the phone listens for its name:
+
+- **On the phone, only loudness** (app media/wake.ts, wakeCore.ts): the recorder runs in short stretches; with nobody speaking each is
+  thrown away unsent. A burst of speech (a few seconds) is sent to `POST /v1/botsapp/talk/wake`.
+- **On the server** it is transcribed, checked for a call at its start (talkLiveWords.ts `wakeOf`: "hey / hi / listen / suno … Xo, Xobe,
+  X0" in the ways the recogniser writes them, or a bot of theirs by name; "Xobe, …" alone at the start too; a mention in the middle of a
+  sentence is not a call), and forgotten: nothing of it is kept or logged. Answer: `{ wake, said? }`.
+- **Called**: the screen's `onWake` runs (talkVoice.ts `vWake`, the voice key's own start of the live conversation). What was said with the
+  call waits up to a minute (`talkLive.woken`); the conversation says a word that it heard ("Yes?") and answers it, and the exchange is
+  kept in the thread like any other.
+- **It always gives way**: a call, a recording, a sound, a spoken line, the voice session, the app in the background, the screen gone. It
+  never asks for the microphone itself. The line above the box says "Listening for "Hey Xo"" with Turn off (action `wakeSet`,
+  remembered on the phone), or "is off" with Turn on.
+
+**The voice**: the one a person hears until they choose another is Sage, soft and calm, a woman's voice (ttsVoices.ts
+`DEFAULT_TTS_VOICE`, realtime/voices.ts `DEFAULT_REALTIME_VOICE`), and Xobe's character says its voice is soft, warm and unhurried, and
+that wit and a light joke are normal in how it talks.
 
 ## 7. The asks that moved with the landing
 

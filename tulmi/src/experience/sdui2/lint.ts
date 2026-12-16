@@ -56,7 +56,7 @@ const NODE_PROPS: Readonly<Record<string, readonly string[]>> = Object.freeze({
     "fullscreen", "into", "tickMs"],
   Audio: ["source", "loop", "muted", "volume", "rate", "playing", "into"],
   Camera: ["mode", "facing", "zoom", "torch", "active", "quality", "capture", "barcodeTypes", "scanInto",
-    "readyInto", "permissionInto"],
+    "readyInto", "permissionInto", "everyMs"],
   Caller: ["who", "mirror", "fit", "radius", "background", "nameColor", "fontFamily"],
   TabBar: ["height", "background", "borderColor", "bottomInset"],
   Header: ["height", "background"],

@@ -1052,3 +1052,46 @@ describe("Hey Xo", () => {
     expect((old as Any).wake).toBeUndefined();
   });
 });
+
+describe("the camera on by itself, in the video call", () => {
+  const VIDEO = "/v1/botsapp/talk/video/330";
+  beforeEach(async () => { await makeApp(); });
+  afterEach(async () => { await live.closeAll(); await app.close(); });
+
+  it("keeps only the latest picture, says nothing of it, and gives it when Xobe looks; an old one lights Show instead", async () => {
+    await talking(VIDEO);
+    expect(live.frame(U, Buffer.from("view-1"), { auto: true })).toEqual({ ok: true });
+    expect(live.frame(U, Buffer.from("view-2"), { auto: true })).toEqual({ ok: true });
+    await pause(30);
+    expect(sent.some((e) => e.item?.role === "user")).toBe(false);
+    done({ output: [{ type: "function_call", name: "look", call_id: "c1", arguments: JSON.stringify({ what: "the road" }) }] });
+    await waitFor(() => expect(sent.some((e) => e.item?.role === "user")).toBe(true));
+    const view = sent.find((e) => e.item?.role === "user")!;
+    expect(view.item.content[1].image_url).toBe(`data:image/jpeg;base64,${Buffer.from("view-2").toString("base64")}`);
+    expect((await get(U, LIVE)).json().wants).toBeUndefined();
+    // A while later, with no new view: Show lights up.
+    live.frame(U, Buffer.from("view-3"), { auto: true });
+    clock += 60_000;
+    done({ metadata: { kind: "answer" } });
+    await pause(20);
+    done({ output: [{ type: "function_call", name: "look", call_id: "c2", arguments: JSON.stringify({ what: "the sign" }) }] });
+    await waitFor(async () => expect((await get(U, LIVE)).json().wants).toBe("the sign"));
+  });
+
+  it("the call screen shows the camera, taking a picture every few seconds, only on a build that can", async () => {
+    const screen = (can: (c: string) => boolean, blocks: string[] = ["media"]) => buildBotsScreen({
+      screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: can } as unknown as Set<string>, desk: { pages: false, notes: true }, blocks: new Set(blocks),
+    } as never, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "live", video: true } } }));
+    const s = await screen(() => true, ["expr", "defs", "rules", "device", "local", "paint", "motion", "gesture", "list", "input", "media", "data", "shell", "call"]);
+    const json = JSON.stringify(s);
+    expect(json.includes('"type":"Camera"') ? "camera" : `none: needs=${JSON.stringify((s as Any).needs)} root=${json.slice(0, 160)}`).toBe("camera");
+    expect(json).toContain('"everyMs":5000');
+    expect(json).toContain('"kind":"sendFile"');
+    expect(json).toContain("/v1/botsapp/talk/video/frame?auto=1");
+    expect((s as Any).needs).toContain("media");
+    expect(JSON.stringify(await screen((c) => c !== "CameraEvery"))).not.toContain('"type":"Camera"');
+    // A phone without the media block: the call as before, with Show.
+    expect(JSON.stringify(await screen(() => true, []))).not.toContain('"type":"Camera"');
+  });
+});

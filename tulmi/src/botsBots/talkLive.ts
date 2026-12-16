@@ -72,6 +72,8 @@ export type TalkWhy = "parked" | "idle" | "max_len" | "consent" | "tampered" | "
  */
 /** The most pictures one video call takes in: each is a few hundred tokens of the model's attention, and its cost. */
 export const FRAMES_MAX = 40;
+/** A view the camera took by itself counts as "now" for this long. */
+export const SEEN_FRESH_MS = 15_000;
 
 export interface TalkView {
   state: "live" | "ended" | "stopped" | "dropped" | "none";
@@ -106,6 +108,8 @@ interface Live {
   wants: string;
   guide: Guide | null;
   frames: number;
+  /** The camera's latest view, taken by itself every few seconds (a build with CameraEvery): kept, not sent, until the model looks. */
+  seen: { jpeg: Buffer; at: number } | null;
   /** What the person said with the wake phrase ("hey Xo, what's on today?" → "what's on today?"), answered once the call is up. */
   wakeSaid: string;
   resume: boolean;
@@ -306,7 +310,7 @@ export class TalkLive {
       const link = await attachSideband(callId);
       const l: Live = {
         user, auth, bot: o.bot, tz: o.tz, callId, link, locked: talkLockedOf(i), resume: o.resume === true,
-        video: o.video === true, wants: "", guide: null, frames: 0, wakeSaid: this.takeWake(user.id),
+        video: o.video === true, wants: "", guide: null, frames: 0, seen: null, wakeSaid: this.takeWake(user.id),
         startedAt: this.now(), readyMs: null, firstAudioMs: null, usedSec, maxSec, cost: 0, responses: 0, asks: 0, failedAsks: 0,
         inARow: 0, asking: 0, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
         goodbyeWhy: null, speechStartMs: null, speechSec: 0, lastText: "", updatesAsked: 0, unasked: 0,
@@ -542,8 +546,21 @@ export class TalkLive {
   // ------------------------------------------------------------------ the video call
 
 
-  /** The model asked to see something: the Show button lights up with its words. What the model is told back. */
+  /**
+   * The model asked to see something. The camera's own view from the last few seconds, when there is one (it takes a picture every
+   * few seconds by itself): in it goes now. Else the Show button lights up with its words. What the model is told back.
+   */
   private wantToSee(l: Live, what: string): string {
+    if (l.seen && this.now() - l.seen.at < SEEN_FRESH_MS && l.frames < FRAMES_MAX) {
+      l.frames += 1;
+      const jpeg = l.seen.jpeg;
+      l.seen = null;
+      l.link.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [
+        { type: "input_text", text: "(What my camera sees right now.)" },
+        { type: "input_image", image_url: `data:image/jpeg;base64,${jpeg.toString("base64")}` },
+      ] } });
+      return "Their camera's view from a moment ago is in the conversation now, as their message. Say what you see that matters, briefly, then help.";
+    }
     l.wants = what || "Show me";
     this.toldScreen(l);
     return "The Show button on their screen is lit with your words. Ask them, in a few words, to show you with their camera. The picture will come in as their next message.";
@@ -566,9 +583,11 @@ export class TalkLive {
    * A picture the person showed (POST .../frame): into the conversation as their message, and answered. A JPEG at most 1024 wide,
    * already made small by the route. Only on a video call that is on; the Show button goes out once a picture is in.
    */
-  frame(userId: string, jpeg: Buffer): { ok: true } | { status: number; code: string; message: string } {
+  frame(userId: string, jpeg: Buffer, o: { auto?: boolean } = {}): { ok: true } | { status: number; code: string; message: string } {
     const l = this.live.get(userId);
     if (!l || l.ending || !l.video) return { status: 409, code: "no_call", message: "There's no video call on." };
+    // Taken by itself: kept, and only the latest, until the model looks (wantToSee). Nothing is said about it.
+    if (o.auto) { l.seen = { jpeg, at: this.now() }; return { ok: true }; }
     if (l.frames >= FRAMES_MAX) return { status: 429, code: "too_many", message: "That's a lot of pictures for one call." };
     l.frames += 1;
     l.wants = "";
