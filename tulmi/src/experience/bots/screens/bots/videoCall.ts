@@ -43,7 +43,7 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
   return {
     cStart: { kind: "checkPermission", permission: "microphone", onGranted: "cGo", onDenied: "cAskMic" } as ActionSpec,
     cAskMic: {
-      kind: "requestPermission", permission: "microphone", primed: true, onGranted: "cGo",
+      kind: "requestPermission", permission: "microphone", onGranted: "cGo",
       onDenied: toast("Xobe can't hear you yet. Allow the microphone to talk."),
       onBlocked: setState(P("blocked"), true),
     } as ActionSpec,

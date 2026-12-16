@@ -28,6 +28,7 @@ noNetwork();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 
+const { MeetingRead } = await import("../src/room/read.js");
 const { ROLES, ROLE_IDS, stableBlock } = await import("../src/principles/roles.js");
 const { at, check, fixtureProblem, parseAnswerJson } = await import("../src/principles/evalcheck.js");
 const { UnitDraft } = await import("../src/lingo/lessons.js");
@@ -510,6 +511,10 @@ describe("a known-good answer for each role", () => {
       text: '{"core":"Easy and wandering. Long run-on sentences, casual fillers dropped in writing.","words":[],"styles":[],"rhythms":[]}',
       reads: (t) => parsePortraitDraft(t).core,
     },
+  room_read: {
+    text: '{"headline": "You got your Thursday, finally", "take": "You held your ground, boss, and it worked. He tried the old \'next week\' and you called it out with October. Get Thursday\'s time in writing tonight.", "people": [{"speaker": "p1", "seems": "You, the tenant", "stance": "Wanted it fixed before winter; pressed until there was a day."}, {"speaker": "p2", "seems": "The landlord", "stance": "Promised vaguely, then gave Thursday when pushed."}], "moments": [{"at": "0:40", "what": "You remind him of October", "why": "It turned a promise into a date."}], "dynamics": "He stalled; you didn\'t let him.", "agreed": ["Someone comes Thursday"], "open": ["The exact time"], "risks": ["Another slip"], "next": ["Ask for the time in writing today"]}',
+    reads: (t: string) => MeetingRead.parse(JSON.parse(t)).headline,
+  },
   wall_translate: {
     text: '{"text":"मेरी तुलसी ने आख़िरकार रूठना बंद कर दिया। उसे बस खिड़की चाहिए थी, ध्यान नहीं।"}',
     reads: (t: string) => WallTranslateReply.parse(JSON.parse(t)).text,
