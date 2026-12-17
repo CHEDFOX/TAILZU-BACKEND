@@ -2615,6 +2615,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "ui.time.justNowSecs": 45,
   "ui.time.month": "short",
   "ui.time.relativeDays": 7,
+  "wake.tickMs": 100,
   "widget.alpha.dim": 0.52,
   "widget.alpha.rule": 0.13,
   "widget.alpha.track": 0.14,
