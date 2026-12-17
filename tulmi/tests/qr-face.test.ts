@@ -29,10 +29,18 @@ describe("Blip in the code", () => {
     // His head, eye and pupil are circles (arcs) in the middle; the modules are squares.
     expect(c.path).toMatch(/a\d/);
   });
-  it("face: the code inside his head, with his antenna above it, in a square view", () => {
+  it("face: the code on his face, his colours as layers (a gradient visor, the dome's gloss), every colour a hex", () => {
     const f = qrFace(h, "face");
     expect(f.size).toBeGreaterThan(h.size + 8);
     expect(f.path.length).toBeGreaterThan(c0().length);
+    expect(f.layers.length).toBeGreaterThanOrEqual(4);
+    expect(f.layers.length).toBeLessThanOrEqual(8);   // the window draws eight at most
+    for (const l of f.layers) {
+      expect(l.fill).toMatch(/^#[0-9a-f]{3,8}$/i);
+      expect(l.d).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,eE-]+$/);
+      for (const st of l.gradient?.stops ?? []) expect(st.color).toMatch(/^#[0-9a-f]{3,8}$/i);
+    }
+    expect(f.layers.some((l) => l.gradient?.kind === "linear") && f.layers.some((l) => l.gradient?.kind === "radial")).toBe(true);
   });
   const c0 = () => qrFace(h, "classic").path;
 });

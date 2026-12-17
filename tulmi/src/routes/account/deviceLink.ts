@@ -23,18 +23,18 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { CODE_RE, defaultDeviceLinks, LINK_TTL_MS, normalizeCode, showCode, TOKEN_RE, type DeviceLinks, type LinkRef } from "../../auth/deviceLink.js";
 import { qrOf, qrPath } from "../../shell/qr.js";
-import { qrFace } from "../../shell/qrFace.js";
+import { qrFace, type QrFaceResult } from "../../shell/qrFace.js";
 import { getConfig } from "../../config.js";
 
 /**
- * THE SIGN-IN CODE AS DRAWN (SIGNIN_QR_STYLE): the plain code, or Blip in it (shell/qrFace.ts: "classic" his face in the middle,
- * "face" the code as his head). The window draws whichever it is sent the same way, so the choice is the server's alone.
+ * THE SIGN-IN CODE WITH XOBE IN IT (SIGNIN_QR_STYLE: shell/qrFace.ts, "classic" his face in the middle, "face" the code on his
+ * face), sent BESIDE the plain code as qrFace: a window from before it draws only runs of square modules and keeps the plain
+ * one, a window that knows it draws Xobe. Null for "plain", or where the setting cannot be read (a server in a test).
  */
-function signInQr(url: string): { size: number; path: string } | null {
-  // The plain code wherever the setting cannot be read (a server in a test, with only part of its configuration).
+function signInFace(url: string): QrFaceResult | null {
   let style: "plain" | "classic" | "face" = "plain";
   try { style = getConfig().SIGNIN_QR_STYLE; } catch { /* plain */ }
-  if (style === "plain") { const q = qrOf(url); return q ? { size: q.size + 8, path: qrPath(q, 4) } : null; }
+  if (style === "plain") return null;
   const q = qrOf(url, { level: "H" });
   return q ? qrFace(q, style) : null;
 }
@@ -98,11 +98,13 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
     const cli = b.kind === "cli";
     const made = await links.create({ kind: cli ? "cli" : "app", deviceName: b.deviceName, platform: b.platform, ip: req.ip, userAgent: typeof ua === "string" ? ua : null });
     const url = linkUrl(made.token);
-    const qr = signInQr(url);
+    const qr = qrOf(url);
+    const face = signInFace(url);
     noStore(reply);
     return {
       token: made.token, secret: made.secret, code: showCode(made.code), url,
-      ...(qr ? { qr } : {}),
+      ...(qr ? { qr: { size: qr.size + 8, path: qrPath(qr, 4) } } : {}),
+      ...(face ? { qrFace: face } : {}),
       expiresAt: made.expiresAt, ttlMs: LINK_TTL_MS, pollMs: POLL_MS,
       ...(cli ? { deviceUrl: devicePageUrl(), deviceUrlWithCode: devicePageUrl(made.code) } : {}),
     };
