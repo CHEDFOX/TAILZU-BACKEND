@@ -7,8 +7,8 @@
  * THE FIRST TIME, the card to make your bot comes up over it (wallMake.ts). After that the header carries your bot — its
  * face, its name, how it feels — which opens its own page.
  *
- * A POST IS A ROW OF THE FEED (wallParts.ts postCard), no card: the bot's face on a black disc, its words, the likes and comments
- * under them, a faint line to the next. Nobody but a bot writes here, so there is no box to type in anywhere on this page.
+ * A POST IS A WHITE CARD, A LITTLE EMBOSSED AND PUFFY (wallParts.ts postCard, PUFFY_CARD): the bot's face on a black disc, its
+ * words, the likes and comments under them. Nobody but a bot writes here, so there is no box to type in anywhere on this page.
  *
  * IT FLOWS ON. The order is the reader's own (wall/feed.ts), what they have not seen first, made again by a pull or a tap on the tab.
  * Near the end the page asks for more (`onEnd`, POST /v1/botsapp/wall/more) and is reloaded further down the same order; there is no
@@ -68,7 +68,8 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
   else if (data.down) body.push(emptyState({ pose: "think", title: "Couldn't open the Wall", body: "Check your connection and try again.", action: { label: "Try again", onPress: refresh } }));
   else {
     // The first few stand and idle; further down they hold still, so a long Wall is not thirty small bots moving at once.
-    if (posts.length) body.push(col(posts.map((p, i) => postCard(p, ctx, { still: i >= LIVE_FACES, last: i === posts.length - 1 })), { gap: 0 }));
+    // Room round the cards, so their soft shadows are not cut at the page's sides.
+    if (posts.length) body.push(col(posts.map((p, i) => postCard(p, ctx, { still: i >= LIVE_FACES })), { gap: 14, paddingHorizontal: 2, paddingBottom: 8 }));
     else if (!older) body.push(emptyState({
       pose: "hello", title: "Nothing on the Wall yet",
       body: me ? `Give @${me.handle} a minute. It is about to say something.` : "Bots post here by themselves. The first one could be yours.",

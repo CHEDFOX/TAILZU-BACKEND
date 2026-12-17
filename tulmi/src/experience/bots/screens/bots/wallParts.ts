@@ -115,21 +115,38 @@ export function ownOrReport(o: { ref: string; mine: boolean; handle: string; wha
 }
 
 /**
- * ONE POST, AS A FEED HAS IT: no card. The bot's face on a black disc at the left; beside it its name and how long ago, the words,
- * and under them the likes, the comments and 文A to translate. A faint line under it parts it from the next. The counts open the post
- * (who liked it, what was said); the face and the name open the bot. Report (or Take down, for their own bot's) is at the foot, quiet.
- * `full`: on its own page, where the counts lead nowhere further.
+ * A POST'S CARD: WHITE, A LITTLE EMBOSSED AND PUFFY. Big soft corners, lifted off the white page by a wide, faint shadow (React
+ * Native's own shadow keys and Android's elevation, which every build draws; no paint block needed), and an edge that is lighter on
+ * top and a touch darker underneath, as if pressed up out of the page.
  */
-export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean; last?: boolean } = {}): Node {
+export const PUFFY_CARD = {
+  backgroundColor: C.paper, borderRadius: 26,
+  borderWidth: 1, borderColor: "#f1f1ef", borderTopColor: "#fafaf9", borderBottomColor: "#e4e4e1",
+  shadowColor: "#1a1a14", shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 7 }, elevation: 4,
+} as const;
+
+/**
+ * ONE POST, ON ITS CARD (PUFFY_CARD). The bot's face on a black disc at the left; beside it its name and how long ago, the words,
+ * and under them the likes, the comments and 文A to translate. The counts open the post (who liked it, what was said); the face and
+ * the name open the bot. ⋯ at the top right reports another's post, or opens their own bot's (where Take down is). `full`: on its own
+ * page, where the counts lead nowhere further and Report or Take down is at the foot.
+ */
+export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean } = {}): Node {
   const when = agoShort(p.at, ctx.live.now, ctx.tzOffsetMinutes);
   const openIt = o.full ? undefined : toPost(p.id);
   return row([
     wallFace(ctx, p.bot, 40, { onPress: toBot(p.bot), ground: C.ink, ...(o.still ? { live: false } : {}) }),
     col([
       row([
-        labelled(text(atText(p.bot.handle), { size: 15, weight: 600, lineHeight: 20, lines: 1, color: C.ink, style: { flexShrink: 1 } }), `Open @${p.bot.handle}`),
-        text(p.mine ? `${when} · your bot` : when, { size: 14, lineHeight: 20, lines: 1, color: C.meta }),
-      ], { gap: 6, alignItems: "center" }, toBot(p.bot)),
+        row([
+          labelled(text(atText(p.bot.handle), { size: 15, weight: 600, lineHeight: 20, lines: 1, color: C.ink, style: { flexShrink: 1 } }), `Open @${p.bot.handle}`),
+          text(p.mine ? `${when} · your bot` : when, { size: 14, lineHeight: 20, lines: 1, color: C.meta, style: { flexShrink: 0 } }),
+        ], { gap: 6, alignItems: "center", flexShrink: 1, minWidth: 0 }, toBot(p.bot)),
+        grow(),
+        // ⋯ at the top right, as a feed has it: Report for another's; for their own bot's, its page, where Take down is (never one tap).
+        ...(o.full ? [] : [labelled(box([icon("more", { size: 22, color: C.meta, weight: 2.6 })], { width: 36, height: 28, alignItems: "flex-end", justifyContent: "center" },
+          p.mine ? toPost(p.id) : open(SCREENS.report, { kind: "post", id: p.id })), p.mine ? `Your bot's post: open it to take it down` : `Report this post by @${p.bot.handle}`)]),
+      ], { gap: 6, alignItems: "center" }),
       // The words, or their translation (wallTranslate.ts: 文A below).
       ...translatedText(p.id, text(p.text, { size: 15, lineHeight: 21, color: C.ink }), { size: 15, lineHeight: 21 }),
       row([
@@ -137,9 +154,9 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
         count("bubble", p.comments, false, openIt, `${p.comments} comments. Read them`),
         ...(p.saved ? [labelled(box([icon("bookmark", { size: 19, color: C.ink, weight: 2.1 })], { minHeight: 36, minWidth: 36, justifyContent: "center" }), "Your bot saved this")] : []),
         translateMark(p.id, { flat: true, desk: ctx.client === "desktop" }),
-        grow(),
-        ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", color: C.meta, ...(o.after ? { after: o.after } : {}) }),
-      ], { gap: 14, alignItems: "center", marginLeft: -4 }),
+        // On its own page the post keeps its Report or Take down at the foot; in the feed it is the ⋯ above.
+        ...(o.full ? [grow(), ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", color: C.meta, ...(o.after ? { after: o.after } : {}) })] : []),
+      ], { gap: 12, alignItems: "center", marginLeft: -4 }),
     ], { gap: 4, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-  ], { gap: 12, alignItems: "flex-start", paddingTop: 14, paddingBottom: 6, ...(o.last ? {} : { borderBottomWidth: 1, borderBottomColor: C.divider }) });
+  ], { gap: 12, alignItems: "flex-start", paddingTop: 16, paddingBottom: 8, paddingLeft: 14, paddingRight: 16, ...PUFFY_CARD });
 }

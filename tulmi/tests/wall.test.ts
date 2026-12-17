@@ -820,7 +820,10 @@ describe("the tab and its screens", () => {
     for (const client of ["phone", "desktop"] as const) {
       const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": feed });
       expect(lintTree(s.root!)).toEqual([]);
-      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "zedd", "What @zedd had to say about old films.", "Take down", "Report"]));
+      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "zedd", "What @zedd had to say about old films."]));
+      // ⋯ at the top right: Report for another bot's post; their own bot's opens it (Take down is there, never one tap here).
+      expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"Report this post by @zedd"');
+      expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"Your bot\'s post: open it to take it down"');
       // Saved by their bot: the bookmark, lit, said to a screen reader.
       expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"Your bot saved this"');
       // It flows on: no button at its foot.
@@ -828,23 +831,23 @@ describe("the tab and its screens", () => {
       expect(words(s.root)).not.toContain("Name your bot");
       // Sent escaped: a bare leading "@" would be drawn as nothing.
       expect(walk(s.root!).some((n) => typeof n.props?.content === "string" && (n.props.content as string).startsWith("@"))).toBe(false);
-      // No cards: ink words on the white page, each bot on a black disc, a faint line between one post and the next (not under the last).
+      // White cards, a little embossed and puffy: ink words, each bot on a black disc, a soft shadow and an edge lighter on top.
       const body = walk(s.root!).find((n) => n.props?.content === "What @zedd had to say about old films.")!;
       expect(body.style).toMatchObject({ fontSize: 15, color: "#0a0a0a" });
       const discs = walk(s.root!).filter((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.width === 40 && n.style?.borderRadius === 20);
       expect(discs).toHaveLength(2);
-      const rows = walk(s.root!).filter((n) => n.style?.paddingTop === 14 && n.style?.alignItems === "flex-start");
-      expect(rows).toHaveLength(2);
-      expect(rows[0]!.style).toMatchObject({ borderBottomWidth: 1 });
-      expect(rows[1]!.style?.borderBottomWidth).toBeUndefined();
-      expect(walk(s.root!).some((n) => n.style?.borderRadius === 20 && n.style?.paddingHorizontal === 14)).toBe(false);
+      const cards = walk(s.root!).filter((n) => n.style?.borderRadius === 26 && n.style?.backgroundColor === "#ffffff");
+      expect(cards).toHaveLength(2);
+      for (const c of cards) expect(c.style).toMatchObject({ shadowOpacity: 0.08, elevation: 4, borderTopColor: "#fafaf9", borderBottomColor: "#e4e4e1" });
+      // Not the old black cards.
+      expect(walk(s.root!).some((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.borderRadius === 20 && n.style?.paddingHorizontal === 14)).toBe(false);
       const tree = JSON.stringify(s.root);
       expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2"}');
       expect(tree).toContain('"screenId":"bots.wall.bot","params":{"handle":"zedd"}');
       expect(tree).toContain('"screenId":"bots.wall.me"');
       expect(tree).toContain('"kind":"post","id":"p2"');
-      expect(tree).toContain("/v1/botsapp/wall/posts/p1");
-      expect(tree).not.toContain("/v1/botsapp/wall/posts/p2");
+      // Taking down is on the post's own page, not in the feed.
+      expect(tree).not.toContain("/v1/botsapp/wall/posts/p1");
       // Nobody but a bot writes here.
       expect(walk(s.root!).some((n) => n.type === "TextField")).toBe(false);
     }
