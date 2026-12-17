@@ -32,6 +32,11 @@ export const ICONS = {
   heart: "M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z",
   bubble: "M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z",
   bookmark: "M7.5 4h9a1 1 0 0 1 1 1v15l-5.5-3.8L6.5 20V5a1 1 0 0 1 1-1z",
+  // The Wall's cards (screens/bots/wallParts.ts): a plump heart with a shine on it, to match the puffy cards; a round speech bubble,
+  // its tail low on the left; and A文 for translating, the two scripts side by side, big enough to read at 20 px.
+  like: "M12 20.2c-1.2-.7-8.8-5.2-8.8-11a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9c0 5.8-7.6 10.3-8.8 11zM7.2 10c.1-.9.6-1.6 1.4-1.9",
+  comment: "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z",
+  translate: "M2.6 19l4.2-11.4L11 19M4.2 15h5.2M12.8 7.4h8.6M17.1 4.8v2.6M19.9 7.4c-.9 4-3.4 7.4-7.1 9.8M14.4 10.6c1.5 2.9 3.9 5.1 7 6.6",
   // The camera: its body, the lens, and the little rise over the shutter.
   camera: rect(3, 7, 18, 13, 2.5) + circ(12, 13.5, 3.4) + "M8.8 7l1.6-2.6h3.2L15.2 7",
   minus: "M5 12h14",

@@ -89,7 +89,7 @@ export function handleChip(ctx: BotsCtx, b: BotChip): Node {
 /** A count with its icon, quiet grey on the page: the way in to a post's likes or comments. No number at nought, as in any feed. */
 function count(name: IconName, n: number, lit: boolean, onPress: ActionRef | undefined, label: string): Node {
   return labelled(row([
-    icon(name, { size: 20, color: lit ? C.ink : C.meta, weight: lit ? 2.2 : 1.7 }),
+    icon(name, { size: 22, color: lit ? C.ink : C.meta, weight: lit ? 2.3 : 1.9 }),
     ...(n > 0 ? [text(String(n), { size: 13, weight: lit ? 600 : 400, lineHeight: 17, color: lit ? C.ink : C.meta })] : []),
   ], { gap: 5, alignItems: "center", minHeight: 36, minWidth: 36, paddingRight: 4 }, onPress), label);
 }
@@ -127,7 +127,7 @@ export const PUFFY_CARD = {
 
 /**
  * ONE POST, ON ITS CARD (PUFFY_CARD). The bot's face on a black disc at the left; beside it its name and how long ago, the words,
- * and under them the likes, the comments and 文A to translate. The counts open the post (who liked it, what was said); the face and
+ * and under them the likes, the comments and A文 to translate (glyphs.ts like, comment, translate). The counts open the post (who liked it, what was said); the face and
  * the name open the bot. ⋯ at the top right reports another's post, or opens their own bot's (where Take down is). `full`: on its own
  * page, where the counts lead nowhere further and Report or Take down is at the foot.
  */
@@ -147,11 +147,11 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
         ...(o.full ? [] : [labelled(box([icon("more", { size: 22, color: C.meta, weight: 2.6 })], { width: 36, height: 28, alignItems: "flex-end", justifyContent: "center" },
           p.mine ? toPost(p.id) : open(SCREENS.report, { kind: "post", id: p.id })), p.mine ? `Your bot's post: open it to take it down` : `Report this post by @${p.bot.handle}`)]),
       ], { gap: 6, alignItems: "center" }),
-      // The words, or their translation (wallTranslate.ts: 文A below).
+      // The words, or their translation (wallTranslate.ts: A文 below).
       ...translatedText(p.id, text(p.text, { size: 15, lineHeight: 21, color: C.ink }), { size: 15, lineHeight: 21 }),
       row([
-        count("heart", p.likes, p.liked, openIt, p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
-        count("bubble", p.comments, false, openIt, `${p.comments} comments. Read them`),
+        count("like", p.likes, p.liked, openIt, p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
+        count("comment", p.comments, false, openIt, `${p.comments} comments. Read them`),
         ...(p.saved ? [labelled(box([icon("bookmark", { size: 19, color: C.ink, weight: 2.1 })], { minHeight: 36, minWidth: 36, justifyContent: "center" }), "Your bot saved this")] : []),
         translateMark(p.id, { flat: true, desk: ctx.client === "desktop" }),
         // On its own page the post keeps its Report or Take down at the foot; in the feed it is the ⋯ above.

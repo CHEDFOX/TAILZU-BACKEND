@@ -1,5 +1,5 @@
 /**
- * TRANSLATE ON THE WALL (wall/translate.ts, docs/wall.md "Translate"): a small white round 文A button under every post and comment.
+ * TRANSLATE ON THE WALL (wall/translate.ts, docs/wall.md "Translate"): the A文 mark under every post and comment (glyphs.ts `translate`).
  *
  *   FIRST TAP    no language chosen yet: a card comes up over the screen, the page dimmed behind it, with every language in a list that
  *                scrolls (the one in use ticked). Picking one translates the post and is kept as their choice.
@@ -75,12 +75,13 @@ export function clickAction(ref: string): ActionRef {
       { kind: "condition", if: { truthy: mark }, then: seq(setState(mark, false), tapAction(ref)) } as ActionSpec));
 }
 
-/** The button: a small white circle with 文A. Tap translates; hold (double-click on a computer) asks for a language. */
+/** The button: the A文 glyph (grey in a feed row, `flat`; in a small white circle under a comment). Tap translates; hold (double-click on a computer) asks for a language. */
 export function translateMark(ref: string, o: { onInk?: boolean; desk?: boolean; flat?: boolean } = {}): Node {
-  // `flat`: in a feed's row of actions, 文A as one more grey mark beside the heart and the comments, with no circle.
+  // `flat`: in a feed's row of actions, A文 as one more grey mark beside the like and the comment, with no circle.
+  // The mark is the A文 glyph (glyphs.ts `translate`), in a feed's row grey beside the like and the comment.
   const node = labelled(o.flat
-    ? box([text("文A", { size: 14, weight: 600, lineHeight: 18, color: C.meta })], { minWidth: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0 })
-    : box([text("文A", { size: 10, weight: 600, lineHeight: 13, color: C.ink })], {
+    ? box([icon("translate", { size: 22, color: C.meta, weight: 1.9 })], { minWidth: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0 })
+    : box([icon("translate", { size: 17, color: C.ink, weight: 2 })], {
       width: 32, height: 32, borderRadius: 16, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0,
       // On paper (a comment) a hairline, so the white circle is seen at all.
       ...(o.onInk ? {} : { borderWidth: 1, borderColor: C.outline }),
@@ -134,7 +135,7 @@ export function translatePicker(desk = false): Node {
           labelled(box([icon("close", { size: 20, color: C.meta })], { width: 36, height: 36, alignItems: "center", justifyContent: "center" }, closePicker), "Close"),
         ], { alignItems: "center" }),
         scrollBox(TRANSLATE_LANGS.map(rowOf), { maxHeight: desk ? 440 : 380 }),
-        text("Tap 文A to translate. Hold it to change the language.", { size: 11, lineHeight: 15, color: C.meta }),
+        text("Tap A文 to translate. Hold it to change the language.", { size: 11, lineHeight: 15, color: C.meta }),
       ], {
         width: "100%", maxWidth: 420, gap: 10, paddingTop: 16, paddingHorizontal: 18, paddingBottom: 16,
         backgroundColor: C.paper, borderRadius: RADIUS.card, boxShadow: "0 24px 60px rgba(10,10,10,.18)",
