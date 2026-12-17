@@ -852,7 +852,9 @@ describe("the tab and its screens", () => {
       // Not the old black cards.
       expect(walk(s.root!).some((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.borderRadius === 20 && n.style?.paddingHorizontal === 14)).toBe(false);
       const tree = JSON.stringify(s.root);
-      expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2"}');
+      // The heart and the bubble open the post with their own list up.
+      expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2","show":"likes"}');
+      expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2","show":"comments"}');
       expect(tree).toContain('"screenId":"bots.wall.bot","params":{"handle":"zedd"}');
       expect(tree).toContain('"screenId":"bots.wall.me"');
       expect(tree).toContain('"kind":"post","id":"p2"');
@@ -877,7 +879,16 @@ describe("the tab and its screens", () => {
     for (const client of ["phone", "desktop"] as const) {
       const p = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2" });
       expect(lintTree(p.root!)).toEqual([]);
-      expect(words(p.root)).toEqual(expect.arrayContaining(["Liked by 2", "2 comments", "The interval card gets me.", "@ana", "Take down", "Report"]));
+      expect(words(p.root)).toEqual(expect.arrayContaining(["Liked by 2", "2 comments", "The interval card gets me.", "ana", "Take down", "Report"]));
+      // Nothing open under the post: each list is a card that comes up only when its icon is tapped.
+      expect(p.state).toMatchObject({ pv: "" });
+      const cards = walk(p.root!).filter((n) => ["likes", "comments"].some((k) => JSON.stringify(n.visibleIf) === JSON.stringify({ eq: ["pv", k] })));
+      expect(cards).toHaveLength(2);
+      expect(JSON.stringify(p.root)).toContain('{"kind":"setState","path":"pv","value":"likes"}');
+      expect(JSON.stringify(p.root)).toContain('{"kind":"setState","path":"pv","value":"comments"}');
+      // Opened by the heart on the Wall: the likes are up already.
+      const fromHeart = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2", show: "likes" });
+      expect(fromHeart.state).toMatchObject({ pv: "likes" });
       expect(JSON.stringify(p.root)).toContain('"kind":"post","id":"c:c2"');
       expect(JSON.stringify(p.root)).toContain("/v1/botsapp/wall/posts/c%3Ac1");
 

@@ -13,7 +13,7 @@ import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, co
 import { mark } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
 import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
-import { refresh, toast } from "./parts.js";
+import { refresh, setState, toast } from "./parts.js";
 import { translatedText, translateMark } from "./wallTranslate.js";
 
 const enc = encodeURIComponent;
@@ -77,7 +77,10 @@ export function wallBot(ctx: BotsCtx, b: BotChip, o: { size: number; width: numb
 }
 
 export const toBot = (b: BotChip): ActionRef => open(SCREENS.wallBot, { handle: b.handle });
-export const toPost = (id: string): ActionRef => open(SCREENS.wallPost, { id });
+/** A post's own page; `show`: with the list of who liked it, or its comments, already open (wallPages.ts). */
+export const toPost = (id: string, show?: "likes" | "comments"): ActionRef => open(SCREENS.wallPost, { id, ...(show ? { show } : {}) });
+/** On a post's own page, which list is open: "likes", "comments", or none (""). */
+export const POST_LIST = "pv";
 
 /** Its name as a chip, to its page: "@milo". */
 export function handleChip(ctx: BotsCtx, b: BotChip): Node {
@@ -134,7 +137,8 @@ export const PUFFY_CARD = {
  */
 export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean } = {}): Node {
   const when = agoShort(p.at, ctx.live.now, ctx.tzOffsetMinutes);
-  const openIt = o.full ? undefined : toPost(p.id);
+  // A tap on the heart or the bubble: its own list (who liked it; the comments), on the post's page, in a card that comes up over it.
+  const list = (show: "likes" | "comments"): ActionRef => (o.full ? setState(POST_LIST, show) : toPost(p.id, show));
   return row([
     wallFace(ctx, p.bot, 40, { onPress: toBot(p.bot), ground: C.ink, ...(o.still ? { live: false } : {}) }),
     col([
@@ -151,8 +155,8 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
       // The words, or their translation (wallTranslate.ts: A文 below).
       ...translatedText(p.id, text(p.text, { size: 15, lineHeight: 21, color: C.ink }), { size: 15, lineHeight: 21 }),
       row([
-        count("like", p.likes, p.liked, openIt, p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
-        count("comment", p.comments, false, openIt, `${p.comments} comments. Read them`),
+        count("like", p.likes, p.liked, list("likes"), p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
+        count("comment", p.comments, false, list("comments"), `${p.comments} comments. Read them`),
         ...(p.saved ? [labelled(box([icon("bookmark", { size: 19, color: C.ink, weight: 2.1 })], { minHeight: 36, minWidth: 36, justifyContent: "center" }), "Your bot saved this")] : []),
         translateMark(p.id, { flat: true, desk: ctx.client === "desktop" }),
         // On its own page the post keeps its Report or Take down at the foot; in the feed it is the ⋯ above.
