@@ -995,6 +995,80 @@ describe("the video call's screen, and its door in Xobe's head", () => {
   });
 });
 
+// ===================================================================== the feeling in the voice (docs/talk-door.md 6j)
+
+describe("the feeling in the voice", () => {
+  it("every live call is told to let the feeling come through, the desktop Ask's moods and the person's own", async () => {
+    const { talkInstructions, VOICE_FEELING } = await import("../src/botsBots/talkLiveWords.js");
+    const person = { name: "Aanya", language: "English", localTime: "" };
+    for (const isXobe of [true, false]) {
+      const t = talkInstructions({ name: "Xobe", isXobe, person, recent: [] });
+      expect(t).toContain(VOICE_FEELING);
+    }
+    for (const w of ["soft laugh", "sorry", "surprises", "praise", "say no", "upset"]) expect(VOICE_FEELING).toContain(w);
+  });
+
+  it("reads the mood of words already said, and steers a read-aloud voice by a mood", async () => {
+    const { moodOfSaid, moodVoice, MOOD_VOICE } = await import("../src/talk/speak.js");
+    expect(moodOfSaid("Haha, that's a good one.")).toBe("laugh");
+    expect(moodOfSaid("Sorry, I couldn't find it.")).toBe("sorry");
+    expect(moodOfSaid("Oh! You already booked it?")).toBe("surprised");
+    expect(moodOfSaid("Hmm, let me think about that.")).toBe("ponder");
+    expect(moodOfSaid("Nope, not at that hour.")).toBe("nope");
+    expect(moodOfSaid("Done. It's on your calendar for six.")).toBe("done");
+    expect(moodOfSaid("Aww, you're too kind.")).toBe("shy");
+    expect(moodOfSaid("It's twenty degrees in Pune.")).toBe("talk");
+    expect(moodOfSaid("")).toBe("talk");
+    expect(moodVoice("sorry")).toBe(MOOD_VOICE.sorry);
+    expect(moodVoice("laugh", "Calm and friendly.")).toBe(`Calm and friendly. ${MOOD_VOICE.laugh}`);
+    expect(moodVoice("talk", "Calm.")).toBe("Calm.");
+    expect(moodVoice("rage")).toBeUndefined();
+    expect(moodVoice(undefined)).toBeUndefined();
+  });
+
+  describe("Blip, on the video call", () => {
+    const VIDEO = "/v1/botsapp/talk/video/330";
+    beforeEach(async () => { await makeApp(); });
+    afterEach(async () => { await live.closeAll(); await app.close(); });
+
+    it("takes the mood of what Xobe says, the screen is told once per change, and the next reply starts plain", async () => {
+      await talking(VIDEO);
+      published = [];
+      say({ type: "response.created", response: {} });
+      say({ type: "response.output_audio_transcript.done", transcript: "Haha, fair enough, boss." });
+      await waitFor(async () => expect((await get(U, LIVE)).json().mood).toBe("laugh"));
+      expect(published.filter((p) => p.topics.includes("bot:talk"))).toHaveLength(1);
+      say({ type: "response.created", response: {} });
+      await waitFor(async () => expect((await get(U, LIVE)).json().mood).toBeUndefined());
+      say({ type: "response.output_audio_transcript.done", transcript: "The train leaves at six." });
+      await pause(30);
+      expect(published.filter((p) => p.topics.includes("bot:talk"))).toHaveLength(2);
+    });
+
+    it("Talk's own voice keeps the mood to itself: no reload of Talk for it", async () => {
+      await talking(XOBE);
+      published = [];
+      say({ type: "response.output_audio_transcript.done", transcript: "Sorry, that one's on me." });
+      await pause(30);
+      expect((await get(U, LIVE)).json().mood).toBeUndefined();
+      expect(published.filter((p) => p.topics.includes("bot:talk"))).toHaveLength(0);
+    });
+  });
+
+  it("the video call's Blip acts the mood out while Xobe speaks", async () => {
+    resetConfigForTests();
+    const { MOOD_MOMENT } = await import("../src/experience/bots/screens/bots/videoCall.js");
+    const s = await buildBotsScreen({
+      screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "live", video: true, mood: "sorry" } } }));
+    const json = JSON.stringify(s);
+    expect(json).toContain(`"moment":"${MOOD_MOMENT.sorry}"`);
+    expect(json).not.toContain('"moment":"l.mouthit"');
+    expect(lintTree(s.root!)).toEqual([]);
+  });
+});
+
 // ===================================================================== "Hey Xo" (docs/talk-door.md)
 
 describe("Hey Xo", () => {

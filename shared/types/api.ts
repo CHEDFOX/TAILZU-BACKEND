@@ -1509,6 +1509,8 @@ export interface SpeakRequest {
   format?: TtsFormat;
   /** Optional style steer, e.g. "calm and friendly" (can come from personality). */
   instructions?: string;
+  /** The answer's mood (a TalkEvent's): said with that feeling, laughing, sorry, surprised… On top of `instructions`. */
+  mood?: TalkMood;
 }
 
 // ---------------------------------------------------------------------------

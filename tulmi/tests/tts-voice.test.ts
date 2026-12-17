@@ -18,10 +18,11 @@ process.env.MEDIA_DIR = "/tmp/tailzu-test-media";
 process.env.NODE_ENV = "test";
 
 // Capture which voice /v1/speak hands to OpenAI, without calling it.
-const tts = vi.hoisted(() => ({ voices: [] as (string | undefined)[] }));
+const tts = vi.hoisted(() => ({ voices: [] as (string | undefined)[], steers: [] as (string | undefined)[] }));
 vi.mock("../src/pipeline/tts.js", () => ({
-  synthesize: vi.fn(async (input: { voice?: string }) => {
+  synthesize: vi.fn(async (input: { voice?: string; instructions?: string }) => {
     tts.voices.push(input.voice);
+    tts.steers.push(input.instructions);
     return { audio: Buffer.from("fake-audio"), contentType: "audio/mpeg" };
   }),
 }));
@@ -147,6 +148,15 @@ describe("the voice through the routes", () => {
     const s = await speak({ text: "hello", voice: "onyx" });
     expect(s.statusCode).toBe(200);
     expect(tts.voices).toEqual(["onyx"]);
+  });
+
+  it("/v1/speak says it with the answer's mood, on top of the caller's own steer; an unknown mood adds nothing", async () => {
+    const { MOOD_VOICE } = await import("../src/talk/speak.js");
+    tts.steers.length = 0;
+    expect((await speak({ text: "I lost it, sorry.", voice: "sage", mood: "sorry" })).statusCode).toBe(200);
+    expect((await speak({ text: "Ha, nice.", voice: "sage", mood: "laugh", instructions: "Calm and friendly." })).statusCode).toBe(200);
+    expect((await speak({ text: "Hello.", voice: "sage", mood: "furious" })).statusCode).toBe(200);
+    expect(tts.steers).toEqual([MOOD_VOICE.sorry, `Calm and friendly. ${MOOD_VOICE.laugh}`, undefined]);
   });
 
   it("/v1/speak falls back to the stored voice when none is sent", async () => {

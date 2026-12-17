@@ -15,6 +15,7 @@ import { getProfile } from "../../profile/store.js";
 import { getPrefs, type KeybotPrefs, readSpeed } from "../../keybot/prefs.js";
 import { getPersonality } from "../../personality/store.js";
 import { synthesize } from "../../pipeline/tts.js";
+import { moodVoice } from "../../talk/speak.js";
 import { addCostUsd, ttsUsd } from "../../usage/cost.js";
 import { enforceQuota, quotaBody, recordUsage } from "../../usage/metering.js";
 import { unauthorized, countWords } from "../../http/helpers.js";
@@ -41,7 +42,8 @@ export function registerSpeakRoutes(app: FastifyInstance, deps: SpeakRouteDeps):
     if (over) return reply.code(413).send({ code: "bad_request", message: over });
 
     const out = await speakFor(user, body.text, cfg, {
-      voice: body.voice, format: body.format, instructions: body.instructions, onError: (err) => req.log.error(err),
+      // A mood (the answer's own, as Talk streams it) is how the words are said: amused, sorry, surprised… (talk/speak.ts MOOD_VOICE).
+      voice: body.voice, format: body.format, instructions: moodVoice(body.mood, body.instructions), onError: (err) => req.log.error(err),
     });
     if ("status" in out) return reply.code(out.status).send({ code: out.code, message: out.message });
     return reply.header("content-type", out.contentType).send(out.audio);

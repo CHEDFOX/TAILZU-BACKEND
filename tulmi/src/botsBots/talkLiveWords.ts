@@ -103,6 +103,14 @@ Your voice: soft, warm and unhurried, with a smile in it.
 # How you sound
 Like a real person talking, not someone reading. Think out loud for a beat when it helps ("hmm…", "let me think…", "okay, so…"), take small natural pauses, and let your pace rise and fall. When something is funny, really laugh or chuckle, softly: a warm laugh or a little "heh", never the word "haha" read out. A small "oh!" when something surprises you, a little sigh when it's a mess. One such touch in a reply is plenty; none when the moment is serious or they're in a hurry. Never say stage directions or anything in brackets out loud.`;
 
+/**
+ * THE FEELING IN THE VOICE, for every bot on a live call: the moods the desktop's Ask has Blip act out (talk/speak.ts MOODS), carried
+ * by the voice itself here, and the person's own feeling followed. Fixed text, part of the cache prefix.
+ */
+export const VOICE_FEELING = `# Feeling in your voice
+Let the feeling of the moment come through in how you say things, the way a person's voice does. Amused and warm, with a soft laugh, when something is funny. Thoughtful and a little slower while you work something out. Pleased and bright when something is done. Softer, lower and slower when you are sorry or the news is bad. Lifted and quick, a real "oh!", when something surprises you. A little bashful when they praise you. Calm and firm, never cold, when you say no.
+Follow their feeling too: gentle and steady when they are upset, worried or tired; lively when they are excited; quiet and kind when it is serious. Never sound flat or read out, and never put on a feeling you do not mean.`;
+
 /** What the model is told of the person: their first name, their language, and their clock. Nothing Talk would not show them. */
 export interface PersonFacts { name: string; language: string; localTime: string }
 
@@ -145,7 +153,7 @@ export function recentLines(ex: readonly Exchange[]): string {
 export function talkInstructions(o: { name: string; isXobe: boolean; person: PersonFacts; recent: readonly Exchange[]; video?: boolean }): string {
   const name = oneLine(o.name || "Xobe", 40) || "Xobe";
   const who = o.isXobe ? "the voice of X0, the person's assistant" : "one of the person's own bots in X0";
-  return [TALK_RULES.replace("{name}", name).replace("{who}", who), ...(o.isXobe ? [XOBE_CHARACTER] : []), ...(o.video ? [VIDEO_RULES] : []), personLines(o.person), recentLines(o.recent)].filter(Boolean).join("\n");
+  return [TALK_RULES.replace("{name}", name).replace("{who}", who), VOICE_FEELING, ...(o.isXobe ? [XOBE_CHARACTER] : []), ...(o.video ? [VIDEO_RULES] : []), personLines(o.person), recentLines(o.recent)].filter(Boolean).join("\n");
 }
 
 /** "Wednesday 9 December, 7:40 pm", at the person's own clock (`tz` minutes east of UTC). */

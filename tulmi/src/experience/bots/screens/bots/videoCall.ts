@@ -20,6 +20,7 @@ import {
 import { setState, toast } from "./parts.js";
 import { botTopic } from "../../../../live/topics.js";
 import type { TalkView } from "../../../../botsBots/talkLive.js";
+import type { Mood } from "../../../../talk/speak.js";
 import type { BotsDeps } from "../../live.js";
 import { vocab2 } from "../../../sdui2/build.js";
 
@@ -63,13 +64,21 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
   };
 }
 
-/** Blip, big, doing what the call is doing: a wave hello, an ear while you talk, hands while he talks, the getting-ready loop while he thinks. */
-function blip(ctx: BotsCtx): Node {
+/**
+ * WHAT BLIP DOES FOR THE MOOD OF WHAT XOBE IS SAYING (TalkView.mood, the desktop Ask's moods): a laugh for a laugh, a facepalm for
+ * sorry, leaning away for a surprise. talk is plain talking (l.mouthit).
+ */
+export const MOOD_MOMENT: Readonly<Record<Exclude<Mood, "talk">, string>> = {
+  laugh: "react.laugh", ponder: "l.mutter", done: "celebrate", sorry: "facepalm", surprised: "react.leanaway", shy: "l.hum", nope: "shrug",
+};
+
+/** Blip, big, doing what the call is doing: a wave hello, an ear while you talk, hands while he talks (or the mood of it), the getting-ready loop while he thinks. */
+function blip(ctx: BotsCtx, mood?: Mood): Node {
   const one = (moment: string, life: string): Node => botBuddy({
     kind: "custom", color: C.ink, life: `call.${life}`, width: 320, height: 280, size: 170, state: "idle", ...botMoment(ctx, moment, "loop"),
   });
   return box([
-    when({ eq: [PHASE, "speaking"] }, one("l.mouthit", "talk")),
+    when({ eq: [PHASE, "speaking"] }, mood && mood !== "talk" ? one(MOOD_MOMENT[mood], `mood.${mood}`) : one("l.mouthit", "talk")),
     when({ eq: [PHASE, "thinking"] }, one("t.prepare", "think")),
     when({ in: [PHASE, ["listening"]] }, one("l.earcup", "listen")),
     when({ not: { in: [PHASE, ["speaking", "thinking", "listening"]] } }, one("w.wave", "hello")),
@@ -149,7 +158,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
     actions: actions(ctx),
     body: [
       title("Video call with Xobe", { size: 22 }),
-      blip(ctx),
+      blip(ctx, v.state === "live" ? v.mood : undefined),
       // The camera on by itself, where the build can; else Show is the camera.
       ...(camera ? [when(ON, cameraView())] : []),
       // What Xobe is saying, as it says it; what was heard, under it.

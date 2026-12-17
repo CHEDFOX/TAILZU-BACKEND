@@ -38,6 +38,46 @@ export function moodOf(tag: string): Mood {
   return (MOODS as readonly string[]).includes(t) ? (t as Mood) : NEAR[t] ?? "talk";
 }
 
+/**
+ * THE MOOD IN THE VOICE: how a sentence of that mood is said, as a style steer for the voice model (pipeline/tts.ts `instructions`).
+ * The same moods Blip acts out on the desktop's Ask; here the voice carries them too. talk is the ordinary voice: no steer.
+ */
+export const MOOD_VOICE: Readonly<Record<Mood, string>> = {
+  talk: "",
+  laugh: "Amused and warm, with a soft laugh in the voice; a light chuckle where it fits.",
+  ponder: "Thoughtful and a little slower, as if thinking it through, with a small pause before the point.",
+  done: "Pleased and satisfied, bright and relaxed, like a job well done.",
+  sorry: "Softer, lower and a little slower; sincerely apologetic and gentle.",
+  surprised: "Surprised and lifted: brighter, a touch quicker, a real 'oh!' in it.",
+  shy: "A little bashful and flattered, with a shy small laugh.",
+  nope: "Calm, kind and firm; settled, not cold.",
+};
+
+/** A mood's voice steer joined to a caller's own (`instructions`), or the caller's alone. Unknown moods add nothing. */
+export function moodVoice(mood: unknown, instructions?: string): string | undefined {
+  const steer = typeof mood === "string" && (MOODS as readonly string[]).includes(mood) ? MOOD_VOICE[mood as Mood] : "";
+  const parts = [instructions?.trim() ?? "", steer].filter(Boolean);
+  return parts.length ? parts.join(" ") : undefined;
+}
+
+/**
+ * The mood of words a voice has just said (a live call's own reply, which carries no tag): read from how they open and what they say.
+ * A laugh, an apology, a surprise, thinking out loud, a refusal, a thing done, a thank-you taken shyly; anything else is talk.
+ */
+export function moodOfSaid(said: string): Mood {
+  const t = ` ${said.toLowerCase().replace(/\s+/g, " ").trim()} `;
+  if (t.trim().length === 0) return "talk";
+  const head = t.slice(0, 90);
+  if (/\b(ha(ha)+|heh+|hehe+|lol|haha|that's (so )?funny|hilarious)\b|😂|🤣|हा ?हा/.test(t)) return "laugh";
+  if (/\b(sorry|apologi[sz]e|my bad|my mistake|i messed up|oops)\b|माफ़|माफ|सॉरी/.test(head)) return "sorry";
+  if (/^ ?(oh!|oh wow|wow|whoa|woah|no way|really\?|seriously\?)|अरे वाह|अरे!/.test(head)) return "surprised";
+  if (/\b(you're too kind|aw+|oh stop|flatter(ed|ing)|you made me blush)\b/.test(head)) return "shy";
+  if (/^ ?(hmm+|let me think|let's see|okay, so|well,? let me)|सोचने दो/.test(head)) return "ponder";
+  if (/^ ?(no,|nope|i can't|i cannot|i won't|not going to)\b|नहीं,/.test(head)) return "nope";
+  if (/\b(done|all set|there you go|sorted|finished|it's in|saved it|added it|booked)\b|हो गया/.test(head)) return "done";
+  return "talk";
+}
+
 /** One bracketed piece at the head of an answer: the mood tag, or a note a model wrote before it ("[answer nahi — पहले mood tag]"). */
 const LEAD = /^\s*\[([^\]\n]{1,60})\]\s*/u;
 /** A tag's word, when it names a mood (one of MOODS or a near word). */

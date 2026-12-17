@@ -772,6 +772,23 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6j. The feeling in the voice (17 Dec)
+
+The desktop's Ask has moods: each answer starts with a tag (`talk_reply`: laugh, ponder, done, sorry, surprised, shy, nope),
+and Blip acts it out. On the phone, **the voice carries the moods too**.
+
+- **The live call** (every bot, not only Xobe) is told `VOICE_FEELING` (botsBots/talkLiveWords.ts), right after the
+  rules: amused with a soft laugh, thoughtful and slower, pleased, softer and lower when sorry, lifted when surprised,
+  bashful when praised, and calm and firm when saying no. It also follows the person's own feeling: gentle when they
+  are upset, lively when they are excited. Xobe's "How you sound" (laughs, "hmm…", small pauses) sits on top.
+- **Blip on the video call acts the mood out.** A live reply has no tag, so its words, written before its voice has
+  finished playing, are read for one (talk/speak.ts `moodOfSaid`).
+  - The view carries `mood`, and the screen plays `MOOD_MOMENT`: react.laugh, l.mutter, celebrate, facepalm,
+    react.leanaway, l.hum and shrug.
+  - The screen is told only when the mood changes. Talk's own screen is never reloaded for it.
+- **Read aloud:** `POST /v1/speak` takes `mood` (a TalkMood). It is added as a voice steer (`MOOD_VOICE`) to any
+  `instructions`. An unknown mood adds nothing. The desktop can send a turn's mood with each sentence it fetches.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have

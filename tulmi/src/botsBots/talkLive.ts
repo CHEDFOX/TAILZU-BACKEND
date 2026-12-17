@@ -40,6 +40,7 @@ import { realtimeVoice } from "../realtime/voices.js";
 import { recordTokens } from "../usage/tokens.js";
 import { botLook } from "../experience/bots/palette.js";
 import { livePublish } from "../live/writes.js";
+import { moodOfSaid, type Mood } from "../talk/speak.js";
 import { botTopic } from "../live/topics.js";
 import { lockedMatches, pricesOf, sttUsdOfSeconds, turnsEchoed, usdOfUsage, keywordsOf, type Locked, type RealtimeUsage } from "./planCallLiveWords.js";
 import {
@@ -82,6 +83,8 @@ export interface TalkView {
   video?: boolean;
   wants?: string;
   guide?: Guide;
+  /** The mood of what the bot is saying now (talk/speak.ts moodOfSaid), which Blip acts out on the video call; absent, plain talk. */
+  mood?: Mood;
 }
 
 /** What one `ask` sends through Talk's door: the person's sign-in, their words, the bot chosen and their clock. */
@@ -113,6 +116,8 @@ interface Live {
   seen: { jpeg: Buffer; at: number } | null;
   /** What the person said with the wake phrase ("hey Xo, what's on today?" → "what's on today?"), answered once the call is up. */
   wakeSaid: string;
+  /** The mood of the reply being said (video call: Blip acts it out). */
+  mood: Mood;
   resume: boolean;
   startedAt: number;
   readyMs: number | null;
@@ -312,7 +317,7 @@ export class TalkLive {
       const link = await attachSideband(callId);
       const l: Live = {
         user, auth, bot: o.bot, tz: o.tz, callId, link, locked: talkLockedOf(i), resume: o.resume === true,
-        video: o.video === true, wants: "", guide: null, frames: 0, seen: null, wakeSaid: this.takeWake(user.id),
+        video: o.video === true, wants: "", guide: null, frames: 0, seen: null, wakeSaid: this.takeWake(user.id), mood: "talk",
         startedAt: this.now(), readyMs: null, firstAudioMs: null, usedSec, maxSec, cost: 0, responses: 0, asks: 0, failedAsks: 0,
         inARow: 0, asking: 0, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
         goodbyeWhy: null, speechStartMs: null, speechSec: 0, lastText: "", updatesAsked: 0, unasked: 0,
@@ -372,7 +377,7 @@ export class TalkLive {
     this.forget();
     const l = this.live.get(userId);
     if (l && auth) l.auth = auth;
-    if (l) return { state: "live", ...(l.video ? { video: true, ...(l.wants ? { wants: l.wants } : {}), ...(l.guide ? { guide: l.guide } : {}) } : {}) };
+    if (l) return { state: "live", ...(l.video ? { video: true, ...(l.wants ? { wants: l.wants } : {}), ...(l.guide ? { guide: l.guide } : {}), ...(l.mood !== "talk" ? { mood: l.mood } : {}) } : {}) };
     return this.views.get(userId)?.view ?? { state: "none" };
   }
 
@@ -454,10 +459,12 @@ export class TalkLive {
       case "response.created": {
         // One response at a time: one the service started by itself (the person spoke) holds ours back too.
         l.activeResponse = true;
+        this.feel(l, "talk");
         return;
       }
       case "response.output_audio_transcript.done": {
         l.lastText = String(e.transcript ?? "");
+        this.feel(l, moodOfSaid(l.lastText));
         return;
       }
       case "response.done": return this.onResponseDone(l, e);
@@ -574,6 +581,17 @@ export class TalkLive {
     l.guide = g;
     this.toldScreen(l);
     return "It is on their screen now. Say the gist out loud, briefly.";
+  }
+
+  /**
+   * THE MOOD OF WHAT IS BEING SAID, for Blip on the video call: the reply's words are written before its voice has played, so Blip
+   * laughs, says sorry or lights up while it is still being said. The screen is told only when the mood changes, and only on a video
+   * call (Talk's own screen does not show it, and is not reloaded for it).
+   */
+  private feel(l: Live, mood: Mood): void {
+    if (l.mood === mood) return;
+    l.mood = mood;
+    if (l.video && !l.ending) this.toldScreen(l);
   }
 
   /** The screen changed under the call: Talk's topic, which the call screen listens to, so it reloads quietly and the call goes on. */
