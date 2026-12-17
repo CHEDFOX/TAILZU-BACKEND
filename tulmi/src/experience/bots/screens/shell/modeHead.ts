@@ -593,8 +593,8 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const make = chats ? makeButton() : null;
   // A video call (beside Make a bot) and a meeting in the room (beside the chats), each where it is on: the two sides stay as wide as
   // each other, so the face stays at the middle (an empty space stands in for one that is not there).
-  const video = chats && o.video ? headButton("video", open(SCREENS.videoCall), "Video call with Xobe") : null;
-  const inRoom = chats && o.room ? headButton("people", open(SCREENS.room), "Meeting in the room") : null;
+  const video = chats && o.video ? headButton("videoCall", open(SCREENS.videoCall), "Video call with Xobe") : null;
+  const inRoom = chats && o.room ? headButton("meeting", open(SCREENS.room), "Meeting in the room") : null;
   const space = (): Node => box([], { width: HEAD.button, height: HEAD.button, flexShrink: 0 });
   const left = [...(make ? [make] : []), ...(video ? [video] : inRoom ? [space()] : [])];
   const right = [...(inRoom ? [inRoom] : video ? [space()] : []), ...(chats ? [chats] : [])];

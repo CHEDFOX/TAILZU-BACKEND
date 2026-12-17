@@ -35,8 +35,13 @@ export const ICONS = {
   // The camera: its body, the lens, and the little rise over the shutter.
   camera: rect(3, 7, 18, 13, 2.5) + circ(12, 13.5, 3.4) + "M8.8 7l1.6-2.6h3.2L15.2 7",
   minus: "M5 12h14",
-  // A video call: the camera's body and its lens to the side.
-  video: rect(2.5, 6.5, 13, 11, 2.5) + "M15.5 10.5l6-3.2v9.4l-6-3.2z",
+  // A video call with Xobe (Xobe's head): the camera's body, big and square, with Blip's two eyes and smile on its screen,
+  // and its lens to the side, rounded. Fills the box as the head's other buttons do.
+  videoCall: rect(1.5, 4.5, 15, 15, 3.6) + "M16.5 9.8l4.6-2.7c.5-.3.9 0 .9.5v8.8c0 .5-.4.8-.9.5l-4.6-2.7"
+    + "M6.4 10.8h.01M11.6 10.8h.01M6.6 14.6c1.5 1.2 3.5 1.2 5 0",
+  // A meeting in the room (Xobe's head): two people facing you across a table. Not `people`, which is your people and spaces.
+  meeting: circ(6, 6.6, 2.7) + "M1.8 15.2c.6-2.9 2.1-4.4 4.2-4.4s3.6 1.5 4.2 4.4" + circ(18, 6.6, 2.7)
+    + "M13.8 15.2c.6-2.9 2.1-4.4 4.2-4.4s3.6 1.5 4.2 4.4" + "M1.5 18.2h21M6 18.2v3.3M18 18.2v3.3",
   mic: rect(9, 3, 6, 11, 3) + "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
   // A speaker with two waves: Play, in Babbl's lessons.
   speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11",
