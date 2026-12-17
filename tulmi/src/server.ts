@@ -208,6 +208,7 @@ import { registerAgentRoutes } from "./routes/ask/agent.js";
 import { registerSpeakRoutes } from "./routes/writing/speak.js";
 import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
 import { registerRelaySurfaces, relay } from "./agent/relay.js";
+import { registerComputerTaskSurface } from "./computer/index.js";
 import { registerPersonalityRoutes } from "./routes/account/personality.js";
 import { registerAppScreenRoutes } from "./routes/app/appScreens.js";
 import { registerProfileRoutes } from "./routes/account/profile.js";
@@ -1085,6 +1086,8 @@ registerSpeakRoutes(app, { rateLimit: AUTHED_RL, tooLong, cfg });
 const askSay = makeAskVoice({ cfg });
 registerAskVoiceRoutes(app, { rateLimit: AUTHED_RL, cfg, say: askSay });
 registerRelaySurfaces(relay(), (user, text, format) => askSay(user, text, format, (why) => app.log.warn({ askVoice: why }, "ask voice failed")));
+// Asked on the phone, done on the computer (src/computer): the computer's card for it, a surface of the bundle.
+registerComputerTaskSurface();
 registerPersonalityRoutes(app, { rateLimit: AUTHED_RL, personalityProblem, tooLong });
 
 // Register an Expo push token for the current user (every launch and every

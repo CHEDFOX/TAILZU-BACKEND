@@ -1,0 +1,109 @@
+/**
+ * WHAT THE PHONE ASKED THE COMPUTER TO DO (migration 0143, computer_tasks), with a memory twin for tests and a server with no
+ * Supabase. The service around it is service.ts; the phone's words become one here in intent.ts.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabase } from "../auth/supabase.js";
+
+export type ComputerTaskState = "waiting" | "starting" | "running" | "done" | "needs" | "failed" | "cancelled";
+export const OPEN_STATES: readonly ComputerTaskState[] = ["waiting", "starting", "running"];
+
+export interface ComputerTask {
+  id: string;
+  userId: string;
+  goal: string;
+  source: "phone" | "desktop" | "web";
+  state: ComputerTaskState;
+  runId: string | null;
+  result: string;
+  why: string;
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  updatedAt: number;
+}
+export type ComputerTaskPatch = Partial<Pick<ComputerTask, "state" | "runId" | "result" | "why" | "startedAt" | "endedAt">>;
+
+export interface ComputerTaskStore {
+  add(t: ComputerTask): Promise<void>;
+  get(userId: string, id: string): Promise<ComputerTask | null>;
+  /** The person's tasks in these states, oldest first. */
+  list(userId: string, states: readonly ComputerTaskState[], limit?: number): Promise<ComputerTask[]>;
+  /** Moved on only from one of `from`: false when it had moved already (two computers, two presses). */
+  move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number): Promise<ComputerTask | null>;
+}
+
+export class MemoryComputerTaskStore implements ComputerTaskStore {
+  private rows = new Map<string, ComputerTask>();
+  async add(t: ComputerTask) { this.rows.set(t.id, structuredClone(t)); }
+  async get(userId: string, id: string) { const t = this.rows.get(id); return t && t.userId === userId ? structuredClone(t) : null; }
+  async list(userId: string, states: readonly ComputerTaskState[], limit = 50) {
+    return [...this.rows.values()].filter((t) => t.userId === userId && states.includes(t.state))
+      .sort((a, b) => a.createdAt - b.createdAt).slice(0, limit).map((t) => structuredClone(t));
+  }
+  async move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number) {
+    const t = this.rows.get(id);
+    if (!t || t.userId !== userId || !from.includes(t.state)) return null;
+    const next = { ...t, ...patch, updatedAt: now };
+    this.rows.set(id, next);
+    return structuredClone(next);
+  }
+}
+
+const TABLE = "computer_tasks";
+const COLUMNS = "id, user_id, goal, source, state, run_id, result, why, created_at, started_at, ended_at, updated_at";
+interface Row {
+  id: string; user_id: string; goal: string; source: ComputerTask["source"]; state: ComputerTaskState; run_id: string | null;
+  result: string; why: string; created_at: string; started_at: string | null; ended_at: string | null; updated_at: string;
+}
+const ms = (s: string | null) => (s ? Date.parse(s) : null);
+const iso = (n: number | null | undefined) => (n === null || n === undefined ? null : new Date(n).toISOString());
+const fromRow = (r: Row): ComputerTask => ({
+  id: r.id, userId: r.user_id, goal: r.goal, source: r.source, state: r.state, runId: r.run_id, result: r.result ?? "", why: r.why ?? "",
+  createdAt: Date.parse(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), updatedAt: Date.parse(r.updated_at),
+});
+function toRow(p: ComputerTaskPatch): Record<string, unknown> {
+  const o: Record<string, unknown> = {};
+  if (p.state !== undefined) o.state = p.state;
+  if (p.runId !== undefined) o.run_id = p.runId;
+  if (p.result !== undefined) o.result = p.result.slice(0, 1000);
+  if (p.why !== undefined) o.why = p.why.slice(0, 300);
+  if (p.startedAt !== undefined) o.started_at = iso(p.startedAt);
+  if (p.endedAt !== undefined) o.ended_at = iso(p.endedAt);
+  return o;
+}
+
+export class SupabaseComputerTaskStore implements ComputerTaskStore {
+  constructor(private readonly sb: SupabaseClient) {}
+  async add(t: ComputerTask) {
+    const { error } = await this.sb.from(TABLE).insert({
+      id: t.id, user_id: t.userId, goal: t.goal, source: t.source, ...toRow(t), created_at: iso(t.createdAt), updated_at: iso(t.updatedAt),
+    });
+    if (error) throw new Error(`${TABLE}: add failed: ${error.message}`);
+  }
+  async get(userId: string, id: string) {
+    const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId).eq("id", id).maybeSingle<Row>();
+    if (error) throw new Error(`${TABLE}: read failed: ${error.message}`);
+    return data ? fromRow(data) : null;
+  }
+  async list(userId: string, states: readonly ComputerTaskState[], limit = 50) {
+    const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId).in("state", [...states])
+      .order("created_at", { ascending: true }).limit(limit);
+    if (error) throw new Error(`${TABLE}: list failed: ${error.message}`);
+    return ((data ?? []) as Row[]).map(fromRow);
+  }
+  async move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number) {
+    const { data, error } = await this.sb.from(TABLE).update({ ...toRow(patch), updated_at: iso(now) })
+      .eq("user_id", userId).eq("id", id).in("state", [...from]).select(COLUMNS).maybeSingle<Row>();
+    if (error) throw new Error(`${TABLE}: update failed: ${error.message}`);
+    return data ? fromRow(data) : null;
+  }
+}
+
+let current: ComputerTaskStore | null = null;
+/** Supabase when the server has it, else memory. */
+export function computerTaskStore(): ComputerTaskStore {
+  if (!current) { const sb = supabase(); current = sb ? new SupabaseComputerTaskStore(sb) : new MemoryComputerTaskStore(); }
+  return current;
+}
+export function resetComputerTaskStoreForTests(store?: ComputerTaskStore): void { current = store ?? null; }

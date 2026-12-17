@@ -472,6 +472,18 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "desktop.share.text": "Some text",
   "desktop.share.tooBig": "That file is over {mb} MB, which is the most X0 Bot takes.",
   "desktop.talk.trouble": "I couldn't get that.",
+  "desktop.tasks.cancel": "Cancel",
+  "desktop.tasks.couldNot": "Couldn't start it here. Try Go again in a moment.",
+  "desktop.tasks.go": "Go",
+  "desktop.tasks.goNow": "Go now",
+  "desktop.tasks.later": "Later",
+  "desktop.tasks.more": "{n} more after this",
+  "desktop.tasks.oneMore": "1 more after this",
+  "desktop.tasks.starting": "Starting…",
+  "desktop.tasks.startingIn": "Starting in {n}s",
+  "desktop.tasks.stop": "Stop",
+  "desktop.tasks.waited": "Asked while your computer was off. Do it now?",
+  "desktop.tasks.whenBack": "Starting when you're back",
   "desktop.toast.copied": "Copied",
   "desktop.toast.copyFailed": "Couldn't copy that",
   "desktop.toast.listening": "Listening — {key} stops",
@@ -1806,7 +1818,8 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.storeUpdate.retryMinutes": 45,
   "desktop.surfaces": [
     "relay",
-    "board"
+    "board",
+    "tasks"
   ],
   "desktop.surfaces.enabled": true,
   "desktop.surfaces.level": "floating",
@@ -1857,6 +1870,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.tap.maxHoldMs": 350,
   "desktop.tap.minGapMs": 70,
   "desktop.tap.otherKeyTtlMs": 8000,
+  "desktop.tasks.countdown": 10,
   "desktop.toast.ms": 2600,
   "desktop.tone.default": "none",
   "desktop.tones": [

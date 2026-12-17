@@ -37,6 +37,7 @@
  * the context read for it too, but nothing of it is kept.
  */
 
+import { computerTasks } from "../../computer/index.js";
 import { relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
 import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
@@ -317,6 +318,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // After the stream has closed: the device already has its answer, and a
     // slow metering or ledger write must not hold it open.
     void watch.end(result, { hungUp });
+    // A task the phone asked this computer to do (src/computer): this run is it, or it has ended, and the phone is told how it went.
+    void computerTasks().onStep(user.id, step.runId, step.step, sink.ending, says).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
     // A private window's is handed over marked so: keepResult keeps nothing of it.
     if (context && sink.ending === "done" && !offLimits) {
       const runSaid = step.history?.find((t) => t.said)?.said ?? heard;

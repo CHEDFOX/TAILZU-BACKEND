@@ -23,6 +23,21 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { CODE_RE, defaultDeviceLinks, LINK_TTL_MS, normalizeCode, showCode, TOKEN_RE, type DeviceLinks, type LinkRef } from "../../auth/deviceLink.js";
 import { qrOf, qrPath } from "../../shell/qr.js";
+import { qrFace, type QrFaceResult } from "../../shell/qrFace.js";
+import { getConfig } from "../../config.js";
+
+/**
+ * THE SIGN-IN CODE WITH XOBE'S GLASS IN IT (SIGNIN_QR_STYLE "glass": shell/qrFace.ts), sent BESIDE the plain code as qrFace:
+ * a window from before it draws only runs of square modules and keeps the plain one, a window that knows it draws the glass.
+ * Null for "plain", or where the setting cannot be read (a server in a test).
+ */
+function signInFace(url: string): QrFaceResult | null {
+  let style: "plain" | "glass" = "plain";
+  try { style = getConfig().SIGNIN_QR_STYLE; } catch { /* plain */ }
+  if (style === "plain") return null;
+  const q = qrOf(url, { level: "H" });
+  return q ? qrFace(q, style) : null;
+}
 
 /** Where the QR's link points: a host the phone app claims (associatedDomains, intentFilters), serving /s/* (AASA). */
 const LINK_ORIGIN = (process.env.DEVICE_LINK_ORIGIN || "https://app.x0bot.com").replace(/\/+$/, "");
@@ -84,10 +99,12 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
     const made = await links.create({ kind: cli ? "cli" : "app", deviceName: b.deviceName, platform: b.platform, ip: req.ip, userAgent: typeof ua === "string" ? ua : null });
     const url = linkUrl(made.token);
     const qr = qrOf(url);
+    const face = signInFace(url);
     noStore(reply);
     return {
       token: made.token, secret: made.secret, code: showCode(made.code), url,
       ...(qr ? { qr: { size: qr.size + 8, path: qrPath(qr, 4) } } : {}),
+      ...(face ? { qrFace: face } : {}),
       expiresAt: made.expiresAt, ttlMs: LINK_TTL_MS, pollMs: POLL_MS,
       ...(cli ? { deviceUrl: devicePageUrl(), deviceUrlWithCode: devicePageUrl(made.code) } : {}),
     };

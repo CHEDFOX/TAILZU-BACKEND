@@ -157,6 +157,20 @@ describe("the screen route", () => {
     const old = await post("/v1/app/bootstrap", { capabilities: caps([]) });
     expect(old.json().navigation.tabs.map((t: { id: string }) => t.id)).toEqual(["stats", "personality"]);
   });
+  it("a desktop's screens are a window's, not a page's: nothing on them is swept and highlighted by a drag", async () => {
+    const desk = ["BotsKit", "DeskShell", "OnboardStage", "BlipSpot", "Keys", "DeskNotes"];
+    for (const screenId of ["onboard", "bots.home", "desk_settings", "desk_today", "desk_train", "desk_voices", "paywall"]) {
+      const r = await post("/v1/app/screen", { screenId, capabilities: caps(desk, "desktop") });
+      expect(r.statusCode, screenId).toBe(200);
+      const j = r.json() as { root?: { style?: Record<string, unknown> }; blocks?: unknown };
+      expect(j.root, `${screenId} is drawn from a root`).toBeTruthy();
+      expect(j.root!.style?.userSelect, screenId).toBe("none");
+    }
+    // A phone's screens are as they were.
+    const phone = (await post("/v1/app/screen", { screenId: "bots.home", capabilities: caps(["BotsKit"]) })).json() as { root?: { style?: Record<string, unknown> } };
+    expect(phone.root?.style?.userSelect).toBeUndefined();
+  });
+
   it("bots.home for the phone and the window; \"home\" is the new Home; an older build gets no bots screen", async () => {
     const phone = await post("/v1/app/screen", { screenId: "bots.home", capabilities: caps(["BotsKit"]) });
     expect(phone.statusCode).toBe(200);
