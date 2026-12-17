@@ -43,7 +43,7 @@ import {
   mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton, labelled,
   keepDraft, canBoxFiles,
-canRealtimeCall, } from "../../kit.js";
+canRealtimeCall, canStart, } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
@@ -130,6 +130,8 @@ export const TALK_TURNS = 40;
 /** What the screen reads: the thread, who "@" offers, and the cards for the newest answer that found something. */
 export interface TalkData {
   turns?: ChatTurn[];
+  /** These turns go back to the chat's very first: there is nothing earlier to scroll back to (GET talk `start`). */
+  start?: boolean;
   /** The chat Talk is showing (the current session), and every chat, newest first, for the head's card (shell/modeHead.ts). */
   session?: string | null;
   sessions?: TalkSession[];
@@ -173,6 +175,38 @@ export interface TalkNotices {
 }
 
 /**
+ * THE OLDER TURNS, LIGHT. A chat scrolled far back carries hundreds of turns, and one page has to fit a phone (512 KB and the rest,
+ * bots/index.ts drawLoaded). Past the newest TALK_TURNS a turn keeps its words, who answered, its links and its pictures, and drops
+ * what was drawn under it and what was waiting on a yes: an old answer's lists are an old day's, and its approvals were answered or
+ * let go long ago. Nothing is lost: it is all kept (chat.ts), only not drawn here.
+ */
+export function lighten<T extends { turns?: ChatTurn[] } | undefined>(read: T, keep = TALK_TURNS): T {
+  const turns = read?.turns;
+  if (!read || !turns || turns.length <= keep) return read;
+  const cut = turns.length - keep;
+  return { ...read, turns: turns.map((t, i) => (i < cut ? lightTurn(t) : t)) };
+}
+const lightTurn = (t: ChatTurn): ChatTurn => {
+  const { show: _show, did: _did, ...rest } = t as ChatTurn & { show?: unknown; did?: unknown };
+  return { ...rest, approvals: [] } as ChatTurn;
+};
+
+/** Talk's data, smaller (bots/index.ts drawLoaded): every turn but the newest ten light, then their words cut short, then fewer turns. */
+export function smallerTalk(d: TalkData): TalkData | null {
+  const turns = d.turns ?? [];
+  if (turns.length <= 10) return null;
+  const old = turns.slice(0, -10);
+  if (old.some((t) => (t as { show?: unknown; did?: unknown }).show || (t as { did?: unknown }).did || t.approvals?.length)) return lighten(d, 10);
+  if (old.some((t) => t.text.length > OLD_WORDS)) {
+    return { ...d, turns: [...old.map((t) => (t.text.length > OLD_WORDS ? { ...t, text: `${t.text.slice(0, OLD_WORDS).trimEnd()}…` } : t)), ...turns.slice(-10)] };
+  }
+  // Fewer: the newest two thirds. The chat no longer goes back to its first turn on this page, so it can be scrolled back again.
+  return { ...d, start: false, turns: turns.slice(-Math.max(10, Math.floor(turns.length * 2 / 3))) };
+}
+/** How much of an old turn's words a squeezed page keeps. */
+const OLD_WORDS = 600;
+
+/**
  * WHAT THE SCREEN READS. One call for the thread and the "@" list (the door's own GET), and then — only where the newest
  * answer found something — one more for its cards. The cards are read for the NEWEST answer alone and never for the
  * whole thread: an older answer's flights are an old day's prices, and forty turns would be forty calls.
@@ -180,7 +214,8 @@ export interface TalkNotices {
 export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> {
   // Always Xobe's thread: an old link that still names a bot (`in`) opens Xobe, which routes.
   const [read, notices, readers, trace] = await Promise.all([
-    deps.api<TalkData>("GET", `${TALK_PATH}?limit=${TALK_TURNS}`).catch(() => undefined),
+    // As far back as they have scrolled (botsBots/talkWindow.ts): the newest forty at first, thirty more each time they near the top.
+    deps.api<TalkData>("GET", `${TALK_PATH}?limit=${TALK_TURNS}&window=1`).then(lighten).catch(() => undefined),
     loadNotices(ctx, deps),
     loadReaders(deps, ctx.user?.id),
     loadTrace(deps, ctx.user?.id),
@@ -417,7 +452,8 @@ function unseenUsed(ctx: BotsCtx, d: TalkData): { used: number; waitRoom: number
  * pictures spring in) — the same rule every chat here follows.
  */
 function thread(ctx: BotsCtx, d: TalkData): Node[] {
-  const turns = (d.turns ?? []).slice(-TALK_TURNS);
+  // Every turn read: the window has already decided how far back (botsBots/talkWindow.ts), the older ones light (lighten).
+  const turns = d.turns ?? [];
   // The newest answer's pictures take the screen's dot budget first, and every copy of a dot counts (parts.ts).
   const budget = { left: SCREEN_DOTS };
   const { waitRoom } = unseenUsed(ctx, d);
@@ -559,7 +595,7 @@ function threadMoment(ctx: BotsCtx, d: TalkData, up: boolean): Node[] {
 }
 
 /** The newest turn the thread draws, as the conversation's state keeps it ("none" for an empty thread). */
-const newestOf = (d: TalkData): string => (d.turns ?? []).slice(-TALK_TURNS).at(-1)?.id ?? "none";
+const newestOf = (d: TalkData): string => (d.turns ?? []).at(-1)?.id ?? "none";
 
 /** A starter chip, or anything else with fixed words: sent as if typed. */
 function sendWords(ctx: BotsCtx, words: string, voice = false): ActionRef {
@@ -799,6 +835,9 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       // With the welcome, the card waits until the box is drawn, so the two never land in the same moment.
       ...(n.arrival ? arrivalCard(ctx, moving ? { after: WELCOME_CARD_AFTER } : {}) : []),
       // While a conversation is on, the thread's own taps let the quiet reload bring what they changed (talkVoice.ts quietTaps).
+      // SCROLL BACK: at the top of the chat, where it began, or that there is more before it (asked for as they scroll up, or by a tap
+      // on a build that cannot ask by itself).
+      ...(!data.down && turns.length ? [chatTop(ctx, data)] : []),
       ...(data.down ? [downNote()] : turns.length ? (voice ? quietTaps(thread(ctx, data)) : thread(ctx, data)) : sentHides(ctx, starters(ctx, welcome ? { back: nt.back === true } : undefined, !!voice))),
       // The phone: what was sent and the answer as it comes, at the end of the thread (threadMoment).
       ...(inThread(ctx) && !data.down ? threadMoment(ctx, data, canUpload(ctx)) : []),
@@ -812,8 +851,23 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
     // ONE SURFACE on the phone: the head, the box and the tab bar float over the thread with no ground or line of their own, and
     // the thread runs under them (kit.ts floatingPage). Its ends leave room so the first and the newest turns start clear of them.
     ...(ctx.client === "phone" ? { floatEnds: TALK_ENDS } : {}),
+    ...(!data.down && turns.length && !data.start ? { onStart: earlierOf(data) } : {}),
     gap: 18,
   });
+}
+
+/** Thirty more of this chat's earlier turns, the page drawn again with them (POST /v1/botsapp/talk/earlier). */
+const earlierOf = (d: TalkData): ActionRef => call("POST", `${TALK_PATH}/earlier`, d.session ? { session: d.session } : {});
+
+/**
+ * THE TOP OF THE CHAT. Back at its first turn: where it began. Otherwise there is more before it: a quiet line while the page asks
+ * for it as they scroll up (ScreenStart), or, for a build that cannot ask by itself, the same line as a tap.
+ */
+function chatTop(ctx: BotsCtx, d: TalkData): Node {
+  if (d.start) return meta("This is where this chat began", { size: 12, style: { textAlign: "center", paddingVertical: 6 } });
+  const words = canStart(ctx) ? "Earlier messages…" : "Show earlier messages";
+  const line = row([meta(words, { size: 12, weight: canStart(ctx) ? 400 : 600 })], { justifyContent: "center", paddingVertical: 6, minHeight: 32 }, canStart(ctx) ? undefined : earlierOf(d));
+  return canStart(ctx) ? line : labelled(line, "Show earlier messages");
 }
 
 /** The room the thread leaves at its ends on the phone, under the floating head and over the floating box and tab bar. */

@@ -51,7 +51,7 @@ import { followPhoneScreens } from "./bots/followPhone.js";
 import { homeOn, planOn } from "../../../botsBots/planSwitch.js";
 import { planHomeDesk, planHomePhone, planDayQuery, type PlanDayData } from "./bots/planHome.js";
 import { planMakeScreens } from "./bots/planMake.js";
-import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
+import { loadTalk, talkPage, type TalkData, smallerTalk } from "./bots/talkDoor.js";
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, wallPath, type WallData } from "./bots/wall.js";
@@ -820,8 +820,8 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.talk,
     load: loadTalk,
     build: (ctx, d) => talkPage(ctx, d),
-    // A long chat too much for the phone with the face that turns: the newest turns, fewer each time (two thirds), down to ten.
-    smaller: (d) => (d.turns && d.turns.length > 10 ? { ...d, turns: d.turns.slice(-Math.max(10, Math.floor(d.turns.length * 2 / 3))) } : null),
+    // A long chat too much for the phone with the face that turns: older turns lighter, then their words shorter, then fewer turns.
+    smaller: smallerTalk,
   }),
   // A video call with Xobe (screens/bots/videoCall.ts): the live voice, Blip big, Show for the camera, steps on screen.
   screen<VideoCallData>({

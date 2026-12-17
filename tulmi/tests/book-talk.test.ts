@@ -43,7 +43,7 @@ describe("Talk's quick road for the book", () => {
     const threads = { contacts: async () => ({ people: [] }) } as never;
     registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.book === false ? {} : { book: () => book }) });
     const say = (message: string) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: who, payload: { message } });
-    const turns = async () => (await app.inject({ method: "GET", url: "/v1/botsapp/talk?limit=40", headers: who })).json().turns as Array<Record<string, any>>;
+    const turns = async () => (await app.inject({ method: "GET", url: "/v1/botsapp/talk?limit=40&window=1", headers: who })).json().turns as Array<Record<string, any>>;
     return { app, asked, say, turns, book };
   }
 

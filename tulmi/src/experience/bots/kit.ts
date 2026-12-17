@@ -20,7 +20,7 @@ import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, Bot
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
 import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
-import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
+import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, SCREEN_START_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
 import {
@@ -1509,6 +1509,8 @@ export interface PageOpts {
   pullBot?: Omit<PullBotSpec, "font">;
   /** Run when the page is scrolled near its end, once for each height (a build with SCREEN_END_CAPABILITY): the Wall's next posts. */
   onEnd?: ActionRef;
+  /** Run when the person scrolls near the page's top, once for each height (a build with SCREEN_START_CAPABILITY): Talk's earlier turns. */
+  onStart?: ActionRef;
   /** Listen for the wake phrase while this page is on show (only for a build that declares WAKE_LISTEN_CAPABILITY). */
   wake?: WakeSpec;
   /** The phone does not lock while this page is on show (only for a build that declares KEEP_AWAKE_CAPABILITY). */
@@ -1624,6 +1626,13 @@ const backNode = (o: PageOpts): Node[] =>
  */
 /** A build whose Screen runs `on.onEndReached` near its end (the Wall flows on with it). */
 export const canEnd = (ctx: BotsCtx): boolean => ctx.can.has(SCREEN_END_CAPABILITY);
+/** A build whose Screen runs `on.onStartReached` near its top and keeps the reader's place (Talk scrolls back with it). */
+export const canStart = (ctx: BotsCtx): boolean => ctx.can.has(SCREEN_START_CAPABILITY);
+/** The Screen's own events: near its end, near its top, each for a build that runs it. */
+function screenOn(ctx: BotsCtx, o: PageOpts): { on?: Record<string, ActionRef> } {
+  const on = { ...(o.onEnd && canEnd(ctx) ? { onEndReached: o.onEnd } : {}), ...(o.onStart && canStart(ctx) ? { onStartReached: o.onStart } : {}) };
+  return Object.keys(on).length ? { on } : {};
+}
 
 export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   // A dock is the phone's footer: outside the scroll, over the keyboard.
@@ -1641,7 +1650,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
       {
         type: "Screen",
         props: { paddingBottom: 24, ...(atEnd(ctx, o) ? { startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } : {}) },
-        ...(o.onEnd && canEnd(ctx) ? { on: { onEndReached: o.onEnd } } : {}),
+        ...screenOn(ctx, o),
         style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: o.back && !pinBack ? 8 : 16, gap: o.gap ?? 22 },
         children: [...(pinBack ? [] : backNode(o)), ...o.body],
       },
@@ -1690,7 +1699,7 @@ function floatingPage(ctx: BotsCtx, o: PageOpts, footer: Node[], ends: { top: nu
         {
           type: "Screen",
           props: { paddingBottom: ends.bottom, ...(atEnd(ctx, o) ? { startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } : {}) },
-          ...(o.onEnd && canEnd(ctx) ? { on: { onEndReached: o.onEnd } } : {}),
+          ...screenOn(ctx, o),
           style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: ends.top, gap: o.gap ?? 22 },
           children: [...backNode(o), ...o.body],
         },

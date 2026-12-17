@@ -167,7 +167,7 @@ describe("making a bot from Talk", async () => {
   });
 
   it("draws the questions or the made bot as a card under Talk's words", async () => {
-    const thread = (made: unknown) => ({ "GET /v1/botsapp/talk?limit=40": { turns: [
+    const thread = (made: unknown) => ({ "GET /v1/botsapp/talk?limit=40&window=1": { turns: [
       { id: "m1", role: "me", text: "make me a bot that tracks my rent", at: 1 },
       { id: "b1", role: "bot", text: "I can make that.", at: 2, did: { made: JSON.stringify(made) } },
     ], session: "s", people: [] } });

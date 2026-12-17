@@ -46,7 +46,7 @@ const turns = (did: Record<string, string>) => [
 /** Talk with a research in one state: "reading" (the unseen read of the search page), "reviewing", or "done" (the best pick). */
 export function talkResearchApi(state: "reading" | "reviewing" | "done"): Record<string, unknown> {
   return {
-    "GET /v1/botsapp/talk?limit=40": { session: "s-talk-1", people: [], commands: [{ name: "new", line: "Start a new thread" }], turns: turns({ research: "res1" }) },
+    "GET /v1/botsapp/talk?limit=40&window=1": { session: "s-talk-1", people: [], commands: [{ name: "new", line: "Start a new thread" }], turns: turns({ research: "res1" }) },
     [`GET ${API}/research/res1`]: {
       research: {
         id: "res1", site: AMAZON, state, want: "phone charger",

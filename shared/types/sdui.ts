@@ -751,6 +751,7 @@ export type NodeEvent =
   | "onDisappear"
   | "onRefresh"
   | "onEndReached"
+  | "onStartReached"
   | "onSwipeLeft"
   | "onSwipeRight"
   | "onScroll"
@@ -1490,6 +1491,11 @@ export const KEEP_AWAKE_CAPABILITY = "KeepAwake";
  * asks for its next posts with it, so it flows on with no button.
  */
 export const SCREEN_END_CAPABILITY = "ScreenEnd";
+/**
+ * A Screen's `on.onStartReached` runs when the person scrolls near its top, once for each height, and the Screen keeps their place
+ * when what it asked for lands above them (the app's Screen.tsx). Talk scrolls back through the whole chat with it.
+ */
+export const SCREEN_START_CAPABILITY = "ScreenStart";
 /** Declared by a build whose Camera takes a picture every `everyMs` by itself. */
 export const CAMERA_EVERY_CAPABILITY = "CameraEvery";
 /** Declared by a build that runs the action `sendFile` (a file the phone already has, to one of our paths). */

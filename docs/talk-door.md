@@ -772,6 +772,28 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6m. Scroll back, through the whole chat (17 Dec)
+
+**Nothing said is ever deleted** (chat.ts): a conversation is as long as it is. What one page can carry to a phone is not, so
+the chat opens on its newest forty turns and grows backwards as the person scrolls up.
+
+- **The window** (botsBots/talkWindow.ts) is per person and per chat. Each time the page nears its top, the Screen's
+  `on.onStartReached` (a build with `ScreenStart`, app over the air) calls `POST /v1/botsapp/talk/earlier`: thirty more,
+  and the page is told to draw again. The phone keeps the reader's place: the offset grows by exactly what landed above
+  (Screen.tsx, endCore.ts `keptPlace`).
+- The window goes back to the very first turn (2,000 at most on one page). Left alone 20 minutes, or moved to another
+  chat, it is back to the newest forty.
+- `GET /v1/botsapp/talk?window=1` reads that many and says `start` when they reach the first turn. At the top the page then
+  says "This is where this chat began"; before it, "Earlier messages…" while it asks. A build without `ScreenStart` gets
+  "Show earlier messages" to tap instead.
+- **Older turns are drawn light** (talkDoor.ts `lighten`). Past the newest forty a turn keeps its words, who answered, its
+  links and its pictures, and drops what was drawn under it and the approvals it waited on, so hundreds of turns still fit
+  one page.
+- If a page is still too big, `smallerTalk`:
+  1. makes every turn but the newest ten light;
+  2. then cuts their words to 600 characters;
+  3. only then shows fewer turns. The turns it leaves out can be scrolled back to again.
+
 ### 6l. A long chat kept the face from turning (17 Dec)
 
 **The bug.** Talk's face turns only on a page sent with its blocks (gesture, motion). A page that breaks any of the phone's

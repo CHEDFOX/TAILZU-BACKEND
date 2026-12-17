@@ -59,17 +59,67 @@ const MINE = [
 
 // ===================================================================== 1. the two marks, read for nothing
 
+describe("scroll back, on the page", () => {
+  const turn = (i: number) => (i % 2
+    ? { id: `b${i}`, role: "bot", at: i + 1, opens: [], approvals: [], paise: 1, text: `Answer ${i}`, show: { blocks: [{ type: "text", style: "body", text: `Drawn ${i}` }] } }
+    : { id: `m${i}`, role: "me", at: i + 1, opens: [], approvals: [], paise: 0, text: `Question ${i}` });
+  const base = (TALK_API as Record<string, Record<string, unknown>>)["GET /v1/botsapp/talk?limit=40&window=1"]!;
+  const build = (data: Record<string, unknown>, can: (c: string) => boolean) => buildBotsScreen({
+    screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+    can: { has: can } as unknown as Set<string>, desk: { pages: false, notes: true },
+  }, fakeDeps({ api: { ...TALK_API, "GET /v1/botsapp/talk?limit=40&window=1": { ...base, ...data } } as Record<string, unknown> }));
+  const screenOf = (s: { root?: unknown }) => walk(s.root as never).find((n) => n.type === "Screen")!;
+
+  it("near the top it asks for earlier turns; at the first one it says where the chat began; an older build gets a tap", async () => {
+    const turns = Array.from({ length: 70 }, (_, i) => turn(i));
+    const more = await build({ turns, start: false, session: "s-1" }, () => true);
+    expect(JSON.stringify(screenOf(more).on?.onStartReached)).toContain("/v1/botsapp/talk/earlier");
+    expect(JSON.stringify(screenOf(more).on?.onStartReached)).toContain('"session":"s-1"');
+    expect(JSON.stringify(more.root)).toContain("Earlier messages…");
+    // Every turn read is drawn, not only forty; the older ones light: their words, not what was drawn under them.
+    const json = JSON.stringify(more.root);
+    expect(json).toContain("Question 0");
+    expect(json).not.toContain("Drawn 1\"");
+    expect(json).toContain("Drawn 69");
+    const all = await build({ turns: turns.slice(0, 20), start: true }, () => true);
+    expect(screenOf(all).on?.onStartReached).toBeUndefined();
+    expect(JSON.stringify(all.root)).toContain("This is where this chat began");
+    const older = await build({ turns, start: false }, (c) => c !== "ScreenStart");
+    expect(screenOf(older).on?.onStartReached).toBeUndefined();
+    expect(JSON.stringify(older.root)).toContain("Show earlier messages");
+    expect(JSON.stringify(older.root)).toContain("/v1/botsapp/talk/earlier");
+  });
+
+  it("a page still too big: older turns lighter, then their words shorter, then fewer, never the newest ten", async () => {
+    const { smallerTalk, lighten } = await import("../src/experience/bots/screens/bots/talkDoor.js");
+    const long = "word ".repeat(400);
+    const turns = Array.from({ length: 30 }, (_, i) => ({ ...turn(i), text: `${long}${i}` })) as never[];
+    const lit = lighten({ turns }, 25).turns as Array<Record<string, unknown>>;
+    expect(lit.slice(0, 5).every((t) => !t.show)).toBe(true);
+    expect(lit.at(-1)!.show).toBeTruthy();
+    const a = smallerTalk({ turns })!;
+    expect((a.turns as Array<Record<string, unknown>>).slice(0, 20).every((t) => !t.show)).toBe(true);
+    const b = smallerTalk(a)!;
+    expect(b.turns![0]!.text.length).toBeLessThan(620);
+    expect(b.turns!.at(-1)!.text.length).toBeGreaterThan(1500);
+    const c = smallerTalk(b)!;
+    expect(c.turns).toHaveLength(20);
+    expect(c.start).toBe(false);
+    expect(smallerTalk({ turns: turns.slice(0, 10) })).toBeNull();
+  });
+});
+
 describe("a long chat keeps the face that turns", () => {
-  it("a page too much for the phone with its blocks is sent with fewer of its oldest turns, the face still turning, not plain", async () => {
+  it("a page too much for the phone with its blocks is sent lighter (old answers shortened), the face still turning, not plain", async () => {
     vi.stubEnv("TALK_REALTIME", "false");
     const { SDUI_BLOCKS } = await import("../../shared/types/sdui.js");
-    const base = (TALK_API as Record<string, { turns: Array<Record<string, unknown>> } & Record<string, unknown>>)["GET /v1/botsapp/talk?limit=40"]!;
+    const base = (TALK_API as Record<string, { turns: Array<Record<string, unknown>> } & Record<string, unknown>>)["GET /v1/botsapp/talk?limit=40&window=1"]!;
     // Forty turns, each answer long: well past a page's 512 KB with everything in it.
     const long = Array.from({ length: 60 }, (_, k) => `Sentence ${k} of a long answer, with plenty of ordinary words in it to read.`).join(" ");
     const turns = Array.from({ length: 40 }, (_, i) => (i % 2
       ? { id: `b${i}`, role: "bot", at: i + 1, opens: [], approvals: [], paise: 1, text: `${long} (${i})` }
       : { id: `m${i}`, role: "me", at: i + 1, opens: [], approvals: [], paise: 0, text: `Question ${i}` }));
-    const api = { ...TALK_API, "GET /v1/botsapp/talk?limit=40": { ...base, turns } } as Record<string, unknown>;
+    const api = { ...TALK_API, "GET /v1/botsapp/talk?limit=40&window=1": { ...base, turns } } as Record<string, unknown>;
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can: { has: (c: string) => c !== "TurnFace" } as unknown as Set<string>, blocks: new Set(SDUI_BLOCKS), platform: "ios", desk: { pages: false, notes: true },
@@ -80,7 +130,9 @@ describe("a long chat keeps the face that turns", () => {
     expect(json).toContain("/faces/turn/");
     expect(s.needs).toEqual(expect.arrayContaining(["gesture", "motion"]));
     expect(json).toContain("(39)");
-    expect(json).not.toContain('"Question 0"');
+    // Nothing dropped first: the old answers' words are cut short, the first question still there, the newest ten whole.
+    expect(json).toContain('"Question 0"');
+    expect(json).toContain("…");
     vi.unstubAllEnvs();
   });
 });
@@ -185,6 +237,26 @@ describe("the Talk door", () => {
     });
     return { app, asked, say, read, chat: parts.chat!, sessions: parts.sessions };
   }
+
+  it("scrolls back: the newest forty first, thirty more each time the top is reached, to the very first turn", async () => {
+    const { TalkWindows, setTalkWindowsForTests } = await import("../src/botsBots/talkWindow.js");
+    setTalkWindowsForTests(new TalkWindows());
+    const t = served();
+    for (let i = 0; i < 25; i++) await t.say({ message: `message ${i}` });
+    const page = async () => (await t.app.inject({ method: "GET", headers: who, url: "/v1/botsapp/talk?limit=40&window=1" })).json();
+    const first = await page();
+    expect(first.turns).toHaveLength(40);
+    expect(first.start).toBe(false);
+    // Nothing is cut from what is kept: the newest is there, and the earliest is only further up.
+    expect(first.turns.at(-2).text).toBe("message 24");
+    const more = await t.app.inject({ method: "POST", headers: who, url: "/v1/botsapp/talk/earlier", payload: {} });
+    expect(more.json()).toEqual({ count: 70 });
+    const back = await page();
+    expect(back.turns).toHaveLength(50);
+    expect(back.start).toBe(true);
+    expect(back.turns[0].text).toBe("message 0");
+    setTalkWindowsForTests(null);
+  });
 
   it("keeps both turns on ONE thread, with who answered and what it drew", async () => {
     const t = served();
@@ -688,7 +760,7 @@ describe("Talk's screen", () => {
       { id: "b1", role: "bot", text: "Let me look at what you order on Swiggy.", at: 2, did: { orderWait: "swiggy.com|order something for me" } },
     ], session: "s", people: [] };
     const api = (plan: unknown, readers: unknown[]) => ({
-      "GET /v1/botsapp/talk?limit=40": thread,
+      "GET /v1/botsapp/talk?limit=40&window=1": thread,
       "POST /v1/botsapp/bots/sites/order/plan": plan,
       "GET /v1/botsapp/bots/sites/portraits": { portraits: [], readers },
     });
@@ -960,7 +1032,7 @@ describe("Talk's files", () => {
   const photo = { id: "11111111-1111-4111-8111-111111111111", name: "receipt.png", kind: "image", mime: "image/png", bytes: 2048 };
   const pdf = { id: "22222222-2222-4222-8222-222222222222", name: "lease.pdf", kind: "document", mime: "application/pdf", bytes: 9000 };
   const thread = (files: unknown[], text = "") => ({
-    "GET /v1/botsapp/talk?limit=40": {
+    "GET /v1/botsapp/talk?limit=40&window=1": {
       session: null, people: [], commands: [],
       turns: [{ id: "t1", role: "me", text, at: Date.UTC(2026, 9, 28, 13), opens: [], approvals: [], paise: 0, files }],
     },
@@ -1065,7 +1137,7 @@ describe("Talk's files", () => {
   });
 
   it("the newest picture the person sent lies over this phone's own copy, so it never goes blank; older ones do not", async () => {
-    const api = { "GET /v1/botsapp/talk?limit=40": { session: null, people: [], commands: [], turns: [
+    const api = { "GET /v1/botsapp/talk?limit=40&window=1": { session: null, people: [], commands: [], turns: [
       { id: "t1", role: "me", text: "", at: Date.UTC(2026, 9, 28, 13), opens: [], approvals: [], paise: 0, files: [photo] },
       { id: "t2", role: "bot", text: "A receipt.", at: Date.UTC(2026, 9, 28, 13, 1), opens: [], approvals: [], paise: 0 },
       { id: "t3", role: "me", text: "and this", at: Date.UTC(2026, 9, 28, 13, 2), opens: [], approvals: [], paise: 0, files: [pdf, photo] },
@@ -1146,7 +1218,7 @@ describe("a picture the bot made, in the thread", () => {
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: ME, name: "Aanya" },
       can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
-    }, fakeDeps({ api: { "GET /v1/botsapp/talk?limit=40": { session: null, people: [], commands: [], turns: [
+    }, fakeDeps({ api: { "GET /v1/botsapp/talk?limit=40&window=1": { session: null, people: [], commands: [], turns: [
       { id: "t1", role: "me", text: "make a poster for Riya's birthday", at: Date.UTC(2026, 9, 28, 13), opens: [], approvals: [], paise: 0 },
       { id: "t2", role: "bot", text: "Here it is.", at: Date.UTC(2026, 9, 28, 13, 1), opens: [], approvals: [], paise: 0, by: { slug: "cinema", name: "Kutt", color: "#6b3a5e" }, images: [{ id: "pic_1", type: "image/png" }] },
     ] } } }));
@@ -1590,7 +1662,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   ] };
 
   it("under each answer: the answering bot's face (22) and the time, no name; the name only in the label", async () => {
-    const api = { "GET /v1/botsapp/talk?limit=40": TURNS };
+    const api = { "GET /v1/botsapp/talk?limit=40&window=1": TURNS };
     const s = await chat(bf, api);
     // The answer on its way (the moment at the thread's end) has the thread's line too: the face of the bot of this chat.
     const moment = new Set(walk(s.root!).filter((n) => JSON.stringify(n.visibleIf ?? "").includes("reply.text")).flatMap((n) => walk(n)));

@@ -165,7 +165,7 @@ describe("the Talk screen opened with `in` (an old link to a bot's chat)", () =>
 
   it("is Xobe: its name, Xobe's thread with a dotted line where each session began, and a box that sends to Xobe", async () => {
     for (const client of ["phone", "desktop"] as const) {
-      const s = await build({ "GET /v1/botsapp/talk?limit=40": CHAT }, client);
+      const s = await build({ "GET /v1/botsapp/talk?limit=40&window=1": CHAT }, client);
       expect(lintTree(s.root!), client).toEqual([]);
       const json = JSON.stringify(s);
       expect(s.title).toBe("Xobe");
@@ -183,7 +183,7 @@ describe("the Talk screen opened with `in` (an old link to a bot's chat)", () =>
   });
 
   it('"/" offers every bot of theirs, as on any Xobe', async () => {
-    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40": CHAT }));
+    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40&window=1": CHAT }));
     const field = s.match(/"type":"MentionField".*?"bots":(\[.*?\])/);
     expect(field).not.toBeNull();
     expect(field![1]).toContain('"slug":"plan"');
@@ -191,7 +191,7 @@ describe("the Talk screen opened with `in` (an old link to a bot's chat)", () =>
   });
 
   it("empty, it is Xobe's empty thread — never a bot's own starters", async () => {
-    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40": { ...CHAT, turns: [] } }));
+    const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40&window=1": { ...CHAT, turns: [] } }));
     expect(s).toContain("Whichever bot it belongs to answers here");
     expect(s).not.toContain("names another bot, to answer here");
   });

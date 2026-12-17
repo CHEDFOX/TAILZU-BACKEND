@@ -41,6 +41,9 @@ import { needIn, needKey } from "../../botsBots/needs.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
 import { moreOf, shownOf, spokenOf } from "../../botsBots/talkSpoken.js";
 import { talkLive } from "../../botsBots/talkLive.js";
+import { talkWindows, WINDOW_MOST } from "../../botsBots/talkWindow.js";
+import { livePublish } from "../../live/writes.js";
+import { botTopic } from "../../live/topics.js";
 import { TALK_ASK_HEADER } from "../../botsBots/talkLiveWords.js";
 import { answersChoice } from "../../show/answer.js";
 import { upiOf } from "../../shell/parse.js";
@@ -221,9 +224,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     const s = await who(req, reply);
     if (!s) return reply;
     try {
-      const q = req.query as { limit?: unknown; session?: unknown } | undefined;
+      const q = req.query as { limit?: unknown; session?: unknown; window?: unknown } | undefined;
       const want = Number(q?.limit ?? TURNS);
-      const limit = Number.isFinite(want) ? Math.max(1, Math.min(Math.round(want), TURNS)) : TURNS;
+      let limit = Number.isFinite(want) ? Math.max(1, Math.min(Math.round(want), TURNS)) : TURNS;
       // THE CURRENT CHAT: the session last touched (sessions.ts current), which is where what is said next goes. The head's
       // balloon lists every chat (`sessions`), and carrying one on or starting one makes it the current one, so this read
       // follows. With no session yet (nothing said, or only before sessions existed), the turns as they were kept.
@@ -236,10 +239,29 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         parts.sessions.list(s.user.id, TALK_SLUG, CHATS_LISTED).catch(() => []),
       ]);
       const showing = asked || list[0]?.id || "";
+      // `window=1` (Talk's own screen): as far back as this person has scrolled (botsBots/talkWindow.ts), the newest forty at first.
+      if (q?.window === "1" || q?.window === "true") limit = Math.min(WINDOW_MOST, talkWindows().count(s.user.id, showing));
       const turns = showing ? await s.chat.ofSession(s.user.id, showing, limit) : await s.chat.recent(s.user.id, TALK_SLUG, limit);
       const sessions = list.map((x) => ({ id: x.id, title: x.title, startedAt: x.startedAt, touchedAt: x.touchedAt }));
+      // `start`: these go back to the chat's very first turn, so there is nothing earlier to scroll back to.
+      const start = turns.length < limit;
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
-      return reply.send({ turns, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
+      return reply.send({ turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
+    } catch (err) { return fail(req, reply, err); }
+  });
+
+  // SCROLL BACK: the chat's page neared its top. Thirty more of its earlier turns, and the page told to draw again with them (the
+  // phone keeps the reader's place). The chat is the one asked for, else the one Talk is showing.
+  app.post("/v1/botsapp/talk/earlier", RL, async (req, reply) => {
+    const s = await who(req, reply);
+    if (!s) return reply;
+    try {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const chat = typeof b.session === "string" && b.session ? b.session
+        : (await parts.sessions.list(s.user.id, TALK_SLUG, 1).catch(() => []))[0]?.id ?? "";
+      const count = talkWindows().earlier(s.user.id, chat);
+      try { livePublish(s.user.id, [botTopic(TALK_SLUG)]); } catch { /* the next look draws it */ }
+      return reply.send({ count });
     } catch (err) { return fail(req, reply, err); }
   });
 

@@ -51,7 +51,7 @@ const reading = (id = "res1") => run("reading", { reader: { site: "amazon.in", u
 const turn = (id: string, role: "me" | "bot", text: string, did?: Record<string, string>) => ({
   id, role, text, at: 1_700_000_000_000 + Number(id.replace(/\D/g, "")) * 1000, opens: [], approvals: [], paise: 0, ...(role === "bot" ? { by: TALK } : {}), ...(did ? { did } : {}),
 });
-const talk = (turns: unknown[]) => ({ "GET /v1/botsapp/talk?limit=40": { session: "s1", people: [], commands: [], turns } });
+const talk = (turns: unknown[]) => ({ "GET /v1/botsapp/talk?limit=40&window=1": { session: "s1", people: [], commands: [], turns } });
 const asked = [turn("1", "me", "buy the best phone charger on amazon"), turn("2", "bot", "Finding the best phone charger on Amazon for you.", { research: "res1" })];
 const PLAN = { [`POST ${API}/order/plan`]: { options: [PLANNED] } };
 

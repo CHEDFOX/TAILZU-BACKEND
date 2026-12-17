@@ -185,7 +185,7 @@ describe("the Talk door, by voice", () => {
     const threads = { contacts: async () => ({ people: [] }) } as never;
     registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads });
     const say = (payload: Any) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: who, payload });
-    const read = () => app.inject({ method: "GET", url: "/v1/botsapp/talk?limit=40", headers: who });
+    const read = () => app.inject({ method: "GET", url: "/v1/botsapp/talk?limit=40&window=1", headers: who });
     const mark = (payload: Any) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: { ...who, "x-talk-live": "ask" }, payload });
     return { say, read, asked, mark };
   }
@@ -269,7 +269,7 @@ function pathTo(root: Node, hit: (n: Node) => boolean, up: Node[] = []): Node[] 
 const typedSends = (x: unknown): Any[] => specs(x).filter((a) => a.kind === "callEndpoint" && a.path === "/v1/botsapp/talk" && (a.body as Any | undefined)?.mode === "text");
 /** What was sent, as the moment above the box keeps it (askMoment.ts). */
 const SENT = "sent";
-const NEWEST = (TALK_API["GET /v1/botsapp/talk?limit=40"] as { turns: Array<{ id: string }> }).turns.at(-1)!.id;
+const NEWEST = (TALK_API["GET /v1/botsapp/talk?limit=40&window=1"] as { turns: Array<{ id: string }> }).turns.at(-1)!.id;
 
 describe("talking by voice, inside Talk: who gets it", () => {
   it("a phone that listens and talks back gets the voice key, the state under v and the turn loop; no live call without VoiceRealtime", async () => {

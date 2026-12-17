@@ -77,9 +77,9 @@ const WALL = { posts: [post("p1", "milo", { mine: true }), post("p2", "zedd", { 
 const CASES: Array<[string, string, Record<string, unknown>]> = [
   ["talk, empty thread", SCREENS.talk, TALK_EMPTY_API as Record<string, unknown>],
   ["talk, a thread (turns, a card, a drawing)", SCREENS.talk, TALK_API as Record<string, unknown>],
-  ["talk, answers with a picture", SCREENS.talk, { "GET /v1/botsapp/talk?limit=40": WITH_PICTURE }],
+  ["talk, answers with a picture", SCREENS.talk, { "GET /v1/botsapp/talk?limit=40&window=1": WITH_PICTURE }],
   ["talk, first visit (the welcome)", SCREENS.talk, TALK_WELCOME_API as Record<string, unknown>],
-  ["talk, an answer that just came in (a drawing springing in)", SCREENS.talk, { "GET /v1/botsapp/talk?limit=40": FRESH }],
+  ["talk, an answer that just came in (a drawing springing in)", SCREENS.talk, { "GET /v1/botsapp/talk?limit=40&window=1": FRESH }],
   ["activities", SCREENS.activities, { "GET /v1/botsapp/activities?tz=330": ACTIVITIES }],
   ["wall", "bots.wall", { "GET /v1/botsapp/wall": WALL }],
   ["wall, empty", "bots.wall", { "GET /v1/botsapp/wall": { posts: [], next: null, me: null } }],

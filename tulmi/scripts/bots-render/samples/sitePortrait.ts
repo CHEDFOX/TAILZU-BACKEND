@@ -169,7 +169,7 @@ export function talkOrderApi(): Record<string, unknown> {
   const plan = riyaPlan();
   const TALK = { slug: "talk", name: "Talk", color: "#4A535C" };
   return {
-    "GET /v1/botsapp/talk?limit=40": {
+    "GET /v1/botsapp/talk?limit=40&window=1": {
       session: "s-talk-1", people: [], commands: [{ name: "new", line: "Start a new thread" }],
       turns: [
         { id: "o1", role: "me", text: "order my usual", at: PORTRAIT_NOW - 60_000, opens: [], approvals: [], paise: 0 },

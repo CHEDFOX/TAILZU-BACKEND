@@ -330,12 +330,12 @@ describe("no page answers 'Open X0 again' when it has a page to give", () => {
     expect(refused).toEqual([]);
     // A person's own thread: one answer longer than a phone takes in a single string (8 KB). The page with the head that turns
     // was refused whole for it, and the phone showed "a piece of X0 is on its way"; now it is the page, its face drawn still.
-    const thread = (TALK_API as Record<string, any>)["GET /v1/botsapp/talk?limit=40"];
+    const thread = (TALK_API as Record<string, any>)["GET /v1/botsapp/talk?limit=40&window=1"];
     const long = { id: "long", role: "bot", text: "Here is the plan, step by step. ".repeat(400), at: 2e12, opens: [], approvals: [], paise: 0, by: "plan" };
     const talk = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", platform: "android", params: {}, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
       can: can as never, blocks: new Set(ALL) as never, desk: { pages: false, notes: false },
-    } as never, fakeDeps({ api: { ...TALK_API, "GET /v1/botsapp/talk?limit=40": { ...thread, turns: [...thread.turns, long] } } }));
+    } as never, fakeDeps({ api: { ...TALK_API, "GET /v1/botsapp/talk?limit=40&window=1": { ...thread, turns: [...thread.turns, long] } } }));
     expect(gateScreen(talk as never, { vocab: 2, blocks: ALL as never, client: "phone", platform: "android", runtime: "x" }).served).toBe("screen");
     // ...and with the head that turns still on it: the long words went in pieces, not the page's blocks.
     expect(talk.needs).toEqual(expect.arrayContaining(["motion", "gesture"]));
