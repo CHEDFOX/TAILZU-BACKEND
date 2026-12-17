@@ -58,6 +58,8 @@ export interface TtsInput {
   instructions?: string;
   /** How fast to read, 1 = normal (Keylessbord's Read aloud speed). See paceFor. */
   speed?: number;
+  /** OpenRouter's voice model for this read, in place of OPENROUTER_TTS_MODEL (Ask's expressive voice: routes/ask/voice.ts). */
+  model?: string;
 }
 
 /**
@@ -277,7 +279,7 @@ export async function synthesizeOpenRouter(input: TtsInput): Promise<TtsResult> 
   const speed = input.speed !== undefined && Number.isFinite(input.speed) && input.speed !== 1
     ? Math.min(1.2, Math.max(0.7, input.speed)) : undefined;
   const params = {
-    model: cfg.OPENROUTER_TTS_MODEL,
+    model: input.model || cfg.OPENROUTER_TTS_MODEL,
     voice: voiceForElevenLabs(input.voice ?? cfg.TTS_VOICE, cfg.OPENROUTER_TTS_VOICE),
     input: input.text,
     response_format: format === "mp3" ? "mp3" : "pcm",

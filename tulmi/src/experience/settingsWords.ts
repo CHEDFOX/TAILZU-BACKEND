@@ -60,6 +60,8 @@ export const SW = {
   "d.pause": sentence("Each pause writes what you said, and I keep listening", "Har pause par jo bola woh likh deta hoon, aur sunta rehta hoon"),
   "d.live": sentence("I show your words above the pill as you speak", "Aap bolte ho toh main aapke shabd pill ke upar dikhata hoon"),
   "d.auto": sentence("I’ll be ready when you sign in", "Aap sign in karoge toh main taiyaar milunga"),
+  "d.wake": sentence("Call me by voice, “hey Blip” or “you there?”. I listen on this computer, and only for that",
+    "Awaaz se bulao, “hey Blip” ya “ho kya?”. Main isi computer pe sunta hoon, sirf utna"),
   "d.audio": sentence("I delete it as soon as it’s written", "Likhte hi main ise delete kar deta hoon"),
   // The window's Privacy and data: the switch that takes the terms' yes back,
   // and gives it again (the onboarding's terms step promises this is here).

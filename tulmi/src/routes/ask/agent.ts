@@ -37,6 +37,7 @@
  * the context read for it too, but nothing of it is kept.
  */
 
+import { relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
 import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowed } from "../../privacy/aiGate.js";
@@ -156,6 +157,12 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     );
     if ("refusal" in read) return reply.code(read.refusal.status).send({ code: read.refusal.code, message: read.refusal.message });
     const step = read.req;
+    // WHAT THIS COMPUTER CAN DO, ITS SURFACES INCLUDED (agent/relay.ts): an app built before a feature runs it through the
+    // server's own pages on the screen, so the run treats those as the app's capabilities, and what only they can carry
+    // (a lesson's board, a command for Ask's card, a sentence's feelings for Ask's voice) goes to them, not into the stream.
+    const native = new Set(step.capabilities ?? []);
+    const bySurface = surfaceCaps(relay(), user.id).filter((c) => !native.has(c));
+    if (bySurface.length) step.capabilities = [...native, ...bySurface];
     if (audio && estimateDurationSeconds(audio, format) > AGENT_AUDIO_MAX_SECONDS) {
       return reply.code(413).send({ code: "audio_too_long", message: "That recording is too long for Ask." });
     }
@@ -207,6 +214,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
       beforeEnd: (terminal, code) => watch.sink.beforeEnd?.(terminal, code) ?? null,
+      divert: relayDivert(relay(), user.id, native),
       seen: (e) => {
         watch.sink.seen?.(e);
         if (e.t === "heard") heard = e.text;
@@ -259,10 +267,11 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
             : undefined,
           write: (instruction, context) => assist(instruction, { ...writer, context }),
           rewrite: (selection, instruction) => editSelection(selection, instruction, writer, { spoken: true }),
-          plan: (system, userMessage, signal, picture, think) => planStream(system, userMessage, {
+          plan: (system, userMessage, signal, picture, think, maxTokens) => planStream(system, userMessage, {
             signal,
             picture,
             ...(think ? { think } : {}),
+            ...(maxTokens ? { maxTokens } : {}),
             // One line per model call: which model, how soon it started, what it
             // cost, and whether a picture went with it. Never the prompt, the
             // picture or the answer. The ledger keeps the same, per run.

@@ -25,6 +25,7 @@
  * called. So may a clip, in place of the picture (readClip), read the same
  * way: a WebM or an MP4 by its first bytes as well as its label.
  */
+import { hasTags, shownText, spokenText } from "./voiceTags.js";
 import type {
   AgentElement, AgentEvent, AgentFlowAsk, AgentJob, AgentPicture, AgentRegion, AgentStepRequest, AgentThreadTurn, AgentTurn, AgentVideo, AudioFormat,
 } from "../../../shared/types/api.js";
@@ -488,6 +489,12 @@ export interface SinkHooks {
   beforeEnd?(terminal: AgentEvent, code?: string): AgentEvent | null;
   /** Every event, as it is written. */
   seen?(e: AgentEvent): void;
+  /**
+   * An event that goes another way to this device: true, and it is not written into the stream. The agent route uses it for
+   * what an app without its own support for it gets through the person's surfaces instead (agent/relay.ts). Never a
+   * terminal event: those always end the stream.
+   */
+  divert?(e: AgentEvent): boolean;
 }
 
 /**
@@ -541,7 +548,11 @@ export class EventSink {
     // Nor does the person's computer change a file in one: a look, only.
     if (e.t === "device" && this.mode === "show" && e.risk !== "read") e = { t: "done" };
     if (e.t === "say") {
-      e = { t: "say", text: e.text, ...(e.locale ? { locale: e.locale } : {}), ...(this.says > 0 ? { append: true } : {}) };
+      // A sentence with sounds in it ("[chuckles] Fair enough."): the card gets the words, the voice the words and the sounds (voiceTags.ts).
+      const spoken = hasTags(e.text) ? spokenText(e.text) : "";
+      const text = spoken ? shownText(e.text) : e.text;
+      if (!text) return;
+      e = { t: "say", text, ...(spoken && spoken !== text ? { spoken } : {}), ...(e.locale ? { locale: e.locale } : {}), ...(this.says > 0 ? { append: true } : {}) };
       this.says += 1;
     }
     if (TERMINAL.has(e.t)) {
@@ -549,7 +560,7 @@ export class EventSink {
       this.ending = e.t === "error" ? `error:${e.code}` : e.t === "action" ? `action:${e.kind}` : e.t === "device" ? `device:${e.tool}` : e.t;
       const before = this.hook(() => this.hooks.beforeEnd?.(e, this.code));
       if (before) this.send(before);
-    }
+    } else if (this.hook(() => this.hooks.divert?.(e)) === true) return;
     this.send(e);
   }
 
