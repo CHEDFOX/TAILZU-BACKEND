@@ -16,6 +16,7 @@ import {
   scrollBox, seq, text, toTab, when, button, open, SCREENS,
 } from "../../kit.js";
 import { cardBack } from "../firstRun/parts.js";
+import { mark, type MarkName } from "../../glyphs.js";
 import { agoWords } from "../bots/wallParts.js";
 import { colourNameOf } from "../../palette.js";
 import { avatarOf, colorOf } from "./parts.js";
@@ -477,8 +478,10 @@ function makeButton(): Node {
 }
 
 /** One round button of the head: the balloon's size and edge, so the two sides match. */
-function headButton(name: Parameters<typeof icon>[0], onPress: ActionRef, label: string): Node {
-  return labelled(box([icon(name, { size: 20, color: C.ink })], {
+function headButton(name: Parameters<typeof icon>[0] | Extract<MarkName, "videoCall" | "meeting">, onPress: ActionRef, label: string): Node {
+  // The video call and the meeting are two-tone marks (glyphs.ts `mark`: the same frame's corners round a face and round a voice).
+  const glyph = name === "videoCall" || name === "meeting" ? mark(name, { size: 22, color: C.ink }) : icon(name, { size: 20, color: C.ink });
+  return labelled(box([glyph], {
     width: HEAD.button, height: HEAD.button, borderRadius: HEAD.button / 2, alignItems: "center", justifyContent: "center",
     borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, flexShrink: 0,
   }, onPress), label);

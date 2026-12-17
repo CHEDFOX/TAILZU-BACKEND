@@ -772,6 +772,15 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6k. The head's two marks (17 Dec)
+
+The video call and the meeting in the room are one family of two-tone marks (glyphs.ts `mark`), both inside the corners of a
+camera's frame:
+- the video call: Xobe's face, two eyes and a smile;
+- the meeting: a voice, the room's conversation caught.
+
+They replace a plain camcorder, and the `people` glyph, which Activities already uses for your people and spaces.
+
 ### 6j. The feeling in the voice (17 Dec)
 
 The desktop's Ask has moods: each answer starts with a tag (`talk_reply`: laugh, ponder, done, sorry, surprised, shy, nope),

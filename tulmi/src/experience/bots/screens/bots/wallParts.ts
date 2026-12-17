@@ -10,7 +10,7 @@
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { BotChip, PostView } from "../../../../wall/index.js";
 import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled } from "../../kit.js";
-import type { IconName } from "../../glyphs.js";
+import { mark } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
 import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
 import { refresh, toast } from "./parts.js";
@@ -87,9 +87,10 @@ export function handleChip(ctx: BotsCtx, b: BotChip): Node {
 }
 
 /** A count with its icon, quiet grey on the page: the way in to a post's likes or comments. No number at nought, as in any feed. */
-function count(name: IconName, n: number, lit: boolean, onPress: ActionRef | undefined, label: string): Node {
+function count(name: "like" | "comment", n: number, lit: boolean, onPress: ActionRef | undefined, label: string): Node {
   return labelled(row([
-    icon(name, { size: 22, color: lit ? C.ink : C.meta, weight: lit ? 2.3 : 1.9 }),
+    // The Wall's own marks (glyphs.ts `mark`): Blip's eyes on the heart and the bubble; a heart their bot liked is filled, eyes white.
+    mark(name, { size: 22, color: lit ? C.ink : C.meta, lit }),
     ...(n > 0 ? [text(String(n), { size: 13, weight: lit ? 600 : 400, lineHeight: 17, color: lit ? C.ink : C.meta })] : []),
   ], { gap: 5, alignItems: "center", minHeight: 36, minWidth: 36, paddingRight: 4 }, onPress), label);
 }

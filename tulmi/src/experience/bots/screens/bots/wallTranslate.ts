@@ -21,6 +21,7 @@
  */
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { TRANSLATE_LANGS } from "../../../../wall/translate.js";
+import { mark } from "../../glyphs.js";
 import { box, call, col, icon, labelled, row, scrollBox, seq, text, when, C, RADIUS } from "../../kit.js";
 import { setState } from "./parts.js";
 
@@ -78,10 +79,10 @@ export function clickAction(ref: string): ActionRef {
 /** The button: the A文 glyph (grey in a feed row, `flat`; in a small white circle under a comment). Tap translates; hold (double-click on a computer) asks for a language. */
 export function translateMark(ref: string, o: { onInk?: boolean; desk?: boolean; flat?: boolean } = {}): Node {
   // `flat`: in a feed's row of actions, A文 as one more grey mark beside the like and the comment, with no circle.
-  // The mark is the A文 glyph (glyphs.ts `translate`), in a feed's row grey beside the like and the comment.
+  // The mark is A on a solid tile over 文 (glyphs.ts mark "translate"), in a feed's row grey beside the like and the comment.
   const node = labelled(o.flat
-    ? box([icon("translate", { size: 22, color: C.meta, weight: 1.9 })], { minWidth: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0 })
-    : box([icon("translate", { size: 17, color: C.ink, weight: 2 })], {
+    ? box([mark("translate", { size: 22, color: C.meta })], { minWidth: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0 })
+    : box([mark("translate", { size: 17, color: C.ink, weight: 1.7 })], {
       width: 32, height: 32, borderRadius: 16, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0,
       // On paper (a comment) a hairline, so the white circle is seen at all.
       ...(o.onInk ? {} : { borderWidth: 1, borderColor: C.outline }),

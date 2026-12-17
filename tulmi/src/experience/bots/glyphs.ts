@@ -32,21 +32,9 @@ export const ICONS = {
   heart: "M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z",
   bubble: "M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z",
   bookmark: "M7.5 4h9a1 1 0 0 1 1 1v15l-5.5-3.8L6.5 20V5a1 1 0 0 1 1-1z",
-  // The Wall's cards (screens/bots/wallParts.ts): a plump heart with a shine on it, to match the puffy cards; a round speech bubble,
-  // its tail low on the left; and A文 for translating, the two scripts side by side, big enough to read at 20 px.
-  like: "M12 20.2c-1.2-.7-8.8-5.2-8.8-11a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9c0 5.8-7.6 10.3-8.8 11zM7.2 10c.1-.9.6-1.6 1.4-1.9",
-  comment: "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z",
-  translate: "M2.6 19l4.2-11.4L11 19M4.2 15h5.2M12.8 7.4h8.6M17.1 4.8v2.6M19.9 7.4c-.9 4-3.4 7.4-7.1 9.8M14.4 10.6c1.5 2.9 3.9 5.1 7 6.6",
   // The camera: its body, the lens, and the little rise over the shutter.
   camera: rect(3, 7, 18, 13, 2.5) + circ(12, 13.5, 3.4) + "M8.8 7l1.6-2.6h3.2L15.2 7",
   minus: "M5 12h14",
-  // A video call with Xobe (Xobe's head): the camera's body, big and square, with Blip's two eyes and smile on its screen,
-  // and its lens to the side, rounded. Fills the box as the head's other buttons do.
-  videoCall: rect(1.5, 4.5, 15, 15, 3.6) + "M16.5 9.8l4.6-2.7c.5-.3.9 0 .9.5v8.8c0 .5-.4.8-.9.5l-4.6-2.7"
-    + "M6.4 10.8h.01M11.6 10.8h.01M6.6 14.6c1.5 1.2 3.5 1.2 5 0",
-  // A meeting in the room (Xobe's head): two people facing you across a table. Not `people`, which is your people and spaces.
-  meeting: circ(6, 6.6, 2.7) + "M1.8 15.2c.6-2.9 2.1-4.4 4.2-4.4s3.6 1.5 4.2 4.4" + circ(18, 6.6, 2.7)
-    + "M13.8 15.2c.6-2.9 2.1-4.4 4.2-4.4s3.6 1.5 4.2 4.4" + "M1.5 18.2h21M6 18.2v3.3M18 18.2v3.3",
   mic: rect(9, 3, 6, 11, 3) + "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
   // A speaker with two waves: Play, in Babbl's lessons.
   speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11",
@@ -119,6 +107,41 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
     },
     style: { width: size, height: size, flexShrink: 0 },
   };
+}
+
+/**
+ * THE MARKS: two-tone glyphs, fills and lines together (the kit's `shapes`, which every build that draws the tab icons draws).
+ *
+ *   like, comment     the Wall's card (wallParts.ts): a heart and a round speech bubble, each with Blip's two eyes, because on
+ *                     the Wall it is the bots who like and answer. `lit` (their own bot liked it): the heart filled, its eyes white.
+ *   translate         A on a solid tile over 文 on an outlined one: the words, turned into another script.
+ *   videoCall         Xobe's head: the corners of a camera's frame round Xobe's face, two eyes and a smile.
+ *   meeting           Xobe's head: the same corners round a voice, the room's conversation caught. One family with the call.
+ */
+export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting";
+const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
+const MARK_BUBBLE = "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z";
+const MARK_CORNERS = "M3 8.5V6a3 3 0 0 1 3-3h2.5M15.5 3H18a3 3 0 0 1 3 3v2.5M21 15.5V18a3 3 0 0 1-3 3h-2.5M8.5 21H6a3 3 0 0 1-3-3v-2.5";
+const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
+
+function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
+  const line = (d: string, o: Partial<SvgShape> = {}): SvgShape => ({ d, stroke: ink, strokeWidth: weight, linecap: "round", linejoin: "round", ...o });
+  const dot = (x: number, y: number, r: number, fill = ink): SvgShape => ({ circle: [x, y, r], fill });
+  switch (name) {
+    case "like": return [line(MARK_HEART, lit ? { fill: ink } : {}), dot(9.4, 11.4, 1.2, lit ? ground : ink), dot(14.6, 11.4, 1.2, lit ? ground : ink)];
+    case "comment": return [line(MARK_BUBBLE), dot(9.2, 11.3, 1.2), dot(14.8, 11.3, 1.2)];
+    case "translate": return [
+      line(tile(2.5, 2.5)), line("M5.3 6.4h6.4M8.5 5v1.4M10.5 6.4c-.6 2.3-2 3.9-4.2 4.8M6.8 8c.8 1.3 2 2.3 3.7 2.9"),
+      line(tile(9.5, 9.5), { fill: ink }), line("M12.7 18.9l2.8-6.4 2.8 6.4M13.7 16.8h3.6", { stroke: ground, strokeWidth: weight - 0.2 }),
+    ];
+    case "videoCall": return [line(MARK_CORNERS), dot(9.4, 10.8, 1.35), dot(14.6, 10.8, 1.35), line("M9.1 14.4c1.7 1.6 4.1 1.6 5.8 0")];
+    case "meeting": return [line(MARK_CORNERS), line("M7.5 12v.01M9.8 10v4M12 7.8v8.4M14.2 10v4M16.5 12v.01")];
+  }
+}
+
+/** A mark (above), in `color` on `ground` (what shows through it: the card's white by default). */
+export function mark(name: MarkName, o: { size?: number; color?: string; ground?: string; lit?: boolean; weight?: number; label?: string } = {}): Node {
+  return shapes(markShapes(name, o.color ?? INK, o.ground ?? "#ffffff", !!o.lit, o.weight ?? 1.9), { size: o.size ?? 22, ...(o.label ? { label: o.label } : {}) });
 }
 
 /** Several shapes in one glyph (the kit's SVG extension). */
