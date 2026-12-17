@@ -9,7 +9,7 @@
  * edge, a plus makes a bot (the make screen). Xode has no head of its own and no switch to it: it is one of the bots Xobe routes to, and its pages
  * (projects, jobs) are ordinary pages with a back arrow to Xobe.
  */
-import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
+import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, TURN_HEAD_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
   type BotsCtx, C, DESK_COLUMN, botCard, box, call, canMove, canScroll, card, col, grow, icon, labelled, meta, row, hasBlock,
@@ -95,6 +95,9 @@ export function botFace(ctx: BotsCtx, slug: string, size: number, o: { colour?: 
  */
 export function turnable(ctx: BotsCtx, image: Node, onPress?: ActionRef, turn?: { asset: string; into: string }): Node {
   if (ctx.client !== "phone") return image;
+  // THE FACE AS ONE COMPONENT, for a build that has it: on any page, with or without the blocks, so a page too big for them (a long
+  // chat) never takes the turn away (docs/talk-door.md 6n).
+  if (turn && ctx.can.has(TURN_HEAD_COMPONENT)) return turnHead(image, turn.asset, onPress);
   if (!ctx.can.has(TURN_FACE_COMPONENT)) return canSpin(ctx) && turn ? spun(image, { ...turn, ...(onPress ? { onPress } : {}) }) : image;
   return {
     type: TURN_FACE_COMPONENT,
@@ -103,6 +106,25 @@ export function turnable(ctx: BotsCtx, image: Node, onPress?: ActionRef, turn?: 
     ...(onPress ? { on: { onPress } } : {}),
     fallback: image,
   };
+}
+
+/** TurnHead (shared/types/sdui.ts): the face at rest as its child, in the picture's own place; the sheet and how the turn feels as props. */
+function turnHead(image: Node, asset: string, onPress?: ActionRef): Node {
+  const st = (image.style ?? {}) as Record<string, unknown>;
+  const F = Number(st.width) || 44, H = Number(st.height) || F;
+  const { accessibilityLabel, ...pic } = (image.props ?? {}) as Record<string, unknown>;
+  const { cols, yaws, yawStep, pitches, pitchStep } = TURN_SHEET;
+  return {
+    type: TURN_HEAD_COMPONENT,
+    props: {
+      sheet: turnSheetUrl(asset), cols, yaws, yawStep, pitches, pitchStep, ...SPIN,
+      ...(typeof accessibilityLabel === "string" ? { accessibilityLabel } : {}),
+    },
+    style: st,
+    children: [{ ...image, props: pic, style: { position: "absolute", left: 0, top: 0, width: F, height: H, borderRadius: 0 } }],
+    ...(onPress ? { on: { onPress } } : {}),
+    fallback: image,
+  } as Node;
 }
 
 /** A phone that can be sent the turn as data: the gesture block (a finger's drag and tap) and the motion block (what follows it). */
@@ -573,7 +595,7 @@ function centreFace(ctx: BotsCtx): Node | null {
     style: { position: "absolute", left: pt(HEAD.mark / 2 + at.land.x + b.left), top: pt(at.land.y - slotY + b.top), width: pt(b.w), height: pt(b.h), borderRadius: 0 },
   };
   // A face that turns takes the finger itself; the box round it only holds its place.
-  if (ctx.can.has(TURN_FACE_COMPONENT) || canSpin(ctx)) {
+  if (ctx.can.has(TURN_HEAD_COMPONENT) || ctx.can.has(TURN_FACE_COMPONENT) || canSpin(ctx)) {
     const face = turnable(ctx, labelled(picture, name), undefined, { asset: botFaceAsset(ctx, slug), into: "faceHead" });
     return box([face], { width: HEAD.mark, height: HEAD.mark, flexShrink: 0, overflow: "visible" });
   }

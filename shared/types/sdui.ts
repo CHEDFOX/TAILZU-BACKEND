@@ -1904,6 +1904,13 @@ export function faceAssetFor(colourName: string | null | undefined): string {
  * it is turned round (`LaunchHead`, the head without its glass). Sent only to a build that declares it; `fallback` is the Image.
  */
 export const TURN_FACE_COMPONENT = "TurnFace";
+/**
+ * THE FACE THAT TURNS, AS ONE COMPONENT (the phone's bots/TurnHead.tsx): the head rendered from every angle (`sheet`, the server's
+ * /faces/turn/<colour>.webp, laid out as `cols`, `yaws`, `pitches`), turned by a finger on the UI thread and sprung home (`perHalf`,
+ * `pitchPerQuarter`, `reach`, `rubber`, `k`, `damp`); its children are the face at rest. It needs no block, so it is on any page,
+ * however big (shell/modeHead.ts turnable). `fallback`: the still face.
+ */
+export const TURN_HEAD_COMPONENT = "TurnHead";
 /** The back of the bot's head, bundled (assets/launch/head.png): the same square as the face, with no glass. */
 export const LAUNCH_HEAD_ASSET = "LaunchHead";
 /**

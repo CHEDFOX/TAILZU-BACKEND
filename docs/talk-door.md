@@ -772,6 +772,21 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6n. The face as one component, so it never breaks (17 Dec)
+
+The turn as data (shell/modeHead.ts `spun`) lives only on a page sent with the gesture and motion blocks. Any page too big
+for them lost it: that is why the face stopped turning on a long chat (6l).
+
+A build that declares **`TurnHead`** (the phone's bots/TurnHead.tsx, over the air) is sent the face as one component
+instead (`turnable`, `turnHead`). It needs no block, so it is the same on the plain page.
+- **Props:** the sheet (`/faces/turn/<colour>.webp`), its layout (`cols`, `yaws`, `yawStep`, `pitches`, `pitchStep`) and
+  how the turn feels (`SPIN`).
+- **Child:** the face at rest. **Fallback:** the still face.
+- **On the phone:** the drag runs on the UI thread, shows the angle under the finger (turnHeadCore.ts, the same sums as
+  `spun`) and springs home. In safe mode it is the still face.
+- The antennas ride along as they are in the sheet. The springy antennas of `spun` stay with that path.
+- Older builds still get `spun` (gesture and motion) or the old TurnFace, as before.
+
 ### 6m. Scroll back, through the whole chat (17 Dec)
 
 **Nothing said is ever deleted** (chat.ts): a conversation is as long as it is. What one page can carry to a phone is not, so

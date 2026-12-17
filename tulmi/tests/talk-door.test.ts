@@ -122,7 +122,7 @@ describe("a long chat keeps the face that turns", () => {
     const api = { ...TALK_API, "GET /v1/botsapp/talk?limit=40&window=1": { ...base, turns } } as Record<string, unknown>;
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
-      can: { has: (c: string) => c !== "TurnFace" } as unknown as Set<string>, blocks: new Set(SDUI_BLOCKS), platform: "ios", desk: { pages: false, notes: true },
+      can: { has: (c: string) => c !== "TurnFace" && c !== "TurnHead" } as unknown as Set<string>, blocks: new Set(SDUI_BLOCKS), platform: "ios", desk: { pages: false, notes: true },
     } as never, fakeDeps({ api }));
     const json = JSON.stringify(s);
     expect(json.length).toBeLessThan(524_288);
@@ -1322,8 +1322,9 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   const ctxOf = (has: (c: string) => boolean, client: "phone" | "desktop" = "phone") =>
     ({ client, can: { has }, live: { bots: BOTS, now: 0 }, user: { id: U } }) as never;
   // Everything but the face you can turn: these pin the BotFaces head with its plain picture (TurnFace is pinned below).
-  const bf = (c: string) => c !== "TurnFace";
-  const released3 = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+  // These are builds before TurnHead (the turn as one component, tested on its own below): the turn as data, or the old TurnFace.
+  const bf = (c: string) => c !== "TurnFace" && c !== "TurnHead";
+  const released3 = (c: string) => c !== "BotFaces" && c !== "TurnFace" && c !== "TurnHead";
   const assets = (n: unknown) => walk(n as never).filter((x) => x.type === "Image").map((x) => (x.props?.source as { asset?: string } | undefined)?.asset);
   const labelsOf = (n: unknown) => walk(n as never).map((x) => x.props?.accessibilityLabel).filter(Boolean);
 
@@ -1391,7 +1392,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
 
   it("a phone in people's hands (LaunchFace, no BotFaces): the same centred head from the server alone, the other colours sent by address", async () => {
     const { modeHead, botFace, faceUrl } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace" && c !== "TurnHead";
     const head = modeHead(ctxOf(released), "talk");
     expect(head.children![0]!.children).toHaveLength(3);
     const sources = walk(head).filter((n) => n.type === "Image").map((n) => n.props?.source);
@@ -1445,7 +1446,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   it("with the gesture and motion blocks, the head turns in 3D from the server: a still box takes a drag (no tap: nothing to pick), the drag picks the rendered angle, and it springs home", async () => {
     const { modeHead, botFace, turnSheetUrl, sampleKeys, along, SPIN, TURN_SHEET } = await import("../src/experience/bots/screens/shell/modeHead.js");
     const { motionFaults } = await import("../src/experience/bots/lint.js");
-    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace" && c !== "TurnHead";
     const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
     const head = modeHead(ctx, "talk");
     type N = Record<string, any>;
@@ -1536,7 +1537,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   it("the antennas are alive at every angle: their own 3D sheets, bent about their feet by a spring that trails the turn, wakes once the launch has landed, and twitches now and then", async () => {
     const { modeHead, ANTENNA, ring, swingAlong, footAt, turnSheetUrl, sampleKeys, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
     const { existsSync } = await import("node:fs");
-    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace" && c !== "TurnHead";
     const ctx = { client: "phone", can: { has: released }, blocks: new Set(["gesture", "motion", "expr"]), live: { bots: BOTS, now: 0 }, user: { id: U } } as never;
     type N = Record<string, any>;
     const turner = walk(modeHead(ctx, "talk")).find((n) => Array.isArray((n as N).gestures)) as N;
@@ -1611,7 +1612,7 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
   });
 
   it("the Talk screen that sends the turn states the blocks it needs; the launch still finds Xobe's bundled face in it", async () => {
-    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace";
+    const released = (c: string) => c !== "BotFaces" && c !== "TurnFace" && c !== "TurnHead";
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can: { has: released } as unknown as Set<string>, blocks: new Set(["gesture", "motion", "expr"]), desk: { pages: false, notes: true },
@@ -1629,9 +1630,31 @@ describe("a phone that says LaunchFace and BotFaces: the face in the middle of t
     expect(JSON.stringify(still)).not.toContain('"gestures"');
   });
 
+  it("a build that draws TurnHead: the face turns as one component on any page, the plain one too, with the face at rest inside", async () => {
+    const { modeHead, turnSheetUrl, TURN_SHEET, SPIN } = await import("../src/experience/bots/screens/shell/modeHead.js");
+    const head = modeHead(ctxOf((c) => c !== "TurnFace"), "talk");
+    const turn = walk(head).filter((n) => n.type === "TurnHead");
+    expect(turn).toHaveLength(1);
+    const t = turn[0]!;
+    expect(t.props).toMatchObject({ sheet: turnSheetUrl("LaunchFace"), cols: TURN_SHEET.cols, yaws: TURN_SHEET.yaws, pitches: TURN_SHEET.pitches, ...SPIN, accessibilityLabel: "Xobe" });
+    // The face at rest is its child, in the box's own place; the still face is what a build without it draws.
+    expect((t.children![0]!.props?.source as { asset?: string }).asset).toBe("LaunchFace");
+    expect(t.children![0]!.style).toMatchObject({ position: "absolute", left: 0, top: 0 });
+    expect(t.fallback?.type).toBe("Image");
+    expect(JSON.stringify(head)).not.toContain('"gestures"');
+    expect(lintTree(head)).toEqual([]);
+    // On the whole Talk page, with no blocks at all (a page too big for them): still turning.
+    const plain = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: (c: string) => c !== "TurnFace" } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: TALK_API as Record<string, unknown> }));
+    expect(plain.needs).toBeUndefined();
+    expect(walk(plain.root!).some((n) => n.type === "TurnHead")).toBe(true);
+  });
+
   it("a build that draws TurnFace: the head's face turns, takes no tap, has the back of the head, and the plain picture as its fallback", async () => {
     const { modeHead, botFace } = await import("../src/experience/bots/screens/shell/modeHead.js");
-    const all = (_c: string) => true;
+    const all = (c: string) => c !== "TurnHead";
     const head = modeHead(ctxOf(all), "talk");
     const turn = walk(head).filter((n) => n.type === "TurnFace");
     expect(turn).toHaveLength(1);
