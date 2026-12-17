@@ -1,4 +1,4 @@
-// The sign-in QR with Blip in it (shell/qrFace.ts), at level H (shell/qr.ts). Both versions were read back by two independent
+// The sign-in QR with Xobe's glass in it (shell/qrFace.ts), at level H (shell/qr.ts). It was read back by two independent
 // readers (jsQR, OpenCV) at the window's size and under a phone camera's tilt and blur before they were offered; these keep
 // what made them readable.
 import { describe, expect, it } from "vitest";
@@ -20,27 +20,41 @@ describe("level H", () => {
   });
 });
 
-describe("Blip in the code", () => {
+describe("Xobe's glass in the code", () => {
   const h = qrOf(URL, { level: "H" })!;
-  it("classic: the square code, a clear middle, and Blip drawn in it, in a view the size of the code and its margin", () => {
-    const c = qrFace(h, "classic");
-    expect(c.size).toBe(h.size + 8);
-    expect(c.path).toMatch(/^M/);
-    // His head, eye and pupil are circles (arcs) in the middle; the modules are squares.
-    expect(c.path).toMatch(/a\d/);
-  });
-  it("face: the code on his face, his colours as layers (a gradient visor, the dome's gloss), every colour a hex", () => {
-    const f = qrFace(h, "face");
-    expect(f.size).toBeGreaterThan(h.size + 8);
-    expect(f.path.length).toBeGreaterThan(c0().length);
-    expect(f.layers.length).toBeGreaterThanOrEqual(4);
-    expect(f.layers.length).toBeLessThanOrEqual(8);   // the window draws eight at most
-    for (const l of f.layers) {
-      expect(l.fill).toMatch(/^#[0-9a-f]{3,8}$/i);
-      expect(l.d).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,eE-]+$/);
-      for (const st of l.gradient?.stops ?? []) expect(st.color).toMatch(/^#[0-9a-f]{3,8}$/i);
+  const g = qrFace(h);
+  it("is the code and its margin, every module of it outside the glass drawn", () => {
+    expect(g.size).toBe(h.size + 8);
+    expect(g.path).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,eE-]+$/);   // what the window's check lets through
+    const kept = (g.path.match(/a0\.22/g) ?? []).length / 4;          // four soft corners a module
+    let dark = 0;
+    for (let y = 0; y < h.size; y++) for (let x = 0; x < h.size; x++) {
+      const corner = (x < 7 && y < 7) || (x >= h.size - 7 && y < 7) || (x < 7 && y >= h.size - 7);
+      if (h.modules[y]![x] && !corner) dark++;
     }
-    expect(f.layers.some((l) => l.gradient?.kind === "linear") && f.layers.some((l) => l.gradient?.kind === "radial")).toBe(true);
+    // The glass takes a little of the code: well inside what level H mends (about 30%).
+    expect(kept).toBeLessThan(dark);
+    expect((dark - kept) / dark).toBeLessThan(0.12);
   });
-  const c0 = () => qrFace(h, "classic").path;
+  it("keeps its corner squares square, their middles in the visor's red, one layer each", () => {
+    expect(g.layers).toHaveLength(3);
+    for (const l of g.layers) {
+      expect(l.d).toMatch(/^M[\d.]+ [\d.]+v3h3v-3z$/);
+      expect(l.gradient?.kind).toBe("linear");
+      for (const st of l.gradient!.stops) expect(st.color).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+    expect(g.path).not.toMatch(/a\d+(\.\d+)? [\d.]+ 0 0 1 [\d.]+ [\d.]+v5/);   // no rounded corner square
+  });
+  it("draws the brand's own glass, in the middle, its own shape and nothing that runs", () => {
+    expect(g.art).toHaveLength(1);
+    const a = g.art[0]!;
+    expect(a.href).toMatch(/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+=*$/);
+    const svg = Buffer.from(a.href.split(",")[1]!, "base64").toString("utf8");
+    expect(svg).toContain('clip-path="url(#vsglass)"');
+    expect(svg).toContain("#7A212B");
+    expect(svg).not.toMatch(/script|on\w+=|href=/i);
+    expect(a.w / a.h).toBeCloseTo(1041 / 396, 2);
+    expect(a.x + a.w / 2).toBeCloseTo(g.size / 2, 3);
+    expect(a.y + a.h / 2).toBeCloseTo(g.size / 2, 3);
+  });
 });

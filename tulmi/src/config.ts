@@ -1714,8 +1714,8 @@ const EnvSchema = z.object({
    * dictation needs; past it, the app speaks in its built-in voice.
    */
   ASK_VOICE_MODEL: z.string().default("elevenlabs/eleven-v4-turbo"),
-  /** The window's sign-in QR (routes/account/deviceLink.ts): "plain", or with Blip in it ("classic", "face": shell/qrFace.ts). */
-  SIGNIN_QR_STYLE: z.enum(["plain", "classic", "face"]).default("plain"),
+  /** The window's sign-in QR (routes/account/deviceLink.ts): "plain", or with Xobe's glass in it ("glass": shell/qrFace.ts). */
+  SIGNIN_QR_STYLE: z.enum(["plain", "glass"]).default("glass"),
   ASK_VOICE_FEMALE: z.string().default("lily"),
   ASK_VOICE_MALE: z.string().default("eric"),
   ASK_VOICE_DAILY_CHARS: z.coerce.number().int().min(0).max(1_000_000).default(30_000),

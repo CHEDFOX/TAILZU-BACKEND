@@ -27,12 +27,12 @@ import { qrFace, type QrFaceResult } from "../../shell/qrFace.js";
 import { getConfig } from "../../config.js";
 
 /**
- * THE SIGN-IN CODE WITH XOBE IN IT (SIGNIN_QR_STYLE: shell/qrFace.ts, "classic" his face in the middle, "face" the code on his
- * face), sent BESIDE the plain code as qrFace: a window from before it draws only runs of square modules and keeps the plain
- * one, a window that knows it draws Xobe. Null for "plain", or where the setting cannot be read (a server in a test).
+ * THE SIGN-IN CODE WITH XOBE'S GLASS IN IT (SIGNIN_QR_STYLE "glass": shell/qrFace.ts), sent BESIDE the plain code as qrFace:
+ * a window from before it draws only runs of square modules and keeps the plain one, a window that knows it draws the glass.
+ * Null for "plain", or where the setting cannot be read (a server in a test).
  */
 function signInFace(url: string): QrFaceResult | null {
-  let style: "plain" | "classic" | "face" = "plain";
+  let style: "plain" | "glass" = "plain";
   try { style = getConfig().SIGNIN_QR_STYLE; } catch { /* plain */ }
   if (style === "plain") return null;
   const q = qrOf(url, { level: "H" });
