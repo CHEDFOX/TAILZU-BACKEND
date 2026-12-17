@@ -2,6 +2,7 @@
  * The server-driven app: POST /v1/app/bootstrap, POST /v1/app/screen, and the screens' cache version.
  */
 
+import { unselectable } from "../../experience/unselectable.js";
 import { storeUpdateCard as deskStoreUpdateCard, updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
 import { DESKTOP_LATEST, desktopOs, publishedRelease, storeUpdateFor, updateFor } from "../../experience/desktopRelease.js";
 import { greetingName, providerNameToSave } from "../bots/botsFirstRun.js";
@@ -576,6 +577,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     const profile = user ? await getProfile(user) : null;
     const tPrefs = performance.now();
     const screenFormFactor = body.capabilities?.device?.formFactor === "desktop" ? "desktop" : "phone";
+    // A desktop's window: its screens' words are not swept and highlighted by a drag (experience/unselectable.ts).
+    const forWindow = <T,>(screen: T): T => (screenFormFactor === "desktop" ? unselectable(screen) : screen);
     const screenCtx = (screen: string) => ({
       surface: "screen" as const,
       screen,
@@ -657,7 +660,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
         req.log.warn({ screen: botsId, bundle: clip(body.capabilities?.bundle, 40), appVersion: clip(body.capabilities?.appVersion, 40) }, "[screen] a phone held this screen back; drawn through its fallback");
       }
       const tLocalize = performance.now();
-      const sent = reply.send(drawHeldBack(await localize(withControl(req, reply, gated.screen, screenCtx(botsId)), profile?.language ?? "auto"), body.capabilities?.off));
+      const sent = reply.send(drawHeldBack(await localize(withControl(req, reply, forWindow(gated.screen), screenCtx(botsId)), profile?.language ?? "auto"), body.capabilities?.off));
       const tEnd = performance.now();
       // Where this screen's time went, in ms: no content, no ids beyond what the route already logs.
       const r = (n: number | undefined): number | undefined => (n === undefined ? undefined : Math.round(n * 10) / 10);
@@ -844,7 +847,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
           params: body.params,
         });
         if (paywall) {
-          return reply.send(drawHeldBack(await localize(withControl(req, reply, paywall, screenCtx("paywall")),
+          return reply.send(drawHeldBack(await localize(withControl(req, reply, forWindow(paywall), screenCtx("paywall")),
             profile?.language ?? "auto"), body.capabilities?.off));
         }
       }
@@ -913,7 +916,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     if (heldBack(body.capabilities?.off).includes(screenId)) {
       req.log.warn({ screen: screenId, bundle: clip(body.capabilities?.bundle, 40), appVersion: clip(body.capabilities?.appVersion, 40) }, "[screen] a phone held this screen back; drawn through its fallback");
     }
-    return reply.send(drawHeldBack(await localize(withControl(req, reply, gatedOld.screen, screenCtx(screenId)),
+    return reply.send(drawHeldBack(await localize(withControl(req, reply, forWindow(gatedOld.screen), screenCtx(screenId)),
       // The onboarding speaks the first language its Languages step saved, until
       // the profile says one (see onboardLanguage). Every other screen: the profile's.
       screenId === "onboard"
