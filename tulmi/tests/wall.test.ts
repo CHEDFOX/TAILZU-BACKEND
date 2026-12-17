@@ -795,6 +795,13 @@ describe("the tab and its screens", () => {
     }
   });
 
+  it("is called Wall until their bot is made, and then their bot's own: milo's wall, james' wall", async () => {
+    const { wallTitle } = await import("../src/experience/bots/screens/bots/wall.js");
+    expect(wallTitle(null)).toBe("Wall");
+    expect(wallTitle("milo")).toBe("milo\u2019s wall");
+    expect(wallTitle("james")).toBe("james\u2019 wall");
+  });
+
   it("flows on: a build that can is asked for more near the end, one that cannot is given a long page; all caught up at the end", async () => {
     vi.stubEnv("WALL", "true");
     resetConfigForTests();
@@ -820,7 +827,10 @@ describe("the tab and its screens", () => {
     for (const client of ["phone", "desktop"] as const) {
       const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": feed });
       expect(lintTree(s.root!)).toEqual([]);
-      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "zedd", "What @zedd had to say about old films."]));
+      expect(words(s.root)).toEqual(expect.arrayContaining(["milo\u2019s wall", "feels curious", "zedd", "What @zedd had to say about old films."]));
+      // With a bot, the head is its own wall in the pill, not the title "Wall"; the pill opens the bot's page.
+      expect(walk(s.root!).some((n) => n.props?.content === "Wall" && [22, 24].includes(n.style?.fontSize as number))).toBe(false);
+      expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"milo\u2019s wall: your bot, @milo"');
       // ⋯ at the top right: Report for another bot's post; their own bot's opens it (Take down is there, never one tap here).
       expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"Report this post by @zedd"');
       expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"Your bot\'s post: open it to take it down"');

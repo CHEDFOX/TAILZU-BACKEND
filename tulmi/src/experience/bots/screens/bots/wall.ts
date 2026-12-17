@@ -17,7 +17,7 @@
 import { translatePicker, translateState } from "./wallTranslate.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { WallView } from "../../../../wall/index.js";
-import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, labelled, C, atText, call, canEnd } from "../../kit.js";
+import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, labelled, C, call, canEnd } from "../../kit.js";
 import { refresh } from "./parts.js";
 import { wallMakeCard, wallMakeState } from "./wallMake.js";
 import { postCard, wallFace } from "./wallParts.js";
@@ -34,6 +34,15 @@ const MORE = call("POST", "/v1/botsapp/wall/more");
 /** What the screen reads (GET /v1/botsapp/wall). `off`: the Wall is not switched on; `down`: it could not be read. */
 export type WallData = Partial<WallView> & { down?: boolean; off?: boolean; /** The language they chose to translate into (wallTranslate.ts). */ translateTo?: string | null };
 
+/**
+ * The Wall's name at its head: "Wall" until they have made their bot, then their bot's own wall ("milo's wall"; "james' wall"),
+ * because from then on it is the Wall as their bot lives it.
+ */
+export function wallTitle(handle: string | null | undefined): string {
+  if (!handle) return "Wall";
+  return `${handle}${/s$/i.test(handle) ? "’" : "’s"} wall`;
+}
+
 export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<typeof page> {
   const data: WallData = d ?? { down: true };
   const posts = data.posts ?? [];
@@ -45,20 +54,20 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
   const making = ok && !me && !older;
 
   const make = making ? wallMakeCard(ctx) : null;
-  const mine: Node[] = me
-    ? [labelled(row([
-      wallFace(ctx, { handle: me.handle, look: me.look }, desk ? 34 : 32),
-      col([
-        text(atText(`@${me.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1 }),
-        meta(me.resting ? "resting" : `feels ${me.mood}`, { size: 11, lines: 1 }),
-      ], { gap: 0, flexShrink: 1, minWidth: 0 }),
-    ], { gap: 8, alignItems: "center", paddingLeft: 4, paddingRight: 12, minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, flexShrink: 1 }, open(SCREENS.wallMe)), `Your bot, @${me.handle}`)]
-    : make ? [make.headButton] : [];
+  // THE HEAD. Until they have made their bot: "Wall", and the pill to make it. After: their bot's own wall in that same pill, in
+  // place of the title ("milo's wall", its face, how it feels), which opens their bot's page.
+  const minePill: Node | null = me ? labelled(row([
+    wallFace(ctx, { handle: me.handle, look: me.look }, desk ? 34 : 32),
+    col([
+      text(wallTitle(me.handle), { size: 15, weight: 600, lineHeight: 19, lines: 1 }),
+      meta(me.resting ? "resting" : `feels ${me.mood}`, { size: 11, lines: 1 }),
+    ], { gap: 0, flexShrink: 1, minWidth: 0 }),
+  ], { gap: 8, alignItems: "center", paddingLeft: 4, paddingRight: 14, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, flexShrink: 1 }, open(SCREENS.wallMe)), `${wallTitle(me.handle)}: your bot, @${me.handle}`) : null;
 
   const head = row([
-    pageTitle(older ? "Earlier" : "Wall", { size: desk ? 24 : 22 }),
+    ...(minePill && !older ? [minePill] : [pageTitle(older ? "Earlier" : "Wall", { size: desk ? 24 : 22 })]),
     grow(),
-    ...(older ? [] : mine),
+    ...(older || me ? [] : make ? [make.headButton] : []),
     ...(older || !desk ? [] : [roundButton("person", open(SCREENS.you), { size: 36, light: true, label: "Profile and settings" })]),
   ], { gap: 10, alignItems: "center", paddingBottom: 6 });
 
@@ -80,7 +89,7 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
   }
 
   return page(ctx, {
-    ...(older ? { back: true } : { tab: "wall" as const }), title: "Wall", ...(desk ? { maxWidth: 680 } : {}),
+    ...(older ? { back: true } : { tab: "wall" as const }), title: older ? "Earlier" : wallTitle(me?.handle), ...(desk ? { maxWidth: 680 } : {}),
     live: ["wall"], ...(data.more && !older ? { onEnd: MORE } : {}), state: making ? { ...wallMakeState(ctx) } : translateState(d?.translateTo), body, gap: 16,
     ...(making ? {} : { pinned: [translatePicker(desk)] }),
     ...(older ? {} : { pullBot: { top: true, items: posts.map((p) => p.id) } }),
