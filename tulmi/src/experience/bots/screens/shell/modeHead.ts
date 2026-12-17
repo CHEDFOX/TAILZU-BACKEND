@@ -441,7 +441,12 @@ export interface TalkSession { id: string; title: string; startedAt: number; tou
  * Talk's head. `dots`: the name plate, even for a build that draws the face (where the face would not be where the launch lands).
  * `sessions`: Talk's chats, newest first, and the one Talk is showing: the head then has its balloon button and the card.
  */
-export interface HeadOn { mode: Mode; dots?: boolean; sessions?: { list: TalkSession[]; current: string | null } }
+export interface HeadOn {
+  mode: Mode; dots?: boolean; sessions?: { list: TalkSession[]; current: string | null };
+  /** Talk's other two doors, where they are on for this person and this phone: a video call, and a meeting in the room. */
+  video?: boolean;
+  room?: boolean;
+}
 
 /** Where the card of chats is open: page state. */
 export const SESSIONS_OPEN = "talkChatsOpen";
@@ -586,9 +591,16 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const chats = o.sessions ? chatsButton() : null;
   // Make a bot, at the left edge on Talk: the same size as the balloon, so the face stays in the middle between them.
   const make = chats ? makeButton() : null;
+  // A video call (beside Make a bot) and a meeting in the room (beside the chats), each where it is on: the two sides stay as wide as
+  // each other, so the face stays at the middle (an empty space stands in for one that is not there).
+  const video = chats && o.video ? headButton("video", open(SCREENS.videoCall), "Video call with Xobe") : null;
+  const inRoom = chats && o.room ? headButton("people", open(SCREENS.room), "Meeting in the room") : null;
+  const space = (): Node => box([], { width: HEAD.button, height: HEAD.button, flexShrink: 0 });
+  const left = [...(make ? [make] : []), ...(video ? [video] : inRoom ? [space()] : [])];
+  const right = [...(inRoom ? [inRoom] : video ? [space()] : []), ...(chats ? [chats] : [])];
   // The row is padded alike on both sides (pinnedHead), so two equal grows put the slot's middle at the screen's middle.
   const head = centred
-    ? row([...(make ? [make] : []), grow(), centred, grow(), ...(chats ? [chats] : [])], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
-    : row([nameplate(ctx), ...(chats ? [grow(), make!, chats] : [])], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
+    ? row([...left, grow(), centred, grow(), ...right], { gap: HEAD.gap, alignItems: "center", paddingBottom: 10 })
+    : row([nameplate(ctx), ...(chats ? [grow(), make!, ...(video ? [video] : []), ...(inRoom ? [inRoom] : []), chats] : [])], { gap: 10, alignItems: "center", paddingBottom: desk ? 8 : 10 });
   return col([head, ...(o.sessions ? chatsCard(ctx, o.sessions) : [])], { gap: 8 });
 }

@@ -30,6 +30,7 @@
  * XODE ANSWERS HERE TOO. Asking for something in a project in plain language goes to Xode by the same route, and the answer
  * is the job card, which opens the job.
  */
+import { getConfig } from "../../../../config.js";
 import type { MadeCard } from "../../../../bots/types.js";
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
@@ -42,7 +43,7 @@ import {
   mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton, labelled,
   keepDraft, canBoxFiles,
-} from "../../kit.js";
+canRealtimeCall, } from "../../kit.js";
 import { said } from "../../said.js";
 import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
@@ -620,6 +621,18 @@ function addPersonCard(ctx: BotsCtx): Node[] {
  * them: the plain box every build has had, which still sends everything through the same door — the marks are a way of
  * saying something faster, never the only way to say it. Plain language is the way in on every build.
  */
+/** Whether Talk is listening for its name, and the way to turn it off or on again (the app writes `wakeState`). */
+function wakeLine(): Node {
+  const line = (words: string, act: string, on: boolean): Node => row([
+    text(words, { size: 12, color: C.meta, lineHeight: 16 }),
+    labelled(text(act, { size: 12, weight: 600, lineHeight: 16 }), act),
+  ], { gap: 6, justifyContent: "center", alignItems: "center" }, { kind: "wakeSet", on } as ActionSpec);
+  return col([
+    when({ eq: ["wakeState", "listening"] }, line("Listening for \u201cHey Xo\u201d \u00b7", "Turn off", false)),
+    when({ eq: ["wakeState", "off"] }, line("\u201cHey Xo\u201d is off \u00b7", "Turn on", true)),
+  ]);
+}
+
 function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] {
   const up = canUpload(ctx);
   // A file on its way, the insert key and its card: the ask bar's own, so inserting a file is one thing in one place
@@ -703,7 +716,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     // grow it would grow DOWN over the thread, and a box that clips (as this one does, for the row) may be squeezed to nothing. So
     // there it neither grows nor shrinks (`keep`); it is as wide as the bar anyway, as a column's children are.
     const deskFiles = desk && !!top;
-    return [...(moment ? [moment] : []), ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
+    return [...(moment ? [moment] : []), ...(ctx.client === "phone" ? [wakeLine()] : []), ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
@@ -725,7 +738,12 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
  */
 function head(ctx: BotsCtx, d: TalkData): Node {
   // The balloon and its card of chats, wherever the thread was read (a screen that could not read it has nothing to list).
-  return modeHead(ctx, d.down ? "talk" : { mode: "talk", sessions: { list: d.sessions ?? [], current: d.session ?? null } });
+  return modeHead(ctx, d.down ? "talk" : {
+    mode: "talk", sessions: { list: d.sessions ?? [], current: d.session ?? null },
+    // A video call where the live conversation is on and the phone can hold one; a meeting in the room on a phone, where it is on.
+    video: canRealtimeCall(ctx) && liveFor(ctx),
+    room: ctx.client === "phone" && roomOn(),
+  });
 }
 
 // ===================================================================== the page
@@ -788,6 +806,9 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       ...unseenReaders(ctx, { history: data.readers ?? [], trace: data.trace ?? [], used: unseenUsed(ctx, data).used }, { quiet: true }),
     ],
     footer: moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice),
+    // "HEY XO": on a phone that can hold the live conversation, Talk listens for its name while it is on show (the app, by sound level;
+    // a burst of speech is checked by POST /v1/botsapp/talk/wake), and being called starts the conversation (talkVoice.ts vWake).
+    ...(ctx.client === "phone" && voice && canRealtimeCall(ctx) && liveFor(ctx) ? { wake: { path: "/v1/botsapp/talk/wake", onWake: "vWake", statePath: "wakeState" } } : {}),
     // ONE SURFACE on the phone: the head, the box and the tab bar float over the thread with no ground or line of their own, and
     // the thread runs under them (kit.ts floatingPage). Its ends leave room so the first and the newest turns start clear of them.
     ...(ctx.client === "phone" ? { floatEnds: TALK_ENDS } : {}),
@@ -800,6 +821,11 @@ const TALK_ENDS = { top: 72, bottom: 196 };
 
 /** On the phone, an empty thread's starters give way to the first thing sent, which is drawn where the thread will be. */
 const sentHides = (ctx: BotsCtx, nodes: Node[]): Node[] => (inThread(ctx) ? nodes.map((x) => when({ falsy: "sent" }, x)) : nodes);
+
+/** Whether meetings in the room are on (ROOM); a config that cannot be read: no. */
+function roomOn(): boolean {
+  try { return getConfig().ROOM; } catch { return false; }
+}
 
 /** Whether Talk's live conversation is on for this person (the switch, the server's key, TALK_RT_ALLOW). A config that cannot be read: no. */
 function liveFor(ctx: BotsCtx): boolean {

@@ -10,7 +10,8 @@ import type { FastifyInstance } from "fastify";
 import type { SpeakRequest } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
-import { isValidTtsVoice, DEFAULT_TTS_VOICE } from "../../experience/ttsVoices.js";
+import { isValidTtsVoice, voiceFor } from "../../experience/ttsVoices.js";
+import { getProfile } from "../../profile/store.js";
 import { getPrefs, type KeybotPrefs, readSpeed } from "../../keybot/prefs.js";
 import { getPersonality } from "../../personality/store.js";
 import { synthesize } from "../../pipeline/tts.js";
@@ -82,8 +83,8 @@ export async function speakFor(
   if (isValidTtsVoice(o.voice)) {
     voice = o.voice;
   } else {
-    const personality = await getPersonality(user);
-    voice = isValidTtsVoice(personality.ttsVoice) ? personality.ttsVoice : DEFAULT_TTS_VOICE;
+    const [personality, profile] = await Promise.all([getPersonality(user), getProfile(user).catch(() => null)]);
+    voice = voiceFor(personality.ttsVoice, profile?.gender);
   }
 
   try {

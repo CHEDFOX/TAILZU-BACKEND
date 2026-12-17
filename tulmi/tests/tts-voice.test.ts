@@ -61,11 +61,11 @@ import {
 // ---------------------------------------------------------------------------
 
 describe("the read-aloud voice catalog", () => {
-  it("offers exactly the curated ids, lowercase, with nova first and the default", () => {
+  it("offers exactly the curated ids, lowercase, with the default (sage, soft and calm) first", () => {
     expect(TTS_VOICES.map((v) => v.id)).toEqual([
-      "nova", "sage", "onyx", "shimmer", "fable", "coral", "ash", "echo", "alloy",
+      "sage", "nova", "onyx", "shimmer", "fable", "coral", "ash", "echo", "alloy",
     ]);
-    expect(DEFAULT_TTS_VOICE).toBe("nova");
+    expect(DEFAULT_TTS_VOICE).toBe("sage");
     expect(TTS_VOICES[0]!.id).toBe(DEFAULT_TTS_VOICE);
     expect(isValidTtsVoice(DEFAULT_TTS_VOICE)).toBe(true);
   });
@@ -281,9 +281,9 @@ describe("the desk read-aloud voice picker", () => {
 
   it("falls back to the default active voice when none is stored", () => {
     const json = JSON.stringify(buildScreen("desk_voice_read", { personality: {}, language: "en" } as never));
-    // The default (nova) is active, so there is no save for it, but there is for others.
-    expect(json).not.toContain('"ttsVoice":"nova"');
-    expect(json).toContain('"ttsVoice":"sage"');
+    // The default (sage) is active, so there is no save for it, but there is for others.
+    expect(json).not.toContain('"ttsVoice":"sage"');
+    expect(json).toContain('"ttsVoice":"nova"');
     expect(json).toContain("In use");
   });
 
@@ -292,5 +292,18 @@ describe("the desk read-aloud voice picker", () => {
     expect(json).toContain('"screenId":"desk_voice_read"');
     expect(json).toContain("Onyx");          // the friendly label of the stored voice
     expect(json).toContain("The voice I read in"); // the row, under Writing
+  });
+});
+
+describe("whose voice, by the person", () => {
+  it("the one they chose, always; else the opposite of theirs; else the soft woman's voice", async () => {
+    const { voiceFor } = await import("../src/experience/ttsVoices.js");
+    expect(voiceFor("nova", "female")).toBe("nova");
+    expect(voiceFor("onyx", "male")).toBe("onyx");
+    expect(voiceFor(undefined, "female")).toBe("onyx");
+    expect(voiceFor(undefined, "male")).toBe("sage");
+    expect(voiceFor(undefined, "other")).toBe("sage");
+    expect(voiceFor(undefined, undefined)).toBe("sage");
+    expect(voiceFor("not-a-voice", "female")).toBe("onyx");
   });
 });

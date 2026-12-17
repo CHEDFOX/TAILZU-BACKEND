@@ -19,6 +19,8 @@ import { estimateDurationSeconds } from "../../pipeline/stt.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
 import { unauthorized, reqTz, countWords, desktopDictated } from "../../http/helpers.js";
+import { room, roomPartOf } from "../../room/service.js";
+import { getConfig } from "../../config.js";
 
 export interface TranscribeRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -115,6 +117,17 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
     // answer beats a failed pipeline after the upload. Read from the container
     // header where there is one (wav, m4a); others are bounded by the 50 MB
     // multipart cap alone.
+    // A PART OF A MEETING IN THE ROOM (src/room): the app records ten minutes at a time and sends each part here, marked "room:<id>".
+    // It is kept for that meeting, which is heard whole once it ends (who said what needs it whole), and nothing is transcribed now:
+    // the answer comes at once, so the next part starts recording with the least gap.
+    const roomId = roomPartOf(language);
+    if (roomId) {
+      if (!getConfig().ROOM) return reply.code(404).send({ code: "room_off", message: "Meetings in the room are not switched on." });
+      const kept = await room().keepPart(user.id, roomId, audio, format).catch(() => false);
+      if (!kept) return reply.code(409).send({ code: "room_closed", message: "That meeting isn't recording any more." });
+      return reply.send({ cleanedText: "·", transcript: "", usage: {} });
+    }
+
     if (estimateDurationSeconds(audio, format) > MAX_CLIP_SECONDS) {
       return reply.code(413).send({
         code: "audio_too_long",

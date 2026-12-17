@@ -352,6 +352,10 @@ const EnvSchema = z.object({
   /** OpenAI's model for the same, used when Deepgram is not configured or
    *  fails. Empty = do not use OpenAI for it. */
   NOTES_DIARIZE_OPENAI_MODEL: z.string().default("gpt-4o-transcribe-diarize"),
+  /** A meeting in the room (src/room): the audio model that hears each speaker's voice for a guess of male, female or unclear. Empty: none. */
+  ROOM_VOICE_MODEL: z.string().default("gpt-audio-mini"),
+  /** In-person meetings (src/room): on for everyone, or off. */
+  ROOM: bool(true),
   /**
    * WHO SAID WHAT, THROUGH OPENROUTER (notes/speakers.ts diarizeOpenRouter): asked first, on OPENROUTER_API_KEY. ElevenLabs' Scribe labels
    * every word with its speaker — on 22 Nov it split a two-voice exchange line for line where nova-3 called it all one speaker. Empty

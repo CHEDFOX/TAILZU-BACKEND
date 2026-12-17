@@ -21,6 +21,8 @@
  * The OpenAI link sits behind `RtLink` (realtime/openaiCalls.ts), so a relay could take the sideband's place later without touching
  * the tools, the cost record or the transcript. Logs hold counts only: never a key, an SDP, a transcript or the judge's words.
  */
+import { voiceFor } from "../experience/ttsVoices.js";
+import { getProfile } from "../profile/store.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import type { Bots } from "../bots/index.js";
 import { scrub } from "../bots/run.js";
@@ -198,9 +200,10 @@ export class PlanCallLive {
     if (!bots || !row) return null;
     const kit = await bots.voiceKit(user.id, SLUG, { allow: (n) => VOICE_TOOLS.has(n), tzOffsetMinutes: row.tz_min });
     if (!kit) return null;
-    const [personality, prefs] = await Promise.all([
+    const [personality, prefs, profile] = await Promise.all([
       getPersonality(user).catch(() => null),
       getPrefs(user).catch(() => null),
+      getProfile(user).catch(() => null),
     ]);
     const tools = callTools(row.seed, kit.kit.defs);
     // The judge's one-line reason, read once here: it tells the bot why this call matters, in its own words.
@@ -208,7 +211,7 @@ export class PlanCallLive {
     const instructions = callInstructions({ name: row.name, system: kit.system, facts, context: kit.context });
     const i = {
       model: cfg.OPENAI_REALTIME_MODEL, effort: cfg.OPENAI_REALTIME_EFFORT, instructions,
-      voice: realtimeVoice(personality?.ttsVoice), speed: prefs ? readSpeed(prefs) : 1, tools,
+      voice: realtimeVoice(voiceFor(personality?.ttsVoice, profile?.gender)), speed: prefs ? readSpeed(prefs) : 1, tools,
       // What the transcription is told to listen for: the bot's own name and the item's own words, as they are written. For a
       // followed item, the first name of whoever asked: it is a real name and likely to be said out loud.
       keywords: keywordsOf([

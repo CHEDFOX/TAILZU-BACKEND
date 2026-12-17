@@ -3,7 +3,7 @@
  * (experience/ttsVoices.ts). This maps one to the other, so a person who chose Onyx hears the nearest realtime voice whether the words
  * come from a read-aloud (pipeline/tts.ts) or from a live call (botsBots/planCallLive.ts), and a call that falls back keeps it.
  *
- * Pure: no imports. Anyone who never picked a voice, and any name we do not know, gets `marin` — one default for everyone, in every
+ * Pure: no imports. Anyone who never picked a voice, and any name we do not know, gets `sage` — one default for everyone, in every
  * language (there is no per-language default: the model follows whatever the person speaks).
  */
 
@@ -20,8 +20,8 @@ export const REALTIME_VOICE: Readonly<Record<string, string>> = {
   alloy: "alloy",
 };
 
-/** The one voice everyone else hears. */
-export const DEFAULT_REALTIME_VOICE = "marin";
+/** The one voice everyone else hears: Xobe's own, soft and calm (a woman's voice; the person asked for it). */
+export const DEFAULT_REALTIME_VOICE = "sage";
 
 /** The realtime voice to speak a person's words in, from the read-aloud voice they chose (or nothing at all). */
 export function realtimeVoice(ttsVoice: string | null | undefined): string {

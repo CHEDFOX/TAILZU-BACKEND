@@ -22,14 +22,14 @@ const PRICES = W.DEFAULT_PRICES;
 const MINI = "gpt-realtime-2.1-mini";
 
 describe("the realtime voice", () => {
-  it("maps each curated read-aloud voice, and gives marin to anyone who never picked one", () => {
+  it("maps each curated read-aloud voice, and gives sage (soft and calm) to anyone who never picked one", () => {
     expect(realtimeVoice("nova")).toBe("marin");
     expect(realtimeVoice("onyx")).toBe("cedar");
     expect(realtimeVoice("fable")).toBe("verse");
     expect(realtimeVoice("ASH")).toBe("ash");
-    expect(realtimeVoice(undefined)).toBe("marin");
-    expect(realtimeVoice("")).toBe("marin");
-    expect(realtimeVoice("a voice nobody has")).toBe("marin");
+    expect(realtimeVoice(undefined)).toBe("sage");
+    expect(realtimeVoice("")).toBe("sage");
+    expect(realtimeVoice("a voice nobody has")).toBe("sage");
     // Every curated voice has a realtime one: nothing falls through to the default by accident.
     expect(Object.keys(REALTIME_VOICE).sort()).toEqual(["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"]);
   });

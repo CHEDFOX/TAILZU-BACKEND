@@ -6,7 +6,8 @@ import type { FastifyInstance } from "fastify";
 import type { AskRequest, AskResponse, Personality } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
-import { isValidTtsVoice, DEFAULT_TTS_VOICE } from "../../experience/ttsVoices.js";
+import { voiceFor } from "../../experience/ttsVoices.js";
+import { getProfile } from "../../profile/store.js";
 import { getPersonality } from "../../personality/store.js";
 import { answerAbout, spokenLanguage } from "../../pipeline/cleanup.js";
 import { effectiveLanguage } from "../../profile/language.js";
@@ -76,7 +77,7 @@ export function registerAskRoutes(app: FastifyInstance, deps: AskRouteDeps): voi
       // decides whose voice — the one the user picked (personality.ttsVoice), or
       // the default when they have not. Sent so the desktop's ask feature can
       // hand it straight to /v1/speak. Only ever a voice from the curated set.
-      const voice = isValidTtsVoice(personality.ttsVoice) ? personality.ttsVoice : DEFAULT_TTS_VOICE;
+      const voice = voiceFor(personality.ttsVoice, (await getProfile(user).catch(() => null))?.gender);
       const res: AskResponse = { answer, ...(speak ? { speak } : {}), voice };
       return reply.send(res);
     } catch (err) {

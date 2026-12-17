@@ -159,6 +159,15 @@ export async function diarize(audio: Buffer, format: AudioFormat): Promise<Utter
   return (await diarizeOpenRouter(audio, format)) ?? (await diarizeDeepgram(audio, format)) ?? (await diarizeOpenAI(audio, format));
 }
 
+/**
+ * The same, with OpenAI's diarizing model asked first (a meeting in the room, src/room: the person chose it), and the others after it
+ * when it cannot (no key, a file over its 25 MB, a failure).
+ */
+export async function diarizeOpenAIFirst(audio: Buffer, format: AudioFormat): Promise<Utterance[] | null> {
+  if (audio.length < 1024) return null;
+  return (await diarizeOpenAI(audio, format)) ?? (await diarizeOpenRouter(audio, format)) ?? (await diarizeDeepgram(audio, format));
+}
+
 /** One word as a diarizing model labels it. */
 export interface SpokenWord { word: string; start?: number; end?: number; speaker?: number | string; speaker_label?: string }
 

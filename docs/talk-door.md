@@ -721,6 +721,57 @@ again, so giving that picks it up too. Once, one at a time per person; a failure
 **Adding one.** A kind in `NEED_KINDS`, its screen in `needAction`, its line in `talkResume` `RESUMED`, the bot leaving
 `needButton(...)` in `opens` where it finds the gap, and `needMet` where it is saved.
 
+### 6h. Video call, and Xobe's character (16 Dec)
+
+**Video call** (screens/bots/videoCall.ts, `bots.call.video`; the head's camera button, where the live conversation is on and the phone
+can hold one). It is Talk's own live conversation (botsBots/talkLive.ts), started at `POST /v1/botsapp/talk/video/<tz>` (then `/ready`,
+`/stop`), which gives the session two more tools besides `ask`:
+
+- `look { what }`: Xobe wants to see something. The view (`GET /v1/botsapp/talk/live`) says `wants`, Talk's topic is told, and the call
+  screen reloads quietly (the call goes on) with the Show button lit and what Xobe asked.
+- `show { title, steps }`: a guide on the screen, up to six steps, in place of the last.
+
+The app in people's hands takes a picture only when the person taps Show: `uploadFile` with `pick: "camera"` opens the phone's own camera
+and posts to `POST /v1/botsapp/talk/video/frame`. The server makes it a JPEG at most 1024 wide (ffmpeg) and puts it into the call as the
+person's message (`input_image`), and Xobe answers (`talkLive.frame`, at most `FRAMES_MAX` a call). Pictures taken by themselves every few
+seconds need a build whose Camera can send what it takes: not this one. Blip fills the screen: a wave, an ear while you talk, his hands while
+he talks, the getting-ready loop while he thinks (the catalog's `w.wave`, `l.earcup`, `l.mouthit`, `t.prepare`, by `c.phase`).
+
+**Xobe's character** (the person asked for it): witty, wise, funny, plain and open; the person runs things and Xobe works for them; a
+telling-off when it is earned, briefly and warmly. It is in Talk's own bot (bots/builtin.ts: its tone and three rules) and in the live
+voice (talkLiveWords.ts `XOBE_CHARACTER`, for Xobe only: a person's own bot keeps its own tone). The meeting reader (docs/room.md) speaks
+the same way.
+
+**The camera on by itself** (a build with `CameraEvery` and `SendFile`, sent over the air; the call screen then states the `media` block):
+a small view of what the phone sees, the back camera first and a tap to turn it round. It takes a picture every 5 seconds and sends it
+to `…/video/frame?auto=1`; the server keeps only the latest and says nothing of it. When Xobe calls `look` and that view is under 15 seconds
+old (`SEEN_FRESH_MS`), it goes into the call at once as the person's message, and the Show button is not needed. Older builds: Show.
+
+**A meeting in the room** is the head's people button: docs/room.md.
+
+### 6i. "Hey Xo" (16 Dec)
+
+While Talk is on show, on a build that says `WakeListen` (sent over the air: no new binary) and a phone that can hold the live
+conversation, the screen says `wake` and the phone listens for its name:
+
+- **On the phone, only loudness** (app media/wake.ts, wakeCore.ts): the recorder runs in short stretches; with nobody speaking each is
+  thrown away unsent. A burst of speech (a few seconds) is sent to `POST /v1/botsapp/talk/wake`.
+- **On the server** it is transcribed, checked for a call at its start (talkLiveWords.ts `wakeOf`: "hey / hi / listen / suno … Xo, Xobe,
+  X0" in the ways the recogniser writes them, or a bot of theirs by name; "Xobe, …" alone at the start too; a mention in the middle of a
+  sentence is not a call), and forgotten: nothing of it is kept or logged. Answer: `{ wake, said? }`.
+- **Called**: the screen's `onWake` runs (talkVoice.ts `vWake`, the voice key's own start of the live conversation). What was said with the
+  call waits up to a minute (`talkLive.woken`); the conversation says a word that it heard ("Yes?") and answers it, and the exchange is
+  kept in the thread like any other.
+- **It always gives way**: a call, a recording, a sound, a spoken line, the voice session, the app in the background, the screen gone. It
+  never asks for the microphone itself. The line above the box says "Listening for "Hey Xo"" with Turn off (action `wakeSet`,
+  remembered on the phone), or "is off" with Turn on.
+
+**The voice** (ttsVoices.ts `voiceFor`, in the live conversation, Nudj's calls, spoken answers and read-aloud): the one the person chose,
+always; else the opposite of theirs when the app knows it (a woman hears Onyx, Cedar in a live call: a man's voice, soft and steady);
+else Sage, soft and calm, a woman's voice. Xobe's character says its voice is soft, warm and unhurried, that wit and a light joke are
+normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
+an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have

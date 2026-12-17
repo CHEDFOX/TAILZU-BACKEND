@@ -42,7 +42,7 @@ const DONE = new Set(["code_job_done", "code_job_failed", "code_job_moved", "cod
  *  not with the mail bot off. */
 const MAIL = new Set(["mail_needs_you", "mail_urgent", "mail_paused", "room_waiting"]);
 /** The meeting bot's (push/defaults.ts): a call is waiting or its notes are ready, so they go, quietly in quiet hours; not with the meeting bot off. */
-const MEET = new Set(["meet_ready", "meet_waiting", "meet_failed"]);
+const MEET = new Set(["meet_ready", "meet_waiting", "meet_failed", "inperson_ready", "inperson_failed"]);
 /** The cinema bot's (push/defaults.ts): a storyboard to approve, a film waiting, a film ready; quietly in quiet hours; not with the bot off. */
 const CINEMA = new Set(["cinema_board", "cinema_hold", "cinema_ready", "cinema_dub_ready", "cinema_subs_ready"]);
 /** From people in a space (push/defaults.ts): quiet hours apply, Keylessbord being off does not. */

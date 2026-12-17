@@ -664,6 +664,10 @@ export interface ScreenResponse {
   look?: "desk" | "bots";
   /** Pull to refresh with a bot in it, on this screen's scroll (section 3g; only for a build that declares PULL_BOT_CAPABILITY). */
   pullBot?: PullBotSpec;
+  /** Listen for the wake phrase while this screen is on show ("Hey Xo"; only for a build that declares WAKE_LISTEN_CAPABILITY). */
+  wake?: WakeSpec;
+  /** The phone does not lock while this screen is on show (a meeting being recorded; KEEP_AWAKE_CAPABILITY). */
+  keepAwake?: boolean;
   /** DESK_TALK_TO_CAPABILITY only (section 3i). */
   talkTo?: TalkTo;
 
@@ -1470,6 +1474,22 @@ export interface AskStreamPiece {
 
 /** Declared by a build that pulls a bot (see above). */
 export const PULL_BOT_CAPABILITY = "PullBot";
+/**
+ * "HEY XO": while a screen that says `wake` is on show, the app in front and the microphone free (no call, no recording), the build
+ * listens on the phone by sound level alone; a burst of speech (a few seconds) is sent to `path` (multipart, field "file"), which
+ * answers { wake, said? }. Called: `onWake` runs. Nothing is sent while nobody speaks. The person can turn it off (action `wakeSet`),
+ * which the phone remembers; `statePath` is told "listening", "paused" or "off".
+ */
+export interface WakeSpec { path: string; onWake: ActionRef; statePath?: string }
+/** Declared by a build that listens for the wake phrase (ScreenResponse.wake, action wakeSet). */
+export const WAKE_LISTEN_CAPABILITY = "WakeListen";
+/** Declared by a build that keeps the phone awake for a screen that says `keepAwake`. */
+export const KEEP_AWAKE_CAPABILITY = "KeepAwake";
+/** Declared by a build whose Camera takes a picture every `everyMs` by itself. */
+export const CAMERA_EVERY_CAPABILITY = "CameraEvery";
+/** Declared by a build that runs the action `sendFile` (a file the phone already has, to one of our paths). */
+export const SEND_FILE_CAPABILITY = "SendFile";
+
 /** Declared by a build that runs the action `tabAgain` (the tab you are on, tapped again: its pull plays and it refreshes). */
 export const TAB_AGAIN_CAPABILITY = "TabAgain";
 
@@ -2008,6 +2028,10 @@ export type ActionSpec =
   // The tab you are on, tapped again (TAB_AGAIN_CAPABILITY): the screen plays its pull by itself, the dust at its edge (a chat
   // from the bottom, where it is; any other screen at its top), and refreshes; a screen with no pull is refreshed quietly.
   | { kind: "tabAgain" }
+  // Listening for the wake phrase on this phone, on or off (WAKE_LISTEN_CAPABILITY): remembered by the phone.
+  | { kind: "wakeSet"; on: boolean }
+  // A file the phone already has (a Camera node's picture, "$event.uri") to one of our paths, multipart (SEND_FILE_CAPABILITY).
+  | { kind: "sendFile"; uri: string; path: string; field?: string; mime?: string; onSuccess?: ActionRef; onError?: ActionRef }
   // --- local state ---
   | { kind: "setState"; path: string; value: unknown }
   | { kind: "toggleState"; path: string }
@@ -3338,6 +3362,8 @@ export type BarcodeType = (typeof BARCODE_TYPES)[number];
 /** `Camera`: the viewfinder, and the code scanner. It never asks for the permission itself — the screen draws its
  *  own card first (the children), and `requestPermission` asks. */
 export interface CameraProps {
+  /** A picture every this many ms, by itself, each one `onComplete` (CAMERA_EVERY_CAPABILITY; 3000 at least). */
+  everyMs?: number;
   mode?: "photo" | "scan";
   facing?: "back" | "front";
   zoom?: number;

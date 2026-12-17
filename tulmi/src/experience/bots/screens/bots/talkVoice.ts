@@ -180,6 +180,8 @@ function liveActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
     // THE VOICE KEY: a fresh conversation is live first, whatever the last one fell back to.
     vTap: cond({ truthy: P("card") }, setState(P("card"), false), seq(setState(MIC_ASK, false), setState(MODE, "rt"), mic("vCall", askFirst))),
     vCall: seq(setState(P("card"), false), live(false)) as ActionSpec,
+    // "HEY XO" (the screen's `wake`): called by name, the conversation starts as the key would start it, and answers what came with it.
+    vWake: seq(setState(P("card"), false), setState(MODE, "rt"), mic("vCall", askFirst)) as ActionSpec,
     vResume: seq(setState(P("card"), false), live(true)) as ActionSpec,
     // The live part could not start, or broke: the turns take over and listen at once.
     vFallback: seq(setState(MODE, "turns"), mic("vListen", askFirst)) as ActionSpec,
