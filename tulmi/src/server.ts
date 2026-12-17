@@ -206,7 +206,8 @@ import { registerEditRoutes } from "./routes/writing/edit.js";
 import { registerAskRoutes } from "./routes/ask/ask.js";
 import { registerAgentRoutes } from "./routes/ask/agent.js";
 import { registerSpeakRoutes } from "./routes/writing/speak.js";
-import { registerAskVoiceRoutes } from "./routes/ask/voice.js";
+import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
+import { registerRelaySurfaces, relay } from "./agent/relay.js";
 import { registerPersonalityRoutes } from "./routes/account/personality.js";
 import { registerAppScreenRoutes } from "./routes/app/appScreens.js";
 import { registerProfileRoutes } from "./routes/account/profile.js";
@@ -1078,8 +1079,12 @@ registerAssistantRoutes(app, {
   record: (user, result) => recordUsage({ user, source: "agent", audioSeconds: 0, words: result.words, model: result.model ?? "rules" }),
 });
 registerSpeakRoutes(app, { rateLimit: AUTHED_RL, tooLong, cfg });
-// Ask's own voice: feelings and the sounds people make, in a voice of the opposite gender (routes/ask/voice.ts).
-registerAskVoiceRoutes(app, { rateLimit: AUTHED_RL, cfg });
+// Ask's own voice: feelings and the sounds people make, in a voice of the opposite gender (routes/ask/voice.ts). One voice and
+// one daily allowance for both ways in: this route (an app that plays it itself), and the relay (an app that plays it through
+// its surfaces: agent/relay.ts, which also carries lessons and commands to apps built before them).
+const askSay = makeAskVoice({ cfg });
+registerAskVoiceRoutes(app, { rateLimit: AUTHED_RL, cfg, say: askSay });
+registerRelaySurfaces(relay(), (user, text, format) => askSay(user, text, format, (why) => app.log.warn({ askVoice: why }, "ask voice failed")));
 registerPersonalityRoutes(app, { rateLimit: AUTHED_RL, personalityProblem, tooLong });
 
 // Register an Expo push token for the current user (every launch and every

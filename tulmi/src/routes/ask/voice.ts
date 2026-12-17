@@ -54,7 +54,14 @@ export interface AskVoiceDeps {
   gender?: (user: AuthedUser) => Promise<Gender | undefined>;
 }
 
-export function registerAskVoiceRoutes(app: FastifyInstance, deps: AskVoiceDeps): void {
+/** What saying one sentence in Ask's voice gave: the audio, or why not (400 nothing to say, 429 the day's allowance, 502 failed). */
+export type AskVoiceResult = { audio: Buffer; contentType: string } | { status: 400 | 429 | 502; code: string; message: string };
+
+/**
+ * ASK'S VOICE, FOR ANY WAY IN: this route, and the relay for an app that speaks through its surfaces (agent/relay.ts).
+ * The model, the voice for the person, the day's allowance and the feelings or words alone, all decided here once.
+ */
+export function makeAskVoice(deps: Pick<AskVoiceDeps, "cfg" | "speak" | "gender">) {
   const { cfg } = deps;
   const speak = deps.speak ?? synthesize;
   const gender = deps.gender ?? (async (u: AuthedUser) => (await getProfile(u).catch(() => null))?.gender);
@@ -70,27 +77,36 @@ export function registerAskVoiceRoutes(app: FastifyInstance, deps: AskVoiceDeps)
     return g;
   };
 
+  return async function say(user: AuthedUser, raw: string, format: "mp3" | "opus" = "mp3", onError?: (why: string) => void): Promise<AskVoiceResult> {
+    const model = cfg.ASK_VOICE_MODEL;
+    // The feelings and sounds for a model that makes them; the words alone for one that would read them out.
+    const text = (readsTags(model) ? spokenText(raw) : shownText(raw)).slice(0, MAX_CHARS);
+    if (!text) return { status: 400, code: "bad_request", message: "Nothing to say" };
+    if (!allowance.take(user.id, text.length, cfg.ASK_VOICE_DAILY_CHARS)) {
+      return { status: 429, code: "ask_voice_allowance", message: "Ask's voice is resting for today" };
+    }
+    try {
+      const out = await speak({ text, model, voice: askVoiceFor(await genderOf(user), cfg), format });
+      if (out.usd !== undefined) addCostUsd(out.usd);
+      return { audio: out.audio, contentType: out.contentType };
+    } catch (err) {
+      // The reason only, never the words.
+      onError?.((err as Error)?.message ?? "unknown");
+      return { status: 502, code: "ask_voice_failed", message: "The voice did not answer" };
+    }
+  };
+}
+
+export function registerAskVoiceRoutes(app: FastifyInstance, deps: AskVoiceDeps & { say?: ReturnType<typeof makeAskVoice> }): void {
+  const say = deps.say ?? makeAskVoice(deps);
   app.post("/v1/agent/voice", { config: deps.rateLimit }, async (req, reply) => {
     const user = await resolveUser(req.headers["authorization"]);
     if (!user) return unauthorized(reply);
     const raw = String((req.body as { text?: unknown } | null)?.text ?? "").trim();
     if (!raw) return reply.code(400).send({ code: "bad_request", message: "Missing 'text'" });
     if (raw.length > MAX_CHARS) return reply.code(413).send({ code: "bad_request", message: "Too long" });
-    const model = cfg.ASK_VOICE_MODEL;
-    // The feelings and sounds for a model that makes them; the words alone for one that would read them out.
-    const text = readsTags(model) ? spokenText(raw) : shownText(raw);
-    if (!text) return reply.code(400).send({ code: "bad_request", message: "Nothing to say" });
-    if (!allowance.take(user.id, text.length, cfg.ASK_VOICE_DAILY_CHARS)) {
-      return reply.code(429).send({ code: "ask_voice_allowance", message: "Ask's voice is resting for today" });
-    }
-    try {
-      const out = await speak({ text, model, voice: askVoiceFor(await genderOf(user), cfg), format: "mp3" });
-      if (out.usd !== undefined) addCostUsd(out.usd);
-      return reply.header("content-type", out.contentType).header("cache-control", "no-store").send(out.audio);
-    } catch (err) {
-      // The reason only, never the words.
-      req.log.warn({ askVoice: (err as Error)?.message ?? "unknown" }, "ask voice failed");
-      return reply.code(502).send({ code: "ask_voice_failed", message: "The voice did not answer" });
-    }
+    const out = await say(user, raw, "mp3", (why) => req.log.warn({ askVoice: why }, "ask voice failed"));
+    if ("status" in out) return reply.code(out.status).send({ code: out.code, message: out.message });
+    return reply.header("content-type", out.contentType).header("cache-control", "no-store").send(out.audio);
   });
 }

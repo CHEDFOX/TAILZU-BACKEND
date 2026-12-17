@@ -489,6 +489,12 @@ export interface SinkHooks {
   beforeEnd?(terminal: AgentEvent, code?: string): AgentEvent | null;
   /** Every event, as it is written. */
   seen?(e: AgentEvent): void;
+  /**
+   * An event that goes another way to this device: true, and it is not written into the stream. The agent route uses it for
+   * what an app without its own support for it gets through the person's surfaces instead (agent/relay.ts). Never a
+   * terminal event: those always end the stream.
+   */
+  divert?(e: AgentEvent): boolean;
 }
 
 /**
@@ -554,7 +560,7 @@ export class EventSink {
       this.ending = e.t === "error" ? `error:${e.code}` : e.t === "action" ? `action:${e.kind}` : e.t === "device" ? `device:${e.tool}` : e.t;
       const before = this.hook(() => this.hooks.beforeEnd?.(e, this.code));
       if (before) this.send(before);
-    }
+    } else if (this.hook(() => this.hooks.divert?.(e)) === true) return;
     this.send(e);
   }
 
