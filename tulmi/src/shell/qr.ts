@@ -4,8 +4,9 @@
  *   qrOf(text) -> { size, modules }     the symbol, without its quiet zone: modules[y][x] true is dark
  *   qrPath(qr, quiet) -> string         one SVG path of the dark modules, in a viewBox of size + 2 * quiet
  *
- * ISO/IEC 18004 in byte mode at error correction level M, versions 1 to 10 (up to 213 bytes: a UPI link is about 120), the mask
- * with the lowest penalty. Small and dependency-free; tests/bots-shell.test.ts checks it against the standard's own sample.
+ * ISO/IEC 18004 in byte mode at error correction level M (or H, which still reads with about 30% of the symbol covered: a face
+ * drawn over its middle, shell/qrFace.ts), versions 1 to 10 (up to 213 bytes at M: a UPI link is about 120), the mask with the
+ * lowest penalty. Small and dependency-free; tests/bots-shell.test.ts checks it against the standard's own sample.
  */
 
 /** Level M: per version, the error-correction codewords per block, and the blocks as [count, data codewords]. */
@@ -14,9 +15,17 @@ const M: Array<{ ec: number; blocks: Array<[number, number]> }> = [
   { ec: 24, blocks: [[2, 43]] }, { ec: 16, blocks: [[4, 27]] }, { ec: 18, blocks: [[4, 31]] }, { ec: 22, blocks: [[2, 38], [2, 39]] },
   { ec: 22, blocks: [[3, 36], [2, 37]] }, { ec: 26, blocks: [[4, 43], [1, 44]] },
 ];
+/** Level H: as M, for a symbol that must still read with part of it drawn over. */
+const H: Array<{ ec: number; blocks: Array<[number, number]> }> = [
+  { ec: 17, blocks: [[1, 9]] }, { ec: 28, blocks: [[1, 16]] }, { ec: 22, blocks: [[2, 13]] }, { ec: 16, blocks: [[4, 9]] },
+  { ec: 22, blocks: [[2, 11], [2, 12]] }, { ec: 28, blocks: [[4, 15]] }, { ec: 26, blocks: [[4, 13], [1, 14]] },
+  { ec: 26, blocks: [[4, 14], [2, 15]] }, { ec: 24, blocks: [[4, 12], [4, 13]] }, { ec: 28, blocks: [[6, 15], [2, 16]] },
+];
+export type QrLevel = "M" | "H";
+const LEVELS = { M: { table: M, bits: 0b00 }, H: { table: H, bits: 0b10 } } as const;
 const ALIGN: number[][] = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
 
-export interface Qr { version: number; mask: number; size: number; modules: boolean[][] }
+export interface Qr { version: number; mask: number; size: number; modules: boolean[][]; level?: QrLevel }
 
 // ------------------------------------------------------------------ Reed-Solomon over GF(256), x^8 + x^4 + x^3 + x^2 + 1
 
@@ -48,8 +57,8 @@ function ecOf(data: number[], n: number): number[] {
 
 // ------------------------------------------------------------------ the symbol
 
-function codewords(bytes: number[], version: number): number[] {
-  const spec = M[version - 1]!;
+function codewords(bytes: number[], version: number, level: QrLevel = "M"): number[] {
+  const spec = LEVELS[level].table[version - 1]!;
   const dataLen = spec.blocks.reduce((n, [c, d]) => n + c * d, 0);
   const bits: number[] = [];
   const put = (v: number, len: number) => { for (let i = len - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
@@ -79,7 +88,7 @@ const MASKS: Array<(x: number, y: number) => boolean> = [
   (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0,
 ];
 
-function build(words: number[], version: number, mask: number): boolean[][] {
+function build(words: number[], version: number, mask: number, level: QrLevel = "M"): boolean[][] {
   const size = 17 + 4 * version;
   const mod: boolean[][] = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
   const fn: boolean[][] = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
@@ -100,8 +109,8 @@ function build(words: number[], version: number, mask: number): boolean[][] {
     if ((ax === 6 && ay === 6) || (ax === 6 && ay === size - 7) || (ax === size - 7 && ay === 6)) continue;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
   }
-  // Format (level M = 00, then the mask), BCH(15,5), masked with 0x5412.
-  const fdata = mask;
+  // Format (the level's two bits, M 00 or H 10, then the mask), BCH(15,5), masked with 0x5412.
+  const fdata = (LEVELS[level].bits << 3) | mask;
   let rem = fdata;
   for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
   const fbits = ((fdata << 10) | rem) ^ 0x5412;
@@ -172,22 +181,23 @@ function penalty(m: boolean[][]): number {
 }
 
 /** The smallest version that holds `text` (UTF-8 bytes); null when it is longer than version 10 holds. `mask` forces one (tests). */
-export function qrOf(text: string, o: { mask?: number; version?: number } = {}): Qr | null {
+export function qrOf(text: string, o: { mask?: number; version?: number; level?: QrLevel } = {}): Qr | null {
   const bytes = [...Buffer.from(text, "utf8")];
+  const level = o.level ?? "M";
   let version = 0;
   for (let v = o.version ?? 1; v <= 10; v++) {
-    const cap = M[v - 1]!.blocks.reduce((n, [c, d]) => n + c * d, 0) * 8 - 4 - (v <= 9 ? 8 : 16);
+    const cap = LEVELS[level].table[v - 1]!.blocks.reduce((n, [c, d]) => n + c * d, 0) * 8 - 4 - (v <= 9 ? 8 : 16);
     if (bytes.length * 8 <= cap) { version = v; break; }
   }
   if (!version) return null;
-  const words = codewords(bytes, version);
+  const words = codewords(bytes, version, level);
   let best: { mask: number; modules: boolean[][]; p: number } | null = null;
   for (const mask of o.mask !== undefined ? [o.mask] : [0, 1, 2, 3, 4, 5, 6, 7]) {
-    const modules = build(words, version, mask);
+    const modules = build(words, version, mask, level);
     const p = o.mask !== undefined ? 0 : penalty(modules);
     if (!best || p < best.p) best = { mask, modules, p };
   }
-  return { version, mask: best!.mask, size: 17 + 4 * version, modules: best!.modules };
+  return { version, mask: best!.mask, size: 17 + 4 * version, modules: best!.modules, level };
 }
 
 /** The dark modules as one SVG path (runs along each row), offset by the quiet zone. */

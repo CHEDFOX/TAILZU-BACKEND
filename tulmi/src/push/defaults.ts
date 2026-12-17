@@ -102,6 +102,13 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.ops_alert.enabled": true,
     "push.ops_alert.screenId": "home",
     "push.routine_failed.screenId": "bots.routines",
+    // Asked on the phone, done on the computer (src/computer): how it went. The push carries data.taskId and opens Talk.
+    "push.computer_task_done.enabled": true,
+    "push.computer_task_done.screenId": "bots.talk",
+    "push.computer_task_failed.enabled": true,
+    "push.computer_task_failed.screenId": "bots.talk",
+    "push.computer_task_needs.enabled": true,
+    "push.computer_task_needs.screenId": "bots.talk",
 
     // Xode's jobs (src/code/jobs, docs/code-router.md): paid compute needs a yes, a job is
     // waiting for a computer, its changes need a yes to be committed, it moved to another place, it
@@ -323,6 +330,12 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.routine_done.body": "{line}",
     "push.routine_failed.title": "Routine paused: {task}",
     "push.routine_failed.body": "{bot} couldn't do it 3 times in a row. {line}",
+    "push.computer_task_done.title": "Done on your computer",
+    "push.computer_task_done.body": "{task}. {line}",
+    "push.computer_task_failed.title": "Not done on your computer",
+    "push.computer_task_failed.body": "{task}. {line}",
+    "push.computer_task_needs.title": "Your computer needs a yes",
+    "push.computer_task_needs.body": "{task}. {line}",
     "push.mail_needs_you.title": "{business}",
     "push.mail_needs_you.body": "{what} needs your answer.",
     "push.mail_urgent.title": "{business}: urgent",
@@ -381,6 +394,7 @@ export const EVENT_PUSH_KINDS = [
   "plan_share_ask", "plan_share_on",
   "plan_reminder", ...PLAN_KIND_IDS, ...CALL_KIND_IDS,
   "routine_done", "routine_failed",
+  "computer_task_done", "computer_task_failed", "computer_task_needs",
   "mail_needs_you", "mail_urgent", "mail_paused", "room_waiting",
   "meet_ready", "meet_waiting", "meet_failed",
   "inperson_ready", "inperson_failed",

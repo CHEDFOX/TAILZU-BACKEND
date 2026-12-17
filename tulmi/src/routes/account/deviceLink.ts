@@ -23,6 +23,21 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { CODE_RE, defaultDeviceLinks, LINK_TTL_MS, normalizeCode, showCode, TOKEN_RE, type DeviceLinks, type LinkRef } from "../../auth/deviceLink.js";
 import { qrOf, qrPath } from "../../shell/qr.js";
+import { qrFace } from "../../shell/qrFace.js";
+import { getConfig } from "../../config.js";
+
+/**
+ * THE SIGN-IN CODE AS DRAWN (SIGNIN_QR_STYLE): the plain code, or Blip in it (shell/qrFace.ts: "classic" his face in the middle,
+ * "face" the code as his head). The window draws whichever it is sent the same way, so the choice is the server's alone.
+ */
+function signInQr(url: string): { size: number; path: string } | null {
+  // The plain code wherever the setting cannot be read (a server in a test, with only part of its configuration).
+  let style: "plain" | "classic" | "face" = "plain";
+  try { style = getConfig().SIGNIN_QR_STYLE; } catch { /* plain */ }
+  if (style === "plain") { const q = qrOf(url); return q ? { size: q.size + 8, path: qrPath(q, 4) } : null; }
+  const q = qrOf(url, { level: "H" });
+  return q ? qrFace(q, style) : null;
+}
 
 /** Where the QR's link points: a host the phone app claims (associatedDomains, intentFilters), serving /s/* (AASA). */
 const LINK_ORIGIN = (process.env.DEVICE_LINK_ORIGIN || "https://app.x0bot.com").replace(/\/+$/, "");
@@ -83,11 +98,11 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
     const cli = b.kind === "cli";
     const made = await links.create({ kind: cli ? "cli" : "app", deviceName: b.deviceName, platform: b.platform, ip: req.ip, userAgent: typeof ua === "string" ? ua : null });
     const url = linkUrl(made.token);
-    const qr = qrOf(url);
+    const qr = signInQr(url);
     noStore(reply);
     return {
       token: made.token, secret: made.secret, code: showCode(made.code), url,
-      ...(qr ? { qr: { size: qr.size + 8, path: qrPath(qr, 4) } } : {}),
+      ...(qr ? { qr } : {}),
       expiresAt: made.expiresAt, ttlMs: LINK_TTL_MS, pollMs: POLL_MS,
       ...(cli ? { deviceUrl: devicePageUrl(), deviceUrlWithCode: devicePageUrl(made.code) } : {}),
     };

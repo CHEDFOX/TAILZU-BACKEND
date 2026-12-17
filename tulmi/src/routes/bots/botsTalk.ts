@@ -27,6 +27,8 @@
  *
  * So nothing about how a message is answered lives here, and turning this off leaves every other way in exactly as it was.
  */
+import { computerTask } from "../../computer/intent.js";
+import { computerTasks } from "../../computer/index.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError, type Bots } from "../../bots/index.js";
@@ -118,6 +120,8 @@ export type TalkPictures = PicturePort;
 
 /** Who answers with a picture: the cinema bot, as itself. */
 const PICTURE_BY: TurnBy = { slug: "cinema", name: "Kutt", color: botLook("cinema").color };
+/** Talk's own answer for a task handed to the computer (src/computer). */
+const COMPUTER_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
 
 /** How much of a turn the door is told: enough to know what was asked and answered, never the whole of a long answer. */
 const TOLD_CHARS = 500;
@@ -324,6 +328,21 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // With no words of their own (or only "/plan"), the bot is told what came, so the file is the question.
       const message = read.message || (files.length ? filesLine(files) : "");
       if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });
+
+      // ASKED ON THE PHONE, DONE ON THE COMPUTER ("open Spotify on my laptop", "laptop pe report bhej do"): handed to the person's
+      // computer (src/computer), read off the words alone, with no model. On now, its card there starts it in a few seconds unless
+      // they stop it; off, it waits, and the computer asks first the next time it is on. The phone is told how it went (a push).
+      const pcGoal = !files.length && !asker && !read.forName && b.device !== "desktop" ? computerTask(read.message || said) : null;
+      if (pcGoal) {
+        const made = await computerTasks().create(s.user.id, pcGoal, "phone");
+        const text = "full" in made
+          ? "Your computer already has twenty things waiting from you. Let it catch up first."
+          : made.online
+            ? `On it. Your computer's on, so I'm starting “${pcGoal}” there now. You've got a few seconds to stop me on the screen.`
+            : `Your computer's off. The moment it's on I'll ask you there, then I'll do “${pcGoal}”. I'll tell you here when it's done.`;
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text, by: COMPUTER_BY, ...(session ? { session } : {}) });
+        return reply.send(answer({ turns, shell: { bot: COMPUTER_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
+      }
 
       // A PICTURE, ASKED FOR: made by the picture engine and kept as the cinema bot's answer, with the picture on its turn.
       // Read off the words alone (botsBots/pictureAsk.ts, no model), and narrowly, because a picture costs money.
