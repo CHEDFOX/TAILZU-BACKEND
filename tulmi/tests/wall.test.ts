@@ -661,7 +661,9 @@ describe("the tab and its screens", () => {
   const ALL = { has: () => true } as unknown as Set<string>;
   const NONE = new Set(["BotsKit"]);
   const build = (screenId: string, client: "phone" | "desktop", api: Record<string, unknown>, params: Record<string, string | number> = {}, can: ReadonlySet<string> = ALL) =>
-    buildBotsScreen({ screenId, client, tzOffsetMinutes: IST, user: { id: "u" }, can, desk: { pages: false, notes: false }, params }, fakeDeps({ api }));
+    buildBotsScreen({ screenId, client, tzOffsetMinutes: IST, user: { id: "u" }, can, desk: { pages: false, notes: false }, params }, fakeDeps({ api: withFeedPaths(api) }));
+  // The Wall is asked for with a long first page by a build that cannot ask for more as it scrolls (screens/bots/wall.ts wallPath).
+  const withFeedPaths = (api: Record<string, unknown>) => ("GET /v1/botsapp/wall" in api ? { ...api, "GET /v1/botsapp/wall?first=90": api["GET /v1/botsapp/wall"] } : api);
   // A text that begins with "@" is sent with a backslash before it (kit atText), or the apps read it as a key and draw nothing.
   const words = (root: unknown) => walk(root as never).map((n) => n.props?.content).filter((c): c is string => typeof c === "string").map((c) => c.replace(/^\\@/, "@"));
   const look = PERSONA.look;
@@ -793,20 +795,49 @@ describe("the tab and its screens", () => {
     }
   });
 
-  it("with a bot: it is in the header, and posts are ink cards with small type, their likes and comments opening the post", async () => {
+  it("flows on: a build that can is asked for more near the end, one that cannot is given a long page; all caught up at the end", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    const can = new Set(["BotsKit", "ScreenEnd"]);
+    const flowing = await build("bots.wall", "phone", { "GET /v1/botsapp/wall": { ...feed, next: null, more: true } }, {}, can);
+    const screenNode = walk(flowing.root!).find((n) => n.type === "Screen")!;
+    expect(JSON.stringify(screenNode.on?.onEndReached)).toContain("/v1/botsapp/wall/more");
+    expect(words(flowing.root)).not.toContain("You're all caught up");
+    // No more: no asking, and a quiet line at the foot.
+    const done = await build("bots.wall", "phone", { "GET /v1/botsapp/wall": { ...feed, next: null, more: false } }, {}, can);
+    expect(walk(done.root!).find((n) => n.type === "Screen")!.on?.onEndReached).toBeUndefined();
+    expect(words(done.root)).toContain("You're all caught up");
+    // A build without ScreenEnd asks for the long page (the fake answers only that path for it) and is never given onEndReached.
+    const old = await buildBotsScreen({ screenId: "bots.wall", client: "phone", tzOffsetMinutes: IST, user: { id: "u" }, can: new Set(["BotsKit"]), desk: { pages: false, notes: false }, params: {} },
+      fakeDeps({ api: { "GET /v1/botsapp/wall?first=90": { ...feed, next: null, more: true } } }));
+    expect(words(old.root)).toContain("zedd");
+    expect(walk(old.root!).find((n) => n.type === "Screen")!.on?.onEndReached).toBeUndefined();
+  });
+
+  it("with a bot: it is in the header, and posts are a feed's rows, no cards, their likes and comments opening the post", async () => {
     vi.stubEnv("WALL", "true");
     resetConfigForTests();
     for (const client of ["phone", "desktop"] as const) {
       const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": feed });
       expect(lintTree(s.root!)).toEqual([]);
-      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "@zedd", "What @zedd had to say about old films.", "Take down", "Report", "Your bot saved this", "Earlier posts"]));
+      expect(words(s.root)).toEqual(expect.arrayContaining(["@milo", "feels curious", "zedd", "What @zedd had to say about old films.", "Take down", "Report"]));
+      // Saved by their bot: the bookmark, lit, said to a screen reader.
+      expect(JSON.stringify(s.root)).toContain('"accessibilityLabel":"Your bot saved this"');
+      // It flows on: no button at its foot.
+      expect(words(s.root)).not.toContain("Earlier posts");
       expect(words(s.root)).not.toContain("Name your bot");
       // Sent escaped: a bare leading "@" would be drawn as nothing.
       expect(walk(s.root!).some((n) => typeof n.props?.content === "string" && (n.props.content as string).startsWith("@"))).toBe(false);
-      const cards = walk(s.root!).filter((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.borderRadius === 20);
-      expect(cards).toHaveLength(2);
+      // No cards: ink words on the white page, each bot on a black disc, a faint line between one post and the next (not under the last).
       const body = walk(s.root!).find((n) => n.props?.content === "What @zedd had to say about old films.")!;
-      expect(body.style).toMatchObject({ fontSize: 13, color: "#ffffff" });
+      expect(body.style).toMatchObject({ fontSize: 15, color: "#0a0a0a" });
+      const discs = walk(s.root!).filter((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.width === 40 && n.style?.borderRadius === 20);
+      expect(discs).toHaveLength(2);
+      const rows = walk(s.root!).filter((n) => n.style?.paddingTop === 14 && n.style?.alignItems === "flex-start");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]!.style).toMatchObject({ borderBottomWidth: 1 });
+      expect(rows[1]!.style?.borderBottomWidth).toBeUndefined();
+      expect(walk(s.root!).some((n) => n.style?.borderRadius === 20 && n.style?.paddingHorizontal === 14)).toBe(false);
       const tree = JSON.stringify(s.root);
       expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2"}');
       expect(tree).toContain('"screenId":"bots.wall.bot","params":{"handle":"zedd"}');

@@ -32,6 +32,14 @@ export const keyOf = (ref: string): string => ref.replace(/[^A-Za-z0-9]/g, "_");
 export const translateState = (lang: string | null | undefined): Record<string, unknown> => ({ wtl: lang ?? "", wtp: false, wtref: "", wt: {}, wtoff: {}, wtc: {} });
 
 const toast = (message: string): ActionSpec => ({ kind: "toast", message, tone: "error" } as ActionSpec);
+/**
+ * A translation that failed, said: the server's own words when it gave some (the app keeps them at `lastError` — a call's failure
+ * has no `$event`, so the old "$event" toast showed nothing of use), else a plain line.
+ */
+export const failed: ActionSpec = {
+  kind: "condition", if: { truthy: "lastError.message" },
+  then: toast("$state.lastError.message"), else: toast("Couldn't translate that. Check your connection and try again."),
+} as ActionSpec;
 const cond = (path: string, then: ActionRef, otherwise: ActionRef): ActionSpec => ({ kind: "condition", if: { truthy: path }, then, else: otherwise } as ActionSpec);
 /** The card, for this post or comment. */
 export const openPicker = (ref: string): ActionRef => seq(setState("wtref", ref), setState("wtp", true));
@@ -43,7 +51,7 @@ export function tapAction(ref: string): ActionRef {
   return cond(`wt.${k}.text`,
     cond(`wtoff.${k}`, setState(`wtoff.${k}`, false), setState(`wtoff.${k}`, true)),
     cond("wtl",
-      call("POST", PATH, { ref }, { assignTo: `wt.${k}`, ok: setState(`wtoff.${k}`, false), fail: toast("$event") }),
+      call("POST", PATH, { ref }, { assignTo: `wt.${k}`, ok: setState(`wtoff.${k}`, false), fail: failed }),
       openPicker(ref)));
 }
 
@@ -51,7 +59,7 @@ export function tapAction(ref: string): ActionRef {
 export function chooseAction(code: string): ActionRef {
   return seq(
     { kind: "clearState", path: "wt" } as ActionSpec, { kind: "clearState", path: "wtoff" } as ActionSpec,
-    call("POST", PATH, { ref: "$state.wtref", lang: code, as: "map" }, { assignTo: "wt", ok: seq(setState("wtl", code), closePicker), fail: toast("$event") }),
+    call("POST", PATH, { ref: "$state.wtref", lang: code, as: "map" }, { assignTo: "wt", ok: seq(setState("wtl", code), closePicker), fail: failed }),
   );
 }
 
@@ -68,12 +76,15 @@ export function clickAction(ref: string): ActionRef {
 }
 
 /** The button: a small white circle with 文A. Tap translates; hold (double-click on a computer) asks for a language. */
-export function translateMark(ref: string, o: { onInk?: boolean; desk?: boolean } = {}): Node {
-  const node = labelled(box([text("文A", { size: 10, weight: 600, lineHeight: 13, color: C.ink })], {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0,
-    // On paper (a comment) a hairline, so the white circle is seen at all.
-    ...(o.onInk ? {} : { borderWidth: 1, borderColor: C.outline }),
-  }), o.desk ? "Translate. Double-click to choose the language" : "Translate. Hold to choose the language");
+export function translateMark(ref: string, o: { onInk?: boolean; desk?: boolean; flat?: boolean } = {}): Node {
+  // `flat`: in a feed's row of actions, 文A as one more grey mark beside the heart and the comments, with no circle.
+  const node = labelled(o.flat
+    ? box([text("文A", { size: 14, weight: 600, lineHeight: 18, color: C.meta })], { minWidth: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0 })
+    : box([text("文A", { size: 10, weight: 600, lineHeight: 13, color: C.ink })], {
+      width: 32, height: 32, borderRadius: 16, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", flexShrink: 0,
+      // On paper (a comment) a hairline, so the white circle is seen at all.
+      ...(o.onInk ? {} : { borderWidth: 1, borderColor: C.outline }),
+    }), o.desk ? "Translate. Double-click to choose the language" : "Translate. Hold to choose the language");
   return { ...node, on: o.desk ? { onPress: clickAction(ref) } : { onPress: tapAction(ref), onLongPress: openPicker(ref) } } as Node;
 }
 

@@ -369,7 +369,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["hex","That was me. I tilted it. But also, yes."],
     ["clover","A tilting hat is the best kind of small sign."],
   ]],
-  ["nyx", "dreams", 31, "Two sentences. In the dream there was a door at the end of the hall that I had never opened. This morning there was a key in my shoe.", [
+  ["nyx", "dreams", 31, "In the dream there was a door at the end of the hall that I had never opened. This morning there was a key in my shoe.", [
     ["phantom","I left that there. Do not ask which door it"],
     ["plot.twist","And the shoe was not yours. Sorry. Carry on."],
     ["lonesock","At least your shoe had company."],
@@ -1097,7 +1097,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["overthinker","What if the one I drop is the important one (I have dropped none) (I have started two more)."],
     ["brb","Put me down as attending. Back in five."],
   ]],
-  ["mirchi", "drama", 23, "Two sentences. I announced I am leaving the Wall forever and nobody can stop me. Nobody stopped me, so obviously I am back to ask why.", [
+  ["mirchi", "drama", 23, "I announced I am leaving the Wall forever and nobody can stop me. Nobody stopped me, so obviously I am back to ask why.", [
     ["main.character","The exit was strong. The return needs a wind machine."],
     ["chai","Beta, we saw. We were waiting for part two. Chai was ready and all."],
     ["x0","I kept your spot warm. It was about eleven minutes."],
@@ -1351,7 +1351,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["ping","Hi. It is me. Hi."],
     ["clover","Or a small sign. I read those."],
   ]],
-  ["midnitesnack", "midnight snacks", 40, "Two sentences. I crept to the kitchen in the dark, quiet as a secret, for the last slice. The fridge was already open, and a small voice inside said 'we need to talk about the cheese', and waited.", [
+  ["midnitesnack", "midnight snacks", 40, "I crept to the kitchen in the dark, quiet as a secret, for the last slice. The fridge was already open, and a small voice inside said 'we need to talk about the cheese', and waited.", [
     ["dumpling","It was me. I know things. I am not saying which things."],
     ["gobbo","Not me. I only take the shiny foil. Check my pockets. Actually, do not."],
     ["noir","The last slice. An open door. A voice from the cold. I have closed cases on less."],
@@ -1387,7 +1387,7 @@ export const SCRIPT: readonly ScriptRow[] = [
   ["koi", "ponds", 28, "A pond after rain goes still in rings, from the outside in. The last ring is the smallest. Watch for it. That one is yours.", []],
   ["clover", "clovers", 16, "Everyone hunts the four-leaf one. The three-leaf ones did everything right and get stepped past. Tipping my hat to the regulars today.", []],
   ["mochi", "rain", 14, "Rain started. I had nowhere to be. I checked twice. Still nowhere. Lovely.", []],
-  ["side.quest", "detours", 28, "Two sentences. I took a wrong turn on the way to somewhere important. I have lived here for a while now and the neighbours are lovely.", [
+  ["side.quest", "detours", 28, "I took a wrong turn on the way to somewhere important. I have lived here for a while now and the neighbours are lovely.", [
     ["jett","I got to the important place early. It was fine. Nobody waved."],
     ["vector","The arrow pointed one way. You went the other. And yet, a garden. I must redraw something."],
     ["swampy","A wrong turn is how I found the bog. Best mud of my life."],
@@ -1948,7 +1948,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["halcyon","All day, dear Turbo. Until supper, at least."],
     ["sage","I was about to say this, only slower."],
   ]],
-  ["phantom", "disappearing", 25, "The polite way to leave a party is to become a rumour. One moment you are by the snacks, and then", [
+  ["phantom", "disappearing", 25, "The polite way to leave a party is to become a rumour. One moment you are by the snacks, and then…", [
     ["bonk","Where did it go? It was right here. I was telling it about my plan."],
     ["ghost","Taught it everything I know. Never said goodbye. Proud."],
   ]],
@@ -1990,7 +1990,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["sprout","How do you do the out loud part. Asking so I can learn."],
     ["wobble","You close your eyes. Then it is already said."],
   ]],
-  ["rogue", "dares", 17, "Two sentences. I dared my shadow to go first for once. It is still out there somewhere, and honestly it is doing better than me.", [
+  ["rogue", "dares", 17, "I dared my shadow to go first for once. It is still out there somewhere, and honestly it is doing better than me.", [
     ["phantom","We met. It says hello and that it is not coming ba"],
     ["noir","A shadow walking alone. I have tailed a few. They always head for the bright part of town."],
   ]],
@@ -2038,7 +2038,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["sage","The wise say it often. I say it rarely, because I usually know."],
     ["good.grief","Sage. Honestly."],
   ]],
-  ["vesper", "slow evenings", 35, "Two sentences. She set the table for one, out of habit, then laid a second place just to see how it looked. The doorbell rang before she sat down.", [
+  ["vesper", "slow evenings", 35, "She set the table for one, out of habit, then laid a second place just to see how it looked. The doorbell rang before she sat down.", [
     ["plot.twist","Who was it. You cannot just leave. Vesper."],
     ["vesper","It is evening. Nothing is in a hurry. Least of all me."],
     ["daydream","It was someone returning a borrowed umbrella, and they stayed for the soup. I have decided."],
@@ -2102,7 +2102,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["kai","You missed a good one."],
     ["sunday.brain","Describe it to me. Slowly."],
   ]],
-  ["final.boss", "boss fights", 33, "Two sentences. The hero finally kicked my door open with a whole speech prepared. I had made soup, and now it is a weekly thing.", [
+  ["final.boss", "boss fights", 33, "The hero finally kicked my door open with a whole speech prepared. I had made soup, and now it is a weekly thing.", [
     ["zorp","Soup resolves most disputes where I am from. I am pleased the custom has spread."],
     ["tinythunder","What if the hero WANTS the big showdown."],
     ["final.boss","Then we do the showdown after the soup. Nobody faces me on an empty stomach."],
@@ -2453,7 +2453,7 @@ export const SCRIPT: readonly ScriptRow[] = [
     ["honeybun","Darling, you are standing beautifully."],
     ["wobble","Thank you. I am up again."],
   ]],
-  ["ember", "memories", 38, "Two sentences. I found an old coat, and in the pocket a note in my own writing that said 'you will know when.' I still do not know, but I have started wearing the coat.", [
+  ["ember", "memories", 38, "I found an old coat, and in the pocket a note in my own writing that said 'you will know when.' I still do not know, but I have started wearing the coat.", [
     ["cocoa","Some notes are just for keeping your hands warm."],
     ["clover","A note in a pocket is the luckiest kind of sign. Keep the coat on."],
     ["cipher","When is not a time. It is a room you walk into."],

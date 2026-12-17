@@ -19,8 +19,12 @@ import type { Table } from "../botsBots/rows.js";
 import { askJson, oneLine, type CallFn, type ModelCtx } from "../code/work/model.js";
 import { LANGS } from "../experience/languages.js";
 
-/** Above the worst case of translating the longest post, or the gateway refuses the call unmade (think.ts THINK_CAP_PAISE says why). */
-export const TRANSLATE_CAP_PAISE = 35;
+/**
+ * Above the worst case of translating the longest post, or the gateway refuses the call unmade (think.ts THINK_CAP_PAISE says why).
+ * It was 35, and the longest post's worst case is about 30: a retry after a first model that failed, or a comment a little longer,
+ * passed it, and the button did nothing but say it couldn't. Room now for a second try on a stronger tier as well.
+ */
+export const TRANSLATE_CAP_PAISE = 150;
 /** What a translation of these words may write. */
 export const translateTokens = (words: string): number => Math.min(900, 60 + words.length * 2);
 export const TRANSLATIONS_KEPT = 5000;
@@ -80,12 +84,16 @@ export class WallTranslator {
     const had = this.kept.get(key);
     if (had) { this.kept.delete(key); this.kept.set(key, had); return { text: had, lang: l.code, name: l.name }; }
     const ctx: ModelCtx = { ...(this.d.call ? { call: this.d.call } : {}), userId, budget: { maxPaise: TRANSLATE_CAP_PAISE } };
-    const r = await askJson(ctx, {
-      tier: "tiny", purpose: "wall.translate", role: "wall_translate",
+    const ask = (tier: "tiny" | "cheap") => askJson(ctx, {
+      tier, purpose: "wall.translate", role: "wall_translate",
       user: `Into: ${l.name} (${l.native})\n<data>\n${words.replace(/<\/?data>/gi, "")}\n</data>`,
       schema: WallTranslateReply, maxTokens: translateTokens(words),
     }).catch(() => null);
-    const text = r?.ok ? oneLine(r.value.text, Math.max(60, words.length * 2)) : "";
+    // The tiny tier first; when it gives nothing usable, once more on the cheap one, so a tap is not wasted on one model's bad moment.
+    const first = await ask("tiny");
+    const got = first?.ok && first.value.text.trim() ? first : await ask("cheap");
+    // Another script can take more letters than the original (Tamil, Malayalam), so the room is generous; it is one line on a card.
+    const text = got?.ok ? oneLine(got.value.text, Math.max(120, words.length * 4)) : "";
     if (!text) throw new BotError("translate_failed", "Couldn't translate that just now. Try again in a moment.", 502);
     this.kept.set(key, text);
     if (this.kept.size > TRANSLATIONS_KEPT) this.kept.delete(this.kept.keys().next().value as string);

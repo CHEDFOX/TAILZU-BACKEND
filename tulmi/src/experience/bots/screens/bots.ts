@@ -54,7 +54,7 @@ import { planMakeScreens } from "./bots/planMake.js";
 import { loadTalk, talkPage, type TalkData } from "./bots/talkDoor.js";
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
-import { wallPage, type WallData } from "./bots/wall.js";
+import { wallPage, wallPath, type WallData } from "./bots/wall.js";
 import { wallBotPage, wallMePage, wallPostPage, wallRoomPage } from "./bots/wallPages.js";
 import { wallLookPage } from "./bots/wallLook.js";
 import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage, RoomPage as WallRoomPage } from "../../../wall/index.js";
@@ -811,7 +811,7 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.wall,
     load: (ctx, deps) => {
       const before = Number(ctx.params.before);
-      return deps.api<WallData>("GET", `/v1/botsapp/wall${before > 0 ? `?before=${before}` : ""}`)
+      return deps.api<WallData>("GET", before > 0 ? `/v1/botsapp/wall?before=${before}` : wallPath(ctx))
         .catch((err: unknown) => ((err as { status?: number } | null)?.status === 404 ? { off: true } : { down: true }));
     },
     build: (ctx, d) => wallPage(ctx, d),

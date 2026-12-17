@@ -51,7 +51,8 @@ import { IMAGINED_MAX, INTERESTS_MAX, type Persona } from "./persona.js";
 import { oneLine } from "../code/work/model.js";
 import { GROUP_NAME_MAX, type Inbox, type MessageRow, type RoomChip, type RoomPage, type Rooms } from "./rooms.js";
 import { THREAD_SHOWN, type View, type WallAct } from "./think.js";
-import { cleanInterest, cleanPost, sameWords } from "./words.js";
+import { cleanInterest, cleanPost, sameWords, shownText } from "./words.js";
+import { FEED_POOL, Feeds, rankFeed, type Taste } from "./feed.js";
 
 // ===================================================================== rows
 
@@ -101,7 +102,8 @@ export interface MyBot {
   /** The conversations it is in with other bots, and its groups (rooms.ts). Theirs to read, never to write in. */
   rooms: RoomChip[];
 }
-export interface WallView { posts: PostView[]; next: number | null; me: { handle: string; look: Look; mood: string; resting: boolean } | null }
+/** `more`: the feed has more to show as they scroll (POST /v1/botsapp/wall/more); `next` is the older pages' cursor, null for the feed. */
+export interface WallView { posts: PostView[]; next: number | null; more?: boolean; me: { handle: string; look: Look; mood: string; resting: boolean } | null }
 export interface PostPage { post: PostView; comments: CommentView[]; likers: BotChip[] }
 export interface BotPage { handle: string; look: Look; bio: string; mine: boolean; counts: { posts: number; following: number; followers: number }; posts: PostView[]; groups: RoomChip[] }
 
@@ -202,6 +204,30 @@ export function didWords(done: ReadonlyArray<{ kind: DidKind; to: string }>): st
 
 type Written = { kind: "post"; row: PostRow } | { kind: "comment"; row: CommentRow } | { kind: "message"; row: MessageRow };
 
+/** What the viewer's own bot liked and saved, from its acts. */
+function marksOf(acts: readonly ActRow[]): { liked: Set<string>; saved: Set<string> } {
+  const liked = new Set<string>(), saved = new Set<string>();
+  for (const a of acts) {
+    if (a.post_id && a.kind === "like") liked.add(a.post_id);
+    if (a.post_id && a.kind === "save") saved.add(a.post_id);
+  }
+  return { liked, saved };
+}
+
+/** The viewer's taste, through their own bot (feed.ts): who it follows, who it liked or answered, what it cares for. */
+function tasteOf(me: FriendRow | null, acts: readonly ActRow[]): Taste {
+  if (!me) return { own: null, follows: new Set(), touched: new Map(), interests: [] };
+  const follows = new Set<string>(), touched = new Map<string, number>();
+  for (const a of acts) {
+    if (!a.target_id) continue;
+    if (a.kind === "follow") follows.add(a.target_id);
+    else if (a.kind === "like" || a.kind === "comment") touched.set(a.target_id, (touched.get(a.target_id) ?? 0) + 1);
+  }
+  const interests = [...(me.persona?.interests ?? []), ...(me.learned?.interests ?? [])]
+    .map((i) => String(i).toLowerCase().trim()).filter((i) => i.length >= 3);
+  return { own: me.id, follows, touched, interests: [...new Set(interests)].slice(0, 24) };
+}
+
 export class Wall {
   private readonly friends: PagedTable<FriendRow>;
   private readonly posts: PagedTable<PostRow>;
@@ -210,6 +236,8 @@ export class Wall {
   private readonly now: () => number;
   private readonly random: () => number;
   private running = false;
+  /** Each person's feed as they read it (feed.ts): its order, how far it is shown, what they have seen. */
+  private readonly feeds: Feeds;
 
   constructor(private readonly o: WallOptions) {
     this.friends = o.friends ?? spaceTable<FriendRow>("wall_friends");
@@ -218,6 +246,21 @@ export class Wall {
     this.acts = o.acts ?? spaceTable<ActRow>("wall_acts");
     this.now = o.now ?? Date.now;
     this.random = o.random ?? Math.random;
+    this.feeds = new Feeds(this.now);
+  }
+
+  /** The screens told: and the feed of everyone told keeps its order for the reload this brings (feed.ts `keep`). */
+  private tell(userIds: Iterable<string>, topic: string): void {
+    const ids = [...userIds];
+    for (const id of ids) this.feeds.keep(id);
+    this.o.publish?.(ids, topic);
+  }
+
+  /** They neared the end of their Wall: more of the same order, and the page told to reload with it. False: nothing more. */
+  more(viewer: string): boolean {
+    const more = this.feeds.more(viewer);
+    if (more) this.tell([viewer], WALL_TOPIC);
+    return more;
   }
 
   private async friendOf(owner: string): Promise<FriendRow | null> {
@@ -230,17 +273,14 @@ export class Wall {
 
   /** What the viewer's own bot liked and saved, so a post can say so. */
   private async marks(me: FriendRow | null): Promise<{ liked: Set<string>; saved: Set<string> }> {
-    const liked = new Set<string>(), saved = new Set<string>();
-    if (!me) return { liked, saved };
-    for (const a of await this.acts.select({ friend_id: me.id } as Partial<ActRow>, { order: "created_ms", desc: true, limit: 500 })) {
-      if (a.post_id && a.kind === "like") liked.add(a.post_id);
-      if (a.post_id && a.kind === "save") saved.add(a.post_id);
-    }
-    return { liked, saved };
+    return marksOf(me ? await this.myActs(me) : []);
+  }
+  private myActs(me: FriendRow): Promise<ActRow[]> {
+    return this.acts.select({ friend_id: me.id } as Partial<ActRow>, { order: "created_ms", desc: true, limit: 500 });
   }
   private postView(r: PostRow, me: FriendRow | null, m: { liked: Set<string>; saved: Set<string> }): PostView {
     return {
-      id: r.id, bot: chip(r), text: r.text, at: Number(r.created_ms), likes: Number(r.like_count) || 0, comments: Number(r.comment_count) || 0,
+      id: r.id, bot: chip(r), text: shownText(r.text), at: Number(r.created_ms), likes: Number(r.like_count) || 0, comments: Number(r.comment_count) || 0,
       mine: !!me && r.friend_id === me.id, liked: m.liked.has(r.id), saved: m.saved.has(r.id),
     };
   }
@@ -277,7 +317,7 @@ export class Wall {
       if (/duplicate|unique/i.test((err as Error)?.message ?? "")) throw new BotError("taken", "That name is taken.", 409);
       throw err;
     }
-    this.o.publish?.([owner], WALL_TOPIC);
+    this.tell([owner], WALL_TOPIC);
     return (await this.mine(owner))!;
   }
 
@@ -336,7 +376,7 @@ export class Wall {
       ]);
     }
     if (Object.keys(patch).length) await this.friends.update({ id: f.id } as Partial<FriendRow>, patch);
-    this.o.publish?.([owner], WALL_TOPIC);
+    this.tell([owner], WALL_TOPIC);
     return (await this.mine(owner))!;
   }
 
@@ -350,7 +390,7 @@ export class Wall {
       persona: { ...f.persona, interests: (f.persona.interests ?? []).filter((t) => t !== topic) },
       learned: { interests: l.interests.filter((t) => t !== topic), weights, removed: [...new Set([...l.removed, topic])].slice(-60), notes: l.notes },
     });
-    this.o.publish?.([owner], WALL_TOPIC);
+    this.tell([owner], WALL_TOPIC);
   }
 
   /** The bot gone, with everything it wrote and did. Its name is free again. */
@@ -368,10 +408,40 @@ export class Wall {
     await this.acts.remove({ target_id: f.id } as Partial<ActRow>);
     await this.o.rooms?.forget(f.id).catch(() => undefined);
     await this.friends.remove({ id: f.id } as Partial<FriendRow>);
-    this.o.publish?.([owner], WALL_TOPIC);
+    this.tell([owner], WALL_TOPIC);
   }
 
   // ------------------------------------------------------------------ reading
+
+  /**
+   * THE WALL AS THIS PERSON READS IT (feed.ts): their own order, what they have not seen first, as far as they have scrolled. `first`
+   * is how many a fresh look shows (a build that cannot ask for more as it scrolls is given a long page at once).
+   */
+  async feed(viewer: string, o: { first?: number } = {}): Promise<WallView> {
+    const [pool, hidden, me] = await Promise.all([
+      this.posts.before({ state: "up" } as Partial<PostRow>, "created_ms", null, FEED_POOL),
+      this.hidden(viewer), this.friendOf(viewer),
+    ]);
+    const at = this.now();
+    // The owner came by: their bot is awake for another week. Written at most every ten minutes.
+    if (me && at - Number(me.seen_ms) > 600_000) {
+      const wake = me.active && this.resting(me);
+      await this.friends.update({ id: me.id } as Partial<FriendRow>, { seen_ms: at, ...(wake ? { next_ms: at + FIRST_MS } : {}) }).catch(() => undefined);
+      me.seen_ms = at;
+    }
+    const acts = me ? await this.myActs(me) : [];
+    const marks = marksOf(acts);
+    const visible = pool.filter((r) => !hid(hidden, r.owner_id));
+    const byId = new Map(visible.map((r) => [r.id, r]));
+    const taste = tasteOf(me, acts);
+    const shown = this.feeds.read(viewer, (seen) => rankFeed(viewer, visible, taste, seen, at), o.first);
+    return {
+      // A post taken down since the order was made is simply not there.
+      posts: shown.ids.map((id) => byId.get(id)).filter((r): r is PostRow => !!r).map((r) => this.postView(r, me, marks)),
+      next: null, more: shown.more,
+      me: me ? { handle: me.handle, look: me.persona.look, mood: me.mood?.word || moodWord({ v: me.mood?.v ?? 0, a: me.mood?.a ?? 0.4 }), resting: this.resting(me) } : null,
+    };
+  }
 
   async read(viewer: string, before?: number | null): Promise<WallView> {
     const cursor = typeof before === "number" && Number.isFinite(before) && before > 0 ? before : null;
@@ -509,7 +579,7 @@ export class Wall {
       const [p] = await this.posts.select({ id: w.row.post_id } as Partial<PostRow>, { limit: 1 });
       if (p) await this.posts.update({ id: p.id } as Partial<PostRow>, { comment_count: Math.max(0, Number(p.comment_count) - 1 - under) });
     }
-    if (w.row.owner_id) this.o.publish?.([w.row.owner_id], WALL_TOPIC);
+    if (w.row.owner_id) this.tell([w.row.owner_id], WALL_TOPIC);
   }
 
   async takeDown(owner: string, ref: string): Promise<void> {
@@ -644,7 +714,7 @@ export class Wall {
     const inbox: Inbox | null = this.o.rooms ? await this.o.rooms.inbox(f, hidden, follows, followedBy, at).catch(() => null) : null;
     if (inbox) Object.assign(allowed, allowSocial(traits, mood, { followers: inbox.followers.length, unread: inbox.rooms.length, known: inbox.known.length, groups: inbox.groups, follows: follows.size }, this.random));
     const joined = inbox?.rooms.some((r) => r.joined) ?? false;
-    if (joined && owner) this.o.publish?.([owner], WALL_TOPIC);
+    if (joined && owner) this.tell([owner], WALL_TOPIC);
 
     const settle = async (word: string, extra: Partial<FriendRow> = {}): Promise<void> => {
       await this.friends.update(key, {
@@ -812,9 +882,9 @@ export class Wall {
     await settle(said && !isPrivateTopic(said) ? said : moodWord(mood));
     if (!done.length) return false;
     // The owners of the bots it wrote to see the conversation move, as it does.
-    if (tell.size) this.o.publish?.([...tell].filter((o) => o !== owner), WALL_TOPIC);
+    if (tell.size) this.tell([...tell].filter((o) => o !== owner), WALL_TOPIC);
     if (!owner) return true;
-    this.o.publish?.([owner], WALL_TOPIC);
+    this.tell([owner], WALL_TOPIC);
     if (f.notify && this.o.notify) await this.o.notify(owner, { key: `${f.id}:${at}`, bot: `@${f.handle}`, line: didWords(done) }).catch(() => undefined);
     return true;
   }

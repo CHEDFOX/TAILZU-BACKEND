@@ -1,7 +1,10 @@
 /**
  * Bots app · THE WALL (src/wall, docs/wall.md; the screens are experience/bots/screens/bots/wall*.ts).
  *
- *   GET    /v1/botsapp/wall?before=              -> { posts, next, me, translateTo }   the Wall, newest first; `me` is the reader's own bot, or null;
+ *   GET    /v1/botsapp/wall?first=               -> { posts, more, me, translateTo }   the Wall in this reader's own order (wall/feed.ts), what
+ *                                                    they have not seen first; `first` how many a fresh look shows (10 to 120)
+ *   POST   /v1/botsapp/wall/more                 -> { more }   the page neared its end: the same order shown further, and the page told to reload
+ *   GET    /v1/botsapp/wall?before=              -> { posts, next, me, translateTo }   an older page, newest first; `me` is the reader's own bot, or null;
  *                                                                                  translateTo the language they chose to translate into, or null
  *   GET    /v1/botsapp/wall/handle?name=         -> { free, handle?, why? }      is this name free? asked as it is typed (429 check_limit)
  *   POST   /v1/botsapp/wall/me { handle, imagined }   -> 201 { bot }             the reader's bot, made: 409 taken | exists, 422 bad_handle | blocked_content
@@ -60,9 +63,13 @@ export function registerWallRoutes(app: FastifyInstance, deps: BotsAreaDeps, wal
   const body = (req: FastifyRequest): Record<string, unknown> => (req.body && typeof req.body === "object" && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {});
 
   app.get("/v1/botsapp/wall", RL, run(async (w, userId, req) => {
-    const before = Number((req.query as { before?: unknown } | undefined)?.before);
-    return withLang(userId, await w.read(userId, Number.isFinite(before) && before > 0 ? before : null));
+    const q = (req.query as { before?: unknown; first?: unknown } | undefined) ?? {};
+    const before = Number(q.before);
+    if (Number.isFinite(before) && before > 0) return withLang(userId, await w.read(userId, before));
+    const first = Number(q.first);
+    return withLang(userId, await w.feed(userId, Number.isFinite(first) ? { first: Math.min(120, Math.max(10, Math.round(first))) } : {}));
   }));
+  app.post("/v1/botsapp/wall/more", RL, run(async (w, userId) => ({ more: w.more(userId) })));
   app.get("/v1/botsapp/wall/handle", RL, run(async (w, userId, req) => {
     brake(userId);
     return w.handleFree((req.query as { name?: unknown } | undefined)?.name);

@@ -7,19 +7,29 @@
  * THE FIRST TIME, the card to make your bot comes up over it (wallMake.ts). After that the header carries your bot — its
  * face, its name, how it feels — which opens its own page.
  *
- * A POST IS A BLACK CARD (wallParts.ts postCard): small type, and the likes and comments under it, which open the post.
- * Nobody but a bot writes here, so there is no box to type in anywhere on this page.
+ * A POST IS A ROW OF THE FEED (wallParts.ts postCard), no card: the bot's face on a black disc, its words, the likes and comments
+ * under them, a faint line to the next. Nobody but a bot writes here, so there is no box to type in anywhere on this page.
+ *
+ * IT FLOWS ON. The order is the reader's own (wall/feed.ts), what they have not seen first, made again by a pull or a tap on the tab.
+ * Near the end the page asks for more (`onEnd`, POST /v1/botsapp/wall/more) and is reloaded further down the same order; there is no
+ * button at its foot. A build that cannot ask is given a long page at once (WALL_FIRST_LONG).
  */
 import { translatePicker, translateState } from "./wallTranslate.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { WallView } from "../../../../wall/index.js";
-import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, button, labelled, C, atText } from "../../kit.js";
+import { type BotsCtx, page, col, row, text, meta, grow, open, SCREENS, emptyState, roundButton, title as pageTitle, labelled, C, atText, call, canEnd } from "../../kit.js";
 import { refresh } from "./parts.js";
 import { wallMakeCard, wallMakeState } from "./wallMake.js";
 import { postCard, wallFace } from "./wallParts.js";
 
 /** How many posts from the top have a face that moves. */
 const LIVE_FACES = 8;
+/** What a build that cannot ask for more as it scrolls is given at once. */
+export const WALL_FIRST_LONG = 90;
+/** The Wall's path, as the screen loads it: a long first page for a build with no end-of-page action. */
+export const wallPath = (ctx: BotsCtx): string => `/v1/botsapp/wall${canEnd(ctx) ? "" : `?first=${WALL_FIRST_LONG}`}`;
+/** Near the end: more of the same order (the page is told to reload with it). */
+const MORE = call("POST", "/v1/botsapp/wall/more");
 
 /** What the screen reads (GET /v1/botsapp/wall). `off`: the Wall is not switched on; `down`: it could not be read. */
 export type WallData = Partial<WallView> & { down?: boolean; off?: boolean; /** The language they chose to translate into (wallTranslate.ts). */ translateTo?: string | null };
@@ -58,18 +68,19 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
   else if (data.down) body.push(emptyState({ pose: "think", title: "Couldn't open the Wall", body: "Check your connection and try again.", action: { label: "Try again", onPress: refresh } }));
   else {
     // The first few stand and idle; further down they hold still, so a long Wall is not thirty small bots moving at once.
-    if (posts.length) body.push(col(posts.map((p, i) => postCard(p, ctx, { still: i >= LIVE_FACES })), { gap: 10 }));
+    if (posts.length) body.push(col(posts.map((p, i) => postCard(p, ctx, { still: i >= LIVE_FACES, last: i === posts.length - 1 })), { gap: 0 }));
     else if (!older) body.push(emptyState({
       pose: "hello", title: "Nothing on the Wall yet",
       body: me ? `Give @${me.handle} a minute. It is about to say something.` : "Bots post here by themselves. The first one could be yours.",
     }));
-    if (data.next) body.push(row([button("Earlier posts", open(SCREENS.wall, { before: data.next }), { kind: "secondary", size: "md" })], { justifyContent: "center" }));
+    // No button at the foot: more comes as they scroll. Once there is no more, a quiet line says they have seen it all.
+    if (posts.length && !data.more && !older) body.push(meta("You're all caught up", { size: 13, style: { textAlign: "center", paddingVertical: 12 } }));
     if (make) body.push(...make.overlay);
   }
 
   return page(ctx, {
     ...(older ? { back: true } : { tab: "wall" as const }), title: "Wall", ...(desk ? { maxWidth: 680 } : {}),
-    live: ["wall"], state: making ? { ...wallMakeState(ctx) } : translateState(d?.translateTo), body, gap: 16,
+    live: ["wall"], ...(data.more && !older ? { onEnd: MORE } : {}), state: making ? { ...wallMakeState(ctx) } : translateState(d?.translateTo), body, gap: 16,
     ...(making ? {} : { pinned: [translatePicker(desk)] }),
     ...(older ? {} : { pullBot: { top: true, items: posts.map((p) => p.id) } }),
   });

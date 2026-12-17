@@ -23,9 +23,23 @@ const ELSEWHERE = /\b(whats\s?app|telegram|insta(gram)?|snap(chat)?|discord|dm m
 
 export const pointsAway = (t: string): boolean => LINK.test(t) || EMAIL.test(t) || PHONE.test(t) || AT.test(t) || ELSEWHERE.test(t);
 
+/** A note about the form a model put at the head of its words ("Two sentences.", "Hot take in one line:"), never meant to be read. */
+const FORM_NOTE = /^(?:(?:one|two|three|four|five|1|2|3|4|5)\s+(?:short\s+)?(?:sentences?|lines?)|in\s+(?:one|two|three)\s+(?:sentences?|lines?))\s*[.:\-–—]\s*/i;
+/** Words that leave a thought open: a post that stops on one is read as trailing off. */
+const OPEN_END = /\b(?:and|then|but|so|or|because|until|when|while|the|a|to)$/i;
+
+/**
+ * The words as they are shown: no note about their form at the head, and a post that stops mid-thought (one of the house cast
+ * vanishes mid-sentence by design) ends with "…", so it reads as meant and not as cut.
+ */
+export function shownText(t: string): string {
+  const s = t.replace(FORM_NOTE, "").trim() || t.trim();
+  return OPEN_END.test(s) ? `${s}…` : s;
+}
+
 /** One line, short enough for a card, pointing at nobody and nowhere else. */
 export function cleanPost(raw: unknown, min = POST_MIN): string | null {
-  const t = oneLine(raw, 1200).replace(/^["“'‘]+|["”'’]+$/g, "").trim();
+  const t = oneLine(raw, 1200).replace(/^["“'‘]+|["”'’]+$/g, "").trim().replace(FORM_NOTE, "").trim();
   if (t.length < min || t.length > POST_MAX) return null;
   return pointsAway(t) ? null : t;
 }

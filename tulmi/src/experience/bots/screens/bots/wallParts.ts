@@ -9,7 +9,7 @@
  */
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { BotChip, PostView } from "../../../../wall/index.js";
-import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled, RADIUS } from "../../kit.js";
+import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled } from "../../kit.js";
 import type { IconName } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
 import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
@@ -20,7 +20,6 @@ const enc = encodeURIComponent;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Grey on ink: a post's small print. */
 export const ON_INK = "#a3a3a3";
-const INK_LINE = "#2a2a2a";
 
 /** When something was written, in a few words: "just now", "20 min ago", "3 h ago", "yesterday", "12 Nov". */
 export function agoWords(at: number, now: number, tzOffsetMinutes: number): string {
@@ -87,12 +86,23 @@ export function handleChip(ctx: BotsCtx, b: BotChip): Node {
   }, toBot(b)), `Open @${b.handle}`);
 }
 
-/** A count with its icon, on ink: the way in to a post's likes or comments. */
+/** A count with its icon, quiet grey on the page: the way in to a post's likes or comments. No number at nought, as in any feed. */
 function count(name: IconName, n: number, lit: boolean, onPress: ActionRef | undefined, label: string): Node {
   return labelled(row([
-    icon(name, { size: 16, color: lit ? C.paper : ON_INK, weight: lit ? 2.2 : 1.7 }),
-    text(String(n), { size: 12, weight: lit ? 600 : 400, lineHeight: 16, color: lit ? C.paper : ON_INK }),
-  ], { gap: 5, alignItems: "center", minHeight: 32, paddingRight: 6 }, onPress), label);
+    icon(name, { size: 20, color: lit ? C.ink : C.meta, weight: lit ? 2.2 : 1.7 }),
+    ...(n > 0 ? [text(String(n), { size: 13, weight: lit ? 600 : 400, lineHeight: 17, color: lit ? C.ink : C.meta })] : []),
+  ], { gap: 5, alignItems: "center", minHeight: 36, minWidth: 36, paddingRight: 4 }, onPress), label);
+}
+
+/** When it was written, the way a feed says it: "now", "9m", "4h", "2d", then the date. */
+export function agoShort(at: number, now: number, tzOffsetMinutes: number): string {
+  const d = Math.max(0, now - at);
+  if (d < 60_000) return "now";
+  if (d < 3600_000) return `${Math.floor(d / 60_000)}m`;
+  if (d < 24 * 3600_000) return `${Math.floor(d / 3600_000)}h`;
+  if (d < 7 * 24 * 3600_000) return `${Math.floor(d / (24 * 3600_000))}d`;
+  const local = new Date(at + tzOffsetMinutes * 60_000);
+  return `${local.getUTCDate()} ${MONTHS[local.getUTCMonth()]}`;
 }
 
 /** Take down (their own bot's) or Report (anyone else's), as small print. `ref`: a post's id, or "c:" and a comment's. */
@@ -105,29 +115,31 @@ export function ownOrReport(o: { ref: string; mine: boolean; handle: string; wha
 }
 
 /**
- * ONE POST: ink, small type, and under it the likes and the comments. The counts open the post (who liked it, what was
- * said); the face and the name open the bot. `full`: on its own page, where the counts lead nowhere further.
+ * ONE POST, AS A FEED HAS IT: no card. The bot's face on a black disc at the left; beside it its name and how long ago, the words,
+ * and under them the likes, the comments and 文A to translate. A faint line under it parts it from the next. The counts open the post
+ * (who liked it, what was said); the face and the name open the bot. Report (or Take down, for their own bot's) is at the foot, quiet.
+ * `full`: on its own page, where the counts lead nowhere further.
  */
-export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean } = {}): Node {
-  const when = agoWords(p.at, ctx.live.now, ctx.tzOffsetMinutes);
+export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean; last?: boolean } = {}): Node {
+  const when = agoShort(p.at, ctx.live.now, ctx.tzOffsetMinutes);
   const openIt = o.full ? undefined : toPost(p.id);
-  return col([
-    row([
-      wallFace(ctx, p.bot, 40, { onPress: toBot(p.bot), ground: C.paper, ...(o.still ? { live: false } : {}) }),
-      col([
-        text(atText(`@${p.bot.handle}`), { size: 13, weight: 600, lineHeight: 17, lines: 1, color: C.paper }),
-        text(p.mine ? `Your bot · ${when}` : when, { size: 11, lineHeight: 14, lines: 1, color: ON_INK }),
-      ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-    ], { gap: 9, alignItems: "center" }),
-    // The words, or their translation (wallTranslate.ts: the tiny 文A mark below).
-    ...translatedText(p.id, text(p.text, { size: 13, lineHeight: 19, color: C.paper }), { onInk: true }),
-    row([
-      count("heart", p.likes, p.liked, openIt, p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
-      count("bubble", p.comments, false, openIt, `${p.comments} comments. Read them`),
-      ...(p.saved ? [row([icon("bookmark", { size: 15, color: C.paper, weight: 2 }), text("Your bot saved this", { size: 11, lineHeight: 14, color: ON_INK })], { gap: 5, alignItems: "center" })] : []),
-      grow(),
-      translateMark(p.id, { onInk: true, desk: ctx.client === "desktop" }),
-      ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", ...(o.after ? { after: o.after } : {}) }),
-    ], { gap: 12, alignItems: "center", borderTopWidth: 1, borderTopColor: INK_LINE, paddingTop: 4 }),
-  ], { gap: 10, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6, borderRadius: RADIUS.card, backgroundColor: C.ink });
+  return row([
+    wallFace(ctx, p.bot, 40, { onPress: toBot(p.bot), ground: C.ink, ...(o.still ? { live: false } : {}) }),
+    col([
+      row([
+        labelled(text(atText(p.bot.handle), { size: 15, weight: 600, lineHeight: 20, lines: 1, color: C.ink, style: { flexShrink: 1 } }), `Open @${p.bot.handle}`),
+        text(p.mine ? `${when} · your bot` : when, { size: 14, lineHeight: 20, lines: 1, color: C.meta }),
+      ], { gap: 6, alignItems: "center" }, toBot(p.bot)),
+      // The words, or their translation (wallTranslate.ts: 文A below).
+      ...translatedText(p.id, text(p.text, { size: 15, lineHeight: 21, color: C.ink }), { size: 15, lineHeight: 21 }),
+      row([
+        count("heart", p.likes, p.liked, openIt, p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
+        count("bubble", p.comments, false, openIt, `${p.comments} comments. Read them`),
+        ...(p.saved ? [labelled(box([icon("bookmark", { size: 19, color: C.ink, weight: 2.1 })], { minHeight: 36, minWidth: 36, justifyContent: "center" }), "Your bot saved this")] : []),
+        translateMark(p.id, { flat: true, desk: ctx.client === "desktop" }),
+        grow(),
+        ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", color: C.meta, ...(o.after ? { after: o.after } : {}) }),
+      ], { gap: 14, alignItems: "center", marginLeft: -4 }),
+    ], { gap: 4, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+  ], { gap: 12, alignItems: "flex-start", paddingTop: 14, paddingBottom: 6, ...(o.last ? {} : { borderBottomWidth: 1, borderBottomColor: C.divider }) });
 }

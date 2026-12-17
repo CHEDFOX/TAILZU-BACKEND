@@ -1485,6 +1485,11 @@ export interface WakeSpec { path: string; onWake: ActionRef; statePath?: string 
 export const WAKE_LISTEN_CAPABILITY = "WakeListen";
 /** Declared by a build that keeps the phone awake for a screen that says `keepAwake`. */
 export const KEEP_AWAKE_CAPABILITY = "KeepAwake";
+/**
+ * A Screen's `on.onEndReached` runs when it is scrolled near its end, once for each height it reaches (the app's Screen.tsx). The Wall
+ * asks for its next posts with it, so it flows on with no button.
+ */
+export const SCREEN_END_CAPABILITY = "ScreenEnd";
 /** Declared by a build whose Camera takes a picture every `everyMs` by itself. */
 export const CAMERA_EVERY_CAPABILITY = "CameraEvery";
 /** Declared by a build that runs the action `sendFile` (a file the phone already has, to one of our paths). */

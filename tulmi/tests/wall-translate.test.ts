@@ -47,6 +47,22 @@ function rig() {
 }
 
 describe("the translator", () => {
+  it("when the tiny model gives nothing usable it asks once more on the cheap tier, so a tap is not wasted; a failure says why", async () => {
+    const tiers: string[] = [];
+    const call = (async (input: { tier: string }) => {
+      tiers.push(input.tier);
+      return input.tier === "tiny" ? { json: { text: " " }, text: "", paise: 1, model: "m", costUsd: 0 } : { json: { text: "Hola" }, text: "", paise: 1, model: "m", costUsd: 0 };
+    }) as never;
+    const prefs = new MemoryTable<import("../src/wall/translate.js").PrefRow>();
+    const t = new WallTranslator({ textOf: async () => "Hello", prefs, call, now: () => 5 });
+    expect((await t.translate("u1", POST, "es")).text).toBe("Hola");
+    expect(tiers).toEqual(["tiny", "cheap"]);
+    // The failure toast reads what the server said (the app keeps it at lastError), not "$event", which a call's failure never has.
+    const tap = JSON.stringify(tapAction(POST));
+    expect(tap).toContain("$state.lastError.message");
+    expect(tap).not.toContain("$event");
+  });
+
   it("asks for a language first, keeps the one chosen, then translates into it", async () => {
     const { t, asked } = rig();
     await expect(t.translate("u1", POST)).rejects.toMatchObject({ code: "choose_language" });
@@ -89,6 +105,7 @@ describe("the route", () => {
     const { t } = rig();
     const wall = {
       read: async () => ({ posts: [], next: null, me: null }),
+      feed: async () => ({ posts: [], next: null, more: false, me: null }),
       textOf: async () => null,
     } as never;
     const app = Fastify();
