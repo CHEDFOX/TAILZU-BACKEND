@@ -820,6 +820,8 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.talk,
     load: loadTalk,
     build: (ctx, d) => talkPage(ctx, d),
+    // A long chat too much for the phone with the face that turns: the newest turns, fewer each time (two thirds), down to ten.
+    smaller: (d) => (d.turns && d.turns.length > 10 ? { ...d, turns: d.turns.slice(-Math.max(10, Math.floor(d.turns.length * 2 / 3))) } : null),
   }),
   // A video call with Xobe (screens/bots/videoCall.ts): the live voice, Blip big, Show for the camera, steps on screen.
   screen<VideoCallData>({

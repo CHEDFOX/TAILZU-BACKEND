@@ -772,6 +772,20 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6l. A long chat kept the face from turning (17 Dec)
+
+**The bug.** Talk's face turns only on a page sent with its blocks (gesture, motion). A page that breaks any of the phone's
+limits with them is sent plain instead (bots/index.ts drawLoaded). The limits are 512 KB, 2,500 nodes, 600 expressions and
+so on. A chat of forty turns with long answers passes 512 KB, so once a chat grew long enough the face stopped turning,
+with nothing said anywhere.
+
+**The fix.**
+- A screen can say how to make its data smaller (`BotsScreen.smaller`). Talk keeps two thirds of its newest turns each
+  time, down to ten.
+- The page is made again smaller, still with its blocks, up to four times, before it goes plain.
+- Either way, the server's log says so, with which limits were broken
+  ("screen too much for the phone: sent smaller, blocks kept" / "... sent without blocks").
+
 ### 6k. The head's two marks (17 Dec)
 
 The video call and the meeting in the room are one family of two-tone marks (glyphs.ts `mark`), both inside the corners of a

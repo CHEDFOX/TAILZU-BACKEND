@@ -266,17 +266,43 @@ async function drawLoaded(def: BotsScreen, ctx: BotsCtx, data: unknown): Promise
   // leaves out or this phone has not got, or too much of anything, and the phone is sent the "a piece of X0 is on its way" screen
   // instead of the page. So the page is asked the gate's own question here, and when the answer is still no it is built again
   // without the blocks: exactly the page it was before any of them, still, and whole.
-  if (ctx.blocks?.size && !letThrough(made, ctx)) {
+  if (ctx.blocks?.size) {
+    let tried = made, gate = gateOf(tried, ctx), shrunk = 0, d = data;
+    // TOO MUCH OF SOMETHING, BUT ONLY BECAUSE THERE IS A LOT OF IT (a long chat: its nodes, its bytes, its expressions): the same
+    // page with less in it, still with its blocks, before the page without them. Talk's face stopped turning on long chats because
+    // this went straight to the plain page.
+    while (gate.served !== "screen" && def.smaller && d !== undefined && shrunk < SHRINKS_MAX) {
+      const less = def.smaller(d as never);
+      if (less == null) break;
+      d = less; shrunk += 1;
+      const b = statingGestures(await def.build(ctx, d));
+      tried = ctx.client === "phone" && b.needs?.length ? fitLongWords(b) : b;
+      gate = gateOf(tried, ctx);
+    }
+    if (gate.served === "screen") {
+      if (shrunk) gateLog.warn?.({ screen: def.id, shrunk, errors: firstErrors(gateOf(made, ctx)) }, "screen too much for the phone: sent smaller, blocks kept");
+      return withLiveTopics(tried, ctx.params);
+    }
+    // Said in the log, with what it broke, so a page that lost its blocks is never a mystery again.
+    gateLog.warn?.({ screen: def.id, shrunk, missing: gate.missing, errors: firstErrors(gate) }, "screen too much for the phone: sent without blocks");
     const { blocks: _asked, ...plain } = ctx;
     return withLiveTopics(statingGestures(await def.build(plain, data)), ctx.params);
   }
   return withLiveTopics(made, ctx.params);
 }
 
+/** How many times a page is made smaller before it goes without its blocks. */
+const SHRINKS_MAX = 4;
+const firstErrors = (g: ReturnType<typeof gateScreen>): string[] => g.errors.slice(0, 5).map((e) => String(e).slice(0, 200));
+
+/** Where the gate's refusals are written: the server's log when it has handed one over (setGateLog), else the console. */
+let gateLog: { warn?: (o: object, m: string) => void } = { warn: (o, m) => { if (process.env.NODE_ENV !== "test") console.warn(m, JSON.stringify(o)); } };
+export function setGateLog(log: { warn?: (o: object, m: string) => void }): void { gateLog = log; }
+
 /** Would the server's gate (sdui2/gate.ts) send this page to the phone it was built for, rather than its "open X0 again" screen? */
-function letThrough(s: ScreenResponse, ctx: BotsCtx): boolean {
+function gateOf(s: ScreenResponse, ctx: BotsCtx): ReturnType<typeof gateScreen> {
   const blocks = [...(ctx.blocks ?? [])] as Parameters<typeof gateScreen>[1]["blocks"];
-  return gateScreen(s, { vocab: 2, blocks, client: ctx.client === "desktop" ? "desktop" : "phone", ...(ctx.platform ? { platform: ctx.platform } : {}) }).served === "screen";
+  return gateScreen(s, { vocab: 2, blocks, client: ctx.client === "desktop" ? "desktop" : "phone", ...(ctx.platform ? { platform: ctx.platform } : {}) });
 }
 
 /** Where a screen's time went, in ms (filled in by buildBotsScreen when asked; never part of the screen). */

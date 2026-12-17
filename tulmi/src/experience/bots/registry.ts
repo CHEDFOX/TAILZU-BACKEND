@@ -31,6 +31,12 @@ export interface BotsScreen<D = unknown> {
   usesLive?: boolean;
   /** The screen, for ctx.client. Pure. */
   build: (ctx: BotsCtx, data: D | undefined) => ScreenResponse;
+  /**
+   * The same data, smaller (Talk: fewer of its oldest turns), for a page too big for the phone's limits once it asks for blocks
+   * (index.ts drawLoaded). Asked again and again until the page fits or this says null; only then is the page sent without its
+   * blocks (the face that turns, the moving tab icons). Absent: straight to that.
+   */
+  smaller?: (data: D) => D | null;
 }
 
 /** Declares a screen (keeps `D` checked between `load` and `build`). */

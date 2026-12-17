@@ -59,6 +59,32 @@ const MINE = [
 
 // ===================================================================== 1. the two marks, read for nothing
 
+describe("a long chat keeps the face that turns", () => {
+  it("a page too much for the phone with its blocks is sent with fewer of its oldest turns, the face still turning, not plain", async () => {
+    vi.stubEnv("TALK_REALTIME", "false");
+    const { SDUI_BLOCKS } = await import("../../shared/types/sdui.js");
+    const base = (TALK_API as Record<string, { turns: Array<Record<string, unknown>> } & Record<string, unknown>>)["GET /v1/botsapp/talk?limit=40"]!;
+    // Forty turns, each answer long: well past a page's 512 KB with everything in it.
+    const long = Array.from({ length: 60 }, (_, k) => `Sentence ${k} of a long answer, with plenty of ordinary words in it to read.`).join(" ");
+    const turns = Array.from({ length: 40 }, (_, i) => (i % 2
+      ? { id: `b${i}`, role: "bot", at: i + 1, opens: [], approvals: [], paise: 1, text: `${long} (${i})` }
+      : { id: `m${i}`, role: "me", at: i + 1, opens: [], approvals: [], paise: 0, text: `Question ${i}` }));
+    const api = { ...TALK_API, "GET /v1/botsapp/talk?limit=40": { ...base, turns } } as Record<string, unknown>;
+    const s = await buildBotsScreen({
+      screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: (c: string) => c !== "TurnFace" } as unknown as Set<string>, blocks: new Set(SDUI_BLOCKS), platform: "ios", desk: { pages: false, notes: true },
+    } as never, fakeDeps({ api }));
+    const json = JSON.stringify(s);
+    expect(json.length).toBeLessThan(524_288);
+    // The face still turns (the drag and the sheet of every angle), and the newest turn is there; the oldest went.
+    expect(json).toContain("/faces/turn/");
+    expect(s.needs).toEqual(expect.arrayContaining(["gesture", "motion"]));
+    expect(json).toContain("(39)");
+    expect(json).not.toContain('"Question 0"');
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("the two marks", () => {
   const read = (s: string, o: { bot?: unknown; to?: unknown } = {}) => readTalk(s, { bots: MINE, ...o });
 

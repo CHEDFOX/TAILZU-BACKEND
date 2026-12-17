@@ -26,7 +26,7 @@ import { deskVoices } from "../../experience/appLists.js";
 import { ASSISTANT_SCREENS } from "../../experience/assistant/screens.js";
 import { buildBootstrap } from "../../experience/bootstrap/bootstrap.js";
 import { BOT_FACES_CAPABILITY, FONT_BRICOLAGE_CAPABILITY, LAUNCH_FACE_CAPABILITY } from "../../../../shared/types/sdui.js";
-import { botsAppOn, botsOnly, isBotsScreen, botsDepsFor, emptyDeps, buildBotsScreen, RETIRED_SCREENS, type BotsTiming } from "../../experience/bots/index.js";
+import { botsAppOn, botsOnly, isBotsScreen, botsDepsFor, emptyDeps, buildBotsScreen, setGateLog, RETIRED_SCREENS, type BotsTiming } from "../../experience/bots/index.js";
 import { looksCan, playsFormat } from "../../experience/bots/looks.js";
 import { BOTS_HANDOFF_IDS } from "../../experience/bots/screens/handoff.js";
 import { bumpCacheVersion, currentCacheVersion } from "../../experience/cacheVersion.js";
@@ -61,6 +61,8 @@ export interface AppScreenRouteDeps {
 }
 
 export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRouteDeps): void {
+  // A page that is too much for a phone with its blocks is said in the server's own log, with what it broke (bots/index.ts drawLoaded).
+  setGateLog({ warn: (o, m) => app.log.warn(o, m) });
   const { rateLimit: AUTHED_RL, cfg, connectors, bots, jobs: codeJobs } = deps;
   /**
    * The saved dictionary as a list of terms.
