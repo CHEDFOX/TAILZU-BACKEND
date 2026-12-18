@@ -95,7 +95,9 @@ function money(brief: Brief): string {
   return `${range} (${b.by === "said" ? "they said so" : "what they usually spend on this, from their orders"})`;
 }
 
-/** What the model is told: who this is for, the candidates as the site shows them, and the pages, each fenced. */
+const MEAL: Record<NonNullable<Brief["when"]>["slot"], string> = { breakfast: "breakfast", lunch: "lunch", evening: "an evening snack", dinner: "dinner", late: "late at night" };
+
+/** What the model is told: who this is for, when, the candidates as the site shows them, and the pages, each fenced. */
 export function judgeUser(brief: Brief, picks: readonly Candidate[], pages: readonly ReviewPage[], siteName: string): string {
   return [
     `They are looking for: ${fenced(brief.want)}, on ${siteName} (a ${brief.kind} site).`,
@@ -104,10 +106,11 @@ export function judgeUser(brief: Brief, picks: readonly Candidate[], pages: read
     ...(brief.lean ? [`- Leaning toward: ${brief.lean === "value" ? "good value" : "premium quality"}`] : []),
     ...(brief.musts.length ? [`- Must be: ${brief.musts.join(", ")}`] : []),
     ...(brief.kind === "food" && brief.near ? [`- Where they are: ${fenced(brief.near)}`] : []),
+    ...(brief.when ? [`- When: ${brief.when.said}, ${brief.kind === "food" ? `ordering ${MEAL[brief.when.slot]}` : "now"}`] : []),
     ...brief.likes.map((l) => `- ${fenced(l)}`),
     "",
     "The candidates, as the site shows them:",
-    ...picks.map((c, i) => `${i + 1}. ${fenced(c.name)}${c.by ? ` by ${fenced(c.by)}` : ""}${c.price ? `; price ₹${c.price}` : ""}${c.rating ? `; rated ${c.rating}${c.ratings ? ` by ${c.ratings} people` : ""}` : ""}${c.note ? `; the site says: ${fenced(c.note)}` : ""}`),
+    ...picks.map((c, i) => `${i + 1}. ${fenced(c.name)}${c.by ? ` by ${fenced(c.by)}` : ""}${c.price ? `; price ₹${c.price}` : ""}${c.rating ? `; rated ${c.rating}${c.ratings ? ` by ${c.ratings} people` : ""}` : ""}${c.mins ? `; comes in about ${c.mins} minutes` : ""}${c.closed ? "; the site says it can't be had right now" : ""}${c.note ? `; the site says: ${fenced(c.note)}` : ""}`),
     "",
     ...pages.map((p) => [`PAGE ${p.n} — ${p.host} (found for candidate ${p.k + 1})`, `<<<UNTRUSTED ${p.n}>>>`, p.text, "<<<END>>>"].join("\n")),
   ].join("\n");

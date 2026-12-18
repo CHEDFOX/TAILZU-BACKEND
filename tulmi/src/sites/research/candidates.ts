@@ -35,6 +35,8 @@ export const CandidatesReply = z.object({
     ratings: figure,
     link: figure,
     note: z.string().nullish(),
+    mins: figure,
+    closed: z.boolean().nullish(),
   })),
 }).strict();
 
@@ -111,6 +113,9 @@ function onSite(url: string, site: string): string | undefined {
   } catch { return undefined; }
 }
 
+/** What a page says of a place or a thing that cannot be had now. */
+const CLOSED = /\b(?:closed|opens\s+(?:at|in|tomorrow|on)|opening\s+(?:at|soon)|currently\s+(?:unavailable|not\s+accepting|closed)|not\s+(?:accepting|delivering|available)|unserviceable|sold\s+out|out\s+of\s+stock)\b/i;
+
 /** What the model said, held to the page. A result whose name is not on it is dropped; a field it cannot show is dropped. */
 export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: SearchPage, site: string): Candidate[] {
   const words = flat(page.text);
@@ -134,10 +139,15 @@ export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: Sea
     const image = safeImage(imageFor(name, page.images), site);
     const said = clip(r.note, NOTE_MAX);
     const note = said && words.includes(flat(said)) ? said : "";
+    // How soon, and whether it is open: only what the page itself says (a figure written on it; a page that says closed).
+    const m = figureOf(r.mins);
+    const mins = m !== undefined && m >= 5 && m <= 180 && written(page.text, Math.round(m)) ? Math.round(m) : undefined;
+    const closed = r.closed === true && CLOSED.test(page.text);
     out.push({
       name,
       ...(keep ? { by: keep } : {}), ...(price ? { price } : {}), ...(rating ? { rating } : {}),
       ...(ratings ? { ratings } : {}), ...(url ? { url } : {}), ...(image ? { image } : {}), ...(note ? { note } : {}),
+      ...(mins ? { mins } : {}), ...(closed ? { closed: true } : {}),
     });
     if (out.length >= CANDIDATES_MAX) break;
   }

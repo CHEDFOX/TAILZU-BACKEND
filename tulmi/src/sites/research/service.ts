@@ -34,7 +34,7 @@ import { kindOf } from "../history/kinds.js";
 import { startFor, type SiteHistory } from "../history/plan.js";
 import type { Taste } from "../history/taste/profile.js";
 import type { OrderOption } from "../history/types.js";
-import { briefFor } from "./brief.js";
+import { briefFor, whenOf } from "./brief.js";
 import { readCandidates, type CandidatesDeps } from "./candidates.js";
 import { shortlist, ruleWhy } from "./rank.js";
 import { judge, type Ranked, type ReviewsDeps } from "./reviews.js";
@@ -137,6 +137,8 @@ export class SiteResearch {
     const brief = briefFor({
       site, ask, words, orders: histories.find((h) => h.site === site)?.orders ?? [],
       ...(taste ? { taste } : {}), ...(near ? { near } : {}),
+      // When they asked, on their own clock: what suits the hour, what is open, how soon it must come (rank.ts, reviews.ts).
+      when: whenOf(this.now(), tz, ask.slot),
     });
     if (!brief.want) return null;
     const asking = brief.kind === "food" && !near;

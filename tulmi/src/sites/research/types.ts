@@ -10,7 +10,7 @@
  * a candidate with no price has no price, and one nobody rated has no rating.
  */
 import type { SiteKind } from "../history/kinds.js";
-import type { OrderOption } from "../history/types.js";
+import type { OrderOption, Slot } from "../history/types.js";
 
 export interface Candidate {
   name: string;
@@ -23,7 +23,14 @@ export interface Candidate {
   url?: string;
   image?: string;
   note?: string;
+  /** How many minutes the page says it takes to come, as the page wrote it. */
+  mins?: number;
+  /** The page says it is closed now, opens later, is sold out or does not deliver here. */
+  closed?: boolean;
 }
+
+/** When they are asking: the part of the day, and the day and time in words, on their own clock. */
+export interface When { slot: Slot; said: string; hour: number }
 
 export interface Brief {
   site: string;
@@ -37,6 +44,8 @@ export interface Brief {
   likes: string[];
   /** Words they said that narrow it: "veg", "sugar free". */
   musts: string[];
+  /** When they asked (whenOf): what suits the hour, what is open now, how soon it must come. */
+  when?: When;
 }
 
 export type ResearchState = "reading" | "reviewing" | "done" | "failed" | "asking";

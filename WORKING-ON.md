@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 18 Dec: FOOD THAT LISTENS AND KNOWS THE HOUR (server only)
+
+After an order card, a change of mind ("but I want paneer tikka", "no, pizza instead") is a new ask on the same site and for
+the same meal, never the old words with the new run on (that gave "Finding the best but"); a change that names nothing goes
+to the bot (`tulmi/src/sites/history/ask.ts` `followUpWords`, `changeOf`; `routes/bots/botsTalk.ts`). Research knows when
+they ask (`research/brief.ts` `whenOf`): closed places are left out, quicker delivery counts more at breakfast, lunch and late
+at night, the judge is told the hour, and Talk names the meal. docs/site-research.md "When they are asking", "After the card".
+
 ## 15 Dec (later): AN ORDER DONE FOR THEM, UNSEEN (server only)
 
 The order screen no longer shows the site while X0 works: on a phone with `SiteViewWait`, the card's Cash on delivery / Pay

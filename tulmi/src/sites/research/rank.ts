@@ -48,10 +48,28 @@ function musts(brief: Brief, c: Candidate): number {
   return s;
 }
 
-/** The best n, one for each distinct name and seller, in the page's order among equals. */
+/**
+ * HOW SOON IT COMES, FOR THE HOUR (brief.when). Food late at night, or at lunch on a working day, wants to come quickly; at
+ * any hour, an hour and more is a long wait. Nothing for a thing to buy, which comes in days whatever the hour.
+ */
+function soon(brief: Brief, c: Candidate): number {
+  if (brief.kind !== "food" || !c.mins) return 0;
+  const hurry = brief.when?.slot === "late" || brief.when?.slot === "lunch" || brief.when?.slot === "breakfast";
+  if (c.mins <= 30) return hurry ? 1.2 : 0.4;
+  if (c.mins > 60) return hurry ? -2.5 : -1;
+  if (c.mins > 45) return hurry ? -1.2 : -0.3;
+  return 0;
+}
+
+/**
+ * The best n, one for each distinct name and seller, in the page's order among equals. What the page says cannot be had now
+ * (closed, opens later, sold out) is left out, unless nothing else is left.
+ */
 export function shortlist(brief: Brief, candidates: readonly Candidate[], n = 3): Candidate[] {
   const seen = new Set<string>();
-  const uniq = candidates.filter((c) => { const k = keyOf(c); if (seen.has(k)) return false; seen.add(k); return true; });
+  const all = candidates.filter((c) => { const k = keyOf(c); if (seen.has(k)) return false; seen.add(k); return true; });
+  const open = all.filter((c) => !c.closed);
+  const uniq = open.length ? open : all;
   const prices = uniq.map((c) => c.price).filter((p): p is number => !!p);
   const lo = Math.min(...prices), hi = Math.max(...prices);
   const lean = (c: Candidate): number => {
@@ -62,7 +80,7 @@ export function shortlist(brief: Brief, candidates: readonly Candidate[], n = 3)
   return uniq
     .map((c, i) => ({
       c, i,
-      score: fit(brief, c) + (c.rating ? (damped(c.rating, c.ratings ?? 0) - MIDDLE) * 4 : 0) + money(brief, c) + musts(brief, c) + lean(c) * 0.8,
+      score: fit(brief, c) + (c.rating ? (damped(c.rating, c.ratings ?? 0) - MIDDLE) * 4 : 0) + money(brief, c) + musts(brief, c) + lean(c) * 0.8 + soon(brief, c),
     }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .slice(0, n)
@@ -74,9 +92,10 @@ export function ruleWhy(brief: Brief, c: Candidate, siteName: string): string {
   const b = brief.budget;
   const spend = !c.price || !b ? "" : b.max !== undefined && c.price > b.max ? "but over your budget"
     : b.by === "orders" ? "and within what you usually spend" : "and within your budget";
+  const mins = brief.kind === "food" && c.mins ? ` It comes in about ${c.mins} minutes.` : "";
   if (c.rating) {
     const who = c.ratings ? `${c.ratings.toLocaleString("en-IN")} people` : "its buyers";
-    return `Rated ${c.rating} by ${who} on ${siteName}${spend ? `, ${spend}` : ""}.`;
+    return `Rated ${c.rating} by ${who} on ${siteName}${spend ? `, ${spend}` : ""}.${mins}`;
   }
-  return `The closest match on ${siteName}${spend ? `, ${spend}` : ""}; I found no reviews to go on.`;
+  return `The closest match on ${siteName}${spend ? `, ${spend}` : ""}; I found no reviews to go on.${mins}`;
 }

@@ -575,3 +575,99 @@ describe("the card's token carries what research found", () => {
     expect(readOrderToken(raw({ url: "https://evil.example/x" }))).toEqual([]);
   });
 });
+
+describe("what is said after an order card (ask.ts followUpWords)", () => {
+  it("a change of mind is a new ask on the same site, for the same meal, with nothing of the talking in it", async () => {
+    const { followUpWords, changeOf } = await import("../src/sites/history/ask.js");
+    const prev = "order dinner on swiggy";
+    expect(followUpWords(prev, "but i want paneer tikka")).toBe("order paneer tikka from swiggy for dinner");
+    expect(followUpWords(prev, "no, i want pizza instead")).toBe("order pizza from swiggy for dinner");
+    expect(followUpWords(prev, "actually i'd rather have dosa")).toBe("order dosa from swiggy for dinner");
+    expect(followUpWords(prev, "not that, get me a burger")).toBe("order burger from swiggy for dinner");
+    expect(followUpWords(prev, "can you order me pizza instead")).toBe("order pizza from swiggy for dinner");
+    expect(followUpWords(prev, "how about masala dosa")).toBe("order masala dosa from swiggy for dinner");
+    // A dish named on its own is a change too; one that names its own site keeps it.
+    expect(followUpWords(prev, "paneer tikka")).toBe("order paneer tikka from swiggy for dinner");
+    expect(followUpWords(prev, "order biryani from zomato")).toBe("order biryani from zomato for dinner");
+    for (const w of ["but i want paneer tikka", "no, i want pizza instead", "not that, get me a burger"]) {
+      expect(readOrderAsk(followUpWords(prev, w)!)!.want).not.toEqual(expect.arrayContaining(["but"]));
+      expect(readOrderAsk(followUpWords(prev, w)!)!.want).not.toContain("instead");
+      expect(readOrderAsk(followUpWords(prev, w)!)!.want).not.toContain("not");
+    }
+    expect(changeOf("but i want this")).toEqual({ thing: "" });
+  });
+
+  it("a narrowing is read with the order it narrows; a change that names nothing, or anything else, is no order", async () => {
+    const { followUpWords } = await import("../src/sites/history/ask.js");
+    expect(followUpWords("order biryani", "veg")).toBe("order biryani. veg");
+    expect(followUpWords("order biryani", "under 300")).toBe("order biryani. under 300");
+    expect(followUpWords("order biryani", "you choose")).toBe("order biryani. you choose");
+    expect(followUpWords("order biryani", "but i want this")).toBeNull();
+    expect(followUpWords("order biryani", "something else")).toBeNull();
+    expect(followUpWords("order biryani", "what's the weather today")).toBeNull();
+  });
+
+  it("wanting a dish is asking for it; wanting to make it is not", () => {
+    expect(readOrderAsk("i want pizza")).toMatchObject({ want: ["pizza"], kind: "food" });
+    expect(readOrderAsk("I feel like biryani tonight")).toMatchObject({ want: ["biryani"], slot: "dinner" });
+    expect(readOrderAsk("i want pizza recipes")).toBeNull();
+    expect(readOrderAsk("how to make biryani")).toBeNull();
+  });
+});
+
+describe("time-aware: when they ask decides what is open, how soon, and what suits the hour", () => {
+  const IST = 330;
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 17, h, m) - IST * 60_000; // a Thursday, on their clock
+  const food = (x: Partial<Brief> = {}): Brief => ({ site: "swiggy.com", kind: "food", want: "biryani", likes: [], musts: [], ...x });
+
+  it("knows the day, the hour and the meal on their own clock; a meal they named wins", async () => {
+    const { whenOf } = await import("../src/sites/research/brief.js");
+    expect(whenOf(at(23, 40), IST)).toEqual({ slot: "late", said: "Thursday, 11:40 pm", hour: 23 });
+    expect(whenOf(at(8, 5), IST)).toMatchObject({ slot: "breakfast", said: "Thursday, 8:05 am" });
+    expect(whenOf(at(13), IST).slot).toBe("lunch");
+    expect(whenOf(at(23), IST, "dinner").slot).toBe("dinner");
+  });
+
+  it("leaves out what the site says is closed, unless nothing else is left", () => {
+    const c: Candidate[] = [
+      { name: "Biryani", by: "Closed Place", rating: 4.8, ratings: 9000, closed: true },
+      { name: "Biryani", by: "Open Place", rating: 4.1, ratings: 900 },
+    ];
+    expect(shortlist(food(), c, 3).map((x) => x.by)).toEqual(["Open Place"]);
+    expect(shortlist(food(), [c[0]!], 3).map((x) => x.by)).toEqual(["Closed Place"]);
+  });
+
+  it("late at night the one that comes soon goes ahead of an equal that takes an hour; at dinner much less so", () => {
+    const c: Candidate[] = [
+      { name: "Biryani", by: "Slow", rating: 4.3, ratings: 2000, mins: 70 },
+      { name: "Biryani", by: "Quick", rating: 4.2, ratings: 2000, mins: 25 },
+    ];
+    expect(shortlist(food({ when: { slot: "late", said: "Thursday, 11:40 pm", hour: 23 } }), c, 2)[0]!.by).toBe("Quick");
+    // A thing to buy comes in days whatever the hour: no difference.
+    const shop = brief({ when: { slot: "late", said: "Thursday, 11:40 pm", hour: 23 } });
+    expect(shortlist(shop, c.map((x) => ({ ...x, by: x.by })), 2)[0]!.by).toBe("Slow");
+    expect(ruleWhy(food(), c[1]!, "Swiggy")).toContain("It comes in about 25 minutes.");
+  });
+
+  it("the page is held to: a delivery time is kept only when written on it, closed only when it says so", () => {
+    const page = { text: "Biryani by Meghana Foods 4.5 30 mins ₹350. Biryani by Paradise 4.2 Closed opens at 11 am", links: [], images: [] };
+    const got = candidatesFrom({ candidates: [
+      { name: "Biryani", by: "Meghana Foods", mins: "30", closed: false },
+      { name: "Biryani", by: "Paradise", closed: true, mins: 45 },
+    ] }, page, "swiggy.com");
+    expect(got.find((x) => x.by === "Meghana Foods")).toMatchObject({ mins: 30 });
+    expect(got.find((x) => x.by === "Meghana Foods")!.closed).toBeUndefined();
+    expect(got.find((x) => x.by === "Paradise")).toMatchObject({ closed: true });
+    expect(got.find((x) => x.by === "Paradise")!.mins).toBeUndefined();
+    const open = candidatesFrom({ candidates: [{ name: "Biryani", by: "Meghana Foods", closed: true }] }, { text: "Biryani by Meghana Foods 4.5", links: [], images: [] }, "swiggy.com");
+    expect(open[0]!.closed).toBeUndefined();
+  });
+
+  it("the judge is told when, how soon each comes, and which can't be had now", async () => {
+    const { judgeUser } = await import("../src/sites/research/reviews.js");
+    const u = judgeUser(food({ when: { slot: "late", said: "Thursday, 11:40 pm", hour: 23 } }), [{ name: "Biryani", by: "Quick", mins: 25 }, { name: "Biryani", by: "Shut", closed: true }], [], "Swiggy");
+    expect(u).toContain("- When: Thursday, 11:40 pm, ordering late at night");
+    expect(u).toContain("comes in about 25 minutes");
+    expect(u).toContain("the site says it can't be had right now");
+  });
+});

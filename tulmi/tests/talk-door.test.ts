@@ -275,9 +275,29 @@ describe("the Talk door", () => {
       await t.say({ message: "order the best biryani" });
       await t.say({ message: "veg" });
       expect(f.answered).toHaveLength(1);
-      expect(f.planned.map((p) => p.words)).toEqual(["order the best biryani", "veg", "order the best biryani. veg"]);
+      // Right after an order, a narrowing is read with the order it narrows, and only that (ask.ts followUpWords).
+      expect(f.planned.map((p) => p.words)).toEqual(["order the best biryani", "order the best biryani. veg"]);
       const turns = (await t.read()).json().turns as Array<{ did?: Record<string, unknown> }>;
       expect(turns[3]!.did).toEqual({ research: RUN });
+    });
+
+    it("a change of mind is a new ask, not the old words with the new ones run on", async () => {
+      const f = orders({ answer: () => null });
+      const t = served({ orders: f });
+      await t.say({ message: "order the best biryani on swiggy for dinner" });
+      await t.say({ message: "but i want paneer tikka" });
+      expect(f.planned.map((p) => p.words).slice(0, 2)).toEqual(["order the best biryani on swiggy for dinner", "order paneer tikka from swiggy for dinner"]);
+      // Never the old words with the new run on ("the best biryani but paneer tikka").
+      expect(f.planned.some((p) => /biryani.*paneer/i.test(p.words))).toBe(false);
+    });
+
+    it("a change of mind that names nothing goes to the bot, which has the thread in front of it", async () => {
+      const f = orders({ answer: () => null });
+      const t = served({ orders: f });
+      await t.say({ message: "order the best biryani" });
+      await t.say({ message: "but i want this" });
+      expect(f.planned.map((p) => p.words)).toEqual(["order the best biryani"]);
+      expect(t.asked).toHaveLength(1);
     });
   });
 

@@ -48,7 +48,7 @@ import { botLook } from "../../experience/bots/palette.js";
 import type { Book } from "../../book/index.js";
 import type { OrderOption } from "../../sites/history/types.js";
 import { orderToken } from "../../sites/history/token.js";
-import { readOrderAsk } from "../../sites/history/ask.js";
+import { changeOf, followUpWords, readOrderAsk } from "../../sites/history/ask.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 /**
@@ -405,21 +405,28 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         const tz = tzOf(b);
         // Only a phone can read the site's own search for a thing they name: the same reading of the client the door gets.
         const phone = b.device !== "desktop";
-        let plan: Awaited<ReturnType<TalkOrders["plan"]>> = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
-        // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light", or the area a research run asked for): read
-        // with the order it answers, so the thread carries on instead of starting over. Only right after Talk's own order turn.
-        if (!plan && !asker && said.split(/\s+/).length <= 6) {
-          const lastBot = [...before].reverse().find((t) => t.role === "bot");
-          const lastMe = [...before].reverse().find((t) => t.role === "me");
-          const researched = lastBot?.did?.research;
-          if (researched && orders.answer) {
+        let plan: Awaited<ReturnType<TalkOrders["plan"]>> = null;
+        // RIGHT AFTER TALK'S OWN ORDER TURN, what is said is read with that order (ask.ts followUpWords): the area a research
+        // run asked for; a change of mind ("but I want paneer tikka", "no, pizza instead") as a new ask on the same site and
+        // for the same meal; a narrowing ("veg", "under 300", "you choose") with the order it narrows. A change of mind that
+        // names nothing ("but I want this") is no order: the bot answers it, with the thread in front of it.
+        const lastBot = [...before].reverse().find((t) => t.role === "bot");
+        const lastMe = [...before].reverse().find((t) => t.role === "me");
+        const researched = lastBot?.did?.research;
+        const afterOrder = !asker && !!lastBot && !!(lastBot.did?.order || lastBot.did?.orderWait || researched) && !!lastMe?.text;
+        let notAnOrder = false;
+        if (afterOrder) {
+          if (researched && orders.answer && said.split(/\s+/).length <= 6) {
             const got = await orders.answer(s.user.id, researched, said).catch(() => null);
             if (got) plan = { options: [], line: got.line, research: got.research };
           }
-          if (!plan && lastBot && (lastBot.did?.order || lastBot.did?.orderWait || researched) && lastMe?.text) {
-            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz, { phone }).catch(() => null);
+          if (!plan) {
+            const words = followUpWords(lastMe!.text, said);
+            if (words) plan = await orders.plan(s.user.id, words, tz, { phone }).catch(() => null);
+            else notAnOrder = !!changeOf(said);
           }
         }
+        if (!plan && !notAnOrder) plan = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
         if (plan) {
           const did: TurnDid = plan.research ? { research: plan.research }
             : plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };

@@ -11,9 +11,10 @@
  */
 import { kindOf, type SiteKind } from "../history/kinds.js";
 import type { OrderAsk } from "../history/ask.js";
-import type { SiteOrder } from "../history/types.js";
+import type { SiteOrder, Slot } from "../history/types.js";
+import { DAY_NAMES, slotOf } from "../history/portrait.js";
 import type { Taste } from "../history/taste/profile.js";
-import type { Brief } from "./types.js";
+import type { Brief, When } from "./types.js";
 
 export interface Budget { max?: number; min?: number; lean?: "value" | "premium" }
 
@@ -146,7 +147,22 @@ export function budgetFromOrders(orders: readonly SiteOrder[], want: string | re
 
 const clip = (v: string, max: number): string => v.replace(/\s+/g, " ").trim().slice(0, max).trim();
 
-export function briefFor(o: { site: string; ask: OrderAsk; words: string; orders: readonly SiteOrder[]; taste?: Taste; near?: string }): Brief {
+/**
+ * WHEN THEY ARE ASKING, on their own clock: the part of the day (the one they named, else the hour's: portrait.ts slotOf),
+ * and "Thursday, 11:40 pm". What suits the hour, what is open now and how soon it must come all hang on it.
+ */
+export function whenOf(now: number, tz: number, slot?: Slot): When {
+  const local = new Date(now + tz * 60_000);
+  const hour = local.getUTCHours(), min = local.getUTCMinutes();
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  const said = `${DAY_NAMES[local.getUTCDay()]}, ${h12}:${String(min).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+  return { slot: slot ?? slotOf(hour), said, hour };
+}
+
+/** The meal a part of the day is, as a line says it: "for dinner", "for a late-night bite". */
+export const MEAL_WORDS: Record<Slot, string> = { breakfast: "breakfast", lunch: "lunch", evening: "an evening snack", dinner: "dinner", late: "a late-night bite" };
+
+export function briefFor(o: { site: string; ask: OrderAsk; words: string; orders: readonly SiteOrder[]; taste?: Taste; near?: string; when?: When }): Brief {
   const kind = kindOf(o.site).kind;
   const musts = mustsFrom(o.words);
   const said = budgetFrom(o.words);
@@ -167,5 +183,6 @@ export function briefFor(o: { site: string; ask: OrderAsk; words: string; orders
     ...(budget ? { budget } : {}),
     ...(said.lean ? { lean: said.lean } : {}),
     likes, musts,
+    ...(o.when ? { when: o.when } : {}),
   };
 }

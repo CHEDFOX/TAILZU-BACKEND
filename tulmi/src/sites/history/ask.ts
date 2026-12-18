@@ -65,6 +65,8 @@ const ASK = [
   /\b(?:order|get|buy)\s+(?:me\s+|us\s+)?(?:something|anything|some\s+stuff)\b/i,
   /\border\s+(?:for\s+(?:me|us)|something)\b|\b(?:can|could|will|would)\s+you\s+(?:please\s+)?order\b/i,
   new RegExp(String.raw`\bkuch\s+${HINGLISH}`, "i"),
+  // "I want pizza", "I feel like biryani", "can I get some momos": wanting a dish is asking for it.
+  new RegExp(String.raw`\b(?:i\s+(?:want|need|feel\s+like|would\s+like|'?d\s+(?:like|love|rather\s+have))|i'?d\s+(?:like|love|rather\s+have)|can\s+i\s+(?:get|have)|i'?ll\s+have)\s+(?:to\s+(?:eat|have|order)\s+)?(?:(?:a|an|some|the|one|two)\s+)?(?:\S+\s+){0,2}?${FOOD}\b`, "i"),
 ];
 
 /** Asks to buy a thing: more of what runs out, or something new. */
@@ -100,6 +102,8 @@ const NOT = [
   /\b(?:where(?:'s|\s+is)|track|tracking)\b[^.?!]{0,30}\b(?:parcel|package|shipment|delivery)\b/i,
   // Rides, tickets and stays are bookings, not orders: no site here can take them.
   /\b(?:cab|taxi|uber|ola|auto|ride|ticket|tickets|flight|flights|train|bus|hotel|table\s+for)\b/i,
+  // Making it, or knowing about it, is not ordering it.
+  /\b(?:recipes?|how\s+to\s+(?:make|cook)|calories|nutrition|protein\s+in)\b/i,
 ];
 
 const STOP = new Set(("order reorder re get send deliver bring book me us my our the a an some something to eat for from on at with and please pls "
@@ -108,7 +112,11 @@ const STOP = new Set(("order reorder re get send deliver bring book me us my our
   + "hungry starving what should shall eat one two again also just quick quickly fast order. it this that dinner lunch breakfast brunch "
   + "snack snacks meal late night evening morning afternoon swiggy zomato instamart blinkit hamesha mujhe hume humein "
   + "buy rebuy restock more another refill refills new out low all khatam khtm khatm gaya gayi gaye gya gyi raha amazon flipkart "
-  + "pack packs bottle bottles box purchase dena dijiye yaar best top rated highest sabse accha achha acha badhiya naya nayi naye").split(" "));
+  + "pack packs bottle bottles box purchase dena dijiye yaar best top rated highest sabse accha achha acha badhiya naya nayi naye "
+  // The words of talking, not of the thing: "but I want paneer tikka", "no, pizza instead", "actually I'd rather have dosa".
+  + "but not instead rather actually also else other hmm nah nope okay yes yeah yep sure fine then maybe prefer have make give "
+  + "change try how about feel would get going lets let actual really thing stuff time bhi nahi nahin haan "
+  + "choose pick decide surprise whatever any anyone").split(" "));
 
 const SLOT_WORDS: Array<[RegExp, Slot]> = [
   [/\bbreakfast|nashta|morning\b/i, "breakfast"],
@@ -138,6 +146,56 @@ const THING_ASK = [
   // "myntra se kurta mangwa do", "ek phone cover manga dena", "charger order karo please": the verb ends the words.
   new RegExp(String.raw`^\s*(?:\S+\s+){1,6}?(?:mang(?:wa|a)\s+(?:do|de|dijiye|dena|lo|doge|denge)|mangwa(?:o|do|de|dijiye|na)|mangao|order\s+(?:kar|kr)(?:o|do|de|na|iye|dijiye|dena)?)(?:\s+(?:please|pls|plz|yaar|na))?\s*[.!]*\s*$`, "iu"),
 ];
+
+// ===================================================================== what is said after an order card
+
+/** "no", "but", "actually", "not that": how a change of mind starts. */
+const CHANGE_START = String.raw`^\s*(?:(?:no+|nah|nope|nahi|nahin|not\s+(?:that|this)(?:\s+one)?|actually|but|hmm+|wait|ok(?:ay)?|instead|rather|oh)\s*[,.!]?\s*)*`;
+/** "I want", "make it", "how about": the words that put a different thing in its place. */
+const CHANGE_VERB = String.raw`(?:i\s+(?:want|need|prefer|feel\s+like|would\s+(?:like|prefer|rather\s+have)|'?d\s+(?:like|love|prefer|rather\s+have))|i'?d\s+(?:like|love|prefer|rather\s+have)|give\s+me|get\s+me|make\s+it|change\s+(?:it|that)\s+to|let'?s\s+(?:do|have|get)|how\s+about|what\s+about|can\s+i\s+(?:get|have)|i'?ll\s+have|rather|order|mujhe)`;
+/** What names nothing: "this", "that one", "something else". */
+const VAGUE = /^(?:(?:this|that|it|these|those|the\s+other)(?:\s+one)?|one|something(?:\s+else)?|anything(?:\s+else)?|something\s+different|another(?:\s+one)?|the\s+same|ye|yeh|woh|wo)$/i;
+/** What only narrows the thing already asked for: "veg", "under 300", "something spicy", "you choose". */
+const NARROWS = /\b(?:non[\s-]?veg|veg(?:etarian)?|vegan|jain|egg(?:less)?|spicy|mild|less\s+spicy|light|healthy|cheap(?:er)?|budget|under|below|less\s+than|within|upto|up\s+to|quick(?:er)?|fast(?:er)?|near(?:by|\s+me)?|bigger|smaller|small|large|half|full|family|for\s+(?:\d+|two|three|four|five|six)|you\s+(?:choose|pick|decide)|surprise\s+me|any(?:thing|one)?|whatever|sweet|sugar[\s-]?free|gluten[\s-]?free|organic|halal|no\s+onion|without\s+\w+|extra\s+\w+|\d+)\b/i;
+
+/** A change of mind, and what it names instead: the thing (empty when it names nothing, "but I want this"). */
+export function changeOf(said: string): { thing: string } | null {
+  const w = String(said ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  const m = new RegExp(`${CHANGE_START}${CHANGE_VERB}\\s+(.*)$`, "i").exec(w)
+    ?? new RegExp(`${CHANGE_START}(?:not\\s+(?:that|this)|no+|nah|nope)\\s*[,.!]\\s*(?:${CHANGE_VERB}\\s+)?(.*)$`, "i").exec(w);
+  const tail = m ? m[1] : /\binstead\b/.test(w) ? w : null;
+  if (tail == null) return null;
+  const thing = tail.replace(/^(?:(?:can|could|will|would)\s+you\s+(?:please\s+)?)?(?:(?:order|get|send|bring)\s+(?:me\s+|us\s+)?)?/, "").replace(/\b(?:instead|please|pls|plz|this\s+time|now|then|na|yaar)\b/g, " ").replace(/^(?:to\s+(?:eat|have|order)\s+)?(?:(?:a|an|some|the)\s+)?/, "")
+    .replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+  return { thing: VAGUE.test(thing) ? "" : thing };
+}
+
+const SLOT_SAID: Record<Slot, string> = { breakfast: "breakfast", lunch: "lunch", evening: "snacks", dinner: "dinner", late: "late night" };
+
+/**
+ * WHAT TO PLAN FROM, WHEN SOMETHING IS SAID RIGHT AFTER AN ORDER CARD (routes/bots/botsTalk.ts). `prev`: what they said that
+ * made the card. A change of mind, or a different dish named, is a new ask that keeps the site and the meal they had said
+ * ("order dinner on swiggy", then "but I want paneer tikka", is "order paneer tikka from swiggy for dinner"), never the old
+ * words with the new ones run on: that was "the best biryani but paneer tikka". Words that only narrow it ("veg", "under 300",
+ * "you choose") are read with the order they narrow. Anything else (a change of mind that names nothing, "but I want this";
+ * a question about something else) is not an order: null, and the bot answers it.
+ */
+export function followUpWords(prev: string, said: string): string | null {
+  const s = String(said ?? "").replace(/\s+/g, " ").trim();
+  if (!s) return null;
+  const change = changeOf(s);
+  const thing = change ? change.thing : FOOD_WORD.test(s) && !NARROWS.test(s.replace(new RegExp(String.raw`\b${FOOD}\b`, "gi"), " ")) ? s : "";
+  if (change && !thing) return null;
+  if (thing) {
+    // What they had said of the site and the meal carries over, unless the new words say their own.
+    const p = readOrderAsk(prev), own = readOrderAsk(`order ${thing}`);
+    const site = p?.site && !own?.site ? ` from ${p.site.split(".")[0]}` : "";
+    const slot = p?.slot && !own?.slot ? ` for ${SLOT_SAID[p.slot]}` : "";
+    return `order ${thing}${site}${slot}`;
+  }
+  if (s.split(" ").length <= 6 && NARROWS.test(s)) return `${prev.slice(0, 300)}. ${s}`;
+  return null;
+}
 
 /** Words that ask for the best of something: research compares what the site has with what buyers say (sites/research). */
 export const ASKS_FOR_BEST = /\b(?:best|top[\s-]?rated|highest[\s-]rated|compare|which\s+is\s+(?:the\s+)?best|recommend|sabse\s+(?:accha|achha|acha|badhiya|best))\b/i;

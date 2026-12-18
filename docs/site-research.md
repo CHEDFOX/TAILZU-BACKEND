@@ -65,6 +65,36 @@ new dish, or the site opened at its search.
 * **Who they are**: up to eight short lines of their taste (insights, palate, what they choose for). They are read by the
   model that ranks and never drawn on a screen, as in docs/site-portrait.md §2b.
 
+## When they are asking (18 Dec 2026)
+
+The brief carries **when** (`brief.ts` `whenOf`): the part of the day they named ("for lunch"), else the hour's on their own
+clock (`portrait.ts` `slotOf`: breakfast, lunch, evening, dinner, late), and the day and time in words ("Thursday, 11:40 pm").
+* **What is closed is left out.** The candidates model copies, for each result, how many minutes the page says it takes
+  (`mins`) and whether the page says it is closed, opens later, is sold out or does not deliver there (`closed`). Both are
+  held to the page: a time only when that figure is written on it, closed only when the page says one of those words. The
+  shortlist leaves out what is closed, unless nothing else is left.
+* **How soon counts, more at some hours.** For food, the shortlist gives a little to what comes in 30 minutes or less and
+  takes from what takes over 45, more at breakfast, lunch and late at night (`rank.ts` `soon`). A thing to buy comes in days
+  whatever the hour: no difference.
+* **The judge is told** "When: Thursday, 11:40 pm, ordering late at night", each candidate's time and whether it can be had
+  now, and to put what suits the hour first among equals, never one that is closed first, and never to change the thing they
+  named because of the hour (`roles.ts` `site_verdict`). A reason made by rules says how soon it comes.
+* **Talk says the meal**: "Finding the best biryani for a late-night bite on Swiggy. I'm looking at what Swiggy has open now,
+  then at what people who ordered it say."
+
+## After the card: a change of mind (18 Dec 2026)
+
+What is said right after Talk's own order turn is read with that order (`ask.ts` `followUpWords`, `botsTalk.ts`):
+* **A change of mind is a new ask**, on the same site and for the same meal they had said: "order dinner on swiggy", then "but
+  I want paneer tikka", is "order paneer tikka from swiggy for dinner". So are "no, pizza instead", "actually I'd rather have
+  dosa", "make it momos", "how about masala dosa", and a dish named on its own. New words that name their own site or meal keep
+  theirs. Until now the old words and the new were run together, and the talking became the thing: "the best biryani but".
+* **A narrowing** ("veg", "under 300", "something spicy", "you choose") is read with the order it narrows, as before.
+* **A change of mind that names nothing** ("but I want this", "something else") is no order: the bot answers it, with the
+  thread in front of it. So is anything else said after a card.
+The words of talking ("but", "not", "instead", "rather", "actually"…) are never part of what is wanted, and "I want pizza" or
+"I feel like biryani" is an ask on its own; "pizza recipes" and "how to make biryani" are not.
+
 ## The site's own search, read on the phone
 
 The server never opens the site. The thread draws an unseen `SiteView` in read mode (the same node the orders page and the

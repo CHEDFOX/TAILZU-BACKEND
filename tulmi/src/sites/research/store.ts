@@ -37,7 +37,17 @@ function briefOf(v: unknown, site: string): Brief {
     ...(max || min ? { budget: { ...(max ? { max } : {}), ...(min ? { min } : {}), by: bg.by === "orders" ? "orders" as const : "said" as const } } : {}),
     ...(b.lean === "value" || b.lean === "premium" ? { lean: b.lean } : {}),
     likes: strings(b.likes, 8, 160), musts: strings(b.musts, 5, 30),
+    ...whenOfStored(b.when),
   };
+}
+
+const SLOTS = ["breakfast", "lunch", "evening", "dinner", "late"] as const;
+/** When they asked, as kept: a part of the day it knows, words, an hour. A brief kept before it had one has none. */
+function whenOfStored(v: unknown): { when?: Brief["when"] } {
+  const w = (v ?? {}) as Record<string, unknown>;
+  const slot = SLOTS.find((x) => x === w.slot), said = text(w.said, 40);
+  const hour = typeof w.hour === "number" && Number.isInteger(w.hour) && w.hour >= 0 && w.hour < 24 ? w.hour : undefined;
+  return slot && said && hour !== undefined ? { when: { slot, said, hour } } : {};
 }
 
 function candidatesOf(v: unknown, site: string): Candidate[] {
@@ -51,9 +61,10 @@ function candidatesOf(v: unknown, site: string): Candidate[] {
     const ratings = typeof c.ratings === "number" && Number.isInteger(c.ratings) && c.ratings > 0 && c.ratings < 100_000_000 ? c.ratings : undefined;
     const url = typeof c.url === "string" && c.url.length <= 600 && new RegExp(`^https://(?:[a-z0-9-]+\\.)*${site.replace(/\./g, "\\.")}(?:[/?#]|$)`, "i").test(c.url) ? c.url : "";
     const image = safeImage(c.image, site);
+    const mins = num(c.mins, 181);
     return [{
       name, ...(by ? { by } : {}), ...(price ? { price } : {}), ...(rating ? { rating } : {}), ...(ratings ? { ratings } : {}),
-      ...(url ? { url } : {}), ...(image ? { image } : {}), ...(note ? { note } : {}),
+      ...(url ? { url } : {}), ...(image ? { image } : {}), ...(note ? { note } : {}), ...(mins ? { mins } : {}), ...(c.closed === true ? { closed: true } : {}),
     }];
   });
 }

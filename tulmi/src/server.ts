@@ -213,6 +213,7 @@ import { registerRequestHooks } from "./http/hooks.js";
 import { registerDeviceScope } from "./http/deviceScope.js";
 import { registerPlugins, slowAwareMax } from "./http/plugins.js";
 import { registerStaticFileRoutes } from "./routes/app/staticFiles.js";
+import { MEAL_WORDS } from "./sites/research/brief.js";
 
 /**
  * Build (but do NOT listen on) a fully-configured Fastify instance.
@@ -775,9 +776,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
           if (row) {
             const name = siteName(row.site);
             const want = row.brief.want;
+            // Food is found for the meal it is (brief.ts whenOf): "for dinner", "for a late-night bite".
+            const meal = row.brief.kind === "food" && row.brief.when ? ` for ${MEAL_WORDS[row.brief.when.slot]}` : "";
             const line = row.state === "asking"
               ? `Which area should it come to? Tell me your area and city, and I'll find the best ${want} near you.`
-              : `Finding the best ${want} on ${name} for you. I'm looking at what ${name} has, then at what people who bought it say.`;
+              : `Finding the best ${want}${meal} on ${name}. I'm looking at what ${name} has${meal ? " open now" : ""}, then at what people who ordered it say.`;
             return { options: [], research: row.id, line };
           }
         }
