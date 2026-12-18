@@ -55,6 +55,7 @@ import { loadTalk, talkPage, type TalkData, smallerTalk } from "./bots/talkDoor.
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
 import { wallPage, wallPath, type WallData } from "./bots/wall.js";
+import { appSessions } from "../appSession.js";
 import { wallBotPage, wallMePage, wallPostPage, wallRoomPage } from "./bots/wallPages.js";
 import { wallLookPage } from "./bots/wallLook.js";
 import type { BotPage as WallBotPage, MyBot as WallMyBot, PostPage as WallPostPage, RoomPage as WallRoomPage } from "../../../wall/index.js";
@@ -812,6 +813,8 @@ export const botsScreens: BotsScreen[] = [
     load: (ctx, deps) => {
       const before = Number(ctx.params.before);
       return deps.api<WallData>("GET", before > 0 ? `/v1/botsapp/wall?before=${before}` : wallPath(ctx))
+        // No bot yet: the card to make one comes up by itself the first time in a session only (appSession.ts).
+        .then((d) => (!d.me && !(before > 0) && ctx.user?.id ? { ...d, makeFirst: appSessions().once(ctx.user.id, "wall.make") } : d))
         .catch((err: unknown) => ((err as { status?: number } | null)?.status === 404 ? { off: true } : { down: true }));
     },
     build: (ctx, d) => wallPage(ctx, d),

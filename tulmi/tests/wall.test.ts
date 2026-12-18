@@ -660,8 +660,12 @@ describe("the tab and its screens", () => {
   afterEach(() => { vi.unstubAllEnvs(); resetConfigForTests(); });
   const ALL = { has: () => true } as unknown as Set<string>;
   const NONE = new Set(["BotsKit"]);
-  const build = (screenId: string, client: "phone" | "desktop", api: Record<string, unknown>, params: Record<string, string | number> = {}, can: ReadonlySet<string> = ALL) =>
-    buildBotsScreen({ screenId, client, tzOffsetMinutes: IST, user: { id: "u" }, can, desk: { pages: false, notes: false }, params }, fakeDeps({ api: withFeedPaths(api) }));
+  // Each build is its own visit in a fresh session (the make card comes up once a session, appSession.ts), unless a test keeps one.
+  let keepSession = false;
+  const build = async (screenId: string, client: "phone" | "desktop", api: Record<string, unknown>, params: Record<string, string | number> = {}, can: ReadonlySet<string> = ALL) => {
+    if (!keepSession) (await import("../src/experience/bots/appSession.js")).setAppSessionsForTests(null);
+    return buildBotsScreen({ screenId, client, tzOffsetMinutes: IST, user: { id: "u" }, can, desk: { pages: false, notes: false }, params }, fakeDeps({ api: withFeedPaths(api) }));
+  };
   // The Wall is asked for with a long first page by a build that cannot ask for more as it scrolls (screens/bots/wall.ts wallPath).
   const withFeedPaths = (api: Record<string, unknown>) => ("GET /v1/botsapp/wall" in api ? { ...api, "GET /v1/botsapp/wall?first=90": api["GET /v1/botsapp/wall"] } : api);
   // A text that begins with "@" is sent with a backslash before it (kit atText), or the apps read it as a key and draw nothing.
@@ -793,6 +797,34 @@ describe("the tab and its screens", () => {
         expect(JSON.stringify(head)).not.toContain('"path":"wClosed","value":false');
       }
     }
+  });
+
+  it("the card to make a bot comes up by itself once a session; after that it waits for the Make your bot pill", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    const { AppSessions, setAppSessionsForTests, SESSION_GAP_MS } = await import("../src/experience/bots/appSession.js");
+    const clock = { t: 1_000_000 };
+    const sessions = new AppSessions(() => clock.t);
+    setAppSessionsForTests(sessions);
+    keepSession = true;
+    const noBot = { "GET /v1/botsapp/wall": { posts: [], next: null, me: null } };
+    sessions.touch("u");
+    const first = await build("bots.wall", "phone", noBot);
+    expect(first.state).toMatchObject({ wClosed: false });
+    // The same session, a minute on: put away, and the pill still there to bring it up.
+    clock.t += 60_000; sessions.touch("u");
+    const again = await build("bots.wall", "phone", noBot);
+    expect(again.state).toMatchObject({ wClosed: true, wOpen: false });
+    expect(words(again.root)).toContain("Make your bot");
+    // An older build's plain card waits too.
+    const plain = await build("bots.wall", "phone", noBot, {}, NONE);
+    expect(plain.state).toMatchObject({ wClosed: true, wOpen: false });
+    // Away longer than a session's gap: a new session, and it comes up once more.
+    clock.t += SESSION_GAP_MS + 1; sessions.touch("u");
+    const next = await build("bots.wall", "phone", noBot);
+    expect(next.state).toMatchObject({ wClosed: false });
+    keepSession = false;
+    setAppSessionsForTests(null);
   });
 
   it("is called Wall until their bot is made, and then their bot's own: milo's wall, james' wall", async () => {

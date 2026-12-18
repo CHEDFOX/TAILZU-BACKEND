@@ -27,6 +27,7 @@ import { deskVoices } from "../../experience/appLists.js";
 import { ASSISTANT_SCREENS } from "../../experience/assistant/screens.js";
 import { buildBootstrap } from "../../experience/bootstrap/bootstrap.js";
 import { BOT_FACES_CAPABILITY, FONT_BRICOLAGE_CAPABILITY, LAUNCH_FACE_CAPABILITY } from "../../../../shared/types/sdui.js";
+import { appSessions } from "../../experience/bots/appSession.js";
 import { botsAppOn, botsOnly, isBotsScreen, botsDepsFor, emptyDeps, buildBotsScreen, setGateLog, RETIRED_SCREENS, type BotsTiming } from "../../experience/bots/index.js";
 import { looksCan, playsFormat } from "../../experience/bots/looks.js";
 import { BOTS_HANDOFF_IDS } from "../../experience/bots/screens/handoff.js";
@@ -608,6 +609,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       if (user && botsId === "bots.code.job" && typeof botsParams?.id === "string") void markSeen(user.id, { ids: [botsParams.id] });
       // Activities (or a link from before to the old Activity page, drawn as it): everything until now has been seen.
       else if (user && (botsId === "bots.activity" || botsId === "bots.activities")) void markSeen(user.id, { all: true });
+      // Seen: which session in the app this screen belongs to (experience/bots/appSession.ts), for what comes up once a session.
+      if (user) appSessions().touch(user.id);
       const tz = typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) ? body.tzOffsetMinutes : 0;
       // Through the looks' own gate: with BOTS_SCENES off, a BotMoments2 build is treated as a format-1 one here
       // too, so momentProps, idleSurprises, playable and canScenes all send what today's builds already get.

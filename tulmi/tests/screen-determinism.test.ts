@@ -88,6 +88,9 @@ const CASES: Array<[string, string, Record<string, unknown>]> = [
 
 async function draw(screenId: string, api: Record<string, unknown>, at: number, blocks: boolean): Promise<unknown> {
   vi.setSystemTime(at);
+  // Each draw is the same visit: a fresh session. What changes on purpose between the first look in a session and the next (the
+  // Wall's make card, appSession.ts) is tested on its own (wall.test.ts); here it is the same data, the same screen.
+  (await import("../src/experience/bots/appSession.js")).setAppSessionsForTests(null);
   const s = await buildBotsScreen({
     screenId, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: ME, name: "Aanya" },
     can: CAN, ...(blocks ? { blocks: BLOCKS } : {}), desk: { pages: false, notes: true },

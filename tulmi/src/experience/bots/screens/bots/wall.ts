@@ -32,7 +32,9 @@ export const wallPath = (ctx: BotsCtx): string => `/v1/botsapp/wall${canEnd(ctx)
 const MORE = call("POST", "/v1/botsapp/wall/more");
 
 /** What the screen reads (GET /v1/botsapp/wall). `off`: the Wall is not switched on; `down`: it could not be read. */
-export type WallData = Partial<WallView> & { down?: boolean; off?: boolean; /** The language they chose to translate into (wallTranslate.ts). */ translateTo?: string | null };
+export type WallData = Partial<WallView> & { down?: boolean; off?: boolean;
+  /** No bot yet, and this is the first look at the Wall this session: the card comes up by itself. Otherwise it waits for the pill. */
+  makeFirst?: boolean; /** The language they chose to translate into (wallTranslate.ts). */ translateTo?: string | null };
 
 /**
  * The Wall's name at its head: "Wall" until they have made their bot, then their bot's own wall ("milo's wall"; "james' wall"),
@@ -90,7 +92,7 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
 
   return page(ctx, {
     ...(older ? { back: true } : { tab: "wall" as const }), title: older ? "Earlier" : wallTitle(me?.handle), ...(desk ? { maxWidth: 680 } : {}),
-    live: ["wall"], ...(data.more && !older ? { onEnd: MORE } : {}), state: making ? { ...wallMakeState(ctx) } : translateState(d?.translateTo), body, gap: 16,
+    live: ["wall"], ...(data.more && !older ? { onEnd: MORE } : {}), state: making ? { ...wallMakeState(ctx, data.makeFirst !== false) } : translateState(d?.translateTo), body, gap: 16,
     ...(making ? {} : { pinned: [translatePicker(desk)] }),
     ...(older ? {} : { pullBot: { top: true, items: posts.map((p) => p.id) } }),
   });

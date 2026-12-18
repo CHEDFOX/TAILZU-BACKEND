@@ -25,8 +25,10 @@ export { CLOSED as WALL_MAKE_CLOSED, OPEN as WALL_MAKE_OPEN };
  * What the Wall starts with while there is no bot. CLOSED: the living card was put away. OPEN: the plain card is showing. A build
  * with living cards starts with the living card up; one without has no such card, so the plain one is up from the start.
  */
-export const wallMakeState = (ctx: BotsCtx) => ({
-  [NAME]: "", [FREE]: {}, [STEP]: "name", [IMAGINED]: "", [DONE]: false, [CLOSED]: !canMove(ctx), [OPEN]: !canMove(ctx),
+export const wallMakeState = (ctx: BotsCtx, up = true) => ({
+  // `up`: the card comes up by itself (the first look this session, wall.ts makeFirst). Otherwise both cards start put away, and
+  // the head's Make your bot brings one up.
+  [NAME]: "", [FREE]: {}, [STEP]: "name", [IMAGINED]: "", [DONE]: false, [CLOSED]: up ? !canMove(ctx) : true, [OPEN]: up ? !canMove(ctx) : false,
 });
 
 const WIDTH = { phone: 330, desktop: 380 };
