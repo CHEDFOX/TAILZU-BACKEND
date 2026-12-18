@@ -95,6 +95,14 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
   const start = async (req: FastifyRequest, reply: FastifyReply, where: { in: string; tz: number } | null, video = false) => {
     const user = await who(req, reply);
     if (!user) return reply;
+    // Whatever it answers is kept a moment (TalkLive noteTry): a call that falls back can then say why, with no app update.
+    const sent = reply.send.bind(reply);
+    reply.send = ((body?: unknown) => {
+      const ok = reply.statusCode < 400;
+      const why = !ok && body && typeof body === "object" ? String((body as { message?: unknown }).message ?? "") : "";
+      try { live.noteTry(user.id, ok, why || (ok ? undefined : `it was refused (${reply.statusCode})`)); } catch { /* only a note */ }
+      return sent(body);
+    }) as typeof reply.send;
     try {
       if (!talkRealtimeFor(user.id)) return reply.code(404).send(OFF);
       if (!(await aiAllowedFor(user.id))) return reply.code(403).send({ code: AI_CONSENT_CODE, message: AI_CONSENT_TEXT });

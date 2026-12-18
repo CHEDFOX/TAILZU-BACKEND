@@ -18,6 +18,7 @@ import {
   voiceCall, voiceCallSet, voiceStop, when, meta, title, emptyState, grow, hasBlock,
 } from "../../kit.js";
 import { setState, toast } from "./parts.js";
+import { sayWhyItFell } from "./talkVoice.js";
 import { botTopic } from "../../../../live/topics.js";
 import type { TalkView } from "../../../../botsBots/talkLive.js";
 import type { Mood } from "../../../../talk/speak.js";
@@ -53,10 +54,7 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
     cGo: seq(setState(PHASE, "connecting"), voiceCall({
       path, viewPath: LIVE_VIEW, statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("heard"), whyPath: P("why"),
       // Why it could not start or hold, in the phone's own plain words (a build that writes it); else the old line.
-      onEnded: ended, onIdle: ended, onFallback: seq(ended, {
-        kind: "condition", if: { truthy: P("why") },
-        then: toast(`The video call couldn't start: $state.${P("why")}.`), else: toast("The call couldn't hold. Try again in a moment."),
-      } as ActionSpec),
+      onEnded: ended, onIdle: ended, onFallback: seq(ended, sayWhyItFell("c", "The video call couldn't start:")),
       onBlocked: setState(P("blocked"), true),
     })) as ActionSpec,
     cEnd: seq(setState(PHASE, "ended"), voiceCallSet("end"), stopIt, voiceStop(), { kind: "stopMedia" }) as ActionSpec,
@@ -142,10 +140,10 @@ export function videoCallPage(ctx: BotsCtx, data: VideoCallData | undefined): Re
 function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean): ReturnType<typeof page> {
   const d: VideoCallData = data ?? { view: { state: "none" }, on: false };
   if (!canRealtimeCall(ctx)) {
-    return page(ctx, { title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls need a newer app", body: "Update X0 Bot to call Xobe." })] });
+    return page(ctx, { noWake: true, title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls need a newer app", body: "Update X0 Bot to call Xobe." })] });
   }
   if (!d.on) {
-    return page(ctx, { title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls aren't on for you yet", body: "They're coming soon." })] });
+    return page(ctx, { noWake: true, title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls aren't on for you yet", body: "They're coming soon." })] });
   }
   const v = d.view;
   const wants = v.state === "live" && v.video && v.wants ? v.wants : "";
@@ -156,7 +154,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
   const endKey = labelled(row([text("End", { size: 15, weight: 600, color: C.paper, lineHeight: 20 })], {
     height: 52, paddingHorizontal: 26, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: "#D8432E",
   }, "cEnd"), "End the call");
-  return page(ctx, {
+  return page(ctx, { noWake: true,
     title: "Video call", back: true, live: [botTopic("talk")],
     state: { c: { phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false } },
     actions: actions(ctx),

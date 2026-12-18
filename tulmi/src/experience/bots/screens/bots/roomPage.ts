@@ -44,7 +44,7 @@ export function roomListPage(ctx: BotsCtx, data: RoomListData | undefined): Retu
     onSuccess: { kind: "navigate", screenId: SCREENS.roomMeeting, params: { m: "$state.started.meeting.id" } },
     onError: toast("Couldn't start it just now. Try again."),
   } as ActionSpec);
-  return page(ctx, {
+  return page(ctx, { noWake: true,
     title: "Meeting in the room", back: true, live: [TOPIC],
     state: { situation: "", started: null },
     body: [
@@ -189,13 +189,13 @@ function transcript(m: RoomView, name: Map<string, string>, turns: RoomView["tur
 
 export function roomMeetingPage(ctx: BotsCtx, data: RoomMeetingData | undefined): ReturnType<typeof page> {
   const m = data?.meeting ?? null;
-  if (!m) return page(ctx, { title: "Meeting", back: true, body: [emptyState({ pose: "think", title: "Couldn't find that meeting", body: "It may have been deleted." })] });
+  if (!m) return page(ctx, { noWake: true, title: "Meeting", back: true, body: [emptyState({ pose: "think", title: "Couldn't find that meeting", body: "It may have been deleted." })] });
   const remove: ActionSpec = { kind: "callEndpoint", method: "DELETE", path: `/v1/room/${m.id}`, onSuccess: { kind: "navigateBack" }, onError: toast("Couldn't delete it just now.") } as ActionSpec;
   const body = m.state === "recording" ? recording(m)
     : m.state === "reading" ? readingNow(ctx)
       : m.state === "read" ? readDone(m)
         : [title("Couldn't go through it", { size: 22 }), meta(m.reason || "Something went wrong.", { size: 14 })];
-  return page(ctx, {
+  return page(ctx, { noWake: true,
     title: "Meeting", back: true, live: [TOPIC],
     state: { r: { phase: "idle", level: 0, last: "", stop: false, on: false, parts: 0, errs: 0, blocked: false }, allTurns: false },
     ...(m.state === "recording" ? { actions: recordActions(m.id), keepAwake: true } : {}),

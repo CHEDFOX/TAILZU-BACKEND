@@ -85,6 +85,11 @@ export interface TalkView {
   guide?: Guide;
   /** The mood of what the bot is saying now (talk/speak.ts moodOfSaid), which Blip acts out on the video call; absent, plain talk. */
   mood?: Mood;
+  /**
+   * THE LAST TRY TO START A LIVE CALL, the last two minutes: `ok` the server started it (so a call that still fell back could not
+   * connect from the phone), else `why`, the server's own refusal. No `tried` at all: the phone never reached the server.
+   */
+  tried?: { ok: boolean; why?: string; at: number };
 }
 
 /** What one `ask` sends through Talk's door: the person's sign-in, their words, the bot chosen and their clock. */
@@ -360,7 +365,28 @@ export class TalkLive {
 
   // ------------------------------------------------------------------ woken by voice (docs/talk-door.md "Hey Xo")
 
-  private readonly wakes = new Map<string, { said: string; at: number }>();
+  private readonly wakes = new Map<string, { said: string; at: number; claimed?: boolean }>();
+  private readonly tries = new Map<string, { ok: boolean; why?: string; at: number }>();
+  /** How a try to start a live call went (routes/bots/talkLive.ts start), for the screen to say why one fell back. */
+  noteTry(userId: string, ok: boolean, why?: string): void {
+    this.tries.delete(userId);
+    this.tries.set(userId, { ok, ...(why ? { why: String(why).slice(0, 200) } : {}), at: this.now() });
+    if (this.tries.size > 5000) this.tries.delete(this.tries.keys().next().value!);
+  }
+  private triedOf(userId: string): TalkView["tried"] | undefined {
+    const t = this.tries.get(userId);
+    return t && this.now() - t.at < 120_000 ? t : undefined;
+  }
+  /**
+   * "Hey Xo" was heard on another screen, and the phone went to Talk: true once for that wake, so Talk starts the conversation as it
+   * opens (screens/bots/talkDoor.ts), and not again on its next reload.
+   */
+  claimWake(userId: string): boolean {
+    const w = this.wakes.get(userId);
+    if (!w || w.claimed || this.now() - w.at >= 60_000) return false;
+    w.claimed = true;
+    return true;
+  }
   /** The phone heard the wake phrase (POST /v1/botsapp/talk/wake): what came with it waits a minute for the call it starts. */
   woken(userId: string, said: string): void {
     this.wakes.set(userId, { said: String(said ?? "").slice(0, 500), at: this.now() });
@@ -377,8 +403,10 @@ export class TalkLive {
     this.forget();
     const l = this.live.get(userId);
     if (l && auth) l.auth = auth;
-    if (l) return { state: "live", ...(l.video ? { video: true, ...(l.wants ? { wants: l.wants } : {}), ...(l.guide ? { guide: l.guide } : {}), ...(l.mood !== "talk" ? { mood: l.mood } : {}) } : {}) };
-    return this.views.get(userId)?.view ?? { state: "none" };
+    const tried = this.triedOf(userId);
+    if (l) return { state: "live", ...(tried ? { tried } : {}), ...(l.video ? { video: true, ...(l.wants ? { wants: l.wants } : {}), ...(l.guide ? { guide: l.guide } : {}), ...(l.mood !== "talk" ? { mood: l.mood } : {}) } : {}) };
+    const v = this.views.get(userId)?.view ?? { state: "none" as const };
+    return tried ? { ...v, tried } : v;
   }
 
   /**

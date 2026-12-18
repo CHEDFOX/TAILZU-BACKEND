@@ -23,6 +23,7 @@ import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_
 import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, SCREEN_START_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
+import { talkRealtimeFor } from "../../botsBots/talkLiveSwitch.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
   MENTION_FIELD_COMPONENT, VANISH_COMPONENT, VOICE_LIVE_CAPABILITY, type BotCrowdProps, type BotRoam, type BotStageProps, type LiveWordsProps,
@@ -1513,6 +1514,8 @@ export interface PageOpts {
   onStart?: ActionRef;
   /** Listen for the wake phrase while this page is on show (only for a build that declares WAKE_LISTEN_CAPABILITY). */
   wake?: WakeSpec;
+  /** This page uses the microphone itself (the video call, a meeting being recorded): no "Hey Xo" listening on it. */
+  noWake?: boolean;
   /** The phone does not lock while this page is on show (only for a build that declares KEEP_AWAKE_CAPABILITY). */
   keepAwake?: boolean;
   /**
@@ -1596,6 +1599,19 @@ const NEVER_KEPT = /^bots\.(code\.|attach$|done$|failed$|approve$|offline$|link$
 const STEADY = /^bots\.(notify|privacy|blocked|settings|language|make|store|avatars|delete-account|keybot\.(style|tone|words|voices|settings|haptics|name))$/;
 const STEADY_SECONDS = 600;
 
+/**
+ * "HEY XO", ANYWHERE IN THE APP. Talk sets its own (it starts the conversation where it is). Every other page on a phone that can
+ * listen and hold a live call listens too, unless it uses the microphone itself or keeps the phone awake for a recording: heard,
+ * the phone goes to Talk, which starts the conversation as it opens (talkDoor.ts, TalkLive claimWake) and answers what was said.
+ */
+function wakeOf(ctx: BotsCtx, o: PageOpts): WakeSpec | undefined {
+  if (!ctx.can.has(WAKE_LISTEN_CAPABILITY)) return undefined;
+  if (o.wake) return o.wake;
+  if (ctx.client !== "phone" || o.noWake || o.keepAwake || !canRealtimeCall(ctx)) return undefined;
+  try { if (!talkRealtimeFor(ctx.user?.id)) return undefined; } catch { return undefined; }
+  return { path: "/v1/botsapp/talk/wake", onWake: toTab("talk"), statePath: "wakeState" };
+}
+
 function response(ctx: BotsCtx, o: PageOpts, root: Node): ScreenResponse {
   const pullBot = o.pullBot && canPullBot(ctx) ? pullBotOf(o.pullBot) : undefined;
   return {
@@ -1608,7 +1624,7 @@ function response(ctx: BotsCtx, o: PageOpts, root: Node): ScreenResponse {
     state: { ask: "", asking: false, ...(o.state ?? {}) }, ...(o.actions ? { actions: o.actions } : {}), root,
     ...(o.live?.length ? { liveTopics: o.live } : {}),
     ...(pullBot ? { pullBot } : {}),
-    ...(o.wake && ctx.can.has(WAKE_LISTEN_CAPABILITY) ? { wake: o.wake } : {}),
+    ...(wakeOf(ctx, o) ? { wake: wakeOf(ctx, o)! } : {}),
     ...(o.keepAwake && ctx.can.has(KEEP_AWAKE_CAPABILITY) ? { keepAwake: true } : {}),
     ...(o.talkTo && canDeskTalk(ctx) ? { talkTo: o.talkTo } : {}),
   };

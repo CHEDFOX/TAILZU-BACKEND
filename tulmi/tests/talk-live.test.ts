@@ -425,7 +425,8 @@ describe("ask: through Talk's own door", () => {
     askCall("Show me flights to Goa");
     await waitFor(() => expect(outputs()).toHaveLength(1));
     expect(outputs()[0]!.note).toMatch(/more to see in the chat/);
-    expect((await get(U, LIVE)).json()).toEqual({ state: "live" });
+    // Its state, and how the try to start it went (it started: `tried.ok`), nothing else.
+    expect((await get(U, LIVE)).json()).toEqual({ state: "live", tried: { ok: true, at: expect.any(Number) } });
   });
 
   it("a door that fails, or refuses with a reason: told to the model as such, never an answer", async () => {
@@ -632,7 +633,8 @@ describe("Talk keeps up while it goes on, and is told what is typed meanwhile", 
     live.told(U, "", "Book the gym", "Booked.");
     say({ type: "error", error: { code: "invalid_value", message: "Some words" } });
     await waitFor(() => expect(warns).toContain("[talk] live error"));
-    expect((await get(U, LIVE)).json()).toEqual({ state: "live" });
+    // Its state, and how the try to start it went (it started: `tried.ok`), nothing else.
+    expect((await get(U, LIVE)).json()).toEqual({ state: "live", tried: { ok: true, at: expect.any(Number) } });
     say({ type: "input_audio_buffer.committed" });
     say({ type: "conversation.item.input_audio_transcription.completed", transcript: "Still there?" });
     say({ type: "response.output_audio_transcript.done", transcript: "Yes." });
@@ -1129,6 +1131,68 @@ describe("Hey Xo", () => {
       can: { has: (c: string) => c !== "LaunchFace" && c !== "WakeListen" } as unknown as Set<string>, desk: { pages: false, notes: true },
     }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
     expect((old as Any).wake).toBeUndefined();
+  });
+});
+
+describe("a live call that falls back says why, from the server alone", () => {
+  beforeEach(async () => { await makeApp(); });
+  afterEach(async () => { await live.closeAll(); await app.close(); });
+
+  it("the view keeps how the last try went: started, or the server's own refusal", async () => {
+    await goLive(XOBE);
+    expect((await get(U, LIVE)).json().tried).toMatchObject({ ok: true });
+    // A second start while one is on is refused, and the refusal is kept, in the server's words.
+    const again = await post(U, "/v1/botsapp/talk/video/330", { sdp: OFFER });
+    expect(again.statusCode).toBe(409);
+    expect((await get(U, LIVE)).json().tried).toMatchObject({ ok: false, why: "A live conversation is already on." });
+  });
+
+  it("the video call and Talk's voice ask the view when they fall back, and say it: refused, could not connect, or never reached", async () => {
+    const { sayWhyItFell } = await import("../src/experience/bots/screens/bots/talkVoice.js");
+    const a = JSON.stringify(sayWhyItFell("c", "The video call couldn't start:"));
+    expect(a).toContain('"path":"/v1/botsapp/talk/live"');
+    expect(a).toContain("$state.c.lv.tried.why");
+    expect(a).toContain("the connection from this phone couldn't be made");
+    expect(a).toContain("it never reached Xobe");
+    expect(a).toContain("$state.c.why");
+    const s = await buildBotsScreen({
+      screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "none" } } }));
+    expect(JSON.stringify((s.actions as Record<string, unknown>).cGo)).toContain("it never reached Xobe");
+  });
+});
+
+describe("Hey Xo, anywhere in the app", () => {
+  beforeEach(() => { resetConfigForTests(); });
+  const build = (screenId: string, api: Record<string, unknown> = {}) => buildBotsScreen({
+    screenId, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+    can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+  }, fakeDeps({ api }));
+
+  it("every page listens and, called, goes to Xobe; not the pages that use the microphone themselves", async () => {
+    const wall = await build("bots.wall", { "GET /v1/botsapp/wall": { posts: [], next: null, me: null } });
+    expect(wall.wake).toMatchObject({ path: "/v1/botsapp/talk/wake", onWake: { kind: "switchTab", tabId: "talk" } });
+    const video = await build(SCREENS.videoCall, { "GET /v1/botsapp/talk/live": { state: "none" } });
+    expect(video.wake).toBeUndefined();
+    const room = await build("bots.room", { "GET /v1/room": { meetings: [] } });
+    expect(room.wake).toBeUndefined();
+    // Off for this person: nowhere.
+    vi.stubEnv("TALK_REALTIME", "false"); resetConfigForTests();
+    expect((await build("bots.wall", { "GET /v1/botsapp/wall": { posts: [], next: null, me: null } })).wake).toBeUndefined();
+    vi.unstubAllEnvs(); resetConfigForTests();
+  });
+
+  it("called on another screen, Xobe starts the conversation as Talk opens, once for that call", async () => {
+    const { setTalkLive, TalkLive: TL } = await import("../src/botsBots/talkLive.js");
+    const mine = new TL();
+    setTalkLive(mine);
+    mine.woken(U, "what's on tomorrow");
+    const talk = await build(SCREENS.talk, TALK_EMPTY_API as Record<string, unknown>);
+    expect(JSON.stringify(talk.root)).toContain('"onAppear":"vWake"');
+    const again = await build(SCREENS.talk, TALK_EMPTY_API as Record<string, unknown>);
+    expect(JSON.stringify(again.root)).not.toContain('"onAppear":"vWake"');
+    setTalkLive(null);
   });
 });
 

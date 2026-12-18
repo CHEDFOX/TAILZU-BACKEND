@@ -55,6 +55,22 @@ import { topicsForScreen, topicsForWrite } from "../../../../live/topics.js";
 const TALK_PATH = "/v1/botsapp/talk";
 /** The live conversation's doors (routes/bots/talkLive.ts): the view the phone reads, and the start, with who and the clock in it. */
 const LIVE_VIEW = `${TALK_PATH}/live`;
+
+/**
+ * WHY A LIVE CALL FELL BACK, SAID IN PLAIN WORDS, from the server alone (no app update): it asks the call's view, which keeps how
+ * the last try to start went (botsBots/talkLive.ts `tried`). The phone's own words come first where a newer build wrote them
+ * (`<base>.why`). Then: the server's refusal; the server started it but the phone could not connect; or it never reached the server,
+ * so the phone's microphone or network stopped it. `lead` begins each line ("The video call couldn't start:").
+ */
+export function sayWhyItFell(base: string, lead: string, after = ""): ActionSpec {
+  const t = (m: string): ActionSpec => toast(`${lead} ${m}${after}`, true) as ActionSpec;
+  const cond = (path: string, then: ActionRef, otherwise: ActionRef): ActionSpec => ({ kind: "condition", if: { truthy: path }, then, else: otherwise } as ActionSpec);
+  const explain = cond(`${base}.why`, t(`$state.${base}.why.`),
+    cond(`${base}.lv.tried.why`, t(`the server said: $state.${base}.lv.tried.why`),
+      cond(`${base}.lv.tried.ok`, t("it reached Xobe, but the connection from this phone couldn't be made. Try Wi-Fi or mobile data."),
+        t("it never reached Xobe: something on this phone (the microphone or the network) stopped it."))));
+  return { kind: "callEndpoint", method: "GET", path: LIVE_VIEW, assignTo: `${base}.lv`, onSuccess: explain, onError: t("it couldn't start just now.") } as ActionSpec;
+}
 const livePath = (w: Who, tz: number): string => `${LIVE_VIEW}/${whoSegment(w.in)}/${Math.round(Number.isFinite(tz) ? tz : 330)}`;
 
 /** Where the conversation keeps everything: one object in Talk's state (see the top of this file). */
@@ -185,10 +201,7 @@ function liveActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
     vResume: seq(setState(P("card"), false), live(true)) as ActionSpec,
     // The live part could not start, or broke: the turns take over and listen at once.
     // Said once, in the phone's own words, so a live voice that never starts is not a silent mystery (a build that writes why).
-    vFallback: seq(setState(MODE, "turns"), {
-      kind: "condition", if: { truthy: P("why") },
-      then: { kind: "toast", message: `Live voice couldn't start: $state.${P("why")}. Taking turns instead.` },
-    } as ActionSpec, mic("vListen", askFirst)) as ActionSpec,
+    vFallback: seq(setState(MODE, "turns"), sayWhyItFell(VOICE, "Live voice couldn't start:", " Taking turns instead."), mic("vListen", askFirst)) as ActionSpec,
     // Tap to talk: the turns' own after a fallback; the same conversation again while it is live.
     vTalk: cond(turnsNow, turns.vTalk!, mic("vResume", askFirst)),
     vAskMic: { ...(turns.vAskMic as Record<string, unknown>), onGranted: "vGo" } as ActionSpec,

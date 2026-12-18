@@ -45,6 +45,7 @@ import {
   keepDraft, canBoxFiles,
 canRealtimeCall, canStart, } from "../../kit.js";
 import { said } from "../../said.js";
+import { talkLive } from "../../../../botsBots/talkLive.js";
 import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
 import { A as BOTS_API } from "../spaces/parts.js";
@@ -132,6 +133,8 @@ export interface TalkData {
   turns?: ChatTurn[];
   /** These turns go back to the chat's very first: there is nothing earlier to scroll back to (GET talk `start`). */
   start?: boolean;
+  /** "Hey Xo" was just heard on another screen and brought the phone here: the conversation starts as Talk opens (once). */
+  wakeStart?: boolean;
   /** The chat Talk is showing (the current session), and every chat, newest first, for the head's card (shell/modeHead.ts). */
   session?: string | null;
   sessions?: TalkSession[];
@@ -237,8 +240,10 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
   // `in`, from a server before this change, is not read: there is no bot's own chat here.
   const { in: _in, ...thread } = read as TalkData & { in?: unknown };
+  // Called by name on another screen (kit.ts wakeOf): Talk starts the conversation as it opens, once for that call.
+  const wakeStart = ctx.client === "phone" && !!ctx.user?.id && (() => { try { return talkLive().claimWake(ctx.user!.id); } catch { return false; } })();
   return {
-    ...thread, notices, ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
+    ...thread, notices, ...(wakeStart ? { wakeStart: true } : {}), ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
     ...(rest.length ? { readers: rest } : {}),
     ...(trace.length ? { trace } : {}), ...(Object.keys(research).length ? { research } : {}),
   };
@@ -838,6 +843,8 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       // SCROLL BACK: at the top of the chat, where it began, or that there is more before it (asked for as they scroll up, or by a tap
       // on a build that cannot ask by itself).
       ...(!data.down && turns.length ? [chatTop(ctx, data)] : []),
+      // "Hey Xo" from another screen: the conversation starts as this opens (talkVoice.ts vWake), and answers what was said.
+      ...(data.wakeStart && voice ? [{ type: "Stack", style: { height: 0 }, on: { onAppear: "vWake" } } as Node] : []),
       ...(data.down ? [downNote()] : turns.length ? (voice ? quietTaps(thread(ctx, data)) : thread(ctx, data)) : sentHides(ctx, starters(ctx, welcome ? { back: nt.back === true } : undefined, !!voice))),
       // The phone: what was sent and the answer as it comes, at the end of the thread (threadMoment).
       ...(inThread(ctx) && !data.down ? threadMoment(ctx, data, canUpload(ctx)) : []),

@@ -772,6 +772,23 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6o. Hey Xo anywhere, and a call that says why it fell back, from the server alone (18 Dec)
+
+- **Hey Xo, anywhere in the app** (kit.ts `wakeOf`). Talk keeps its own listening, and every other phone page now listens
+  too, for a person with live voice on.
+  - Pages that use the microphone themselves (the video call, the meeting in the room: `noWake`), or keep the phone awake
+    for a recording, do not.
+  - Heard, the phone switches to Talk. Talk claims the wake once (TalkLive `claimWake`) and starts the conversation as it
+    opens: a zero-height node with `onAppear: vWake`. The conversation answers what came with the call.
+- **Why a live call fell back.** Every try to start one is kept for two minutes (routes `start` → TalkLive `noteTry`), and
+  the call's view says how it went (`tried`). When a call falls back, the video call and Talk's voice ask the view and say
+  why (talkVoice.ts `sayWhyItFell`):
+  - the phone's own words first, from a build that writes them (`whyPath`);
+  - else the server's refusal;
+  - else "it reached Xobe, but the connection from this phone couldn't be made";
+  - else "it never reached Xobe: something on this phone (the microphone or the network) stopped it".
+- Found by this: Talk's live voice had been falling back to turns silently on an iPhone. Its fallback now says so once.
+
 ### 6n. The face as one component, so it never breaks (17 Dec)
 
 The turn as data (shell/modeHead.ts `spun`) lives only on a page sent with the gesture and motion blocks. Any page too big
