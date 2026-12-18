@@ -1433,6 +1433,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.guide.inkWobble": 1.2,
   "desktop.guide.labelSize": 19,
   "desktop.guide.listenStyle": "glow+spring",
+  "desktop.guide.outCheckMs": 3000,
   "desktop.guide.peekHeight": 54,
   "desktop.guide.peekTallField": 120,
   "desktop.guide.reducedMotion": false,
@@ -1869,6 +1870,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   ],
   "desktop.tap.maxHoldMs": 350,
   "desktop.tap.minGapMs": 70,
+  "desktop.tap.minHoldMs": 15,
   "desktop.tap.otherKeyTtlMs": 8000,
   "desktop.tasks.countdown": 10,
   "desktop.toast.ms": 2600,
@@ -2494,9 +2496,12 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "ui.Screen.answerLandAbove": 56,
   "ui.Screen.answerLandMs": 8000,
   "ui.Screen.answerSettleMs": 900,
+  "ui.Screen.endAhead": 900,
   "ui.Screen.endSlop": 80,
   "ui.Screen.keyboardGap": 16,
   "ui.Screen.paddingBottom": 120,
+  "ui.Screen.startAhead": 600,
+  "ui.Screen.startLandMs": 15000,
   "ui.SettingsLines.look": {
     "lines": [
       0.5,
