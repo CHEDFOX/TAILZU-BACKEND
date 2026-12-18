@@ -169,7 +169,7 @@ function liveActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
   const stopIt: ActionSpec = { kind: "callEndpoint", method: "POST", path: `${path}/stop`, body: {}, stay: true } as ActionSpec;
   const live = (resume: boolean): ActionSpec => voiceCall({
     path, viewPath: LIVE_VIEW, ...(resume ? { resume: true } : {}),
-    statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("asked"),
+    statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("asked"), whyPath: P("why"),
     // The server ended it (nobody spoke for a while, the hard length, the AI permission): paused, and a tap resumes.
     onEnded: idle, onIdle: idle, onFallback: "vFallback",
     onBlocked: seq(askFirst, setState(P("blocked"), true)),
@@ -184,7 +184,11 @@ function liveActions(ctx: BotsCtx, w: Who): Record<string, ActionSpec> {
     vWake: seq(setState(P("card"), false), setState(MODE, "rt"), mic("vCall", askFirst)) as ActionSpec,
     vResume: seq(setState(P("card"), false), live(true)) as ActionSpec,
     // The live part could not start, or broke: the turns take over and listen at once.
-    vFallback: seq(setState(MODE, "turns"), mic("vListen", askFirst)) as ActionSpec,
+    // Said once, in the phone's own words, so a live voice that never starts is not a silent mystery (a build that writes why).
+    vFallback: seq(setState(MODE, "turns"), {
+      kind: "condition", if: { truthy: P("why") },
+      then: { kind: "toast", message: `Live voice couldn't start: $state.${P("why")}. Taking turns instead.` },
+    } as ActionSpec, mic("vListen", askFirst)) as ActionSpec,
     // Tap to talk: the turns' own after a fallback; the same conversation again while it is live.
     vTalk: cond(turnsNow, turns.vTalk!, mic("vResume", askFirst)),
     vAskMic: { ...(turns.vAskMic as Record<string, unknown>), onGranted: "vGo" } as ActionSpec,

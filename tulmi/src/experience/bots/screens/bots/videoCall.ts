@@ -51,8 +51,12 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
       onBlocked: setState(P("blocked"), true),
     } as ActionSpec,
     cGo: seq(setState(PHASE, "connecting"), voiceCall({
-      path, viewPath: LIVE_VIEW, statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("heard"),
-      onEnded: ended, onIdle: ended, onFallback: seq(ended, toast("The call couldn't hold. Try again in a moment.")),
+      path, viewPath: LIVE_VIEW, statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("heard"), whyPath: P("why"),
+      // Why it could not start or hold, in the phone's own plain words (a build that writes it); else the old line.
+      onEnded: ended, onIdle: ended, onFallback: seq(ended, {
+        kind: "condition", if: { truthy: P("why") },
+        then: toast(`The video call couldn't start: $state.${P("why")}.`), else: toast("The call couldn't hold. Try again in a moment."),
+      } as ActionSpec),
       onBlocked: setState(P("blocked"), true),
     })) as ActionSpec,
     cEnd: seq(setState(PHASE, "ended"), voiceCallSet("end"), stopIt, voiceStop(), { kind: "stopMedia" }) as ActionSpec,

@@ -2174,7 +2174,9 @@ export type ActionSpec =
    *  or opening the mic -> onFallback. The level never goes into state: the stage reads it. */
   | { kind: "voiceCall"; path: string; viewPath: string; resume?: boolean;
       statePath: string; phasePath: string; saidPath: string; heardPath: string; actedState?: Record<string, string>;
-      onEnded?: ActionRef; onIdle?: ActionRef; onFallback?: ActionRef; onBlocked?: ActionRef }
+      onEnded?: ActionRef; onIdle?: ActionRef; onFallback?: ActionRef; onBlocked?: ActionRef;
+      /** Where the phone writes, in plain words, why the live call could not start or hold, before `onFallback` (a build from 18 Dec). */
+      whyPath?: string }
   /** VOICE_REALTIME_CAPABILITY. warm: get the mic and the offer ready while the call is answered (only if mic permission is already granted). */
   | { kind: "voiceCallSet"; op: "warm" | "end" }
   // --- one of our own calls, block `call` (src/rooms, docs/rooms.md) ---
