@@ -54,7 +54,6 @@
  */
 import { randomUUID } from "node:crypto";
 import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
-import { emitLook, mightBeLook, parseLook, type LookRead } from "./look.js";
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type GrammarAction, type UiCommand } from "./grammar.js";
 import { teach, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
@@ -210,18 +209,6 @@ const UI_ACK: Record<string, string[]> = {
   "text:0": ["Back to normal size.", "Normal size again."],
   "card": ["Card's open.", "Here it is, written."],
 };
-/** What they said, read by the look model (principles/roles.ts ask_look); null when it is not about Ask's look, or it failed. */
-async function readLook(deps: StepDeps, said: string): Promise<(LookRead & { model?: string }) | null> {
-  try {
-    let buf = "", model = "";
-    for await (const chunk of deps.plan(stableBlock("ask_look"), `Said:\n<<<\n${said.replace(/\s+/g, " ").slice(0, 240)}\n>>>`, deps.signal, undefined, "low", 300)) {
-      model = chunk.model || model;
-      buf += chunk.delta;
-    }
-    const r = parseLook(buf);
-    return r ? { ...r, ...(model ? { model } : {}) } : null;
-  } catch { return null; }
-}
 export function uiAck(cmds: UiCommand[], pick: (n: number) => number = (n) => Math.floor(Math.random() * n)): string {
   const keys = cmds.map((c) => c.act === "voice" ? `voice:${c.off ? "off" : "on"}` : c.act === "text" ? `text:${c.step}` : "card");
   // The card a voice turned off opens goes without saying.
@@ -353,19 +340,6 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     sink.emit({ t: "say", text: uiAck(ui) });
     sink.emit({ t: "done" });
     return { path: "ui", mode, words: 0, audioSeconds };
-  }
-  // ANY OTHER WAY THEY WANT ASK TO LOOK ("make the card wider", "just the text", "put it on the left", "smaller Blip"): read
-  // by a small model into a checked look (look.ts) and carried out by the card page. Only what sounds like it may be that.
-  if (!ui.length && req.step === 0 && req.capabilities?.includes("UiEvents") && !ctx.image && !ctx.video && mightBeLook(said)) {
-    const read = await readLook(deps, said);
-    if (read) {
-      emitLook(sink, read.look);
-      if (read.only) {
-        sink.emit({ t: "say", text: read.ack });
-        sink.emit({ t: "done" });
-        return { path: "ui", mode, ...(read.model ? { model: read.model } : {}), words: 0, audioSeconds };
-      }
-    }
   }
   // "EXPLAIN THE PYTHAGOREAN THEOREM": an idea, not their screen, taught on a board on a device that has one (lesson.ts).
   const topic = req.step === 0 && req.capabilities?.includes("UiBoard") && !ctx.image && !ctx.video ? wantsLesson(said) : null;

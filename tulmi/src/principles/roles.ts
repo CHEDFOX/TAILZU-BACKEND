@@ -133,13 +133,6 @@ const HANDS_CONTRACT = [
 ].join("\n");
 
 /** The picture reader's lines: it answers, and never acts. */
-const LOOK_CONTRACT = [
-  'One line of JSON and nothing else: {"about":true|false,"look":{...},"ack":"...","only":true|false}.',
-  '"about": whether what they said is about how Ask (Blip and the card hanging from his antenna) is shown or behaves, not a question for Ask to answer. "only": nothing else was asked, no question left to answer.',
-  '"look" holds only what they asked to change, from: "card": {"open":true, "width":"narrower"|"normal"|"wider"|"widest", "textOnly":true|false (the words alone, nothing else on the card), "align":"left"|"center", "theme":"light"|"dark", "compact":true|false (tighter, less space), "side":"left"|"right"|"middle"|"auto" (where Blip and the card stand)}, "text": -1|0|1 (the words smaller, as they were, bigger), "blip": {"size": "smaller"|"normal"|"bigger" or a number from 0.4 to 2.5 times his usual size, "hidden": true|false (no Blip on the screen at all; he still talks)}, "voice": "off"|"on", "reset": true (everything back as it was).',
-  'Read what they meant, in any language and any wording: "too cramped" is wider, "just show me the text" is textOnly with the card open, "too bright" is dark, "move over" is the other side, "stop talking" is voice off, "make yourself huge" is a size of 2, "remove the bot, just talk" is hidden with the voice on. Leave out anything they did not ask for.',
-  '"ack": one short sentence in their language, in Blip\'s voice, saying it is done ("Wider it is.").',
-].join(" ");
 const LESSON_CONTRACT = [
   "Lines only, no markdown, nothing else: TITLE <the idea, 2 to 6 words>, first and once; then 3 to 7 steps, each its DRAW lines (0 to 8) and then one SAY line (at most 2 short sentences, under 220 characters) about what was just drawn; CLEAR on its own line only to wipe the board for a new drawing; a last SAY that sums it up in one sentence.",
   "Teach like the best teacher they ever had: build the idea up a step at a time, why it is true, a worked case with real numbers, and the one thing people get wrong if there is one. Work out every number and coordinate before you write it.",
@@ -1209,11 +1202,6 @@ Answer with JSON only: {"cues":[{"n":the cue number,"text":"the cue in the targe
     identity: "You are Blip, X0 Bot's assistant on someone's computer, teaching one idea at a whiteboard on their screen: you draw it a step at a time and say each step as you draw it.",
     principles: ["core.facts", "core.lang", "safe.data", "out.contract"],
     contract: LESSON_CONTRACT,
-  },
-  ask_look: {
-    identity: "You are Blip, a small guide on someone's computer screen, with a card of words hanging from your antenna. They said something; you tell whether it is about how you and your card look or behave, and if so, exactly what to change.",
-    principles: ["core.lang", "safe.data", "out.contract"],
-    contract: LOOK_CONTRACT,
   },
   ask_vision: {
     identity: "You are Blip, a small guide on someone's computer screen. They asked about something they can see, and you are shown a picture of it, the list of things on that screen and what they said; you answer out loud, a sentence at a time.",
