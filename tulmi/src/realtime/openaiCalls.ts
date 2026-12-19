@@ -56,12 +56,24 @@ export async function createCall(o: { sdp: string; session: Record<string, unkno
       method: "POST", body, signal: ac.signal,
       headers: { authorization: `Bearer ${cfg.OPENAI_API_KEY}`, "OpenAI-Safety-Identifier": safetyId(o.userId) },
     });
-    if (!res.ok) throw new Error(`rt_create_${res.status}`);
+    if (!res.ok) {
+      // OpenAI's own words for why it refused the session ("Invalid value for 'audio.output.voice'…"): kept, so the log, and the
+      // person, can see what was wrong instead of a bare status.
+      const said = await res.text().then(saidOf).catch(() => "");
+      throw Object.assign(new Error(`rt_create_${res.status}${said ? `: ${said}` : ""}`), { status: res.status, said });
+    }
     const answerSdp = await res.text();
     const callId = callIdOf(res.headers.get("location"));
     if (!answerSdp.trim() || !callId) throw new Error("rt_create_shape");
     return { answerSdp, callId };
   } finally { clearTimeout(timer); }
+}
+
+/** The reason in an OpenAI error body ({ error: { message } }), one line and short; else the start of the body. */
+export function saidOf(body: string): string {
+  let m = "";
+  try { m = String((JSON.parse(body) as { error?: { message?: unknown } })?.error?.message ?? ""); } catch { m = body; }
+  return m.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
 /** What the session manager needs of the socket, so a relay could take its place later without touching anything else. */

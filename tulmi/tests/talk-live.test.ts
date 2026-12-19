@@ -37,6 +37,8 @@ const creates: Array<{ sdp: string; session: Record<string, any>; auth: string }
 const hangups: string[] = [];
 let createFails = false;
 let createDelayMs = 0;
+/** A voice the fake service refuses (400, with OpenAI's shape of error); "*" every session; "all but marin" any other voice. */
+let refuseVoice: string | null = null;
 
 const calls = http.createServer((req, res) => {
   const chunks: Buffer[] = [];
@@ -54,6 +56,12 @@ function answerCreate(req: http.IncomingMessage, res: http.ServerResponse, chunk
     const body = Buffer.concat(chunks).toString("utf8");
     const sdp = /name="sdp"\r?\n\r?\n([\s\S]*?)\r?\n--/.exec(body)?.[1] ?? "";
     const session = /name="session"\r?\n\r?\n([\s\S]*?)\r?\n--/.exec(body)?.[1] ?? "{}";
+    const asked = JSON.parse(session) as Record<string, any>;
+    const v = asked.audio?.output?.voice;
+    if (refuseVoice && (refuseVoice === "*" || v === refuseVoice || (refuseVoice === "all but marin" && v !== "marin"))) {
+      res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Invalid value: '${asked.audio?.output?.voice}'. Supported values are: 'marin', 'cedar'.` } }));
+      return;
+    }
     creates.push({ sdp, session: JSON.parse(session) as Record<string, any>, auth: String(req.headers.authorization ?? "") });
     res.writeHead(201, { "content-type": "application/sdp", location: `/v1/realtime/calls/rtc_${creates.length}` }).end("v=0\r\na=answer\r\n");
   }
@@ -166,7 +174,7 @@ async function makeApp(o: { bots?: unknown; askMs?: number; stillMs?: number } =
 beforeEach(async () => {
   resetConfigForTests();
   creates.length = 0; hangups.length = 0; sent.length = 0; ends.length = 0; warns.length = 0;
-  side = null; sideAuth = ""; createFails = false; createDelayMs = 0; clock = Date.UTC(2026, 11, 9, 14, 10);
+  side = null; sideAuth = ""; createFails = false; createDelayMs = 0; refuseVoice = null; clock = Date.UTC(2026, 11, 9, 14, 10);
   doorAsks = []; doorReply = { status: 200, body: { turns: [], shell: { text: "You have the gym at 7." }, spoken: "You have the gym at 7.", shown: "You have the gym at 7.", more: false } };
   pairs = []; singles = []; recentTurns = []; published = []; hooked = [];
   consented = new Set([U]);
@@ -1131,6 +1139,26 @@ describe("Hey Xo", () => {
       can: { has: (c: string) => c !== "LaunchFace" && c !== "WakeListen" } as unknown as Set<string>, desk: { pages: false, notes: true },
     }, fakeDeps({ api: TALK_EMPTY_API as Record<string, unknown> }));
     expect((old as Any).wake).toBeUndefined();
+  });
+});
+
+describe("a session the voice service will not take", () => {
+  beforeEach(async () => { await makeApp(); });
+  afterEach(async () => { await live.closeAll(); await app.close(); });
+
+  it("refused for its voice: once more at once with the safe voice, and the call goes on in it", async () => {
+    refuseVoice = "all but marin";
+    const r = await post(U, XOBE, { sdp: OFFER });
+    expect(r.statusCode).toBe(200);
+    expect(creates.at(-1)!.session.audio.output.voice).toBe("marin");
+  });
+
+  it("refused whatever it asks: the voice service's own words go back to the phone, and into the view", async () => {
+    refuseVoice = "*";
+    const r = await post(U, XOBE, { sdp: OFFER });
+    expect(r.statusCode).toBe(502);
+    expect(r.json().message).toContain("the voice service said: Invalid value");
+    expect((await get(U, LIVE)).json().tried).toMatchObject({ ok: false, why: expect.stringContaining("Invalid value") });
   });
 });
 

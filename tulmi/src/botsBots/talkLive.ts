@@ -36,7 +36,7 @@ import { getPrefs, readSpeed } from "../keybot/prefs.js";
 import { getProfile } from "../profile/store.js";
 import { aiAllowedFor } from "../privacy/aiGate.js";
 import { attachSideband, createCall, hangup, type RtLink } from "../realtime/openaiCalls.js";
-import { realtimeVoice } from "../realtime/voices.js";
+import { realtimeVoice, SAFE_REALTIME_VOICE } from "../realtime/voices.js";
 import { recordTokens } from "../usage/tokens.js";
 import { botLook } from "../experience/bots/palette.js";
 import { livePublish } from "../live/writes.js";
@@ -317,7 +317,15 @@ export class TalkLive {
     const t0 = this.now();
     let callId = "";
     try {
-      const made = await createCall({ sdp: o.sdp, session: talkSessionConfig(i), userId: user.id });
+      const made = await createCall({ sdp: o.sdp, session: talkSessionConfig(i), userId: user.id }).catch(async (err: unknown) => {
+        // REFUSED AS ASKED (400): once more at once with the voice every call used before the person's own (realtime/voices.ts),
+        // so one setting the voice service will not take never costs them the whole call. Logged, with its words.
+        const e = err as { status?: number; said?: string; message?: string };
+        if (e?.status !== 400 || i.voice === SAFE_REALTIME_VOICE) throw err;
+        this.log.warn({ voice: i.voice, said: e.said ?? e.message }, "[talk] live refused: trying again with the safe voice");
+        i.voice = SAFE_REALTIME_VOICE;
+        return createCall({ sdp: o.sdp, session: talkSessionConfig(i), userId: user.id });
+      });
       callId = made.callId;
       const link = await attachSideband(callId);
       const l: Live = {
@@ -343,7 +351,9 @@ export class TalkLive {
     } catch (err) {
       if (callId) await hangup(callId).catch(() => false);
       this.log.warn({ err: (err as Error)?.message }, "[talk] live failed");
-      return { status: 502, code: "rt_failed", message: "Couldn't start the live conversation." };
+      // The voice service's own reason, when it gave one, so the person (and whoever they tell) can see what to fix.
+      const said = (err as { said?: string } | null)?.said;
+      return { status: 502, code: "rt_failed", message: said ? `Couldn't start the live conversation (the voice service said: ${said})` : "Couldn't start the live conversation." };
     }
   }
 

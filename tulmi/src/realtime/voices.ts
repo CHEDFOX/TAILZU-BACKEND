@@ -22,6 +22,8 @@ export const REALTIME_VOICE: Readonly<Record<string, string>> = {
 
 /** The one voice everyone else hears: Xobe's own, soft and calm (a woman's voice; the person asked for it). */
 export const DEFAULT_REALTIME_VOICE = "sage";
+/** The voice every live call used before Xobe's own: what a call that the voice service refused as asked tries again with. */
+export const SAFE_REALTIME_VOICE = "marin";
 
 /** The realtime voice to speak a person's words in, from the read-aloud voice they chose (or nothing at all). */
 export function realtimeVoice(ttsVoice: string | null | undefined): string {
