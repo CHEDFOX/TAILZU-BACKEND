@@ -12,12 +12,13 @@
  * again. Off again here, or for one account with a console rule, if he goes missing on a real machine.
  */
 export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
-  // BACK TO WHAT WORKED (Dec 19), as it was from Dec 12 to Dec 15: on a real Windows desktop Ask's own Blip window did not
-  // grow or come out, his place was wrong, and answers were lost. Until Ask is checked on that machine again: the peek over a
-  // text box off, Ask's card in the one window it had before (Blip stays on the pill), the card with the answer, and no
-  // microphone left open after an answer (it took people talking nearby as the next question).
-  "desktop.dictation.peek": false,
-  "desktop.guide.companion": false,
-  "desktop.agent.cardOnDemand": false,
+  "desktop.dictation.peek": true,
+  "desktop.guide.companion": true,
+  // The card stays closed until it is asked for (by a press on Blip, or by saying so: the server's ui commands).
+  "desktop.agent.cardOnDemand": true,
+  // NO MICROPHONE LEFT OPEN AFTER AN ANSWER (Dec 19). On a real Windows desktop Ask "talked by itself" and answered with
+  // only its "hmm": after each answer the microphone stayed open for a follow-up (desktop.agent.thread, up to two minutes),
+  // and whatever it heard there (people talking, a video) was taken as the next question, with nothing on the screen to show
+  // it was still listening. One question, one answer, until the conversation shows that it listens.
   "desktop.agent.thread": false,
 };
