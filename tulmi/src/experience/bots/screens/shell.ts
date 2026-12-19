@@ -54,6 +54,18 @@ import { type TodayData, today } from "./shell/today.js";
 import { planOn } from "../../../botsBots/planSwitch.js";
 
 /** "4 things done this week · 2 h saved", or the nearest true thing. */
+/**
+ * HOME'S TILES, AS MANY ACROSS AS THE WINDOW HAS ROOM FOR, as wide as it was when the page was asked for (the window's own
+ * grid takes a count, not a width): four in a wide window, three, then two in a narrow one, where four cut every bot's name
+ * to its first letters. A window resized after keeps its count until the next page.
+ */
+function deskTileColumns(ctx: BotsCtx): number {
+  const w = ctx.viewport?.width;
+  if (!w) return 4;
+  const column = w - Math.min(240, Math.max(64, w / 2 - 210)) - 2 * Math.min(48, Math.max(16, w * 0.05 - 8));
+  return column >= 640 ? 4 : column >= 460 ? 3 : 2;
+}
+
 export function weekLine(week: { done: number; minutesSaved: number }): string {
   const done = week.done === 1 ? "1 thing done this week" : `${week.done} things done this week`;
   const saved = week.minutesSaved > 0 ? `${duration(week.minutesSaved)} saved` : "";
@@ -82,7 +94,7 @@ function homeDesk(ctx: BotsCtx, arrival = false, more: HomeMore = {}) {
       // The first time here: one card for this computer's microphone and Accessibility, over Home, and the bot saying hello.
       ...(n.arrival ? [...arrivalCard(ctx), hello(ctx, more)] : []),
       ...(first ? [needsCard(first, { layout: "row" })] : []),
-      tiles(ctx, 4, 150, 18, more.notes, more.groups, more.planLine),
+      tiles(ctx, deskTileColumns(ctx), 150, 18, more.notes, more.groups, more.planLine),
       ...routinesRow(ctx, more.routines),
     ],
     // The foot of the window: what is happening in his thought (HOME_UPDATES), else the ask in his thought, else the ask bar.

@@ -232,7 +232,8 @@ describe("the frames", () => {
   it("a window page: the sidebar (the two tabs, your bots, the desk's pages) and a main column", () => {
     const s = deskPage(ctxFor("bots.x", "desktop", live), { tab: "activity", body: [text("Hi")] });
     const [side, main] = s.root!.children!;
-    expect(side!.style).toMatchObject({ width: 240, borderRightWidth: 1 });
+    // 240 in a wide window, narrowing to a strip of its icons in a narrow one (kit.ts DESK_SIDE).
+    expect(side!.style).toMatchObject({ width: "clamp(64px, 50vw - 210px, 240px)", borderRightWidth: 1 });
     const words = JSON.stringify(side);
     // Two tabs now (docs/talk-door.md). The window keeps a line per bot under "Your bots", so losing the Bots TAB
     // costs the sidebar nothing: every bot is still one click away.
@@ -316,5 +317,17 @@ describe("the new Spaces' blocks (sdui 3i)", () => {
     const s = page(ctx, { body: [text("Mine")], state: { x: 1 } });
     expect(JSON.stringify(s.root)).toMatch(/Tabs.*Mine/);
     expect(s.state).toMatchObject({ workTab: "mine", x: 1 });
+  });
+});
+
+describe("the window at any size", () => {
+  it("columns of content side by side may stack; a pair of buttons is left as it is", async () => {
+    const { stackWhenNarrow, col: c, row: r, text: t } = await import("../src/experience/bots/kit.js");
+    const many = (k: string) => c(Array.from({ length: 9 }, (_, i) => t(k + i)), { flexGrow: 1, flexBasis: 0 });
+    const two = stackWhenNarrow(r([many("a"), many("b")]));
+    expect(two.style).toMatchObject({ flexWrap: "wrap" });
+    expect(two.children!.map((x) => x.style?.flexBasis)).toEqual(["260px", "260px"]);
+    const buttons = r([c([t("Yes")], { flexGrow: 1, flexBasis: 0 }), c([t("No")], { flexGrow: 1, flexBasis: 0 })]);
+    expect(stackWhenNarrow(buttons)).toEqual(buttons);
   });
 });

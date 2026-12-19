@@ -1400,10 +1400,49 @@ const NAV_ITEM: Style = { flexDirection: "row", alignItems: "center", gap: 10, p
 
 function navItem(labelText: string, glyph: Node, active: boolean, onPress: ActionRef | undefined, h: number, right?: Node): Node {
   return row([
-    box([glyph], { width: 22, height: 22, alignItems: "center", justifyContent: "center" }),
-    text(labelText, { size: 14, weight: active ? 600 : 400, lineHeight: 18, color: C.ink, style: { flexShrink: 1 } }),
+    box([glyph], { width: 22, height: 22, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    // On one line, cut off by the sidebar as it narrows to its icons (DESK_SIDE): never wrapped a word to a line.
+    text(labelText, { size: 14, weight: active ? 600 : 400, lineHeight: 18, color: C.ink, style: { flexShrink: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" } }),
     ...(right ? [box([right], { marginLeft: "auto", flexShrink: 0 })] : []),
-  ], { ...NAV_ITEM, minHeight: h, ...(active ? { backgroundColor: C.surface } : {}) }, active ? undefined : onPress);
+  ], { ...NAV_ITEM, minHeight: h, overflow: "hidden", ...(active ? { backgroundColor: C.surface } : {}) }, active ? undefined : onPress);
+}
+/**
+ * THE WINDOW AT ANY SIZE. The window's pages follow its width as it is dragged, with no new page from the server: sizes in the
+ * window's own units (vw), held between a least and a most. The sidebar is its full 240 at a window of 900 and more, and
+ * narrows with it to a strip of its icons (64) at about 550; the page's margins go from 48 down to 16. Before, the sidebar
+ * kept its 240 in a window of 450 and the page beside it was a sliver, its words a word to a line, scrolling sideways.
+ */
+export const DESK_SIDE = "clamp(64px, 50vw - 210px, 240px)";
+const DESK_SIDE_PAD = "clamp(6px, 4vw - 22px, 14px)";
+const DESK_MARGIN = "clamp(16px, 5vw - 8px, 48px)";
+const DESK_TOP = "clamp(16px, 4vw, 40px)";
+/** The narrowest a column of a page's content is before the columns beside it stack under one another instead. With its unit:
+ *  the window's renderer passes a number for any flex property as it is, and a bare flex-basis is no length to CSS. */
+const DESK_COL_MIN = "260px";
+/** How many nodes a column holds before it counts as content (a card, a list) and not a button or a figure in a pair. */
+const CONTENT_NODES = 8;
+const nodesIn = (n: Node, cap: number): number => {
+  let k = 1;
+  for (const c of n.children ?? []) { if (k >= cap) break; k += nodesIn(c, cap - k); }
+  return k;
+};
+/**
+ * COLUMNS THAT STACK WHEN THE WINDOW IS NARROW: in a desktop page, a row of two or more columns of content side by side
+ * (each sharing the row: flexBasis 0) may wrap, each column at least DESK_COL_MIN wide; at a width where they no longer fit
+ * side by side they go one under the other, the whole width each. Before, they shared whatever width there was and a column
+ * in a narrow window was a word to a line. A pair of buttons, or of small figures, is left as it is.
+ */
+export function stackWhenNarrow(n: Node): Node {
+  const kids = n.children?.map(stackWhenNarrow);
+  const st = (n.style ?? {}) as Record<string, unknown>;
+  const shares = (c: Node) => { const cs = (c.style ?? {}) as Record<string, unknown>; return cs.flexBasis === 0 && cs.flexDirection !== "row" && nodesIn(c, CONTENT_NODES) >= CONTENT_NODES; };
+  if (kids && st.flexDirection === "row" && st.flexWrap === undefined && kids.filter(shares).length >= 2) {
+    return {
+      ...n, style: { ...st, flexWrap: "wrap" } as Node["style"],
+      children: kids.map((c) => (shares(c) ? { ...c, style: { ...(c.style ?? {}), flexBasis: DESK_COL_MIN } as Node["style"] } : c)),
+    };
+  }
+  return kids ? { ...n, children: kids } : n;
 }
 
 /** The window's sidebar: the mark, the three tabs as living icons, your bots (live), Make a bot, the desk's pages, settings. */
@@ -1433,9 +1472,10 @@ export function sidebar(ctx: BotsCtx, active?: string): Node {
     return navItem(b.name, dot, active === b.slug, asRoot(botRoute(b.slug)), 38, right);
   });
   return col([
-    row([tailzuMark(28), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3 })], { gap: 10, paddingHorizontal: 8, paddingBottom: 16 }),
+    row([box([tailzuMark(28)], { flexShrink: 0 }), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3, style: { whiteSpace: "nowrap", overflow: "hidden" } })],
+      { gap: 10, paddingHorizontal: 8, paddingBottom: 16, overflow: "hidden" }),
     ...tabsNow().map((t) => navItem(t.title, tabGlyph(t.id, active === t.id, live.tab, 22), active === t.id, toTab(t.id), 44)),
-    sectionLabel("Your bots", { style: { paddingTop: 16, paddingBottom: 6, paddingHorizontal: 10 } }),
+    sectionLabel("Your bots", { style: { paddingTop: 16, paddingBottom: 6, paddingHorizontal: 10, whiteSpace: "nowrap", overflow: "hidden" } }),
     ...botItems,
     navItem("Make a bot", icon("plus", { size: 18, color: C.meta }), active === "make", asRoot(open(SCREENS.make)), 38),
     box([], { height: 1, backgroundColor: C.divider, marginVertical: 8, marginHorizontal: 10 }),
@@ -1444,8 +1484,8 @@ export function sidebar(ctx: BotsCtx, active?: string): Node {
     grow(),
     navItem("Settings", plain("settings", active === "settings"), active === "settings", asRoot(open(SCREENS.settings)), 40),
   ], {
-    width: 240, flexShrink: 0, height: "100%", borderRightWidth: 1, borderRightColor: C.divider, paddingTop: 22, paddingHorizontal: 14, paddingBottom: 18, gap: 2,
-    backgroundColor: C.paper,
+    width: DESK_SIDE, flexShrink: 0, height: "100%", borderRightWidth: 1, borderRightColor: C.divider, paddingTop: 22, paddingHorizontal: DESK_SIDE_PAD, paddingBottom: 18, gap: 2,
+    backgroundColor: C.paper, overflowX: "hidden", overflowY: "auto",
   });
 }
 /** The sidebar lists the bots in their own order (not needs-first, so they do not jump about). */
@@ -1744,7 +1784,8 @@ export const DESK_COLUMN = 1400;
  * The window's page (1280 x 800 in the boards, fluid): the sidebar on the left, the main column scrolls, the footer
  * stays at its foot. The column fills the window up to DESK_COLUMN.
  */
-export function deskPage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
+export function deskPage(ctx: BotsCtx, o0: PageOpts): ScreenResponse {
+  const o: PageOpts = { ...o0, body: o0.body.map(stackWhenNarrow), ...(o0.footer ? { footer: o0.footer.map(stackWhenNarrow) } : {}) };
   if (o.sheet) return sheetPage(ctx, o);
   const docked = !!o.dock?.length;
   const width = Math.max(o.maxWidth ?? 0, DESK_COLUMN);
@@ -1758,17 +1799,17 @@ export function deskPage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
     ], { maxWidth: width, width: "100%", flexGrow: 1, gap: o.gap ?? 28, ...(o.fixed ? { flexShrink: 1, minHeight: 0 } : {}) }),
   ], {
     flexGrow: 1, flexShrink: 1, minWidth: 0, ...(docked || pinBack ? { minHeight: 0 } : { height: "100%" }), overflowY: o.fixed ? "hidden" : "auto",
-    paddingTop: pinBack ? 16 : 40, paddingHorizontal: 48, paddingBottom: docked ? 8 : 32,
+    paddingTop: pinBack ? 16 : DESK_TOP, paddingHorizontal: DESK_MARGIN, paddingBottom: docked ? 8 : 32,
   });
   const scrolling: Node = atEnd(ctx, o) ? { ...scroller, props: { ...(scroller.props ?? {}), startAtEnd: true } } : scroller;
   // A dock (his stage) at the foot of the window, outside what scrolls: the column scrolls above it.
   const main = docked
-    ? col([scrolling, col([col(o.dock!, { maxWidth: width, width: "100%" })], { flexShrink: 0, paddingHorizontal: 48, paddingBottom: 16 })], {
+    ? col([scrolling, col([col(o.dock!, { maxWidth: width, width: "100%" })], { flexShrink: 0, paddingHorizontal: DESK_MARGIN, paddingBottom: 16 })], {
       flexGrow: 1, flexShrink: 1, minWidth: 0, ...(pinBack ? { minHeight: 0 } : { height: "100%" }),
     })
     : scrolling;
   const backed = pinBack
-    ? col([col([col(backNode(o), { maxWidth: width, width: "100%" })], { flexShrink: 0, paddingTop: 40, paddingHorizontal: 48, backgroundColor: C.paper }), main], {
+    ? col([col([col(backNode(o), { maxWidth: width, width: "100%" })], { flexShrink: 0, paddingTop: DESK_TOP, paddingHorizontal: DESK_MARGIN, backgroundColor: C.paper }), main], {
       flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%",
     })
     : main;
@@ -1786,7 +1827,7 @@ function sheetPage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
   });
   const wash = col([sheet], {
     flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", overflowY: "auto", alignItems: "center",
-    paddingTop: 28, paddingHorizontal: 32, paddingBottom: 28, backgroundColor: SHEET_WASH,
+    paddingTop: DESK_TOP, paddingHorizontal: DESK_MARGIN, paddingBottom: 28, backgroundColor: SHEET_WASH,
   });
   return response(ctx, o, row([sidebar(ctx, o.tab ?? o.nav), wash], { height: "100%", minHeight: 600, alignItems: "stretch", backgroundColor: C.paper }));
 }
