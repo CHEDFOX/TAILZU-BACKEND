@@ -87,6 +87,7 @@ const { FactsReply } = await import("../src/sites/dossier/facts.js");
 const { CandidatesReply } = await import("../src/sites/research/candidates.js");
 const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { parseLine, parseDraw } = await import("../src/agent/lines.js");
+const { parseLook } = await import("../src/agent/look.js");
 const { readSend } = await import("../src/pipeline/assistPrompt.js");
 const { parsePortraitDraft } = await import("../src/pipeline/portraitDimensions.js");
 const { CONNECTOR_ADDENDUM } = await import("../src/connectors/index.js");
@@ -499,6 +500,10 @@ describe("a known-good answer for each role", () => {
       text: "TITLE The Pythagorean theorem\nDRAW PATH (300,650) (300,350) (700,650) CLOSED\nSAY In a right triangle, a² + b² = c².\nDRAW LABEL BIG (500,170) \"a² + b² = c²\"\nSAY So 3 and 4 make 5.",
       // Read as lesson.ts reads it: each DRAW in the planner's grammar (LABEL BIG as a LABEL), the rest TITLE, SAY or CLEAR.
       reads: (t) => (t.split("\n").every((l) => /^(?:TITLE|SAY|CLEAR)\b/.test(l) || (l.startsWith("DRAW ") && parseDraw(l.slice(5).replace(/^LABEL\s+BIG\b/, "LABEL")))) ? t : null),
+    },
+    ask_look: {
+      text: '{"about":true,"look":{"card":{"width":"wider","textOnly":true,"open":true}},"ack":"Wider, and just the words.","only":true}',
+      reads: (t) => parseLook(t),
     },
     ask_vision: {
       text: "SAY It says energy equals mass times the speed of light squared.\nSAY E is energy, m is mass, and c is the speed of light.\nDONE",
