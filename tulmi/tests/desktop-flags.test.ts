@@ -7,7 +7,11 @@ describe("desktop flags: Blip leaves the pill again", () => {
     const boot = withAppKnobs({ labels: {}, flags: {} } as never) as { flags: Record<string, unknown> };
     expect(boot.flags["desktop.dictation.peek"]).toBe(true);
     expect(boot.flags["desktop.guide.companion"]).toBe(true);
-    expect(boot.flags["desktop.agent.cardOnDemand"]).toBe(true);
+  });
+  it("Ask, calm: one question, one answer, its card open with it (no microphone left open for a follow-up)", () => {
+    const boot = withAppKnobs({ labels: {}, flags: {} } as never) as { flags: Record<string, unknown> };
+    expect(boot.flags["desktop.agent.thread"]).toBe(false);
+    expect(boot.flags["desktop.agent.cardOnDemand"]).toBe(false);
   });
   it("leaves a flag the bootstrap sets itself alone", () => {
     const boot = withAppKnobs({ labels: {}, flags: { "desktop.dictation.peek": false } } as never) as { flags: Record<string, unknown> };

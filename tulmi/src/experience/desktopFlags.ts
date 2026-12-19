@@ -14,5 +14,11 @@
 export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
   "desktop.dictation.peek": true,
   "desktop.guide.companion": true,
-  "desktop.agent.cardOnDemand": true,
+  // ASK, CALM AGAIN (Dec 19). On a real Windows desktop Ask "talked by itself" and answered with only its "hmm": after each
+  // answer the microphone stayed open for a follow-up (desktop.agent.thread, up to two minutes), and whatever it heard there
+  // (people talking, a video) was taken as the next question; with the card closed until Blip is pressed, and Blip himself
+  // not drawn on that machine, nothing showed it was listening or what it answered. Until Blip is seen there again: one
+  // question, one answer, and the answer's card open with it, so what Ask says (or what went wrong) is on the screen.
+  "desktop.agent.thread": false,
+  "desktop.agent.cardOnDemand": false,
 };
