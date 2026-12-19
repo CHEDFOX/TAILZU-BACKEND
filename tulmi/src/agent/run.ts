@@ -356,7 +356,8 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   }
   // ANY OTHER WAY THEY WANT ASK TO LOOK ("make the card wider", "just the text", "put it on the left", "smaller Blip"): read
   // by a small model into a checked look (look.ts) and carried out by the card page. Only what sounds like it may be that.
-  if (!ui.length && req.step === 0 && req.capabilities?.includes("UiEvents") && !ctx.image && !ctx.video && mightBeLook(said)) {
+  // Only for an app that says its card page draws a look (UiLook): any other would say "wider it is" and draw nothing.
+  if (!ui.length && req.step === 0 && req.capabilities?.includes("UiLook") && !ctx.image && !ctx.video && mightBeLook(said)) {
     const read = await readLook(deps, said);
     if (read) {
       emitLook(sink, read.look);

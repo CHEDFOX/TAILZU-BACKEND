@@ -32,7 +32,7 @@ async function step(r: AgentStepRequest, reply: string) {
     new EventSink((l) => sent.push(JSON.parse(l))));
   return { sent, asked: m.asked, result };
 }
-const CAPS = { capabilities: ["UiEvents", "CardOnDemand"] };
+const CAPS = { capabilities: ["UiEvents", "UiLook", "CardOnDemand"] };
 const ui = (sent: AgentEvent[]) => sent.filter((e) => e.t === "ui").map((e) => ({ act: (e as { act: string }).act, data: (e as { data: unknown }).data }));
 
 describe("what may be about Ask's look", () => {
@@ -75,8 +75,8 @@ describe("in Ask's run", () => {
     expect(ui(r.sent)).toEqual([]);
     expect(r.result.path).not.toBe("ui");
   });
-  it("an app that cannot take ui events is never asked", async () => {
-    const r = await step(req("make the card wider"), '{"about":true,"look":{"card":{"width":"wider"}},"ack":"x","only":true}');
+  it("an app whose card page does not draw a look is never asked (it would say it is done and draw nothing)", async () => {
+    const r = await step(req("make the card wider", { capabilities: ["UiEvents", "CardOnDemand"] }), '{"about":true,"look":{"card":{"width":"wider"}},"ack":"x","only":true}');
     expect(r.asked.every((a) => a.system !== stableBlock("ask_look"))).toBe(true);
   });
 });
