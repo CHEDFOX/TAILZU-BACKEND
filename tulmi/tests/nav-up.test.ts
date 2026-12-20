@@ -32,7 +32,8 @@ describe("up", () => {
 
   it("the window's sidebar opens its places afresh (root), and as a replace for a build before root", () => {
     const navs = actions(sidebar(ctxFor(SCREENS.talk, "desktop"), "talk")).filter((a) => a.kind === "navigate");
-    expect(navs.length).toBeGreaterThan(3);
+    // Its places (the tabs, the desk's pages, Settings; no "Your bots" list since Dec 20, as on the phone).
+    expect(navs.length).toBeGreaterThanOrEqual(3);
     for (const a of navs) expect(a, a.screenId).toMatchObject({ root: true, replace: true });
   });
 });
