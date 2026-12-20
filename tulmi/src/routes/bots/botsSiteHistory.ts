@@ -125,7 +125,9 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
 
   app.get(`${AREA}/portrait/:site`, RL, run(async (user, req) => {
     const site = param(req, "site");
-    const [raw, readers] = await Promise.all([o.histories.portrait(user.id, site), o.histories.readers(user.id)]);
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const tz = Number(q.tz);
+    const [raw, readers] = await Promise.all([o.histories.portrait(user.id, site, Number.isFinite(tz) && Math.abs(tz) <= 840 ? Math.round(tz) : undefined), o.histories.readers(user.id)]);
     const portrait = await withArrivals(raw, user.id, o.watches);
     const reader = readers.find((r) => r.site === portrait.site);
     return { portrait, ...(reader ? { reader } : {}) };

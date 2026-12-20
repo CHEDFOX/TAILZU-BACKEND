@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 20 Dec: SHOPPING THAT KNOWS THE DATE; ACTIVITY OVER TIME ON EACH SITE (server only)
+
+Shopping research reads by when it is needed ("by tomorrow", "before Friday") and when each result arrives as the page
+wrote it, drops what cannot come in time, and tells the judge the date and fixed-date days coming up (`tulmi/src/sites/
+research/time.ts`); from their own orders, what they bought around this time last year is offered (`seasonOf`). Each site's
+analysis has their activity period by period, the last week and each month, with what changed lately (`history/portrait.ts`
+`activityOf`), shown on the site's page and told to the bot. docs/site-portrait.md §2a, docs/site-research.md.
+
 ## 18 Dec: FOOD THAT LISTENS AND KNOWS THE HOUR (server only)
 
 After an order card, a change of mind ("but I want paneer tikka", "no, pizza instead") is a new ask on the same site and for

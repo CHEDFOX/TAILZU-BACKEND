@@ -10,6 +10,7 @@
  * they said), then the damped rating, then, among equals, their lean: the lower price for value, the higher for premium.
  */
 import type { Brief, Candidate } from "./types.js";
+import { arrivalDays } from "./time.js";
 
 const MIDDLE = 3.8, WEIGHT = 50;
 const MEAT = /\b(?:chicken|mutton|lamb|goat|egg|eggs|fish|prawns?|shrimp|crab|beef|pork|keema|gosht|murg|seafood)\b/i;
@@ -53,11 +54,27 @@ function musts(brief: Brief, c: Candidate): number {
  * any hour, an hour and more is a long wait. Nothing for a thing to buy, which comes in days whatever the hour.
  */
 function soon(brief: Brief, c: Candidate): number {
-  if (brief.kind !== "food" || !c.mins) return 0;
+  if (brief.kind !== "food") return arrival(brief, c);
+  if (!c.mins) return 0;
   const hurry = brief.when?.slot === "late" || brief.when?.slot === "lunch" || brief.when?.slot === "breakfast";
   if (c.mins <= 30) return hurry ? 1.2 : 0.4;
   if (c.mins > 60) return hurry ? -2.5 : -1;
   if (c.mins > 45) return hurry ? -1.2 : -0.3;
+  return 0;
+}
+
+/**
+ * WHEN A THING TO BUY COMES (time.ts arrivalDays, from what the page wrote; minutes, as quick commerce says, are today).
+ * Needed by a day: one that cannot come by then all but drops out. Needed whenever: a little to what comes in a day, a little
+ * taken from what takes a week or more. Nothing written, nothing either way.
+ */
+function arrival(brief: Brief, c: Candidate): number {
+  const days = c.mins ? 0 : arrivalDays(c.arrives, brief.when);
+  if (days === undefined) return 0;
+  if (brief.by) return days > brief.by.days ? -12 : 1;
+  // No day named: only enough to settle a near tie, never to put a worse one ahead.
+  if (days <= 1) return 0.3;
+  if (days >= 7) return -0.3;
   return 0;
 }
 
@@ -92,7 +109,9 @@ export function ruleWhy(brief: Brief, c: Candidate, siteName: string): string {
   const b = brief.budget;
   const spend = !c.price || !b ? "" : b.max !== undefined && c.price > b.max ? "but over your budget"
     : b.by === "orders" ? "and within what you usually spend" : "and within your budget";
-  const mins = brief.kind === "food" && c.mins ? ` It comes in about ${c.mins} minutes.` : "";
+  const days = brief.kind === "food" ? undefined : c.mins ? 0 : arrivalDays(c.arrives, brief.when);
+  const mins = brief.kind === "food" && c.mins ? ` It comes in about ${c.mins} minutes.`
+    : days === 0 ? " It can come today." : days === 1 ? " It can come tomorrow." : days !== undefined ? ` It comes in about ${days} days.` : "";
   if (c.rating) {
     const who = c.ratings ? `${c.ratings.toLocaleString("en-IN")} people` : "its buyers";
     return `Rated ${c.rating} by ${who} on ${siteName}${spend ? `, ${spend}` : ""}.${mins}`;

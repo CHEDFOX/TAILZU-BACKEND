@@ -214,6 +214,7 @@ import { registerDeviceScope } from "./http/deviceScope.js";
 import { registerPlugins, slowAwareMax } from "./http/plugins.js";
 import { registerStaticFileRoutes } from "./routes/app/staticFiles.js";
 import { MEAL_WORDS } from "./sites/research/brief.js";
+import { needWords } from "./sites/research/time.js";
 
 /**
  * Build (but do NOT listen on) a fully-configured Fastify instance.
@@ -778,9 +779,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
             const want = row.brief.want;
             // Food is found for the meal it is (brief.ts whenOf): "for dinner", "for a late-night bite".
             const meal = row.brief.kind === "food" && row.brief.when ? ` for ${MEAL_WORDS[row.brief.when.slot]}` : "";
+            // A thing to buy, needed by a day: found for what can come by then.
+            const by = row.brief.kind !== "food" && row.brief.by && row.brief.when ? ` that can come ${needWords(row.brief.by, row.brief.when)}` : "";
             const line = row.state === "asking"
               ? `Which area should it come to? Tell me your area and city, and I'll find the best ${want} near you.`
-              : `Finding the best ${want}${meal} on ${name}. I'm looking at what ${name} has${meal ? " open now" : ""}, then at what people who ordered it say.`;
+              : `Finding the best ${want}${meal} on ${name}${by}. I'm looking at what ${name} has${meal ? " open now" : ""}, then at what people who ${meal ? "ordered" : "bought"} it say.`;
             return { options: [], research: row.id, line };
           }
         }

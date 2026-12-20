@@ -82,6 +82,23 @@ clock (`portrait.ts` `slotOf`: breakfast, lunch, evening, dinner, late), and the
 * **Talk says the meal**: "Finding the best biryani for a late-night bite on Swiggy. I'm looking at what Swiggy has open now,
   then at what people who ordered it say."
 
+### A thing to buy (20 Dec 2026)
+
+`research/time.ts`, by rules, on their calendar (`when.date`, `when.day`):
+* **By when they need it** (`needByFrom`): "today", "urgently", "by tomorrow", "before Friday", "by 24th Dec", "this weekend",
+  "within 3 days". It is kept on the brief (`by`) and its words are not part of the thing ("a phone charger by tomorrow" is
+  a phone charger).
+* **When each arrives**, as the page wrote it (`arrives`, copied and held to the page: "Get it by Tomorrow", "FREE delivery
+  Wed, 23 Dec"); `arrivalDays` reads today, tomorrow, a weekday, a date, "in 4-6 days", and quick commerce's minutes as today.
+  Needed by a day: one that cannot come by then drops all but out. Needed whenever: arriving in a day or taking a week or
+  more only settles a near tie.
+* **The judge is told** the date, by when it is needed, the fixed-date days coming up in two weeks a purchase may be for
+  ("Christmas (25 Dec, in 5 days)"; moveable feasts are left out rather than guessed), and each one's arrival; the season is
+  read from the date. Talk says it: "Finding the best phone charger on Amazon that can come tomorrow."
+* **From their own orders** (`plan.ts`, `taste/features.ts` `seasonOf`): besides what runs out and is due again, what they
+  bought around this time last year and not since (woollens in December, a raincoat in June) is offered once: "You bought
+  this around this time last year" ("THIS TIME OF YEAR" on the site's page).
+
 ## After the card: a change of mind (18 Dec 2026)
 
 What is said right after Talk's own order turn is read with that order (`ask.ts` `followUpWords`, `botsTalk.ts`):

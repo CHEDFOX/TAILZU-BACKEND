@@ -27,7 +27,7 @@ import { itemWords, money } from "../../../../sites/history/portrait.js";
 import type { DidView, OrderOption, SitePortrait } from "../../../../sites/history/types.js";
 import { FIND_LOGIN, PAGE_SHAPE } from "../../../../sites/phone.js";
 import {
-  type BotsCtx, C, back, button, call, canSiteView, card, col, emptyState, grow, icon, meta, open, page,
+  type BotsCtx, C, back, button, call, canSiteView, card, col, divider, emptyState, grow, icon, meta, open, page,
   row, SCREENS, sectionLabel, seq, siteView, text, timeline, title,
 } from "../../kit.js";
 import { screen, type BotsScreen } from "../../registry.js";
@@ -42,6 +42,7 @@ import { freshCard, orderAction, othersCard, photo, thumb } from "./orderCard.js
 function leadLabel(o: OrderOption): string {
   if (o.why.startsWith("Your usual")) return "YOUR USUAL";
   if (o.why === "About time for more") return "ABOUT TIME FOR MORE";
+  if (o.why.endsWith("around this time last year")) return "THIS TIME OF YEAR";
   if (o.why.startsWith("Same as")) return "AGAIN?";
   return "PICKED FOR YOU";
 }
@@ -169,6 +170,29 @@ export function siteCard(p: SitePortrait): Node {
   ], { gap: 10, onPress: open(SCREENS.sitePortrait, { site: p.site }) as ActionRef });
 }
 
+/**
+ * WHAT THEY HAVE BEEN DOING HERE, OVER TIME (portrait.ts activityOf): what has changed lately, in a sentence or two, then
+ * each period, newest first, with how many, what it came to, what it mostly was, when, and against the month before.
+ */
+function activityCard(p: SitePortrait): Node[] {
+  const a = p.activity;
+  if (!a?.periods.length) return [];
+  const rows = a.periods.map((x) => col([
+    row([
+      text(x.label, { size: 15, weight: 600, lineHeight: 20 }),
+      grow(),
+      meta(`${x.orders} ${x.orders === 1 ? "order" : "orders"}${x.spend ? ` · ${money(x.spend)}` : ""}`, { size: 13 }),
+    ], { gap: 8, alignItems: "center" }),
+    ...(x.mostly.length || x.when ? [meta([x.mostly.length ? `Mostly ${x.mostly.join(", ")}` : "", x.when ?? ""].filter(Boolean).join(" · "), { size: 13, lines: 2 })] : []),
+    ...(x.change ? [meta(x.change.charAt(0).toUpperCase() + x.change.slice(1), { size: 12, color: C.idle })] : []),
+  ], { gap: 3 }));
+  return [card([
+    text(`Your activity on ${p.name}`, { size: 17, weight: 600, lineHeight: 22 }),
+    ...a.lately.map((l) => row([icon("spark", { size: 14, color: C.meta }), text(l, { size: 14, lineHeight: 19, lines: 3, style: { flexShrink: 1 } })], { gap: 8, alignItems: "flex-start" })),
+    ...rows.flatMap((r, i) => (i ? [divider(), r] : [r])),
+  ], { gap: 12 })];
+}
+
 /** What this page loads: the portrait of their orders, and what is known of the site. */
 export interface SitePage extends PortraitView { dossier?: DossierSite | undefined }
 
@@ -184,7 +208,7 @@ function forYouPage(ctx: BotsCtx, d: SitePage | undefined): ScreenResponse {
     return page(ctx, { title: name, body: [title(name), ...known, ...readers], back: back() });
   }
   const name = siteName(p.site);
-  const body = [...ready(ctx, p), ...done(p.did, Date.now(), p.site)];
+  const body = [...ready(ctx, p), ...done(p.did, Date.now(), p.site), ...activityCard(p)];
   if (!body.length) {
     return page(ctx, {
       title: name,
@@ -222,7 +246,7 @@ export const forYouScreens: BotsScreen[] = [
     id: SCREENS.sitePortrait,
     load: async (ctx, deps) => {
       const site = String(ctx.params.site ?? "");
-      const [portrait, dossier] = await Promise.all([loadPortrait(deps, ctx.user?.id, site), loadDossier(deps, ctx.user?.id, site)]);
+      const [portrait, dossier] = await Promise.all([loadPortrait(deps, ctx.user?.id, site, ctx.tzOffsetMinutes), loadDossier(deps, ctx.user?.id, site)]);
       return portrait || dossier ? { ...(portrait ?? {}), ...(dossier ? { dossier } : {}) } : undefined;
     },
     build: (ctx, d) => forYouPage(ctx, d),

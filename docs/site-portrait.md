@@ -74,6 +74,21 @@ cancelled one): the usual (one place and the same items, at least twice, and whe
 places and their items, the usual spend. None of it is shown as it is: it decides what is ready (§4) and what Talk
 offers, and Talk's bot is told a few lines of it as data (`portraitLines`, through `BotSites.snapshot` `habits`).
 
+## 2a. Activity over time (20 Dec 2026)
+
+What they have been doing on a site, period by period (`portrait.ts` `activityOf`, the portrait's `activity`), by rules from
+their orders, on their own calendar (the page sends `?tz=`; the bot's copy reads India time):
+* **The periods**, newest first: the last 7 days, then each month with orders in it ("This month", "November", "October
+  2025"), six at most. Each says how many orders, what they came to, what it mostly was ("Chicken Biryani ×2, Margherita"),
+  when ("mostly late at night, on weekends"; a shop's times as a shop's: "in the evening", "at night"), and against the
+  month before ("up from 3 in November", "none in September").
+* **What has changed lately**, four sentences at most: ordering more or fewer than the thirty days before, spending much more,
+  a new time of day ("Lately it's mostly late at night, where before it was dinner."), a new favourite place already ordered
+  from more than once, or a quiet spell ("Nothing here since 2 Oct 2026, 11 weeks ago.").
+* **Shown** on the site's page as "Your activity on Swiggy" (`forYou.ts` `activityCard`), under what is ready and what was
+  done. **The bot is told** the newest two periods and the first two sentences (`portraitLines`).
+Tests: `tests/site-time.test.ts`.
+
 ## 2b. Taste: why they choose, not only what
 
 The portrait counts what someone did. Taste is why, and it is three layers (`src/sites/history/taste/`):

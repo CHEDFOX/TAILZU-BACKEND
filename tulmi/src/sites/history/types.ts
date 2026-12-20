@@ -101,7 +101,26 @@ export interface SitePortrait {
   ready?: OrderOption[];
   /** WHAT X0 DID FOR THEM here, newest first: carts filled, new places found, orders seen through to the door. */
   did?: DidView[];
+  /** WHAT THEY HAVE BEEN DOING HERE, period by period (portrait.ts activityOf): the last week, this month, the months before. */
+  activity?: Activity;
 }
+
+/** One stretch of time on a site: how much, what mostly, when, and how it compares with the one before. */
+export interface ActivityPeriod {
+  /** "Last 7 days", "This month", "November", "October 2025". */
+  label: string;
+  orders: number;
+  spend?: number;
+  /** What it mostly was, most first: "Chicken Biryani ×3". */
+  mostly: string[];
+  /** When, in words: "mostly dinner, on weekends", "mostly late at night". */
+  when?: string;
+  /** Against the period before: "up from 5 in November". */
+  change?: string;
+}
+
+/** Their activity on a site over time: the periods, newest first, and what has changed lately, in plain sentences. */
+export interface Activity { periods: ActivityPeriod[]; lately: string[] }
 
 export interface DidView { kind: "cart" | "found" | "arrived" | "placed"; title: string; line?: string; at: number; image?: string }
 

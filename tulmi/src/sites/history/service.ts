@@ -259,11 +259,12 @@ export class SiteHistories {
     return { outcome: "learned", added: fresh.filter((o) => !known.has(o.key)).length };
   }
 
-  async portrait(userId: string, rawSite: string): Promise<SitePortrait> {
+  /** `tz`: their offset from UTC in minutes, so "this week" and "this month" are on their calendar (portrait.ts activityOf). */
+  async portrait(userId: string, rawSite: string, tz?: number): Promise<SitePortrait> {
     const site = siteOf(rawSite);
     await this.allowed(userId, site);
     const [orders, mark, ins] = await Promise.all([this.store.ordersOf(userId, site), this.store.mark(userId, site), this.store.insight(userId, site)]);
-    const p = portraitOf(site, orders, this.now(), mark.readAt);
+    const p = portraitOf(site, orders, this.now(), mark.readAt, tz);
     // A taste that is missing or older than the orders is worked out again, behind the page; the page shows what there is.
     if (this.stale(orders, ins)) void this.refresh(userId, site);
     const ready = readyFor({ site, orders, ...(ins.taste ? { chooser: ins.taste.chooser } : {}), ...(ins.picks ? { picks: ins.picks } : {}) }, this.now());

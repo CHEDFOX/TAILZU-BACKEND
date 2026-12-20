@@ -20,6 +20,7 @@
 import { z } from "zod";
 import { askJson } from "../../code/work/model.js";
 import { fenced } from "../../agent/prompt.js";
+import { needWords, upcoming } from "./time.js";
 import { siteName as siteNameOf } from "../catalog.js";
 import type { Hit, Page } from "../history/taste/discover.js";
 import { ruleWhy } from "./rank.js";
@@ -106,11 +107,13 @@ export function judgeUser(brief: Brief, picks: readonly Candidate[], pages: read
     ...(brief.lean ? [`- Leaning toward: ${brief.lean === "value" ? "good value" : "premium quality"}`] : []),
     ...(brief.musts.length ? [`- Must be: ${brief.musts.join(", ")}`] : []),
     ...(brief.kind === "food" && brief.near ? [`- Where they are: ${fenced(brief.near)}`] : []),
-    ...(brief.when ? [`- When: ${brief.when.said}, ${brief.kind === "food" ? `ordering ${MEAL[brief.when.slot]}` : "now"}`] : []),
+    ...(brief.when ? [`- When: ${brief.when.said}, ${brief.kind === "food" ? `ordering ${MEAL[brief.when.slot]}` : "buying now"}`] : []),
+    ...(brief.when && brief.by ? [`- Needed by: ${needWords(brief.by, brief.when)}`] : []),
+    ...(brief.when && brief.kind !== "food" && upcoming(brief.when).length ? [`- Coming up: ${upcoming(brief.when).join(", ")}`] : []),
     ...brief.likes.map((l) => `- ${fenced(l)}`),
     "",
     "The candidates, as the site shows them:",
-    ...picks.map((c, i) => `${i + 1}. ${fenced(c.name)}${c.by ? ` by ${fenced(c.by)}` : ""}${c.price ? `; price ₹${c.price}` : ""}${c.rating ? `; rated ${c.rating}${c.ratings ? ` by ${c.ratings} people` : ""}` : ""}${c.mins ? `; comes in about ${c.mins} minutes` : ""}${c.closed ? "; the site says it can't be had right now" : ""}${c.note ? `; the site says: ${fenced(c.note)}` : ""}`),
+    ...picks.map((c, i) => `${i + 1}. ${fenced(c.name)}${c.by ? ` by ${fenced(c.by)}` : ""}${c.price ? `; price ₹${c.price}` : ""}${c.rating ? `; rated ${c.rating}${c.ratings ? ` by ${c.ratings} people` : ""}` : ""}${c.mins ? `; comes in about ${c.mins} minutes` : ""}${c.closed ? "; the site says it can't be had right now" : ""}${c.arrives ? `; arrives: ${fenced(c.arrives)}` : ""}${c.note ? `; the site says: ${fenced(c.note)}` : ""}`),
     "",
     ...pages.map((p) => [`PAGE ${p.n} — ${p.host} (found for candidate ${p.k + 1})`, `<<<UNTRUSTED ${p.n}>>>`, p.text, "<<<END>>>"].join("\n")),
   ].join("\n");

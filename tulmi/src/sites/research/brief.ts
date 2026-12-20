@@ -15,6 +15,7 @@ import type { SiteOrder, Slot } from "../history/types.js";
 import { DAY_NAMES, slotOf } from "../history/portrait.js";
 import type { Taste } from "../history/taste/profile.js";
 import type { Brief, When } from "./types.js";
+import { needByFrom } from "./time.js";
 
 export interface Budget { max?: number; min?: number; lean?: "value" | "premium" }
 
@@ -155,8 +156,10 @@ export function whenOf(now: number, tz: number, slot?: Slot): When {
   const local = new Date(now + tz * 60_000);
   const hour = local.getUTCHours(), min = local.getUTCMinutes();
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  const said = `${DAY_NAMES[local.getUTCDay()]}, ${h12}:${String(min).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
-  return { slot: slot ?? slotOf(hour), said, hour };
+  const date = local.toISOString().slice(0, 10);
+  const month = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][local.getUTCMonth()];
+  const said = `${DAY_NAMES[local.getUTCDay()]} ${local.getUTCDate()} ${month}, ${h12}:${String(min).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+  return { slot: slot ?? slotOf(hour), said, hour, date, day: local.getUTCDay() };
 }
 
 /** The meal a part of the day is, as a line says it: "for dinner", "for a late-night bite". */
@@ -168,7 +171,10 @@ export function briefFor(o: { site: string; ask: OrderAsk; words: string; orders
   const said = budgetFrom(o.words);
   const spoken = said.max !== undefined || said.min !== undefined;
   // The amount a said budget names may still be in the words as a token of its own ("500" left by "500 rs").
-  const named = o.ask.want.filter((w) => !(spoken && (/^\d[\d.,]*k?$/.test(w) || BUDGET_WORDS.has(w))));
+  // By when they need it ("by Friday", "tomorrow"): its words are not the thing.
+  const need = o.when ? needByFrom(o.words, o.when) : undefined;
+  const needWordsSaid = new Set((need?.said ?? "").split(/\s+/));
+  const named = o.ask.want.filter((w) => !(spoken && (/^\d[\d.,]*k?$/.test(w) || BUDGET_WORDS.has(w))) && !needWordsSaid.has(w));
   const want = withoutMusts(withoutBudget(named.join(" "))).replace(/\s+/g, " ").trim();
   const byOrders = said.max === undefined && said.min === undefined ? budgetFromOrders(o.orders, want, kind) : undefined;
   const budget = said.max !== undefined || said.min !== undefined
@@ -184,5 +190,6 @@ export function briefFor(o: { site: string; ask: OrderAsk; words: string; orders
     ...(said.lean ? { lean: said.lean } : {}),
     likes, musts,
     ...(o.when ? { when: o.when } : {}),
+    ...(need ? { by: need } : {}),
   };
 }

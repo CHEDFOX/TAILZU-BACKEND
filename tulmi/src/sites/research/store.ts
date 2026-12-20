@@ -38,16 +38,26 @@ function briefOf(v: unknown, site: string): Brief {
     ...(b.lean === "value" || b.lean === "premium" ? { lean: b.lean } : {}),
     likes: strings(b.likes, 8, 160), musts: strings(b.musts, 5, 30),
     ...whenOfStored(b.when),
+    ...byOfStored(b.by),
   };
 }
 
 const SLOTS = ["breakfast", "lunch", "evening", "dinner", "late"] as const;
+/** By when they need it, as kept. */
+function byOfStored(v: unknown): { by?: Brief["by"] } {
+  const b = (v ?? {}) as Record<string, unknown>;
+  const days = typeof b.days === "number" && Number.isInteger(b.days) && b.days >= 0 && b.days <= 60 ? b.days : undefined;
+  const said = text(b.said, 40);
+  return days !== undefined && said ? { by: { days, said } } : {};
+}
 /** When they asked, as kept: a part of the day it knows, words, an hour. A brief kept before it had one has none. */
 function whenOfStored(v: unknown): { when?: Brief["when"] } {
   const w = (v ?? {}) as Record<string, unknown>;
   const slot = SLOTS.find((x) => x === w.slot), said = text(w.said, 40);
   const hour = typeof w.hour === "number" && Number.isInteger(w.hour) && w.hour >= 0 && w.hour < 24 ? w.hour : undefined;
-  return slot && said && hour !== undefined ? { when: { slot, said, hour } } : {};
+  const date = typeof w.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? w.date : "";
+  const day = typeof w.day === "number" && Number.isInteger(w.day) && w.day >= 0 && w.day < 7 ? w.day : undefined;
+  return slot && said && hour !== undefined && date && day !== undefined ? { when: { slot, said, hour, date, day } } : {};
 }
 
 function candidatesOf(v: unknown, site: string): Candidate[] {
@@ -62,9 +72,10 @@ function candidatesOf(v: unknown, site: string): Candidate[] {
     const url = typeof c.url === "string" && c.url.length <= 600 && new RegExp(`^https://(?:[a-z0-9-]+\\.)*${site.replace(/\./g, "\\.")}(?:[/?#]|$)`, "i").test(c.url) ? c.url : "";
     const image = safeImage(c.image, site);
     const mins = num(c.mins, 181);
+    const arrives = text(c.arrives, 40);
     return [{
       name, ...(by ? { by } : {}), ...(price ? { price } : {}), ...(rating ? { rating } : {}), ...(ratings ? { ratings } : {}),
-      ...(url ? { url } : {}), ...(image ? { image } : {}), ...(note ? { note } : {}), ...(mins ? { mins } : {}), ...(c.closed === true ? { closed: true } : {}),
+      ...(url ? { url } : {}), ...(image ? { image } : {}), ...(note ? { note } : {}), ...(mins ? { mins } : {}), ...(c.closed === true ? { closed: true } : {}), ...(arrives ? { arrives } : {}),
     }];
   });
 }

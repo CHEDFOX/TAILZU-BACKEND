@@ -18,7 +18,7 @@
 import { siteName } from "../catalog.js";
 import { searchUrlOf } from "../known.js";
 import { kindOf } from "./kinds.js";
-import { rebuysOf } from "./taste/features.js";
+import { rebuysOf, seasonOf } from "./taste/features.js";
 import type { OrderAsk } from "./ask.js";
 import { comboKey, dayOf, itemWords, DAY_NAMES, hourOf, SLOT_WORDS, slotOf } from "./portrait.js";
 import type { OrderItem, OrderOption, SiteOrder, Slot } from "./types.js";
@@ -238,12 +238,23 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
       ...(r.image ? { image: r.image } : {}),
     }));
 
+  // WHAT THIS TIME OF YEAR WANTS (taste/features.ts seasonOf): what they bought around now last year and not since, on sites
+  // where things are bought, when they asked for nothing in particular or for that.
+  const seasonal = usable.filter((h) => kindOf(h.site).rebuy).flatMap((h) => seasonOf(h.orders, nowLocal).map((r) => ({ h, r })))
+    .filter(({ r }) => !ask.want.length || ask.want.some((w) => ` ${norm(`${r.name} ${r.place}`)} `.includes(` ${w}`)))
+    .map(({ h, r }): OrderOption => ({
+      site: h.site, place: r.place, items: [{ name: r.name, qty: 1 }], why: "You bought this around this time last year",
+      url: startFor(h.site, r.place, [{ name: r.name, qty: 1 }], r.link), ...(r.total ? { total: r.total } : {}),
+      ...(r.image ? { image: r.image } : {}),
+    }));
+
   const out: OrderOption[] = [];
   const add = (o: OrderOption | undefined) => { if (o && out.length < OPTIONS_MAX && !out.some((x) => norm(x.place) === norm(o.place))) out.push(o); };
   const discovery = found ? discoveryOption(ask.site ?? home, found) : undefined;
 
-  // Running out comes before everything: the thing they will need anyway.
+  // Running out comes before everything: the thing they will need anyway. Then, once, what the season brings round.
   due.forEach(add);
+  add(seasonal[0]);
   if (ask.want.length && !named.length) {
     // Something they have never had here: what the web found for it, else the site's own search, then what they usually have.
     add(discovery);

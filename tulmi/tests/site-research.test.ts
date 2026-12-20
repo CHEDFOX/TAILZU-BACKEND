@@ -622,8 +622,8 @@ describe("time-aware: when they ask decides what is open, how soon, and what sui
 
   it("knows the day, the hour and the meal on their own clock; a meal they named wins", async () => {
     const { whenOf } = await import("../src/sites/research/brief.js");
-    expect(whenOf(at(23, 40), IST)).toEqual({ slot: "late", said: "Thursday, 11:40 pm", hour: 23 });
-    expect(whenOf(at(8, 5), IST)).toMatchObject({ slot: "breakfast", said: "Thursday, 8:05 am" });
+    expect(whenOf(at(23, 40), IST)).toEqual({ slot: "late", said: "Thursday 17 December, 11:40 pm", hour: 23, date: "2026-12-17", day: 4 });
+    expect(whenOf(at(8, 5), IST)).toMatchObject({ slot: "breakfast", said: "Thursday 17 December, 8:05 am" });
     expect(whenOf(at(13), IST).slot).toBe("lunch");
     expect(whenOf(at(23), IST, "dinner").slot).toBe("dinner");
   });

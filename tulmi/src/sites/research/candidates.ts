@@ -37,6 +37,7 @@ export const CandidatesReply = z.object({
     note: z.string().nullish(),
     mins: figure,
     closed: z.boolean().nullish(),
+    arrives: z.string().nullish(),
   })),
 }).strict();
 
@@ -143,11 +144,13 @@ export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: Sea
     const m = figureOf(r.mins);
     const mins = m !== undefined && m >= 5 && m <= 180 && written(page.text, Math.round(m)) ? Math.round(m) : undefined;
     const closed = r.closed === true && CLOSED.test(page.text);
+    const when = clip(r.arrives, 40);
+    const arrives = when && words.includes(flat(when)) ? when : "";
     out.push({
       name,
       ...(keep ? { by: keep } : {}), ...(price ? { price } : {}), ...(rating ? { rating } : {}),
       ...(ratings ? { ratings } : {}), ...(url ? { url } : {}), ...(image ? { image } : {}), ...(note ? { note } : {}),
-      ...(mins ? { mins } : {}), ...(closed ? { closed: true } : {}),
+      ...(mins ? { mins } : {}), ...(closed ? { closed: true } : {}), ...(arrives ? { arrives } : {}),
     });
     if (out.length >= CANDIDATES_MAX) break;
   }

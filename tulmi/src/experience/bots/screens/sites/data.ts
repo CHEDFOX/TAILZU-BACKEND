@@ -78,6 +78,22 @@ function didOf(v: unknown, site: string): DidView[] {
 const slotOf = (v: unknown): Slot | undefined => (SLOTS as readonly string[]).includes(String(v)) ? v as Slot : undefined;
 
 /** A portrait as the screens draw it, or undefined when what came back is not one. */
+/** What they have been doing on a site, as it came back: periods held to their shape, every word capped. */
+function activityOfRaw(v: unknown): SitePortrait["activity"] | undefined {
+  const a = rec(v);
+  const periods = arr(a.periods, 7).flatMap((x) => {
+    const p = rec(x);
+    const label = str(p.label, 40), orders = Math.round(num(p.orders) ?? 0);
+    if (!label || orders <= 0) return [];
+    const when = str(p.when, 80), change = str(p.change, 60);
+    return [{
+      label, orders, ...(num(p.spend) ? { spend: num(p.spend) } : {}), mostly: arr(p.mostly, 3).map((m) => str(m, 90)).filter(Boolean),
+      ...(when ? { when } : {}), ...(change ? { change } : {}),
+    }];
+  });
+  return periods.length ? { periods, lately: arr(a.lately, 4).map((l) => str(l, 160)).filter(Boolean) } : undefined;
+}
+
 export function cleanPortrait(raw: unknown): SitePortrait | undefined {
   const r = rec(raw);
   const site = str(r.site, 120).toLowerCase();
@@ -125,6 +141,7 @@ export function cleanPortrait(raw: unknown): SitePortrait | undefined {
     // What is ready goes through the same checks as Talk's card (token.ts): every address on the site, every field capped.
     ...(Array.isArray(r.ready) && r.ready.length ? { ready: readOrderToken(JSON.stringify({ v: 1, options: r.ready.slice(0, 4) }), 4, 12_000) } : {}),
     ...(didOf(r.did, site).length ? { did: didOf(r.did, site) } : {}),
+    ...(activityOfRaw(r.activity) ? { activity: activityOfRaw(r.activity)! } : {}),
     ...(tasteOf(r.taste) ? { taste: tasteOf(r.taste) } : {}),
     ...(picksOf(r.picks).length ? { picks: picksOf(r.picks) } : {}),
     ...(local(r.since) ? { since: local(r.since) } : {}),
@@ -179,9 +196,9 @@ export async function loadReaders(deps: Pick<BotsDeps, "api">, userId?: string |
   return deps.api<unknown>("GET", READERS_PATH).then((raw) => readersOf(rec(raw).readers)).catch(() => []);
 }
 
-export async function loadPortrait(deps: Pick<BotsDeps, "api">, userId: string | null | undefined, site: string): Promise<PortraitView | undefined> {
+export async function loadPortrait(deps: Pick<BotsDeps, "api">, userId: string | null | undefined, site: string, tz?: number): Promise<PortraitView | undefined> {
   if (!sitesOn(userId) || !site) return undefined;
-  return deps.api<unknown>("GET", portraitPath(site)).then((raw) => {
+  return deps.api<unknown>("GET", `${portraitPath(site)}${tz !== undefined ? `?tz=${Math.round(tz)}` : ""}`).then((raw) => {
     const r = rec(raw);
     const portrait = cleanPortrait(r.portrait);
     const reader = readersOf([r.reader])[0];

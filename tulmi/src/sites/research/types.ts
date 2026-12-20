@@ -27,10 +27,15 @@ export interface Candidate {
   mins?: number;
   /** The page says it is closed now, opens later, is sold out or does not deliver here. */
   closed?: boolean;
+  /** When the page says a thing to buy arrives, as it wrote it: "Get it by Tomorrow", "FREE delivery Mon, 22 Dec". */
+  arrives?: string;
 }
 
-/** When they are asking: the part of the day, and the day and time in words, on their own clock. */
-export interface When { slot: Slot; said: string; hour: number }
+/**
+ * When they are asking, on their own clock: the part of the day, the day and time in words, the hour, their date
+ * ("2026-12-20") and weekday (0 Sunday), so "by Friday" and "22 Dec" are counted from their today (time.ts).
+ */
+export interface When { slot: Slot; said: string; hour: number; date: string; day: number }
 
 export interface Brief {
   site: string;
@@ -46,6 +51,8 @@ export interface Brief {
   musts: string[];
   /** When they asked (whenOf): what suits the hour, what is open now, how soon it must come. */
   when?: When;
+  /** By when they need a thing to buy, from what they said (time.ts needByFrom): days from their today, and the words. */
+  by?: { days: number; said: string };
 }
 
 export type ResearchState = "reading" | "reviewing" | "done" | "failed" | "asking";

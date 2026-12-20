@@ -185,6 +185,38 @@ export function rebuysOf(all: readonly SiteOrder[], nowLocal: string): Rebuy[] {
   return out.sort((a, b) => Number(b.due) - Number(a.due) || a.everyDays - b.everyDays);
 }
 
+/** One thing bought around this time of year, a year ago, and not since (seasonOf). */
+export interface Seasonal { name: string; place: string; last: string; link?: string; total?: number; image?: string }
+
+/**
+ * WHAT THEY BOUGHT AROUND THIS TIME LAST YEAR, AND NOT SINCE: woollens in December, sunscreen in April, a raincoat in June,
+ * diyas before Diwali. Bought 335 to 395 days ago (this week of the year, give or take a month), and not bought in the
+ * months between: a thing they buy all year round is a rebuy (rebuysOf), not a season. Newest first, a few at most.
+ */
+export function seasonOf(all: readonly SiteOrder[], nowLocal: string, most = 3): Seasonal[] {
+  const now = dayNo(nowLocal);
+  const by = new Map<string, Array<{ day: number; o: SiteOrder; name: string; image?: string }>>();
+  for (const o of all) {
+    if (o.cancelled || !o.local) continue;
+    for (const it of o.items) {
+      const k = norm(it.name);
+      if (k.length < 3) continue;
+      by.set(k, [...(by.get(k) ?? []), { day: dayNo(o.local), o, name: it.name, ...(it.image ? { image: it.image } : {}) }]);
+    }
+  }
+  const out: Array<Seasonal & { day: number }> = [];
+  for (const rows of by.values()) {
+    const then = rows.filter((r) => now - r.day >= 335 && now - r.day <= 395).sort((a, b) => b.day - a.day)[0];
+    if (!then || rows.some((r) => now - r.day < 300)) continue;
+    out.push({
+      name: then.name, place: then.o.place, last: then.o.local!, day: then.day,
+      ...(then.o.link ? { link: then.o.link } : {}), ...(then.o.total && then.o.items.length === 1 ? { total: then.o.total } : {}),
+      ...(then.image ? { image: then.image } : {}),
+    });
+  }
+  return out.sort((a, b) => b.day - a.day).slice(0, most).map(({ day: _d, ...s }) => s);
+}
+
 /** What kind of chooser the signals describe, in one word the planner can act on. */
 export function chooserOf(f: TasteFeatures): "creature of habit" | "explorer" | "balanced" {
   if (f.orders < 4) return "balanced";
