@@ -16,9 +16,7 @@ export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
   "desktop.guide.companion": true,
   // The card stays closed until it is asked for (by a press on Blip, or by saying so: the server's ui commands).
   "desktop.agent.cardOnDemand": true,
-  // NO MICROPHONE LEFT OPEN AFTER AN ANSWER (Dec 19). On a real Windows desktop Ask "talked by itself" and answered with
-  // only its "hmm": after each answer the microphone stayed open for a follow-up (desktop.agent.thread, up to two minutes),
-  // and whatever it heard there (people talking, a video) was taken as the next question, with nothing on the screen to show
-  // it was still listening. One question, one answer, until the conversation shows that it listens.
-  "desktop.agent.thread": false,
+  // THE CONVERSATION GOES ON AFTER AN ANSWER (desktop.agent.thread): on again (Dec 20). It was held off on Dec 19 when it took
+  // people talking nearby for the next question with nothing on the screen to show it was listening; Blip is seen listening now.
+  "desktop.agent.thread": true,
 };
