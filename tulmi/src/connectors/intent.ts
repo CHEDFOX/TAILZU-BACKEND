@@ -50,6 +50,7 @@ const OWN_NAME = namePattern();
 export type Job =
   | "calendar" | "booking-links" | "tasks" | "notes" | "wiki" | "docs" | "sheets" | "forms" | "classroom"
   | "issues" | "code" | "boards" | "meeting-notes"
+  | "errors" | "deploys" | "database" | "design" | "video-edit" | "voiceover" | "music" | "ai-media"
   | "message" | "sms" | "email" | "call" | "pay" | "directions" | "places" | "ride" | "hotels" | "shopping"
   | "play" | "video-search";
 
@@ -202,6 +203,28 @@ const PRODUCTS: readonly Product[] = [
   { label: "Spotify", re: /\bspotify\b/, ids: ["play"], tool: "spotify" },
   { label: "GitHub", re: /\bgit ?hub\b/, ids: ["github"] },
   { label: "Higgsfield", re: /\bhiggs ?field\b/, ids: ["higgsfield"] },
+  // For code (20 Dec 2026).
+  { label: "Sentry", re: /\bsentry\b/, ids: ["sentry"] },
+  { label: "Vercel", re: /\bvercel\b/, ids: ["vercel"] },
+  { label: "Supabase", re: /\bsupa ?base\b/, ids: ["supabase"] },
+  { label: "Cloudflare", re: /\bcloud ?flare\b/, ids: ["cloudflare"] },
+  // "a stripe on the shirt" is no app.
+  { label: "Stripe", re: framed("stripe", "payments?|dashboard|account|customers?|invoices?|subscriptions?|payouts?|charges?|refunds?|balance|revenue"), ids: ["stripe"] },
+  { label: "Hugging Face", re: /\bhugging ?face\b|\bhf (?:hub|spaces?|models?|datasets?)\b/, ids: ["huggingface"] },
+  { label: "Linear", re: framed("linear", "issues?|tickets?|projects?|cycles?|teams?|boards?"), ids: ["linear"] },
+  // For creative work (20 Dec 2026).
+  { label: "Canva", re: /\bcanva\b/, ids: ["canva"] },
+  { label: "Adobe", re: /\badobe(?: express| firefly| photoshop| lightroom)?\b|\bphotoshop\b|\blightroom\b/, ids: ["adobe-creativity"] },
+  { label: "Figma", re: /\bfigma\b/, ids: ["figma"] },
+  { label: "Frame.io", re: /\bframe\.io\b|\bframe ?io\b|\bframe dot io\b/, ids: ["frameio"] },
+  { label: "Descript", re: /\bdescript\b/, ids: ["descript"] },
+  { label: "HeyGen", re: /\bhey ?gen\b/, ids: ["heygen"] },
+  // "the plane on the runway", "a runway show": no app. Runway's own names, or the app framed.
+  { label: "Runway", re: /\brunway ?ml\b|\brunway (?:ai|gen-?\d\w*|act-?\w+|aleph)\b|\b(?:in|on|via|using|use|with|through) runway\b(?! (?:show|model|walk|lights?|\d))/, ids: ["runway"] },
+  // "replicate the results" is a verb. Only the app, framed.
+  { label: "Replicate", re: /\b(?:on|in|via|using|through|with) replicate\b(?! (?:the|this|that|it|them|these|those|my|our|a|an|his|her|their)\b)|\breplicate\.com\b|\breplicate (?:models?|api|account)\b/, ids: ["replicate"] },
+  { label: "ElevenLabs", re: /\beleven ?labs\b|\b11 ?labs\b/, ids: ["elevenlabs"] },
+  { label: "Epidemic Sound", re: /\bepidemic ?sound\b/, ids: ["epidemic-sound"] },
   { label: "Zapier", re: /\bzapier\b/, ids: ["zapier"], hub: true },
   // Tailzu reaches Slack only through Zapier. Not "slack off", "cut me some slack".
   { label: "Slack", re: /(?<!\bsome |\ba little |\bany )\bslack\b(?! off\b)/, ids: ["zapier"], jobs: ["message"], channelApp: true },
@@ -220,7 +243,6 @@ const PRODUCTS: readonly Product[] = [
   // Apps Tailzu has no way into: named, so nothing else stands in for them.
   // No longer offered (December 2026: a short list of apps, catalog.ts), still named so nothing stands in.
   { label: "Notion", re: framed("notion", "pages?|docs?|database|workspace|wiki|notes?"), ids: [], jobs: ["notes", "wiki", "docs"] },
-  { label: "Linear", re: framed("linear", "issues?|tickets?|projects?|cycles?|teams?|boards?"), ids: [], jobs: ["issues"] },
   { label: "Jira", re: /\bjira\b/, ids: [], jobs: ["issues"] },
   { label: "Confluence", re: /\bconfluence\b/, ids: [], jobs: ["wiki"] },
   { label: "Atlassian", re: /\batlassian\b/, ids: [], jobs: ["issues", "wiki"] },
@@ -534,6 +556,35 @@ function about(t: string): Read | null {
     if (/\bmy classes\b/.test(t) && !/\b(?:due|homework|assignments?)\b/.test(t)) return { job: "classroom", verb: "read", tool: "my_classes" };
     return { job: "classroom", verb: "read", tool: "whats_due" };
   }
+  // CODE AND CREATIVE WORK (20 Dec 2026), each narrow: words that name the work, never a word that only might.
+  // Errors in what they run: "any new errors in production", "why is the app crashing", not "spelling errors".
+  if (/\b(?:errors?|exceptions?|crash(?:es|ed|ing)?|stack ?traces?)\b/.test(t)
+    && /\b(?:prod(?:uction)?|app|apps|site|website|api|server|backend|frontend|deploy\w*|release|users?|customers|new|latest|unresolved|last (?:hour|night|day|week)|since)\b/.test(t)
+    && !/\b(?:spelling|grammar|grammatical|typing|typos?|human|medical|rounding|margin of)\b/.test(t)) {
+    return { job: "errors", verb: v === "move" || v === "complete" || v === "delete" ? v : "read" };
+  }
+  if (/\b(?:deploy(?:ed|ing|ments?)?|re-?deploy|roll ?back|rollback|preview (?:url|link|deployment)s?|build logs?|builds? (?:failed|failing|broke|broken|status))\b/.test(t)
+    && !/\b(?:troops|soldiers|army|police|airbags?|parachute)\b/.test(t)) {
+    return { job: "deploys", verb: /^(?:deploy|re-?deploy|roll ?back|rollback|ship|promote)\b/.test(head(t)) ? "create" : v ?? "read" };
+  }
+  if (/\b(?:my|our|the|in the|from the|production) (?:database|db|postgres(?:ql)?)\b|\bsql (?:query|queries)\b|\b(?:run|write) (?:a |an |this )?(?:sql|db) query\b|\b(?:rows?|tables?|records?) in (?:the |my |our )?(?:database|db)\b/.test(t)) {
+    return { job: "database", verb: v ?? "read" };
+  }
+  if (/\b(?:make|create|design|draft|banao|bana do|generate|prepare)\b(?: (?:a|an|me|my|the|some|new|ek|us))*(?: [a-z0-9'&-]+){0,3}? (?:posters?|flyers?|logos?|banners?|thumbnails?|invitations?|invitation cards?|brochures?|menu cards?|presentations?|slide ?decks?|resumes?|cvs?|business cards?|(?:instagram|insta|linkedin|facebook|social(?: media)?) (?:posts?|stor(?:y|ies)|carousels?|banners?)|mockups?|infographics?|greeting cards?|wedding cards?)\b/.test(t)) {
+    return { job: "design", verb: "create" };
+  }
+  if (/\b(?:edit|trim|cut|clip|caption|subtitle|transcribe|shorten|tighten)\w* (?:down )?(?:my |the |our |a |that )?(?:[a-z]+ )?(?:videos?|podcasts?|recordings?|footage|interviews?|vlogs?|reels?|episodes?)\b|\bremove (?:the )?(?:filler words|ums|silences?|pauses)\b|\badd (?:captions|subtitles) to\b|\b(?:video|podcast) edit(?:ing)?\b/.test(t)) {
+    return { job: "video-edit", verb: "create" };
+  }
+  if (/\bvoice ?-?overs?\b|\btext[- ]to[- ]speech\b|\bnarrat(?:e|ion|or) (?:for|of|this|my|the)\b|\bclone (?:my |a |her |his )?voice\b|\b(?:ai|generated) voice\b/.test(t)) {
+    return { job: "voiceover", verb: "create" };
+  }
+  if (/\b(?:background (?:music|score|tracks?)|royalty[- ]free (?:music|songs?|tracks?)|(?:music|songs?|tracks?) for (?:my |the |a |this |our )?(?:videos?|reels?|edits?|films?|vlogs?|podcasts?|ads?|shorts?)|sound effects?|sfx)\b/.test(t)) {
+    return { job: "music", verb: "read" };
+  }
+  if (/\b(?:generate|make|create|banao|bana do)\b(?: (?:a|an|me|some|ek|us))*(?: [a-z0-9'-]+){0,4}? (?:ai (?:videos?|images?|pictures?|art)|(?:short )?(?:video|animation) (?:of|from|showing)|avatar videos?|talking (?:head|avatar)s?)\b|\b(?:text|image)[- ]to[- ](?:video|image)\b|\b(?:image|video) generation\b/.test(t)) {
+    return { job: "ai-media", verb: "create" };
+  }
   if (/\bpull requests?\b|\bprs?\b|\brepos?\b|\brepositor(?:y|ies)\b|\bcommits?\b(?! to\b)/.test(t)) return { job: "code", verb: v };
   if (/\b(?:create|file|open|raise|log|report|add|close|resolve|fix|assign|update|move|reopen|new)\b(?: (?:a|an|the|new|this|that|my))?(?: [a-z0-9'-]+){0,3}? (?:issues?|tickets?|bugs?)\b/.test(t)
     || /\b(?:my|our|open|assigned|pending) (?:[a-z]+ )?(?:issues|tickets|bugs)\b|\b(?:my|our|the) (?:[a-z]+ )?(?:issue|ticket|bug)s? (?:about|for|on|regarding)\b/.test(t)
@@ -667,7 +718,7 @@ export const JOB_APPS: Readonly<Record<Job, readonly string[]>> = {
   sheets: ["google-sheets"],
   forms: ["google-forms"],
   classroom: ["google-classroom"],
-  issues: ["github"],
+  issues: ["github", "linear"],
   code: ["github"],
   boards: [],
   "meeting-notes": [],
@@ -684,6 +735,15 @@ export const JOB_APPS: Readonly<Record<Job, readonly string[]>> = {
   shopping: ["shopping"],
   play: ["play"],
   "video-search": ["youtube"],
+  // For code and creative work (20 Dec 2026).
+  errors: ["sentry"],
+  deploys: ["vercel", "cloudflare"],
+  database: ["supabase"],
+  design: ["canva", "adobe-creativity", "figma"],
+  "video-edit": ["descript"],
+  voiceover: ["elevenlabs"],
+  music: ["epidemic-sound"],
+  "ai-media": ["higgsfield", "runway", "heygen", "replicate"],
 };
 
 /**

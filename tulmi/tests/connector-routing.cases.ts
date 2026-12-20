@@ -48,7 +48,9 @@ export type Kind =
   | "message" | "email" | "call" | "pay" | "travel" | "shopping" | "play" | "social"
   | "named" | "overlap" | "followup" | "lookalike" | "nothing" | "not-connected"
   // Round two of the review: misspelt, two requests in one, an app named inside what is said, a question about apps.
-  | "typo" | "two-in-one" | "inside" | "opinion";
+  | "typo" | "two-in-one" | "inside" | "opinion"
+  // December 2026: the apps for code and for creative work.
+  | "dev" | "creative";
 
 export interface RoutingCase {
   said: string;
@@ -76,6 +78,10 @@ const WORK = ["google-calendar", "github", "zapier"];
 const ALL = [
   "google-calendar", "google-tasks", "google-docs", "google-sheets", "google-forms", "google-classroom", "github", "zapier", "higgsfield",
 ];
+/** Someone who builds software (20 Dec 2026). */
+const DEV = ["github", "sentry", "vercel", "supabase", "cloudflare", "stripe", "huggingface", "linear"];
+/** Someone who makes films, videos and designs (20 Dec 2026). */
+const MAKER = ["canva", "adobe-creativity", "figma", "frameio", "descript", "heygen", "runway", "replicate", "elevenlabs", "epidemic-sound", "higgsfield"];
 /** Only the hand-offs. */
 const NONE: string[] = [];
 
@@ -347,6 +353,50 @@ export const CASES: RoutingCase[] = [
   { said: "book an ola to the airport", connected: NONE, expect: { app: null }, kind: "not-connected" },
   { said: "open a jira ticket for the login bug", connected: [], expect: { app: null }, kind: "not-connected" },
   { said: "add dentist to my outlook calendar at 4", connected: G, expect: { app: null }, kind: "not-connected" },
+
+  // ------------------------------------------------------------ code (20 Dec 2026): by name, by the work, and words that only look like it
+  { said: "any new errors in production since the last deploy?", connected: DEV, expect: { app: "sentry" }, kind: "dev" },
+  // "why is ..." is a question about the world (intent.ts GENERAL), whatever follows: asked of the app, it is a look.
+  { said: "what is crashing the app for users today", connected: DEV, expect: { app: "sentry" }, kind: "dev" },
+  { said: "show me the unresolved issues in sentry", connected: DEV, expect: { app: "sentry" }, kind: "dev" },
+  { said: "did the last deployment fail? show me the build logs", connected: DEV, expect: { app: "vercel" }, kind: "dev" },
+  { said: "list my projects on vercel", connected: DEV, expect: { app: "vercel" }, kind: "dev" },
+  { said: "how many rows are in the users table in my database", connected: DEV, expect: { app: "supabase" }, kind: "dev" },
+  { said: "run a sql query on supabase to count signups this week", connected: DEV, expect: { app: "supabase" }, kind: "dev" },
+  { said: "add a dns record for blog in cloudflare", connected: DEV, expect: { app: "cloudflare" }, kind: "dev" },
+  { said: "how much revenue came in on stripe this month", connected: DEV, expect: { app: "stripe" }, kind: "dev" },
+  { said: "find a good speech recognition model on hugging face", connected: DEV, expect: { app: "huggingface" }, kind: "dev" },
+  { said: "create a linear issue for the checkout bug", connected: DEV, expect: { app: "linear" }, kind: "dev" },
+  { said: "show my open issues in linear", connected: DEV, expect: { app: "linear" }, kind: "dev" },
+  { said: "show me the latest errors on sentry", connected: ["github"], expect: { app: null }, kind: "not-connected" },
+  { said: "refund the last payment on stripe", connected: ["github", "vercel"], expect: { app: null }, kind: "not-connected" },
+  { said: "fix the spelling errors in my essay", connected: DEV, expect: { app: null }, kind: "lookalike" },
+  { said: "can we replicate the results of that study", connected: [...DEV, "replicate"], expect: { app: null }, kind: "lookalike" },
+  { said: "the shirt with a blue stripe looks great", connected: DEV, expect: { app: null }, kind: "lookalike" },
+  { said: "solve this linear equation for x", connected: DEV, expect: { app: null }, kind: "lookalike" },
+  { said: "should the government deploy troops to the border", connected: DEV, expect: { app: null }, kind: "lookalike" },
+
+  // ------------------------------------------------------------ creative work (20 Dec 2026)
+  { said: "make a poster for our bake sale on saturday", connected: MAKER, expect: { app: "canva" }, kind: "creative" },
+  { said: "design an instagram post for the new cafe menu", connected: MAKER, expect: { app: "canva" }, kind: "creative" },
+  { said: "make a thumbnail for my youtube video in canva", connected: MAKER, expect: { app: "canva" }, kind: "creative" },
+  { said: "remove the background from this photo in photoshop", connected: MAKER, expect: { app: "adobe-creativity" }, kind: "creative" },
+  { said: "make a logo", connected: ["adobe-creativity", "figma"], expect: { app: "adobe-creativity" }, kind: "creative" },
+  { said: "turn my figma frame into react code", connected: MAKER, expect: { app: "figma" }, kind: "creative" },
+  { said: "what did the client say on frame.io about the second cut", connected: MAKER, expect: { app: "frameio" }, kind: "creative" },
+  { said: "edit my podcast recording and remove the filler words", connected: MAKER, expect: { app: "descript" }, kind: "creative" },
+  { said: "add captions to my interview video", connected: MAKER, expect: { app: "descript" }, kind: "creative" },
+  { said: "make an avatar video of a presenter reading this script on heygen", connected: MAKER, expect: { app: "heygen" }, kind: "creative" },
+  { said: "make a video in runway of waves crashing at dusk", connected: MAKER, expect: { app: "runway" }, kind: "creative" },
+  { said: "run flux on replicate for a cyberpunk city", connected: MAKER, expect: { app: "replicate" }, kind: "creative" },
+  { said: "generate an ai video of a dragon flying over mountains", connected: MAKER, expect: { app: "higgsfield" }, kind: "creative" },
+  { said: "make a voiceover for my product video", connected: MAKER, expect: { app: "elevenlabs" }, kind: "creative" },
+  { said: "use elevenlabs to read this intro in a calm voice", connected: MAKER, expect: { app: "elevenlabs" }, kind: "creative" },
+  { said: "find background music for my travel reel", connected: MAKER, expect: { app: "epidemic-sound" }, kind: "creative" },
+  { said: "find upbeat tracks on epidemic sound", connected: MAKER, expect: { app: "epidemic-sound" }, kind: "creative" },
+  { said: "make a poster in canva for the fair", connected: G, expect: { app: null }, kind: "not-connected" },
+  { said: "the models walked the runway in paris", connected: MAKER, expect: { app: null }, kind: "lookalike" },
+  { said: "who is the best voice actor in hindi films", connected: MAKER, expect: { app: null }, kind: "lookalike" },
 ];
 
 /**

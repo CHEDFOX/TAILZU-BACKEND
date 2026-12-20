@@ -109,7 +109,8 @@ describe("the logos on disk", () => {
 
 describe("every app in the catalog has a logo or keeps its letter badge", () => {
   // Decided here, so a new app in the catalog is a choice: cut its logo, or add it to this list.
-  const BADGE = ["higgsfield", "phone", "upi", "shopping", "play"];
+  // Canva, Adobe, Frame.io, Descript, HeyGen, Runway and Epidemic Sound have no Simple Icons glyph (20 Dec 2026).
+  const BADGE = ["higgsfield", "canva", "adobe-creativity", "frameio", "descript", "heygen", "runway", "epidemic-sound", "phone", "upi", "shopping", "play"];
 
   it("the apps without a logo are the ones Simple Icons has no glyph for, or that are no one company's", () => {
     const every = [...CATALOG, ...ALWAYS_ON].map((c) => c.id);

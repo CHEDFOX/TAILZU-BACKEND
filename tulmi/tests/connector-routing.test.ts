@@ -80,6 +80,86 @@ const MCP_TOOLS: Record<string, ToolInfo[]> = {
     t("generate_video", "Generate a video from a text prompt or an image.", { prompt: "string" }),
     t("jobs_wait", "Wait for generation jobs to finish and return their results.", { job_ids: "array" }),
   ],
+  // Added 20 Dec 2026: names and first sentences in the shape these servers publish (stand-ins, not their live lists).
+  sentry: [
+    t("search_issues", "Search Sentry issues (errors and crashes) in an organization or project.", { query: "string" }),
+    t("get_issue_details", "Get the details of one Sentry issue, with its stack trace.", { issueId: "string" }),
+    t("update_issue", "Resolve, ignore or assign a Sentry issue.", { issueId: "string", status: "string" }),
+  ],
+  vercel: [
+    t("list_deployments", "List the deployments of a Vercel project.", { projectId: "string" }),
+    t("get_deployment_build_logs", "Get the build logs of a Vercel deployment.", { deploymentId: "string" }),
+    t("search_vercel_documentation", "Search Vercel's documentation.", { query: "string" }),
+  ],
+  supabase: [
+    t("list_tables", "List the tables in a Supabase project's database.", { project_id: "string" }),
+    t("execute_sql", "Run a SQL query against a Supabase project's database.", { project_id: "string", query: "string" }),
+    t("get_logs", "Get a Supabase project's logs.", { project_id: "string" }),
+  ],
+  cloudflare: [
+    t("search", "Search the Cloudflare API for the operation to call.", { query: "string" }),
+    t("execute", "Call a Cloudflare API operation (Workers, DNS, zones and more).", { code: "string" }),
+  ],
+  stripe: [
+    t("list_customers", "List Stripe customers.", { limit: "number" }),
+    t("list_payment_intents", "List Stripe payments.", { limit: "number" }),
+    t("create_refund", "Refund a Stripe payment.", { payment_intent: "string" }),
+    t("create_invoice", "Create an invoice for a Stripe customer.", { customer: "string" }),
+  ],
+  huggingface: [
+    t("model_search", "Search the Hugging Face Hub for models.", { query: "string" }),
+    t("dataset_search", "Search the Hugging Face Hub for datasets.", { query: "string" }),
+    t("paper_search", "Search papers on Hugging Face.", { query: "string" }),
+  ],
+  linear: [
+    t("list_issues", "List Linear issues, filtered by team, assignee or state.", { query: "string" }),
+    t("create_issue", "Create a Linear issue.", { title: "string", team: "string" }),
+    t("update_issue", "Update a Linear issue's state, assignee or title.", { id: "string" }),
+  ],
+  canva: [
+    t("generate-design", "Generate a Canva design from a description.", { query: "string", design_type: "string" }),
+    t("search-designs", "Search the person's Canva designs.", { query: "string" }),
+    t("export-design", "Export a Canva design as PDF, PNG or MP4.", { design_id: "string", format: "string" }),
+  ],
+  "adobe-creativity": [
+    t("remove_background", "Remove the background from an image with Photoshop.", { image: "string" }),
+    t("generate_image", "Generate an image with Adobe Firefly.", { prompt: "string" }),
+    t("create_express_design", "Make a design in Adobe Express from a description.", { prompt: "string" }),
+  ],
+  figma: [
+    t("get_design_context", "Get the design context and code for a Figma frame.", { url: "string" }),
+    t("get_screenshot", "Get a screenshot of a Figma frame.", { url: "string" }),
+  ],
+  frameio: [
+    t("list_comments", "List the comments on a Frame.io asset.", { asset_id: "string" }),
+    t("create_share_link", "Create a Frame.io review link for an asset.", { asset_id: "string" }),
+  ],
+  descript: [
+    t("edit_project", "Edit a Descript project with Underlord: cut, remove filler words, add captions.", { project_id: "string", instruction: "string" }),
+    t("import_media", "Import a video or audio file into Descript.", { url: "string" }),
+    t("export_project", "Export a Descript project or its transcript.", { project_id: "string" }),
+  ],
+  heygen: [
+    t("create_avatar_video", "Create a HeyGen video of an avatar speaking a script.", { script: "string" }),
+    t("translate_video", "Translate and dub a video in HeyGen.", { video_url: "string", language: "string" }),
+  ],
+  runway: [
+    t("generate_video", "Generate a video with Runway from text or an image.", { prompt: "string" }),
+    t("generate_image", "Generate an image with Runway.", { prompt: "string" }),
+  ],
+  replicate: [
+    t("search_models", "Search Replicate's models.", { query: "string" }),
+    t("create_prediction", "Run a Replicate model.", { model: "string", input: "object" }),
+  ],
+  elevenlabs: [
+    t("text_to_speech", "Turn text into speech in an ElevenLabs voice.", { text: "string" }),
+    t("speech_to_text", "Transcribe audio with ElevenLabs.", { audio: "string" }),
+    t("text_to_sound_effects", "Make a sound effect from a description.", { text: "string" }),
+  ],
+  "epidemic-sound": [
+    t("search_music", "Search Epidemic Sound's music by mood, genre or description.", { query: "string" }),
+    t("search_sound_effects", "Search Epidemic Sound's sound effects.", { query: "string" }),
+  ],
   zapier: [
     t("slack_send_channel_message", "Post a message to a Slack channel.", { channel: "string", text: "string" }),
     t("slack_send_direct_message", "Send a direct message to a Slack user.", { user: "string", text: "string" }),

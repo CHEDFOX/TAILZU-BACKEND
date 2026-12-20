@@ -18,8 +18,8 @@
  * white, as Google's apps are), the glyph in the brand's colour on white. A
  * hairline keeps a white tile and a black tile visible on either theme.
  *
- * AN APP SIMPLE ICONS HAS NO GLYPH FOR (Granola, Otter, Fireflies, Monday.com,
- * Composio, Pipedream, UPI, Amazon, Flipkart) has no entry here and keeps the
+ * AN APP SIMPLE ICONS HAS NO GLYPH FOR (Higgsfield, Canva, Adobe, Frame.io, Descript,
+ * HeyGen, Runway, Epidemic Sound, UPI, Amazon, Flipkart) has no entry here and keeps the
  * letter badge. Phone, Shopping and Play are not one company's, so they keep
  * it too. An app a person added by link never gets a logo (appIcons.ts).
  */
@@ -45,6 +45,18 @@ interface Spec { id: string; slug: string; look: Look; }
 const SPECS: Spec[] = [
   { id: "github", slug: "github", look: "dark" },
   { id: "zapier", slug: "zapier", look: "dark" },
+  // Code and creative apps (20 Dec 2026). Canva, Adobe, Frame.io, Descript, HeyGen, Runway and Epidemic Sound have no
+  // Simple Icons glyph and keep the badge, as Higgsfield does.
+  { id: "sentry", slug: "sentry", look: "dark" },
+  { id: "vercel", slug: "vercel", look: "dark" },
+  { id: "supabase", slug: "supabase", look: "dark" },
+  { id: "cloudflare", slug: "cloudflare", look: "dark" },
+  { id: "stripe", slug: "stripe", look: "dark" },
+  { id: "huggingface", slug: "huggingface", look: "dark" },
+  { id: "linear", slug: "linear", look: "dark" },
+  { id: "figma", slug: "figma", look: "dark" },
+  { id: "replicate", slug: "replicate", look: "dark" },
+  { id: "elevenlabs", slug: "elevenlabs", look: "dark" },
   { id: "google-calendar", slug: "googlecalendar", look: "light" },
   { id: "google-docs", slug: "googledocs", look: "light" },
   { id: "google-sheets", slug: "googlesheets", look: "light" },

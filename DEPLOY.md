@@ -673,14 +673,24 @@ write) before its id goes in `CONNECTORS_ENABLED_IDS` and its entry becomes
 `verified: true`.
 ### The MCP apps: which to switch on
 
-The catalog keeps a short list (December 2026; Notion, Linear, Jira, Asana,
-Todoist and the other productivity apps were taken out). Each is off until its
-id is in `CONNECTORS_ENABLED_IDS`.
+The catalog keeps a chosen list (December 2026; Notion, Jira, Asana, Todoist
+and the other productivity apps were taken out, and on 20 Dec the apps for code
+and for creative work were added). Each is off until its id is in
+`CONNECTORS_ENABLED_IDS`. Every one added on 20 Dec was read off its live
+sign-in metadata (the entry's `notes`), so each wants one live try first.
 
 | id | switch on | why |
 | --- | --- | --- |
 | `zapier` | now | The person pastes the link mcp.zapier.com makes them; the docs confirm the URL and transport. |
 | `github` | after registering | `preRegistered`: needs Tailzu's GitHub OAuth app in `CONNECTOR_OAUTH_CLIENTS` (above). |
+| `sentry`, `vercel`, `cloudflare`, `linear` | live try first | Hosted, OAuth with dynamic client registration and PKCE. Vercel calls itself beta. |
+| `supabase` | live try first | Same, but its registration issues a client secret. A database write is destructive; Supabase advises read-only and one project. |
+| `stripe` | live try first, in test mode | Money moves: refunds and charges ask every time. |
+| `huggingface` | live try first | Answers even without a sign-in; signed in, it acts as the person. |
+| `canva`, `descript`, `heygen`, `runway`, `replicate`, `epidemic-sound` | live try first | Hosted, OAuth with dynamic client registration. Some tools need the person's paid plan or credits (Canva Pro, an Epidemic Sound subscription, HeyGen, Runway and Replicate credits). |
+| `adobe-creativity`, `frameio` | live try first | Adobe sign-in (IMS), registration issues a client secret. Frame.io is a public beta, new (V4) accounts only. |
+| `elevenlabs` | after the client document | No dynamic registration: only our client document (`CONNECTOR_CLIENT_METADATA_URL`, served by this server). |
+| `figma` | after Figma accepts us | Figma lets in only the clients in its MCP catalog: apply first, or sign-in fails. |
 | `higgsfield` | live try first | Higgsfield's help centre gives `https://mcp.higgsfield.ai/mcp` and a sign-in with the person's Higgsfield account (a paid plan); only its live metadata (Clerk, at `higgsfield.ai/_clerk`) shows the registration and client documents, read 2026-12-15. Generating spends the person's Higgsfield credits. |
 
 A try that passes means the id can go in. One that fails leaves it out; the

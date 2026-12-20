@@ -227,8 +227,12 @@ describe("the catalog", () => {
   const google = ["google-calendar", "google-docs", "google-tasks", "google-sheets", "google-forms", "google-classroom"];
   const byId = (id: string) => CATALOG.find((c) => c.id === id)!;
 
-  it("is a short list: GitHub, Higgsfield, Zapier and Google's own, and nothing is on until it is named", () => {
-    expect(CATALOG.map((c) => c.id)).toEqual(["github", "higgsfield", "zapier", ...google]);
+  it("is a chosen list: GitHub and the apps for code, the apps for creative work, Zapier and Google's own, and nothing is on until it is named", () => {
+    const code = ["sentry", "vercel", "supabase", "cloudflare", "stripe", "huggingface", "linear"];
+    const creative = ["higgsfield", "canva", "adobe-creativity", "figma", "frameio", "descript", "heygen", "runway", "replicate", "elevenlabs", "epidemic-sound"];
+    expect(CATALOG.map((c) => c.id)).toEqual(["github", ...code, ...creative, "zapier", ...google]);
+    // The ones added on 20 Dec 2026 were read off their live sign-in metadata, not their docs: none is verified until tried.
+    expect([...code, ...creative].every((id) => !byId(id).verified && byId(id).auth === "oauth" && byId(id).notes!.includes("Try once live"))).toBe(true);
     expect(CATALOG.filter((c) => c.verified).map((c) => c.id)).toEqual(["zapier", ...google]);
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length);
     expect(CATALOG.every((c) => c.docs?.startsWith("https://") && c.notes)).toBe(true);

@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 20 Dec (later): APPS FOR CODE AND CREATIVE WORK (server only)
+
+Seventeen MCP apps added to the catalog, all off until named in `CONNECTORS_ENABLED_IDS` and all `verified: false`
+(read off their live sign-in metadata on 20 Dec; each wants one live try): for code Sentry, Vercel, Supabase, Cloudflare,
+Stripe, Hugging Face and Linear (back); for creative work Canva, Adobe (Adobe for creativity), Figma, Frame.io, Descript,
+HeyGen, Runway, Replicate, ElevenLabs and Epidemic Sound (`tulmi/src/connectors/catalog.ts`). Routed by name and by the work
+(new jobs in `intent.ts`: errors, deploys, database, design, video-edit, voiceover, music, ai-media), with cases in
+`tests/connector-routing.cases.ts`. Logos for the ten Simple Icons has; the rest keep the badge. Figma needs X0 accepted
+into its MCP catalog; ElevenLabs needs our client document served. Not added: DaVinci Resolve, Premiere Pro and CapCut,
+whose MCP servers run only inside the desktop app on the person's own computer. DEPLOY.md "The MCP apps".
+
 ## 20 Dec: SHOPPING THAT KNOWS THE DATE; ACTIVITY OVER TIME ON EACH SITE (server only)
 
 Shopping research reads by when it is needed ("by tomorrow", "before Friday") and when each result arrives as the page
