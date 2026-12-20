@@ -47,7 +47,7 @@ import { animatedTabIcon } from "./tabMotion.js";
 import { vocab2 } from "../sdui2/build.js";
 import type { BotsLive, LiveBot, NeedsItem } from "./live.js";
 import { C, botLook, type BotLook } from "./palette.js";
-import { botRoute, SCREENS } from "./ids.js";
+import { SCREENS } from "./ids.js";
 import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
 export { C, PALETTE_HEX, botLook, BUILTIN_SLUGS, type BotLook } from "./palette.js";
@@ -1465,19 +1465,11 @@ export const sribbuListed = (ctx: Pick<BotsCtx, "live">): boolean => ctx.live.bo
 export function sidebar(ctx: BotsCtx, active?: string): Node {
   const live = ctx.live;
   const plain = (name: IconName, on: boolean) => icon(name, { size: 20, color: on ? C.ink : C.meta });
-  const botItems = listedBots(ctx).slice().sort((a, b) => ORDER(a) - ORDER(b)).map((b) => {
-    const dot = statusMark("working", { color: b.color, still: !b.working });
-    const right = b.needs ? statusMark("needs")
-      : b.working ? text("working", { size: 12, weight: 500, color: b.color }) : undefined;
-    return navItem(b.name, dot, active === b.slug, asRoot(botRoute(b.slug)), 38, right);
-  });
   return col([
     row([box([tailzuMark(28)], { flexShrink: 0 }), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3, style: { whiteSpace: "nowrap", overflow: "hidden" } })],
       { gap: 10, paddingHorizontal: 8, paddingBottom: 16, overflow: "hidden" }),
     ...tabsNow().map((t) => navItem(t.title, tabGlyph(t.id, active === t.id, live.tab, 22), active === t.id, toTab(t.id), 44)),
-    sectionLabel("Your bots", { style: { paddingTop: 16, paddingBottom: 6, paddingHorizontal: 10, whiteSpace: "nowrap", overflow: "hidden" } }),
-    ...botItems,
-    navItem("Make a bot", icon("plus", { size: 18, color: C.meta }), active === "make", asRoot(open(SCREENS.make)), 38),
+    // No "Your bots" list (Dec 20), as on the phone (docs/talk-door.md): the bots are reached through Xobe.
     box([], { height: 1, backgroundColor: C.divider, marginVertical: 8, marginHorizontal: 10 }),
     ...(ctx.desk.pages ? [navItem("Today", plain("today", active === "today"), active === "today", asRoot(open(SCREENS.today)), 40)] : []),
     ...(ctx.desk.notes && !sribbuListed(ctx) ? [navItem("Notes", plain("notes", active === "notes"), active === "notes", asRoot(open(SCREENS.notes)), 40)] : []),
@@ -1488,11 +1480,6 @@ export function sidebar(ctx: BotsCtx, active?: string): Node {
     backgroundColor: C.paper, overflowX: "hidden", overflowY: "auto",
   });
 }
-/** The sidebar lists the bots in their own order (not needs-first, so they do not jump about). */
-const ORDER = (b: LiveBot): number => {
-  const i = ["code", "keybot", "plan", "travel"].indexOf(b.slug);
-  return b.builtin && i >= 0 ? i : 10;
-};
 
 export interface PageOpts {
   /** A top-level page: the phone shows the tab bar with this tab lit; the window lights it in the sidebar. */

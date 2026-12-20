@@ -121,7 +121,9 @@ describe("bots.home", () => {
   it("window: DeskHome.dc.html in the sidebar frame, four tiles across, the ask bar says desktop", async () => {
     const s = await buildBotsScreen(req("bots.home", "desktop"), fakeDeps());
     const words = texts(s.root!);
-    for (const w of ["Good evening, Aanya", HOME_LINE, "Hold a key, speak, done", "Your bots", "Nomaz", "Gym bot"]) expect(words, w).toContain(w);
+    for (const w of ["Good evening, Aanya", HOME_LINE, "Hold a key, speak, done", "Nomaz", "Gym bot"]) expect(words, w).toContain(w);
+    // No "Your bots" list in the window's sidebar (Dec 20), as on the phone: the bots are Home's tiles and Xobe's.
+    expect(words).not.toContain("Your bots");
     expect(walk(s.root!).some((n) => n.type === "Grid" && n.props?.columns === 4)).toBe(true);
     const field = walk(s.root!).find((n) => n.type === "TextField")!;
     expect(JSON.stringify(field.on!.onSubmit)).toContain('"device":"desktop"');

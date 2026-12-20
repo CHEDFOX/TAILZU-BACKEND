@@ -229,15 +229,15 @@ describe("the frames", () => {
     expect(JSON.stringify(s)).toContain('"kind":"navigateBack"');
     expect(s.root!.children!.some((c) => c.props?.edges && (c.props.edges as string[]).includes("bottom"))).toBe(false);
   });
-  it("a window page: the sidebar (the two tabs, your bots, the desk's pages) and a main column", () => {
+  it("a window page: the sidebar (the two tabs, the desk's pages) and a main column", () => {
     const s = deskPage(ctxFor("bots.x", "desktop", live), { tab: "activity", body: [text("Hi")] });
     const [side, main] = s.root!.children!;
     // 240 in a wide window, narrowing to a strip of its icons in a narrow one (kit.ts DESK_SIDE).
     expect(side!.style).toMatchObject({ width: "clamp(64px, 50vw - 210px, 240px)", borderRightWidth: 1 });
     const words = JSON.stringify(side);
-    // Two tabs now (docs/talk-door.md). The window keeps a line per bot under "Your bots", so losing the Bots TAB
-    // costs the sidebar nothing: every bot is still one click away.
-    for (const w of ["Xobe", "Activities", "Your bots", "Xode", "Gym bot", "Make a bot", "Today", "Notes", "Settings"]) expect(words).toContain(w);
+    // Two tabs now (docs/talk-door.md), and no "Your bots" list (Dec 20), as on the phone: the bots are reached through Xobe.
+    for (const w of ["Xobe", "Activities", "Today", "Notes", "Settings"]) expect(words).toContain(w);
+    for (const w of ["Your bots", "Make a bot", "Xode", "Gym bot"]) expect(words).not.toContain(w);
     // Settings is the Bots app's own card (screens/you/settingsCard.ts), not the old desk page.
     expect(words).toContain('"screenId":"bots.settings"');
     expect(main!.style).toMatchObject({ overflowY: "auto", flexGrow: 1 });
