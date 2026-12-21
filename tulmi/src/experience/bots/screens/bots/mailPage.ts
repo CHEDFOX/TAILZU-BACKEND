@@ -2,8 +2,9 @@
  * THE MAIL BOT'S PAGE (src/mail, docs/mail.md section 9): bots.bot with slug "mail". Its chat is the usual bots.chat; this is its mail.
  *
  *   the head       back, the bot's name, the domain's main address, Write, and its settings; a chip per domain, and Add a domain.
- *   the pills      Meetings and Notes, under the name (this is the one page: they open from it, so there is no Inbox pill beside them).
- *                  Meetings opens two choices under the pills: a meeting of our own, or sending the bot to one. Notes opens the notes.
+ *   the pill       Meetings and Notes, in one ink pill at the foot of the page, as Activities has its own (this is the one page: they
+ *                  open from it). Meetings (two mugs, steaming) opens two choices just above the pill: a meeting of our own, or sending
+ *                  the bot to one; both show from the first day and work once mail is set up. Notes (a page and a pencil) opens the notes.
  *                  Every business the person reaches has a chip: their own by its domain, a member's (they are its space's admin) as "Ravi · domain",
  *                  addresses an owner gave them to answer as "Ravi · hello@domain +1". Under the head, a line says whose it is: the admin can see
  *                  and change everything; a handler is told which addresses are theirs. A handler's page has no settings, no set-up cards, and
@@ -28,14 +29,13 @@
 import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, notice, quietButton, primaryButton, C, botAvatar,
-  open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow, when,
+  open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow, when, mark, movingMark, canGlyphMotion,
 } from "../../kit.js";
 import { toast } from "./parts.js";
 import { mailCards, mailCardsDue, mailCardsState, mailStart, openSetup, unfinished } from "./mailCards.js";
 import { callsSection, startCall } from "./mailCalls.js";
 import { sribbuOpen, sribbuParts } from "./sribbu.js";
 import { mailDays, mailSearch, openCompose, openInbox } from "./mailInbox.js";
-import { plusCircle } from "../spaces/start.js";
 import {
   accessLine, accessOf, businessChip, type FolderView, MAIL_SLUG, type MailBusinessView, type MailData, openReply, shownBusiness,
 } from "./mailParts.js";
@@ -131,35 +131,49 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     text(bot.name, { size: desk ? 17 : 19, weight: 600, lineHeight: desk ? 22 : 24 }),
       meta(line, { size: 12, lines: 1 }),
   ], { gap: 1, flexShrink: 1 });
-  // Write: a small black + in the head, as Spaces has; then the settings.
-  const write = b ? [plusCircle(openCompose(b.id), "Write an email")] : [];
-  const settings = b && accessOf(b) !== "handler" ? [labelled(box([icon("settings", { size: 20, color: C.ink })], { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-    open(SCREENS.mailSettings, { b: b.id })), "Settings")] : [];
+  // Write an email (an envelope and a pencil, on ink) and the settings (a cog, on a light round): two keys of one size, in the
+  // marks' own style, so neither reads as "add".
+  const key = (glyph: Node, onPress: Parameters<typeof box>[2], label: string, light: boolean): Node => labelled(box([glyph], {
+    width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", flexShrink: 0,
+    backgroundColor: light ? C.paper : C.ink, ...(light ? { borderWidth: 1, borderColor: C.line } : {}),
+  }, onPress), label);
+  const write = b ? [key(mark("compose", { size: 20, color: C.paper, ground: C.ink }), openCompose(b.id), "Write an email", false)] : [];
+  const settings = b && accessOf(b) !== "handler" ? [key(mark("settings", { size: 20, color: C.ink, ground: C.paper }), open(SCREENS.mailSettings, { b: b.id }), "Settings", true)] : [];
   // The postie in the head, as Chamen's page has its character: he stamps a letter and sends it off as the page opens.
   // (Not while the set-up's box is on the page: he is on its stage, and two of him is one too many.)
   const postie = b && canBuddy(ctx) && !mailCardsDue(ctx, m) ? [botBuddy({
     kind: "custom", color: look.color, life: "page.mail", width: desk ? 150 : 64, height: desk ? 60 : 48, size: desk ? 38 : 30, state: "idle",
     avatar: POSTIE, lookTo: "down", ...botMoment(ctx, "m.stamp", "once"),
   })] : [];
-  // MEETINGS AND NOTES, as two pills under the name: this page is the one page, and they open from it (they are not parts to
-  // switch between, so there is no Inbox pill beside them). Meetings opens two choices under the pills; Notes opens the notes.
+  // MEETINGS AND NOTES, in one ink pill at the foot of the page, as Activities has its own (the mail bot and Keylessbord): this
+  // page is the one page, and they open from it. Meetings opens two choices just above the pill; Notes opens the notes.
   const parts = sribbuParts(ctx);
-  // A meeting of our own goes out under the business's name (src/rooms): there where calls are on for it, and offered before
-  // there is a business too, where it says what it needs. Sending Sribbu to a call is the meeting bot's (where it is set up).
+  // A meeting of our own goes out under the business's name (src/rooms): offered where calls are on for the business, and
+  // before there is a business too. Sending the bot to a call is the meeting bot's (where it is set up). BOTH ARE SHOWN FROM
+  // THE FIRST DAY AND WORK ONCE MAIL IS SET UP: before there is a business, either choice says so and does nothing else.
   const ownCalls = !m.down && (!b || !!m.calls);
   const toCalls = parts.includes("meetings");
   const set = (value: boolean) => ({ kind: "setState", path: MEET_MENU, value }) as const;
-  const meetings = ownCalls || toCalls
-    ? [when({ falsy: MEET_MENU }, chip("Meetings", { onPress: set(true) })), when({ truthy: MEET_MENU }, chip("Meetings", { selected: true, onPress: set(false) }))]
-    : [];
-  const notesPill = parts.includes("notes") ? [chip("Notes", { onPress: sribbuOpen("notes") })] : [];
-  const pills: Node[] = meetings.length || notesPill.length ? [row([...meetings, ...notesPill], { gap: 8, flexWrap: "wrap" })] : [];
-  const meetMenu: Node[] = meetings.length ? [when({ truthy: MEET_MENU }, card([
+  const first = toast("Set up your business's email first. Meetings work once it is.");
+  const alive = canGlyphMotion(ctx);
+  const onInk = { size: 26, color: C.paper, ground: C.ink };
+  const half = (glyph: Node, onPress: Parameters<typeof box>[2], label: string): Node =>
+    labelled(box([glyph], { width: 60, height: 56, alignItems: "center", justifyContent: "center" }, onPress), label);
+  const halves: Node[] = [
+    ...(ownCalls || toCalls ? [half(alive ? movingMark("meeting", onInk) : mark("meeting", onInk),
+      { kind: "condition", if: { truthy: MEET_MENU }, then: set(false), else: set(true) }, "Meetings")] : []),
+    ...(parts.includes("notes") ? [half(mark("notes", onInk), sribbuOpen("notes"), "Notes")] : []),
+  ];
+  const footPill: Node[] = halves.length ? [row([grow(), row(
+    halves.flatMap((h, i) => [...(i ? [box([], { width: 1, height: 24, backgroundColor: "rgba(255,255,255,0.28)" })] : []), h]),
+    { height: 56, borderRadius: 28, backgroundColor: C.ink, alignItems: "center", paddingHorizontal: 4, flexShrink: 0 },
+  )], {})] : [];
+  const meetMenu: Node[] = ownCalls || toCalls ? [when({ truthy: MEET_MENU }, card([
     ...(ownCalls ? [meetChoice("video", "Start a meeting", "Your own call, with a link to send. Nobody needs an app to join.",
-      { kind: "sequence", actions: [set(false), b ? startCall(b.id) : toast("Set up your business's email first: a meeting goes out under its name.")] })] : []),
+      { kind: "sequence", actions: [set(false), b ? startCall(b.id) : first] })] : []),
     ...(ownCalls && toCalls ? [box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider })] : []),
     ...(toCalls ? [meetChoice("people", `Send ${bot.name} to a meeting`, "It joins your Meet, Zoom, Teams or Webex call and takes the notes.",
-      { kind: "sequence", actions: [set(false), sribbuOpen("meetings")] })] : []),
+      { kind: "sequence", actions: [set(false), b ? sribbuOpen("meetings") : first] })] : []),
   ], { gap: 0, padding: 0 }))] : [];
   const head = desk
     ? row([botAvatar(look, 30), name, grow(), ...postie, ...write, ...settings], { gap: 10 })
@@ -178,7 +192,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const who = b ? accessLine(b) : undefined;
   const postieAt = (moment: string, mode: "once" | "loop") => ({ color: look.color, ...(canMoments(ctx) ? { avatar: POSTIE, moment: botMoment(ctx, moment, mode) } : {}) });
   const cards = mailCards(ctx, m, postieAt("m.catch", "once"));
-  const body: Node[] = [head, ...pills, ...meetMenu, ...(o.tabs ?? []), ...switcher, ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
+  const body: Node[] = [head, ...(o.tabs ?? []), ...switcher, ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
 
   if (m.down) {
     body.push(notice("The mail service couldn't be reached just now. Pull to try again.", { mark: "close" }));
@@ -228,7 +242,8 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     back: desk, title: bot.name, nav: bot.slug, ...(desk ? { maxWidth: 720 } : {}),
     pullBot: { top: true, items: ids },
     body,
-    footer: b && !m.down ? [chatBar(ctx, bot.slug, bot.name, "Ask about your mail…", open(SCREENS.chat, { slug: bot.slug }))] : [],
+    // The foot: Meetings' two choices when they are open, the pill, and under it the ask bar once there is mail to ask about.
+    footer: [...meetMenu, ...footPill, ...(b && !m.down ? [chatBar(ctx, bot.slug, bot.name, "Ask about your mail…", open(SCREENS.chat, { slug: bot.slug }))] : [])],
     gap: 14,
     // The box's own state: while the set-up is asked for, and for the start (no business yet), which opens in place.
     state: { [MEET_MENU]: false, ...(mailCardsDue(ctx, m) || (!b && !m.down) ? mailCardsState(ctx, m) : {}) },

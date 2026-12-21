@@ -130,10 +130,13 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *                     his two eyes. Talking with him out loud, hands free.
  *   meeting           Two mugs side by side, steam rising from each: a coffee together, a meeting in person.
  *                     Real things, solid, one bold shape each, so they hold at the 21 and 22 px they are drawn at.
+ *   notes             A written page with a pencil lying across its corner: what was said, written up.
+ *   compose           An envelope with the same pencil across its corner: write an email.
+ *   settings          A cog, solid, its middle cut out.
  *
  * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
-export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat";
+export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat" | "notes" | "compose" | "settings";
 const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
 const MARK_BUBBLE = "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z";
 /** The call: the head (a camera's body), the lens on its right side, the antennas' stems and knobs, and where the eyes are cut. */
@@ -156,6 +159,26 @@ const MUG = {
   handle: ["M3.6 13H2.8a1.6 1.6 0 0 0-1.6 1.6v1.2a1.6 1.6 0 0 0 1.6 1.6h.8", "M20.4 13h.8a1.6 1.6 0 0 1 1.6 1.6v1.2a1.6 1.6 0 0 1-1.6 1.6h-.8"],
   steam: ["M7.1 4.2c-1 1.1 1 2 0 3.6", "M16.9 4.2c-1 1.1 1 2 0 3.6"],
 } as const;
+/** The notes: the page, the lines written on it, and the pencil across its lower corner (its body, and its point). */
+const NOTE_PAGE = "M6.6 2.8h8.8a2.6 2.6 0 0 1 2.6 2.6v13.2a2.6 2.6 0 0 1-2.6 2.6H6.6A2.6 2.6 0 0 1 4 18.6V5.4a2.6 2.6 0 0 1 2.6-2.6z";
+const NOTE_LINES = "M7.6 7.4h6.8M7.6 10.8h6.8M7.6 14.2h3";
+const NOTE_PENCIL = "M14.6 18.2L20.6 12.2";
+const NOTE_POINT = "M11.9 21.3l1-3.1 2.1 2.1z";
+/** Write an email: the envelope, its flap, and the notes' pencil moved to its corner. */
+const MAIL_BODY = "M5 6h10.4a2.6 2.6 0 0 1 2.6 2.6v6.8a2.6 2.6 0 0 1-2.6 2.6H5a2.6 2.6 0 0 1-2.6-2.6V8.6A2.6 2.6 0 0 1 5 6z";
+const MAIL_FLAP = "M4.8 9l5.4 3.8L15.6 9";
+const MAIL_PENCIL = "M15.4 18.4L21.2 12.6";
+const MAIL_POINT = "M12.7 21.5l1-3.1 2.1 2.1z";
+/** Settings: a cog of eight teeth about the middle of the grid, as one outline (its corners are rounded by its edge). */
+const COG = (() => {
+  const at = (r: number, a: number): string => `${+(12 + r * Math.cos(a)).toFixed(2)} ${+(12 + r * Math.sin(a)).toFixed(2)}`;
+  const pts: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    pts.push(at(6.7, a - 0.27), at(9.3, a - 0.15), at(9.3, a + 0.15), at(6.7, a + 0.27));
+  }
+  return `M${pts.join("L")}z`;
+})();
 const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
 
 function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
@@ -177,6 +200,16 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
     case "voiceChat": return [
       line(SET_BAND, { strokeWidth: weight + 0.2 }), solid(SET_CUPS, 0.8), line(SET_BOOM, { strokeWidth: weight - 0.1 }), solid(SET_MIC, 0.4),
       solid(SET_HEAD, 0.8), cut(SET_EYES, 2),
+    ];
+    case "compose": return [
+      solid(MAIL_BODY, 0.6), cut(MAIL_FLAP, 1.5),
+      cut(MAIL_PENCIL, 6), cut(MAIL_POINT, 2.6), line(MAIL_PENCIL, { strokeWidth: 3.2 }), solid(MAIL_POINT, 0.8),
+    ];
+    case "settings": return [solid(COG, 1.6), dot(12, 12, 2.9, ground)];
+    case "notes": return [
+      solid(NOTE_PAGE, 0.6), cut(NOTE_LINES, 1.5),
+      // The pencil lies over the page: a rim of the ground's colour round it first, so it stands off the page it crosses.
+      cut(NOTE_PENCIL, 6), cut(NOTE_POINT, 2.6), line(NOTE_PENCIL, { strokeWidth: 3.2 }), solid(NOTE_POINT, 0.8),
     ];
     case "meeting": return [0, 1].flatMap((i) => [solid(MUG.body[i]!, 0.6), line(MUG.handle[i]!, { strokeWidth: weight - 0.2 }), line(MUG.steam[i]!, { strokeWidth: weight - 0.2 })]);
   }

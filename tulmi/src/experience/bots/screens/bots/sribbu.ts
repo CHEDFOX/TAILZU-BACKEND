@@ -1,8 +1,9 @@
 /**
  * SRIBBU: the mail bot, the meeting bot and Notes as ONE bot (slug "mail"). One card, one sidebar entry, and ONE PAGE: its mail.
  *
- *   the page   the business's mail (mailPage.ts), where its mail service is set up. Meetings and Notes are two pills under
- *              its name: Meetings opens two choices (start a meeting of our own, or send Sribbu to one), Notes opens the notes
+ *   the page   the business's mail (mailPage.ts), where its mail service is set up. Meetings and Notes are the two halves
+ *              of one ink pill at its foot: Meetings opens two choices (start a meeting of our own, or send Sribbu to one), Notes
+ *              opens the notes
  *   Meetings   joining a call, what it is in now, what is coming and what was (meetPage.ts): a screen of its own, opened from the
  *              page, with its Back to it
  *   Notes      every meeting written up, its to-dos and decisions (notes.ts): the same
@@ -45,7 +46,7 @@ export const sribbuOpen = (part: SribbuPart, params: Record<string, string> = {}
 
 /**
  * The parts as chips under the head: only where there is no mail page to be the one page (mail off, meetings on). Where the
- * inbox is the page, Meetings and Notes are pills of its own (mailPage.ts) and nothing is drawn here.
+ * inbox is the page, Meetings and Notes are a pill at its foot (mailPage.ts) and nothing is drawn here.
  */
 export function sribbuTabs(ctx: BotsCtx, on: SribbuPart): Node[] {
   const parts = sribbuParts(ctx);

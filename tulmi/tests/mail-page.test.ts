@@ -163,12 +163,33 @@ describe("the mail bot's start, for a person with no business yet", () => {
   });
 });
 
-describe("Meetings, a pill on the mail page", () => {
-  it("opens two choices: a meeting of our own, which starts a call under the business's name, and sending the bot to one", async () => {
+describe("Meetings and Notes, one ink pill at the foot of the mail page", () => {
+  const labelOf = (n: Node) => String((n.props as { accessibilityLabel?: string } | undefined)?.accessibilityLabel ?? "");
+  const pillOf = (nodes: Node[]) => nodes.find((n) => (n.style as { backgroundColor?: string; borderRadius?: number } | undefined)?.backgroundColor === "#0a0a0a"
+    && (n.style as { borderRadius?: number }).borderRadius === 28 && walk(n).some((x) => labelOf(x) === "Meetings"));
+
+  it("as Activities has its own: two halves with their own marks, the mugs for Meetings and a written page for Notes, in the page's foot", async () => {
     const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO }, api: { "GET /v1/mail/businesses/leaf-co/calls": { calls: [] } } });
     expect(p.lint).toEqual([]);
+    const pill = pillOf(p.nodes)!;
+    expect(pill).toBeDefined();
+    expect(pill.style).toMatchObject({ height: 56, borderRadius: 28, backgroundColor: "#0a0a0a" });
+    const { mark } = await import("../src/experience/bots/glyphs.js");
+    const onInk = { size: 26, color: "#ffffff", ground: "#0a0a0a" };
+    const drawn = JSON.stringify(pill);
+    for (const name of ["meeting", "notes"] as const) expect(drawn).toContain(JSON.stringify((mark(name, onInk).props as { shapes: unknown }).shapes).slice(1, -1));
+    // It is in the foot, with the ask bar, not in the page's scroll.
+    const foot = (p.s as unknown as { footer?: Node[]; root: Node });
+    expect(JSON.stringify(foot.footer ?? p.root)).toContain('"accessibilityLabel":"Meetings"');
+    // No tabs, and no Inbox: this is the one page.
+    expect(p.texts).not.toContain("Inbox");
+  });
+
+  it("Meetings opens two choices: a meeting of our own, which starts a call under the business's name, and sending the bot to one", async () => {
+    const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO }, api: { "GET /v1/mail/businesses/leaf-co/calls": { calls: [] } } });
     expect(p.state.mtMenu).toBe(false);
-    expect(p.texts).toContain("Meetings");
+    const meetings = p.nodes.find((n) => labelOf(n) === "Meetings")!;
+    expect(JSON.stringify(meetings.on?.onPress)).toContain(JSON.stringify({ kind: "setState", path: "mtMenu", value: true }));
     expect(p.texts).toContain("Start a meeting");
     const start = callsOf(p.every()).filter((c) => c.method === "POST" && c.path === "/v1/mail/businesses/leaf-co/calls");
     expect(start.length).toBeGreaterThan(0);
@@ -178,11 +199,19 @@ describe("Meetings, a pill on the mail page", () => {
     expect(JSON.stringify(menu)).toContain(JSON.stringify({ kind: "setState", path: "mtMenu", value: false }));
   });
 
-  it("before there is a business the first choice says what it needs, and where calls are off for a business it is not offered", async () => {
+  it("both choices show from the first day and work once mail is set up: before there is a business, each says so and does nothing else", async () => {
     const none = await build();
+    expect(pillOf(none.nodes)).toBeDefined();
     expect(none.texts).toContain("Start a meeting");
-    expect(JSON.stringify(none.s)).toContain("Set up your business's email first");
-    expect(callsOf(none.every()).some((c) => c.path.endsWith("/calls"))).toBe(false);
+    const menu = none.nodes.find((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify({ truthy: "mtMenu" }))!;
+    const taps = walk(menu).map((n) => JSON.stringify(n.on?.onPress ?? null)).filter((t) => t !== "null");
+    expect(taps.length).toBeGreaterThan(0);
+    for (const t of taps) {
+      expect(t).toContain("Set up your business's email first");
+      expect(t).not.toContain("callEndpoint");
+      expect(t).not.toContain('"kind":"navigate"');
+    }
+    // Where calls are off for a business, a meeting of our own is not offered.
     const off = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
     expect(off.texts).not.toContain("Start a meeting");
   });
