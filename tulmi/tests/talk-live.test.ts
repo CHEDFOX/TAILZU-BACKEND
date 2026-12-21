@@ -1261,6 +1261,30 @@ describe("the camera on by itself, in the video call", () => {
     expect(json).toContain('"kind":"sendFile"');
     expect(json).toContain("/v1/botsapp/talk/video/frame?auto=1");
     expect((s as Any).needs).toContain("media");
+    // TURNING THE CAMERA ROUND (TestFlight 8.9.3 (91): a turn landed on one of the five-second pictures, and the iPhone took the
+    // app down). The pictures have a switch of their own in the page's state, and the turn stops them before it turns and starts
+    // them again after: all of it the server's, so a deploy carries it to every build.
+    const walk = (n: Any, out: Any[] = []): Any[] => { out.push(n); for (const c of n.children ?? []) walk(c, out); return out; };
+    const nodes = walk((s as Any).root);
+    const cam = nodes.find((n) => n.type === "Camera")!;
+    expect(cam.bind).toMatchObject({ facing: "c.facing", everyMs: "c.every" });
+    expect((s as Any).state.c).toMatchObject({ every: 5000, turning: false, facing: "back" });
+    const tap = nodes.find((n) => n.props?.accessibilityLabel === "Turn the camera round")!.on.onPress as Any;
+    expect(tap).toMatchObject({ kind: "condition", if: { falsy: "c.turning" } });
+    const steps = tap.then.actions as Any[];
+    const at = (pred: (a: Any) => boolean) => steps.findIndex(pred);
+    const stop = at((a) => a.kind === "setState" && a.path === "c.every" && a.value === 0);
+    const turn = at((a) => a.kind === "condition" && JSON.stringify(a).includes('"c.facing"'));
+    const start = at((a) => a.kind === "setState" && a.path === "c.every" && a.value === 5000);
+    expect(stop).toBeGreaterThanOrEqual(0);
+    expect(stop).toBeLessThan(turn);
+    expect(turn).toBeLessThan(start);
+    // A wait on each side of the turn: the stop is drawn before the lens changes, and the pictures start in a later draw, which
+    // is what starts the app's timer afresh (its first picture a whole interval after).
+    expect(steps.slice(stop, turn).some((a) => a.kind === "delay" && a.ms >= 100)).toBe(true);
+    expect(steps.slice(turn, start).some((a) => a.kind === "delay" && a.ms >= 500)).toBe(true);
+    expect(steps[0]).toMatchObject({ kind: "setState", path: "c.turning", value: true });
+    expect(steps.at(-1)).toMatchObject({ kind: "setState", path: "c.turning", value: false });
     expect(JSON.stringify(await screen((c) => c !== "CameraEvery"))).not.toContain('"type":"Camera"');
     // A phone without the media block: the call as before, with Show.
     expect(JSON.stringify(await screen(() => true, []))).not.toContain('"type":"Camera"');
