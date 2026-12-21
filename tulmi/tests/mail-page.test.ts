@@ -163,6 +163,31 @@ describe("the mail bot's start, for a person with no business yet", () => {
   });
 });
 
+describe("Meetings, a pill on the mail page", () => {
+  it("opens two choices: a meeting of our own, which starts a call under the business's name, and sending the bot to one", async () => {
+    const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO }, api: { "GET /v1/mail/businesses/leaf-co/calls": { calls: [] } } });
+    expect(p.lint).toEqual([]);
+    expect(p.state.mtMenu).toBe(false);
+    expect(p.texts).toContain("Meetings");
+    expect(p.texts).toContain("Start a meeting");
+    const start = callsOf(p.every()).filter((c) => c.method === "POST" && c.path === "/v1/mail/businesses/leaf-co/calls");
+    expect(start.length).toBeGreaterThan(0);
+    // The choices show only while the pill is open, and choosing one shuts them.
+    const menu = p.nodes.find((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify({ truthy: "mtMenu" }) && walk(n).some((x) => String(x.props?.content) === "Start a meeting"))!;
+    expect(menu).toBeDefined();
+    expect(JSON.stringify(menu)).toContain(JSON.stringify({ kind: "setState", path: "mtMenu", value: false }));
+  });
+
+  it("before there is a business the first choice says what it needs, and where calls are off for a business it is not offered", async () => {
+    const none = await build();
+    expect(none.texts).toContain("Start a meeting");
+    expect(JSON.stringify(none.s)).toContain("Set up your business's email first");
+    expect(callsOf(none.every()).some((c) => c.path.endsWith("/calls"))).toBe(false);
+    const off = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
+    expect(off.texts).not.toContain("Start a meeting");
+  });
+});
+
 describe("the mail bot's set-up", () => {
   it("asks for the business first, and makes it on our mail server, then goes straight on to the rest", async () => {
     const p = await build();

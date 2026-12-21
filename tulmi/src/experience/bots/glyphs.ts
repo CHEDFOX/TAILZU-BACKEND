@@ -34,6 +34,8 @@ export const ICONS = {
   bookmark: "M7.5 4h9a1 1 0 0 1 1 1v15l-5.5-3.8L6.5 20V5a1 1 0 0 1 1-1z",
   // The camera: its body, the lens, and the little rise over the shutter.
   camera: rect(3, 7, 18, 13, 2.5) + circ(12, 13.5, 3.4) + "M8.8 7l1.6-2.6h3.2L15.2 7",
+  // A video camera: its body and the lens on its side. Meetings, in the mail bot's head.
+  video: rect(2.5, 6.5, 13, 11, 2.5) + "M15.5 10.6l5-3v8.8l-5-3",
   minus: "M5 12h14",
   mic: rect(9, 3, 6, 11, 3) + "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
   // A speaker with two waves: Play, in Babbl's lessons.

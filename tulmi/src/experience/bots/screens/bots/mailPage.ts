@@ -1,7 +1,9 @@
 /**
  * THE MAIL BOT'S PAGE (src/mail, docs/mail.md section 9): bots.bot with slug "mail". Its chat is the usual bots.chat; this is its mail.
  *
- *   the head       back, the bot's name, the domain's main address and how it answers, and its settings; a chip per domain, and Add a domain.
+ *   the head       back, the bot's name, the domain's main address, Write, and its settings; a chip per domain, and Add a domain.
+ *   the pills      Meetings and Notes, under the name (this is the one page: they open from it, so there is no Inbox pill beside them).
+ *                  Meetings opens two choices under the pills: a meeting of our own, or sending the bot to one. Notes opens the notes.
  *                  Every business the person reaches has a chip: their own by its domain, a member's (they are its space's admin) as "Ravi · domain",
  *                  addresses an owner gave them to answer as "Ravi · hello@domain +1". Under the head, a line says whose it is: the admin can see
  *                  and change everything; a handler is told which addresses are theirs. A handler's page has no settings, no set-up cards, and
@@ -26,10 +28,12 @@
 import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, notice, quietButton, primaryButton, C, botAvatar,
-  open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow,
+  open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow, when,
 } from "../../kit.js";
+import { toast } from "./parts.js";
 import { mailCards, mailCardsDue, mailCardsState, mailStart, openSetup, unfinished } from "./mailCards.js";
-import { callsSection } from "./mailCalls.js";
+import { callsSection, startCall } from "./mailCalls.js";
+import { sribbuOpen, sribbuParts } from "./sribbu.js";
 import { mailDays, mailSearch, openCompose, openInbox } from "./mailInbox.js";
 import { plusCircle } from "../spaces/start.js";
 import {
@@ -101,6 +105,18 @@ export function mailSkeleton(): Node {
   ], { gap: 14 }), "Your mailbox will be here");
 }
 
+/** Where Meetings' two choices are open: page state. */
+const MEET_MENU = "mtMenu";
+
+/** One of Meetings' two choices: what it is, in a line, and a chevron. */
+function meetChoice(glyph: Parameters<typeof icon>[0], title: string, line: string, onPress: Parameters<typeof box>[2]): Node {
+  return labelled(row([
+    box([icon(glyph, { size: 20, color: C.ink })], { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    col([text(title, { size: 15, weight: 600, lineHeight: 20 }), meta(line, { size: 13, lineHeight: 18 })], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+    icon("chevron", { size: 16, color: C.meta }),
+  ], { gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }, onPress), title);
+}
+
 export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {}) {
   const bot = d.bot!;
   const look = lookOf(bot.slug, bot.colour);
@@ -125,6 +141,26 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     kind: "custom", color: look.color, life: "page.mail", width: desk ? 150 : 64, height: desk ? 60 : 48, size: desk ? 38 : 30, state: "idle",
     avatar: POSTIE, lookTo: "down", ...botMoment(ctx, "m.stamp", "once"),
   })] : [];
+  // MEETINGS AND NOTES, as two pills under the name: this page is the one page, and they open from it (they are not parts to
+  // switch between, so there is no Inbox pill beside them). Meetings opens two choices under the pills; Notes opens the notes.
+  const parts = sribbuParts(ctx);
+  // A meeting of our own goes out under the business's name (src/rooms): there where calls are on for it, and offered before
+  // there is a business too, where it says what it needs. Sending Sribbu to a call is the meeting bot's (where it is set up).
+  const ownCalls = !m.down && (!b || !!m.calls);
+  const toCalls = parts.includes("meetings");
+  const set = (value: boolean) => ({ kind: "setState", path: MEET_MENU, value }) as const;
+  const meetings = ownCalls || toCalls
+    ? [when({ falsy: MEET_MENU }, chip("Meetings", { onPress: set(true) })), when({ truthy: MEET_MENU }, chip("Meetings", { selected: true, onPress: set(false) }))]
+    : [];
+  const notesPill = parts.includes("notes") ? [chip("Notes", { onPress: sribbuOpen("notes") })] : [];
+  const pills: Node[] = meetings.length || notesPill.length ? [row([...meetings, ...notesPill], { gap: 8, flexWrap: "wrap" })] : [];
+  const meetMenu: Node[] = meetings.length ? [when({ truthy: MEET_MENU }, card([
+    ...(ownCalls ? [meetChoice("video", "Start a meeting", "Your own call, with a link to send. Nobody needs an app to join.",
+      { kind: "sequence", actions: [set(false), b ? startCall(b.id) : toast("Set up your business's email first: a meeting goes out under its name.")] })] : []),
+    ...(ownCalls && toCalls ? [box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider })] : []),
+    ...(toCalls ? [meetChoice("people", `Send ${bot.name} to a meeting`, "It joins your Meet, Zoom, Teams or Webex call and takes the notes.",
+      { kind: "sequence", actions: [set(false), sribbuOpen("meetings")] })] : []),
+  ], { gap: 0, padding: 0 }))] : [];
   const head = desk
     ? row([botAvatar(look, 30), name, grow(), ...postie, ...write, ...settings], { gap: 10 })
     : row([
@@ -142,7 +178,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const who = b ? accessLine(b) : undefined;
   const postieAt = (moment: string, mode: "once" | "loop") => ({ color: look.color, ...(canMoments(ctx) ? { avatar: POSTIE, moment: botMoment(ctx, moment, mode) } : {}) });
   const cards = mailCards(ctx, m, postieAt("m.catch", "once"));
-  const body: Node[] = [head, ...(o.tabs ?? []), ...switcher, ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
+  const body: Node[] = [head, ...pills, ...meetMenu, ...(o.tabs ?? []), ...switcher, ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
 
   if (m.down) {
     body.push(notice("The mail service couldn't be reached just now. Pull to try again.", { mark: "close" }));
@@ -195,6 +231,6 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     footer: b && !m.down ? [chatBar(ctx, bot.slug, bot.name, "Ask about your mail…", open(SCREENS.chat, { slug: bot.slug }))] : [],
     gap: 14,
     // The box's own state: while the set-up is asked for, and for the start (no business yet), which opens in place.
-    ...(mailCardsDue(ctx, m) || (!b && !m.down) ? { state: mailCardsState(ctx, m) } : {}),
+    state: { [MEET_MENU]: false, ...(mailCardsDue(ctx, m) || (!b && !m.down) ? mailCardsState(ctx, m) : {}) },
   });
 }

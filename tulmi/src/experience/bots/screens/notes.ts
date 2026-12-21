@@ -286,7 +286,8 @@ export function notesPage(ctx: BotsCtx, d: NotesData | undefined, inside?: { nam
     ...(desk && !q && !onlyOpen ? { action: { label: "Start notes", onPress: { kind: "notes.toggle" } as ActionSpec } } : {}),
   });
   return page(ctx, {
-    ...(desk ? { nav: inside ? "mail" : "notes" } : { back: true }), title: inside?.name ?? "Notes", gap: 18, maxWidth: 1000, state: { nq: q }, live: ["notes"],
+    // Inside Sribbu it is opened from the mail page (a pill there), so the window gives it a Back too: nothing else leads back.
+    ...(desk ? { nav: inside ? "mail" : "notes", ...(inside ? { back: true } : {}) } : { back: true }), title: inside?.name ?? "Notes", gap: 18, maxWidth: 1000, state: { nq: q }, live: ["notes"],
     body: [
       row([
         col([title(inside?.name ?? "Notes"), meta(weekLine, { size: 13 })], { gap: 4, flexShrink: 1, flexGrow: 1, minWidth: 0 }),

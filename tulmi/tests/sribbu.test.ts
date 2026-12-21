@@ -67,15 +67,34 @@ describe("one page", () => {
     expect(sribbuParts({ client: "desktop", desk: { pages: true, notes: false } } as never)).toEqual(["meetings"]);
   });
 
-  it("opens on the inbox with the parts as tabs, and Notes is a tap away under the same name", async () => {
-    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET"]);
+  it("is the mail page: Meetings and Notes are pills on it that open from it, not tabs to switch between", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
     const inbox = await screen("phone", { slug: "mail" });
     expect(words(inbox)).toContain("Sribbu");
-    expect(words(inbox)).toContain("\"part\":\"notes\"");
-    const notes = await screen("phone", { slug: "mail", part: "notes" });
-    expect(words(notes)).toContain("Weekly sync");
-    expect(words(notes)).toContain("Sribbu");
-    expect(words(notes)).toContain("\"part\":\"inbox\"");
+    // No Inbox pill: this is the page. Notes opens the notes as a screen of their own (no `replace`), so Back comes back here.
+    expect(words(inbox)).not.toContain("\"Inbox\"");
+    expect(words(inbox)).toContain(words({ kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "notes" } }));
+    expect(words(inbox)).not.toContain(words({ kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "notes" }, replace: true }));
+    // Meetings opens two choices under the pills: a meeting of our own, or sending Sribbu to one.
+    expect(words(inbox)).toContain(words({ kind: "setState", path: "mtMenu", value: true }));
+    expect((inbox as unknown as { state: Record<string, unknown> }).state.mtMenu).toBe(false);
+    expect(words(inbox)).toContain("Send Sribbu to a meeting");
+    expect(words(inbox)).toContain(words({ kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "meetings" } }));
+    // The notes, opened from it: Sribbu's name, a Back on the phone and in the window, and no tabs.
+    for (const client of ["phone", "desktop"] as const) {
+      const notes = await screen(client, { slug: "mail", part: "notes" });
+      expect(words(notes)).toContain("Weekly sync");
+      expect(words(notes)).toContain("Sribbu");
+      expect(words(notes)).not.toContain("\"part\":\"inbox\"");
+      expect(words(notes)).toContain("navigateBack");
+    }
+  });
+
+  it("where mail is not set up and meetings are, there is no mail page to be the one page: the parts are chips, as they were", async () => {
+    on(["RECALL_API_KEY"]);
+    const meetings = await screen("phone", { slug: "mail" });
+    expect(words(meetings)).toContain("\"part\":\"notes\"");
+    expect(words(meetings)).not.toContain("mtMenu");
   });
 });
 
