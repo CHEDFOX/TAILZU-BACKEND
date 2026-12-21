@@ -222,6 +222,14 @@ message being written:
 * **Pasting** is the same as inserting: a picture pasted into the box (long press then Paste where the build has `PasteFiles`)
   goes up through `pasteAdd` (`uploadFile` pick "clipboard") and lands in the same row as soon as it is up, with its thumbnail
   (the app writes the pasted picture to its cache and hands that address back as `sent.pic`). Pasted words stay words.
+* **The icons move, on a phone that plays the motion block** (`kit.ts` `canGlyphMotion`; `glyphs.ts` `movingMark`, keyframes
+  only, so a deploy carries them). The video call's eyes and the voice key's bot blink now and then, each on its own loop; the
+  meeting's mugs steam without end, and a tap makes them toast before the room opens (`modeHead.ts` `afterToast`: the page's
+  `roomToast` is on for `TOAST_MS`). A send key drawn by the server (`roundButton("send", …, { fly })`, the plain box and the
+  bots' own chats) lands its plane as the key arrives and takes off on a tap, the words going when it has left
+  (`SEND_TAKEOFF_MS`); the "/" field's own key does the same in each app's own code (the phone's `SendPlane.tsx`, the window's
+  `mention.js` `mfFly`). Every loop's first key is the still glyph, which is where Reduce Motion leaves it. Everyone else gets the
+  still marks and the plain taps, byte for byte. `tests/glyph-motion.test.ts`.
 * **A photo on its own is a message.** The "/" field shows its own send (an airplane seen from above, the same path as `glyphs.ts`
   `send`; "arrow" below, from when it was one) only once a word is typed (the app's `canSend`:
   words, or a shared thing) and nothing tells it about files, so while there are files and no words **the box's own send**
@@ -494,8 +502,8 @@ for a bot's chat with "/" commands, and the plain box's own path otherwise.
   tap on the mic closes the card. Blocked in Settings, the line that opens Settings shows instead.
 * Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
 
-**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a white headset
-with its mic on an ink circle (`glyphs.ts` `voiceChat`), the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
+**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a white bot
+wearing a headset on an ink circle (`glyphs.ts` `voiceChat`), the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
 what is said as it routes what is typed, and you stay where you are. The thread is still there and keeps up as the conversation is kept on
 it, the box still types and sends, and a compact strip just above the box says what is going on. There is no separate talking
 screen any more (`bots.talk.voice` is gone). It is **live first, with turns as the fallback** (`screens/bots/talkVoice.ts`,

@@ -25,7 +25,7 @@ import {
   back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, labelled, listCard,
   listRow, meta, meter, notice, open, page, primaryButton, quietButton, RADIUS, roundButton, row, SCREENS, secondaryButton,
   sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
-  up, canVoice, liveWords, voiceLive, voiceStop,
+  up, canVoice, liveWords, voiceLive, voiceStop, canGlyphMotion,
 } from "../../kit.js";
 import { canRecord, micBlockedNotice, voiceBars } from "../../media.js";
 import { screen, type BotsScreen } from "../../registry.js";
@@ -271,7 +271,7 @@ function askBar(ctx: BotsCtx, target: string, back: string): Node {
     ),
     fail: toast("Couldn't answer that just now. Still here when you're back.", "error"),
   });
-  return sendField("say", "say", "How do you say…?", ask, { desk: isDesk(ctx) });
+  return sendField("say", "say", "How do you say…?", ask, { desk: isDesk(ctx), fly: canGlyphMotion(ctx) });
 }
 
 /**

@@ -43,7 +43,8 @@ import {
   mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton, labelled,
   keepDraft, canBoxFiles,
-canRealtimeCall, canStart, } from "../../kit.js";
+canRealtimeCall, canStart, canGlyphMotion,
+} from "../../kit.js";
 import { said } from "../../said.js";
 import { talkLive } from "../../../../botsBots/talkLive.js";
 import { cardBack } from "../firstRun/parts.js";
@@ -763,7 +764,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
   const inIt = { newest: newestOf(d), ...v };
   const plain = sendField("talk", "talk", "Say what you need…", send(ctx, { words: "$state.talk", from: "talk", ...inIt, ...(up ? { attach: true } : {}) }), {
-    desk: ctx.client === "desktop", lead: key, grow: !(deskBox && top), ...(paste ? { onPasteFiles: paste } : {}), ...kept, ...(rightKeys(40).length ? { empty: rightKeys(40) } : {}),
+    desk: ctx.client === "desktop", fly: canGlyphMotion(ctx), lead: key, grow: !(deskBox && top), ...(paste ? { onPasteFiles: paste } : {}), ...kept, ...(rightKeys(40).length ? { empty: rightKeys(40) } : {}),
     // The phone: the files inside the box, and its send sends them with no words (parts.ts sendField `files`).
     ...(top ? { files: { top, on: FILES_ON } } : {}),
   });

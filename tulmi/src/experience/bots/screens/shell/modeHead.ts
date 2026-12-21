@@ -12,11 +12,11 @@
 import { BOT_FACES_CAPABILITY, LAUNCH_FACE_CAPABILITY, LAUNCH_HEAD_ASSET, TURN_FACE_COMPONENT, TURN_HEAD_COMPONENT, faceAssetFor, type ActionRef, type ActionSpec, type Node } from "../../../../../../shared/types/sdui.js";
 import { botFacesServed, faceBox, faceLanding } from "../../../phone/launchFace.js";
 import {
-  type BotsCtx, C, DESK_COLUMN, botCard, box, call, canMove, canScroll, card, col, grow, icon, labelled, meta, row, hasBlock,
+  type BotsCtx, C, DESK_COLUMN, botCard, box, call, canMove, canScroll, card, col, grow, icon, labelled, meta, row, hasBlock, canGlyphMotion,
   scrollBox, seq, text, toTab, when, button, open, SCREENS,
 } from "../../kit.js";
 import { cardBack } from "../firstRun/parts.js";
-import { mark, type MarkName } from "../../glyphs.js";
+import { movingMark, mark, TOAST_MS, type MarkName } from "../../glyphs.js";
 import { agoWords } from "../bots/wallParts.js";
 import { colourNameOf } from "../../palette.js";
 import { avatarOf, colorOf } from "./parts.js";
@@ -499,14 +499,31 @@ function makeButton(): Node {
   return headButton("plus", open(SCREENS.make), "Make a bot");
 }
 
-/** One round button of the head: the balloon's size and edge, so the two sides match. */
-function headButton(name: Parameters<typeof icon>[0] | Extract<MarkName, "videoCall" | "meeting">, onPress: ActionRef, label: string): Node {
-  // The video call and the meeting are two-tone marks (glyphs.ts `mark`: the same frame's corners round a face and round a voice).
-  const glyph = name === "videoCall" || name === "meeting" ? mark(name, { size: 22, color: C.ink }) : icon(name, { size: 20, color: C.ink });
+/** Where the meeting's toast is on: page state (glyphs.ts movingMark `toast`). */
+const ROOM_TOAST = "roomToast";
+/**
+ * A tap on the mugs: they toast, and then the page goes where the tap leads. The wait is the toast's own length; a second tap
+ * while it is on does nothing, so the screen is not opened twice.
+ */
+const afterToast = (then: ActionRef): ActionSpec => ({
+  kind: "condition", if: { falsy: ROOM_TOAST },
+  then: seq({ kind: "setState", path: ROOM_TOAST, value: true }, { kind: "delay", ms: TOAST_MS } as ActionSpec, { kind: "setState", path: ROOM_TOAST, value: false }, then as ActionSpec),
+});
+
+/**
+ * One round button of the head: the balloon's size and edge, so the two sides match. `alive`: a phone that plays the motion
+ * block, whose call button blinks and whose mugs steam, and toast before the tap is followed (kit.ts canGlyphMotion).
+ */
+function headButton(name: Parameters<typeof icon>[0] | Extract<MarkName, "videoCall" | "meeting">, onPress: ActionRef, label: string, alive = false): Node {
+  // The video call and the meeting are two-tone marks (glyphs.ts `mark`): Xobe as the camera, and two mugs.
+  const isMark = name === "videoCall" || name === "meeting";
+  const glyph = !isMark ? icon(name, { size: 20, color: C.ink })
+    : alive ? movingMark(name, { size: 22, color: C.ink, ...(name === "meeting" ? { toast: ROOM_TOAST } : {}) })
+      : mark(name, { size: 22, color: C.ink });
   return labelled(box([glyph], {
     width: HEAD.button, height: HEAD.button, borderRadius: HEAD.button / 2, alignItems: "center", justifyContent: "center",
     borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, flexShrink: 0,
-  }, onPress), label);
+  }, alive && name === "meeting" ? afterToast(onPress) : onPress), label);
 }
 
 /** One chat in the card: its name (from its first words), when it was last going, and a tick on the one Talk is showing. */
@@ -618,8 +635,9 @@ export function modeHead(ctx: BotsCtx, on: Mode | HeadOn): Node {
   const make = chats ? makeButton() : null;
   // A video call (beside Make a bot) and a meeting in the room (beside the chats), each where it is on: the two sides stay as wide as
   // each other, so the face stays at the middle (an empty space stands in for one that is not there).
-  const video = chats && o.video ? headButton("videoCall", open(SCREENS.videoCall), "Video call with Xobe") : null;
-  const inRoom = chats && o.room ? headButton("meeting", open(SCREENS.room), "Meeting in the room") : null;
+  const alive = canGlyphMotion(ctx);
+  const video = chats && o.video ? headButton("videoCall", open(SCREENS.videoCall), "Video call with Xobe", alive) : null;
+  const inRoom = chats && o.room ? headButton("meeting", open(SCREENS.room), "Meeting in the room", alive) : null;
   const space = (): Node => box([], { width: HEAD.button, height: HEAD.button, flexShrink: 0 });
   const left = [...(make ? [make] : []), ...(video ? [video] : inRoom ? [space()] : [])];
   const right = [...(inRoom ? [inRoom] : video ? [space()] : []), ...(chats ? [chats] : [])];
