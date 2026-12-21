@@ -203,10 +203,14 @@ in and he catches it, reads who it is from and tucks it away (`m.catch`); in the
 | A domain's addresses (aliases) and its rules | `experience/bots/screens/bots/mailAliases.ts` (bots.mail.addresses, .address, .rules) |
 | Its calls: Calls on the page, one call | `experience/bots/screens/bots/mailCalls.ts` (bots.mail.call), `src/rooms` (docs/rooms.md) |
 
-**Set-up**, one card over the page with its stage on top (the Oracle's way), each step kept as it is answered. It opens **only when
-asked**: "Set it up" on the page (or "Add a domain"), which goes straight on from the business to the other steps; "Finish setting up" on
-the page of a business not set up yet; "Set it up again" in its settings. Never by itself: Sribbu is mail, meetings and notes on one page,
-and a card over it would hide Meetings and Notes behind a mail set-up nobody asked for (its only way out leaves the bot).
+**Set-up**, one box ON the page, under the head, the postie on his stage across its top and its words changing under him, each step
+kept as it is answered (`mailCards.ts`). Never a card over the page. A person with no business yet sees **the start** (`mailStart`): the
+postie sorting letters, two short lines and Set it up in the middle; a tap opens the same box in place onto the name and the domain (the
+page's state, no new screen), and Cancel closes it. Under the box is the mailbox as it will be, in bare shapes (`mailPage.ts`
+`mailSkeleton`: the search, the folders, a day of mail). Once the business is made the page comes back with it and the box goes on to the
+other steps. Those open **only when asked**: straight after the business, "Finish setting up" on the page of a business not set up yet,
+"Set it up again" in its settings, or "Add a domain" (the first step again). Each carries Later, which leaves the rest for another day.
+Never by itself: Sribbu is mail, meetings and notes on one page, and a set-up nobody asked for would stand between them and the mailbox.
 
 1. **The business**: its name and its domain. Its mailbox (`hello@`) is made on our mail server. Nothing to bring.
 2. **Point the domain here**: the four records it needs (MX, SPF, DKIM, DMARC), each with Copy and its live check; Check again. Mail

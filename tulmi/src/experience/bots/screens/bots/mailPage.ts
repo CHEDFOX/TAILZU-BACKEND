@@ -6,9 +6,12 @@
  *                  addresses an owner gave them to answer as "Ravi · hello@domain +1". Under the head, a line says whose it is: the admin can see
  *                  and change everything; a handler is told which addresses are theirs. A handler's page has no settings, no set-up cards, and
  *                  a Mailbox of only their addresses' folders (no All mail, no Sent and other folders); Write still writes from their addresses
- *   the cards      the set-up, over the page, only when asked (mailCards.ts): the business, its domain's records, its company personality (read
- *                  from its website, theirs to change), how it answers. Never by themselves: they would hide Meetings and Notes. A business not
- *                  set up yet gets a "Finish setting up" card on the page instead
+ *   the start      a person with no business yet: one box under the head, the postie at his work across its top, two short lines and
+ *                  Set it up; a tap opens the same box onto the name and the domain, in place (mailCards.ts mailStart). Under it, the
+ *                  mailbox as it will be, drawn as its bare shapes: the search, the folders, a day of mail (mailSkeleton)
+ *   the set-up     the rest of it in the same box, on the page, only when asked (mailCards.ts): its domain's records, its company
+ *                  personality (read from its website, theirs to change), how it answers. Never a card over the page. A business not set
+ *                  up yet, with the box not open, gets a "Finish setting up" card instead
  *   the search     one thin round field: what is typed is found in all mail (bots.mail.inbox with q)
  *   the folders    one row of chips (All mail, each address's own, Sent and more) and Write
  *   waiting        one line when replies wait for a person, opening the first
@@ -25,7 +28,7 @@ import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, notice, quietButton, primaryButton, C, botAvatar,
   open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow,
 } from "../../kit.js";
-import { addBusiness, mailCards, mailCardsDue, mailCardsState, openSetup, unfinished } from "./mailCards.js";
+import { mailCards, mailCardsDue, mailCardsState, mailStart, openSetup, unfinished } from "./mailCards.js";
 import { callsSection } from "./mailCalls.js";
 import { mailDays, mailSearch, openCompose, openInbox } from "./mailInbox.js";
 import { plusCircle } from "../spaces/start.js";
@@ -65,6 +68,39 @@ function folderChips(ctx: BotsCtx, b: MailBusinessView, folders: FolderView[] | 
   return canScrollX(ctx) ? scrollRow(doors, { gap: 8, marginHorizontal: -20, paddingHorizontal: 20 }) : row(doors, { gap: 8, flexWrap: "wrap" });
 }
 
+/**
+ * THE MAILBOX AS IT WILL BE, in bare shapes, under the start's box: the search, the folders' chips, a day's label and four messages
+ * (who, when, the subject, the start of it, what was done with it), each fainter than the one above, as a list going on out of
+ * sight. The same sizes and gaps as the real ones (mailInbox.ts mailSearch, messageRow; folderChips above), so nothing moves when
+ * the real mailbox takes its place. Nothing here is a control; it is read aloud as one line.
+ */
+export function mailSkeleton(): Node {
+  const bar = (width: number | string, height = 10, extra: Record<string, unknown> = {}): Node =>
+    box([], { width, height, borderRadius: height / 2, backgroundColor: C.surface, ...extra });
+  const search = row([icon("search", { size: 16, color: C.dashed }), bar(84, 9)], {
+    gap: 8, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: C.line, alignItems: "center",
+  });
+  const chipShape = (width: number): Node => box([bar(width - 30, 8)], {
+    width, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  });
+  const message = (name: number, subject: string, start: string, opacity: number): Node => row([
+    box([], { width: 36, height: 36, borderRadius: 18, backgroundColor: C.surface, flexShrink: 0 }),
+    col([
+      row([bar(name, 11), grow(), bar(34, 8)], { alignItems: "center" }),
+      bar(subject, 10), bar(start, 8), bar(72, 16, { marginTop: 2 }),
+    ], { gap: 8, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+  ], { gap: 12, paddingVertical: 12, alignItems: "flex-start", opacity });
+  const line = (): Node => box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider });
+  return labelled(col([
+    search,
+    row([chipShape(84), chipShape(104), chipShape(66), chipShape(78)], { gap: 8, overflow: "hidden" }),
+    col([
+      bar(96, 8, { marginTop: 6, marginBottom: 2 }),
+      message(118, "74%", "92%", 1), line(), message(86, "58%", "84%", 0.78), line(), message(132, "66%", "90%", 0.52), line(), message(102, "48%", "70%", 0.28),
+    ], { gap: 0 }),
+  ], { gap: 14 }), "Your mailbox will be here");
+}
+
 export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {}) {
   const bot = d.bot!;
   const look = lookOf(bot.slug, bot.colour);
@@ -84,7 +120,8 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const settings = b && accessOf(b) !== "handler" ? [labelled(box([icon("settings", { size: 20, color: C.ink })], { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
     open(SCREENS.mailSettings, { b: b.id })), "Settings")] : [];
   // The postie in the head, as Chamen's page has its character: he stamps a letter and sends it off as the page opens.
-  const postie = b && canBuddy(ctx) ? [botBuddy({
+  // (Not while the set-up's box is on the page: he is on its stage, and two of him is one too many.)
+  const postie = b && canBuddy(ctx) && !mailCardsDue(ctx, m) ? [botBuddy({
     kind: "custom", color: look.color, life: "page.mail", width: desk ? 150 : 64, height: desk ? 60 : 48, size: desk ? 38 : 30, state: "idle",
     avatar: POSTIE, lookTo: "down", ...botMoment(ctx, "m.stamp", "once"),
   })] : [];
@@ -101,20 +138,19 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     list.map((x) => chip(businessChip(x), { selected: x.id === b.id, onPress: { kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, b: x.id }, replace: true } })),
     { gap: 8, flexWrap: "wrap" })] : [];
 
-  // The set-up card's stage: the postie, catching the first letter as the card opens.
+  // The set-up's box, on the page under the head: the postie on its stage, catching the first letter as it opens.
   const who = b ? accessLine(b) : undefined;
-  const cards = mailCards(ctx, m, { color: look.color, ...(canMoments(ctx) ? { avatar: POSTIE, moment: botMoment(ctx, "m.catch", "once") } : {}) });
-  const body: Node[] = [...cards, head, ...(o.tabs ?? []), ...switcher, ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : [])];
+  const postieAt = (moment: string, mode: "once" | "loop") => ({ color: look.color, ...(canMoments(ctx) ? { avatar: POSTIE, moment: botMoment(ctx, moment, mode) } : {}) });
+  const cards = mailCards(ctx, m, postieAt("m.catch", "once"));
+  const body: Node[] = [head, ...(o.tabs ?? []), ...switcher, ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
 
   if (m.down) {
     body.push(notice("The mail service couldn't be reached just now. Pull to try again.", { mark: "close" }));
   } else if (!b) {
-    body.push(card([
-      row([icon("mail", { size: 28, color: look.color })], { justifyContent: "center" }),
-      text("Your business's email, answered", { size: 16, weight: 600, align: "center" }),
-      text("Its mailbox on our mail server, its mail sorted as it comes, and replies written in its voice for you to send. Nothing to bring.", { size: 13, color: C.meta, align: "center", lineHeight: 18 }),
-      primaryButton("Set it up", addBusiness(), { size: "md" }),
-    ], { dashed: true, gap: 10, padding: 24, style: { alignItems: "center" } }));
+    // No business yet. The start's box (the postie sorting the letters as they drop in, for as long as the page is open), unless
+    // "Add a domain" already opened the box above; and under it the mailbox as it will be.
+    if (!cards.length) body.push(...mailStart(ctx, m, postieAt("m.sort", "loop")));
+    body.push(mailSkeleton());
   } else {
     const waiting = (m.overview?.waiting ?? []).filter((w) => !w.companyId || w.companyId === b.id);
     const v = m.messages;
@@ -158,6 +194,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     body,
     footer: b && !m.down ? [chatBar(ctx, bot.slug, bot.name, "Ask about your mail…", open(SCREENS.chat, { slug: bot.slug }))] : [],
     gap: 14,
-    ...(mailCardsDue(ctx, m) ? { state: mailCardsState(ctx, m) } : {}),
+    // The box's own state: while the set-up is asked for, and for the start (no business yet), which opens in place.
+    ...(mailCardsDue(ctx, m) || (!b && !m.down) ? { state: mailCardsState(ctx, m) } : {}),
   });
 }

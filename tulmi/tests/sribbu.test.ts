@@ -87,9 +87,9 @@ describe("mail is set up only when asked", () => {
       can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
     }, fakeDeps({ api: { ...API, "GET /v1/mail/overview": { businesses: [], waiting: [], today: { sorted: 0, drafted: 0, sent: 0, waiting: 0 } } }, bots: [{ slug: "mail", name: "Sribbu", colour: "sand", purpose: "x", builtin: true }] }));
     const nodes = walk(s.root as never);
-    // no card over the page (the set-up's living card is an overlay), and no domain field
+    // no card over the page: the set-up is a box on it, shut until Set it up is tapped
     expect(nodes.some((n) => n.type === "BotCard" && (n.props as { overlay?: boolean })?.overlay)).toBe(false);
-    expect(words(s)).not.toContain("mc_domain");
+    expect((s as unknown as { state: Record<string, unknown> }).state.mc_open).toBe(false);
     // every part a tap away, and Set it up on the page
     expect(words(s)).toContain("\"part\":\"meetings\"");
     expect(words(s)).toContain("\"part\":\"notes\"");
