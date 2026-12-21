@@ -51,7 +51,7 @@ import { SCREENS } from "./ids.js";
 import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
 export { C, PALETTE_HEX, botLook, BUILTIN_SLUGS, type BotLook } from "./palette.js";
-export { icon, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark, ICONS, type IconName, type Mark, type TabId } from "./glyphs.js";
+export { icon, mark, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark, ICONS, type IconName, type Mark, type TabId } from "./glyphs.js";
 export { blipUrl, headUrl, BLIP_POSES, type BlipPose } from "./art.js";
 export { SCREENS, botRoute } from "./ids.js";
 export { percent, whenWords } from "../../you/usage.js";

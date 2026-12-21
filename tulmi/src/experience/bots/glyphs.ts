@@ -38,7 +38,10 @@ export const ICONS = {
   mic: rect(9, 3, 6, 11, 3) + "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
   // A speaker with two waves: Play, in Babbl's lessons.
   speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11",
-  send: "M12 19V5M6 11l6-6 6 6",
+  // SEND: an airplane seen from straight above, nose up, its wings swept back. The one SOLID glyph here (`SOLID`, below): a plane
+  // drawn as an outline closes up at the 12 to 20 px it is drawn at. The "/" field's own send is the same path in each app
+  // (the phone's MentionField.tsx, the window's mention.js): change the three together.
+  send: "M12 1.8c1 0 1.6 1.4 1.6 3.2v4l8 6.6v1.9l-8-2.9-.3 4 2.7 2.3v1.3L12 21.2l-4 1v-1.3l2.7-2.3-.3-4-8 2.9v-1.9l8-6.6V5c0-1.8.6-3.2 1.6-3.2z",
   person: circ(12, 8, 4) + "M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
   // Two people: one in front a little left of centre, and a second behind on the right of whom only the near side shows
   // (half a head and one shoulder), so it still reads as two at 20 px. Your people and spaces, in Activities' header.
@@ -96,13 +99,18 @@ export interface IconOpts {
   label?: string;
 }
 
-/** A line icon. Plain `SVG` with one path: every build draws it. */
+/** The glyphs that are filled, not drawn as a line: their thin edge only rounds their corners, whatever `weight` is asked. */
+const SOLID: ReadonlySet<IconName> = new Set<IconName>(["send"]);
+const SOLID_EDGE = 1.2;
+
+/** A line icon (or one of the few solid ones). Plain `SVG` with one path: every build draws it. */
 export function icon(name: IconName, o: IconOpts = {}): Node {
   const size = o.size ?? 24;
+  const color = o.color ?? INK, solid = SOLID.has(name);
   return {
     type: "SVG",
     props: {
-      viewBox: "0 0 24 24", d: ICONS[name], fill: "none", stroke: o.color ?? INK, strokeWidth: o.weight ?? 1.9,
+      viewBox: "0 0 24 24", d: ICONS[name], fill: solid ? color : "none", stroke: color, strokeWidth: solid ? SOLID_EDGE : o.weight ?? 1.9,
       strokeLinecap: "round", strokeLinejoin: "round", ...(o.label ? { accessibilityLabel: o.label } : {}),
     },
     style: { width: size, height: size, flexShrink: 0 },
@@ -115,18 +123,39 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *   like, comment     the Wall's card (wallParts.ts): a heart and a round speech bubble, each with Blip's two eyes, because on
  *                     the Wall it is the bots who like and answer. `lit` (their own bot liked it): the heart filled, its eyes white.
  *   translate         A on a solid tile over 文 on an outlined one: the words, turned into another script.
- *   videoCall         Xobe's head: the corners of a camera's frame round Xobe's face, two eyes and a smile.
- *   meeting           Xobe's head: the same corners round a voice, the room's conversation caught. One family with the call.
+ *   videoCall         Xobe as the camera: his head, solid, with its two antennas and his eyes, and a camera's lens on its side.
+ *   voiceChat         A face in profile, speaking: the sound leaves its mouth in two arcs. Talking out loud.
+ *   meeting           Two faces in profile, face to face: a meeting in person. The same face as the voice chat's, and its mirror,
+ *                     so the two read as a pair: one person speaking, two people together. Solid, one bold shape each, so they
+ *                     hold at the 21 and 22 px they are drawn at.
  */
-export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting";
+export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat";
 const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
 const MARK_BUBBLE = "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z";
-const MARK_CORNERS = "M3 8.5V6a3 3 0 0 1 3-3h2.5M15.5 3H18a3 3 0 0 1 3 3v2.5M21 15.5V18a3 3 0 0 1-3 3h-2.5M8.5 21H6a3 3 0 0 1-3-3v-2.5";
+/** The call: the head (a camera's body), the lens on its right side, the antennas' stems and knobs, and where the eyes are cut. */
+const CALL_HEAD = "M5.8 7.6h6.8a3.4 3.4 0 0 1 3.4 3.4v4.4a3.4 3.4 0 0 1-3.4 3.4H5.8a3.4 3.4 0 0 1-3.4-3.4V11a3.4 3.4 0 0 1 3.4-3.4z";
+const CALL_LENS = "M17.6 11.4l3.3-2.2a.7.7 0 0 1 1.1.6v6.8a.7.7 0 0 1-1.1.6l-3.3-2.2z";
+const CALL_STEMS = "M7 7.6L6.3 5.3M11.4 7.6L12.1 5.3";
+const CALL_EYES = "M6.9 11.8v2.8M11.5 11.8v2.8";
+/**
+ * A FACE IN PROFILE, its back edge at `x`, 3.2 to 20.8 down the grid: the crown rounded, then the brow, the nose (it reaches 8.3
+ * past the back edge), the lips, the chin, the jaw and the neck; the back and the foot are cut straight, as a bust is. `right`:
+ * looking right; else its mirror, looking left.
+ */
+const face = (x: number, right: boolean): string => right
+  ? `M${x} 20.8V6.6a3.4 3.4 0 0 1 3.4-3.4h.2c2 0 3.4 1.6 3.4 3.8 0 .8.5 1.6 1.3 2.6.5.6.3 1.2-.5 1.4l-.5.1v1.1l-.5.5.4.7c.2 1.6-.8 2.5-2.4 2.5h-.6V20.8z`
+  : `M${x} 20.8V6.6a3.4 3.4 0 0 0-3.4-3.4h-.2c-2 0-3.4 1.6-3.4 3.8 0 .8-.5 1.6-1.3 2.6-.5.6-.3 1.2.5 1.4l.5.1v1.1l.5.5-.4.7c-.2 1.6.8 2.5 2.4 2.5h.6V20.8z`;
+/** The voice chat: what the face says, two arcs about its mouth. */
+const CHAT_SOUND = "M14.2 9.4a4.6 4.6 0 0 1 0 5.6M17.4 6.8a8.6 8.6 0 0 1 0 10.8";
 const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
 
 function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
   const line = (d: string, o: Partial<SvgShape> = {}): SvgShape => ({ d, stroke: ink, strokeWidth: weight, linecap: "round", linejoin: "round", ...o });
   const dot = (x: number, y: number, r: number, fill = ink): SvgShape => ({ circle: [x, y, r], fill });
+  /** A solid shape; its thin outline rounds its corners. */
+  const solid = (d: string, edge = 1.4): SvgShape => ({ d, fill: ink, stroke: ink, strokeWidth: edge, linecap: "round", linejoin: "round" });
+  /** What is cut out of a solid: a line in the ground's colour. */
+  const cut = (d: string, width: number): SvgShape => ({ d, stroke: ground, strokeWidth: width, linecap: "round", linejoin: "round" });
   switch (name) {
     case "like": return [line(MARK_HEART, lit ? { fill: ink } : {}), dot(9.4, 11.4, 1.2, lit ? ground : ink), dot(14.6, 11.4, 1.2, lit ? ground : ink)];
     case "comment": return [line(MARK_BUBBLE), dot(9.2, 11.3, 1.2), dot(14.8, 11.3, 1.2)];
@@ -134,8 +163,9 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
       line(tile(2.5, 2.5)), line("M5.3 6.4h6.4M8.5 5v1.4M10.5 6.4c-.6 2.3-2 3.9-4.2 4.8M6.8 8c.8 1.3 2 2.3 3.7 2.9"),
       line(tile(9.5, 9.5), { fill: ink }), line("M12.7 18.9l2.8-6.4 2.8 6.4M13.7 16.8h3.6", { stroke: ground, strokeWidth: weight - 0.2 }),
     ];
-    case "videoCall": return [line(MARK_CORNERS), dot(9.4, 10.8, 1.35), dot(14.6, 10.8, 1.35), line("M9.1 14.4c1.7 1.6 4.1 1.6 5.8 0")];
-    case "meeting": return [line(MARK_CORNERS), line("M7.5 12v.01M9.8 10v4M12 7.8v8.4M14.2 10v4M16.5 12v.01")];
+    case "videoCall": return [line(CALL_STEMS, { strokeWidth: 1.6 }), dot(6.2, 4.6, 1.05), dot(12.2, 4.6, 1.05), solid(CALL_HEAD), solid(CALL_LENS), cut(CALL_EYES, 2)];
+    case "voiceChat": return [solid(face(2.6, true), 0.9), line(CHAT_SOUND, { strokeWidth: weight + 0.2 })];
+    case "meeting": return [solid(face(1.9, true), 0.9), solid(face(22.1, false), 0.9)];
   }
 }
 

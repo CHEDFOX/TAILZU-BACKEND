@@ -222,7 +222,8 @@ message being written:
 * **Pasting** is the same as inserting: a picture pasted into the box (long press then Paste where the build has `PasteFiles`)
   goes up through `pasteAdd` (`uploadFile` pick "clipboard") and lands in the same row as soon as it is up, with its thumbnail
   (the app writes the pasted picture to its cache and hands that address back as `sent.pic`). Pasted words stay words.
-* **A photo on its own is a message.** The "/" field shows its own send arrow only once a word is typed (the app's `canSend`:
+* **A photo on its own is a message.** The "/" field shows its own send (an airplane seen from above, the same path as `glyphs.ts`
+  `send`; "arrow" below, from when it was one) only once a word is typed (the app's `canSend`:
   words, or a shared thing) and nothing tells it about files, so while there are files and no words **the box's own send**
   (`boxSend`, the same size and look as the field's arrow) stands where the keys stand, and the mic and the voice key are not
   there. The window's "/" field always draws its arrow, faint until a word is typed, so there the box's send is laid over that
@@ -493,8 +494,8 @@ for a bot's chat with "/" commands, and the plain box's own path otherwise.
   tap on the mic closes the card. Blocked in Settings, the line that opens Settings shows instead.
 * Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
 
-**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a bold white
-soundwave on an ink circle, the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
+**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a white face in
+profile, speaking, on an ink circle (`glyphs.ts` `voiceChat`), the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
 what is said as it routes what is typed, and you stay where you are. The thread is still there and keeps up as the conversation is kept on
 it, the box still types and sends, and a compact strip just above the box says what is going on. There is no separate talking
 screen any more (`bots.talk.voice` is gone). It is **live first, with turns as the fallback** (`screens/bots/talkVoice.ts`,

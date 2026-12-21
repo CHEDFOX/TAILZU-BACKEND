@@ -347,11 +347,14 @@ describe("the files, their pictures and their sizes stay in step", () => {
 describe("a photo on its own is a message", () => {
   const filesNoWords = (path: string) => ({ all: [{ falsy: path }, FILES_ON] });
 
-  it("the box's send has the field's own arrow's size and look", () => {
+  it("the box's send has the field's own send's size and look: the airplane, solid white, 20 across on a 36 ink key", async () => {
     const k = boxSend({ kind: "refresh" });
     expect(label(k)).toBe("Send");
-    expect(k.style).toMatchObject({ width: 36, height: 36, borderRadius: 18 });
-    expect(JSON.stringify(k)).toContain("M12 19V6M6.5 11.5L12 6l5.5 5.5");
+    expect(k.style).toMatchObject({ width: 36, height: 36, borderRadius: 18, backgroundColor: "#0a0a0a" });
+    const { ICONS } = await import("../src/experience/bots/glyphs.js");
+    const glyph = k.children![0]!;
+    expect(glyph.props).toMatchObject({ d: ICONS.send, fill: "#ffffff", stroke: "#ffffff" });
+    expect(glyph.style).toMatchObject({ width: 20, height: 20 });
   });
 
   it("Talk's \"/\" box: only with files and no words, sending the files; the mic and the voice key stand only with neither", async () => {
