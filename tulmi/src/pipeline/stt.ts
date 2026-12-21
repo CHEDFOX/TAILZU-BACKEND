@@ -178,7 +178,17 @@ async function transcribeWithProvider(input: SttInput): Promise<SttResult> {
       return transcribeGeneralist(input);
     }
   }
-  return cfg.STT_PROVIDER === "groq" ? transcribeGroq(input) : transcribeOpenAI(input);
+  if (cfg.STT_PROVIDER === "groq") {
+    try {
+      return await transcribeGroq(input);
+    } catch (err) {
+      // GROQ DOWN, OR REFUSING THE ACCOUNT, IS NOT THE END OF A DICTATION: the same clip to OpenAI's recogniser (through
+      // OpenRouter, the key Ask's own hearing uses), as the Sarvam path falls back above.
+      console.error("[stt] groq failed, falling back:", (err as Error)?.message);
+      return transcribeOpenAI(input);
+    }
+  }
+  return transcribeOpenAI(input);
 }
 
 /**
@@ -209,6 +219,8 @@ export type SttEngineName = keyof typeof STT_ENGINES;
  * error. A tenth of a second of audio is not a word in any language.
  */
 const MIN_USABLE_AUDIO_BYTES = 1024;
+/** Voice in a clip, in seconds, that a recogniser's empty answer is tried again for. */
+const RETRY_VOICED_S = 0.6;
 
 /**
  * Did the provider look at this audio and refuse it, or did it never look?
@@ -250,8 +262,12 @@ export function isAudioRejection(err: unknown): boolean {
   const code = typeof status === "number"
     ? status
     : Number(/\b(\d{3})\b/.exec(String((err as Error)?.message ?? ""))?.[1]);
-  return Number.isFinite(code) && code >= 400 && code < 500 && code !== 429;
+  // The account's refusals are not the provider looking at the audio: a key refused (401), a plan run dry (402), access withdrawn
+  // (403), a model withdrawn (404), a proxy (407), too many (429). Read as silence, they turned every short dictation into
+  // "Couldn't catch that" while Ask, on another engine, heard the same voice.
+  return Number.isFinite(code) && code >= 400 && code < 500 && !ACCOUNT_REFUSALS.has(code);
 }
+const ACCOUNT_REFUSALS: ReadonlySet<number> = new Set([401, 402, 403, 404, 407, 408, 429]);
 
 export async function transcribe(input: SttInput): Promise<SttResult> {
   // A CLIP WITH NOTHING IN IT NEVER REACHES A PROVIDER.
@@ -285,8 +301,17 @@ export async function transcribe(input: SttInput): Promise<SttResult> {
   // time; it never rejects (null = could not measure).
   const measuring = measureSpeech(input.audio, input.format);
   // Provider selection (and its fallback) lives in transcribeWithProvider.
-  const raw: SttResult = await transcribeWithProvider(input);
+  let raw: SttResult = await transcribeWithProvider(input);
   const measure = await measuring;
+  // NO WORDS FROM A CLIP THAT PLAINLY HOLDS A VOICE: one more try, on OpenAI's recogniser, before it is called silence. A
+  // recogniser that answers every clip with nothing (a model gone quiet, a broken account answering 200) wrote nothing for
+  // every dictation, and the gate below was right to keep nothing.
+  if (!raw.text.trim() && measure && measure.voicedSeconds >= RETRY_VOICED_S && getConfig().STT_PROVIDER !== "openai") {
+    try {
+      const again = await transcribeOpenAI(input);
+      if (again.text.trim()) { console.info(`[stt] ${raw.engine ?? "stt"} heard nothing in ${measure.voicedSeconds}s of voice; openai did`); raw = again; }
+    } catch (err) { console.error("[stt] the second try failed:", (err as Error)?.message); }
+  }
 
   // Resolve duration first: the provider's own number, else a header probe of
   // the buffer (WAV/MP3/m4a) so metering isn't zeroed out for every voice
