@@ -360,6 +360,29 @@ export function boxSendKey(send: ActionRef, desk = false): Node {
     : col([boxSend(send)], { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 });
 }
 
+/** The window's own send key while its box is empty: ink at 18% on the box's white (TAILZU-DESKTOP app.html .tz-mf-send). */
+const SEND_FAINT = "#d3d3d3";
+
+/**
+ * THE AIRPLANE OVER THE WINDOW'S OWN SEND KEY, FROM THE SERVER (for a window that does not say SendPlane: kit.ts needsSendFace).
+ *
+ * The window's "/" field draws its send key in its own code, and in every build before SendPlane that key is an arrow. A new
+ * glyph there would be a release. So the server draws the key's face over it instead: the same 36 circle in the same place
+ * (boxSendKey's: 8 in from the row's right, centred), opaque, so the arrow under it is not seen. It takes no taps
+ * (`pointerEvents: none`): a click goes through to the window's own key, which sends as it always has, "@" names and all.
+ * It is not a button and has no name, so the window's rule that hides one send beside another does not see it.
+ *
+ * `words`: when the window's key is lit (something to send). Ink then; else the key's own faint grey. `files`: where the box's
+ * own send stands instead (files and no words, boxSendKey): nothing is drawn then.
+ */
+export function deskSendFace(words: Condition, files?: Condition): Node[] {
+  const face = (lit: boolean): Node => col([box([icon("send", { size: 20, color: C.paper })], {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: lit ? C.ink : SEND_FAINT, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  })], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center", pointerEvents: "none" });
+  const empty: Condition = files ? { all: [{ not: words }, { not: files }] } : { not: words };
+  return [when(words, face(true)), when(empty, face(false))];
+}
+
 /**
  * The ask bar: "Ask any bot…" with the mic, or send once something is typed. Enter / return sends. The phone's mic
  * opens the Ask screen listening; the window's starts dictation (hold Fn and speak). The insert key is on the left,

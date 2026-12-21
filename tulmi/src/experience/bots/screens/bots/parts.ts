@@ -12,7 +12,7 @@ import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces, mentionField, canScrollX, canBoxFiles,
   keepDraft,
-  when, canGlyphMotion,
+  when, canGlyphMotion, needsSendFace,
 } from "../../kit.js";
 import { verbatim } from "../../../verbatim.js";
 import { shareTo } from "../../shareAction.js";
@@ -21,7 +21,7 @@ import { said } from "../../said.js";
 import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import { GAP_MS } from "../../../../botsBots/sessions.js";
-import { boxFiles, boxSendKey, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { boxFiles, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
 
@@ -530,7 +530,9 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
       : [];
     // The first picture lines up with the words (14 in); the window's "/" field pads its words less from its top, so its row
     // keeps a little room under it rather than reaching into the field's.
-    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic, ...filesSend], {
+    // A window that still draws the old arrow on its own key: the airplane over it (ask.ts deskSendFace).
+    const face = needsSendFace(ctx) ? deskSendFace({ any: [{ truthy: box }, { truthy: `${SAY_DRAFT}.bot` }] }, inBox ? FILES_ON : undefined) : [];
+    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic, ...filesSend, ...face], {
       radius: 24, pad: 4, grow: true, ...(inBox ? { top: boxFiles({ scroll, left: 14, under: desk ? 0 : -6 }) } : {}),
     });
   } else {

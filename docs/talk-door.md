@@ -230,6 +230,11 @@ message being written:
   (`SEND_TAKEOFF_MS`); the "/" field's own key does the same in each app's own code (the phone's `SendPlane.tsx`, the window's
   `mention.js` `mfFly`). Every loop's first key is the still glyph, which is where Reduce Motion leaves it. Everyone else gets the
   still marks and the plain taps, byte for byte. `tests/glyph-motion.test.ts`.
+* **The window's own send key gets the airplane from the server.** The window's "/" field draws its send key in its own code, and
+  every build before `SendPlane` draws an arrow there. To such a window the server lays the key's face over it (`ask.ts`
+  `deskSendFace`, `kit.ts` `needsSendFace`): the same 36 circle in `boxSendKey`'s place, opaque, ink when there is something to
+  send and the key's own faint grey when there is not, taking no taps, so a click reaches the window's own key and sends as it
+  always has. A window that says `SendPlane` draws the airplane itself and flies it on a send, and is sent nothing over it.
 * **A photo on its own is a message.** The "/" field shows its own send (an airplane seen from above, the same path as `glyphs.ts`
   `send`; "arrow" below, from when it was one) only once a word is typed (the app's `canSend`:
   words, or a shared thing) and nothing tells it about files, so while there are files and no words **the box's own send**

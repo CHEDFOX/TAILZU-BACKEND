@@ -32,7 +32,7 @@ import {
 import { FONT_BRICOLAGE_CAPABILITY, PERSON_BOT_COMPONENT, type PersonBotProps } from "../../../../shared/types/sdui.js";
 import { BOT_CALL_CAPABILITY, VOICE_REALTIME_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { BOT_PEEK_CAPABILITY, type BotPeekProps } from "../../../../shared/types/sdui.js";
-import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY } from "../../../../shared/types/sdui.js";
+import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY, SEND_PLANE_CAPABILITY } from "../../../../shared/types/sdui.js";
 import {
   ARRIVAL_CAPABILITY, CALENDAR_ADD_CAPABILITY, CALENDAR_READ_CAPABILITY, CONTACT_PICK_CAPABILITY, FOCUS_CAPABILITY,
   HEALTH_CAPABILITY, HEALTH_SLEEP_CAPABILITY, LOCATION_CAPABILITY, MOTION_CAPABILITY, REMINDERS_CAPABILITY,
@@ -414,6 +414,12 @@ export const scrollRow = (children: Node[], style: Style = {}): Node =>
  * window's sideways Scroll comes with this name, not with ScrollX, which the window does not declare.
  */
 export const canBoxFiles = (ctx: BotsCtx): boolean => ctx.can.has(BOX_FILES_CAPABILITY);
+/**
+ * A window whose "/" field still draws the old arrow on its send key (it does not say SendPlane): the server draws the airplane
+ * over that key (ask.ts deskSendFace). The phone's field is the app's own too, but its key is not there until a word is typed and
+ * sits inside the field, so nothing is laid over it: the phone gets the airplane with its over-the-air update.
+ */
+export const needsSendFace = (ctx: BotsCtx): boolean => ctx.client === "desktop" && !ctx.can.has(SEND_PLANE_CAPABILITY);
 
 /** The words under a bot's name (botLine's, as plain text). */
 export function botLineText(bot: LiveBot, idle: string): string {

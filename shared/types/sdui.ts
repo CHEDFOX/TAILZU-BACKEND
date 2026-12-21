@@ -1288,6 +1288,12 @@ export const PASTE_FILES_CAPABILITY = "PasteFiles";
  * its box. The phone needs no name for this: it has drawn all of it since FileUpload and ScrollX.
  */
 export const BOX_FILES_CAPABILITY = "BoxFiles";
+/**
+ * NOT A COMPONENT (the window): its "/" field's own send key is the airplane, and it flies on a send (TAILZU-DESKTOP mention.js
+ * mfFly). A window that does not say it still draws the old arrow there in its own code, so to that window the server draws the
+ * airplane over the key (ask.ts deskSendFace); to one that says it, nothing is drawn over, so its flight shows.
+ */
+export const SEND_PLANE_CAPABILITY = "SendPlane";
 
 // ---------------------------------------------------------------------------
 // 3e. A live page, and the outbox (docs/bots-app.md, "Live views" and "Offline")

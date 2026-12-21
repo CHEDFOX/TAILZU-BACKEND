@@ -43,7 +43,7 @@ import {
   mentionField, hasSpaces, botCard, canMove, when, call, canScrollX,
   card, open, SCREENS, primaryButton, labelled,
   keepDraft, canBoxFiles,
-canRealtimeCall, canStart, canGlyphMotion,
+canRealtimeCall, canStart, canGlyphMotion, needsSendFace,
 } from "../../kit.js";
 import { said } from "../../said.js";
 import { talkLive } from "../../../../botsBots/talkLive.js";
@@ -85,7 +85,7 @@ import { talkRealtimeFor } from "../../../../botsBots/talkLiveSwitch.js";
 import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
-import { askFiles, boxFiles, boxSendKey, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { askFiles, boxFiles, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import type { TurnFile } from "../../../../botsBots/chat.js";
 import { canLink, filePictureUrl, publicOrigin } from "../../../../media/link.js";
 import type { TurnImage } from "../../../../botsBots/chat.js";
@@ -753,6 +753,9 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     const trail = [
       ...(right.length ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(right, foot))] : []),
       ...(inBox ? [when({ all: [noWords, FILES_ON] }, boxSendKey(sendFiles, desk))] : []),
+      // A window that still draws the old arrow on its own key: the airplane over it (ask.ts deskSendFace). Lit as the window
+      // lights its key: for words, or a bot or a person picked.
+      ...(needsSendFace(ctx) ? deskSendFace({ any: [{ truthy: `${DRAFT}.text` }, { truthy: `${DRAFT}.bot` }, { truthy: `${DRAFT}.toId` }] }, inBox ? FILES_ON : undefined) : []),
     ];
     // The window's box with the row in it stands in the page's own column, which shares a fixed height with the thread: told to
     // grow it would grow DOWN over the thread, and a box that clips (as this one does, for the row) may be squeezed to nothing. So
