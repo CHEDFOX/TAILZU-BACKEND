@@ -300,19 +300,18 @@ describe("talking by voice, inside Talk: who gets it", () => {
     }
   });
 
-  it("the voice key: a white face in profile, speaking, on an ink circle, the size of the box's keys, and it taps vTap", async () => {
+  it("the voice key: a white headset with its mic on an ink circle, the size of the box's keys, and it taps vTap", async () => {
     const s = await talk("phone", VOICE_CAN);
     const key = byLabel(s.root!, TALK_KEY)[0]!;
     expect((key.on as Any).onPress).toBe("vTap");
     expect(key.style).toMatchObject({ width: 36, height: 36, borderRadius: 18, backgroundColor: C.ink });
-    // The face is solid white, and so are the two arcs of sound leaving its mouth (glyphs.ts `voiceChat`).
+    // The headset, all of it white: the band, the two cups, the boom and its mic (glyphs.ts `voiceChat`).
     const glyph = nodes(key).find((n) => n.type === "SVG")!;
     expect(glyph.style).toMatchObject({ width: 21, height: 21 });
-    const [face, sound] = (glyph.props as Any).shapes as Any[];
-    expect((glyph.props as Any).shapes).toHaveLength(2);
-    expect(face).toMatchObject({ fill: C.paper, stroke: C.paper });
-    expect(sound).toMatchObject({ stroke: C.paper, linecap: "round" });
-    expect(sound.fill).toBeUndefined();
+    const shapes = (glyph.props as Any).shapes as Any[];
+    expect(shapes).toHaveLength(4);
+    for (const x of shapes) expect(x.stroke).toBe(C.paper);
+    expect(shapes.filter((x) => x.fill === C.paper)).toHaveLength(2);
     // The plain box (40) gets a key its own size.
     const plain = byLabel((await talk("phone", without(["VoiceRealtime", "MentionField"]))).root!, TALK_KEY)[0]!;
     expect(plain.style).toMatchObject({ width: 40, height: 40, borderRadius: 20 });

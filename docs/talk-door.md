@@ -494,8 +494,8 @@ for a bot's chat with "/" commands, and the plain box's own path otherwise.
   tap on the mic closes the card. Blocked in Settings, the line that opens Settings shows instead.
 * Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
 
-**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a white face in
-profile, speaking, on an ink circle (`glyphs.ts` `voiceChat`), the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
+**Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a white headset
+with its mic on an ink circle (`glyphs.ts` `voiceChat`), the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
 what is said as it routes what is typed, and you stay where you are. The thread is still there and keeps up as the conversation is kept on
 it, the box still types and sends, and a compact strip just above the box says what is going on. There is no separate talking
 screen any more (`bots.talk.voice` is gone). It is **live first, with turns as the fallback** (`screens/bots/talkVoice.ts`,

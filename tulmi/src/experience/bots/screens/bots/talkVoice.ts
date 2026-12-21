@@ -272,7 +272,7 @@ export function quietTaps<T>(tree: T): T {
 
 // ===================================================================== what it draws
 
-/** THE VOICE KEY in Talk's box, beside the mic: a face in profile, speaking (glyphs.ts `voiceChat`), white on ink, the size of the box's other keys. It starts the conversation here. */
+/** THE VOICE KEY in Talk's box, beside the mic: a headset with its mic (glyphs.ts `voiceChat`), white on ink, the size of the box's other keys. It starts the conversation here. */
 function voiceKey(size: number): Node {
   return labelled(box([mark("voiceChat", { size: Math.round(size * 21 / 36), color: C.paper, ground: C.ink })], {
     width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,

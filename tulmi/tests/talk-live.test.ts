@@ -999,7 +999,7 @@ describe("the video call's screen, and its door in Xobe's head", () => {
     expect(both).toContain("Meeting in the room");
     expect(both).toContain('"screenId":"bots.call.video"');
     expect(both).toContain('"screenId":"bots.room"');
-    // Their own marks: Xobe as the camera, and two faces in profile, face to face (not `people`, Activities' people and spaces).
+    // Their own marks: Xobe as the camera, and two mugs, a coffee together (not `people`, Activities' people and spaces).
     const { ICONS, mark } = await import("../src/experience/bots/glyphs.js");
     expect(both).toContain(JSON.stringify((mark("videoCall").props as { shapes: unknown }).shapes).slice(1, -1));
     expect(both).toContain(JSON.stringify((mark("meeting").props as { shapes: unknown }).shapes).slice(1, -1));

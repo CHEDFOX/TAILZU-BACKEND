@@ -124,10 +124,9 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *                     the Wall it is the bots who like and answer. `lit` (their own bot liked it): the heart filled, its eyes white.
  *   translate         A on a solid tile over 文 on an outlined one: the words, turned into another script.
  *   videoCall         Xobe as the camera: his head, solid, with its two antennas and his eyes, and a camera's lens on its side.
- *   voiceChat         A face in profile, speaking: the sound leaves its mouth in two arcs. Talking out loud.
- *   meeting           Two faces in profile, face to face: a meeting in person. The same face as the voice chat's, and its mirror,
- *                     so the two read as a pair: one person speaking, two people together. Solid, one bold shape each, so they
- *                     hold at the 21 and 22 px they are drawn at.
+ *   voiceChat         A headset: its band, the two cups, and the boom with its mic. Talking out loud, hands free.
+ *   meeting           Two mugs side by side, steam rising from each: a coffee together, a meeting in person.
+ *                     Real things, solid, one bold shape each, so they hold at the 21 and 22 px they are drawn at.
  */
 export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat";
 const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
@@ -137,16 +136,17 @@ const CALL_HEAD = "M5.8 7.6h6.8a3.4 3.4 0 0 1 3.4 3.4v4.4a3.4 3.4 0 0 1-3.4 3.4H
 const CALL_LENS = "M17.6 11.4l3.3-2.2a.7.7 0 0 1 1.1.6v6.8a.7.7 0 0 1-1.1.6l-3.3-2.2z";
 const CALL_STEMS = "M7 7.6L6.3 5.3M11.4 7.6L12.1 5.3";
 const CALL_EYES = "M6.9 11.8v2.8M11.5 11.8v2.8";
-/**
- * A FACE IN PROFILE, its back edge at `x`, 3.2 to 20.8 down the grid: the crown rounded, then the brow, the nose (it reaches 8.3
- * past the back edge), the lips, the chin, the jaw and the neck; the back and the foot are cut straight, as a bust is. `right`:
- * looking right; else its mirror, looking left.
- */
-const face = (x: number, right: boolean): string => right
-  ? `M${x} 20.8V6.6a3.4 3.4 0 0 1 3.4-3.4h.2c2 0 3.4 1.6 3.4 3.8 0 .8.5 1.6 1.3 2.6.5.6.3 1.2-.5 1.4l-.5.1v1.1l-.5.5.4.7c.2 1.6-.8 2.5-2.4 2.5h-.6V20.8z`
-  : `M${x} 20.8V6.6a3.4 3.4 0 0 0-3.4-3.4h-.2c-2 0-3.4 1.6-3.4 3.8 0 .8-.5 1.6-1.3 2.6-.5.6-.3 1.2.5 1.4l.5.1v1.1l.5.5-.4.7c-.2 1.6.8 2.5 2.4 2.5h.6V20.8z`;
-/** The voice chat: what the face says, two arcs about its mouth. */
-const CHAT_SOUND = "M14.2 9.4a4.6 4.6 0 0 1 0 5.6M17.4 6.8a8.6 8.6 0 0 1 0 10.8";
+/** The voice chat's headset: the band over the head, the two cups, the boom from the right cup, and the mic at its end. */
+const SET_BAND = "M4.6 11.8v-1.6a7.4 7.4 0 0 1 14.8 0v1.6";
+const SET_CUPS = "M4.5 10.8h.4a1.9 1.9 0 0 1 1.9 1.9v3.2a1.9 1.9 0 0 1-1.9 1.9h-.4a1.9 1.9 0 0 1-1.9-1.9v-3.2a1.9 1.9 0 0 1 1.9-1.9z"
+  + "M19.1 10.8h.4a1.9 1.9 0 0 1 1.9 1.9v3.2a1.9 1.9 0 0 1-1.9 1.9h-.4a1.9 1.9 0 0 1-1.9-1.9v-3.2a1.9 1.9 0 0 1 1.9-1.9z";
+const SET_BOOM = "M19.3 17.8v.4a2.6 2.6 0 0 1-2.6 2.6h-2.4";
+const SET_MIC = "M12.1 19.2h1a1.5 1.5 0 0 1 0 3h-1a1.5 1.5 0 0 1 0-3z";
+/** The meeting's two mugs: their bodies, the handle on the outer side of each, and the steam over each. */
+const MUGS = "M5.4 10.8h3.4a1.8 1.8 0 0 1 1.8 1.8v6a1.8 1.8 0 0 1-1.8 1.8H5.4a1.8 1.8 0 0 1-1.8-1.8v-6a1.8 1.8 0 0 1 1.8-1.8z"
+  + "M15.2 10.8h3.4a1.8 1.8 0 0 1 1.8 1.8v6a1.8 1.8 0 0 1-1.8 1.8h-3.4a1.8 1.8 0 0 1-1.8-1.8v-6a1.8 1.8 0 0 1 1.8-1.8z";
+const MUG_HANDLES = "M3.6 13H2.8a1.6 1.6 0 0 0-1.6 1.6v1.2a1.6 1.6 0 0 0 1.6 1.6h.8M20.4 13h.8a1.6 1.6 0 0 1 1.6 1.6v1.2a1.6 1.6 0 0 1-1.6 1.6h-.8";
+const MUG_STEAM = "M7.1 4.2c-1 1.1 1 2 0 3.6M16.9 4.2c-1 1.1 1 2 0 3.6";
 const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
 
 function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
@@ -164,8 +164,8 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
       line(tile(9.5, 9.5), { fill: ink }), line("M12.7 18.9l2.8-6.4 2.8 6.4M13.7 16.8h3.6", { stroke: ground, strokeWidth: weight - 0.2 }),
     ];
     case "videoCall": return [line(CALL_STEMS, { strokeWidth: 1.6 }), dot(6.2, 4.6, 1.05), dot(12.2, 4.6, 1.05), solid(CALL_HEAD), solid(CALL_LENS), cut(CALL_EYES, 2)];
-    case "voiceChat": return [solid(face(2.6, true), 0.9), line(CHAT_SOUND, { strokeWidth: weight + 0.2 })];
-    case "meeting": return [solid(face(1.9, true), 0.9), solid(face(22.1, false), 0.9)];
+    case "voiceChat": return [line(SET_BAND, { strokeWidth: weight + 0.3 }), solid(SET_CUPS, 0.8), line(SET_BOOM, { strokeWidth: weight - 0.1 }), solid(SET_MIC, 0.4)];
+    case "meeting": return [solid(MUGS, 0.6), line(MUG_HANDLES, { strokeWidth: weight - 0.2 }), line(MUG_STEAM, { strokeWidth: weight - 0.2 })];
   }
 }
 
