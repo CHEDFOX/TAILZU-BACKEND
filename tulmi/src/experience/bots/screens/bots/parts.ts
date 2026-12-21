@@ -12,7 +12,7 @@ import {
   call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces, mentionField, canScrollX, canBoxFiles,
   keepDraft,
-  when,
+  when, canGlyphMotion, needsSendFace,
 } from "../../kit.js";
 import { verbatim } from "../../../verbatim.js";
 import { shareTo } from "../../shareAction.js";
@@ -21,7 +21,7 @@ import { said } from "../../said.js";
 import { showNodes } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import { GAP_MS } from "../../../../botsBots/sessions.js";
-import { boxFiles, boxSendKey, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { boxFiles, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import { canRecord, canUpload, micAsk, micKeys, pasteAdd, uploadChip } from "../../media.js";
 import { canPasteFiles, copyableWords, copyWords, plainWords, selectable } from "../../copy.js";
 
@@ -157,14 +157,14 @@ export function inputBox(children: Node[], o: { ink?: boolean; radius?: number; 
  * it fills the rest of it (inputBox `grow`); without it the box was as wide as its placeholder and the bar stopped a third
  * of the way across the window.
  */
-export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps; empty?: Node[]; files?: { top: Node; on: Condition } } = {}): Node {
+export function sendField(id: string, path: string, placeholder: string, send: ActionRef, o: { /** The send key's plane lands and takes off (kit.ts roundButton `fly`). */ fly?: boolean; radius?: number; desk?: boolean; grow?: boolean; onPasteFiles?: ActionRef; lead?: Node[]; keep?: DraftKeepProps; empty?: Node[]; files?: { top: Node; on: Condition } } = {}): Node {
   // `files`: what is on the message, drawn inside the box (`top`, ask.ts boxFiles), and when there is some (`on`). Then a
   // photo on its own is a message: with no words, send sends the files, where it would otherwise ask for words first.
   const filled = ifFilled(path, send);
   const go: ActionRef = o.files ? { kind: "condition", if: { all: [{ falsy: path }, o.files.on] }, then: send, else: filled } : filled;
   // `lead`: a key inside the box at its left (Talk's insert key), so the box can run the whole width.
   const lead = o.lead ?? [];
-  const sendKey = roundButton("send", go, { size: 40, label: "Send" });
+  const sendKey = roundButton("send", go, { size: 40, label: "Send", fly: !!o.fly });
   // `empty`: what stands where send is while the box is empty (the mic: media.ts micKeys); send comes back with the first word,
   // or with the first file on the message.
   const sends: Condition = o.files ? { any: [{ truthy: path }, o.files.on] } : { truthy: path };
@@ -530,13 +530,15 @@ export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: 
       : [];
     // The first picture lines up with the words (14 in); the window's "/" field pads its words less from its top, so its row
     // keeps a little room under it rather than reaching into the field's.
-    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic, ...filesSend], {
+    // A window that still draws the old arrow on its own key: the airplane over it (ask.ts deskSendFace).
+    const face = needsSendFace(ctx) ? deskSendFace({ any: [{ truthy: box }, { truthy: `${SAY_DRAFT}.bot` }] }, inBox ? FILES_ON : undefined) : [];
+    field = inputBox([col([words], { flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...mic, ...filesSend, ...face], {
       radius: 24, pad: 4, grow: true, ...(inBox ? { top: boxFiles({ scroll, left: 14, under: desk ? 0 : -6 }) } : {}),
     });
   } else {
     field = sendField("say", "say", hint, sendToBot(slug, "say", then, ctx, { attach: up, ...(inBox ? { sizes: true } : {}) }),
       {
-        desk: isDesk(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`), ...(mics ? { empty: micKeys(box, { size: 40 }) } : {}),
+        desk: isDesk(ctx), fly: canGlyphMotion(ctx), grow: insertKey(ctx, "say").length > 0, ...(pasteAct ? { onPasteFiles: pasteAct } : {}), ...keepDraft(ctx, `chat.${slug}`), ...(mics ? { empty: micKeys(box, { size: 40 }) } : {}),
         // The first picture 2 short of the words, as on the phone: the window's words are 22 in, the phone's 18.
         ...(inBox ? { files: { top: boxFiles({ scroll, left: desk ? 20 : 16, under: 6 }), on: FILES_ON } } : {}),
       });

@@ -91,13 +91,30 @@ function blip(ctx: BotsCtx, mood?: Mood): Node {
  * THE CAMERA, ON BY ITSELF (a build with CameraEvery and SendFile): a small view of what the phone sees, a picture every few seconds
  * sent to the call (`?auto=1`), where only the latest is kept and Xobe sees it when it looks (botsBots/talkLive.ts wantToSee). The back
  * camera first (where they are), a tap to turn it round. Without the camera allowed: a card to allow it, in its place.
+ *
+ * TURNING THE CAMERA ROUND STOPS THE PICTURES FIRST. On the iPhone a picture asked for while the camera is changing lens takes the
+ * app down: the system raises an exception there that nothing in the app can catch (TestFlight 8.9.3 (91): a turn landed on one of
+ * the five-second pictures). So the turn is a sequence, and it is all the server's, which is why every build in people's hands has
+ * it with a deploy alone: the pictures stop (`every` goes to 0, which the camera reads as none), a moment later the camera turns,
+ * and a moment after that the pictures start again. The app's timer starts afresh when they do, so the first picture after a turn
+ * is a whole CAMERA_EVERY_MS away, long after the new lens is in. A second tap while a turn is on does nothing.
  */
 function cameraView(): Node {
-  const flip: ActionSpec = { kind: "condition", if: { eq: [P("facing"), "front"] }, then: setState(P("facing"), "back"), else: setState(P("facing"), "front") } as ActionSpec;
+  const turn: ActionSpec = { kind: "condition", if: { eq: [P("facing"), "front"] }, then: setState(P("facing"), "back"), else: setState(P("facing"), "front") } as ActionSpec;
+  const wait = (ms: number): ActionSpec => ({ kind: "delay", ms }) as ActionSpec;
+  const flip: ActionSpec = {
+    kind: "condition", if: { falsy: P("turning") },
+    then: { kind: "sequence", actions: [
+      setState(P("turning"), true), setState(P("every"), 0), wait(CAMERA_STOP_MS),
+      turn, wait(CAMERA_TURN_MS),
+      setState(P("every"), CAMERA_EVERY_MS), setState(P("turning"), false),
+    ] },
+  } as ActionSpec;
   const cam: Node = {
     type: "Camera",
     props: { mode: "photo", everyMs: CAMERA_EVERY_MS, quality: 0.5, facing: "back" },
-    bind: { facing: P("facing") },
+    // `every`: the pictures' own switch, so a turn can stop them (0) and start them again.
+    bind: { facing: P("facing"), everyMs: P("every") },
     on: { onComplete: { kind: "sendFile", uri: "$event.uri", path: `${VIDEO}/frame?auto=1` } as ActionSpec },
     style: { width: 132, height: 176, borderRadius: 18, overflow: "hidden", backgroundColor: C.surface },
     children: [col([
@@ -111,6 +128,10 @@ function cameraView(): Node {
 }
 /** How often the camera takes a picture by itself during the call. */
 export const CAMERA_EVERY_MS = 5000;
+/** A turn of the camera: after the pictures stop, before the turn (the app draws the stop, and a picture just asked for is on its way). */
+export const CAMERA_STOP_MS = 150;
+/** And after the turn, before the pictures start again. Their first is then CAMERA_EVERY_MS later. */
+export const CAMERA_TURN_MS = 700;
 
 /** The steps Xobe put on the screen, numbered. */
 function guide(view: TalkView): Node[] {
@@ -156,7 +177,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
   }, "cEnd"), "End the call");
   return page(ctx, { noWake: true,
     title: "Video call", back: true, live: [botTopic("talk")],
-    state: { c: { phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false } },
+    state: { c: { phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false, every: CAMERA_EVERY_MS, turning: false } },
     actions: actions(ctx),
     body: [
       title("Video call with Xobe", { size: 22 }),

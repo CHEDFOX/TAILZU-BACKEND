@@ -29,7 +29,7 @@
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../shared/types/sdui.js";
 import {
   askAction, botCard, box, C, canBoxFiles, canMove, type Client, col, FACE, icon, labelled, meta, micKey, open, RADIUS, roundButton,
-  grow, row, SCREENS, scrollRow, sectionLabel, seq, shapes, statusMark, text, when, type BotsCtx,
+  grow, row, SCREENS, scrollRow, sectionLabel, seq, statusMark, text, when, type BotsCtx,
 } from "./kit.js";
 import { askMoment } from "./askMoment.js";
 import { cardBack } from "./screens/firstRun/parts.js";
@@ -338,11 +338,11 @@ export const FILES_ON = anyOnAsk;
 /**
  * THE BOX'S SEND, FOR A MESSAGE THAT IS ONLY FILES. A photo on its own is a message, but the apps' "/" box shows its own send
  * arrow only once a word is typed (MentionField: `canSend`, words or a shared thing), and nothing tells it about files. So while
- * there are files and no words, this stands where the keys stand, the same size and look as the field's own arrow, and the two
- * never show at once.
+ * there are files and no words, this stands where the keys stand, the same size and look as the field's own send (the airplane,
+ * glyphs.ts `send`), and the two never show at once.
  */
 export function boxSend(send: ActionRef, size = 36): Node {
-  return labelled(box([shapes([{ d: "M12 19V6M6.5 11.5L12 6l5.5 5.5", stroke: C.paper, strokeWidth: 2.2, linecap: "round", linejoin: "round" }], { size: Math.round(size / 2) })], {
+  return labelled(box([icon("send", { size: Math.round(size * 20 / 36), color: C.paper })], {
     width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, send), "Send");
 }
@@ -358,6 +358,29 @@ export function boxSendKey(send: ActionRef, desk = false): Node {
   return desk
     ? col([boxSend(send)], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center" })
     : col([boxSend(send)], { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 });
+}
+
+/** The window's own send key while its box is empty: ink at 18% on the box's white (TAILZU-DESKTOP app.html .tz-mf-send). */
+const SEND_FAINT = "#d3d3d3";
+
+/**
+ * THE AIRPLANE OVER THE WINDOW'S OWN SEND KEY, FROM THE SERVER (for a window that does not say SendPlane: kit.ts needsSendFace).
+ *
+ * The window's "/" field draws its send key in its own code, and in every build before SendPlane that key is an arrow. A new
+ * glyph there would be a release. So the server draws the key's face over it instead: the same 36 circle in the same place
+ * (boxSendKey's: 8 in from the row's right, centred), opaque, so the arrow under it is not seen. It takes no taps
+ * (`pointerEvents: none`): a click goes through to the window's own key, which sends as it always has, "@" names and all.
+ * It is not a button and has no name, so the window's rule that hides one send beside another does not see it.
+ *
+ * `words`: when the window's key is lit (something to send). Ink then; else the key's own faint grey. `files`: where the box's
+ * own send stands instead (files and no words, boxSendKey): nothing is drawn then.
+ */
+export function deskSendFace(words: Condition, files?: Condition): Node[] {
+  const face = (lit: boolean): Node => col([box([icon("send", { size: 20, color: C.paper })], {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: lit ? C.ink : SEND_FAINT, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  })], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center", pointerEvents: "none" });
+  const empty: Condition = files ? { all: [{ not: words }, { not: files }] } : { not: words };
+  return [when(words, face(true)), when(empty, face(false))];
 }
 
 /**

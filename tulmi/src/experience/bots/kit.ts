@@ -32,7 +32,7 @@ import {
 import { FONT_BRICOLAGE_CAPABILITY, PERSON_BOT_COMPONENT, type PersonBotProps } from "../../../../shared/types/sdui.js";
 import { BOT_CALL_CAPABILITY, VOICE_REALTIME_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { BOT_PEEK_CAPABILITY, type BotPeekProps } from "../../../../shared/types/sdui.js";
-import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY } from "../../../../shared/types/sdui.js";
+import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY, SEND_PLANE_CAPABILITY } from "../../../../shared/types/sdui.js";
 import {
   ARRIVAL_CAPABILITY, CALENDAR_ADD_CAPABILITY, CALENDAR_READ_CAPABILITY, CONTACT_PICK_CAPABILITY, FOCUS_CAPABILITY,
   HEALTH_CAPABILITY, HEALTH_SLEEP_CAPABILITY, LOCATION_CAPABILITY, MOTION_CAPABILITY, REMINDERS_CAPABILITY,
@@ -51,7 +51,7 @@ import { SCREENS } from "./ids.js";
 import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
 export { C, PALETTE_HEX, botLook, BUILTIN_SLUGS, type BotLook } from "./palette.js";
-export { icon, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark, ICONS, type IconName, type Mark, type TabId } from "./glyphs.js";
+export { icon, mark, movingMark, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark, ICONS, type IconName, type Mark, type TabId } from "./glyphs.js";
 export { blipUrl, headUrl, BLIP_POSES, type BlipPose } from "./art.js";
 export { SCREENS, botRoute } from "./ids.js";
 export { percent, whenWords } from "../../you/usage.js";
@@ -414,6 +414,12 @@ export const scrollRow = (children: Node[], style: Style = {}): Node =>
  * window's sideways Scroll comes with this name, not with ScrollX, which the window does not declare.
  */
 export const canBoxFiles = (ctx: BotsCtx): boolean => ctx.can.has(BOX_FILES_CAPABILITY);
+/**
+ * A window whose "/" field still draws the old arrow on its send key (it does not say SendPlane): the server draws the airplane
+ * over that key (ask.ts deskSendFace). The phone's field is the app's own too, but its key is not there until a word is typed and
+ * sits inside the field, so nothing is laid over it: the phone gets the airplane with its over-the-air update.
+ */
+export const needsSendFace = (ctx: BotsCtx): boolean => ctx.client === "desktop" && !ctx.can.has(SEND_PLANE_CAPABILITY);
 
 /** The words under a bot's name (botLine's, as plain text). */
 export function botLineText(bot: LiveBot, idle: string): string {
@@ -622,6 +628,11 @@ export const hasBlock = (ctx: BotsCtx, block: BlockName): boolean => !!ctx.block
  * page it always had, byte for byte.
  */
 export const canTabMotion = (ctx: BotsCtx): boolean => ctx.client === "phone" && hasBlock(ctx, "motion");
+/**
+ * The same phone gets the marks that move (glyphs.ts movingMark): the call's and the voice key's eyes blink, the meeting's mugs
+ * steam and toast. Every other client gets the still marks, byte for byte.
+ */
+export const canGlyphMotion = (ctx: BotsCtx): boolean => canTabMotion(ctx);
 
 /** The window whose one key talks to the bot on screen while X0 is in front (ScreenResponse.talkTo). */
 export const canDeskTalk = (ctx: BotsCtx): boolean => ctx.client === "desktop" && canVoice(ctx) && ctx.can.has(DESK_TALK_TO_CAPABILITY);
@@ -986,14 +997,51 @@ export const secondaryButton = (l: string, onPress: ActionRef | undefined, o: Om
 export const quietButton = (l: string, onPress: ActionRef | undefined, o: Omit<ButtonOpts, "kind"> = {}): Node => button(l, onPress, { ...o, kind: "quiet" });
 
 /** A round ink button with a white icon (the mic, send). */
-export function roundButton(name: IconName, onPress: ActionRef | undefined, o: { size?: number; label?: string; light?: boolean } = {}): Node {
+export function roundButton(name: IconName, onPress: ActionRef | undefined, o: { size?: number; label?: string; light?: boolean; fly?: boolean } = {}): Node {
   const s = o.size ?? 48;
-  const b = box([icon(name, { size: 20, color: o.light ? C.ink : C.paper })], {
+  const color = o.light ? C.ink : C.paper;
+  const flies = name === "send" && !!o.fly && onPress !== undefined;
+  const b = box(flies ? sendPlanes(s, color) : [icon(name, { size: 20, color })], {
     width: s, height: s, borderRadius: s / 2, alignItems: "center", justifyContent: "center", flexShrink: 0,
     backgroundColor: o.light ? C.paper : C.ink, ...(o.light ? { borderWidth: 1, borderColor: C.line } : {}),
-  }, onPress);
+    // The key is the runway: it cuts the plane off at its rim.
+    ...(flies ? { overflow: "hidden" } : {}),
+  }, flies ? afterTakeOff(onPress!) : onPress);
   return o.label ? labelled(b, o.label) : b;
 }
+
+/**
+ * THE SEND KEY'S PLANE FLIES (`roundButton("send", …, { fly: true })`, for a phone that plays the motion block: canGlyphMotion).
+ * The same flight as the "/" field's own key, which the app draws (TAILZU-FRONTEND SendPlane.tsx):
+ *
+ *   landing    the key arrives (the first word typed) and the plane comes in from under its foot and rolls to a stop at the
+ *              middle, slowing all the way, a touch bigger at first.
+ *   take-off   a tap: the plane runs up and out over the key's top, quickening and growing a little, and the words are sent
+ *              when it has left, SEND_TAKEOFF_MS later. The page's state says a take-off is on (SEND_FLYING); a second tap
+ *              meanwhile does nothing. Where the words stay (nothing was sent) the plane lands again.
+ *
+ * Two planes, one shown at a time: each plays its flight once as it arrives (the motion block's `enter`), so no client code is
+ * needed. Reduce Motion folds both into a cross-fade on the phone.
+ */
+export const SEND_FLYING = "sendFlying";
+export const SEND_TAKEOFF_MS = 210;
+const SEND_LAND_S = 0.9;
+function sendPlanes(key: number, color: string): Node[] {
+  const far = Math.round((key * 30) / 36), near = 1.16;
+  const plane = icon("send", { size: 20, color });
+  const land = { enter: { translateY: { k: [[0, far], [SEND_LAND_S, 0, [0.22, 0.61, 0.36, 1]]] }, scale: { k: [[0, near], [SEND_LAND_S, 1, [0.22, 0.61, 0.36, 1]]] } } };
+  const off = { enter: { translateY: { k: [[0, 0], [SEND_TAKEOFF_MS / 1000, -far, "in"]] }, scale: { k: [[0, 1], [SEND_TAKEOFF_MS / 1000, near, "in"]] } } };
+  return [
+    { ...plane, motion: land as never, visibleIf: { falsy: SEND_FLYING } },
+    { ...plane, motion: off as never, visibleIf: { truthy: SEND_FLYING } },
+  ];
+}
+const afterTakeOff = (send: ActionRef): ActionSpec => ({
+  kind: "condition", if: { falsy: SEND_FLYING },
+  then: { kind: "sequence", actions: [
+    { kind: "setState", path: SEND_FLYING, value: true }, { kind: "delay", ms: SEND_TAKEOFF_MS }, send, { kind: "setState", path: SEND_FLYING, value: false },
+  ] },
+});
 
 /** The keyboard's mic key, in the app: the same round window with the bot peeking in (glyphs.ts peekKey). */
 export function micKey(onPress: ActionRef | undefined, o: { size?: number; label?: string } = {}): Node {

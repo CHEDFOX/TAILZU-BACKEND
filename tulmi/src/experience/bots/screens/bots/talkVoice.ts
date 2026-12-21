@@ -42,7 +42,7 @@
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, box, canCall, canRealtimeCall, canVoice, card, col, icon, labelled, liveWords, primaryButton, row, seq, shapes,
+  type BotsCtx, C, box, canCall, canRealtimeCall, canVoice, card, col, icon, labelled, liveWords, mark, movingMark, primaryButton, row, seq, canGlyphMotion,
   statusMark, text, voiceCall, voiceCallSet, voiceLive, voiceStop, when,
 } from "../../kit.js";
 import { MIC_ASK } from "../../media.js";
@@ -123,7 +123,7 @@ export function talkVoice(ctx: BotsCtx, o: { live: boolean }): TalkVoice | null 
       },
     },
     actions: rt ? liveActions(ctx, w) : turnActions(ctx, w),
-    key: (size) => voiceKey(size),
+    key: (size) => voiceKey(size, canGlyphMotion(ctx)),
     above: [micCard(w), strip(ctx, w, rt)],
   };
 }
@@ -272,12 +272,13 @@ export function quietTaps<T>(tree: T): T {
 
 // ===================================================================== what it draws
 
-/** The soundwave: five bold white strokes, round at the ends, on an ink disc. */
-const WAVE = ["M2.2 10L2.2 14", "M7.1 7L7.1 17", "M12 4L12 20", "M16.9 7L16.9 17", "M21.8 10L21.8 14"];
-
-/** THE VOICE KEY in Talk's box, beside the mic: a soundwave on ink, the size of the box's other keys. It starts the conversation here. */
-function voiceKey(size: number): Node {
-  return labelled(box([shapes(WAVE.map((d) => ({ d, stroke: C.paper, strokeWidth: 3, linecap: "round" as const })), { size: Math.round(size * 21 / 36) })], {
+/**
+ * THE VOICE KEY in Talk's box, beside the mic: a bot wearing a headset (glyphs.ts `voiceChat`), white on ink, the size of the box's
+ * other keys. It starts the conversation here. `alive`: a phone that plays the motion block, where his eyes blink now and then.
+ */
+function voiceKey(size: number, alive: boolean): Node {
+  const glyph = { size: Math.round(size * 21 / 36), color: C.paper, ground: C.ink };
+  return labelled(box([alive ? movingMark("voiceChat", glyph) : mark("voiceChat", glyph)], {
     width: size, height: size, borderRadius: size / 2, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, "vTap"), "Talk by voice");
 }

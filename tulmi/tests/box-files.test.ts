@@ -344,14 +344,47 @@ describe("the files, their pictures and their sizes stay in step", () => {
 
 // ===================================================================== the box's send
 
+describe("the airplane over the window's own send key, from the server", () => {
+  it("a window that still draws the arrow gets the key's face laid over it: opaque, in the key's place, and it takes no taps", async () => {
+    const { deskSendFace } = await import("../src/experience/bots/ask.js");
+    const words = { truthy: "draft.text" } as const;
+    const [lit, faint] = deskSendFace(words, FILES_ON);
+    expect(lit!.visibleIf).toEqual(words);
+    expect(faint!.visibleIf).toEqual({ all: [{ not: words }, { not: FILES_ON }] });
+    for (const [n, ground] of [[lit!, "#0a0a0a"], [faint!, "#d3d3d3"]] as const) {
+      // Where boxSendKey stands (the window's own key is under it), and a click goes through to that key.
+      expect(n.style).toMatchObject({ position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center", pointerEvents: "none" });
+      const disc = n.children![0]!;
+      expect(disc.style).toMatchObject({ width: 36, height: 36, borderRadius: 18, backgroundColor: ground });
+      expect(disc.children![0]!.props).toMatchObject({ fill: "#ffffff" });
+      // Not a button and not named: the window hides its own key beside a "Send" button, and must not hide it for this.
+      const text = JSON.stringify(n);
+      expect(text).not.toContain("accessibilityLabel");
+      expect(text).not.toContain("onPress");
+    }
+    // Without files in the box there is nothing else to stand aside for.
+    expect(deskSendFace(words)[1]!.visibleIf).toEqual({ not: words });
+  });
+
+  it("only a window that does not say SendPlane is sent it; a window that does, and every phone, is not", async () => {
+    const faces = (root: Node): number => nodes(root).filter((n) => (n.style as Any)?.pointerEvents === "none" && (n.style as Any)?.right === 8).length;
+    expect(faces((await talk("desktop", without([]))).root!)).toBe(0);
+    expect(faces((await talk("desktop", without(["SendPlane"]))).root!)).toBe(2);
+    expect(faces((await talk("phone", without(["SendPlane"]))).root!)).toBe(0);
+  });
+});
+
 describe("a photo on its own is a message", () => {
   const filesNoWords = (path: string) => ({ all: [{ falsy: path }, FILES_ON] });
 
-  it("the box's send has the field's own arrow's size and look", () => {
+  it("the box's send has the field's own send's size and look: the airplane, solid white, 20 across on a 36 ink key", async () => {
     const k = boxSend({ kind: "refresh" });
     expect(label(k)).toBe("Send");
-    expect(k.style).toMatchObject({ width: 36, height: 36, borderRadius: 18 });
-    expect(JSON.stringify(k)).toContain("M12 19V6M6.5 11.5L12 6l5.5 5.5");
+    expect(k.style).toMatchObject({ width: 36, height: 36, borderRadius: 18, backgroundColor: "#0a0a0a" });
+    const { ICONS } = await import("../src/experience/bots/glyphs.js");
+    const glyph = k.children![0]!;
+    expect(glyph.props).toMatchObject({ d: ICONS.send, fill: "#ffffff", stroke: "#ffffff" });
+    expect(glyph.style).toMatchObject({ width: 20, height: 20 });
   });
 
   it("Talk's \"/\" box: only with files and no words, sending the files; the mic and the voice key stand only with neither", async () => {

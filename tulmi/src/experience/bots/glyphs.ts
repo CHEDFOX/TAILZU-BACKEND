@@ -6,7 +6,7 @@
  * and move: a working bot's dot breathes, the tab icons pop and draw when their tab opens. Reduce Motion stops
  * all of it on both clients; the states still read, because shape and colour carry them (STYLE.md).
  */
-import type { Node, SvgShape } from "../../../../shared/types/sdui.js";
+import type { MotionEase, MotionKey, Node, NodeMotion, SvgShape } from "../../../../shared/types/sdui.js";
 
 /** The greys and the ink (STYLE.md: colour belongs only to bots). */
 const INK = "#0a0a0a";
@@ -38,7 +38,10 @@ export const ICONS = {
   mic: rect(9, 3, 6, 11, 3) + "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
   // A speaker with two waves: Play, in Babbl's lessons.
   speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11",
-  send: "M12 19V5M6 11l6-6 6 6",
+  // SEND: an airplane seen from straight above, nose up, its wings swept back. The one SOLID glyph here (`SOLID`, below): a plane
+  // drawn as an outline closes up at the 12 to 20 px it is drawn at. The "/" field's own send is the same path in each app
+  // (the phone's MentionField.tsx, the window's mention.js): change the three together.
+  send: "M12 1.8c1 0 1.6 1.4 1.6 3.2v4l8 6.6v1.9l-8-2.9-.3 4 2.7 2.3v1.3L12 21.2l-4 1v-1.3l2.7-2.3-.3-4-8 2.9v-1.9l8-6.6V5c0-1.8.6-3.2 1.6-3.2z",
   person: circ(12, 8, 4) + "M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
   // Two people: one in front a little left of centre, and a second behind on the right of whom only the near side shows
   // (half a head and one shoulder), so it still reads as two at 20 px. Your people and spaces, in Activities' header.
@@ -96,13 +99,18 @@ export interface IconOpts {
   label?: string;
 }
 
-/** A line icon. Plain `SVG` with one path: every build draws it. */
+/** The glyphs that are filled, not drawn as a line: their thin edge only rounds their corners, whatever `weight` is asked. */
+const SOLID: ReadonlySet<IconName> = new Set<IconName>(["send"]);
+const SOLID_EDGE = 1.2;
+
+/** A line icon (or one of the few solid ones). Plain `SVG` with one path: every build draws it. */
 export function icon(name: IconName, o: IconOpts = {}): Node {
   const size = o.size ?? 24;
+  const color = o.color ?? INK, solid = SOLID.has(name);
   return {
     type: "SVG",
     props: {
-      viewBox: "0 0 24 24", d: ICONS[name], fill: "none", stroke: o.color ?? INK, strokeWidth: o.weight ?? 1.9,
+      viewBox: "0 0 24 24", d: ICONS[name], fill: solid ? color : "none", stroke: color, strokeWidth: solid ? SOLID_EDGE : o.weight ?? 1.9,
       strokeLinecap: "round", strokeLinejoin: "round", ...(o.label ? { accessibilityLabel: o.label } : {}),
     },
     style: { width: size, height: size, flexShrink: 0 },
@@ -115,18 +123,46 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *   like, comment     the Wall's card (wallParts.ts): a heart and a round speech bubble, each with Blip's two eyes, because on
  *                     the Wall it is the bots who like and answer. `lit` (their own bot liked it): the heart filled, its eyes white.
  *   translate         A on a solid tile over 文 on an outlined one: the words, turned into another script.
- *   videoCall         Xobe's head: the corners of a camera's frame round Xobe's face, two eyes and a smile.
- *   meeting           Xobe's head: the same corners round a voice, the room's conversation caught. One family with the call.
+ *   videoCall         Xobe as the camera: his head, solid, with its two antennas and his eyes, and a camera's lens on its side.
+ *   voiceChat         A bot wearing a headset: the band over his head, the two cups at his ears, the boom and its mic, and
+ *                     his two eyes. Talking with him out loud, hands free.
+ *   meeting           Two mugs side by side, steam rising from each: a coffee together, a meeting in person.
+ *                     Real things, solid, one bold shape each, so they hold at the 21 and 22 px they are drawn at.
+ *
+ * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
-export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting";
+export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat";
 const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
 const MARK_BUBBLE = "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z";
-const MARK_CORNERS = "M3 8.5V6a3 3 0 0 1 3-3h2.5M15.5 3H18a3 3 0 0 1 3 3v2.5M21 15.5V18a3 3 0 0 1-3 3h-2.5M8.5 21H6a3 3 0 0 1-3-3v-2.5";
+/** The call: the head (a camera's body), the lens on its right side, the antennas' stems and knobs, and where the eyes are cut. */
+const CALL_HEAD = "M5.8 7.6h6.8a3.4 3.4 0 0 1 3.4 3.4v4.4a3.4 3.4 0 0 1-3.4 3.4H5.8a3.4 3.4 0 0 1-3.4-3.4V11a3.4 3.4 0 0 1 3.4-3.4z";
+const CALL_LENS = "M17.6 11.4l3.3-2.2a.7.7 0 0 1 1.1.6v6.8a.7.7 0 0 1-1.1.6l-3.3-2.2z";
+const CALL_STEMS = "M7 7.6L6.3 5.3M11.4 7.6L12.1 5.3";
+const CALL_EYES = "M6.9 11.8v2.8M11.5 11.8v2.8";
+/** The voice chat's headset: the band, the two cups, the boom from the right cup, the mic at its end; and the bot in it: his head and his eyes. */
+const SET_BAND = "M4.6 11.8v-1.6a7.4 7.4 0 0 1 14.8 0v1.6";
+const SET_CUPS = "M4.5 10.8h.4a1.9 1.9 0 0 1 1.9 1.9v3.2a1.9 1.9 0 0 1-1.9 1.9h-.4a1.9 1.9 0 0 1-1.9-1.9v-3.2a1.9 1.9 0 0 1 1.9-1.9z"
+  + "M19.1 10.8h.4a1.9 1.9 0 0 1 1.9 1.9v3.2a1.9 1.9 0 0 1-1.9 1.9h-.4a1.9 1.9 0 0 1-1.9-1.9v-3.2a1.9 1.9 0 0 1 1.9-1.9z";
+const SET_BOOM = "M19.3 17.8v.4a2.6 2.6 0 0 1-2.6 2.6h-2.4";
+const SET_MIC = "M12.1 19.2h1a1.5 1.5 0 0 1 0 3h-1a1.5 1.5 0 0 1 0-3z";
+const SET_HEAD = "M10.9 6h2.2a3.6 3.6 0 0 1 3.6 3.6v4.4a3.6 3.6 0 0 1-3.6 3.6h-2.2a3.6 3.6 0 0 1-3.6-3.6V9.6A3.6 3.6 0 0 1 10.9 6z";
+const SET_EYES = "M10.2 10.6v2.2M13.8 10.6v2.2";
+/** The meeting's two mugs, left and right: the body, the handle on its outer side, and the steam over it. */
+const MUG = {
+  body: ["M5.4 10.8h3.4a1.8 1.8 0 0 1 1.8 1.8v6a1.8 1.8 0 0 1-1.8 1.8H5.4a1.8 1.8 0 0 1-1.8-1.8v-6a1.8 1.8 0 0 1 1.8-1.8z",
+    "M15.2 10.8h3.4a1.8 1.8 0 0 1 1.8 1.8v6a1.8 1.8 0 0 1-1.8 1.8h-3.4a1.8 1.8 0 0 1-1.8-1.8v-6a1.8 1.8 0 0 1 1.8-1.8z"],
+  handle: ["M3.6 13H2.8a1.6 1.6 0 0 0-1.6 1.6v1.2a1.6 1.6 0 0 0 1.6 1.6h.8", "M20.4 13h.8a1.6 1.6 0 0 1 1.6 1.6v1.2a1.6 1.6 0 0 1-1.6 1.6h-.8"],
+  steam: ["M7.1 4.2c-1 1.1 1 2 0 3.6", "M16.9 4.2c-1 1.1 1 2 0 3.6"],
+} as const;
 const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
 
 function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
   const line = (d: string, o: Partial<SvgShape> = {}): SvgShape => ({ d, stroke: ink, strokeWidth: weight, linecap: "round", linejoin: "round", ...o });
   const dot = (x: number, y: number, r: number, fill = ink): SvgShape => ({ circle: [x, y, r], fill });
+  /** A solid shape; its thin outline rounds its corners. */
+  const solid = (d: string, edge = 1.4): SvgShape => ({ d, fill: ink, stroke: ink, strokeWidth: edge, linecap: "round", linejoin: "round" });
+  /** What is cut out of a solid: a line in the ground's colour. */
+  const cut = (d: string, width: number): SvgShape => ({ d, stroke: ground, strokeWidth: width, linecap: "round", linejoin: "round" });
   switch (name) {
     case "like": return [line(MARK_HEART, lit ? { fill: ink } : {}), dot(9.4, 11.4, 1.2, lit ? ground : ink), dot(14.6, 11.4, 1.2, lit ? ground : ink)];
     case "comment": return [line(MARK_BUBBLE), dot(9.2, 11.3, 1.2), dot(14.8, 11.3, 1.2)];
@@ -134,8 +170,13 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
       line(tile(2.5, 2.5)), line("M5.3 6.4h6.4M8.5 5v1.4M10.5 6.4c-.6 2.3-2 3.9-4.2 4.8M6.8 8c.8 1.3 2 2.3 3.7 2.9"),
       line(tile(9.5, 9.5), { fill: ink }), line("M12.7 18.9l2.8-6.4 2.8 6.4M13.7 16.8h3.6", { stroke: ground, strokeWidth: weight - 0.2 }),
     ];
-    case "videoCall": return [line(MARK_CORNERS), dot(9.4, 10.8, 1.35), dot(14.6, 10.8, 1.35), line("M9.1 14.4c1.7 1.6 4.1 1.6 5.8 0")];
-    case "meeting": return [line(MARK_CORNERS), line("M7.5 12v.01M9.8 10v4M12 7.8v8.4M14.2 10v4M16.5 12v.01")];
+    // The eyes are each mark's LAST shape: `movingMark` lifts them onto a layer of their own, to blink.
+    case "videoCall": return [line(CALL_STEMS, { strokeWidth: 1.6 }), dot(6.2, 4.6, 1.05), dot(12.2, 4.6, 1.05), solid(CALL_HEAD), solid(CALL_LENS), cut(CALL_EYES, 2)];
+    case "voiceChat": return [
+      line(SET_BAND, { strokeWidth: weight + 0.2 }), solid(SET_CUPS, 0.8), line(SET_BOOM, { strokeWidth: weight - 0.1 }), solid(SET_MIC, 0.4),
+      solid(SET_HEAD, 0.8), cut(SET_EYES, 2),
+    ];
+    case "meeting": return [0, 1].flatMap((i) => [solid(MUG.body[i]!, 0.6), line(MUG.handle[i]!, { strokeWidth: weight - 0.2 }), line(MUG.steam[i]!, { strokeWidth: weight - 0.2 })]);
   }
 }
 
@@ -152,6 +193,119 @@ export function shapes(list: SvgShape[], o: { size?: number; viewBox?: string; l
     props: { viewBox: o.viewBox ?? "0 0 24 24", shapes: list, ...(o.label ? { accessibilityLabel: o.label } : {}) },
     style: { width: o.width ?? size, height: o.height ?? size, flexShrink: 0 },
   };
+}
+
+// ------------------------------------------------------------------ the marks that move
+
+/**
+ * THE MARKS THAT MOVE, for a phone that plays the motion block (kit.ts canGlyphMotion): the video call's eyes and the headset
+ * bot's eyes blink now and then, and the mugs' steam rises without end. All of it is keyframes the phone already plays
+ * (tabMotion.ts has the long account), so it ships with a deploy.
+ *
+ *   - The first key of every loop is the still glyph (eyes open, the steam where it is drawn): Reduce Motion stops a loop at
+ *     its first key, so a phone that plays nothing shows exactly `mark`.
+ *   - Neither app has a transform origin: a node turns and scales about the centre of its own box. So each moving piece is a
+ *     layer whose box is centred on its pivot (the eyes' own line, a mug's middle), the only child of a still holder.
+ *   - The loops are different lengths on purpose, so the two faces on Talk (the head's call button, the box's voice key) do
+ *     not blink together.
+ */
+type Key = [number, number] | [number, number, MotionEase];
+const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+const tracks = (of: Partial<Record<MotionKey, Key[]>>, loop: boolean): Record<string, { k: Key[]; loop?: true }> =>
+  Object.fromEntries(Object.entries(of).map(([name, k]) => [name, loop ? { k, loop: true as const } : { k }]));
+const looping = (of: Partial<Record<MotionKey, Key[]>>): NodeMotion => ({ loop: tracks(of, true) }) as NodeMotion;
+const arriving = (of: Partial<Record<MotionKey, Key[]>>): NodeMotion => ({ enter: tracks(of, false) }) as NodeMotion;
+
+/** One layer of a mark `size` across: the part of the 24 grid inside `box` (x, y, w, h), drawn where it belongs. */
+function layer(size: number, box: [number, number, number, number], list: SvgShape[], motion?: NodeMotion): Node {
+  const u = size / 24, [x, y, w, h] = box;
+  const art = shapes(list, { viewBox: `${x} ${y} ${w} ${h}`, width: r3(w * u), height: r3(h * u) });
+  return {
+    type: "Stack", style: { position: "absolute", left: r3(x * u), top: r3(y * u), width: r3(w * u), height: r3(h * u) },
+    children: [motion ? { ...art, motion } : art],
+  };
+}
+const WHOLE: [number, number, number, number] = [0, 0, 24, 24];
+const stage = (size: number, children: Node[]): Node => ({ type: "Stack", style: { position: "relative", width: size, height: size, flexShrink: 0 }, children });
+
+/** Eyes that shut and open at each of `at` (seconds) in a loop `L` long: a blink is 0.17 s, shut to a tenth of their height. */
+function blinks(L: number, at: number[]): Key[] {
+  const k: Key[] = [[0, 1]];
+  for (const t of at) k.push([t, 1], [r3(t + 0.07), 0.1, "in"], [r3(t + 0.17), 1, "out"]);
+  return [...k, [L, 1]];
+}
+/** The box each face's eyes blink in, centred on the eyes' own line; when they blink (once, and later twice running). */
+const EYES: Record<"videoCall" | "voiceChat", { box: [number, number, number, number]; L: number; at: number[] }> = {
+  videoCall: { box: [5, 10.2, 8.4, 6], L: 6.4, at: [2.6, 5, 5.2] },
+  voiceChat: { box: [8, 8.7, 8, 6], L: 7.6, at: [1.9, 4.9, 7] },
+};
+
+/**
+ * The steam over one mug, as keys for a mark `size` across. A wisp rises 3 of the grid and thins away, then comes up from the
+ * mug's rim into its place again, swaying a little all the while: never still. `second`: the wisp that follows it, half a
+ * loop behind, so there is always steam over the mug; it starts out of sight, which is where Reduce Motion leaves it.
+ */
+function steam(size: number, L: number, sway: number, second = false): NodeMotion {
+  const u = size / 24, half = r3(L / 2), up = r3(-3 * u), rim = r3(1.8 * u);
+  const leave = { y: [[half, up, "in"]] as Key[], o: [[half, 0, "in"]] as Key[] };
+  return looping({
+    translateX: [[0, 0], [r3(L / 4), r3(sway * u), "inout"], [half, 0, "inout"], [r3((3 * L) / 4), r3(-sway * u), "inout"], [L, 0, "inout"]],
+    // Every track of the node ends at L, on the value it starts on: one clock, and a loop that is whole at its seam.
+    translateY: second ? [[0, rim], [half, 0, "out"], [r3(L - 0.01), up, "in"], [L, rim, "step"]] : [[0, 0], ...leave.y, [r3(half + 0.01), rim, "step"], [L, 0, "out"]],
+    opacity: second ? [[0, 0], [half, 1, "out"], [L, 0, "in"]] : [[0, 1], ...leave.o, [r3(half + 0.01), 0, "step"], [L, 1, "out"]],
+  });
+}
+const STEAM_BOX: Array<[number, number, number, number]> = [[4.1, 2, 6, 8], [13.9, 2, 6, 8]];
+/** A mug's own box, centred on its body, so a tilt turns it about its middle. */
+const MUG_BOX: Array<[number, number, number, number]> = [[0.1, 8.6, 14, 14], [9.9, 8.6, 14, 14]];
+/** How long a toast takes, in ms: the page waits this long before it goes where the tap leads (modeHead.ts). */
+export const TOAST_MS = 520;
+
+/**
+ * THE TOAST: the two mugs lean in, lift and touch rims, a spark between them, and settle back. Played once each time the
+ * node arrives, which is when the page's state says a toast is on (`movingMark`'s `toast`).
+ */
+function toasting(size: number, side: 0 | 1): NodeMotion {
+  const u = size / 24, dir = side === 0 ? 1 : -1;
+  return arriving({
+    translateX: [[0, 0], [0.16, r3(dir * 1.5 * u), "out"], [0.28, r3(dir * 1.5 * u)], [0.5, 0, "inout"]],
+    translateY: [[0, 0], [0.16, r3(-2 * u), "out"], [0.28, r3(-2 * u)], [0.5, 0, "inout"]],
+    rotate: [[0, 0], [0.16, dir * 17, "out"], [0.22, dir * 12, "inout"], [0.28, dir * 17, "inout"], [0.5, 0, "inout"]],
+  });
+}
+const SPARK = "M12 4.4v2.2M9.2 5.6l1.2 1.7M14.8 5.6l-1.2 1.7";
+
+export interface MovingMarkOpts {
+  size?: number; color?: string; ground?: string; weight?: number;
+  /** The meeting only: a state path. While it is true the mugs toast (a tap sets it, waits TOAST_MS, and clears it). */
+  toast?: string;
+}
+
+/**
+ * A mark that moves: `mark(name)`'s own drawing, cut into layers. Only for a client that plays the motion block; give every
+ * other one `mark`. (Like, comment and translate do not move: they come back as `mark` draws them.)
+ */
+export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
+  const size = o.size ?? 22, ink = o.color ?? INK, ground = o.ground ?? "#ffffff";
+  const all = markShapes(name, ink, ground, false, o.weight ?? 1.9);
+  if (name === "videoCall" || name === "voiceChat") {
+    const e = EYES[name];
+    return stage(size, [layer(size, WHOLE, all.slice(0, -1)), layer(size, e.box, all.slice(-1), looping({ scaleY: blinks(e.L, e.at) }))]);
+  }
+  if (name !== "meeting") return mark(name, o);
+  const mug = (i: 0 | 1): SvgShape[] => all.slice(i * 3, i * 3 + 2);
+  const wisp = (i: 0 | 1, second = false): Node => layer(size, STEAM_BOX[i]!, [all[i * 3 + 2]!], steam(size, i === 0 ? 4.4 : 5.2, i === 0 ? 0.45 : -0.4, second));
+  const rest: Node[] = [layer(size, WHOLE, [...mug(0), ...mug(1)]), wisp(0), wisp(1), wisp(0, true), wisp(1, true)];
+  if (!o.toast) return stage(size, rest);
+  const spark: Node = layer(size, [6, 1, 12, 9], [{ d: SPARK, stroke: ink, strokeWidth: 1.5, linecap: "round" }], arriving({
+    opacity: [[0, 0], [0.17, 0], [0.18, 1, "step"], [0.4, 0, "in"]], scale: [[0, 0.5], [0.18, 0.5], [0.4, 1.25, "out"]],
+  }));
+  const off = { visibleIf: { falsy: o.toast } }, on = { visibleIf: { truthy: o.toast } };
+  return stage(size, [
+    ...rest.map((n) => ({ ...n, ...off })),
+    ...([0, 1] as const).map((i) => ({ ...layer(size, MUG_BOX[i]!, mug(i), toasting(size, i)), ...on })),
+    { ...spark, ...on },
+  ]);
 }
 
 // ------------------------------------------------------------------ the Tailzu mark

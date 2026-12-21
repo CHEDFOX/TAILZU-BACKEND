@@ -27,7 +27,7 @@ import { getConfig } from "../../../../config.js";
 import type { FeedRow } from "../../../../shell/feed.js";
 import {
   ASK_PATH, C, FACE, SCREENS, answerParams, botStage, box, canVoice, talkFor, col, grow, icon, keptOffline, labelled, liveWords, meta, needsCard,
-  open, roamFor, roundButton, row, sectionLabel, seq, statusMark, text, voiceLive, voiceStop, when, canScroll, scrollBox, type BotsCtx,
+  open, roamFor, roundButton, row, sectionLabel, seq, statusMark, text, voiceLive, voiceStop, when, canScroll, scrollBox, type BotsCtx, canGlyphMotion,
 } from "../../kit.js";
 import type { Node as SduiNode } from "../../../../../../shared/types/sdui.js";
 import { failed as momentFailed, SENT_WORDS, start as momentStart, streamed as momentStreamed } from "../../askMoment.js";
@@ -296,7 +296,7 @@ export function homeUpdatesBot(ctx: BotsCtx, rows: readonly FeedRow[] = []): Nod
       when({ falsy: "typing" }, earLine),
       when({ falsy: "typing" }, keyboardKey),
       when(typing, earBack),
-      when(typing, roundButton("send", updatesSend(ctx), { size: 40, label: "Send" })),
+      when(typing, roundButton("send", updatesSend(ctx), { size: 40, label: "Send", fly: canGlyphMotion(ctx) })),
     ], { gap: 10, alignItems: "center" }),
   ], { gap: 8 });
 
