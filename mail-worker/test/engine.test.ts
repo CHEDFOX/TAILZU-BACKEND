@@ -191,6 +191,7 @@ test("the brief is drafted from the business's own pages, and only public addres
   const d = await draftBrief(getCompany(id), undefined, fetcher);
   assert.match(d.draft.about, /family studio/);
   assert.equal(d.pages.length, 3);
+  assert.equal(d.summary, "Read 3 pages of shop.test");
   assert.match(asked.at(-1)!.user, /<page url="https:\/\/shop.test\/shipping">[\s\S]*Free shipping/);
   const logged = db.prepare("SELECT status, cost_usd FROM ai_runs WHERE company_id = ? AND status = 'brief'").get(id) as { status: string; cost_usd: number };
   assert.equal(logged.cost_usd, 0.0021);

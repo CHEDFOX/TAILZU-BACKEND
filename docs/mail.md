@@ -82,9 +82,15 @@ The same call sorts the message, so the page can put what matters first:
 | **priority** | urgent (an unhappy customer, money, something that stops their work, a deadline), normal, low |
 | **summary** | one line: what the sender wants |
 
-* **The brief, first from the website.** "Fill from my website" reads the business's home page and up to three of its own pages that say
-  what it sells and how (about, pricing, services, FAQ, shipping, returns, contact) and drafts the brief in one model call; the person reads
-  it and keeps it. Pages are read only from public addresses (every address a name resolves to is checked as the connection is made, on
+* **The brief, first from the website, read widely.** "Fill from my website" reads the home page and the best of the site's own pages,
+  sixteen at most: the ones that say what the business is and how it works (about, products, pricing, services, FAQ, shipping, returns,
+  contact, then team, locations, warranty, payment and the like), before any post or deep product page. They are found three ways: the
+  home page's links, the links on the pages read (two steps from home), and the site's sitemap. Files, baskets, sign-in pages and the
+  same page in another view are never read; a site that answers only on `www`, or without https, is still read. It stops at 90,000
+  characters or 20 seconds, with what it has. What the site states about itself in its markup goes with the pages (its name,
+  description, language, phones, emails, address, opening hours, social pages; no model reads these). Then one model call drafts the
+  brief, the facts under headings (Products and services, Prices, Delivery, Returns and refunds, Hours, Contact...) so a reply is
+  given only the parts it needs; the person reads it and keeps it. Pages are read only from public addresses (every address a name resolves to is checked as the connection is made, on
   every redirect too), on ports 80 and 443, 8 seconds and a megabyte at most.
 * **Long facts, narrowed.** Up to 6,000 characters of facts go in whole; beyond that, the first part (what the business is) and the parts
   that share the most words with the email.
@@ -228,8 +234,8 @@ Never by itself: Sribbu is mail, meetings and notes on one page, and a set-up no
 
 1. **The business**: its name and its domain. Its mailbox (`hello@`) is made on our mail server. Nothing to bring.
 2. **Point the domain here**: the four records it needs (MX, SPF, DKIM, DMARC), each with Copy and its live check; Check again. Mail
-   arrives once the MX is in; Next never waits on it. Next also starts reading the domain's website ("Analysing leafandco.in…", one model
-   call), for the next card.
+   arrives once the MX is in; Next never waits on it. Next also starts reading the domain's website ("Reading leafandco.in…", up to a
+   minute), for the next card, which says how much was read ("Read 11 pages of leafandco.in").
 3. **Company personality**: how the business sounds and what it knows (about, voice, facts, rules), read from its website and shown as
    read. The AI writes every email with it. **Keep** keeps it; **Change it** keeps it too (what was read is not lost), then opens its own
    page in the card's place, whose Keep (or Back) goes on to the last step (`params step=mode`). Kept, the business is set up (`ready`);
