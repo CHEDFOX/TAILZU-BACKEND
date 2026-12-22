@@ -9,18 +9,25 @@
  *                        address to one, POST .../handlers, or takes it back, DELETE .../handlers/<id>; none to choose from: a line says to add
  *                        them to a space first), its auto-reply (on or off, subject, message, once per sender every 1, 3 or 7 days); an alias is
  *                        removed on a second yes
- *   bots.mail.rules      params b: each rule as a sentence ("When From contains invoice: move to Billing"), on or off, removed; another added
- *                        from one condition and one action. Rules run on each message as it arrives, in order, before the AI reads it
+ *   bots.mail.rules      params b. First, WHO IT ANSWERS BY ITSELF (mail-worker answering.ts): one switch, "Do not auto reply". On: every
+ *                        reply waits in Drafts for a person. Off: two choices, To everyone (every email gets its reply) or Select (only
+ *                        the chosen: whoever the business has exchanged mail with, each a tap to choose or leave out, and a thin line to
+ *                        add an address by hand; with nobody yet, only that line). Each tap is kept at once (PUT .../answering).
+ *                        Then the sorting rules: each as a sentence ("When From contains invoice: move to Billing"), on or off, removed;
+ *                        another added from one condition and one action. They run on each message as it arrives, before the AI reads it
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, C, card, chip, chips, meta, notice, primaryButton, secondaryButton, quietButton, listCard, listRow,
-  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow,
+  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE,
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
 import { mailField } from "./mailCards.js";
-import { accessOf, bizParam, firstName, listOf, MAIL, type MailAddressView, type MailBusinessView, type MailOverview, type MailPerson, MODE_WORDS, type RuleView } from "./mailParts.js";
+import {
+  accessOf, bizParam, firstName, listOf, MAIL, type MailAddressView, type MailAnswering, type MailBusinessView, type MailContact, type MailOverview,
+  type MailPerson, MODE_WORDS, type RuleView,
+} from "./mailParts.js";
 import { isDesk, setState } from "./parts.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
@@ -141,7 +148,88 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
   });
 }
 
-export type RulesData = { rules?: RuleView[]; business?: MailBusinessView };
+export type RulesData = { rules?: RuleView[]; business?: MailBusinessView; answering?: MailAnswering; contacts?: MailContact[] };
+
+/** The rules page's state: the switch (on: it does not answer by itself), who it answers, and the address being added. */
+const RS = { quiet: "mr_quiet", to: "mr_to", add: "mr_add" } as const;
+
+/** A round mark at a row's end: chosen (ink, a tick) or not (an empty ring). */
+const pickMark = (on: boolean): Node => box(on ? [icon("check", { size: 14, color: C.paper })] : [], {
+  width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  ...(on ? { backgroundColor: C.ink } : { borderWidth: 1.5, borderColor: C.outline }),
+});
+
+/**
+ * WHO IT ANSWERS BY ITSELF: the switch, then (while it answers) everyone or the chosen, then (while it answers the chosen) the people to
+ * choose from and the line to add one. The switch and the two choices move on the tap (the page's state) and are kept behind it; a
+ * person chosen or left out is kept and the page read again.
+ */
+function answeringPart(ctx: BotsCtx, b: string, a: MailAnswering, contacts: MailContact[]): Node[] {
+  const desk = isDesk(ctx);
+  const A = `${MAIL}/businesses/${b}/answering`;
+  const failed = toast("Couldn't save that. Try again.");
+  const put = (body: Record<string, unknown>, ok?: ActionSpec): ActionSpec => call("PUT", A, body, { ...(ok ? { ok } : {}), fail: seq(failed, refresh) });
+
+  const choice = (value: "everyone" | "selected", title: string, sub: string): Node => labelled(row([
+    col([text(title, { size: 15, weight: 500, lineHeight: 20 }), meta(sub, { size: 12, lineHeight: 16 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+    when({ eq: [RS.to, value] }, pickMark(true)), when({ not: { eq: [RS.to, value] } }, pickMark(false)),
+  ], { gap: 12, paddingVertical: 14, paddingHorizontal: 16, minHeight: 48, alignItems: "center" }, seq(setState(RS.to, value), put({ to: value }))), title);
+
+  // The people to choose from: whoever the business has exchanged mail with, then anyone added by hand who is not among them.
+  const known = new Set(contacts.map((c) => c.email));
+  const people: MailContact[] = [...contacts, ...a.senders.filter((e) => !known.has(e)).map((email) => ({ email, name: "" }))];
+  const chosen = new Set(a.senders);
+  const person = (c: MailContact): Node => {
+    const on = chosen.has(c.email);
+    return labelled(row([
+      col([
+        text(c.name || c.email, { size: 15, lineHeight: 20, lines: 1 }),
+        ...(c.name ? [meta(c.email, { size: 12, lineHeight: 16 })] : []),
+      ], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+      pickMark(on),
+    ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: 48, alignItems: "center" }, put(on ? { remove: c.email } : { add: c.email }, refresh)),
+    `${on ? "Stop answering" : "Answer"} ${c.email} automatically`);
+  };
+  const add: ActionSpec = {
+    kind: "condition", if: { truthy: RS.add },
+    then: call("PUT", A, { add: `$state.${RS.add}` }, { ok: seq(setState(RS.add, ""), refresh), fail: toast("That doesn't look like an email address.") }),
+    else: toast("Type an email address to add."),
+  } as ActionSpec;
+  // The thin line to add one: the address typed straight into it (no frame of its own), and Add at its end.
+  const field: Node = {
+    type: "TextField", id: RS.add, bind: { value: RS.add },
+    props: {
+      placeholder: "Add an email address", placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0,
+      minHeight: 44, color: C.ink, autoCorrect: false, returnKeyType: "done", autoCapitalize: "none", keyboard: "email",
+      accessibilityLabel: "An email address to answer automatically",
+    },
+    on: { onSubmit: add },
+    style: {
+      flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 0, paddingVertical: 0, fontFamily: FACE.medium, fontSize: 15, color: C.ink,
+      borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none",
+    },
+  };
+  const addLine: Node = row([field, quietButton("Add", add, { size: "md" })],
+    { gap: 8, alignItems: "center", paddingLeft: 16, paddingRight: 6, height: 48, borderRadius: desk ? 14 : 16, borderWidth: 1, borderColor: C.outline });
+
+  return [
+    listCard([switchRow("Do not auto reply", RS.quiet, { onChange: put({ auto: !a.auto }, refresh) })]),
+    when({ truthy: RS.quiet }, meta("Every reply waits in Drafts for you to read and send.", { size: 13, lineHeight: 18 })),
+    when({ falsy: RS.quiet }, col([
+      sectionLabel("Who it answers"),
+      listCard([
+        choice("everyone", "To everyone", "Every email gets its reply."),
+        choice("selected", "Select", "Only the people you choose."),
+      ]),
+      when({ eq: [RS.to, "selected"] }, col([
+        ...(people.length ? [listCard(people.map(person))] : []),
+        addLine,
+        meta(people.length ? "Everyone else's replies wait in Drafts for you." : "Add who it should answer by itself. Everyone else's replies wait in Drafts for you.", { size: 12, lineHeight: 16 }),
+      ], { gap: 10 })),
+      meta("Money, legal matters, complaints and anything it is unsure of always wait for you.", { size: 12, lineHeight: 16 }),
+    ], { gap: 10 })),
+  ];
+}
 
 const FIELDS = [{ label: "From", value: "from" }, { label: "To", value: "to" }, { label: "Subject", value: "subject" }, { label: "Message", value: "body" }];
 const DOS = [{ label: "Move to folder", value: "move" }, { label: "Mark as read", value: "read" }, { label: "Star", value: "star" }, { label: "Forward to", value: "forward" }, { label: "Delete", value: "delete" }];
@@ -173,11 +261,13 @@ export function rulesPage(ctx: BotsCtx, d: RulesData | undefined) {
   return page(ctx, {
     back: true, backTitle: "Rules", title: "Rules", ...(desk ? { maxWidth: 720 } : {}),
     body: [
+      text(`Rules for ${d.business?.domain ?? "this domain"}`, { size: 20, weight: 600, lineHeight: 25, tracking: -0.3 }),
+      ...(d.answering ? answeringPart(ctx, b, d.answering, d.contacts ?? []) : []),
       col([
-        text(`Rules for ${d.business?.domain ?? "this domain"}`, { size: 20, weight: 600, lineHeight: 25, tracking: -0.3 }),
+        sectionLabel("Sorting"),
         meta("Each runs on every message as it arrives, in this order, before the AI reads it.", { size: 13, lineHeight: 18 }),
-      ], { gap: 6 }),
-      ...(rows.length ? rows : [meta("No rules yet.", { size: 13 })]),
+      ], { gap: 6, marginTop: 8 }),
+      ...(rows.length ? rows : [meta("No sorting rules yet.", { size: 13 })]),
       col([
         sectionLabel("Another rule"),
         label("When"), chips(FIELDS, "mr_field"),
@@ -187,7 +277,10 @@ export function rulesPage(ctx: BotsCtx, d: RulesData | undefined) {
         secondaryButton("Add rule", add, { size: "md" }),
       ], { gap: 8 }),
     ],
-    state: { mr_field: "from", mr_value: "", mr_action: "move", mr_target: "" },
+    state: {
+      mr_field: "from", mr_value: "", mr_action: "move", mr_target: "",
+      [RS.quiet]: !(d.answering?.auto ?? false), [RS.to]: d.answering?.to ?? "everyone", [RS.add]: "",
+    },
     gap: 16,
   });
 }
@@ -220,11 +313,13 @@ export const mailAliasScreens: BotsScreen[] = [
     load: async (ctx, deps: Deps) => {
       const b = bizParam(ctx.params.b);
       if (!b) return {};
-      const [rules, business] = await Promise.all([
+      const [rules, business, who] = await Promise.all([
         deps.api<{ rules: RuleView[] }>("GET", `${MAIL}/businesses/${b}/rules`).then((r) => r.rules).catch(() => undefined),
         deps.api<{ business: MailBusinessView }>("GET", `${MAIL}/businesses/${b}`).then((r) => r.business).catch(() => undefined),
+        // A mail server from before this setting answers 404: the page is then its sorting rules alone.
+        deps.api<{ answering?: MailAnswering; contacts?: MailContact[] }>("GET", `${MAIL}/businesses/${b}/answering`).catch(() => undefined),
       ]);
-      return { ...(rules ? { rules } : {}), ...(business ? { business } : {}) };
+      return { ...(rules ? { rules } : {}), ...(business ? { business } : {}), ...(who?.answering ? { answering: who.answering, contacts: who.contacts ?? [] } : {}) };
     },
     build: (ctx, d) => rulesPage(ctx, d),
   }),

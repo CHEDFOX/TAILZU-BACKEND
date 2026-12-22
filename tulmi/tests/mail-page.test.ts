@@ -241,12 +241,13 @@ describe("the mail bot's set-up", () => {
     expect(p.texts.filter((t) => t === "Copy")).toHaveLength(4);
     expect(p.texts).toContain("Found");
     expect(p.every().some((a) => (a.kind === "copyToClipboard" && (a as { text: string }).text === "v=spf1 mx include:spf.mail.example.online ~all"))).toBe(true);
-    // Drafts or Sends: every address, one after the other, and only then the step is kept.
-    const modes = callsOf(p.every()).filter((c) => /\/addresses\/\d+$/.test(c.path));
-    expect(modes.map((c) => [c.path, c.body])).toEqual(expect.arrayContaining([
-      ["/v1/mail/businesses/leaf-co/addresses/1", { aiMode: "draft" }], ["/v1/mail/businesses/leaf-co/addresses/2", { aiMode: "draft" }],
-      ["/v1/mail/businesses/leaf-co/addresses/1", { aiMode: "send" }],
-    ]));
+    // The last step asks nothing: one button, and the business answers everyone by itself from it. No address's mode is set one by one.
+    expect(p.texts).toEqual(expect.arrayContaining(["We'll take your mail from here.", "Fine-tune who gets a reply any time, in Settings.", "Sounds good"]));
+    expect(p.texts).not.toContain("How should it answer?");
+    expect(callsOf(p.every()).filter((c) => /\/addresses\/\d+$/.test(c.path))).toEqual([]);
+    const answers = callsOf(p.every()).filter((c) => c.path === "/v1/mail/businesses/leaf-co/answering");
+    expect(answers.map((c) => [c.method, c.body])).toEqual([["PUT", { auto: true, to: "everyone" }]]);
+    expect(JSON.stringify(answers[0]!.onSuccess)).toContain('"path":"mc_mode","value":true');
     // The records' Next keeps them and reads the domain's website: the company personality fills in from it.
     const next = p.every().find((a) => a.kind === "sequence" && JSON.stringify(a).includes('"mc_dns"') && JSON.stringify(a).includes("/brief/draft"));
     expect(next).toBeTruthy();
@@ -288,7 +289,7 @@ describe("the mail bot's set-up", () => {
     const p = await build({ params: { b: "leaf-co", setup: "1", step: "mode" }, overview: { businesses: [BIZ()], waiting: [], today: ZERO }, brief: { ...BRIEF, saved: true } });
     expect(p.lint).toEqual([]);
     expect(p.state).toMatchObject({ mc_dns: true, mc_brief: true, mc_mode: false });
-    expect(p.texts).toContain("How should it answer?");
+    expect(p.texts).toContain("We'll take your mail from here.");
     const brief = await build({ screen: "bots.mail.brief", params: { b: "leaf-co", from: "setup" } });
     expect(brief.lint).toEqual([]);
     const toMode = { kind: "navigate", screenId: "bots.bot", params: { slug: "mail", b: "leaf-co", setup: "1", step: "mode" }, replace: true };
@@ -303,7 +304,7 @@ describe("the mail bot's set-up", () => {
   it("gives a build without the living card the same steps in a plain card", async () => {
     const p = await build({ can: ["BotsKit"], params: { setup: "1" }, overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
     expect(p.card).toBeUndefined();
-    expect(p.texts).toEqual(expect.arrayContaining(["Point leafandco.in here", "Company personality", "How should it answer?"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Point leafandco.in here", "Company personality", "We'll take your mail from here."]));
     expect(p.lint).toEqual([]);
   });
 });

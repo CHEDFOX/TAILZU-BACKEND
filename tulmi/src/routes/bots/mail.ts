@@ -37,6 +37,8 @@
  *   POST   /v1/mail/businesses/:id/rules                      { name?, field, op, value, action, target? }
  *   DELETE /v1/mail/businesses/:id/rules/:rid
  *   POST   /v1/mail/businesses/:id/rules/:rid/toggle
+ *   GET    /v1/mail/businesses/:id/answering                  { answering: { auto, to, senders }, contacts }: who it answers by itself
+ *   PUT    /v1/mail/businesses/:id/answering                  { auto?, to?, senders?, add?, remove? }
  *   GET    /v1/mail/businesses/:id/calls                      the business's calls (src/rooms, docs/rooms.md), newest first
  *   POST   /v1/mail/businesses/:id/calls                      { title? }: a call made under the business's name, its link to share (201)
  *
@@ -186,6 +188,9 @@ const ROUTES: readonly RouteDef[] = [
   { method: "POST", path: `${B}/rules`, body: ["name", "field", "op", "value", "action", "target"] },
   { method: "DELETE", path: `${B}/rules/:rid` },
   { method: "POST", path: `${B}/rules/:rid/toggle` },
+  // Who the business answers by itself (the owner's, or their admin's: never a member's given an address).
+  { method: "GET", path: `${B}/answering` },
+  { method: "PUT", path: `${B}/answering`, body: ["auto", "to", "senders", "add", "remove"] },
 ];
 
 /** Each kind of message, as the push names it ("A complaint needs your answer."). */

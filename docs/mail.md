@@ -46,6 +46,18 @@ mailbox, in the Inbox (All mail) and in that address's folder, as in Xooteq Mail
 | **Send** | the reply waits a few minutes (the brief's delay) and goes, unless stopped; anything about money, legal matters or a complaint, anything the AI is unsure of, and a sender's 4th message of the day become drafts instead |
 | **Off** | nobody answers but a person |
 
+**Who it answers by itself** is one setting for the whole business (`mail-worker/server/answering.ts`, the Rules page in X0 Bot):
+
+* **Do not auto reply** on: every reply waits in Drafts (each sending address goes back to Draft).
+* Off: every address the AI answers is set to Send, and replies go **to everyone** who writes, or only to the senders the business
+  **selects**. The page offers whoever the business has exchanged mail with (read from its mailbox, newest first; never its own
+  addresses, a no-reply sender or a draft) and a line to add an address by hand. A reply to anyone not chosen waits in Drafts, with the
+  reason "not one of the senders chosen to answer automatically". What Send already holds back (money, legal matters, complaints,
+  anything unsure, a sender's 4th message of the day) still waits whoever it is from.
+* A new address follows the business: Send where its addresses send, Draft otherwise. An address set to Off stays off.
+* The set-up's last step asks nothing ("We'll take your mail from here"): its one button turns answering on, to everyone. Until that
+  tap a new business drafts only.
+
 The domain's DNS records (MX, SPF, DKIM, DMARC) are listed with a live check of each; mail arrives once the MX points here. They name
 X0 Bot's mail domain (`MAIL_BRAND_DOMAIN`, `mx.mail.x0bot.com`), never the mail server's own (`mail.xooteq.online`, which Xooteq Mail shares):
 the brand's names are A and TXT records at x0bot.com leading to the same server. A domain pointed at the old names still delivers and is

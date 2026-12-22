@@ -14,8 +14,9 @@
  *                     the brief); Change it keeps it too, then opens its own page to change (four long fields with a keyboard up want a
  *                     page), whose Keep comes back here for the last step (params step=mode). Kept: the business is set up (`ready`);
  *                     it can be changed later in its settings
- *   4. how it answers Drafts for you (the start: every reply waits for a person to send) or Sends by itself (after a short wait; money, legal
- *                     matters, complaints and anything unsure still wait): PUT each address's mode
+ *   4. it answers     nothing to choose: "We'll take your mail from here", a small line that it is tuned in Settings, and one button. The
+ *                     business answers everyone by itself from that tap (PUT .../answering; after a short wait, and money, legal matters,
+ *                     complaints and anything unsure still wait). Who it answers is changed in its settings, under Rules
  *   then              "All set.", the bot's happy moment, and the page
  *
  * Steps 2 to 4 open only when asked: straight after the business is made, "Finish setting up" on the page, or "Set it up again" in the
@@ -26,7 +27,7 @@ import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../s
 import { type BotsCtx, botCard, box, C, call, canMove, col, FACE, grow, icon, labelled, primaryButton, row, SCREENS, seq, statusMark, text, when } from "../../kit.js";
 import { line, permitStep, setState, toast } from "../firstRun/parts.js";
 import { copyAction } from "./keysDesk.js";
-import { type BriefView, type DnsView, MAIL, MAIL_SLUG, type MailData, type MailBusinessView, MODE_WORDS, shownBusiness } from "./mailParts.js";
+import { type BriefView, type DnsView, MAIL, MAIL_SLUG, type MailData, type MailBusinessView, shownBusiness } from "./mailParts.js";
 
 /** The state the cards keep. */
 export const MC = {
@@ -127,14 +128,6 @@ export function recordRow(ctx: BotsCtx, r: DnsView["records"][number]): Node {
     ], { gap: 10, alignItems: "center" }),
     ...(r.note ? [text(r.note, { size: 12, color: C.meta, lineHeight: 16 })] : []),
   ], { gap: 4, paddingVertical: 10, borderTopWidth: 1, borderColor: C.line });
-}
-
-/** "Drafts for you" or "Sends by itself" as a card one taps to choose (and go on). */
-function modeChoice(title: string, line1: string, onPress: ActionRef, recommended = false): Node {
-  return labelled(col([
-    row([text(title, { size: 16, weight: 600, lineHeight: 21 }), ...(recommended ? [text("To start", { size: 11, weight: 600, tracking: 0.4, upper: true, color: C.meta, lineHeight: 15 })] : [])], { gap: 8, alignItems: "center", justifyContent: "space-between" }),
-    text(line1, { size: 13, color: C.grey70, lineHeight: 18 }),
-  ], { gap: 4, padding: 14, borderRadius: 16, borderWidth: recommended ? 1.5 : 1, borderColor: recommended ? C.ink : C.line }, onPress), title);
 }
 
 type Look = { color: string; avatar?: string; moment?: Record<string, unknown> };
@@ -251,20 +244,17 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: Look): Node[] {
     quiet: { label: "Change it", onPress: change },
   });
 
-  // 4. How it answers: every address of the domain, the same way. One address after the other, and the step is kept only once every one
-  //    of them took it.
-  const setMode = (mode: "draft" | "send"): ActionRef => b!.addresses.reduceRight<ActionRef>(
-    (next, a) => call("PUT", `${MAIL}/businesses/${id}/addresses/${a.id}`, { aiMode: mode }, { ok: next, fail: toast("Couldn't save that. Try again.") }),
-    kept(MC.mode),
-  );
+  // 4. It answers from here: no choice to make. The business answers everyone by itself from this tap (PUT .../answering), and who it
+  //    answers is tuned in its settings (Rules).
+  const answers: ActionRef = call("PUT", `${MAIL}/businesses/${id}/answering`, { auto: true, to: "everyone" }, { ok: kept(MC.mode), fail: toast("Couldn't save that. Try again.") });
   const modeStep = permitStep({
     when: { all: [{ truthy: MC.dns }, { truthy: MC.brief }, { falsy: MC.mode }] },
-    title: "How should it answer?",
-    lines: [line("You can change it any time, for each address.")],
-    extra: [
-      modeChoice(MODE_WORDS.draft!, "Every reply waits in Drafts for you to read, change and send.", setMode("draft"), true),
-      modeChoice(MODE_WORDS.send!, "Replies go after a few minutes unless you stop them. Money, legal matters, complaints and anything it is unsure of still wait for you.", setMode("send")),
+    title: "We'll take your mail from here.",
+    lines: [
+      line("Every email gets a thoughtful reply in your business's voice, so your time is free for better things."),
+      text("Fine-tune who gets a reply any time, in Settings.", { size: 12, color: C.meta, lineHeight: 16 }),
     ],
+    cta: { label: "Sounds good", onPress: answers },
   });
 
   return frame(ctx, [dnsStep, personalityStep, modeStep], { look, done: allKept, business: id, later: again(id) });

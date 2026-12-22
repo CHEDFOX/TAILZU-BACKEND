@@ -22,6 +22,7 @@ import { config } from "../config.ts";
 import { db, now } from "../db.ts";
 import { companyForAddress, getCompany, type Company, type CompanyAddress } from "../companies.ts";
 import { Mailbox } from "../stalwart.ts";
+import { mayAnswer } from "../answering.ts";
 import { notice } from "../notice.ts";
 import { AiError, complete } from "./model.ts";
 import { getProfile, KINDS, PRIORITIES, relevantKnowledge, REPLY_SCHEMA, systemPrompt, userPrompt, type Example, type Kind, type Priority,
@@ -294,6 +295,7 @@ async function handle(job: Job): Promise<void> {
     let mode: "draft" | "send" = address.aiMode === "send" ? "send" : "draft";
     let why = answer.reason;
     if (mode === "send" && answer.decision === "escalate") { mode = "draft"; why = `needs a person: ${answer.reason}`; }
+    if (mode === "send" && !mayAnswer(company, sender)) { mode = "draft"; why = "not one of the senders chosen to answer automatically"; }
     if (mode === "send" && sentToday >= profile.maxAutoPerSenderPerDay) { mode = "draft"; why = `already answered this sender ${sentToday} times today`; }
 
     const later = mode === "send" && profile.sendDelayMinutes > 0;

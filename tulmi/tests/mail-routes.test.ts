@@ -173,6 +173,18 @@ describe("the mail bot", () => {
     ]);
   });
 
+  it("passes on who the business answers by itself: read, and changed with only the fields it takes", async () => {
+    const { a, calls } = await app();
+    await a.inject({ method: "GET", url: "/v1/mail/businesses/leaf-co/answering" });
+    await a.inject({ method: "PUT", url: "/v1/mail/businesses/leaf-co/answering", payload: { auto: true, to: "selected", add: "asha@customer.test", owner: "someone-else", model: "big" } });
+    await a.inject({ method: "PUT", url: "/v1/mail/businesses/leaf-co/answering", payload: { remove: "asha@customer.test" } });
+    expect(calls.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "GET", path: "/businesses/leaf-co/answering", body: undefined },
+      { method: "PUT", path: "/businesses/leaf-co/answering", body: { auto: true, to: "selected", add: "asha@customer.test" } },
+      { method: "PUT", path: "/businesses/leaf-co/answering", body: { remove: "asha@customer.test" } },
+    ]);
+  });
+
   it("refuses an unknown action, a bad conversation or a bad rule before the worker hears of it", async () => {
     const { a, calls } = await app();
     expect((await a.inject({ method: "POST", url: "/v1/mail/businesses/leaf-co/threads/T1/destroy" })).statusCode).toBe(404);

@@ -2,12 +2,20 @@
  * What the mail bot's screens share (docs/mail.md section 9): what they read, its words, and one message as a row.
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import type { MailAddressView, MailBusinessView, MailCounts, MailOverview, MailPerson, MailRunView } from "../../../../mail/digest.js";
+import type { MailAddressView, MailAnswering, MailBusinessView, MailContact, MailCounts, MailOverview, MailPerson, MailRunView } from "../../../../mail/digest.js";
 import type { RoomView } from "../../../../rooms/types.js";
 import { type BotsCtx, C, col, icon, row, SCREENS, statusMark, text } from "../../kit.js";
 import { clockOf, DAY, MIN, shortDate } from "./parts.js";
 
-export type { MailAddressView, MailBusinessView, MailCounts, MailOverview, MailPerson, MailRunView };
+export type { MailAddressView, MailAnswering, MailBusinessView, MailContact, MailCounts, MailOverview, MailPerson, MailRunView };
+
+/** "Answers everyone by itself", "Answers 3 chosen senders by itself", "Every reply waits for you": a business's answering in a line. */
+export function answeringLine(b: Pick<MailBusinessView, "answering">): string {
+  const a = b.answering;
+  if (!a || !a.auto) return "Every reply waits for you";
+  if (a.to === "everyone") return "Answers everyone by itself";
+  return a.senders ? `Answers ${a.senders} chosen ${a.senders === 1 ? "sender" : "senders"} by itself` : "Nobody chosen yet: every reply waits for you";
+}
 
 /** A text from a person's name never starts with "@": the apps read that as a mention. */
 const plainName = (s: string | undefined): string => String(s ?? "").trim().replace(/^[@\s]+/, "");

@@ -232,6 +232,77 @@ describe("a domain's addresses and rules", () => {
     expect(main.texts).not.toContain("Remove hello@leafandco.in");
   });
 
+  describe("who it answers by itself, on the rules page", () => {
+    const WHO = (answering: Record<string, unknown>, contacts: unknown[] = []) => ({ api: { [`GET ${B}/answering`]: { answering, contacts } } });
+    const ASHA = { email: "asha@customer.test", name: "Asha" }, RAVI = { email: "ravi@supplier.test", name: "" };
+    const puts = (p: { every: () => ActionSpec[] }) => callsOf(p.every()).filter((c) => c.method === "PUT" && c.path === `${B}/answering`).map((c) => c.body);
+    const shownWhen = (p: { nodes: Node[] }, cond: unknown) => p.nodes.filter((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify(cond));
+
+    it.each(["phone", "desktop"] as const)("one switch, Do not auto reply: on, every reply waits for a person (%s)", async (client) => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, { client, ...WHO({ auto: false, to: "everyone", senders: [] }) });
+      expect(p.lint).toEqual([]);
+      expect(p.texts).toContain("Do not auto reply");
+      expect(p.state).toMatchObject({ mr_quiet: true, mr_to: "everyone", mr_add: "" });
+      // Turning it off is turning the answering on.
+      expect(puts(p)).toContainEqual({ auto: true });
+      // The choices are there for the moment it is switched off, hidden until then.
+      expect(shownWhen(p, { falsy: "mr_quiet" })).toHaveLength(1);
+      expect(shownWhen(p, { truthy: "mr_quiet" }).flatMap((n) => walk(n)).map((n) => String(n.props?.content))).toContain("Every reply waits in Drafts for you to read and send.");
+    });
+
+    it("off: to everyone, or Select; each kept on the tap", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, WHO({ auto: true, to: "everyone", senders: [] }, [ASHA]));
+      expect(p.lint).toEqual([]);
+      expect(p.state).toMatchObject({ mr_quiet: false, mr_to: "everyone" });
+      expect(p.texts).toEqual(expect.arrayContaining(["To everyone", "Every email gets its reply.", "Select", "Only the people you choose."]));
+      expect(puts(p)).toEqual(expect.arrayContaining([{ auto: false }, { to: "everyone" }, { to: "selected" }]));
+      // What always waits is said, whoever it answers.
+      expect(p.texts).toContain("Money, legal matters, complaints and anything it is unsure of always wait for you.");
+    });
+
+    it("Select: whoever the business has exchanged mail with, each a tap to choose or leave out, and a thin line to add an address", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, WHO({ auto: true, to: "selected", senders: ["asha@customer.test", "byhand@elsewhere.test"] }, [ASHA, RAVI]));
+      expect(p.lint).toEqual([]);
+      expect(p.state.mr_to).toBe("selected");
+      // (The choice's own mark is shown on the same condition: the list is the one with the field in it.)
+      const list = shownWhen(p, { eq: ["mr_to", "selected"] }).filter((n) => walk(n).some((x) => x.type === "TextField"));
+      expect(list).toHaveLength(1);
+      const shown = walk(list[0]!).filter((n) => n.type === "Text").map((n) => String(n.props?.content));
+      // A name with its address under it; an address alone; and one added by hand, which is not among the mail, last.
+      expect(shown).toEqual(expect.arrayContaining(["Asha", "asha@customer.test", "ravi@supplier.test", "byhand@elsewhere.test"]));
+      expect(shown.indexOf("byhand@elsewhere.test")).toBeGreaterThan(shown.indexOf("ravi@supplier.test"));
+      // The chosen are taken away on a tap, the others added; then the page is read again.
+      expect(puts(p)).toEqual(expect.arrayContaining([{ remove: "asha@customer.test" }, { remove: "byhand@elsewhere.test" }, { add: "ravi@supplier.test" }]));
+      // The line to add one by hand.
+      expect(p.fields).toContain("mr_add");
+      expect(puts(p)).toContainEqual({ add: "$state.mr_add" });
+    });
+
+    it("Select with nobody yet: only the line to add an address", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, WHO({ auto: true, to: "selected", senders: [] }));
+      expect(p.lint).toEqual([]);
+      const list = shownWhen(p, { eq: ["mr_to", "selected"] }).find((n) => walk(n).some((x) => x.type === "TextField"))!;
+      expect(walk(list).filter((n) => n.type === "TextField")).toHaveLength(1);
+      expect(puts(p).filter((b) => b && ("remove" in (b as object) || ("add" in (b as object) && (b as { add: string }).add !== "$state.mr_add")))).toEqual([]);
+      expect(walk(list).map((n) => String(n.props?.content))).toContain("Add who it should answer by itself. Everyone else's replies wait in Drafts for you.");
+    });
+
+    it("a mail server from before the setting: the page is its sorting rules alone", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" });
+      expect(p.lint).toEqual([]);
+      expect(p.texts).not.toContain("Do not auto reply");
+      expect(p.texts).toContain("Sorting");
+    });
+
+    it("the settings say it in a line", async () => {
+      const line = async (answering?: Record<string, unknown>) => (await build("bots.mail.settings", { b: "leaf-co" }, { api: { [`GET ${B}`]: { business: BIZ(answering ? { answering } : {}) } } })).texts;
+      expect(await line({ auto: true, to: "everyone", senders: 0 })).toContain("Answers everyone by itself");
+      expect(await line({ auto: true, to: "selected", senders: 3 })).toContain("Answers 3 chosen senders by itself");
+      expect(await line({ auto: true, to: "selected", senders: 0 })).toContain("Nobody chosen yet: every reply waits for you");
+      expect(await line({ auto: false, to: "everyone", senders: 0 })).toContain("Every reply waits for you");
+    });
+  });
+
   it("shows each rule as a sentence, turned on or off and removed, and adds one from a condition and an action", async () => {
     const p = await build("bots.mail.rules", { b: "leaf-co" });
     expect(p.lint).toEqual([]);

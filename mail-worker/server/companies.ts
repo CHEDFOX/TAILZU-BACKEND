@@ -27,6 +27,9 @@ export type Company = {
   signature: string;
   /** Its own daily AI allowance in US dollars (X0 Bot sets the plan's); null: the server's (MAIL_DAILY_USD). */
   dailyUsd: number | null;
+  /** Who a reply is sent to by itself, where an address Sends: everyone who writes, or only `replySenders` (answering.ts). */
+  replyTo: "everyone" | "selected";
+  replySenders: string[];
   addresses: CompanyAddress[];
 };
 
@@ -50,7 +53,7 @@ export function cleanLocal(l: unknown): string {
 const titled = (local: string) => local.replace(/[._+-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "company";
 
-type CompanyRow = { id: string; owner: string; name: string; domain: string; local: string; account_id: string; color: string; signature: string; daily_usd: number | null };
+type CompanyRow = { id: string; owner: string; name: string; domain: string; local: string; account_id: string; color: string; signature: string; daily_usd: number | null; reply_to?: string | null; reply_senders?: string | null };
 type AddressRow = { id: number; company_id: string; local: string; label: string; is_primary: number; auto_reply: string | null; ai_mode: AiMode; display_name: string };
 type RuleRow = { id: number; company_id: string; name: string; enabled: number; match: "all" | "any"; conditions: string; actions: string; position: number };
 
@@ -65,7 +68,9 @@ function toCompany(c: CompanyRow): Company {
   const rows = db.prepare("SELECT * FROM addresses WHERE company_id = ? ORDER BY is_primary DESC, local").all(c.id) as AddressRow[];
   return {
     id: c.id, owner: c.owner, name: c.name, domain: c.domain, email: `${c.local}@${c.domain}`, accountId: c.account_id,
-    color: c.color, signature: c.signature, dailyUsd: c.daily_usd ?? null, addresses: rows.map((r) => toAddress(r, c.domain)),
+    color: c.color, signature: c.signature, dailyUsd: c.daily_usd ?? null,
+    replyTo: c.reply_to === "selected" ? "selected" : "everyone", replySenders: json<string[]>(c.reply_senders, []).filter((x) => typeof x === "string"),
+    addresses: rows.map((r) => toAddress(r, c.domain)),
   };
 }
 
@@ -208,7 +213,9 @@ export async function addAddress(companyId: string, input: { local: unknown; lab
   const local = cleanLocal(input.local);
   if (c.addresses.some((a) => a.local === local)) throw new InputError(`${local}@${c.domain} is already an address of ${c.name}.`);
   const label = String(input.label ?? "").trim().slice(0, 40) || titled(local);
-  db.prepare("INSERT INTO addresses (company_id, local, label, is_primary, ai_mode, created_at) VALUES (?, ?, ?, 0, 'draft', ?)").run(companyId, local, label, now());
+  // It answers as the business does: by itself where the business's addresses do, in Drafts otherwise.
+  const mode: AiMode = c.addresses.some((a) => a.aiMode === "send") ? "send" : "draft";
+  db.prepare("INSERT INTO addresses (company_id, local, label, is_primary, ai_mode, created_at) VALUES (?, ?, ?, 0, ?, ?)").run(companyId, local, label, mode, now());
   try {
     const next = getCompany(companyId);
     await pushAliases(next);
