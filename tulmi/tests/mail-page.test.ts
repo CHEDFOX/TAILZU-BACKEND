@@ -255,7 +255,7 @@ describe("the mail bot's set-up", () => {
     expect(fill).toMatchObject({ method: "POST", assignTo: "mc_draft" });
     // The personality, after the records, shown as read (no fields on the card: no room for them with a keyboard up). Keep keeps it;
     // Change it keeps it too, then opens its own page in the card's place.
-    expect(p.texts).toEqual(expect.arrayContaining(["Company personality", "Keep", "Change it", "Reading leafandco.in…", "Its pages, prices, policies and contact details. Up to a minute.", "About", "Voice", "Facts", "Rules"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Company personality", "Keep", "Change it", "Reading leafandco.in…", "Its pages, prices and policies, and what the web says about it. Up to a minute.", "About", "Voice", "Facts", "Rules"]));
     // How much was read is said as the worker says it ("Read 11 pages of leafandco.in"), once there is a draft.
     expect(p.nodes.some((n) => n.type === "Text" && (n.bind as { content?: string } | undefined)?.content === "mc_draft.summary")).toBe(true);
     expect(p.fields.some((f) => f.startsWith("mc_draft"))).toBe(false);

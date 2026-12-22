@@ -18,7 +18,7 @@
  *   DELETE /v1/mail/businesses/:id/addresses/:aid/handlers/:memberId   taken back -> { business }
  *   GET    /v1/mail/businesses/:id/brief                      { profile, saved }: the company personality: how it writes, what it knows
  *   PUT    /v1/mail/businesses/:id/brief                      { profile } or its fields flat ({ about, knowledge, ... }): kept
- *   POST   /v1/mail/businesses/:id/brief/draft                { url? }: a brief drafted from the business's website, not kept
+ *   POST   /v1/mail/businesses/:id/brief/draft                { url? }: a brief drafted from the business's website and what the web says of it, not kept
  *   GET    /v1/mail/businesses/:id/activity?limit=            the latest messages, as the AI sorted them and what it did
  *   GET    /v1/mail/businesses/:id/replies/:run               a draft beside the message it answers
  *   PUT    /v1/mail/businesses/:id/replies/:run               { text }: their words (the AI learns from them)
@@ -76,6 +76,7 @@ import { mailAccess, mailBusinesses, mailHandlers, type MailAccess, type MailBus
 import type { MailBusinessView, MailPerson, MailRunView } from "../../mail/digest.js";
 import { mailOwners, type MailOwners } from "../../mail/owners.js";
 import { MailError, mailWorker, OWNER, ownerOf, verifyWorkerCall, type MailWorker } from "../../mail/worker.js";
+import { companyWeb, type CompanyWeb } from "../../mail/companyWeb.js";
 import { NO_PEOPLE, type MeetPeople } from "../../meet/people.js";
 import { getProfile } from "../../profile/store.js";
 import { pushEngine } from "../../push/index.js";
@@ -106,6 +107,8 @@ export interface MailRouteDeps {
   nameOf?: (userId: string) => Promise<string>;
   /** The push (push/index.ts's engine when not given). */
   notify?: MailNotify;
+  /** What the web says of a business, for its first draft (mail/companyWeb.ts: the server's when not given); null: not looked up. */
+  companyWeb?: CompanyWeb | null;
   /** Calls (src/rooms/service.ts, the server's when not given); null: calls are not set up. */
   rooms?: MailRooms | null;
   nonces?: NonceStore;
@@ -154,6 +157,8 @@ interface RouteDef {
   handler?: HandlerUse;
   /** What goes from the registry once the worker did it. */
   forget?: "business" | "address";
+  /** The business is looked up on the web first, and what was found goes with the body (mail/companyWeb.ts). */
+  web?: true;
 }
 /** Each route the pages call: the fields of its body passed on (none: no body), and whether making it keeps whose account it is. */
 const ROUTES: readonly RouteDef[] = [
@@ -169,7 +174,8 @@ const ROUTES: readonly RouteDef[] = [
   { method: "DELETE", path: `${B}/addresses/:aid`, forget: "address" },
   { method: "GET", path: `${B}/brief` },
   { method: "PUT", path: `${B}/brief`, brief: true },
-  { method: "POST", path: `${B}/brief/draft`, body: ["url"] },
+  // The draft is made from the business's website (the worker reads it) and what the web says of it (looked up here: `web`).
+  { method: "POST", path: `${B}/brief/draft`, body: ["url"], web: true },
   { method: "GET", path: `${B}/activity`, query: ["limit"], handler: "activity" },
   { method: "GET", path: `${B}/replies/:run`, handler: "reply" },
   { method: "PUT", path: `${B}/replies/:run`, body: ["text"], handler: "reply" },
@@ -575,7 +581,16 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
             return answer(reply, r.handler === "thread" ? signAttachments(out, me, p.id, p.tid!) : r.handler === "messages" ? signList(out, me, p.id) : out);
           }
           // Their own, or a member's as their space's admin: as the owner, inside the owner's account.
-          const out = await got.w.call<{ business?: unknown }>(ownerOf(reach.ownerId), r.to ?? r.method, rest, body);
+          let sent = body;
+          if (r.web) {
+            // What the web says of it, by the name and the domain the worker has. Never in the way: none found is a draft from the site alone.
+            const look = deps.companyWeb === undefined ? companyWeb() : deps.companyWeb;
+            const biz = look ? await got.w.call<{ business?: { name?: unknown; domain?: unknown } }>(ownerOf(reach.ownerId), "GET", `/businesses/${p.id}`).then((x) => x.business).catch(() => undefined) : undefined;
+            const web = look && typeof biz?.name === "string" && typeof biz.domain === "string"
+              ? await look(me, { name: biz.name, domain: biz.domain }).catch(() => []) : [];
+            if (web.length) sent = { ...(body ?? {}), web };
+          }
+          const out = await got.w.call<{ business?: unknown }>(ownerOf(reach.ownerId), r.to ?? r.method, rest, sent);
           if (r.forget === "business") {
             await businesses().forget(p.id).catch(kept("forget"));
             await handlers().forgetBusiness(p.id).catch(kept("forget"));

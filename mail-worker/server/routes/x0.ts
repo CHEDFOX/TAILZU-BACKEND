@@ -13,7 +13,8 @@
  *   DELETE /v1/o/:owner/businesses/:id/addresses/:aid
  *   GET    /v1/o/:owner/businesses/:id/brief                { profile, saved }: what the AI knows and how it writes; saved once a person kept one
  *   PUT    /v1/o/:owner/businesses/:id/brief                { profile }
- *   POST   /v1/o/:owner/businesses/:id/brief/draft          { url? }: a brief drafted from the business's website (its domain by default), not kept
+ *   POST   /v1/o/:owner/businesses/:id/brief/draft          { url?, web? }: a brief drafted from the business's website (its domain by default)
+ *                                                           and from `web`, what other sites say of it (X0 Bot's own search); not kept
  *   GET    /v1/o/:owner/businesses/:id/activity?limit=      every message the AI looked at: how it was sorted, what it did and why
  *   GET    /v1/o/:owner/businesses/:id/replies/:run         a draft beside the message it answers
  *   PUT    /v1/o/:owner/businesses/:id/replies/:run         { text }: new words (a scheduled one stops); the AI learns from them
@@ -150,7 +151,8 @@ export async function x0Routes(app: FastifyInstance) {
     const c = business(req);
     if (!allowance(c).left) throw new AiError("This business's AI allowance for the last 24 hours is used up. It frees up as that spend ages.", 429);
     const url = typeof body(req).url === "string" ? String(body(req).url).slice(0, 300) : undefined;
-    return draftBrief(c, url);
+    // What the web says of it, where X0 Bot's server looked (its own search; this worker reaches only the business's site).
+    return draftBrief(c, url, undefined, body(req).web);
   }));
 
   app.get("/v1/o/:owner/businesses/:id/activity", route((req) => {

@@ -236,10 +236,10 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: Look): Node[] {
       // The whole site is read (its pages, and what it states about itself), so it takes up to a minute.
       when({ truthy: MC.busy }, col([
         row([icon("spark", { size: 16, color: C.ink }), text(`Reading ${b!.domain}…`, { size: 14, weight: 500, lineHeight: 18 })], { gap: 8, alignItems: "center" }),
-        text("Its pages, prices, policies and contact details. Up to a minute.", { size: 12, color: C.meta, lineHeight: 16 }),
+        text("Its pages, prices and policies, and what the web says about it. Up to a minute.", { size: 12, color: C.meta, lineHeight: 16 }),
       ], { gap: 4, paddingVertical: 6 })),
       when({ falsy: MC.busy }, col([
-        // How much was read ("Read 11 pages of leafandco.in"), as the worker says it.
+        // How much was read ("Read 11 pages of leafandco.in and 5 results from the web"), as the worker says it.
         when({ truthy: `${MC.draft}.summary` }, text("", { bind: `${MC.draft}.summary`, size: 12, color: C.meta, lineHeight: 16 })),
         block("about", "About"), block("voice", "Voice"), block("knowledge", "Facts"), block("policies", "Rules"),
         when({ all: [{ falsy: `${P}.about` }, { falsy: `${P}.knowledge` }] }, text(`Nothing about ${b!.name} could be read from ${b!.domain} yet. Change it to write it, or do it later.`, { size: 13, color: C.grey70, lineHeight: 18 })),

@@ -90,7 +90,15 @@ The same call sorts the message, so the page can put what matters first:
   characters or 20 seconds, with what it has. What the site states about itself in its markup goes with the pages (its name,
   description, language, phones, emails, address, opening hours, social pages; no model reads these). Then one model call drafts the
   brief, the facts under headings (Products and services, Prices, Delivery, Returns and refunds, Hours, Contact...) so a reply is
-  given only the parts it needs; the person reads it and keeps it. Pages are read only from public addresses (every address a name resolves to is checked as the connection is made, on
+  given only the parts it needs; the person reads it and keeps it.
+* **And what the web says of it.** Before the worker is asked, X0 Bot's server looks the business up (`tulmi/src/mail/companyWeb.ts`):
+  two quick searches with the search engine everyone shares, by its name with its domain and by its name as a company, each general
+  web search counted against the person's day (`WEB_SEARCH_DAILY`). The few results plainly about it and not on its own site (eight at
+  most; a title, an address, a snippet) go with the request (`web`). The model is told what they are: other people's words, for what
+  the business is and how it is seen, never a source of a price, a policy or a phone number; the website wins on every fact, and a
+  result about another business of a similar name is left out. With no website to read and at least two results, a draft is still
+  made from them and says so ("Couldn't read acme.in. Drafted from 3 results from the web: check it carefully."). A lookup that
+  fails or finds nothing is a draft from the website alone. The worker itself never searches. Pages are read only from public addresses (every address a name resolves to is checked as the connection is made, on
   every redirect too), on ports 80 and 443, 8 seconds and a megabyte at most.
 * **Long facts, narrowed.** Up to 6,000 characters of facts go in whole; beyond that, the first part (what the business is) and the parts
   that share the most words with the email.
@@ -235,7 +243,7 @@ Never by itself: Sribbu is mail, meetings and notes on one page, and a set-up no
 1. **The business**: its name and its domain. Its mailbox (`hello@`) is made on our mail server. Nothing to bring.
 2. **Point the domain here**: the four records it needs (MX, SPF, DKIM, DMARC), each with Copy and its live check; Check again. Mail
    arrives once the MX is in; Next never waits on it. Next also starts reading the domain's website ("Reading leafandco.in…", up to a
-   minute), for the next card, which says how much was read ("Read 11 pages of leafandco.in").
+   minute), for the next card, which says how much was read ("Read 11 pages of leafandco.in and 5 results from the web").
 3. **Company personality**: how the business sounds and what it knows (about, voice, facts, rules), read from its website and shown as
    read. The AI writes every email with it. **Keep** keeps it; **Change it** keeps it too (what was read is not lost), then opens its own
    page in the card's place, whose Keep (or Back) goes on to the last step (`params step=mode`). Kept, the business is set up (`ready`);
