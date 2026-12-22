@@ -45,6 +45,12 @@ import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
 import { pickBot, type Picked } from "./door.js";
 import { checkWork, type Checked, type WorkToCheck } from "./check.js";
+import { asDesigned, flowOfJob, FLOW_BUDGET_RUNS, planFlow, runFlow, type PlannedFlow } from "./flowRun.js";
+import { plainTalk } from "./door.js";
+
+/** BOT_FLOWS and PLAN_CHECK, read at each ask; a config that cannot be read is the default, on. */
+const flowsOn = (): boolean => { try { return getConfig().BOT_FLOWS !== false; } catch { return true; } };
+const checksOn = (): boolean => { try { return getConfig().PLAN_CHECK !== false; } catch { return true; } };
 import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
 import { memoryFor, recentTurnsOf } from "./memory.js";
@@ -156,6 +162,8 @@ export interface AskInput {
   /** The plan the bot follows, written by the model that read the message (code/brain/thinking.ts), and what it must put right. */
   plan?: { steps: readonly string[]; done: readonly string[] };
   fix?: { answer: string; missing: readonly string[] };
+  /** One stage of the bot's own workflow (bots/flowRun.ts): set by the engine, never by a caller. */
+  stage?: { flow: string; n: number; of: number; name: string; hands: string; last: boolean; ledger: ReadonlyArray<{ name: string; handed: string }> };
   /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on the reasoning tier. */
   deep?: boolean;
 }
@@ -564,6 +572,8 @@ export class Bots {
     const said = [
       `Made ${d.name}.`,
       ...synced.blueprint.jobs.map((j) => `${j.name}: ${triggerWords(j)}.`),
+      // How it does its real work, in its own stages' names (bots/flowRun.ts).
+      ...(synced.blueprint.flows ?? []).map((f) => `${f.name}: ${f.stages.map((x) => x.name).join(", then ")}.`),
       ...s.needs.map((n) => `Connect ${n.name} so it can work there.`),
       ...synced.notes,
     ];
@@ -689,7 +699,7 @@ export class Bots {
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
-      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.asXobe ? { asXobe: true } : {}), ...(i.plan ? { plan: i.plan } : {}), ...(i.fix ? { fix: i.fix } : {}),
+      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.asXobe ? { asXobe: true } : {}), ...(i.plan ? { plan: i.plan } : {}), ...(i.fix ? { fix: i.fix } : {}), ...(i.stage ? { stage: i.stage } : {}),
       ...(i.deep ? { deep: true } : {}),
     };
   }
@@ -731,6 +741,13 @@ export class Bots {
     // A call asks no day budget and adds nothing to one: it is never stopped for money. Everything else is held to its day as before.
     const left = input.call ? CALL_RUN_PAISE : this.dailyLeft(userId, def);
     if (left <= 0) throw new BotError("bot_daily_limit", `${def.name} has used its budget for today. It starts again tomorrow, or you can raise it in the bot's settings.`, 429);
+    // A BOT SOMEBODY MADE DOES ITS REAL WORK BY ITS OWN WORKFLOW (bots/flowRun.ts): stage by stage, planned, and checked, as the
+    // bots X0 ships do theirs. Talk, a quick question, a call's turn and a bot with no workflow are one run, as before.
+    const staged = await this.askByFlow(userId, def, message, input, left, ran ? "command" : "chat");
+    if (staged) {
+      this.daily.add(`${userId}|${def.id}`, staged.paise);
+      return staged;
+    }
     const answer = await runBot(this.runDeps(), {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
@@ -738,6 +755,43 @@ export class Bots {
     });
     if (!input.call) this.daily.add(`${userId}|${def.id}`, answer.paise);
     return answer;
+  }
+
+  /**
+   * The ask, done by one of the bot's workflows when it is work the bot has one for: null otherwise, and the caller runs it
+   * once. A job the bot does by itself runs its workflow as designed (it was thought through when the bot was made); any other
+   * ask is read once to say which workflow it is, if any, and to plan its stages for the ask.
+   */
+  private async askByFlow(userId: string, def: BotDef, message: string, input: AskInput, left: number, surface: "chat" | "command"): Promise<BotAnswer | null> {
+    const flows = def.ownerId !== null ? def.blueprint?.flows ?? [] : [];
+    if (!flows.length || input.call || input.stage || input.fix || !flowsOn()) return null;
+    const ofJob = flowOfJob(def.blueprint, message);
+    const deps = { ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(input.signal ? { signal: input.signal } : {}) };
+    let planned: PlannedFlow | null = ofJob ? { flow: ofJob, stages: asDesigned(ofJob), paise: 0, by: "job" } : null;
+    // Small talk the free rules are sure of has no workflow, and nobody is asked whether it does.
+    if (!planned && !input.fresh && !plainTalk(message, { attachments: input.ctx?.attachments ?? [], recent: [], mode: "text" })) {
+      planned = await planFlow(deps, { userId, bot: { name: def.name, purpose: def.purpose }, flows, message, ...(input.plan ? { mind: input.plan } : {}), leftPaise: left }).catch(() => null);
+    }
+    if (!planned) return null;
+    const emit = input.emit;
+    return runFlow({
+      userId, message, planned,
+      budgetPaise: Math.min(def.budgets.perRequestPaise * FLOW_BUDGET_RUNS, left),
+      stagePaise: def.budgets.perRequestPaise,
+      ...(input.plan?.done.length ? { alsoDone: input.plan.done } : {}),
+      onStage: (name) => emit?.({ t: "status", stage: `flow:${name}` }),
+      check: checksOn() ? (work) => this.checkAnswer(work, input.signal) : undefined,
+      run: (st) => runBot(this.runDeps(), {
+        bot: def, userId, message, surface, capPaise: st.capPaise, ...this.rest(input),
+        stage: st.brief, plan: st.plan, ...(st.fix ? { fix: st.fix } : {}),
+        // Only the last stage's words are the answer: the stages before it are not written out to the person, in pieces or
+        // whole; what they are doing (a tool, a page read) still is.
+        ...(st.brief.last ? {} : {
+          onText: undefined, onReset: undefined, draw: false,
+          ...(emit ? { emit: (e: Parameters<NonNullable<AskInput["emit"]>>[0]) => { if (e.t !== "text" && e.t !== "result") emit(e); } } : {}),
+        }),
+      }),
+    });
   }
 
   /**

@@ -87,6 +87,8 @@ const stepWordsOf = (line: string): string => { const i = line.indexOf(STEP_BY);
 export function stepWords(stage: string): string | null {
   // The finished work held against its plan (bots/check.ts).
   if (stage === "checking") return "Checking it…";
+  // A stage of a made bot's own workflow (bots/flowRun.ts), said in the name the bot's maker gave it.
+  if (stage.startsWith("flow:")) { const name = stage.slice(5).replace(/[\u0000-\u001f<>]+/g, " ").trim().slice(0, 40); return name ? `${name}…` : null; }
   if (stage.startsWith("code:read:")) {
     const name = stage.slice("code:read:".length).split("/").filter(Boolean).pop() ?? "";
     return name ? `Looking at ${name.slice(0, 40)}…` : "Reading the code…";

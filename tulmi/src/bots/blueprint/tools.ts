@@ -160,5 +160,7 @@ export function blueprintWords(b: Blueprint): string {
   for (const t of b.tables) lines.push(`Table ${t.key} ("${t.name}"): ${t.fields.map((f) => `${f.key} (${f.type}${f.options?.length ? `: ${f.options.join("/")}` : ""}${f.required ? ", needed" : ""})`).join(", ")}. Rows are called by ${t.title}.`);
   for (const c of b.connections) lines.push(c.kind === "app" ? `App ${c.id}: you may ${c.may === "change" ? "read and change things (each change asks the owner first)" : "read"}.` : `Site ${c.site}: you may ${c.may === "act" ? "read it and get steps ready with site_act" : "read it"}.`);
   for (const j of b.jobs) lines.push(`Job ${j.key} ("${j.name}", ${j.on ? "on" : "paused"}): ${j.task}`);
+  // How its real work is done (bots/flowRun.ts runs these stage by stage; a single run still knows the way).
+  for (const f of b.flows ?? []) lines.push(`Workflow ${f.key} ("${f.name}"), for ${f.for}: ${f.stages.map((x, i) => `${i + 1}. ${x.name}: ${x.does}`).join(" ")}`);
   return lines.length ? `What you are built from (your blueprint):\n${lines.join("\n")}` : "";
 }

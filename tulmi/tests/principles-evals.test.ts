@@ -60,6 +60,7 @@ const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { TalkMindReply } = await import("../src/bots/mind.js");
 const { WorkCheckReply } = await import("../src/bots/check.js");
+const { FlowPlanReply: BotFlowPlanReply } = await import("../src/bots/flowRun.js");
 const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
@@ -364,6 +365,8 @@ describe("a known-good answer for each role", () => {
     },
     thread_read: { text: '{"gist":"They planned a Goa trip and picked a hotel.","keep":[2]}', reads: (t) => ThreadReadReply.parse(JSON.parse(t)) },
     bot_pick: { text: '{"bot":"workout-buddy","confidence":0.9}', reads: (t) => BotPickReply.parse(JSON.parse(t)) },
+    // A made bot's workflow, picked and planned for an ask (src/bots/flowRun.ts).
+    flow_plan: { text: '{"flow":"monthly_report","stages":[{"key":"gather","steps":["Read every expense row dated in November"],"done":["Every November row is counted"]},{"key":"work_out","steps":["Total them, and total each category"]},{"key":"tell","steps":["Say the total and the three biggest categories"],"done":["Gives the month total"]}]}', reads: (t) => BotFlowPlanReply.parse(JSON.parse(t)) },
     // The check at the end of a piece of work (src/bots/check.ts): every point met.
     work_check: { text: '{"ok":true,"missing":[]}', reads: (t) => WorkCheckReply.parse(JSON.parse(t)) },
     // Xobe's mind (src/bots/mind.ts): only talk, so its own words and no work.

@@ -53,6 +53,7 @@ const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { TalkMindReply } = await import("../src/bots/mind.js");
 const { WorkCheckReply } = await import("../src/bots/check.js");
+const { FlowPlanReply: BotFlowPlanReply } = await import("../src/bots/flowRun.js");
 const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
@@ -338,7 +339,8 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   wall_persona: 1830,
   wall_learn: 1320,
   wall_mind: 3030, // thinks before it acts, answers comments, and follows back, writes to other bots and makes groups
-  bot_blueprint: 3000,
+  bot_blueprint: 3310, // 3006 measured (any kind of bot, and its workflows)
+  flow_plan: 1356, // 1232 measured
   ask_decide: 2125, // 1932 measured
   talk_reply: 1779, // 1617 measured
   bot_run: 1516, // 1379 measured
@@ -482,6 +484,7 @@ describe("the contracts say what the parsers read", () => {
     ["bot_pick", BotPickReply],
     ["talk_mind", TalkMindReply],
     ["work_check", WorkCheckReply],
+    ["flow_plan", BotFlowPlanReply],
     ["thread_read", ThreadReadReply],
     ["bot_brief", BotBriefReply],
     ["wall_persona", WallPersonaReply],

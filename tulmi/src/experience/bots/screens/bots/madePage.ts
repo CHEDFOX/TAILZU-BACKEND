@@ -4,6 +4,7 @@
  *   its numbers     the metrics, worked out from its rows now
  *   its tables      each with an Add form built from its fields (a choice is chips, yes/no is two chips) and its newest rows
  *   its jobs        what it does by itself, when, how its last run went, and a switch to pause it
+ *   how it works    its workflows, each as its stages in order (bots/flowRun.ts)
  *   where it works  its apps and sites, and what it may do there; an app not connected yet has its Connect
  *   just made       a line of what it said about itself, and Undo
  *
@@ -88,6 +89,24 @@ function jobsPart(ctx: BotsCtx, bot: MadePageBot, jobs: MadeView["jobs"]): Node 
   ], { gap: 8 });
 }
 
+/**
+ * HOW IT WORKS: the bot's own workflows (bots/flowRun.ts), each as its stages in order. Real work goes through them one stage at
+ * a time and is checked at the end, the way the bots X0 ships do theirs; the page says so in the stages' own names.
+ */
+function flowsPart(v: MadeView): Node | null {
+  const flows = v.blueprint?.flows ?? [];
+  if (!flows.length) return null;
+  return col([
+    sectionLabel("How it works"),
+    listCard(flows.map((f) => listRow({
+      label: f.name,
+      sub: `${f.stages.map((s) => s.name).join(" → ")}${f.done.length ? " · then checked" : ""}`,
+      chevron: false,
+    }))),
+    meta("Real work goes through these steps one at a time, each handed what the one before found. Small questions are just answered.", { size: 12, lines: 3 }),
+  ], { gap: 8 });
+}
+
 function wherePart(v: MadeView, linked: Array<{ id: string; name: string; status?: string; connected?: boolean }>): Node | null {
   const b = v.blueprint!;
   if (!b.connections.length) return null;
@@ -141,6 +160,7 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
     ...(numbers ? [numbers] : []),
     ...b.tables.map((t) => tablePart(bot, t, v.rows[t.key] ?? [], desk)),
     ...(v.jobs.length ? [jobsPart(ctx, bot, v.jobs)] : []),
+    ...(flowsPart(v) ? [flowsPart(v)!] : []),
     ...(wherePart(v, linked) ? [wherePart(v, linked)!] : []),
     button(`Ask ${bot.name}`, open(SCREENS.chat, { slug: bot.slug }), { kind: "primary", size: "lg", wide: true }),
     row([button("Rules and settings", open(SCREENS.edit, { slug: bot.slug }), { kind: "quiet", size: "md" })], { justifyContent: "center" }),

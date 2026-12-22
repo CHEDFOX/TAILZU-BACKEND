@@ -1,5 +1,25 @@
 # Being built right now (read before you start)
 
+## 22 Dec: A BOT SOMEBODY MAKES HAS A WORKFLOW OF ITS OWN, AND WORKS THE WAY THE BUILT-IN ONES DO, SERVER ONLY (no app update)
+
+The bots X0 ships each have a workflow written by hand; a bot somebody made did its whole job in one run of a small model. Now
+the maker (`bots/blueprint/maker.ts`), on the tier that thinks first, designs **any kind of bot** (one to talk to, a tutor, a
+tracker, a doer) and for each kind of real work it does a **flow** on its blueprint: 2 to 5 stages in order, what each hands
+on, and the points the work must meet (`blueprint/types.ts`; a job may name its flow). One engine runs any of them
+(`bots/flowRun.ts`, from `Bots.ask`: its chat, Talk, its jobs): one read picks the workflow and plans its stages for the ask
+(role `flow_plan`; none for talk or a quick question; a job runs its workflow as designed, nobody asked), each stage is its own
+focused run told what the ones before handed on, only the last answers the person, and the result is checked (`bots/check.ts`),
+answered again once only when that is safe. A staged run may spend three single runs' worth, shared between its stages, and
+says where it stopped when that is spent. The make page invites any kind of bot; making says how it will work; the bot's page
+shows **How it works**. Switch `BOT_FLOWS` (true). No migration. **Not tried on a real model.** Not done: a dry run on real data
+before a bot is switched on, self-repair after a run falls short, long staged runs in the background. docs/bots.md 12.
+
+Holds: `tulmi/src/bots/flowRun.ts`, `bots/blueprint/types.ts` (`flows`, `job.flow`), `bots/blueprint/maker.ts` (the tier, the
+caps), `bots/blueprint/tools.ts` (`blueprintWords`), `bots/service.ts` (`askByFlow`, the made line), `bots/run.ts` and
+`bots/prompt.ts` (`stage`, `stageBlock`), `principles/roles.ts` (`bot_blueprint`, `flow_plan`), `live/askStream.ts` (a stage's
+name), `config.ts` and `.env.example` (`BOT_FLOWS`), `experience/bots/screens/bots/{makeAny,madePage}.ts`,
+`evals/flow_plan.jsonl`, tests bots-flows / bots-make / principles / principles-evals / principles-sweep. Remove this item when it lands.
+
 ## 22 Dec: SHARING A PLAN CAN ALWAYS BE DONE; IT ONLY WORKS WITH A PLAN THAT WAS PAID FOR (needs migration 0144 for store trials)
 
 Two rules for sharing a plan (docs/plan-share.md 2a; `PLAN_SHARE`, still off by default). **Free use is each person's own**:

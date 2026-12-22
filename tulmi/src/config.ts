@@ -1291,6 +1291,12 @@ const EnvSchema = z.object({
   PLAN_TIER: z.enum(["tiny", "cheap", "code", "strong"]).default("strong"),
   PLAN_EFFORT: z.enum(["low", "medium", "high"]).default("medium"),
   PLAN_CHECK: bool(true),
+  /**
+   * A MADE BOT'S WORKFLOWS (bots/flowRun.ts; docs/bots.md section 12): a bot somebody made does its real work stage by stage,
+   * by the workflow designed for it when it was made, planned for the ask and checked. On by default. Off: every ask is one
+   * run, as before; the workflows stay on the blueprint and are told to the bot as the way it works.
+   */
+  BOT_FLOWS: bool(true),
   TALK_REALTIME: bool(true),
   TALK_RT_ALLOW: z.string().trim().default(""),
   TALK_RT_MAX_SEC: z.coerce.number().int().min(60).max(3600).default(900),

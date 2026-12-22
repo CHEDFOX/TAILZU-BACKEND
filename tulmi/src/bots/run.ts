@@ -119,6 +119,11 @@ export interface RunRequest {
   plan?: { steps: readonly string[]; done: readonly string[] };
   /** Answering again, once, what the check found short (bots/check.ts). */
   fix?: { answer: string; missing: readonly string[] };
+  /**
+   * ONE STAGE OF THE BOT'S OWN WORKFLOW (bots/flowRun.ts). A stage before the last is not a turn of the chat: nothing is
+   * remembered from it and nothing is drawn under it; the last stage is the turn, and is remembered as the ask's answer.
+   */
+  stage?: { flow: string; n: number; of: number; name: string; hands: string; last: boolean; ledger: ReadonlyArray<{ name: string; handed: string }> };
 }
 
 /** How many turns the model gets: tool rounds, then one to say the answer. */
@@ -313,7 +318,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     bot: { ...bot, skills: bot.skills }, ...(look.length ? { look } : {}),
     // In Talk every answer is said one way, whoever wrote it (bots/mind.ts): a built-in bot is told how.
     ...(r.asXobe && talksAsXobe(bot) ? { manner: TALK_MANNER } : {}),
-    ...(r.plan ? { plan: r.plan } : {}), ...(r.fix ? { fix: r.fix } : {}),
+    ...(r.plan ? { plan: r.plan } : {}), ...(r.fix ? { fix: r.fix } : {}), ...(r.stage ? { stage: r.stage } : {}),
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
@@ -407,14 +412,15 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   // What to draw under the words, where they are drawn (`draw`): never for an API caller, never over a yes the person is being asked
   // (its own card is that), never for words that were cut for a secret. Its call is charged to the request as it goes (meter.wrap).
   read.add(knowledge);
-  const draws = r.draw === true && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !clean.cleaned && showOn(r.userId)
+  const midStage = !!r.stage && !r.stage.last;
+  const draws = r.draw === true && !midStage && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !clean.cleaned && showOn(r.userId)
     && worthDrawing(text, { links: found.list(1).length });
   const drawing = draws
     ? drawFor({ call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, leftPaise: meter.left(), ...(r.signal ? { signal: r.signal } : {}) },
       { asked: r.message, answer: text, seen: read }).catch(() => null)
     : Promise.resolve(null);
   // What the owner told it, and how the talk is going: beside the drawing, with what the drawing may take kept back.
-  const remembering = remember && !r.signal?.aborted
+  const remembering = remember && !midStage && !r.signal?.aborted
     ? rememberTurn(
       { store: d.store, call: base, ...(d.gateway ? { gateway: d.gateway } : {}), ...(d.now ? { now: d.now } : {}), ...(d.shared ? { shared: d.shared } : {}) },
       { userId: r.userId, botId: bot.id, said: r.message, answered: text, leftPaise: Math.max(0, meter.left() - (draws ? SHOW_CAP_PAISE : 0)), ...(r.signal ? { signal: r.signal } : {}) },

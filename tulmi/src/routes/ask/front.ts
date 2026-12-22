@@ -474,7 +474,8 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               // them, a bot that only wrote answers again, once; one that DID something is never run twice, and what is still
               // open is said under its answer.
               let checkPaise = 0;
-              if (plan?.done.length && checkOn()) {
+              // (A made bot's workflow checks its own work, the plan's points among them: bots/flowRun.ts.)
+              if (plan?.done.length && checkOn() && !answer.checked) {
                 const didOf = (a: BotAnswer): WorkDid => ({ tools: a.tools, approvals: a.approvals.length, opens: a.opens.length, images: a.images?.length ?? 0 });
                 const read1 = (a: BotAnswer): Promise<Checked> => bots.checkAnswer({ userId: user.id, ask: t.message, done: plan.done, answer: a.text, did: didOf(a) }, stop);
                 if (needsCheck({ done: plan.done, answer: answer.text, did: didOf(answer) })) {

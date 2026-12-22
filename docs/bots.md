@@ -289,3 +289,66 @@ Free tests (no network, no model, no database; fake secrets and keys are built a
 * **a real connected app** end to end: the card on the owner's phone, their yes, the standing grant;
 * the **routing words** on real people's messages: the Hinglish and Hindi table (`door.ts`) is a start, and the decision is the rules' only below 6 points and a lead of 3;
 * **`code_ask`** on a real project, and artifacts rendered in the viewer from a bot's `artifact_create`.
+
+## 12. A made bot's workflows: any kind of bot, working the way the built-in ones do
+
+> "we have created some big workflows for some of our bots, i want the user created bot to also work profoundly and effectively"
+
+The bots X0 ships work deeply because each has a workflow written for its job by hand: Xode plans, works and is reviewed by a
+model of another family; Kutt's films go through a crew. A bot somebody made had **one pass**: its whole job, every time, in a
+single run of a small model, from one sentence. Now a made bot has a workflow of its own, and one engine runs any of them.
+
+**It can be any kind of bot.** The maker (`bots/blueprint/maker.ts`, role `bot_blueprint`) is told so: someone to talk to, a
+tutor, an adviser, a tracker, a doer. It builds only what the sentence needs. One that only talks has an empty blueprint and its
+character in its purpose, rules and tone, and no workflow; the make page's words and examples lead with those kinds.
+
+**The workflow is designed once, when the bot is made, by the model that thinks.** Designing a bot is understanding what
+somebody wants and planning how it will be done, for every run the bot will ever make, so the design runs on `PLAN_TIER`
+(strong) first, thinking, with room for it; the cheap tier designs only when that cannot be asked. For each kind of real work
+the bot does it writes a **flow** on the blueprint (`bots/blueprint/types.ts`, up to 3):
+
+| | |
+|---|---|
+| `for` | which asks or jobs it is the way to do |
+| `stages` | 2 to 5, in order, one specialist's part each (gather, work out, make, check, tell): `does` is what is done in it and with what, `hands` what it leaves for the next |
+| `done` | up to 4 points the finished work must meet, each one that can be checked |
+
+A job the bot does by itself may name its flow (`job.flow`). The checks hold it together (a repeated key, a job naming a flow
+that is not there), and the bot is told its workflows as the way it works even in a single run (`blueprintWords`).
+
+**And it is run the same way for every bot** (`bots/flowRun.ts`, from `Bots.ask`, so its chat, Talk and its scheduled jobs all
+get it):
+
+1. **Which workflow, and its plan for this ask** (`planFlow`, role `flow_plan`). One read says whether the ask is work the bot
+   has a workflow for, and writes each stage's steps and points for *this* ask. It is asked on the tier that thinks when what is
+   left of the bot's day holds it, on the quick tier otherwise, and on the quick tier when Xobe's mind already planned the ask
+   (it only lays that plan over the stages). **Talk and quick questions have no workflow** and are one run, as before; small
+   talk the free rules are sure of is not even asked about. **A job the bot does by itself runs its workflow as designed**,
+   with nobody asked: it was thought through when the bot was made, and is not thought through again every evening.
+2. **Stage by stage** (`runFlow`). Each stage is its own focused run of the bot (the small tier, its tools, its memory), told
+   in a `<stage>` block where it stands, this stage's steps, what the stages before handed on (the ledger, cut to 1,400
+   characters each, as data) and what to leave for the next. **Only the last stage answers the person**: the others are not
+   written out, remembered or drawn; what the bot is doing is said in the stages' own names ("Gather…", "Work it out…").
+3. **Checked** (`bots/check.ts`, the tiny tier): the finished work against the workflow's points, the last stage's own and the
+   ask's. Short of them the last stage answers again once when it only wrote; a stage that **did** something is never run
+   twice, and what is still open is said under the answer.
+
+**Money.** A staged run may spend what three single runs may (`FLOW_BUDGET_RUNS` of the bot's per-request budget, never past
+what is left of its day), shared between the stages still to run; no stage gets more than one run's worth. A stage that cannot
+be afforded is not started and the answer says where it stopped. The first stage failing is the ask failing; a later one
+failing leaves what was done and says where. The whole run is counted once on the bot's day.
+
+**On the screens.** Making says how the bot will work ("Month report: Gather, then Work it out, then Tell."). The bot's page
+has **How it works**: each workflow as its stages in order.
+
+**Switch**: `BOT_FLOWS` (true). Off, every ask is one run as before, and the workflows are still told to the bot as the way it
+works. A built-in bot never runs through here (its workflows are its own code), nor does a call's turn. No migration: the
+blueprint is JSON, and one from before reads with no workflows.
+
+**Not tried on a real model.** Whether the strong tier writes good workflows from a sentence, and whether the small one keeps
+to a stage, are for `npm run eval:prompts -- bot_blueprint flow_plan` with a key and a real bot to show. Tests:
+`tests/bots-flows.test.ts`, `tests/bots-make.test.ts`.
+
+**Not done yet**: a dry run of each workflow on the person's real data before the bot is switched on, with the first result
+shown; repairing a workflow by itself after a run falls short; and a long staged run finishing in the background.
+

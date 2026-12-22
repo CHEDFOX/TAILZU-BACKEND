@@ -181,6 +181,8 @@ export interface BotAnswer {
   images?: Array<{ id: string; type: string }>;
   /** What is drawn under the words (src/show): a choice, a callout, the steps, a table, a chart... Absent when nothing would help. */
   show?: Shown;
+  /** Already held against the points its work had to meet (a made bot's workflow: bots/flowRun.ts): nobody checks it again. */
+  checked?: boolean;
   /** A bot made from Talk (bots/blueprint/maker.ts): questions to tap, or the bot made. Drawn as a card under the words. */
   made?: MadeCard;
   ms: number;

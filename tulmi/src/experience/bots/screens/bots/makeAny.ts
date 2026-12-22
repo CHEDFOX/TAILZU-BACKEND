@@ -1,7 +1,8 @@
 /**
  * MAKE A BOT: ONE SENTENCE, ANY KIND OF BOT (src/bots/blueprint/maker.ts, POST /v1/bots/make).
  *
- *   describe   a box and a few varied examples; Make it sends the sentence. The answer is either questions — the next step,
+ *   describe   a box and a few varied examples (any kind of bot: one to talk to, one that teaches, ones that keep, watch
+ *              and do); Make it sends the sentence. The answer is either questions — the next step,
  *              drawn from the token they came in — or the bot, made: its page opens with what it said about itself and Undo
  *   ask        at most two questions, each a row of chips to tap; Make it sends the answers with the token
  *
@@ -14,7 +15,13 @@ import { field, inputBox, setState, toast } from "./parts.js";
 import { openMakeToken } from "../../../../bots/blueprint/maker.js";
 import { said } from "../../said.js";
 
+/**
+ * A bot can be anything: the examples say so. Someone to talk to and someone who teaches come first, because a screen of
+ * trackers and reminders reads as "a bot is a tracker"; then the ones that keep, watch and do.
+ */
 export const MAKE_EXAMPLES = [
+  "A patient maths tutor for my daughter in class 7, who explains with examples from cricket.",
+  "Someone to practise job interviews with, who tells me honestly how I did.",
   "Keep my shop's stock and tell me every evening what's running low.",
   "Track our household expenses from the bills that come to my Gmail, by category.",
   "Update my listings on my seller site when stock changes, and ask me before saving.",
@@ -38,7 +45,7 @@ function making(ctx: BotsCtx, body: Record<string, unknown>): ActionRef {
   );
 }
 
-const busy = (): Node => when({ truthy: "making" }, row([text("Making it — designing, checking and trying it…", { size: 13, color: C.meta })], { justifyContent: "center" }));
+const busy = (): Node => when({ truthy: "making" }, row([text("Making it — working out how it should do its job, then checking and trying it…", { size: 13, color: C.meta })], { justifyContent: "center" }));
 
 /** What Home already said: the window's "A bot that…" (say) or a first-day idea (idea). */
 const first = (ctx: BotsCtx): string => (typeof ctx.params.say === "string" ? ctx.params.say : typeof ctx.params.idea === "string" ? ctx.params.idea : "").slice(0, 600);
@@ -50,7 +57,7 @@ function describe(ctx: BotsCtx): ScreenResponse {
     ...(desk ? { maxWidth: 760 } : {}),
     body: [
       title("Make a bot"),
-      meta("Say what it should do: keep track of something, watch an app or a site, remind you, update things for you. It's made in one go, and you change it by talking to it.", { size: 14, lines: 4 }),
+      meta("Say who or what it should be: someone to talk to, a tutor, an adviser, or something that keeps track, watches, reminds and does things for you. It's made in one go, with its own way of working, and you change it by talking to it.", { size: 14, lines: 5 }),
       inputBox([field("make-sentence", "sentence", "A bot that…", { multiline: true })], { ink: true, radius: 18 }),
       col([sectionLabel("For example"), ...MAKE_EXAMPLES.map((e) => chip(e, { onPress: setState("sentence", e) }))], { gap: 8 }),
       busy(),

@@ -1,8 +1,9 @@
 /**
  * MAKING A BOT FROM ONE SENTENCE, ANY KIND OF BOT: DESIGNED, ASKED ABOUT ONLY WHAT CAN'T BE WORKED OUT, CHECKED, TRIED, MADE.
  *
- *   design(deps, userId, sentence, answers?)  the role bot_blueprint (cheap; the strong tier once when the cheap one can't): a
- *                                             definition and a blueprint, and at most two questions, each with options to tap.
+ *   design(deps, userId, sentence, answers?)  the role bot_blueprint, on the tier that thinks (strong; the cheap one when that
+ *                                             cannot be asked): a definition and a blueprint, ITS WORKFLOWS among it (how it
+ *                                             does its real work, stage by stage), and at most two questions with options to tap.
  *                                             With answers, the questions are gone and the design takes them in
  *   settle(design, reach)                     the design held to what is real: apps from the catalog only, sites they are signed
  *                                             in to only, the blueprint's own checks; what is missing said in words
@@ -19,6 +20,9 @@ import { z } from "zod";
 import { askJson, forModel, oneLine, type CallFn, type ModelCtx } from "../../code/work/model.js";
 import type { GatewayDeps } from "../../code/brain/gateway.js";
 import { inRequestSpend } from "../../code/brain/spend.js";
+import { charsOf } from "../../code/brain/money.js";
+import { planCapPaise, planEffort, planTier } from "../../code/brain/thinking.js";
+import { compose } from "../../principles/index.js";
 import { neutral } from "../prompt.js";
 import { PALETTE, type BotSkills, type Colour } from "../types.js";
 import { BlueprintSchema, checkBlueprint, MADE_AVATARS, MADE_MOMENTS, readBlueprint, type Blueprint } from "./types.js";
@@ -64,10 +68,12 @@ export interface MakerDeps { call?: CallFn; gateway?: GatewayDeps; signal?: Abor
  * apps), and the caps were 80 and 200 — so every "Make it" was refused for budget on the first tier, without a model ever being
  * asked, and the screen said to try saying it another way. tests/bots-make-budget.test.ts holds the caps above the worst case.
  */
-export const MAKE_CAP_PAISE = { cheap: 130, strong: 420 } as const;
+export const MAKE_CAP_PAISE = { cheap: 170, strong: 520 } as const;
 const CAP = MAKE_CAP_PAISE;
-/** The most a design may write: a definition, a blueprint of a few tables and jobs, two questions and three tests. */
-export const MAKE_MAX_TOKENS = 1800;
+/** The most a design may write: a definition, a blueprint of a few tables, jobs and workflows, two questions and three tests. */
+export const MAKE_MAX_TOKENS = 2400;
+/** Room for the thinking on top of the design, on the tier that thinks (code/brain/thinking.ts). */
+export const MAKE_THINK_ROOM = 1800;
 const APPS_SHOWN = 60;
 
 export function designUser(sentence: string, reach: Reach, answers?: Record<string, string>, problems?: string[]): string {
@@ -90,12 +96,21 @@ export function design(d: MakerDeps, userId: string, sentence: string, reach: Re
 async function designRequest(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[] }): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
   const user = designUser(forModel(sentence), reach, o.answers, o.problems);
   let paise = 0;
-  for (const tier of ["cheap", "strong"] as const) {
-    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: CAP[tier] }, ...(d.signal ? { signal: d.signal } : {}) };
-    const r = await askJson(model, { tier, purpose: "bot.blueprint", role: "bot_blueprint", user, schema: BlueprintReply, maxTokens: MAKE_MAX_TOKENS });
+  // WHO THINKS (code/brain/thinking.ts): designing a bot is understanding what somebody wants and planning how it will be done,
+  // once, for every run the bot will ever make. So it is the strong tier's, thinking, with room for it; the cheap tier designs
+  // only when that one cannot (down, or over its cap). PLAN_TIER below strong is the old order: cheap first.
+  const order: ReadonlyArray<"cheap" | "strong"> = planTier() === "strong" ? ["strong", "cheap"] : ["cheap", "strong"];
+  let refused = false;
+  for (const tier of order) {
+    const thinks = tier === "strong" && order[0] === "strong";
+    const maxTokens = thinks ? MAKE_MAX_TOKENS + MAKE_THINK_ROOM : MAKE_MAX_TOKENS;
+    const cap = thinks ? planCapPaise({ chars: charsOf(compose("bot_blueprint", [{ role: "user" as const, content: user }])), maxTokens, tier: "strong", floor: CAP.strong }) : CAP[tier];
+    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: cap }, ...(d.signal ? { signal: d.signal } : {}) };
+    const r = await askJson(model, { tier, purpose: "bot.blueprint", role: "bot_blueprint", user, schema: BlueprintReply, maxTokens, ...(thinks ? { reasoning: planEffort(sentence) } : {}) });
     if (!r.ok) {
       if (r.reason === "aborted") throw Object.assign(new Error("aborted"), { name: "AbortError" });
-      if (r.reason === "budget") return { error: "budget" };
+      // Over its cap on one tier: the other is still asked. Refused by both is the budget's answer.
+      if (r.reason === "budget") { refused = true; continue; }
       continue;
     }
     paise += r.paise;
@@ -113,7 +128,7 @@ async function designRequest(d: MakerDeps, userId: string, sentence: string, rea
       },
     };
   }
-  return { error: "down" };
+  return { error: refused ? "budget" : "down" };
 }
 
 /**
