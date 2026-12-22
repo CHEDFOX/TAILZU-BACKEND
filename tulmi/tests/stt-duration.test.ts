@@ -143,6 +143,9 @@ describe("a provider refusing the audio is not an outage", () => {
     expect(isAudioRejection({ status: 400 })).toBe(true);
     expect(isAudioRejection({ status: 415 })).toBe(true);
     expect(isAudioRejection({ status: 422 })).toBe(true);
+    // The account's refusals are no answer about the audio: read as silence, every short dictation said "Couldn't catch that".
+    for (const status of [401, 402, 403, 404, 407, 408, 429]) expect(isAudioRejection({ status }), String(status)).toBe(false);
+    expect(isAudioRejection(new Error("groq stt failed: 401 invalid api key"))).toBe(false);
     // The hand-rolled fetch paths put the status in the message instead.
     expect(isAudioRejection(new Error("sarvam stt failed: 400 audio too short"))).toBe(true);
   });

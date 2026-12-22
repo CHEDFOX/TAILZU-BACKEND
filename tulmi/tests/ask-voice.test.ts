@@ -47,6 +47,10 @@ describe("the sounds and feelings in a sentence", () => {
     expect(agentMessage(req(), "hi", "show", 8)).not.toContain(VOICE_NOTE);
     expect(VOICE_NOTE).toMatch(/\[stern\]/);
     expect(VOICE_NOTE).toMatch(/never a laugh/);
+    // Every answer opened "Hmm… let's see": told so, it did. Now the answer comes first, and no two begin the same way.
+    expect(VOICE_NOTE).toMatch(/Start with the answer itself/);
+    expect(VOICE_NOTE).toMatch(/never open with a stock sound or phrase/);
+    expect(VOICE_NOTE).not.toMatch(/Think out loud a little/);
   });
 });
 

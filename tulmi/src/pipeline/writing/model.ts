@@ -37,6 +37,37 @@ function reasoningOf(model: string): Record<string, unknown> | undefined {
   return { effort: (EFFORTS as readonly string[]).includes(REASONING_EFFORT) ? allowedEffort(model, REASONING_EFFORT as Effort) : REASONING_EFFORT };
 }
 
+/** Models OpenRouter answered "not served any more" this run: skipped from then on. */
+const GONE = new Set<string>();
+/**
+ * THE WRITER'S FALLBACKS, IN ORDER (WRITER_FALLBACK_MODELS, comma-separated): tried after the model asked for when it is gone or not
+ * answering, never one already gone. From three providers, so one provider's outage or retirement never stops the writing. In order
+ * of how faithfully and how fast each wrote a real dictation on Dec 22 (the same clip, through the whole pipeline): GPT-5.4 mini and
+ * Claude Haiku 5.5 word for word in about 1.4 s, Gemini 3.8 Flash word for word in about 4 s. Gemini 3.1 and 3.5 Flash Lite were as
+ * fast and dropped words ("Remind me to call Priya" came back "Call Priya"), so they are not in it.
+ */
+const fallbacks = (): string[] => String(process.env.WRITER_FALLBACK_MODELS ?? "openai/gpt-5.4-mini,anthropic/claude-haiku-5.5,google/gemini-3.8-flash")
+  .split(",").map((m) => m.trim()).filter(Boolean);
+/** OpenRouter saying a model is not there (retired, renamed, no provider): not a failure of the request itself. */
+export function modelGone(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const msg = String((err as Error)?.message ?? "");
+  return status === 404 || /no longer available|no provider serves|not a valid model|no endpoints found|model .* (?:not found|does not exist)/i.test(msg);
+}
+/** The model asked for could not answer now (busy, down, too slow, cut off): the next one may. A refusal of the request itself
+ *  (400, 401, 403) would be the same from every model, and is not passed on. */
+export function modelDown(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  if (typeof status === "number") return status === 408 || status === 429 || status >= 500;
+  return /timed? ?out|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|network|fetch failed|terminated/i.test(String((err as Error)?.message ?? ""));
+}
+/** The models to try for a request, in order: the one asked for (unless gone), then the fallbacks, none twice. */
+export function ladderFor(model: string): string[] {
+  const out: string[] = [];
+  for (const m of [model, ...fallbacks()]) if (!GONE.has(m) && !out.includes(m)) out.push(m);
+  return out.length ? out : [fallbacks()[fallbacks().length - 1] ?? model];
+}
+
 /**
  * Every completion here goes through this. Centralised because there are eleven call sites and a latency fix applied to ten of them is not a latency fix.
  *
@@ -45,7 +76,8 @@ function reasoningOf(model: string): Record<string, unknown> | undefined {
  * raised by an allowance for the effort sent (reasoning.ts), and an answer that still comes back empty for length is asked for once more with a larger one.
  * A model not known to need reasoning that answers the 400 for "none" is asked again at once at its lowest effort, and remembered.
  */
-export async function complete(body: Record<string, unknown> & { model: string; max_tokens: number }): Promise<ChatCompletion> {
+export async function complete(body0: Record<string, unknown> & { model: string; max_tokens: number }): Promise<ChatCompletion> {
+  let body = body0;
   const send = async (bigger: boolean): Promise<ChatCompletion> => {
     const reasoning = reasoningOf(body.model);
     const res = (await openrouter().chat.completions.create({
@@ -58,14 +90,32 @@ export async function complete(body: Record<string, unknown> & { model: string; 
     addCostUsd(openRouterUsd(res, { where: "keybot", model: body.model }));
     return res;
   };
-  let res: ChatCompletion;
-  try {
-    res = await send(false);
-  } catch (err) {
-    if (!isReasoningRequiredError(err) || reasoningRequired(body.model)) throw err;
-    learnReasoningRequired(body.model);
-    res = await send(false);
+  // ONE MODEL OFF NEVER STOPS THE WRITING. The server's CLEANUP_MODEL was google/gemini-2.5-flash, which OpenRouter retired ("no
+  // provider serves this model anymore", 404): every dictation was heard and then failed here, "Couldn't write that". Now the
+  // model asked for is tried, and on a model gone or not answering the next of the fallbacks (ladderFor), each once.
+  const ladder = ladderFor(body0.model);
+  let res: ChatCompletion | null = null, last: unknown = null;
+  for (const model of ladder) {
+    body = { ...body0, model };
+    try {
+      try {
+        res = await send(false);
+      } catch (err) {
+        if (!isReasoningRequiredError(err) || reasoningRequired(body.model)) throw err;
+        learnReasoningRequired(body.model);
+        res = await send(false);
+      }
+      if (model !== body0.model) console.info(`[writing] ${body0.model} could not write; ${model} did`);
+      break;
+    } catch (err) {
+      last = err;
+      const gone = modelGone(err);
+      if (gone) GONE.add(model);
+      if (!gone && !modelDown(err)) throw err;
+      console.error(`[writing] ${model} ${gone ? "is not served any more" : "did not answer"}: ${String((err as Error)?.message ?? "").slice(0, 160)}`);
+    }
   }
+  if (!res) throw last;
   const choice = res.choices?.[0];
   if (choice?.finish_reason === "length" && !choice.message?.content?.trim()) res = await send(true);
   return res;

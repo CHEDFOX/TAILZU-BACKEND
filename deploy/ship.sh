@@ -262,6 +262,29 @@ printf '%s' "$desk" | grep -q 'paywall.web.url' \
   && ok "the desktop is given its purchase link" \
   || bad "no REVENUECAT_WEB_PAYWALL_URL — the desktop paywall cannot sell"
 
+# ------------------------------------------------------------------ dictation's recognisers
+# REPORT ONLY (never counted, never fails a deploy): which recogniser dictation uses here, and whether each service takes this
+# server's key, as status codes and setting values only, never a key. On Dec 21 every dictation came back "Couldn't catch that",
+# then "Couldn't write that", while Ask heard the same voice: this says which service is refusing.
+step "Dictation's recognisers (report only)"
+docker compose exec -T backend node -e '
+const e = process.env;
+const show = (k) => k + "=" + (e[k] === undefined ? "(default)" : JSON.stringify(e[k]));
+console.log("        " + ["STT_PROVIDER", "STT_LIVE_PROVIDER", "GROQ_STT_MODEL", "OPENAI_STT_VIA_OPENROUTER", "OPENAI_STT_MODEL", "CLEANUP_MODEL"].map(show).join("  "));
+const ask = async (name, url, key) => {
+  if (!key) { console.log("        " + name + ": no key set"); return; }
+  try {
+    const r = await fetch(url, { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(15000) });
+    console.log("        " + name + ": " + r.status + (r.ok ? " (takes the key)" : " (refuses the key)"));
+  } catch (err) { console.log("        " + name + ": no answer (" + String(err && err.name || err) + ")"); }
+};
+(async () => {
+  await ask("groq", "https://api.groq.com/openai/v1/models", e.GROQ_API_KEY);
+  await ask("openrouter", "https://openrouter.ai/api/v1/key", e.OPENROUTER_API_KEY);
+  await ask("openai", "https://api.openai.com/v1/models", e.OPENAI_API_KEY);
+})();
+' 2>&1 | sed 's/^/  /' || echo "  (could not ask from the backend container)"
+
 # ----------------------------------------------------------------------- verdict
 printf '\n\033[1m%s passed, %s failed\033[0m\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
