@@ -89,6 +89,29 @@ describe("one page", () => {
     }
   });
 
+  it("in a window with the note-taker, Meetings has a third choice: take notes on this computer, which needs no mail", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
+    const desk = await screen("desktop", { slug: "mail" });
+    expect(words(desk)).toContain("Take notes on this computer");
+    // It starts the window's own note-taker, and goes to Notes, where the note shows and Stop is.
+    expect(words(desk)).toContain(words({ kind: "sequence", actions: [{ kind: "setState", path: "mtMenu", value: false }, { kind: "notes.toggle" }, { kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "notes" } }] }));
+    // The phone records nothing: two choices there.
+    const phone = await screen("phone", { slug: "mail" });
+    expect(words(phone)).not.toContain("Take notes on this computer");
+    expect(words(phone)).not.toContain("notes.toggle");
+  });
+
+  it("while a meeting is being noted the third choice leads to Notes, and never toggles the note off from here", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
+    const s = await buildBotsScreen({
+      screenId: SCREENS.bot, client: "desktop", params: { slug: "mail" }, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: true, notes: true },
+    }, fakeDeps({ api: { ...API, "GET /v1/notes/stats": { week: { meetings: 1, seconds: 600, people: 1 }, openTodos: 0, recording: true, organising: 0 } }, bots: [{ slug: "mail", name: "Sribbu", colour: "sand", purpose: "x", builtin: true }] }));
+    expect(words(s)).toContain("Taking notes now");
+    expect(words(s)).not.toContain("Take notes on this computer");
+    expect(words(s)).not.toContain("notes.toggle");
+  });
+
   it("where mail is not set up and meetings are, there is no mail page to be the one page: the parts are chips, as they were", async () => {
     on(["RECALL_API_KEY"]);
     const meetings = await screen("phone", { slug: "mail" });

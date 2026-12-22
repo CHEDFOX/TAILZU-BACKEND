@@ -40,6 +40,18 @@ const refresh: ActionSpec = { kind: "refresh" };
 
 /** The mail bot's page: the overview, the business shown, its latest, and (while its set-up is due) its records and brief. */
 export async function loadMail(ctx: BotsCtx, deps: Deps): Promise<MailData> {
+  // A window with the note-taker offers "Take notes on this computer" among the meetings: whether one is being noted now.
+  const [mail, noting] = await Promise.all([
+    readMail(ctx, deps),
+    ctx.client === "desktop" && ctx.desk.notes
+      ? deps.api<{ recording?: boolean }>("GET", NOTES_STATS).then((s) => s.recording === true).catch(() => false) : Promise.resolve(undefined),
+  ]);
+  return noting === undefined ? mail : { ...mail, noting };
+}
+/** Where the notes' figures are read (screens/notes.ts NOTES_STATS_PATH; named here so the two screens do not import each other). */
+const NOTES_STATS = "/v1/notes/stats";
+
+async function readMail(ctx: BotsCtx, deps: Deps): Promise<MailData> {
   const overview = await deps.api<MailOverview>("GET", `${MAIL}/overview`).catch(() => undefined);
   if (!overview) return { down: true };
   const b = shownBusiness(ctx, overview);

@@ -27,7 +27,7 @@
  *
  * Before anything arrives, one line says that mail comes once the domain points here, with the records a tap away.
  */
-import type { BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
+import type { ActionSpec, BotTileSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, box, icon, labelled, back, grow, card, chip, meta, notice, quietButton, primaryButton, C, botAvatar,
   open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow, when, mark, movingMark, canGlyphMotion,
@@ -196,6 +196,9 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   // THE FIRST DAY AND WORK ONCE MAIL IS SET UP: before there is a business, either choice says so and does nothing else.
   const ownCalls = !m.down && (!b || !!m.calls);
   const toCalls = parts.includes("meetings");
+  // DIRECT NOTES, in a window with the note-taker: this computer listens to the call and writes it up, and nobody joins (the
+  // window's own "notes.toggle", as Start notes on the Notes page). It needs no mail, so it works from the first day.
+  const direct = desk && ctx.desk.notes && parts.includes("notes");
   const set = (value: boolean) => ({ kind: "setState", path: MEET_MENU, value }) as const;
   const first = toast("Set up your business's email first. Meetings work once it is.");
   const alive = canGlyphMotion(ctx);
@@ -203,7 +206,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const half = (glyph: Node, onPress: Parameters<typeof box>[2], label: string): Node =>
     labelled(box([glyph], { width: 60, height: 56, alignItems: "center", justifyContent: "center" }, onPress), label);
   const halves: Node[] = [
-    ...(ownCalls || toCalls ? [half(alive ? movingMark("meeting", onInk) : mark("meeting", onInk),
+    ...(ownCalls || toCalls || direct ? [half(alive ? movingMark("meeting", onInk) : mark("meeting", onInk),
       { kind: "condition", if: { truthy: MEET_MENU }, then: set(false), else: set(true) }, "Meetings")] : []),
     ...(parts.includes("notes") ? [half(mark("notes", onInk), sribbuOpen("notes"), "Notes")] : []),
   ];
@@ -211,13 +214,20 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     halves.flatMap((h, i) => [...(i ? [box([], { width: 1, height: 24, backgroundColor: "rgba(255,255,255,0.28)" })] : []), h]),
     { height: 56, borderRadius: 28, backgroundColor: C.ink, alignItems: "center", paddingHorizontal: 4, flexShrink: 0 },
   )], {})] : [];
-  const meetMenu: Node[] = ownCalls || toCalls ? [when({ truthy: MEET_MENU }, card([
+  const choices: Node[] = [
     ...(ownCalls ? [meetChoice("video", "Start a meeting", "Your own call, with a link to send. Nobody needs an app to join.",
       { kind: "sequence", actions: [set(false), b ? startCall(b.id) : first] })] : []),
-    ...(ownCalls && toCalls ? [box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider })] : []),
     ...(toCalls ? [meetChoice("people", `Send ${bot.name} to a meeting`, "It joins your Meet, Zoom, Teams or Webex call and takes the notes.",
       { kind: "sequence", actions: [set(false), b ? sribbuOpen("meetings") : first] })] : []),
-  ], { gap: 0, padding: 0 }))] : [];
+    // While one is being noted the choice leads to Notes, where Stop is (it names the note it stops); it never toggles one off here.
+    ...(direct ? [m.noting
+      ? meetChoice("mic", "Taking notes now", "Open Notes to see it, or to stop.", { kind: "sequence", actions: [set(false), sribbuOpen("notes")] })
+      : meetChoice("mic", "Take notes on this computer", "It listens to your call here and writes it up. Nobody joins.",
+        { kind: "sequence", actions: [set(false), { kind: "notes.toggle" } as ActionSpec, sribbuOpen("notes")] })] : []),
+  ];
+  const meetMenu: Node[] = choices.length ? [when({ truthy: MEET_MENU }, card(
+    choices.flatMap((c, i) => [...(i ? [box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider })] : []), c]),
+    { gap: 0, padding: 0 }))] : [];
   const head = desk
     ? row([botAvatar(look, 30), name, grow(), ...postie, ...write, ...settings], { gap: 10 })
     : row([

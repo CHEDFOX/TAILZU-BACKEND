@@ -90,6 +90,8 @@ export interface MailData {
   brief?: { profile: BriefView; saved: boolean };
   /** The worker could not be reached. */
   down?: boolean;
+  /** In a window with the note-taker: whether a meeting is being noted on a computer right now (the Meetings pill's third choice). */
+  noting?: boolean;
   /** The business shown's folders, for its mailbox's rows (all mail, the main address's, each alias's). */
   folders?: FolderView[];
   /** The business shown's calls (src/rooms), newest first; absent when calls are not switched on, or the business is not theirs to call from. */
