@@ -19,7 +19,7 @@
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, C, card, chip, chips, meta, notice, primaryButton, secondaryButton, quietButton, listCard, listRow,
-  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE, canScroll, scrollBox, mark,
+  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE, canScroll, scrollBox, mark, movingMark, canGlyphMotion,
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
@@ -105,8 +105,8 @@ export function addressesPage(ctx: BotsCtx, d: AddressesData | undefined) {
     else: toast(`Type a name for the address, like support.`),
   } as ActionSpec;
   // Another domain, from here: a round key at the top, the globe with its plus. The owner's only (a member's admin adds none for them).
-  const addDomain: Node | undefined = accessOf(biz) === "own" ? labelled(box([mark("addDomain", { size: 22, color: C.paper, ground: C.ink })], {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  const addDomain: Node | undefined = accessOf(biz) === "own" ? labelled(box([(canGlyphMotion(ctx) ? movingMark : mark)("addDomain", { size: 24, color: C.paper, ground: C.ink })], {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, addBusiness()), "Add another domain") : undefined;
   return page(ctx, {
     back: true, backTitle: "Addresses", ...(addDomain ? { backRight: addDomain } : {}), title: `Addresses of ${biz.domain}`, ...(desk ? { maxWidth: 720 } : {}),

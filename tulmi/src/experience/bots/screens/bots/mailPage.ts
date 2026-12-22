@@ -104,7 +104,7 @@ function switcher(ctx: BotsCtx, b: MailBusinessView, list: MailBusinessView[], f
   };
   const adds = list.some((x) => accessOf(x) === "own") || !list.length;
   const addRow: Node = labelled(row([
-    box([mark("addDomain", { size: 22, color: C.ink, ground: C.surface })], { width: 36, height: 36, borderRadius: 18, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    box([(canGlyphMotion(ctx) ? movingMark : mark)("addDomain", { size: 24, color: C.paper, ground: C.ink })], { width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
     text("Add a domain", { size: 15, weight: 500, lineHeight: 20, style: { flexGrow: 1 } }),
     icon("chevron", { size: 16, color: C.meta }),
   ], { gap: 12, paddingVertical: 10, paddingHorizontal: 16, minHeight: 48, alignItems: "center" }, { kind: "sequence", actions: [set(false), addBusiness()] }), "Add a domain");

@@ -156,3 +156,60 @@ describe("the marks that move", () => {
     }
   });
 });
+
+describe("another domain: the ringed world", () => {
+  it("still, it is the world with its globe lines and its ring; moving, a moon goes round on the ring and starts out of sight", async () => {
+    const { mark, movingMark } = await import("../src/experience/bots/glyphs.js");
+    const { walk } = await import("../src/experience/bots/lint.js");
+    const look = { size: 24, color: "#ffffff", ground: "#0a0a0a" };
+    const still = (mark("addDomain", look).props as { shapes: unknown[] }).shapes;
+    expect(still).toHaveLength(6);
+    const moving = movingMark("addDomain", look);
+    const svgs = walk(moving as never).filter((n) => n.type === "SVG");
+    // The still mark whole, under one layer that moves: the moon.
+    expect((svgs[0]!.props as { shapes: unknown[] }).shapes).toEqual(still);
+    expect(svgs).toHaveLength(2);
+    const loop = (svgs[1] as unknown as { motion: { loop: Record<string, { k: Array<[number, number]> }> } }).motion.loop;
+    expect(Object.keys(loop).sort()).toEqual(["opacity", "scale", "translateX", "translateY"]);
+    // One clock, whole at its seam; and out of sight at the first key, where Reduce Motion leaves it.
+    expect(new Set(Object.values(loop).map((t) => t.k.at(-1)![0])).size).toBe(1);
+    for (const t of Object.values(loop)) expect(t.k.at(-1)![1]).toBe(t.k[0]![1]);
+    expect(loop.opacity!.k[0]![1]).toBe(0);
+    // It crosses from the left of the world to its right, dipping in front on the way.
+    const xs = loop.translateX!.k.slice(1, -2).map((k) => k[1]), ys = loop.translateY!.k.slice(1, -2).map((k) => k[1]);
+    expect(xs[0]!).toBeLessThan(-8);
+    expect(xs.at(-1)!).toBeGreaterThan(8);
+    expect(Math.max(...ys)).toBeGreaterThan(3);
+  });
+});
+
+describe("a page with no tab bar and marks that move", () => {
+  const biz = { id: "leaf-co", name: "Leaf & Co", domain: "leafandco.in", email: "hello@leafandco.in", signature: "", ready: true, allowance: { spentUsd: 0, capUsd: 1 },
+    addresses: [{ id: 1, email: "hello@leafandco.in", label: "", isPrimary: true, aiMode: "send", displayName: "", autoReply: null }] };
+  const addresses = async (blocks: string[]) => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    return buildBotsScreen({ screenId: "bots.mail.addresses", client: "phone", params: { b: "leaf-co" }, tzOffsetMinutes: IST, user: { id: "u", name: "A" },
+      can: new Set(["BotsKit"]), blocks: new Set(blocks), desk: { pages: false, notes: false } } as never, fakeDeps({ api: { "GET /v1/mail/businesses/leaf-co": { business: biz } } }));
+  };
+  const moving = async (s: { root?: unknown }) => {
+    const { walk } = await import("../src/experience/bots/lint.js");
+    return walk(s.root as never).filter((n) => (n as { motion?: unknown }).motion);
+  };
+
+  it("states the motion block for a phone that has it, so its keyframes are played, and passes the app's own check", async () => {
+    const { lintTree } = await import("../src/experience/bots/lint.js");
+    const s = await addresses(["motion"]);
+    expect(s.needs).toEqual(["motion"]);
+    expect(await moving(s)).toHaveLength(1);
+    expect(lintTree(s.root as never, { needs: s.needs as never })).toEqual([]);
+  }, 30_000);
+
+  it("is the same page still for a phone without the block: no keyframes, no needs, and no moon that only they would bring into sight", async () => {
+    const s = await addresses([]);
+    expect(s.needs).toBeUndefined();
+    expect(await moving(s)).toEqual([]);
+    expect(JSON.stringify(s.root)).not.toContain('"loop"');
+  }, 30_000);
+});
+
