@@ -10,8 +10,9 @@ on, and the points the work must meet (`blueprint/types.ts`; a job may name its 
 (role `flow_plan`; none for talk or a quick question; a job runs its workflow as designed, nobody asked), each stage is its own
 focused run told what the ones before handed on, only the last answers the person, and the result is checked (`bots/check.ts`),
 answered again once only when that is safe. A staged run may spend three single runs' worth, shared between its stages, and
-says where it stopped when that is spent. The make page invites any kind of bot; making says how it will work; the bot's page
-shows **How it works**. Switch `BOT_FLOWS` (true). No migration. **Not tried on a real model.** Not done: a dry run on real data
+says where it stopped when that is spent. **The screens were stripped down** (they had grown bulky and complex): the make page
+is the box and three short examples; a made bot's page is what it is, its numbers and Ask, with its tables and jobs folded
+behind one row each, and the workflow is not listed anywhere (the chat says the stage it is on while it works). Switch `BOT_FLOWS` (true). No migration. **Not tried on a real model.** Not done: a dry run on real data
 before a bot is switched on, self-repair after a run falls short, long staged runs in the background. docs/bots.md 12.
 
 Holds: `tulmi/src/bots/flowRun.ts`, `bots/blueprint/types.ts` (`flows`, `job.flow`), `bots/blueprint/maker.ts` (the tier, the

@@ -572,8 +572,6 @@ export class Bots {
     const said = [
       `Made ${d.name}.`,
       ...synced.blueprint.jobs.map((j) => `${j.name}: ${triggerWords(j)}.`),
-      // How it does its real work, in its own stages' names (bots/flowRun.ts).
-      ...(synced.blueprint.flows ?? []).map((f) => `${f.name}: ${f.stages.map((x) => x.name).join(", then ")}.`),
       ...s.needs.map((n) => `Connect ${n.name} so it can work there.`),
       ...synced.notes,
     ];

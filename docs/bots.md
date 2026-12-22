@@ -338,8 +338,12 @@ what is left of its day), shared between the stages still to run; no stage gets 
 be afforded is not started and the answer says where it stopped. The first stage failing is the ask failing; a later one
 failing leaves what was done and says where. The whole run is counted once on the bot's day.
 
-**On the screens.** Making says how the bot will work ("Month report: Gather, then Work it out, then Tell."). The bot's page
-has **How it works**: each workflow as its stages in order.
+**On the screens: nothing to read.** A workflow is how the bot does the job, not something the person studies, so it is not
+listed anywhere: while the bot works, its chat says the stage it is on ("Gather…", "Work it out…", "Checking it…"), and that is
+all. The make page is the box and three short examples, with no paragraph explaining what a bot is. A made bot's page is what it
+is and one way in: its Blip, name and purpose; just made, one line and Undo; an app it cannot work without that is not connected
+yet (nothing when all is well); its numbers; then one folded row for each table and one for what it does by itself, opened in
+place by a tap; Ask is the footer. A row reads as its values ("₹2,340 · Groceries · 18 Dec"), no labels in front.
 
 **Switch**: `BOT_FLOWS` (true). Off, every ask is one run as before, and the workflows are still told to the bot as the way it
 works. A built-in bot never runs through here (its workflows are its own code), nor does a call's turn. No migration: the

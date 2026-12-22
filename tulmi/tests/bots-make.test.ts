@@ -123,7 +123,7 @@ describe("the screens", async () => {
       const p = await build("bots.bot", client, { slug: "shop-stock", made: "1", said: ["Made Shop stock.", "Low stock: every day at 8 pm."] }, api);
       expect(lintTree(p.root!), client).toEqual([]);
       const s = JSON.stringify(p);
-      for (const want of ["Shop stock is ready", "Undo", "Items", "Add to Stock", "Rice", "Low stock", "Every day at 8 pm", "Where it works", "Connect", "seller.example.com", "Ask Shop stock"]) expect(s, `${client}: ${want}`).toContain(want);
+      for (const want of ["Shop stock is ready", "Undo", "Items", "Add to Stock", "Rice", "Low stock", "Every day at 8 pm", "Connect Gmail", "Does by itself", "Ask Shop stock"]) expect(s, `${client}: ${want}`).toContain(want);
       expect(s).toContain("POST");
       expect(s).toContain("/v1/bots/shop-stock/rows");
       expect(s).toContain("/v1/bots/shop-stock/jobs/low");
@@ -139,46 +139,65 @@ describe("any kind of bot, and how it works (docs/bots.md section 12)", async ()
   const build = (screenId: string, client: "phone" | "desktop", params: Record<string, unknown> = {}, api: Record<string, unknown> = {}) =>
     buildBotsScreen({ screenId, client, params, tzOffsetMinutes: IST, user: { id: ALICE, name: "A" }, can, desk: { pages: client === "desktop", notes: true } } as never, fakeDeps({ api }));
 
-  it("the make page invites any kind of bot: its words and its examples lead with one to talk to and one that teaches", async () => {
+  it("the make page is the box: three short examples unlike each other, and no paragraph explaining what a bot is", async () => {
     const { MAKE_EXAMPLES } = await import("../src/experience/bots/screens/bots/makeAny.js");
+    expect(MAKE_EXAMPLES).toHaveLength(3);
     expect(MAKE_EXAMPLES[0]).toMatch(/tutor/);
-    expect(MAKE_EXAMPLES[1]).toMatch(/practise job interviews/);
-    expect(MAKE_EXAMPLES.some((e) => /stock/.test(e))).toBe(true);
+    for (const e of MAKE_EXAMPLES) expect(e.length).toBeLessThanOrEqual(48);
     for (const client of ["phone", "desktop"] as const) {
       const d = await build("bots.make", client);
       expect(lintTree(d.root!), client).toEqual([]);
       const s = JSON.stringify(d);
-      expect(s).toContain("Say who or what it should be: someone to talk to, a tutor, an adviser, or something that keeps track, watches, reminds and does things for you.");
-      expect(s).toContain("with its own way of working");
-      expect(s).toContain("working out how it should do its job");
+      for (const e of MAKE_EXAMPLES) expect(s).toContain(e);
+      expect(s).toContain("Making it…");
+      for (const gone of ["Say who or what it should be", "For example", "its own way of working", "working out how it should do its job"]) expect(s, gone).not.toContain(gone);
     }
   });
 
-  it("a made bot's page shows how it works: each workflow as its stages in order", async () => {
+  it("a made bot's page is what it is and one way in: the rest is folded, and how it works is not on it", async () => {
     const flow = { key: "restock", name: "Restock check", for: "working out what to reorder", done: ["Names every item under five"],
-      stages: [{ key: "gather", name: "Gather", does: "Read the stock.", hands: "the low items" }, { key: "decide", name: "Decide", does: "Work out how much of each.", hands: "the order" }, { key: "tell", name: "Tell", does: "Say it.", hands: "" }] };
-    const view = { blueprint: { v: 1, tables: STOCK.blueprint.tables, connections: [], jobs: [], metrics: [], flows: [flow], look: { avatar: "scout", moment: "juggle", work: "sweat" } }, numbers: [], rows: { stock: [] }, jobs: [] };
+      stages: [{ key: "gather", name: "Gather", does: "Read the stock.", hands: "the low items" }, { key: "tell", name: "Tell", does: "Say it.", hands: "" }] };
+    const view = {
+      blueprint: { v: 1, tables: STOCK.blueprint.tables, connections: [{ kind: "app", id: "gmail", may: "read" }, { kind: "app", id: "sheets", may: "read" }, { kind: "site", site: "seller.example.com", may: "read" }], jobs: [], metrics: [], flows: [flow], look: { avatar: "scout", moment: "juggle", work: "sweat" } },
+      numbers: [], rows: { stock: [{ id: "r1", data: { item: "Rice", qty: 12 }, at: 1 }] },
+      jobs: [{ key: "low", name: "Low stock", task: "x", on: true, when: "every day at 8 pm", next: "Today at 8 pm", last: { words: "Today at noon", status: "done", text: "ok" }, paused: "" }],
+    };
     const api = {
       "GET /v1/bots/shop-stock": { bot: { slug: "shop-stock", name: "Shop stock", colour: "sand", purpose: "Keeps your stock.", builtin: false, principles: [], skills: { web: false, files: false, artifacts: false, code: false, research: false, connectors: [] }, knowledge: [], tone: "", visibility: "private", budgets: { perRequestPaise: 150, dailyPaise: 800 } } },
       "GET /v1/bots/shop-stock/made": view,
-      "GET /v1/bots/shop-stock/connectors": { connectors: [] },
+      "GET /v1/bots/shop-stock/connectors": { connectors: [{ id: "gmail", name: "Gmail", status: "not_connected" }, { id: "sheets", name: "Sheets", status: "connected" }] },
     };
     for (const client of ["phone", "desktop"] as const) {
-      const p = await build("bots.bot", client, { slug: "shop-stock" }, api);
+      const p = await build("bots.bot", client, { slug: "shop-stock", made: "1", said: ["Made Shop stock.", "Low stock: every day at 8 pm."] }, api);
       expect(lintTree(p.root!), client).toEqual([]);
       const s = JSON.stringify(p);
-      for (const want of ["How it works", "Restock check", "Gather → Decide → Tell · then checked", "Real work goes through these steps one at a time"]) expect(s, `${client}: ${want}`).toContain(want);
+      // folded until tapped: the table and the jobs each start shut
+      expect(p.state).toMatchObject({ show_stock: false, show_jobs: false });
+      // only what needs the person: the app that is not connected. The connected one and the site say nothing
+      expect(s).toContain("Connect Gmail");
+      for (const gone of ["How it works", "Restock check", "Gather", "then checked", "Where it works", "Sheets", "seller.example.com", "Low stock: every day at 8 pm.", "Last: ", "Next: "]) expect(s, `${client}: ${gone}`).not.toContain(gone);
+      // Ask is the footer, always in reach
+      expect(JSON.stringify(p.footer ?? (p as { root: unknown }).root)).toContain("Ask Shop stock");
     }
-    // a bot with no workflow has no such section
-    const none = await build("bots.bot", "phone", { slug: "shop-stock" }, { ...api, "GET /v1/bots/shop-stock/made": { ...view, blueprint: { ...view.blueprint, flows: [] } } });
-    expect(JSON.stringify(none)).not.toContain("How it works");
   });
 
-  it("making says how the bot will work, in its stages' own names", async () => {
+  it("a row reads as its values: no labels in front, and a date as a day", async () => {
+    const tables = [{ key: "spent", name: "Spent", title: "what", fields: [{ key: "what", label: "What", type: "text", required: true }, { key: "amount", label: "Amount", type: "money" }, { key: "on", label: "Date", type: "date" }, { key: "paid", label: "Paid", type: "yesno" }] }];
+    const view = { blueprint: { v: 1, tables, connections: [], jobs: [], metrics: [], flows: [], look: { avatar: "scout", moment: "juggle", work: "sweat" } }, numbers: [], rows: { spent: [{ id: "r1", data: { what: "Rent", amount: 6000, on: "2026-12-01", paid: true }, at: 1 }] }, jobs: [] };
+    const api = {
+      "GET /v1/bots/shop-stock": { bot: { slug: "shop-stock", name: "Shop stock", colour: "sand", purpose: "Keeps your stock.", builtin: false, principles: [], skills: { web: false, files: false, artifacts: false, code: false, research: false, connectors: [] }, knowledge: [], tone: "", visibility: "private", budgets: { perRequestPaise: 150, dailyPaise: 800 } } },
+      "GET /v1/bots/shop-stock/made": view, "GET /v1/bots/shop-stock/connectors": { connectors: [] },
+    };
+    const s = JSON.stringify(await build("bots.bot", "phone", { slug: "shop-stock" }, api));
+    expect(s).toContain("₹6,000 · 1 Dec · Paid");
+    expect(s).not.toContain("2026-12-01");
+  });
+
+  it("making keeps the bot's workflow, and does not recite it: what it says is its jobs and what it needs", async () => {
     const withFlow = { ...STOCK, questions: [], blueprint: { ...STOCK.blueprint, flows: [{ key: "restock", name: "Restock check", for: "working out what to reorder", stages: [{ key: "gather", name: "Gather", does: "Read the stock.", hands: "" }, { key: "tell", name: "Tell", does: "Say it.", hands: "" }], done: [] }] } };
     const { r } = await maker((sent) => (sent.purpose === "bot.blueprint" ? { json: withFlow } : sent.purpose === "bot.run" ? "ok" : "-"));
     const made = await r.bots.make(ALICE, { sentence: "keep my shop's stock and tell me what to reorder" });
-    expect(made.kind === "made" && made.said).toContain("Restock check: Gather, then Tell.");
+    expect(made.kind === "made" && made.said.join(" ")).not.toMatch(/Gather|Restock check/);
     const bot = (await r.store.getBot(ALICE, made.kind === "made" ? made.bot.slug : ""))!;
     expect(bot.blueprint!.flows.map((f) => f.key)).toEqual(["restock"]);
     // designed on the tier that thinks
