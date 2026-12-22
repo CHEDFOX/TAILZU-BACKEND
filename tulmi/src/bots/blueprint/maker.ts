@@ -75,10 +75,12 @@ export const MAKE_MAX_TOKENS = 2400;
 export const MAKE_THINK_ROOM = 1800;
 const APPS_SHOWN = 60;
 
-export function designUser(sentence: string, reach: Reach, answers?: Record<string, string>, problems?: string[]): string {
+export function designUser(sentence: string, reach: Reach, answers?: Record<string, string>, problems?: string[], name?: string): string {
   const apps = reach.apps.slice(0, APPS_SHOWN).map((a) => `- ${a.id}: ${neutral(oneLine(`${a.name}. ${a.oneLine}`, 100))}${a.connected ? " (connected)" : ""}`).join("\n");
   return [
     `Sentence:\n<<<\n${neutral(sentence)}\n>>>`,
+    // The name its owner gave it: kept as it is, and the rest is written to suit it.
+    ...(name ? [`Its name, chosen by its owner (use it as given):\n<<<\n${neutral(oneLine(name, 60))}\n>>>`] : []),
     `Apps (id: what it is):\n<<<\n${apps || "(none)"}\n>>>`,
     `Sites they are signed in to:\n<<<\n${reach.sites.join(", ") || "(none)"}\n>>>`,
     `Its Blip (look.avatar, one of):\n<<<\n${Object.entries(MADE_AVATARS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n>>>`,
@@ -88,12 +90,12 @@ export function designUser(sentence: string, reach: Reach, answers?: Record<stri
   ].join("\n");
 }
 
-export function design(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[] } = {}): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
+export function design(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[]; name?: string } = {}): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
   return inRequestSpend(() => designRequest(d, userId, sentence, reach, o));
 }
 
-async function designRequest(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[] }): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
-  const user = designUser(forModel(sentence), reach, o.answers, o.problems);
+async function designRequest(d: MakerDeps, userId: string, sentence: string, reach: Reach, o: { answers?: Record<string, string>; problems?: string[]; name?: string }): Promise<{ design: Design; paise: number } | { error: "budget" | "down" }> {
+  const user = designUser(forModel(sentence), reach, o.answers, o.problems, o.name);
   let paise = 0;
   // WHO THINKS (code/brain/thinking.ts): designing a bot is understanding what somebody wants and planning how it will be done,
   // once, for every run the bot will ever make. So it is the strong tier's, thinking, with room for it; the cheap tier designs
@@ -119,7 +121,7 @@ async function designRequest(d: MakerDeps, userId: string, sentence: string, rea
     return {
       paise,
       design: {
-        name: oneLine(v.name, 60), purpose: oneLine(v.purpose, 240), colour: v.colour, rules: v.rules.map((x) => oneLine(x, 200)).slice(0, 10),
+        name: o.name || oneLine(v.name, 60), purpose: oneLine(v.purpose, 240), colour: v.colour, rules: v.rules.map((x) => oneLine(x, 200)).slice(0, 10),
         skills: v.skills, tone: oneLine(v.tone, 80), blueprint: bp,
         // NOTHING IS ASKED BACK. The person says what the bot is and the design decides everything else; what it decided is
         // changed by talking to the bot. (The field stays so a caller written for the two-step make still reads it.)

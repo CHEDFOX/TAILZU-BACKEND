@@ -315,10 +315,9 @@ function madeCards(raw: string): Node[] {
     ], { gap: 8 })];
   }
   if (m.kind === "made" && typeof m.slug === "string") {
-    return [card([
-      text(`${String(m.name)} is ready`, { size: 15, weight: 600 }),
-      row([primaryButton(`Open ${String(m.name)}`, open(SCREENS.bot, { slug: m.slug, made: "1", said: Array.isArray(m.said) ? m.said : [] }))]),
-    ], { gap: 8 })];
+    // Said, with nothing to open: a bot is asked for here, through Xobe, and how it is going is the daily update's and
+    // Activities' to tell.
+    return [card([text(`${String(m.name)} is ready`, { size: 15, weight: 600 })], { gap: 8 })];
   }
   return [];
 }

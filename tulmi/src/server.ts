@@ -628,6 +628,8 @@ const you = registerBotsYouRoutes(app, botsAreaDeps);
 const botsParts = botsAreaParts({ bots, connectors });
 // A routine's answer goes into the same chat the app's own shows (above).
 routineChat = botsParts.chat;
+// A bot made from the Make a bot screen is announced by Xobe, in Xobe's chat (bots/service.ts readyWords): no bot is opened on its own.
+bots?.useMadeNote(async (userId, text) => { await botsParts.chat?.note(userId, "talk", text, { quiet: true }); });
 // A change asked in Talk before GitHub was connected is picked up by itself once it is (routes/code/code.ts calls it from GitHub's
 // return page): run again through the front door as theirs, its answer kept in Talk's thread, pushed and reloaded.
 // The same for every bot (botsBots/needs.ts): birth details for Chamen, someone added, mail set up, an app connected. The route

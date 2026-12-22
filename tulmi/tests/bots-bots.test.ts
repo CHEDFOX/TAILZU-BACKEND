@@ -74,7 +74,7 @@ describe("the screens, from the boards' day", () => {
     // its one chat, on Talk with the bot chosen (screens/bots/botSessions.ts talkKey).
     ["bots.bot", { slug: "gym-bot" }, ["Gym bot", "Rules · 3", "Remembers · 4 things", "Ask Xobe…"]],
     ["bots.chat", { slug: "gym-bot" }, ["Gym bot", "Legs done, 40 minutes"]],
-    ["bots.make", {}, ["Make a bot", "Make it", "Keep my shop's stock"]],
+    ["bots.make", {}, ["Make a bot", "Make it"]],
     ["bots.edit", { slug: "gym-bot" }, ["Never plan on days I'm travelling", "In Find a bot", "Delete this bot"]],
     ["bots.keys", { slug: "gym-bot" }, ["Use it from your app", "1,284", "What it uses", "Website"]],
     ["bots.store", {}, ["Find a bot", "Study bot", "Shop bot", "In Home", "Yours"]],
@@ -129,11 +129,10 @@ describe("the screens, from the boards' day", () => {
     }
   });
 
-  it("wires Make a bot to the maker in one step: the made bot's page, and no second step to answer questions on", async () => {
+  it("wires Make a bot to the maker in one step: made, then back to Xobe; no second step and no bot's page to open", async () => {
     const { nodes } = await build("bots.make", "desktop");
     expect(posts(nodes)).toContain("POST /v1/bots/make");
-    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.make")).toBe(false);
-    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.bot" && (a.params as Record<string, unknown>).slug === "$state.res.bot.slug")).toBe(true);
+    expect(actions(nodes).some((a) => a.kind === "navigate" && (a.screenId === "bots.make" || a.screenId === "bots.bot" || a.screenId === "bots.chat"))).toBe(false);
   });
 
   it("Make a bot starts from what Home already said: the window's \"A bot that…\" or a first-day idea", async () => {

@@ -134,13 +134,13 @@ export function registerBotRoutes(app: FastifyInstance, deps: BotRoutesDeps): vo
     } catch (err) { return fail(req, reply, err); }
   });
 
-  // Any kind of bot from one sentence (bots/blueprint/maker.ts): questions to tap first, or the bot made with its jobs.
+  // Any kind of bot from one sentence (bots/blueprint/maker.ts): the bot made, nothing asked back, and Xobe told to say so.
   app.post("/v1/bots/make", tight(20), async (req, reply) => {
     const s = await begin(req, reply);
     if (!s) return reply;
     try {
       return await guarded(guard(), req, reply, s.user, "ask", async (stop) => {
-        const r = await s.b.make(s.user.id, req.body, stop);
+        const r = await s.b.make(s.user.id, req.body, stop, { tell: true });
         return { status: r.kind === "made" ? 201 : 200, body: r };
       }, { replayUnkeyed: false });
     } catch (err) { return fail(req, reply, err); }

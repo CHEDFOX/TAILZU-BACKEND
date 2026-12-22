@@ -110,6 +110,22 @@ export interface MadeView {
   jobs: Array<{ key: string; name: string; task: string; on: boolean; when: string; next: string | null; last: { words: string; status: string; text: string } | null; paused: string }>;
 }
 
+/**
+ * What Xobe says of a bot just made: that it is ready, how it is reached (its own "/name" in Xobe, or just asking), and what it
+ * still needs. The bot goes on working by itself either way; this is the one line that says so.
+ */
+export function readyWords(name: string, slug: string, needs: ReadonlyArray<{ name: string }>): string {
+  const need = needs.length ? ` Connect ${needs.slice(0, 3).map((n) => n.name).join(" and ")} so it can do its job.` : "";
+  return `${name} is ready. Type /${slug} to talk to it, or just ask me.${need}`;
+}
+
+/** The name a person typed for their bot: one line, no leading "/", 2 to 40 characters; anything else is no name. */
+export function makeName(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v.replace(/[\u0000-\u001f\u007f<>]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\/+\s*/, "").slice(0, 40).trim();
+  return t.length >= 2 ? t : "";
+}
+
 /** What making a bot answers: questions to tap first, or the bot made and what it said about itself. */
 export type MakeResult =
   | { kind: "questions"; questions: Question[]; token: string }
@@ -280,6 +296,12 @@ export class Bots {
   private routines: Routines | null = null;
   /** The routines, built after the bots (server.ts): a made bot's jobs run as them. */
   useRoutines(r: Routines | null): void { this.routines = r; }
+  /**
+   * XOBE SAYS A BOT IS READY (server.ts: one quiet turn in Xobe's chat). A bot is not opened on its own anywhere in the app:
+   * everything goes through Xobe, so a bot made from the Make a bot screen is announced there, where it will be asked for.
+   */
+  private madeNote?: (userId: string, text: string) => Promise<unknown>;
+  useMadeNote(fn: (userId: string, text: string) => Promise<unknown>): void { this.madeNote = fn; }
 
   /** Nothing runs for a person whose bots are stopped (their account waits to be deleted). */
   /** Set by `useHealth`. Absent only in a test that made `Bots` by hand; then there are no days to drop either. */
@@ -524,9 +546,12 @@ export class Bots {
    * the token), held to what is real, tried in a sandbox on its own sample tasks, repaired once if anything failed, and then
    * made: the bot, its brief, its tables, its jobs as routines. What it needs from the person (an app to connect) is said.
    */
-  async make(userId: string, body: unknown, signal?: AbortSignal): Promise<MakeResult> {
+  async make(userId: string, body: unknown, signal?: AbortSignal, o: { tell?: boolean } = {}): Promise<MakeResult> {
     await this.notStopped(userId);
-    const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { sentence?: unknown; token?: unknown; answers?: unknown; tz?: unknown };
+    const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { sentence?: unknown; name?: unknown; token?: unknown; answers?: unknown; tz?: unknown };
+    // THE NAME IS THEIRS TO CHOOSE (the Make a bot card asks for it): kept as given, and what they type after "/" in Xobe comes
+    // from it. Left empty, the design names the bot.
+    const name = makeName(b.name);
     const sentence = typeof b.sentence === "string" ? b.sentence.replace(/\s+/g, " ").trim() : openMakeToken(b.token)?.sentence ?? "";
     if (!sentence || sentence.length < 4) throw new BotError("bad_request", "Say in a sentence what the bot should do.");
     if (sentence.length > 600) throw new BotError("too_large", "Keep it to a sentence or two: 600 characters at most.", 413);
@@ -542,7 +567,7 @@ export class Bots {
     };
     const deps = { ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}) };
     const designed = async (problems?: string[]) => {
-      const r = await design(deps, userId, sentence, reach, { ...(answers ? { answers } : {}), ...(problems?.length ? { problems } : {}) });
+      const r = await design(deps, userId, sentence, reach, { ...(answers ? { answers } : {}), ...(problems?.length ? { problems } : {}), ...(name ? { name } : {}) });
       if ("error" in r) throw r.error === "budget" ? new BotError("budget", "That would cost more than making a bot may. Try a shorter sentence.", 402) : new BotError("model_down", "X0 Bot couldn't design that just now. Try again in a moment.", 503);
       return r.design;
     };
@@ -577,6 +602,9 @@ export class Bots {
     ];
     // Whoever makes a bot is told how it goes: their daily update (routines/daily.ts), made now if they have none.
     void this.routines?.ensureDaily(userId, tz);
+    // Made from its own screen (`tell`): Xobe says so in its chat, where the person lands and where the bot is asked for.
+    // Made from Talk, Xobe's own turn already says it.
+    if (o.tell) await this.madeNote?.(userId, readyWords(d.name, (done ?? stored).slug, s.needs)).catch(() => undefined);
     return { kind: "made", bot: viewOf(defOf(done ?? stored), done ?? stored), said, needs: s.needs, tests: d.tests };
   }
 

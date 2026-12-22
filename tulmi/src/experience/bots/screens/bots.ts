@@ -10,8 +10,6 @@
  */
 
 import { makeAnyPage } from "./bots/makeAny.js";
-import { madePage } from "./bots/madePage.js";
-import type { MadeView } from "../../../bots/service.js";
 import type { Node, ActionRef } from "../../../../../shared/types/sdui.js";
 import { withoutAmounts } from "../../../shell/parse.js";
 import {
@@ -101,7 +99,7 @@ const homeFor = (ctx: BotsCtx): boolean => planV2(ctx) && homeOn();
 
 const slugParam = (ctx: BotsCtx): string => String(ctx.params.slug ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
 
-async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["load"]>>[1], turnsLimit: number, o: { mail?: boolean; meet?: boolean; cinema?: boolean; slug?: string } = {}): Promise<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead }; made?: MadeView }> {
+async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["load"]>>[1], turnsLimit: number, o: { mail?: boolean; meet?: boolean; cinema?: boolean; slug?: string } = {}): Promise<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead } }> {
   // `o.slug` is for a page that is a TAB: a tab root is fetched with no params, so there is nowhere to read one from.
   const slug = o.slug ?? slugParam(ctx);
   if (!slug) return {};
@@ -133,15 +131,13 @@ async function loadBot(ctx: BotsCtx, deps: Parameters<NonNullable<BotsScreen["lo
   // THE MOVES COUNTS, on their own route and only for a bot that is counting (docs: perms §4.6). They are asked for after
   // the bot is known, and only then, so a page that can never show them never reads a health row, and nothing on the bot's
   // own route carries one.
-  // A made bot's blueprint at work (bots/blueprint): its numbers, rows and jobs, for the page drawn from it (madePage.ts).
-  const made = bot && !bot.builtin ? await deps.api<MadeView>("GET", `/v1/bots/${enc(slug)}/made`).catch(() => undefined) : undefined;
   const moves = bot?.skills.health
     ? await deps.api<{ moves: Moves | null }>("GET", `/v1/bots/${enc(slug)}/health/moves`).then((r) => r.moves).catch(() => undefined)
     : undefined;
   return {
     bot, memory, linked, turns: chat, ...(moves ? { moves } : {}),
     ...(sky ? { sky } : {}), ...(about ? { about } : {}), ...(mail ? { mail } : {}), ...(meet ? { meet } : {}),
-    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(today ? { today } : {}), ...(suggestions?.length ? { suggestions } : {}), ...(made?.blueprint ? { made } : {}),
+    ...(cinema ? { cinema } : {}), ...(notes ? { notes } : {}), ...(circle ? { circle } : {}), ...(today ? { today } : {}), ...(suggestions?.length ? { suggestions } : {}),
   };
 }
 
@@ -755,10 +751,10 @@ function avatarsPage(ctx: BotsCtx) {
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
 
 export const botsScreens: BotsScreen[] = [
-  screen<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead }; made?: MadeView }>({
+  screen<OraclePageData & MailPageData & MeetPageData & CinemaPageData & { notes?: NotesData & { work?: WorkRead } }>({
     id: SCREENS.bot,
     load: (ctx, deps) => loadBot(ctx, deps, slugParam(ctx) === "oracle" || isDesk(ctx) ? 30 : ["mail", "meet", "cinema"].includes(slugParam(ctx)) ? 1 : 6, { mail: true, meet: true, cinema: true }),
-    build: (ctx, d) => (!d?.bot ? noBot(ctx) : d.made?.blueprint ? madePage(ctx, d.bot, d.made, (d.linked ?? []) as never) : isOracle(d) ? oraclePage(ctx, d) : isMail(d) ? sribbuPage(ctx, d) : isMeet(d) ? meetPage(ctx, d, { tabs: sribbuTabs(ctx, "meetings") }) : isCinema(d) ? cinemaPage(ctx, d) : isDesk(ctx) ? botDesk(ctx, d) : botPhone(ctx, d)),
+    build: (ctx, d) => (!d?.bot ? noBot(ctx) : isOracle(d) ? oraclePage(ctx, d) : isMail(d) ? sribbuPage(ctx, d) : isMeet(d) ? meetPage(ctx, d, { tabs: sribbuTabs(ctx, "meetings") }) : isCinema(d) ? cinemaPage(ctx, d) : isDesk(ctx) ? botDesk(ctx, d) : botPhone(ctx, d)),
   }),
   /**
    * TALK: THE ONE SCREEN, and the tab the app opens on (screens/bots/talkDoor.ts, docs/talk-door.md).
@@ -857,7 +853,7 @@ export const botsScreens: BotsScreen[] = [
     load: (ctx, deps) => loadBot(ctx, deps, 30),
     build: (ctx, d) => (!d?.bot ? noBot(ctx) : isOracle(d) ? oraclePage(ctx, d) : chatPage(ctx, d)),
   }),
-  // Any kind of bot from one sentence (screens/bots/makeAny.ts): describe, at most two questions, made.
+  // Any kind of bot from one sentence (screens/bots/makeAny.ts): one card, nothing asked back, then back to Xobe, who says it is ready.
   screen({ id: SCREENS.make, build: (ctx) => makeAnyPage(ctx) }),
   screen<EditData>({
     id: SCREENS.edit,

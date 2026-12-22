@@ -4,6 +4,12 @@
 
 Two things, one idea: the person says what they want and is told how it is going, and nothing in between is theirs to manage.
 
+**Make a bot is one card, and nothing follows it.** The bot on top of a tall card, its name (theirs to choose: it is their
+"/name" in Xobe; `makeName`), and their words under a placeholder; no examples. Make it goes back to Xobe, who says in its chat
+"<name> is ready. Type /<slug> to talk to it, or just ask me." (`readyWords`, `Bots.useMadeNote`, server.ts). The made bot's
+page of tables, jobs and workflows is gone (`madePage.ts` removed): no bot is opened on its own, and how it is going is the
+daily update's and Activities' to tell.
+
 **Making asks nothing back.** The person says what the bot is; the maker decides the rest (role `bot_blueprint`: "Ask nothing
 back"; no `questions` in its answer; `Bots.make` answers only with the bot made; the make screen is one step). An old
 second-step link opens the make page with its sentence. docs/bots.md 12.
@@ -31,15 +37,14 @@ on, and the points the work must meet (`blueprint/types.ts`; a job may name its 
 (role `flow_plan`; none for talk or a quick question; a job runs its workflow as designed, nobody asked), each stage is its own
 focused run told what the ones before handed on, only the last answers the person, and the result is checked (`bots/check.ts`),
 answered again once only when that is safe. A staged run may spend three single runs' worth, shared between its stages, and
-says where it stopped when that is spent. **The screens were stripped down** (they had grown bulky and complex): the make page
-is the box and three short examples; a made bot's page is what it is, its numbers and Ask, with its tables and jobs folded
-behind one row each, and the workflow is not listed anywhere (the chat says the stage it is on while it works). Switch `BOT_FLOWS` (true). No migration. **Not tried on a real model.** Not done: a dry run on real data
+says where it stopped when that is spent. Nothing of the workflow is on a screen (see the item above: one card to make it, no
+page about it after); the chat says the stage it is on while it works. Switch `BOT_FLOWS` (true). No migration. **Not tried on a real model.** Not done: a dry run on real data
 before a bot is switched on, self-repair after a run falls short, long staged runs in the background. docs/bots.md 12.
 
 Holds: `tulmi/src/bots/flowRun.ts`, `bots/blueprint/types.ts` (`flows`, `job.flow`), `bots/blueprint/maker.ts` (the tier, the
 caps), `bots/blueprint/tools.ts` (`blueprintWords`), `bots/service.ts` (`askByFlow`, the made line), `bots/run.ts` and
 `bots/prompt.ts` (`stage`, `stageBlock`), `principles/roles.ts` (`bot_blueprint`, `flow_plan`), `live/askStream.ts` (a stage's
-name), `config.ts` and `.env.example` (`BOT_FLOWS`), `experience/bots/screens/bots/{makeAny,madePage}.ts`,
+name), `config.ts` and `.env.example` (`BOT_FLOWS`), `experience/bots/screens/bots/makeAny.ts`,
 `evals/flow_plan.jsonl`, tests bots-flows / bots-make / principles / principles-evals / principles-sweep. Remove this item when it lands.
 
 ## 22 Dec: SHARING A PLAN CAN ALWAYS BE DONE; IT ONLY WORKS WITH A PLAN THAT WAS PAID FOR (needs migration 0144 for store trials)
