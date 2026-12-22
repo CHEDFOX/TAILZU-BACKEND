@@ -1,5 +1,13 @@
 # Being built right now (read before you start)
 
+## 22 Dec: A 3D XOBE FOR THE VIDEO CALL: A DRAFT, NOT IN THE APP
+
+`tulmi/stage/` holds a first 3D Xobe built in code (three.js) that acts the call's phase, in a light and a dark look, and a page
+the app's LiveView could show inside the video call. It is not served, not wired into `screens/bots/videoCall.ts`, and judged
+"not good" at its first draw; the second is cleaner but still a stylised mascot, not realistic. Famous and realistic characters
+need model files (an artist, a marketplace, or a 3D generation service): undecided. See `tulmi/stage/README.md`. Remove this item
+when it is wired in or dropped.
+
 ## 22 Dec: MAKING A BOT ASKS NOTHING BACK, AND EVERYONE GETS A DAILY UPDATE AT MIDNIGHT, SERVER ONLY (no app update)
 
 Two things, one idea: the person says what they want and is told how it is going, and nothing in between is theirs to manage.
