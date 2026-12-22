@@ -158,7 +158,7 @@ describe("the marks that move", () => {
 });
 
 describe("another domain: the @ as a ringed world", () => {
-  it("still, it is the world and the sign's sweep; moving, an airplane flies all the way round the orbit, nose first, and starts out of sight", async () => {
+  it("still, it is the world and the sign's sweep; moving, a satellite flies all the way round the orbit, aerial first, and starts out of sight", async () => {
     const { mark, movingMark } = await import("../src/experience/bots/glyphs.js");
     const { walk } = await import("../src/experience/bots/lint.js");
     const look = { size: 24, color: "#ffffff", ground: "#0a0a0a" };
@@ -171,11 +171,13 @@ describe("another domain: the @ as a ringed world", () => {
     const svgs = walk(moving as never).filter((n) => n.type === "SVG");
     expect((svgs[0]!.props as { shapes: unknown[] }).shapes).toEqual(still);
     expect(svgs).toHaveLength(2);
-    // The rider is the send key's own airplane, unless a satellite is asked for.
+    // The rider is a satellite (its rim, its body and panels, its struts and aerial), unless the send key's airplane is asked for.
     const { ICONS } = await import("../src/experience/bots/glyphs.js");
-    expect((svgs[1]!.props as { shapes: Array<{ d: string }> }).shapes.map((x) => x.d)).toEqual([ICONS.send, ICONS.send]);
-    const sat = walk(movingMark("addDomain", { ...look, rider: "satellite" }) as never).filter((n) => n.type === "SVG")[1]!;
-    expect((sat.props as { shapes: Array<{ d: string }> }).shapes.some((x) => x.d === ICONS.send)).toBe(false);
+    const riding = (svgs[1]!.props as { shapes: Array<{ d: string }> }).shapes.map((x) => x.d);
+    expect(riding).toHaveLength(3);
+    expect(riding).not.toContain(ICONS.send);
+    const plane = walk(movingMark("addDomain", { ...look, rider: "plane" }) as never).filter((n) => n.type === "SVG")[1]!;
+    expect((plane.props as { shapes: Array<{ d: string }> }).shapes.map((x) => x.d)).toEqual([ICONS.send, ICONS.send]);
     const loop = (svgs[1] as unknown as { motion: { loop: Record<string, { k: Array<[number, number]> }> } }).motion.loop;
     expect(Object.keys(loop).sort()).toEqual(["opacity", "rotate", "scale", "translateX", "translateY"]);
     // One clock, whole at its seam; and out of sight at the first key, where Reduce Motion leaves it.

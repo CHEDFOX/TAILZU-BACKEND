@@ -135,7 +135,7 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *   notes             A written page with a pencil lying across its corner: what was said, written up.
  *   compose           An envelope with the same pencil across its corner: write an email.
  *   settings          A cog, solid, its middle cut out.
- *   addDomain         The @ as a ringed world: its bowl a solid planet, its sweep the orbit. An airplane flies round it where it moves.
+ *   addDomain         The @ as a ringed world: its bowl a solid planet, its sweep the orbit. A satellite flies round it where it moves.
  *
  * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
@@ -185,7 +185,7 @@ const COG = (() => {
 /**
  * Another domain: THE @ AS A RINGED WORLD. The sign's bowl is a solid world, and its sweep is the world's orbit, leaning as a
  * planet's ring does: it reads as the @ of an address and as a planet at once. The orbit is an ellipse (WORLD_RX by WORLD_RY) about
- * WORLD_E, drawn before the whole is tipped WORLD_TIP degrees about the grid's middle. An airplane flies round it where the phone plays motion.
+ * WORLD_E, drawn before the whole is tipped WORLD_TIP degrees about the grid's middle. A satellite flies round it where the phone plays motion.
  */
 const WORLD_E: [number, number] = [11.4, 12.2];
 const WORLD_R = 4.7, WORLD_RX = 9.4, WORLD_RY = 6.9, WORLD_TIP = -20;
@@ -267,7 +267,7 @@ export function shapes(list: SvgShape[], o: { size?: number; viewBox?: string; l
 
 /**
  * THE MARKS THAT MOVE, for a phone that plays the motion block (kit.ts canGlyphMotion): the video call's eyes and the headset
- * bot's eyes blink now and then, the mugs' steam rises without end, and an airplane flies round the orbit of the @ that is a ringed world. All of it is keyframes the phone already plays
+ * bot's eyes blink now and then, the mugs' steam rises without end, and a satellite flies round the orbit of the @ that is a ringed world. All of it is keyframes the phone already plays
  * (tabMotion.ts has the long account), so it ships with a deploy.
  *
  *   - The first key of every loop is the still glyph (eyes open, the steam where it is drawn): Reduce Motion stops a loop at
@@ -350,7 +350,7 @@ const SATELLITE = `${SATELLITE_BODY}${SATELLITE_LINES}`;
 
 export interface MovingMarkOpts {
   size?: number; color?: string; ground?: string; weight?: number;
-  /** Another domain only: what flies round the orbit. The airplane, unless said. */
+  /** Another domain only: what flies round the orbit. The satellite, unless said. */
   rider?: "plane" | "satellite";
   /** The meeting only: a state path. While it is true the mugs toast (a tap sets it, waits TOAST_MS, and clears it). */
   toast?: string;
@@ -368,7 +368,8 @@ export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
     return stage(size, [layer(size, WHOLE, all.slice(0, -1)), layer(size, e.box, all.slice(-1), looping({ scaleY: blinks(e.L, e.at) }))]);
   }
   if (name === "addDomain") {
-    // The sign keeps still, and a small airplane (the send key's own, seen from above) flies all the way round its orbit, nose first:
+    // The sign keeps still, and a small satellite (seen from above: its body, two panels, its aerial ahead) flies all the way round its
+    // orbit, aerial first:
     // up from where the hook joins the orbit, over the top, down the left, along the foot (nearer the eye, so a little larger) and
     // back. It starts out of sight, which is where Reduce Motion leaves it: a phone that plays nothing shows exactly `mark`.
     const u = size / 24, L = 5.6, T0 = 0.3, T1 = 5.3, N = 28;
@@ -379,7 +380,7 @@ export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
       const k = Array.from({ length: N + 1 }, (_, i): Key => [at(i), r3((orbitAt(degAt(i))[axis] - 12) * u)]);
       return [[0, k[0]![1]], ...k, [L, k[0]![1]]];
     };
-    // Its heading: along the orbit, the way it is going. The plane is drawn nose up, so a turn of 0 is "up"; the orbit leans, and so
+    // Its heading: along the orbit, the way it is going. It is drawn nose up, so a turn of 0 is "up"; the orbit leans, and so
     // does every heading on it. The turn only ever goes one way (a whole turn by the end), so it never spins back at a seam.
     const heading = (i: number): number => {
       const t = degAt(i) * rad;
@@ -394,20 +395,20 @@ export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
     for (let i = 0; i <= N; i++) { let h = heading(i); while (turns.length && h > turns[i - 1]! + 1) h -= 360; turns.push(h); }
     const rotate: Key[] = [[0, r3(turns[0]! + WORLD_TIP)], ...turns.map((h, i): Key => [at(i), r3(h + WORLD_TIP)]), [r3(L - 0.01), r3(turns[N]! + WORLD_TIP)], [L, r3(turns[0]! + WORLD_TIP), "step"]];
     const scale: Key[] = [[0, 1], ...Array.from({ length: N + 1 }, (_, i): Key => [at(i), r3(1 + 0.16 * Math.sin(degAt(i) * rad))]), [L, 1]];
-    // The plane, small, in a box centred on the grid's middle (so it turns about its own middle); a rim of the ground's colour
+    // The rider, small, in a box centred on the grid's middle (so it turns about its own middle); a rim of the ground's colour
     // round it, so it stands off the line it flies along.
     // (Its box is a little wider than the 24 grid it is drawn on, so the rim is not cut off at the wing tips.)
     const P = 9 * (30 / 24);
-    const rider: SvgShape[] = o.rider === "satellite" ? [
+    const rider: SvgShape[] = o.rider === "plane" ? [
+      { d: ICONS.send!, stroke: ground, strokeWidth: 6.5, linejoin: "round" },
+      { d: ICONS.send!, fill: ink, stroke: ink, strokeWidth: 1.2, linejoin: "round" },
+    ] : [
       // A satellite from above, as it flies: its body, a panel out on each side, its aerial ahead.
       { d: SATELLITE, stroke: ground, strokeWidth: 6.5, linejoin: "round", linecap: "round" },
       { d: SATELLITE_BODY, fill: ink, stroke: ink, strokeWidth: 1.2, linejoin: "round" },
       { d: SATELLITE_LINES, stroke: ink, strokeWidth: 2, linecap: "round" },
-    ] : [
-      { d: ICONS.send!, stroke: ground, strokeWidth: 6.5, linejoin: "round" },
-      { d: ICONS.send!, fill: ink, stroke: ink, strokeWidth: 1.2, linejoin: "round" },
     ];
-    const plane: Node = {
+    const flying: Node = {
       type: "Stack", style: { position: "absolute", left: r3((12 - P / 2) * u), top: r3((12 - P / 2) * u), width: r3(P * u), height: r3(P * u) },
       children: [{
         ...shapes(rider, { viewBox: "-3 -3 30 30", width: r3(P * u), height: r3(P * u) }),
@@ -417,7 +418,7 @@ export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
         }),
       }],
     };
-    return stage(size, [layer(size, WHOLE, all), plane]);
+    return stage(size, [layer(size, WHOLE, all), flying]);
   }
   if (name !== "meeting") return mark(name, o);
   const mug = (i: 0 | 1): SvgShape[] => all.slice(i * 3, i * 3 + 2);
