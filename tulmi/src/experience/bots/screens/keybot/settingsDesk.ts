@@ -25,6 +25,46 @@ function keyChoice(): Node[] {
   ];
 }
 
+/** A window that lets the person choose a key of their own for notes and for Ask (TAILZU-DESKTOP shared/keyChoice.js). */
+export const KEY_CHOICE = "KeyChoice";
+const KEY_WHY: Record<string, string> = {
+  modifier: "Hold Ctrl, Alt or ⌘ with it, or use a function key.",
+  key: "That key can't be used. Try a letter, a number or a function key.",
+  same: "That is already the key for something else.",
+  taken: "Another app is using that. Try a different one.",
+  failed: "Couldn't set it. Try again.",
+};
+/**
+ * YOUR OWN KEYS: one chord each for taking notes and for Ask, beside the Keylessbord key. Change listens for the next chord
+ * pressed in the window (the action desktop.key; state.desktop.keyFor says which it listens for, keyWhy why a press was not
+ * taken); Remove takes the key away. The window binds it and names it back (state.desktop.notesKey, askKey).
+ */
+function ownKeys(): Node[] {
+  const one = (feature: "notes" | "ask", label: string, sub: string): Node[] => {
+    const path = `desktop.${feature}Key`;
+    const listening: Condition = { eq: ["desktop.keyFor", feature] };
+    const choose = { kind: "desktop.key", feature } as ActionSpec;
+    return [
+      row([
+        col([text(label, { size: 14, lineHeight: 19 }), meta(sub, { size: 12 })], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+        when({ all: [{ not: listening }, { truthy: path }] }, kbd("", path)),
+        when({ all: [{ not: listening }, { falsy: path }] }, meta("No key", { size: 12 })),
+        when(listening, text("Press the keys…", { size: 13, weight: 500, lineHeight: 17 })),
+        when({ not: listening }, quietButton("Change", choose, { size: "md" })),
+        when(listening, quietButton("Cancel", choose, { size: "md" })),
+        when({ all: [{ not: listening }, { truthy: path }] }, quietButton("Remove", { kind: "desktop.key", feature, clear: true } as ActionSpec, { size: "md" })),
+      ], { gap: 8, minHeight: 44, alignItems: "center" }),
+      ...Object.entries(KEY_WHY).map(([why, words]) => when({ all: [listening, { eq: ["desktop.keyWhy", why] }] }, meta(words, { size: 12 }))),
+      when({ all: [{ not: listening }, { truthy: `${path}Taken` }] }, meta("Another app is using this key right now, so it does nothing. Choose a different one.", { size: 12 })),
+    ];
+  };
+  return [
+    divider(),
+    ...one("notes", "Take notes", "Starts and stops notes, silently."),
+    ...one("ask", "Ask", "Ask anything, from anywhere."),
+  ];
+}
+
 const COMMON_LANGS = [{ value: "en", label: "English" }, { value: "hi", label: "Hindi" }, { value: "hinglish", label: "Hinglish" }];
 
 export function settingsDesk(ctx: BotsCtx, d: KeybotSettingsView | undefined) {
@@ -59,6 +99,8 @@ export function settingsDesk(ctx: BotsCtx, d: KeybotSettingsView | undefined) {
           ...keyChoice(),
           laptopKeys(),
           keyList(),
+          // Their own keys for notes and for Ask, in a window that binds them.
+          ...(ctx.can.has(KEY_CHOICE) ? ownKeys() : []),
           divider(),
           when({ truthy: "desktop.oneKey" }, deskToggle("Tap to keep listening", "tap", "Hands free. Tap the key again to stop.")),
           when({ falsy: "desktop.oneKey" }, deskToggle("Tap twice to keep listening", "tap", "Hands free. Tap the key again to stop.")),

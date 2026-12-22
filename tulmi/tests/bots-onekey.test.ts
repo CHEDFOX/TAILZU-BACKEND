@@ -46,6 +46,32 @@ describe("Keylessbord's pages: one key", () => {
     }
   });
 
+  it("a window that binds them gets a key of the person's own for notes and for Ask: Change listens, Remove takes it away", async () => {
+    const s = await build("bots.keybot.settings", ["KeyChoice"]);
+    expect(lintTree(s.root!)).toEqual([]);
+    const t = texts(s.root!);
+    expect(t).toEqual(expect.arrayContaining(["Take notes", "Starts and stops notes, silently.", "Ask", "Ask anything, from anywhere.", "No key", "Change", "Remove", "Press the keys…", "Cancel"]));
+    const j = JSON.stringify(s);
+    for (const f of ["notes", "ask"]) {
+      expect(j).toContain(`{"kind":"desktop.key","feature":"${f}"}`);
+      expect(j).toContain(`{"kind":"desktop.key","feature":"${f}","clear":true}`);
+      // The key as the window names it, shown while it is not listening and there is one.
+      const cap = shownWhen(s.root!, { all: [{ not: { eq: ["desktop.keyFor", f] } }, { truthy: `desktop.${f}Key` }] });
+      expect(cap.some((x) => bound(x, `desktop.${f}Key`).length === 1)).toBe(true);
+      // While it listens: the words, and why a press was not taken.
+      expect(shownWhen(s.root!, { eq: ["desktop.keyFor", f] }).some((x) => texts(x).includes("Press the keys…"))).toBe(true);
+      for (const why of ["modifier", "key", "same", "taken", "failed"]) {
+        expect(shownWhen(s.root!, { all: [{ eq: ["desktop.keyFor", f] }, { eq: ["desktop.keyWhy", why] }] })).toHaveLength(1);
+      }
+      // A key another app holds now is said.
+      expect(shownWhen(s.root!, { all: [{ not: { eq: ["desktop.keyFor", f] } }, { truthy: `desktop.${f}KeyTaken` }] })).toHaveLength(1);
+    }
+    // A window that does not bind them is offered none of it.
+    const old = await build("bots.keybot.settings");
+    expect(JSON.stringify(old)).not.toContain("desktop.key\"");
+    expect(texts(old.root!)).not.toContain("Take notes");
+  });
+
   it("settings offers the keys this system has, each saved as the one key, only where the window has it", async () => {
     const s = await build("bots.keybot.settings");
     const j = JSON.stringify(s);

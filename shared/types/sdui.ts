@@ -2092,6 +2092,8 @@ export type ActionSpec =
   /** Change one of this computer's own settings (the pill, pausing, start at
    *  login, tap to talk). "$toggle" flips the current value. */
   | { kind: "desktop.config"; key: string; value: unknown }
+  /** The window with KeyChoice: the next chord pressed is the person's own key for notes or for Ask; `clear` takes it away. */
+  | { kind: "desktop.key"; feature: "notes" | "ask"; clear?: boolean }
   /** Start (or stop) dictation, as the hotkey does. */
   | { kind: "dictate" }
   /** Start (or stop) taking notes, as the notes hotkey does (desktop). */
@@ -2994,6 +2996,8 @@ export type KeyboardActionSpec =
   /** Change one of this computer's own settings (the pill, pausing, start at
    *  login, tap to talk). "$toggle" flips the current value. */
   | { kind: "desktop.config"; key: string; value: unknown }
+  /** The window with KeyChoice: the next chord pressed is the person's own key for notes or for Ask; `clear` takes it away. */
+  | { kind: "desktop.key"; feature: "notes" | "ask"; clear?: boolean }
   /** Start (or stop) dictation, as the hotkey does. */
   | { kind: "dictate" }
   /** Start (or stop) taking notes, as the notes hotkey does (desktop). */

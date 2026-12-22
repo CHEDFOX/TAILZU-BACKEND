@@ -15,7 +15,7 @@ Dictation (Keylessbord)
 - The pill shows Listening, Writing, the word count or a problem. Switches in Settings › This computer: Tap to keep listening, Show the pill, Show the words as I speak, Write while I pause, Start with the computer.
 
 Ask (Windows and Mac)
-- Tap Alt twice, or pick "Ask about this screen" in the tray, and ask out loud. If Right Alt is your Keylessbord key, use Left Alt.
+- Tap Alt twice, or pick "Ask" in the tray, and ask out loud. If Right Alt is your Keylessbord key, use Left Alt.
 - It can show where things are ("where's export?") with a ring while Blip points; explain errors out loud (click Blip, or say "show the card", to see it written); read charts, pictures and short video clips; open apps and sites ("open Word", "go to YouTube"); do small jobs in your apps step by step, stopping before anything risky with Do it / Not now (you can say "yes" or "no"); find, open, move, copy, rename, sort or trash files in your folders and drives, never system or app folders, with undo; and hand a task to one of your bots ("tell Nudj to remind me at 6", "ask Xode to fix the failing test in my site", "plan a Goa trip with Nomaz"): it says what the bot did, and Xode brings a repo in from GitHub first when you name one.
 - It never types passwords, codes or card details: it shows "Your turn". Do that part, then press Continue (or Stop).
 - Ask answers out loud from the pill; its card opens when you press the pill, ask to see it, or when it needs your OK. It's a conversation: keep asking after each answer. Esc, the card's ✕ or Alt twice ends it. Mute with the card's mic button or Alt+M.
@@ -58,7 +58,7 @@ Your plan gives a monthly allowance shared by all your bots. See it in Settings 
 - Screen Recording (Mac, for Ask): press "Open Screen Recording settings", switch on X0 Bot, and restart X0 Bot if asked. Ask also needs Accessibility on a Mac.
 - "I couldn't tell which window this is": click the window you mean so it's in front, then ask again.
 - "Ask doesn't look at this app": Ask never reads banking, payment, crypto, password manager, tax, health or insurance apps and sites. Do it yourself.
-- Ask doesn't open: use "Ask about this screen" in the tray (Ask isn't on Linux).
+- Ask doesn't open: use "Ask" in the tray (Ask isn't on Linux).
 - Signed out unexpectedly: open X0 Bot from the tray and sign in again the same way; the phone QR is quickest.
 - QR sign-in fails: "This code ran out" or "Not approved on your phone": press Show a new code, scan, tap Approve. Codes last 5 minutes. The phone must be signed in to your own account, or it says "This account can't approve it". "Couldn't make a code": check your connection, or use your number or email.
 - Store update not arriving: the Store gets each version a couple of hours after the website. Turn on automatic app updates in the Store, or use the Update card. If the Store opens on X0 Bot's page, press Update there. Don't install the website version over the Store one.
