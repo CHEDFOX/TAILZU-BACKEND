@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 22 Dec: THE VIDEO CALL IS A SHOW: A STAGE, AND A BOARD XOBE SHOWS THINGS ON, SERVER ONLY (no app update)
+
+The call screen was a drawing of Blip on a white page. Now Blip stands lit on a dark stage with the call's word over him and
+what he is saying set large under him (`screens/bots/videoCall.ts` `stage`, `STAGE`), and Xobe has a board: its `show` tool
+takes, beside a title and steps, a figure shown big, a chart, a table, facts or its points (`botsBots/talkLiveWords.ts`
+`SHOW_TOOL`, `guideOf`, `BOARD_LIMITS`; the rules say "show what you say"), kept as the blocks a chat draws and drawn under the
+stage by the same code (`board`, `experience/bots/show.ts`). **Not tried on a real model or phone.** docs/talk-door.md 6h.
+
+Holds: `tulmi/src/experience/bots/screens/bots/videoCall.ts`, `botsBots/talkLiveWords.ts`, `botsBots/talkLive.ts`,
+`tulmi/tests/talk-live.test.ts`. Remove this item when it lands.
+
 ## 22 Dec: BLIP IN THE VIDEO CALL MOVES LIKE THE DESKTOP ASK'S, SERVER ONLY (no app update)
 
 The call's Blip had one short loop for each part of a call. He now has a long turn of his own for each, in the looks catalog

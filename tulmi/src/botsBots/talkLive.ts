@@ -615,7 +615,7 @@ export class TalkLive {
 
   /** A guide on the person's screen, in place of the last one. */
   private showGuide(l: Live, g: Guide | null): string {
-    if (!g) return "Nothing was shown: give a title and a few short steps.";
+    if (!g) return "Nothing was shown: give a title and something to put under it (steps, a number, a chart, a table, facts or points).";
     l.guide = g;
     this.toldScreen(l);
     return "It is on their screen now. Say the gist out loud, briefly.";

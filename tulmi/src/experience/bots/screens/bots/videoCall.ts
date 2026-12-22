@@ -15,9 +15,10 @@ import type { ActionSpec, Condition, Node } from "../../../../../../shared/types
 import { CAMERA_EVERY_CAPABILITY, SEND_FILE_CAPABILITY } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, C, box, botBuddy, botMoment, canRealtimeCall, card, col, icon, labelled, page, primaryButton, row, seq, text,
-  voiceCall, voiceCallSet, voiceStop, when, meta, title, emptyState, grow, hasBlock,
+  voiceCall, voiceCallSet, voiceStop, when, meta, emptyState, grow, hasBlock,
 } from "../../kit.js";
 import { setState, toast } from "./parts.js";
+import { showNodes } from "../../show.js";
 import { sayWhyItFell } from "./talkVoice.js";
 import { botTopic } from "../../../../live/topics.js";
 import type { TalkView } from "../../../../botsBots/talkLive.js";
@@ -87,17 +88,45 @@ export const MOOD_MOMENT: Readonly<Record<Exclude<Mood, "talk">, string>> = {
  */
 export const CALL_MOMENTS = { speaking: "v.talk", listening: "v.listen", thinking: "v.think", hello: "w.wave" } as const;
 
-/** Blip, big, doing what the call is doing. */
-function blip(ctx: BotsCtx, mood?: Mood): Node {
+/**
+ * THE STAGE. A call is something to watch, so Blip is not a drawing on a white page: he stands on a dark stage that takes the top
+ * of the screen, lit in his own colour, with what the call is doing said in a word over him and what he is saying set large under
+ * him, as he says it. Everything on it is light on dark; the rest of the page (the board, the camera, the keys) stays the app's.
+ */
+export const STAGE = { bg: "#0B0C0E", lit: "#8EE6FF", words: "#FFFFFF", quiet: "#9AA3AB", line: "#23272C", height: 420 } as const;
+
+/** What the call is doing, in a word, with a dot that says the same in colour. */
+function phaseLine(): Node {
+  const dot = (color: string): Node => box([], { width: 8, height: 8, borderRadius: 4, backgroundColor: color });
+  const one = (c: Condition, color: string, words: string): Node =>
+    when(c, row([dot(color), text(words, { size: 13, weight: 600, color: STAGE.words, lineHeight: 18 })], { gap: 8, alignItems: "center" }));
+  return row([
+    one({ eq: [PHASE, "connecting"] }, STAGE.quiet, "Calling…"),
+    one({ eq: [PHASE, "listening"] }, "#5BE38A", "Listening"),
+    one({ eq: [PHASE, "thinking"] }, "#F2C14E", "Thinking"),
+    one({ eq: [PHASE, "speaking"] }, STAGE.lit, "Xobe"),
+    one({ not: ON }, STAGE.quiet, "Xobe"),
+  ], { height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: STAGE.line, alignItems: "center", alignSelf: "flex-start" });
+}
+
+/** Blip, big and lit, doing what the call is doing; over him the call's word, under him what he is saying. */
+function stage(ctx: BotsCtx, mood?: Mood): Node {
   const one = (moment: string, life: string): Node => botBuddy({
-    kind: "custom", color: C.ink, life: `call.${life}`, width: 320, height: 280, size: 170, state: "idle", ...botMoment(ctx, moment, "loop"),
+    kind: "custom", color: STAGE.lit, life: `call.${life}`, width: 320, height: 270, size: 180, state: "idle", ...botMoment(ctx, moment, "loop"),
   });
-  return box([
+  const him = box([
     when({ eq: [PHASE, "speaking"] }, mood && mood !== "talk" ? one(MOOD_MOMENT[mood], `mood.${mood}`) : one(CALL_MOMENTS.speaking, "talk")),
     when({ eq: [PHASE, "thinking"] }, one(CALL_MOMENTS.thinking, "think")),
     when({ in: [PHASE, ["listening"]] }, one(CALL_MOMENTS.listening, "listen")),
     when({ not: { in: [PHASE, ["speaking", "thinking", "listening"]] } }, one(CALL_MOMENTS.hello, "hello")),
-  ], { alignItems: "center", justifyContent: "center", minHeight: 280 });
+  ], { alignItems: "center", justifyContent: "center", minHeight: 270 });
+  return col([
+    phaseLine(),
+    him,
+    // What Xobe is saying, as it says it: large, so the call reads as well as it sounds. Before a word is said, the invitation.
+    when({ truthy: P("said") }, text("", { size: 19, weight: 500, lineHeight: 26, color: STAGE.words, bind: P("said"), lines: 4, style: { textAlign: "center" } })),
+    when({ all: [{ falsy: P("said") }, { not: ON }] }, text("Call me. I'll show you what I mean as we talk.", { size: 17, lineHeight: 24, color: STAGE.quiet, style: { textAlign: "center" } })),
+  ], { backgroundColor: STAGE.bg, borderRadius: 32, paddingTop: 16, paddingBottom: 22, paddingHorizontal: 18, gap: 8, minHeight: STAGE.height, overflow: "hidden" });
 }
 
 /**
@@ -146,17 +175,22 @@ export const CAMERA_STOP_MS = 150;
 /** And after the turn, before the pictures start again. Their first is then CAMERA_EVERY_MS later. */
 export const CAMERA_TURN_MS = 700;
 
-/** The steps Xobe put on the screen, numbered. */
-function guide(view: TalkView): Node[] {
+/**
+ * THE BOARD: what Xobe put on the screen while it talks (botsBots/talkLiveWords.ts SHOW_TOOL). Its title, its steps numbered,
+ * and whatever else it holds up (a number shown big, a chart, a table, facts, its points), drawn by the same code that draws a
+ * chat's blocks (experience/bots/show.ts). One board at a time.
+ */
+function board(ctx: BotsCtx, view: TalkView): Node[] {
   const g = view.guide;
   if (!g) return [];
   return [card([
-    text(g.title, { size: 16, weight: 600, lineHeight: 21 }),
+    text(g.title, { size: 17, weight: 600, lineHeight: 22 }),
     ...g.steps.map((s, i) => row([
       text(`${i + 1}`, { size: 13, weight: 600, color: C.meta, lineHeight: 19, style: { width: 18 } }),
       text(s, { size: 14, lineHeight: 19, style: { flexShrink: 1 } }),
     ], { gap: 8, alignItems: "flex-start" })),
-  ], { gap: 8 })];
+    ...(g.shown ? showNodes(ctx, g.shown, { slug: "talk", turn: "call", live: false, fresh: true }) : []),
+  ], { gap: 10 })];
 }
 
 const autoCamera = (ctx: BotsCtx): boolean => ctx.can.has(CAMERA_EVERY_CAPABILITY) && ctx.can.has(SEND_FILE_CAPABILITY);
@@ -193,18 +227,15 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
     state: { c: { phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false, every: CAMERA_EVERY_MS, turning: false } },
     actions: actions(ctx),
     body: [
-      title("Video call with Xobe", { size: 22 }),
-      blip(ctx, v.state === "live" ? v.mood : undefined),
+      stage(ctx, v.state === "live" ? v.mood : undefined),
+      // What Xobe is showing, right under the stage: the thing being talked about.
+      ...board(ctx, v),
       // The camera on by itself, where the build can; else Show is the camera.
       ...(camera ? [when(ON, cameraView())] : []),
-      // What Xobe is saying, as it says it; what was heard, under it.
-      when({ truthy: P("said") }, text("", { size: 16, lineHeight: 22, bind: P("said"), lines: 4, style: { textAlign: "center" } })),
-      when({ eq: [PHASE, "connecting"] }, meta("Calling…", { size: 13, style: { textAlign: "center" } })),
       ...(wants ? [when(ON, card([
         meta("Xobe wants to see", { size: 12 }),
         text(wants, { size: 16, weight: 600, lineHeight: 21 }),
       ], { gap: 4 }))] : []),
-      ...guide(v),
       when({ truthy: P("blocked") }, card([
         text("Let Xobe hear you", { size: 16, weight: 600, lineHeight: 21 }),
         meta("The call needs the microphone. Allow it in Settings.", { size: 13 }),

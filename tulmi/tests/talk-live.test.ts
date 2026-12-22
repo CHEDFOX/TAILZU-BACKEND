@@ -1089,6 +1089,63 @@ describe("the feeling in the voice", () => {
     expect(lintTree(s.root!)).toEqual([]);
   });
 
+  it("Xobe has a board on the call: a figure shown big, a chart, a table, facts or its points, checked as a chat's blocks are", async () => {
+    const { guideOf, SHOW_TOOL, VIDEO_RULES, BOARD_LIMITS } = await import("../src/botsBots/talkLiveWords.js");
+    // steps alone are what they always were
+    expect(guideOf({ title: "Resetting the router", steps: ["Unplug it", "Wait thirty seconds"] })).toEqual({ title: "Resetting the router", steps: ["Unplug it", "Wait thirty seconds"] });
+    expect(guideOf({})).toBeNull();
+    expect(guideOf("not json")).toBeNull();
+    // a number and a chart
+    const g = guideOf(JSON.stringify({ title: "Where November went", number: { value: "₹18,400", label: "Spent in November", note: "₹1,500 more than October" },
+      chart: { kind: "bar", unit: "₹", items: [{ label: "Groceries", value: 9200 }, { label: "Rent", value: 6000 }, { label: "Bad", value: "x" }] } }))!;
+    expect(g.steps).toEqual([]);
+    expect(g.shown!.blocks).toEqual([
+      { type: "stat", value: "₹18,400", label: "Spent in November", note: "₹1,500 more than October" },
+      // money is not written after its value: the sign is left off the chart
+      { type: "chart", kind: "bar", items: [{ label: "Groceries", value: 9200 }, { label: "Rent", value: 6000 }] },
+    ]);
+    expect(guideOf({ title: "Share", chart: { kind: "line", unit: "%", items: [{ label: "Jan", value: 12 }, { label: "Feb", value: 18 }] } })!.shown!.blocks[0]).toMatchObject({ kind: "line", unit: "%" });
+    // a comparison keeps its unnamed first column, so every cell stays under its own heading
+    expect(guideOf({ title: "Two phones", table: { columns: ["", "Pixel", "Nothing"], rows: [["Price", "₹44,999", "₹24,999"]] } })!.shown!.blocks[0])
+      .toEqual({ type: "table", columns: ["–", "Pixel", "Nothing"], rows: [["Price", "₹44,999", "₹24,999"]] });
+    // a glance, not a page: two things at most beside the steps, and each thing short
+    const big = guideOf({ title: "All of it", number: { value: "1", label: "a" }, facts: [{ label: "a", value: "b" }], points: Array.from({ length: 9 }, (_x, i) => `point ${i}`),
+      chart: { kind: "bar", items: [{ label: "a", value: 1 }, { label: "b", value: 2 }] } })!;
+    expect(big.shown!.blocks.map((b) => b.type)).toEqual(["stat", "chart"]);
+    expect((guideOf({ title: "Points", points: Array.from({ length: 9 }, (_x, i) => `point ${i}`) })!.shown!.blocks[0] as { items: string[] }).items).toHaveLength(BOARD_LIMITS.points);
+    // one value is no chart, and a secret is not shown
+    expect(guideOf({ title: "One", chart: { kind: "bar", items: [{ label: "a", value: 1 }] } })).toEqual({ title: "One", steps: [] });
+    // the tool says so, and the rules tell it to use it
+    expect(SHOW_TOOL.parameters.required).toEqual(["title"]);
+    expect(Object.keys(SHOW_TOOL.parameters.properties)).toEqual(["title", "steps", "number", "chart", "table", "facts", "points"]);
+    expect(VIDEO_RULES).toContain("Show what you say.");
+  });
+
+  it("the call is a stage and a board: Blip lit on dark with what he says set large, and what he shows drawn under it", async () => {
+    resetConfigForTests();
+    const { STAGE } = await import("../src/experience/bots/screens/bots/videoCall.js");
+    const { guideOf } = await import("../src/botsBots/talkLiveWords.js");
+    const guide = guideOf({ title: "Where November went", steps: ["Look at groceries first"], number: { value: "₹18,400", label: "Spent in November" } });
+    const s = await buildBotsScreen({
+      screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "live", video: true, guide } } }));
+    const json = JSON.stringify(s);
+    expect(json).toContain(`"backgroundColor":"${STAGE.bg}"`);
+    expect(json).toContain(`"color":"${STAGE.lit}"`);
+    for (const word of ["Listening", "Thinking", "Calling…"]) expect(json, word).toContain(word);
+    // what he says, large and light, bound to the call's own words
+    // (the last place `c.said` is named is the text bound to it; the first is the call's own action, which writes it)
+    const at = json.lastIndexOf('"c.said"');
+    const said = json.slice(at - 500, at + 500);
+    expect(said).toMatch(/"(fontSize|size)":19/);
+    expect(said).toContain(STAGE.words);
+    // the board: its title, its step, its figure
+    for (const word of ["Where November went", "Look at groceries first", "₹18,400", "Spent in November"]) expect(json, word).toContain(word);
+    expect(json).not.toContain("Video call with Xobe");
+    expect(lintTree(s.root!)).toEqual([]);
+  });
+
   it("the video call's Blip is never just standing there: a long turn of his own for speaking, listening and thinking, from the catalog", async () => {
     resetConfigForTests();
     const { CALL_MOMENTS } = await import("../src/experience/bots/screens/bots/videoCall.js");

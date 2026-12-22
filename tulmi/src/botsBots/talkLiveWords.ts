@@ -18,6 +18,8 @@
  * taking's numbers and the transcription model.
  */
 import { COMPANION } from "../principles/self.js";
+import { checkShown } from "../show/check.js";
+import type { Shown } from "../show/types.js";
 import { SILENCE_MS, STT_MODEL, VAD_THRESHOLD, speedOf, type Locked, type RealtimeTool } from "./planCallLiveWords.js";
 
 // ------------------------------------------------------------------ the numbers (none of them is a money cap)
@@ -240,19 +242,45 @@ export const LOOK_TOOL: RealtimeTool = {
   },
 };
 
-/** Guidance on their screen, while you talk them through it. */
+/**
+ * WHAT XOBE PUTS ON THE SCREEN WHILE IT TALKS (the video call's board): a title, and under it whichever of these the moment
+ * calls for. It began as steps alone; it is now the things a person on a call would hold up or draw: the number that matters,
+ * a chart, a table, a few facts, the points being made. One board at a time; a new one takes the last one's place.
+ */
 export const SHOW_TOOL: RealtimeTool = {
   type: "function",
   name: "show",
-  description: "Put guidance on the person's screen while you talk them through it: a short title and up to six short steps (directions, "
-    + "what to do, what to say, what to look for). Replaces what was shown. Say it out loud as well, briefly.",
+  description: "Put something on the person's screen while you talk, in place of what was there. Always a short title, and ONE OR TWO of: "
+    + "steps (directions, what to do, in order); number (the one figure that matters, big); chart (a few values to compare, or a trend); "
+    + "table (things side by side); facts (label and value pairs); points (the two to five points you are making). "
+    + "Use it whenever seeing it helps more than hearing it. Say the gist out loud as well, briefly; never read it out item by item.",
   parameters: {
     type: "object", additionalProperties: false,
     properties: {
       title: { type: "string", description: "A few words." },
       steps: { type: "array", items: { type: "string" }, description: "Up to six short steps, in order." },
+      number: {
+        type: "object", additionalProperties: false, description: "One figure, shown big.",
+        properties: { value: { type: "string", description: "As it should read: ₹18,400, 42%, 3 days." }, label: { type: "string" }, note: { type: "string", description: "A few words under it, if any." } },
+        required: ["value", "label"],
+      },
+      chart: {
+        type: "object", additionalProperties: false, description: "Two to eight values: bar to compare, line for a trend.",
+        properties: {
+          kind: { type: "string", enum: ["bar", "line"] }, unit: { type: "string", description: "₹, %, km: what the values are in, if anything." },
+          items: { type: "array", items: { type: "object", additionalProperties: false, properties: { label: { type: "string" }, value: { type: "number" } }, required: ["label", "value"] } },
+        },
+        required: ["kind", "items"],
+      },
+      table: {
+        type: "object", additionalProperties: false, description: "Up to four columns and six rows of short cells.",
+        properties: { columns: { type: "array", items: { type: "string" } }, rows: { type: "array", items: { type: "array", items: { type: "string" } } } },
+        required: ["columns", "rows"],
+      },
+      facts: { type: "array", description: "Up to six label and value pairs.", items: { type: "object", additionalProperties: false, properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } },
+      points: { type: "array", items: { type: "string" }, description: "Two to five short points." },
     },
-    required: ["title", "steps"],
+    required: ["title"],
   },
 };
 
@@ -261,16 +289,49 @@ export const VIDEO_RULES = `# This is a video call
 The person sees you on their screen, and can show you things with their camera. Be like a friend on a video call who knows a lot: warm, quick, practical.
 - When seeing would really help (they are lost, travelling, fixing something, choosing something, reading something), call look. If their camera is on you get its view at once; if not, ask them in a few words to show you. Never pretend you can see what you have not been shown.
 - A picture they show you comes in as their message: say what you see that matters, briefly, then help.
-- When steps, directions or a short list would help them, call show, and say the gist out loud too.`;
+- Show what you say. You have a board beside you: when what you are saying has steps, a figure that matters, things to compare, a trend, a few facts or the points you are making, call show with it while you say it, the way a person holds something up on a call. One board at a time, small enough to take in at a glance, and say the gist out loud too.`;
 
-/** A shown guide, as it is kept: a title and up to six steps, every one a short plain line. */
-export interface Guide { title: string; steps: string[] }
+/** The most of each thing on a board: a glance, not a page. */
+export const BOARD_LIMITS = { steps: 6, points: 5, facts: 6, chart: 8, columns: 4, rows: 6 } as const;
+
+/**
+ * A board, as it is kept: its title, its steps (short plain lines, as before), and what else was put on it, as the blocks every
+ * chat draws (show/types.ts), through the same checker (show/check.ts), so a call can show nothing a chat could not.
+ */
+export interface Guide { title: string; steps: string[]; shown?: Shown }
 export function guideOf(args: unknown): Guide | null {
   try {
-    const o = (typeof args === "string" ? JSON.parse(args) : args) as { title?: unknown; steps?: unknown };
-    const title = oneLine(String(o?.title ?? ""), 80);
-    const steps = (Array.isArray(o?.steps) ? o.steps : []).map((x) => oneLine(String(x ?? ""), 160)).filter(Boolean).slice(0, 6);
-    return title || steps.length ? { title: title || "Here's how", steps } : null;
+    const o = (typeof args === "string" ? JSON.parse(args) : args) as Record<string, unknown> | null;
+    const L = BOARD_LIMITS;
+    const str = (v: unknown, max: number): string => oneLine(String(v ?? ""), max);
+    const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+    const title = str(o?.title, 80);
+    const steps = (Array.isArray(o?.steps) ? o.steps : []).map((x) => str(x, 160)).filter(Boolean).slice(0, L.steps);
+    const blocks: unknown[] = [];
+    const n = rec(o?.number);
+    if (n && str(n.value, 24)) blocks.push({ type: "stat", value: str(n.value, 24), label: str(n.label, 60) || title, ...(str(n.note, 80) ? { note: str(n.note, 80) } : {}) });
+    const c = rec(o?.chart);
+    const items = (Array.isArray(c?.items) ? c.items : []).map(rec).filter((x): x is Record<string, unknown> => !!x && Number.isFinite(Number(x.value)) && !!str(x.label, 40))
+      .map((x) => ({ label: str(x.label, 40), value: Number(x.value) })).slice(0, L.chart);
+    // A unit is written after the value ("42 %", "12 km"). Money reads the other way round ("₹9,200"), so a currency sign is
+    // left off the chart rather than drawn backwards; the title and the number beside it say what it is in.
+    const unit = str(c?.unit, 12);
+    if (c && items.length >= 2) blocks.push({ type: "chart", kind: c.kind === "line" ? "line" : "bar", items, ...(unit && !/^[₹$€£¥]|^(rs\.?|inr|usd|eur|gbp)$/i.test(unit) ? { unit } : {}) });
+    const t = rec(o?.table);
+    // A comparison's first column often has no heading (the row names). It is kept, as a dash, so every cell stays under its
+    // own heading: the checker drops a blank heading and the cells would slide one column left.
+    const columns = (Array.isArray(t?.columns) ? t.columns : []).map((x) => str(x, 40) || "–").slice(0, L.columns);
+    const rows = (Array.isArray(t?.rows) ? t.rows : []).filter(Array.isArray).map((r) => columns.map((_c, i) => str((r as unknown[])[i], 60))).slice(0, L.rows);
+    if (columns.length >= 2 && rows.length) blocks.push({ type: "table", columns, rows });
+    const facts = (Array.isArray(o?.facts) ? o.facts : []).map(rec).filter((x): x is Record<string, unknown> => !!x && !!str(x.label, 40) && !!str(x.value, 80))
+      .map((x) => ({ label: str(x.label, 40), value: str(x.value, 80) })).slice(0, L.facts);
+    if (facts.length) blocks.push({ type: "facts", items: facts });
+    const points = (Array.isArray(o?.points) ? o.points : []).map((x) => str(x, 140)).filter(Boolean).slice(0, L.points);
+    if (points.length) blocks.push({ type: "list", style: "bullet", items: points });
+    // At most two things beside the steps: a board is taken in at a glance.
+    const shown = blocks.length ? checkShown({ blocks: blocks.slice(0, 2) }, { seen: { has: () => false } }) : null;
+    if (!title && !steps.length && !shown) return null;
+    return { title: title || (steps.length ? "Here's how" : "Here"), steps, ...(shown ? { shown } : {}) };
   } catch {
     return null;
   }

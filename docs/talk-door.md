@@ -783,6 +783,26 @@ lean would otherwise walk him off it. A mood on what he is saying (a laugh, a so
 `v.talk`; before and after the call he waves. The moves follow the clock, not the words or the voice's level (a format-1 recipe
 cannot read the voice). **Not seen on a real phone**: drawn here by the phone's own engine in a browser.
 
+**The call is a show: a stage, and a board (22 Dec).** A call has to be worth watching. Two things make it so, both the
+server's:
+
+* **The stage** (`stage` in videoCall.ts, `STAGE`). Blip is no longer a drawing on a white page: he stands on a dark stage that
+  takes the top of the screen, lit in one colour, with what the call is doing in a word over him (Calling…, Listening, Thinking,
+  Xobe) and **what he is saying set large under him as he says it** (the call's own `c.said`), so the call reads as well as it
+  sounds. Before a call the stage says what it is for.
+* **The board** (`board`; `SHOW_TOOL`, `guideOf`, `BOARD_LIMITS` in botsBots/talkLiveWords.ts). `show` began as a title and
+  steps. It is now what a person on a call would hold up: beside the title and any steps, **one or two** of `number` (the figure
+  that matters, shown big), `chart` (bar to compare, line for a trend), `table` (things side by side), `facts` (label and
+  value) and `points` (what is being argued). The rules tell Xobe to *show what it says* whenever seeing helps more than
+  hearing. What it sends becomes the blocks every chat draws (show/types.ts), through the same checker (show/check.ts), and is
+  drawn by the same code (experience/bots/show.ts), so a call can show nothing a chat could not. Two things at most and each
+  short (six steps, five points, six facts, eight values, four columns by six rows): a board is a glance, not a page. Money's
+  sign is left off a chart rather than drawn after the value, and a comparison's unnamed first column is kept as a dash so the
+  cells stay under their own headings. A new board takes the last one's place; the view carries it (`TalkView.guide.shown`).
+
+**Not tried on a real model or a real phone**: whether the voice model reaches for the board at the right moments, and how the
+stage looks on a device. Tests: `tests/talk-live.test.ts`.
+
 A 3D Xobe was tried first and set aside (`tulmi/stage/`, a draft that is not served): built in code it is a toy, and the Blip
 people know, moving well, is the better call.
 
