@@ -766,6 +766,26 @@ old (`SEEN_FRESH_MS`), it goes into the call at once as the person's message, an
 
 **A meeting in the room** is the head's people button: docs/room.md.
 
+**Blip in the call moves like the desktop Ask's (22 Dec).** On the desktop, Blip is never just standing there while a question
+is up: each part of it has its moves, held a few seconds, then another (TAILZU-DESKTOP `agent/guide/body.js`: `walkTalk`,
+`explain`, `listen`, `listenLean`, `ponder`, `pace`). The phone's call had one short loop for each part (a slow mouthing while he
+spoke). It now has a long turn of its own for each, written in the looks catalog (`shared/bots/looks.json`, `v` 10; data every
+phone takes at its next start, no app update; `CALL_MOMENTS` in videoCall.ts):
+
+| the call | moment | what he does, one way after another |
+|---|---|---|
+| speaking | `v.talk` (26 s) | open hands; a finger in the air, then at you; walking up and down as he talks; on the one hand, on the other; both hands up, then together, nodding. His mouth goes the whole way |
+| listening | `v.listen` (18 s) | leaning in with his hands together, nodding; a hand cupped to his ear; hands behind his back, rocking |
+| thinking | `v.think` (16 s) | a hand at his chin, eyes up and away; pacing with it; then the glint of having it |
+
+Each is a loop any build plays (format 1) and holds him on his mark in the middle of the stage whenever he is not walking, since a
+lean would otherwise walk him off it. A mood on what he is saying (a laugh, a sorry) still plays its own moment in place of
+`v.talk`; before and after the call he waves. The moves follow the clock, not the words or the voice's level (a format-1 recipe
+cannot read the voice). **Not seen on a real phone**: drawn here by the phone's own engine in a browser.
+
+A 3D Xobe was tried first and set aside (`tulmi/stage/`, a draft that is not served): built in code it is a toy, and the Blip
+people know, moving well, is the better call.
+
 ### 6i. "Hey Xo" (16 Dec)
 
 While Talk is on show, on a build that says `WakeListen` (sent over the air: no new binary) and a phone that can hold the live

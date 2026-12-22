@@ -1085,8 +1085,40 @@ describe("the feeling in the voice", () => {
     }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "live", video: true, mood: "sorry" } } }));
     const json = JSON.stringify(s);
     expect(json).toContain(`"moment":"${MOOD_MOMENT.sorry}"`);
-    expect(json).not.toContain('"moment":"l.mouthit"');
+    expect(json).not.toContain('"moment":"v.talk"');
     expect(lintTree(s.root!)).toEqual([]);
+  });
+
+  it("the video call's Blip is never just standing there: a long turn of his own for speaking, listening and thinking, from the catalog", async () => {
+    resetConfigForTests();
+    const { CALL_MOMENTS } = await import("../src/experience/bots/screens/bots/videoCall.js");
+    expect(CALL_MOMENTS).toMatchObject({ speaking: "v.talk", listening: "v.listen", thinking: "v.think" });
+    const s = await buildBotsScreen({
+      screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
+    }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "live", video: true } } }));
+    const json = JSON.stringify(s);
+    for (const m of ["v.talk", "v.listen", "v.think", "w.wave"]) expect(json, m).toContain(`"moment":"${m}","momentMode":"loop"`);
+    for (const old of ["l.mouthit", "l.earcup", "t.prepare"]) expect(json, old).not.toContain(`"moment":"${old}"`);
+    expect(lintTree(s.root!)).toEqual([]);
+
+    // The turns themselves, in the catalog every phone takes with a deploy: loops any build can play (format 1), long enough
+    // that nothing repeats in sight, each one several ways of doing it, and each keeps him on his mark.
+    const { readFileSync } = await import("node:fs");
+    const looks = JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")) as { moments: Record<string, { mode: string; dur: number; format?: number; fallback: string; tracks: Array<Record<string, unknown>> }> };
+    for (const [id, least, ways] of [["v.talk", 20, 5], ["v.listen", 15, 3], ["v.think", 12, 3]] as const) {
+      const m = looks.moments[id]!;
+      expect(m.mode, id).toBe("loop");
+      expect(m.format ?? 1, id).toBe(1);
+      expect(m.dur, id).toBeGreaterThanOrEqual(least);
+      expect(m.tracks.filter((t) => /^\d: /.test(String(t.note ?? ""))).length, id).toBe(ways);
+      expect(m.tracks.some((t) => t.do === "walk" && t.toward === "center"), id).toBe(true);
+    }
+    // he talks with his mouth the whole way through, and with both hands and one
+    const talk = looks.moments["v.talk"]!.tracks;
+    expect(talk.find((t) => t.do === "mouth")).toMatchObject({ state: "open" });
+    expect(talk.find((t) => t.do === "mouth")!.at).toBeUndefined();
+    expect(new Set(talk.filter((t) => t.do === "arm").map((t) => t.hand))).toEqual(new Set(["both", "front", "back"]));
   });
 });
 

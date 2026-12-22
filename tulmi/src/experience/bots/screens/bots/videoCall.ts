@@ -74,16 +74,29 @@ export const MOOD_MOMENT: Readonly<Record<Exclude<Mood, "talk">, string>> = {
   laugh: "react.laugh", ponder: "l.mutter", done: "celebrate", sorry: "facepalm", surprised: "react.leanaway", shy: "l.hum", nope: "shrug",
 };
 
-/** Blip, big, doing what the call is doing: a wave hello, an ear while you talk, hands while he talks (or the mood of it), the getting-ready loop while he thinks. */
+/**
+ * BLIP IN THE CALL MOVES LIKE THE DESKTOP ASK'S (TAILZU-DESKTOP agent/guide/body.js): never just standing there. Each part of the
+ * call has a long turn of its own, written for it in the looks catalog (shared/bots/looks.json, so it reaches every phone with a
+ * deploy), that goes from one way of doing it to the next, so nothing loops in sight:
+ *
+ *   speaking    v.talk     open hands, a finger in the air then at you, walking as he talks, weighing it, landing it
+ *   listening   v.listen   leaning in and nodding, a hand cupped to his ear, rocking with his hands behind him
+ *   thinking    v.think    a hand at his chin and eyes up, pacing with it, and the glint of having it
+ *
+ * A mood on what he is saying (a laugh, a sorry) still plays its own moment instead; before and after the call he waves.
+ */
+export const CALL_MOMENTS = { speaking: "v.talk", listening: "v.listen", thinking: "v.think", hello: "w.wave" } as const;
+
+/** Blip, big, doing what the call is doing. */
 function blip(ctx: BotsCtx, mood?: Mood): Node {
   const one = (moment: string, life: string): Node => botBuddy({
     kind: "custom", color: C.ink, life: `call.${life}`, width: 320, height: 280, size: 170, state: "idle", ...botMoment(ctx, moment, "loop"),
   });
   return box([
-    when({ eq: [PHASE, "speaking"] }, mood && mood !== "talk" ? one(MOOD_MOMENT[mood], `mood.${mood}`) : one("l.mouthit", "talk")),
-    when({ eq: [PHASE, "thinking"] }, one("t.prepare", "think")),
-    when({ in: [PHASE, ["listening"]] }, one("l.earcup", "listen")),
-    when({ not: { in: [PHASE, ["speaking", "thinking", "listening"]] } }, one("w.wave", "hello")),
+    when({ eq: [PHASE, "speaking"] }, mood && mood !== "talk" ? one(MOOD_MOMENT[mood], `mood.${mood}`) : one(CALL_MOMENTS.speaking, "talk")),
+    when({ eq: [PHASE, "thinking"] }, one(CALL_MOMENTS.thinking, "think")),
+    when({ in: [PHASE, ["listening"]] }, one(CALL_MOMENTS.listening, "listen")),
+    when({ not: { in: [PHASE, ["speaking", "thinking", "listening"]] } }, one(CALL_MOMENTS.hello, "hello")),
   ], { alignItems: "center", justifyContent: "center", minHeight: 280 });
 }
 

@@ -1,12 +1,19 @@
 # Being built right now (read before you start)
 
-## 22 Dec: A 3D XOBE FOR THE VIDEO CALL: A DRAFT, NOT IN THE APP
+## 22 Dec: BLIP IN THE VIDEO CALL MOVES LIKE THE DESKTOP ASK'S, SERVER ONLY (no app update)
 
-`tulmi/stage/` holds a first 3D Xobe built in code (three.js) that acts the call's phase, in a light and a dark look, and a page
-the app's LiveView could show inside the video call. It is not served, not wired into `screens/bots/videoCall.ts`, and judged
-"not good" at its first draw; the second is cleaner but still a stylised mascot, not realistic. Famous and realistic characters
-need model files (an artist, a marketplace, or a 3D generation service): undecided. See `tulmi/stage/README.md`. Remove this item
-when it is wired in or dropped.
+The call's Blip had one short loop for each part of a call. He now has a long turn of his own for each, in the looks catalog
+(`shared/bots/looks.json`, `v` 10): `v.talk` (open hands, a point, walking as he talks, weighing it, landing it; his mouth going
+the whole way), `v.listen` (leaning in, a hand to his ear, hands behind him) and `v.think` (hand at his chin, pacing, having
+it). `screens/bots/videoCall.ts` plays them (`CALL_MOMENTS`); a mood still plays its own. Every phone takes the catalog at its
+next start. **Not seen on a real phone.** At the next app release the starters want regenerating (`genStarter.mjs`).
+docs/talk-door.md 6h.
+
+A 3D Xobe was tried first and set aside: `tulmi/stage/` is a draft that is not served or wired in (its README says so).
+Realistic or famous characters would need model files; nobody has asked for that again.
+
+Holds: `shared/bots/looks.json`, `tulmi/src/experience/bots/screens/bots/videoCall.ts`, `tulmi/tests/talk-live.test.ts`,
+`tulmi/stage/` (the draft). Remove this item when it lands.
 
 ## 22 Dec: MAKING A BOT ASKS NOTHING BACK, AND EVERYONE GETS A DAILY UPDATE AT MIDNIGHT, SERVER ONLY (no app update)
 
