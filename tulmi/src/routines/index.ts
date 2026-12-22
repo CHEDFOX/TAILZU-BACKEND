@@ -17,10 +17,10 @@ export { readRoutine, scheduleWords, nextRun, nextWords, cleanSchedule, clockWor
 
 const TICK_MS = 60_000;
 
-export function createRoutines(o: Omit<RoutinesOptions, "max" | "bots"> & { bots: RoutinesOptions["bots"] | null }): Routines | null {
+export function createRoutines(o: Omit<RoutinesOptions, "max" | "bots" | "daily"> & { bots: RoutinesOptions["bots"] | null }): Routines | null {
   const c = getConfig();
   if (!o.bots || !c.ROUTINES) return null;
-  return new Routines({ ...o, bots: o.bots, max: c.ROUTINES_MAX });
+  return new Routines({ ...o, bots: o.bots, max: c.ROUTINES_MAX, ...(c.DAILY_UPDATE ? { daily: { minute: c.DAILY_UPDATE_MINUTE } } : {}) });
 }
 
 /** Every minute, the routines that are due. Returns the stop. */

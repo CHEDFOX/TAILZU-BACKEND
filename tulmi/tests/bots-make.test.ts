@@ -29,17 +29,14 @@ async function maker(answer: Parameters<typeof rig>[0]) {
 }
 
 describe("making a bot from a sentence", () => {
-  it("asks what it can't work out, then makes the bot, its table and its job", async () => {
+  it("asks nothing back: one sentence makes the bot, its table and its job", async () => {
     const { r, routines } = await maker((sent) => {
       if (sent.purpose === "bot.blueprint") return { json: STOCK };
       if (sent.purpose === "bot.run") return "ok";
       return "-";
     });
-    const first = await r.bots.make(ALICE, { sentence: "a bot that keeps my shop stock and tells me what is low" });
-    expect(first.kind).toBe("questions");
-    if (first.kind !== "questions") return;
-    expect(first.questions[0]!.options).toEqual(["7 pm", "9 pm"]);
-    const made = await r.bots.make(ALICE, { token: first.token, answers: { time: "7 pm" } });
+    // The design still carries questions (an older model's habit): nothing is asked back, the bot is made in one step.
+    const made = await r.bots.make(ALICE, { sentence: "a bot that keeps my shop stock and tells me what is low" });
     expect(made.kind).toBe("made");
     if (made.kind !== "made") return;
     expect(made.said[0]).toBe("Made Shop stock.");
@@ -48,7 +45,27 @@ describe("making a bot from a sentence", () => {
     expect(bot.blueprint!.tables[0]!.key).toBe("stock");
     expect(bot.blueprint!.jobs[0]!.routine).toBeTruthy();
     expect((await routines.list(ALICE))[0]!.bot.slug).toBe(made.bot.slug);
-    // The answers reached the design.
+    expect(r.model.of("bot.blueprint")).toHaveLength(1);
+    // The maker is told to decide, not to ask.
+    expect(r.model.of("bot.blueprint")[0]!.system).toContain("Ask nothing back");
+    expect(r.model.of("bot.blueprint")[0]!.system).not.toContain('"questions"');
+  });
+
+  it("whoever makes a bot is given their daily update, for their own midnight", async () => {
+    const r = await rig((sent) => (sent.purpose === "bot.blueprint" ? { json: STOCK } : sent.purpose === "bot.run" ? "ok" : "-"));
+    const store = new MemoryRoutineStore();
+    r.bots.useRoutines(new Routines({ store, bots: r.bots as never, max: 20, daily: { minute: 0 } }));
+    await r.bots.make(ALICE, { sentence: "a bot that keeps my shop stock and tells me what is low", tz: 330 });
+    await new Promise((x) => setTimeout(x, 10));
+    const daily = (await store.list(ALICE)).filter((x) => x.bot === "talk");
+    expect(daily).toMatchObject([{ task: "Daily update", schedule: { every: "day", minute: 0 }, tz: 330, status: "on" }]);
+  });
+
+  it("a link from the old two-step make still works: its sentence and answers are taken, and the bot is made", async () => {
+    const { r } = await maker((sent) => (sent.purpose === "bot.blueprint" ? { json: STOCK } : sent.purpose === "bot.run" ? "ok" : "-"));
+    const { sealMakeToken } = await import("../src/bots/blueprint/maker.js");
+    const made = await r.bots.make(ALICE, { token: sealMakeToken("a bot that keeps my shop stock", []), answers: { time: "7 pm" } });
+    expect(made.kind).toBe("made");
     expect(r.model.of("bot.blueprint").at(-1)!.user).toContain("- time: 7 pm");
   });
 
@@ -94,16 +111,15 @@ describe("the screens", async () => {
   const build = (screenId: string, client: "phone" | "desktop", params: Record<string, unknown>, api: Record<string, unknown> = {}) =>
     buildBotsScreen({ screenId, client, params, tzOffsetMinutes: IST, user: { id: ALICE, name: "A" }, can, desk: { pages: client === "desktop", notes: true } } as never, fakeDeps({ api }));
 
-  it("make: one box, examples, and the questions drawn from the token", async () => {
+  it("make: one box and one step; an old second-step link opens it with the sentence it carried, and no questions", async () => {
     for (const client of ["phone", "desktop"] as const) {
       const d = await build("bots.make", client, {});
       expect(lintTree(d.root!), client).toEqual([]);
-      const ask = await build("bots.make", client, { step: "ask", token: sealMakeToken("keep my stock", [{ id: "time", ask: "When should it tell you?", options: ["7 pm", "9 pm"] }]) });
-      expect(lintTree(ask.root!), client).toEqual([]);
-      const s = JSON.stringify(ask);
-      expect(s).toContain("When should it tell you?");
-      expect(s).toContain("9 pm");
-      expect(s).toContain("$state.a_time");
+      const old = await build("bots.make", client, { step: "ask", token: sealMakeToken("keep my stock", [{ id: "time", ask: "When should it tell you?", options: ["7 pm", "9 pm"] }]) });
+      expect(lintTree(old.root!), client).toEqual([]);
+      const s = JSON.stringify(old);
+      expect(old.state).toMatchObject({ sentence: "keep my stock" });
+      for (const gone of ["When should it tell you?", "9 pm", "quick thing"]) expect(s, gone).not.toContain(gone);
     }
   });
 

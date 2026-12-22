@@ -44,7 +44,6 @@ export const BlueprintReply = z.object({
   skills: z.object({ web: z.boolean(), files: z.boolean(), artifacts: z.boolean(), research: z.boolean() }).strict(),
   tone: z.string().max(80),
   blueprint: z.unknown(),
-  questions: z.array(QuestionSchema).max(2),
   tests: z.array(z.string().min(3).max(200)).max(3),
 });
 export type BlueprintReply = z.infer<typeof BlueprintReply>;
@@ -122,8 +121,9 @@ async function designRequest(d: MakerDeps, userId: string, sentence: string, rea
       design: {
         name: oneLine(v.name, 60), purpose: oneLine(v.purpose, 240), colour: v.colour, rules: v.rules.map((x) => oneLine(x, 200)).slice(0, 10),
         skills: v.skills, tone: oneLine(v.tone, 80), blueprint: bp,
-        // Answers given: nothing more is asked.
-        questions: o.answers && Object.keys(o.answers).length ? [] : v.questions.slice(0, 2),
+        // NOTHING IS ASKED BACK. The person says what the bot is and the design decides everything else; what it decided is
+        // changed by talking to the bot. (The field stays so a caller written for the two-step make still reads it.)
+        questions: [],
         tests: v.tests.slice(0, 3),
       },
     };

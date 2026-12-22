@@ -302,6 +302,12 @@ single run of a small model, from one sentence. Now a made bot has a workflow of
 tutor, an adviser, a tracker, a doer. It builds only what the sentence needs. One that only talks has an empty blueprint and its
 character in its purpose, rules and tone, and no workflow; the make page's words and examples lead with those kinds.
 
+**Nothing is asked back.** The person says what the bot is, in one sentence, and the maker decides everything else: when it
+runs, how it sorts things, what it keeps. There is no second step of questions (the role says "Ask nothing back", the make
+route answers only with the bot made, and the screen is one step); what was decided is changed by talking to the bot. A token
+from the old two-step screen is still read for its sentence and answers. How it is going is told in the person's daily update
+(docs/routines.md section 7).
+
 **The workflow is designed once, when the bot is made, by the model that thinks.** Designing a bot is understanding what
 somebody wants and planning how it will be done, for every run the bot will ever make, so the design runs on `PLAN_TIER`
 (strong) first, thinking, with room for it; the cheap tier designs only when that cannot be asked. For each kind of real work

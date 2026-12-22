@@ -129,10 +129,10 @@ describe("the screens, from the boards' day", () => {
     }
   });
 
-  it("wires Make a bot to the maker: questions to the next step, the made bot to its page", async () => {
+  it("wires Make a bot to the maker in one step: the made bot's page, and no second step to answer questions on", async () => {
     const { nodes } = await build("bots.make", "desktop");
     expect(posts(nodes)).toContain("POST /v1/bots/make");
-    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.make" && (a.params as Record<string, unknown>).token === "$state.res.token")).toBe(true);
+    expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.make")).toBe(false);
     expect(actions(nodes).some((a) => a.kind === "navigate" && a.screenId === "bots.bot" && (a.params as Record<string, unknown>).slug === "$state.res.bot.slug")).toBe(true);
   });
 

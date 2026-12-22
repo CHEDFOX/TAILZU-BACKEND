@@ -611,13 +611,13 @@ const ROLE_TABLE = {
       + '"jobs":[{"key","name","task":"what to do each time","flow"?:"a flow key","trigger":{"kind":"schedule","schedule":{"every":day|weekdays|week|month,"minute":0-1439,"days"?:[0-6],"monthDay"?:1-28}}|{"kind":"watch","source":"app id or site","hours":1-12}|{"kind":"ask"}}],'
       + '"metrics":[{"label","table","op":count|sum,"field"?,"where"?:{"field","is"}}],'
       + '"flows":[{"key","name","for":"which asks or jobs it is the way to do","stages":[{"key","name","does":"what is done in it and with what","hands":"what it leaves for the next"}],"done":["a point the finished work must meet"]}],'
-      + '"look":{"avatar","moment","work"}},"questions":[{"id","ask","options":["2-6 short"],"multi"?:bool}],"tests":["a task to try it with"]}\n'
+      + '"look":{"avatar","moment","work"}},"tests":["a task to try it with"]}\n'
       + "It may be any kind of bot: someone to talk to, a tutor, an adviser, a tracker, a doer. Build only what the sentence needs; one that only talks has an empty blueprint and its character in purpose, rules and tone. "
       + "A table only for what it keeps track of. A job only for what it does by itself: a reminder is a schedule job; acting on new mail or a changed page is a watch. "
       + "flows: you do the thinking so a smaller model can do the work. For each kind of real work it does, the way a careful person would do it: 2 to 5 stages in order, one specialist's part each "
       + "(gather, work out, make, check, tell), what each hands on, and up to 4 points that can be checked; a job done that way names it in \"flow\". None for a bot that only answers. "
       + "Apps by id from the list; sites only from their signed-in list, act only when the sentence asks to do things there. Never a job that pays. look: from the lists given, to suit what it does. "
-      + "questions: at most 2, only what you cannot work out; none when answers are given. tests: up to 3, things its owner would really ask.",
+      + "Ask nothing back: whatever the sentence leaves open (a time, how often, the categories), decide as a sensible person would; they change it by talking to the bot. tests: up to 3, things its owner would really ask.",
   },
   bot_brief: {
     identity: "You write what one bot a person made is for and not for, so a router can send it the right messages. The bot is fenced data.",

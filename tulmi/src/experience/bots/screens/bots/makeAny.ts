@@ -1,9 +1,9 @@
 /**
  * MAKE A BOT: ONE SENTENCE, ANY KIND OF BOT (src/bots/blueprint/maker.ts, POST /v1/bots/make).
  *
- *   describe   a box and three short examples; Make it sends the sentence. The answer is either questions (the next step,
- *              drawn from the token they came in) or the bot, made: its page opens with Undo
- *   ask        at most two questions, each a row of chips to tap; Make it sends the answers with the token
+ * ONE STEP, AND NOTHING IS ASKED BACK. The person says what the bot is; the maker decides everything else (when it runs, how it
+ * sorts things, what it keeps) and the bot is made: its page opens with Undo. What was decided is changed by talking to the bot.
+ * A link to the old second step (its token) opens this page with the sentence it carried.
  *
  * THE SCREEN IS THE BOX. No paragraph explaining what a bot is, no wall of examples: three short ones say "anything" (one that
  * teaches, one that keeps, one that reminds) and the rest is the person's own sentence.
@@ -12,7 +12,7 @@
  * by talking to the bot, or undone in one tap.
  */
 import type { ActionRef, ActionSpec, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, C, chip, col, meta, page, primaryButton, row, SCREENS, seq, text, title, when } from "../../kit.js";
+import { type BotsCtx, C, chip, page, primaryButton, row, SCREENS, seq, text, title, when } from "../../kit.js";
 import { field, inputBox, setState, toast } from "./parts.js";
 import { openMakeToken } from "../../../../bots/blueprint/maker.js";
 import { said } from "../../said.js";
@@ -24,12 +24,8 @@ export const MAKE_EXAMPLES = [
   "Remind me to pay rent on the 1st",
 ];
 
-/** Where the answer goes: questions to the ask step, the made bot to its page (replacing this one, so Back is not a re-make). */
-const landed: ActionSpec = {
-  kind: "condition", if: { eq: ["res.kind", "questions"] },
-  then: { kind: "navigate", screenId: SCREENS.make, params: { step: "ask", token: "$state.res.token" } },
-  else: { kind: "navigate", screenId: SCREENS.bot, params: { slug: "$state.res.bot.slug", made: "1", said: "$state.res.said" }, replace: true },
-} as ActionSpec;
+/** Where the answer goes: the made bot's page, replacing this one, so Back is not a re-make. */
+const landed: ActionSpec = { kind: "navigate", screenId: SCREENS.bot, params: { slug: "$state.res.bot.slug", made: "1" }, replace: true } as ActionSpec;
 
 function making(ctx: BotsCtx, body: Record<string, unknown>): ActionRef {
   return seq(
@@ -43,8 +39,8 @@ function making(ctx: BotsCtx, body: Record<string, unknown>): ActionRef {
 
 const busy = (): Node => when({ truthy: "making" }, row([text("Making it…", { size: 13, color: C.meta })], { justifyContent: "center" }));
 
-/** What Home already said: the window's "A bot that…" (say) or a first-day idea (idea). */
-const first = (ctx: BotsCtx): string => (typeof ctx.params.say === "string" ? ctx.params.say : typeof ctx.params.idea === "string" ? ctx.params.idea : "").slice(0, 600);
+/** What is already said: the window's "A bot that…" (say), a first-day idea (idea), or the sentence an old second-step link carried. */
+const first = (ctx: BotsCtx): string => (typeof ctx.params.say === "string" ? ctx.params.say : typeof ctx.params.idea === "string" ? ctx.params.idea : openMakeToken(ctx.params.token)?.sentence ?? "").slice(0, 600);
 
 function describe(ctx: BotsCtx): ScreenResponse {
   const desk = ctx.client === "desktop";
@@ -61,31 +57,6 @@ function describe(ctx: BotsCtx): ScreenResponse {
   });
 }
 
-function ask(ctx: BotsCtx): ScreenResponse {
-  const t = openMakeToken(ctx.params.token);
-  if (!t) return describe(ctx);
-  const answers: Record<string, string> = {};
-  const state: Record<string, unknown> = { making: false };
-  for (const q of t.questions) { answers[q.id] = `$state.a_${q.id}`; state[`a_${q.id}`] = ""; }
-  return page(ctx, {
-    back: true, title: "Make a bot", nav: "make", state,
-    ...(ctx.client === "desktop" ? { maxWidth: 760 } : {}),
-    body: [
-      title(t.questions.length === 1 ? "One quick thing" : "Two quick things"),
-      ...t.questions.map((q) => col([
-        text(q.ask, { size: 16, weight: 600, lineHeight: 22 }),
-        row(q.options.flatMap((o) => [
-          when({ eq: [`a_${q.id}`, o] }, chip(o, { selected: true })),
-          when({ neq: [`a_${q.id}`, o] }, chip(o, { onPress: setState(`a_${q.id}`, o) })),
-        ]), { gap: 8, flexWrap: "wrap" }),
-      ], { gap: 10 })),
-      meta("Or skip: it picks.", { size: 12, color: C.idle }),
-      busy(),
-    ],
-    footer: [when({ falsy: "making" }, primaryButton("Make it", making(ctx, { token: ctx.params.token, answers }), { wide: true }))],
-  });
-}
-
 export function makeAnyPage(ctx: BotsCtx): ScreenResponse {
-  return ctx.params.step === "ask" ? ask(ctx) : describe(ctx);
+  return describe(ctx);
 }

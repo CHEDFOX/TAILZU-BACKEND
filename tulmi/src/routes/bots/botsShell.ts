@@ -119,6 +119,15 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     if (!user) { void reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" }); return null; }
     return user;
   };
+  /**
+   * A PERSON SEEN, WITH THEIR OFFSET: they are given their daily update if they have none (routines/daily.ts; everyone has
+   * one). Only when the request really carried `tz`: an offset guessed as 0 would put their midnight at UTC's.
+   */
+  const seen = (user: AuthedUser, q: unknown): void => {
+    const n = Number((q as { tz?: unknown } | null)?.tz);
+    if ((q as { tz?: unknown } | null)?.tz === undefined || !Number.isFinite(n) || Math.abs(n) > 14 * 60) return;
+    void deps.routines?.ensureDaily(user.id, Math.round(n));
+  };
   const fail = (req: FastifyRequest, reply: FastifyReply, err: unknown): FastifyReply => {
     req.log.error(err);
     return reply.code(500).send({ code: "shell_failed", message: "Couldn't read that. Try again." });
@@ -147,6 +156,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     const user = await who(req, reply);
     if (!user) return reply;
     const tz = tzOf(req.query);
+    seen(user, req.query);
     const q = (req.query ?? {}) as { bot?: unknown; type?: unknown };
     try {
       const [{ rows }, minutes, cleared] = await Promise.all([
@@ -324,6 +334,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     const user = await who(req, reply);
     if (!user) return reply;
     const tz = tzOf(req.query);
+    seen(user, req.query);
     try {
       const today = dayStartOf(now(), tz);
       const [{ rows, voiceRows }, upcoming] = await Promise.all([feedFor(user, tz, 1), upcomingForShell(calendar(), user.id, now(), tz)]);
@@ -342,6 +353,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     const user = await who(req, reply);
     if (!user) return reply;
     const tz = tzOf(req.query);
+    seen(user, req.query);
     try {
       const today = dayStartOf(now(), tz);
       const [{ rows, voiceRows }, days] = await Promise.all([feedFor(user, tz, 1), todayForShell(calendar(), user.id, now(), tz)]);

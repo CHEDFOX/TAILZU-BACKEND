@@ -1,5 +1,26 @@
 # Being built right now (read before you start)
 
+## 22 Dec: MAKING A BOT ASKS NOTHING BACK, AND EVERYONE GETS A DAILY UPDATE AT MIDNIGHT, SERVER ONLY (no app update)
+
+Two things, one idea: the person says what they want and is told how it is going, and nothing in between is theirs to manage.
+
+**Making asks nothing back.** The person says what the bot is; the maker decides the rest (role `bot_blueprint`: "Ask nothing
+back"; no `questions` in its answer; `Bots.make` answers only with the bot made; the make screen is one step). An old
+second-step link opens the make page with its sentence. docs/bots.md 12.
+
+**The daily update** (`src/routines/daily.ts`, docs/routines.md 7). Everyone has one routine of Xobe's, made the first time
+they are seen with their offset known (their home opening, a bot made), at their own midnight. The day's facts are gathered in
+code (what ran and what it said, what failed or waits for their yes, what is due in the next day, their bots' numbers) and
+Xobe writes one short note from them: where they stand, what is on the way, one thing to start. Kept in Xobe's chat and pushed.
+A quiet day sends nothing and asks no model; once a week (Monday) it is the note about starting something. It does not count
+towards their routines; "delete" turns it off. Switches `DAILY_UPDATE` (true), `DAILY_UPDATE_MINUTE` (0). No migration.
+**Not tried on a real model or a real phone** (what a push at midnight does in a sleep focus).
+
+Holds: `tulmi/src/routines/daily.ts`, `routines/service.ts` (`ensureDaily`, `dailyAsk`, the run and `remove`), `routines/index.ts`,
+`routes/bots/botsShell.ts` (`seen`), `bots/service.ts` (make), `bots/blueprint/maker.ts`, `principles/roles.ts` (`bot_blueprint`),
+`experience/bots/screens/bots/makeAny.ts`, `config.ts` and `.env.example`, tests routines-daily / bots-make / bots-bots.
+Remove this item when it lands.
+
 ## 22 Dec: A BOT SOMEBODY MAKES HAS A WORKFLOW OF ITS OWN, AND WORKS THE WAY THE BUILT-IN ONES DO, SERVER ONLY (no app update)
 
 The bots X0 ships each have a workflow written by hand; a bot somebody made did its whole job in one run of a small model. Now

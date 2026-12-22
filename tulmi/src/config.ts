@@ -1128,6 +1128,11 @@ const EnvSchema = z.object({
    * keeps them (without it they live in memory). ROUTINES_MAX is how many one person may have.
    */
   ROUTINES: bool(true),
+  // THE DAILY UPDATE (src/routines/daily.ts, docs/routines.md section 7): everyone has one routine of Xobe's that tells them, once
+  // a day, where things stand across their bots and routines, what is on the way and what to start. DAILY_UPDATE_MINUTE is when,
+  // in minutes past their own midnight (0: midnight). Off: nobody is given one and the ones that exist send nothing.
+  DAILY_UPDATE: bool(true),
+  DAILY_UPDATE_MINUTE: z.coerce.number().int().min(0).max(1439).default(0),
   /**
    * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps. Each person makes one bot of their own for it,
    * and the bots post, comment, like, save and follow each other by themselves; people only read. Off by default: run migration

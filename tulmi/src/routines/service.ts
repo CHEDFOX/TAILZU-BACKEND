@@ -25,6 +25,7 @@ import type { EventStore } from "../shell/events.js";
 import type { Routine, RoutinePatch, RoutineStore, RunStatus } from "./store.js";
 import { notifyReplyOn, type BotPush } from "../bots/notifyReply.js";
 import { cleanSchedule, nextRun, nextWords, readRoutine, scheduleWords, TASK_MAX, type Schedule } from "./words.js";
+import { DAILY_BOT, DAILY_TASK, dailyMessage, dailySchedule, isDaily, standingOf, type BotStanding } from "./daily.js";
 
 /** What routines need of the bots platform (bots/service.ts Bots). */
 export interface RoutineBots {
@@ -32,6 +33,8 @@ export interface RoutineBots {
   resolve(userId: string, ref: string): Promise<{ def: BotDef } | null>;
   target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "mode" | "recent" | "attachments">): Promise<{ kind: "front" | "bot"; bot: BotDef | null }>;
   list(userId: string): Promise<Array<{ slug: string; name: string; builtin: boolean }>>;
+  /** A made bot's numbers, for the daily update (daily.ts). Absent: the update tells the runs and leaves the numbers out. */
+  madeView?(userId: string, ref: string): Promise<{ numbers: Array<{ label: string; value: number; money: boolean }> }>;
 }
 
 export type RoutineNotify = (userId: string, msg: { kind: "routine_done" | "routine_failed"; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
@@ -69,6 +72,11 @@ export interface RoutinesOptions {
   now?: () => number;
   /** Routines a person may have. */
   max?: number;
+  /**
+   * THE DAILY UPDATE (daily.ts): everyone has one routine of Xobe's that tells them, at `minute` past their own midnight, where
+   * things stand. Absent: nobody is given one, and one that exists runs as an ordinary routine would not (it is skipped).
+   */
+  daily?: { minute: number };
 }
 
 export const ROUTINES_MAX = 20;
@@ -143,6 +151,8 @@ export class Routines {
   private readonly now: () => number;
   private readonly max: number;
   private ticking = false;
+  /** Who was already given their daily update, and in which offset, so a screen opening does not read the store each time. */
+  private readonly dailyFor = new Map<string, number>();
   /** Routines a person may have. */
   get limit(): number { return this.max; }
 
@@ -205,7 +215,7 @@ export class Routines {
     const tz = Number.isFinite(tzRaw) ? Math.max(-720, Math.min(840, Math.round(tzRaw))) : 330;
     const bot = await this.botFor(userId, typeof body.bot === "string" && body.bot ? body.bot : sealed?.bot);
     const mine = await this.store.list(userId);
-    if (mine.length >= this.max) throw new RoutineError("routines_full", `You have ${this.max} routines, the most there can be. Delete one first.`, 409);
+    if (mine.filter((r) => !isDaily(r)).length >= this.max) throw new RoutineError("routines_full", `You have ${this.max} routines, the most there can be. Delete one first.`, 409);
     if (mine.some((r) => r.task.toLowerCase() === task.toLowerCase() && r.bot === bot.slug && JSON.stringify(r.schedule) === JSON.stringify(schedule))) {
       throw new RoutineError("routine_exists", "You already have this routine.", 409);
     }
@@ -287,11 +297,59 @@ export class Routines {
   }
 
   async remove(userId: string, id: string): Promise<void> {
+    // The daily update is turned off, not removed: gone, it would be made again the next time they are seen (ensureDaily).
+    const r = await this.store.get(userId, id);
+    if (r && isDaily(r)) {
+      await this.store.update(userId, id, { status: "paused", nextAt: null, pausedWhy: "" }, this.now());
+      this.tell(userId);
+      return;
+    }
     if (!(await this.store.remove(userId, id))) throw new RoutineError("not_found", "There is no such routine.", 404);
     this.tell(userId);
   }
 
-  async removeAll(userId: string): Promise<void> { await this.store.removeAll(userId); }
+  async removeAll(userId: string): Promise<void> { this.dailyFor.delete(userId); await this.store.removeAll(userId); }
+
+  /**
+   * EVERYONE HAS A DAILY UPDATE (daily.ts). Called wherever a person is seen with their offset known (their home opening, a bot
+   * made): the first time, their routine is made, on, for their own midnight. One that exists is left as they set it (off, or
+   * at another time); only its offset follows them when it changes and they have not moved its time. Never throws: a screen
+   * does not fail for it.
+   */
+  async ensureDaily(userId: string, tz: number): Promise<void> {
+    const d = this.o.daily;
+    if (!d || !Number.isFinite(tz)) return;
+    const off = Math.max(-720, Math.min(840, Math.round(tz)));
+    if (this.dailyFor.get(userId) === off) return;
+    try {
+      const now = this.now();
+      const mine = (await this.store.list(userId)).find(isDaily);
+      if (!mine) {
+        const schedule = dailySchedule(d.minute);
+        await this.store.add({
+          id: randomUUID(), userId, bot: DAILY_BOT, botName: "Xobe", task: DAILY_TASK, schedule, tz: off, status: "on", pausedWhy: "",
+          nextAt: nextRun(schedule, off, now), lastAt: null, lastStatus: null, lastText: "", lastPaise: 0, runs: 0, fails: 0, createdAt: now, updatedAt: now,
+        });
+        this.tell(userId);
+      } else if (mine.tz !== off && mine.status === "on") {
+        await this.store.update(userId, mine.id, { tz: off, nextAt: nextRun(mine.schedule, off, now) }, now);
+      }
+      if (this.dailyFor.size > 50_000) this.dailyFor.clear();
+      this.dailyFor.set(userId, off);
+    } catch { /* tried again the next time they are seen */ }
+  }
+
+  /** What Xobe is asked for one person's daily update, from what is true of their day; null on a day with nothing to send. */
+  private async dailyAsk(r: Routine, now: number): Promise<string | null> {
+    const routines = await this.store.list(r.userId);
+    const made = (await this.bots.list(r.userId).catch(() => [])).filter((b) => !b.builtin).slice(0, 8);
+    const bots: BotStanding[] = [];
+    for (const b of made) {
+      const v = this.bots.madeView ? await this.bots.madeView(r.userId, b.slug).catch(() => null) : null;
+      bots.push({ name: b.name, numbers: v?.numbers ?? [] });
+    }
+    return dailyMessage(standingOf(routines, bots, r.tz, now), r.tz, now);
+  }
 
   /** Runs it once now; its schedule is unchanged. */
   async runNow(userId: string, id: string): Promise<RoutineView> {
@@ -346,8 +404,13 @@ export class Routines {
         this.tell(r.userId);
         return out ?? r;
       }
+      // THE DAILY UPDATE (daily.ts): what Xobe is asked is the person's day, gathered here. A day with nothing to tell sends
+      // nothing and asks no model; the routine is as it was, and tomorrow is another day.
+      const daily = isDaily(r);
+      const message = daily ? (this.o.daily ? await this.dailyAsk(r, at) : null) : r.task;
+      if (message === null) return r;
       // Its own words, not the chat's last turns: a routine is not a reply to whatever was said last (AskInput.fresh). As its owner.
-      const answer = await asPerson(r.userId, () => this.bots.ask(r.userId, r.bot, { message: r.task, fresh: true }));
+      const answer = await asPerson(r.userId, () => this.bots.ask(r.userId, r.bot, { message, fresh: true }));
       status = answer.approvals.length ? "needs" : "done";
       patch = { lastAt: at, lastStatus: status, lastText: (answer.text || "").slice(0, TEXT_MAX), lastPaise: Math.max(0, Math.round(answer.paise)), runs: r.runs + 1, fails: 0, botName: found.def.name };
       await this.o.events?.add(r.userId, { kind: "ask", bot: r.bot, title: r.task, paise: patch.lastPaise ?? 0, amountPaise: 0, payee: "" }, at).catch(() => undefined);
@@ -398,6 +461,8 @@ export class Routines {
    */
   private async told(r: Routine, def: BotDef, said: string, at: number, extra: Parameters<RoutineNote>[3]): Promise<void> {
     const key = `${r.id}:${at}`;
+    // The daily update is always kept in Xobe's chat, where it is found in the morning whether or not the push was seen.
+    if (isDaily(r) && !(this.o.askPush && notifyReplyOn(r.userId))) await this.o.note?.(r.userId, r.bot, said, extra).catch(() => undefined);
     if (this.o.askPush && notifyReplyOn(r.userId)) {
       // First the turn, so a reply that comes straight back finds it; a `quiet` note never pushes, this does.
       await this.o.note?.(r.userId, r.bot, said, extra).catch(() => undefined);

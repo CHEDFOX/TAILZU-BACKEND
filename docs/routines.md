@@ -75,3 +75,42 @@ A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, mo
 ## 6. Tests
 
 `tests/routines-words.test.ts` (reading the words, the next run) and `tests/routines.test.ts` (drafts, saving, the tick, failures, pausing, the routes, Ask's card, the screens on both clients).
+
+## 7. The daily update: one note a day, at midnight, to every person
+
+> "there will be daily update on all the things - like a midnight message to all the user - about where they stand and whats on
+> the way or to start something"
+
+A person who makes bots and gives them jobs should not have to open each one to learn how it went. Once a day Xobe tells them,
+in one short note, across everything of theirs (`src/routines/daily.ts`):
+
+| | |
+|---|---|
+| where they stand | what ran since yesterday and what it said, the numbers their own bots keep, and first of all what did not work, was stopped or waits for their yes |
+| what is on the way | what is due in the next day |
+| what to start | one thing worth starting, when one is plain from the above |
+
+**It is a routine, Xobe's own** (bot `talk`, task "Daily update", every day at 0 minutes past their midnight), so everything in
+this document holds for it: it runs as the person, through the bot's own road and budget; its answer is kept on it, written
+down for Activity and pushed; three failed runs pause it; and it is turned off or moved to another time where their other
+routines are. Three things are its own:
+
+1. **Everyone has one.** `Routines.ensureDaily(userId, tz)` makes it the first time a person is seen with their offset known:
+   their home opening (`GET /v1/shell/activity`, upcoming, today, only when the request carried `tz`) and a bot being made. It
+   does not count towards `ROUTINES_MAX`. One that exists is left as they set it; its offset follows them when it changes.
+   "Delete" turns it off instead of removing it, so it is not made again behind their back.
+2. **What is said comes from what is true.** The facts are gathered in code (`standingOf`: their routines' last and next runs,
+   a made bot's job called by its name, their bots' numbers) and handed to Xobe fenced as data, under one instruction
+   (`dailyMessage`). Text that came out of a run is cut to 160 characters and neutralised. The note is always kept in Xobe's
+   chat, so it is found in the morning whether or not the push was seen.
+3. **A quiet day is not a note.** With nothing run, nothing waiting and nothing due, nothing is sent and no model is asked.
+   Once a week (their Monday) the note is the one about starting something.
+
+**Switch**: `DAILY_UPDATE` (true); `DAILY_UPDATE_MINUTE` (0) moves it for everyone who has not moved their own. Off, nobody is
+given one and the ones that exist send nothing. No migration: it is a row in the routines table like any other.
+
+**Money**: one run of Xobe on the small tier for each person with something to tell, a day; nothing on a quiet day.
+
+**Not tried on a real model, and not on a real phone**: what the note reads like, and what a push at midnight does on a phone
+that is in a sleep focus. Tests: `tests/routines-daily.test.ts`.
+

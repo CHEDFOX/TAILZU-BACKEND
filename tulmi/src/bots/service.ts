@@ -25,7 +25,7 @@
  * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
 import type { Blueprint } from "./blueprint/types.js";
-import { design, openMakeToken, sealMakeToken, settle, type Design, type Question, type Reach } from "./blueprint/maker.js";
+import { design, openMakeToken, settle, type Design, type Question, type Reach } from "./blueprint/maker.js";
 import { triggerWords } from "./blueprint/service.js";
 import { MemoryRecordStore } from "./blueprint/records.js";
 import { MadeBots } from "./blueprint/service.js";
@@ -548,7 +548,7 @@ export class Bots {
     };
 
     let dz = await designed();
-    if (dz.questions.length && !answers) return { kind: "questions", questions: dz.questions, token: sealMakeToken(sentence, dz.questions) };
+    // One step: nothing is asked back (maker.ts). A token from the old two-step screen still carries its sentence and answers.
     let s = settle(dz, reach);
     if (s.problems.length) { dz = await designed(s.problems); s = settle(dz, reach); }
     if (s.problems.length) throw new BotError("cant_make", `Couldn't make that work: ${s.problems.slice(0, 3).join("; ")}.`, 422);
@@ -575,6 +575,8 @@ export class Bots {
       ...s.needs.map((n) => `Connect ${n.name} so it can work there.`),
       ...synced.notes,
     ];
+    // Whoever makes a bot is told how it goes: their daily update (routines/daily.ts), made now if they have none.
+    void this.routines?.ensureDaily(userId, tz);
     return { kind: "made", bot: viewOf(defOf(done ?? stored), done ?? stored), said, needs: s.needs, tests: d.tests };
   }
 
