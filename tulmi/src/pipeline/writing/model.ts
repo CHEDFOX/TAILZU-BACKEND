@@ -37,6 +37,17 @@ function reasoningOf(model: string): Record<string, unknown> | undefined {
   return { effort: (EFFORTS as readonly string[]).includes(REASONING_EFFORT) ? allowedEffort(model, REASONING_EFFORT as Effort) : REASONING_EFFORT };
 }
 
+/** Models OpenRouter answered "not served any more" this run. */
+const GONE = new Set<string>();
+/** The stand-in for a model that is gone: the writer's own default (config.ts CLEANUP_MODEL's), unless the server names one. */
+const rescueModel = (): string => process.env.WRITER_RESCUE_MODEL?.trim() || "openai/gpt-5.4-mini";
+/** OpenRouter saying a model is not there (retired, renamed, no provider): not a failure of the request itself. */
+export function modelGone(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const msg = String((err as Error)?.message ?? "");
+  return status === 404 || /no longer available|no provider serves|not a valid model|no endpoints found|model .* (?:not found|does not exist)/i.test(msg);
+}
+
 /**
  * Every completion here goes through this. Centralised because there are eleven call sites and a latency fix applied to ten of them is not a latency fix.
  *
@@ -45,7 +56,9 @@ function reasoningOf(model: string): Record<string, unknown> | undefined {
  * raised by an allowance for the effort sent (reasoning.ts), and an answer that still comes back empty for length is asked for once more with a larger one.
  * A model not known to need reasoning that answers the 400 for "none" is asked again at once at its lowest effort, and remembered.
  */
-export async function complete(body: Record<string, unknown> & { model: string; max_tokens: number }): Promise<ChatCompletion> {
+export async function complete(body0: Record<string, unknown> & { model: string; max_tokens: number }): Promise<ChatCompletion> {
+  // A model OpenRouter no longer serves is not asked again: its stand-in goes at once (modelGone, below).
+  let body = GONE.has(body0.model) ? { ...body0, model: rescueModel() } : body0;
   const send = async (bigger: boolean): Promise<ChatCompletion> => {
     const reasoning = reasoningOf(body.model);
     const res = (await openrouter().chat.completions.create({
@@ -62,9 +75,19 @@ export async function complete(body: Record<string, unknown> & { model: string; 
   try {
     res = await send(false);
   } catch (err) {
-    if (!isReasoningRequiredError(err) || reasoningRequired(body.model)) throw err;
-    learnReasoningRequired(body.model);
-    res = await send(false);
+    if (modelGone(err) && body.model !== rescueModel()) {
+      // THE MODEL IS GONE, NOT THE ANSWER. The server's CLEANUP_MODEL was google/gemini-2.5-flash, which OpenRouter retired ("no
+      // provider serves this model anymore", 404): every dictation was heard and then failed here, "Couldn't write that". The
+      // same request goes to the stand-in, and the gone model is remembered for the rest of the run.
+      console.error(`[writing] ${body.model} is not served any more; ${rescueModel()} writes instead: ${(err as Error)?.message ?? ""}`.slice(0, 300));
+      GONE.add(body.model);
+      body = { ...body, model: rescueModel() };
+      res = await send(false);
+    } else {
+      if (!isReasoningRequiredError(err) || reasoningRequired(body.model)) throw err;
+      learnReasoningRequired(body.model);
+      res = await send(false);
+    }
   }
   const choice = res.choices?.[0];
   if (choice?.finish_reason === "length" && !choice.message?.content?.trim()) res = await send(true);
