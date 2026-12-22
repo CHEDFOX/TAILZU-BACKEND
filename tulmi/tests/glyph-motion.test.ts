@@ -157,29 +157,32 @@ describe("the marks that move", () => {
   });
 });
 
-describe("another domain: the ringed world", () => {
-  it("still, it is the world with its globe lines and its ring; moving, a moon goes round on the ring and starts out of sight", async () => {
+describe("another domain: the @ as a ringed world", () => {
+  it("still, it is the world and the sign's sweep; moving, a moon rides the orbit and starts out of sight", async () => {
     const { mark, movingMark } = await import("../src/experience/bots/glyphs.js");
     const { walk } = await import("../src/experience/bots/lint.js");
     const look = { size: 24, color: "#ffffff", ground: "#0a0a0a" };
-    const still = (mark("addDomain", look).props as { shapes: unknown[] }).shapes;
-    expect(still).toHaveLength(6);
+    const still = (mark("addDomain", look).props as { shapes: Array<{ d?: string; circle?: number[] }> }).shapes;
+    expect(still).toHaveLength(2);
+    expect(still[0]!.circle).toBeDefined();
+    // The sweep is one line: a stem, a hook, and the long way round an ellipse that leans.
+    expect(still[1]!.d).toMatch(/^M[\d. ]+L[\d. ]+A[\d. -]+L[\d. ]+A9\.4 6\.9 -20 1 0 [\d. ]+$/);
     const moving = movingMark("addDomain", look);
     const svgs = walk(moving as never).filter((n) => n.type === "SVG");
-    // The still mark whole, under one layer that moves: the moon.
     expect((svgs[0]!.props as { shapes: unknown[] }).shapes).toEqual(still);
     expect(svgs).toHaveLength(2);
     const loop = (svgs[1] as unknown as { motion: { loop: Record<string, { k: Array<[number, number]> }> } }).motion.loop;
-    expect(Object.keys(loop).sort()).toEqual(["opacity", "scale", "translateX", "translateY"]);
+    expect(Object.keys(loop).sort()).toEqual(["opacity", "translateX", "translateY"]);
     // One clock, whole at its seam; and out of sight at the first key, where Reduce Motion leaves it.
     expect(new Set(Object.values(loop).map((t) => t.k.at(-1)![0])).size).toBe(1);
     for (const t of Object.values(loop)) expect(t.k.at(-1)![1]).toBe(t.k[0]![1]);
     expect(loop.opacity!.k[0]![1]).toBe(0);
-    // It crosses from the left of the world to its right, dipping in front on the way.
-    const xs = loop.translateX!.k.slice(1, -2).map((k) => k[1]), ys = loop.translateY!.k.slice(1, -2).map((k) => k[1]);
-    expect(xs[0]!).toBeLessThan(-8);
-    expect(xs.at(-1)!).toBeGreaterThan(8);
-    expect(Math.max(...ys)).toBeGreaterThan(3);
+    // It goes right round: as far left of the middle as right of it, as far up as down.
+    const xs = loop.translateX!.k.map((k) => k[1]), ys = loop.translateY!.k.map((k) => k[1]);
+    expect(Math.min(...xs)).toBeLessThan(-7);
+    expect(Math.max(...xs)).toBeGreaterThan(7);
+    expect(Math.min(...ys)).toBeLessThan(-5);
+    expect(Math.max(...ys)).toBeGreaterThan(5);
   });
 });
 

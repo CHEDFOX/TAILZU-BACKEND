@@ -105,7 +105,7 @@ export function addressesPage(ctx: BotsCtx, d: AddressesData | undefined) {
     else: toast(`Type a name for the address, like support.`),
   } as ActionSpec;
   // Another domain, from here: a round key at the top, the globe with its plus. The owner's only (a member's admin adds none for them).
-  const addDomain: Node | undefined = accessOf(biz) === "own" ? labelled(box([(canGlyphMotion(ctx) ? movingMark : mark)("addDomain", { size: 24, color: C.paper, ground: C.ink })], {
+  const addDomain: Node | undefined = accessOf(biz) === "own" ? labelled(box([(canGlyphMotion(ctx) ? movingMark : mark)("addDomain", { size: 26, color: C.paper, ground: C.ink })], {
     width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, addBusiness()), "Add another domain") : undefined;
   return page(ctx, {

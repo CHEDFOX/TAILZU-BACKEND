@@ -135,7 +135,7 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *   notes             A written page with a pencil lying across its corner: what was said, written up.
  *   compose           An envelope with the same pencil across its corner: write an email.
  *   settings          A cog, solid, its middle cut out.
- *   addDomain         A ringed world with a globe's lines on it: another domain. A moon goes round its ring where it moves.
+ *   addDomain         The @ as a ringed world: its bowl a solid planet, its sweep the orbit. A moon rides the orbit where it moves.
  *
  * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
@@ -183,28 +183,31 @@ const COG = (() => {
   return `M${pts.join("L")}z`;
 })();
 /**
- * Another domain: a ringed world, and on it the lines of a globe (the hint that it is a web domain). The ring is an ellipse
- * (WORLD_RX by WORLD_RY) about the world's middle, tipped up to the right; its far half goes behind the world and its near half
- * across it. The globe's lines lean with the ring. A small moon goes round on the ring where the phone plays motion (movingMark).
+ * Another domain: THE @ AS A RINGED WORLD. The sign's bowl is a solid world, and its sweep is the world's orbit, leaning as a
+ * planet's ring does: it reads as the @ of an address and as a planet at once. The orbit is an ellipse (WORLD_RX by WORLD_RY) about
+ * WORLD_E, drawn before the whole is tipped WORLD_TIP degrees about the grid's middle. A moon rides it where the phone plays motion.
  */
-const WORLD_C: [number, number] = [12, 12.4];
-const WORLD_R = 7.2, WORLD_RX = 11.2, WORLD_RY = 3.4, WORLD_TIP = -18;
-/** A point given from the world's middle, along the ring's own axes, as the grid has it. */
-const worldAt = (x: number, y: number): [number, number] => {
-  const a = (WORLD_TIP * Math.PI) / 180;
-  return [+(WORLD_C[0] + x * Math.cos(a) - y * Math.sin(a)).toFixed(2), +(WORLD_C[1] + x * Math.sin(a) + y * Math.cos(a)).toFixed(2)];
+const WORLD_E: [number, number] = [11.4, 12.2];
+const WORLD_R = 4.7, WORLD_RX = 9.4, WORLD_RY = 6.9, WORLD_TIP = -20;
+/** The world's own middle, a little left of its orbit's. */
+const WORLD_P: [number, number] = [WORLD_E[0] - 0.2, WORLD_E[1]];
+/** A point of the upright drawing, as the grid has it once the whole is tipped. */
+const tipped = (x: number, y: number): [number, number] => {
+  const a = (WORLD_TIP * Math.PI) / 180, dx = x - 12, dy = y - 12;
+  return [+(12 + dx * Math.cos(a) - dy * Math.sin(a)).toFixed(2), +(12 + dx * Math.sin(a) + dy * Math.cos(a)).toFixed(2)];
 };
-/** The ring at an angle round it (0: its right end; 90: nearest the eye, at its foot; 180: its left end). */
-const ringAt = (deg: number): [number, number] => worldAt(WORLD_RX * Math.cos((deg * Math.PI) / 180), WORLD_RY * Math.sin((deg * Math.PI) / 180));
-const ringArc = (from: number, to: number, sweep: 0 | 1): string =>
-  `M${ringAt(from).join(" ")}A${WORLD_RX} ${WORLD_RY} ${WORLD_TIP} 0 ${sweep} ${ringAt(to).join(" ")}`;
-const WORLD_RING_FAR = ringArc(180, 0, 1);
-const WORLD_RING_NEAR = ringArc(180, 0, 0);
-/** Where the near half crosses the world: what is cut out of the world under it. */
-const WORLD_RING_GAP = ringArc(131.3, 48.7, 0);
-/** The globe's lines: one bowed each way from the world's top to its foot, leaning as the ring does. */
-const WORLD_LINES = [-1, 1].map((side) =>
-  `M${worldAt(0, -WORLD_R).join(" ")}C${worldAt(side * 5, -WORLD_R + 2.6).join(" ")} ${worldAt(side * 5, WORLD_R - 2.6).join(" ")} ${worldAt(0, WORLD_R).join(" ")}`).join("");
+/** The orbit at an angle round it (0: its right end, where the sign's hook joins it; negative: on round its top and left). */
+const orbitAt = (deg: number): [number, number] =>
+  tipped(WORLD_E[0] + WORLD_RX * Math.cos((deg * Math.PI) / 180), WORLD_E[1] + WORLD_RY * Math.sin((deg * Math.PI) / 180));
+/** Where the sweep stops, short of closing: the @'s open end. */
+const ORBIT_END = 54;
+/** The sign's stem down the world's right side, its hook out to the orbit, and the orbit round to its open end. */
+const WORLD_SWEEP = (() => {
+  const stem = WORLD_P[0] + WORLD_R + 0.3, hook = (WORLD_E[0] + WORLD_RX - stem) / 2;
+  return `M${tipped(stem, WORLD_P[1] - WORLD_R * 0.62).join(" ")}L${tipped(stem, WORLD_E[1] + 1.1).join(" ")}`
+    + `A${hook.toFixed(2)} ${(hook * 0.9).toFixed(2)} ${WORLD_TIP} 0 0 ${tipped(WORLD_E[0] + WORLD_RX, WORLD_E[1] + 1.1).join(" ")}L${orbitAt(0).join(" ")}`
+    + `A${WORLD_RX} ${WORLD_RY} ${WORLD_TIP} 1 0 ${orbitAt(ORBIT_END).join(" ")}`;
+})();
 const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
 
 function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
@@ -232,12 +235,10 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
       cut(MAIL_PENCIL, 6), cut(MAIL_POINT, 2.6), line(MAIL_PENCIL, { strokeWidth: 3.2 }), solid(MAIL_POINT, 0.8),
     ];
     case "settings": return [solid(COG, 1.6), dot(12, 12, 2.9, ground)];
-    case "addDomain": return [
-      // The far side of the ring, behind the world; the world, on a rim of the ground's colour, with the globe's lines cut in it;
-      // then the near side of the ring across it.
-      line(WORLD_RING_FAR, { strokeWidth: 1.7 }), dot(WORLD_C[0], WORLD_C[1], WORLD_R + 1.1, ground), dot(WORLD_C[0], WORLD_C[1], WORLD_R),
-      cut(WORLD_LINES, 1.4), cut(WORLD_RING_GAP, 4.2), line(WORLD_RING_NEAR, { strokeWidth: 1.7 }),
-    ];
+    case "addDomain": {
+      const [x, y] = tipped(WORLD_P[0], WORLD_P[1]);
+      return [dot(x, y, WORLD_R), line(WORLD_SWEEP, { strokeWidth: 2 })];
+    }
     case "notes": return [
       solid(NOTE_PAGE, 0.6), cut(NOTE_LINES, 1.5),
       // The pencil lies over the page: a rim of the ground's colour round it first, so it stands off the page it crosses.
@@ -266,7 +267,7 @@ export function shapes(list: SvgShape[], o: { size?: number; viewBox?: string; l
 
 /**
  * THE MARKS THAT MOVE, for a phone that plays the motion block (kit.ts canGlyphMotion): the video call's eyes and the headset
- * bot's eyes blink now and then, the mugs' steam rises without end, and a moon goes round the ringed world. All of it is keyframes the phone already plays
+ * bot's eyes blink now and then, the mugs' steam rises without end, and a moon rides the orbit of the @ that is a ringed world. All of it is keyframes the phone already plays
  * (tabMotion.ts has the long account), so it ships with a deploy.
  *
  *   - The first key of every loop is the still glyph (eyes open, the steam where it is drawn): Reduce Motion stops a loop at
@@ -360,23 +361,22 @@ export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
     return stage(size, [layer(size, WHOLE, all.slice(0, -1)), layer(size, e.box, all.slice(-1), looping({ scaleY: blinks(e.L, e.at) }))]);
   }
   if (name === "addDomain") {
-    // The world keeps still, and a small moon goes round on its ring: it comes out from behind at the left, crosses in front (nearer,
-    // so a little larger at the foot of the ring) and goes behind again at the right, then is out of sight for the far half. It starts
-    // out of sight, which is where Reduce Motion leaves it: a phone that plays nothing shows exactly `mark`.
-    const u = size / 24, L = 4.6, T0 = 0.5, T1 = 2.9;
-    const stops = [172, 150, 125, 100, 75, 50, 28, 8];
+    // The sign keeps still, and a small moon rides its orbit: it comes into sight where the hook joins the orbit, goes on round the
+    // top and the left, and is gone at the sweep's open end. It starts out of sight, which is where Reduce Motion leaves it: a phone
+    // that plays nothing shows exactly `mark`.
+    const u = size / 24, L = 5.2, T0 = 0.4, T1 = 3.6;
+    const stops = Array.from({ length: 13 }, (_, i) => -8 - (i * (360 - ORBIT_END - 16)) / 12);
     const at = (i: number): number => r3(T0 + ((T1 - T0) * i) / (stops.length - 1));
     const way = (axis: 0 | 1): Key[] => {
-      const k = stops.map((deg, i): Key => [at(i), r3((ringAt(deg)[axis] - WORLD_C[axis]) * u)]);
+      const k = stops.map((deg, i): Key => [at(i), r3((orbitAt(deg)[axis] - 12) * u)]);
       return [[0, k[0]![1]], ...k, [r3(L - 0.01), k.at(-1)![1]], [L, k[0]![1], "step"]];
     };
-    const moon: SvgShape[] = [{ circle: [WORLD_C[0], WORLD_C[1], 2.5], fill: ground }, { circle: [WORLD_C[0], WORLD_C[1], 1.6], fill: ink }];
+    const moon: SvgShape[] = [{ circle: [12, 12, 2.9], fill: ground }, { circle: [12, 12, 1.8], fill: ink }];
     return stage(size, [
       layer(size, WHOLE, all),
-      layer(size, [WORLD_C[0] - 3, WORLD_C[1] - 3, 6, 6], moon, looping({
+      layer(size, [8.5, 8.5, 7, 7], moon, looping({
         translateX: way(0), translateY: way(1),
-        opacity: [[0, 0], [T0, 0], [r3(T0 + 0.3), 1, "out"], [r3(T1 - 0.3), 1], [T1, 0, "in"], [L, 0]],
-        scale: [[0, 0.7], [T0, 0.7], [r3((T0 + T1) / 2), 1.15, "inout"], [T1, 0.7, "inout"], [L, 0.7]],
+        opacity: [[0, 0], [T0, 0], [r3(T0 + 0.25), 1, "out"], [r3(T1 - 0.25), 1], [T1, 0, "in"], [L, 0]],
       })),
     ]);
   }
