@@ -78,15 +78,18 @@ describe("Notes on Home", () => {
 
 describe("the meetings", () => {
   const deps = () => fakeDeps({ api: { "GET /v1/notes?limit=100": LIST } });
-  it("newest first, the week in numbers, the open to-dos, and in the window Start notes (or Stop, while one records)", async () => {
+  it("newest first, the week in one line, one pill for the open to-dos, and in the window Start notes (or Stop, while one records)", async () => {
     const desk = await buildBotsScreen(req("bots.notes", "desktop"), deps());
     const words = texts(desk.root!);
-    expect(words).toEqual(expect.arrayContaining([
-      "Notes", "Meetings this week", "In meetings", "People met", "To-dos open", "1 h 14 min", "3",
-      "Salon booking app review", "Recording now", "Taking notes…", "Earlier",
-    ]));
-    expect(words.some((w) => w.includes("3 to-dos open, 3 decisions"))).toBe(true);
-    expect(words.some((w) => w.includes("2 to-dos done"))).toBe(true);
+    expect(words).toEqual(expect.arrayContaining(["Notes", "Salon booking app review", "Recording now", "Taking notes…", "Earlier", "3 to-dos open"]));
+    // The week is one line under the name, not a card of figures; and one pill filters to the to-dos still open.
+    expect(words.some((w) => /^This week · \d+ meetings? · 1 h 14 min$/.test(w))).toBe(true);
+    for (const gone of ["Meetings this week", "In meetings", "People met", "To-dos open", "All", "Open to-dos"]) expect(words).not.toContain(gone);
+    expect(words.some((w) => /^To-dos · \d+$/.test(w))).toBe(true);
+    // A row says when, and a line of what was said; never a count of decisions.
+    expect(words.some((w) => w.includes("decision"))).toBe(false);
+    // Said where notes are taken.
+    expect(words).toContain("Tell everyone on a call that you're taking notes.");
     expect(words.indexOf("Taking notes…")).toBeLessThan(words.indexOf("Salon booking app review"));
     expect(words).toContain("Stop notes");
     expect(json(desk.root)).toContain('"kind":"notes.toggle"');
@@ -98,7 +101,34 @@ describe("the meetings", () => {
     const phone = await buildBotsScreen(req("bots.notes", "phone"), deps());
     expect(texts(phone.root!)).not.toContain("Stop notes");
     expect(texts(phone.root!)).not.toContain("Start notes");
-    expect(texts(phone.root!)).toEqual(expect.arrayContaining(["Salon booking app review", "Meetings this week"]));
+    // The phone: a row is when and how long, with a small pill for what it left to do; and no line about telling the call (it records nothing).
+    const onPhone = texts(phone.root!);
+    expect(onPhone).toEqual(expect.arrayContaining(["Salon booking app review", "3 to-dos"]));
+    expect(onPhone).not.toContain("Meetings this week");
+    expect(onPhone).not.toContain("Tell everyone on a call that you're taking notes.");
+    expect(onPhone.some((w) => w.includes("decision"))).toBe(false);
+  });
+
+  it("inside Sribbu it still says Notes, and the pill turns the to-dos on and off", async () => {
+    const all = await buildBotsScreen(req("bots.notes", "phone"), deps());
+    expect(json(all.root)).toContain('"params":{"f":"todos"}');
+    const only = await buildBotsScreen(req("bots.notes", "phone", { f: "todos" }), deps());
+    // On, the pill's tap takes the filter off again.
+    expect(json(only.root)).toContain('"params":{"f":""}');
+    expect(json(only.root)).not.toContain('"params":{"f":"todos"}');
+  });
+
+  it("before the first meeting: a few words over the list's bare shapes, and no search to use on nothing", async () => {
+    const none = await buildBotsScreen(req("bots.notes", "phone"), fakeDeps({ api: { "GET /v1/notes?limit=100": { notes: [] } } }));
+    const words = texts(none.root!);
+    expect(words).toEqual(expect.arrayContaining(["Notes", "No meetings yet", "Meetings you note on your computer show up here."]));
+    expect(words.some((w) => w.startsWith("This week"))).toBe(false);
+    expect(json(none.root)).toContain("Your meetings will be here");
+    expect(json(none.root)).not.toContain('"type":"TextField"');
+    // A search that finds nothing keeps its field, and has no bare shapes under it.
+    const q = await buildBotsScreen(req("bots.notes", "phone", { q: "zzz" }), deps());
+    expect(json(q.root)).toContain('"type":"TextField"');
+    expect(json(q.root)).not.toContain("Your meetings will be here");
   });
   it("filters to the meetings with to-dos open, and searches", async () => {
     const open = await buildBotsScreen(req("bots.notes", "desktop", { f: "todos" }), deps());
