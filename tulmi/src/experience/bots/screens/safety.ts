@@ -68,11 +68,30 @@ function planShareRow(p: Person, share: PlanShareView | undefined): Node[] {
   const them = share.people.find((x) => x.userId === p.userId);
   if (!them || them.onMyPlan || share.on?.ownerId === p.userId) return [];
   const left = icon("share", { size: 18 });
+  // Shared with them before there was a plan to share: it starts by itself, so the row says so and does nothing.
+  if ((share.waiting ?? []).some((w) => w.userId === p.userId)) {
+    return [listRow({ label: `Sharing my plan with ${p.name}`, sub: "Starts when your plan does", left, chevron: false })];
+  }
+  // They shared theirs with me before having one to share.
+  if (share.offered?.ownerId === p.userId) {
+    return [listRow({ label: `${p.name} shared their plan with you`, sub: "Starts when their plan does", left, chevron: false })];
+  }
   if (share.canShare && !them.hasPlan) {
     return [listRow({
       label: `Share my plan with ${p.name}`, sub: "They use the same month as you", left,
       onPress: call("POST", PLAN_SHARE_API, { memberIds: [p.userId] }, {
         ok: seq(toast(`${p.name} is on your plan`), refresh),
+        fail: toast("Couldn't share your plan. Try again.", true),
+      }),
+    })];
+  }
+  // SHARING CAN ALWAYS BE DONE (docs/plan-share.md section 2a): with no plan, or one that was not paid for, the share is kept
+  // and starts working once there is a plan. Not while I am on somebody else's.
+  if (!share.canShare && !share.on && !them.hasPlan) {
+    return [listRow({
+      label: `Share my plan with ${p.name}`, sub: "Starts once you have a plan", left,
+      onPress: call("POST", PLAN_SHARE_API, { memberIds: [p.userId] }, {
+        ok: seq(toast(`Shared. ${p.name} is on your plan once you have one.`), refresh),
         fail: toast("Couldn't share your plan. Try again.", true),
       }),
     })];

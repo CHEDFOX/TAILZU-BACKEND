@@ -17,9 +17,9 @@
  *
  * THE RULE, in full:
  *
- *   - ONLY A PAID PLAN IS SHARED. A free trial, a subscription not yet charged, or a plan that was given is its holder's own
- *     and nobody else's (`hasPaidPlan`, `mustHavePlanToShare`): it cannot be shared, a promise made on it comes due when it is
- *     paid, and people already on the plan draw on their own until then.
+ *   - ONLY A PAID PLAN IS DRAWN ON BY ANYBODY ELSE. A free trial, a subscription not yet charged, or a plan that was given is
+ *     its holder's own (`hasPaidPlan`). SHARING ITSELF CAN ALWAYS BE DONE: without a paid plan a share is kept (`shareOrKeep`,
+ *     the `given` state) and becomes real the moment a plan is paid; people already on the plan draw on their own until then.
  *   - Their own live entitlement ALWAYS wins. `payerFor` only looks at plan_shares when the person has no entitlement of their own.
  *   - A person may be on at most ONE plan. The table's key is (owner_id, member_id), which only stops the same pair twice, so the
  *     single-plan rule is enforced here, in `shareWith`.
@@ -67,7 +67,14 @@ export function planShareOn(userId?: string | null): boolean {
 
 // ===================================================================== the rows
 
-export type AskState = "waiting" | "promised" | "shared" | "declined" | "withdrawn";
+/**
+ * `given`: the owner shared their plan with someone BEFORE having a paid plan to share (section 2a). Sharing can always be
+ * done; it only works once they have a plan. Like `promised` it becomes a real share the moment a plan is paid for, but nobody
+ * asked for it, so it is not an open ask: it does not stop the person asking somebody else, and is never shown as their ask.
+ */
+export type AskState = "waiting" | "promised" | "given" | "shared" | "declined" | "withdrawn";
+/** What turns into a share by itself when the owner's plan is paid: a promise to someone who asked, and a share given early. */
+export const PENDING_SHARES: readonly AskState[] = ["promised", "given"];
 /** The two states an ask is still open in: the owner has not finished with it, so the pair cannot have another. */
 export const OPEN_ASKS: readonly AskState[] = ["waiting", "promised"];
 
@@ -288,10 +295,10 @@ export async function hasOwnPlan(userId: string): Promise<boolean> {
 }
 
 /**
- * ONLY A PLAN THAT WAS PAID FOR CAN BE SHARED (docs/plan-share.md section 2a). Free use is each person's own: the free plan's
- * month was never shareable (there is no plan to share), and neither is a plan that is live without having been paid for: a
- * store's free trial, a Razorpay subscription not yet charged, or access that was given rather than bought. Without this a free
- * week could be handed to any number of people, which is free use with no ceiling.
+ * ONLY A PLAN THAT WAS PAID FOR IS DRAWN ON BY ANYBODY ELSE (docs/plan-share.md section 2a). Free use is each person's own:
+ * not the free plan's month, and not a plan that is live without having been paid for (a store's free trial, a Razorpay
+ * subscription not yet charged, access that was given rather than bought). Without this a free week could be handed to any
+ * number of people, which is free use with no ceiling. Sharing itself is never refused for it: see `shareOrKeep`.
  */
 export async function hasPaidPlan(userId: string): Promise<boolean> {
   const e = await getEntitlement({ id: userId }).catch(() => null);
@@ -310,7 +317,11 @@ export const FREE_PLAN_LINE: Readonly<Record<FreePlan, string>> = {
   gift: "A plan you were given free can't be shared. Only a plan you pay for can be.",
 };
 
-/** Refuses unless this person has a paid plan to share: `no_plan` with none, `free_plan` with one that was not paid for. */
+/**
+ * Refuses unless this person has a paid plan to share: `no_plan` with none, `free_plan` with one that was not paid for. Only
+ * for the ask's NOTIFICATION, whose Share button has no screen behind it and may only share (billing/planShareActs.ts); every
+ * screen's share is kept until there is a plan instead (`shareOrKeep`).
+ */
 export async function mustHavePlanToShare(userId: string, none = "You don't have a plan to share yet."): Promise<void> {
   const e = await getEntitlement({ id: userId }).catch(() => null);
   if (!e?.active) throw new PlanShareError("no_plan", none, 409);
@@ -329,7 +340,50 @@ export async function shareWith(ownerId: string, memberId: string, now = Date.no
   if (!already) await store.addShare({ ownerId, memberId, createdAt: now });
   forgetPayer(memberId);
   // An open ask between the two is answered by the share itself, so nothing is left waiting on a screen.
-  for (const a of await store.asksByAsker(memberId, OPEN_ASKS)) if (a.ownerId === ownerId) await store.setAskState(a.id, "shared", now);
+  for (const a of await store.asksByAsker(memberId, ["waiting", ...PENDING_SHARES])) if (a.ownerId === ownerId) await store.setAskState(a.id, "shared", now);
+}
+
+/**
+ * SHARING CAN ALWAYS BE DONE; IT WORKS ONCE THERE IS A PLAN (docs/plan-share.md section 2a).
+ *
+ * With a paid plan the person is put on it now. Without one (no plan, a free trial, a plan that was given) the share is kept
+ * as waiting, `given` (or `promised`, when they had asked), and nobody is put on anything: free use is never shared. The moment
+ * a plan is paid for it becomes a real share and the person is told (`settlePromisedAsks`), with nothing pressed again.
+ */
+export async function shareOrKeep(ownerId: string, memberId: string, now = Date.now()): Promise<"shared" | "waiting"> {
+  if (ownerId === memberId) throw new PlanShareError("bad_request", "That is your own plan.");
+  if (await hasPaidPlan(ownerId)) { await shareWith(ownerId, memberId, now); return "shared"; }
+  const store = planShareStore();
+  // They had asked: the ask is answered with a promise. Already waiting on this owner's plan: nothing more to write.
+  const open = (await store.asksByAsker(memberId, ["waiting", ...PENDING_SHARES])).filter((a) => a.ownerId === ownerId);
+  const asked = open.find((a) => a.state === "waiting");
+  if (asked) await store.setAskState(asked.id, "promised", now);
+  else if (!open.length) await store.addAsk({ id: randomUUID(), askerId: memberId, ownerId, state: "given", createdAt: now });
+  return "waiting";
+}
+
+/** The people this person has shared with who are waiting for their plan to be paid (a promise, or a share given early). */
+export async function waitingOn(ownerId: string): Promise<AskRow[]> {
+  return planShareStore().asksForOwner(ownerId, PENDING_SHARES).catch(() => []);
+}
+
+/** Someone who shared their plan with this person before having one to share: whose, newest first. Never an ask of theirs. */
+export async function givenTo(memberId: string): Promise<AskRow | null> {
+  const rows = await planShareStore().asksByAsker(memberId, ["given"]).catch(() => []);
+  return rows.sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+}
+
+/**
+ * Take someone off a plan, and take back a share that was still waiting for one. Takes effect at once: the next request they
+ * make is their own again. A promise taken back is closed quietly as the owner's own (`withdrawn`), never as a "Not now", so
+ * the person can ask again without the week's wait.
+ */
+export async function stopSharingWith(ownerId: string, memberId: string, now = Date.now()): Promise<void> {
+  await stopSharing(ownerId, memberId);
+  const store = planShareStore();
+  for (const a of await store.asksForOwner(ownerId, PENDING_SHARES).catch(() => [])) {
+    if (a.askerId === memberId) await store.setAskState(a.id, "withdrawn", now).catch(() => undefined);
+  }
 }
 
 /** Take someone off a plan. Takes effect at once: the next request they make is their own again. */
@@ -406,7 +460,7 @@ export async function settlePromisedAsks(ownerId: string, now = Date.now()): Pro
   try {
     // Paid, not merely live: a promise made on a free trial comes due when the trial's first payment lands, not when it starts.
     if (!(await hasPaidPlan(ownerId))) return 0;
-    for (const a of await planShareStore().asksForOwner(ownerId, ["promised"])) {
+    for (const a of await planShareStore().asksForOwner(ownerId, PENDING_SHARES)) {
       try {
         await shareWith(ownerId, a.askerId, now);
         n += 1;

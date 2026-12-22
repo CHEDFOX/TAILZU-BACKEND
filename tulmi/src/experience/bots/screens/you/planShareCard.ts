@@ -26,7 +26,7 @@ import { screen, type BotsScreen } from "../../registry.js";
 import { personMark } from "../spaces/parts.js";
 import {
   ASK_ABOVE_BUY, ASK_PATH, ASK_SOMEONE_LABEL, LEAVE_PLAN_PATH, ONE_POT_LINE, PLAN_SHARE_API, SAME_MONTH_LINE,
-  SPACES_ONLY_LINE, loadShare, stopSharingPath, usedThisMonth, type PlanShareOn, type PlanShareView,
+  SHARE_STARTS_LINE, SPACES_ONLY_LINE, loadShare, shareStarts, stopSharingPath, usedThisMonth, type PlanShareOn, type PlanShareView,
 } from "../../planShare.js";
 import { local, oops, refresh, toast } from "./parts.js";
 
@@ -57,16 +57,11 @@ function stopSharing(name: string, memberId: string, path: string): Node {
   return quietButton("Stop sharing", sure, { size: "md" });
 }
 
-/** Why a plan that is live but free is not shared, under "Sharing your plan" (billing/planShare.ts FREE_PLAN_LINE says the same). */
-export const FREE_PLAN_SHARE_LINE: Readonly<Record<"trial" | "gift", string>> = {
-  trial: "A free trial can't be shared. You can share your plan once it has been paid for.",
-  gift: "A plan you were given free can't be shared. Only a plan you pay for can be.",
-};
-
 /** The state Plan and billing needs for the two-tap confirms: one per person on the plan. */
 export const sharingState = (share: PlanShareView | undefined): Record<string, unknown> => ({
   leaveSure: false,
   ...Object.fromEntries((share?.members ?? []).map((_m, i) => [`stop_${i}`, false])),
+  ...Object.fromEntries((share?.waiting ?? []).map((_w, i) => [`unwait_${i}`, false])),
 });
 
 /**
@@ -77,22 +72,29 @@ export const sharingState = (share: PlanShareView | undefined): Record<string, u
  * else's — that last one is the card above instead.
  */
 export function sharingSection(ctx: BotsCtx, share: PlanShareView | undefined): Node[] {
-  // A plan that is live but free (a trial, or given) is not shared: one quiet line says so, where "Share with someone" would be.
-  if (share && !share.canShare && !share.on && share.freePlan) {
-    return [col([sectionLabel("Sharing your plan"), meta(FREE_PLAN_SHARE_LINE[share.freePlan], { size: 12, lines: 3 })], { gap: 8 })];
-  }
-  if (!share || !share.canShare || share.on) return [];
+  // Sharing can always be done: the section is there with or without a plan. Only someone on another person's plan has none.
+  if (!share || share.on) return [];
+  const starts = shareStarts(share);
   const rows: Node[] = [
     ...share.members.map((m, i) => listRow({
       left: personMark(ctx, { seed: m.userId }, 28),
       label: m.name,
-      sub: usedThisMonth(m.usedPct),
+      // On a plan that is not paid right now nobody is drawing on it: said, rather than a share of a month that is not shared.
+      sub: starts ? "Starts again when your plan does" : usedThisMonth(m.usedPct),
       right: stopSharing(m.name, m.userId, `stop_${i}`),
+      chevron: false,
+    })),
+    // Shared with before there was a plan to share: on it the moment a plan is paid, with nothing pressed again.
+    ...(share.waiting ?? []).filter((w) => !share.members.some((m) => m.userId === w.userId)).map((w, i) => listRow({
+      left: personMark(ctx, { seed: w.userId }, 28),
+      label: w.name,
+      sub: "Starts when your plan does",
+      right: stopSharing(w.name, w.userId, `unwait_${i}`),
       chevron: false,
     })),
     listRow({ left: icon("plus", { size: 18 }), label: "Share with someone", onPress: open(SCREENS.planShare) }),
   ];
-  return [col([sectionLabel("Sharing your plan"), listCard(rows), meta(SAME_MONTH_LINE, { size: 12, lines: 2 })], { gap: 8 })];
+  return [col([sectionLabel("Sharing your plan"), listCard(rows), meta(starts ? SHARE_STARTS_LINE[starts] : SAME_MONTH_LINE, { size: 12, lines: 3 })], { gap: 8 })];
 }
 
 // ===================================================================== bots.billing: you are on someone else's
@@ -200,11 +202,14 @@ function pickList(ctx: BotsCtx, people: SharePick[], o: { many: boolean; empty: 
   return [listCard(rows), meta(SPACES_ONLY_LINE, { size: 12, lines: 2 })];
 }
 
-/** Share with the people ticked: one call, then back to Plan and billing with a word about what happened. */
-const shareAction = (): ActionRef => ({
+/**
+ * Share with the people ticked: one call, then back to Plan and billing with a word about what happened. `works`: the plan is
+ * paid, so they are on it now; without one the share is kept, and the word says when it starts.
+ */
+const shareAction = (works: boolean): ActionRef => ({
   kind: "condition", if: { truthy: "picked" },
   then: call("POST", PLAN_SHARE_API, { memberIds: "$state.picked" }, {
-    ok: seq(toast("They're on your plan"), back()),
+    ok: seq(toast(works ? "They're on your plan" : "Shared. It starts when you have a plan."), back()),
     fail: oops("share your plan"),
   }),
   else: toast("Pick who to share with first"),
@@ -234,7 +239,8 @@ function sharePage(ctx: BotsCtx, share: PlanShareView | undefined) {
   // tap can be refused. Asking: the people who have one. Either way, only people you already share a space with.
   const people: SharePick[] = asking
     ? share.people.filter((p) => p.hasPlan).map((p) => ({ userId: p.userId, name: p.name }))
-    : share.people.filter((p) => !p.hasPlan && !p.onMyPlan).map((p) => ({ userId: p.userId, name: p.name }));
+    : share.people.filter((p) => !p.hasPlan && !p.onMyPlan && !(share.waiting ?? []).some((w) => w.userId === p.userId)).map((p) => ({ userId: p.userId, name: p.name }));
+  const starts = shareStarts(share);
   const empty = emptyState({
     pose: "hello",
     title: asking ? "Nobody to ask yet" : "Nobody to share with yet",
@@ -247,12 +253,12 @@ function sharePage(ctx: BotsCtx, share: PlanShareView | undefined) {
     body: [
       col([
         title(heading),
-        meta(asking ? "They choose. You're not told anything about their plan." : SAME_MONTH_LINE, { size: 13, lines: 2 }),
+        meta(asking ? "They choose. You're not told anything about their plan." : starts ? SHARE_STARTS_LINE[starts] : SAME_MONTH_LINE, { size: 13, lines: 3 }),
       ], { gap: 4 }),
       ...pickList(ctx, people, { many: !asking, empty }),
     ],
     // The window's one primary is a pill at its own width, as every other page of the window draws it; the phone's is wide.
-    ...(people.length ? { footer: [primaryButton(asking ? "Ask them" : "Share my plan", asking ? askAction() : shareAction(), { wide: !desk, ...(desk ? { size: "md" as const } : {}) })] } : {}),
+    ...(people.length ? { footer: [primaryButton(asking ? "Ask them" : "Share my plan", asking ? askAction() : shareAction(!starts), { wide: !desk, ...(desk ? { size: "md" as const } : {}) })] } : {}),
   });
 }
 

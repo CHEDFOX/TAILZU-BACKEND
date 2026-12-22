@@ -38,8 +38,13 @@ export interface PlanShareAsk { id: string; askerId: string; name: string; about
  * shared/types/api.ts; this copy is what the screens are built against, and the two are structurally the same.
  */
 export interface PlanShareView {
-  /** I have a plan of my own that was paid for, so I have something to share. Free use is never shared. */
+  /** I have a plan of my own that was paid for, so sharing it works now. Without one I can still share: it is kept, and
+   *  starts the moment a plan is paid. Free use is never shared. */
   canShare: boolean;
+  /** People I shared with before having a paid plan: on my plan the moment it is paid. */
+  waiting?: Array<{ userId: string; name: string }>;
+  /** Someone shared their plan with me before having one to share: it starts when theirs does. */
+  offered?: { ownerId: string; name: string; at: number };
   /** My own plan is live but free (a trial, or given): it cannot be shared, and I do not ask for anybody else's. */
   freePlan?: "trial" | "gift";
   /** The people on my plan. */
@@ -109,6 +114,13 @@ export function cleanShare(v: unknown): PlanShareView | undefined {
   return {
     canShare: r.canShare === true,
     ...(r.freePlan === "trial" || r.freePlan === "gift" ? { freePlan: r.freePlan } : {}),
+    ...(Array.isArray(r.waiting) && r.waiting.length ? { waiting: r.waiting.map((w) => {
+      const x = (w ?? {}) as Record<string, unknown>;
+      return { userId: str(x.userId), name: str(x.name) || "Someone" };
+    }).filter((w) => w.userId) } : {}),
+    ...(r.offered && typeof r.offered === "object" && str((r.offered as Record<string, unknown>).ownerId) ? { offered: {
+      ownerId: str((r.offered as Record<string, unknown>).ownerId), name: str((r.offered as Record<string, unknown>).name) || "Someone", at: num((r.offered as Record<string, unknown>).at),
+    } } : {}),
     members: (Array.isArray(r.members) ? r.members : []).map((m) => {
       const x = (m ?? {}) as Record<string, unknown>;
       return { userId: str(x.userId), name: str(x.name) || "Someone", usedPct: num(x.usedPct) };
@@ -143,6 +155,18 @@ export async function loadShare(deps: Pick<BotsDeps, "api">, userId?: string | n
 
 /** Under Plan and billing's sharing card, and under the list on "Share with someone". */
 export const SAME_MONTH_LINE = "They use the same month as you. Nothing else of yours is shared.";
+/**
+ * Sharing can always be done; it works once there is a plan that was paid for (docs/plan-share.md section 2a). What the
+ * sharing section and the share page say while it is not working yet: with no plan, on a free trial, with a plan that was given.
+ */
+export const SHARE_STARTS_LINE: Readonly<Record<"none" | "trial" | "gift", string>> = {
+  none: "You can share now. It starts working once you have a plan.",
+  trial: "You can share now. A free trial isn't shared, so it starts working once your plan is paid for.",
+  gift: "You can share now. A plan you were given free isn't shared, so it starts working once you have one you pay for.",
+};
+/** Which of those lines is this person's, or null when their plan is paid and sharing works now. */
+export const shareStarts = (share: { canShare: boolean; freePlan?: "trial" | "gift" }): "none" | "trial" | "gift" | null =>
+  share.canShare ? null : share.freePlan ?? "none";
 /** Under the card when you are on someone else's plan: the honest thing about one pot. */
 export const ONE_POT_LINE = "If the month runs out, everyone on it waits for the 1st together.";
 /** Under the list of people you may share with. */

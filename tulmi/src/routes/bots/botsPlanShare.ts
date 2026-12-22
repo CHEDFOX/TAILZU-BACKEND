@@ -14,9 +14,11 @@
  *
  *   - Spaces only. A plan can be shared with, or asked from, someone the person already shares a space with and nobody else: no
  *     email field, no link, no code, so a plan can never be handed to a stranger. Nobody across a block, either way round.
- *   - Only a plan that was PAID FOR is shared. Free use is each person's own: with no plan there is nothing to share
- *     (`no_plan`), and a plan that is live without having been paid for (a free trial, a subscription not yet charged, a plan
- *     that was given) is refused as `free_plan`, in plain words. A promise made on one comes due when it is paid.
+ *   - SHARING CAN ALWAYS BE DONE; IT ONLY WORKS WITH A PLAN THAT WAS PAID FOR. Free use is each person's own. Someone with no
+ *     plan, or one that is live without having been paid for (a free trial, a subscription not yet charged, a plan that was
+ *     given), may share all the same: the share is kept (`waiting`), nobody is put on anything, and it starts by itself the
+ *     moment a plan is paid. Only the ask's notification still refuses (`no_plan`, `free_plan`): its button has no screen
+ *     behind it to say "not yet" on.
  *   - Their own plan always wins, so someone who has one is never put on another's, and never asks for one.
  *   - One plan a person. "They are already on a plan." — never whose: that is a fact about two other people's money.
  *   - A held account (abuse prevention, docs/trust.md §actions) may neither share, be shared with, nor ask, and is told nothing
@@ -28,8 +30,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PlanShareView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import {
-  answerAsk, askById, askFor, asksWaitingFor, freePlanOn, hasOwnPlan, hasPaidPlan, installPlanShareNames, installSharedTold, membersOn, mustHavePlanToShare, myOpenAsk,
-  payerFor, PlanShareError, planShareOn, planShareSwitchOn, shareOf, shareWith, stopSharing, withdrawAsk,
+  answerAsk, askById, askFor, asksWaitingFor, freePlanOn, givenTo, hasOwnPlan, hasPaidPlan, installPlanShareNames, installSharedTold, membersOn, mustHavePlanToShare, myOpenAsk,
+  payerFor, PlanShareError, planShareOn, planShareSwitchOn, shareOf, shareOrKeep, stopSharing, stopSharingWith, waitingOn, withdrawAsk,
 } from "../../billing/planShare.js";
 import { installPlanShareAnswer } from "../../billing/planShareActs.js";
 import { Blocks } from "../../botsBots/blocks.js";
@@ -132,11 +134,14 @@ export function registerPlanShareRoutes(
 
   /** Everything the sharing screens draw, from one read. */
   const view = async (userId: string): Promise<PlanShareView> => {
-    const [around, canShare, freePlan, rows, payer, waiting, mine] = await Promise.all([
+    const [around, canShare, freePlan, pending, given, rows, payer, waiting, mine] = await Promise.all([
       peopleAround(spaces, blocks, userId),
-      // Only a plan that was paid for can be shared (billing/planShare.ts): a free trial or a given plan is not one to share.
+      // Only a plan that was paid for WORKS when shared (billing/planShare.ts). Sharing itself can be done without one: it is
+      // kept, and starts the moment a plan is paid.
       hasPaidPlan(userId),
       freePlanOn(userId),
+      waitingOn(userId),
+      givenTo(userId),
       membersOn(userId),
       payerFor(userId),
       asksWaitingFor(userId),
@@ -161,10 +166,15 @@ export function registerPlanShareRoutes(
 
     const out: PlanShareView = {
       canShare,
-      // My own plan is live and free (a trial, or given): the screens say why it cannot be shared, and never offer to ask
-      // somebody else for theirs, because I have one.
+      // My own plan is live and free (a trial, or given): the screens say why sharing is not working yet, and never offer to
+      // ask somebody else for theirs, because I have one.
       ...(freePlan ? { freePlan } : {}),
       members,
+      // People I shared with before having a plan to share (or promised): on it the moment mine is paid. Only those still in
+      // one of my spaces, like everyone else here.
+      ...(pending.some((a) => byId.has(a.askerId)) ? {
+        waiting: pending.filter((a) => byId.has(a.askerId)).map((a) => ({ userId: a.askerId, name: byId.get(a.askerId)!.name, look: byId.get(a.askerId)!.look })),
+      } : {}),
       people,
       // An ask from someone no longer in any of my spaces is not shown: the connection that allowed it has gone.
       asks: waiting.filter((a) => byId.has(a.askerId)).map((a) => ({
@@ -182,6 +192,11 @@ export function registerPlanShareRoutes(
         monthUsedPct: pct(u.month.used), myUsedPct: pct(await o.spending.shareOfMonth(ownerId, userId)),
         look: p?.look ?? lookOf(ownerId),
       };
+    }
+    // Someone shared theirs with me before having one to share: said as that, and never as an ask of mine.
+    if (given && !payer.sharedFrom && byId.has(given.ownerId)) {
+      const p = byId.get(given.ownerId)!;
+      out.offered = { ownerId: given.ownerId, name: p.name, at: given.createdAt, look: p.look };
     }
     if (mine) {
       const p = byId.get(mine.ownerId);
@@ -227,8 +242,10 @@ export function registerPlanShareRoutes(
 
   app.get(`${AREA}/plan/share`, RL, run(async (user) => view(user.id)));
 
+  // SHARING CAN ALWAYS BE DONE; IT WORKS ONCE THERE IS A PLAN. With a paid plan they are on it now and told. Without one (no
+  // plan, a free trial, a plan that was given) the share is kept (`waiting` in the view) and nobody is put on anything: it
+  // starts by itself the moment a plan is paid for, and they are told then.
   app.post(`${AREA}/plan/share`, RL, run(async (user, req) => {
-    await mustHavePlanToShare(user.id);
     const raw = body(req).memberIds;
     const ids = [...new Set((Array.isArray(raw) ? raw : []).map((v) => String(v ?? "").trim()).filter(Boolean))].slice(0, SHARE_AT_ONCE);
     if (!ids.length) throw new PlanShareError("bad_request", "Choose someone to share with.");
@@ -236,8 +253,7 @@ export function registerPlanShareRoutes(
       await reachable(user.id, id);
       // Someone with a plan of their own has nothing to gain and would be quietly refused by the rule anyway; say so plainly.
       if (await hasOwnPlan(id)) throw new PlanShareError("has_plan", "They already have a plan of their own.", 409);
-      await shareWith(user.id, id, now());
-      tellOn(id);
+      if ((await shareOrKeep(user.id, id, now())) === "shared") tellOn(id);
     }
     return { view: await view(user.id) };
   }));
@@ -250,7 +266,8 @@ export function registerPlanShareRoutes(
   }));
 
   app.delete(`${AREA}/plan/share/:memberId`, RL, run(async (user, req) => {
-    await stopSharing(user.id, param(req, "memberId"));
+    // Off my plan, and a share still waiting for my plan taken back with it.
+    await stopSharingWith(user.id, param(req, "memberId"), now());
     return { view: await view(user.id) };
   }));
 
@@ -291,12 +308,13 @@ export function registerPlanShareRoutes(
       throw new PlanShareError("bad_request", 'decision is "share", "promise" or "decline".');
     }
     if (decision === "share") {
-      await mustHavePlanToShare(user.id);
       await reachable(user.id, ask.askerId);
       if (await hasOwnPlan(ask.askerId)) throw new PlanShareError("has_plan", "They already have a plan of their own.", 409);
     }
-    await answerAsk(ask, decision, now());
-    if (decision === "share") tellOn(ask.askerId);
+    // "Share" with no paid plan yet is a yes all the same: kept as a promise, which comes due the moment a plan is paid.
+    const paid = decision !== "share" || (await hasPaidPlan(user.id));
+    await answerAsk(ask, paid ? decision : "promise", now());
+    if (decision === "share" && paid) tellOn(ask.askerId);
     return { view: await view(user.id) };
   }));
 }

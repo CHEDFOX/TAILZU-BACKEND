@@ -1,24 +1,26 @@
 # Being built right now (read before you start)
 
-## 22 Dec: ONLY A PLAN THAT WAS PAID FOR IS SHARED: FREE USE IS EACH PERSON'S OWN (needs migration 0144 for store trials)
+## 22 Dec: SHARING A PLAN CAN ALWAYS BE DONE; IT ONLY WORKS WITH A PLAN THAT WAS PAID FOR (needs migration 0144 for store trials)
 
-Sharing a plan (docs/plan-share.md, `PLAN_SHARE`, still off by default) took "has a plan" to mean "has a live entitlement", and a
-plan can be live without anybody having paid: a store's free trial, a Razorpay subscription not yet charged, access that was
-given. One free week could be shared with any number of people. Now a live plan is marked **free** when it was not paid for
-(`Entitlement.free`: `trial` or `gift`, `billing/entitlements.ts freePlanOf`, `billing/razorpay.ts`), and only a paid one is
-shared (`billing/planShare.ts hasPaidPlan`, `mustHavePlanToShare`): sharing from the screen, an ask's card or its notification
-answers 409 `free_plan` in plain words; a promise made on a free plan comes due when it is paid; and people already on a plan
-draw on their own while it is free, back the moment it is paid. It is still the holder's own plan (it wins for them, nobody
-shares with them, they do not ask). The view carries `freePlan`, and the screens say why there is nothing to share and promise
-instead ("Share when it's paid"). A sandbox or test purchase counts where it is let in (`REVENUECAT_ALLOW_SANDBOX`).
-**Migration `0144_entitlement_period.sql`** adds `entitlements.period`, where RevenueCat's `period_type` is kept; the server
-runs before it is applied, but until then a store's free trial cannot be told from a paid month (a given plan and an
-uncharged Razorpay subscription are refused either way). docs/plan-share.md 2a.
+Two rules for sharing a plan (docs/plan-share.md 2a; `PLAN_SHARE`, still off by default). **Free use is each person's own**:
+"has a plan" meant "has a live entitlement", and a plan can be live without anybody having paid (a store's free trial, a
+Razorpay subscription not yet charged, access that was given), so one free week could be shared with any number of people. A
+live plan is now marked **free** when it was not paid for (`Entitlement.free`: `trial` or `gift`, `billing/entitlements.ts
+freePlanOf`, `billing/razorpay.ts`), and only a paid plan is drawn on by anybody else. **And sharing is never refused for
+want of a plan**: with no plan, or one that is free, "Share my plan" is accepted and **kept** (`billing/planShare.ts
+shareOrKeep`: a `given` row in `plan_share_asks`, or the person's own ask `promised`); nobody is put on anything, and the
+moment a plan is paid for every kept share becomes real and the person is told, with nothing pressed again. It can be taken
+back with the same Stop sharing (`stopSharingWith`). People already on a plan draw on their own while it is not paid. The view
+carries `waiting`, `offered` and `freePlan`; "Sharing your plan" is on Plan and billing with or without a plan and says when it
+starts working. Only the ask's notification still refuses (no screen behind its button). A sandbox or test purchase counts
+where it is let in. **Migration `0144_entitlement_period.sql`** adds `entitlements.period` for RevenueCat's `period_type`; the
+server runs before it is applied, but until then a store's free trial cannot be told from a paid month.
 
 Holds: `tulmi/src/billing/entitlements.ts` (`free`, `freePlanOf`, the webhook's `period`), `billing/razorpay.ts`,
-`billing/planShare.ts`, `routes/bots/botsPlanShare.ts`, `shared/types/api.ts` (`PlanShareView.freePlan`),
-`experience/bots/planShare.ts`, `experience/bots/live.ts`, `screens/you/planShareCard.ts`, `screens/safety.ts`,
-`supabase/migrations/0144_entitlement_period.sql`, `tests/plan-share-paid.test.ts`. Remove this item when it lands.
+`billing/planShare.ts` (`hasPaidPlan`, `shareOrKeep`, `waitingOn`, `givenTo`, `stopSharingWith`, the `given` state),
+`routes/bots/botsPlanShare.ts`, `shared/types/api.ts` (`PlanShareView`), `experience/bots/planShare.ts`
+(`SHARE_STARTS_LINE`), `experience/bots/live.ts`, `screens/you/planShareCard.ts`, `screens/safety.ts`,
+`supabase/migrations/0144_entitlement_period.sql`, tests plan-share-paid / plan-share / bots-plan-share. Remove this item when it lands.
 
 ## 22 Dec: WHO THINKS: A STRONG MODEL UNDERSTANDS AND PLANS, SMALL MODELS BUILD, THE WORK IS CHECKED, SERVER ONLY (no app update)
 

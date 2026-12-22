@@ -51,15 +51,21 @@ export function payerFor(userId: string): Promise<Payer>;
 `payerNow(userId)` is the same answer with no round trip, for the one caller that cannot await (`Spending.record`); it returns
 null when the answer is not cached yet, and the caller falls back to `payerFor`.
 
-### 2a. Only a plan that was paid for is shared (22 Dec)
+### 2a. Sharing can always be done; it only works with a plan that was paid for (22 Dec)
 
 > "when some users share plans — the free usage cannot be used in the sharing (only real plan can be used in the sharing)"
+>
+> "sharing can be done — but it should only work when they have a plan"
 
-**Free use is each person's own.** The free plan's month was never shareable: with no plan there is nothing to share
-(`no_plan`). But "has a plan" meant "has a live entitlement", and a plan can be live without anybody having paid for it. Such
-a plan could be shared with any number of people, which is free use with no ceiling: one free week, handed to thirty.
+Two rules, and they are different things:
 
-A live plan is **free** (`Entitlement.free`, `billing/entitlements.ts freePlanOf`) when it is:
+1. **Free use is each person's own.** What is shared is a plan that was paid for, never free use.
+2. **Sharing is never refused for want of a plan.** Anyone may share with anyone they share a space with. Without a paid plan
+   the share is **kept**, nobody is put on anything, and it starts working by itself the moment a plan is paid.
+
+**Which plans are free.** "Has a plan" used to mean "has a live entitlement", and a plan can be live without anybody having
+paid for it; shared, that is free use with no ceiling (one free week, handed to thirty). A live plan is **free**
+(`Entitlement.free`, `billing/entitlements.ts freePlanOf`) when it is:
 
 | | How it is known |
 |---|---|
@@ -71,29 +77,42 @@ Everything else is paid, including a paid introductory price and a prepaid perio
 where it is let in at all (`REVENUECAT_ALLOW_SANDBOX`, Razorpay's test keys): that is the owner saying test purchases are
 plans for now, and sharing could not be tried before launch otherwise.
 
-A free plan is its holder's own in every way but one:
+**What sharing does, by what the sharer has** (`billing/planShare.ts shareOrKeep`):
 
-* **It still wins for them** (`hasOwnPlan`): they are metered on it, nobody can put them on another plan, and they do not ask
-  for one (`has_plan`).
-* **It cannot be shared** (`hasPaidPlan`, `mustHavePlanToShare`): from the screen, from an ask's card and from the ask's
-  notification the answer is 409 `free_plan`, in plain words and with no price: *"A free trial can't be shared. You can share
-  your plan once it has been paid for."* or *"A plan you were given free can't be shared. Only a plan you pay for can be."*
-* **A promise made on it comes due when it is paid**, not when it goes live (`settlePromisedAsks`): the trial's first payment
-  is a grant like any other, and the share is there with nothing pressed (section 6).
-* **People already on the plan draw on their own while it is free** (`resolvePayer`): an owner whose paid plan lapsed and who
-  starts a trial carries nobody on it. The rows stay, as for a lapsed plan, and everyone is back the moment it is paid.
+| The sharer has | Pressing "Share my plan" | The other person |
+|---|---|---|
+| a plan that was paid for | they are on it now (`plan_shares`) | told at once ("You're on a shared plan") |
+| no plan, a free trial, or a plan that was given | **kept**: a row in `plan_share_asks` in the state `given` (or their own ask, `promised`, when they had asked). Nothing in `plan_shares`, so nobody draws on anything | not told yet; their own page says who shared with them and that it starts when that person's plan does |
+| …and then a plan is paid for | every kept share becomes a real one (`settlePromisedAsks`, on the grant) with nothing pressed again | told then, once |
 
-The view says it (`PlanShareView.freePlan`: `"trial"` or `"gift"`, absent with a paid plan and with none), and the screens
-follow: `canShare` is false, so there is no "Share with someone"; one quiet line under **Sharing your plan** says why; an
-ask's card reads "You're on a free trial, and a free trial can't be shared. Mom goes on your plan the moment it is paid for."
-with **Share when it's paid** (the promise, and no plans screen: there is nothing to buy); and someone whose own plan is free
-is not offered "Ask someone to share theirs", because they have one.
+* **`given` is not an ask.** Nobody asked for it, so it is not one of the open states: it does not stop the person asking
+  somebody else, is never shown as their ask (`asked`), and is not held to the one-open-ask rule. If they are on another
+  plan by the time the sharer pays, the kept share simply does not land, and is tried again at the next grant.
+* **It can be taken back.** `DELETE /plan/share/:memberId` stops a share and takes back a kept one with the same button
+  (`stopSharingWith`): closed as the sharer's own (`withdrawn`), never as a "Not now", so the person may ask again at once.
+* **An ask answered "share" with no paid plan** is a yes all the same: kept as `promised`.
+* **People already on a plan draw on their own while it is not paid** (`resolvePayer`: lapsed, or replaced by a free trial).
+  The rows stay, and everyone is back the moment it is paid.
+* **A free plan is still its holder's own** (`hasOwnPlan`): they are metered on it, nobody can put them on another plan, and
+  they do not ask for one (`has_plan`).
+* **The one place that still refuses** is the ask's notification (`mustHavePlanToShare`: 409 `no_plan`, or `free_plan` with
+  *"A free trial can't be shared. You can share your plan once it has been paid for."*). Its Share button runs with the app
+  shut and has no screen to say "not yet" on, so keeping a promise there would leave the owner believing somebody had been
+  put on something. The ask stays waiting for its card, which does keep it.
+
+**The view** (`PlanShareView`): `canShare` is "sharing works now" (a paid plan); `freePlan` (`"trial"` or `"gift"`) says why
+not when the plan is live and free; `waiting` is who the person shared with before having a plan; `offered` is who shared with
+them. **The screens**: "Sharing your plan" is on Plan and billing with or without a plan, with a row for each person
+waiting ("Starts when your plan does", and Stop sharing), "Share with someone", and one line that says when it starts:
+*"You can share now. It starts working once you have a plan."* (on a free trial and with a given plan it says why). The share
+page and a person's page offer sharing the same way, and the word after is "Shared. It starts when you have a plan." An ask's
+card on a free trial reads "Share when it's paid". Someone whose own plan is free is not offered "Ask someone to share
+theirs", because they have one.
 
 **The migration.** `0144_entitlement_period.sql` adds `entitlements.period`. Null on every row that exists, which reads as
 paid: nobody already sharing is cut off by it. The server writes the column only when it is there (it retries without it), so
 it runs before the migration is applied; **until it is, a store's free trial cannot be told from a paid month**, and only a
-given plan and an uncharged Razorpay subscription are refused. Whether the stores' products carry a trial at all is the
-plans screen's `trialDays`.
+given plan and an uncharged Razorpay subscription are held back. The `given` state needs no migration (the column is text).
 
 ---
 
@@ -166,8 +185,8 @@ Under the app's bots prefix, `/v1/botsapp/bots` (`tulmi/src/routes/bots/botsPlan
 | | |
 |---|---|
 | `GET /plan/share` | `PlanShareView`: who is on my plan with each one's share of the month, or whose plan I am on; who I could share with; asks waiting for me; my own ask |
-| `POST /plan/share` | `{ memberIds: string[] }` → share with them |
-| `DELETE /plan/share/:memberId` | stop sharing with one person |
+| `POST /plan/share` | `{ memberIds: string[] }` → share with them: on my plan now when it is paid for, kept (`waiting`) until it is otherwise (section 2a) |
+| `DELETE /plan/share/:memberId` | stop sharing with one person, or take back a share still waiting for my plan |
 | `DELETE /plan/share/mine` | leave the plan I am on (`mine` is never an account id, so the two never collide) |
 | `POST /plan/share/ask` | `{ ownerId, about? }` → ask someone |
 | `PUT /plan/share/ask/:id` | `{ decision: "share" \| "promise" \| "decline" }`, or `"withdraw"` on my own ask |
@@ -177,8 +196,8 @@ Every one of them refuses politely:
 * **`PLAN_SHARE` off** (or the account is not in `PLAN_SHARE_USERS`, when that list names anyone) → 404 `plan_share_off`.
 * **The two share no space** → 403 `not_connected`, *"You can only share with people you share a space with."*
 * **The asker already has a plan** → 409 `has_plan`. **The target is already on one** → 409 `already_shared`, *"They are already
-  on a plan."*, never whose. **The sharer has none** → 409 `no_plan`. **The sharer's plan is live but was not paid for** (a free
-  trial, a plan that was given) → 409 `free_plan` (section 2a).
+  on a plan."*, never whose. **A sharer with no paid plan is not refused**: the share is kept until they have one (section 2a). Only the
+  ask's notification answers 409 `no_plan` / `free_plan`.
 * **Either account is held by signals** (`trust/actions.ts` `heldFreeUse`) → 403 `not_now`, *"That can't be done right now. Try
   again later."* — and nothing anywhere says why.
 * **"Not now" is quiet**: the asker is told only that nothing is waiting, never a reason, and the same person cannot be asked
@@ -235,8 +254,8 @@ button, buys a plan, and the share they promised is waiting when the payment lan
 * **Whose plan somebody is on is never told to anyone but them.** "They are already on a plan." names nobody.
 * **A held account may neither share, be shared with, nor ask**, and is told nothing about why.
 * **Two plans at once is impossible**, and a member's own plan always wins over a shared one.
-* **Free use is never shared.** Not the free plan's month, and not a plan that is live without having been paid for
-  (section 2a).
+* **Free use is never shared.** Not the free plan's month, and not a plan that is live without having been paid for.
+  Sharing can still be done by anyone; it works once there is a plan that was paid for (section 2a).
 
 ---
 
@@ -251,5 +270,5 @@ Both in `tulmi/src/config.ts` and `tulmi/.env.example`, in the shape of the othe
 migration 0096; with the switch on and the tables missing, every route answers politely and `payerFor` answers "themselves".
 
 Tested in `tulmi/tests/plan-share.test.ts` (the notification's two buttons included), `tulmi/tests/plan-share-paid.test.ts`
-(only a paid plan is shared: which plans are free, the refusals, the promise coming due when it is paid, people on a plan
-while it is free, the screens) and `tulmi/tests/widgets.test.ts` (the item and the push that carries it).
+(which plans are free; a share without a paid plan accepted and kept, moving nobody, starting when the plan is paid, and
+taken back; people on a plan while it is free; the notification's refusal; the view and the screens' words) and `tulmi/tests/widgets.test.ts` (the item and the push that carries it).

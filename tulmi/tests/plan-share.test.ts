@@ -364,7 +364,7 @@ describe("the routes", () => {
     await s.app.close();
   });
 
-  it("refuses a second plan, a plan from someone who has none, and a share from someone who already has one", async () => {
+  it("refuses a second plan and a share with someone who already has one; a share from someone with no plan is kept, and moves nobody", async () => {
     on();
     const s = await served();
     plans.add(A_); plans.add(R_);
@@ -372,9 +372,13 @@ describe("the routes", () => {
     expect((await share(s, R_, [M_])).body).toMatchObject({ code: "already_shared", message: "They are already on a plan." });
     // Mom has R_'s and A_'s names nowhere in that sentence.
     expect(JSON.stringify((await share(s, R_, [M_])).body)).not.toContain(A_);
-    // Someone with no plan has nothing to give.
+    // Someone with no plan may share all the same (sharing can always be done): it is kept until they have one, and
+    // nobody is put on anything. Mom stays on Aanya's.
     plans.delete(R_);
-    expect((await share(s, R_, [M_])).body).toMatchObject({ code: "no_plan" });
+    const kept = await share(s, R_, [M_]);
+    expect(kept.status).toBe(200);
+    expect(kept.body.view).toMatchObject({ canShare: false, members: [], waiting: [{ userId: M_, name: "Mom" }] });
+    expect(await payerFor(M_)).toMatchObject({ userId: A_ });
     // And someone with a plan is not put on another's.
     plans.add(R_);
     expect((await share(s, A_, [R_])).body).toMatchObject({ code: "has_plan" });

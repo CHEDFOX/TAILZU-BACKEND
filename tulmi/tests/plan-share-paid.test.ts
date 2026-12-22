@@ -5,10 +5,12 @@
  *   - a plan is free when it is live without having been paid for: a store's free trial (or an introductory period priced at
  *     nothing), a Razorpay subscription not yet charged, or access that was given (a promotional grant, a temporary grant)
  *   - such a plan is its holder's own in every other way: it still wins for them, and nobody puts them on another's
- *   - it cannot be shared: from the screen, from an ask's card, or from the ask's notification; each says why in plain words
- *   - a promise made on it comes due the moment the plan is paid, not the moment it goes live
+ *   - SHARING CAN ALWAYS BE DONE; IT ONLY WORKS WITH A PAID PLAN. With no plan, or one that was not paid for, a share from
+ *     the screen or a yes to an ask is accepted and KEPT (`waiting`): nobody is put on anything and nobody is told. It starts
+ *     by itself the moment a plan is paid, and the person is told then. It can be taken back meanwhile.
+ *   - only the ask's notification still refuses (its button has no screen behind it to say "not yet" on)
  *   - people already on a plan draw on their own while it is free, and are back the moment it is paid, with nothing pressed
- *   - the screens: nothing to share, one quiet line saying why, the ask's card promising instead of sharing, and no
+ *   - the screens: the sharing section is always there, says when it starts working, lists who is waiting; and no
  *     "ask someone for theirs" for someone who has a plan
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,6 +49,7 @@ const { A_, M_, R_, AREA, spacesServer } = await import("./spaces-rig.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const {
   MemoryPlanShareStore, forgetAllPayers, hasOwnPlan, hasPaidPlan, freePlanOn, mustHavePlanToShare, payerFor, setPlanShareStoreForTests, settlePromisedAsks, FREE_PLAN_LINE,
+  shareOrKeep, stopSharingWith, waitingOn, givenTo, myOpenAsk, askFor,
 } = await import("../src/billing/planShare.js");
 const { forgetEntitlement, freePlanOf } = await vi.importActual<typeof import("../src/billing/entitlements.js")>("../src/billing/entitlements.js");
 const { Spending } = await import("../src/you/limits.js");
@@ -55,7 +58,9 @@ const { registerPlanShareRoutes } = await import("../src/routes/bots/botsPlanSha
 const { QuickActs, MemoryQuickActionStore } = await import("../src/widgets/act.js");
 const { actPartsOf } = await import("../src/routes/bots/widgets.js");
 const { cleanShare, planAskNeeds } = await import("../src/experience/bots/planShare.js");
-const { canAskForPlan, FREE_PLAN_SHARE_LINE } = await import("../src/experience/bots/screens/you/planShareCard.js");
+const { cleanShare: _c, SHARE_STARTS_LINE, shareStarts } = await import("../src/experience/bots/planShare.js");
+void _c;
+const { canAskForPlan } = await import("../src/experience/bots/screens/you/planShareCard.js");
 
 const NOW = Date.UTC(2026, 11, 22, 6, 0);
 let store = new MemoryPlanShareStore();
@@ -110,7 +115,7 @@ describe("the rule: a free plan is its holder's own, and nobody else's", () => {
     expect(await hasPaidPlan(M_)).toBe(false);
   });
 
-  it("refuses in plain words: no plan, a free trial, a plan that was given; a paid one passes", async () => {
+  it("the notification's own check refuses in plain words: no plan, a free trial, a plan that was given; a paid one passes", async () => {
     await expect(mustHavePlanToShare(A_)).rejects.toMatchObject({ code: "no_plan", status: 409 });
     plans.set(A_, "trial");
     await expect(mustHavePlanToShare(A_)).rejects.toMatchObject({ code: "free_plan", status: 409, message: FREE_PLAN_LINE.trial });
@@ -153,6 +158,60 @@ describe("the rule: a free plan is its holder's own, and nobody else's", () => {
   });
 });
 
+describe("sharing can always be done; it works once there is a plan (shareOrKeep)", () => {
+  it("with a paid plan they are on it now; without one the share is kept, nobody is moved, and it starts when a plan is paid", async () => {
+    plans.set(A_, "paid");
+    expect(await shareOrKeep(A_, M_, NOW)).toBe("shared");
+    expect(await store.shareOf(M_)).toMatchObject({ ownerId: A_ });
+    // Rohan has no plan: kept, and Rohan's month is nobody's but his
+    for (const kind of [undefined, "trial", "gift"] as const) {
+      store = new MemoryPlanShareStore(); setPlanShareStoreForTests(store); forgetAllPayers();
+      if (kind) plans.set(R_, kind); else plans.delete(R_);
+      expect(await shareOrKeep(R_, M_, NOW), String(kind)).toBe("waiting");
+      expect(await store.shareOf(M_)).toBeNull();
+      expect(await payerFor(M_)).toEqual({ userId: M_ });
+      expect((await waitingOn(R_)).map((a) => [a.askerId, a.state])).toEqual([[M_, "given"]]);
+      // twice is once
+      expect(await shareOrKeep(R_, M_, NOW)).toBe("waiting");
+      expect(await waitingOn(R_)).toHaveLength(1);
+      // it is not an ask of Mom's: she is told who shared, and may still ask somebody else
+      expect(await myOpenAsk(M_)).toBeNull();
+      expect(await givenTo(M_)).toMatchObject({ ownerId: R_ });
+      plans.set(A_, "paid");
+      await expect(askFor(M_, A_, undefined, NOW)).resolves.toMatchObject({ state: "waiting" });
+    }
+  });
+
+  it("the moment the plan is paid the kept share is real, and the person is on it; nothing is pressed again", async () => {
+    await shareOrKeep(A_, M_, NOW);
+    plans.set(A_, "trial");
+    expect(await settlePromisedAsks(A_, NOW)).toBe(0);
+    plans.set(A_, "paid");
+    expect(await settlePromisedAsks(A_, NOW)).toBe(1);
+    forgetAllPayers();
+    expect(await payerFor(M_)).toMatchObject({ userId: A_ });
+    expect(await waitingOn(A_)).toEqual([]);
+    expect(await givenTo(M_)).toBeNull();
+  });
+
+  it("someone who had asked is promised rather than given, and a kept share can be taken back", async () => {
+    const asked = await askFor(M_, A_, "Diwali party", NOW);
+    expect(await shareOrKeep(A_, M_, NOW)).toBe("waiting");
+    expect((await store.askById(asked.id))!.state).toBe("promised");
+    expect(await waitingOn(A_)).toHaveLength(1);
+    await stopSharingWith(A_, M_, NOW);
+    expect(await waitingOn(A_)).toEqual([]);
+    // taken back by the owner, not a "Not now": Mom may ask again at once
+    expect((await store.askById(asked.id))!.state).toBe("withdrawn");
+    await expect(askFor(M_, A_, undefined, NOW)).resolves.toMatchObject({ state: "waiting" });
+    // and paying later moves nobody
+    plans.set(A_, "paid");
+    await stopSharingWith(A_, M_, NOW);
+    expect(await settlePromisedAsks(A_, NOW)).toBe(0);
+    expect(await store.shareOf(M_)).toBeNull();
+  });
+});
+
 describe("the routes, for someone whose plan is free", () => {
   const served = async () => {
     const clock = { t: NOW };
@@ -184,31 +243,55 @@ describe("the routes, for someone whose plan is free", () => {
     await s.app.close();
   });
 
-  it("sharing from the screen is refused with the reason, and nobody is put on anything", async () => {
+  it("sharing from the screen is accepted and kept: nobody is put on anything or told, the view lists who is waiting, and it can be taken back", async () => {
     const s = await served();
-    plans.set(A_, "trial");
-    const r = await share(s, A_, [M_]);
-    expect(r.status).toBe(409);
-    expect(r.body).toEqual({ code: "free_plan", message: FREE_PLAN_LINE.trial });
-    expect(await store.shareOf(M_)).toBeNull();
-    expect(pushes.filter((p) => p.kind === "plan_share_on")).toHaveLength(0);
+    for (const kind of [undefined, "trial", "gift"] as const) {
+      if (kind) plans.set(A_, kind); else plans.delete(A_);
+      const r = await share(s, A_, [M_]);
+      expect(r.status, String(kind)).toBe(200);
+      expect(r.body.view).toMatchObject({ canShare: false, members: [], waiting: [{ userId: M_, name: "Mom" }] });
+      expect(await store.shareOf(M_)).toBeNull();
+      expect(pushes.filter((p) => p.kind === "plan_share_on")).toHaveLength(0);
+      // Mom's own screen says who shared with her, and it is not an ask of hers
+      const mom = (await get(s, M_)).body;
+      expect(mom.offered).toMatchObject({ ownerId: A_ });
+      expect(mom).not.toHaveProperty("asked");
+      expect(mom).not.toHaveProperty("on");
+      // taken back with the same button that stops a share
+      const off = await s.call("DELETE", `${AREA}/plan/share/${M_}`, A_);
+      expect(off.body.view).not.toHaveProperty("waiting");
+      expect((await get(s, M_)).body).not.toHaveProperty("offered");
+    }
     await s.app.close();
   });
 
-  it("an ask: 'share' is refused and the ask stays waiting; 'promise' is kept, and comes due when the plan is paid", async () => {
+  it("kept, then the plan is paid: Mom is on it and is told then, once", async () => {
+    const s = await served();
+    plans.set(A_, "trial");
+    await share(s, A_, [M_]);
+    plans.set(A_, "paid");
+    expect(await settlePromisedAsks(A_, NOW)).toBe(1);
+    forgetAllPayers();
+    expect((await get(s, M_)).body.on).toMatchObject({ ownerId: A_ });
+    expect((await get(s, A_)).body).toMatchObject({ canShare: true, members: [{ userId: M_ }] });
+    expect((await get(s, A_)).body).not.toHaveProperty("waiting");
+    expect(pushes.filter((p) => p.kind === "plan_share_on" && p.userId === M_)).toHaveLength(1);
+    await s.app.close();
+  });
+
+  it("an ask: 'share' with no paid plan is a yes all the same, kept as a promise that comes due when the plan is paid", async () => {
     const s = await served();
     plans.set(A_, "trial");
     // Mom, on Free, sees that Aanya has a plan (a yes/no, and nothing about what kind) and asks
     const asked = await ask(s, M_, A_);
     expect(asked.status).toBe(200);
     const id = asked.body.ask.id as string;
-    const no = await answer(s, A_, id, "share");
-    expect(no.status).toBe(409);
-    expect(no.body).toMatchObject({ code: "free_plan" });
-    expect((await store.askById(id))!.state).toBe("waiting");
-    expect((await answer(s, A_, id, "promise")).status).toBe(200);
+    const yes = await answer(s, A_, id, "share");
+    expect(yes.status).toBe(200);
     expect((await store.askById(id))!.state).toBe("promised");
+    expect(yes.body.view).toMatchObject({ asks: [], waiting: [{ userId: M_ }] });
     expect(await store.shareOf(M_)).toBeNull();
+    expect(pushes.filter((p) => p.kind === "plan_share_on")).toHaveLength(0);
     // the trial's first payment lands
     plans.set(A_, "paid");
     expect(await settlePromisedAsks(A_, NOW)).toBe(1);
@@ -216,7 +299,7 @@ describe("the routes, for someone whose plan is free", () => {
     await s.app.close();
   });
 
-  it("the ask's notification: Share says why it cannot, and answers nothing", async () => {
+  it("the ask's notification is the one place that still refuses: its button has no screen to say 'not yet' on, so the ask stays for the card", async () => {
     const s = await served();
     plans.set(A_, "gift");
     const id = (await ask(s, M_, A_)).body.ask.id as string;
@@ -273,7 +356,22 @@ describe("the screens", () => {
     expect(planAskNeeds({ asks, canShare: true, monthLeftPct: 80, botName: "X0", color: "#000" })[0]!.choices[0]!.label).toBe("Share my plan");
   });
 
-  it("the line under 'Sharing your plan' says the same words the refusal does, and never a price", () => {
-    expect(FREE_PLAN_SHARE_LINE).toEqual(FREE_PLAN_LINE);
+  it("says when sharing starts working: at once with a paid plan, once there is a plan otherwise; never a price", () => {
+    expect(shareStarts({ canShare: true })).toBeNull();
+    expect(shareStarts({ canShare: false })).toBe("none");
+    expect(shareStarts({ canShare: false, freePlan: "trial" })).toBe("trial");
+    expect(shareStarts({ canShare: false, freePlan: "gift" })).toBe("gift");
+    for (const line of Object.values(SHARE_STARTS_LINE)) {
+      expect(line).toMatch(/^You can share now\./);
+      expect(line).toMatch(/starts working once/);
+      expect(line).not.toMatch(/₹|\$|paise/);
+    }
+  });
+
+  it("the view is read with who is waiting and who shared with me", () => {
+    const v = cleanShare({ ...base, canShare: false, waiting: [{ userId: M_, name: "Mom" }, { name: "nobody" }], offered: { ownerId: R_, name: "Rohan", at: NOW } })!;
+    expect(v.waiting).toEqual([{ userId: M_, name: "Mom" }]);
+    expect(v.offered).toEqual({ ownerId: R_, name: "Rohan", at: NOW });
+    expect(cleanShare({ ...base, canShare: true })).not.toHaveProperty("waiting");
   });
 });

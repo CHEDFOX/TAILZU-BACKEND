@@ -91,8 +91,13 @@ export interface PersonLookView { seed: string; avatar: string; color: string }
  * anyone but them.
  */
 export interface PlanShareView {
-  /** I have a live plan of my own THAT WAS PAID FOR, so I have something to share. Free use is never shared. */
+  /** I have a live plan of my own THAT WAS PAID FOR, so sharing it works now. Without one I can still share: it is kept
+   *  (`waiting`) and starts the moment a plan is paid. Free use is never shared. */
   canShare: boolean;
+  /** People I shared with before having a paid plan (or promised when they asked): on my plan the moment it is paid. */
+  waiting?: Array<{ userId: string; name: string; look?: PersonLookView }>;
+  /** Someone shared their plan with me before having one to share: it starts when theirs does. Never an ask of mine. */
+  offered?: { ownerId: string; name: string; at: number; look?: PersonLookView };
   /** My own plan is live but free (a store's free trial or a subscription not yet charged, or a plan I was given): it cannot be
    *  shared, and I have no need to ask for anybody else's. Absent with a paid plan, and with none. */
   freePlan?: "trial" | "gift";

@@ -202,6 +202,37 @@ describe("Plan and billing", () => {
       expect(words(s.root)).not.toContain("Stop sharing");
     });
 
+    // SHARING CAN ALWAYS BE DONE; IT WORKS ONCE THERE IS A PLAN (docs/plan-share.md section 2a).
+    it(`${client}: with no plan — the section is still there, who is waiting has a row and a way to take it back, and the line says when it starts`, async () => {
+      const waiting: PlanShareView = { ...FREE, waiting: [MOM] };
+      const s = await build("bots.billing", client, on(waiting, { billing: BILLING_FREE }));
+      expect(lintTree(s.root!)).toEqual([]);
+      const t = texts(s.root);
+      expect(t).toContain("Sharing your plan");
+      expect(t).toContain("Mom");
+      expect(t).toContain("Starts when your plan does");
+      expect(t).toContain("Share with someone");
+      expect(t).toContain("You can share now. It starts working once you have a plan.");
+      const json = JSON.stringify(s.root);
+      expect(json).toContain(`"method":"DELETE","path":"${A}/plan/share/m"`);
+      expect(s.state).toMatchObject({ unwait_0: false });
+      // on a free trial the line says why it is not working yet, and never a price
+      const trial = await build("bots.billing", client, on({ ...FREE, freePlan: "trial" }));
+      expect(texts(trial.root)).toContain("You can share now. A free trial isn't shared, so it starts working once your plan is paid for.");
+    });
+
+    it(`${client}: sharing with no plan — the page says when it starts, and the word after is not "on your plan"`, async () => {
+      const s = await build(SCREENS.planShare, client, on({ ...FREE, waiting: [] }));
+      expect(lintTree(s.root!)).toEqual([]);
+      expect(texts(s.root)).toContain("You can share now. It starts working once you have a plan.");
+      const json = JSON.stringify(s.root);
+      expect(json).toContain("Shared. It starts when you have a plan.");
+      expect(json).not.toContain("They're on your plan");
+      // someone already waiting is not offered again
+      const again = await build(SCREENS.planShare, client, on({ ...FREE, waiting: [MOM] }));
+      expect(texts(again.root)).not.toContain("Mom");
+    });
+
     it(`${client}: on someone else's — it leads with whose, the month as one bar, and the honest line`, async () => {
       const s = await build("bots.billing", client, on(ON, { billing: BILLING_FREE }));
       expect(lintTree(s.root!)).toEqual([]);
