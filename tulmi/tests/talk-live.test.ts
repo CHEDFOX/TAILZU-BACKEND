@@ -368,7 +368,10 @@ describe("the session it asks the voice service for", () => {
     expect(ins).toContain("They: Book a table for two\nYou: Done, 8 pm at Olive.");
     expect(ins).not.toContain("server-key");
     expect(ins).not.toContain(U);
-    expect(ins.length).toBeLessThan(4000);
+    // Who Xobe is to them: a companion, never a list of what the app can do, and nothing a stock line (principles/self.ts).
+    expect(ins).toContain("Who you are to them: a companion.");
+    expect(ins).toContain("never a list of features");
+    expect(ins.length).toBeLessThan(4600);
   });
 
   it("with a bot chosen on Talk's switcher, the bot by name, and its own chat as the context", async () => {
@@ -382,7 +385,10 @@ describe("the session it asks the voice service for", () => {
     await waitFor(() => expect(sent.filter((e) => e.type === "response.create")).toHaveLength(1));
     const item = sent.find((e) => e.type === "conversation.item.create")!.item;
     expect(item.role).toBe("system");
-    expect(item.content[0].text).toContain("very short hello");
+    // A greeting of its own each time: no line is given it to say.
+    expect(item.content[0].text).toContain("Greet them in a few words of your own");
+    expect(item.content[0].text).toContain("never a set line");
+    expect(item.content[0].text).not.toContain("I'm listening");
     const res = sent.find((e) => e.type === "response.create")!.response;
     expect(res).toMatchObject({ metadata: { kind: "opening" }, tool_choice: "none" });
     expect(res.instructions).toBeUndefined();

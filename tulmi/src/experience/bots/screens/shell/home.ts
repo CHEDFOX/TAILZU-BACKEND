@@ -322,7 +322,7 @@ const WALK_OUT = "BlipWalkOut";
 export function hello(ctx: BotsCtx, more: HomeMore, o: { walkOut?: boolean } = {}): Node {
   const name = firstName(ctx), me = more.botName || ASSISTANT_NAME;
   const hi = more.back ? (name ? `Welcome back, ${name}` : "Welcome back") : name ? `Hi ${name}, I'm ${me}` : `Hi, I'm ${me}`;
-  const line = more.back ? `${me} and your bots missed you.` : "Every bot here is me, ready for one job. Your first one is already on.";
+  const line = more.back ? `${me} and your bots missed you.` : "Talk to me about anything. Need something done? Just say it.";
   if (ctx.client === "desktop") {
     return row([blip("hello", 140), col([text(hi, { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }), text(line, { size: 15, color: C.grey70, lineHeight: 21 })], { gap: 6, flexShrink: 1 })], { gap: 24 });
   }

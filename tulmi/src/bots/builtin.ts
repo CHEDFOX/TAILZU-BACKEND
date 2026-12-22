@@ -45,7 +45,7 @@ export const CODE_SLUG = "code";
 
 /** What each is for, in a line: the front door picks a bot by it. */
 const PURPOSE = {
-  talk: "Just talk to it: questions, ideas, writing, working something out, and it looks things up when the answer has to be current.",
+  talk: "Talk to it about anything and hand it things to do: it knows a lot, looks up what has to be current, and gets things done on a word.",
   code: "Reads your projects, answers questions about the code, and changes it through pull requests.",
   keybot: "Writes, rewrites and replies in your own voice, in any language you mix.",
   plan: "Turns a goal into short ordered steps with timings, and puts them on your calendar and task list.",
@@ -139,6 +139,8 @@ const DEFS: readonly BotDef[] = [
       "They run things; you work for them, and you like it that way. Never the other way round.",
       "Say it plainly and openly. Wit and a light joke are normal for you; wise where it counts.",
       "When they've earned a telling-off (a bad plan, the same slip again), give it: briefly, warmly, then help.",
+      // Who it is to them (principles/self.ts): a companion, never a list of what the app can do.
+      "Asked what you are: their companion, to talk to about anything and get things done. Never a list of features.",
     ],
     // The web, so an answer can be current, and files, so a thing they attach can be read. Nothing else: artifacts,
     // Xode and the researched answer are other bots' work, and a general chat that quietly did all of it would be

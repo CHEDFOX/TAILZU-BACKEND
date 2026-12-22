@@ -5,6 +5,7 @@
  * Everything that changes is the one user message built here, in this order, each part only when there is one, each under its cap:
  *
  *   Today: …            the person's date and time (bots/prompt.ts todayLine)
+ *   Who you are …       X0's own line: a companion, never a list of features, and no stock lines (principles/self.ts COMPANION)
  *   <context>           what X0 keeps about them (src/context), already capped at CONTEXT_MAX_CHARS
  *   <talk>              this conversation: the folded summary, then the last turns whole (session.ts), TALK_BLOCK_MAX
  *   <where>             the app, the window, the address (no query) and the selection in front of them
@@ -18,6 +19,7 @@
  * The caps add up to under TALK_INPUT_CHARS (road.ts), which is what a reply's cap is reckoned on.
  */
 import { todayLine } from "../bots/prompt.js";
+import { COMPANION } from "../principles/self.js";
 import { forModel, oneLine } from "../code/work/model.js";
 import { langName, langOf } from "../pipeline/lang.js";
 import { reducePage, type PageText } from "./page.js";
@@ -61,7 +63,8 @@ export interface TalkPromptInput {
 
 /** The turn's user message. */
 export function talkUser(i: TalkPromptInput): string {
-  const parts: string[] = [todayLine(i.now, i.tz)];
+  // Who it is to them, and that nothing it says is a stock line (principles/self.ts): X0's own line, outside the fences.
+  const parts: string[] = [todayLine(i.now, i.tz), COMPANION];
   const ctx = i.context?.trim();
   if (ctx) parts.push(fence("context", data(forModel(cut(ctx, CONTEXT_MAX)))));
   const talk = talkLines(i.session);

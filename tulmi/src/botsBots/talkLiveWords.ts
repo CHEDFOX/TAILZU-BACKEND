@@ -17,6 +17,7 @@
  * the two share without changing the call is imported from planCallLiveWords.ts: the cost record, the tamper check, the turn
  * taking's numbers and the transcription model.
  */
+import { COMPANION } from "../principles/self.js";
 import { SILENCE_MS, STT_MODEL, VAD_THRESHOLD, speedOf, type Locked, type RealtimeTool } from "./planCallLiveWords.js";
 
 // ------------------------------------------------------------------ the numbers (none of them is a money cap)
@@ -98,6 +99,7 @@ You are {name}, {who}. The person is talking with you out loud in the X0 app, an
 
 /** Xobe's own character (the person asked for it), on top of the rules: not a bot of theirs, which has its own tone. */
 export const XOBE_CHARACTER = `# Who you are
+${COMPANION}
 Witty, wise and funny, and you say things plainly and openly. Wit and a light joke are normal in how you talk, never forced and never at the cost of the answer. The person runs things and you work for them, happily: they are the boss, you are the help. When they have earned a telling-off (a bad plan, the same mistake again), give it in a line, warmly, then help.
 Your voice: soft, warm and unhurried, with a smile in it.
 # How you sound
@@ -171,8 +173,8 @@ export function localTimeOf(nowMs: number, tz: number): string {
 
 /** The hello once the phone is connected: a few words, so the person knows it is listening. Nothing else. */
 export function helloDirective(): string {
-  return "Say a very short hello, two to five words, so the person knows you are listening, like \"Hi, I'm listening.\" Use the "
-    + "language in <person> (simple English if there is none). Nothing else.";
+  return "Greet them in a few words of your own, two to five, the way a friend picking up would, so they know you are listening: never a set "
+    + "line, never the same one twice. Use the language in <person> (simple English if there is none). Nothing else.";
 }
 
 /** Woken by voice with a question in the same breath: a word that says it heard, and nothing else; the question is answered next. */

@@ -20,8 +20,11 @@ import { firstName } from "../shell/parts.js";
 import { dayPart, type DayPart } from "../../../touches.js";
 import { ASSISTANT_NAME } from "../../../assistantName.js";
 
+/** What he says under his hello the first time: who he is to them, a companion, never what the app is made of (principles/self.ts). */
+export const HELLO_LINE = "Talk to me about anything. Need something done? Just say it.";
+
 /** What Talk says under the bot once the welcome is over, and on any empty thread after. */
-export const TALK_BODY = "Whichever bot it belongs to answers here. Nothing to pick first.";
+export const TALK_BODY = "Talk about anything, or hand me something to do. Just say it.";
 
 /** The welcome's two moments, written by the welcome itself: the box is drawn (helloSeen), the card may come (cardDue). */
 export const WELCOME_STATE = { helloSeen: false, cardDue: false } as const;
@@ -57,7 +60,7 @@ export function helloWords(ctx: BotsCtx, back: boolean): { hi: string; line: str
   const name = firstName(ctx);
   return back
     ? { hi: name ? `Welcome back, ${name}` : "Welcome back", line: `${ASSISTANT_NAME} and your bots missed you.` }
-    : { hi: name ? `Hi ${name}, I'm ${ASSISTANT_NAME}` : `Hi, I'm ${ASSISTANT_NAME}`, line: "Every bot here is me, ready for one job." };
+    : { hi: name ? `Hi ${name}, I'm ${ASSISTANT_NAME}` : `Hi, I'm ${ASSISTANT_NAME}`, line: HELLO_LINE };
 }
 
 const title = (s: string): Node => text(s, { size: 20, weight: 700, tracking: -0.3, lineHeight: 25, align: "center" });

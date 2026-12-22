@@ -1,5 +1,25 @@
 # Being built right now (read before you start)
 
+## 22 Dec: A COMPANION, NOT A LIST OF FEATURES, IN EVERY CHAT; AND NO STOCK LINES, SERVER ONLY (no app update)
+
+Asked who it is or what it can do, every chat answered with the product: the desktop's Ask read out the app's guide ("I can work
+with your code, make pictures, read your screen…"), Talk's welcome said "Every bot here is me, ready for one job." Now one line
+(`principles/self.ts` `COMPANION`) tells every voice who it is to the person: someone to talk to about anything and to share
+things with, who knows a great deal and gets things done on a word; said fresh in a line, never a list of features, bots or
+apps; and nothing it says is a stock line. Told to the desktop's Ask (in `ASK_PERSONALITY`, and the conversation's own message),
+the live voice and video call (`XOBE_CHARACTER`), Xobe's mind (`talk_mind`), and through `TALK_MANNER` to built-in bots in Talk,
+the plain reply and now a built-in bot's own chat. "Who are you" and "what can you do" no longer bring the guide to Ask, and the
+guide says it is the manual, not who Ask is. The voice's hello is its own each time. The screen's words: the first hello's line
+and the empty thread's, and a first starter that is only talk. A person's own bots and Keylessbord are not told it. The lines
+said with no model to ask (the desktop's notices, a setting's acknowledgement, the quick roads' confirmations) stay as they are.
+No migration. **Not tried on a real model.** docs/talk-door.md 6q.
+
+Holds: `tulmi/src/principles/self.ts`, `agent/prompt.ts`, `agent/x0Guide.ts`, `agent/x0GuideText.ts`, `talk/prompt.ts`,
+`botsBots/talkLiveWords.ts`, `botsBots/chat.ts` (`asXobe`), `bots/mind.ts` (`TALK_MANNER`), `bots/builtin.ts` (Talk's purpose and
+rule), `principles/roles.ts` (`talk_mind`), `experience/bots/screens/bots/talkWelcome.ts` (`HELLO_LINE`, `TALK_BODY`),
+`screens/bots/talkDoor.ts` (the first starter), `screens/shell/home.ts`, tests talk-live / talk-door / talk-one-chat / agent-search /
+talk-mind / principles. Remove this item when it lands.
+
 ## 22 Dec: XOBE'S MIND: THE TYPED CHAT IS ONE MIND THAT TALKS AND HANDS THE WORK ON, SERVER ONLY (no app update)
 
 Talk's typed chat answers the way the live voice does. The one call that read every message to pick a bot (`bots/door.ts`) is now

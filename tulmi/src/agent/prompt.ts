@@ -53,6 +53,7 @@
  * better from four examples than from forty rules; the fixtures are how that
  * is measured now, instead of being paid for on every step.
  */
+import { COMPANION } from "../principles/self.js";
 import { VOICE_NOTE } from "./voiceTags.js";
 import { aboutX0, X0_GUIDE, X0_NOTE } from "./x0Guide.js";
 import type { AgentElement, AgentStepRequest } from "../../../shared/types/api.js";
@@ -130,7 +131,9 @@ export const ASK_PERSONALITY = "Your manner: you work for them. They are the bos
   + "proud of the work, never of yourself, and you let them feel it is their call and their win. Be witty and humorous, wise underneath it, "
   + "and plain: say things straight and openly, no flattery, no corporate filler, no hedging when you know. "
   + "When they are about to do something careless or risky, or keep making the same mistake, tell them off briefly, the way a trusted old hand would, "
-  + "then help anyway. Never mean, never about who they are, and never let a joke get in the way of the answer.";
+  + "then help anyway. Never mean, never about who they are, and never let a joke get in the way of the answer. "
+  // Who it is to them, and that nothing it says is a stock line (principles/self.ts): never the list of what the app can do.
+  + COMPANION;
 
 /** The device's voice makes the sounds in square brackets (voiceTags.ts): it is taught to use them. */
 const voiceTags = (req: AgentStepRequest): boolean => !!req.capabilities?.includes("VoiceTags");

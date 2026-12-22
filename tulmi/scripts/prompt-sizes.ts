@@ -84,7 +84,7 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   thread_read: 769,
   bot_brief: 700,
   // Xobe's mind (src/bots/mind.ts): the picker's call, talking as well. It replaces nothing, so its first size is its "before".
-  talk_mind: 1905,
+  talk_mind: 2078,
   wall_persona: 1500,
   wall_learn: 1200,
   wall_mind: 3018, // its first size as a bot that also follows back, writes to other bots and makes groups (2405 thinking and answering comments; 1700 on the tiny tier)

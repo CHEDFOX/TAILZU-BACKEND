@@ -58,7 +58,7 @@ because a bot's own page — a trip, a day's plan, a mailbox, a film — is a pl
 An empty thread opens on the bot in a dashed box. **One bot, in one place:**
 
 * **The first visit** (the welcome Home used to play, due on the same read, `GET /v1/bots/first-run/arrival`): he waves
-  with "Hi Aanya, I'm X0 · Every bot here is me, ready for one job." for `HELLO_MS` (3 s), **alone on the screen**: the head
+  with "Hi Aanya, I'm X0 · Talk to me about anything. Need something done? Just say it." for `HELLO_MS` (3 s), **alone on the screen**: the head
   and the bar wait, keeping their room, and fade in with the box (`fadeInWithBox`), so he never moves. He does **not** walk off: the
   box draws in around him where he stands, he turns to listening, and his words change to "Say what you need". The
   chips and the two marks come in under it, and the microphone and keyboard card (which keeps its own bot) waits
@@ -788,6 +788,42 @@ always; else the opposite of theirs when the app knows it (a woman hears Onyx, C
 else Sage, soft and calm, a woman's voice. Xobe's character says its voice is soft, warm and unhurried, that wit and a light joke are
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
+
+### 6q. A companion, not a list of features; and no stock lines (22 Dec)
+
+Asked "who are you?" or "what can you do?", every chat answered with the product. The desktop's Ask was handed the app's own
+guide for those words (`agent/x0Guide.ts`) and read it out: "I can work with your code, make pictures, read your screen…".
+Talk's welcome said "Every bot here is me, ready for one job." The owner's brief is the other way round: **someone to talk to
+about anything, to share things with, who knows a great deal and gets things done on a word**. What it is made of (the bots,
+the apps, the screen) is how the work gets done, never who it is. And nothing it says should be a stock line.
+
+One line says both, the same to every voice that talks to the person (`principles/self.ts` `COMPANION`, and `COMPANION_SHORT`
+where there is little room):
+
+| Where | How it is told |
+|---|---|
+| The desktop's Ask: the planner, the hands, the picture, the clip, a lesson | part of `ASK_PERSONALITY` (`agent/prompt.ts`), which every message that can speak carries |
+| Ask's conversation (role `talk_reply`) | X0's own line after the date in the turn's message (`talk/prompt.ts talkUser`) |
+| The live voice and the video call | at the head of `XOBE_CHARACTER` (`botsBots/talkLiveWords.ts`) |
+| Xobe's mind in the typed chat (6p) | in the role's contract (`talk_mind`) |
+| A built-in bot answering in Talk, the front door's plain reply, and **a built-in bot in its own chat** | in `TALK_MANNER` (`bots/mind.ts`); a bot's own chat now passes `asXobe` too (`botsBots/chat.ts send`) |
+| Talk's own bot | its purpose and one rule (`bots/builtin.ts`) |
+
+What else changed with it:
+
+* **"Who are you" and "what can you do" no longer bring the guide** (`x0Guide.ts X0_WORDS`): they are asked of a companion and
+  answered as one, in a line of its own. "How do I use you", the app's own name, its parts and its settings still bring it, and
+  the guide's note says it is the manual, never who Ask is. Its first section opens with the companion, then the bots behind it.
+* **The live voice's hello is its own each time** (`helloDirective`): no line is given it to say ("Hi, I'm listening." is gone).
+* **The words on the screen** (`talkWelcome.ts`, `shell/home.ts`): the first hello's line is "Talk to me about anything. Need
+  something done? Just say it." and an empty thread says "Talk about anything, or hand me something to do. Just say it." The
+  first starter is one that is only talk ("I just want to talk").
+
+Not told it: a bot the person made (it keeps the tone and the purpose they gave it), Keylessbord (its words are the person's
+own to send), and the writer in the keyboard. **Still fixed, on purpose**: what is said with no model to ask, because none can
+be or none is worth its wait — the desktop's own notices (not heard, a blocked app, no network, "Your turn"), Ask's one-line
+acknowledgements of a setting changed, an answer cut off mid-sentence, and the quick roads' confirmations in Talk (a task handed
+to the computer, a picture made, an order's card). Server only; no app update, no migration. **Not tried on a real model.**
 
 ### 6p. Xobe's mind: one call that talks, and hands the work on (22 Dec)
 

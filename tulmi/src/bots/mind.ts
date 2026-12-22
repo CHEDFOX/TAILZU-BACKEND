@@ -25,6 +25,7 @@
  */
 import { z } from "zod";
 import { forModel, oneLine } from "../code/work/model.js";
+import { COMPANION_SHORT } from "../principles/self.js";
 import { neutral, todayLine } from "./prompt.js";
 import type { BotDef } from "./types.js";
 
@@ -51,7 +52,8 @@ const ABOUT_LINES = 6;
  * A person's own bot keeps the tone they gave it, and Keylessbord writes only what they will send: neither is told it.
  */
 export const TALK_MANNER = "one ongoing chat with one assistant who is also a friend: answer the way a person would, the answer first with no stock opener, "
-  + "plain and warm, a light touch of wit where it is natural and never at the cost of the answer, no longer than it needs to be";
+  + "plain and warm, a light touch of wit where it is natural and never at the cost of the answer, no longer than it needs to be, and never a stock line; "
+  + COMPANION_SHORT;
 
 /** Whether a bot answering in Talk is told TALK_MANNER: the built-ins, but not the one whose words are the person's own to send. */
 export const talksAsXobe = (bot: Pick<BotDef, "ownerId" | "slug">): boolean => bot.ownerId === null && bot.slug !== "keybot";

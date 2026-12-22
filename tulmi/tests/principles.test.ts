@@ -330,7 +330,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   team_review: 1406, // 1278 measured
   bot_builder: 1572, // 1429 measured
   bot_pick: 809, // 736 measured
-  talk_mind: 2095, // 1905 measured
+  talk_mind: 2286, // 2078 measured
   thread_read: 845, // 769 measured
   bot_brief: 800,
   wall_persona: 1830,

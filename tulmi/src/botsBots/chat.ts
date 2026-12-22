@@ -306,7 +306,11 @@ export class BotChat {
     const before = all.slice(-LIMITS.history.turns);
     const earlier = outlineOfTurns(all, before.length);
     const history = before.map((t) => ({ role: t.role === "me" ? "user" as const : "assistant" as const, content: t.text.slice(0, LIMITS.history.chars) }));
-    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
+    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }),
+      // A built-in bot talks in its own chat the way every answer in Talk is said (bots/mind.ts TALK_MANNER): one companion, and no
+      // stock lines. A bot the person made keeps the tone they gave it, and Keylessbord writes only what they will send.
+      asXobe: true,
+    });
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
     // THE PERSON'S OWN TURN AS THEY SENT IT, when this came through Talk with the bot chosen (routes/bots/botsTalk.ts `in`): the

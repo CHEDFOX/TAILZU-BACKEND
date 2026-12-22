@@ -117,7 +117,7 @@ export function botUserMessage(p: PromptParts): string {
   const b = p.bot;
   const missing = (p.notConnected ?? []).slice(0, LIMITS.connectors).map((n) => oneLine(n, 40)).filter(Boolean);
   const parts: string[] = [
-    `${todayLine(p.now ?? Date.now(), p.tzOffsetMinutes)}\n<bot>\nName: ${oneLine(b.name, 40)}\nPurpose: ${oneLine(b.purpose, LIMITS.purpose)}\nTone: ${oneLine(b.tone || "plain and friendly", LIMITS.tone)}${p.manner ? `\nHere: ${oneLine(p.manner, 320)}` : ""}\nSkills: ${skillsLine(b.skills)}`
+    `${todayLine(p.now ?? Date.now(), p.tzOffsetMinutes)}\n<bot>\nName: ${oneLine(b.name, 40)}\nPurpose: ${oneLine(b.purpose, LIMITS.purpose)}\nTone: ${oneLine(b.tone || "plain and friendly", LIMITS.tone)}${p.manner ? `\nHere: ${oneLine(p.manner, 520)}` : ""}\nSkills: ${skillsLine(b.skills)}`
     + `${missing.length ? `\nNot connected yet: ${missing.join(", ")}` : ""}`
     + `${p.look?.length ? `\nWhere to look:\n${p.look.slice(0, 10).map((l) => `- ${oneLine(l, 160)}`).join("\n")}` : ""}\n</bot>`,
   ];

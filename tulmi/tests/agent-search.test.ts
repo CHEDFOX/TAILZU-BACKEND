@@ -170,7 +170,10 @@ describe("the X0 Bot guide", () => {
     expect(aboutX0({ app: "X0 Bot" }, "where are the settings")).toBe(true);
     expect(aboutX0({ app: "Chrome" }, "why is dictation not working")).toBe(true);
     expect(aboutX0({ app: "Chrome" }, "how many words left on my plan")).toBe(true);
-    expect(aboutX0({ app: "Chrome" }, "what can you do")).toBe(true);
+    expect(aboutX0({ app: "Chrome" }, "how do I use you")).toBe(true);
+    // Asked of a companion, and answered as one (principles/self.ts): the manual is not handed over to be read out.
+    expect(aboutX0({ app: "Chrome" }, "what can you do")).toBe(false);
+    expect(aboutX0({ app: "Chrome" }, "who are you")).toBe(false);
     expect(aboutX0({ app: "Chrome", history: [{ said: "help me with x0 bot" }] as never }, "and then?")).toBe(true);
     expect(aboutX0({ app: "Chrome" }, "open youtube")).toBe(false);
     expect(aboutX0({ app: "DaVinci Resolve" }, "export this timeline")).toBe(false);

@@ -840,7 +840,7 @@ describe("Talk's screen", () => {
     const s = JSON.stringify(await build(TALK_EMPTY_API as Record<string, unknown>));
     // The bot in his box, with the line of the day under him (FIXED_NOW is 7:40 pm in India: the evening).
     expect(s).toMatch(/Evening, Aanya|Wrapping up the day\?|Golden-hour chat\?/);
-    expect(s).toContain("Whichever bot it belongs to answers here");
+    expect(s).toContain("Talk about anything, or hand me something to do. Just say it.");
     expect(s).toContain("names a bot");
     expect(s).toContain("names a person");
     // The "@" is the CHARACTER and not a catalog key, so it draws (kit.ts atText).
@@ -909,7 +909,7 @@ describe("Talk's screen", () => {
     const s = JSON.stringify(await build({}));
     expect(s).toContain("Couldn't open your thread");
     // Not the empty thread's welcome, which would say there is nothing here when we simply could not read it.
-    expect(s).not.toContain("Whichever bot it belongs to answers here");
+    expect(s).not.toContain("Talk about anything, or hand me something to do. Just say it.");
     // The box stays: a thread that could not be read is no reason to stop someone saying something.
     expect(s).toContain("/v1/botsapp/talk");
   });
@@ -932,7 +932,7 @@ describe("Talk's welcome and its line of the day", () => {
     const screen = await build(due());
     const s = JSON.stringify(screen);
     expect(s).toContain("Hi Aanya, I'm X0");
-    expect(s).toContain("Every bot here is me, ready for one job.");
+    expect(s).toContain("Talk to me about anything. Need something done? Just say it.");
     // What his words change to, and the box that draws in (a Rise behind him, shown once helloSeen is set).
     expect(s).toContain("Say what you need");
     expect(s).toContain('"path":"helloSeen"');
@@ -983,7 +983,7 @@ describe("Talk's welcome and its line of the day", () => {
     const screen = await build(due(), { can: (c) => c !== "BotsMotion" });
     const s = JSON.stringify(screen);
     expect(s).toContain("Hi Aanya, I'm X0");
-    expect(s).toContain("Whichever bot it belongs to answers here");
+    expect(s).toContain("Talk about anything, or hand me something to do. Just say it.");
     expect(s).not.toContain('"path":"helloSeen"');
     expect(screen.state?.helloSeen).toBeUndefined();
   });

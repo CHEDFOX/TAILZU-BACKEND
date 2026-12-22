@@ -192,7 +192,7 @@ describe("the Talk screen opened with `in` (an old link to a bot's chat)", () =>
 
   it("empty, it is Xobe's empty thread — never a bot's own starters", async () => {
     const s = JSON.stringify(await build({ "GET /v1/botsapp/talk?limit=40&window=1": { ...CHAT, turns: [] } }));
-    expect(s).toContain("Whichever bot it belongs to answers here");
+    expect(s).toContain("Talk about anything, or hand me something to do. Just say it.");
     expect(s).not.toContain("names another bot, to answer here");
   });
 });

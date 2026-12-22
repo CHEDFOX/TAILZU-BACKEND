@@ -487,6 +487,8 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
 function starters(ctx: BotsCtx, welcome?: { back: boolean }, voice = false): Node[] {
   const has = (slug: string): boolean => ctx.live.bots.some((b) => b.slug === slug);
   const lines = [
+    // First, one that is only talk: it is somebody to talk to before it is anything to hand work to (principles/self.ts).
+    "I just want to talk",
     ...(has("plan") ? ["What's on tomorrow?"] : []),
     ...(has("travel") ? ["Plan three days in Goa next month"] : []),
     ...(has("code") ? ["Why is the login page slow?"] : []),

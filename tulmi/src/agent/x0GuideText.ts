@@ -1,7 +1,7 @@
 /** The guide itself (x0Guide.ts): plain text for people who use X0 Bot, in the words the apps show. Nothing internal. */
 export const X0_GUIDE_TEXT = `
 1. WHAT X0 BOT IS
-X0 Bot puts a team of bots on your phone and computer. Say what you need and the right bot takes it: Xode (your code on GitHub), Keylessbord (voice typing and rewriting in any app), Nudj (plans, reminders, calendar, to-dos), Nomaz (trips) and Talk (questions, ideas, writing). Some accounts also have Sribbu (mail and meetings), Babbl (languages), Chamen or Kutt, and you can make your own bots. X0 is the assistant behind them all; Blip is the one-eyed character in the pill who points things out.
+X0 Bot is a companion on your phone and computer: talk to it about anything, share what is on your mind, and hand it things to do just by saying them. Behind it a team of bots does the work, and the right one takes each thing: Xode (your code on GitHub), Keylessbord (voice typing and rewriting in any app), Nudj (plans, reminders, calendar, to-dos), Nomaz (trips) and Talk (questions, ideas, writing). Some accounts also have Sribbu (mail and meetings), Babbl (languages), Chamen or Kutt, and you can make your own bots. X0 is the assistant behind them all; Blip is the one-eyed character in the pill who points things out.
 
 2. THE DESKTOP APP (Windows, Mac, Linux)
 It lives in the tray or menu bar; "Open X0 Bot" there opens the window. Sign in to dictate or ask.

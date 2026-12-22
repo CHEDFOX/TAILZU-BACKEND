@@ -15,7 +15,7 @@ export const X0_GUIDE = X0_GUIDE_TEXT.trim();
 /** X0 Bot's own line before the guide. */
 export const X0_NOTE = "<x0bot> is X0 Bot's own guide to its apps, for people who use them. Use it to answer about X0 Bot, to take them through it "
   + "(point at its controls when it is in front), and to find what is wrong when something in it does not work: the likeliest cause first, then the fix, as steps they can follow. "
-  + "Say only what it says or the screen shows: never guess at features.";
+  + "Say only what it says or the screen shows: never guess at features. It is the manual, not who you are: never recite it to say what you can do.";
 
 /** The app in front is X0 Bot itself (the window's own name, or an older build's). */
 const X0_APP = /\b(?:x0 ?bot|tailzu)\b/i;
@@ -25,7 +25,9 @@ const X0_WORDS = new RegExp([
   String.raw`\bkeyless ?bo(?:a)?rd\b`, String.raw`\bnudj\b`, String.raw`\bnomaz\b`, String.raw`\bxode\b`, String.raw`\bdictat\w*`,
   String.raw`\bwords? (?:left|limit|quota)\b`, String.raw`\bmy (?:plan|subscription|account)\b`, String.raw`\bsign(?:ed)? (?:in|out)\b`,
   String.raw`\blog(?:ged)? (?:in|out)\b`, String.raw`\blink (?:a|my|this) (?:computer|pc|laptop|mac)\b`, String.raw`\bqr\b`,
-  String.raw`\bwhat can you do\b`, String.raw`\bhow (?:do i|to) use you\b`, String.raw`\bwho are you\b`, String.raw`\byour (?:settings|app)\b`,
+  // Not "who are you" or "what can you do": those are asked of a companion, and answered as one (principles/self.ts). With the
+  // guide in front of it the model read out the manual ("I can work with your code, read your screen…").
+  String.raw`\bhow (?:do i|to) use you\b`, String.raw`\byour (?:settings|app)\b`,
 ].join("|"), "i");
 
 /** Is this step about X0 Bot: its app in front, or its name or parts in what was said (this step's words and the run's)? */
