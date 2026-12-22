@@ -1,5 +1,25 @@
 # Being built right now (read before you start)
 
+## 22 Dec: ONLY A PLAN THAT WAS PAID FOR IS SHARED: FREE USE IS EACH PERSON'S OWN (needs migration 0144 for store trials)
+
+Sharing a plan (docs/plan-share.md, `PLAN_SHARE`, still off by default) took "has a plan" to mean "has a live entitlement", and a
+plan can be live without anybody having paid: a store's free trial, a Razorpay subscription not yet charged, access that was
+given. One free week could be shared with any number of people. Now a live plan is marked **free** when it was not paid for
+(`Entitlement.free`: `trial` or `gift`, `billing/entitlements.ts freePlanOf`, `billing/razorpay.ts`), and only a paid one is
+shared (`billing/planShare.ts hasPaidPlan`, `mustHavePlanToShare`): sharing from the screen, an ask's card or its notification
+answers 409 `free_plan` in plain words; a promise made on a free plan comes due when it is paid; and people already on a plan
+draw on their own while it is free, back the moment it is paid. It is still the holder's own plan (it wins for them, nobody
+shares with them, they do not ask). The view carries `freePlan`, and the screens say why there is nothing to share and promise
+instead ("Share when it's paid"). A sandbox or test purchase counts where it is let in (`REVENUECAT_ALLOW_SANDBOX`).
+**Migration `0144_entitlement_period.sql`** adds `entitlements.period`, where RevenueCat's `period_type` is kept; the server
+runs before it is applied, but until then a store's free trial cannot be told from a paid month (a given plan and an
+uncharged Razorpay subscription are refused either way). docs/plan-share.md 2a.
+
+Holds: `tulmi/src/billing/entitlements.ts` (`free`, `freePlanOf`, the webhook's `period`), `billing/razorpay.ts`,
+`billing/planShare.ts`, `routes/bots/botsPlanShare.ts`, `shared/types/api.ts` (`PlanShareView.freePlan`),
+`experience/bots/planShare.ts`, `experience/bots/live.ts`, `screens/you/planShareCard.ts`, `screens/safety.ts`,
+`supabase/migrations/0144_entitlement_period.sql`, `tests/plan-share-paid.test.ts`. Remove this item when it lands.
+
 ## 22 Dec: WHO THINKS: A STRONG MODEL UNDERSTANDS AND PLANS, SMALL MODELS BUILD, THE WORK IS CHECKED, SERVER ONLY (no app update)
 
 The first step of a request (where it is understood and planned) ran on the smallest model that could route it. Now it runs on

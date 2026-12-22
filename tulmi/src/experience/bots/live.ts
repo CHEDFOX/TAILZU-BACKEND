@@ -196,7 +196,7 @@ export async function loadLive(deps: BotsDeps, tzOffsetMinutes = 0, userId?: str
   ]);
   return liveFrom({
     bots, jobs, tasks, minutesSaved: saved, budgetPaise: budget, now: deps.now(), tzOffsetMinutes, ...(stored ? { stored } : {}),
-    ...(share ? { planShare: { canShare: share.canShare, asks: share.asks } } : {}),
+    ...(share ? { planShare: { canShare: share.canShare, asks: share.asks, ...(share.freePlan ? { freePlan: share.freePlan } : {}) } } : {}),
   });
 }
 
@@ -275,7 +275,7 @@ export interface LiveInput {
    * Sharing a plan (planShare.ts), when PLAN_SHARE is on: the asks waiting on this person, and whether they have a plan of
    * their own to say yes with. Absent — which is every request while the switch is off — adds nothing anywhere.
    */
-  planShare?: { canShare: boolean; asks: readonly PlanShareAsk[] };
+  planShare?: { canShare: boolean; asks: readonly PlanShareAsk[]; /** Their own plan is live but free: it cannot be shared. */ freePlan?: "trial" | "gift" };
 }
 
 /** The model from what the deps returned. Pure. */
@@ -328,7 +328,7 @@ export function liveFrom(i: LiveInput): BotsLive {
   // the Activity tab, Home's first card and the window all draw it with nothing added to any of them.
   if (i.planShare?.asks.length) {
     needs.push(...planAskNeeds({
-      asks: i.planShare.asks, canShare: i.planShare.canShare,
+      asks: i.planShare.asks, canShare: i.planShare.canShare, ...(i.planShare.freePlan ? { freePlan: i.planShare.freePlan } : {}),
       monthLeftPct: (1 - Math.max(0, Math.min(1, usage.month))) * 100,
       botName: nameOf("tailzu"), color: look("tailzu").color,
     }));

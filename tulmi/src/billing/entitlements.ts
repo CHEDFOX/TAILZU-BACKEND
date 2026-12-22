@@ -32,7 +32,35 @@ export type Entitlement = {
   /** False once a subscription has been cancelled and runs only to its end.
    *  Known for Razorpay subscriptions; absent for the stores'. */
   renews?: boolean;
+  /**
+   * LIVE, BUT NOT PAID FOR: a free trial, or a plan that was given (a promotional grant). It is a plan in every way but one:
+   * it cannot be shared (billing/planShare.ts, docs/plan-share.md section 2a). Absent on a plan that was paid for, which is
+   * also what a row from before this was recorded reads as.
+   */
+  free?: FreePlan;
 };
+
+/** Why a live plan cost its holder nothing: the store's free trial, or access that was given rather than bought. */
+export type FreePlan = "trial" | "gift";
+
+/**
+ * Whether a live plan is one nobody paid for, from what the store says of it.
+ *
+ *   trial   the period is the store's free trial (RevenueCat `period_type` TRIAL, or an introductory period priced at nothing)
+ *   gift    it was granted, not bought: a promotional period or the promotional store, or RevenueCat's temporary grant while
+ *           a purchase could not yet be checked with the store
+ *
+ * Anything else is paid, including a paid introductory price, a prepaid period and a sandbox purchase where those are let in
+ * (REVENUECAT_ALLOW_SANDBOX is the owner saying test purchases count for now). Pure.
+ */
+export function freePlanOf(o: { period?: unknown; store?: unknown; lastEvent?: unknown; price?: unknown }): FreePlan | undefined {
+  const period = String(o.period ?? "").trim().toUpperCase();
+  const store = String(o.store ?? "").trim().toUpperCase();
+  if (period === "TRIAL") return "trial";
+  if (period === "INTRO" && typeof o.price === "number" && o.price === 0) return "trial";
+  if (period === "PROMOTIONAL" || store === "PROMOTIONAL" || String(o.lastEvent ?? "").trim().toUpperCase() === "TEMPORARY_ENTITLEMENT_GRANT") return "gift";
+  return undefined;
+}
 
 /** Cache, so quota checks on the hot path do not each cost a round trip. */
 const cache = new Map<string, { at: number; value: Entitlement | null }>();
@@ -105,12 +133,15 @@ export async function getEntitlement(user: AuthedUser): Promise<Entitlement | nu
     cache.set(user.id, { at: Date.now(), value: live });
     return live;
   }
+  // A trial or a given plan (the `period` column, migration 0144; the store and the last event say a gift without it).
+  const free = freePlanOf({ period: data.period, store: data.store, lastEvent: data.last_event });
   const value: Entitlement = {
     entitlement: String(data.entitlement),
     ...(data.product ? { product: String(data.product) } : {}),
     active: true,
     expiresAt: data.expires_at ? String(data.expires_at) : undefined,
     store: data.store ? String(data.store) : undefined,
+    ...(free ? { free } : {}),
   };
   cache.set(user.id, { at: Date.now(), value });
   return value;
@@ -145,7 +176,7 @@ async function askRevenueCat(userId: string): Promise<Entitlement | null> {
           string,
           { expires_date?: string | null; store?: string; product_identifier?: string }
         >;
-        subscriptions?: Record<string, { is_sandbox?: boolean; store?: string }>;
+        subscriptions?: Record<string, { is_sandbox?: boolean; store?: string; period_type?: string }>;
       };
     };
     const ents = body.subscriber?.entitlements ?? {};
@@ -167,7 +198,9 @@ async function askRevenueCat(userId: string): Promise<Entitlement | null> {
       // window on the next cache miss. Sandbox lives on the subscription, not
       // the entitlement, so it is looked up by the product that granted it.
       if (!allowSandbox && subs[String(e.product_identifier ?? "")]?.is_sandbox) continue;
-      return { entitlement: id, ...(e.product_identifier ? { product: e.product_identifier } : {}), active: true, expiresAt: e.expires_date ?? undefined, store: e.store };
+      // Whether it was paid for: the subscription that granted it says its period (a trial, a promotional grant).
+      const free = freePlanOf({ period: subs[String(e.product_identifier ?? "")]?.period_type, store: e.store });
+      return { entitlement: id, ...(e.product_identifier ? { product: e.product_identifier } : {}), active: true, expiresAt: e.expires_date ?? undefined, store: e.store, ...(free ? { free } : {}) };
     }
     if (live.length) {
       // The likeliest cause is a misconfigured REVENUECAT_ENTITLEMENT, and it
@@ -315,6 +348,10 @@ export type RcEvent = {
   store?: string | null;
   /** "SANDBOX" | "PRODUCTION". A sandbox purchase cost nobody anything. */
   environment?: string | null;
+  /** "TRIAL" | "INTRO" | "NORMAL" | "PROMOTIONAL" | "PREPAID": what kind of period this is. A trial was not paid for. */
+  period_type?: string | null;
+  /** What was charged, in USD; 0 for a free trial or a free introductory period. */
+  price?: number | null;
   /** Which RevenueCat app the event came from. Recorded, never enforced. */
   app_id?: string | null;
   /** On a TRANSFER, the ids the purchases were taken from, and the ids they went to. A TRANSFER names no app_user_id. */
@@ -504,8 +541,17 @@ export async function applyRevenueCatEvent(
       last_event: type,
       updated_at: new Date().toISOString(),
   };
+  // WHAT KIND OF PERIOD IT IS, so a free trial is known for one (it cannot be shared: billing/planShare.ts). Written only when
+  // the event says: an event that names no period leaves what the row already holds. An introductory period priced at nothing
+  // is a trial by another name.
+  const period = String(ev.period_type ?? "").trim().toUpperCase();
+  if (period) row.period = freePlanOf({ period, price: ev.price }) === "trial" ? "TRIAL" : period;
   let { error } = await sb.from("entitlements").upsert(row, { onConflict: "user_id" });
-  // A database without the `product` column yet (migration 0056) still records the purchase.
+  // A database without the `period` column yet (migration 0144), or without `product` (0056), still records the purchase.
+  if (error && /\bperiod\b/i.test(error.message)) {
+    delete row.period;
+    ({ error } = await sb.from("entitlements").upsert(row, { onConflict: "user_id" }));
+  }
   if (error && /product/i.test(error.message)) {
     delete row.product;
     ({ error } = await sb.from("entitlements").upsert(row, { onConflict: "user_id" }));

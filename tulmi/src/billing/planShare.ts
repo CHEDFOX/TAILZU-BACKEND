@@ -17,6 +17,9 @@
  *
  * THE RULE, in full:
  *
+ *   - ONLY A PAID PLAN IS SHARED. A free trial, a subscription not yet charged, or a plan that was given is its holder's own
+ *     and nobody else's (`hasPaidPlan`, `mustHavePlanToShare`): it cannot be shared, a promise made on it comes due when it is
+ *     paid, and people already on the plan draw on their own until then.
  *   - Their own live entitlement ALWAYS wins. `payerFor` only looks at plan_shares when the person has no entitlement of their own.
  *   - A person may be on at most ONE plan. The table's key is (owner_id, member_id), which only stops the same pair twice, so the
  *     single-plan rule is enforced here, in `shareWith`.
@@ -34,7 +37,7 @@ import { randomUUID } from "node:crypto";
 import { supabase } from "../auth/supabase.js";
 import { getConfig } from "../config.js";
 import { heldFreeUse } from "../you/usage.js";
-import { getEntitlement, onEntitlementChange } from "./entitlements.js";
+import { getEntitlement, onEntitlementChange, type FreePlan } from "./entitlements.js";
 
 // ===================================================================== the switch
 
@@ -234,8 +237,10 @@ async function resolvePayer(userId: string): Promise<Payer> {
   const row = await planShareStore().shareOf(userId).catch(() => null);
   if (!row || row.ownerId === userId) return self;
   // The owner's plan must be LIVE. Lapsed, the row stays and simply stops resolving, so renewing brings everyone back.
+  // And PAID FOR: a free trial, or a plan the owner was given, is never drawn on by anybody else (section 2a). The row stays,
+  // as for a lapsed plan, and resolves again the moment the plan is paid.
   const theirs = await getEntitlement({ id: row.ownerId }).catch(() => null);
-  if (!theirs?.active || heldFreeUse(row.ownerId)) return self;
+  if (!theirs?.active || theirs.free || heldFreeUse(row.ownerId)) return self;
   return { userId: row.ownerId, sharedFrom: { userId: row.ownerId, name: await ownerName(row.ownerId) } };
 }
 
@@ -280,6 +285,36 @@ export class PlanShareError extends Error {
 /** Does this person have a live plan of their own? The only thing about another person's billing anything here ever says. */
 export async function hasOwnPlan(userId: string): Promise<boolean> {
   return !!(await getEntitlement({ id: userId }).catch(() => null))?.active;
+}
+
+/**
+ * ONLY A PLAN THAT WAS PAID FOR CAN BE SHARED (docs/plan-share.md section 2a). Free use is each person's own: the free plan's
+ * month was never shareable (there is no plan to share), and neither is a plan that is live without having been paid for: a
+ * store's free trial, a Razorpay subscription not yet charged, or access that was given rather than bought. Without this a free
+ * week could be handed to any number of people, which is free use with no ceiling.
+ */
+export async function hasPaidPlan(userId: string): Promise<boolean> {
+  const e = await getEntitlement({ id: userId }).catch(() => null);
+  return !!e?.active && !e.free;
+}
+
+/** Their own live plan is a free one (a trial, or given): which. Undefined with a paid plan, and with none. */
+export async function freePlanOn(userId: string): Promise<FreePlan | undefined> {
+  const e = await getEntitlement({ id: userId }).catch(() => null);
+  return e?.active ? e.free : undefined;
+}
+
+/** What someone whose own plan is free is told when they try to share it. Never a price, and never anybody else's billing. */
+export const FREE_PLAN_LINE: Readonly<Record<FreePlan, string>> = {
+  trial: "A free trial can't be shared. You can share your plan once it has been paid for.",
+  gift: "A plan you were given free can't be shared. Only a plan you pay for can be.",
+};
+
+/** Refuses unless this person has a paid plan to share: `no_plan` with none, `free_plan` with one that was not paid for. */
+export async function mustHavePlanToShare(userId: string, none = "You don't have a plan to share yet."): Promise<void> {
+  const e = await getEntitlement({ id: userId }).catch(() => null);
+  if (!e?.active) throw new PlanShareError("no_plan", none, 409);
+  if (e.free) throw new PlanShareError("free_plan", FREE_PLAN_LINE[e.free], 409);
 }
 
 /**
@@ -369,7 +404,8 @@ export async function settlePromisedAsks(ownerId: string, now = Date.now()): Pro
   if (!planShareOn(ownerId)) return 0;
   let n = 0;
   try {
-    if (!(await hasOwnPlan(ownerId))) return 0;
+    // Paid, not merely live: a promise made on a free trial comes due when the trial's first payment lands, not when it starts.
+    if (!(await hasPaidPlan(ownerId))) return 0;
     for (const a of await planShareStore().asksForOwner(ownerId, ["promised"])) {
       try {
         await shareWith(ownerId, a.askerId, now);

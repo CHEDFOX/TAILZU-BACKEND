@@ -38,8 +38,10 @@ export interface PlanShareAsk { id: string; askerId: string; name: string; about
  * shared/types/api.ts; this copy is what the screens are built against, and the two are structurally the same.
  */
 export interface PlanShareView {
-  /** I have a plan of my own, so I have something to share. */
+  /** I have a plan of my own that was paid for, so I have something to share. Free use is never shared. */
   canShare: boolean;
+  /** My own plan is live but free (a trial, or given): it cannot be shared, and I do not ask for anybody else's. */
+  freePlan?: "trial" | "gift";
   /** The people on my plan. */
   members: PlanShareMember[];
   /** Set when I am on someone else's plan instead. */
@@ -106,6 +108,7 @@ export function cleanShare(v: unknown): PlanShareView | undefined {
   const asked = r.asked && typeof r.asked === "object" ? (r.asked as Record<string, unknown>) : null;
   return {
     canShare: r.canShare === true,
+    ...(r.freePlan === "trial" || r.freePlan === "gift" ? { freePlan: r.freePlan } : {}),
     members: (Array.isArray(r.members) ? r.members : []).map((m) => {
       const x = (m ?? {}) as Record<string, unknown>;
       return { userId: str(x.userId), name: str(x.name) || "Someone", usedPct: num(x.usedPct) };
@@ -184,8 +187,10 @@ const say = (message: string): ActionSpec => ({ kind: "sequence", actions: [{ ki
  */
 export function planAskNeeds(o: {
   asks: readonly PlanShareAsk[];
-  /** I have a plan of my own, so I can say yes right now. */
+  /** I have a plan of my own that was paid for, so I can say yes right now. */
   canShare: boolean;
+  /** My plan is a free trial, or was given: it cannot be shared until one is paid for (billing/planShare.ts). */
+  freePlan?: "trial" | "gift";
   /** How much of my month is still there, 0-100. Only ever my own number. */
   monthLeftPct: number;
   botName: string;
@@ -199,11 +204,18 @@ export function planAskNeeds(o: {
         { label: "Share my plan", kind: "primary", action: answer(a.id, "share", say(`${name} is on your plan`)) },
         { label: "Not now", kind: "secondary", action: answer(a.id, "decline", say("Left it")) },
       ]
-      : [
-        // The promise is written first, then the plans screen opens: the share is waiting the moment the payment lands.
-        { label: "See plans and share", kind: "primary", action: answer(a.id, "promise", { kind: "navigate", screenId: SCREENS.plans }) },
-        { label: "Not now", kind: "secondary", action: answer(a.id, "decline", say("Left it")) },
-      ];
+      : o.freePlan === "trial"
+        ? [
+          // A free trial is not shared. The promise is written, and it comes due by itself when the trial's first payment lands:
+          // there is nothing to buy and no screen to open.
+          { label: "Share when it's paid", kind: "primary", action: answer(a.id, "promise", say(`${name} goes on your plan once it's paid for`)) },
+          { label: "Not now", kind: "secondary", action: answer(a.id, "decline", say("Left it")) },
+        ]
+        : [
+          // The promise is written first, then the plans screen opens: the share is waiting the moment the payment lands.
+          { label: "See plans and share", kind: "primary", action: answer(a.id, "promise", { kind: "navigate", screenId: SCREENS.plans }) },
+          { label: "Not now", kind: "secondary", action: answer(a.id, "decline", say("Left it")) },
+        ];
     return {
       id: `planshare:${a.id}`, bot: PLAN_SHARE_BOT, botName: o.botName, color: o.color,
       question: `${name} is asking for your plan`,
@@ -211,7 +223,11 @@ export function planAskNeeds(o: {
         ? (a.about
           ? `So ${name} can work on ${a.about}. They'd use the same month as you — ${left}% left.`
           : `${name} would use the same month as you — ${left}% of it is left.`)
-        : `You are on Free. Getting a plan puts ${name} on it the moment it is paid, and you keep it.`,
+        : o.freePlan === "trial"
+          ? `You're on a free trial, and a free trial can't be shared. ${name} goes on your plan the moment it is paid for.`
+          : o.freePlan === "gift"
+            ? `Your plan was given to you free, so it can't be shared. A plan you pay for puts ${name} on it the moment it is paid.`
+            : `You are on Free. Getting a plan puts ${name} on it the moment it is paid, and you keep it.`,
       choices,
       at: a.at,
     };

@@ -57,6 +57,12 @@ function stopSharing(name: string, memberId: string, path: string): Node {
   return quietButton("Stop sharing", sure, { size: "md" });
 }
 
+/** Why a plan that is live but free is not shared, under "Sharing your plan" (billing/planShare.ts FREE_PLAN_LINE says the same). */
+export const FREE_PLAN_SHARE_LINE: Readonly<Record<"trial" | "gift", string>> = {
+  trial: "A free trial can't be shared. You can share your plan once it has been paid for.",
+  gift: "A plan you were given free can't be shared. Only a plan you pay for can be.",
+};
+
 /** The state Plan and billing needs for the two-tap confirms: one per person on the plan. */
 export const sharingState = (share: PlanShareView | undefined): Record<string, unknown> => ({
   leaveSure: false,
@@ -71,6 +77,10 @@ export const sharingState = (share: PlanShareView | undefined): Record<string, u
  * else's — that last one is the card above instead.
  */
 export function sharingSection(ctx: BotsCtx, share: PlanShareView | undefined): Node[] {
+  // A plan that is live but free (a trial, or given) is not shared: one quiet line says so, where "Share with someone" would be.
+  if (share && !share.canShare && !share.on && share.freePlan) {
+    return [col([sectionLabel("Sharing your plan"), meta(FREE_PLAN_SHARE_LINE[share.freePlan], { size: 12, lines: 3 })], { gap: 8 })];
+  }
   if (!share || !share.canShare || share.on) return [];
   const rows: Node[] = [
     ...share.members.map((m, i) => listRow({
@@ -140,7 +150,8 @@ export function leaveButton(ctx: BotsCtx, share: PlanShareView | undefined, o: {
  * else and is used for nothing but deciding whether to draw this button (spec §8).
  */
 export const canAskForPlan = (share: PlanShareView | undefined): boolean =>
-  !!share && !share.canShare && !share.on && !share.asked && share.people.some((p) => p.hasPlan);
+  // Not someone whose own plan is live but free (a trial, or given): they have a plan, and the ask would be refused.
+  !!share && !share.canShare && !share.freePlan && !share.on && !share.asked && share.people.some((p) => p.hasPlan);
 
 /** "Ask someone to share theirs". It opens the list of people who have one; it never shows money. */
 export const askSomeoneButton = (kind: "primary" | "secondary", o: { wide?: boolean; size?: "md" | "lg" } = {}): Node =>

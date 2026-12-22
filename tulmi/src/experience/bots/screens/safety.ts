@@ -77,7 +77,8 @@ function planShareRow(p: Person, share: PlanShareView | undefined): Node[] {
       }),
     })];
   }
-  if (!share.canShare && !share.on && them.hasPlan) {
+  // Not while my own plan is a free one (a trial, or given): I have a plan, so I do not ask for somebody else's.
+  if (!share.canShare && !share.freePlan && !share.on && them.hasPlan) {
     // Already asked: the row says so rather than letting the same ask go twice.
     if (share.asked?.ownerId === p.userId) return [listRow({ label: "Asked for their plan", sub: "Waiting for their answer", left, chevron: false })];
     return [listRow({

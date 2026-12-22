@@ -441,6 +441,9 @@ export async function razorpayEntitlement(userId: string): Promise<Entitlement |
     expiresAt: live.period_end ? String(live.period_end) : undefined,
     store: "razorpay",
     renews: live.cancel_at_period_end !== true && String(live.status) !== "cancelled",
+    // Authenticated and not yet charged (the mandate is set up; a start date in the future is Razorpay's trial): live, and
+    // nothing has been paid. It cannot be shared until the first charge lands (billing/planShare.ts).
+    ...(String(live.status) === "authenticated" ? { free: "trial" as const } : {}),
   };
 }
 

@@ -14,6 +14,9 @@
  *
  *   - Spaces only. A plan can be shared with, or asked from, someone the person already shares a space with and nobody else: no
  *     email field, no link, no code, so a plan can never be handed to a stranger. Nobody across a block, either way round.
+ *   - Only a plan that was PAID FOR is shared. Free use is each person's own: with no plan there is nothing to share
+ *     (`no_plan`), and a plan that is live without having been paid for (a free trial, a subscription not yet charged, a plan
+ *     that was given) is refused as `free_plan`, in plain words. A promise made on one comes due when it is paid.
  *   - Their own plan always wins, so someone who has one is never put on another's, and never asks for one.
  *   - One plan a person. "They are already on a plan." — never whose: that is a fact about two other people's money.
  *   - A held account (abuse prevention, docs/trust.md §actions) may neither share, be shared with, nor ask, and is told nothing
@@ -25,7 +28,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PlanShareView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import {
-  answerAsk, askById, askFor, asksWaitingFor, hasOwnPlan, installPlanShareNames, installSharedTold, membersOn, myOpenAsk,
+  answerAsk, askById, askFor, asksWaitingFor, freePlanOn, hasOwnPlan, hasPaidPlan, installPlanShareNames, installSharedTold, membersOn, mustHavePlanToShare, myOpenAsk,
   payerFor, PlanShareError, planShareOn, planShareSwitchOn, shareOf, shareWith, stopSharing, withdrawAsk,
 } from "../../billing/planShare.js";
 import { installPlanShareAnswer } from "../../billing/planShareActs.js";
@@ -129,9 +132,11 @@ export function registerPlanShareRoutes(
 
   /** Everything the sharing screens draw, from one read. */
   const view = async (userId: string): Promise<PlanShareView> => {
-    const [around, canShare, rows, payer, waiting, mine] = await Promise.all([
+    const [around, canShare, freePlan, rows, payer, waiting, mine] = await Promise.all([
       peopleAround(spaces, blocks, userId),
-      hasOwnPlan(userId),
+      // Only a plan that was paid for can be shared (billing/planShare.ts): a free trial or a given plan is not one to share.
+      hasPaidPlan(userId),
+      freePlanOn(userId),
       membersOn(userId),
       payerFor(userId),
       asksWaitingFor(userId),
@@ -156,6 +161,9 @@ export function registerPlanShareRoutes(
 
     const out: PlanShareView = {
       canShare,
+      // My own plan is live and free (a trial, or given): the screens say why it cannot be shared, and never offer to ask
+      // somebody else for theirs, because I have one.
+      ...(freePlan ? { freePlan } : {}),
       members,
       people,
       // An ask from someone no longer in any of my spaces is not shown: the connection that allowed it has gone.
@@ -207,7 +215,7 @@ export function registerPlanShareRoutes(
     // Answered, promised or taken back already: the button answers nothing a second time.
     if (ask.state !== "waiting") throw new PlanShareError("not_waiting", "That was already answered.", 409);
     if (decision === "decline") { await answerAsk(ask, "decline", now()); return { state: "declined" }; }
-    if (!(await hasOwnPlan(userId))) throw new PlanShareError("no_plan", "You don't have a plan to share yet. Open X0 to get one.", 409);
+    await mustHavePlanToShare(userId, "You don't have a plan to share yet. Open X0 to get one.");
     await reachable(userId, ask.askerId);
     if (await hasOwnPlan(ask.askerId)) throw new PlanShareError("has_plan", "They already have a plan of their own.", 409);
     await answerAsk(ask, "share", now());
@@ -220,7 +228,7 @@ export function registerPlanShareRoutes(
   app.get(`${AREA}/plan/share`, RL, run(async (user) => view(user.id)));
 
   app.post(`${AREA}/plan/share`, RL, run(async (user, req) => {
-    if (!(await hasOwnPlan(user.id))) throw new PlanShareError("no_plan", "You don't have a plan to share yet.", 409);
+    await mustHavePlanToShare(user.id);
     const raw = body(req).memberIds;
     const ids = [...new Set((Array.isArray(raw) ? raw : []).map((v) => String(v ?? "").trim()).filter(Boolean))].slice(0, SHARE_AT_ONCE);
     if (!ids.length) throw new PlanShareError("bad_request", "Choose someone to share with.");
@@ -283,7 +291,7 @@ export function registerPlanShareRoutes(
       throw new PlanShareError("bad_request", 'decision is "share", "promise" or "decline".');
     }
     if (decision === "share") {
-      if (!(await hasOwnPlan(user.id))) throw new PlanShareError("no_plan", "You don't have a plan to share yet.", 409);
+      await mustHavePlanToShare(user.id);
       await reachable(user.id, ask.askerId);
       if (await hasOwnPlan(ask.askerId)) throw new PlanShareError("has_plan", "They already have a plan of their own.", 409);
     }

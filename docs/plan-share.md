@@ -51,6 +51,50 @@ export function payerFor(userId: string): Promise<Payer>;
 `payerNow(userId)` is the same answer with no round trip, for the one caller that cannot await (`Spending.record`); it returns
 null when the answer is not cached yet, and the caller falls back to `payerFor`.
 
+### 2a. Only a plan that was paid for is shared (22 Dec)
+
+> "when some users share plans — the free usage cannot be used in the sharing (only real plan can be used in the sharing)"
+
+**Free use is each person's own.** The free plan's month was never shareable: with no plan there is nothing to share
+(`no_plan`). But "has a plan" meant "has a live entitlement", and a plan can be live without anybody having paid for it. Such
+a plan could be shared with any number of people, which is free use with no ceiling: one free week, handed to thirty.
+
+A live plan is **free** (`Entitlement.free`, `billing/entitlements.ts freePlanOf`) when it is:
+
+| | How it is known |
+|---|---|
+| `trial` — the store's free trial, or an introductory period priced at nothing | RevenueCat's `period_type` (`TRIAL`; `INTRO` with `price` 0), kept in `entitlements.period` (migration `0144_entitlement_period.sql`), and read off the subscriber when RevenueCat is asked directly |
+| `trial` — a Razorpay subscription authenticated and not yet charged (a start date in the future is Razorpay's trial) | its status, `authenticated` (`billing/razorpay.ts`) |
+| `gift` — access that was given rather than bought | a `PROMOTIONAL` period or the promotional store, or RevenueCat's temporary grant while a purchase cannot yet be checked with the store |
+
+Everything else is paid, including a paid introductory price and a prepaid period. A sandbox or test-mode purchase counts
+where it is let in at all (`REVENUECAT_ALLOW_SANDBOX`, Razorpay's test keys): that is the owner saying test purchases are
+plans for now, and sharing could not be tried before launch otherwise.
+
+A free plan is its holder's own in every way but one:
+
+* **It still wins for them** (`hasOwnPlan`): they are metered on it, nobody can put them on another plan, and they do not ask
+  for one (`has_plan`).
+* **It cannot be shared** (`hasPaidPlan`, `mustHavePlanToShare`): from the screen, from an ask's card and from the ask's
+  notification the answer is 409 `free_plan`, in plain words and with no price: *"A free trial can't be shared. You can share
+  your plan once it has been paid for."* or *"A plan you were given free can't be shared. Only a plan you pay for can be."*
+* **A promise made on it comes due when it is paid**, not when it goes live (`settlePromisedAsks`): the trial's first payment
+  is a grant like any other, and the share is there with nothing pressed (section 6).
+* **People already on the plan draw on their own while it is free** (`resolvePayer`): an owner whose paid plan lapsed and who
+  starts a trial carries nobody on it. The rows stay, as for a lapsed plan, and everyone is back the moment it is paid.
+
+The view says it (`PlanShareView.freePlan`: `"trial"` or `"gift"`, absent with a paid plan and with none), and the screens
+follow: `canShare` is false, so there is no "Share with someone"; one quiet line under **Sharing your plan** says why; an
+ask's card reads "You're on a free trial, and a free trial can't be shared. Mom goes on your plan the moment it is paid for."
+with **Share when it's paid** (the promise, and no plans screen: there is nothing to buy); and someone whose own plan is free
+is not offered "Ask someone to share theirs", because they have one.
+
+**The migration.** `0144_entitlement_period.sql` adds `entitlements.period`. Null on every row that exists, which reads as
+paid: nobody already sharing is cut off by it. The server writes the column only when it is there (it retries without it), so
+it runs before the migration is applied; **until it is, a store's free trial cannot be told from a paid month**, and only a
+given plan and an uncharged Razorpay subscription are refused. Whether the stores' products carry a trial at all is the
+plans screen's `trialDays`.
+
 ---
 
 ## 3. Where the resolution happens, and why it cannot be forgotten
@@ -133,7 +177,8 @@ Every one of them refuses politely:
 * **`PLAN_SHARE` off** (or the account is not in `PLAN_SHARE_USERS`, when that list names anyone) → 404 `plan_share_off`.
 * **The two share no space** → 403 `not_connected`, *"You can only share with people you share a space with."*
 * **The asker already has a plan** → 409 `has_plan`. **The target is already on one** → 409 `already_shared`, *"They are already
-  on a plan."*, never whose. **The sharer has none** → 409 `no_plan`.
+  on a plan."*, never whose. **The sharer has none** → 409 `no_plan`. **The sharer's plan is live but was not paid for** (a free
+  trial, a plan that was given) → 409 `free_plan` (section 2a).
 * **Either account is held by signals** (`trust/actions.ts` `heldFreeUse`) → 403 `not_now`, *"That can't be done right now. Try
   again later."* — and nothing anywhere says why.
 * **"Not now" is quiet**: the asker is told only that nothing is waiting, never a reason, and the same person cannot be asked
@@ -190,6 +235,8 @@ button, buys a plan, and the share they promised is waiting when the payment lan
 * **Whose plan somebody is on is never told to anyone but them.** "They are already on a plan." names nobody.
 * **A held account may neither share, be shared with, nor ask**, and is told nothing about why.
 * **Two plans at once is impossible**, and a member's own plan always wins over a shared one.
+* **Free use is never shared.** Not the free plan's month, and not a plan that is live without having been paid for
+  (section 2a).
 
 ---
 
@@ -203,5 +250,6 @@ button, buys a plan, and the share they promised is waiting when the payment lan
 Both in `tulmi/src/config.ts` and `tulmi/.env.example`, in the shape of the other `*_USERS` settings. The tables are
 migration 0096; with the switch on and the tables missing, every route answers politely and `payerFor` answers "themselves".
 
-Tested in `tulmi/tests/plan-share.test.ts` (the notification's two buttons included) and `tulmi/tests/widgets.test.ts` (the
-item and the push that carries it).
+Tested in `tulmi/tests/plan-share.test.ts` (the notification's two buttons included), `tulmi/tests/plan-share-paid.test.ts`
+(only a paid plan is shared: which plans are free, the refusals, the promise coming due when it is paid, people on a plan
+while it is free, the screens) and `tulmi/tests/widgets.test.ts` (the item and the push that carries it).

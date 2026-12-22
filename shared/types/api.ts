@@ -91,8 +91,11 @@ export interface PersonLookView { seed: string; avatar: string; color: string }
  * anyone but them.
  */
 export interface PlanShareView {
-  /** I have a live plan of my own, so I have something to share. */
+  /** I have a live plan of my own THAT WAS PAID FOR, so I have something to share. Free use is never shared. */
   canShare: boolean;
+  /** My own plan is live but free (a store's free trial or a subscription not yet charged, or a plan I was given): it cannot be
+   *  shared, and I have no need to ask for anybody else's. Absent with a paid plan, and with none. */
+  freePlan?: "trial" | "gift";
   /** People on my plan, with how much of this month each of them has used (0–1 as a percentage, 0–100, rounded). */
   members: Array<{ userId: string; name: string; usedPct: number; look?: PersonLookView }>;
   /** Set when I am on someone else's plan: whose, since when, how much of the month everyone on it has used, and how much is mine. */
