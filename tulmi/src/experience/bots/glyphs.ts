@@ -135,7 +135,7 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *   notes             A written page with a pencil lying across its corner: what was said, written up.
  *   compose           An envelope with the same pencil across its corner: write an email.
  *   settings          A cog, solid, its middle cut out.
- *   addDomain         A globe with a plus at its shoulder: another domain.
+ *   addDomain         A globe in line with a plus on a solid round at its foot: another domain.
  *
  * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
@@ -210,9 +210,11 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
     ];
     case "settings": return [solid(COG, 1.6), dot(12, 12, 2.9, ground)];
     case "addDomain": return [
-      dot(10.6, 13.4, 8), cut("M3 13.4h15.2", 1.4), cut("M10.6 5.6c-3.4 2.6-3.4 13 0 15.6M10.6 5.6c3.4 2.6 3.4 13 0 15.6", 1.4),
-      // The plus stands off the globe on a round of the ground's colour.
-      dot(18.6, 5.6, 5.2, ground), line("M18.6 2.6v6M15.6 5.6h6", { strokeWidth: 2.2 }),
+      // The globe in line, large and centred: its ring, its equator, one meridian each way.
+      line("M11 2.8a8.2 8.2 0 1 0 0 16.4a8.2 8.2 0 1 0 0-16.4z", { strokeWidth: 1.9 }),
+      line("M2.8 11h16.4M11 2.8c-3.6 2.6-3.6 13.8 0 16.4M11 2.8c3.6 2.6 3.6 13.8 0 16.4", { strokeWidth: 1.6 }),
+      // The plus on a solid round at its foot, standing off the globe on a rim of the ground's colour.
+      dot(18.4, 18.4, 6.2, ground), dot(18.4, 18.4, 4.6), cut("M18.4 16v4.8M16 18.4h4.8", 1.9),
     ];
     case "notes": return [
       solid(NOTE_PAGE, 0.6), cut(NOTE_LINES, 1.5),
