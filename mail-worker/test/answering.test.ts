@@ -133,3 +133,17 @@ test("turned off, every reply waits for a person again; an address the AI is off
   await call("PATCH", `/v1/o/${A}/businesses/${id}/addresses/${support.id}`, { aiMode: "off" });
   assert.deepEqual((await call("PUT", at(), { auto: true })).json.business.addresses.map((a: any) => a.aiMode), ["send", "off"]);
 });
+
+test("an address is added with the name it sends as: a word before the business's name, after it, or neither", async () => {
+  const names = async () => Object.fromEntries(((await call("GET", `/v1/o/${A}/businesses/${id}`)).json.business.addresses as any[]).map((a) => [a.email, a.displayName]));
+  await call("POST", `/v1/o/${A}/businesses/${id}/addresses`, { local: "sales", nameBefore: "Sales" });
+  await call("POST", `/v1/o/${A}/businesses/${id}/addresses`, { local: "billing", nameAfter: "Billing" });
+  await call("POST", `/v1/o/${A}/businesses/${id}/addresses`, { local: "press", nameBefore: "  ", nameAfter: "" });
+  assert.deepEqual(await names(), { "hello@shop.test": "", "support@shop.test": "", "sales@shop.test": "Sales Leaf & Co", "billing@shop.test": "Leaf & Co Billing", "press@shop.test": "" });
+  // Changed the same way; emptied, it sends as the business again.
+  const sales = (await call("GET", `/v1/o/${A}/businesses/${id}`)).json.business.addresses.find((a: any) => a.email === "sales@shop.test");
+  await call("PATCH", `/v1/o/${A}/businesses/${id}/addresses/${sales.id}`, { nameBefore: "", nameAfter: "Orders" });
+  assert.equal((await names())["sales@shop.test"], "Leaf & Co Orders");
+  await call("PATCH", `/v1/o/${A}/businesses/${id}/addresses/${sales.id}`, { nameBefore: "", nameAfter: "" });
+  assert.equal((await names())["sales@shop.test"], "");
+});

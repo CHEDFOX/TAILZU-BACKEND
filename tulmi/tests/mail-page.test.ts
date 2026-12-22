@@ -395,7 +395,7 @@ describe("the mail bot's page", () => {
     expect(navTo(p.every(), "bots.mail.dns")).toHaveLength(1);
   });
 
-  it("shows the folders as one row of chips, with what is unread, and Write as a small + in the head", async () => {
+  it("has one row to switch with: the domain in a pill, then All mail, each address by its name and Sent and more, with what is unread", async () => {
     const folders = [
       { key: "inbox", id: "in", name: "Inbox", role: "inbox", kind: "system", unread: 3, total: 40 },
       { key: "main", id: "in", name: "Hello", role: null, kind: "address", unread: 0, total: 0, email: "hello@leafandco.in" },
@@ -404,13 +404,18 @@ describe("the mail bot's page", () => {
     ];
     const p = await build({ overview, runs, folders, api: withMail });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toEqual(expect.arrayContaining(["All mail · 3", "Hello", "Support · 2", "Sent and more"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["leafandco.in", "All mail · 3", "hello@", "support@ · 2", "Sent and more"]));
+    // One row: the domain's pill is in the same line as the rest.
+    const has = (n: Node, t: string) => walk(n).some((x) => String(x.props?.content) === t);
+    const line = p.nodes.filter((n) => (n.children ?? []).some((c) => has(c, "All mail · 3")) && (n.children ?? []).some((c) => has(c, "leafandco.in"))).at(-1)!;
+    expect(line).toBeDefined();
+    expect((line.children ?? []).length).toBe(5);
     const opens = navTo(p.every(), "bots.mail.inbox").map((a) => (a as { params: Record<string, string> }).params.folder);
     expect(opens).toEqual(expect.arrayContaining(["inbox", "main", "f-sup", "sent"]));
     expect(navTo(p.every(), "bots.mail.compose").length).toBeGreaterThan(0);
     // One address alone has no chip of its own: All mail is its mail.
     const one = await build({ overview, runs, folders: [folders[0], folders[1], folders[3]], api: withMail });
-    expect(one.texts).not.toContain("Hello");
+    expect(one.texts).not.toContain("hello@");
   });
 
   it("opens All mail and Sent even when the folders couldn't be read", async () => {
@@ -419,13 +424,23 @@ describe("the mail bot's page", () => {
     expect(p.texts).toContain("Your mail couldn't be read just now. Pull to try again.");
   });
 
-  it("shows a chip per domain only when there are several; another is added in Settings", async () => {
+  it("the domain's pill opens the domains, a tap to switch, and Add a domain; with one domain it is there all the same", async () => {
     const two = { ...overview, businesses: [BIZ(), BIZ({ id: "tea-house", name: "Tea House", domain: "teahouse.in", email: "hello@teahouse.in" })] };
     const p = await build({ overview: two, runs, api: withMail });
-    expect(p.texts).toEqual(expect.arrayContaining(["leafandco.in", "teahouse.in"]));
+    expect(p.lint).toEqual([]);
+    expect(p.state.mdMenu).toBe(false);
+    const menu = p.nodes.find((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify({ truthy: "mdMenu" }) && walk(n).some((x) => String(x.props?.content) === "Add a domain"))!;
+    const words = walk(menu).filter((n) => n.type === "Text").map((n) => String(n.props?.content));
+    expect(words).toEqual(expect.arrayContaining(["leafandco.in", "hello@leafandco.in", "teahouse.in", "Add a domain"]));
+    // The other domain is a tap away; the one shown only shuts the menu; Add a domain starts a new business.
+    const goes = walk(menu).flatMap((n) => Object.values(n.on ?? {})).map((a) => JSON.stringify(a));
+    expect(goes.some((a) => a.includes('"b":"tea-house"') && a.includes('"replace":true'))).toBe(true);
+    expect(goes.some((a) => a.includes('"b":"leaf-co"'))).toBe(false);
+    expect(goes.some((a) => a.includes('"add":"1"'))).toBe(true);
+    // The pill opens and shuts it.
+    expect(JSON.stringify(p.s)).toContain(JSON.stringify({ kind: "condition", if: { truthy: "mdMenu" }, then: { kind: "setState", path: "mdMenu", value: false }, else: { kind: "setState", path: "mdMenu", value: true } }));
     const one = await build({ overview, runs, api: withMail });
-    expect(one.texts).not.toContain("leafandco.in");
-    expect(one.texts).not.toContain("Add a domain");
+    expect(one.texts).toEqual(expect.arrayContaining(["leafandco.in", "Add a domain"]));
   });
 
   it("draws in the window too", async () => {
@@ -574,7 +589,9 @@ describe.each(["phone", "desktop"] as const)("the mail page for a space's admin 
   it("gives every business its chip: own by its domain, a member's with the owner's first name, a handler's with the first address and +N", async () => {
     const p = await build({ client, overview: { businesses: [mine, theirs, given], waiting: [], today: ZERO }, params: { b: "leaf-co" } });
     expect(p.lint).toEqual([]);
+    // In the switcher's menu, and the one shown in its pill.
     expect(p.texts).toEqual(expect.arrayContaining(["mine.in", "Ravi · leafandco.in", "Meera · orders@teahouse.in +2"]));
+    expect(p.texts.filter((t) => t === "Ravi · leafandco.in")).toHaveLength(2);
     expect(p.texts).not.toContain("leafandco.in");
   });
 
@@ -608,7 +625,9 @@ describe.each(["phone", "desktop"] as const)("the mail page for a space's admin 
     expect(p.texts).not.toEqual(expect.arrayContaining(["All mail"]));
     expect(p.texts).not.toContain("Sent and more");
     expect(p.texts).not.toContain("Last 24 hours");
-    expect(p.texts).toEqual(expect.arrayContaining(["Orders · 4", "Help"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["orders@ · 4", "help@"]));
+    // A handler adds no domain from someone else's mail.
+    expect(p.texts).not.toContain("Add a domain");
     // Their list is their first address's mail: they have no All mail.
     expect(p.calls.some((c) => c.path === "/v1/mail/businesses/tea-co/messages?folder=f-o")).toBe(true);
     const opens = navTo(p.every(), "bots.mail.inbox").map((a) => (a as { params: Record<string, string> }).params.folder);

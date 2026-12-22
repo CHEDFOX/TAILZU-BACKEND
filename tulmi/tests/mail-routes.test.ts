@@ -175,6 +175,11 @@ describe("the mail bot", () => {
 
   it("passes on who the business answers by itself: read, and changed with only the fields it takes", async () => {
     const { a, calls } = await app();
+    // (And an address added with the two words of the name it sends as.)
+    await a.inject({ method: "POST", url: "/v1/mail/businesses/leaf-co/addresses", payload: { local: "billing", nameBefore: "", nameAfter: "Billing", aiMode: "send" } });
+    expect(calls.splice(0).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "POST", path: "/businesses/leaf-co/addresses", body: { local: "billing", nameBefore: "", nameAfter: "Billing" } },
+    ]);
     await a.inject({ method: "GET", url: "/v1/mail/businesses/leaf-co/answering" });
     await a.inject({ method: "PUT", url: "/v1/mail/businesses/leaf-co/answering", payload: { auto: true, to: "selected", add: "asha@customer.test", owner: "someone-else", model: "big" } });
     await a.inject({ method: "PUT", url: "/v1/mail/businesses/leaf-co/answering", payload: { remove: "asha@customer.test" } });

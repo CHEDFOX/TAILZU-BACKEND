@@ -8,8 +8,8 @@
  *   PATCH  /v1/o/:owner/businesses/:id                      { name?, signature?, dailyUsd? }
  *   DELETE /v1/o/:owner/businesses/:id                      the business and its mailbox (its mail goes with it)
  *   GET    /v1/o/:owner/businesses/:id/dns                  the records to add at the domain's DNS, each checked live
- *   POST   /v1/o/:owner/businesses/:id/addresses            { local, label? }
- *   PATCH  /v1/o/:owner/businesses/:id/addresses/:aid       { label?, aiMode?, displayName?, autoReply? }
+ *   POST   /v1/o/:owner/businesses/:id/addresses            { local, label?, nameBefore?, nameAfter? }: the two words round the business's name it sends as
+ *   PATCH  /v1/o/:owner/businesses/:id/addresses/:aid       { label?, aiMode?, displayName? | nameBefore?, nameAfter?, autoReply? }
  *   DELETE /v1/o/:owner/businesses/:id/addresses/:aid
  *   GET    /v1/o/:owner/businesses/:id/brief                { profile, saved }: what the AI knows and how it writes; saved once a person kept one
  *   PUT    /v1/o/:owner/businesses/:id/brief                { profile }
@@ -136,11 +136,11 @@ export async function x0Routes(app: FastifyInstance) {
 
   app.post("/v1/o/:owner/businesses/:id/addresses", route(async (req) => {
     const b = body(req);
-    return { business: view(await addAddress(business(req).id, { local: b.local, label: b.label })) };
+    return { business: view(await addAddress(business(req).id, { local: b.local, label: b.label, nameBefore: b.nameBefore, nameAfter: b.nameAfter })) };
   }));
   app.patch("/v1/o/:owner/businesses/:id/addresses/:aid", route(async (req) => {
     const b = body(req);
-    return { business: view(await updateAddress(business(req).id, Number(params(req).aid), { label: b.label, aiMode: b.aiMode, displayName: b.displayName, autoReply: b.autoReply })) };
+    return { business: view(await updateAddress(business(req).id, Number(params(req).aid), { label: b.label, aiMode: b.aiMode, displayName: b.displayName, autoReply: b.autoReply, nameBefore: b.nameBefore, nameAfter: b.nameAfter })) };
   }));
   app.delete("/v1/o/:owner/businesses/:id/addresses/:aid", route(async (req) => ({ business: view(await removeAddress(business(req).id, Number(params(req).aid))) })));
 

@@ -19,11 +19,11 @@
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, C, card, chip, chips, meta, notice, primaryButton, secondaryButton, quietButton, listCard, listRow,
-  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE, canScroll, scrollBox,
+  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE, canScroll, scrollBox, mark,
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
-import { mailField } from "./mailCards.js";
+import { addBusiness, mailField } from "./mailCards.js";
 import {
   accessOf, bizParam, firstName, listOf, MAIL, type MailAddressView, type MailAnswering, type MailBusinessView, type MailContact, type MailOverview,
   type MailPerson, MODE_WORDS, type RuleView,
@@ -45,6 +45,50 @@ function addressLine(a: MailAddressView): string {
     who.length ? `${listOf(who)} ${who.length > 1 ? "answer" : "answers"} it` : ""].filter(Boolean).join(" · ");
 }
 
+/** Before an "@" that opens a text: a mark that takes no room, so the apps do not read the text as a label's key. */
+const AT = "\u200B@";
+
+/** A pill to type a word in: the part before the @, or a word beside the business's name. */
+function pillField(path: string, placeholder: string, label: string, o: { email?: boolean; onSubmit?: ActionSpec; grow?: boolean } = {}): Node {
+  return row([{
+    type: "TextField", id: path, bind: { value: path },
+    props: {
+      placeholder, placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0, minHeight: 40,
+      color: C.ink, autoCorrect: false, returnKeyType: "done", autoCapitalize: o.email ? "none" : "words", accessibilityLabel: label,
+    },
+    ...(o.onSubmit ? { on: { onSubmit: o.onSubmit } } : {}),
+    style: {
+      flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 40, paddingHorizontal: 0, paddingVertical: 0, fontFamily: FACE.medium, fontSize: 15, color: C.ink,
+      borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none", ...(o.email ? {} : { textAlign: "center" }),
+    },
+  }], {
+    height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: C.ink, paddingHorizontal: 14,
+    // Beside the fixed domain it keeps a width of its own; round the business's name the two share what is left.
+    ...(o.grow === false ? { width: 150, flexShrink: 0 } : { minWidth: 0, flexBasis: 0, flexGrow: 1, flexShrink: 1 }),
+  });
+}
+
+/** The state of the name an address sends as: a word before the business's name, and one after. */
+const NAME = { before: "ma_before", after: "ma_after" } as const;
+/**
+ * THE NAME IT SENDS AS: the business's name in the middle, a pill on each side. A word in the first is "Support Leaf & Co", in the
+ * second "Leaf & Co Support"; neither, and it sends as the business. The worker puts them together (companies.ts nameAround).
+ */
+function nameAround(business: string): Node {
+  return row([
+    pillField(NAME.before, "Add word", "a word before the business's name"),
+    text(business, { size: 15, weight: 600, lineHeight: 20, lines: 1, style: { flexShrink: 1, maxWidth: "46%" } }),
+    pillField(NAME.after, "Add word", "a word after the business's name"),
+  ], { gap: 8, alignItems: "center", maxWidth: 460 });
+}
+/** A name the worker made that way, taken apart again; a name written some other way is left whole (`whole`). */
+export function nameParts(displayName: string, business: string): { before: string; after: string; whole: boolean } {
+  const d = displayName.trim(), at = d.indexOf(business);
+  if (!d) return { before: "", after: "", whole: false };
+  if (!business || at < 0) return { before: "", after: "", whole: true };
+  return { before: d.slice(0, at).trim(), after: d.slice(at + business.length).trim(), whole: false };
+}
+
 export type AddressesData = { business?: MailBusinessView };
 
 export function addressesPage(ctx: BotsCtx, d: AddressesData | undefined) {
@@ -54,14 +98,18 @@ export function addressesPage(ctx: BotsCtx, d: AddressesData | undefined) {
   if (!biz) return page(ctx, { back: true, backTitle: "Addresses", title: "Addresses", body: [notice("This couldn't be read just now. Try again in a moment.")] });
   const add: ActionSpec = {
     kind: "condition", if: { truthy: "ma_local" },
-    then: call("POST", `${MAIL}/businesses/${b}/addresses`, { local: "$state.ma_local", label: "$state.ma_label" }, {
-      ok: seq(setState("ma_local", ""), setState("ma_label", ""), said("Added. Its mail has a folder of its own."), refresh),
+    then: call("POST", `${MAIL}/businesses/${b}/addresses`, { local: "$state.ma_local", nameBefore: `$state.${NAME.before}`, nameAfter: `$state.${NAME.after}` }, {
+      ok: seq(setState("ma_local", ""), setState(NAME.before, ""), setState(NAME.after, ""), said("Added. Its mail has a folder of its own."), refresh),
       fail: toast("Couldn't add it. Use letters, numbers, dots or dashes before the @."),
     }),
-    else: toast(`Type the part before @${biz.domain}, like support.`),
+    else: toast(`Type a name for the address, like support.`),
   } as ActionSpec;
+  // Another domain, from here: a round key at the top, the globe with its plus. The owner's only (a member's admin adds none for them).
+  const addDomain: Node | undefined = accessOf(biz) === "own" ? labelled(box([mark("addDomain", { size: 20, color: C.paper, ground: C.ink })], {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  }, addBusiness()), "Add another domain") : undefined;
   return page(ctx, {
-    back: true, backTitle: "Addresses", title: `Addresses of ${biz.domain}`, ...(desk ? { maxWidth: 720 } : {}),
+    back: true, backTitle: "Addresses", ...(addDomain ? { backRight: addDomain } : {}), title: `Addresses of ${biz.domain}`, ...(desk ? { maxWidth: 720 } : {}),
     body: [
       col([
         text(biz.domain, { size: 20, weight: 600, lineHeight: 25, tracking: -0.3 }),
@@ -70,14 +118,18 @@ export function addressesPage(ctx: BotsCtx, d: AddressesData | undefined) {
       listCard(biz.addresses.map((a) => listRow({ label: a.email, sub: addressLine(a), onPress: openAddress(b, a.id) }))),
       col([
         sectionLabel("Another address"),
-        // A text that starts with "@" is read as a mention by the apps: the domain is named in a sentence instead.
-        meta(`The part before @${biz.domain}, and its folder's name. Add as many as you need.`, { size: 13, lineHeight: 18 }),
-        mailField("ma_local", "support", desk, { label: "the part before the @", keyboard: "email" }),
-        mailField("ma_label", "Its folder's name, like Support", desk, { label: "the folder's name", capitalize: true }),
-        secondaryButton("Add address", add, { size: "md" }),
-      ], { gap: 8 }),
+        // Its name in a pill, and the domain fixed after it. (A text that starts with "@" is read as a label's key by the apps, so the
+        // domain's text starts with a mark that takes no room.)
+        row([
+          pillField("ma_local", "name", `the part before the @ of ${biz.domain}`, { email: true, onSubmit: add, grow: false }),
+          text(`${AT}${biz.domain}`, { size: 15, weight: 500, color: C.grey70, lineHeight: 20, lines: 1, style: { flexShrink: 1 } }),
+        ], { gap: 6, alignItems: "center" }),
+        meta("Sends as", { size: 12, lineHeight: 16 }),
+        nameAround(biz.name),
+        row([secondaryButton("Add", add, { size: "md" })], {}),
+      ], { gap: 10 }),
     ],
-    state: { ma_local: "", ma_label: "" },
+    state: { ma_local: "", [NAME.before]: "", [NAME.after]: "" },
     gap: 18,
   });
 }
@@ -90,9 +142,12 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
   const a = d?.business?.addresses.find((x) => String(x.id) === aid);
   if (!d?.business || !a) return page(ctx, { back: true, backTitle: "Address", title: "Address", body: [notice("This address couldn't be found. It may have been removed.")] });
   const A = `${MAIL}/businesses/${b}/addresses/${a.id}`;
+  // The name it sends as, in its two pills; a name written some other way (before the pills) keeps its one field.
+  const parts = nameParts(a.displayName ?? "", d.business.name);
   const mode = (m: "draft" | "send" | "off"): ActionSpec => call("PUT", A, { aiMode: m }, { ok: seq(said(`${MODE_WORDS[m]}.`), refresh), fail: toast("Couldn't change that. Try again.") }) as ActionSpec;
   const save = call("PUT", A, {
-    ...(a.isPrimary ? {} : { label: "$state.ma_label" }), displayName: "$state.ma_name",
+    ...(a.isPrimary ? {} : { label: "$state.ma_label" }),
+    ...(parts.whole ? { displayName: "$state.ma_name" } : { nameBefore: `$state.${NAME.before}`, nameAfter: `$state.${NAME.after}` }),
     autoReplyEnabled: "$state.ma_auto", autoReplySubject: "$state.ma_subject", autoReplyBody: "$state.ma_body", autoReplyDays: "$state.ma_days",
   }, { ok: said("Saved."), fail: toast("Couldn't save it. An auto-reply that is on needs a message.") });
   const remove = call("DELETE", A, undefined, {
@@ -119,7 +174,7 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
     back: true, backTitle: a.email, title: a.email, ...(desk ? { maxWidth: 720 } : {}),
     body: [
       ...(a.isPrimary ? [] : [col([label("Folder", "Its mail is filed here, and stays in All mail."), mailField("ma_label", "Support", desk, { label: "the folder's name", capitalize: true })], { gap: 8 })]),
-      col([label("Sends as", "The name people see it from. Empty: the business's name."), mailField("ma_name", d.business.name, desk, { label: "the name it sends as", capitalize: true })], { gap: 8 }),
+      col([label("Sends as"), parts.whole ? mailField("ma_name", d.business.name, desk, { label: "the name it sends as", capitalize: true }) : nameAround(d.business.name)], { gap: 8 }),
       ...answers,
       col([label("How the AI answers it"), row((["draft", "send", "off"] as const).map((m) => chip(MODE_WORDS[m]!, { selected: a.aiMode === m, onPress: mode(m) })), { gap: 6, flexWrap: "wrap" })], { gap: 8 }),
       col([
@@ -141,7 +196,7 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
     ],
     footer: [primaryButton("Save", save, { wide: true })],
     state: {
-      ma_label: a.label, ma_name: a.displayName, ma_auto: !!r?.enabled, ma_subject: r?.subject ?? "", ma_body: r?.body ?? "",
+      ma_label: a.label, ma_name: a.displayName, [NAME.before]: parts.before, [NAME.after]: parts.after, ma_auto: !!r?.enabled, ma_subject: r?.subject ?? "", ma_body: r?.body ?? "",
       ma_days: String(r?.days && [1, 3, 7].includes(r.days) ? r.days : 1), ma_sure: false,
     },
     gap: 20,

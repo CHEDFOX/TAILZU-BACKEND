@@ -202,16 +202,28 @@ describe("writing", () => {
 });
 
 describe("a domain's addresses and rules", () => {
-  it("lists every address with its folder and how it answers, and adds an alias with its folder", async () => {
+  it("lists every address with how it answers, and adds one from a name in a pill before the fixed domain, with the name it sends as", async () => {
     const p = await build("bots.mail.addresses", { b: "leaf-co" });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toEqual(expect.arrayContaining(["Addresses", "leafandco.in", "hello@leafandco.in", "The main address · Drafts for you", "support@leafandco.in", "Support folder · Sends by itself", "Add address"]));
-    // The domain in a sentence: a text that starts with "@" is read as a mention by the apps.
+    expect(p.texts).toEqual(expect.arrayContaining(["Addresses", "leafandco.in", "hello@leafandco.in", "The main address · Drafts for you", "support@leafandco.in", "Support folder · Sends by itself", "Add"]));
+    // The domain is fixed after the pill. A text that starts with "@" is read as a label's key by the apps, so it starts with a mark of no width.
     expect(p.texts.some((t) => t.startsWith("@"))).toBe(false);
-    expect(p.texts).toContain("The part before @leafandco.in, and its folder's name. Add as many as you need.");
-    expect(p.fields).toEqual(expect.arrayContaining(["ma_local", "ma_label"]));
-    expect(callsOf(p.every()).find((c) => c.method === "POST" && c.path === `${B}/addresses`)?.body).toEqual({ local: "$state.ma_local", label: "$state.ma_label" });
+    expect(p.texts).toContain("\u200B@leafandco.in");
+    // The name it sends as: the business's name, a pill on each side. No folder's name is asked (it takes the address's).
+    expect(p.texts).toContain("Leaf & Co");
+    expect(p.fields).toEqual(["ma_local", "ma_before", "ma_after"]);
+    expect(p.state).toMatchObject({ ma_local: "", ma_before: "", ma_after: "" });
+    expect(callsOf(p.every()).find((c) => c.method === "POST" && c.path === `${B}/addresses`)?.body).toEqual({ local: "$state.ma_local", nameBefore: "$state.ma_before", nameAfter: "$state.ma_after" });
     expect(navs(p.every()).filter((a) => a.screenId === "bots.mail.address").map((a) => a.params.aid)).toEqual(["1", "2"]);
+  });
+
+  it("has a key at the top for another domain, for the owner only", async () => {
+    const p = await build("bots.mail.addresses", { b: "leaf-co" });
+    const adds = navs(p.every()).filter((a) => a.screenId === "bots.bot" && a.params.add === "1");
+    expect(adds).toHaveLength(1);
+    expect(p.nodes.some((n) => (n.props as { accessibilityLabel?: string } | undefined)?.accessibilityLabel === "Add another domain")).toBe(true);
+    const admin = await build("bots.mail.addresses", { b: "leaf-co" }, { api: { [`GET ${B}`]: { business: BIZ({ access: "admin", owner: { id: "u9", name: "Ravi" } }) } } });
+    expect(navs(admin.every()).filter((a) => a.screenId === "bots.bot" && a.params.add === "1")).toEqual([]);
   });
 
   it("changes one address: its folder, its name, how the AI answers it and its auto-reply; removes an alias on a second yes", async () => {
@@ -222,10 +234,20 @@ describe("a domain's addresses and rules", () => {
     const puts = callsOf(p.every()).filter((c) => c.method === "PUT" && c.path === `${B}/addresses/2`);
     expect(puts.map((c) => c.body)).toEqual(expect.arrayContaining([{ aiMode: "draft" }, { aiMode: "send" }, { aiMode: "off" }]));
     expect(puts.find((c) => "autoReplyEnabled" in (c.body as object))?.body).toEqual({
-      label: "$state.ma_label", displayName: "$state.ma_name", autoReplyEnabled: "$state.ma_auto", autoReplySubject: "$state.ma_subject", autoReplyBody: "$state.ma_body", autoReplyDays: "$state.ma_days",
+      label: "$state.ma_label", nameBefore: "$state.ma_before", nameAfter: "$state.ma_after", autoReplyEnabled: "$state.ma_auto", autoReplySubject: "$state.ma_subject", autoReplyBody: "$state.ma_body", autoReplyDays: "$state.ma_days",
     });
     expect(p.texts).toContain("Remove support@leafandco.in");
     expect(callsOf(p.every()).some((c) => c.method === "DELETE" && c.path === `${B}/addresses/2`)).toBe(true);
+    // The name it sends as is the two pills round the business's name, filled from the name it has.
+    const named = async (displayName: string) => build("bots.mail.address", { b: "leaf-co", aid: "2" }, { api: { [`GET ${B}`]: { business: BIZ({ addresses: [address(1, "hello"), address(2, "support", { label: "Support", displayName })] }) } } });
+    expect((await named("Leaf & Co Support")).state).toMatchObject({ ma_before: "", ma_after: "Support" });
+    expect((await named("Support Leaf & Co")).state).toMatchObject({ ma_before: "Support", ma_after: "" });
+    expect((await named("")).fields).toEqual(expect.arrayContaining(["ma_before", "ma_after"]));
+    // A name written some other way, before the pills, keeps its one field and is saved whole.
+    const old = await named("The Tea People");
+    expect(old.fields).toContain("ma_name");
+    expect(old.fields).not.toContain("ma_before");
+    expect(callsOf(old.every()).find((c) => c.method === "PUT" && "autoReplyEnabled" in (c.body as object))?.body).toMatchObject({ displayName: "$state.ma_name" });
     // The main address has no folder of its own to rename, and is never removed.
     const main = await build("bots.mail.address", { b: "leaf-co", aid: "1" });
     expect(main.fields).not.toContain("ma_label");

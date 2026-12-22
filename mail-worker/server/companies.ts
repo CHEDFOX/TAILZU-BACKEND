@@ -208,14 +208,24 @@ export async function deleteCompany(id: string): Promise<void> {
   db.prepare("DELETE FROM companies WHERE id = ?").run(id);
 }
 
-export async function addAddress(companyId: string, input: { local: unknown; label?: unknown }): Promise<Company> {
+/**
+ * The name an address sends as, built round the business's own: a word before it ("Support Leaf & Co"), a word after it ("Leaf & Co
+ * Support"), or neither, which is no name of its own (the business's name is then used). X0 Bot's forms send the two words.
+ */
+export function nameAround(business: string, before: unknown, after: unknown): string {
+  const a = cleanDisplayName(before).slice(0, 30), z = cleanDisplayName(after).slice(0, 30);
+  return a || z ? cleanDisplayName([a, business, z].filter(Boolean).join(" ")) : "";
+}
+
+export async function addAddress(companyId: string, input: { local: unknown; label?: unknown; nameBefore?: unknown; nameAfter?: unknown }): Promise<Company> {
   const c = getCompany(companyId);
   const local = cleanLocal(input.local);
   if (c.addresses.some((a) => a.local === local)) throw new InputError(`${local}@${c.domain} is already an address of ${c.name}.`);
   const label = String(input.label ?? "").trim().slice(0, 40) || titled(local);
   // It answers as the business does: by itself where the business's addresses do, in Drafts otherwise.
   const mode: AiMode = c.addresses.some((a) => a.aiMode === "send") ? "send" : "draft";
-  db.prepare("INSERT INTO addresses (company_id, local, label, is_primary, ai_mode, created_at) VALUES (?, ?, ?, 0, ?, ?)").run(companyId, local, label, mode, now());
+  db.prepare("INSERT INTO addresses (company_id, local, label, is_primary, ai_mode, display_name, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)")
+    .run(companyId, local, label, mode, nameAround(c.name, input.nameBefore, input.nameAfter), now());
   try {
     const next = getCompany(companyId);
     await pushAliases(next);
@@ -234,7 +244,7 @@ export function cleanDisplayName(v: unknown): string {
   return String(v ?? "").replace(/[\r\n\t"<>\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
-export async function updateAddress(companyId: string, addressId: number, patch: { label?: unknown; autoReply?: unknown; aiMode?: unknown; displayName?: unknown }): Promise<Company> {
+export async function updateAddress(companyId: string, addressId: number, patch: { label?: unknown; autoReply?: unknown; aiMode?: unknown; displayName?: unknown; nameBefore?: unknown; nameAfter?: unknown }): Promise<Company> {
   const c = getCompany(companyId);
   const a = c.addresses.find((x) => x.id === addressId);
   if (!a) throw new InputError("No such address.");
@@ -253,7 +263,9 @@ export async function updateAddress(companyId: string, addressId: number, patch:
     } : null;
     if (autoReply?.enabled && !autoReply.body.trim()) throw new InputError("Write the auto-reply's message, or turn it off.");
   }
-  const displayName = patch.displayName !== undefined ? cleanDisplayName(patch.displayName) : a.displayName;
+  // The two words round the business's name (nameAround), or a name written whole.
+  const displayName = patch.nameBefore !== undefined || patch.nameAfter !== undefined ? nameAround(c.name, patch.nameBefore, patch.nameAfter)
+    : patch.displayName !== undefined ? cleanDisplayName(patch.displayName) : a.displayName;
   db.prepare("UPDATE addresses SET label = ?, ai_mode = ?, auto_reply = ?, display_name = ? WHERE id = ?")
     .run(label, aiMode, autoReply ? JSON.stringify(autoReply) : null, displayName, addressId);
   if (label !== a.label) await renameFolder(c, a.label, label);

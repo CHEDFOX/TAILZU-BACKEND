@@ -10,7 +10,7 @@
  *   PUT    /v1/mail/businesses/:id                            { name?, signature? } (the worker's PATCH: the app's calls have no PATCH)
  *   DELETE /v1/mail/businesses/:id                            the business and its mailbox (its mail goes with it)
  *   GET    /v1/mail/businesses/:id/dns                        the records to add at the domain's DNS, each checked live
- *   POST   /v1/mail/businesses/:id/addresses                  { local, label? }
+ *   POST   /v1/mail/businesses/:id/addresses                  { local, label?, nameBefore?, nameAfter? }
  *   PUT    /v1/mail/businesses/:id/addresses/:aid             { label?, aiMode?, displayName?, autoReply? }, or the auto-reply flat
  *                                                             (autoReplyEnabled, autoReplySubject, autoReplyBody, autoReplyDays) (the worker's PATCH)
  *   DELETE /v1/mail/businesses/:id/addresses/:aid
@@ -164,7 +164,7 @@ const ROUTES: readonly RouteDef[] = [
   { method: "PUT", path: B, to: "PATCH", body: ["name", "signature"] },
   { method: "DELETE", path: B, forget: "business" },
   { method: "GET", path: `${B}/dns` },
-  { method: "POST", path: `${B}/addresses`, body: ["local", "label"] },
+  { method: "POST", path: `${B}/addresses`, body: ["local", "label", "nameBefore", "nameAfter"] },
   { method: "PUT", path: `${B}/addresses/:aid`, to: "PATCH", body: ["label", "aiMode", "displayName", "autoReply"], address: true },
   { method: "DELETE", path: `${B}/addresses/:aid`, forget: "address" },
   { method: "GET", path: `${B}/brief` },
@@ -208,7 +208,7 @@ const lower = (s: string): string => s.trim().toLowerCase();
 /** An address's change. The app's forms send the auto-reply's fields flat ({ autoReplyEnabled, autoReplySubject, autoReplyBody,
  *  autoReplyDays }): they are put together here, as the worker takes them. */
 function addressOf(b: Record<string, unknown>): Record<string, unknown> {
-  const out = pick(b, ["label", "aiMode", "displayName", "autoReply"]);
+  const out = pick(b, ["label", "aiMode", "displayName", "autoReply", "nameBefore", "nameAfter"]);
   if (["autoReplyEnabled", "autoReplySubject", "autoReplyBody", "autoReplyDays"].some((k) => b[k] !== undefined)) {
     out.autoReply = {
       enabled: b.autoReplyEnabled === true || b.autoReplyEnabled === "true",

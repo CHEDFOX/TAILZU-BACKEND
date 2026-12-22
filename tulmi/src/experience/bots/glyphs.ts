@@ -50,6 +50,8 @@ export const ICONS = {
   people: circ(9, 8, 3.5) + "M2.5 20c1.2-3.8 3.6-5.5 6.5-5.5s5.3 1.7 6.5 5.5M15.5 4.5a3.5 3.5 0 0 1 0 7M17.5 14.8c2.2.6 3.4 2.4 4 5.2",
   back: "M15 5l-7 7 7 7",
   chevron: "M9 5l7 7-7 7",
+  chevronDown: "M5 9l7 7 7-7",
+  chevronUp: "M5 15l7-7 7 7",
   down: "M6 9l6 6 6-6",
   more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
   check: "M5 12.5l4.5 4.5L19 7.5",
@@ -133,10 +135,11 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *   notes             A written page with a pencil lying across its corner: what was said, written up.
  *   compose           An envelope with the same pencil across its corner: write an email.
  *   settings          A cog, solid, its middle cut out.
+ *   addDomain         A globe with a plus at its shoulder: another domain.
  *
  * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
-export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat" | "notes" | "compose" | "settings";
+export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat" | "notes" | "compose" | "settings" | "addDomain";
 const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
 const MARK_BUBBLE = "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z";
 /** The call: the head (a camera's body), the lens on its right side, the antennas' stems and knobs, and where the eyes are cut. */
@@ -206,6 +209,11 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
       cut(MAIL_PENCIL, 6), cut(MAIL_POINT, 2.6), line(MAIL_PENCIL, { strokeWidth: 3.2 }), solid(MAIL_POINT, 0.8),
     ];
     case "settings": return [solid(COG, 1.6), dot(12, 12, 2.9, ground)];
+    case "addDomain": return [
+      dot(10.6, 13.4, 8), cut("M3 13.4h15.2", 1.4), cut("M10.6 5.6c-3.4 2.6-3.4 13 0 15.6M10.6 5.6c3.4 2.6 3.4 13 0 15.6", 1.4),
+      // The plus stands off the globe on a round of the ground's colour.
+      dot(18.6, 5.6, 5.2, ground), line("M18.6 2.6v6M15.6 5.6h6", { strokeWidth: 2.2 }),
+    ];
     case "notes": return [
       solid(NOTE_PAGE, 0.6), cut(NOTE_LINES, 1.5),
       // The pencil lies over the page: a rim of the ground's colour round it first, so it stands off the page it crosses.
