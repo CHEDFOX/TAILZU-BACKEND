@@ -185,6 +185,22 @@ describe("the screens", () => {
     expect(lintTree(s.root!)).toEqual([]);
   });
 
+  it("says what is true and reads plainly: not Recording before Start, a day and a length in words, Blip's stage as wide as he is", async () => {
+    const at = Date.parse("2026-12-22T10:00:00+05:30");
+    const list = JSON.stringify(await build(SCREENS.room, { "GET /v1/room": { meetings: [view("read", { at, seconds: 865, reading: { headline: "Went well", take: "", people: [], moments: [], dynamics: "", agreed: [], open: [], risks: [], next: [] } })] } }));
+    expect(list).toContain("22 Dec · 14 min");
+    expect(list).not.toContain("2026-12-22");
+    const s = await build(SCREENS.roomMeeting, { [`GET /v1/room/${ID}`]: { meeting: view("recording") } }, { m: ID });
+    const json = JSON.stringify(s);
+    // the title follows the recorder: nothing is recorded until Start is tapped
+    expect(json).toContain("Ready when you are");
+    expect(json.indexOf("Ready when you are")).toBeLessThan(json.indexOf('"Recording"'));
+    // a stage much wider than Blip put him left of the centred words
+    expect(json).toContain('"width":200');
+    expect(json).not.toContain('"width":300');
+    expect(lintTree(s.root!)).toEqual([]);
+  });
+
   it("records part after part through the app's own recorder, marked for this meeting; Stop sends the last and ends it", async () => {
     const s = await build(SCREENS.roomMeeting, { [`GET /v1/room/${ID}`]: { meeting: view("recording") } }, { m: ID });
     const a = s.actions as Record<string, Record<string, unknown>>;

@@ -19,6 +19,10 @@ phone has to stay on the meeting screen while it records: leaving the screen end
 that says `KeepAwake` (sent over the air) the screen says `keepAwake` while it records, so the phone does not lock. The screen asks the
 person to let everyone in the room know they are recording.
 
+**What the screens say.** The meeting screen is titled "Ready when you are" until Start is tapped and "Recording" only once the
+recorder is on. In the list an earlier meeting reads as its day and its length in words ("22 Dec · 14 min"): a bare "14:25"
+beside a date read as a time of day. Blip's stage is as wide as he is, so he stands in the middle over words that are centred.
+
 ## Reading it (once it ends, in the background)
 
 1. The parts are joined into one small file (ffmpeg: mono, 16 kHz, 32 kbit/s mp3; an hour is about 14 MB, under OpenAI's 25 MB).

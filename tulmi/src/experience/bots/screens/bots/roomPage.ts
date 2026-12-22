@@ -27,6 +27,11 @@ const R = (k: string): string => `r.${k}`;
 const cond = (c: Condition, then: ActionSpec | string, otherwise?: ActionSpec | string): ActionSpec =>
   ({ kind: "condition", if: c, then, ...(otherwise ? { else: otherwise } : {}) }) as ActionSpec;
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The day a meeting was, in the person's own time, as it is read: "22 Dec". */
+const dayWords = (at: number, tz: number): string => { const d = new Date(at + tz * 60_000); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+/** How long it ran, in words: a bare "14:25" beside a date reads as a time of day. */
+const lengthWords = (s: number): string => (s < 60 ? "under a minute" : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const genderWord = (g: Gender): string => (g === "male" ? "male voice" : g === "female" ? "female voice" : "voice unclear");
 
 // ===================================================================== bots.room: what it is about, and Start
@@ -58,7 +63,7 @@ export function roomListPage(ctx: BotsCtx, data: RoomListData | undefined): Retu
       ], { gap: 10 }),
       ...(d.meetings.length ? [sectionLabel("Before"), card(d.meetings.map((m) => listRow({
         label: m.reading?.headline || m.situation || "A meeting",
-        sub: `${new Date(m.at + ctx.tzOffsetMinutes * 60_000).toISOString().slice(0, 10)} · ${m.state === "read" ? clock(m.seconds) : m.state === "reading" ? "being read" : m.state === "recording" ? "recording" : "couldn't be read"}`,
+        sub: `${dayWords(m.at, ctx.tzOffsetMinutes)} · ${m.state === "read" ? lengthWords(m.seconds) : m.state === "reading" ? "being read" : m.state === "recording" ? "recording" : "couldn't be read"}`,
         onPress: open(SCREENS.roomMeeting, { m: m.id }),
       })), { padding: 0, gap: 0 })] : []),
     ],
@@ -75,6 +80,12 @@ export async function loadRoomMeeting(ctx: BotsCtx, deps: Pick<BotsDeps, "api">)
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { meeting: null };
   return deps.api<{ meeting: RoomView }>("GET", `/v1/room/${id}`).then((r) => ({ meeting: r.meeting })).catch(() => ({ meeting: null }));
 }
+
+/**
+ * Blip's stage on the meeting screens. A stage much wider than him puts him left of the middle (he stands at its left third, his
+ * state dot at its right), so the screen looked lopsided over text that is centred; this one is as wide as he needs.
+ */
+const STAGE = { width: 200, height: 220, size: 150 } as const;
 
 function recordActions(id: string): Record<string, ActionSpec> {
   const rec: ActionSpec = {
@@ -99,10 +110,12 @@ function recordActions(id: string): Record<string, ActionSpec> {
 function recording(m: RoomView): Node[] {
   const listening: Condition = { eq: [R("phase"), "listening"] };
   return [
-    title("Recording", { size: 22 }),
+    // The title says what is true: nothing is recorded until Start is tapped.
+    when({ falsy: R("on") }, title("Ready when you are", { size: 22 })),
+    when({ truthy: R("on") }, title("Recording", { size: 22 })),
     ...(m.situation ? [meta(m.situation, { size: 14, lineHeight: 20 })] : []),
     col([
-      botBuddy({ kind: "custom", color: C.ink, life: "room.listen", width: 300, height: 240, size: 150, state: "idle", act: "settle" }),
+      botBuddy({ kind: "custom", color: C.ink, life: "room.listen", width: STAGE.width, height: STAGE.height, size: STAGE.size, state: "idle", act: "settle" }),
     ], { alignItems: "center" }),
     when({ falsy: R("on") }, col([
       meta("Put the phone where it can hear everyone, and keep X0 open on this screen until you stop.", { size: 13, style: { textAlign: "center" } }),
@@ -126,7 +139,7 @@ function recording(m: RoomView): Node[] {
 function readingNow(ctx: BotsCtx): Node[] {
   return [
     title("Going through it", { size: 22 }),
-    col([botBuddy({ kind: "custom", color: C.ink, life: "room.read", width: 300, height: 240, size: 150, state: "idle", ...botMoment(ctx, "t.prepare", "loop") })], { alignItems: "center" }),
+    col([botBuddy({ kind: "custom", color: C.ink, life: "room.read", width: STAGE.width, height: STAGE.height, size: STAGE.size, state: "idle", ...botMoment(ctx, "t.prepare", "loop") })], { alignItems: "center" }),
     meta("Working out who said what, and what was really going on. It takes a minute or two; I'll send you a notification.", { size: 14, lineHeight: 20, style: { textAlign: "center" } }),
   ];
 }
@@ -143,7 +156,7 @@ function readDone(m: RoomView): Node[] {
   if (!r) return [title("Your meeting", { size: 22 }), meta("I heard it, but couldn't make up my mind about it. The transcript is below.", { size: 14 }), ...transcript(m, name, turns)];
   return [
     title(r.headline || "Your meeting", { size: 22 }),
-    meta(`${clock(m.seconds)} · ${m.speakers.length} ${m.speakers.length === 1 ? "voice" : "voices"}`, { size: 13 }),
+    meta(`${lengthWords(m.seconds)} · ${m.speakers.length} ${m.speakers.length === 1 ? "voice" : "voices"}`, { size: 13 }),
     card(r.take.split(/\n+/).filter(Boolean).map((p) => text(p, { size: 15, lineHeight: 22 })), { gap: 10 }),
     sectionLabel("Who was there"),
     card(m.speakers.map((s) => {
