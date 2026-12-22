@@ -13,13 +13,13 @@
  *                        reply waits in Drafts for a person. Off: two choices, To everyone (every email gets its reply) or Select (only
  *                        the chosen: whoever the business has exchanged mail with, each a tap to choose or leave out, and a thin line to
  *                        add an address by hand; with nobody yet, only that line). Each tap is kept at once (PUT .../answering).
- *                        Then the sorting rules: each as a sentence ("When From contains invoice: move to Billing"), on or off, removed;
- *                        another added from one condition and one action. They run on each message as it arrives, before the AI reads it
+ *                        The people scroll inside their own box past a handful. Then any sorting rules the business already has: each
+ *                        as a sentence ("When From contains invoice: move to Billing"), turned off or removed. No form adds another
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, page, row, col, text, C, card, chip, chips, meta, notice, primaryButton, secondaryButton, quietButton, listCard, listRow,
-  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE,
+  sectionLabel, call, seq, when, SCREENS, statusMark, switchRow, box, icon, labelled, FACE, canScroll, scrollBox,
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
@@ -153,6 +153,10 @@ export type RulesData = { rules?: RuleView[]; business?: MailBusinessView; answe
 /** The rules page's state: the switch (on: it does not answer by itself), who it answers, and the address being added. */
 const RS = { quiet: "mr_quiet", to: "mr_to", add: "mr_add" } as const;
 
+/** How many people show before their list scrolls (half of the next one peeks, to say there are more), and a person's row. */
+const PEOPLE_SHOWN = 4;
+const PERSON_H = 60;
+
 /** A round mark at a row's end: chosen (ink, a tick) or not (an empty ring). */
 const pickMark = (on: boolean): Node => box(on ? [icon("check", { size: 14, color: C.paper })] : [], {
   width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", flexShrink: 0,
@@ -187,9 +191,14 @@ function answeringPart(ctx: BotsCtx, b: string, a: MailAnswering, contacts: Mail
         ...(c.name ? [meta(c.email, { size: 12, lineHeight: 16 })] : []),
       ], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       pickMark(on),
-    ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: 48, alignItems: "center" }, put(on ? { remove: c.email } : { add: c.email }, refresh)),
+    ], { gap: 12, paddingHorizontal: 16, height: PERSON_H, alignItems: "center" }, put(on ? { remove: c.email } : { add: c.email }, refresh)),
     `${on ? "Stop answering" : "Answer"} ${c.email} automatically`);
   };
+  // Past a handful they scroll inside their own box (where the build draws one), so the line to add one stays in reach under them.
+  const rowsOf = people.flatMap((c, i) => [...(i ? [box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider })] : []), person(c)]);
+  const peopleCard: Node = canScroll(ctx) && people.length > PEOPLE_SHOWN
+    ? box([scrollBox(rowsOf, { maxHeight: PEOPLE_SHOWN * PERSON_H + PERSON_H / 2 })], { borderRadius: 16, borderWidth: 1, borderColor: C.line, overflow: "hidden", backgroundColor: C.paper })
+    : listCard(people.map(person));
   const add: ActionSpec = {
     kind: "condition", if: { truthy: RS.add },
     then: call("PUT", A, { add: `$state.${RS.add}` }, { ok: seq(setState(RS.add, ""), refresh), fail: toast("That doesn't look like an email address.") }),
@@ -214,7 +223,7 @@ function answeringPart(ctx: BotsCtx, b: string, a: MailAnswering, contacts: Mail
 
   return [
     listCard([switchRow("Do not auto reply", RS.quiet, { onChange: put({ auto: !a.auto }, refresh) })]),
-    when({ truthy: RS.quiet }, meta("Every reply waits in Drafts for you to read and send.", { size: 13, lineHeight: 18 })),
+    when({ truthy: RS.quiet }, meta("Replies wait in Drafts for you to send.", { size: 12, lineHeight: 16 })),
     when({ falsy: RS.quiet }, col([
       sectionLabel("Who it answers"),
       listCard([
@@ -222,31 +231,21 @@ function answeringPart(ctx: BotsCtx, b: string, a: MailAnswering, contacts: Mail
         choice("selected", "Select", "Only the people you choose."),
       ]),
       when({ eq: [RS.to, "selected"] }, col([
-        ...(people.length ? [listCard(people.map(person))] : []),
+        ...(people.length ? [peopleCard] : []),
         addLine,
-        meta(people.length ? "Everyone else's replies wait in Drafts for you." : "Add who it should answer by itself. Everyone else's replies wait in Drafts for you.", { size: 12, lineHeight: 16 }),
       ], { gap: 10 })),
-      meta("Money, legal matters, complaints and anything it is unsure of always wait for you.", { size: 12, lineHeight: 16 }),
+      // One short line for what waits: everyone not chosen (where it chooses), and what a person should answer, whoever it is from.
+      when({ eq: [RS.to, "selected"] }, meta("Everyone else, and anything sensitive, waits in Drafts.", { size: 12, lineHeight: 16 })),
+      when({ not: { eq: [RS.to, "selected"] } }, meta("Anything sensitive still waits in Drafts.", { size: 12, lineHeight: 16 })),
     ], { gap: 10 })),
   ];
 }
-
-const FIELDS = [{ label: "From", value: "from" }, { label: "To", value: "to" }, { label: "Subject", value: "subject" }, { label: "Message", value: "body" }];
-const DOS = [{ label: "Move to folder", value: "move" }, { label: "Mark as read", value: "read" }, { label: "Star", value: "star" }, { label: "Forward to", value: "forward" }, { label: "Delete", value: "delete" }];
 
 export function rulesPage(ctx: BotsCtx, d: RulesData | undefined) {
   const b = bizParam(ctx.params.b);
   const desk = isDesk(ctx);
   if (!d?.rules) return page(ctx, { back: true, backTitle: "Rules", title: "Rules", body: [notice("The rules couldn't be read just now. Try again in a moment.")] });
   const R = `${MAIL}/businesses/${b}/rules`;
-  const add: ActionSpec = {
-    kind: "condition", if: { truthy: "mr_value" },
-    then: call("POST", R, { field: "$state.mr_field", op: "contains", value: "$state.mr_value", action: "$state.mr_action", target: "$state.mr_target" }, {
-      ok: seq(setState("mr_value", ""), setState("mr_target", ""), said("Added. It runs on new mail from now on."), refresh),
-      fail: toast("Couldn't add it. Moving needs a folder's name; forwarding needs an email address."),
-    }),
-    else: toast("Say what to look for."),
-  } as ActionSpec;
   const rows = d.rules.map((r) => card([
     row([
       statusMark(r.enabled ? "done" : "waiting", { size: 9 }),
@@ -257,30 +256,16 @@ export function rulesPage(ctx: BotsCtx, d: RulesData | undefined) {
       quietButton("Remove", call("DELETE", `${R}/${r.id}`, undefined, { ok: seq(said("Removed."), refresh), fail: toast("Couldn't remove it. Try again.") }), { size: "md" }),
     ], { gap: 4 }),
   ], { gap: 6, padding: 14 }));
-  const label = (s: string) => text(s, { size: 12, weight: 600, tracking: 0.4, upper: true, color: C.meta, lineHeight: 15 });
   return page(ctx, {
     back: true, backTitle: "Rules", title: "Rules", ...(desk ? { maxWidth: 720 } : {}),
     body: [
       text(`Rules for ${d.business?.domain ?? "this domain"}`, { size: 20, weight: 600, lineHeight: 25, tracking: -0.3 }),
       ...(d.answering ? answeringPart(ctx, b, d.answering, d.contacts ?? []) : []),
-      col([
-        sectionLabel("Sorting"),
-        meta("Each runs on every message as it arrives, in this order, before the AI reads it.", { size: 13, lineHeight: 18 }),
-      ], { gap: 6, marginTop: 8 }),
-      ...(rows.length ? rows : [meta("No sorting rules yet.", { size: 13 })]),
-      col([
-        sectionLabel("Another rule"),
-        label("When"), chips(FIELDS, "mr_field"),
-        mailField("mr_value", "contains… like invoice", desk, { label: "what to look for" }),
-        label("Then"), chips(DOS, "mr_action"),
-        when({ any: [{ eq: ["mr_action", "move"] }, { eq: ["mr_action", "forward"] }] }, mailField("mr_target", "A folder's name, or an email address to forward to", desk, { label: "where to" })),
-        secondaryButton("Add rule", add, { size: "md" }),
-      ], { gap: 8 }),
+      // The sorting rules a business already has still run, so they are still shown, to turn off or remove. There is no form for another.
+      ...(rows.length ? [col([sectionLabel("Sorting"), ...rows], { gap: 8, marginTop: 8 })] : []),
+      ...(!d.answering && !rows.length ? [meta("Nothing to set here yet.", { size: 13 })] : []),
     ],
-    state: {
-      mr_field: "from", mr_value: "", mr_action: "move", mr_target: "",
-      [RS.quiet]: !(d.answering?.auto ?? false), [RS.to]: d.answering?.to ?? "everyone", [RS.add]: "",
-    },
+    state: { [RS.quiet]: !(d.answering?.auto ?? false), [RS.to]: d.answering?.to ?? "everyone", [RS.add]: "" },
     gap: 16,
   });
 }

@@ -55,6 +55,8 @@ mailbox, in the Inbox (All mail) and in that address's folder, as in Xooteq Mail
   reason "not one of the senders chosen to answer automatically". What Send already holds back (money, legal matters, complaints,
   anything unsure, a sender's 4th message of the day) still waits whoever it is from.
 * A new address follows the business: Send where its addresses send, Draft otherwise. An address set to Off stays off.
+* The Rules page is this setting. The sorting rules a business already has are still listed there, to turn off or remove; the page has
+  no form for another (the worker's routes for them stay).
 * The set-up's last step asks nothing ("We'll take your mail from here"): its one button turns answering on, to everyone. Until that
   tap a new business drafts only.
 
