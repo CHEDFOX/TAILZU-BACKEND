@@ -19,6 +19,7 @@
  * reason in words, never silence. Nothing here logs what was sent or received.
  */
 import { aboutLines, sharedFacts } from "../bots/shared.js";
+import { TALK_MANNER } from "../bots/mind.js";
 import type { Artifacts } from "../artifacts/index.js";
 import { CodeChat } from "../code/chat/index.js";
 import type { CodeProject } from "../code/store.js";
@@ -146,6 +147,8 @@ export function replyUser(c: Pick<RouteCall, "message" | "ctx" | "decision">, fi
   return [
     `<shape length="${c.decision.shape.length}" visual="${table ? "table" : "none"}"/>`,
     ...(c.ctx.mode === "voice" ? ["Spoken: yes."] : []),
+    // Talk: one mind answers there, so the plain reply is said its way (bots/mind.ts).
+    ...(c.ctx.talk ? [`Here: ${TALK_MANNER}.`] : []),
     ...files.map((f) => `<file name="${esc(f.name)}" kind="${f.kind}">\n${fence(f.text)}\n</file>`),
     ...(recent ? [recent.trim()] : []),
     ...(about.length ? [`About them:\n<<<\n${forModel(aboutLines(about)).replace(/>>>/g, "> > >")}\n>>>`] : []),

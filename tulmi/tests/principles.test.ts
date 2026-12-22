@@ -51,6 +51,7 @@ const { NameReply, PickReply: WhichPickReply } = await import("../src/code/chat/
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
+const { TalkMindReply } = await import("../src/bots/mind.js");
 const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
@@ -329,6 +330,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   team_review: 1406, // 1278 measured
   bot_builder: 1572, // 1429 measured
   bot_pick: 809, // 736 measured
+  talk_mind: 2095, // 1905 measured
   thread_read: 845, // 769 measured
   bot_brief: 800,
   wall_persona: 1830,
@@ -476,6 +478,7 @@ describe("the contracts say what the parsers read", () => {
     ["team_review", PartReviewVerdict],
     ["bot_builder", BotDraftReply],
     ["bot_pick", BotPickReply],
+    ["talk_mind", TalkMindReply],
     ["thread_read", ThreadReadReply],
     ["bot_brief", BotBriefReply],
     ["wall_persona", WallPersonaReply],

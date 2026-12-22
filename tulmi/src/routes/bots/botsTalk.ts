@@ -26,6 +26,10 @@
  *      that must be someone they still share a space with — the NAME is then read off that list here, never sent in.
  *
  * So nothing about how a message is answered lives here, and turning this off leaves every other way in exactly as it was.
+ *
+ * Behind that door, since 22 Dec, the one call that reads a message is Xobe's mind (bots/mind.ts, docs/talk-door.md section 6p):
+ * it answers what is only talk itself and hands each piece of work to whose job it is, several in one turn. This file is unchanged
+ * by it: one message in, one kept turn out, `by` the first working bot (Talk's own when Xobe only talked).
  */
 import { computerTask } from "../../computer/intent.js";
 import { computerTasks } from "../../computer/index.js";

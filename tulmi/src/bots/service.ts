@@ -43,7 +43,7 @@ import type { FrontCtx } from "../front/types.js";
 import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug } from "./builtin.js";
 import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
-import { pickBot } from "./door.js";
+import { pickBot, type Picked } from "./door.js";
 import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
 import { memoryFor, recentTurnsOf } from "./memory.js";
@@ -150,6 +150,8 @@ export interface AskInput {
   draw?: boolean;
   /** Talk: the bot may use every app the person connected, and knows their signed-in sites (run.ts everyApp). */
   everyApp?: boolean;
+  /** Talk, with Xobe's mind on: a built-in bot says its answer the way every answer there is said (bots/mind.ts TALK_MANNER). */
+  asXobe?: boolean;
   /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on the reasoning tier. */
   deep?: boolean;
 }
@@ -161,9 +163,17 @@ export interface KeyAnswer {
 }
 
 /** Where "Ask any bot" sends a message. */
-export type Target =
+export type Target = (
   | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number; /** Xobe's router judged it needs careful thought (bots/door.ts). */ deep?: boolean }
-  | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number; /** As for "front": the bot thinks harder (run.ts). */ deep?: boolean };
+  | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number; /** As for "front": the bot thinks harder (run.ts). */ deep?: boolean }
+) & {
+  /** TALK, READ BY XOBE'S MIND (bots/mind.ts): its own words to the person, said before any work's answer. */
+  say?: string;
+  /** Xobe answered it itself: `say` is the whole answer, and nobody else is asked. */
+  talked?: true;
+  /** The other pieces of work the message holds, in order: each is answered after this one, in the same turn. */
+  more?: Target[];
+};
 
 const notFound = (): BotError => new BotError("not_found", "There is no such bot.", 404);
 
@@ -670,7 +680,7 @@ export class Bots {
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
-      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}),
+      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.asXobe ? { asXobe: true } : {}),
       ...(i.deep ? { deep: true } : {}),
     };
   }
@@ -810,7 +820,7 @@ export class Bots {
   // ------------------------------------------------------------------ the front door
 
   /** "Ask any bot" (`bot` is "any"), or a bot the person chose: where the message goes. */
-  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean } = {}): Promise<Target> {
+  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; /** Talk: Xobe's mind reads it (bots/mind.ts), with the talk before `recent` and the person's clock. */ mind?: { earlier?: readonly string[]; tz?: number } } = {}): Promise<Target> {
     if (bot === "any" || bot === "auto") {
       // Which apps they have connected: a bot given an app they have not connected is no better a fit for it.
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
@@ -823,14 +833,32 @@ export class Bots {
         ...(apps ?? []).filter((a) => a.connected).length ? [`apps they connected: ${(apps ?? []).filter((a) => a.connected).map((a) => a.name).join(", ")}`] : [],
         ...(logins.length ? [`sites they are signed in to: ${logins.join(", ")}`] : []),
       ];
+      // Talk, with Xobe's mind on (o.mind): the one call talks as well as routes, shown the talk so far and who it is talking to.
+      const about = o.mind ? await sharedFacts(userId, message, { store: this.store }).catch(() => [] as string[]) : [];
       const picked = await pickBot({
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
-        ...(o.everyApp ? { understand: { ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true } } : {}),
+        ...(o.everyApp ? {
+          understand: {
+            ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true,
+            ...(o.mind ? { mind: { ...(o.mind.earlier?.length ? { earlier: o.mind.earlier } : {}), ...(about.length ? { about } : {}), now: this.now(), ...(o.mind.tz !== undefined ? { tz: o.mind.tz } : {}) } } : {}),
+          },
+        } : {}),
       }, userId, message, defs, ctx);
-      if (!picked.bot || picked.bot.slug === CODE_SLUG) {
-        return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
-      }
-      return { kind: "bot", bot: picked.bot, by: picked.by === "none" ? "rules" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
+      /** One piece of work as where it goes: Xode and nobody's are the front door's roads, any other bot answers itself. */
+      const piece = (w: { bot: BotDef | null; message: string; deep?: boolean }, by: Picked["by"], confidence: number, reasons: string[], paise: number): Target =>
+        !w.bot || w.bot.slug === CODE_SLUG
+          ? { kind: "front", bot: w.bot, by: by === "none" ? "none" : by, message: w.message, confidence, reasons, paise, ...(w.deep ? { deep: true } : {}) }
+          : { kind: "bot", bot: w.bot, by: by === "none" ? "rules" : by, message: w.message, confidence, reasons, paise, ...(w.deep ? { deep: true } : {}) };
+      const first = piece({ bot: picked.bot, message: picked.message, ...(picked.deep ? { deep: true } : {}) }, picked.by, picked.confidence, picked.reasons, picked.paise);
+      if (!picked.mind) return first;
+      // Xobe's own words; with no work beside them they are the answer. The other pieces follow the first, in order.
+      const more = picked.mind.work.slice(1).map((w) => piece({ bot: w.bot, message: w.ask, ...(w.deep ? { deep: true } : {}) }, w.bot ? "model" : "none", w.bot ? picked.confidence : 0, [w.bot ? "model:understood" : "model:none", ...(w.deep ? ["model:deep"] : [])], 0));
+      return {
+        ...first,
+        ...(picked.mind.say ? { say: picked.mind.say } : {}),
+        ...(picked.mind.say && !picked.mind.work.length ? { talked: true as const } : {}),
+        ...(more.length ? { more } : {}),
+      };
     }
     const found = await this.resolve(userId, bot);
     if (!found) throw notFound();

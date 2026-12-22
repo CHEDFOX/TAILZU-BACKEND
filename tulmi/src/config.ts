@@ -1273,6 +1273,12 @@ const EnvSchema = z.object({
    *                      never a money cap
    *   TALK_RT_IDLE_SEC   nobody has said anything for this long: the bot says a short goodbye and the live part ends
    */
+  /**
+   * XOBE'S MIND (bots/mind.ts; docs/talk-door.md section 6p): in Talk's typed chat the one call that read every message to pick a
+   * bot also talks. What is only talk it answers itself, in Xobe's character, and nobody else is asked; a message holding several
+   * things is answered piece by piece in one turn. On by default. Off: the picker alone names one bot for each message, as before.
+   */
+  TALK_MIND: bool(true),
   TALK_REALTIME: bool(true),
   TALK_RT_ALLOW: z.string().trim().default(""),
   TALK_RT_MAX_SEC: z.coerce.number().int().min(60).max(3600).default(900),

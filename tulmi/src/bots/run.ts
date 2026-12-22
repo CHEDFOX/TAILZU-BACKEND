@@ -55,6 +55,7 @@ import type { MailWorker } from "../mail/worker.js";
 import { drawFor, SHOW_CAP_PAISE, showOn, worthDrawing } from "../show/design.js";
 import { appsAbout } from "./apps.js";
 import { lookLines } from "./look.js";
+import { TALK_MANNER, talksAsXobe } from "./mind.js";
 import { namesSite, placesTold } from "../sites/map.js";
 import { earlierOf, THREAD_CAP_PAISE } from "./thread.js";
 import { Seen } from "../show/links.js";
@@ -107,6 +108,8 @@ export interface RunRequest {
    * a change asks the person first.
    */
   everyApp?: boolean;
+  /** Talk, with Xobe's mind on: a built-in bot is told how every answer there is said (bots/mind.ts TALK_MANNER). */
+  asXobe?: boolean;
   /** Needs careful thought (Xobe's router said so): the reasoning tier, at the same prices, never the tiny one. */
   deep?: boolean;
 }
@@ -301,6 +304,8 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   });
   const user = botUserMessage({
     bot: { ...bot, skills: bot.skills }, ...(look.length ? { look } : {}),
+    // In Talk every answer is said one way, whoever wrote it (bots/mind.ts): a built-in bot is told how.
+    ...(r.asXobe && talksAsXobe(bot) ? { manner: TALK_MANNER } : {}),
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),

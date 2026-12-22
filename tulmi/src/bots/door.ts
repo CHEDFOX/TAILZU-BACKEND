@@ -22,6 +22,11 @@
  * answer itself needs careful thought (`deep`): Xobe then answers on the strong tier (front/decide.ts). The desktop's one key asks
  * the same router (POST /v1/shell/route).
  *
+ * IN TALK'S CHAT THAT CALL IS XOBE'S MIND (`understand.mind`, bots/mind.ts, role talk_mind): the same read on the same tier, and
+ * it also talks. What is only talk it answers itself (`Picked.mind.say`, with no work: nobody else is asked); every separate
+ * thing the message wants is a piece of work with its bot (`Picked.mind.work`), the first of them the pick above. When it cannot
+ * be asked the rules answer as for the picker, and the same model is not asked a second time.
+ *
  * Nothing about the message is kept: `reasons` are short ids.
  */
 import { JOB_APPS, readIntent } from "../connectors/intent.js";
@@ -33,6 +38,7 @@ import type { FrontCtx } from "../front/types.js";
 import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
 import { dubOn, subsOn } from "../cinema/switches.js";
+import { MIND_MAX_TOKENS, TalkMindReply, mindUser, readMind, type MindWork } from "./mind.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
 
@@ -56,6 +62,11 @@ const SURE_LEAD = 3;
  * normal answer took a message a bot should have had. 80 holds PICK_MOST bots, an 800-character message and PICK_MAX_TOKENS.
  */
 export const PICK_CAP_PAISE = 80;
+/**
+ * The same for Xobe's mind (bots/mind.ts), which reads the talk so far beside the bots and writes its own words beside the pick:
+ * the biggest it is shown and MIND_MAX_TOKENS written, at the cheap tier's worst case (tests/talk-mind.test.ts holds it).
+ */
+export const MIND_CAP_PAISE = 140;
 const STOP = new Set([
   "the", "and", "for", "with", "that", "this", "from", "into", "your", "you", "are", "was", "can", "will", "all", "any", "not", "but", "its", "has", "have", "who", "what", "when", "where", "how", "why",
   "bot", "bots", "tailzu", "please", "help", "make", "get", "give", "tell", "show", "want", "need", "like", "just", "about", "some", "more", "my", "me", "mera", "meri", "mere", "ka", "ki", "ke", "ko", "se", "me",
@@ -308,6 +319,12 @@ export interface Picked {
   paise: number;
   /** Talk: the router judged it needs careful thought to answer well (BotPickReply.deep). */
   deep?: boolean;
+  /**
+   * TALK, WHERE XOBE'S MIND READ IT (bots/mind.ts): its own words, and every piece of work the message holds. `bot`, `message`
+   * and `deep` above are the FIRST piece's (nobody's and the message itself when there is none), so a caller that reads only
+   * those routes as it always did. `say` with no work is the whole answer: Xobe answered it itself, and nobody else is asked.
+   */
+  mind?: { say: string; work: MindWork[] };
 }
 
 export interface DoorDeps {
@@ -323,7 +340,15 @@ export interface DoorDeps {
    * message; when it cannot be asked, nobody is guessed at and the normal answer takes the message. `reach` is what Talk's own
    * bot can get at (their apps, their sites).
    */
-  understand?: { reach?: string; make?: boolean };
+  understand?: {
+    reach?: string; make?: boolean;
+    /**
+     * XOBE'S MIND (bots/mind.ts): the one call talks as well as routes. It is shown the talk so far and the person, answers
+     * what is only talk itself, and names each piece of work with its bot. Absent: the picker alone, as the desktop's one key
+     * asks it (POST /v1/shell/route), where nothing is answered.
+     */
+    mind?: { earlier?: readonly string[]; about?: readonly string[]; now?: number; tz?: number };
+  };
 }
 
 /**
@@ -353,7 +378,8 @@ function builtinBrief(slug: string): { for: string; not?: string } | undefined {
   return more.length ? { ...b, for: `${b.for}, ${more.join(", ")}` } : b;
 }
 
-export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string; by?: string; answer?: string }>; reach?: string; make?: boolean } = {}): string {
+/** The bots as the picker reads them, then what Talk can reach and the maker's line: the part of its message that changes least. */
+export function botsBlock(bots: readonly BotDef[], o: { reach?: string; make?: boolean } = {}): string[] {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
     // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
@@ -367,12 +393,18 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
       : `${neutral(oneLine(b.purpose, 200))}${brief ? ` For: ${brief.for}.${brief.not ? ` Not for: ${brief.not}.` : ""}` : ""}`;
     return `- ${b.slug}${name}: ${about}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
   }).join("\n");
-  // Who answered each, and how its answer began (Talk's thread): "a follow-up goes where the last ask went" needs to know where that was.
-  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}${t.by || t.answer ? ` -> ${t.by ?? "no bot"}${t.answer ? `: ${neutral(oneLine(forModel(t.answer), 160))}` : ""}` : ""}`).join("\n");
   return [
     `Bots:\n<<<\n${list}\n>>>`,
     ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
     ...(o.make ? ["Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\")."] : []),
+  ];
+}
+
+export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string; by?: string; answer?: string }>; reach?: string; make?: boolean } = {}): string {
+  // Who answered each, and how its answer began (Talk's thread): "a follow-up goes where the last ask went" needs to know where that was.
+  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}${t.by || t.answer ? ` -> ${t.by ?? "no bot"}${t.answer ? `: ${neutral(oneLine(forModel(t.answer), 160))}` : ""}` : ""}`).join("\n");
+  return [
+    ...botsBlock(bots, o),
     ...(said ? [`What they said just before, and who answered:\n<<<\n${said}\n>>>`] : []),
     `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
   ].join("\n");
@@ -444,10 +476,41 @@ async function pickBotRequest(
   // TALK UNDERSTANDS: the model reads what every bot does and picks, for every message. The rules below answer only when it
   // cannot be asked (down, over budget), so a bot is never chosen because a word matched when it could have been understood.
   if (d.understand) {
-    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
     const all = shortlist(message, bots, ctx, d.connected);
+    // XOBE'S MIND (bots/mind.ts): the same one call, and it talks as well. What is only talk it answers itself, and nobody else
+    // is asked; each piece of work it names with its bot. When it cannot be asked, the rules below decide, as for the picker.
+    let down: "" | "budget" | "down" | "aborted" = "";
+    if (d.understand.mind) {
+      const m = d.understand.mind;
+      const lastBy = [...(ctx.recent ?? [])].reverse().find((t) => t.by)?.by;
+      const r = await askJson({ ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: MIND_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) }, {
+        tier: "cheap", purpose: "bot.pick", role: "talk_mind",
+        user: mindUser({
+          bots: botsBlock(all, { ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
+          recent: ctx.recent ?? [], ...(m.earlier?.length ? { earlier: m.earlier } : {}), ...(m.about?.length ? { about: m.about } : {}),
+          ...(m.now !== undefined ? { now: m.now } : {}), ...(m.tz !== undefined ? { tz: m.tz } : {}),
+          ...(ctx.attachments.length ? { files: ctx.attachments.length } : {}),
+          message,
+        }),
+        schema: TalkMindReply, maxTokens: MIND_MAX_TOKENS,
+      });
+      if (r.ok) {
+        const mind = readMind(r.value, message, { named: (said) => namedBot(said, all), ...(lastBy ? { lastBy } : {}), ...(d.understand.make ? { make: true } : {}), ...(ctx.attachments.length ? { files: true } : {}) });
+        const first = mind.work[0];
+        const deep = first?.deep ? { deep: true } : {};
+        const why = [...(first?.deep ? ["model:deep"] : []), ...(mind.work.length > 1 ? [`mind:work:${mind.work.length}`] : []), ...(mind.say ? ["mind:said"] : [])];
+        const base = { message: first?.ask ?? message, paise: r.paise, mind: { say: mind.say, work: mind.work } };
+        if (first?.make) return { ...none(["model:make"]), ...base };
+        if (first?.bot) return { bot: first.bot, by: "model", confidence: mind.confidence, reasons: ["model:understood", ...why], ...base, ...deep };
+        // Nobody's: the front door's normal answer, or, with no work at all, Xobe's own words and nothing else.
+        return { ...none([first ? "model:none" : "mind:talk", ...why]), confidence: first ? 0 : mind.confidence, ...base, ...deep };
+      }
+      down = r.reason;
+    }
+    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
     // Xobe's own reasoning: the cheap tier (as fast as the tiny one, and a better reader), which writes why before it picks.
-    const r = await askJson(model, {
+    // Not asked when the mind just could not be: the same model, down or over budget, is not asked twice for one message.
+    const r: Awaited<ReturnType<typeof askJson<BotPickReply>>> = down ? { ok: false, reason: down } : await askJson(model, {
       tier: "cheap", purpose: "bot.pick", role: "bot_pick",
       user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
       schema: BotPickReply, maxTokens: PICK_MAX_TOKENS,

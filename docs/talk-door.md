@@ -669,6 +669,9 @@ A message without `mode`, or with `mode: "text"`, gets exactly the answer it alw
 
 Xobe is the front; every bot works behind it. The aim is the least asked of the person: what can be worked out is worked out.
 
+* **In Talk the router is Xobe's mind now (22 Dec, section 6p)**: the same call also talks, and names every piece of work a
+  message holds. What follows describes the pick itself, which is unchanged for a message that is one piece of work, and is
+  what the desktop's one key still asks.
 * **The router reasons before it assigns** (`bots/door.ts` understand, role `bot_pick`): on the cheap tier (as quick as the
   tiny one and a better reader), it writes a short `think` (what they want done, whose job that is) before `bot`. The
   reasoning is never shown or kept; only short ids (`model:understood`, `model:deep`) leave the door.
@@ -785,6 +788,68 @@ always; else the opposite of theirs when the app knows it (a woman hears Onyx, C
 else Sage, soft and calm, a woman's voice. Xobe's character says its voice is soft, warm and unhurried, that wit and a light joke are
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
+
+### 6p. Xobe's mind: one call that talks, and hands the work on (22 Dec)
+
+The typed chat was a router and nothing more. Every message was read by the picker, which named one bot or nobody, and then
+somebody else wrote the answer: a bot in its own tone, or the front door's plain reply. So a hello cost three model calls (the
+pick, the front door's reading, the reply); a message with two things in it went to one bot whole; a chat about nothing in
+particular had no voice of its own; and the thread read as many voices taking turns. The live voice already works the other
+way round (6e): **one Xobe talks**, answers small talk itself, and asks the door for whatever is work. The typed chat now
+works the same way (`bots/mind.ts`, role `talk_mind`).
+
+**One call reads the message, as before, and it also talks.** It is the picker's call on the same tier (cheap), shown the same
+bots, what Talk reaches and the maker's line, and beside them what a conversation needs: the last three exchanges whole (who
+answered each), the outline of the talk before them (6d), the few things the person told their bots about themselves, their
+clock (the device's `tz`, passed through `/v1/shell/ask` to `/v1/ask`), and whether a file came with the message. It answers:
+
+| | |
+|---|---|
+| `say` | Xobe's own words: a greeting, thanks, banter, how they feel, an opinion, talk about what was just said, a thing it knows for sure with nothing to look up. In its character, the manner the voice was given: the answer first, one to three sentences, plain, warm and witty, no stock opener, never begun like the last answer, a short telling-off when it is earned; the person is the boss |
+| `work` | everything else, **one piece for each separate thing they want**: whose job it is (a bot, or nobody: the front door's normal answer), that piece made whole in their own words, and `deep` when it needs careful thought |
+
+What the door does with it (`bots/door.ts` → `bots/service.ts target` → `routes/ask/front.ts`):
+
+* **Only talk** (`say`, no work): Xobe's words are the answer, kept as Talk's own turn. **One model call for the message**; no
+  bot is asked and no road is taken. It is counted on the person's front-door day, as the pick it took the place of was.
+* **One piece of work and nothing said beside it**: the pick as it always was, to the letter. The bot is handed **the person's
+  own words**, never the mind's wording of them, and everything after (files, the drawing, `deep`, Xode's roads, the need
+  buttons of 6g, making a bot) is unchanged.
+* **Talk and work in one message, or several pieces of work** ("that match was something. anyway put gym at 7 tomorrow",
+  "remind me about rent, text Neha I'm late, and what's the capital of Peru"): Xobe's words first, then each piece in order,
+  each by whose job it is, **in one turn**. A piece beside others is handed on in the mind's wording of that piece alone, so no
+  bot answers another's part. The turn's words are all of them, a blank line between; what each left to do is kept together
+  (the changes waiting for a yes, the links, the pictures, the notes, the first drawing, a job any piece started); the turn is
+  the first working bot's (`by`), which is who a follow-up goes back to. Three pieces at most. A piece that fails after
+  something was said says so in a line ("I couldn't get to this part just now…") and the rest stands.
+* **A new subject is read fresh.** The mind is shown who answered last and decides: a follow-up stays with that bot (0.3 is
+  enough, as before), anything else goes where it belongs or is simply talked about. Nothing is dragged to the last bot.
+* **A file is never only talk**: somebody has to read it, so with a file and no work named the normal answer takes it.
+* **"Remember that…"** is work for Talk's own bot, which keeps memory (`bots/memory.ts`); the mind never says it will remember,
+  do or look up anything, because it only talks.
+
+**One manner for every answer in Talk** (`TALK_MANNER`). A built-in bot doing a piece of work is told it in its `<bot>` block
+(`Here: …`, `bots/run.ts`), and so is the front door's plain reply (`front/handlers.ts replyUser`): the answer first, no stock
+opener, plain and warm, a light touch of wit, no longer than it needs to be. Keylessbord is not told (its words are the
+person's own to send), nor a bot the person made (it keeps the tone they gave it).
+
+**When the mind cannot be asked** (down, over budget) the rules decide when they are sure, as for the picker, and the same
+model is not asked a second time for one message. A reply in the picker's own shape (`{ bot, confidence, deep }`) is read as
+one piece of work, so nothing depends on the model taking to the new shape at once. Its own words go through the same secret
+check as a bot's answer.
+
+**What did not change.** The quick roads before the door (the computer, a picture, the book, an order), "/" and "@", an
+answer to a bot's own question going back to that bot (6c), the outbox's answer-once, Activity, the guards and the money.
+The desktop's one key (`POST /v1/shell/route`) still asks the picker: it previews who would answer and answers nothing.
+The live voice's `ask` goes through this door like any message.
+
+**The switch**: `TALK_MIND` (default true). Off, the picker alone names one bot for each message and nobody is told
+`TALK_MANNER`: Talk exactly as it was. Server only; no app update, no migration.
+
+**Not tried on a real model yet**: the rules above are unit tests over a scripted model (`tests/talk-mind.test.ts`); how
+well the cheap tier keeps the contract is for `npm run eval:prompts -- talk_mind` with a key (`evals/talk_mind.jsonl`, ten cases) and
+a real chat to show. **Not done here**: a slow piece of work still holds the box until it answers (the phone draws one moment
+at a time); letting it land later by itself, as 6g's pick-up does, is the next step.
 
 ### 6o. Hey Xo anywhere, and a call that says why it fell back, from the server alone (18 Dec)
 
@@ -946,6 +1011,7 @@ four above say otherwise.
 | the two marks, read for nothing | `tulmi/src/botsBots/talkWords.ts` |
 | the thread's turns (`by`, `did`, `forName`, `keepDoor`, `wordsOfPicks`) | `tulmi/src/botsBots/chat.ts` |
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
+| Xobe's mind: what it is shown, what its answer means, the one manner | `tulmi/src/bots/mind.ts` (`mindUser`, `readMind`, `TALK_MANNER`); asked in `bots/door.ts` (`understand.mind`), carried by `bots/service.ts` `target` (`say`, `talked`, `more`), acted on in `routes/ask/front.ts` (`answerPiece`, `partLane`, `joinAsked`); role `talk_mind` in `principles/roles.ts`; switch `TALK_MIND` |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
 | the head (Xobe's name plate or face; the only one) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
@@ -963,6 +1029,15 @@ four above say otherwise.
 | the files inside the box, and its send for files alone | `tulmi/src/experience/bots/ask.ts` `boxFiles`, `boxSend`, `INSERT_PATHS.sizes`; `screens/bots/parts.ts` `inputBox` `top`, `sendField` `files` |
 
 ## 11. Tests, and what needs a live check
+
+`tests/talk-mind.test.ts` (6p): what the mind's answer means (only talk, one piece handed on as the person's own words, talk
+beside work, several pieces, three at most, an invented or unsure bot, the picker's shape, a file, a bot to make); what it is
+shown, in order and fenced, and that its biggest read fits its cap; the door with it (one call, a new subject not dragged to
+the last bot, the mind down and nobody asked twice); `POST /v1/ask` as Talk sends it (one model call for talk, the bot given
+the person's words, talk then work in one turn, three pieces each to whose job it is and paid for once, a piece that fails
+saying so, a secret kept out, the one manner told to a built-in bot and the plain reply and not to Keylessbord, the switch off,
+outside Talk untouched); several answers joined and the live words kept in order. **Needs a live check**: the cheap tier on
+`evals/talk_mind.jsonl`, and a real chat on a phone.
 
 `tests/talk-door.test.ts`: the two marks (a `/slug` of theirs, a `/word` that is not left alone, the chip winning, the
 "@" line last, a name cut down, `/new` starting nothing); the door (both turns kept with `by` and the drawing, `/plan` routing for

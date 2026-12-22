@@ -245,6 +245,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       ...(Array.isArray(b.earlier) && b.earlier.length ? { earlier: b.earlier } : {}),
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
+      // Their clock, when the device sent it: Xobe's mind is told what time it is for them (bots/mind.ts).
+      ...(typeof b.tz === "number" && Number.isFinite(b.tz) ? { tz: b.tz } : {}),
     };
     // An ask from the apps' outbox (typed offline) carries the id it got when it was typed: it is answered once, however often it is sent
     // (src/shell/sentAsks.ts). A retry of one that was answered gets that answer; one still out is told so (409) and tries again later.

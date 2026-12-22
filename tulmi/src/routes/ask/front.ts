@@ -18,6 +18,11 @@
  *   GET  /v1/admin/guard   -> the overload guards at a glance: the limiter, the idempotency store, coalescing, and every breaker's state
  *                             (x-admin-secret, like the other admin routes)
  *
+ * FROM TALK (`everyApp`), XOBE'S MIND READS THE MESSAGE (bots/mind.ts, docs/talk-door.md section 6p; TALK_MIND): what is only talk
+ * is answered here with its own words and nothing else is asked; one piece of work is answered as a picked message always was;
+ * talk beside work, or several pieces, are answered in order and come back as ONE answer in the same shape (`joinAsked`), their
+ * live words one after another (`partLane`). `tz` is the person's offset in minutes, for the mind's clock.
+ *
  * The desktop's old POST /v1/ask { question, screenContent } stays exactly as it was. routes/ask/ask.ts hands a body to this door only when it
  * has a `message` and no `question`. Off unless FRONT_DOOR is true: those bodies are then answered 404 front_door_off.
  *
@@ -33,7 +38,8 @@ import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
 import { tapsOf, type FrontTaps } from "../../front/taps.js";
 export { tapsOf, CONNECT_GITHUB_LINE } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
-import type { MakeResult } from "../../bots/service.js";
+import type { MakeResult, Target } from "../../bots/service.js";
+import { getConfig } from "../../config.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
@@ -84,7 +90,12 @@ export interface FrontRoutesDeps {
   sharedFor?: (userId: string, slug: string) => Promise<Attached[]>;
   /** Whether a person's bots are stopped (their account waits to be deleted: you/deletion.ts isLeaving, the default): nothing is asked. */
   stopped?: (userId: string) => Promise<boolean>;
+  /** Whether Xobe's mind reads Talk's messages (bots/mind.ts): TALK_MIND when not given. Off: the picker alone, as before. */
+  mind?: () => boolean;
 }
+
+/** TALK_MIND, read at each message so the switch needs no restart of a test; a config that cannot be read is the default, on. */
+const mindOn = (): boolean => { try { return getConfig().TALK_MIND !== false; } catch { return true; } };
 
 export interface AskInput {
   message: string;
@@ -99,6 +110,8 @@ export interface AskInput {
   draw?: boolean;
   /** Talk: the bot may use every app the person connected and knows their signed-in sites (bots/run.ts everyApp). */
   everyApp?: boolean;
+  /** The person's offset from UTC in minutes, when the device sent it: Xobe's mind is told their clock (bots/mind.ts). */
+  tz?: number;
   ctx: Omit<FrontCtx, "userId" | "plan">;
   data: Map<string, Buffer>;
   stream: boolean;
@@ -174,6 +187,8 @@ export function readAsk(body: unknown): AskRead {
       message: b.message, data, stream: b.stream === true, ...(typeof b.bot === "string" ? { bot: b.bot } : {}),
       ...(b.draw === true ? { draw: true as const } : {}),
       ...(b.everyApp === true ? { everyApp: true as const } : {}),
+      // Never refused for being odd: a clock that cannot be read is simply not told.
+      ...(typeof b.tz === "number" && Number.isFinite(b.tz) && b.tz >= -720 && b.tz <= 840 ? { tz: Math.round(b.tz) } : {}),
       ctx: {
         device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}), ...(photos.length ? { photos } : {}),
         ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), ...(typeof b.threadId === "string" ? { threadId: b.threadId } : {}),
@@ -187,6 +202,83 @@ export function readAsk(body: unknown): AskRead {
 interface Asked { id: string | null; decision: Decision; result: FrontResult; bot?: BotTag; answer?: BotAnswer | FrontTaps }
 
 const isAbort = (err: unknown): boolean => (err as { name?: unknown } | null)?.name === "AbortError";
+
+// ------------------------------------------------------------------ several things in one message (bots/mind.ts)
+
+/** Where one piece of work's words and events go as they come: the live stream's (or nothing), and the reply's own stream. */
+interface Lane { words: Pick<AskStream, "text" | "whole" | "reset" | "step" | "bot"> | null; out: (ev: unknown) => void }
+
+/** One of the front door's events, to the live words: who answers, its words in pieces, its stages as a short line. */
+function toLane(w: Lane["words"], ev: { t: string; text?: unknown; stage?: unknown; bot?: { slug?: unknown; name?: unknown } }): void {
+  if (!w) return;
+  if (ev.t === "bot" && typeof ev.bot?.slug === "string") w.bot(ev.bot.slug, typeof ev.bot.name === "string" ? ev.bot.name : undefined);
+  else if (ev.t === "text" && typeof ev.text === "string") w.text(ev.text);
+  else if (ev.t === "reset") w.reset();
+  else if (ev.t === "status" && typeof ev.stage === "string") w.step(ev.stage);
+}
+
+/**
+ * THE LANE OF ONE PIECE AMONG SEVERAL. Its words are written after what is already said (`lead`: Xobe's own words and the pieces
+ * before it), a blank line between. A piece that voids its words so far (a bot starting over after a tool) voids only its own:
+ * the lead is written again. Its own `result` and `reset` stay off the reply's stream, which gets one result for the whole turn.
+ */
+export function partLane(words: AskStream | null, lead: string, out: (ev: unknown) => void): Lane {
+  let sent = false;
+  const open = (): void => { if (!sent && lead) words?.text("\n\n"); sent = true; };
+  return {
+    words: words ? {
+      text: (piece) => { open(); words.text(piece); },
+      whole: (text) => { if (!sent) { open(); words.text(text); } },
+      reset: () => { words.reset(); if (lead) words.text(lead); sent = false; },
+      step: (stage) => words.step(stage),
+      bot: (slug, name) => words.bot(slug, name),
+    } : null,
+    out: (ev) => { const t = (ev as { t?: unknown } | null)?.t; if (t !== "result" && t !== "reset") out(ev); },
+  };
+}
+
+/** One piece's words, as the turn says them: its answer, or the question it asked back. */
+const pieceText = (a: Asked): string => (a.result.text ?? a.result.clarify?.question ?? "").trim();
+
+const isBotAnswer = (a: BotAnswer | FrontTaps): a is BotAnswer => typeof (a as { bot?: unknown }).bot === "object" && (a as { bot?: unknown }).bot !== null;
+
+/**
+ * SEVERAL PIECES AS ONE ANSWER, the shape every caller already reads. The words are all of them in order (`text`); what each
+ * left to do is kept together (the changes waiting for a yes, the links, the pictures, the notes); a job started or a question
+ * asked back by any piece is the turn's; the first drawing is the one drawn; and the turn is the first working bot's, which is
+ * who a follow-up goes back to. The cost is all of them.
+ */
+export function joinAsked(text: string, parts: readonly Asked[]): Asked {
+  const first = parts[0]!;
+  if (parts.length === 1 && pieceText(first) === text.trim()) return first;
+  const lead = parts.find((p) => p.result.job) ?? parts.find((p) => p.decision.connect) ?? parts.find((p) => p.result.clarify) ?? first;
+  const sum = (f: (p: Asked) => number): number => parts.reduce((n, p) => n + (Number.isFinite(f(p)) ? f(p) : 0), 0);
+  const result: FrontResult = {
+    ...lead.result, text,
+    artifacts: parts.flatMap((p) => p.result.artifacts ?? []), offers: parts.flatMap((p) => p.result.offers ?? []),
+    notes: [...new Set(parts.flatMap((p) => p.result.notes ?? []))],
+    paise: sum((p) => p.result.paise), ms: sum((p) => p.result.ms),
+  };
+  const answers = parts.map((p) => p.answer).filter((a): a is BotAnswer | FrontTaps => !!a);
+  const opens = answers.flatMap((a) => a.opens ?? []);
+  const show = answers.map((a) => a.show).find((x) => !!x);
+  const bots = answers.filter(isBotAnswer);
+  const base = bots[0];
+  const answer: BotAnswer | FrontTaps | undefined = base ? {
+    ...base, text,
+    paise: bots.reduce((n, a) => n + a.paise, 0), ms: bots.reduce((n, a) => n + a.ms, 0),
+    tools: bots.flatMap((a) => a.tools), approvals: bots.flatMap((a) => a.approvals), artifacts: bots.flatMap((a) => a.artifacts),
+    opens, notes: [...new Set(bots.flatMap((a) => a.notes))],
+    ...(bots.some((a) => a.images?.length) ? { images: bots.flatMap((a) => a.images ?? []).slice(0, 4) } : {}),
+    ...(show ? { show } : {}),
+  } : answers.length ? { ...(opens.length ? { opens } : {}), ...(show ? { show } : {}) } : undefined;
+  const bot = parts.find((p) => p.bot)?.bot;
+  return {
+    id: parts.find((p) => p.id)?.id ?? null,
+    decision: { ...lead.decision, reasons: [...lead.decision.reasons, `mind:parts:${parts.length}`] },
+    result, ...(bot ? { bot } : {}), ...(answer ? { answer } : {}),
+  };
+}
 
 export interface FrontRoutes {
   /** True for a body this door answers: a `message` and no `question` (the desktop's old ask). */
@@ -258,13 +350,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
     const words: AskStream | null = openAskStream(user.id, (req.body as { streamId?: unknown } | null)?.streamId, { guard: (t) => scrub(t).cleaned });
     if (words) words.signal.addEventListener("abort", () => gone.abort(), { once: true });
     /** The front door's events, to the live stream too: its words in pieces, its stages as a short line. */
-    const toWords = (ev: { t: string; text?: unknown; stage?: unknown; bot?: { slug?: unknown; name?: unknown } }): void => {
-      if (!words) return;
-      if (ev.t === "bot" && typeof ev.bot?.slug === "string") words.bot(ev.bot.slug, typeof ev.bot.name === "string" ? ev.bot.name : undefined);
-      else if (ev.t === "text" && typeof ev.text === "string") words.text(ev.text);
-      else if (ev.t === "reset") words.reset();
-      else if (ev.t === "status" && typeof ev.stage === "string") words.step(ev.stage);
-    };
+    const toWords = (ev: { t: string; text?: unknown; stage?: unknown; bot?: { slug?: unknown; name?: unknown } }): void => toLane(words, ev);
 
     // The stream starts at its first event, so a request turned away (429) or refused before anything was said is still an ordinary JSON answer.
     const res = reply.raw;
@@ -294,8 +380,11 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
         // "Ask any bot", or a bot the person chose: the front door picks, or is told. Xode and "none of them" go down the front door's own roads, unchanged.
         if (bots) {
           // Talk (everyApp): the bot may use every app they connected and knows their sites, and an ask about one of those
-          // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target).
-          const target = await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true } : {});
+          // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target). And there Xobe's
+          // mind reads the message (bots/mind.ts): it answers what is only talk itself and names each piece of work.
+          const mind = input.everyApp === true && (deps.mind ?? mindOn)();
+          const target = await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop,
+            input.everyApp === true ? { everyApp: true, ...(mind ? { mind: { ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(input.tz !== undefined ? { tz: input.tz } : {}) } } : {}) } : {});
           // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
           // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
           if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {
@@ -319,55 +408,121 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               return { id: null, decision: env.decision, result: env.result, bot: env.bot, answer: env.answer };
             }
           }
-          if (target.kind === "bot") {
-            const daily = front?.guard.daily;
-            // The front door's own spend on this person today: the picker's small model and the reading of a file are its own, like its replies are.
-            if (daily && daily.leftPaise(user.id) <= 0) throw new FrontError("daily_limit", "You've used what X0 Bot may spend on your messages today. It starts again tomorrow.", 429);
-            emit({ t: "bot", bot: tagOf(target.bot, target.by) });
-            // Files attached to the message are read the front door's way, once, for a bot that can read files; a bot that can't is told so (its note), and nothing is read.
-            // In Talk (everyApp) the file is read for whichever bot answers.
-            let read: Awaited<ReturnType<Front["readFiles"]>> | null = null;
-            if (front && ctx.attachments.length && (target.bot.skills.files || input.everyApp === true)) {
-              emit({ t: "status", stage: "reading" });
-              read = await front.readFiles(user.id, ctx.attachments, input.data, target.message, { maxPaise: Math.max(1, Math.min(60, Math.floor(target.bot.budgets.perRequestPaise / 2))), signal: stop });
-            }
-            // A bot shared into a space the person is in reads what the space shared, as its chat does: data, never instructions (bots/prompt.ts).
-            const shared = deps.sharedFor ? await deps.sharedFor(user.id, target.bot.slug).catch(() => []) : [];
-            const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
-            const answer = await bots.ask(user.id, target.bot.id, {
-              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}) },
-              ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
-              // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
-              emit: (e) => { if (e.t === "result") return; if (e.t === "text") words?.whole(e.text); else toWords(e); emitOut(e); },
-              ...(words ? { onText: (piece: string) => words.text(piece), onReset: () => words.reset() } : {}),
-              ...(attached.length ? { attached } : {}), ...(read?.paise ? { extraPaise: read.paise } : {}),
-              // Drawn under its words only where the caller really draws it (Talk's thread): the drawing's own cap comes
-              // off this request's meter, as it does in a bot's chat (docs/show.md section 9).
-              ...(input.draw === true ? { draw: true as const } : {}),
-              // Xobe judged it needs careful thought: the bot writes it on the reasoning tier.
-              ...(target.kind === "bot" && target.deep ? { deep: true as const } : {}),
-              ...(input.everyApp === true ? { everyApp: true as const } : {}),
-            });
-            if (read?.notes.length) answer.notes.push(...read.notes.map((n) => n.note ?? "").filter(Boolean));
-            daily?.add(user.id, target.paise + answer.paise);
+          const daily = front?.guard.daily;
+          /** Xobe's own words (bots/mind.ts), with anything that looks like a secret taken out, as a bot's answer is checked. */
+          const said = target.say ? scrub(target.say).text.trim() : "";
+          const talkBot = builtinBot("talk");
+          // XOBE ANSWERED IT ITSELF: the mind's words are the whole answer, kept as Talk's own. No bot is asked and no road is
+          // taken, so a hello, a thank-you or a bit of banter is the one model call that read it.
+          if (target.talked && said && talkBot) {
+            emit({ t: "bot", bot: tagOf(talkBot, "model") });
+            emit({ t: "text", text: said });
+            daily?.add(user.id, target.paise);
             own = target.paise;
-            const env = frontEnvelope({ ...answer, paise: answer.paise + target.paise }, target.bot, { by: target.by, confidence: target.confidence, reasons: target.reasons });
-            return { id: null, decision: env.decision, result: { ...env.result, ...(read?.files.length ? { files: read.notes } : {}) }, bot: env.bot, answer: env.answer };
+            const env = frontEnvelope({ bot: { slug: "talk", name: talkBot.name, colour: talkBot.colour, builtin: true }, text: said, paise: target.paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [], pickedBy: "model", ms: 0 },
+              talkBot, { by: "model", confidence: target.confidence, reasons: target.reasons, length: "short" });
+            return { id: null, decision: env.decision, result: env.result, bot: env.bot, answer: env.answer };
           }
-          if (!front) throw new FrontError("front_door_off", "The smart entry point is not switched on.", 404);
-          const tag = target.bot ? tagOf(target.bot, target.by === "none" ? "rules" : target.by) : null;
-          if (tag) emit({ t: "bot", bot: tag });
-          // The front door's own events, as they were; the one that ends the stream says which bot it was.
-          // Xobe judged it needs careful thought: its own answer is reasoned on the strong tier (front/decide.ts). Xobe gave it to
-          // Xode: it is about their code, which the front door goes on when no project is named (or GitHub is not connected).
-          // Xobe's model read every bot, Xode among them, and named none: it is not about their code, so the front door does not
-          // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree.
-          const notCode = target.by === "none" && target.reasons.includes("model:none") && !ctx.projectId;
-          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}) };
-          const r = await front.ask(target.message, onCtx, { signal: stop, emit: (ev) => emit(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
-          own = target.paise + (r.result?.paise ?? 0);
-          const left = tapsOf(r.decision, r.result, input.everyApp === true);
-          return { id: r.id, decision: r.decision, result: left.result, ...(tag ? { bot: tag } : {}), ...(left.answer ? { answer: left.answer } : {}) };
+
+          /**
+           * ONE PIECE OF WORK, ANSWERED: by the bot whose job it is, or down the front door's own roads (Xode's, and nobody's).
+           * `lane` is where its words and events go as they come: the stream itself for a message that is one piece, and for one
+           * of several a lane that writes after what is already said (partLane).
+           */
+          const answerPiece = async (t: Target, lane: Lane): Promise<{ asked: Asked; own: number }> => {
+            const say = (ev: unknown): void => { toLane(lane.words, ev as { t: string }); lane.out(ev); };
+            if (t.kind === "bot") {
+              // The front door's own spend on this person today: the picker's small model and the reading of a file are its own, like its replies are.
+              if (daily && daily.leftPaise(user.id) <= 0) throw new FrontError("daily_limit", "You've used what X0 Bot may spend on your messages today. It starts again tomorrow.", 429);
+              say({ t: "bot", bot: tagOf(t.bot, t.by) });
+              // Files attached to the message are read the front door's way, once, for a bot that can read files; a bot that can't is told so (its note), and nothing is read.
+              // In Talk (everyApp) the file is read for whichever bot answers.
+              let read: Awaited<ReturnType<Front["readFiles"]>> | null = null;
+              if (front && ctx.attachments.length && (t.bot.skills.files || input.everyApp === true)) {
+                say({ t: "status", stage: "reading" });
+                read = await front.readFiles(user.id, ctx.attachments, input.data, t.message, { maxPaise: Math.max(1, Math.min(60, Math.floor(t.bot.budgets.perRequestPaise / 2))), signal: stop });
+              }
+              // A bot shared into a space the person is in reads what the space shared, as its chat does: data, never instructions (bots/prompt.ts).
+              const shared = deps.sharedFor ? await deps.sharedFor(user.id, t.bot.slug).catch(() => []) : [];
+              const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
+              const answer = await bots.ask(user.id, t.bot.id, {
+                message: t.message, signal: stop, pickedBy: t.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}) },
+                ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
+                // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
+                emit: (e) => { if (e.t === "result") return; if (e.t === "text") lane.words?.whole(e.text); else toLane(lane.words, e); lane.out(e); },
+                ...(lane.words ? { onText: (piece: string) => lane.words!.text(piece), onReset: () => lane.words!.reset() } : {}),
+                ...(attached.length ? { attached } : {}), ...(read?.paise ? { extraPaise: read.paise } : {}),
+                // Drawn under its words only where the caller really draws it (Talk's thread): the drawing's own cap comes
+                // off this request's meter, as it does in a bot's chat (docs/show.md section 9).
+                ...(input.draw === true ? { draw: true as const } : {}),
+                // Xobe judged it needs careful thought: the bot writes it on the reasoning tier.
+                ...(t.deep ? { deep: true as const } : {}),
+                ...(input.everyApp === true ? { everyApp: true as const } : {}),
+                // One mind answers in Talk: a built-in bot says its answer that way (bots/mind.ts TALK_MANNER).
+                ...(mind ? { asXobe: true as const } : {}),
+              });
+              if (read?.notes.length) answer.notes.push(...read.notes.map((n) => n.note ?? "").filter(Boolean));
+              daily?.add(user.id, t.paise + answer.paise);
+              const env = frontEnvelope({ ...answer, paise: answer.paise + t.paise }, t.bot, { by: t.by, confidence: t.confidence, reasons: t.reasons });
+              return { asked: { id: null, decision: env.decision, result: { ...env.result, ...(read?.files.length ? { files: read.notes } : {}) }, bot: env.bot, answer: env.answer }, own: t.paise };
+            }
+            if (!front) throw new FrontError("front_door_off", "The smart entry point is not switched on.", 404);
+            const tag = t.bot ? tagOf(t.bot, t.by === "none" ? "rules" : t.by) : null;
+            if (tag) say({ t: "bot", bot: tag });
+            // The front door's own events, as they were; the one that ends the stream says which bot it was.
+            // Xobe judged it needs careful thought: its own answer is reasoned on the strong tier (front/decide.ts). Xobe gave it to
+            // Xode: it is about their code, which the front door goes on when no project is named (or GitHub is not connected).
+            // Xobe's model read every bot, Xode among them, and named none: it is not about their code, so the front door does not
+            // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree.
+            const notCode = t.by === "none" && t.reasons.includes("model:none") && !ctx.projectId;
+            const onCtx: FrontCtx = { ...ctx, ...(mind ? { talk: true as const } : {}), ...(t.deep ? { think: "deep" as const } : {}), ...(t.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}) };
+            const r = await front.ask(t.message, onCtx, { signal: stop, emit: (ev) => say(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
+            const left = tapsOf(r.decision, r.result, input.everyApp === true);
+            return { asked: { id: r.id, decision: r.decision, result: left.result, ...(tag ? { bot: tag } : {}), ...(left.answer ? { answer: left.answer } : {}) }, own: t.paise + (r.result?.paise ?? 0) };
+          };
+
+          const pieces: Target[] = [target, ...(target.more ?? [])];
+          // ONE PIECE AND NOTHING SAID BESIDE IT: answered exactly as a message always was.
+          if (pieces.length === 1 && !said) {
+            const one = await answerPiece(target, { words, out: emitOut });
+            own = one.own;
+            return one.asked;
+          }
+          // SEVERAL THINGS IN ONE MESSAGE (bots/mind.ts): Xobe's own words first, then each piece of work in order, in ONE turn.
+          // A piece that fails after something was said does not take the rest with it: it says so in a line, and the turn stands.
+          const texts: string[] = [];
+          const parts: Asked[] = [];
+          own = 0;
+          if (said) {
+            if (talkBot) emit({ t: "bot", bot: tagOf(talkBot, "model") });
+            emit({ t: "text", text: said });
+            texts.push(said);
+          }
+          for (const t of pieces) {
+            try {
+              const one = await answerPiece(t, partLane(words, texts.filter(Boolean).join("\n\n"), emitOut));
+              own += one.own;
+              parts.push(one.asked);
+              texts.push(pieceText(one.asked));
+            } catch (err) {
+              if (isAbort(err) || stop.aborted || (!texts.length && !parts.length)) throw err;
+              const why = err instanceof FrontError || isBotError(err) ? ` ${err.message}` : "";
+              const line = `I couldn't get to this part just now: “${t.message.replace(/\s+/g, " ").slice(0, 120)}”.${why}`;
+              words?.text(`${texts.length ? "\n\n" : ""}${line}`);
+              texts.push(line);
+            }
+          }
+          const text = texts.filter(Boolean).join("\n\n");
+          // No piece ran (each was refused): the turn is Xobe's own words and the lines that say so. Only the mind's call was paid for.
+          if (!parts.length) {
+            if (!talkBot) throw new FrontError("ask_failed", "Couldn't answer that", 500);
+            own = target.paise;
+            daily?.add(user.id, target.paise);
+            const env = frontEnvelope({ bot: { slug: "talk", name: talkBot.name, colour: talkBot.colour, builtin: true }, text, paise: target.paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [], pickedBy: "model", ms: 0 },
+              talkBot, { by: "model", confidence: target.confidence, reasons: target.reasons, length: "short" });
+            return { id: null, decision: env.decision, result: env.result, bot: env.bot, answer: env.answer };
+          }
+          return joinAsked(text, parts);
         }
         const r = await front!.ask(input.message, ctx, { signal: stop, emit: (ev) => emit(ev), attachmentData: input.data });
         own = r.result?.paise ?? 0;

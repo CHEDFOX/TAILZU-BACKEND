@@ -1,5 +1,27 @@
 # Being built right now (read before you start)
 
+## 22 Dec: XOBE'S MIND: THE TYPED CHAT IS ONE MIND THAT TALKS AND HANDS THE WORK ON, SERVER ONLY (no app update)
+
+Talk's typed chat answers the way the live voice does. The one call that read every message to pick a bot (`bots/door.ts`) is now
+Xobe's mind (`bots/mind.ts`, role `talk_mind`): it is shown the talk so far, the person and their clock, **answers what is only talk
+itself** (a hello, banter, how they feel, an opinion: one model call where there were three), and names **each piece of work** a
+message holds with whose job it is. One piece and nothing said beside it is the old pick to the letter (the bot gets the person's
+own words). Talk and work in one message, or several things at once, are answered in order **in one turn**: Xobe's words, then
+each piece by its bot or the normal answer, what each left to do kept together; a piece that fails says so and the rest stands.
+A new subject is read fresh, a follow-up stays with the bot that answered. Every answer in Talk is said one way (`TALK_MANNER`:
+a built-in bot's run and the front door's plain reply are told it; Keylessbord and a person's own bots are not). The mind down:
+the rules, as before, and the model is not asked twice. Switch `TALK_MIND` (default true; off is Talk exactly as it was). No
+migration. **Not tried on a real model yet**: unit tests over a scripted model only; `npm run eval:prompts -- talk_mind` with a key, and a
+real chat, are what show how the cheap tier keeps the contract. **Not done**: a slow piece of work still holds the box until it
+answers; letting it land later by itself is next. docs/talk-door.md 6p.
+
+Holds: `tulmi/src/bots/mind.ts`, `bots/door.ts` (`understand.mind`, `botsBlock`, `MIND_CAP_PAISE`), `bots/service.ts` (`target`: `say`,
+`talked`, `more`; `asXobe`), `bots/run.ts` and `bots/prompt.ts` (`manner`), `routes/ask/front.ts` (`answerPiece`, `partLane`,
+`joinAsked`, `tz`, `deps.mind`), `routes/bots/botsShell.ts` (`tz` passed on), `front/types.ts` (`talk`), `front/handlers.ts`
+(`replyUser`), `principles/roles.ts` (`talk_mind`), `config.ts` and `.env.example` (`TALK_MIND`), `evals/talk_mind.jsonl`,
+`scripts/prompt-sizes.ts`, `scripts/eval-prompts.ts`, `tests/talk-mind.test.ts`, `tests/principles.test.ts`,
+`tests/principles-evals.test.ts`. Remove this item when it lands.
+
 ## 15 Dec: WHILE IT THINKS, THE BOT STAYS AT HIS CORNER ON THE LEFT, SERVER ONLY (no app update)
 
 The ask's lane (`experience/bots/askMoment.ts` workLane) no longer walks the bot across the screen with a bag. For a build that
