@@ -158,7 +158,7 @@ describe("the marks that move", () => {
 });
 
 describe("another domain: the @ as a ringed world", () => {
-  it("still, it is the world and the sign's sweep; moving, a moon rides the orbit and starts out of sight", async () => {
+  it("still, it is the world and the sign's sweep; moving, an airplane flies all the way round the orbit, nose first, and starts out of sight", async () => {
     const { mark, movingMark } = await import("../src/experience/bots/glyphs.js");
     const { walk } = await import("../src/experience/bots/lint.js");
     const look = { size: 24, color: "#ffffff", ground: "#0a0a0a" };
@@ -171,18 +171,27 @@ describe("another domain: the @ as a ringed world", () => {
     const svgs = walk(moving as never).filter((n) => n.type === "SVG");
     expect((svgs[0]!.props as { shapes: unknown[] }).shapes).toEqual(still);
     expect(svgs).toHaveLength(2);
+    // The rider is the send key's own airplane, unless a satellite is asked for.
+    const { ICONS } = await import("../src/experience/bots/glyphs.js");
+    expect((svgs[1]!.props as { shapes: Array<{ d: string }> }).shapes.map((x) => x.d)).toEqual([ICONS.send, ICONS.send]);
+    const sat = walk(movingMark("addDomain", { ...look, rider: "satellite" }) as never).filter((n) => n.type === "SVG")[1]!;
+    expect((sat.props as { shapes: Array<{ d: string }> }).shapes.some((x) => x.d === ICONS.send)).toBe(false);
     const loop = (svgs[1] as unknown as { motion: { loop: Record<string, { k: Array<[number, number]> }> } }).motion.loop;
-    expect(Object.keys(loop).sort()).toEqual(["opacity", "translateX", "translateY"]);
+    expect(Object.keys(loop).sort()).toEqual(["opacity", "rotate", "scale", "translateX", "translateY"]);
     // One clock, whole at its seam; and out of sight at the first key, where Reduce Motion leaves it.
     expect(new Set(Object.values(loop).map((t) => t.k.at(-1)![0])).size).toBe(1);
     for (const t of Object.values(loop)) expect(t.k.at(-1)![1]).toBe(t.k[0]![1]);
     expect(loop.opacity!.k[0]![1]).toBe(0);
-    // It goes right round: as far left of the middle as right of it, as far up as down.
+    // It goes right round: as far left of the middle as right of it, as far up as down, and back to where it set off.
     const xs = loop.translateX!.k.map((k) => k[1]), ys = loop.translateY!.k.map((k) => k[1]);
     expect(Math.min(...xs)).toBeLessThan(-7);
     expect(Math.max(...xs)).toBeGreaterThan(7);
     expect(Math.min(...ys)).toBeLessThan(-5);
     expect(Math.max(...ys)).toBeGreaterThan(5);
+    // Nose first: it turns one way only, a whole turn in all, before the seam sets it back.
+    const turns = loop.rotate!.k.slice(0, -1).map((k) => k[1]);
+    for (let i = 1; i < turns.length; i++) expect(turns[i]!).toBeLessThanOrEqual(turns[i - 1]!);
+    expect(turns[0]! - turns.at(-1)!).toBeCloseTo(360, 0);
   });
 });
 
