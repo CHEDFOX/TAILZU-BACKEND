@@ -9,7 +9,8 @@
  * A plan is versioned (v); only the latest is approved. A model that is down or over budget leaves the plan as it was and says so.
  */
 import { z } from "zod";
-import { askJson, cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
+import { cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
+import { askPlanned } from "../work/planned.js";
 
 export type PlanStatus = "proposed" | "approved" | "working" | "done";
 export interface ProjectPlan {
@@ -70,10 +71,11 @@ function ownerBlock(o: PlanInput["owner"]): string {
 }
 
 export async function openingPlan(ctx: ModelCtx, i: PlanInput, now = Date.now()): Promise<ProjectPlan> {
-  const r = await askJson(ctx, {
+  // The plan is made by the tier that thinks (code/brain/thinking.ts): whoever builds it is handed a plan thought through once.
+  const r = await askPlanned(ctx, {
     tier: "cheap", purpose: "flow.plan.open", role: "code_plan_open", schema: PlanOut, maxTokens: 900,
     user: [`Project: ${oneLine(i.name, 80)}`, block("owner", ownerBlock(i.owner)), block("project", cut(i.known, 6000))].join("\n\n"),
-  });
+  }, { words: [i.owner?.next, i.owner?.vision, i.owner?.for].filter(Boolean).join(". ") || "plan the next piece of work for this project" });
   if (!r.ok) throw new PlanUnavailable(r.reason);
   const p = r.value;
   return {
@@ -87,7 +89,7 @@ export async function openingPlan(ctx: ModelCtx, i: PlanInput, now = Date.now())
  * The same plan comes back untouched (changed: false) unless the message asks for different or more work.
  */
 export async function keepPlan(ctx: ModelCtx, i: { plan: ProjectPlan; message: string; answer: string; keep?: string }, now = Date.now()): Promise<{ plan: ProjectPlan; changed: boolean }> {
-  const r = await askJson(ctx, {
+  const r = await askPlanned(ctx, {
     tier: "cheap", purpose: "flow.plan.keep", role: "code_plan_keep", schema: KeepOut, maxTokens: 700,
     user: [
       block("plan", [`Goal: ${i.plan.goal}`, ...i.plan.steps.map((s, n) => `${n + 1}. ${s}`)].join("\n")),
@@ -95,7 +97,7 @@ export async function keepPlan(ctx: ModelCtx, i: { plan: ProjectPlan; message: s
       block("message", cut(i.message, 2000)),
       block("answer", cut(i.answer, 1500)),
     ].join("\n\n"),
-  });
+  }, { words: i.message });
   if (!r.ok || r.value.kind === "same" || !r.value.steps?.length) return { plan: i.plan, changed: false };
   const steps = r.value.steps.map((s) => oneLine(s, 200)).filter(Boolean).slice(0, STEPS_MAX);
   return {

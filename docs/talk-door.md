@@ -789,6 +789,75 @@ else Sage, soft and calm, a woman's voice. Xobe's character says its voice is so
 normal, and how it sounds: thinking out loud for a beat ("hmm…"), small pauses, a real soft laugh or chuckle when something is funny,
 an "oh!" when surprised; one touch a reply at most, none when it is serious; never a stage direction said out loud.
 
+### 6r. Who thinks: a strong model understands and plans, small models build, and the work is checked (22 Dec)
+
+A request used to be understood by the smallest model that could route it, and whatever thinking the work needed was left to
+whoever did the work (a bot raised to the reasoning tier when the router said `deep`). The owner's brief turns that round, for
+every kind of request:
+
+1. **Understand and plan**: a model capable of deep thinking reads the request once and writes a complete plan.
+2. **Build**: smaller models do the work with the plan in hand. They follow; they do not work it out again.
+3. **Check**: the finished answer is held against what the plan said it must hold, cheaply, so nothing is left loose.
+
+**1. Who reads it** (`code/brain/thinking.ts`). `PLAN_TIER` (default `strong`) is the tier of every first step, thinking at
+`PLAN_EFFORT` (default medium) for an ordinary request and as hard as the tier is set to for a long, weighty or many-part one
+(`planEffort`, read off the words for nothing). Its cap is worked out for that tier (`planCapPaise`): a cap written for a small
+model refuses a strong one outright, and the rules would answer instead.
+
+| First step | Before | Now |
+|---|---|---|
+| Xobe's mind in Talk (6p): every bot's work, plain answers, Xode from Talk, the live voice's `ask` | cheap | `PLAN_TIER`, and it writes the plan |
+| The front door's own reading of a message it is the first to read (`front/decide.ts`) | tiny | `PLAN_TIER` (from Talk it was already read by the mind, so it is only given its shape, on the tiny tier) |
+| The plan a person and Xode agree on, kept with each message, and what a message mid-work means (`code/flow/plan.ts`, `triage.ts`) | cheap | `PLAN_TIER` |
+| The plan of a code job (`code/brain/route.ts` `baseTier`) | code; strong only for a new, risky or hard change | strong for every change (one rung down when the job's money is short, as before) |
+
+All but the mind go through one call (`code/work/planned.ts` `askPlanned`): tried on the tier that thinks, under its own cap,
+with room for the thinking; down, over budget or too slow there, the call is made as it always was.
+
+**Depth is spent where there is something to plan.** A greeting or a thank-you the free rules are sure of (`bots/door.ts`
+`plainTalk`) is read on the quick tier: nobody saying hello waits for a model to think. "Small talk" that turns out to hold
+work is read again by the tier that thinks, so no work goes on without a plan. And a person whose day
+(`FRONT_DAILY_PAISE`) cannot hold a strong read is read on the quick tier instead of being refused; so is everyone when the
+strong tier is down.
+
+**2. The plan** (`bots/mind.ts`). Each piece of work the mind names now carries `plan` (up to six steps, in order: what to read or
+look up first and where, what to decide and how with the reasoning when the answer turns on it, what to write and in what
+shape) and `done` (up to four points the finished answer must meet, each one that can be checked). The builder is shown it in a
+`<plan>` block before the message (`bots/prompt.ts planBlock`): the bot's run, and the front door's plain reply
+(`FrontCtx.workPlan`). **With a plan in hand nothing is reasoned twice**: `deep` no longer raises the bot to the reasoning tier
+nor the plain reply to the strong one; it does only when the mind wrote no plan (a quick read).
+
+**3. The check** (`bots/check.ts`, role `work_check`, the tiny tier). After a piece is answered, in this order:
+
+* **Nothing to check costs nothing**: no points, only talk, a job started (Xode's own flow reviews it), a question asked back.
+* **One read**: the ask, the points numbered, what was done besides writing, and the answer; `ok`, or up to three points missed.
+* **One redo, only when it is safe.** A bot that only wrote answers again, once, told what it missed (`<check>`), and that
+  answer is read once more. A bot that **did** something (a tool ran, a change waits for a yes, a picture was made) is never run
+  twice: a second run would add the event or queue the change again.
+* **Still short**: the answer is handed back with what is open said under it ("Still open: …"). Nothing is left loose without a word.
+* A check that cannot be made (the model down, no money) passes: it is a help, never a gate.
+
+The plain reply's answer is checked the same way and is not asked again (its roads keep their own rows and budgets). Code jobs
+keep the review they always had (a model of another family from the writer, `code/brain/route.ts` `review`).
+
+**What it costs.** A strong read is many times a quick one: at the tiers' estimates about 2 to 4 rupees for a planned request,
+against a few paise before, and the gateway reserves about 5 rupees for it before the call. With `FRONT_DAILY_PAISE` at its
+default 1,500, a person gets roughly three or four deeply planned requests a day and the quick tier after that. Raising
+`FRONT_DAILY_PAISE` is what gives more; that is the owner's number to set.
+
+**Not on the tier that thinks, on purpose.**
+
+* The desktop's one-key decision (`askDecide`, write, send, answer or task): the computer waits `desktop.route.brainMs` (2.5 s)
+  for it and types the words if it has not come. A model that thinks does not answer in that time.
+* A message that names its bot ("/plan …", a tapped option going back to the bot that asked): it goes straight to that bot, as
+  before, with no plan and so no check.
+* Xode's first sorting of a request (`classify`, rules first, then the tiny tier), and code written for a risky change, which
+  stays on the strong tier.
+
+**Switches**: `PLAN_TIER` (`strong`; `cheap` is the old way everywhere above), `PLAN_EFFORT`, `PLAN_CHECK` (true). Server only;
+no app update, no migration. **Not tried on a real model**: every rule above is a test over a scripted model
+(`tests/who-thinks.test.ts`); what a strong read really costs and how long it takes are for a run with a key to show.
+
 ### 6q. A companion, not a list of features; and no stock lines (22 Dec)
 
 Asked "who are you?" or "what can you do?", every chat answered with the product. The desktop's Ask was handed the app's own
@@ -1047,6 +1116,7 @@ four above say otherwise.
 | the two marks, read for nothing | `tulmi/src/botsBots/talkWords.ts` |
 | the thread's turns (`by`, `did`, `forName`, `keepDoor`, `wordsOfPicks`) | `tulmi/src/botsBots/chat.ts` |
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
+| who thinks: the tier of a first step, its effort and cap; the call that tries it and falls back; the check | `tulmi/src/code/brain/thinking.ts`, `code/work/planned.ts` (`askPlanned`), `bots/check.ts` (`checkWork`, `mayRedo`, `openLine`), the plan's block `bots/prompt.ts` (`planBlock`, `fixBlock`); roles `talk_mind`, `work_check`; switches `PLAN_TIER`, `PLAN_EFFORT`, `PLAN_CHECK` |
 | Xobe's mind: what it is shown, what its answer means, the one manner | `tulmi/src/bots/mind.ts` (`mindUser`, `readMind`, `TALK_MANNER`); asked in `bots/door.ts` (`understand.mind`), carried by `bots/service.ts` `target` (`say`, `talked`, `more`), acted on in `routes/ask/front.ts` (`answerPiece`, `partLane`, `joinAsked`); role `talk_mind` in `principles/roles.ts`; switch `TALK_MIND` |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
@@ -1065,6 +1135,12 @@ four above say otherwise.
 | the files inside the box, and its send for files alone | `tulmi/src/experience/bots/ask.ts` `boxFiles`, `boxSend`, `INSERT_PATHS.sizes`; `screens/bots/parts.ts` `inputBox` `top`, `sendField` `files` |
 
 ## 11. Tests, and what needs a live check
+
+`tests/who-thinks.test.ts` (6r): the tier, the effort and the cap of a first step; small talk on the quick tier, "small talk"
+that holds work read again, the strong tier down, a day that cannot hold it, `PLAN_TIER=cheap`; the plan kept short and shown to
+the bot and the plain reply before the message; the check (nothing to check, one read, a verdict with no point, when a redo is
+safe, the open line, its cap); and over HTTP: plan, build on the small tier, check; a redo told what it missed; still short
+after it; a bot that did something never run twice; nobody's piece; the check down; `PLAN_CHECK=false`.
 
 `tests/talk-mind.test.ts` (6p): what the mind's answer means (only talk, one piece handed on as the person's own words, talk
 beside work, several pieces, three at most, an invented or unsure bot, the picker's shape, a file, a bot to make); what it is

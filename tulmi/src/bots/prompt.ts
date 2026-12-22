@@ -17,7 +17,7 @@ import { LIMITS, SKILL_NAMES, type BotDef } from "./types.js";
 import { inertRules } from "./validate.js";
 
 /** The tags a message of ours is made of: a text may not contain one. */
-const TAGS = "bot|owner_rules|memory|summary|earlier|knowledge|history|attachment|media_excerpt|web_page|app_result";
+const TAGS = "bot|owner_rules|memory|summary|earlier|knowledge|history|attachment|media_excerpt|web_page|app_result|plan|check";
 const TAG = new RegExp(`<\\s*(/?)\\s*(${TAGS})`, "gi");
 
 // eslint-disable-next-line no-control-regex
@@ -74,6 +74,13 @@ export interface PromptParts {
   look?: readonly string[];
   /** How answers are said where this one lands (Talk: bots/mind.ts TALK_MANNER), on top of the bot's own tone. */
   manner?: string;
+  /**
+   * THE PLAN FOR THIS MESSAGE, thought through by the model that read it (code/brain/thinking.ts; bots/mind.ts): its steps in
+   * order, and what the finished answer must hold. The bot follows it; it does not have to work the request out again.
+   */
+  plan?: { steps: readonly string[]; done: readonly string[] };
+  /** The last answer to this message fell short of its plan's points (bots/check.ts): answered again, whole, with these put right. */
+  fix?: { answer: string; missing: readonly string[] };
   /** Now, and the person's offset from UTC in minutes (India's 330 when not known): a model left to itself takes its training's
    *  year for today, and "next Friday" becomes a day long gone. */
   now?: number;
@@ -113,6 +120,39 @@ function skillsLine(skills: PromptParts["bot"]["skills"]): string {
   return on.length || skills.connectors.length ? [...on, ...(skills.connectors.length ? ["connected apps"] : [])].join(", ") : "none: you answer from what you know";
 }
 
+/** A plan's steps and points, at most, as a builder is shown them (the mind keeps to the same: bots/mind.ts). */
+const PLAN_SHOWN = { steps: 6, step: 240, done: 4, point: 200 };
+
+/**
+ * The plan, as whoever does the work reads it: X0 Bot's own lines first, then the steps numbered and the points the answer must
+ * hold. The steps were written from the person's words, so they are made safe for the fence like anything else of theirs.
+ */
+export function planBlock(plan: PromptParts["plan"]): string {
+  const steps = (plan?.steps ?? []).map((x) => oneLine(forModel(x), PLAN_SHOWN.step)).filter(Boolean).slice(0, PLAN_SHOWN.steps);
+  const done = (plan?.done ?? []).map((x) => oneLine(forModel(x), PLAN_SHOWN.point)).filter(Boolean).slice(0, PLAN_SHOWN.done);
+  if (!steps.length && !done.length) return "";
+  return [
+    "<plan>",
+    "X0 Bot read this message and planned it before it reached you. Follow the steps in order with what you have; when one cannot be done, say which and why, never skip it silently.",
+    ...steps.map((x, i) => `${i + 1}. ${x}`),
+    ...(done.length ? ["The answer is finished when:", ...done.map((x) => `- ${x}`)] : []),
+    "</plan>",
+  ].join("\n");
+}
+
+/** What the last answer missed, for the one time it is answered again (bots/check.ts). */
+export function fixBlock(fix: PromptParts["fix"]): string {
+  const missing = (fix?.missing ?? []).map((x) => oneLine(forModel(x), 200)).filter(Boolean).slice(0, 4);
+  if (!fix || !missing.length) return "";
+  return [
+    "<check>",
+    "Your last answer to this message was checked against the plan and fell short. Answer again, whole, putting these right and changing nothing else:",
+    ...missing.map((x) => `- ${x}`),
+    `Your last answer: ${oneLine(forModel(fix.answer), 1_200)}`,
+    "</check>",
+  ].join("\n");
+}
+
 export function botUserMessage(p: PromptParts): string {
   const b = p.bot;
   const missing = (p.notConnected ?? []).slice(0, LIMITS.connectors).map((n) => oneLine(n, 40)).filter(Boolean);
@@ -138,6 +178,10 @@ export function botUserMessage(p: PromptParts): string {
     parts.push(`<history>\n${history.map((t) => `${t.role === "user" ? "said" : "bot"}: ${oneLine(forModel(t.content), LIMITS.history.chars)}`).join("\n")}\n</history>`);
   }
   if (p.length) parts.push(`Answer length: ${LENGTH_SAID[p.length]}.`);
+  const plan = planBlock(p.plan);
+  if (plan) parts.push(plan);
+  const fix = fixBlock(p.fix);
+  if (fix) parts.push(fix);
   parts.push(`Message:\n<<<\n${neutral(forModel(p.message))}\n>>>`);
   return parts.join("\n");
 }

@@ -20,6 +20,7 @@
  */
 import { aboutLines, sharedFacts } from "../bots/shared.js";
 import { TALK_MANNER } from "../bots/mind.js";
+import { planBlock } from "../bots/prompt.js";
 import type { Artifacts } from "../artifacts/index.js";
 import { CodeChat } from "../code/chat/index.js";
 import type { CodeProject } from "../code/store.js";
@@ -154,6 +155,7 @@ export function replyUser(c: Pick<RouteCall, "message" | "ctx" | "decision">, fi
     ...(about.length ? [`About them:\n<<<\n${forModel(aboutLines(about)).replace(/>>>/g, "> > >")}\n>>>`] : []),
     ...(project ? [`The project they are in:\n<<<\n${forModel(project).replace(/>>>/g, "> > >")}\n>>>`] : []),
     ...(job ? [`The job this chat started, as it stands (all that is known of it: never add to it):\n<<<\n${forModel(job).replace(/>>>/g, "> > >")}\n>>>`] : []),
+    ...(planBlock(c.ctx.workPlan) ? [planBlock(c.ctx.workPlan)] : []),
     "",
     `Message:\n<<<\n${forModel(c.message).replace(/>>>/g, "> > >")}\n>>>`,
   ].join("\n");

@@ -375,12 +375,13 @@ describe("the small model", () => {
     expect(off.intent).toBe("code_task");
   });
 
-  it("is asked once under 0.7: the tiny tier, the front_decide role, the message fenced as data, and what the rules saw", async () => {
+  it("is asked once under 0.7: the tier that thinks, the front_decide role, the message fenced as data, and what the rules saw", async () => {
     const m = model(() => decideJson({ intent: "chat", length: "short", confidence: 0.85 }));
     const d = await decide("I'm feeling tired today", ctx({ device: "phone", mode: "voice" }), { call: m.call, tiers, fx: 88, jobBudgetPaise: 3000 });
     expect(m.sent).toHaveLength(1);
     const s = m.sent[0]!;
-    expect(s.tier).toBe("tiny");
+    // A message this door is the first to read is understood by the tier that thinks (code/work/planned.ts).
+    expect(s.tier).toBe("strong");
     expect(s.purpose).toBe("front.decide");
     expect(s.system).toBe(stableBlock("front_decide"));
     expect(s.user).toContain("Message:\n<<<\nI'm feeling tired today\n>>>");
@@ -391,7 +392,10 @@ describe("the small model", () => {
     const inProject = decideMessage("how does express work out req.ip?", { userId: "u", plan: "paid", device: "desktop", mode: "text", visuals: "auto", projectId: "p", projectName: "alice/express", recent: [], attachments: [] }, null);
     expect(inProject).toContain('Project: yes, this is the chat of their code project alice/express ("this repo", "the app", "it" and its name mean the project; a question about the project itself, what it is, who it is for, what changed in it, where it is heading, is a code_question about it).');
     expect(s.user).toContain("The rules read it as: chat (0.4).");
-    expect(s.capPaise).toBe(100);
+    // Its cap is worked out for the tier it runs on (code/brain/thinking.ts planCapPaise), never under the tiny tier's 100:
+    // a cap written for a small model would refuse a strong one outright.
+    expect(s.capPaise).toBeGreaterThan(100);
+    expect(s.capPaise).toBeLessThan(600);
     expect(s.userId).toBe("alice");
     expect(d).toMatchObject({ intent: "chat", via: "model", confidence: 0.85 });
     expect(d.reasons).toContain("model:tiny");

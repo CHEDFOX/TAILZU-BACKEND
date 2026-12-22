@@ -44,6 +44,7 @@ import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug } from "./
 import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
 import { pickBot, type Picked } from "./door.js";
+import { checkWork, type Checked, type WorkToCheck } from "./check.js";
 import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
 import { memoryFor, recentTurnsOf } from "./memory.js";
@@ -152,6 +153,9 @@ export interface AskInput {
   everyApp?: boolean;
   /** Talk, with Xobe's mind on: a built-in bot says its answer the way every answer there is said (bots/mind.ts TALK_MANNER). */
   asXobe?: boolean;
+  /** The plan the bot follows, written by the model that read the message (code/brain/thinking.ts), and what it must put right. */
+  plan?: { steps: readonly string[]; done: readonly string[] };
+  fix?: { answer: string; missing: readonly string[] };
   /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on the reasoning tier. */
   deep?: boolean;
 }
@@ -173,7 +177,12 @@ export type Target = (
   talked?: true;
   /** The other pieces of work the message holds, in order: each is answered after this one, in the same turn. */
   more?: Target[];
+  /** The plan whoever does this piece follows, and the points its answer must hold (bots/mind.ts; code/brain/thinking.ts). */
+  plan?: WorkPlan;
 };
+
+/** A piece of work's plan: its steps in order, and what the finished answer must hold. */
+export interface WorkPlan { steps: string[]; done: string[] }
 
 const notFound = (): BotError => new BotError("not_found", "There is no such bot.", 404);
 
@@ -680,7 +689,7 @@ export class Bots {
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
-      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.asXobe ? { asXobe: true } : {}),
+      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.asXobe ? { asXobe: true } : {}), ...(i.plan ? { plan: i.plan } : {}), ...(i.fix ? { fix: i.fix } : {}),
       ...(i.deep ? { deep: true } : {}),
     };
   }
@@ -817,10 +826,18 @@ export class Bots {
     return row && row.revokedAt === null ? row.userId : null;
   }
 
+  // ------------------------------------------------------------------ the check
+
+  /** A finished piece of work against its plan's points, on this service's own model door (bots/check.ts). Never throws. */
+  async checkAnswer(work: WorkToCheck, signal?: AbortSignal): Promise<Checked> {
+    return checkWork({ ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}) }, work)
+      .catch(() => ({ ok: true, missing: [], paise: 0, skipped: "failed" }));
+  }
+
   // ------------------------------------------------------------------ the front door
 
   /** "Ask any bot" (`bot` is "any"), or a bot the person chose: where the message goes. */
-  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; /** Talk: Xobe's mind reads it (bots/mind.ts), with the talk before `recent` and the person's clock. */ mind?: { earlier?: readonly string[]; tz?: number } } = {}): Promise<Target> {
+  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; /** Talk: Xobe's mind reads it (bots/mind.ts), with the talk before `recent` and the person's clock. */ mind?: { earlier?: readonly string[]; tz?: number; /** What is left of their front-door day: a strong read is asked only when it fits. */ leftPaise?: number } } = {}): Promise<Target> {
     if (bot === "any" || bot === "auto") {
       // Which apps they have connected: a bot given an app they have not connected is no better a fit for it.
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
@@ -840,7 +857,7 @@ export class Bots {
         ...(o.everyApp ? {
           understand: {
             ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true,
-            ...(o.mind ? { mind: { ...(o.mind.earlier?.length ? { earlier: o.mind.earlier } : {}), ...(about.length ? { about } : {}), now: this.now(), ...(o.mind.tz !== undefined ? { tz: o.mind.tz } : {}) } } : {}),
+            ...(o.mind ? { mind: { ...(o.mind.earlier?.length ? { earlier: o.mind.earlier } : {}), ...(about.length ? { about } : {}), now: this.now(), ...(o.mind.tz !== undefined ? { tz: o.mind.tz } : {}), ...(o.mind.leftPaise !== undefined ? { leftPaise: o.mind.leftPaise } : {}) } } : {}),
           },
         } : {}),
       }, userId, message, defs, ctx);
@@ -849,10 +866,11 @@ export class Bots {
         !w.bot || w.bot.slug === CODE_SLUG
           ? { kind: "front", bot: w.bot, by: by === "none" ? "none" : by, message: w.message, confidence, reasons, paise, ...(w.deep ? { deep: true } : {}) }
           : { kind: "bot", bot: w.bot, by: by === "none" ? "rules" : by, message: w.message, confidence, reasons, paise, ...(w.deep ? { deep: true } : {}) };
-      const first = piece({ bot: picked.bot, message: picked.message, ...(picked.deep ? { deep: true } : {}) }, picked.by, picked.confidence, picked.reasons, picked.paise);
+      const planOf = (w: { plan?: string[]; done?: string[] } | undefined): { plan?: WorkPlan } => (w?.plan?.length || w?.done?.length ? { plan: { steps: w.plan ?? [], done: w.done ?? [] } } : {});
+      const first: Target = { ...piece({ bot: picked.bot, message: picked.message, ...(picked.deep ? { deep: true } : {}) }, picked.by, picked.confidence, picked.reasons, picked.paise), ...planOf(picked.mind?.work[0]) };
       if (!picked.mind) return first;
       // Xobe's own words; with no work beside them they are the answer. The other pieces follow the first, in order.
-      const more = picked.mind.work.slice(1).map((w) => piece({ bot: w.bot, message: w.ask, ...(w.deep ? { deep: true } : {}) }, w.bot ? "model" : "none", w.bot ? picked.confidence : 0, [w.bot ? "model:understood" : "model:none", ...(w.deep ? ["model:deep"] : [])], 0));
+      const more = picked.mind.work.slice(1).map((w) => piece({ bot: w.bot, message: w.ask, ...(w.deep ? { deep: true } : {}) }, w.bot ? "model" : "none", w.bot ? picked.confidence : 0, [w.bot ? "model:understood" : "model:none", ...(w.deep ? ["model:deep"] : [])], 0)).map((t, i): Target => ({ ...t, ...planOf(picked.mind!.work[i + 1]) }));
       return {
         ...first,
         ...(picked.mind.say ? { say: picked.mind.say } : {}),

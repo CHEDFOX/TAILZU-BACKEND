@@ -85,7 +85,8 @@ describe("planChange on the Acme Shop brain", () => {
     expect(p.impact.migrations).toEqual([]);
     expect(p.notes).toContain("Callers in the server need the new name too.");
     expect(p.notes.join(" ")).toMatch(/No test covers src\/components\/SignupForm\.tsx/);
-    expect(p.tier).toBe("code");
+    // the plan is written by the tier that thinks (code/brain/thinking.ts)
+    expect(p.tier).toBe("strong");
     expect(p.paise).toBe(3);
   });
 
@@ -153,14 +154,14 @@ describe("which model writes the plan", () => {
   /** Where it belongs, and sure of it: the router does not climb for a location that is a guess. */
   const sure = { targets: [{ path: "src/lib/util.ts", why: "named", signals: ["path" as const], score: 0.9 }], related: [], tests: [], confidence: 0.9, used: { expanded: false, picked: false, paise: 0 } };
 
-  it("the code tier for an ordinary change, charged to the job", async () => {
+  it("the tier that thinks, even for an ordinary change, charged to the job", async () => {
     const brain = await acme();
     call.on("work.plan", steps);
     await planChange("tidy util", sure, brain, { model: { call: call.call, userId: "alice", jobId: "job-9", budget: "job" }, classification: cls() });
-    expect(call.of("work.plan")[0]).toMatchObject({ tier: "code", jobId: "job-9", budget: "job", userId: "alice" });
+    expect(call.of("work.plan")[0]).toMatchObject({ tier: "strong", jobId: "job-9", budget: "job", userId: "alice" });
   });
 
-  it("the strong tier for a hard change, and one rung up after two failures", async () => {
+  it("the strong tier for a hard change, after failures, for a guessed location, and for a plain one too", async () => {
     const brain = await acme();
     call.on("work.plan", steps);
     await planChange("tidy util", sure, brain, { model: model(call), classification: cls({ difficulty: "high" }) });
@@ -171,7 +172,7 @@ describe("which model writes the plan", () => {
     await planChange("tidy util", { ...sure, confidence: 0.4 }, brain, { model: model(call), classification: cls() });
     expect(call.of("work.plan")[2]!.tier).toBe("strong");
     await planChange("tidy util", sure, brain, { model: model(call), classification: cls() });
-    expect(call.of("work.plan")[3]!.tier).toBe("code");
+    expect(call.of("work.plan")[3]!.tier).toBe("strong");
   });
 
   it("a job that cannot afford it is a PlanError before a call is made, and so is one the gateway refuses", async () => {

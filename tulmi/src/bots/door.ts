@@ -38,7 +38,10 @@ import type { FrontCtx } from "../front/types.js";
 import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
 import { dubOn, subsOn } from "../cinema/switches.js";
-import { MIND_MAX_TOKENS, TalkMindReply, mindUser, readMind, type MindWork } from "./mind.js";
+import { MIND_MAX_TOKENS, TalkMindReply, mindUser, readMind, type Mind, type MindWork } from "./mind.js";
+import { charsOf } from "../code/brain/money.js";
+import { affords, planCapPaise, planEffort, plansDeep, planTier, PLAN_MAX_TOKENS, QUICK_TIER } from "../code/brain/thinking.js";
+import { compose } from "../principles/index.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
 
@@ -67,6 +70,19 @@ export const PICK_CAP_PAISE = 80;
  * the biggest it is shown and MIND_MAX_TOKENS written, at the cheap tier's worst case (tests/talk-mind.test.ts holds it).
  */
 export const MIND_CAP_PAISE = 140;
+/** How long a read on the tier that thinks is waited on before the quick tier reads instead: a chat is not held for two minutes. */
+export const DEEP_READ_MS = 45_000;
+
+/**
+ * SMALL TALK, BY THE FREE RULES: a short message the front door's own rules are sure is chat (a greeting, a thank-you, a laugh),
+ * with nothing attached. It is read on the quick tier, because there is nothing to plan and nobody saying hello should wait for
+ * a model to think (code/brain/thinking.ts). Anything the rules are not sure of is not small talk.
+ */
+export function plainTalk(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">): boolean {
+  const text = message.trim();
+  if (!text || ctx.attachments.length || text.split(/\s+/).length > 12) return false;
+  try { const r = readByRules(text, ctx); return r.intent === "chat" && r.confidence >= 0.7; } catch { return false; }
+}
 const STOP = new Set([
   "the", "and", "for", "with", "that", "this", "from", "into", "your", "you", "are", "was", "can", "will", "all", "any", "not", "but", "its", "has", "have", "who", "what", "when", "where", "how", "why",
   "bot", "bots", "tailzu", "please", "help", "make", "get", "give", "tell", "show", "want", "need", "like", "just", "about", "some", "more", "my", "me", "mera", "meri", "mere", "ka", "ki", "ke", "ko", "se", "me",
@@ -347,7 +363,11 @@ export interface DoorDeps {
      * what is only talk itself, and names each piece of work with its bot. Absent: the picker alone, as the desktop's one key
      * asks it (POST /v1/shell/route), where nothing is answered.
      */
-    mind?: { earlier?: readonly string[]; about?: readonly string[]; now?: number; tz?: number };
+    mind?: {
+      earlier?: readonly string[]; about?: readonly string[]; now?: number; tz?: number;
+      /** What is left of the person's front-door day, in paise: a read on the tier that thinks is only asked when it fits. */
+      leftPaise?: number;
+    };
   };
 }
 
@@ -483,29 +503,50 @@ async function pickBotRequest(
     if (d.understand.mind) {
       const m = d.understand.mind;
       const lastBy = [...(ctx.recent ?? [])].reverse().find((t) => t.by)?.by;
-      const r = await askJson({ ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: MIND_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) }, {
-        tier: "cheap", purpose: "bot.pick", role: "talk_mind",
-        user: mindUser({
-          bots: botsBlock(all, { ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
-          recent: ctx.recent ?? [], ...(m.earlier?.length ? { earlier: m.earlier } : {}), ...(m.about?.length ? { about: m.about } : {}),
-          ...(m.now !== undefined ? { now: m.now } : {}), ...(m.tz !== undefined ? { tz: m.tz } : {}),
-          ...(ctx.attachments.length ? { files: ctx.attachments.length } : {}),
-          message,
-        }),
-        schema: TalkMindReply, maxTokens: MIND_MAX_TOKENS,
+      const user = mindUser({
+        bots: botsBlock(all, { ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
+        recent: ctx.recent ?? [], ...(m.earlier?.length ? { earlier: m.earlier } : {}), ...(m.about?.length ? { about: m.about } : {}),
+        ...(m.now !== undefined ? { now: m.now } : {}), ...(m.tz !== undefined ? { tz: m.tz } : {}),
+        ...(ctx.attachments.length ? { files: ctx.attachments.length } : {}),
+        message,
       });
-      if (r.ok) {
+      // WHO READS IT (code/brain/thinking.ts). Work is understood and planned by the tier that thinks; small talk the free rules
+      // are sure of is read on the quick tier, and so is anything when the plan tier cannot be asked (down, or the person's day
+      // cannot hold it). A quick read of "small talk" that turns out to hold work is read again by the tier that thinks, so no
+      // work goes on without a plan; if that read fails, the quick one stands.
+      const deepCap = planCapPaise({ chars: charsOf(compose("talk_mind", [{ role: "user" as const, content: user }])), maxTokens: PLAN_MAX_TOKENS, floor: MIND_CAP_PAISE });
+      const canDeep = plansDeep() && affords(m.leftPaise, deepCap);
+      const plain = plainTalk(message, ctx);
+      const reads: Array<"deep" | "quick"> = !canDeep ? ["quick"] : plain ? ["quick", "deep"] : ["deep", "quick"];
+      let got: { mind: Mind; by: "deep" | "quick" } | null = null;
+      let paise = 0;
+      for (const kind of reads) {
+        const deep = kind === "deep";
+        const r = await askJson({ ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: deep ? deepCap : MIND_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) }, {
+          tier: deep ? planTier() : QUICK_TIER, purpose: "bot.pick", role: "talk_mind", user, schema: TalkMindReply,
+          maxTokens: deep ? PLAN_MAX_TOKENS : MIND_MAX_TOKENS,
+          // A read that thinks says how hard, by what the words ask for, and is not waited on for the tier's whole two minutes.
+          ...(deep ? { reasoning: planEffort(message), timeoutMs: DEEP_READ_MS } : {}),
+        });
+        if (!r.ok) { down = r.reason; if (r.reason === "aborted") break; continue; }
+        paise += r.paise;
         const mind = readMind(r.value, message, { named: (said) => namedBot(said, all), ...(lastBy ? { lastBy } : {}), ...(d.understand.make ? { make: true } : {}), ...(ctx.attachments.length ? { files: true } : {}) });
+        const first = !got;
+        got = { mind, by: kind };
+        // Only talk, or already read by the tier that thinks, or nobody left to ask: this is the reading.
+        if (deep || !mind.work.length || !(first && reads.includes("deep"))) break;
+      }
+      if (got) {
+        const { mind } = got;
         const first = mind.work[0];
         const deep = first?.deep ? { deep: true } : {};
-        const why = [...(first?.deep ? ["model:deep"] : []), ...(mind.work.length > 1 ? [`mind:work:${mind.work.length}`] : []), ...(mind.say ? ["mind:said"] : [])];
-        const base = { message: first?.ask ?? message, paise: r.paise, mind: { say: mind.say, work: mind.work } };
+        const why = [...(first?.deep ? ["model:deep"] : []), ...(mind.work.length > 1 ? [`mind:work:${mind.work.length}`] : []), ...(mind.say ? ["mind:said"] : []), `mind:read:${got.by}`];
+        const base = { message: first?.ask ?? message, paise, mind: { say: mind.say, work: mind.work } };
         if (first?.make) return { ...none(["model:make"]), ...base };
         if (first?.bot) return { bot: first.bot, by: "model", confidence: mind.confidence, reasons: ["model:understood", ...why], ...base, ...deep };
         // Nobody's: the front door's normal answer, or, with no work at all, Xobe's own words and nothing else.
         return { ...none([first ? "model:none" : "mind:talk", ...why]), confidence: first ? 0 : mind.confidence, ...base, ...deep };
       }
-      down = r.reason;
     }
     const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
     // Xobe's own reasoning: the cheap tier (as fast as the tiny one, and a better reader), which writes why before it picks.

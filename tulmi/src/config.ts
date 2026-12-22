@@ -1279,6 +1279,18 @@ const EnvSchema = z.object({
    * things is answered piece by piece in one turn. On by default. Off: the picker alone names one bot for each message, as before.
    */
   TALK_MIND: bool(true),
+  /**
+   * WHO THINKS (code/brain/thinking.ts; docs/talk-door.md section 6r): the first step of a request, where it is understood and
+   * planned, runs on a model that thinks; smaller models then build from its plan, and the answer is checked against it.
+   *   PLAN_TIER    the tier of that first step. strong by default; cheap is the old way (the quick tier reads everything)
+   *   PLAN_EFFORT  how hard it thinks about an ordinary request (medium); a long or weighty one gets the tier's own setting
+   *   PLAN_CHECK   whether a finished piece of work is held against its plan's points before it is handed back (true)
+   * A strong read costs many times a quick one. Small talk is never planned, and a person whose day (FRONT_DAILY_PAISE) cannot
+   * hold a strong read is read on the quick tier instead of being refused.
+   */
+  PLAN_TIER: z.enum(["tiny", "cheap", "code", "strong"]).default("strong"),
+  PLAN_EFFORT: z.enum(["low", "medium", "high"]).default("medium"),
+  PLAN_CHECK: bool(true),
   TALK_REALTIME: bool(true),
   TALK_RT_ALLOW: z.string().trim().default(""),
   TALK_RT_MAX_SEC: z.coerce.number().int().min(60).max(3600).default(900),

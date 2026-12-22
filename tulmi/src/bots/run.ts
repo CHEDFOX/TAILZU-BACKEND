@@ -112,6 +112,13 @@ export interface RunRequest {
   asXobe?: boolean;
   /** Needs careful thought (Xobe's router said so): the reasoning tier, at the same prices, never the tiny one. */
   deep?: boolean;
+  /**
+   * THE PLAN, thought through by the model that read the message (code/brain/thinking.ts): the bot follows it, on its own small
+   * tier. With a plan in hand `deep` raises nothing: the thinking was done once, before the work, by the model that is good at it.
+   */
+  plan?: { steps: readonly string[]; done: readonly string[] };
+  /** Answering again, once, what the check found short (bots/check.ts). */
+  fix?: { answer: string; missing: readonly string[] };
 }
 
 /** How many turns the model gets: tool rounds, then one to say the answer. */
@@ -306,6 +313,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     bot: { ...bot, skills: bot.skills }, ...(look.length ? { look } : {}),
     // In Talk every answer is said one way, whoever wrote it (bots/mind.ts): a built-in bot is told how.
     ...(r.asXobe && talksAsXobe(bot) ? { manner: TALK_MANNER } : {}),
+    ...(r.plan ? { plan: r.plan } : {}), ...(r.fix ? { fix: r.fix } : {}),
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
@@ -318,7 +326,8 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const plainTier = kit.defs.length && scope.tier === "tiny" ? "cheap" : scope.tier;
   // The reasoning tier's thinking is room on top of the answer's: a bot whose budget for one ask cannot hold it writes on its
   // own tier instead (below), never an error over a question that could have been answered.
-  let tier = r.deep && scope.tier !== "code" ? "code" as const : plainTier;
+  // With a plan in hand the thinking is done: the bot builds on its own tier (code/brain/thinking.ts).
+  let tier = r.deep && !r.plan?.steps.length && scope.tier !== "code" ? "code" as const : plainTier;
   const turnTokens = (last: boolean): number => (kit.defs.length && !last ? Math.max(scope.maxTokens, TOOL_TURN_TOKENS) : scope.maxTokens);
   /** One last call with no tools, the tools' long results cut down: the answer from what was found, when the budget is nearly spent. */
   const finishFrom = async (msgs: readonly ChatMessage[]): Promise<string> => {

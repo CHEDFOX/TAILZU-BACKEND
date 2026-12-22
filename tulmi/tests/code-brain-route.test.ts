@@ -51,13 +51,14 @@ describe("the mapping", () => {
     ["search", {}, "cheap"],
     ["summarize", { difficulty: "high" }, "cheap"],
     ["index", { risk: "high" }, "cheap"],
-    // plan: strong when difficulty or risk is high or the request is a new project, else code.
-    ["plan", { difficulty: "low", risk: "low" }, "code"],
-    ["plan", { difficulty: "medium", risk: "medium" }, "code"],
+    // plan: the tier that thinks, whatever the change (code/brain/thinking.ts PLAN_TIER, strong): whoever writes the code is
+    // handed a complete plan. (Below strong it is the old way: strong only for a new, risky or hard change, else code.)
+    ["plan", { difficulty: "low", risk: "low" }, "strong"],
+    ["plan", { difficulty: "medium", risk: "medium" }, "strong"],
     ["plan", { difficulty: "high" }, "strong"],
     ["plan", { risk: "high" }, "strong"],
     ["plan", { type: "plan_project", difficulty: "low", risk: "low" }, "strong"],
-    ["plan", { type: "bug_fix", difficulty: "medium", risk: "low" }, "code"],
+    ["plan", { type: "bug_fix", difficulty: "medium", risk: "low" }, "strong"],
     // write_code: code, or strong when the risk is high.
     ["write_code", {}, "code"],
     ["write_code", { difficulty: "high" }, "code"],
@@ -92,7 +93,7 @@ describe("the mapping", () => {
   });
 
   it("says why, in plain words", () => {
-    expect(baseTier("plan", cls({ type: "plan_project" })).why).toMatch(/new project/);
+    expect(baseTier("plan", cls({ type: "plan_project" })).why).toMatch(/the tier that thinks/);
     expect(route("write_code", cls({ risk: "high" })).reason).toMatch(/risky/);
   });
 });

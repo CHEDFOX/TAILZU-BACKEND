@@ -85,6 +85,8 @@ export const STEP_BY = " · ";
 const stepWordsOf = (line: string): string => { const i = line.indexOf(STEP_BY); return i >= 0 ? line.slice(i + STEP_BY.length) : line; };
 
 export function stepWords(stage: string): string | null {
+  // The finished work held against its plan (bots/check.ts).
+  if (stage === "checking") return "Checking it…";
   if (stage.startsWith("code:read:")) {
     const name = stage.slice("code:read:".length).split("/").filter(Boolean).pop() ?? "";
     return name ? `Looking at ${name.slice(0, 40)}…` : "Reading the code…";

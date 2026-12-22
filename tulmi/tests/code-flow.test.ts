@@ -49,7 +49,8 @@ describe("the plan", () => {
     const p = await openingPlan(m, { name: "school-site", known: "## How it stands\n- Next.js app", owner: { vision: "Results on phones, fast" } }, 5);
     expect(p).toMatchObject({ v: 1, status: "proposed", suggested: false, goal: "Add a results page for students", at: 5 });
     expect(f.of("flow.plan.open")[0]!.user).toContain("Vision: Results on phones, fast");
-    expect(f.of("flow.plan.open")[0]!.tier).toBe("cheap");
+    // the plan is made by the tier that thinks (code/work/planned.ts), with room to think on top of what it writes
+    expect(f.of("flow.plan.open")[0]!.tier).toBe("strong");
   });
   it("with no direction from the owner, Xode's own is marked a suggestion", async () => {
     const { f, m } = ctx();

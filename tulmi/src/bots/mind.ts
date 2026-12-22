@@ -17,7 +17,8 @@
  *   say    Xobe's own words, in its character: a greeting, thanks, banter, how they feel, an opinion, what was just said, a thing
  *          it knows for sure. With no work beside it, that is the whole answer, and the one model call of the message.
  *   work   everything else, one piece for each separate thing they want: its bot (or nobody: the front door's normal answer),
- *          the piece made whole in their own words, and whether it needs careful thought. One piece and no `say` is the old
+ *          the piece made whole in their own words, THE PLAN whoever does it follows and the points its answer must hold
+ *          (code/brain/thinking.ts: the mind is the model that thinks, the builders are small), and whether it needs careful thought. One piece and no `say` is the old
  *          pick, to the letter. Several pieces, or `say` beside the work, are answered in order in one turn (routes/ask/front.ts).
  *
  * A reply in the picker's own shape ({ bot, confidence, deep }) is read as one piece of work, so a model that answers the old way
@@ -68,6 +69,10 @@ export const TalkMindReply = z.object({
   work: z.array(z.object({
     bot: z.string().max(60).nullable().optional(),
     ask: z.string().max(4000).optional(),
+    /** The steps to do it, in order, complete enough that a smaller model only has to follow them. */
+    plan: z.array(z.string().max(1000)).max(16).optional(),
+    /** What must be true of the finished answer: points that can be checked (bots/check.ts). */
+    done: z.array(z.string().max(600)).max(12).optional(),
     deep: z.boolean().optional(),
   }).strict()).max(8).optional(),
   confidence: z.number().min(0).max(1).optional(),
@@ -86,6 +91,27 @@ export interface MindWork {
   /** That piece, whole. The message itself when it is the only piece and Xobe said nothing beside it. */
   ask: string;
   deep?: true;
+  /** The plan whoever does the work follows (code/brain/thinking.ts): its steps in order. Absent when the mind wrote none. */
+  plan?: string[];
+  /** What the finished answer must hold: what the check reads it against (bots/check.ts). */
+  done?: string[];
+}
+
+/** A plan's steps and its points, at most, and how long each may be: a plan is followed, not read as an essay. */
+export const PLAN_STEPS = 6;
+export const PLAN_STEP_CHARS = 240;
+export const DONE_POINTS = 4;
+export const DONE_POINT_CHARS = 200;
+
+/** A list of short lines as it is kept: each one line, cut, empties and repeats dropped, `most` at most. */
+function lines(v: unknown, most: number, chars: number): string[] {
+  const out: string[] = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    const t = oneLine(typeof x === "string" ? x.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "") : "", chars);
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= most) break;
+  }
+  return out;
 }
 
 /** The mind's answer, as the door acts on it. */
@@ -178,7 +204,8 @@ export function readMind(r: TalkMindReply, message: string, o: ReadMindOptions):
     if (work.length >= WORK_MOST) break;
     const ask = whole ? message : tidy(w.ask, ASK_MAX) || (raw.length === 1 ? message : "");
     if (!ask.trim()) continue;
-    const deep = w.deep === true ? { deep: true as const } : {};
+    const steps = lines(w.plan, PLAN_STEPS, PLAN_STEP_CHARS), points = lines(w.done, DONE_POINTS, DONE_POINT_CHARS);
+    const deep = { ...(w.deep === true ? { deep: true as const } : {}), ...(steps.length ? { plan: steps } : {}), ...(points.length ? { done: points } : {}) };
     if (o.make && w.bot === "make" && confidence >= 0.5) { work.push({ bot: null, make: true, ask, ...deep }); continue; }
     const chosen = o.named(w.bot);
     const enough = chosen && chosen.slug === o.lastBy ? 0.3 : 0.5;
@@ -186,7 +213,7 @@ export function readMind(r: TalkMindReply, message: string, o: ReadMindOptions):
   }
   // A bot to make is made from the whole message, alone: its card is the answer.
   const make = work.find((w) => w.make);
-  if (make) return { say: "", work: [{ ...make, ask: message }], confidence };
+  if (make) return { say: "", work: [{ bot: null, make: true, ask: message }], confidence };
   if (!work.length && (!say || o.files)) return { say: "", work: [{ bot: null, ask: message, ...(r.deep === true ? { deep: true as const } : {}) }], confidence };
   // Talk that only says the work is under way is not an answer to anything: the work's own answer is.
   if (work.length && say.length < 4) say = "";

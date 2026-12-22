@@ -17,7 +17,8 @@
  */
 import { z } from "zod";
 import { classifyByRules } from "../brain/classify.js";
-import { askJson, cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
+import { cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
+import { askPlanned } from "../work/planned.js";
 import { STEPS_MAX, type ProjectPlan } from "./plan.js";
 
 export const TRIAGE_KINDS = ["question", "addon", "change", "mockup", "stop", "note"] as const;
@@ -65,7 +66,8 @@ export function replyLanguage(message: string): string {
 }
 
 export async function triage(ctx: ModelCtx, i: TriageInput, now = Date.now()): Promise<Triage> {
-  const r = await askJson(ctx, {
+  // What a message that arrives mid-work means for the plan is read by the tier that thinks (code/brain/thinking.ts).
+  const r = await askPlanned(ctx, {
     tier: "cheap", purpose: "flow.triage", role: "code_triage", schema: TriageOut, maxTokens: 900,
     user: [
       block("plan", [`Goal: ${i.plan.goal}`, ...i.plan.steps.map((s, n) => `${n + 1}. ${s}`)].join("\n")),
@@ -75,7 +77,7 @@ export async function triage(ctx: ModelCtx, i: TriageInput, now = Date.now()): P
       `Write say in ${replyLanguage(i.message)}.`,
       ...(i.picture ? [block("picture", cut(i.picture, 1500))] : []),
     ].join("\n\n"),
-  });
+  }, { words: i.message });
   if (!r.ok) {
     return { kind: "addon", affects: [], say: "Got it. I've passed this to the work.", paise: 0 };
   }

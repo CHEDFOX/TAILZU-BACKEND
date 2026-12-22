@@ -97,6 +97,8 @@ export interface FrontCtx {
   notCode?: true;
   /** Sent from Talk, where every answer is said one way (bots/mind.ts TALK_MANNER): the plain reply is told how. */
   talk?: true;
+  /** The plan for this message, written by the model that read it (code/brain/thinking.ts): the plain reply follows it. */
+  workPlan?: { steps: readonly string[]; done: readonly string[] };
   /** GitHub is set up on this server but this person has not connected it (front/index.ts): a code ask gets the card to connect it. */
   github?: "none";
   /** The start of the chat's last answer: what "it", "that" and "do the same" point at, for the router. */

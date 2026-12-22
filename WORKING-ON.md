@@ -1,5 +1,28 @@
 # Being built right now (read before you start)
 
+## 22 Dec: WHO THINKS: A STRONG MODEL UNDERSTANDS AND PLANS, SMALL MODELS BUILD, THE WORK IS CHECKED, SERVER ONLY (no app update)
+
+The first step of a request (where it is understood and planned) ran on the smallest model that could route it. Now it runs on
+`PLAN_TIER` (strong), thinking as hard as its words ask for, under a cap worked out for that tier (`code/brain/thinking.ts`):
+Xobe's mind in Talk, the front door's own reading of a message it is the first to read, the plan a person and Xode agree on and
+what a message mid-work means (`code/work/planned.ts askPlanned`), and the plan of every code job (`route.ts`). The mind writes a
+**plan** for each piece of work (steps, and the points the answer must meet); the builders (a bot's run, the plain reply) are
+shown it and stay on their small tiers, `deep` raising nothing when a plan is in hand. Then **the check** (`bots/check.ts`, role
+`work_check`, tiny tier): the answer against the plan's points; short of them, a bot that only wrote answers again once, one
+that did something is never run twice, and what is still open is said under the answer. Small talk is read on the quick tier;
+a day that cannot hold a strong read, or the strong tier down, falls back to the quick tier, never a refusal.
+**Money**: a planned request is about 2 to 4 rupees against a few paise; with `FRONT_DAILY_PAISE` at 1,500 that is three or four
+a person a day, then the quick tier. Raising it is the owner's call. Not moved: the desktop's one-key decision (the computer
+waits 2.5 s for it), a message that names its bot, Xode's `classify`. Switches `PLAN_TIER`, `PLAN_EFFORT`, `PLAN_CHECK`. No
+migration. **Not tried on a real model.** docs/talk-door.md 6r.
+
+Holds: `tulmi/src/code/brain/thinking.ts`, `code/work/planned.ts`, `code/brain/route.ts` (`baseTier` plan), `code/flow/plan.ts`,
+`code/flow/triage.ts`, `front/decide.ts`, `front/types.ts` (`workPlan`), `front/handlers.ts`, `bots/mind.ts` (`plan`, `done`),
+`bots/door.ts` (who reads, `plainTalk`), `bots/check.ts`, `bots/prompt.ts` (`planBlock`, `fixBlock`), `bots/run.ts`,
+`bots/service.ts` (`plan`, `checkAnswer`), `routes/ask/front.ts`, `live/askStream.ts` ("Checking it…"), `principles/roles.ts`
+(`talk_mind`, `work_check`), `config.ts`, `.env.example`, `evals/{talk_mind,work_check}.jsonl`, tests who-thinks / talk-mind /
+principles / principles-evals. Remove this item when it lands.
+
 ## 22 Dec: A COMPANION, NOT A LIST OF FEATURES, IN EVERY CHAT; AND NO STOCK LINES, SERVER ONLY (no app update)
 
 Asked who it is or what it can do, every chat answered with the product: the desktop's Ask read out the app's guide ("I can work

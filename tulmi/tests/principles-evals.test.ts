@@ -59,6 +59,7 @@ const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { TalkMindReply } = await import("../src/bots/mind.js");
+const { WorkCheckReply } = await import("../src/bots/check.js");
 const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
@@ -363,6 +364,8 @@ describe("a known-good answer for each role", () => {
     },
     thread_read: { text: '{"gist":"They planned a Goa trip and picked a hotel.","keep":[2]}', reads: (t) => ThreadReadReply.parse(JSON.parse(t)) },
     bot_pick: { text: '{"bot":"workout-buddy","confidence":0.9}', reads: (t) => BotPickReply.parse(JSON.parse(t)) },
+    // The check at the end of a piece of work (src/bots/check.ts): every point met.
+    work_check: { text: '{"ok":true,"missing":[]}', reads: (t) => WorkCheckReply.parse(JSON.parse(t)) },
     // Xobe's mind (src/bots/mind.ts): only talk, so its own words and no work.
     talk_mind: { text: '{"think":"just saying hello","say":"All good on my end. What are we getting into today?","work":[],"confidence":0.9}', reads: (t) => TalkMindReply.parse(JSON.parse(t)) },
     bot_blueprint: { text: '{"name":"Shop stock","purpose":"Keeps your shop stock and warns when it runs low.","colour":"sand","rules":["Ask before ordering more"],"skills":{"web":false,"files":false,"artifacts":false,"research":false},"tone":"brief","blueprint":{"tables":[{"key":"stock","name":"Stock","title":"item","fields":[{"key":"item","label":"Item","type":"text","required":true},{"key":"qty","label":"Quantity","type":"number"}]}],"connections":[],"jobs":[{"key":"low","name":"Low stock","task":"Tell me what is under 5","trigger":{"kind":"schedule","schedule":{"every":"day","minute":1200}}}],"metrics":[{"label":"Items","table":"stock","op":"count"}]},"questions":[],"tests":["What is running low?"]}', reads: (t) => BlueprintReply.parse(JSON.parse(t)) },

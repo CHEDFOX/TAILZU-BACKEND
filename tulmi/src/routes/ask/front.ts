@@ -39,6 +39,7 @@ import { tapsOf, type FrontTaps } from "../../front/taps.js";
 export { tapsOf, CONNECT_GITHUB_LINE } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
 import type { MakeResult, Target } from "../../bots/service.js";
+import { mayRedo, needsCheck, openLine, type Checked, type WorkDid } from "../../bots/check.js";
 import { getConfig } from "../../config.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
@@ -93,6 +94,9 @@ export interface FrontRoutesDeps {
   /** Whether Xobe's mind reads Talk's messages (bots/mind.ts): TALK_MIND when not given. Off: the picker alone, as before. */
   mind?: () => boolean;
 }
+
+/** PLAN_CHECK: whether a finished piece of work is held against its plan's points (bots/check.ts). Unreadable: on. */
+const checkOn = (): boolean => { try { return getConfig().PLAN_CHECK !== false; } catch { return true; } };
 
 /** TALK_MIND, read at each message so the switch needs no restart of a test; a config that cannot be read is the default, on. */
 const mindOn = (): boolean => { try { return getConfig().TALK_MIND !== false; } catch { return true; } };
@@ -383,8 +387,9 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target). And there Xobe's
           // mind reads the message (bots/mind.ts): it answers what is only talk itself and names each piece of work.
           const mind = input.everyApp === true && (deps.mind ?? mindOn)();
+          const daily = front?.guard.daily;
           const target = await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop,
-            input.everyApp === true ? { everyApp: true, ...(mind ? { mind: { ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(input.tz !== undefined ? { tz: input.tz } : {}) } } : {}) } : {});
+            input.everyApp === true ? { everyApp: true, ...(mind ? { mind: { ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(input.tz !== undefined ? { tz: input.tz } : {}), ...(daily ? { leftPaise: daily.leftPaise(user.id) } : {}) } } : {}) } : {});
           // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
           // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
           if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {
@@ -408,7 +413,6 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               return { id: null, decision: env.decision, result: env.result, bot: env.bot, answer: env.answer };
             }
           }
-          const daily = front?.guard.daily;
           /** Xobe's own words (bots/mind.ts), with anything that looks like a secret taken out, as a bot's answer is checked. */
           const said = target.say ? scrub(target.say).text.trim() : "";
           const talkBot = builtinBot("talk");
@@ -445,7 +449,10 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               // A bot shared into a space the person is in reads what the space shared, as its chat does: data, never instructions (bots/prompt.ts).
               const shared = deps.sharedFor ? await deps.sharedFor(user.id, t.bot.slug).catch(() => []) : [];
               const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
-              const answer = await bots.ask(user.id, t.bot.id, {
+              // THE PLAN (code/brain/thinking.ts): the model that read the message thought it through, and the bot builds from it on
+              // its own small tier. With a plan in hand `deep` raises nothing: the thinking is not done twice.
+              const plan = t.plan;
+              const askBot = (fix?: { answer: string; missing: readonly string[] }): Promise<BotAnswer> => bots.ask(user.id, t.bot.id, {
                 message: t.message, signal: stop, pickedBy: t.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}) },
                 ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
                 // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
@@ -455,16 +462,45 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
                 // Drawn under its words only where the caller really draws it (Talk's thread): the drawing's own cap comes
                 // off this request's meter, as it does in a bot's chat (docs/show.md section 9).
                 ...(input.draw === true ? { draw: true as const } : {}),
-                // Xobe judged it needs careful thought: the bot writes it on the reasoning tier.
-                ...(t.deep ? { deep: true as const } : {}),
+                // Xobe judged it needs careful thought, and wrote no plan for it: the bot writes it on the reasoning tier.
+                ...(t.deep && !plan?.steps.length ? { deep: true as const } : {}),
                 ...(input.everyApp === true ? { everyApp: true as const } : {}),
                 // One mind answers in Talk: a built-in bot says its answer that way (bots/mind.ts TALK_MANNER).
                 ...(mind ? { asXobe: true as const } : {}),
+                ...(plan ? { plan } : {}), ...(fix ? { fix } : {}),
               });
+              let answer = await askBot();
+              // THE CHECK (bots/check.ts): the answer against the points the plan said it must hold, on the tiny tier. Short of
+              // them, a bot that only wrote answers again, once; one that DID something is never run twice, and what is still
+              // open is said under its answer.
+              let checkPaise = 0;
+              if (plan?.done.length && checkOn()) {
+                const didOf = (a: BotAnswer): WorkDid => ({ tools: a.tools, approvals: a.approvals.length, opens: a.opens.length, images: a.images?.length ?? 0 });
+                const read1 = (a: BotAnswer): Promise<Checked> => bots.checkAnswer({ userId: user.id, ask: t.message, done: plan.done, answer: a.text, did: didOf(a) }, stop);
+                if (needsCheck({ done: plan.done, answer: answer.text, did: didOf(answer) })) {
+                  say({ t: "status", stage: "checking" });
+                  let c = await read1(answer);
+                  checkPaise += c.paise;
+                  if (!c.ok && mayRedo(didOf(answer))) {
+                    const first = answer;
+                    lane.words?.reset();
+                    const again = await askBot({ answer: first.text, missing: c.missing }).catch((err) => { if (isAbort(err)) throw err; return null; });
+                    if (again?.text.trim()) {
+                      answer = { ...again, paise: again.paise + first.paise, notes: [...new Set([...first.notes, ...again.notes])] };
+                      c = await read1(answer);
+                      checkPaise += c.paise;
+                    } else lane.words?.text(first.text);
+                  }
+                  if (!c.ok) {
+                    const line = openLine(c.missing);
+                    if (line) { answer = { ...answer, text: `${answer.text.trimEnd()}\n\n${line}` }; lane.words?.text(`\n\n${line}`); }
+                  }
+                }
+              }
               if (read?.notes.length) answer.notes.push(...read.notes.map((n) => n.note ?? "").filter(Boolean));
-              daily?.add(user.id, t.paise + answer.paise);
-              const env = frontEnvelope({ ...answer, paise: answer.paise + t.paise }, t.bot, { by: t.by, confidence: t.confidence, reasons: t.reasons });
-              return { asked: { id: null, decision: env.decision, result: { ...env.result, ...(read?.files.length ? { files: read.notes } : {}) }, bot: env.bot, answer: env.answer }, own: t.paise };
+              daily?.add(user.id, t.paise + answer.paise + checkPaise);
+              const env = frontEnvelope({ ...answer, paise: answer.paise + t.paise + checkPaise }, t.bot, { by: t.by, confidence: t.confidence, reasons: t.reasons });
+              return { asked: { id: null, decision: env.decision, result: { ...env.result, ...(read?.files.length ? { files: read.notes } : {}) }, bot: env.bot, answer: env.answer }, own: t.paise + checkPaise };
             }
             if (!front) throw new FrontError("front_door_off", "The smart entry point is not switched on.", 404);
             const tag = t.bot ? tagOf(t.bot, t.by === "none" ? "rules" : t.by) : null;
@@ -475,10 +511,26 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             // Xobe's model read every bot, Xode among them, and named none: it is not about their code, so the front door does not
             // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree.
             const notCode = t.by === "none" && t.reasons.includes("model:none") && !ctx.projectId;
-            const onCtx: FrontCtx = { ...ctx, ...(mind ? { talk: true as const } : {}), ...(t.deep ? { think: "deep" as const } : {}), ...(t.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}) };
+            // The plan the mind wrote for it rides to the plain reply, which follows it; with one in hand nothing is reasoned twice.
+            const onCtx: FrontCtx = { ...ctx, ...(mind ? { talk: true as const } : {}), ...(t.plan ? { workPlan: t.plan } : {}), ...(t.deep && !t.plan?.steps.length ? { think: "deep" as const } : {}), ...(t.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}) };
             const r = await front.ask(t.message, onCtx, { signal: stop, emit: (ev) => say(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
             const left = tapsOf(r.decision, r.result, input.everyApp === true);
-            return { asked: { id: r.id, decision: r.decision, result: left.result, ...(tag ? { bot: tag } : {}), ...(left.answer ? { answer: left.answer } : {}) }, own: t.paise + (r.result?.paise ?? 0) };
+            // THE CHECK, for the front door's own answer: read against the plan's points. It is not asked again here (the roads
+            // keep their own rows and budgets); what is short is said under it.
+            let checkPaise = 0;
+            let result = left.result;
+            if (t.plan?.done.length && checkOn() && result.text?.trim()) {
+              const did: WorkDid = { job: !!result.job, asked: !!result.clarify || !!r.decision.connect, opens: left.answer?.opens?.length ?? 0 };
+              if (needsCheck({ done: t.plan.done, answer: result.text, did })) {
+                say({ t: "status", stage: "checking" });
+                const c = await bots.checkAnswer({ userId: user.id, ask: t.message, done: t.plan.done, answer: result.text, did }, stop);
+                checkPaise = c.paise;
+                const line = c.ok ? "" : openLine(c.missing);
+                if (line) { result = { ...result, text: `${result.text.trimEnd()}\n\n${line}` }; lane.words?.text(`\n\n${line}`); }
+                if (checkPaise) { daily?.add(user.id, checkPaise); result = { ...result, paise: (result.paise ?? 0) + checkPaise }; }
+              }
+            }
+            return { asked: { id: r.id, decision: r.decision, result, ...(tag ? { bot: tag } : {}), ...(left.answer ? { answer: left.answer } : {}) }, own: t.paise + (r.result?.paise ?? 0) + checkPaise };
           };
 
           const pieces: Target[] = [target, ...(target.more ?? [])];

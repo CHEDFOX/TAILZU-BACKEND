@@ -172,21 +172,21 @@ describe("what the mind is shown (mindUser)", () => {
 describe("the door, with the mind (pickBot understand.mind)", () => {
   const mind = { earlier: ["1. hello -> talk: Hi."], about: ["Vegetarian."], now: Date.UTC(2026, 11, 22, 14, 10), tz: 330 };
 
-  it("asks once, on the cheap tier, as talk_mind, and hands back Xobe's words with nobody picked", async () => {
+  it("asks once, as talk_mind, on the tier that thinks (code/brain/thinking.ts), and hands back Xobe's words with nobody picked", async () => {
     const m = brain(() => ({ json: { think: "small talk", say: "Rough one? Tell me.", work: [], confidence: 0.9 } }));
     const p = await pickBot({ call: m.call, understand: { mind } }, ALICE, "ugh what a day", BOTS, none);
     expect(m.sent).toHaveLength(1);
-    expect(m.sent[0]).toMatchObject({ purpose: "bot.pick", tier: "cheap" });
+    expect(m.sent[0]).toMatchObject({ purpose: "bot.pick", tier: "strong" });
     expect(m.sent[0]!.system).toContain(ROLES.talk_mind.identity);
-    expect(m.sent[0]!.capPaise).toBe(MIND_CAP_PAISE);
+    expect(m.sent[0]!.capPaise).toBeGreaterThanOrEqual(MIND_CAP_PAISE);
     expect(m.sent[0]!.user).toContain("About them:\n<<<\n- Vegetarian.");
-    expect(p).toMatchObject({ bot: null, by: "none", reasons: ["mind:talk", "mind:said"], message: "ugh what a day", mind: { say: "Rough one? Tell me.", work: [] } });
+    expect(p).toMatchObject({ bot: null, by: "none", reasons: ["mind:talk", "mind:said", "mind:read:deep"], message: "ugh what a day", mind: { say: "Rough one? Tell me.", work: [] } });
   });
 
   it("one piece of work is the pick it always was: the bot, the person's words, and deep when it says so", async () => {
     const m = brain(() => ({ json: { say: "", work: [{ bot: "plan", ask: "Plan my week", deep: true }], confidence: 0.9 } }));
     const p = await pickBot({ call: m.call, understand: { mind } }, ALICE, "plan my week around the launch", BOTS, none);
-    expect(p).toMatchObject({ bot: { slug: "plan" }, by: "model", confidence: 0.9, message: "plan my week around the launch", deep: true, reasons: ["model:understood", "model:deep"] });
+    expect(p).toMatchObject({ bot: { slug: "plan" }, by: "model", confidence: 0.9, message: "plan my week around the launch", deep: true, reasons: ["model:understood", "model:deep", "mind:read:deep"] });
     expect(p.mind!.work).toHaveLength(1);
   });
 
@@ -199,14 +199,16 @@ describe("the door, with the mind (pickBot understand.mind)", () => {
     expect(p.mind).toEqual({ say: "Then rest. The trip will keep.", work: [] });
   });
 
-  it("the mind down: the rules decide when they are sure, and the model is not asked a second time", async () => {
+  it("the mind down on the tier that thinks and on the quick one: the rules decide when they are sure, and the picker is not asked as well", async () => {
     const m = brain(() => new Error("down"));
     const sure = await pickBot({ call: m.call, understand: { mind } }, ALICE, "find flights to delhi next friday", BOTS, none);
     expect(sure).toMatchObject({ bot: { slug: "travel" }, by: "rules" });
     expect(sure.mind).toBeUndefined();
     const vague = await pickBot({ call: m.call, understand: { mind } }, ALICE, "ugh what a day", BOTS, none);
     expect(vague).toMatchObject({ bot: null, by: "none" });
-    expect(m.sent).toHaveLength(2);
+    // each message: the tier that thinks, then the quick tier, and then nobody else
+    expect(m.sent.map((x) => x.tier)).toEqual(["strong", "cheap", "strong", "cheap"]);
+    expect(m.sent.every((x) => x.system.includes(ROLES.talk_mind.identity))).toBe(true);
   });
 
   it("without the mind, the picker alone, as the desktop's one key asks it", async () => {

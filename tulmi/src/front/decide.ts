@@ -27,6 +27,7 @@ import { tierTable, type ModelTier, type TierSettings } from "../code/brain/tier
 import { getConfig } from "../config.js";
 import type { SpendMeter } from "../artifacts/limits.js";
 import { askJson, forModel, type CallFn, type ModelCtx } from "../code/work/model.js";
+import { askPlanned } from "../code/work/planned.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { Learning } from "./learn.js";
 import { answerPaise, budgetOf, COSTLY_PAISE, RESEARCH_PAISE, routeOf, tierOf, visualCapOf } from "./path.js";
@@ -165,9 +166,15 @@ async function askModel(text: string, ctx: FrontCtx, rules: RuleRead | null, con
     ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: ctx.userId,
     budget: { maxPaise: Math.min(DECIDE_CAP_PAISE, left) }, ...(d.signal ? { signal: d.signal } : {}),
   };
-  const r = await askJson(model, {
-    tier: "tiny", purpose: "front.decide", role: "front_decide", user: decideMessage(text, ctx, rules ? { intent: rules.intent, confidence } : null), schema: DecideReply, maxTokens: 400, // a question back with three options, in Hindi, runs past 260
-  });
+  const ask = {
+    tier: "tiny" as const, purpose: "front.decide", role: "front_decide" as const, user: decideMessage(text, ctx, rules ? { intent: rules.intent, confidence } : null), schema: DecideReply, maxTokens: 400, // a question back with three options, in Hindi, runs past 260
+  };
+  // WHO THINKS (code/brain/thinking.ts): a message this door is the first to read is understood by the tier that thinks, when the
+  // person's day holds it; the tiny tier reads it otherwise. From Talk it was already read and planned by Xobe's mind
+  // (bots/mind.ts), so here it is only given its shape, by the tiny tier as before: nothing is thought through twice.
+  const r = ctx.talk
+    ? await askJson(model, ask)
+    : await askPlanned(model, ask, { words: text, ...(d.daily ? { leftPaise: left } : {}) });
   if (!r.ok) return { skipped: r.reason };
   d.daily?.add(ctx.userId, r.paise);
   // The gateway checks the shape, and so does this: a stand-in, or a gateway that changes, must not be able to put a stranger's words in a Decision.

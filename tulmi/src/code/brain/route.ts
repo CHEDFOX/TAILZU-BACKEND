@@ -48,6 +48,7 @@
  * eligible model, never of the writer's family. If the pool has none, the
  * answer is { stop: "no_reviewer" }.
  */
+import { planTier } from "./thinking.js";
 import { DEFAULT_USD_INR, worstCasePaise } from "./money.js";
 import { lookupOf, preferredModel, routeStats, type RouteStatsStore, type StatsLookup } from "./stats.js";
 import { reviewCandidates, tierTable, type ModelTier, type TierSettings } from "./tiers.js";
@@ -125,6 +126,9 @@ export function baseTier(step: StepName, cls: Pick<Classification, "type" | "dif
         ? { tier: "cheap", why: "research on an easy request" }
         : { tier: "code", why: "research on a request that is not easy" };
     case "plan":
+      // WHO THINKS (thinking.ts): a plan is made by the tier that thinks, whatever the change, so that whoever writes the code is
+      // handed a complete one. PLAN_TIER below strong is the old way: strong only for what is new, risky or hard.
+      if (planTier() === "strong") return { tier: "strong", why: "planning is done by the tier that thinks" };
       if (cls.type === "plan_project") return { tier: "strong", why: "planning a new project" };
       if (cls.risk === "high") return { tier: "strong", why: "planning a risky change" };
       if (cls.difficulty === "high") return { tier: "strong", why: "planning a hard change" };
