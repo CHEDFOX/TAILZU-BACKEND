@@ -243,7 +243,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     pullBot: { top: true, items: ids },
     body,
     // The foot: Meetings' two choices when they are open, the pill, and under it the ask bar once there is mail to ask about.
-    footer: [...meetMenu, ...footPill, ...(b && !m.down ? [chatBar(ctx, bot.slug, bot.name, "Ask about your mail…", open(SCREENS.chat, { slug: bot.slug }))] : [])],
+    footer: [...meetMenu, ...(ownCalls && b ? [when({ truthy: "mc_busy" }, meta("Starting a meeting…", { size: 13, align: "right" }))] : []), ...footPill, ...(b && !m.down ? [chatBar(ctx, bot.slug, bot.name, "Ask about your mail…", open(SCREENS.chat, { slug: bot.slug }))] : [])],
     gap: 14,
     // The box's own state: while the set-up is asked for, and for the start (no business yet), which opens in place.
     state: { [MEET_MENU]: false, ...(mailCardsDue(ctx, m) || (!b && !m.down) ? mailCardsState(ctx, m) : {}) },

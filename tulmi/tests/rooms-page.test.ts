@@ -1,5 +1,5 @@
 /**
- * THE MAIL BOT'S CALLS ON SCREEN (screens/bots/mailCalls.ts, mailPage.ts): the mail page's Calls with Start a call and the latest calls, only
+ * THE MAIL BOT'S CALLS ON SCREEN (screens/bots/mailCalls.ts, mailPage.ts): the mail page's Calls (the latest calls; one is started from the pill's Start a meeting), only
  * when calls are on for the business; one call's screen with its link (Copy and Share), who waits with Let in and Not now, who is in with
  * Remove for a guest, the lobby's switch, End for everyone on a second yes, a line that joining from the app comes with its next update and
  * never a web page; an ended call with no link; a call that isn't there. Every tree is drawn by the shipped app (the linter), on the phone and
@@ -75,14 +75,18 @@ describe("the mail page's calls", () => {
   it("start a call under the business, and list the latest", async () => {
     const p = await build({ calls: [ROOM({ status: "live", people: [{ identity: "h_1", name: "Aanya", role: "host", since: FIXED_NOW }] }), ROOM({ id: "x", title: "Returns" })] });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toEqual(expect.arrayContaining(["Calls", "Start a call", "Order 1234", "On now · 1 person", "Returns"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Calls", "Order 1234", "On now · 1 person", "Returns"]));
+    // One way to start one: the pill's "Start a meeting". The section has no button of its own.
+    expect(p.texts).not.toContain("Start a call");
+    expect(p.texts).toContain("Start a meeting");
     expect(endpoints(p.every()).find((c) => c.path === "/v1/mail/businesses/leaf-co/calls")).toMatchObject({ method: "POST" });
     expect(p.every().some((a) => a.kind === "navigate" && (a as { screenId: string }).screenId === "bots.mail.call")).toBe(true);
   });
 
-  it("say what calls are before the first", async () => {
+  it("before the first there is no section: the pill's choice says what a call is", async () => {
     const p = await build({ calls: [] });
-    expect(p.texts.some((t) => /Nobody needs an app or an account to join/.test(t))).toBe(true);
+    expect(p.texts).not.toContain("Calls");
+    expect(p.texts.some((t) => /Nobody needs an app to join/.test(t))).toBe(true);
   });
 
   it("are not there while calls are off, or the business isn't theirs to call from", async () => {
