@@ -8,12 +8,13 @@
  *   PATCH  /v1/o/:owner/businesses/:id                      { name?, signature?, dailyUsd? }
  *   DELETE /v1/o/:owner/businesses/:id                      the business and its mailbox (its mail goes with it)
  *   GET    /v1/o/:owner/businesses/:id/dns                  the records to add at the domain's DNS, each checked live
- *   POST   /v1/o/:owner/businesses/:id/addresses            { local, label? }
- *   PATCH  /v1/o/:owner/businesses/:id/addresses/:aid       { label?, aiMode?, displayName?, autoReply? }
+ *   POST   /v1/o/:owner/businesses/:id/addresses            { local, label?, nameBefore?, nameAfter? }: the two words round the business's name it sends as
+ *   PATCH  /v1/o/:owner/businesses/:id/addresses/:aid       { label?, aiMode?, displayName? | nameBefore?, nameAfter?, autoReply? }
  *   DELETE /v1/o/:owner/businesses/:id/addresses/:aid
  *   GET    /v1/o/:owner/businesses/:id/brief                { profile, saved }: what the AI knows and how it writes; saved once a person kept one
  *   PUT    /v1/o/:owner/businesses/:id/brief                { profile }
- *   POST   /v1/o/:owner/businesses/:id/brief/draft          { url? }: a brief drafted from the business's website (its domain by default), not kept
+ *   POST   /v1/o/:owner/businesses/:id/brief/draft          { url?, web? }: a brief drafted from the business's website (its domain by default)
+ *                                                           and from `web`, what other sites say of it (X0 Bot's own search); not kept
  *   GET    /v1/o/:owner/businesses/:id/activity?limit=      every message the AI looked at: how it was sorted, what it did and why
  *   GET    /v1/o/:owner/businesses/:id/replies/:run         a draft beside the message it answers
  *   PUT    /v1/o/:owner/businesses/:id/replies/:run         { text }: new words (a scheduled one stops); the AI learns from them
@@ -33,6 +34,8 @@
  *   POST   /v1/o/:owner/businesses/:id/rules                { name?, field, op, value, action, target? }: one rule added
  *   DELETE /v1/o/:owner/businesses/:id/rules/:rid           removed
  *   POST   /v1/o/:owner/businesses/:id/rules/:rid/toggle    on, or off
+ *   GET    /v1/o/:owner/businesses/:id/answering            { answering: { auto, to, senders }, contacts }: who it answers by itself, and who it has exchanged mail with
+ *   PUT    /v1/o/:owner/businesses/:id/answering            { auto?, to?, senders?, add?, remove? } -> { answering, business }
  *   GET    /v1/o/:owner/overview                            the businesses, what waits for a person, and the last 24 hours in numbers
  *   GET    /v1/o/:owner/spend?since=                        what each business's AI spent per day, for the account's bill
  *   DELETE /v1/o/:owner                                     every business of the account, with its mail (the account was deleted)
@@ -43,6 +46,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config, hosts } from "../config.ts";
 import { createCompany, deleteCompany, getCompany, InputError, listCompanies, setMailAppPassword, updateAddress, updateCompany,
   addAddress, removeAddress, type Company } from "../companies.ts";
+import { answering, contacts, setAnswering } from "../answering.ts";
 import { check, expected } from "../dns.ts";
 import { domains, StalwartError } from "../stalwart.ts";
 import { getProfile, saveProfile } from "../ai/prompt.ts";
@@ -84,6 +88,8 @@ export function view(c: Company) {
     mailApp: { incoming: hosts.imap, outgoing: hosts.smtp, user: c.email },
     allowance: { spentUsd: Math.round(a.spentUsd * 10_000) / 10_000, capUsd: a.capUsd },
     addresses: c.addresses.map((x) => ({ id: x.id, email: x.email, label: x.label, isPrimary: x.isPrimary, aiMode: x.aiMode, displayName: x.displayName, autoReply: x.autoReply })),
+    // Who it answers by itself (answering.ts): the count, not the list, which the rules page reads on its own.
+    answering: { auto: answering(c).auto, to: c.replyTo, senders: c.replySenders.length },
   };
 }
 
@@ -131,11 +137,11 @@ export async function x0Routes(app: FastifyInstance) {
 
   app.post("/v1/o/:owner/businesses/:id/addresses", route(async (req) => {
     const b = body(req);
-    return { business: view(await addAddress(business(req).id, { local: b.local, label: b.label })) };
+    return { business: view(await addAddress(business(req).id, { local: b.local, label: b.label, nameBefore: b.nameBefore, nameAfter: b.nameAfter })) };
   }));
   app.patch("/v1/o/:owner/businesses/:id/addresses/:aid", route(async (req) => {
     const b = body(req);
-    return { business: view(await updateAddress(business(req).id, Number(params(req).aid), { label: b.label, aiMode: b.aiMode, displayName: b.displayName, autoReply: b.autoReply })) };
+    return { business: view(await updateAddress(business(req).id, Number(params(req).aid), { label: b.label, aiMode: b.aiMode, displayName: b.displayName, autoReply: b.autoReply, nameBefore: b.nameBefore, nameAfter: b.nameAfter })) };
   }));
   app.delete("/v1/o/:owner/businesses/:id/addresses/:aid", route(async (req) => ({ business: view(await removeAddress(business(req).id, Number(params(req).aid))) })));
 
@@ -145,7 +151,8 @@ export async function x0Routes(app: FastifyInstance) {
     const c = business(req);
     if (!allowance(c).left) throw new AiError("This business's AI allowance for the last 24 hours is used up. It frees up as that spend ages.", 429);
     const url = typeof body(req).url === "string" ? String(body(req).url).slice(0, 300) : undefined;
-    return draftBrief(c, url);
+    // What the web says of it, where X0 Bot's server looked (its own search; this worker reaches only the business's site).
+    return draftBrief(c, url, undefined, body(req).web);
   }));
 
   app.get("/v1/o/:owner/businesses/:id/activity", route((req) => {
@@ -214,6 +221,17 @@ export async function x0Routes(app: FastifyInstance) {
   }));
   app.delete("/v1/o/:owner/businesses/:id/rules/:rid", route(async (req) => ({ rules: await removeRule(business(req).id, ruleIdOf(req)) })));
   app.post("/v1/o/:owner/businesses/:id/rules/:rid/toggle", route(async (req) => ({ rules: await toggleRule(business(req).id, ruleIdOf(req)) })));
+
+  app.get("/v1/o/:owner/businesses/:id/answering", route(async (req) => {
+    const c = business(req);
+    return { answering: answering(c), contacts: await contacts(c) };
+  }));
+  app.put("/v1/o/:owner/businesses/:id/answering", route((req) => {
+    const c = business(req);
+    const b = body(req);
+    const out = setAnswering(c.id, { auto: b.auto, to: b.to, senders: b.senders, add: b.add, remove: b.remove });
+    return { answering: out, business: view(getCompany(c.id)) };
+  }));
 
   app.get("/v1/o/:owner/overview", route((req) => {
     const list = listCompanies(params(req).owner);

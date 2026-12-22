@@ -156,3 +156,74 @@ describe("the marks that move", () => {
     }
   });
 });
+
+describe("another domain: the @ as a ringed world", () => {
+  it("still, it is the world and the sign's sweep; moving, a satellite flies all the way round the orbit, aerial first, and starts out of sight", async () => {
+    const { mark, movingMark } = await import("../src/experience/bots/glyphs.js");
+    const { walk } = await import("../src/experience/bots/lint.js");
+    const look = { size: 24, color: "#ffffff", ground: "#0a0a0a" };
+    const still = (mark("addDomain", look).props as { shapes: Array<{ d?: string; circle?: number[] }> }).shapes;
+    expect(still).toHaveLength(2);
+    expect(still[0]!.circle).toBeDefined();
+    // The sweep is one line: a stem, a hook, and the long way round an ellipse that leans.
+    expect(still[1]!.d).toMatch(/^M[\d. ]+L[\d. ]+A[\d. -]+L[\d. ]+A9\.4 6\.9 -20 1 0 [\d. ]+$/);
+    const moving = movingMark("addDomain", look);
+    const svgs = walk(moving as never).filter((n) => n.type === "SVG");
+    expect((svgs[0]!.props as { shapes: unknown[] }).shapes).toEqual(still);
+    expect(svgs).toHaveLength(2);
+    // The rider is a satellite (its rim, its body and panels, its struts and aerial), unless the send key's airplane is asked for.
+    const { ICONS } = await import("../src/experience/bots/glyphs.js");
+    const riding = (svgs[1]!.props as { shapes: Array<{ d: string }> }).shapes.map((x) => x.d);
+    expect(riding).toHaveLength(3);
+    expect(riding).not.toContain(ICONS.send);
+    const plane = walk(movingMark("addDomain", { ...look, rider: "plane" }) as never).filter((n) => n.type === "SVG")[1]!;
+    expect((plane.props as { shapes: Array<{ d: string }> }).shapes.map((x) => x.d)).toEqual([ICONS.send, ICONS.send]);
+    const loop = (svgs[1] as unknown as { motion: { loop: Record<string, { k: Array<[number, number]> }> } }).motion.loop;
+    expect(Object.keys(loop).sort()).toEqual(["opacity", "rotate", "scale", "translateX", "translateY"]);
+    // One clock, whole at its seam; and out of sight at the first key, where Reduce Motion leaves it.
+    expect(new Set(Object.values(loop).map((t) => t.k.at(-1)![0])).size).toBe(1);
+    for (const t of Object.values(loop)) expect(t.k.at(-1)![1]).toBe(t.k[0]![1]);
+    expect(loop.opacity!.k[0]![1]).toBe(0);
+    // It goes right round: as far left of the middle as right of it, as far up as down, and back to where it set off.
+    const xs = loop.translateX!.k.map((k) => k[1]), ys = loop.translateY!.k.map((k) => k[1]);
+    expect(Math.min(...xs)).toBeLessThan(-7);
+    expect(Math.max(...xs)).toBeGreaterThan(7);
+    expect(Math.min(...ys)).toBeLessThan(-5);
+    expect(Math.max(...ys)).toBeGreaterThan(5);
+    // Nose first: it turns one way only, a whole turn in all, before the seam sets it back.
+    const turns = loop.rotate!.k.slice(0, -1).map((k) => k[1]);
+    for (let i = 1; i < turns.length; i++) expect(turns[i]!).toBeLessThanOrEqual(turns[i - 1]!);
+    expect(turns[0]! - turns.at(-1)!).toBeCloseTo(360, 0);
+  });
+});
+
+describe("a page with no tab bar and marks that move", () => {
+  const biz = { id: "leaf-co", name: "Leaf & Co", domain: "leafandco.in", email: "hello@leafandco.in", signature: "", ready: true, allowance: { spentUsd: 0, capUsd: 1 },
+    addresses: [{ id: 1, email: "hello@leafandco.in", label: "", isPrimary: true, aiMode: "send", displayName: "", autoReply: null }] };
+  const addresses = async (blocks: string[]) => {
+    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
+    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
+    return buildBotsScreen({ screenId: "bots.mail.addresses", client: "phone", params: { b: "leaf-co" }, tzOffsetMinutes: IST, user: { id: "u", name: "A" },
+      can: new Set(["BotsKit"]), blocks: new Set(blocks), desk: { pages: false, notes: false } } as never, fakeDeps({ api: { "GET /v1/mail/businesses/leaf-co": { business: biz } } }));
+  };
+  const moving = async (s: { root?: unknown }) => {
+    const { walk } = await import("../src/experience/bots/lint.js");
+    return walk(s.root as never).filter((n) => (n as { motion?: unknown }).motion);
+  };
+
+  it("states the motion block for a phone that has it, so its keyframes are played, and passes the app's own check", async () => {
+    const { lintTree } = await import("../src/experience/bots/lint.js");
+    const s = await addresses(["motion"]);
+    expect(s.needs).toEqual(["motion"]);
+    expect(await moving(s)).toHaveLength(1);
+    expect(lintTree(s.root as never, { needs: s.needs as never })).toEqual([]);
+  }, 30_000);
+
+  it("is the same page still for a phone without the block: no keyframes, no needs, and no moon that only they would bring into sight", async () => {
+    const s = await addresses([]);
+    expect(s.needs).toBeUndefined();
+    expect(await moving(s)).toEqual([]);
+    expect(JSON.stringify(s.root)).not.toContain('"loop"');
+  }, 30_000);
+});
+

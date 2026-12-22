@@ -4,8 +4,10 @@
  * Its own thing, not a part of Keylessbord: a strip under Home's grid (with its own tiny bot, who listens and scribbles on a
  * little pad), an item in the window's sidebar, and two pages, for the phone and the window alike:
  *
- *   bots.notes   the meetings, newest first; search; the week in numbers (meetings, hours, people met) and the to-dos
- *                still open across every meeting; in the window, Start notes (the note-taker's own toggle).
+ *   bots.notes   the meetings, newest first, under their day; the week in one line under the name; a search with one pill
+ *                beside it (the to-dos still open, on or off); each row when and how long, and on the phone a small pill
+ *                for what it left to do. Before the first meeting, a few words over the list's bare shapes. In the window,
+ *                Start notes (the note-taker's own toggle) and a line to tell the call.
  *   bots.note    one meeting: the summary, what was decided, the to-dos (ticked off here, and the tick reaches every
  *                device), what was said, and the transcript.
  *
@@ -141,34 +143,20 @@ function headerBot(ctx: BotsCtx, working: boolean): Node[] {
   })];
 }
 
-/** One figure of the week: the number, and what it counts. */
-function figure(value: string, label: string): Node {
-  return col([
-    text(value, { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }),
-    meta(label, { size: 12, lines: 1 }),
-  ], { gap: 2, flexGrow: 1, flexBasis: 0, minWidth: 0, paddingVertical: 12, paddingHorizontal: 14 });
-}
-
-/** The week in numbers and the open to-dos: four figures in a card (two by two on the phone). */
-function figures(ctx: BotsCtx, s: NotesStats): Node {
-  const hours = s.week.seconds >= 60 ? duration(s.week.seconds / 60) : "0 min";
-  const cells = [
-    figure(String(s.week.meetings), s.week.meetings === 1 ? "Meeting this week" : "Meetings this week"),
-    figure(hours, "In meetings"),
-    figure(String(s.week.people), s.week.people === 1 ? "Person met" : "People met"),
-    figure(String(s.openTodos), s.openTodos === 1 ? "To-do open" : "To-dos open"),
-  ];
-  const frame = { borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper };
-  if (ctx.client === "desktop") {
-    const kids: Node[] = [];
-    cells.forEach((c, i) => { if (i) kids.push(divider({ vertical: true })); kids.push(c); });
-    return row(kids, { ...frame, alignItems: "stretch" });
-  }
-  return col([
-    row([cells[0]!, divider({ vertical: true }), cells[1]!], { alignItems: "stretch" }),
-    divider(),
-    row([cells[2]!, divider({ vertical: true }), cells[3]!], { alignItems: "stretch" }),
-  ], frame);
+/**
+ * THE MEETINGS AS THEY WILL BE, in bare shapes, under the words of an empty page: a day's label and three rows, fading down
+ * the page, so the page is recognisable before the first meeting is noted.
+ */
+function notesSkeleton(): Node {
+  const bar = (width: number | string, height = 10): Node => box([], { width, height, borderRadius: height / 2, backgroundColor: C.surface });
+  const one = (opacity: number, w1: string, w2: string): Node => row([
+    box([], { width: 9, height: 9, borderRadius: 5, backgroundColor: C.surface }),
+    col([bar(w1, 11), bar(w2, 9)], { gap: 8, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+  ], { gap: 12, paddingVertical: 14, paddingHorizontal: 16, alignItems: "center", opacity });
+  return labelled(col([
+    bar(64, 9),
+    col([one(1, "58%", "34%"), divider(), one(0.7, "46%", "40%"), divider(), one(0.4, "62%", "30%")], { borderRadius: 18, borderWidth: 1, borderColor: C.line, overflow: "hidden" }),
+  ], { gap: 10 }), "Your meetings will be here");
 }
 
 // ===================================================================== the meetings
@@ -189,14 +177,6 @@ export function stopNotes(ctx: BotsCtx, id: string | undefined): ActionSpec {
 export async function notesLoad(ctx: BotsCtx, deps: Pick<BotsDeps, "api">): Promise<NotesData & { work?: WorkRead }> {
   const [notes, work] = await Promise.all([deps.api<NotesData>("GET", "/v1/notes?limit=100"), loadWork(ctx, deps, "notes")]);
   return { ...notes, work };
-}
-
-/** What a meeting left: "4 to-dos, 3 decisions", "2 to-dos open". Empty before it was looked at, or when it left nothing. */
-function leftLine(n: NoteSummary): string {
-  const bits: string[] = [];
-  if (n.todos) bits.push(n.openTodos ? `${plural(n.openTodos, "to-do")} open` : `${plural(n.todos, "to-do")} done`);
-  if (n.decisions) bits.push(plural(n.decisions, "decision"));
-  return bits.join(", ");
 }
 
 /** `inside`: drawn as Sribbu's Notes part (sribbu.ts): its name, its tabs, its place in the sidebar, and a search that stays there. */
@@ -227,13 +207,18 @@ export function notesPage(ctx: BotsCtx, d: NotesData | undefined, inside?: { nam
     const at = Date.parse(n.startedAt);
     const day = dayLabel(at, ctx.live.now, tz);
     const when = n.status === "recording" ? `Started ${clockOf(at, tz)}` : day === "Today" ? clockOf(at, tz) : `${day} · ${clockOf(at, tz)}`;
-    const left = leftLine(n);
-    const sub = [when, left || (n.summary ? n.summary.split(/(?<=[.!?])\s/)[0]!.slice(0, 70) : "")].filter(Boolean).join(" · ");
     const len = n.status === "recording" ? `${minutesOf(n.durationSeconds)} min so far` : `${minutesOf(n.durationSeconds)} min`;
+    // The window has room for a line of what was said; the phone says when and how long, and nothing more.
+    const said = n.summary ? n.summary.split(/(?<=[.!?])\s/)[0]!.slice(0, 70) : "";
+    const sub = [when, said].filter(Boolean).join(" · ");
     const name = text(n.title || (n.status === "recording" ? "Taking notes…" : "Untitled meeting"), { size: 14, weight: 600, lineHeight: 19, lines: 1 });
     if (!desk) {
-      return row([mark(n), col([name, meta(`${sub} · ${len}`, { lines: 1 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 })],
-        { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.note, { id: n.id }));
+      // What it left to do, as a small pill at the row's end; a meeting that left nothing open says nothing.
+      const todo = n.status === "ready" && n.openTodos ? [row([text(plural(n.openTodos, "to-do"), { size: 12, weight: 500, lineHeight: 16 })],
+        { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, backgroundColor: C.surface, flexShrink: 0 })] : [];
+      const state = n.status === "organising" ? "Writing it up" : n.status === "failed" ? "Couldn't write it up" : "";
+      return row([mark(n), col([name, meta([when, len, state].filter(Boolean).join(" · "), { lines: 1 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }), ...todo],
+        { gap: 12, paddingVertical: 12, paddingHorizontal: 16, alignItems: "center" }, open(SCREENS.note, { id: n.id }));
     }
     return row([
       box([mark(n)], { width: 16 }),
@@ -266,13 +251,11 @@ export function notesPage(ctx: BotsCtx, d: NotesData | undefined, inside?: { nam
     searchField("nq", desk ? "Search meetings, people or something someone said…" : "Search meetings or people", to({ q: "$state.nq", ...(onlyOpen ? { f: "todos" } : {}) })),
     ...(q ? [labelled(box([icon("close", { size: 16 })], { width: 36, height: 36, alignItems: "center", justifyContent: "center" }, to(onlyOpen ? { f: "todos" } : {})), "Clear search")] : []),
   ], { gap: 10, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, paddingLeft: 16, paddingRight: 6, flexGrow: 1, flexShrink: 1, minWidth: 0 });
-  const chip = (label: string, on: boolean, go: ActionSpec): Node => row([text(label, { size: 13, weight: on ? 500 : 400, color: on ? C.paper : C.ink, lineHeight: 17 })], {
-    paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : C.paper, flexShrink: 0,
-  }, on ? undefined : go);
-  const chips = row([
-    chip("All", !onlyOpen, to(keep({ f: "" }))),
-    chip(s.openTodos ? `Open to-dos · ${s.openTodos}` : "Open to-dos", onlyOpen, to(keep({ f: "todos" }))),
-  ], { gap: 8 });
+  const chip = (label: string, on: boolean, go: ActionSpec, off: ActionSpec): Node => row([text(label, { size: 13, weight: on ? 500 : 400, color: on ? C.paper : C.ink, lineHeight: 17 })], {
+    height: 46, paddingHorizontal: 16, borderRadius: 23, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : C.paper, flexShrink: 0, alignItems: "center",
+  }, on ? off : go);
+  // One pill beside the search: the to-dos still open, on or off. (No "All": off is all.)
+  const todosPill = chip(s.openTodos ? `To-dos · ${s.openTodos}` : "To-dos", onlyOpen, to(keep({ f: "todos" })), to(keep({ f: "" })));
   const weekLine = `This week · ${plural(s.week.meetings, "meeting")}${s.week.seconds >= 60 ? ` · ${duration(s.week.seconds / 60)}` : ""}`;
   const start = s.recording
     ? button("Stop notes", stopNotes(ctx, every.find((n) => n.status === "recording")?.id), { kind: "secondary", icon: "stop" })
@@ -280,26 +263,27 @@ export function notesPage(ctx: BotsCtx, d: NotesData | undefined, inside?: { nam
   const empty = emptyState({
     pose: q || onlyOpen ? "think" : "listen",
     title: q ? `No meetings about “${q}”` : onlyOpen ? "No to-dos open" : "No meetings yet",
-    body: q ? "Try another word or a name." : onlyOpen ? "Every to-do from your meetings is ticked off."
-      : desk ? "Press Start notes when a call starts. X0 Bot writes it up, with the to-dos, when you stop."
-        : "Take notes from X0 Bot on your computer. Each meeting, its to-dos and decisions show up here.",
+    body: q ? "Try another word or a name." : onlyOpen ? "Every one is ticked off."
+      : desk ? "Press Start notes when a call starts." : "Meetings you note on your computer show up here.",
     ...(desk && !q && !onlyOpen ? { action: { label: "Start notes", onPress: { kind: "notes.toggle" } as ActionSpec } } : {}),
   });
   return page(ctx, {
-    ...(desk ? { nav: inside ? "mail" : "notes" } : { back: true }), title: inside?.name ?? "Notes", gap: 18, maxWidth: 1000, state: { nq: q }, live: ["notes"],
+    // Inside Sribbu it is opened from the mail page (a pill there), so the window gives it a Back too: nothing else leads back.
+    ...(desk ? { nav: inside ? "mail" : "notes", ...(inside ? { back: true } : {}) } : { back: true }), title: inside?.name ?? "Notes", gap: 18, maxWidth: 1000, state: { nq: q }, live: ["notes"],
     body: [
       row([
-        col([title(inside?.name ?? "Notes"), meta(weekLine, { size: 13 })], { gap: 4, flexShrink: 1, flexGrow: 1, minWidth: 0 }),
+        // It says what it is, inside Sribbu too: the page is opened from Sribbu's Notes, and Back leads there again.
+        col([title("Notes"), ...(every.length ? [meta(weekLine, { size: 13 })] : [])], { gap: 4, flexShrink: 1, flexGrow: 1, minWidth: 0 }),
         ...headerBot(ctx, s.recording || s.organising > 0),
         ...(desk ? [start] : []),
       ], { gap: 16, alignItems: "flex-end" }),
       ...(inside?.tabs ?? []),
-      ...(d && every.length ? [figures(ctx, s)] : []),
-      desk ? row([search, chips], { gap: 12 }) : col([search, chips], { gap: 10 }),
+      ...(d && every.length ? [row([search, todosPill], { gap: 8, alignItems: "center" })] : []),
       ...(!d ? [couldNot("your meetings")]
-        : !all.length ? [empty]
+        : !all.length ? [empty, ...(every.length ? [] : [notesSkeleton()])]
           : groups.map((g, i) => col([sectionLabel(g.label), ...(i === 0 && header ? [header] : []), tableOf(g.notes)], { gap: 8 }))),
-      ...(d && all.length ? [meta("Tell everyone on a call that you're taking notes.")] : []),
+      // Said where notes are taken: the window. The phone records nothing.
+      ...(desk && d && all.length ? [meta("Tell everyone on a call that you're taking notes.")] : []),
     ],
   });
 }

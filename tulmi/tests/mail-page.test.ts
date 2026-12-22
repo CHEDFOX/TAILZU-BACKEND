@@ -85,20 +85,20 @@ async function build(o: {
 const callsOf = (acts: ActionSpec[]) => acts.filter((a) => a.kind === "callEndpoint") as Array<Extract<ActionSpec, { kind: "callEndpoint" }>>;
 
 const ASKED = { add: "1" };
-describe("there is a way off the screen", () => {
-  it("draws the Back itself, so a build already out there has one without waiting for a release", async () => {
-    const p = await build({ params: ASKED });
-    const back = walk(p.card!).find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Back");
-    expect(back).toBeDefined();
-    expect(back!.on?.onPress).toEqual({ kind: "navigateBack" });
-    // and it is always there, not behind a step's own condition
-    expect(back!.visibleIf).toBeUndefined();
-  });
-
-  it("the set-up card carries a way back, because a card over the page is a modal with no back and no swipe of its own", async () => {
+describe("the set-up is a box on the page, never a card over it", () => {
+  it("so the page's own Back is right there, and the box needs no way out of its own", async () => {
     const p = await build({ params: ASKED });
     expect(p.card).toBeDefined();
-    expect(p.card!.on?.onDismiss).toEqual({ kind: "navigateBack" });
+    // Not an overlay: nothing is blurred behind it, and the phone's own back and its edge swipe are the page's, as ever.
+    expect((p.card!.props as { overlay?: boolean }).overlay).toBeUndefined();
+    expect(p.card!.on?.onDismiss).toBeUndefined();
+    const back = p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Back");
+    expect(back).toBeDefined();
+    expect(back!.on?.onPress).toEqual({ kind: "navigateBack" });
+    expect(walk(p.card!).includes(back!)).toBe(false);
+    // The box comes under the page's head, not above it.
+    const order = p.nodes.map((n) => n.type === "BotCard" ? "box" : n === back ? "back" : "").filter(Boolean);
+    expect(order).toEqual(["back", "box"]);
   });
 
   it("shows a clear only once there is something to clear, so an x is never mistaken for the way out", async () => {
@@ -108,28 +108,129 @@ describe("there is a way off the screen", () => {
     for (const c of clears) expect(c.visibleIf, String((c.props as { accessibilityLabel?: string }).accessibilityLabel)).toBeDefined();
   });
 
-  it("leaving keeps what was answered: it does not close the cards or undo a step", async () => {
-    const p = await build({ params: ASKED });
-    expect(JSON.stringify(p.card!.on?.onDismiss)).not.toContain("mc_closed");
-    expect(JSON.stringify(p.card!.on?.onDismiss)).not.toContain("callEndpoint");
+  it("leaving keeps what was answered: Later only goes back to the page, it does not close the steps for good or undo one", async () => {
+    const p = await build({ params: { setup: "1" }, overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
+    const later = walk(p.card!).find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Set this up later")!;
+    expect(later.on?.onPress).toEqual({ kind: "navigate", screenId: "bots.bot", params: { slug: "mail", b: "leaf-co" }, replace: true });
+    // The page it goes back to offers the rest again.
+    const page = await build({ overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
+    expect(page.texts).toContain("Finish setting up");
+  });
+});
+
+describe("the mail bot's start, for a person with no business yet", () => {
+  it("one box: the postie at work, two short lines and Set it up in the middle; a tap opens it in place, on the name and the domain", async () => {
+    const p = await build();
+    expect(p.lint).toEqual([]);
+    expect(p.card).toBeDefined();
+    expect(p.card!.props).toMatchObject({ avatar: "postie", momentMode: "loop" });
+    expect((p.card!.props as { overlay?: boolean }).overlay).toBeUndefined();
+    // Short: a title and one line.
+    expect(p.texts).toContain("Your business's email, answered");
+    expect(p.texts).toContain("Replies written in its voice, ready to send.");
+    // Set it up, in the middle of the box, opens the box where it stands: the page's state, no new screen.
+    const button = walk(p.card!).find((n) => (n.props as { title?: string; label?: string })?.title === "Set it up" || (n.props as { label?: string })?.label === "Set it up")
+      ?? walk(p.card!).find((n) => JSON.stringify(n.on?.onPress) === JSON.stringify({ kind: "setState", path: "mc_open", value: true }))!;
+    expect(button.on?.onPress).toEqual({ kind: "setState", path: "mc_open", value: true });
+    const holder = walk(p.card!).find((n) => (n.children ?? []).includes(button))!;
+    expect(holder.style).toMatchObject({ justifyContent: "center" });
+    expect(p.every().some((a) => a.kind === "navigate" && (a as { params?: Record<string, string> }).params?.add === "1")).toBe(false);
+    expect(p.state).toMatchObject({ mc_open: false, mc_made: false, mc_name: "", mc_domain: "" });
+    // The same box holds the next step, shown once it is open; Cancel closes it again.
+    expect(p.fields).toEqual(expect.arrayContaining(["mc_name", "mc_domain"]));
+    const shown = walk(p.card!).map((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf ?? null));
+    expect(shown).toContain(JSON.stringify({ all: [{ falsy: "mc_open" }, { falsy: "mc_made" }] }));
+    expect(shown).toContain(JSON.stringify({ all: [{ truthy: "mc_open" }, { falsy: "mc_made" }] }));
+    expect(p.every()).toContainEqual({ kind: "setState", path: "mc_open", value: false });
+  });
+
+  it("under the box, the mailbox as it will be, in bare shapes: nothing in it is a control, and it is read as one line", async () => {
+    const p = await build();
+    const ghost = p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Your mailbox will be here")!;
+    expect(ghost).toBeDefined();
+    const inside = walk(ghost);
+    expect(inside.some((n) => n.on && Object.keys(n.on).length > 0)).toBe(false);
+    expect(inside.filter((n) => n.type === "Text")).toHaveLength(0);
+    expect(inside.filter((n) => n.type === "TextField")).toHaveLength(0);
+    // The search, four folders and four messages, each message fainter than the one above.
+    const fades = inside.map((n) => (n.style as { opacity?: number } | undefined)?.opacity).filter((x): x is number => typeof x === "number");
+    expect(fades).toHaveLength(4);
+    for (let i = 1; i < fades.length; i++) expect(fades[i]!).toBeLessThan(fades[i - 1]!);
+    // It comes after the box, and is gone once there is a business.
+    expect(p.nodes.indexOf(ghost)).toBeGreaterThan(p.nodes.indexOf(p.card!));
+    const with1 = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
+    expect(with1.nodes.some((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === "Your mailbox will be here")).toBe(false);
+  });
+});
+
+describe("Meetings and Notes, one ink pill at the foot of the mail page", () => {
+  const labelOf = (n: Node) => String((n.props as { accessibilityLabel?: string } | undefined)?.accessibilityLabel ?? "");
+  const pillOf = (nodes: Node[]) => nodes.find((n) => (n.style as { backgroundColor?: string; borderRadius?: number } | undefined)?.backgroundColor === "#0a0a0a"
+    && (n.style as { borderRadius?: number }).borderRadius === 28 && walk(n).some((x) => labelOf(x) === "Meetings"));
+
+  it("as Activities has its own: two halves with their own marks, the mugs for Meetings and a written page for Notes, in the page's foot", async () => {
+    const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO }, api: { "GET /v1/mail/businesses/leaf-co/calls": { calls: [] } } });
+    expect(p.lint).toEqual([]);
+    const pill = pillOf(p.nodes)!;
+    expect(pill).toBeDefined();
+    expect(pill.style).toMatchObject({ height: 56, borderRadius: 28, backgroundColor: "#0a0a0a" });
+    const { mark } = await import("../src/experience/bots/glyphs.js");
+    const onInk = { size: 26, color: "#ffffff", ground: "#0a0a0a" };
+    const drawn = JSON.stringify(pill);
+    for (const name of ["meeting", "notes"] as const) expect(drawn).toContain(JSON.stringify((mark(name, onInk).props as { shapes: unknown }).shapes).slice(1, -1));
+    // It is in the foot, with the ask bar, not in the page's scroll.
+    const foot = (p.s as unknown as { footer?: Node[]; root: Node });
+    expect(JSON.stringify(foot.footer ?? p.root)).toContain('"accessibilityLabel":"Meetings"');
+    // No tabs, and no Inbox: this is the one page.
+    expect(p.texts).not.toContain("Inbox");
+  });
+
+  it("Meetings opens two choices: a meeting of our own, which starts a call under the business's name, and sending the bot to one", async () => {
+    const p = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO }, api: { "GET /v1/mail/businesses/leaf-co/calls": { calls: [] } } });
+    expect(p.state.mtMenu).toBe(false);
+    const meetings = p.nodes.find((n) => labelOf(n) === "Meetings")!;
+    expect(JSON.stringify(meetings.on?.onPress)).toContain(JSON.stringify({ kind: "setState", path: "mtMenu", value: true }));
+    expect(p.texts).toContain("Start a meeting");
+    const start = callsOf(p.every()).filter((c) => c.method === "POST" && c.path === "/v1/mail/businesses/leaf-co/calls");
+    expect(start.length).toBeGreaterThan(0);
+    // The choices show only while the pill is open, and choosing one shuts them.
+    const menu = p.nodes.find((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify({ truthy: "mtMenu" }) && walk(n).some((x) => String(x.props?.content) === "Start a meeting"))!;
+    expect(menu).toBeDefined();
+    expect(JSON.stringify(menu)).toContain(JSON.stringify({ kind: "setState", path: "mtMenu", value: false }));
+  });
+
+  it("both choices show from the first day and work once mail is set up: before there is a business, each says so and does nothing else", async () => {
+    const none = await build();
+    expect(pillOf(none.nodes)).toBeDefined();
+    expect(none.texts).toContain("Start a meeting");
+    const menu = none.nodes.find((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify({ truthy: "mtMenu" }))!;
+    const taps = walk(menu).map((n) => JSON.stringify(n.on?.onPress ?? null)).filter((t) => t !== "null");
+    expect(taps.length).toBeGreaterThan(0);
+    for (const t of taps) {
+      expect(t).toContain("Set up your business's email first");
+      expect(t).not.toContain("callEndpoint");
+      expect(t).not.toContain('"kind":"navigate"');
+    }
+    // Where calls are off for a business, a meeting of our own is not offered.
+    const off = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
+    expect(off.texts).not.toContain("Start a meeting");
   });
 });
 
 describe("the mail bot's set-up", () => {
-  it("asks for the business first (once they tap Set it up), and makes it on our mail server, then goes straight on to the rest", async () => {
-    const p = await build({ params: ASKED });
-    expect(p.lint).toEqual([]);
-    expect(p.card).toBeTruthy();
-    expect(p.texts).toContain("Your business's email");
-    expect(p.fields).toEqual(expect.arrayContaining(["mc_name", "mc_domain"]));
+  it("asks for the business first, and makes it on our mail server, then goes straight on to the rest", async () => {
+    const p = await build();
     const make = callsOf(p.every()).find((c) => c.path === "/v1/mail/businesses")!;
     expect(make).toMatchObject({ method: "POST", body: { name: "$state.mc_name", domain: "$state.mc_domain" } });
-    expect(p.state.mc_made).toBe(false);
-    // Behind the card: what it is, and Set it up.
-    expect(p.texts).toContain("Your business's email, answered");
-    // Made: on to its records, personality and how it answers (the business just made is the one shown), and Cancel back to the page.
+    expect(p.texts).toContain("Your business's email");
+    // Made: on to its records, personality and how it answers (the business just made is the one shown).
     expect(JSON.stringify(p.card)).toContain(JSON.stringify({ kind: "navigate", screenId: "bots.bot", params: { slug: "mail", setup: "1" }, replace: true }));
     expect(p.texts).toContain("Cancel");
+    // "Add a domain" (params add=1) opens the box on that step at once.
+    const asked = await build({ params: ASKED });
+    expect(asked.lint).toEqual([]);
+    expect(asked.state.mc_open).toBe(true);
+    expect(asked.fields).toEqual(expect.arrayContaining(["mc_name", "mc_domain"]));
   });
 
   it("then the records with Copy, the company personality, and how it answers, each kept as it is answered", async () => {
@@ -140,12 +241,13 @@ describe("the mail bot's set-up", () => {
     expect(p.texts.filter((t) => t === "Copy")).toHaveLength(4);
     expect(p.texts).toContain("Found");
     expect(p.every().some((a) => (a.kind === "copyToClipboard" && (a as { text: string }).text === "v=spf1 mx include:spf.mail.example.online ~all"))).toBe(true);
-    // Drafts or Sends: every address, one after the other, and only then the step is kept.
-    const modes = callsOf(p.every()).filter((c) => /\/addresses\/\d+$/.test(c.path));
-    expect(modes.map((c) => [c.path, c.body])).toEqual(expect.arrayContaining([
-      ["/v1/mail/businesses/leaf-co/addresses/1", { aiMode: "draft" }], ["/v1/mail/businesses/leaf-co/addresses/2", { aiMode: "draft" }],
-      ["/v1/mail/businesses/leaf-co/addresses/1", { aiMode: "send" }],
-    ]));
+    // The last step asks nothing: one button, and the business answers everyone by itself from it. No address's mode is set one by one.
+    expect(p.texts).toEqual(expect.arrayContaining(["We'll take your mail from here.", "Fine-tune who gets a reply any time, in Settings.", "Sounds good"]));
+    expect(p.texts).not.toContain("How should it answer?");
+    expect(callsOf(p.every()).filter((c) => /\/addresses\/\d+$/.test(c.path))).toEqual([]);
+    const answers = callsOf(p.every()).filter((c) => c.path === "/v1/mail/businesses/leaf-co/answering");
+    expect(answers.map((c) => [c.method, c.body])).toEqual([["PUT", { auto: true, to: "everyone" }]]);
+    expect(JSON.stringify(answers[0]!.onSuccess)).toContain('"path":"mc_mode","value":true');
     // The records' Next keeps them and reads the domain's website: the company personality fills in from it.
     const next = p.every().find((a) => a.kind === "sequence" && JSON.stringify(a).includes('"mc_dns"') && JSON.stringify(a).includes("/brief/draft"));
     expect(next).toBeTruthy();
@@ -153,7 +255,9 @@ describe("the mail bot's set-up", () => {
     expect(fill).toMatchObject({ method: "POST", assignTo: "mc_draft" });
     // The personality, after the records, shown as read (no fields on the card: no room for them with a keyboard up). Keep keeps it;
     // Change it keeps it too, then opens its own page in the card's place.
-    expect(p.texts).toEqual(expect.arrayContaining(["Company personality", "Keep", "Change it", "Analysing leafandco.in…", "About", "Voice", "Facts", "Rules"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Company personality", "Keep", "Change it", "Reading leafandco.in…", "Its pages, prices and policies, and what the web says about it. Up to a minute.", "About", "Voice", "Facts", "Rules"]));
+    // How much was read is said as the worker says it ("Read 11 pages of leafandco.in"), once there is a draft.
+    expect(p.nodes.some((n) => n.type === "Text" && (n.bind as { content?: string } | undefined)?.content === "mc_draft.summary")).toBe(true);
     expect(p.fields.some((f) => f.startsWith("mc_draft"))).toBe(false);
     const shown = p.nodes.filter((n) => n.type === "Text" && (n.bind as { content?: string } | undefined)?.content?.startsWith("mc_draft.draft.")).map((n) => (n.bind as { content: string }).content);
     expect(shown).toEqual(["mc_draft.draft.about", "mc_draft.draft.voice", "mc_draft.draft.knowledge", "mc_draft.draft.policies"]);
@@ -170,7 +274,8 @@ describe("the mail bot's set-up", () => {
     expect(steps).toContain(JSON.stringify({ all: [{ truthy: "mc_dns" }, { truthy: "mc_brief" }, { falsy: "mc_mode" }] }));
     // The brief's careful defaults start the fields, so keeping them never empties the rules.
     expect(p.state.mc_draft).toEqual({ draft: { about: "", knowledge: "", voice: "Warm, clear and brief.", policies: "Never promise refunds." } });
-    expect(p.card?.props).toMatchObject({ overlay: true, doneWhen: { all: [{ truthy: "mc_dns" }, { truthy: "mc_mode" }, { truthy: "mc_brief" }] } });
+    expect(p.card?.props).toMatchObject({ doneWhen: { all: [{ truthy: "mc_dns" }, { truthy: "mc_mode" }, { truthy: "mc_brief" }] } });
+    expect((p.card!.props as { overlay?: boolean }).overlay).toBeUndefined();
   });
 
   it("does not read the website again when set up again with a personality kept, unless they ask", async () => {
@@ -186,7 +291,7 @@ describe("the mail bot's set-up", () => {
     const p = await build({ params: { b: "leaf-co", setup: "1", step: "mode" }, overview: { businesses: [BIZ()], waiting: [], today: ZERO }, brief: { ...BRIEF, saved: true } });
     expect(p.lint).toEqual([]);
     expect(p.state).toMatchObject({ mc_dns: true, mc_brief: true, mc_mode: false });
-    expect(p.texts).toContain("How should it answer?");
+    expect(p.texts).toContain("We'll take your mail from here.");
     const brief = await build({ screen: "bots.mail.brief", params: { b: "leaf-co", from: "setup" } });
     expect(brief.lint).toEqual([]);
     const toMode = { kind: "navigate", screenId: "bots.bot", params: { slug: "mail", b: "leaf-co", setup: "1", step: "mode" }, replace: true };
@@ -201,19 +306,18 @@ describe("the mail bot's set-up", () => {
   it("gives a build without the living card the same steps in a plain card", async () => {
     const p = await build({ can: ["BotsKit"], params: { setup: "1" }, overview: { businesses: [BIZ({ ready: false })], waiting: [], today: ZERO } });
     expect(p.card).toBeUndefined();
-    expect(p.texts).toEqual(expect.arrayContaining(["Point leafandco.in here", "Company personality", "How should it answer?"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Point leafandco.in here", "Company personality", "We'll take your mail from here."]));
     expect(p.lint).toEqual([]);
   });
 });
 
 describe("the set-up never opens by itself (Sribbu is mail, meetings and notes)", () => {
-  it("with no business: the page, its parts and Set it up on it, nothing over it", async () => {
+  it("with no business: the page, its parts and Set it up on it, nothing over it and the box shut", async () => {
     const p = await build();
-    expect(p.card).toBeUndefined();
-    expect(p.fields).not.toContain("mc_domain");
+    expect((p.card!.props as { overlay?: boolean }).overlay).toBeUndefined();
+    expect(p.state.mc_open).toBe(false);
     expect(p.texts).toContain("Your business's email, answered");
-    const setUp = p.every().find((a) => a.kind === "navigate" && (a as { params?: Record<string, string> }).params?.add === "1");
-    expect(setUp).toBeTruthy();
+    expect(p.texts).toContain("Set it up");
   });
 
   it("with a business not set up yet: its inbox, and Finish setting up on the page", async () => {
@@ -293,7 +397,7 @@ describe("the mail bot's page", () => {
     expect(navTo(p.every(), "bots.mail.dns")).toHaveLength(1);
   });
 
-  it("shows the folders as one row of chips, with what is unread, and Write as a small + in the head", async () => {
+  it("has one row to switch with: the domain in a pill, then All mail, each address by its name and Sent and more, with what is unread", async () => {
     const folders = [
       { key: "inbox", id: "in", name: "Inbox", role: "inbox", kind: "system", unread: 3, total: 40 },
       { key: "main", id: "in", name: "Hello", role: null, kind: "address", unread: 0, total: 0, email: "hello@leafandco.in" },
@@ -302,13 +406,18 @@ describe("the mail bot's page", () => {
     ];
     const p = await build({ overview, runs, folders, api: withMail });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toEqual(expect.arrayContaining(["All mail · 3", "Hello", "Support · 2", "Sent and more"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["leafandco.in", "All mail · 3", "hello@", "support@ · 2", "Sent and more"]));
+    // One row: the domain's pill is in the same line as the rest.
+    const has = (n: Node, t: string) => walk(n).some((x) => String(x.props?.content) === t);
+    const line = p.nodes.filter((n) => (n.children ?? []).some((c) => has(c, "All mail · 3")) && (n.children ?? []).some((c) => has(c, "leafandco.in"))).at(-1)!;
+    expect(line).toBeDefined();
+    expect((line.children ?? []).length).toBe(5);
     const opens = navTo(p.every(), "bots.mail.inbox").map((a) => (a as { params: Record<string, string> }).params.folder);
     expect(opens).toEqual(expect.arrayContaining(["inbox", "main", "f-sup", "sent"]));
     expect(navTo(p.every(), "bots.mail.compose").length).toBeGreaterThan(0);
     // One address alone has no chip of its own: All mail is its mail.
     const one = await build({ overview, runs, folders: [folders[0], folders[1], folders[3]], api: withMail });
-    expect(one.texts).not.toContain("Hello");
+    expect(one.texts).not.toContain("hello@");
   });
 
   it("opens All mail and Sent even when the folders couldn't be read", async () => {
@@ -317,13 +426,23 @@ describe("the mail bot's page", () => {
     expect(p.texts).toContain("Your mail couldn't be read just now. Pull to try again.");
   });
 
-  it("shows a chip per domain only when there are several; another is added in Settings", async () => {
+  it("the domain's pill opens the domains, a tap to switch, and Add a domain; with one domain it is there all the same", async () => {
     const two = { ...overview, businesses: [BIZ(), BIZ({ id: "tea-house", name: "Tea House", domain: "teahouse.in", email: "hello@teahouse.in" })] };
     const p = await build({ overview: two, runs, api: withMail });
-    expect(p.texts).toEqual(expect.arrayContaining(["leafandco.in", "teahouse.in"]));
+    expect(p.lint).toEqual([]);
+    expect(p.state.mdMenu).toBe(false);
+    const menu = p.nodes.find((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify({ truthy: "mdMenu" }) && walk(n).some((x) => String(x.props?.content) === "Add a domain"))!;
+    const words = walk(menu).filter((n) => n.type === "Text").map((n) => String(n.props?.content));
+    expect(words).toEqual(expect.arrayContaining(["leafandco.in", "hello@leafandco.in", "teahouse.in", "Add a domain"]));
+    // The other domain is a tap away; the one shown only shuts the menu; Add a domain starts a new business.
+    const goes = walk(menu).flatMap((n) => Object.values(n.on ?? {})).map((a) => JSON.stringify(a));
+    expect(goes.some((a) => a.includes('"b":"tea-house"') && a.includes('"replace":true'))).toBe(true);
+    expect(goes.some((a) => a.includes('"b":"leaf-co"'))).toBe(false);
+    expect(goes.some((a) => a.includes('"add":"1"'))).toBe(true);
+    // The pill opens and shuts it.
+    expect(JSON.stringify(p.s)).toContain(JSON.stringify({ kind: "condition", if: { truthy: "mdMenu" }, then: { kind: "setState", path: "mdMenu", value: false }, else: { kind: "setState", path: "mdMenu", value: true } }));
     const one = await build({ overview, runs, api: withMail });
-    expect(one.texts).not.toContain("leafandco.in");
-    expect(one.texts).not.toContain("Add a domain");
+    expect(one.texts).toEqual(expect.arrayContaining(["leafandco.in", "Add a domain"]));
   });
 
   it("draws in the window too", async () => {
@@ -472,7 +591,9 @@ describe.each(["phone", "desktop"] as const)("the mail page for a space's admin 
   it("gives every business its chip: own by its domain, a member's with the owner's first name, a handler's with the first address and +N", async () => {
     const p = await build({ client, overview: { businesses: [mine, theirs, given], waiting: [], today: ZERO }, params: { b: "leaf-co" } });
     expect(p.lint).toEqual([]);
+    // In the switcher's menu, and the one shown in its pill.
     expect(p.texts).toEqual(expect.arrayContaining(["mine.in", "Ravi · leafandco.in", "Meera · orders@teahouse.in +2"]));
+    expect(p.texts.filter((t) => t === "Ravi · leafandco.in")).toHaveLength(2);
     expect(p.texts).not.toContain("leafandco.in");
   });
 
@@ -506,7 +627,9 @@ describe.each(["phone", "desktop"] as const)("the mail page for a space's admin 
     expect(p.texts).not.toEqual(expect.arrayContaining(["All mail"]));
     expect(p.texts).not.toContain("Sent and more");
     expect(p.texts).not.toContain("Last 24 hours");
-    expect(p.texts).toEqual(expect.arrayContaining(["Orders · 4", "Help"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["orders@ · 4", "help@"]));
+    // A handler adds no domain from someone else's mail.
+    expect(p.texts).not.toContain("Add a domain");
     // Their list is their first address's mail: they have no All mail.
     expect(p.calls.some((c) => c.path === "/v1/mail/businesses/tea-co/messages?folder=f-o")).toBe(true);
     const opens = navTo(p.every(), "bots.mail.inbox").map((a) => (a as { params: Record<string, string> }).params.folder);

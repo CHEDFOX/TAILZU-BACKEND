@@ -49,13 +49,15 @@ function fakeWorker(answer: (method: string, path: string) => unknown = () => ({
   return { calls, w };
 }
 
-async function app(o: { on?: boolean; worker?: Worker | null } = {}) {
+async function app(o: { on?: boolean; worker?: Worker | null; companyWeb?: import("../src/mail/companyWeb.js").CompanyWeb | null; answer?: (method: string, path: string) => unknown } = {}) {
   if (o.on !== false) { Object.assign(process.env, ON); resetConfigForTests(); }
   const a = Fastify();
   const owners = new MemoryMailOwners();
   const pushes: Array<Record<string, unknown>> = [];
-  const fake = fakeWorker((m, p) => (m === "POST" && p === "/businesses" ? { business: { id: "leaf-co" } } : { ok: true }));
+  const fake = fakeWorker((m, p) => (o.answer?.(m, p) ?? (m === "POST" && p === "/businesses" ? { business: { id: "leaf-co" } } : { ok: true })));
   registerMailRoutes(a, {
+    // No web lookup unless a test gives one: the routes' other tests count the worker's calls.
+    companyWeb: o.companyWeb ?? null,
     rateLimit: {}, bots: {}, worker: o.worker === undefined ? fake.w : o.worker, owners, secret: SECRET, now: () => NOW,
     businesses: new MemoryMailBusinesses(), handlers: new MemoryMailHandlers(),
     notify: async (userId, msg) => { pushes.push({ userId, ...msg }); },
@@ -170,6 +172,52 @@ describe("the mail bot", () => {
       { method: "DELETE", path: "/businesses/leaf-co/rules/4", body: undefined },
       { method: "PATCH", path: "/businesses/leaf-co/addresses/2", body: { label: "Support", aiMode: "off", displayName: "Leaf Support", autoReply: { enabled: true, subject: "Got it", body: "Back soon.", days: 3 } } },
       { method: "PATCH", path: "/businesses/leaf-co/addresses/2", body: { autoReply: { enabled: false, subject: "", body: "", days: 1 } } },
+    ]);
+  });
+
+  it("a draft of the personality goes to the worker with what the web says of the business, looked up by its name and domain", async () => {
+    const looked: Array<{ userId: string; name: string; domain: string }> = [];
+    const found = [{ title: "Leaf & Co on Craft Weekly", url: "https://craftweekly.test/leaf-and-co", snippet: "A studio in Pune." }];
+    const { a, calls } = await app({
+      companyWeb: async (userId, b) => { looked.push({ userId, ...b }); return found; },
+      answer: (m, p) => (m === "GET" && p === "/businesses/leaf-co" ? { business: { id: "leaf-co", name: "Leaf & Co", domain: "leafandco.in" } } : undefined),
+    });
+    await a.inject({ method: "POST", url: "/v1/mail/businesses", payload: { name: "Leaf & Co", domain: "leafandco.in" } });
+    calls.splice(0);
+    await a.inject({ method: "POST", url: "/v1/mail/businesses/leaf-co/brief/draft", payload: { url: "leafandco.in", web: [{ title: "x", url: "https://evil.test", snippet: "from the app" }] } });
+    expect(looked).toEqual([{ userId: "dev-user", name: "Leaf & Co", domain: "leafandco.in" }]);
+    // The worker is asked for the business, then for the draft: with the server's own results, never ones the app sent.
+    expect(calls.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "GET", path: "/businesses/leaf-co", body: undefined },
+      { method: "POST", path: "/businesses/leaf-co/brief/draft", body: { url: "leafandco.in", web: found } },
+    ]);
+  });
+
+  it("nothing found on the web, or a lookup that fails, is a draft from the website alone", async () => {
+    for (const companyWeb of [async () => [], async () => { throw new Error("down"); }]) {
+      const { a, calls } = await app({ companyWeb, answer: (m, p) => (m === "GET" && p === "/businesses/leaf-co" ? { business: { id: "leaf-co", name: "Leaf & Co", domain: "leafandco.in" } } : undefined) });
+      await a.inject({ method: "POST", url: "/v1/mail/businesses", payload: { name: "Leaf & Co", domain: "leafandco.in" } });
+      calls.splice(0);
+      const r = await a.inject({ method: "POST", url: "/v1/mail/businesses/leaf-co/brief/draft", payload: {} });
+      expect(r.statusCode).toBe(200);
+      expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/businesses/leaf-co/brief/draft", body: {} });
+    }
+  });
+
+  it("passes on who the business answers by itself: read, and changed with only the fields it takes", async () => {
+    const { a, calls } = await app();
+    // (And an address added with the two words of the name it sends as.)
+    await a.inject({ method: "POST", url: "/v1/mail/businesses/leaf-co/addresses", payload: { local: "billing", nameBefore: "", nameAfter: "Billing", aiMode: "send" } });
+    expect(calls.splice(0).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "POST", path: "/businesses/leaf-co/addresses", body: { local: "billing", nameBefore: "", nameAfter: "Billing" } },
+    ]);
+    await a.inject({ method: "GET", url: "/v1/mail/businesses/leaf-co/answering" });
+    await a.inject({ method: "PUT", url: "/v1/mail/businesses/leaf-co/answering", payload: { auto: true, to: "selected", add: "asha@customer.test", owner: "someone-else", model: "big" } });
+    await a.inject({ method: "PUT", url: "/v1/mail/businesses/leaf-co/answering", payload: { remove: "asha@customer.test" } });
+    expect(calls.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "GET", path: "/businesses/leaf-co/answering", body: undefined },
+      { method: "PUT", path: "/businesses/leaf-co/answering", body: { auto: true, to: "selected", add: "asha@customer.test" } },
+      { method: "PUT", path: "/businesses/leaf-co/answering", body: { remove: "asha@customer.test" } },
     ]);
   });
 

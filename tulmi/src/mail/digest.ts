@@ -35,8 +35,13 @@ export interface MailBusinessView {
   /** Where a mail app connects, once the business set a mail-app password. */
   mailApp?: { incoming: string; outgoing: string; user: string };
   allowance: { spentUsd: number; capUsd: number };
+  /** Who it answers by itself (mail-worker answering.ts): on or off, everyone or the chosen, and how many are chosen. */
+  answering?: { auto: boolean; to: "everyone" | "selected"; senders: number };
   addresses: MailAddressView[];
 }
+/** The same, with the chosen senders themselves, and whoever the business has exchanged mail with to choose from (the rules page). */
+export interface MailAnswering { auto: boolean; to: "everyone" | "selected"; senders: string[] }
+export interface MailContact { email: string; name: string }
 export interface MailRunView {
   id: number; companyId?: string; address: string | null; sender: string | null; subject: string | null;
   kind: string | null; priority: string | null; summary: string | null; status: string; reason: string | null; sendAt: number | null; createdAt: number;

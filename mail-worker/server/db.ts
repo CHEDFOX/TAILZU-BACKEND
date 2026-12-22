@@ -46,6 +46,9 @@ const migrations: string[] = [
      id INTEGER PRIMARY KEY, company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
      subject TEXT NOT NULL DEFAULT '', ai_text TEXT NOT NULL, final_text TEXT NOT NULL, created_at INTEGER NOT NULL);
    CREATE INDEX ai_examples_company ON ai_examples(company_id, created_at);`,
+  // Who a business answers by itself: everyone who writes, or only the senders it chose (answering.ts).
+  `ALTER TABLE companies ADD COLUMN reply_to TEXT NOT NULL DEFAULT 'everyone';
+   ALTER TABLE companies ADD COLUMN reply_senders TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)");

@@ -1,40 +1,44 @@
 /**
- * THE MAIL BOT'S SET-UP (docs/mail.md section 9): asked as Chamen's cards ask (oracleCards.ts), one card over the mail bot's page with its
- * stage on top, one step after the other, each kept as soon as it is answered, so leaving halfway loses nothing:
+ * THE MAIL BOT'S SET-UP (docs/mail.md section 9): one box ON the mail bot's page, the postie on his stage across its top, its words
+ * changing under him from one step to the next. Never a card over the page: the page stays where it is and the box grows and shrinks
+ * with what it asks. Each step is kept as soon as it is answered, so leaving halfway loses nothing:
  *
- *   back            the card is a modal over the page, so the page's own back is behind it and the phone's edge swipe never reaches
- *                   it: it carries its own way out (`onLeave`), and since every step is kept as it is answered, leaving halfway
- *                   loses nothing and the cards carry on from where they were
+ *   the start         a person with no business yet (`mailStart`): two short lines and Set it up, in the middle. A tap opens the box
+ *                     in place (the page's state, no new screen) onto step 1, the postie carrying on above; Cancel closes it again
  *   1. the business   its name and its domain: POST /v1/mail/businesses. The domain and its mailbox (hello@) are made on our mail server, and
- *                     the page comes back with the business, for the rest. Also "Add a domain", on the page and in its settings (params add=1)
+ *                     the page comes back with the business, for the rest. Also "Add a domain", in its settings (params add=1)
  *   2. the records    what to add at the domain's DNS (MX, SPF, DKIM, DMARC), each with Copy and its live check; "Check again" reads them
  *                     again. Mail arrives once the MX is in: it can take a while, so Next never waits on it. Next also reads the domain's
- *                     website (POST .../brief/draft, a model call)
+ *                     website, widely (POST .../brief/draft: up to sixteen of its pages and what it states about itself, then a model
+ *                     call; up to a minute)
  *   3. personality    the company personality, read from the website: about, voice, facts and rules, shown as read. Keep keeps it (PUT
- *                     the brief); Change it keeps it too, then opens its own page to change (a card over the page has no room for four
- *                     long fields with a keyboard up), whose Keep comes back here for the last step (params step=mode). Kept: the
- *                     business is set up (`ready`); it can be changed later in its settings
- *   4. how it answers Drafts for you (the start: every reply waits for a person to send) or Sends by itself (after a short wait; money, legal
- *                     matters, complaints and anything unsure still wait): PUT each address's mode
+ *                     the brief); Change it keeps it too, then opens its own page to change (four long fields with a keyboard up want a
+ *                     page), whose Keep comes back here for the last step (params step=mode). Kept: the business is set up (`ready`);
+ *                     it can be changed later in its settings
+ *   4. it answers     nothing to choose: "We'll take your mail from here", a small line that it is tuned in Settings, and one button. The
+ *                     business answers everyone by itself from that tap (PUT .../answering; after a short wait, and money, legal matters,
+ *                     complaints and anything unsure still wait). Who it answers is changed in its settings, under Rules
  *   then              "All set.", the bot's happy moment, and the page
  *
- * The cards open only when asked: "Set it up" or "Add a domain" (params add=1), then straight on to steps 2 to 4 (params setup=1), and
- * "Finish setting up" on the page or "Set it up again" in the settings (setup=1). Never by themselves: Sribbu is mail, meetings and notes,
- * and a card over the page would hide the other two behind a mail set-up nobody asked for. A build without the living card gets the same
- * steps in a plain card at the top.
+ * Steps 2 to 4 open only when asked: straight after the business is made, "Finish setting up" on the page, or "Set it up again" in the
+ * settings (params setup=1). Each carries Later, which leaves them for another day: the page then offers "Finish setting up". A build
+ * without the living card gets the same steps in a plain box.
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, back, botCard, box, C, call, canMove, col, FACE, icon, labelled, row, SCREENS, seq, statusMark, text, when } from "../../kit.js";
-import { cardBack, line, permitStep, setState, toast } from "../firstRun/parts.js";
+import { type BotsCtx, botCard, box, C, call, canMove, col, FACE, grow, icon, labelled, primaryButton, row, SCREENS, seq, statusMark, text, when } from "../../kit.js";
+import { line, permitStep, setState, toast } from "../firstRun/parts.js";
 import { copyAction } from "./keysDesk.js";
-import { type BriefView, type DnsView, MAIL, MAIL_SLUG, type MailData, type MailBusinessView, MODE_WORDS, shownBusiness } from "./mailParts.js";
+import { type BriefView, type DnsView, MAIL, MAIL_SLUG, type MailData, type MailBusinessView, shownBusiness } from "./mailParts.js";
 
 /** The state the cards keep. */
 export const MC = {
   name: "mc_name", domain: "mc_domain", made: "mc_made",
   dns: "mc_dns", mode: "mc_mode", brief: "mc_brief", busy: "mc_busy", draft: "mc_draft", closed: "mc_closed",
+  /** The start's box is open on step 1 (the name and the domain). */
+  open: "mc_open",
 } as const;
-const WIDTH = { phone: 340, desktop: 380 };
+/** The postie's stage across the top of the box. */
+const STAGE = 104;
 
 /** The first step is due: a business asked for ("Set it up", "Add a domain"). */
 export const needsBusiness = (ctx: BotsCtx, d: MailData): boolean => !d.down && !!d.overview && ctx.params.add === "1";
@@ -57,7 +61,8 @@ export function mailCardsState(ctx: BotsCtx, d: MailData): Record<string, unknow
   const p: Partial<BriefView> = d.brief?.profile ?? {};
   const atMode = ctx.params.step === "mode";
   return {
-    [MC.name]: "", [MC.domain]: "", [MC.made]: false,
+    // "Add a domain" (params add=1) opens the box on its first step at once.
+    [MC.name]: "", [MC.domain]: "", [MC.made]: false, [MC.open]: ctx.params.add === "1",
     [MC.dns]: atMode, [MC.mode]: false, [MC.brief]: atMode, [MC.busy]: false, [MC.closed]: false,
     // The brief's fields, as "Fill from my website" answers them ({ draft, pages }), so its answer lands in the same places.
     [MC.draft]: { draft: { about: p.about ?? "", knowledge: p.knowledge ?? "", voice: p.voice ?? "", policies: p.policies ?? "" } },
@@ -126,49 +131,61 @@ export function recordRow(ctx: BotsCtx, r: DnsView["records"][number]): Node {
   ], { gap: 4, paddingVertical: 10, borderTopWidth: 1, borderColor: C.line });
 }
 
-/** "Drafts for you" or "Sends by itself" as a card one taps to choose (and go on). */
-function modeChoice(title: string, line1: string, onPress: ActionRef, recommended = false): Node {
-  return labelled(col([
-    row([text(title, { size: 16, weight: 600, lineHeight: 21 }), ...(recommended ? [text("To start", { size: 11, weight: 600, tracking: 0.4, upper: true, color: C.meta, lineHeight: 15 })] : [])], { gap: 8, alignItems: "center", justifyContent: "space-between" }),
-    text(line1, { size: 13, color: C.grey70, lineHeight: 18 }),
-  ], { gap: 4, padding: 14, borderRadius: 16, borderWidth: recommended ? 1.5 : 1, borderColor: recommended ? C.ink : C.line }, onPress), title);
+type Look = { color: string; avatar?: string; moment?: Record<string, unknown> };
+
+/** Step 1, the business: made, then the page again with it (the rest of the set-up is built from it). */
+function businessStep(ctx: BotsCtx, d: MailData, o: { when: Condition; cancel: ActionRef }): Node {
+  const desk = ctx.client === "desktop";
+  const living = canMove(ctx);
+  const make: ActionSpec = {
+    kind: "condition", if: { all: [{ truthy: MC.name }, { truthy: MC.domain }] },
+    then: seq(setState(MC.busy, true), call("POST", `${MAIL}/businesses`, { name: `$state.${MC.name}`, domain: `$state.${MC.domain}` }, {
+      // The living box cheers, then goes on to the rest (frame's onComplete); the plain one goes at once.
+      ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(MC.busy, false), setState(MC.made, true), ...(living ? [] : [onToSetup()])),
+      fail: seq(setState(MC.busy, false), toast("Couldn't set that up. Check the domain (like leafandco.in) and try again.")),
+    })),
+    else: toast("Add the business's name and its domain."),
+  } as ActionSpec;
+  return permitStep({
+    when: o.when,
+    title: d.overview?.businesses.length ? "Another domain" : "Your business's email",
+    lines: [line("Its name, and the domain its email is on.")],
+    extra: [
+      mailField(MC.name, "Business name, like Leaf & Co", desk, { label: "the name", capitalize: true }),
+      mailField(MC.domain, "Domain, like leafandco.in", desk, { label: "the domain", keyboard: "email", onSubmit: make }),
+      when({ truthy: MC.busy }, line("Making its mailbox…")),
+    ],
+    cta: { label: "Next", onPress: make },
+    quiet: { label: "Cancel", onPress: o.cancel },
+  });
 }
 
 /**
- * The cards, while they are due; nothing otherwise. `look`: the bot's colour.
+ * THE START, for a person with no business yet: the postie at his work on the stage, two short lines and Set it up in the middle.
+ * A tap opens the same box onto the name and the domain, in place (the page's state: no new screen, no card over the page), and
+ * the postie carries on above; Cancel closes it again. Made: his happy moment, then the page with the business, for the rest.
  */
-export function mailCards(ctx: BotsCtx, d: MailData, look: { color: string; avatar?: string; moment?: Record<string, unknown> }): Node[] {
+export function mailStart(ctx: BotsCtx, d: MailData, look: Look): Node[] {
+  const start = when({ all: [{ falsy: MC.open }, { falsy: MC.made }] }, col([
+    text("Your business's email, answered", { size: 18, weight: 600, tracking: -0.2, lineHeight: 23, align: "center" }),
+    text("Replies written in its voice, ready to send.", { size: 14, color: C.grey70, lineHeight: 20, align: "center" }),
+    row([primaryButton("Set it up", setState(MC.open, true), { size: "md" })], { justifyContent: "center", marginTop: 8 }),
+  ], { gap: 6, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 24 }));
+  const form = businessStep(ctx, d, { when: { all: [{ truthy: MC.open }, { falsy: MC.made }] }, cancel: setState(MC.open, false) });
+  return frame(ctx, [start, form], { look, done: { truthy: MC.made }, next: onToSetup() });
+}
+
+/**
+ * The set-up's box, while it is due; nothing otherwise. `look`: the bot's colour, his look and the moment he plays.
+ */
+export function mailCards(ctx: BotsCtx, d: MailData, look: Look): Node[] {
   if (!mailCardsDue(ctx, d)) return [];
-  const desk = ctx.client === "desktop";
   const living = canMove(ctx);
   const first = needsBusiness(ctx, d);
   const b: MailBusinessView | undefined = first ? undefined : shownBusiness(ctx, d.overview);
 
-  // 1. The business: made, then the page again with it (the rest of the set-up is built from it).
-  if (first) {
-    const make: ActionSpec = {
-      kind: "condition", if: { all: [{ truthy: MC.name }, { truthy: MC.domain }] },
-      then: seq(setState(MC.busy, true), call("POST", `${MAIL}/businesses`, { name: `$state.${MC.name}`, domain: `$state.${MC.domain}` }, {
-        // The living card cheers, then goes back to the page (frame's onComplete); the plain one goes at once.
-        ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(MC.busy, false), setState(MC.made, true), ...(living ? [] : [onToSetup()])),
-        fail: seq(setState(MC.busy, false), toast("Couldn't set that up. Check the domain (like leafandco.in) and try again.")),
-      })),
-      else: toast("Add the business's name and its domain."),
-    } as ActionSpec;
-    const step = permitStep({
-      when: { falsy: MC.made },
-      title: d.overview?.businesses.length ? "Another domain" : "Your business's email",
-      lines: [line("Its name, and the domain its email is on. We make its mailbox on our mail server; the AI that answers is ours too. Nothing to bring.")],
-      extra: [
-        mailField(MC.name, "Business name, like Leaf & Co", desk, { label: "the name", capitalize: true }),
-        mailField(MC.domain, "Domain, like leafandco.in", desk, { label: "the domain", keyboard: "email", onSubmit: make }),
-        when({ truthy: MC.busy }, line("Making its mailbox…")),
-      ],
-      cta: { label: "Next", onPress: make },
-      quiet: { label: "Cancel", onPress: again() },
-    });
-    return frame([step], { living, desk, look, done: { truthy: MC.made }, next: onToSetup() });
-  }
+  // 1. Another domain ("Add a domain" in the settings): the same first step, at the top of the page it was asked on.
+  if (first) return frame(ctx, [businessStep(ctx, d, { when: { falsy: MC.made }, cancel: again() })], { look, done: { truthy: MC.made }, next: onToSetup() });
 
   const id = b!.id;
   const allKept: Condition = { all: [{ truthy: MC.dns }, { truthy: MC.mode }, { truthy: MC.brief }] };
@@ -216,8 +233,14 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: { color: string; avat
     title: "Company personality",
     lines: [line(`How ${b!.name} sounds and what it knows, read from ${b!.domain}. The AI writes every email with it. Change it now, or later in its settings.`)],
     extra: [
-      when({ truthy: MC.busy }, row([icon("spark", { size: 16, color: C.ink }), text(`Analysing ${b!.domain}…`, { size: 14, weight: 500, lineHeight: 18 })], { gap: 8, alignItems: "center", paddingVertical: 6 })),
+      // The whole site is read (its pages, and what it states about itself), so it takes up to a minute.
+      when({ truthy: MC.busy }, col([
+        row([icon("spark", { size: 16, color: C.ink }), text(`Reading ${b!.domain}…`, { size: 14, weight: 500, lineHeight: 18 })], { gap: 8, alignItems: "center" }),
+        text("Its pages, prices and policies, and what the web says about it. Up to a minute.", { size: 12, color: C.meta, lineHeight: 16 }),
+      ], { gap: 4, paddingVertical: 6 })),
       when({ falsy: MC.busy }, col([
+        // How much was read ("Read 11 pages of leafandco.in and 5 results from the web"), as the worker says it.
+        when({ truthy: `${MC.draft}.summary` }, text("", { bind: `${MC.draft}.summary`, size: 12, color: C.meta, lineHeight: 16 })),
         block("about", "About"), block("voice", "Voice"), block("knowledge", "Facts"), block("policies", "Rules"),
         when({ all: [{ falsy: `${P}.about` }, { falsy: `${P}.knowledge` }] }, text(`Nothing about ${b!.name} could be read from ${b!.domain} yet. Change it to write it, or do it later.`, { size: 13, color: C.grey70, lineHeight: 18 })),
       ], { gap: 12, padding: 14, borderRadius: 16, backgroundColor: C.surface })),
@@ -228,42 +251,41 @@ export function mailCards(ctx: BotsCtx, d: MailData, look: { color: string; avat
     quiet: { label: "Change it", onPress: change },
   });
 
-  // 4. How it answers: every address of the domain, the same way. One address after the other, and the step is kept only once every one
-  //    of them took it.
-  const setMode = (mode: "draft" | "send"): ActionRef => b!.addresses.reduceRight<ActionRef>(
-    (next, a) => call("PUT", `${MAIL}/businesses/${id}/addresses/${a.id}`, { aiMode: mode }, { ok: next, fail: toast("Couldn't save that. Try again.") }),
-    kept(MC.mode),
-  );
+  // 4. It answers from here: no choice to make. The business answers everyone by itself from this tap (PUT .../answering), and who it
+  //    answers is tuned in its settings (Rules).
+  const answers: ActionRef = call("PUT", `${MAIL}/businesses/${id}/answering`, { auto: true, to: "everyone" }, { ok: kept(MC.mode), fail: toast("Couldn't save that. Try again.") });
   const modeStep = permitStep({
     when: { all: [{ truthy: MC.dns }, { truthy: MC.brief }, { falsy: MC.mode }] },
-    title: "How should it answer?",
-    lines: [line("You can change it any time, for each address.")],
-    extra: [
-      modeChoice(MODE_WORDS.draft!, "Every reply waits in Drafts for you to read, change and send.", setMode("draft"), true),
-      modeChoice(MODE_WORDS.send!, "Replies go after a few minutes unless you stop them. Money, legal matters, complaints and anything it is unsure of still wait for you.", setMode("send")),
+    title: "We'll take your mail from here.",
+    lines: [
+      line("Every email gets a thoughtful reply in your business's voice, so your time is free for better things."),
+      text("Fine-tune who gets a reply any time, in Settings.", { size: 12, color: C.meta, lineHeight: 16 }),
     ],
+    cta: { label: "Sounds good", onPress: answers },
   });
 
-  return frame([dnsStep, personalityStep, modeStep], { living, desk, look, done: allKept, business: id });
+  return frame(ctx, [dnsStep, personalityStep, modeStep], { look, done: allKept, business: id, later: again(id) });
 }
 
-/** The living card over the page (the page blurred behind it), or the plain one at the top for a build without it. */
-function frame(steps: Node[], o: { living: boolean; desk: boolean; look: { color: string; avatar?: string; moment?: Record<string, unknown> }; done: Condition; business?: string; next?: ActionSpec }): Node[] {
+/**
+ * The box on the page: the postie's stage across its top and the steps under him (the living card, inline: it fills its row and
+ * grows with the step on show), or a plain box for a build without it. `later`: a way to leave the rest for another day, said in
+ * the box's corner. Every step is kept as it is answered, so leaving halfway loses nothing and the box carries on from there.
+ */
+function frame(ctx: BotsCtx, steps: Node[], o: { look: Look; done: Condition; business?: string; next?: ActionSpec; later?: ActionSpec }): Node[] {
   const doneLine = when(o.done, row([text(o.business ? "All set." : "Made.", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 })], { justifyContent: "center", paddingTop: 18, paddingBottom: 26 }));
-  if (o.living) {
-    // The Back is drawn here, as a part of the card, so every build that is already out has one; the apps add the swipe and
-    // the phone's own back on top of it (`onLeave`).
-    return [botCard([cardBack(back()), ...steps, doneLine], {
-      kind: "custom", color: o.look.color, stageHeight: 96, overlay: true, width: WIDTH[o.desk ? "desktop" : "phone"], label: "The mail bot",
+  const later = o.later ? [when({ not: o.done }, row([grow(), labelled(row([text("Later", { size: 14, weight: 500, color: C.meta, lineHeight: 19 })],
+    { minHeight: 40, paddingHorizontal: 16, alignItems: "center" }, o.later), "Set this up later")], { marginBottom: -14, paddingTop: 2 }))] : [];
+  // In the window the box is as wide as the page, and a form that wide is a phone's stretched: its steps keep to a column in the middle.
+  if (ctx.client === "desktop") steps = steps.map((st) => ({ ...st, style: { ...(st.style ?? {}), width: "100%", maxWidth: 460, alignSelf: "center" } }));
+  if (canMove(ctx)) {
+    return [botCard([...later, ...steps, doneLine], {
+      kind: "custom", color: o.look.color, stageHeight: STAGE, label: "The mail bot",
       ...(o.look.avatar ? { avatar: o.look.avatar } : {}), ...(o.look.moment ?? {}),
       doneWhen: o.done, doneDelayMs: 1600, onComplete: seq(setState(MC.closed, true), o.next ?? again(o.business)), closeWhen: { truthy: MC.closed },
-      // A way off the screen: the card is a modal over the page, so without this there is no back and no swipe on either phone.
-      // Every step is kept as it is answered, so leaving halfway loses nothing and the cards carry on from there.
-      onLeave: back(),
     })];
   }
-  return [when({ all: [{ falsy: MC.closed }, { not: o.done }] }, col(steps, {
-    width: WIDTH[o.desk ? "desktop" : "phone"], maxWidth: "100%", alignSelf: "center",
-    borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingTop: 6,
+  return [when({ all: [{ falsy: MC.closed }, { not: o.done }] }, col([...later, ...steps], {
+    alignSelf: "stretch", borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingTop: 6,
   }))];
 }

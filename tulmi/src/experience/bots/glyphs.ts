@@ -34,6 +34,8 @@ export const ICONS = {
   bookmark: "M7.5 4h9a1 1 0 0 1 1 1v15l-5.5-3.8L6.5 20V5a1 1 0 0 1 1-1z",
   // The camera: its body, the lens, and the little rise over the shutter.
   camera: rect(3, 7, 18, 13, 2.5) + circ(12, 13.5, 3.4) + "M8.8 7l1.6-2.6h3.2L15.2 7",
+  // A video camera: its body and the lens on its side. Meetings, in the mail bot's head.
+  video: rect(2.5, 6.5, 13, 11, 2.5) + "M15.5 10.6l5-3v8.8l-5-3",
   minus: "M5 12h14",
   mic: rect(9, 3, 6, 11, 3) + "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
   // A speaker with two waves: Play, in Babbl's lessons.
@@ -48,6 +50,8 @@ export const ICONS = {
   people: circ(9, 8, 3.5) + "M2.5 20c1.2-3.8 3.6-5.5 6.5-5.5s5.3 1.7 6.5 5.5M15.5 4.5a3.5 3.5 0 0 1 0 7M17.5 14.8c2.2.6 3.4 2.4 4 5.2",
   back: "M15 5l-7 7 7 7",
   chevron: "M9 5l7 7-7 7",
+  chevronDown: "M5 9l7 7 7-7",
+  chevronUp: "M5 15l7-7 7 7",
   down: "M6 9l6 6 6-6",
   more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
   check: "M5 12.5l4.5 4.5L19 7.5",
@@ -128,10 +132,14 @@ export function icon(name: IconName, o: IconOpts = {}): Node {
  *                     his two eyes. Talking with him out loud, hands free.
  *   meeting           Two mugs side by side, steam rising from each: a coffee together, a meeting in person.
  *                     Real things, solid, one bold shape each, so they hold at the 21 and 22 px they are drawn at.
+ *   notes             A written page with a pencil lying across its corner: what was said, written up.
+ *   compose           An envelope with the same pencil across its corner: write an email.
+ *   settings          A cog, solid, its middle cut out.
+ *   addDomain         The @ as a ringed world: its bowl a solid planet, its sweep the orbit. A satellite flies round it where it moves.
  *
  * Three of them move on a phone that plays the motion block (`movingMark`, below): the eyes blink, the steam rises.
  */
-export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat";
+export type MarkName = "like" | "comment" | "translate" | "videoCall" | "meeting" | "voiceChat" | "notes" | "compose" | "settings" | "addDomain";
 const MARK_HEART = "M12 20.6c-1.2-.7-9-5.3-9-11.2a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 5.9-7.8 10.5-9 11.2z";
 const MARK_BUBBLE = "M12 3.5c4.9 0 8.5 3.4 8.5 7.8s-3.6 7.8-8.5 7.8c-1.2 0-2.3-.2-3.3-.5L4 20.3l1.3-3.9C4 15 3.5 13.2 3.5 11.3 3.5 6.9 7.1 3.5 12 3.5z";
 /** The call: the head (a camera's body), the lens on its right side, the antennas' stems and knobs, and where the eyes are cut. */
@@ -154,6 +162,52 @@ const MUG = {
   handle: ["M3.6 13H2.8a1.6 1.6 0 0 0-1.6 1.6v1.2a1.6 1.6 0 0 0 1.6 1.6h.8", "M20.4 13h.8a1.6 1.6 0 0 1 1.6 1.6v1.2a1.6 1.6 0 0 1-1.6 1.6h-.8"],
   steam: ["M7.1 4.2c-1 1.1 1 2 0 3.6", "M16.9 4.2c-1 1.1 1 2 0 3.6"],
 } as const;
+/** The notes: the page, the lines written on it, and the pencil across its lower corner (its body, and its point). */
+const NOTE_PAGE = "M6.6 2.8h8.8a2.6 2.6 0 0 1 2.6 2.6v13.2a2.6 2.6 0 0 1-2.6 2.6H6.6A2.6 2.6 0 0 1 4 18.6V5.4a2.6 2.6 0 0 1 2.6-2.6z";
+const NOTE_LINES = "M7.6 7.4h6.8M7.6 10.8h6.8M7.6 14.2h3";
+const NOTE_PENCIL = "M14.6 18.2L20.6 12.2";
+const NOTE_POINT = "M11.9 21.3l1-3.1 2.1 2.1z";
+/** Write an email: the envelope, its flap, and the notes' pencil moved to its corner. */
+const MAIL_BODY = "M5 6h10.4a2.6 2.6 0 0 1 2.6 2.6v6.8a2.6 2.6 0 0 1-2.6 2.6H5a2.6 2.6 0 0 1-2.6-2.6V8.6A2.6 2.6 0 0 1 5 6z";
+const MAIL_FLAP = "M4.8 9l5.4 3.8L15.6 9";
+const MAIL_PENCIL = "M15.4 18.4L21.2 12.6";
+const MAIL_POINT = "M12.7 21.5l1-3.1 2.1 2.1z";
+/** Settings: a cog of eight teeth about the middle of the grid, as one outline (its corners are rounded by its edge). */
+const COG = (() => {
+  const at = (r: number, a: number): string => `${+(12 + r * Math.cos(a)).toFixed(2)} ${+(12 + r * Math.sin(a)).toFixed(2)}`;
+  const pts: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    pts.push(at(6.7, a - 0.27), at(9.3, a - 0.15), at(9.3, a + 0.15), at(6.7, a + 0.27));
+  }
+  return `M${pts.join("L")}z`;
+})();
+/**
+ * Another domain: THE @ AS A RINGED WORLD. The sign's bowl is a solid world, and its sweep is the world's orbit, leaning as a
+ * planet's ring does: it reads as the @ of an address and as a planet at once. The orbit is an ellipse (WORLD_RX by WORLD_RY) about
+ * WORLD_E, drawn before the whole is tipped WORLD_TIP degrees about the grid's middle. A satellite flies round it where the phone plays motion.
+ */
+const WORLD_E: [number, number] = [11.4, 12.2];
+const WORLD_R = 4.7, WORLD_RX = 9.4, WORLD_RY = 6.9, WORLD_TIP = -20;
+/** The world's own middle, a little left of its orbit's. */
+const WORLD_P: [number, number] = [WORLD_E[0] - 0.2, WORLD_E[1]];
+/** A point of the upright drawing, as the grid has it once the whole is tipped. */
+const tipped = (x: number, y: number): [number, number] => {
+  const a = (WORLD_TIP * Math.PI) / 180, dx = x - 12, dy = y - 12;
+  return [+(12 + dx * Math.cos(a) - dy * Math.sin(a)).toFixed(2), +(12 + dx * Math.sin(a) + dy * Math.cos(a)).toFixed(2)];
+};
+/** The orbit at an angle round it (0: its right end, where the sign's hook joins it; negative: on round its top and left). */
+const orbitAt = (deg: number): [number, number] =>
+  tipped(WORLD_E[0] + WORLD_RX * Math.cos((deg * Math.PI) / 180), WORLD_E[1] + WORLD_RY * Math.sin((deg * Math.PI) / 180));
+/** Where the sweep stops, short of closing: the @'s open end. */
+const ORBIT_END = 54;
+/** The sign's stem down the world's right side, its hook out to the orbit, and the orbit round to its open end. */
+const WORLD_SWEEP = (() => {
+  const stem = WORLD_P[0] + WORLD_R + 0.3, hook = (WORLD_E[0] + WORLD_RX - stem) / 2;
+  return `M${tipped(stem, WORLD_P[1] - WORLD_R * 0.62).join(" ")}L${tipped(stem, WORLD_E[1] + 1.1).join(" ")}`
+    + `A${hook.toFixed(2)} ${(hook * 0.9).toFixed(2)} ${WORLD_TIP} 0 0 ${tipped(WORLD_E[0] + WORLD_RX, WORLD_E[1] + 1.1).join(" ")}L${orbitAt(0).join(" ")}`
+    + `A${WORLD_RX} ${WORLD_RY} ${WORLD_TIP} 1 0 ${orbitAt(ORBIT_END).join(" ")}`;
+})();
 const tile = (x: number, y: number): string => `M${x + 3.2} ${y}h5.6a3.2 3.2 0 0 1 3.2 3.2v5.6a3.2 3.2 0 0 1-3.2 3.2h-5.6a3.2 3.2 0 0 1-3.2-3.2v-5.6a3.2 3.2 0 0 1 3.2-3.2z`;
 
 function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, weight: number): SvgShape[] {
@@ -175,6 +229,20 @@ function markShapes(name: MarkName, ink: string, ground: string, lit: boolean, w
     case "voiceChat": return [
       line(SET_BAND, { strokeWidth: weight + 0.2 }), solid(SET_CUPS, 0.8), line(SET_BOOM, { strokeWidth: weight - 0.1 }), solid(SET_MIC, 0.4),
       solid(SET_HEAD, 0.8), cut(SET_EYES, 2),
+    ];
+    case "compose": return [
+      solid(MAIL_BODY, 0.6), cut(MAIL_FLAP, 1.5),
+      cut(MAIL_PENCIL, 6), cut(MAIL_POINT, 2.6), line(MAIL_PENCIL, { strokeWidth: 3.2 }), solid(MAIL_POINT, 0.8),
+    ];
+    case "settings": return [solid(COG, 1.6), dot(12, 12, 2.9, ground)];
+    case "addDomain": {
+      const [x, y] = tipped(WORLD_P[0], WORLD_P[1]);
+      return [dot(x, y, WORLD_R), line(WORLD_SWEEP, { strokeWidth: 2 })];
+    }
+    case "notes": return [
+      solid(NOTE_PAGE, 0.6), cut(NOTE_LINES, 1.5),
+      // The pencil lies over the page: a rim of the ground's colour round it first, so it stands off the page it crosses.
+      cut(NOTE_PENCIL, 6), cut(NOTE_POINT, 2.6), line(NOTE_PENCIL, { strokeWidth: 3.2 }), solid(NOTE_POINT, 0.8),
     ];
     case "meeting": return [0, 1].flatMap((i) => [solid(MUG.body[i]!, 0.6), line(MUG.handle[i]!, { strokeWidth: weight - 0.2 }), line(MUG.steam[i]!, { strokeWidth: weight - 0.2 })]);
   }
@@ -199,7 +267,7 @@ export function shapes(list: SvgShape[], o: { size?: number; viewBox?: string; l
 
 /**
  * THE MARKS THAT MOVE, for a phone that plays the motion block (kit.ts canGlyphMotion): the video call's eyes and the headset
- * bot's eyes blink now and then, and the mugs' steam rises without end. All of it is keyframes the phone already plays
+ * bot's eyes blink now and then, the mugs' steam rises without end, and a satellite flies round the orbit of the @ that is a ringed world. All of it is keyframes the phone already plays
  * (tabMotion.ts has the long account), so it ships with a deploy.
  *
  *   - The first key of every loop is the still glyph (eyes open, the steam where it is drawn): Reduce Motion stops a loop at
@@ -275,8 +343,15 @@ function toasting(size: number, side: 0 | 1): NodeMotion {
 }
 const SPARK = "M12 4.4v2.2M9.2 5.6l1.2 1.7M14.8 5.6l-1.2 1.7";
 
+/** A satellite seen from above, nose up: its body and its two panels (solid), and the struts and the aerial (lines). */
+const SATELLITE_BODY = "M9.2 8.2h5.6v8.6H9.2zM1.8 9.4h4.6v6.2H1.8zM17.6 9.4h4.6v6.2h-4.6z";
+const SATELLITE_LINES = "M6.4 12.5h2.8M14.8 12.5h2.8M12 8.2V4.6M10 3.4a2.8 2.8 0 0 1 4 0";
+const SATELLITE = `${SATELLITE_BODY}${SATELLITE_LINES}`;
+
 export interface MovingMarkOpts {
   size?: number; color?: string; ground?: string; weight?: number;
+  /** Another domain only: what flies round the orbit. The satellite, unless said. */
+  rider?: "plane" | "satellite";
   /** The meeting only: a state path. While it is true the mugs toast (a tap sets it, waits TOAST_MS, and clears it). */
   toast?: string;
 }
@@ -291,6 +366,59 @@ export function movingMark(name: MarkName, o: MovingMarkOpts = {}): Node {
   if (name === "videoCall" || name === "voiceChat") {
     const e = EYES[name];
     return stage(size, [layer(size, WHOLE, all.slice(0, -1)), layer(size, e.box, all.slice(-1), looping({ scaleY: blinks(e.L, e.at) }))]);
+  }
+  if (name === "addDomain") {
+    // The sign keeps still, and a small satellite (seen from above: its body, two panels, its aerial ahead) flies all the way round its
+    // orbit, aerial first:
+    // up from where the hook joins the orbit, over the top, down the left, along the foot (nearer the eye, so a little larger) and
+    // back. It starts out of sight, which is where Reduce Motion leaves it: a phone that plays nothing shows exactly `mark`.
+    const u = size / 24, L = 5.6, T0 = 0.3, T1 = 5.3, N = 28;
+    const rad = Math.PI / 180;
+    const at = (i: number): number => r3(T0 + ((T1 - T0) * i) / N);
+    const degAt = (i: number): number => -(360 * i) / N;
+    const way = (axis: 0 | 1): Key[] => {
+      const k = Array.from({ length: N + 1 }, (_, i): Key => [at(i), r3((orbitAt(degAt(i))[axis] - 12) * u)]);
+      return [[0, k[0]![1]], ...k, [L, k[0]![1]]];
+    };
+    // Its heading: along the orbit, the way it is going. It is drawn nose up, so a turn of 0 is "up"; the orbit leans, and so
+    // does every heading on it. The turn only ever goes one way (a whole turn by the end), so it never spins back at a seam.
+    const heading = (i: number): number => {
+      const t = degAt(i) * rad;
+      // going the way the angle falls: the direction of travel on the upright ellipse, then leaned with it
+      const up = Math.atan2(-WORLD_RY * Math.cos(t), WORLD_RX * Math.sin(t)) / rad;
+      let turn = up + 90;
+      while (turn > 1) turn -= 360;          // start pointing up (0), and fall from there
+      while (turn < -361) turn += 360;
+      return turn;
+    };
+    const turns: number[] = [];
+    for (let i = 0; i <= N; i++) { let h = heading(i); while (turns.length && h > turns[i - 1]! + 1) h -= 360; turns.push(h); }
+    const rotate: Key[] = [[0, r3(turns[0]! + WORLD_TIP)], ...turns.map((h, i): Key => [at(i), r3(h + WORLD_TIP)]), [r3(L - 0.01), r3(turns[N]! + WORLD_TIP)], [L, r3(turns[0]! + WORLD_TIP), "step"]];
+    const scale: Key[] = [[0, 1], ...Array.from({ length: N + 1 }, (_, i): Key => [at(i), r3(1 + 0.16 * Math.sin(degAt(i) * rad))]), [L, 1]];
+    // The rider, small, in a box centred on the grid's middle (so it turns about its own middle); a rim of the ground's colour
+    // round it, so it stands off the line it flies along.
+    // (Its box is a little wider than the 24 grid it is drawn on, so the rim is not cut off at the wing tips.)
+    const P = 9 * (30 / 24);
+    const rider: SvgShape[] = o.rider === "plane" ? [
+      { d: ICONS.send!, stroke: ground, strokeWidth: 6.5, linejoin: "round" },
+      { d: ICONS.send!, fill: ink, stroke: ink, strokeWidth: 1.2, linejoin: "round" },
+    ] : [
+      // A satellite from above, as it flies: its body, a panel out on each side, its aerial ahead.
+      { d: SATELLITE, stroke: ground, strokeWidth: 6.5, linejoin: "round", linecap: "round" },
+      { d: SATELLITE_BODY, fill: ink, stroke: ink, strokeWidth: 1.2, linejoin: "round" },
+      { d: SATELLITE_LINES, stroke: ink, strokeWidth: 2, linecap: "round" },
+    ];
+    const flying: Node = {
+      type: "Stack", style: { position: "absolute", left: r3((12 - P / 2) * u), top: r3((12 - P / 2) * u), width: r3(P * u), height: r3(P * u) },
+      children: [{
+        ...shapes(rider, { viewBox: "-3 -3 30 30", width: r3(P * u), height: r3(P * u) }),
+        motion: looping({
+          translateX: way(0), translateY: way(1), rotate, scale,
+          opacity: [[0, 0], [T0, 0], [r3(T0 + 0.2), 1, "out"], [r3(T1 - 0.2), 1], [T1, 0, "in"], [L, 0]],
+        }),
+      }],
+    };
+    return stage(size, [layer(size, WHOLE, all), flying]);
   }
   if (name !== "meeting") return mark(name, o);
   const mug = (i: 0 | 1): SvgShape[] => all.slice(i * 3, i * 3 + 2);

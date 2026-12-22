@@ -67,31 +67,75 @@ describe("one page", () => {
     expect(sribbuParts({ client: "desktop", desk: { pages: true, notes: false } } as never)).toEqual(["meetings"]);
   });
 
-  it("opens on the inbox with the parts as tabs, and Notes is a tap away under the same name", async () => {
-    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET"]);
+  it("is the mail page: Meetings and Notes are the halves of a pill at its foot that open from it, not tabs to switch between", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
     const inbox = await screen("phone", { slug: "mail" });
     expect(words(inbox)).toContain("Sribbu");
-    expect(words(inbox)).toContain("\"part\":\"notes\"");
-    const notes = await screen("phone", { slug: "mail", part: "notes" });
-    expect(words(notes)).toContain("Weekly sync");
-    expect(words(notes)).toContain("Sribbu");
-    expect(words(notes)).toContain("\"part\":\"inbox\"");
+    // No Inbox pill: this is the page. Notes opens the notes as a screen of their own (no `replace`), so Back comes back here.
+    expect(words(inbox)).not.toContain("\"Inbox\"");
+    expect(words(inbox)).toContain(words({ kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "notes" } }));
+    expect(words(inbox)).not.toContain(words({ kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "notes" }, replace: true }));
+    // Meetings opens two choices above the pill: a meeting of our own, or sending Sribbu to one (which works once mail is set up).
+    expect(words(inbox)).toContain(words({ kind: "setState", path: "mtMenu", value: true }));
+    expect((inbox as unknown as { state: Record<string, unknown> }).state.mtMenu).toBe(false);
+    expect(words(inbox)).toContain("Send Sribbu to a meeting");
+    // The notes, opened from it: Sribbu's name, a Back on the phone and in the window, and no tabs.
+    for (const client of ["phone", "desktop"] as const) {
+      const notes = await screen(client, { slug: "mail", part: "notes" });
+      expect(words(notes)).toContain("Weekly sync");
+      expect(words(notes)).toContain("Sribbu");
+      expect(words(notes)).not.toContain("\"part\":\"inbox\"");
+      expect(words(notes)).toContain("navigateBack");
+    }
+  });
+
+  it("in a window with the note-taker, Meetings has a third choice: take notes on this computer, which needs no mail", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
+    const desk = await screen("desktop", { slug: "mail" });
+    expect(words(desk)).toContain("Take notes on this computer");
+    // It starts the window's own note-taker, and goes to Notes, where the note shows and Stop is.
+    expect(words(desk)).toContain(words({ kind: "sequence", actions: [{ kind: "setState", path: "mtMenu", value: false }, { kind: "notes.toggle" }, { kind: "navigate", screenId: SCREENS.bot, params: { slug: "mail", part: "notes" } }] }));
+    // The phone records nothing: two choices there.
+    const phone = await screen("phone", { slug: "mail" });
+    expect(words(phone)).not.toContain("Take notes on this computer");
+    expect(words(phone)).not.toContain("notes.toggle");
+  });
+
+  it("while a meeting is being noted the third choice leads to Notes, and never toggles the note off from here", async () => {
+    on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
+    const s = await buildBotsScreen({
+      screenId: SCREENS.bot, client: "desktop", params: { slug: "mail" }, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
+      can: { has: () => true } as unknown as Set<string>, desk: { pages: true, notes: true },
+    }, fakeDeps({ api: { ...API, "GET /v1/notes/stats": { week: { meetings: 1, seconds: 600, people: 1 }, openTodos: 0, recording: true, organising: 0 } }, bots: [{ slug: "mail", name: "Sribbu", colour: "sand", purpose: "x", builtin: true }] }));
+    expect(words(s)).toContain("Taking notes now");
+    expect(words(s)).not.toContain("Take notes on this computer");
+    expect(words(s)).not.toContain("notes.toggle");
+  });
+
+  it("where mail is not set up and meetings are, there is no mail page to be the one page: the parts are chips, as they were", async () => {
+    on(["RECALL_API_KEY"]);
+    const meetings = await screen("phone", { slug: "mail" });
+    expect(words(meetings)).toContain("\"part\":\"notes\"");
+    expect(words(meetings)).not.toContain("mtMenu");
   });
 });
 
 describe("mail is set up only when asked", () => {
-  it("with no business yet, the page opens with Inbox, Meetings and Notes all a tap away, and no set-up card over them", async () => {
+  it("with no business yet, the page opens with Meetings and Notes on its pill and no set-up card over them; meetings wait for the mail", async () => {
     on(["MAIL_WORKER_URL", "MAIL_WORKER_SECRET", "RECALL_API_KEY"]);
     const s = await buildBotsScreen({
       screenId: SCREENS.bot, client: "phone", params: { slug: "mail" }, tzOffsetMinutes: IST, user: { id: "u-aanya", name: "Aanya" },
       can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
     }, fakeDeps({ api: { ...API, "GET /v1/mail/overview": { businesses: [], waiting: [], today: { sorted: 0, drafted: 0, sent: 0, waiting: 0 } } }, bots: [{ slug: "mail", name: "Sribbu", colour: "sand", purpose: "x", builtin: true }] }));
     const nodes = walk(s.root as never);
-    // no card over the page (the set-up's living card is an overlay), and no domain field
+    // no card over the page: the set-up is a box on it, shut until Set it up is tapped
     expect(nodes.some((n) => n.type === "BotCard" && (n.props as { overlay?: boolean })?.overlay)).toBe(false);
-    expect(words(s)).not.toContain("mc_domain");
-    // every part a tap away, and Set it up on the page
-    expect(words(s)).toContain("\"part\":\"meetings\"");
+    expect((s as unknown as { state: Record<string, unknown> }).state.mc_open).toBe(false);
+    // Meetings' two choices are shown, and say what they wait for; Notes a tap away; and Set it up on the page
+    expect(words(s)).toContain("Start a meeting");
+    expect(words(s)).toContain("Send Sribbu to a meeting");
+    expect(words(s)).toContain("Set up your business's email first");
+    expect(words(s)).not.toContain("\"part\":\"meetings\"");
     expect(words(s)).toContain("\"part\":\"notes\"");
     expect(words(s)).toContain("Set it up");
   });

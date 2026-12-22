@@ -10,7 +10,7 @@
  *   PUT    /v1/mail/businesses/:id                            { name?, signature? } (the worker's PATCH: the app's calls have no PATCH)
  *   DELETE /v1/mail/businesses/:id                            the business and its mailbox (its mail goes with it)
  *   GET    /v1/mail/businesses/:id/dns                        the records to add at the domain's DNS, each checked live
- *   POST   /v1/mail/businesses/:id/addresses                  { local, label? }
+ *   POST   /v1/mail/businesses/:id/addresses                  { local, label?, nameBefore?, nameAfter? }
  *   PUT    /v1/mail/businesses/:id/addresses/:aid             { label?, aiMode?, displayName?, autoReply? }, or the auto-reply flat
  *                                                             (autoReplyEnabled, autoReplySubject, autoReplyBody, autoReplyDays) (the worker's PATCH)
  *   DELETE /v1/mail/businesses/:id/addresses/:aid
@@ -18,7 +18,7 @@
  *   DELETE /v1/mail/businesses/:id/addresses/:aid/handlers/:memberId   taken back -> { business }
  *   GET    /v1/mail/businesses/:id/brief                      { profile, saved }: the company personality: how it writes, what it knows
  *   PUT    /v1/mail/businesses/:id/brief                      { profile } or its fields flat ({ about, knowledge, ... }): kept
- *   POST   /v1/mail/businesses/:id/brief/draft                { url? }: a brief drafted from the business's website, not kept
+ *   POST   /v1/mail/businesses/:id/brief/draft                { url? }: a brief drafted from the business's website and what the web says of it, not kept
  *   GET    /v1/mail/businesses/:id/activity?limit=            the latest messages, as the AI sorted them and what it did
  *   GET    /v1/mail/businesses/:id/replies/:run               a draft beside the message it answers
  *   PUT    /v1/mail/businesses/:id/replies/:run               { text }: their words (the AI learns from them)
@@ -37,6 +37,8 @@
  *   POST   /v1/mail/businesses/:id/rules                      { name?, field, op, value, action, target? }
  *   DELETE /v1/mail/businesses/:id/rules/:rid
  *   POST   /v1/mail/businesses/:id/rules/:rid/toggle
+ *   GET    /v1/mail/businesses/:id/answering                  { answering: { auto, to, senders }, contacts }: who it answers by itself
+ *   PUT    /v1/mail/businesses/:id/answering                  { auto?, to?, senders?, add?, remove? }
  *   GET    /v1/mail/businesses/:id/calls                      the business's calls (src/rooms, docs/rooms.md), newest first
  *   POST   /v1/mail/businesses/:id/calls                      { title? }: a call made under the business's name, its link to share (201)
  *
@@ -74,6 +76,7 @@ import { mailAccess, mailBusinesses, mailHandlers, type MailAccess, type MailBus
 import type { MailBusinessView, MailPerson, MailRunView } from "../../mail/digest.js";
 import { mailOwners, type MailOwners } from "../../mail/owners.js";
 import { MailError, mailWorker, OWNER, ownerOf, verifyWorkerCall, type MailWorker } from "../../mail/worker.js";
+import { companyWeb, type CompanyWeb } from "../../mail/companyWeb.js";
 import { NO_PEOPLE, type MeetPeople } from "../../meet/people.js";
 import { getProfile } from "../../profile/store.js";
 import { pushEngine } from "../../push/index.js";
@@ -104,6 +107,8 @@ export interface MailRouteDeps {
   nameOf?: (userId: string) => Promise<string>;
   /** The push (push/index.ts's engine when not given). */
   notify?: MailNotify;
+  /** What the web says of a business, for its first draft (mail/companyWeb.ts: the server's when not given); null: not looked up. */
+  companyWeb?: CompanyWeb | null;
   /** Calls (src/rooms/service.ts, the server's when not given); null: calls are not set up. */
   rooms?: MailRooms | null;
   nonces?: NonceStore;
@@ -152,6 +157,8 @@ interface RouteDef {
   handler?: HandlerUse;
   /** What goes from the registry once the worker did it. */
   forget?: "business" | "address";
+  /** The business is looked up on the web first, and what was found goes with the body (mail/companyWeb.ts). */
+  web?: true;
 }
 /** Each route the pages call: the fields of its body passed on (none: no body), and whether making it keeps whose account it is. */
 const ROUTES: readonly RouteDef[] = [
@@ -162,12 +169,13 @@ const ROUTES: readonly RouteDef[] = [
   { method: "PUT", path: B, to: "PATCH", body: ["name", "signature"] },
   { method: "DELETE", path: B, forget: "business" },
   { method: "GET", path: `${B}/dns` },
-  { method: "POST", path: `${B}/addresses`, body: ["local", "label"] },
+  { method: "POST", path: `${B}/addresses`, body: ["local", "label", "nameBefore", "nameAfter"] },
   { method: "PUT", path: `${B}/addresses/:aid`, to: "PATCH", body: ["label", "aiMode", "displayName", "autoReply"], address: true },
   { method: "DELETE", path: `${B}/addresses/:aid`, forget: "address" },
   { method: "GET", path: `${B}/brief` },
   { method: "PUT", path: `${B}/brief`, brief: true },
-  { method: "POST", path: `${B}/brief/draft`, body: ["url"] },
+  // The draft is made from the business's website (the worker reads it) and what the web says of it (looked up here: `web`).
+  { method: "POST", path: `${B}/brief/draft`, body: ["url"], web: true },
   { method: "GET", path: `${B}/activity`, query: ["limit"], handler: "activity" },
   { method: "GET", path: `${B}/replies/:run`, handler: "reply" },
   { method: "PUT", path: `${B}/replies/:run`, body: ["text"], handler: "reply" },
@@ -186,6 +194,9 @@ const ROUTES: readonly RouteDef[] = [
   { method: "POST", path: `${B}/rules`, body: ["name", "field", "op", "value", "action", "target"] },
   { method: "DELETE", path: `${B}/rules/:rid` },
   { method: "POST", path: `${B}/rules/:rid/toggle` },
+  // Who the business answers by itself (the owner's, or their admin's: never a member's given an address).
+  { method: "GET", path: `${B}/answering` },
+  { method: "PUT", path: `${B}/answering`, body: ["auto", "to", "senders", "add", "remove"] },
 ];
 
 /** Each kind of message, as the push names it ("A complaint needs your answer."). */
@@ -203,7 +214,7 @@ const lower = (s: string): string => s.trim().toLowerCase();
 /** An address's change. The app's forms send the auto-reply's fields flat ({ autoReplyEnabled, autoReplySubject, autoReplyBody,
  *  autoReplyDays }): they are put together here, as the worker takes them. */
 function addressOf(b: Record<string, unknown>): Record<string, unknown> {
-  const out = pick(b, ["label", "aiMode", "displayName", "autoReply"]);
+  const out = pick(b, ["label", "aiMode", "displayName", "autoReply", "nameBefore", "nameAfter"]);
   if (["autoReplyEnabled", "autoReplySubject", "autoReplyBody", "autoReplyDays"].some((k) => b[k] !== undefined)) {
     out.autoReply = {
       enabled: b.autoReplyEnabled === true || b.autoReplyEnabled === "true",
@@ -570,7 +581,16 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
             return answer(reply, r.handler === "thread" ? signAttachments(out, me, p.id, p.tid!) : r.handler === "messages" ? signList(out, me, p.id) : out);
           }
           // Their own, or a member's as their space's admin: as the owner, inside the owner's account.
-          const out = await got.w.call<{ business?: unknown }>(ownerOf(reach.ownerId), r.to ?? r.method, rest, body);
+          let sent = body;
+          if (r.web) {
+            // What the web says of it, by the name and the domain the worker has. Never in the way: none found is a draft from the site alone.
+            const look = deps.companyWeb === undefined ? companyWeb() : deps.companyWeb;
+            const biz = look ? await got.w.call<{ business?: { name?: unknown; domain?: unknown } }>(ownerOf(reach.ownerId), "GET", `/businesses/${p.id}`).then((x) => x.business).catch(() => undefined) : undefined;
+            const web = look && typeof biz?.name === "string" && typeof biz.domain === "string"
+              ? await look(me, { name: biz.name, domain: biz.domain }).catch(() => []) : [];
+            if (web.length) sent = { ...(body ?? {}), web };
+          }
+          const out = await got.w.call<{ business?: unknown }>(ownerOf(reach.ownerId), r.to ?? r.method, rest, sent);
           if (r.forget === "business") {
             await businesses().forget(p.id).catch(kept("forget"));
             await handlers().forgetBusiness(p.id).catch(kept("forget"));

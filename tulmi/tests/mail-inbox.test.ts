@@ -53,7 +53,7 @@ const RULES = [
   { id: 2, name: "", enabled: false, line: "When Subject contains \"sale\": mark as read" },
 ];
 
-async function build(screenId: string, params: Record<string, string>, o: { client?: "phone" | "desktop"; api?: Record<string, unknown>; spaces?: boolean } = {}) {
+async function build(screenId: string, params: Record<string, string>, o: { client?: "phone" | "desktop"; api?: Record<string, unknown>; spaces?: boolean; can?: string[] } = {}) {
   const calls: Array<{ method: string; path: string }> = [];
   const deps = fakeDeps({
     bots: [...SAMPLE_BOTS, { slug: "mail", name: "Mail", colour: "sand", purpose: "Mail", builtin: true }], calls,
@@ -67,7 +67,7 @@ async function build(screenId: string, params: Record<string, string>, o: { clie
     },
   });
   const s = await buildBotsScreen({
-    screenId, client: o.client ?? "phone", params, tzOffsetMinutes: IST, user: { id: "u1", name: "Aanya" }, ...(o.spaces === false ? { spaces: false } : {}), can: new Set(DRAWS), desk: { pages: false, notes: false },
+    screenId, client: o.client ?? "phone", params, tzOffsetMinutes: IST, user: { id: "u1", name: "Aanya" }, ...(o.spaces === false ? { spaces: false } : {}), can: new Set([...DRAWS, ...(o.can ?? [])]), desk: { pages: false, notes: false },
   }, deps);
   const root = s.root as Node;
   const nodes = walk(root);
@@ -202,16 +202,28 @@ describe("writing", () => {
 });
 
 describe("a domain's addresses and rules", () => {
-  it("lists every address with its folder and how it answers, and adds an alias with its folder", async () => {
+  it("lists every address with how it answers, and adds one from a name in a pill before the fixed domain, with the name it sends as", async () => {
     const p = await build("bots.mail.addresses", { b: "leaf-co" });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toEqual(expect.arrayContaining(["Addresses", "leafandco.in", "hello@leafandco.in", "The main address · Drafts for you", "support@leafandco.in", "Support folder · Sends by itself", "Add address"]));
-    // The domain in a sentence: a text that starts with "@" is read as a mention by the apps.
+    expect(p.texts).toEqual(expect.arrayContaining(["Addresses", "leafandco.in", "hello@leafandco.in", "The main address · Drafts for you", "support@leafandco.in", "Support folder · Sends by itself", "Add"]));
+    // The domain is fixed after the pill. A text that starts with "@" is read as a label's key by the apps, so it starts with a mark of no width.
     expect(p.texts.some((t) => t.startsWith("@"))).toBe(false);
-    expect(p.texts).toContain("The part before @leafandco.in, and its folder's name. Add as many as you need.");
-    expect(p.fields).toEqual(expect.arrayContaining(["ma_local", "ma_label"]));
-    expect(callsOf(p.every()).find((c) => c.method === "POST" && c.path === `${B}/addresses`)?.body).toEqual({ local: "$state.ma_local", label: "$state.ma_label" });
+    expect(p.texts).toContain("\u200B@leafandco.in");
+    // The name it sends as: the business's name, a pill on each side. No folder's name is asked (it takes the address's).
+    expect(p.texts).toContain("Leaf & Co");
+    expect(p.fields).toEqual(["ma_local", "ma_before", "ma_after"]);
+    expect(p.state).toMatchObject({ ma_local: "", ma_before: "", ma_after: "" });
+    expect(callsOf(p.every()).find((c) => c.method === "POST" && c.path === `${B}/addresses`)?.body).toEqual({ local: "$state.ma_local", nameBefore: "$state.ma_before", nameAfter: "$state.ma_after" });
     expect(navs(p.every()).filter((a) => a.screenId === "bots.mail.address").map((a) => a.params.aid)).toEqual(["1", "2"]);
+  });
+
+  it("has a key at the top for another domain, for the owner only", async () => {
+    const p = await build("bots.mail.addresses", { b: "leaf-co" });
+    const adds = navs(p.every()).filter((a) => a.screenId === "bots.bot" && a.params.add === "1");
+    expect(adds).toHaveLength(1);
+    expect(p.nodes.some((n) => (n.props as { accessibilityLabel?: string } | undefined)?.accessibilityLabel === "Add another domain")).toBe(true);
+    const admin = await build("bots.mail.addresses", { b: "leaf-co" }, { api: { [`GET ${B}`]: { business: BIZ({ access: "admin", owner: { id: "u9", name: "Ravi" } }) } } });
+    expect(navs(admin.every()).filter((a) => a.screenId === "bots.bot" && a.params.add === "1")).toEqual([]);
   });
 
   it("changes one address: its folder, its name, how the AI answers it and its auto-reply; removes an alias on a second yes", async () => {
@@ -222,24 +234,131 @@ describe("a domain's addresses and rules", () => {
     const puts = callsOf(p.every()).filter((c) => c.method === "PUT" && c.path === `${B}/addresses/2`);
     expect(puts.map((c) => c.body)).toEqual(expect.arrayContaining([{ aiMode: "draft" }, { aiMode: "send" }, { aiMode: "off" }]));
     expect(puts.find((c) => "autoReplyEnabled" in (c.body as object))?.body).toEqual({
-      label: "$state.ma_label", displayName: "$state.ma_name", autoReplyEnabled: "$state.ma_auto", autoReplySubject: "$state.ma_subject", autoReplyBody: "$state.ma_body", autoReplyDays: "$state.ma_days",
+      label: "$state.ma_label", nameBefore: "$state.ma_before", nameAfter: "$state.ma_after", autoReplyEnabled: "$state.ma_auto", autoReplySubject: "$state.ma_subject", autoReplyBody: "$state.ma_body", autoReplyDays: "$state.ma_days",
     });
     expect(p.texts).toContain("Remove support@leafandco.in");
     expect(callsOf(p.every()).some((c) => c.method === "DELETE" && c.path === `${B}/addresses/2`)).toBe(true);
+    // The name it sends as is the two pills round the business's name, filled from the name it has.
+    const named = async (displayName: string) => build("bots.mail.address", { b: "leaf-co", aid: "2" }, { api: { [`GET ${B}`]: { business: BIZ({ addresses: [address(1, "hello"), address(2, "support", { label: "Support", displayName })] }) } } });
+    expect((await named("Leaf & Co Support")).state).toMatchObject({ ma_before: "", ma_after: "Support" });
+    expect((await named("Support Leaf & Co")).state).toMatchObject({ ma_before: "Support", ma_after: "" });
+    expect((await named("")).fields).toEqual(expect.arrayContaining(["ma_before", "ma_after"]));
+    // A name written some other way, before the pills, keeps its one field and is saved whole.
+    const old = await named("The Tea People");
+    expect(old.fields).toContain("ma_name");
+    expect(old.fields).not.toContain("ma_before");
+    expect(callsOf(old.every()).find((c) => c.method === "PUT" && "autoReplyEnabled" in (c.body as object))?.body).toMatchObject({ displayName: "$state.ma_name" });
     // The main address has no folder of its own to rename, and is never removed.
     const main = await build("bots.mail.address", { b: "leaf-co", aid: "1" });
     expect(main.fields).not.toContain("ma_label");
     expect(main.texts).not.toContain("Remove hello@leafandco.in");
   });
 
-  it("shows each rule as a sentence, turned on or off and removed, and adds one from a condition and an action", async () => {
+  describe("who it answers by itself, on the rules page", () => {
+    const WHO = (answering: Record<string, unknown>, contacts: unknown[] = []) => ({ api: { [`GET ${B}/answering`]: { answering, contacts } } });
+    const ASHA = { email: "asha@customer.test", name: "Asha" }, RAVI = { email: "ravi@supplier.test", name: "" };
+    const puts = (p: { every: () => ActionSpec[] }) => callsOf(p.every()).filter((c) => c.method === "PUT" && c.path === `${B}/answering`).map((c) => c.body);
+    const shownWhen = (p: { nodes: Node[] }, cond: unknown) => p.nodes.filter((n) => JSON.stringify((n as { visibleIf?: unknown }).visibleIf) === JSON.stringify(cond));
+
+    it.each(["phone", "desktop"] as const)("one switch, Do not auto reply: on, every reply waits for a person (%s)", async (client) => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, { client, ...WHO({ auto: false, to: "everyone", senders: [] }) });
+      expect(p.lint).toEqual([]);
+      expect(p.texts).toContain("Do not auto reply");
+      expect(p.state).toMatchObject({ mr_quiet: true, mr_to: "everyone", mr_add: "" });
+      // Turning it off is turning the answering on.
+      expect(puts(p)).toContainEqual({ auto: true });
+      // The choices are there for the moment it is switched off, hidden until then.
+      expect(shownWhen(p, { falsy: "mr_quiet" })).toHaveLength(1);
+      expect(shownWhen(p, { truthy: "mr_quiet" }).flatMap((n) => walk(n)).map((n) => String(n.props?.content))).toContain("Replies wait in Drafts for you to send.");
+    });
+
+    it("off: to everyone, or Select; each kept on the tap", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, WHO({ auto: true, to: "everyone", senders: [] }, [ASHA]));
+      expect(p.lint).toEqual([]);
+      expect(p.state).toMatchObject({ mr_quiet: false, mr_to: "everyone" });
+      expect(p.texts).toEqual(expect.arrayContaining(["To everyone", "Every email gets its reply.", "Select", "Only the people you choose."]));
+      expect(puts(p)).toEqual(expect.arrayContaining([{ auto: false }, { to: "everyone" }, { to: "selected" }]));
+      // What always waits is said in one short line, whoever it answers.
+      expect(p.texts).toContain("Anything sensitive still waits in Drafts.");
+    });
+
+    it("Select: whoever the business has exchanged mail with, each a tap to choose or leave out, and a thin line to add an address", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, WHO({ auto: true, to: "selected", senders: ["asha@customer.test", "byhand@elsewhere.test"] }, [ASHA, RAVI]));
+      expect(p.lint).toEqual([]);
+      expect(p.state.mr_to).toBe("selected");
+      // (The choice's own mark is shown on the same condition: the list is the one with the field in it.)
+      const list = shownWhen(p, { eq: ["mr_to", "selected"] }).filter((n) => walk(n).some((x) => x.type === "TextField"));
+      expect(list).toHaveLength(1);
+      const shown = walk(list[0]!).filter((n) => n.type === "Text").map((n) => String(n.props?.content));
+      // A name with its address under it; an address alone; and one added by hand, which is not among the mail, last.
+      expect(shown).toEqual(expect.arrayContaining(["Asha", "asha@customer.test", "ravi@supplier.test", "byhand@elsewhere.test"]));
+      expect(shown.indexOf("byhand@elsewhere.test")).toBeGreaterThan(shown.indexOf("ravi@supplier.test"));
+      // The chosen are taken away on a tap, the others added; then the page is read again.
+      expect(puts(p)).toEqual(expect.arrayContaining([{ remove: "asha@customer.test" }, { remove: "byhand@elsewhere.test" }, { add: "ravi@supplier.test" }]));
+      // The line to add one by hand.
+      expect(p.fields).toContain("mr_add");
+      expect(puts(p)).toContainEqual({ add: "$state.mr_add" });
+    });
+
+    it("Select with nobody yet: only the line to add an address", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, WHO({ auto: true, to: "selected", senders: [] }));
+      expect(p.lint).toEqual([]);
+      const list = shownWhen(p, { eq: ["mr_to", "selected"] }).find((n) => walk(n).some((x) => x.type === "TextField"))!;
+      expect(walk(list).filter((n) => n.type === "TextField")).toHaveLength(1);
+      expect(puts(p).filter((b) => b && ("remove" in (b as object) || ("add" in (b as object) && (b as { add: string }).add !== "$state.mr_add")))).toEqual([]);
+      expect(p.texts).toContain("Everyone else, and anything sensitive, waits in Drafts.");
+    });
+
+    it("many people scroll inside their own box, where the build draws one; a build that does not gets them all down the page", async () => {
+      const many = Array.from({ length: 9 }, (_, i) => ({ email: `p${i}@customer.test`, name: `Person ${i}` }));
+      const who = WHO({ auto: true, to: "selected", senders: [] }, many);
+      const scrolls = (p: { nodes: Node[] }) => p.nodes.filter((n) => n.type === "Scroll");
+      const plain = await build("bots.mail.rules", { b: "leaf-co" }, who);
+      expect(scrolls(plain)).toEqual([]);
+      expect(plain.texts.filter((t) => /^Person \d$/.test(t))).toHaveLength(9);
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, { ...who, can: ["Scroll"] });
+      expect(p.lint).toEqual([]);
+      expect(scrolls(p)).toHaveLength(1);
+      expect((scrolls(p)[0]!.style as { maxHeight: number }).maxHeight).toBe(270);
+      expect(walk(scrolls(p)[0]!).filter((n) => n.type === "Text" && /^Person \d$/.test(String(n.props?.content)))).toHaveLength(9);
+      // A handful needs no scrolling.
+      const few = await build("bots.mail.rules", { b: "leaf-co" }, { ...WHO({ auto: true, to: "selected", senders: [] }, many.slice(0, 4)), can: ["Scroll"] });
+      expect(scrolls(few)).toEqual([]);
+    });
+
+    it("a mail server from before the setting: the page is the sorting rules it has, alone", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" });
+      expect(p.lint).toEqual([]);
+      expect(p.texts).not.toContain("Do not auto reply");
+      expect(p.texts).toContain("Sorting");
+    });
+
+    it("a business with no sorting rules has no Sorting section, and nothing offers to add one", async () => {
+      const p = await build("bots.mail.rules", { b: "leaf-co" }, { api: { ...WHO({ auto: true, to: "everyone", senders: [] }).api, [`GET ${B}/rules`]: { rules: [] } } });
+      expect(p.lint).toEqual([]);
+      expect(p.texts).not.toContain("Sorting");
+      expect(p.texts).not.toContain("Another rule");
+      expect(p.texts).not.toContain("Add rule");
+    });
+
+    it("the settings say it in a line", async () => {
+      const line = async (answering?: Record<string, unknown>) => (await build("bots.mail.settings", { b: "leaf-co" }, { api: { [`GET ${B}`]: { business: BIZ(answering ? { answering } : {}) } } })).texts;
+      expect(await line({ auto: true, to: "everyone", senders: 0 })).toContain("Answers everyone by itself");
+      expect(await line({ auto: true, to: "selected", senders: 3 })).toContain("Answers 3 chosen senders by itself");
+      expect(await line({ auto: true, to: "selected", senders: 0 })).toContain("Nobody chosen yet: every reply waits for you");
+      expect(await line({ auto: false, to: "everyone", senders: 0 })).toContain("Every reply waits for you");
+    });
+  });
+
+  it("shows each sorting rule a business already has as a sentence, turned on or off and removed; no form adds another", async () => {
     const p = await build("bots.mail.rules", { b: "leaf-co" });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toEqual(expect.arrayContaining(["Rules for leafandco.in", "When From contains \"invoice\": move to Billing", "Turn off", "Turn on", "Add rule"]));
+    expect(p.texts).toEqual(expect.arrayContaining(["Rules for leafandco.in", "When From contains \"invoice\": move to Billing", "Turn off", "Turn on"]));
+    expect(p.texts).not.toContain("Add rule");
     const c = callsOf(p.every());
     expect(c.some((x) => x.method === "POST" && x.path === `${B}/rules/1/toggle`)).toBe(true);
     expect(c.some((x) => x.method === "DELETE" && x.path === `${B}/rules/2`)).toBe(true);
-    expect(c.find((x) => x.method === "POST" && x.path === `${B}/rules`)?.body).toEqual({ field: "$state.mr_field", op: "contains", value: "$state.mr_value", action: "$state.mr_action", target: "$state.mr_target" });
+    expect(c.some((x) => x.method === "POST" && x.path === `${B}/rules`)).toBe(false);
   });
 });
 

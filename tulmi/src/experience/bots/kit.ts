@@ -1687,6 +1687,42 @@ function wakeOf(ctx: BotsCtx, o: PageOpts): WakeSpec | undefined {
   return { path: "/v1/botsapp/talk/wake", onWake: toTab("talk"), statePath: "wakeState" };
 }
 
+/** Whether anything in a tree carries vocabulary-2 motion (keyframes: `enter`, `exit`, `loop`, `drive`). */
+function movesIn(n: Node | undefined): boolean {
+  if (!n || typeof n !== "object") return false;
+  const m = (n as { motion?: unknown }).motion;
+  if (m && typeof m === "object" && ["enter", "exit", "loop", "drive"].some((k) => k in (m as object))) return true;
+  return (n.children ?? []).some(movesIn);
+}
+/**
+ * A tree with its keyframes taken out, as Reduce Motion leaves it: every node at its loop's first key. All that changes what is
+ * drawn there is a node that starts out of sight (a loop whose opacity opens at 0: the steam's second wisp, the ringed world's
+ * moon), which goes; every other moving node stays, still.
+ */
+function stilled(n: Node): Node | undefined {
+  const m = (n as { motion?: { loop?: { opacity?: { k?: Array<[number, number]> } } } & Record<string, unknown> }).motion;
+  const moves = !!m && typeof m === "object" && ["enter", "exit", "loop", "drive"].some((k) => k in m);
+  if (moves && m!.loop?.opacity?.k?.[0]?.[1] === 0) return undefined;
+  const { motion: _gone, ...rest } = n as Node & { motion?: unknown };
+  const kept = moves ? (rest as Node) : n;
+  return kept.children ? { ...kept, children: kept.children.map(stilled).filter((c): c is Node => !!c) } : kept;
+}
+/**
+ * A PAGE WITH NO TAB BAR THAT HAS MARKS THAT MOVE (glyphs.ts movingMark; the send key's take-off). A phone plays keyframes only on a
+ * page whose `needs` name the motion block, and a page that states one block is held to all of them (sdui2/gate.ts). So such a page
+ * states what it uses, and is sent moving only while that is motion and the head's gesture, which this phone has. A page that uses
+ * anything else, or a phone without the block, gets the same page still: no keyframes at all, and nothing that only they would have
+ * brought into sight. A page with nothing that moves is sent exactly as it always was.
+ */
+function movingOrStill(ctx: BotsCtx, s: ScreenResponse): ScreenResponse {
+  if (!movesIn(s.root)) return s;
+  if (canGlyphMotion(ctx)) {
+    const moving = vocab2(s, { needs: ["motion"] });
+    if ((moving.needs ?? []).every((b) => (b === "motion" || b === "gesture") && hasBlock(ctx, b))) return moving;
+  }
+  return s.root ? { ...s, root: stilled(s.root) ?? s.root } : s;
+}
+
 function response(ctx: BotsCtx, o: PageOpts, root: Node): ScreenResponse {
   const pullBot = o.pullBot && canPullBot(ctx) ? pullBotOf(o.pullBot) : undefined;
   return {
@@ -1758,7 +1794,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
       ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY) })] : []),
     ],
   });
-  if (!(o.tab && canTabMotion(ctx))) return response(ctx, o, pageOf(false));
+  if (!(o.tab && canTabMotion(ctx))) return movingOrStill(ctx, response(ctx, o, pageOf(false)));
   // The moving icons are vocabulary 2, and a page that states one block is held to all of them: the server's gate (sdui2/gate.ts)
   // refuses a stated page that uses a block it leaves out, and the phone is sent "Open X0 again" instead of the page. So the page
   // states everything it uses, and has the moving icons only while that is motion and the head's gesture, which this phone has.
@@ -1807,7 +1843,7 @@ function floatingPage(ctx: BotsCtx, o: PageOpts, footer: Node[], ends: { top: nu
       ],
     }],
   });
-  if (!(o.tab && canTabMotion(ctx))) return response(ctx, o, pageOf(false));
+  if (!(o.tab && canTabMotion(ctx))) return movingOrStill(ctx, response(ctx, o, pageOf(false)));
   const moving = vocab2(response(ctx, o, pageOf(true)), { needs: ["motion"] });
   return (moving.needs ?? []).every((b) => (b === "motion" || b === "gesture") && hasBlock(ctx, b)) ? moving : response(ctx, o, pageOf(false));
 }

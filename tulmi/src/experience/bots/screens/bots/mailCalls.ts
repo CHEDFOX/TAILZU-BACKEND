@@ -14,7 +14,7 @@ import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types
 import type { RoomView } from "../../../../rooms/types.js";
 import {
   type BotsCtx, C, call, card, col, hasBlock, icon, listCard, listRow, meta, notice, page, primaryButton, quietButton, row,
-  secondaryButton, sectionLabel, seq, statusMark, text, when, grow, SCREENS,
+  secondaryButton, sectionLabel, seq, statusMark, text, when, SCREENS,
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
@@ -52,7 +52,7 @@ function standing(ctx: BotsCtx, r: RoomView): string {
   return r.minutes ? `Last on ${day} · ${plural(r.minutes, "minute")}` : `Made ${day} · nobody has joined yet`;
 }
 
-/** The Calls section of the mail page: Start a call, and the latest calls. Absent when calls are off for this business. */
+/** The Calls section of the mail page: the latest calls. Absent where there are none, and when calls are off for this business. */
 export function callsSection(ctx: BotsCtx, business: string, calls: RoomView[] | undefined): Node[] {
   if (!calls) return [];
   const rows = calls.slice(0, SHOWN).map((r) => listRow({
@@ -60,13 +60,9 @@ export function callsSection(ctx: BotsCtx, business: string, calls: RoomView[] |
     left: statusMark(r.status === "live" ? "working" : r.waiting.length ? "needs" : r.status === "ended" ? "done" : "waiting", { size: 9 }),
     onPress: openCall(business, r.id),
   }));
-  return [col([
-    row([sectionLabel("Calls"), grow(), quietButton("Start a call", startCall(business), { size: "md" })], { gap: 8, alignItems: "center" }),
-    rows.length
-      ? listCard(rows)
-      : meta("Video or audio calls with your customers, from your own link. Nobody needs an app or an account to join.", { size: 13, lineHeight: 18 }),
-    when({ truthy: "mc_busy" }, meta("Starting a call…", { size: 13 })),
-  ], { gap: 8 })];
+  // The latest calls, and nothing where there are none: a call is started from the page's pill (Meetings, "Start a meeting"), so
+  // there is no second button for it here.
+  return rows.length ? [col([sectionLabel("Calls"), listCard(rows)], { gap: 8 })] : [];
 }
 
 // ===================================================================== one call

@@ -46,6 +46,20 @@ mailbox, in the Inbox (All mail) and in that address's folder, as in Xooteq Mail
 | **Send** | the reply waits a few minutes (the brief's delay) and goes, unless stopped; anything about money, legal matters or a complaint, anything the AI is unsure of, and a sender's 4th message of the day become drafts instead |
 | **Off** | nobody answers but a person |
 
+**Who it answers by itself** is one setting for the whole business (`mail-worker/server/answering.ts`, the Rules page in X0 Bot):
+
+* **Do not auto reply** on: every reply waits in Drafts (each sending address goes back to Draft).
+* Off: every address the AI answers is set to Send, and replies go **to everyone** who writes, or only to the senders the business
+  **selects**. The page offers whoever the business has exchanged mail with (read from its mailbox, newest first; never its own
+  addresses, a no-reply sender or a draft) and a line to add an address by hand. A reply to anyone not chosen waits in Drafts, with the
+  reason "not one of the senders chosen to answer automatically". What Send already holds back (money, legal matters, complaints,
+  anything unsure, a sender's 4th message of the day) still waits whoever it is from.
+* A new address follows the business: Send where its addresses send, Draft otherwise. An address set to Off stays off.
+* The Rules page is this setting. The sorting rules a business already has are still listed there, to turn off or remove; the page has
+  no form for another (the worker's routes for them stay).
+* The set-up's last step asks nothing ("We'll take your mail from here"): its one button turns answering on, to everyone. Until that
+  tap a new business drafts only.
+
 The domain's DNS records (MX, SPF, DKIM, DMARC) are listed with a live check of each; mail arrives once the MX points here. They name
 X0 Bot's mail domain (`MAIL_BRAND_DOMAIN`, `mx.mail.x0bot.com`), never the mail server's own (`mail.xooteq.online`, which Xooteq Mail shares):
 the brand's names are A and TXT records at x0bot.com leading to the same server. A domain pointed at the old names still delivers and is
@@ -68,9 +82,23 @@ The same call sorts the message, so the page can put what matters first:
 | **priority** | urgent (an unhappy customer, money, something that stops their work, a deadline), normal, low |
 | **summary** | one line: what the sender wants |
 
-* **The brief, first from the website.** "Fill from my website" reads the business's home page and up to three of its own pages that say
-  what it sells and how (about, pricing, services, FAQ, shipping, returns, contact) and drafts the brief in one model call; the person reads
-  it and keeps it. Pages are read only from public addresses (every address a name resolves to is checked as the connection is made, on
+* **The brief, first from the website, read widely.** "Fill from my website" reads the home page and the best of the site's own pages,
+  sixteen at most: the ones that say what the business is and how it works (about, products, pricing, services, FAQ, shipping, returns,
+  contact, then team, locations, warranty, payment and the like), before any post or deep product page. They are found three ways: the
+  home page's links, the links on the pages read (two steps from home), and the site's sitemap. Files, baskets, sign-in pages and the
+  same page in another view are never read; a site that answers only on `www`, or without https, is still read. It stops at 90,000
+  characters or 20 seconds, with what it has. What the site states about itself in its markup goes with the pages (its name,
+  description, language, phones, emails, address, opening hours, social pages; no model reads these). Then one model call drafts the
+  brief, the facts under headings (Products and services, Prices, Delivery, Returns and refunds, Hours, Contact...) so a reply is
+  given only the parts it needs; the person reads it and keeps it.
+* **And what the web says of it.** Before the worker is asked, X0 Bot's server looks the business up (`tulmi/src/mail/companyWeb.ts`):
+  two quick searches with the search engine everyone shares, by its name with its domain and by its name as a company, each general
+  web search counted against the person's day (`WEB_SEARCH_DAILY`). The few results plainly about it and not on its own site (eight at
+  most; a title, an address, a snippet) go with the request (`web`). The model is told what they are: other people's words, for what
+  the business is and how it is seen, never a source of a price, a policy or a phone number; the website wins on every fact, and a
+  result about another business of a similar name is left out. With no website to read and at least two results, a draft is still
+  made from them and says so ("Couldn't read acme.in. Drafted from 3 results from the web: check it carefully."). A lookup that
+  fails or finds nothing is a draft from the website alone. The worker itself never searches. Pages are read only from public addresses (every address a name resolves to is checked as the connection is made, on
   every redirect too), on ports 80 and 443, 8 seconds and a megabyte at most.
 * **Long facts, narrowed.** Up to 6,000 characters of facts go in whole; beyond that, the first part (what the business is) and the parts
   that share the most words with the email.
@@ -203,15 +231,19 @@ in and he catches it, reads who it is from and tucks it away (`m.catch`); in the
 | A domain's addresses (aliases) and its rules | `experience/bots/screens/bots/mailAliases.ts` (bots.mail.addresses, .address, .rules) |
 | Its calls: Calls on the page, one call | `experience/bots/screens/bots/mailCalls.ts` (bots.mail.call), `src/rooms` (docs/rooms.md) |
 
-**Set-up**, one card over the page with its stage on top (the Oracle's way), each step kept as it is answered. It opens **only when
-asked**: "Set it up" on the page (or "Add a domain"), which goes straight on from the business to the other steps; "Finish setting up" on
-the page of a business not set up yet; "Set it up again" in its settings. Never by itself: Sribbu is mail, meetings and notes on one page,
-and a card over it would hide Meetings and Notes behind a mail set-up nobody asked for (its only way out leaves the bot).
+**Set-up**, one box ON the page, under the head, the postie on his stage across its top and its words changing under him, each step
+kept as it is answered (`mailCards.ts`). Never a card over the page. A person with no business yet sees **the start** (`mailStart`): the
+postie sorting letters, two short lines and Set it up in the middle; a tap opens the same box in place onto the name and the domain (the
+page's state, no new screen), and Cancel closes it. Under the box is the mailbox as it will be, in bare shapes (`mailPage.ts`
+`mailSkeleton`: the search, the folders, a day of mail). Once the business is made the page comes back with it and the box goes on to the
+other steps. Those open **only when asked**: straight after the business, "Finish setting up" on the page of a business not set up yet,
+"Set it up again" in its settings, or "Add a domain" (the first step again). Each carries Later, which leaves the rest for another day.
+Never by itself: Sribbu is mail, meetings and notes on one page, and a set-up nobody asked for would stand between them and the mailbox.
 
 1. **The business**: its name and its domain. Its mailbox (`hello@`) is made on our mail server. Nothing to bring.
 2. **Point the domain here**: the four records it needs (MX, SPF, DKIM, DMARC), each with Copy and its live check; Check again. Mail
-   arrives once the MX is in; Next never waits on it. Next also starts reading the domain's website ("Analysing leafandco.in…", one model
-   call), for the next card.
+   arrives once the MX is in; Next never waits on it. Next also starts reading the domain's website ("Reading leafandco.in…", up to a
+   minute), for the next card, which says how much was read ("Read 11 pages of leafandco.in and 5 results from the web").
 3. **Company personality**: how the business sounds and what it knows (about, voice, facts, rules), read from its website and shown as
    read. The AI writes every email with it. **Keep** keeps it; **Change it** keeps it too (what was read is not lost), then opens its own
    page in the card's place, whose Keep (or Back) goes on to the last step (`params step=mode`). Kept, the business is set up (`ready`);
