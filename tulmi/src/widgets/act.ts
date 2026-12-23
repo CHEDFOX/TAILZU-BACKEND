@@ -251,7 +251,9 @@ export class QuickActs {
     const given = typeof req.key === "string" && KEY_RE.test(req.key) ? req.key : "";
     if (action === "reply" && !given) return no(400, "bad_request", "A reply needs its key.");
     const said = typeof req.item === "string" ? req.item : "";
-    const key = given || `${said}|${action}`;
+    // A button's own key is kept under its item, so another answer to that item ends it like any other: taken, undone and taken again is taken. (A message's
+    // key is its own: nothing said later makes an old one new.)
+    const key = given && action === "reply" ? given : `${said}|${action}${given ? `|${given}` : ""}`;
 
     const now = this.now();
     let claim: ActClaim;

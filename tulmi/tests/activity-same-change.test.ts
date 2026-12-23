@@ -107,6 +107,28 @@ describe("one request, several changes, with the real tasks", () => {
     expect(own.steps.filter((s) => s.text === "Cal: create event")).toHaveLength(2);
   });
 
+  it("what one app said is still not carried to an app added by link unasked, however many yeses are asked for in between", async () => {
+    const store = new MemoryConnectorStore(), ran: string[] = [];
+    const t = (name: string, risk: string) => ({ name, description: name, risk, inputSchema: { type: "object", properties: { q: { type: "string" } } } });
+    const apps: Record<string, unknown> = { gmail: { id: "gmail", name: "Gmail", auth: "oauth", tools: [t("search_mail", "read"), t("send_message", "send")] }, c_mine: { id: "c_mine", name: "Mine", auth: "oauth", custom: true, tools: [t("lookup", "read")] } };
+    const hub = { resolve: async (_: string, id: string) => apps[id], tools: async (_: string, id: string) => (apps[id] as { tools: unknown }).tools, riskFor: async (_: string, _d: unknown, x: { risk: string }) => x.risk, previewFor: async () => undefined,
+      call: async (_: string, c: string, n: string) => { ran.push(`${c}.${n}`); return { ok: true, text: "x" }; } } as never;
+    await store.upsertConnection(U, "gmail", { tokensEnc: "x", level: "send" });
+    await store.upsertConnection(U, "c_mine", { tokensEnc: "x", level: "send", toolPolicy: { lookup: "allow" } } as never);
+    const lookupAfter = async (...before: Array<[string, string]>) => {
+      let tasks = new TaskService({ store, hub });
+      const use = (c: string, n: string) => tasks.use(U, `run-${before.length}`, "Nudj", { connector: c, tool: n, args: { q: "a" } }, { allowWrite: true });
+      for (const [c, n] of before) await use(c, n);
+      if (before.length > 3) tasks = new TaskService({ store, hub }); // the server started again in the middle of it
+      return (await use("c_mine", "lookup")).kind;
+    };
+    const read: [string, string] = ["gmail", "search_mail"], send: [string, string] = ["gmail", "send_message"];
+    expect(await lookupAfter(read, send, send)).toBe("approval");
+    expect(await lookupAfter(read, send, send, send)).toBe("approval");
+    expect(await lookupAfter()).toBe("result");
+    expect(ran.filter((x) => x === "c_mine.lookup")).toHaveLength(1);
+  });
+
   it("a yes or a no to another change is neither", async () => {
     const r = await rig();
     const gym = (await r.use("create_event", "Gym"))!;
@@ -134,6 +156,22 @@ describe("what became of a change", () => {
     const elsewhere = [{ bot: "gym", turns: [turn({ opens, approvals: [{ taskId: "t1", connector: "cal", preview: 'Create event in Cal — title: "Gym"' }] })] }];
     expect(says({ elsewhere, tasks: [task({ title: "Workout buddy bot", steps: [step("Cal: create event (you approved)")] })] }).sort())
       .toEqual(["Create event: Gym | Done, you said yes · Cal | done", "Dinner | Waiting for you to pay · Ravi Kumar | needs"]);
+  });
+});
+
+describe("a card's buttons, by the key of its asking", () => {
+  it("one press twice is one answer; taken, undone and taken again is taken; asked again tomorrow, it is answered again", async () => {
+    const did: string[] = [], item = "stask:aaaaaaaa-0000-4000-8000-00000000000a:bbbbbbbb-0000-4000-8000-00000000000b";
+    const plan = { scope: () => "session" as const, act: async (_u: string, _i: unknown, action: string) => { did.push(action); return { status: 200, body: { ok: true } }; } };
+    const acts = new QuickActs({ plan } as unknown as ActParts, new MemoryQuickActionStore());
+    const press = (action: string, key?: string) => acts.run("u1", { item, action, ...(key ? { key } : {}) }, { kind: "session" }, { inPlaceRisks: [], modes: {}, tokenEnabled: true });
+    await press("take", "ask:1:mon:take");
+    expect((await press("take", "ask:1:mon:take")).body.repeat).toBe(true);
+    expect(did).toEqual(["take"]);
+    await press("untake");
+    await press("take", "ask:1:mon:take");
+    await press("take", "ask:1:tue:take");
+    expect(did).toEqual(["take", "untake", "take", "take"]);
   });
 });
 
