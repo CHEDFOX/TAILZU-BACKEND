@@ -330,6 +330,11 @@ describe("the new Spaces' blocks (sdui 3i)", () => {
     const headed = parts({ body: [text("Hi")], dock: [box], startAtEnd: true, pinned: [head] });
     expect(headed.main.style).toMatchObject({ height: "100%", minHeight: 0, flexShrink: 1 });
     expect(chat.main.style).not.toHaveProperty("minHeight");
+    // As tall as the window, however short, so the box is never under its foot; and the window is told when an answer is on its way.
+    const rootOf = (o: Parameters<typeof page>[1]) => page(ctxFor("bots.x", "desktop", live, { can: NEW }), o).root!;
+    expect(rootOf({ body: [text("Hi")], dock: [box] }).style).toMatchObject({ height: "100%", minHeight: 0 });
+    expect(rootOf({ body: [text("Hi")] }).style).toMatchObject({ minHeight: 600 });
+    expect(parts({ body: [text("Hi")], dock: [box], startAtEnd: true, holdEndWhile: "asking" }).scrolling.props).toMatchObject({ startAtEnd: true, holdEndWhile: "asking" });
     // Not a chat (nothing at its end to open at), or no box under it: from the top, as before.
     for (const o of [{ body: [text("Hi")], dock: [box] }, { body: [text("Hi")], startAtEnd: true }, { body: [text("Hi")], footer: [box] }]) {
       const p = parts(o);

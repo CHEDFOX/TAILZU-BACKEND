@@ -1881,7 +1881,7 @@ export function deskPage(ctx: BotsCtx, o0: PageOpts): ScreenResponse {
     flexGrow: 1, flexShrink: 1, minWidth: 0, ...(docked || pinBack ? { minHeight: 0 } : { height: "100%" }), overflowY: o.fixed ? "hidden" : "auto",
     paddingTop: pinBack ? 16 : DESK_TOP, paddingHorizontal: DESK_MARGIN, paddingBottom: docked ? 8 : 32, ...(hangs ? { flexDirection: "column-reverse" as const } : {}),
   });
-  const scrolling: Node = atEnd(ctx, o) ? { ...scroller, props: { ...(scroller.props ?? {}), startAtEnd: true } } : scroller;
+  const scrolling: Node = atEnd(ctx, o) ? { ...scroller, props: { ...(scroller.props ?? {}), startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } } : scroller;
   // A dock (his stage, a chat's box) at the foot of the window, outside what scrolls: the column scrolls above it. Under a pinned head
   // that takes room (Xobe's) the two share what is left: held to the window's whole height, the dock went off its foot by the head's.
   const main = docked
@@ -1896,7 +1896,8 @@ export function deskPage(ctx: BotsCtx, o0: PageOpts): ScreenResponse {
     : main;
   // Pinned (a HeadBar): just before the column that scrolls, in a frame of their own, so they stay over its top.
   const column = o.pinned?.length ? col([...o.pinned, backed], { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", position: "relative" }) : backed;
-  const root = row([sidebar(ctx, o.tab ?? o.nav), column], { height: "100%", minHeight: 600, alignItems: "stretch", backgroundColor: C.paper });
+  // (A docked page is as tall as the window, however short: held to 600, the type box was under a small window's foot.)
+  const root = row([sidebar(ctx, o.tab ?? o.nav), column], { height: "100%", minHeight: docked ? 0 : 600, alignItems: "stretch", backgroundColor: C.paper });
   return response(ctx, o, root);
 }
 
