@@ -63,7 +63,7 @@ import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoCon
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
-import { decideFlow, type FlowPolicy } from "./flow.js";
+import { canShow, decideFlow, type FlowPolicy } from "./flow.js";
 import { isBrowser, isTextEntry, withRisk, type ActionEvent, type PlannedAction, type Scene } from "./risk.js";
 import { getConfig } from "../config.js";
 import type { UseOutcome } from "../connectors/tasks.js";
@@ -454,7 +454,7 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // 5. The model.
   // A question on a fresh screen: the planner is told what it has not seen, and how to look.
   const sight: Sight | undefined = flow && ctx.flow?.media && ctx.flow.sight && mode === "show" && !acted
-    ? { flow, can: (req.flow?.can ?? []).filter((c) => c !== "clip" || !req.privateWindow), seconds: ctx.flow.clipSeconds } : undefined;
+    ? { flow, can: canShow(req), seconds: ctx.flow.clipSeconds } : undefined;
   return planWithModel(ctx, deps, sink, { said, mode, scene, audioSeconds, ...(sight ? { sight } : {}) });
 }
 

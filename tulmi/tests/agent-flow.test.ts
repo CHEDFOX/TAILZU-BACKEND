@@ -142,6 +142,25 @@ describe("a question only the eyes can answer", () => {
       "this layout is broken, fix it", "look at my screen and click export", "take a screenshot", "where is the send button?", "what does this error mean?", "look for flights to Delhi",
       "what's on my calendar today?", "what is lag in networking?", "what page is this?", "record my screen"]) expect(see(q), q).toBe("");
   });
+  it("an order stays an order, in Hinglish and Hindi too; words that only sound like looking are answered from the words", () => {
+    for (const q of ["is photo ko delete kar do", "is icon pe click karo", "is line ka color red kar do", "isko dekho aur jawab de do", "yeh dekh ke reply likh do", "screen pe kya likha hai usko copy kar do",
+      "इसे देखकर जवाब लिख दो", "इस फोटो को डिलीट कर दो", "this heading should be blue", "these cells should be highlighted in yellow", "the next slide", "can we make the background blue", "do these in black",
+      "check the desktop folder for the invoice", "view this window in full screen", "any chance you can delete this photo", "record my screen and tell Sam how it went", "watch this repo", "watch this channel for new messages",
+      "is this a smooth process to follow?", "is the meeting transition to Monday confirmed?", "how do I look up my order?", "what's the background of this company?", "should I wear a dress to the interview?",
+      "is there a gap in my calendar tomorrow?", "how does the stock market look this week?", "what's the shape of the earth?", "who is the actor in Dune?", "is the red line running today in Boston?"]) expect(see(q), q).toBe("");
+  });
+  it("a call is never recorded, whoever asks: the rules, the planner, or beside a picture to act on", async () => {
+    for (const app of ["Zoom", "Microsoft Teams", "Chrome: Google Meet", "Discord"]) {
+      for (const q of ["why is it lagging?", "watch this", "why is my screen flickering?", "what's in this video?"]) {
+        const f = (await step(req(q, { app, flow: CAN }))).flow;
+        expect(f?.media, `${app}: ${q}`).toBe("picture");
+        expect((await step(req(q, { app, flow: { v: 1, can: ["clip"] } }))).flow?.media ?? "none", `${app}: ${q}`).toBe("none");
+      }
+      const asked = await step(req("should she sign on this?", { app, flow: CAN }), { plan: "LOOK CLIP her nodding\n" });
+      expect(asked.prompt).not.toContain("LOOK CLIP");
+      expect(asked.sent.filter((e) => e.t === "flow").map((e) => (e as { media?: string }).media)).toEqual(["none", "picture"]);
+    }
+  });
   it("a question that goes on from a look is looked at too", () => {
     expect(see("and the left one?", "Chrome", "who is this?")).toBe("picture");
     expect(see("what about now?", "Chrome", "does this look good?")).toBe("picture");
