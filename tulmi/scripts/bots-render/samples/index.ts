@@ -30,7 +30,7 @@ import {
   SHARE_ASKED_NEWEST, SHARE_ASKED_NEWEST_FREE, SHARE_OWNER, SHARE_WAITING, person, share,
 } from "./planShare.js";
 import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_SESSION_AT } from "./cinema.js";
-import { TALK_API, TALK_EMPTY_API, TALK_ERRAND_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
+import { TALK_API, TALK_EMPTY_API, TALK_ERRAND_API, TALK_SITES_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
 import { AMAZON_DOSSIER, chargerParams, dossierApi, NEW_DOSSIER, talkResearchApi } from "./siteDossier.js";
 import { ACTIVITIES_API, ACTIVITIES_EMPTY_API, ALL_BOTS } from "./activities.js";
@@ -86,6 +86,7 @@ export const SAMPLES: Sample[] = [
   { id: S.talk, area: "shell", variant: "empty", api: TALK_EMPTY_API },
   { id: S.talk, area: "shell", variant: "welcome", api: TALK_WELCOME_API },
   { id: S.talk, area: "shell", variant: "errand", api: TALK_ERRAND_API },
+  { id: S.talk, area: "shell", variant: "sites", api: TALK_SITES_API },
   { id: S.talkThreads, area: "shell", api: TALK_THREADS_API },
   // Talk asked "order my usual": the order card made from seven weeks of Swiggy orders (samples/sitePortrait.ts, docs/site-portrait.md).
   { id: S.talk, area: "shell", variant: "order", api: talkOrderApi() },

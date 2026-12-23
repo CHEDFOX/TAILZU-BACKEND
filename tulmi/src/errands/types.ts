@@ -1,20 +1,23 @@
 /** WHAT A JOB DONE BY ITSELF IS MADE OF (docs/errands.md). */
+import type { TurnDid } from "../botsBots/chat.js";
 import type { Does } from "../connectors/background.js";
 
 /**
  *   todo      not begun, or to be tried again (`notBefore`)
  *   doing     a run is on it
  *   asking    it set changes waiting for the person's yes (`cards`)
+ *   needs     it cannot begin until the person signs in to a site or connects an app (`needs`: any one of them); it then goes on by itself
  *   done      it answered (`result`); links the person has to finish themselves are in `opens`
  *   failed    it could not be done (`result` says why)
  *   declined  the person said no, or never answered
  *   unsure    it was interrupted after it began to change something: never done again by itself
  *   skipped   what it needed did not happen
  */
-export type StepState = "todo" | "doing" | "asking" | "done" | "failed" | "declined" | "unsure" | "skipped";
+export type StepState = "todo" | "doing" | "asking" | "needs" | "done" | "failed" | "declined" | "unsure" | "skipped";
 
 export interface Card { taskId: string; connector: string; preview: string; end?: "ok" | "failed" | "denied" | "expired"; /** One tap may say yes to it with others: it neither pays nor deletes. */ together?: true }
 export interface Link { label: string; url: string }
+export type OrderReady = Pick<TurnDid, "order" | "orderWait" | "research">;
 
 export interface Step {
   id: string;
@@ -35,7 +38,18 @@ export interface Step {
   began?: boolean;
   /** It was to change something and nothing was changed: `result` is what the bot said about it. */
   unchanged?: true;
+  /** Got ready, and done only by their own tap (a payment, an order): what comes after it would be saying it happened. */
+  tap?: true;
+  /** It said it could not be done, but something had already gone through. */
+  partly?: true;
   result?: string;
+  /** What would let it go on (botsBots/needs.ts links), any one of them, and since when it waits. */
+  needs?: Link[];
+  needsAt?: number;
+  /** The needs it already waited for: the same one is never asked for twice. */
+  waited?: string[];
+  /** An order got ready for them, as Talk's turn draws it (botsBots/chat.ts TurnDid). */
+  order?: OrderReady;
   cards?: Card[];
   /** When they answered them. */
   heardAt?: number;

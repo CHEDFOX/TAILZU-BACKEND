@@ -21,6 +21,7 @@
  * read tomorrow, somebody orders dinner; nobody reads anybody's email.
  */
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS } from "./catalog.js";
 import { FrameGate, PanelLife, END_WORDS, type PanelEnd } from "./frames.js";
 import { hostOf, mayUseCloudBrowser, siteAllowed, siteOf } from "./gate.js";
 import { looksSignedOut } from "./read.js";
@@ -29,7 +30,9 @@ import { siteStore, type SiteProfile, type SiteStore } from "./store.js";
 import type { HeldPage, SiteState } from "../web/browser/types.js";
 
 /** The hosts a sign-in may reach besides the shop itself. Nothing else loads while the panel is open. */
-const SOCIAL_HOSTS = ["accounts.google.com", "appleid.apple.com", "www.facebook.com"];
+const SOCIAL_HOSTS = [...SIGN_IN_HANDOFFS, ...FACEBOOK_HANDOFFS];
+/** Whose cookies those are: theirs are set on the company's whole domain, not only on the sign-in's host. */
+const SOCIAL_OWNERS = ["google.com", "apple.com", "facebook.com"];
 /** One panel a person. A second would hold a second of the browser's three places for the same sign-in. */
 const ONE_EACH = true;
 
@@ -219,6 +222,8 @@ export class Panels {
     p.lookedAt = now;
     const look = await p.page.look().catch(() => null);
     if (!look) return;
+    // At Google's, Apple's or Facebook's: their account chooser has no box on it either, and is not the shop with them in.
+    if (siteOf(hostOf(look.finalUrl) ?? "") !== siteOf(p.site)) return;
     const out = looksSignedOut({ ...look, text: "", state: { cookies: [] } });
     if (out) { p.sawSignIn = true; return; }
     if (!p.sawSignIn) return;
@@ -272,7 +277,7 @@ export class Panels {
    * a backup, not in a breach.
    */
   private async keep(p: Live): Promise<void> {
-    for (const h of SOCIAL_HOSTS) await p.page.forgetHost(h).catch(() => undefined);
+    for (const h of [...SOCIAL_HOSTS, ...SOCIAL_OWNERS.filter((o) => p.site !== o && !p.site.endsWith(`.${o}`))]) await p.page.forgetHost(h).catch(() => undefined);
     const state = await p.page.state().catch(() => null);
     if (!state) return;
     await this.store.saveLogin(p.userId, siteOf(p.site), state as SiteProfile).catch(() => undefined);

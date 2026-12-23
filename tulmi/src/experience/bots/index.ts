@@ -11,6 +11,7 @@
  */
 import { vocab2 } from "../sdui2/build.js";
 import { gateScreen } from "../sdui2/gate.js";
+import { noteWhere } from "../../sites/whereabouts.js";
 import { fitLongWords } from "./fit.js";
 import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shared/types/sdui.js";
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
@@ -217,6 +218,7 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?:
     ...(req.viewport ? { viewport: req.viewport } : {}),
     ...(req.locale ? { locale: req.locale } : {}),
   } as BotsCtx;
+  noteWhere(req.user?.id, { ...(req.locale ? { locale: req.locale } : {}), ...(req.tzOffsetMinutes !== undefined ? { tz: req.tzOffsetMinutes } : {}) });
   // Whether the `load` reached for ctx.live before it was in (a screen that should be marked usesLive): then its result is not
   // trusted, even where the load caught the throw itself, and it runs again the old way, after the live reads.
   let early = false;

@@ -62,6 +62,7 @@ class World {
   async at(id: string) { return (await this.store.get("u1", id))!; }
   async states(id: string) { return Object.fromEntries((await this.at(id)).steps.map((s) => [s.id, s.state])); }
 }
+const NEED = (host: string) => ({ label: `Connect ${host}`, url: `x0-need:site:${host}` });
 let w: World;
 beforeEach(() => { w = new World(); });
 
@@ -177,7 +178,7 @@ describe("a job", () => {
     w.does = { a: async () => answer("I can't see that app.") };
     await w.go(step("a", "change"), step("b", "look"));
     expect(w.notes[0]!.text).not.toMatch(/^Done/);
-    expect(w.notes[0]!.text).toContain("Step a: nothing was changed. I can't see that app.");
+    expect(w.notes[0]!.text).toContain("Step a: not done. I can't see that app.");
   });
 
   it("waits for a time they gave, held by nobody", async () => {
@@ -334,5 +335,79 @@ describe("a restart, a stop, another server", () => {
     for (let i = 0; i < 4; i++) expect(await w.e.take("u1", { said: `${SAID} ${i}`, tz: 0 })).not.toBeNull();
     expect(await w.e.take("u1", { said: `${SAID} 9`, tz: 0 })).toBeNull();
     expect(YES_MS).toBe(86_400_000);
+  });
+});
+
+describe("a step that can't be done", () => {
+  it("stops what depends on it and says what was missing, whether it was to change something or only look", async () => {
+    w.does = { a: async () => answer("NOT DONE: I have no way to book a table."), c: async () => answer("**Not done:** nothing here shows your flights.") };
+    const id = await w.go(step("a", "change"), step("b", "change", ["a"]), step("c", "look"), step("d", "change", ["c"]), step("e", "look"));
+    expect(await w.states(id)).toEqual({ a: "failed", b: "skipped", c: "failed", d: "skipped", e: "done" });
+    expect(w.runs.map((r) => r.id).sort()).toEqual(["a", "c", "e"]);
+    const said = w.notes[0]!.text;
+    expect(said).toContain("Step a: not done. I have no way to book a table.");
+    expect(said).toContain("Step c: not done. nothing here shows your flights.");
+    expect(said).not.toContain("NOT DONE");
+  });
+
+  it("goes on when it was so already, and only then", async () => {
+    w.does = { a: async () => answer("ALREADY: the dinner is on your calendar.") };
+    expect(await w.states(await w.go(step("a", "change"), step("b", "change", ["a"])))).toEqual({ a: "done", b: "done" });
+    expect(w.notes[0]!.text).toContain("Step a: nothing was changed. the dinner is on your calendar.");
+  });
+
+  it("says so when part of it had gone through", async () => {
+    w.does = { a: async (r) => { await r.background.begin(); r.background.went("through"); return answer("NOT DONE: added one, the other has no date."); } };
+    expect(await w.states(await w.go(step("a", "change"), step("b", "change", ["a"])))).toEqual({ a: "failed", b: "skipped" });
+    expect(w.notes[0]!.text).toContain("only partly done. added one");
+  });
+
+  it("changes nothing after a step only their own tap finishes, but still looks", async () => {
+    w.does = { a: async () => answer("Your usual, ready.", { order: { order: "card" } }) };
+    const id = await w.go(step("a", "change"), step("b", "change", ["a"]), step("c", "look", ["a"]));
+    expect(await w.states(id)).toEqual({ a: "done", b: "skipped", c: "done" });
+    expect(w.notes[0]!.extra).toMatchObject({ did: { order: "card" } });
+    expect(w.notes[0]!.text).toContain("still needs your tap");
+  });
+});
+
+describe("a step that needs a site", () => {
+  const lacking = async () => answer("NOT DONE: this needs a grocery site.", { opens: [NEED("blinkit.com"), NEED("zeptonow.com")] });
+
+  it("asks once with the sites to pick from, and goes on by itself once one is signed in to", async () => {
+    let on = false;
+    w.does = { a: async () => (on ? answer("Milk, twice a week") : lacking()) };
+    const id = await w.go(step("a", "look"), step("b", "change", ["a"]));
+    expect(await w.states(id)).toEqual({ a: "needs", b: "todo" });
+    expect(w.notes).toHaveLength(1);
+    expect(w.notes[0]!.extra).toMatchObject({ opens: [NEED("blinkit.com"), NEED("zeptonow.com")], did: { errand: id } });
+    expect(w.notes[0]!.text).toMatch(/Pick one below and I'll carry on by myself/);
+    expect(w.pushes.map((p) => p.kind)).toEqual(["errand_needs"]);
+    w.now += 10 * 60_000; await w.e.tick(); await w.e.idle();
+    expect(w.notes).toHaveLength(1);
+    expect(await w.e.given("u1", { kind: "site", ref: "irctc.co.in" })).toBe(false);
+    on = true;
+    expect(await w.e.given("u1", { kind: "site", ref: "zeptonow.com" })).toBe(true);
+    await w.e.idle();
+    expect(await w.states(id)).toEqual({ a: "done", b: "done" });
+    expect(w.pushes.map((p) => p.kind)).toEqual(["errand_needs", "errand_done"]);
+  });
+
+  it("never asks twice for the same, and gives up after a day", async () => {
+    w.does = { a: lacking };
+    const id = await w.go(step("a", "change"), step("z", "look"));
+    await w.e.given("u1", { kind: "site", ref: "blinkit.com" }); await w.e.idle();
+    expect(await w.states(id)).toEqual({ a: "failed", z: "done" });
+    expect(w.notes).toHaveLength(2);
+    w = new World(); w.does = { a: lacking };
+    const other = await w.go(step("a", "change"), step("b", "change", ["a"]));
+    w.now += YES_MS + 1; await w.e.tick(); await w.e.idle();
+    expect(await w.states(other)).toEqual({ a: "declined", b: "skipped" });
+    expect(w.notes[1]!.text).toContain("It waited a day for something to be connected.");
+  });
+
+  it("does not wait when the answer was there all the same", async () => {
+    w.does = { a: async () => answer("Two shops near you have it.", { opens: [NEED("blinkit.com")] }) };
+    expect(await w.states(await w.go(step("a", "look"), step("z", "look")))).toEqual({ a: "done", z: "done" });
   });
 });

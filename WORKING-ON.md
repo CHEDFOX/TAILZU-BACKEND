@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 23 Dec: THE RIGHT SITES OFFERED INSIDE AN ASK, SERVER ONLY (Facebook on the phone needs an app update)
+
+An ask that needs a site nobody connected offers up to three from the directory with a Connect button each. It opens the site's own
+sign-in page in the app, and the ask goes on by itself after (`sites/offer.ts`, docs/sites.md "Offered inside an ask"). A job waits a
+day for one, and a step that could not be done now stops what follows it. "Continue with Facebook" opens in the app too, on a phone
+that says `SiteViewSocial`. No migration. Not yet tried with real models or on a real phone.
+
+Holds: `tulmi/src/sites/{offer,whereabouts,panel,phone}.ts`, `screens/sites.ts` (`phoneSignIn`), `botsBots/{needs,talkResume}.ts`,
+`bots/tools.ts` (`site_connect`), `errands/`, tests site-offer / site-social-hosts. Remove this item when it lands.
+
 ## 23 Dec: ONE ASK BECOMES A JOB X0 DOES BY ITSELF, SERVER ONLY (no app update)
 
 Talk takes a message that needs several things done, plans it once, answers "On it", works through the steps by itself and says once

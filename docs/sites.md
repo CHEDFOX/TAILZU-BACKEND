@@ -556,7 +556,10 @@ the panel is only what an older build gets.
 **The sign-in is the site's own page, on their phone.** `bots.site.signin` draws a `SiteView` (shared/types/sdui.ts
 3e) at the catalog's `signIn` address: full size, their own keyboard, the SMS code filling itself in. Unlike
 LiveView this WebView *keeps* what the site sets, so they stay signed in there the way any browser does. It may go
-only to the site and the sign-ins it hands off to (`SIGN_IN_HANDOFFS`: Google, Apple), and the host is always shown.
+only to the site and the sign-ins it hands off to (`SIGN_IN_HANDOFFS`: Google, Apple; and `FACEBOOK_HANDOFFS` on the
+window and on a phone that declares `SiteViewSocial`), and the host is always shown. Everything on it is theirs to do: the
+password, the code, the choice of account. Google refuses sign-ins inside some apps, and Facebook does on Android; the site's
+email or phone sign-in still works there.
 
 **It always lands on the sign-in.** The catalog's address is only a start. The phone looks at the page every two
 seconds (`phone.ts` `PAGE_SHAPE`); if it is not a sign-in, it presses the site's own "Sign in" (`FIND_LOGIN`), and
@@ -583,6 +586,21 @@ by the route; the most a lying page can do is fake a read of itself for the one 
 
 **Disconnect** (in Connected apps) removes the fact here; the account's session is removed with it, on every device
 (below). The site's own sign-in stays in a device's WebView until they sign out on the site, as in any browser.
+
+## Offered inside an ask
+
+"Get me milk and eggs" from somebody with no grocery site connected is answered with the sites that would do it, to connect there and
+then (`src/sites/offer.ts`; the bot's tool is `site_connect`). At most three, the nearest first: the ones the person named, else the
+directory's for that kind of thing in their country. One they already have is used, and nothing is offered.
+
+**Only the directory.** The model gives a name or what it is for, never an address, so nothing a page or a message says can send a
+person to sign in at a host nobody checked. Something the directory has no site for (a plumber) gets no offer.
+
+**Where they are** is the phone's region, else its clock (`src/sites/whereabouts.ts`, remembered while the server runs, never
+written down). Not the phone's location.
+
+Connecting is a need like any other (`x0-need:site:<host>`, docs/talk-door.md 6g): after the sign-in the screen goes back, and the ask is
+picked up by itself. Any of the sites offered will do. A job that needs one waits up to a day and then goes on (docs/errands.md 2).
 
 ## The sign-in is the account's
 

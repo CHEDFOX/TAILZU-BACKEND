@@ -1354,6 +1354,11 @@ export const SITE_VIEW_SESSION = "SiteViewSession";
  * opens about:blank without trouble, and the window, whose site view is its own, on either name.
  */
 export const SITE_VIEW_SESSION_2 = "SiteViewSession2";
+/**
+ * A build whose sign-in may hand off to Facebook's sign-in too (www.facebook.com, m.facebook.com). A phone without it draws nothing at all when `hosts` names Facebook, so it is sent only Google's and Apple's. The window
+ * holds no list of its own and has always taken whatever hosts it was sent.
+ */
+export const SITE_VIEW_SOCIAL = "SiteViewSocial";
 
 /** One cookie of a site's session, as the site view holds it (expires: seconds since epoch; absent = a session cookie, still kept and handed over). */
 export interface SiteCookie {

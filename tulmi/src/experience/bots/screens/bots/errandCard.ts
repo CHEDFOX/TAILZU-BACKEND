@@ -9,7 +9,7 @@ import type { Mark } from "../../kit.js";
 import { clockAt, dayName, dayOf } from "../../../../calendar/words.js";
 
 const MARK: Record<ErrandView["steps"][number]["state"], Mark> = {
-  todo: "waiting", doing: "working", asking: "needs", done: "done", failed: "failed", declined: "failed", unsure: "failed", skipped: "failed",
+  todo: "waiting", doing: "working", asking: "needs", needs: "needs", done: "done", failed: "failed", declined: "failed", unsure: "failed", skipped: "failed",
 };
 const toast = (message: string, error = false) => ({ kind: "toast" as const, message, ...(error ? { tone: "error" as const } : {}) });
 
@@ -21,8 +21,8 @@ export function errandCard(ctx: BotsCtx, e: ErrandView): Node {
   };
   const steps = e.steps.map((s) => row([
     statusMark(s.state === "todo" && !working ? "failed" : MARK[s.state], { still: !working }),
-    text(s.title, { size: 14, lineHeight: 19, style: { flexShrink: 1 }, ...(s.state === "done" || s.state === "doing" || s.state === "asking" ? {} : { color: C.meta }) }),
-    ...(s.at ? [grow(), meta(when(s.at), { size: 12 })] : working && s.state === "asking" ? [grow(), meta("Needs your yes", { size: 12 })] : []),
+    text(s.title, { size: 14, lineHeight: 19, style: { flexShrink: 1 }, ...(s.state === "done" || s.state === "doing" || s.state === "asking" || s.state === "needs" ? {} : { color: C.meta }) }),
+    ...(s.at ? [grow(), meta(when(s.at), { size: 12 })] : working && s.state === "asking" ? [grow(), meta("Needs your yes", { size: 12 })] : working && s.state === "needs" ? [grow(), meta("Needs connecting", { size: 12 })] : []),
   ], { gap: 10, alignItems: "center" }));
   const fail = toast("Couldn't do that. Try again.", true);
   const buttons = working ? [

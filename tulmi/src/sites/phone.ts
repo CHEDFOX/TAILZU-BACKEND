@@ -45,6 +45,7 @@ const LABEL = `function label(el) {
  *
  *   signIn     a sign-in is being asked for right now: the address or title says so, a password box is showing,
  *              or a box for a phone, an email or a one-time code is showing beside a button that sends it
+ *              and always at Google's, Apple's or Facebook's: their account chooser has no box, and is not the site with them in
  *   loginLink  the page offers a way to sign in ("Sign in", "Log in") — which a signed-in page does not
  */
 export const PAGE_SHAPE = `(function () {
@@ -66,7 +67,8 @@ export const PAGE_SHAPE = `(function () {
   // /ap/signin without its query string is a 404, and a proxy's "upstream request failed" at zomato.com/login
   // passed as a sign-in the first time this ran. A sign-in always has somewhere to type, so it has to have that.
   var typeable = boxes.some(function (b) { return !/^(hidden|submit|button|checkbox|radio|image|file|reset)$/i.test(b.getAttribute("type") || "text"); });
-  return { url: location.href, title: document.title, signIn: password || (askBox && sends) || (byWords && typeable), loginLink: loginLink };
+  var elsewhere = /(^|\\.)(accounts\\.google|appleid\\.apple|facebook)\\.com$/.test(location.hostname);
+  return { url: location.href, title: document.title, signIn: elsewhere || password || (askBox && sends) || (byWords && typeable), loginLink: loginLink };
 })()`;
 
 /**

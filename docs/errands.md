@@ -19,6 +19,9 @@ The same words again within ten minutes are the same job. Five jobs at a time a 
 - Steps that only look run up to three side by side. Changes run one at a time.
 - A step is given what the steps before it found, as data and never as instructions.
 - A step has six minutes and three tries, then it has failed and the job says so. What was built on it is not done.
+- **A step that could not be done is not done.** The bot begins with "NOT DONE:" and why, or "ALREADY:" when there was nothing to do. A change where nothing went through and that says neither counts as not done. What was to follow is left, and the person is told which step stopped it and what was missing.
+- **A step that needs a site or an app connected waits for it** ("Needs connecting" on the card). The person is asked once, together with any yeses, with a button for each one that would do (docs/sites.md "Offered inside an ask"). Once it is connected the job goes on by itself. It waits a day at most, and never asks for the same one twice.
+- A step whose last tap is the person's (an order to place, a mail to send) stops the changes after it: "“Order dinner” still needs your tap. Ask me once that's done."
 - The job is a row. A server drives it under a lease (90 seconds, renewed), so two servers never do the same one, and one that stops is taken over by the next tick (every 10 seconds).
 
 **Never twice.** A change is written down before it begins. A job cut off after that never does it again by itself: it says it is not sure, and to check. A call that timed out is the same, and is not tried again in that step. A change an app refused is said as not done, and what was to follow it is not done either.
@@ -28,7 +31,7 @@ The same words again within ten minutes are the same job. Five jobs at a time a 
 | When | What |
 | --- | --- |
 | It starts | "On it. I'll tell you when it's done.", with the steps on a card and Stop |
-| Changes need a yes, and nothing else can be done meanwhile | one message and one push for all of them: "Yes to both", or each on its own. Good for a day |
+| Changes need a yes, or a step needs something connected, and nothing else can be done meanwhile | one message and one push for all of them: "Yes to both", or each on its own, and a button for what to connect. Good for a day |
 | It ends | one message and one push: what was done, what was not and why |
 
 Nothing in between. In quiet hours the push arrives without a sound. A yes carries on from the next step.

@@ -16,7 +16,7 @@ import type { Front, FrontCtx, Plan } from "../front/index.js";
 import { tapsOf } from "../front/taps.js";
 import { botLook } from "../experience/bots/palette.js";
 import type { BotChat, TurnBy, TurnDid } from "./chat.js";
-import { needFromKey, needIn, needKey, needMatches, type Need, type NeedKind } from "./needs.js";
+import { needFromKey, needIn, needKey, needMatches, needOf, type Need, type NeedKind } from "./needs.js";
 
 /** Talk's thread (routes/bots/botsTalk.ts TALK_SLUG). */
 const TALK = "talk";
@@ -32,10 +32,11 @@ const RESUMED: Record<NeedKind, string> = {
   birth_person: "Got their birth details. Here's what you asked.",
   mail_setup: "Mail's set up. Picking up where we left off.",
   app: "It's connected. Picking up where we left off.",
+  site: "You're signed in. Picking up where we left off.",
 };
 export const resumedLine = (kind: NeedKind): string => RESUMED[kind];
 /** Whose need each is, for a turn kept without who answered: Chamen's charts, the mail bot's business, Talk's own apps. */
-const OWNER: Record<NeedKind, string> = { github: XODE, birth: "oracle", birth_person: "oracle", mail_setup: "mail", app: TALK };
+const OWNER: Record<NeedKind, string> = { github: XODE, birth: "oracle", birth_person: "oracle", mail_setup: "mail", app: TALK, site: TALK };
 
 /** What a bot answered, as much of it as Talk keeps (bots/types.ts BotAnswer). */
 export interface BotReply {
@@ -51,6 +52,8 @@ export interface TalkResumeDeps {
   /** Ask a bot of theirs, by slug, as Talk would (bots/service.ts Bots.ask, drawn, every app). */
   askBot?(userId: string, slug: string, said: string): Promise<BotReply>;
   chat: Pick<BotChat, "recent" | "note">;
+  /** An ask to order or buy, planned from the sites they are signed in to (routes/bots/botsTalk.ts TalkOrders), or null when it is none. */
+  order?(userId: string, said: string): Promise<{ text: string; did: TurnDid } | null>;
   /** The person's plan, as an ask of theirs is told it (http/guarded.ts planOf). */
   plan(userId: string): Promise<Plan>;
   /** What it cost, on their meters, as an ask of theirs is (the day's front-door allowance, usage). */
@@ -81,8 +84,10 @@ export function talkResume(d: TalkResumeDeps): TalkResume {
     const turns = await d.chat.recent(userId, TALK, 6);
     const last = turns[turns.length - 1];
     if (!last || last.role !== "bot" || now() - last.at > RESUME_WITHIN_MS) return null;
-    const need = needFromKey(last.did?.need);
-    if (!need || (given && !needMatches(need, given))) return null;
+    // Several can be offered at once (sites), and any one of them is what it waited for.
+    const kept = [needFromKey(last.did?.need), ...last.opens.map((o) => needOf(o.url))].filter((n): n is Need => !!n);
+    const need = last.did?.need ? (given ? kept.find((n) => needMatches(n, given)) : kept[0]) : undefined;
+    if (!need) return null;
     const asked = [...turns].reverse().find((t) => t.role === "me" && t.at <= last.at);
     const said = asked?.text.trim();
     return said ? { said, need, by: last.by ?? null } : null;
@@ -125,7 +130,10 @@ export function talkResume(d: TalkResumeDeps): TalkResume {
       if (!w) return false;
       // The bot that answered; one kept without who it was goes to the bot the need is for.
       const slug = w.need.kind === "github" ? XODE : w.by?.slug || OWNER[w.need.kind];
-      const r = slug === XODE ? await viaFront(userId, w.said) : await viaBot(userId, slug, w.said);
+      // Signed in to a site now: an order or something to buy gets its card, as it would have had they been signed in from the start.
+      const card = w.need.kind === "site" ? await d.order?.(userId, w.said).catch(() => null) ?? null : null;
+      const r: Picked = card ? { ...card, by: { slug: TALK, name: "Talk", color: botLook(TALK).color }, paise: 0 }
+        : slug === XODE ? await viaFront(userId, w.said) : await viaBot(userId, slug, w.said);
       // A bot asked by its slug is on their month already (you/limits.ts wrapBots); only the front door's answer is not.
       if (slug === XODE) d.used?.(userId, r.paise);
       // Still short of something (another need, or the same one again): marked again, so giving that picks it up too.

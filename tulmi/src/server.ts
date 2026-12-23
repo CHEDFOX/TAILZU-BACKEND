@@ -81,6 +81,8 @@ import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
 import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
+import { orderDid } from "./sites/history/token.js";
+import { whereOf } from "./sites/whereabouts.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
 import { historyStore } from "./sites/history/store.js";
@@ -646,17 +648,25 @@ if (botsParts.chat) {
       const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, ctx: { attachments: [], recent: [], mode: "text" } });
       return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), paise: a.paise };
     },
+    order: async (userId, said) => {
+      const p = await talkOrders?.plan(userId, said, whereOf(userId).tz ?? 330, { phone: true });
+      return p ? { text: p.line, did: orderDid(p) } : null;
+    },
     used: (userId, paise) => {
       frontDoor?.guard.daily.add(userId, paise);
       you.spending.record(userId, "tailzu", paise);
     },
   });
   const resumer = talkResumer;
-  onNeedMet((userId, given) => { void resumer.met(userId, given).catch(() => false); });
+  // A job that waited for it goes on (src/errands); otherwise the ask that did.
+  onNeedMet((userId, given) => {
+    void (async () => { if (!(await errands?.given(userId, given).catch(() => false))) await resumer.met(userId, given); })().catch(() => undefined);
+  });
 }
 // JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md): a message in Talk that is several things to do is planned, done in the background and
 // told about once. Off unless ERRANDS is true (migration 0145). Every ten seconds the ones that are due go on, on whichever server takes them.
 const errands = createErrands({
+  orders: () => talkOrders, sites: () => botSites,
   bots, connectors, chat: botsParts.chat, by: TALK_BY, spending: you.spending, publish: livePublish, log: app.log,
   push: async (userId, msg) => { await pushEngine()?.notify(userId, msg as Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1]); },
 });

@@ -55,7 +55,7 @@ import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
 import type { Book } from "../../book/index.js";
 import type { OrderOption } from "../../sites/history/types.js";
-import { orderToken } from "../../sites/history/token.js";
+import { orderDid } from "../../sites/history/token.js";
 import { readOrderAsk } from "../../sites/history/ask.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
@@ -460,8 +460,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           }
         }
         if (plan) {
-          const did: TurnDid = plan.research ? { research: plan.research }
-            : plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
+          const did: TurnDid = orderDid(plan);
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
             said, text: plan.line, by: ORDER_BY, did,
             ...(read.forName ? { forName: read.forName } : {}),

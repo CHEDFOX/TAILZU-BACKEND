@@ -5,6 +5,7 @@
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import { CONNECT_GITHUB_URL_OLD } from "../../../../front/types.js";
 import { needOf, type Need } from "../../../../botsBots/needs.js";
+import { catalogSite } from "../../../../sites/catalog.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
@@ -285,6 +286,7 @@ export function inDrawing(items: readonly string[], drawn: string): boolean {
  *   birth_person  Chamen's page; for someone not added yet, with Add someone open and the name they used in it ("Add <name>")
  *   mail_setup    the mail bot's page, whose first card sets up a business and its address
  *   app           that app's Connect screen (the apps, when it names none)
+ *   site          that site's sign-in, which comes back to where they were (the sites, for one no longer in the directory)
  */
 export function needAction(n: Need, label = ""): ActionRef {
   switch (n.kind) {
@@ -298,6 +300,10 @@ export function needAction(n: Need, label = ""): ActionRef {
     // Straight to the card that sets up a business and its address (mailCards.ts, add=1), not the page above it.
     case "mail_setup": return open(SCREENS.bot, { slug: "mail", add: "1" });
     case "app": return n.ref ? open(SCREENS.appConnect, { id: n.ref }) : open(SCREENS.apps);
+    case "site": {
+      const site = n.ref ? catalogSite(n.ref) : undefined;
+      return site ? open(SCREENS.sitePanel, { url: site.signIn, back: "1" }) : open(SCREENS.sites);
+    }
   }
 }
 

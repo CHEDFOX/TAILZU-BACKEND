@@ -30,6 +30,10 @@
  * gave the bot that is not connected yet has no tools, and the bot is told so it can say how to connect it.
  */
 import { PLACE_NAMES, placesFrom } from "../sites/map.js";
+import { mayUseCloudBrowser } from "../sites/gate.js";
+import { siteButton, sitesFor } from "../sites/offer.js";
+import { countryName, countryFor } from "../sites/whereabouts.js";
+import { needOf } from "../botsBots/needs.js";
 import { neutral } from "./prompt.js";
 import { madeTools } from "./blueprint/tools.js";
 import type { ArtifactService } from "../artifacts/service.js";
@@ -177,6 +181,24 @@ export const SITE_ABOUT_TOOL: ToolDef = {
   },
 };
 
+/** Offering a site to sign in to, for an ask that needs one (src/sites/offer.ts). Names only: the directory decides the address. */
+const siteConnectTool = (country: string | undefined): ToolDef => ({
+  name: "site_connect",
+  description:
+    "Offer them the sites that can do what they asked, when it needs a site they are not signed in to in X0 (groceries, a cab, a train, a film, "
+    + "medicines, a parcel, a bill, an order they made there) and no connected app, signed-in site or other tool does it. Buttons to connect "
+    + "go under your answer, and once they sign in X0 picks the ask up by itself. sites: up to 3 real sites people "
+    + `${country ? `in ${country} ` : "there "}use for exactly this, the most fitting first; only the one they named, when they named one. kind: what it is for, in one or two English words. `
+    + "Not for something you can answer or do without a site.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["kind"],
+    properties: {
+      sites: { type: "array", maxItems: 3, items: { type: "string" }, description: "Names of sites (\"Blinkit\"), never addresses." },
+      kind: { type: "string", description: "What it is for: \"groceries\", \"cab\", \"train tickets\"." },
+    },
+  },
+});
+
 /** A site's words made safe to repeat to a model: one line, our fences broken, at most `max` characters. */
 function aboutText(s: unknown, max: number): string {
   if (typeof s !== "string") return "";
@@ -217,7 +239,7 @@ export function aboutLine(a: SiteAbout, now: number, full = true): string {
 
 /** The tools that only read, for a background job's step that may only look. An app's own are judged one call at a time (connectors/tasks.ts). */
 const LOOKS: ReadonlySet<string> = new Set([
-  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "rows_list",
+  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "site_connect", "rows_list",
   ...Object.values(EVERYDAY_TOOLS).map((t) => t.name), "find_places", "place_details",
 ]);
 
@@ -522,6 +544,24 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         return { content: typeof m === "string" && m ? m : "Couldn't watch that page.", ok: false };
       }
     });
+    // Only for somebody who can connect one (sites/gate.ts).
+    if (mayUseCloudBrowser(userId)) {
+      const cc = countryFor(userId, env.tz);
+      const connect = siteConnectTool(cc ? countryName(cc) : undefined);
+      defs.push(connect);
+      handlers.set(connect.name, async (a) => {
+        const names = Array.isArray(a.sites) ? a.sites.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)) : [];
+        const snap = await sitesNow.snapshot(userId).catch(() => null);
+        const { have, offer } = sitesFor({
+          names, ...(typeof a.kind === "string" ? { kind: a.kind.slice(0, 60) } : {}), ...(cc ? { cc } : {}),
+          signedIn: (snap?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => l.site),
+        });
+        if (have.length) return { content: `They are already signed in to ${have.map((e) => e.name).join(", ")}: use what X0 knows of it. Nothing was offered.`, ok: true };
+        if (!offer.length) return { content: "No site X0 can sign in to does this. Say so, and help without one as far as you can.", ok: true };
+        env.record.opens = [...env.record.opens.filter((o) => needOf(o.url)?.kind !== "site"), ...offer.map(siteButton)];
+        return { content: `Buttons to connect ${offer.map((e) => e.name).join(", ")} are under your answer. In one short line say what connecting ${offer.length > 1 ? "one of them" : "it"} is for; X0 carries on by itself after that. It has not been done yet.`, ok: true };
+      });
+    }
     defs.push(SITE_PLACES_TOOL);
     handlers.set(SITE_PLACES_TOOL.name, async (a) => {
       const site = typeof a.site === "string" ? a.site.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "") : "";

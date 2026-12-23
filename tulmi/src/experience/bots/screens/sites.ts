@@ -12,7 +12,7 @@
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteView, col, divider, emptyState, icon, liveView, meta,
+  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteSocial, canSiteView, col, divider, emptyState, icon, liveView, meta,
   listCard, page, row, SCREENS, sectionLabel, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
@@ -21,10 +21,11 @@ import {
   loadPanel, loadSites, panelOrigin, signOutPath, sitesOn,
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
-import { SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
 import { rowLine } from "../../../sites/find.js";
 import { siteIconNode } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
+import { countryName } from "../../../sites/whereabouts.js";
 import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
@@ -167,16 +168,6 @@ function suggestedBlock(sites: readonly SiteEntry[], connected: ReadonlySet<stri
   } as Node;
 }
 
-/** "IN" → "India", in English, for the line over the list; a code the runtime cannot name says nothing. */
-function countryName(cc: string): string | undefined {
-  try {
-    const n = new Intl.DisplayNames(["en"], { type: "region" }).of(cc);
-    return n && n !== cc ? n : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * CONNECT ANY SITE: BY ITS NAME, OR BY ITS ADDRESS (src/sites/find.ts).
  *
@@ -277,7 +268,8 @@ const SCRIPTS = { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: READ_PAGE };
 
 /**
  * THE SITE'S OWN SIGN-IN, ON THEIR PHONE. The page is the site's, full size, with their keyboard and their SMS code
- * filling itself in; the WebView keeps what the site sets, so they stay signed in there. When the phone sees the
+ * filling itself in; Google's, Apple's and Facebook's sign-ins open in this same view. The WebView keeps what the site
+ * sets, so they stay signed in there. When the phone sees the
  * sign-in give way to a signed-in page it tells us the host — that, and nothing else, is what "connected" is here.
  *
  * Any public site over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
@@ -293,7 +285,8 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
   const name = entry?.name ?? site;
   // Their first reads of the site start at once, on its own page (screens/sites/forYou.ts).
   const connected = call("POST", `${SITES_API}/connected`, { site }, {
-    ok: seq(toast(`${name} added`), { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
+    // Connected from an answer that needed it (bots/parts.ts needAction): back to it, where the ask is already being picked up.
+    ok: seq(toast(`${name} added`), ctx.params.back ? { kind: "navigateBack" } : { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
   return page(ctx, {
@@ -301,7 +294,7 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
     body: [
       siteView({
         mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
-        hosts: [site, ...SIGN_IN_HANDOFFS], scripts: SCRIPTS,
+        hosts: [site, ...SIGN_IN_HANDOFFS, ...(canSiteSocial(ctx) ? FACEBOOK_HANDOFFS : [])], scripts: SCRIPTS,
       }, { ctx, onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
     ],
     back: back(),

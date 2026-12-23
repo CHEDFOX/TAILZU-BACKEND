@@ -2,7 +2,8 @@
  * WHAT A JOB CAN DO NOW, from its steps alone (no clock, no store, no model of its own).
  *
  * Steps that only look go side by side; what changes something goes one at a time, in the order planned. A step begins once every step it
- * needs has ended well. One whose need did not happen is skipped, and says so: nothing is sent or booked on half an answer.
+ * needs has ended well. One whose need did not happen is skipped, and says so: nothing is sent or booked on half an answer. Nor is anything
+ * changed after a step that only the person's own tap finishes (a payment, an order).
  */
 import { OVER, type Errand, type Step } from "./types.js";
 
@@ -14,10 +15,12 @@ export function skipUnmet(steps: Step[]): void {
     again = false;
     for (const s of steps) {
       if (s.state !== "todo") continue;
-      const lost = s.after.map((id) => steps.find((x) => x.id === id)).find((n) => n && OVER.has(n.state) && n.state !== "done");
-      if (!lost) continue;
+      const needs = s.after.map((id) => steps.find((x) => x.id === id)!);
+      const lost = needs.find((n) => OVER.has(n.state) && n.state !== "done");
+      const theirs = s.does === "look" ? undefined : needs.find((n) => n.tap);
+      if (!lost && !theirs) continue;
       s.state = "skipped";
-      s.result = `It needed “${lost.title}” first.`;
+      s.result = lost ? `It needed “${lost.title}” first.` : `“${theirs!.title}” still needs your tap. Ask me once that's done.`;
       again = true;
     }
   }
