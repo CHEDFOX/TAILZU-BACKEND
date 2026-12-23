@@ -348,6 +348,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
         audioSeconds: result?.audioSeconds ?? 0, ms: Date.now() - t0,
         ...(image ? { picture: true, pictureBytes: image.data.length, region: step.picture?.region } : {}),
         ...(video ? { video: true, videoBytes: video.data.length, videoSeconds: step.video?.seconds, videoSound: step.video?.sound } : {}),
+        // What the device could show, and what was asked for: a question answered without a look it could have had is seen here.
+        ...(step.flow ? { can: step.flow.can ?? [] } : {}), ...(result?.asked ? { asked: result.asked } : {}),
         ...(result?.deep ? { deep: true } : {}),
         // The marks drawn, and the DRAW lines dropped (unreadable, at an id not
         // on this screen, at a picture place with no picture, past the cap): a

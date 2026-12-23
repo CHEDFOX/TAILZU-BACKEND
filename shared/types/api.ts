@@ -977,7 +977,8 @@ export interface AgentFlow {
    * moving: a few seconds of the window, clipSeconds long), "picture" (something drawn: one still), "none" (the words and the
    * screen's text will do). With "clip" or "picture" the step ends in `look`, and the device sends the SAME step again with
    * it; one the device cannot or may not send (the person said no, it went private) goes again with nothing, `can` empty,
-   * and is answered from the words. Only ever a kind the request offered in `flow.can`.
+   * and is answered from the words. Only ever a kind the request offered in `flow.can`. The planner may ask too (its LOOK): the
+   * event is then sent a second time in the step, the same but for `media`, just before the `look`.
    */
   media?: "clip" | "picture" | "none";
   /** With media "clip": how many seconds to record (1–30). */

@@ -321,7 +321,8 @@ export function readStepRequest(
   }
   const job = readJob(o.job);
   if (job) req.job = job;
-  const flow = readFlowAsk(o.flow, hasImage || hasVideo);
+  // Beside a picture sent to act on (an app worked by looking), a clip may still be offered.
+  const flow = readFlowAsk(o.flow, hasImage || hasVideo, hasImage && !hasVideo && readPictureInfo(o.picture).act === true);
   if (flow) req.flow = flow;
   // The whole page, at a run's first step only and not with a picture or a clip: cut, never refused (talk/page.ts), its URLs without their tails.
   if (o.step === 0 && !hasImage && !hasVideo) {
@@ -349,14 +350,15 @@ export function readJob(v: unknown): AgentJob | null {
 /**
  * What the device says about flow instructions (AgentFlowAsk): the version it obeys, a whole number from 1 (anything else
  * is no flow at all, and the step is answered as it always was), and what it could show if asked to look, only the two
- * kinds there are, each once. A step that already carries a picture or a clip offers nothing more: it has shown what it has.
+ * kinds there are, each once. A step that already carries a picture or a clip offers nothing more: it has shown what it has;
+ * but for a clip (`clipToo`), beside the picture an app worked by looking is always sent with.
  */
-export function readFlowAsk(v: unknown, carriesMedia = false): AgentFlowAsk | null {
+export function readFlowAsk(v: unknown, carriesMedia = false, clipToo = false): AgentFlowAsk | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   if (typeof o.v !== "number" || !Number.isInteger(o.v) || o.v < 1 || o.v > 999) return null;
-  const can = !carriesMedia && Array.isArray(o.can)
-    ? [...new Set(o.can.filter((c): c is "picture" | "clip" => c === "picture" || c === "clip"))]
+  const can = (!carriesMedia || clipToo) && Array.isArray(o.can)
+    ? [...new Set(o.can.filter((c): c is "picture" | "clip" => (c === "picture" && !carriesMedia) || c === "clip"))]
     : [];
   return can.length ? { v: o.v, can } : { v: o.v };
 }

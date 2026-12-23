@@ -8,7 +8,9 @@
  *
  * Media is decided by readable word rules, ported from the desktop (resolver.js isVisualQuestion, run/video.js
  * wantsClip): a question about something MOVING in a player, or naming a video, is a clip; one about something DRAWN
- * (an equation, a chart, "what's this?") is a picture; anything else, and every order, is answered from the words.
+ * (an equation, a chart, "what's this?") is a picture. wantsSight is wider than those two: "look at my screen", how a
+ * thing looks, a thing that flickers, "and the other one?" after a picture. Anything else, and every order, goes to the
+ * planner with the words, which is told it has seen nothing yet and may still ask to look (prompt.ts sightNote).
  * The window's title never comes here, so a player is known by the app's label ("VLC", "Chrome: YouTube").
  */
 import type { AgentFlow, AgentStepRequest } from "../../../shared/types/api.js";
@@ -24,6 +26,8 @@ export interface FlowPolicy {
   trustCommands: boolean;
   /** Ask the device for a clip or a picture when the words want one. */
   media: boolean;
+  /** Look whenever the question is about how the screen looks (wantsSight), not only at a named picture or video. */
+  sight: boolean;
   clipSeconds: number;
   players: readonly string[];
   /** "" leaves it to the device. */
@@ -40,7 +44,7 @@ const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
 export function flowPolicy(cfg: {
   AGENT_FLOW_LISTEN_AFTER: string; AGENT_FLOW_IDLE_MS: number; AGENT_FLOW_TRUST_COMMANDS: boolean;
-  AGENT_FLOW_MEDIA: boolean; AGENT_FLOW_CLIP_SECONDS: number; AGENT_FLOW_VIDEO_APPS: string; AGENT_FLOW_ASK_REPLY_MIC: string;
+  AGENT_FLOW_MEDIA: boolean; AGENT_FLOW_SIGHT: boolean; AGENT_FLOW_CLIP_SECONDS: number; AGENT_FLOW_VIDEO_APPS: string; AGENT_FLOW_ASK_REPLY_MIC: string;
 }): FlowPolicy {
   const mic = cfg.AGENT_FLOW_ASK_REPLY_MIC;
   return {
@@ -48,6 +52,7 @@ export function flowPolicy(cfg: {
     idleMs: cfg.AGENT_FLOW_IDLE_MS,
     trustCommands: cfg.AGENT_FLOW_TRUST_COMMANDS,
     media: cfg.AGENT_FLOW_MEDIA,
+    sight: cfg.AGENT_FLOW_SIGHT,
     clipSeconds: cfg.AGENT_FLOW_CLIP_SECONDS,
     players: cfg.AGENT_FLOW_VIDEO_APPS.trim() ? list(cfg.AGENT_FLOW_VIDEO_APPS) : PLAYERS,
     askReplyMic: mic === "open" || mic === "key" ? mic : "",
@@ -114,6 +119,89 @@ export function wantsClip(said: string, app: string, names: string[] = [], playe
   return MOTION.test(clean) || isVisualQuestion(said, names);
 }
 
+// ---- a question only the eyes can answer ----------------------------------------------------------------------------
+
+/** "Look at my screen", "take a screenshot and tell me…", "what do you see on my screen", in any wording: always a look. */
+const SCREEN = "(?:my |the |this |our )?(?:whole |current )?(?:screen|display|monitor|desktop|window)";
+const LOOK_AT_IT = new RegExp([
+  `^(?:(?:take|have) a (?:quick |good |close |closer |proper )?look|look|see|view|check|describe|analy[sz]e)(?: at| on| closely at)? ${SCREEN}\\b`,
+  "^(?:(?:take|have) a (?:quick |good |close |closer |proper )?look|look|see)(?: at)?(?: (?:this|that|here|it|these|those))?(?: (?:and|then) (?:tell|say|explain|help|describe)\\b.*)?$",
+  "^(?:what's|whats|what is) (?:wrong|off|different|weird|missing) (?:here|with (?:this|that|it))$",
+  "\\b(?:take|grab|get|use|capture) (?:a |an |the )?(?:screen ?shot|screen ?grab|(?:picture|photo|image) of (?:my|the) screen)\\b.*\\b(?:tell|explain|describe|see|say|help|check|what|whats|why|how|read|analy[sz]e)\\b",
+  `\\b(?:what|whats|what's|anything|something)\\b.*\\b(?:on|in|with) ${SCREEN}(?: (?:now|right now|here))?$`,
+  "\\bscreen (?:pe|par|pr|mein|me|main)\\b.*\\b(?:kya|kaun|kaisa|kaisi|dikh\\w*)\\b", "\\bscreen (?:ko )?dekh", "\\b(?:ye|yeh|isko|ise|isse|idhar) dekh(?:o|iye|na|ke|kar)?\\b", "\\b(?:isme|is me|is mein|ismein) kya\\b",
+  "(?:स्क्रीन|फोटो|फ़ोटो|तस्वीर|चित्र).*(?:क्या|कौन|कैस|देख|दिख)", "(?:यह|ये|इसमें|इस में) (?:क्या|कौन)", "(?:इसे|यह|ये|इधर) देख",
+].join("|"), "u");
+/** The same, over some seconds. */
+const WATCH_IT = new RegExp(`^watch (?:this|that|it|${SCREEN}|closely|what|how)\\b|\\b(?:record|recording|film) (?:of )?${SCREEN}\\b.*\\b(?:tell|explain|describe|see|say|help|check|what|whats|why|how)\\b`);
+
+/** How something looks. Beside a word that points at the screen (POINTS_AT), so a question about colours in general is not one. */
+const APPEARANCE = new RegExp(`\\b(?:${[
+  "colou?rs?", "colou?red", "shades?", "highlighted", "layouts?", "align(?:ed|ment)", "mis-?aligned", "spacing", "gaps?", "overlap(?:s|ping)?", "cut off",
+  "fonts?", "typeface", "designs?", "slides?", "blurr?y", "pixelated", "crowded", "cluttered", "messy", "visible", "readable", "legible",
+  "squiggl(?:e|y)", "wavy", "wearing", "outfit", "dress", "shirt", "background", "shapes?", "pattern", "traffic", "which way",
+  "looks? (?:good|bad|ok|okay|right|wrong|nice|better|best|worse|weird|odd|off|strange|fine|like|clean|real|fake|broken|professional|too)", "looking (?:good|bad|at)",
+  "(?:kaisa|kaisi|kaise) (?:lag|dikh)\\w*", "rang",
+].join("|")})\\b(?!\\s+${UI_AFTER}\\b)`);
+const HOW_IT_LOOKS = /\b(?:how|does|do|did|which)\b.{0,60}\blooks?\b/;
+const COLOURED = /\b(?:this|that|these|those|it|here)\b.*\b(?:red|green|blue|yellow|orange|purple|pink|gr[ae]y|black|white|brown)\b/;
+const POINTS_AT = /\b(?:this|that|these|those|the|my|here|it|i|he|she|they|his|her|their|ye|yeh|is|iska|iski)\b/;
+/** "Who's the guy on the left", "what kind of plant is this", "what's this blue line". Not a thing the window says in words. */
+const IN_WORDS = "(?:app|application|site|website|page|file|folder|document|doc|error|code|function|language|word|message|email|setting|button|day|time|version)";
+const WHO_OR_WHAT = new RegExp([
+  "^(?:who|whos|who's)(?: is| are)? (?:this|that|these|those|he|she|they|the (?:guy|man|woman|lady|girl|boy|kid|person|people|actor|actress|player|character|one))\\b",
+  `^(?:what|which) (?!${IN_WORDS}\\b)(?:\\w+ ){1,5}(?:is|are) (?:this|that|these|those|it)$`,
+  "^(?:what's|whats|what is|what are) (?:this|that|these|those) (?:\\w+ ){0,3}(?:thing|line|mark|shape|dot|light|sign|circle|arrow|symbol|spot)s?\\b",
+  "^(?:which|what) (?:line|row|cell|column|slide|piece|card|tile)s? (?:am i|is highlighted|are highlighted|should i|do i|is selected|are selected)\\b",
+].join("|"));
+/** Something in a picture on the screen, which no list of controls can place. */
+const IN_A_PICTURE = /\bin (?:this|that|the|my) (?:picture|pic|image|photo|photograph|drawing|painting|map|diagram|chart|graph|scene)\b/;
+
+/** What only shows over time, in any app. */
+const MOVES = /\b(?:flicker\w*|glitch\w*|stutter\w*|jitter\w*|lag(?:s|gy|ging)|janky?|jumps|jumping|jumpy|flash(?:es|ing)|blink(?:s|ing)|shak(?:es|ing|y)|spinning|bouncing|keeps? (?:moving|scrolling|freezing|loading|reloading|changing)|smooth(?:ly)?|transitions?|loading\b.{0,24}\bstuck|is (?:it|this) (?:stuck|frozen|loading))\b/;
+/** …and what goes on in what plays (a player, a feed): besides MOTION. */
+const PLAYS = /\b(?:how (?:did|does|do|is) (?:he|she|they|it)|what(?:'s| is| did| does| are) (?:he|she|they|this guy|the guy) (?:just )?\w+|was (?:that|it) (?:an? |out|in|real)|who(?:'s| is) winning|who (?:won|scored)|follow what|what (?:just )?happened|(?:kya|kaun) .*\b(?:raha|rahi|rahe)\b)/;
+/** Feeds, where a film plays among words: only what goes on in it is a clip. */
+export const FEEDS: readonly string[] = ["Instagram", "Facebook", "Snapchat", "Hotstar", "JioCinema", "JioHotstar", "SonyLIV", "ZEE5", "Reddit"];
+/** Calls: a still, never a clip. Other people's voices are in it, and they were not asked. */
+export const CALLS: readonly string[] = ["Zoom", "Microsoft Teams", "Teams", "Google Meet", "Meet", "Webex", "FaceTime", "Skype"];
+
+/** A sentence that asks, though it does not open as one ("is my slide…", "was that a foul"), or says what is wrong ("this layout is broken"). */
+const ASKS = /^(?:is|are|isn't|was|were|am|has|have|does|do (?:they|these|those|we|you)|did|any|why|what|whats|who|whos|how|which|can|should|will|do i|follow)\b|\b(?:kya|kaun|kaunsa|kaisa|kaisi|kaise|kyun|kyu|kahan)\b|क्या|कैस|कौन|क्यों/u;
+const TELLS = /^(?:this|that|these|those|the|my|it|its|it's|something|everything|there(?:'s| is| are)?)\b/;
+/** …and then asks for something to be done: a task, which has eyes of its own. */
+const THEN_DO = /(?:\b(?:and|then|so)|[,;.])\s+(?:please\s+|can you\s+|then\s+)*(?:fix|change|make|click|press|tap|open|close|move|delete|remove|send|type|write|put|paste|fill|reply|post|add|edit|update|save|set|turn|go to|select|choose|replace|rename|resize|do it)\b|\b(?:fix|change|move|delete|remove|send|undo|replace) (?:it|this|that|them)$/;
+/** Goes on from the turn before: "and the left one?", "what about now". */
+const GOES_ON = /^(?:and|but|so|also|what about|how about|what else|aur)\b|\b(?:other|left|right|top|bottom|first|second|third|next|last|same) one\b|\b(?:now|again)$/;
+
+/**
+ * What to look at for this question: a clip, a picture, or "" when the words may do (the planner can still ask: prompt.ts sightNote).
+ * `before`: the question before it in this conversation, asked in the same app: one that goes on from a look is looked at too.
+ */
+export function wantsSight(said: string, app: string, names: string[] = [], players: readonly string[] = PLAYERS, before = ""): "clip" | "picture" | "" {
+  const clean = commandText(said, names).toLowerCase().replace(/[’‘]/g, "'").replace(/[?!.\s]+$/, "");
+  if (!clean) return "";
+  if (wantsClip(said, app, names, players)) return "clip";
+  if (isVisualQuestion(said, names)) return "picture";
+  if (THEN_DO.test(clean)) return "";
+  if (WATCH_IT.test(clean)) return "clip";
+  if (LOOK_AT_IT.test(clean)) return MOVES.test(clean) ? "clip" : "picture";
+  if (IN_A_PICTURE.test(clean) && !HOW_TO_DO.test(clean) && /^(?:where|wheres|where's|find|locate|point|show me|is|are|how many|can|do|does|spot|what|who|which)\b/.test(clean)) return "picture";
+  if (FIND_OR_ACT.test(clean) || HOW_TO_DO.test(clean) || (PUT_IT.test(clean) && modeOf(said, names) === "do")) return "";
+  const asks = modeOf(said, names) === "show" || ASKS.test(clean);
+  if (asks && (isPlayer(app, players) || isPlayer(app, FEEDS)) && (MOTION.test(clean) || PLAYS.test(clean))) return "clip";
+  if (asks && isPlayer(app, CALLS) && (MOTION.test(clean) || PLAYS.test(clean))) return "picture";
+  if ((asks || TELLS.test(clean)) && POINTS_AT.test(clean)) {
+    if (MOVES.test(clean)) return "clip";
+    if (APPEARANCE.test(clean) || HOW_IT_LOOKS.test(clean) || COLOURED.test(clean)) return "picture";
+  }
+  if (WHO_OR_WHAT.test(clean)) return "picture";
+  // (A noun a Hinglish question names: "ye photo kaisi hai"; or one not named first: "this icon what is it".)
+  if (asks && VISUAL_NOUN.test(clean) || (TELLS.test(clean) && /\b(?:what|why|who|which)\b/.test(clean) && VISUAL_NOUN.test(clean))) return "picture";
+  if (before && clean.split(/\s+/).length <= 9 && GOES_ON.test(clean) && wantsSight(before, app, names, players)) return "picture";
+  return "";
+}
+
 // ---- the decisions ---------------------------------------------------------------------------------------------------
 
 export interface FlowInput {
@@ -140,11 +228,19 @@ export function decideFlow(p: FlowPolicy, s: FlowInput): AgentFlow {
   // Only at a fresh question: once the run has acted, the screen is not the one the device pictured.
   const can = req.flow?.can ?? [];
   if (p.media && !s.media && !(req.history ?? []).some((t) => t.did)) {
-    if (can.includes("clip") && !req.privateWindow && wantsClip(s.said, req.app, s.names, p.players)) {
+    const last = req.thread?.at(-1);
+    const see = p.sight ? wantsSight(s.said, req.app, s.names, p.players, last && (!last.app || last.app === req.app) ? last.asked : "")
+      : wantsClip(s.said, req.app, s.names, p.players) ? "clip" : isVisualQuestion(s.said, s.names) ? "picture" : "";
+    if (see === "clip" && can.includes("clip") && !req.privateWindow) {
       flow.media = "clip";
       flow.clipSeconds = p.clipSeconds;
-    } else if (can.includes("picture") && isVisualQuestion(s.said, s.names)) flow.media = "picture";
+    } else if (can.includes("picture") && (see === "picture" || (see === "clip" && p.sight))) flow.media = "picture";   // (one still, where a clip cannot go)
     else flow.media = "none";
+  } else if (p.media && p.sight && s.mode === "show" && !req.privateWindow && can.includes("clip") && !(req.history ?? []).some((t) => t.did)
+    && wantsSight(s.said, req.app, s.names, p.players) === "clip") {
+    // An editor or a game, sent with a still to act on, and asked about what moves in it.
+    flow.media = "clip";
+    flow.clipSeconds = p.clipSeconds;
   }
   if (p.askReplyMic) flow.askReplyMic = p.askReplyMic;
   return flow;

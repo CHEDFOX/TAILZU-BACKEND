@@ -317,6 +317,9 @@ export function buildBootstrap(
           // rest the desktop kept built in (appLists.ts). "Add this" words are
           // only in the lists of a build that carries the screen with them.
           ...desktopLists({ addThis: deskAddThisOn(opts) }),
+          // This server says how a run goes (agent/flow.ts): the desktop leaves "a clip, a picture or the words" to it from the
+          // first question on, not only once it has seen a flow event.
+          ...(getConfig().AGENT_FLOW ? { "desktop.agent.flowFirst": true } : {}),
           // Nudj's notices on this computer while it is in use (the app
           // release, PLAN_V2_APP): only a build that shows them is told to.
           ...(opts.deskNotices === true && planOn("app") ? { "desktop.notices.enabled": true } : {}),

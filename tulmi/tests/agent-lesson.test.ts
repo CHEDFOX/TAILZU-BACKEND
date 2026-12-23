@@ -126,3 +126,10 @@ describe("a lesson on the board", () => {
     expect(sent.map((e) => e.t)).toEqual(["ui", "ui", "say"]);
   });
 });
+
+describe("something in front of them is looked at, not taught", () => {
+  it("the picture, diagram or video on their screen is no lesson; an idea still is", () => {
+    for (const q of ["explain the diagram", "explain what's happening in this video", "explain the equation on my screen", "explain the slide", "break down the chart in this picture"]) expect(wantsLesson(q), q).toBeNull();
+    for (const q of ["explain the equation of a circle", "explain the water cycle", "explain photosynthesis", "explain how the image sensor works"]) expect(wantsLesson(q), q).not.toBeNull();
+  });
+});

@@ -205,6 +205,19 @@ export function stuckOn(req: Pick<AgentStepRequest, "history">): boolean {
 export const LOOK_TO_ACT_NOTE = "When what you need to work is not in the screen list, LOOK: you are then shown the whole window and can click, drag and type anywhere in it, as they would.";
 
 /**
+ * TO A QUESTION ANSWERED FROM THE WORDS, on a device that could show the screen (AgentFlowAsk.can): the planner has a list of
+ * controls and no eyes, and answered about looks from the labels as if it had seen them. Told so, with the way to look; or, when
+ * nothing can be shown (the person said no, the screen could not be read), to say it could not look rather than guess.
+ */
+export function sightNote(can: ReadonlyArray<"picture" | "clip">): string {
+  if (!can.length) return "You cannot be shown their screen for this one: you have only the words and controls listed. If the answer depends on how something looks, say in a few words that you couldn't look, then what the list does tell. Never describe what you have not seen.";
+  return "You have not seen their screen yet: the list is its words and controls, with no colours, pictures, faces, layout or movement. You can look. "
+    + "When they ask you to look or see, when the answer depends on how anything looks, or when the list does not plainly hold it, write one line and nothing before it: LOOK <what> for a screenshot"
+    + (can.includes("clip") ? ", or LOOK CLIP <what> for a few seconds of recording when it is about something that moves, plays, changes or flickers. " : ". ")
+    + "Never say you cannot see their screen, and never guess what it looks like. What the words plainly answer needs no look.";
+}
+
+/**
  * MORE THAN ONE ACTION A STEP (a device that runs a batch): Tailzu's own line at the head of a do-step's message, so the
  * stable block and every other step pay nothing for it. It widens rule 1 for this step only.
  */

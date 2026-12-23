@@ -42,6 +42,8 @@ export function wantsLesson(said: string): string | null {
   if (topic.length < 3 || topic.length > 140) return null;
   // Something on their screen is the planner's, which can see it: "explain this", "explain the error", "how to fix it".
   if (/^(?:this|that|these|those|it|here|them|what'?s (?:on|in|here)|what i'?m|my |the (?:screen|page|window|error|code|email|mail|message|text|document|doc|file|tab|chart|graph|table|form|button|setting)s?\b|how to (?:use|do|fix|set|change|open|install|turn|get|make|send|find|close)\b)/.test(topic)) return null;
+  // "Explain the diagram", "what's happening in this video", "the equation on my screen": it is in front of them, to be looked at.
+  if (/^what'?s (?:happening|going on)\b|^(?:the )?(?:diagram|picture|photo|image|video|clip|movie|equation|formula|problem|question|meme|slide|drawing|map|logo|icon|screenshot|figure|animation|design|layout)s?$|\b(?:in|on) (?:this|that|my|the) (?:diagram|picture|photo|image|video|clip|movie|slide|screen|page|chart|graph|map|drawing|screenshot|figure|window)\b/.test(topic)) return null;
   return topic;
 }
 

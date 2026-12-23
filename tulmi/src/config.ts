@@ -497,6 +497,8 @@ const EnvSchema = z.object({
    *   IDLE_MS        how long the reopened microphone waits for words
    *   TRUST_COMMANDS a command with nothing that pays or deletes is their yes for its ordinary steps
    *   MEDIA          ask for a clip or a picture when the words want one; CLIP_SECONDS long
+   *   SIGHT          look for any question about how the screen looks (flow.ts wantsSight) and tell the planner it may ask to
+   *                  look or watch (prompt.ts sightNote); false: only a named picture or video, as it was
    *   VIDEO_APPS     comma-separated players a "what's happening?" is a clip in; empty is the built-in list
    *   ASK_REPLY_MIC  "open" or "key" for an ASK's answer; empty leaves it to the desktop
    */
@@ -505,6 +507,7 @@ const EnvSchema = z.object({
   AGENT_FLOW_IDLE_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
   AGENT_FLOW_TRUST_COMMANDS: bool(true),
   AGENT_FLOW_MEDIA: bool(true),
+  AGENT_FLOW_SIGHT: bool(true),
   AGENT_FLOW_CLIP_SECONDS: z.coerce.number().int().min(1).max(30).default(6),
   AGENT_FLOW_VIDEO_APPS: z.string().default(""),
   AGENT_FLOW_ASK_REPLY_MIC: z.enum(["", "open", "key"]).default(""),

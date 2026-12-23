@@ -53,13 +53,13 @@
  * twice is not going to the third time, and every try is a model call.
  */
 import { randomUUID } from "node:crypto";
-import type { AgentElement, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
+import type { AgentElement, AgentFlow, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
 import { emitLook, mightBeLook, parseLook, type LookRead } from "./look.js";
 import { aboutTheText, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type GrammarAction, type UiCommand } from "./grammar.js";
 import { teach, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
+import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
@@ -234,6 +234,8 @@ export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolv
 /** What the step did, for metering and the log. Never any of its text. */
 export interface StepResult {
   path: StepPath;
+  /** What the step asked to be shown, and who asked: "rule:picture" (flow.ts), "model:clip" (the planner's LOOK). */
+  asked?: string;
   mode?: "show" | "do";
   /** The model that answered, when one did. */
   model?: string;
@@ -378,7 +380,7 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   }
   if (flow?.media === "clip" || flow?.media === "picture") {
     sink.emit({ t: "look", why: flow.media === "clip" ? "something moving" : "something drawn" });
-    return { path: "look", mode, words: 0, audioSeconds };
+    return { path: "look", mode, words: 0, audioSeconds, asked: `rule:${flow.media}` };
   }
   if (ctx.video) return answerVideo(ctx, deps, sink, { said, video: ctx.video, audioSeconds });
   if (hands && mode === "do") {
@@ -450,8 +452,14 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   }
 
   // 5. The model.
-  return planWithModel(ctx, deps, sink, { said, mode, scene, audioSeconds });
+  // A question on a fresh screen: the planner is told what it has not seen, and how to look.
+  const sight: Sight | undefined = flow && ctx.flow?.media && ctx.flow.sight && mode === "show" && !acted
+    ? { flow, can: (req.flow?.can ?? []).filter((c) => c !== "clip" || !req.privateWindow), seconds: ctx.flow.clipSeconds } : undefined;
+  return planWithModel(ctx, deps, sink, { said, mode, scene, audioSeconds, ...(sight ? { sight } : {}) });
 }
+
+/** What a question's planner may be shown if it asks: the step's flow as sent, and what the device offered. */
+interface Sight { flow: AgentFlow; can: Array<"picture" | "clip">; seconds: number }
 
 /** The phone's one command (POST /v1/assistant/ask). */
 export interface CommandContext {
@@ -505,6 +513,8 @@ async function planWithModel(
     nothing?: string;
     /** The words the apps are picked by, when not just this step's: an answer to a question is read with the question's request. */
     routeBy?: string;
+    /** The step's flow and what the device could show on it: a question the planner may LOOK for, once (follow). */
+    sight?: Sight;
   },
 ): Promise<StepResult> {
   const { req } = ctx;
@@ -522,7 +532,7 @@ async function planWithModel(
   // Their bots, where a task can be handed over (not on the phone, whose Ask is X0 Bot's own app).
   const bots = deps.bots && s.act !== false ? await deps.bots.list().catch(() => [] as BotBrief[]) : [];
   const botsOn = bots.length > 0;
-  const notes = [...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
+  const notes = [...(s.sight ? [sightNote(s.sight.can)] : []), ...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
   const told = withStepNotes(user, notes);
   if (!apps || !deps.connectors) {
     if (!deps.search && !botsOn) {
@@ -535,6 +545,7 @@ async function planWithModel(
         scene: s.scene,
         nothing,
         result,
+        ...(s.sight ? { sight: s.sight } : {}),
       });
     }
     // A SEARCH comes back as what it found, and a BOT as what the bot answered, and the planner is asked again with it, up to
@@ -550,6 +561,7 @@ async function planWithModel(
         scene: s.scene,
         nothing,
         result,
+        ...(s.sight ? { sight: s.sight } : {}),
         use: looked,
       });
       if (!looked.again || sink.ended) break;
@@ -576,6 +588,7 @@ async function planWithModel(
       scene: s.scene,
       nothing,
       result,
+      ...(s.sight ? { sight: s.sight } : {}),
       use,
     });
     if (!use.again || sink.ended) break;
@@ -719,6 +732,7 @@ async function follow(
     nothing: string;
     result: StepResult;
     use?: UseHold;
+    sight?: Sight;
   },
 ): Promise<StepResult> {
   const { req } = ctx;
@@ -751,7 +765,17 @@ async function follow(
     if (!line) return;
     afterSay = line.verb === "SAY";
     for (const out of reader.read(line)) {
-      if ("emit" in out) sink.emit(out.emit);
+      if ("emit" in out) {
+        // THE PLANNER ASKED TO LOOK: the flow is said again with what to show, a clip or a picture, so that the device sends this
+        // same step again with it, and with the words alone when nothing can go, to be answered from them.
+        const asked = out.emit.t === "look" && f.sight?.can.length ? f.sight : null;
+        if (asked && out.emit.t === "look") {
+          const clip = (/^clip\b/i.test(out.emit.why) && asked.can.includes("clip")) || !asked.can.includes("picture");
+          result.asked = `model:${clip ? "clip" : "picture"}`;
+          sink.emit({ t: "flow", ...asked.flow, media: clip ? "clip" : "picture", ...(clip ? { clipSeconds: asked.seconds } : {}) });
+          sink.emit({ t: "look", why: out.emit.why.replace(/^clip\b[\s:|-]*/i, "") || "the screen" });
+        } else sink.emit(out.emit);
+      }
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else if ("search" in out) await lookUp(out.search, f.use, deps);
       else if ("bot" in out) await handBot(out.bot, f.use, deps, sink);
