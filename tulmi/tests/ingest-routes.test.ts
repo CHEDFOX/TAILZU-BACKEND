@@ -347,7 +347,7 @@ describe("a person's own picture, by a signed link (media/link.ts)", () => {
     expect((await s.app.inject({ method: "GET", url: `/v1/files/alice/${b.file.id}/picture${q}` })).statusCode).toBe(403);
     expect((await s.app.inject({ method: "GET", url: `/v1/files/bob/${a.file.id}/picture${q}` })).statusCode).toBe(403);
     // A tampered signature, none at all, and an expiry moved later.
-    expect((await s.app.inject({ method: "GET", url: `${link.pathname}${q.replace(/sig=./, "sig=Z")}` })).statusCode).toBe(403);
+    expect((await s.app.inject({ method: "GET", url: `${link.pathname}${q.replace(/sig=(.)/, (_, c) => (c === "Z" ? "sig=Y" : "sig=Z"))}` })).statusCode).toBe(403);
     expect((await s.app.inject({ method: "GET", url: link.pathname })).statusCode).toBe(403);
     const later = q.replace(/exp=(\d+)/, (_, e) => `exp=${Number(e) + 1000}`);
     expect((await s.app.inject({ method: "GET", url: `${link.pathname}${later}` })).statusCode).toBe(403);
