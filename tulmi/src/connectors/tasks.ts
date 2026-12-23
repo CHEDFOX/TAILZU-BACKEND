@@ -25,6 +25,11 @@
  * An approval is good for an hour: a "yes" given to a card that has been
  * sitting since yesterday is not a yes to what it says now.
  *
+ * ONE CARD A CHANGE. A task holds one approval, so a run that asks for a
+ * second change while its first still waits gets a second task for it: each
+ * yes is for the words on its own card, and neither takes the other's place.
+ * The same change asked again in the run is the card already there.
+ *
  * Before any of that, the call's arguments are read against the tool's own
  * schema (validate.ts). A call that does not fit is "invalid": nothing is
  * judged, shown, run or audited, no task is made, and the run hands what to
@@ -134,6 +139,8 @@ export class TaskService {
   private readonly now: () => number;
   /** runId -> task id, for runs this process has seen use an app. */
   private readonly runs = new Map<string, string>();
+  /** runId -> the changes it has asked a yes for: the card each is on, by what the call was. */
+  private readonly asked = new Map<string, Array<{ call: string; taskId: string; approvalId: string }>>();
 
   constructor(private readonly o: TasksOptions) {
     this.now = o.now ?? Date.now;
@@ -155,6 +162,29 @@ export class TaskService {
     this.runs.set(`${userId}|${runId}`, made.id);
     if (this.runs.size > 2000) this.runs.delete(this.runs.keys().next().value!);
     return made;
+  }
+
+  /** The card this very change is already waiting on, when the run asked for it before. */
+  private async cardFor(userId: string, runId: string, call: string): Promise<{ task: Task; approval: Approval } | null> {
+    const had = this.asked.get(`${userId}|${runId}`)?.find((a) => a.call === call);
+    const task = had ? await this.o.store.getTask(userId, had.taskId) : null;
+    return task?.state === "waiting" && task.approval?.id === had!.approvalId ? { task, approval: task.approval } : null;
+  }
+
+  /**
+   * The task a new card goes on: the run's own, or another when that one already holds a card. Its run id is the run's with a number after it,
+   * so the run's own task stays the one that is looked up by it (what the other apps answered is read off that one's audit trail).
+   */
+  private async taskForCard(userId: string, runId: string, own: Task): Promise<Task> {
+    if (own.state !== "waiting" || !own.approval) return own;
+    const n = (this.asked.get(`${userId}|${runId}`)?.length ?? 1) + 1;
+    return this.o.store.createTask(userId, { runId: `${runId}#${n}`, title: own.title });
+  }
+
+  private rememberAsked(userId: string, runId: string, call: string, taskId: string, approvalId: string): void {
+    const key = `${userId}|${runId}`;
+    this.asked.set(key, [...(this.asked.get(key) ?? []).filter((a) => a.call !== call), { call, taskId, approvalId }]);
+    if (this.asked.size > 2000) this.asked.delete(this.asked.keys().next().value!);
   }
 
   /** Whether an app other than this one has already answered in this run (an "ok" in its task's audit trail). */
@@ -247,7 +277,11 @@ export class TaskService {
 
     // The card's words first: a call the app finds cannot be done is said now, with no task left behind.
     let preview: string | undefined;
+    const call = verdict === "approve" ? JSON.stringify([def.id, info.name, args]) : "";
     if (verdict === "approve") {
+      // Asked for already in this run: the card that is there, and no second push.
+      const had = await this.cardFor(userId, runId, call);
+      if (had) return { kind: "approval", taskId: had.task.id, approval: viewOfApproval(had.approval) };
       try {
         preview = await this.o.hub.previewFor(userId, def, info.name, args);
       } catch (e) {
@@ -273,7 +307,8 @@ export class TaskService {
       id: randomUUID(), connector: def.id, tool: info.name, risk, args,
       preview: clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX), ...(widget ? { widget } : {}), at: this.now(),
     };
-    task = await this.step(userId, task, `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
+    task = await this.step(userId, await this.taskForCard(userId, runId, task), `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
+    this.rememberAsked(userId, runId, call, task.id, approval.id);
     void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});
     return { kind: "approval", taskId: task.id, approval: viewOfApproval(approval) };
   }
