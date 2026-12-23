@@ -11,9 +11,10 @@ An ask typed offline is answered into Talk's thread, where it can be read. Rules
 
 Holds: `botsBots/{activityWork,activityPlan,activityBoard,activityOne,activityRead,activityWhen}.ts`, `experience/say.ts`,
 `screens/bots/{activities,activityAll,activityPage,activityParts}.ts`, `screens/shell/{approveTask,approvePay,offline}.ts`,
-`screens/outbox.ts`, `routes/bots/{botsActivities,botsShell,botsTalk,botsYou,mail,widgets}.ts`, `shell/sentAsks.ts`, `widgets/act.ts`,
-`you/{push,settings}.ts`, `live/topics.ts`, `computer/index.ts`, `calendar/{service,store}.ts`, `sites/history/store.ts`, tests
-activity-* / activities / approve-task / i18n-phrases / talk-door / live-writes. Remove this item when it lands.
+`screens/outbox.ts`, `routes/bots/{botsActivities,botsPlanShare,botsShell,botsTalk,botsYou,mail,widgets}.ts`, `shell/sentAsks.ts`,
+`widgets/act.ts`, `you/{push,settings}.ts`, `live/topics.ts`, `computer/index.ts`, `calendar/{service,store}.ts`, `connectors/tasks.ts`,
+`code/jobs/name.ts`, `sites/history/store.ts`, tests activity-* / activities / job-name / approve-task / i18n-phrases / talk-door /
+live-writes. Remove this item when it lands.
 
 ## 15 Dec: WHILE IT THINKS, THE BOT STAYS AT HIS CORNER ON THE LEFT, SERVER ONLY (no app update)
 

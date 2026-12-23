@@ -6,7 +6,9 @@
  *
  *   the day     somebody with a home, a job and a holiday coming: a bill, a circular from school, a trip, a few things made and done
  *   busy        somebody who runs a salon: a change in an app to say yes to, replies waiting, a call being sat in, a film being made
- *   code        somebody who writes software, to see that the page is the same one
+ *   code        somebody who writes software, to see that the page is the same one: a question with two short answers, and what a helper of Xode's asks
+ *   where       the longest question there is, with its answers whole
+ *   share       somebody asks for a share of their plan (only while PLAN_SHARE is on)
  *   first       nothing yet
  *
  * Wednesday 28 October, 2:42 pm in India.
@@ -149,7 +151,9 @@ export const ACTIVITIES_BUSY_API = api(BUSY);
 const CODE = board({
   projects: { p1: "Salon booking app" },
   jobs: [
-    { id: "j1", task: "Cart rounds 99.5 down", state: "waiting_for_you", waitingOn: "answer", question: { text: "Should totals round to the nearest rupee, or keep two decimals?", options: ["Nearest rupee", "Two decimals"] }, spentPaise: 0, projectId: "p1", createdAt: N - 2 * H, updatedAt: N - 20 * MIN },
+    { id: "j1", task: "Cart rounds 99.5 down", state: "waiting_for_you", waitingOn: "answer", question: { text: "Should totals round to the nearest rupee, or keep two decimals?", options: ["Nearest rupee", "Two decimals"], decide: true }, spentPaise: 0, projectId: "p1", createdAt: N - 2 * H, updatedAt: N - 20 * MIN },
+    { id: "j5", task: "Online booking for the second branch", helper: true, part: "Booking page", state: "waiting_for_you", waitingOn: "answer", question: { text: "What should the page say when every slot is taken?", decide: true }, spentPaise: 0, projectId: "p1", createdAt: N - 2 * H, updatedAt: N - 50 * MIN },
+    { id: "j6", task: "Move the price list out of the code", state: "waiting_for_you", waitingOn: "approval", spentPaise: 0, projectId: "p1", createdAt: N - 3 * H, updatedAt: N - 90 * MIN },
     { id: "j2", task: "Dark mode for the settings page", state: "running", phase: "verify", spentPaise: 0, projectId: "p1", createdAt: N - H, updatedAt: N - MIN },
     { id: "j3", task: "Login page is slow on old phones", state: "done", spentPaise: 0, projectId: "p1", createdAt: N - 6 * H, updatedAt: N - 3 * H, pr: { number: 128, ready: true }, checks: true, commits: 2 },
     { id: "j4", task: "Update the packages", state: "failed", spentPaise: 0, projectId: "p1", createdAt: N - 30 * H, updatedAt: N - 28 * H },
@@ -157,6 +161,26 @@ const CODE = board({
   todos: [{ id: "d1", title: "Reply to Asha", kind: "todo", doneAt: N - 25 * H }],
 }, { events: [event("e1", "Design review", N + 78 * MIN)], codeSchedules: [{ id: "cs1", projectId: "p1", task: "Look for slow queries", when: "every Monday at 9 am", status: "on", nextAt: Date.UTC(2026, 10, 2, 3, 30), lastJobId: "j9" }] });
 export const ACTIVITIES_CODE_API = api(CODE);
+
+/** The question a job is asked most, when a request could belong in more than one place (code/work/locate.ts): several lines, and answers that are paths. */
+export const ACTIVITIES_WHERE_API = api(board({
+  projects: { p1: "Salon booking app" },
+  jobs: [{
+    id: "j1", task: "Round the bill to the nearest rupee", state: "waiting_for_you", waitingOn: "answer", spentPaise: 0, projectId: "p1", createdAt: N - 2 * H, updatedAt: N - 20 * MIN,
+    question: {
+      text: "Which of these is it about?\nA) src/features/billing/components/InvoiceTotal.tsx: draws the total on the bill\nB) src/server/billing/roundTotals.ts: works out what is owed\nOr tell me another.",
+      options: ["A: src/features/billing/components/InvoiceTotal.tsx", "B: src/server/billing/roundTotals.ts"], decide: true,
+    },
+  }],
+}, {}));
+
+const SHARES = [
+  { id: "psk1", name: "Meera", look: { seed: "u-meera", avatar: "sage", color: "#6B8E4E" }, about: "the Diwali invitations", at: N - 2 * H, can: true },
+  { id: "psk2", name: "Kabir", look: { seed: "u-kabir", avatar: "bolt", color: "#5B7DB1" }, at: N - 26 * H, can: true },
+];
+export const ACTIVITIES_SHARE_API = api(board({ shares: SHARES }, {}));
+/** The same, to somebody without a plan of their own. */
+export const ACTIVITIES_SHARE_FREE_API = api(board({ shares: SHARES.map((x) => ({ ...x, can: false })) }, {}));
 
 /** Nothing on yet: what a new account's second tab says. */
 export const ACTIVITIES_EMPTY_API: Record<string, unknown> = api(board({}, {}));

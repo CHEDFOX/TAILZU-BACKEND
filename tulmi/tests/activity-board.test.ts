@@ -110,11 +110,17 @@ describe("the board", () => {
     expect(ids(b)).toEqual({ needs: ["task:t", "ask:k", "job:q", "capture:c"], doing: ["film:f", "computer:c"], coming: ["todo:k3"], earlier: ["todo:d", "job:x"] });
   });
   it("asks for a week, then lets go: the row moves down with the same words", () => {
-    const old = item("job:q", { state: "needs", at: N - ASKED_MS - 1, line: [w("Has a question for you")] });
-    expect(ids(board([old]))).toEqual({ needs: [], doing: [], coming: [], earlier: ["job:q"] });
-    // A customer's mail is a person waiting: it stays until it is answered.
-    expect(ids(board([item("mail:waiting", { state: "needs", at: N - 30 * D })])).needs).toEqual(["mail:waiting"]);
+    const old = item("film:f", { state: "needs", at: N - ASKED_MS - 1, line: [w("Ready to film when you are")] });
+    expect(ids(board([old]))).toEqual({ needs: [], doing: [], coming: [], earlier: ["film:f"] });
     expect(ids(board([item("job:h", { state: "held", at: N - ASKED_MS - 1 })])).earlier).toEqual(["job:h"]);
+  });
+  it("what stands still until it is answered is here until it is, and an old one is never in the way of today's", () => {
+    const old = ["mail:waiting", "job:q", "share:a"].map((id, i) => item(id, { state: "needs", at: N - (30 + i) * D }));
+    expect(ids(board(old))).toEqual({ needs: ["share:a", "job:q", "mail:waiting"], doing: [], coming: [], earlier: [] });
+    const today = [item("mail:new", { state: "needs", at: N - H }), item("routine:r", { state: "needs", at: N - 2 * D }), item("job:new", { state: "needs", at: N - 6 * D })];
+    expect(ids(board([...old, ...today])).needs).toEqual(["job:new", "routine:r", "mail:new", "share:a", "job:q", "mail:waiting"]);
+    // What was due long ago is not old for that: it is asked by its day (theirs comes first), as it always was.
+    expect(ids(board([...old, item("ask:k", { state: "needs", until: N + H, at: 0 })])).needs[0]).toBe("ask:k");
   });
   it("a routine that stopped is asked about, and is not also in what is coming", () => {
     const p = plan({ routines: [{ id: "r1", bot: "tailzu", task: "Sum up my week", when: "Every Friday at 5 pm", status: "paused", next: null }] });

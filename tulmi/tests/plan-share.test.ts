@@ -55,6 +55,7 @@ vi.mock("../src/push/index.js", () => ({
 
 const { A_, M_, R_, X_, D_, AREA, spacesServer } = await import("./spaces-rig.js");
 const { resetConfigForTests } = await import("../src/config.js");
+const { live } = await import("../src/live/bus.js");
 const {
   MemoryPlanShareStore, forgetAllPayers, hasOwnPlan, payerFor, planShareOn, setPlanShareStoreForTests, settlePromisedAsks, shareWith, stopSharing,
 } = await import("../src/billing/planShare.js");
@@ -399,6 +400,24 @@ describe("the routes", () => {
     expect((await answer(s, A_, id, "share")).status).toBe(200);
     expect((await get(s, M_)).body.on).toMatchObject({ ownerId: A_ });
     expect(pushes.some((p) => p.userId === M_ && p.kind === "plan_share_on")).toBe(true);
+    await s.app.close();
+  });
+
+  it("an ask is on the owner's screen the moment it is made, and off it the moment it is taken back", async () => {
+    on();
+    const s = await served();
+    plans.add(A_);
+    const heard: string[] = [];
+    const stop = live.subscribe(A_, (e) => { heard.push(e.topic); });
+    try {
+      await ask(s, M_, A_);
+      // Activities has the ask on it, and Home the mark: both are drawn again without being touched.
+      await vi.waitFor(() => expect(heard).toEqual(expect.arrayContaining(["activity", "home"])), { timeout: 4_000 });
+      heard.length = 0;
+      const id = ((await get(s, A_)).body.asks as Array<{ id: string }>)[0]!.id;
+      expect((await answer(s, M_, id, "withdraw")).status).toBe(200);
+      await vi.waitFor(() => expect(heard).toEqual(expect.arrayContaining(["activity", "home"])), { timeout: 4_000 });
+    } finally { stop(); }
     await s.app.close();
   });
 

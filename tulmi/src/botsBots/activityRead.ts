@@ -5,8 +5,8 @@
  *   mailWritten(userId)                                 ->  their mail changed: what was kept of it is let go
  *
  * EVERY PART'S OWN RECORDS, SIDE BY SIDE, once each: Xode's jobs, the connected apps' tasks, payments, Talk's latest turns, routines, the computer's tasks,
- * watched pages, films, pictures and 3D, the videos worked on, pages, bots made, meetings, notes, rooms, calls, mail, the calendar, and what Nudj
- * asks. Nothing is stored for this tab, so there is no second copy of the truth to fall behind the first.
+ * watched pages, films, pictures and 3D, the videos worked on, pages, bots made, meetings, notes, rooms, calls, mail, the calendar, what Nudj asks, and who asks
+ * for a share of their plan. Nothing is stored for this tab, so there is no second copy of the truth to fall behind the first.
  *
  * A PART THAT IS OFF IS NONE OF IT. A PART THAT COULD NOT BE READ IS SAID (`missing`): a list with a hole in it that says nothing about the hole
  * reads as "nothing happened". No part is waited for past READ_MS, so the slowest never decides when the page opens.
@@ -28,12 +28,14 @@ import { cinemaStore } from "../cinema/store.js";
 import { subtitleService } from "../cinema/subs/index.js";
 import { watchCheck } from "../cinema/watch/index.js";
 import { stateOf } from "../code/agent/types.js";
+import { jobName } from "../code/jobs/name.js";
 import { isHelperJob, type CodeJob } from "../code/jobs/types.js";
 import { computerTaskStore } from "../computer/tasks.js";
 import { getConfig } from "../config.js";
 import { ALWAYS_ON, CATALOG } from "../connectors/catalog.js";
 import { DEVICE_DEF } from "../connectors/device.js";
 import { botLook } from "../experience/bots/palette.js";
+import { cleanShare, PLAN_SHARE_API, planShareOn } from "../experience/bots/planShare.js";
 import { TOPIC } from "../live/topics.js";
 import { livePublish } from "../live/writes.js";
 import { publicOrigin } from "../media/link.js";
@@ -56,8 +58,9 @@ import { youStore } from "../you/store.js";
 import { boardOf, EARLIER_DAYS, type Board } from "./activityBoard.js";
 import { planFrom, type PlanCodeSchedule, type PlanMail, type PlanTrip } from "./activityPlan.js";
 import { DAY, dayKey } from "./activityWhen.js";
-import { workFrom, type WorkInput, type WorkItem, type WorkJob, type WorkMail, type WorkVideo } from "./activityWork.js";
+import { workFrom, type WorkInput, type WorkItem, type WorkJob, type WorkMail, type WorkShare, type WorkVideo } from "./activityWork.js";
 import type { BotChat } from "./chat.js";
+import { lookOf, type PersonLook } from "./personLook.js";
 import { planCalls } from "./planCall.js";
 import { planCapture } from "./planCapture.js";
 import { planEase } from "./planEase.js";
@@ -84,7 +87,7 @@ export interface ActivityParts {
 export interface ActivityOptions {
   now: number;
   tz: number;
-  /** The two parts behind a route of their own, asked for as this person: the answer, or null (off, or it failed: `failed` says which). */
+  /** The parts behind a route of their own, asked for as this person: the answer, or null (there is none of it for them, or it failed: `failed` says which). */
   over: <T>(url: string) => Promise<{ body: T | null; failed: boolean }>;
   log?: Pick<FastifyBaseLogger, "warn">;
 }
@@ -144,16 +147,33 @@ async function readMail(userId: string, o: ActivityOptions): Promise<{ mail: Mai
 
 // ===================================================================== each part's record, as the rules read it
 
-/** A Xode job, and how it ended, from what its agent wrote down. No cost, no reason (its reason can carry an amount). */
-export function workJob(j: CodeJob): WorkJob {
+/** The person's own words for a job. Its row in the store has only the first 500 characters of what its agent was told; the agent has them all. */
+const calledFor = (j: CodeJob): string => jobName(stateOf(j.checkpoint)?.task || j.task);
+
+/**
+ * A Xode job, and how it ended, from what its agent wrote down. No cost, no reason (its reason can carry an amount). `lead`: the job a helper works for, when it is
+ * known: a helper's own task is our instructions to it, so it goes by what the person asked the lead, and by the part of it that is its own.
+ */
+export function workJob(j: CodeJob, lead?: CodeJob): WorkJob {
   const s = stateOf(j.checkpoint);
-  const q = s?.waiting && "question" in s.waiting ? s.waiting.question as { text?: unknown; options?: unknown } | undefined : undefined;
+  const q = s?.waiting?.kind === "question" ? s.waiting : null;
+  const helper = isHelperJob(j);
   return {
-    ...feedJob(j), spentPaise: 0, waitingOn: j.waitingOn, agent: j.agent, helper: isHelperJob(j),
+    ...feedJob(j), task: helper && lead ? calledFor(lead) : s?.part ? s.part.title : calledFor(j), spentPaise: 0, waitingOn: j.waitingOn, agent: j.agent,
+    ...(helper ? { helper: true, ...(lead && s?.part ? { part: s.part.title } : {}) } : {}),
     ...(s?.report ? { reportAt: s.report.at, outcome: s.report.outcome } : {}), ...(s?.pr ? { pr: { number: s.pr.number, ready: s.pr.ready } } : {}),
     ...(s?.care ? { care: { kind: s.care.kind, pr: s.care.prNumber } } : {}), ...(s?.verify?.ran ? { checks: s.verify.ok } : {}), commits: s?.commits?.length ?? 0,
-    ...(q && typeof q.text === "string" ? { question: { text: q.text, ...(Array.isArray(q.options) ? { options: q.options.filter((x): x is string => typeof x === "string") } : {}) } } : {}),
+    // Told to choose for itself it can, except where the choice is to try again or to stop.
+    ...(q ? { question: { text: q.question, ...(q.options?.length ? { options: [...q.options] } : {}), decide: q.from !== "push" && q.from !== "scaffold" } } : {}),
   };
+}
+
+/** Who asks to be put on their plan (routes/bots/botsPlanShare.ts), each with their own tiny bot. */
+export function sharesOf(answer: unknown): WorkShare[] {
+  const view = cleanShare(answer);
+  if (!view) return [];
+  const looks = new Map(((answer as { asks?: Array<{ id?: unknown; look?: PersonLook }> }).asks ?? []).map((x) => [x?.id, x?.look]));
+  return view.asks.map((x) => ({ id: x.id, name: x.name, look: looks.get(x.id) ?? lookOf(x.askerId), at: x.at, can: view.canShare, ...(x.about ? { about: x.about } : {}) }));
 }
 
 const meetingOf = (m: MeetingView): NonNullable<WorkInput["meetings"]>[number] => ({
@@ -229,7 +249,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
 
   const [
     bots, projects, jobs, tasks, events, turns, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
-    open, week, done, captures, cards, follows, missed, trips, code, settings,
+    open, week, done, captures, cards, shares, follows, missed, trips, code, settings,
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
     from("code", [], () => readProjects(deps, me)),
@@ -259,6 +279,8 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     from("plan", [], () => cal.doneTasks(me, since, 100)),
     from("plan", [], () => planCapture()?.briefs(me)),
     from("plan", [], () => planEase().asks(me, tz)),
+    // Not even asked for where sharing a plan is off.
+    from("rest", [], () => (planShareOn(me) ? o.over<unknown>(PLAN_SHARE_API).then((r) => { if (r.failed) throw new Error("plan share"); return sharesOf(r.body); }) : null)),
     from("plan", [], () => planFollows().activitySince(me, since)),
     from("plan", [], () => planCalls().missedSince(me, now - 7 * DAY)),
     from("rest", [], () => parts.trips?.list(me, 1)),
@@ -268,13 +290,14 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   if (mail.missing) missing.add("mail");
 
   const look = looksOf(bots);
+  const jobOf = new Map(jobs.map((j) => [j.id, j]));
 
   const work = workFrom({
     now, tz, look,
     projects: Object.fromEntries(projects.map((p) => [p.id, p.name])),
     openers: new Set([...ALWAYS_ON, DEVICE_DEF].map((c) => c.name)),
     appName: (id) => CATALOG.find((c) => c.id === id)?.name,
-    jobs: jobs.map(workJob),
+    jobs: jobs.map((j) => workJob(j, jobOf.get(stateOf(j.checkpoint)?.part?.parentId ?? ""))),
     tasks,
     events: events.map((e) => ({ ...e, amountPaise: 0, paise: 0 })),
     turns,
@@ -308,7 +331,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     mail: mail.mail ? workMail(mail.mail) : null,
     todos: notImported(done).map((t) => ({ id: t.id, title: t.title, kind: t.kind, doneAt: t.doneAt ?? 0, ...(t.payee ? { payee: t.payee } : {}), ...(t.who ? { who: t.who } : {}) })),
     captures: captures.map((x) => ({ id: x.id, label: x.label, n: x.n, sure: x.sure, until: x.until, at: x.until - 7 * DAY })),
-    cards, follows, missed,
+    cards, shares, follows, missed,
   });
 
   const plan = planFrom({

@@ -529,8 +529,16 @@ describe("a run that uses a connected app", () => {
     const connectors = createConnectors({ store, catalog: [def()], redirectUrl: "x", now: () => t });
     await store.upsertConnection("u1", "testapp", { tokensEnc: encrypt(JSON.stringify({ url: `${base}/mcp` })), level: "send" });
     const r = await runWith(['USE testapp.post_message {"channel":"#team","text":"hi"}\n'], req(), connectors.runtimeFor("u1"));
-    t += 61 * 60_000;
-    expect((await connectors.tasks.approve("u1", r.events.at(-1)!.taskId)).status).toBe("expired");
+    const id = r.events.at(-1)!.taskId, asked = t;
+    // To the last second of its hour it is listed as waiting. From then on it is listed as run out, with its words: nothing counts or shows it as a thing to answer.
+    t += 60 * 60_000;
+    expect((await connectors.tasks.list("u1"))[0]).toMatchObject({ id, state: "waiting" });
+    t += 60_000;
+    const listed = (await connectors.tasks.list("u1"))[0]!;
+    expect(listed).toMatchObject({ id, state: "cancelled", updatedAt: asked + 60 * 60_000, approval: { preview: expect.stringContaining("#team") } });
+    expect(listed.steps.at(-1)).toEqual({ at: asked + 60 * 60_000, text: "That request expired before you answered" });
+    // The store still has it as it was, so a yes that comes late is told why, and runs nothing.
+    expect((await connectors.tasks.approve("u1", id)).status).toBe("expired");
     expect(seen.calls).toEqual([]);
   });
 

@@ -11,8 +11,8 @@
  * only opened, a suggestion nobody took. Talk and Keylessbord keep those, each on its own page.
  *
  * WHAT STANDS HOW
- *   needs     a bot has stopped and cannot go on until the person says something. It runs out (a yes is good for an hour, a payment to press for a day),
- *             and then it is not asked for ever: it is `failed` ("Ran out of time") or gone
+ *   needs     a bot, or somebody, has stopped and cannot go on until the person says something. Most of it runs out (a yes is good for an hour, a payment to
+ *             press for a day), and then it is not asked for ever: it is `failed` ("Ran out of time") or gone
  *   working   being done now
  *   held      it stopped by itself and goes on by itself (a film past today's limit), or the person paused it
  *   done, failed, stopped    over: it came to something, it did not, or the person ended it (never drawn as a failure)
@@ -48,7 +48,7 @@ export type WorkKind =
   | "job" | "task" | "pay" | "need" | "run" | "routine" | "computer" | "site"
   | "film" | "picture" | "scene" | "subs" | "dub" | "watch" | "page" | "bot"
   | "meeting" | "note" | "room" | "rcall" | "mail" | "maild"
-  | "ask" | "todo" | "capture" | "follow" | "call" | "order"
+  | "ask" | "share" | "todo" | "capture" | "follow" | "call" | "order"
   // Theirs to do, and it cannot wait (activityBoard.ts makes these two from the plan).
   | "due" | "late";
 
@@ -83,8 +83,10 @@ export interface WorkItem {
   until?: number;
   /** A need: what exactly is asked, beyond its name, in the bot's or the app's own words. */
   ask?: string;
-  /** A question's own answers, to press. */
+  /** A question's own answers, to press: every one of them, whole, because what is pressed is what is sent. */
   options?: string[];
+  /** The question can also be left to the bot ("You decide"). */
+  decide?: true;
   /**
    * The approval a yes is for (connectors/tasks.ts). Only where every word of the change can be read on the row: an answer is not taken for something
    * that was cut short. Without it the row leads to the page that has them all.
@@ -102,6 +104,8 @@ export interface WorkItem {
   gone?: true;
   /** Whose question it is, when a person asks it: their tiny bot stands where the bot's head would. */
   person?: { look: PersonLook; name: string };
+  /** An ask to share a plan: they have one, so a yes can be given on the row. */
+  shares?: true;
   /** The thing it is about (widgets/items.ts: "pt:<taskId>"), so a missed call and the bill it was for are one row. */
   about?: string;
   /** A change in connected apps: the one it was made in, so a day's changes there can be one row. */
@@ -139,8 +143,9 @@ export function lasted(ms: number): Phrase[] {
 /** A Xode job: the feed's, and what its agent wrote down about how it ended. */
 export interface WorkJob extends FeedJob {
   waitingOn?: string | null;
-  /** A helper of a team's lead: its lead is the job a person follows. */
+  /** A helper of a team's lead: its lead is the job a person follows. Its `task` is then the lead's, and `part` what of it this one builds. */
   helper?: boolean;
+  part?: string;
   /** The agent loop drives it: its stop is /stop, else /cancel. */
   agent?: boolean;
   /** When the agent wrote its report (a job's row is touched long after). */
@@ -152,8 +157,8 @@ export interface WorkJob extends FeedJob {
   /** The checks ran: did they pass. */
   checks?: boolean;
   commits?: number;
-  /** What it asks, and the answers it offers. */
-  question?: { text: string; options?: string[] };
+  /** What it asks, and the answers it offers. `decide`: it can also be told to choose for itself. */
+  question?: { text: string; options?: string[]; decide?: boolean };
 }
 
 export interface WorkRoutine {
@@ -204,6 +209,8 @@ export interface WorkMail {
 export interface WorkTodo { id: string; title: string; kind: string; doneAt: number; payee?: string; who?: string }
 /** An order placed through X0's own checkout: where, and what. Never one only read off the site's page. */
 export interface WorkOrder { id: string; site: string; name: string; title: string; at: number }
+/** Somebody they share a space with asks to be put on their plan (billing/planShare.ts). `can`: they have a plan of their own to say yes with. */
+export interface WorkShare { id: string; name: string; look: PersonLook; about?: string; at: number; can: boolean }
 export interface WorkCapture { id: string; label: string; n: number; sure: number; until: number; at: number }
 export interface WorkAdded { id: string; label: string; n: number; at: number }
 
@@ -245,6 +252,7 @@ export interface WorkInput {
   added?: readonly WorkAdded[];
   /** Nudj's open questions (planEase.ts asks): a family ask, a followed item, a wait to chase. */
   cards?: readonly NeedsCard[];
+  shares?: readonly WorkShare[];
   follows?: readonly FeedFollow[];
   missed?: readonly FeedCall[];
 }
@@ -280,15 +288,20 @@ function jobCame(j: WorkJob): Line {
   return [w("Finished")];
 }
 
+/** A question is asked on its row whole, line by line as it was put, or on its own page: never cut short here. (What GitHub said about a push it refused is long.) */
+const QUESTION_MAX = 900;
+
 function jobRow(j: WorkJob, c: Ctx): Row {
-  // A helper's job is its lead's: the lead is the one a person follows, and it says how the parts went.
-  if (j.helper) return null;
+  // A helper's job is its lead's: the lead is the one a person follows, and it says how the parts went. But what a helper asks the person stands on the helper's
+  // own job and nowhere else (docs/code-team.md), so that is a row. Its money is its lead's business.
+  if (j.helper && (j.state !== "waiting_for_you" || j.waitingOn === "budget")) return null;
+  // A job Xode gave itself (looking after a pull request) has our own instructions as its task: it is named by its pull request.
+  const name = j.care ? `PR #${j.care.pr}` : named(j.task);
   const base = {
     id: `job:${j.id}`, kind: "job" as const, ref: j.id, group: "code" as const, bot: c.bot("code"),
-    // A job Xode gave itself (looking after a pull request) has our own instructions as its task: it is named by its pull request.
-    title: j.care ? `PR #${j.care.pr}` : named(j.task) || "PR", ...(j.agent ? { agent: true as const } : {}),
+    title: name || "A change to the code", ...(name ? {} : { head: w("A change to the code") }), ...(j.agent ? { agent: true as const } : {}),
   };
-  const project = j.projectId ? c.projects?.[j.projectId] : undefined;
+  const project = j.helper ? j.part : j.projectId ? c.projects?.[j.projectId] : undefined;
   const where: Line = project ? [v(trim(project, 30))] : [];
   if (JOB_RUNS.has(j.state)) {
     const s = stageOf(j.phase);
@@ -298,10 +311,12 @@ function jobRow(j: WorkJob, c: Ctx): Row {
     };
   }
   if (j.state === "waiting_for_you") {
-    const options = (j.question?.options ?? []).map((o) => trim(o, 60)).filter(Boolean).slice(0, 3);
+    const q = j.waitingOn === "answer" ? j.question : undefined;
+    const words = q?.text.trim() ?? "";
+    const options = (q?.options ?? []).map((o) => o.trim()).filter(Boolean);
     return {
       ...base, at: j.updatedAt, state: "needs", open: page(SCREENS.codeJob, { id: j.id }), line: [w(JOB_ASKS[j.waitingOn ?? ""] ?? "Waiting for you"), ...where],
-      ...(j.waitingOn === "answer" && j.question?.text ? { ask: trim(j.question.text, 600), ...(options.length ? { options } : {}) } : {}),
+      ...(words && words.length <= QUESTION_MAX ? { ask: words, ...(options.length ? { options } : {}), ...(q?.decide ? { decide: true as const } : {}) } : {}),
     };
   }
   if (j.state === "paused") return { ...base, at: j.updatedAt, state: "held", line: [w("Paused"), ...where], open: page(SCREENS.codeJob, { id: j.id }) };
@@ -319,7 +334,10 @@ function jobRow(j: WorkJob, c: Ctx): Row {
 export const YES_MS = HOUR;
 /** The step a request that nobody answered ends on (connectors/tasks.ts EXPIRED_STEP). */
 const EXPIRED = "That request expired before you answered";
-/** Nobody answered in its hour. The store still says "waiting" after that (it is only looked at when somebody presses), so the hour is read here too. */
+/**
+ * Nobody answered in its hour. A list says so itself (connectors/tasks.ts list); the task read by its id, and one listed in the last seconds of the hour, still
+ * say "waiting", so the hour is read here too.
+ */
 export const ranOut = (t: { state: string; steps: FeedTask["steps"]; updatedAt: number }, now: number): boolean =>
   (t.state === "waiting" ? now > t.updatedAt + YES_MS : t.state === "cancelled" && t.steps.at(-1)?.text === EXPIRED);
 /** The longest words a yes is taken for on a row: about four lines on a phone. More is read on its own page. */
@@ -779,6 +797,16 @@ function cardRow(x: NeedsCard, c: Ctx): Row {
   };
 }
 
+/** Somebody asks to be put on their plan. It waits until it is answered: nothing ends it but an answer, or the one who asked taking it back. */
+function shareRow(x: WorkShare, c: Ctx): Row {
+  const who = trim(x.name, 30);
+  const about = trim(x.about, 60);
+  return {
+    id: `share:${x.id}`, kind: "share", ref: x.id, group: "plan", bot: c.bot("tailzu"), title: `${who} is asking for your plan`, head: w("{who} is asking for your plan", { who }), at: x.at,
+    state: "needs", line: [about ? w("For {about}", { about }) : w("To use the same month as you")], person: { look: x.look, name: who }, ...(x.can ? { shares: true as const } : {}),
+  };
+}
+
 /** What came of an item someone else was to do. What is asked of this person about it is Nudj's card (cardRow), never this. */
 function followRow(f: FeedFollow, c: Ctx): Row {
   const who = trim(f.who, 30);
@@ -824,7 +852,7 @@ export function workFrom(input: WorkInput): WorkItem[] {
     ...rowsOf(input.meetings, (m) => meetingRow(m, m.noteId ? notes.get(m.noteId) : undefined, c), c), ...rowsOf((input.notes ?? []).filter((n) => !spoken.has(n.id)), noteRow, c),
     ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.calls, callRow, c), ...(input.mail ? mailRows(input.mail, c) : []),
     ...rowsOf((input.todos ?? []).filter((t) => !theirs.has(`pt:${t.id}`)), todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c),
-    ...rowsOf(input.cards, cardRow, c), ...follows, ...rowsOf(input.missed, missedRow, c),
+    ...rowsOf(input.cards, cardRow, c), ...rowsOf(input.shares, shareRow, c), ...follows, ...rowsOf(input.missed, missedRow, c),
   ];
   const one = new Map<string, WorkItem>();
   for (const x of all) if (x.title && !one.has(x.id)) one.set(x.id, x);

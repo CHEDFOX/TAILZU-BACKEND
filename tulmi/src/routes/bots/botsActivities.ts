@@ -57,10 +57,13 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     return { now: Date.now(), tz: Number.isFinite(tz) && Math.abs(tz) <= 14 * 60 ? tz : 0 };
   };
 
-  /** The parts that stand behind a route of their own, asked for as this person. A part that is off answers 404: there is none of it, which is not a fault. */
+  /**
+   * The parts that stand behind a route of their own, asked for as this person. One that is off answers 404 and one that is not for them 403: there is none of it for
+   * them, which is not a fault, and "couldn't be checked" would be a riddle.
+   */
   const over = (req: FastifyRequest): ActivityOptions["over"] => async <T>(url: string) => {
     const r = await app.inject({ method: "GET", url, headers: { authorization: String(req.headers["authorization"] ?? "") } });
-    if (r.statusCode === 404) return { body: null, failed: false };
+    if (r.statusCode === 404 || r.statusCode === 403) return { body: null, failed: false };
     return r.statusCode >= 200 && r.statusCode < 300 ? { body: JSON.parse(r.body) as T, failed: false } : { body: null, failed: true };
   };
 

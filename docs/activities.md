@@ -60,14 +60,22 @@ in Coming up. A meeting speaks for its notes.
 **Small things are one row a day** on the tab: to-dos ticked from two, pictures and one app's changes from three. A bill paid,
 something somebody else did, and whatever did not finish are never folded away. The whole list folds nothing.
 
-**Nothing nags for ever.** A yes is good for an hour, a payment to press for a day. A question from Xode, a film waiting for a go, a
-late to-do: a week. After that a question is a row in Earlier, and a to-do is under Late on the whole list.
+**Nothing nags for ever.** A yes is good for an hour, a payment to press for a day. A film waiting for a go, a routine that stopped, a
+late to-do: a week. After that a film is a row in Earlier, and a to-do is under Late on the whole list.
+
+**What stands still until it is answered stays until it is:** a job of Xode's that waits for an answer or a yes, somebody asking for
+a share of the plan, somebody's mail. After a week it goes last, so an old one is never in the way of today's.
+
+**The mark on the tab is counted elsewhere** (`experience/bots/live.ts`: Xode's questions and yeses, a connected app's yes, asks for a
+share of the plan). Whatever it counts has a row here; `tests/activity-mark.test.ts` runs both on the same records, because a mark
+with nothing under it is a riddle nobody can get rid of.
 
 ## Pressing
 
 **What needs them is answered in its place.** The answer stands where the buttons were for ten seconds, with Undo where it can be
 undone; nothing jumps. A yes is taken on the row only when every word of the change can be read there: longer than that, it opens
-`bots.approve` (`screens/shell/approveTask.ts`), which has them all.
+`bots.approve` (`screens/shell/approveTask.ts`), which has them all. A question from Xode is asked whole, with every answer it offers
+to the letter (what is pressed is what is sent), and "You decide" for whoever would rather leave it to Xode.
 
 **Everything else opens its own page**, and that is where it is moved, paused, stopped or deleted. A to-do's ring is the one thing to
 press on a row that is not a question. An arrow means "opens here". This keeps a list light: a whole month is one page well inside the
@@ -83,7 +91,8 @@ needs an answer cannot be hidden.
 
 | Work | Read from |
 |---|---|
-| a Xode job; Xode's standing work | `code/jobs`, `GET /v1/code/schedules` |
+| a Xode job, by the person's own words (`code/jobs/name.ts`: a job's `task` is written for its agent, and can hold the talk it came out of); what a helper of a team asks; Xode's standing work | `code/jobs`, `GET /v1/code/schedules` |
+| somebody asking for a share of the plan (docs/plan-share.md; nothing is read while `PLAN_SHARE` is off) | `GET /v1/botsapp/bots/plan/share` |
 | a change in a connected app: waiting for a yes, being made, made, refused | `connectors/tasks.ts` (`src/shell/feed.ts` `FeedTask`) |
 | a payment to press, something an ask is missing (birth details, an app to connect) | Talk's turns (`did.upi`, `did.need`): the payment and the need only, never the words |
 | a routine's answer, a routine that stopped | `src/routines` |
@@ -115,8 +124,8 @@ taken off; and what publishes `activity` when it changes (`src/live/topics.ts`).
 | the screens | `experience/bots/screens/bots/activities.ts` the tab · `activityAll.ts` a part whole · `activityPage.ts` one piece of work · `activityParts.ts` how a row, a part and a press are drawn |
 | words with names and times in them | `experience/say.ts`: a line is phrases, so a name never goes to a translator and the sentence still reads right in every language |
 | what the evening push counts | `you/push.ts` `dayOf`: the same rules, so "5 things done, 1 needs you." is what the tab shows |
-| what the render check draws | `scripts/bots-render/samples/activities.ts`: three days made by the real rules. `npx tsx scripts/bots-render/showcase.ts --only 'bots\.activities'` |
-| tests | `activity-work`, `activity-board`, `activity-when`, `activity-one` (the rules) · `activities` (the routes, from real stores) · `activity-screens`, `activity-press` (what is drawn, and every press played on a screen: `tests/screen-player.ts`) · `activity-hooks`, `live-writes` (what keeps it true) · `approve-task` · `i18n-phrases` |
+| what the render check draws | `scripts/bots-render/samples/activities.ts`: days made by the real rules. `npx tsx scripts/bots-render/showcase.ts --only 'bots\.activities'` |
+| tests | `activity-work`, `activity-board`, `activity-when`, `activity-one`, `job-name` (the rules) · `activities`, `activity-mark` (the routes, from real stores; the tab's mark) · `activity-screens`, `activity-press` (what is drawn, and every press played on a screen: `tests/screen-player.ts`) · `activity-hooks`, `live-writes` (what keeps it true) · `approve-task` · `i18n-phrases` |
 
 `bots.routine` changes a routine in words: what it does, and when ("every Monday at 9"). The time is read by the same rules as Ask's
 card (`POST /v1/routines/:id/change`), and one they cannot read is refused, never guessed.

@@ -101,6 +101,15 @@ const viewOfTask = (t: Task): TaskView => ({
   createdAt: t.createdAt, updatedAt: t.updatedAt,
 });
 
+/**
+ * A request nobody answered in its hour, as it is listed from then on: run out, its words kept. The store goes on saying "waiting" (a late yes gets an answer of its
+ * own, approve below), so a list that repeated that would ask for ever: the mark on the tab, Home's card and the widget would each want a yes that nothing takes.
+ */
+const lapsed = (t: Task, now: number): Task => {
+  const until = (t.approval?.at ?? 0) + APPROVAL_TTL_MS;
+  return t.state === "waiting" && t.approval && now > until ? { ...t, state: "cancelled", steps: [...t.steps, { at: until, text: EXPIRED_STEP }], updatedAt: until } : t;
+};
+
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 const human = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ").trim();
 
@@ -293,7 +302,8 @@ export class TaskService {
   }
 
   async list(userId: string, limit = 20): Promise<TaskView[]> {
-    return (await this.o.store.listTasks(userId, limit)).map(viewOfTask);
+    const now = this.now();
+    return (await this.o.store.listTasks(userId, limit)).map((t) => viewOfTask(lapsed(t, now)));
   }
 
   /** Yes. Runs the waiting call once, whoever taps first. */

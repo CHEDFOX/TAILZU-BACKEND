@@ -174,6 +174,35 @@ describe("put off", () => {
   });
 });
 
+describe("somebody asks for a share of the plan", () => {
+  const day = (can: boolean): Day => ({ work: { shares: [{ id: "a1", name: "Meera", look: { seed: "u-m", avatar: "sage", color: "#6B8E4E" }, at: N - H, can }] } });
+  it("is given with one press, or left; neither has an Undo, because they are told", async () => {
+    const yes = play(await tab(day(true))), no = play(await tab(day(true)));
+    await yes.tap("Share my plan");
+    await no.tap("Not now");
+    expect([bodies(yes.calls), yes.says().includes("They're on your plan now"), yes.has("Undo")]).toEqual([['POST /v1/widgets/act {"item":"psa:a1","action":"share"}'], true, false]);
+    expect([bodies(no.calls), no.says().includes("Left it"), no.has("Undo")]).toEqual([['POST /v1/widgets/act {"item":"psa:a1","action":"decline"}'], true, false]);
+    const late = play(await tab(day(true)), { answer: () => { throw new Refused("has_plan"); } });
+    await late.tap("Share my plan");
+    expect([late.says().includes("They have a plan of their own now"), late.toasts]).toEqual([true, []]);
+  });
+  it("without a plan is promised first, and only then are the plans shown", async () => {
+    const h = held();
+    const p = play(await tab(day(false)), h);
+    await p.tap("See plans and share");
+    expect([bodies(p.calls), p.went, p.says().includes("One moment…"), p.has("See plans and share")]).toEqual([['PUT /v1/botsapp/bots/plan/share/ask/a1 {"decision":"promise"}'], [], true, false]);
+    h.give({ view: {} });
+    await p.wait(0);
+    expect(p.went).toMatchObject([{ kind: "navigate", screenId: SCREENS.plans }]);
+    const gone = play(await tab(day(false)), { answer: () => { throw new Refused("not_waiting"); } });
+    await gone.tap("See plans and share");
+    expect([gone.went, gone.says().includes("That was already answered")]).toEqual([[], true]);
+    const lost = play(await tab(day(false)), { answer: () => { throw new NoAnswer(); } });
+    await lost.tap("See plans and share");
+    expect([lost.went, lost.has("See plans and share"), lost.toasts]).toEqual([[], true, ["Couldn't do that just now. Try again."]]);
+  });
+});
+
 describe("a yes to a change in an app", () => {
   const day: Day = { work: { tasks: [task()] } };
   it("is asked for with every word of it on show, and says how it went, by the answer and not by the fact that one came", async () => {

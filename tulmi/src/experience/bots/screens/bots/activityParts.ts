@@ -37,6 +37,7 @@ import type { FeedOpen } from "../../../../shell/feed.js";
 import { appIconNode } from "../../../appIcons.js";
 import { lineText, saying, w, type Line, type Phrase } from "../../../say.js";
 import { verbatim } from "../../../verbatim.js";
+import { answerAskPath } from "../../planShare.js";
 import {
   atText, back, box, C, call, col, emptyState, grow, icon, labelled, messageText, open, personBot, picture, RADIUS, row, SCREENS, seq, text, when, type BotsCtx, type IconName,
 } from "../../kit.js";
@@ -151,7 +152,8 @@ export const pressActions = (ctx: BotsCtx): Record<string, ActionSpec> => ({
   // Somebody else, another phone or the clock got there first: that is an answer, not a fault. Only what did not arrive brings the buttons back.
   missed: iff({ in: ["lastError.code", ["not_waiting", "changed", "not_found"]] }, instead("That was already answered"),
     iff({ eq: ["lastError.code", "expired"] }, instead("That ran out of time"),
-      iff({ eq: ["lastError.code", "too_soon"] }, instead("It ran just now"), toast("Couldn't do that just now. Try again.", true)))),
+      iff({ eq: ["lastError.code", "too_soon"] }, instead("It ran just now"),
+        iff({ eq: ["lastError.code", "has_plan"] }, instead("They have a plan of their own now"), toast("Couldn't do that just now. Try again.", true))))),
   refused: instead("$state.miss.text") as ActionSpec,
   // A run that was asked for now answers however it went.
   ran: iff({ eq: ["ans.routine.last.status", "done"] }, setState("did.ok", true),
@@ -362,8 +364,10 @@ export function pills(list: readonly Pill[]): Node {
   const even = list.length > 1 && list.every((p) => wide(p) <= HALF);
   return row(list.map((p) => {
     const share = lead && p.primary ? "100%" : short ? "30%" : "47%";
+    // An answer of somebody's own is on its button whole (Xode's are 120 letters at the most): what is pressed is what is sent. It may be one long word (a path):
+    // `minWidth` lets it be cut into lines there, and not run out of the button's sides.
     const t = text(typeof p.words === "string" ? (p.own ? atText(p.words) : p.words) : "", {
-      size: 14, weight: 500, lineHeight: 18, align: "center", lines: 3, color: p.primary ? C.paper : C.ink, style: { flexShrink: 1 },
+      size: 14, weight: 500, lineHeight: 18, align: "center", ...(p.own ? {} : { lines: 3 }), color: p.primary ? C.paper : C.ink, style: { flexShrink: 1, minWidth: 0 },
     });
     return row([typeof p.words === "string" ? (p.own ? verbatim(t) : t) : saying(t, [p.words])], {
       flexGrow: list.length === 1 ? 0 : 1, flexShrink: 1, minWidth: share, ...(even ? { flexBasis: share } : {}), minHeight: 44, borderRadius: 22,
@@ -467,7 +471,7 @@ const SIGNS: Readonly<Record<WorkKind, IconName>> = {
   job: "code", task: "link", pay: "rupee", need: "link", run: "swap", routine: "swap", computer: "computer", site: "search",
   film: "video", picture: "camera", scene: "spark", subs: "video", dub: "video", watch: "video", page: "notes", bot: "spark",
   meeting: "video", note: "mic", room: "people", rcall: "video", mail: "mail", maild: "mail",
-  ask: "people", todo: "check", capture: "clip", follow: "people", call: "phone", order: "bag", due: "rupee", late: "check",
+  ask: "people", share: "people", todo: "check", capture: "clip", follow: "people", call: "phone", order: "bag", due: "rupee", late: "check",
 };
 
 /** A connected app by the name its own steps call it. */
@@ -482,7 +486,7 @@ function logoOf(x: WorkItem): Node | undefined {
 export function signOf(a: At, x: WorkItem, thumb: boolean): Node {
   if (thumb && x.thumb) return picture(x.thumb, SIGN, SIGN, { radius: 10, background: C.surface, fit: "cover" });
   if (x.kind === "todo" && x.group === "plan") return doneSign();
-  if (x.kind === "ask" && x.person) return personBot(a.ctx, x.person.look, { size: SIGN, label: x.person.name });
+  if (x.person) return personBot(a.ctx, x.person.look, { size: SIGN, label: x.person.name });
   if (x.kind === "bot") return avatarOf(a.ctx, x.ref, SIGN);
   if (x.kind === "task" || x.kind === "need") { const logo = logoOf(x); if (logo) return logo; }
   // A call whose notes are written is its notes: what is read there is them. A bill that was ticked is a bill.
@@ -590,7 +594,8 @@ function goingTo(x: WorkRow): { words: string; to: ActionRef } | null {
     case "pay": return { words: "Pay", to };
     case "need": return { words: /^(?:app|github)\b/.test(x.ref) ? "Connect" : x.ref.startsWith("mail_setup") ? "Set it up" : "Add them", to };
     case "task": return { words: "Read it", to };
-    case "job": return { words: x.ask ? "Answer" : "Open", to };
+    // Its words were too long to be read here, or it is a yes to something its page has the whole of.
+    case "job": return { words: said.startsWith("Has a question") ? "Read it" : said.startsWith("Wants your yes") ? "Look and decide" : "Open", to };
     case "film": return { words: said.startsWith("Script") ? "Read it" : "Look at it", to };
     case "mail": return { words: x.ref === "waiting" ? "Read them" : "Read it", to };
     case "capture": return { words: "See them", to };
@@ -600,6 +605,9 @@ function goingTo(x: WorkRow): { words: string; to: ActionRef } | null {
 
 /** The bot's or the app's own words for what is asked. */
 export const asked = (words: string): Node => verbatim(text(atText(words), { size: 15, lineHeight: 20 }));
+
+/** What Xode is told when it is to choose for itself (the same words as from Home, experience/bots/live.ts). */
+const YOU_DECIDE = "You decide. Pick what fits the code best and say which you chose.";
 
 /** WHAT IS UNDER A NEED THAT IS ANSWERED IN ITS PLACE: every word of what is asked, then its buttons. Null: it is answered on its own page. */
 function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?: boolean } | null {
@@ -621,12 +629,34 @@ function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?
         ...(x.once ? [small([x.app ? w("After a yes, X0 won't ask again for this kind of change in {app}.", { app: x.app }) : w("After a yes, X0 won't ask again for this kind of change there.")])] : []),
       ] };
     }
-    case "job":
-      return x.ask && x.options?.length ? { under: [
+    case "job": {
+      if (!x.ask || !at) return null;
+      const say = (words: string): Press => ({ method: "POST", path: `/v1/code/jobs/${enc(x.ref)}/answer`, body: { answer: words }, said: "Sent to Xode" });
+      // Somebody who does not write software can leave it to Xode: that is an answer too.
+      const leave: Control[] = x.decide ? [{ words: "You decide", press: say(YOU_DECIDE) }] : [];
+      const theirs = x.options ?? [];
+      return { under: [
         asked(x.ask),
-        ...controls(a, id, x.options.map((o) => ({ words: o, own: true, press: { method: "POST", path: `/v1/code/jobs/${enc(x.ref)}/answer`, body: { answer: o }, said: "Sent to Xode" } }))),
-        ...(at ? [openLink(at, "Answer in your own words")] : []),
-      ] } : null;
+        ...controls(a, id, [...(theirs.length ? theirs.map((o): Control => ({ words: o, own: true, press: say(o) })) : [{ words: "Answer", primary: true, to: at }]), ...leave]),
+        ...(theirs.length ? [openLink(at, "Answer in your own words")] : []),
+      ] };
+    }
+    case "share": {
+      const item = `psa:${x.ref}`, who = x.person?.name ?? "";
+      const left = Math.max(0, Math.min(100, Math.round((1 - ctx.live.usage.month) * 100)));
+      const leaveIt: Control = { words: "Not now", press: act(item, "decline", "Left it") };
+      // Without a plan of their own there is none to share yet: the ask is promised first, then the plans are shown, so it is kept the moment one is paid for.
+      const promise = seq(
+        setState("busy", id), setState("way", ""),
+        call("PUT", answerAskPath(x.ref), { decision: "promise" }, { ok: open(SCREENS.plans), fail: seq(setState("miss", { id, part: a.part }), "missed"), ...asItIs(ctx) }),
+        iff(isOut(id), setState("busy", "")),
+      );
+      return { under: [
+        saying(text("", { size: 15, lineHeight: 20 }), [x.shares ? w("{who} would use the same month as you. {n}% of it is left.", { who, n: left })
+          : w("You don't have a plan of your own yet. Get one, and {who} is on it from the moment it is paid.", { who })]),
+        ...controls(a, id, [x.shares ? { words: "Share my plan", primary: true, press: act(item, "share", "They're on your plan now") } : { words: "See plans and share", primary: true, to: promise }, leaveIt]),
+      ] };
+    }
     case "ask": {
       const { act: card } = x;
       if (!card) return null;

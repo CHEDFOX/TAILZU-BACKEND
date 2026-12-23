@@ -58,11 +58,40 @@ describe("a Xode job", () => {
     const yes = one({ jobs: [job({ state: "waiting_for_you", waitingOn: "commit", question: { text: "x" } })] });
     expect([lineText(yes.line), yes.ask]).toEqual(["Wants your yes to keep the changes", undefined]);
   });
+  it("a question is asked whole: every answer it offers, to the letter, and on its own page when it is too long for a row", () => {
+    const asks = (question: WorkJob["question"]) => one({ jobs: [job({ state: "waiting_for_you", waitingOn: "answer", question })] });
+    const long = "Keep the old invoices where they are and send only the new ones from now on, the way the shop has always done it here.";
+    const x = asks({ text: "Where does this belong?\nA) src/invoices.ts: it makes them\nB) src/send.ts: it sends them\nOr tell me another.", options: ["A: src/invoices.ts", "B: src/send.ts", long, "None"], decide: true });
+    expect([x.ask!.split("\n").length, x.options, x.decide]).toEqual([4, ["A: src/invoices.ts", "B: src/send.ts", long, "None"], true]);
+    const open = asks({ text: "What is the shop called?" });
+    expect([open.ask, open.options, open.decide]).toEqual(["What is the shop called?", undefined, undefined]);
+    const huge = asks({ text: "x".repeat(901), options: ["Yes"], decide: true });
+    expect([huge.state, lineText(huge.line), huge.ask, huge.options, huge.decide]).toEqual(["needs", "Has a question for you", undefined, undefined, undefined]);
+  });
+  it("what a helper asks is a row of its own, by what was asked of the whole team and the part that is its own; the rest of a helper is its lead's", () => {
+    const helper = (o: Partial<WorkJob>) => work({ projects, jobs: [job({ id: "h1", helper: true, part: "Checkout page", ...o })] });
+    const [x] = helper({ state: "waiting_for_you", waitingOn: "answer", question: { text: "Cash on delivery too?" } });
+    expect([x!.title, lineText(x!.line), x!.ask, x!.open]).toEqual(["Send invoices by WhatsApp", "Has a question for you · Checkout page", "Cash on delivery too?", { screenId: "bots.code.job", params: { id: "h1" } }]);
+    for (const waitingOn of ["approval", "commit", "paid"]) expect(helper({ state: "waiting_for_you", waitingOn }), waitingOn).toHaveLength(1);
+    // Its share of the money is its lead's to give.
+    expect(helper({ state: "waiting_for_you", waitingOn: "budget" })).toEqual([]);
+    for (const state of ["queued", "running", "waiting_for_compute", "paused", "done", "failed", "cancelled"] as const) expect(helper({ state }), state).toEqual([]);
+  });
   it("stopped by the person is not a failure, paused is held, a helper's part is its lead's, and its own care of a pull request is named by it", () => {
     expect(said(work({ jobs: [job({ state: "cancelled" })] }))).toEqual(["job:j1 | Send invoices by WhatsApp | You stopped it | stopped"]);
     expect(one({ jobs: [job({ state: "paused" })] }).state).toBe("held");
     expect(work({ jobs: [job({ helper: true })] })).toEqual([]);
     expect(one({ jobs: [job({ care: { kind: "conflict", pr: 31 }, task: "You are looking after pull request 31. Read the logs", commits: 1 })] }).title).toBe("PR #31");
+  });
+});
+
+describe("somebody who asks for a share of the plan", () => {
+  const share = (o: object = {}) => ({ id: "a1", name: "Mom", look: { ink: "#111111" } as never, at: N - 9 * D, can: true, ...o });
+  it("is asked for by name, with who it is, and stands until it is answered", () => {
+    const x = one({ shares: [share({ about: "Diwali party" })] });
+    expect([x.id, x.kind, x.state, x.title, lineText(x.line), x.until, x.person?.name, x.shares, x.bot.name]).toEqual(["share:a1", "share", "needs", "Mom is asking for your plan", "For Diwali party", undefined, "Mom", true, "X0"]);
+    const free = one({ shares: [share({ can: false })] });
+    expect([lineText(free.line), free.shares]).toEqual(["To use the same month as you", undefined]);
   });
 });
 

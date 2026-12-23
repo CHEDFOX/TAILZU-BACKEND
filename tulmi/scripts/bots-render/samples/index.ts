@@ -33,7 +33,9 @@ import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_
 import { TALK_API, TALK_EMPTY_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
 import { AMAZON_DOSSIER, chargerParams, dossierApi, NEW_DOSSIER, talkResearchApi } from "./siteDossier.js";
-import { ACTIVITIES_API, ACTIVITIES_BUSY_API, ACTIVITIES_CODE_API, ACTIVITIES_EMPTY_API, ACTIVITIES_MISSING_API, ACTIVITY_ONE, ALL_BOTS, APPROVE_CHANGE } from "./activities.js";
+import {
+  ACTIVITIES_API, ACTIVITIES_BUSY_API, ACTIVITIES_CODE_API, ACTIVITIES_EMPTY_API, ACTIVITIES_MISSING_API, ACTIVITIES_SHARE_API, ACTIVITIES_SHARE_FREE_API, ACTIVITIES_WHERE_API, ACTIVITY_ONE, ALL_BOTS, APPROVE_CHANGE,
+} from "./activities.js";
 import { MEET_ADMIN, MEET_BOT, MEET_EMPTY, MEET_OVERVIEW, MEET_PAGE_API, MEET_STATES } from "./meet.js";
 
 export type Area = "shell" | "bots" | "you" | "keybot" | "firstrun" | "code" | "codework";
@@ -109,11 +111,14 @@ export const SAMPLES: Sample[] = [
     id: S.report, area: "shell", params: { kind: "answer", bot: "Nudj", text: "The 7:05 from Mumbai is \u20b94,180 each, and the caterer takes the advance by UPI." },
     api: {},
   },
-  // ACTIVITIES, the second tab (samples/activities.ts): somebody's day at home, a salon's, a programmer's, the mail not answering, and a first day; each part
-  // whole; and the page of one piece of work, a sample a kind.
+  // ACTIVITIES, the second tab (samples/activities.ts): somebody's day at home, a salon's, a programmer's, the longest question, somebody asking for a share of the
+  // plan, the mail not answering, and a first day; each part whole; and the page of one piece of work, a sample a kind.
   { id: S.activities, area: "shell", api: ACTIVITIES_API },
   { id: S.activities, area: "shell", variant: "busy", api: ACTIVITIES_BUSY_API },
   { id: S.activities, area: "shell", variant: "code", api: ACTIVITIES_CODE_API },
+  { id: S.activities, area: "shell", variant: "where", api: ACTIVITIES_WHERE_API },
+  { id: S.activities, area: "shell", variant: "share", api: ACTIVITIES_SHARE_API },
+  { id: S.activities, area: "shell", variant: "share-free", api: ACTIVITIES_SHARE_FREE_API },
   { id: S.activities, area: "shell", variant: "missing", api: ACTIVITIES_MISSING_API },
   { id: S.activityAll, area: "shell", variant: "coming", params: { part: "coming" }, api: ACTIVITIES_BUSY_API },
   { id: S.activityAll, area: "shell", variant: "earlier", params: { part: "earlier" }, api: ACTIVITIES_BUSY_API },

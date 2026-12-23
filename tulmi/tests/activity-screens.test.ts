@@ -193,6 +193,45 @@ describe("the tab", () => {
     expect([p.calls[0]!.path, p.calls[0]!.body, p.says().includes("Sent to Xode")]).toEqual(["/v1/code/jobs/j1/answer", { answer: "Two decimals" }, true]);
   });
 
+  it("Xode's question: every answer on its button whole and sent to the letter, left to it, or answered on its page", async () => {
+    const job = (o: object) => ({ id: "j1", task: "Cart rounds 99.5 down", state: "waiting_for_you", waitingOn: "answer", spentPaise: 0, projectId: "p1", createdAt: N - H, updatedAt: N - MIN, ...o }) as never;
+    const long = "Keep the old invoices where they are and send only the new ones from now on, the way the shop has always done it here.";
+    const text = "Where does this belong?\nA) src/a.ts: the page\nOr tell me another.";
+    for (const client of CLIENTS) {
+      const s = await tab({ work: { jobs: [job({ question: { text, options: ["A: src/a.ts", long, "@later", "None"], decide: true } })] } }, client);
+      clean(s, client);
+      const p = play(s);
+      expect(p.says()).toEqual(expect.arrayContaining([text, "A: src/a.ts", long, "@later", "None", "You decide", "Answer in your own words"]));
+      await p.tap(long);
+      expect(p.calls[0]!.body).toEqual({ answer: long });
+    }
+    const left = play(await tab({ work: { jobs: [job({ question: { text: "Which?", options: ["One", "Two"], decide: true } })] } }));
+    await left.tap("You decide");
+    expect(left.calls[0]!.body).toEqual({ answer: "You decide. Pick what fits the code best and say which you chose." });
+
+    // Nothing to choose from: the question itself, and where to answer it.
+    const open = play(await tab({ work: { jobs: [job({ question: { text: "What is the shop called?", decide: true } })] } }));
+    expect([open.says().includes("What is the shop called?"), open.has("You decide"), open.has("Answer in your own words")]).toEqual([true, true, false]);
+    await open.tap("Answer");
+    expect(does(open.went[0])).toBe('open bots.code.job {"id":"j1"}');
+    // Try again, or stop: there is nothing in that to choose for itself.
+    expect(play(await tab({ work: { jobs: [job({ question: { text: "GitHub said no.", options: ["Try again", "Stop here"] } })] } })).has("You decide")).toBe(false);
+
+    // Too long to be read on a row, and a yes to something: its page, by a button that says what is done there.
+    const button = async (o: object, words: string): Promise<string> => { const p = play(await tab({ work: { jobs: [job(o)] } })); await p.tap(words); return does(p.went[0]); };
+    expect(await button({ question: { text: "x".repeat(901), options: ["One"], decide: true } }, "Read it")).toBe('open bots.code.job {"id":"j1"}');
+    for (const waitingOn of ["approval", "commit"]) expect(await button({ waitingOn }, "Look and decide")).toBe('open bots.code.job {"id":"j1"}');
+  });
+
+  it("somebody who asks for a share of the plan is drawn as themself, and answered here", async () => {
+    const share = (o: object) => ({ id: "a1", name: "Meera", look: { seed: "u-m", avatar: "sage", color: "#6B8E4E" }, at: N - H, can: true, ...o });
+    for (const client of CLIENTS) for (const can of [true, false]) clean(await tab({ work: { shares: [share({ can, about: "the invitations" })] } }, client), client);
+    const mine = play(await tab({ work: { shares: [share({ about: "the invitations" })] } }));
+    expect(mine.says()).toEqual(expect.arrayContaining(["Meera is asking for your plan", "For the invitations", "Share my plan", "Not now"]));
+    expect(mine.says().find((x) => x.startsWith("Meera would"))).toMatch(/^Meera would use the same month as you\. \d+% of it is left\.$/);
+    expect(play(await tab({ work: { shares: [share({ can: false })] } })).says()).toContain("You don't have a plan of your own yet. Get one, and Meera is on it from the moment it is paid.");
+  });
+
   it("the window hands on only a web page to pay: a UPI link is for the phone, and it says so", async () => {
     const day = (payLink?: string): Day => ({ plan: { todos: [todo("k1", "Bill", { kind: "due", due: "2026-10-28", ...(payLink ? { payLink } : {}) })] } });
     const seen = async (l: string | undefined, c: Client) => { const p = play(await tab(day(l), c)); return [p.has("Pay"), p.says().filter((x) => x.startsWith("Pay it")).join()]; };

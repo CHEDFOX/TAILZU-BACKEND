@@ -20,8 +20,12 @@
  * SMALL THINGS ARE ONE ROW A DAY (foldDays): to-dos ticked from two, pictures and changes in one app from three. A bill paid, something somebody else
  * did, and anything that did not finish are never folded away: those are what people come to check.
  *
- * NOTHING NAGS FOR EVER. What runs out has an end of its own (activityWork.ts). What does not (a question from Xode, a film waiting for a go, a to-do whose
- * day has gone) is asked for a week. After that a question is a row in `earlier`, with the same words and the same page; a to-do is on the whole list, under Late.
+ * NOTHING NAGS FOR EVER. What runs out has an end of its own (activityWork.ts). What does not (a film waiting for a go, a routine that stopped, a to-do whose day
+ * has gone) is asked for a week. After that a film is a row in `earlier`, with the same words and the same page; a to-do is on the whole list, under Late.
+ *
+ * BUT WHAT STANDS STILL UNTIL IT IS ANSWERED IS HERE UNTIL IT IS (WAITS): somebody's mail, somebody asking for a share of the plan, and a job of Xode's, which can only
+ * be answered or stopped. The mark on the tab counts the last two for as long (experience/bots/live.ts), and a mark with nothing here to answer for it would be a
+ * riddle. After a week they stand last, so an old one is never in the way of today's.
  *
  * Pure.
  */
@@ -65,14 +69,17 @@ const PARTS_MAX = 20;
 // ===================================================================== what needs them
 
 /** What is asked for has an end within a day: the sooner the end, the sooner it is said. The rest follow, each by what is lost by waiting. */
-const AFTER: Partial<Record<WorkItem["kind"], number>> = { ask: 0, due: 1, job: 2, film: 3, capture: 4, late: 5, routine: 6, mail: 7 };
+const AFTER: Partial<Record<WorkItem["kind"], number>> = { ask: 0, share: 0, due: 1, job: 2, film: 3, capture: 4, late: 5, routine: 6, mail: 7 };
+/** Nothing ends these but an answer. */
+const WAITS: ReadonlySet<WorkItem["kind"]> = new Set(["mail", "job", "share"]);
 
 function needsOrder(a: WorkItem, b: WorkItem, now: number): number {
   const soon = (x: WorkItem): number => (x.until !== undefined && x.until - now <= DAY ? x.until : Infinity);
   const byEnd = soon(a) - soon(b);
   if (Number.isFinite(byEnd) && byEnd) return byEnd;
   if (soon(a) !== soon(b)) return soon(a) < soon(b) ? -1 : 1;
-  return (AFTER[a.kind] ?? 6) - (AFTER[b.kind] ?? 6) || b.at - a.at || a.id.localeCompare(b.id);
+  const old = (x: WorkItem): number => (WAITS.has(x.kind) && now - x.at >= ASKED_MS ? 1 : 0);
+  return old(a) - old(b) || (AFTER[a.kind] ?? 6) - (AFTER[b.kind] ?? 6) || b.at - a.at || a.id.localeCompare(b.id);
 }
 
 /** Names in a row's second line, as many as a line could ever show. */
@@ -148,7 +155,7 @@ const newsOf = (x: WorkItem, tz: number): Phrase => (x.kind === "call" ? w("X0 c
 export function boardOf(work: readonly WorkItem[], plan: readonly PlanItem[], o: BoardOptions): Board {
   const { now, tz } = o;
   const today = dayKey(now, tz);
-  const asked = (x: WorkItem): boolean => x.state === "needs" && (x.until !== undefined ? x.until > now : x.kind === "mail" || now - x.at < ASKED_MS);
+  const asked = (x: WorkItem): boolean => x.state === "needs" && (x.until !== undefined ? x.until > now : WAITS.has(x.kind) || now - x.at < ASKED_MS);
   const going = (x: WorkItem): boolean => x.state === "working" || (x.state === "held" && now - x.at < ASKED_MS);
 
   const answers = work.filter(asked);
