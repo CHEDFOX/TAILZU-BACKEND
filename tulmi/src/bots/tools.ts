@@ -52,6 +52,7 @@ import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
+import type { Background } from "../connectors/background.js";
 
 /** Everything the tools of one request write down, for the answer. */
 export interface ToolRecord {
@@ -89,6 +90,8 @@ export interface ToolEnv {
   sites?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
   photoIds?: string[];
+  /** A background job's step (src/errands): held to what connectors/background.ts says, in every tool. */
+  background?: Background;
   /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
   book?: boolean;
 }
@@ -212,6 +215,15 @@ export function aboutLine(a: SiteAbout, now: number, full = true): string {
   ].filter(Boolean).join("; ");
 }
 
+/** The tools that only read, for a background job's step that may only look. An app's own are judged one call at a time (connectors/tasks.ts). */
+const LOOKS: ReadonlySet<string> = new Set([
+  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "rows_list",
+  ...Object.values(EVERYDAY_TOOLS).map((t) => t.name), "find_places", "place_details",
+]);
+
+/** Never by a job working by itself: what a bot is, is changed with its owner there. */
+const NEVER_UNSEEN: ReadonlySet<string> = new Set(["bot_change"]);
+
 export interface ToolResult { content: string; ok: boolean }
 
 export interface ToolKit {
@@ -294,7 +306,11 @@ const timed = <T>(p: Promise<T>, ms: number): Promise<T | null> => {
 
 export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   const { bot, userId, ports } = env;
-  const allow = env.allow ?? (() => true);
+  const unseen = env.background;
+  // An app's tools are held where the call is made, by what each does; every other tool here either only reads or changes something.
+  const changes = (name: string): boolean => !LOOKS.has(name) && !name.includes("__");
+  const held = (name: string): boolean => !!unseen && changes(name) && (unseen.does === "look" || NEVER_UNSEEN.has(name) || (name === "rows_delete" && unseen.does !== "remove"));
+  const allow = (name: string): boolean => (env.allow?.(name) ?? true) && !held(name);
   const all: ToolDef[] = [];
   // The one place a name is kept or dropped: a dropped name reaches neither the model nor a handler.
   const defs = {
@@ -471,7 +487,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
           // The bot's words for the owner's phone are ours, never the app's: taken off before the app's own schema reads the call.
           const { [X0_WIDGET]: widget, ...rest } = raw;
           const args = ours ? rest : raw;
-          const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(ours && widget !== undefined ? { widget } : {}) });
+          const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(ours && widget !== undefined ? { widget } : {}), ...(unseen ? { background: unseen } : {}) });
           switch (o.kind) {
             case "result": return { content: appResult(s.name, o.text), ok: true };
             case "approval":
@@ -583,7 +599,12 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       const args = parseArgs(call.arguments);
       if (!args) return { content: `${call.name} was called with arguments that are not a JSON object.`, ok: false };
       try {
-        const r = await h(args, call);
+        // Written down before it changes anything, so a job cut off after this never does it twice (an app's call says so itself, once it is let through).
+        // Steps got ready on a site change nothing: the tap is theirs.
+        const change = unseen && changes(call.name) && call.name !== "site_act" ? unseen : null;
+        await change?.begin();
+        const r = await h(args, call).catch((err: unknown) => { change?.went("unclear"); throw err; });
+        change?.went(r.ok ? "through" : "refused");
         return { content: cut(r.content, RESULT_MAX + 400), ok: r.ok };
       } catch (err) {
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;

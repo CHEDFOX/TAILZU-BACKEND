@@ -11,6 +11,7 @@
  * Kept free of imports so the control plane can preview it without a cycle, but one: Nudj's kinds (botsBots/planKinds.ts), itself
  * free of imports, so each of its kinds is said once.
  */
+import { ERRAND_KIND_IDS, errandPushFlags, errandPushLabels } from "../errands/pushKinds.js";
 import { CALL_KIND_IDS, PLAN_KIND_IDS, callPushFlags, callPushLabels, followPushFlags, planPushFlags, planPushLabels } from "../botsBots/planKinds.js";
 
 export interface PushPayload {
@@ -202,6 +203,8 @@ export const PUSH_DEFAULTS: PushPayload = {
     // Nudj's own kinds (botsBots/planKinds.ts): a reminder that says what it is, with at most 2 buttons, and the day notes. Each has
     // its screen, buttons, channel, priority and expiry (push.<kind>.priority / .ttlMin / .interruptionLevel, read by push/engine.ts).
     ...planPushFlags(),
+    // A job done by itself (errands/pushKinds.ts): one at its end, and one when it needs a yes.
+    ...errandPushFlags(),
     // "X0 is calling" (botsBots/planCall.ts): a leave-by or a bill due today rings instead, on a phone that takes calls.
     ...callPushFlags(),
     // Follow-through (botsBots/planFollow.ts): the ladder's timings, read once per sweep.
@@ -323,6 +326,7 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.plan_reminder.title": "{title}",
     "push.plan_reminder.body": "{when}",
     ...planPushLabels(),
+    ...errandPushLabels(),
     ...callPushLabels(),
     "push.ops_alert.title": "{title}",
     "push.ops_alert.body": "{body}",
@@ -394,6 +398,7 @@ export const EVENT_PUSH_KINDS = [
   "plan_share_ask", "plan_share_on",
   "plan_reminder", ...PLAN_KIND_IDS, ...CALL_KIND_IDS,
   "routine_done", "routine_failed",
+  ...ERRAND_KIND_IDS,
   "computer_task_done", "computer_task_failed", "computer_task_needs",
   "mail_needs_you", "mail_urgent", "mail_paused", "room_waiting",
   "meet_ready", "meet_waiting", "meet_failed",

@@ -106,6 +106,8 @@ export interface Approval {
   /** The bot's own short words for the X0 widget (its x0_widget, bots/tools.ts), checked (widgets/botWords.ts). */
   widget?: NeedsWords;
   at: number;
+  /** Until when a yes is still a yes, for a card a background job made (tasks.ts); an hour after `at` when absent. */
+  until?: number;
 }
 
 export interface TaskStep { at: number; text: string }

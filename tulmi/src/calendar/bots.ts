@@ -208,7 +208,19 @@ export function withOwnDays(base: BotConnectors | null, cal: Calendar): BotConne
     },
     async use(userId, runId, said, line, opts) {
       const o = ownAppOf(line.connector);
-      if (o) return runOwnTool(cal, userId, o, line.tool, line.args, said);
+      if (o) {
+        // A background job (src/errands): a step that only looks changes nothing here either, and only one meant to takes things off.
+        const b = opts.background;
+        if (b && !line.tool.startsWith("list_")) {
+          if (b.does === "look") return { kind: "stopped", message: "This step only looks. It can't change their calendar or lists.", code: "show_only" };
+          if (line.tool.startsWith("remove_") && b.does !== "remove") return { kind: "stopped", message: "They didn't ask for anything to be taken off. Leave it and say so.", code: "show_only" };
+          await b.begin();
+          const o2 = await runOwnTool(cal, userId, o, line.tool, line.args, said);
+          b.went(o2.kind === "stopped" ? "refused" : "through");
+          return o2;
+        }
+        return runOwnTool(cal, userId, o, line.tool, line.args, said);
+      }
       if (!base) return { kind: "stopped", message: "Connected apps aren't on here." };
       return base.use(userId, runId, said, line, opts);
     },

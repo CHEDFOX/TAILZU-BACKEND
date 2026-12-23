@@ -136,6 +136,22 @@ export const TALK_THREADS_API: Record<string, unknown> = {
   },
 };
 
+/** A JOB X0 TOOK ON (src/errands): its steps as they stand, two changes waiting for a yes, and one that waits for its time. */
+const TALK_ERRAND = "7b1f0c52-6a55-4c1e-9d58-0f3a6f2f9a11";
+export const TALK_ERRAND_API: Record<string, unknown> = {
+  "GET /v1/botsapp/talk?limit=40&window=1": {
+    session: "s-talk-1", people, commands: [{ name: "new", line: "Start a new thread" }],
+    turns: [
+      { id: "j1", role: "me", text: "Find a dentist near Indiranagar for Friday, add it to my calendar, email Riya the address, and remind her on Friday morning", at: N - 9 * 60_000, opens: [], approvals: [], paise: 0 },
+      { id: "j2", role: "bot", text: "On it. I'll tell you when it's done.", at: N - 9 * 60_000 + 1, opens: [], approvals: [], paise: 0, by: { slug: "talk", name: "Talk", color: "#2D5BFF" }, did: { errand: TALK_ERRAND } },
+    ],
+    errands: { [TALK_ERRAND]: { id: TALK_ERRAND, title: "Dentist on Friday", state: "working", yes: ["t1", "t2"], steps: [
+      { title: "Find a dentist near Indiranagar open on Friday", state: "done" }, { title: "Add the visit to your calendar", state: "doing" },
+      { title: "Email Riya the address", state: "asking" }, { title: "Remind Riya", state: "todo", at: N + 2 * DAY },
+    ] } },
+  },
+};
+
 /** An empty thread: the starters, the two marks, and nothing else — what a new account opens the app on. */
 export const TALK_EMPTY_API: Record<string, unknown> = {
   "GET /v1/botsapp/talk?limit=40&window=1": { turns: [], session: null, people, commands: [{ name: "new", line: "Start a new thread" }] },

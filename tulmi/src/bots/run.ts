@@ -57,6 +57,7 @@ import { appsAbout } from "./apps.js";
 import { lookLines } from "./look.js";
 import { namesSite, placesTold } from "../sites/map.js";
 import { earlierOf, THREAD_CAP_PAISE } from "./thread.js";
+import type { Background } from "../connectors/background.js";
 import { Seen } from "../show/links.js";
 
 export interface RunDeps {
@@ -107,6 +108,11 @@ export interface RunRequest {
    * a change asks the person first.
    */
   everyApp?: boolean;
+  /**
+   * A STEP OF A BACKGROUND JOB (src/errands): nobody is watching, so what it may do is held to connectors/background.ts, it runs under the
+   * job's own run id, and what it is told to do (words X0 wrote) is not remembered as something the person said.
+   */
+  work?: { runId: string; background: Background };
   /** Needs careful thought (Xobe's router said so): the reasoning tier, at the same prices, never the tiny one. */
   deep?: boolean;
 }
@@ -197,7 +203,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   meter.add(r.extraPaise ?? 0);
   const call = meter.wrap(base);
   const record = newRecord();
-  const runId = `bot:${bot.id}:${randomUUID()}`;
+  const runId = r.work?.runId ?? `bot:${bot.id}:${randomUUID()}`;
   const notes: string[] = [];
   const remember = r.surface === "chat" || r.surface === "command";
   const ctx = r.ctx ?? { attachments: [], recent: [], mode: "text" as const };
@@ -278,7 +284,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const kit = await buildTools({
     bot, userId: r.userId, runId, ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
     ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
-    ...(photoIds.length ? { photoIds } : {}),
+    ...(photoIds.length ? { photoIds } : {}), ...(r.work ? { background: r.work.background } : {}),
     // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
     // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
     ...(bot.ownerId === null && (r.surface === "chat" || r.surface === "command") && (bot.slug === "talk" || bot.slug === "plan" || r.everyApp === true) ? { book: true } : {}),
@@ -400,7 +406,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
       { asked: r.message, answer: text, seen: read }).catch(() => null)
     : Promise.resolve(null);
   // What the owner told it, and how the talk is going: beside the drawing, with what the drawing may take kept back.
-  const remembering = remember && !r.signal?.aborted
+  const remembering = remember && !r.work && !r.signal?.aborted
     ? rememberTurn(
       { store: d.store, call: base, ...(d.gateway ? { gateway: d.gateway } : {}), ...(d.now ? { now: d.now } : {}), ...(d.shared ? { shared: d.shared } : {}) },
       { userId: r.userId, botId: bot.id, said: r.message, answered: text, leftPaise: Math.max(0, meter.left() - (draws ? SHOW_CAP_PAISE : 0)), ...(r.signal ? { signal: r.signal } : {}) },

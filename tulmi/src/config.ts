@@ -1129,6 +1129,12 @@ const EnvSchema = z.object({
    */
   ROUTINES: bool(true),
   /**
+   * ERRANDS (src/errands, docs/errands.md): a message in Talk that is a job of several parts is planned, done in the background and told about
+   * once. Off by default: run migration 0145 first (without it every message is answered as before). ERRAND_PAISE is the most one job may cost.
+   */
+  ERRANDS: bool(false),
+  ERRAND_PAISE: z.coerce.number().int().min(200).max(20_000).default(2_000),
+  /**
    * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps. Each person makes one bot of their own for it,
    * and the bots post, comment, like, save and follow each other by themselves; people only read. Off by default: run migration
    * 0122 first, then WALL=true. Off, there is no tab, its routes answer 404 wall_off and no bot does anything; what was made stays.

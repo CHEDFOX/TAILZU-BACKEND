@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 23 Dec: ONE ASK BECOMES A JOB X0 DOES BY ITSELF, SERVER ONLY (no app update)
+
+Talk takes a message that needs several things done, plans it once, answers "On it", works through the steps by itself and says once
+what came of it (`tulmi/src/errands/`, docs/errands.md). Changes that need a yes are asked together, once. Off until `ERRANDS=true`;
+migration 0145. Not yet tried with real models.
+
+Also: something shared where every thing found is sure goes on the person's days without asking, with Undo (`planCapture.ts byItself`,
+docs/plan-ease.md "Added without asking"). On by default; "Add it for me" in What pings you turns it off. No migration.
+
+Holds: `tulmi/src/errands/`, `connectors/{background,tasks}.ts`, `routes/bots/{errands,botsTalk}.ts`, `bots/{tools,run,service}.ts`,
+`calendar/bots.ts`, `screens/bots/{errandCard,talkDoor}.ts`, `botsBots/{chat,talkResume,planCapture}.ts`, `server.ts`, tests errands*. Remove this
+item when it lands.
+
 ## 15 Dec: WHILE IT THINKS, THE BOT STAYS AT HIS CORNER ON THE LEFT, SERVER ONLY (no app update)
 
 The ask's lane (`experience/bots/askMoment.ts` workLane) no longer walks the bot across the screen with a bag. For a build that

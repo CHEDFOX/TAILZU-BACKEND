@@ -30,6 +30,11 @@
  * yes is for the words on its own card, and neither takes the other's place.
  * The same change asked again in the run is the card already there.
  *
+ * WITH NOBODY WATCHING (background.ts, src/errands): a job's calls are held to
+ * more than the person's own, its cards make no push of their own (the job asks
+ * once, for all of them) and can be answered for longer. `onAnswered` is how the
+ * job hears a yes, a no or a card that ran out, whichever door it came through.
+ *
  * Before any of that, the call's arguments are read against the tool's own
  * schema (validate.ts). A call that does not fit is "invalid": nothing is
  * judged, shown, run or audited, no task is made, and the run hands what to
@@ -52,6 +57,7 @@ import { gate, gateTool, type Gate, type Level, type Risk } from "./risk.js";
 import { TASK_STEPS_MAX, type Approval, type ConnectorStore, type Task } from "./store.js";
 import { checkArgs, problemLine } from "./validate.js";
 import { en } from "./words.js";
+import { gateUnseen, wentOf, type Background } from "./background.js";
 import { needsWords, type NeedsWords } from "../widgets/botWords.js";
 
 export const APPROVAL_TTL_MS = 60 * 60_000;
@@ -60,6 +66,9 @@ export const EXPIRED_STEP = "That request expired before you answered";
 /** How many approved kinds of change one app remembers (the newest kept). */
 const REMEMBER_MAX = 100;
 const PREVIEW_MAX = 400;
+
+/** Until when a yes to this card is still a yes. */
+const goodUntil = (a: Approval): number => a.until ?? a.at + APPROVAL_TTL_MS;
 
 /** What the run is told about a USE line. */
 export type UseOutcome =
@@ -127,6 +136,14 @@ export function previewOf(def: ConnectorDef, tool: string, args: Record<string, 
   return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, PREVIEW_MAX);
 }
 
+/** How a card ended: what the app answered, or why nothing was done. */
+export type Answered =
+  | { outcome: "ok"; text: string }
+  | { outcome: "failed"; error?: Fail }
+  | { outcome: "denied" }
+  | { outcome: "expired" };
+export type AnsweredListener = (userId: string, taskId: string, end: Answered) => void | Promise<void>;
+
 export interface TasksOptions {
   store: ConnectorStore;
   hub: ConnectorHub;
@@ -142,8 +159,21 @@ export class TaskService {
   /** runId -> the changes it has asked a yes for: the card each is on, by what the call was. */
   private readonly asked = new Map<string, Array<{ call: string; taskId: string; approvalId: string }>>();
 
+  private readonly listeners = new Set<AnsweredListener>();
+
   constructor(private readonly o: TasksOptions) {
     this.now = o.now ?? Date.now;
+  }
+
+  /** Every answer to a card, from every door. Returns the way to stop listening. */
+  onAnswered(fn: AnsweredListener): () => void {
+    this.listeners.add(fn);
+    return () => { this.listeners.delete(fn); };
+  }
+
+  /** One listener that fails never stops another, nor the answer itself. */
+  private tell(userId: string, taskId: string, end: Answered): void {
+    for (const fn of this.listeners) void Promise.resolve().then(() => fn(userId, taskId, end)).catch(() => {});
   }
 
   private async step(userId: string, task: Task, text: string, patch: Partial<Pick<Task, "state" | "approval">> = {}): Promise<Task> {
@@ -206,7 +236,7 @@ export class TaskService {
   async use(
     userId: string, runId: string, said: string,
     line: { connector: string; tool: string; args: Record<string, unknown> },
-    opts: { allowWrite: boolean; widget?: unknown },
+    opts: { allowWrite: boolean; widget?: unknown; background?: Background },
   ): Promise<UseOutcome> {
     const def = await this.o.hub.resolve(userId, line.connector);
     // An app that needs no permission (the email hand-off) has no connection to look for.
@@ -240,6 +270,11 @@ export class TaskService {
       };
     }
 
+    // Before anything reaches Google, the preview's own look included.
+    if (opts.background?.later && def.provider === "google" && !free) {
+      return { kind: "stopped", code: "show_only", message: `I only use ${def.name} right after you ask, never later by myself. Ask me again and I'll do it.` };
+    }
+
     // The arguments, against the tool's own schema: a call that cannot be
     // right is never judged, shown or run. A hand-off asks for what it was not
     // given in its own words, so only a value it needs is not looked for there.
@@ -260,6 +295,13 @@ export class TaskService {
       verdict = gateTool(risk, policyOf(info, conn!));
       if (verdict === "run" && await this.otherAppAnswered(userId, runId, def.id)) verdict = "approve";
     } else verdict = gate(risk, conn!.level, conn!.autoOk.includes(info.name));
+    const unseen = opts.background;
+    if (unseen) {
+      const held = gateUnseen(unseen, verdict, { tool: info.name, risk, args, custom: !!def.custom });
+      if (held === "refuse") return { kind: "stopped", code: "show_only", message: `This step only looks. It can't change anything in ${def.name}.` };
+      // A hand-off only makes a link the person finishes themselves.
+      verdict = free ? verdict : held;
+    }
     if (verdict === "block") {
       return {
         kind: "stopped", code: "blocked",
@@ -291,7 +333,10 @@ export class TaskService {
 
     let task = await this.taskFor(userId, runId, said);
     if (verdict === "run") {
+      const change = unseen && !free && risk !== "read" ? unseen : null;
+      await change?.begin();
       const out = await this.o.hub.call(userId, def.id, info.name, args);
+      change?.went(wentOf({ ok: out.ok, code: out.error?.code }));
       await this.audit(userId, task, def.id, info.name, risk, out.ok ? "ok" : "failed", out.error);
       task = await this.step(userId, task, out.ok ? `${def.name}: ${human(info.name)}` : `${def.name}: ${human(info.name)} failed`);
       if (out.ok && out.open) return { kind: "open", ...out.open };
@@ -306,10 +351,11 @@ export class TaskService {
     const approval: Approval = {
       id: randomUUID(), connector: def.id, tool: info.name, risk, args,
       preview: clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX), ...(widget ? { widget } : {}), at: this.now(),
+      ...(unseen ? { until: this.now() + unseen.goodForMs } : {}),
     };
     task = await this.step(userId, await this.taskForCard(userId, runId, task), `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
     this.rememberAsked(userId, runId, call, task.id, approval.id);
-    void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});
+    if (!unseen) void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});
     return { kind: "approval", taskId: task.id, approval: viewOfApproval(approval) };
   }
 
@@ -340,20 +386,23 @@ export class TaskService {
     const a = task.approval;
     const def = await this.o.hub.resolve(userId, a.connector).catch(() => undefined);
 
-    if (this.now() - a.at > APPROVAL_TTL_MS) {
+    if (this.now() > goodUntil(a)) {
       const t = await this.step(userId, task, EXPIRED_STEP, { state: "cancelled", approval: null });
+      this.tell(userId, taskId, { outcome: "expired" });
       return { status: "expired", task: viewOfTask(t) };
     }
     const conn = def ? await this.o.store.getConnection(userId, a.connector) : null;
     if (!def || !conn?.tokensEnc) {
       const error = { code: "not_connected", message: `${def?.name ?? "That app"} isn't connected any more.` };
       const t = await this.step(userId, task, error.message, { state: "failed", approval: null });
+      this.tell(userId, taskId, { outcome: "failed", error });
       return { status: "failed", error, task: viewOfTask(t) };
     }
     // Switched off, or changed and not looked at, while the card was waiting: a yes to the card is not a yes to that.
     if (def.custom && (conn.toolPolicy[a.tool] === "off" || conn.toolsChanged.includes(a.tool))) {
       const error = { code: "blocked", message: `${human(a.tool)} isn't available in ${def.name} any more.` };
       const t = await this.step(userId, task, error.message, { state: "failed", approval: null });
+      this.tell(userId, taskId, { outcome: "failed", error });
       return { status: "failed", error, task: viewOfTask(t) };
     }
     const out = await this.o.hub.call(userId, a.connector, a.tool, a.args);
@@ -370,6 +419,7 @@ export class TaskService {
       const autoOk = conn.autoOk.includes(a.tool) ? conn.autoOk : [...conn.autoOk, a.tool].slice(-REMEMBER_MAX);
       await this.o.store.upsertConnection(userId, a.connector, { autoOk, ...(conn.level !== "send" ? { level: "send" as Level } : {}) }).catch(() => {});
     }
+    this.tell(userId, taskId, out.ok ? { outcome: "ok", text: out.text } : { outcome: "failed", ...(out.error ? { error: out.error } : {}) });
     return out.ok ? { status: "ok", result: out.text, task: viewOfTask(t) } : { status: "failed", error: out.error, task: viewOfTask(t) };
   }
 
@@ -382,7 +432,35 @@ export class TaskService {
     const a = task.approval;
     await this.audit(userId, task, a.connector, a.tool, a.risk, "denied");
     const t = await this.step(userId, task, `You said no to ${human(a.tool)}`, { state: "cancelled", approval: null });
+    this.tell(userId, taskId, { outcome: "denied" });
     return { status: "ok", task: viewOfTask(t) };
+  }
+
+  /** The cards a run left waiting: for a job cut off before the run could say so itself. */
+  async leftBy(userId: string, runId: string): Promise<Array<{ taskId: string; connector: string; preview: string; risk: Risk }>> {
+    return (await this.o.store.listTasks(userId, 50))
+      .filter((t) => t.state === "waiting" && t.approval && (t.runId === runId || t.runId?.startsWith(`${runId}#`)))
+      .map((t) => ({ taskId: t.id, connector: t.approval!.connector, preview: t.approval!.preview, risk: t.approval!.risk }));
+  }
+
+  /**
+   * Where a card a job made stands, for the job that waits on it (the listener dies with the process; the task does not). One nobody
+   * answered in its time, or (`drop`) one its job no longer wants, is put away here. "running": the yes is being carried out.
+   */
+  async standing(userId: string, taskId: string, drop = false): Promise<"waiting" | "running" | Answered["outcome"]> {
+    const t = await this.o.store.getTask(userId, taskId);
+    if (!t) return "expired";
+    if (t.state === "waiting" && t.approval) {
+      if (!drop && this.now() <= goodUntil(t.approval)) return "waiting";
+      const mine = await this.o.store.claimWaiting(userId, taskId);
+      if (!mine) return "running";
+      await this.step(userId, mine, drop ? "Stopped" : EXPIRED_STEP, { state: "cancelled", approval: null });
+      return "expired";
+    }
+    if (t.state === "done") return "ok";
+    if (t.state === "failed") return "failed";
+    if (t.state === "cancelled") return t.steps.at(-1)?.text.startsWith("You said no") ? "denied" : "expired";
+    return "running";
   }
 }
 

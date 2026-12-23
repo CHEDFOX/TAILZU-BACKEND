@@ -14,6 +14,7 @@
  * payment the bot filled in (the UPI hand-off), and writes a receipt only when they say they paid.
  */
 
+import { approvedToast } from "../live.js";
 import type { NotesStats } from "../../../notes/stats.js";
 import { clockOf, dayLabel } from "../../../shell/feed.js";
 import { upiOf } from "../../../shell/parse.js";
@@ -279,7 +280,7 @@ function tasksPhone(ctx: BotsCtx, d: TasksData | undefined) {
 
 // ===================================================================== approve
 interface Receipt { id: string; bot: string; title: string; amountPaise: number; payee: string; at: number }
-interface ApproveData { task?: { id: string; state: string; title: string; approval: { id: string; connector: string; tool: string; preview: string } | null; updatedAt: number } | null; receipt?: Receipt | null }
+interface ApproveData { task?: { id: string; state: string; title: string; approval: { id: string; connector: string; tool: string; risk: string; preview: string } | null; updatedAt: number } | null; receipt?: Receipt | null }
 
 async function approveLoad(ctx: BotsCtx, deps: { api<T>(m: "GET", p: string): Promise<T> }): Promise<ApproveData> {
   if (ctx.params.task) {
@@ -304,9 +305,11 @@ function approveTask(ctx: BotsCtx, d: ApproveData | undefined) {
     });
   }
   const app = t.approval!.connector.replace(/^google-/, "Google ").replace(/(^|\s)\w/g, (m) => m.toUpperCase());
-  const yes = call("POST", `/v1/tasks/${t.id}/approve`, { approvalId: t.approval!.id }, { ok: seq(toast("Done"), back()), fail: toast("Couldn't do that. Try again.", "error") });
+  const yes = call("POST", `/v1/tasks/${t.id}/approve`, { approvalId: t.approval!.id }, { assignTo: "said", ok: seq(approvedToast("Done"), back()), fail: toast("Couldn't do that. Try again.", "error") });
   const no = call("POST", `/v1/tasks/${t.id}/deny`, undefined, { ok: seq(toast("Left it"), back()), fail: toast("Couldn't do that. Try again.", "error") });
-  const fine = `${nameOf(ctx, slug)} does only this, once. The yes holds for an hour.`;
+  // A send or a small change said yes to is not asked about again in that app (connectors/tasks.ts autoOk); a payment and a delete always are.
+  const again = ["write", "send"].includes(t.approval!.risk);
+  const fine = again ? `A yes also lets X0 make this kind of change in ${app} without asking again. You can take that back in Connected apps.` : `${nameOf(ctx, slug)} does only this, once.`;
   const words = col([
     sectionLabel(`The exact change · ${app}`),
     text(t.approval!.preview, { size: 15, lineHeight: 21 }),

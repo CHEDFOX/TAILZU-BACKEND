@@ -208,6 +208,10 @@ import { registerAgentRoutes } from "./routes/ask/agent.js";
 import { registerSpeakRoutes } from "./routes/writing/speak.js";
 import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
 import { registerRelaySurfaces, relay } from "./agent/relay.js";
+import { createErrands, startErrands } from "./errands/index.js";
+import { registerErrandRoutes } from "./routes/bots/errands.js";
+import { OWN_BY as TALK_BY } from "./routes/bots/botsTalk.js";
+import { onAiConsentOff } from "./botsBots/planCallSeam.js";
 import { registerComputerTaskSurface } from "./computer/index.js";
 import { registerPersonalityRoutes } from "./routes/account/personality.js";
 import { registerAppScreenRoutes } from "./routes/app/appScreens.js";
@@ -650,6 +654,17 @@ if (botsParts.chat) {
   const resumer = talkResumer;
   onNeedMet((userId, given) => { void resumer.met(userId, given).catch(() => false); });
 }
+// JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md): a message in Talk that is several things to do is planned, done in the background and
+// told about once. Off unless ERRANDS is true (migration 0145). Every ten seconds the ones that are due go on, on whichever server takes them.
+const errands = createErrands({
+  bots, connectors, chat: botsParts.chat, by: TALK_BY, spending: you.spending, publish: livePublish, log: app.log,
+  push: async (userId, msg) => { await pushEngine()?.notify(userId, msg as Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1]); },
+});
+if (errands) {
+  const stopErrands = startErrands(errands, app.log);
+  const offConsent = onAiConsentOff((userId) => errands.stopAll(userId));
+  app.addHook("onClose", async () => { stopErrands(); offConsent(); });
+}
 // `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
 // chat message's files are simply ignored and its words asked as before.
@@ -658,8 +673,9 @@ let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
   // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
-  book: () => theBook,
+  book: () => theBook, errands: () => errands,
 });
+registerErrandRoutes(app, { rateLimit: AUTHED_RL, errands });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one
 // account, and sharing it means other accounts draw on that same allowance. Over the same Spaces the rest of the area reads (a
 // plan can only be shared with someone you already share a space with) and the same meter the You tab shows. Every route answers

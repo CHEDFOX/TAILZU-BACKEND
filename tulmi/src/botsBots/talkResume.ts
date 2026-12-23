@@ -126,7 +126,8 @@ export function talkResume(d: TalkResumeDeps): TalkResume {
       // The bot that answered; one kept without who it was goes to the bot the need is for.
       const slug = w.need.kind === "github" ? XODE : w.by?.slug || OWNER[w.need.kind];
       const r = slug === XODE ? await viaFront(userId, w.said) : await viaBot(userId, slug, w.said);
-      d.used?.(userId, r.paise);
+      // A bot asked by its slug is on their month already (you/limits.ts wrapBots); only the front door's answer is not.
+      if (slug === XODE) d.used?.(userId, r.paise);
       // Still short of something (another need, or the same one again): marked again, so giving that picks it up too.
       const again = needIn(r.opens);
       const did: TurnDid = { ...r.did, ...(again ? { need: needKey(again) } : {}) };

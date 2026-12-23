@@ -600,9 +600,11 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     // A build that draws only the Bots app has nothing else to draw: any other id it is sent to (an old link, a
     // notification, a Live Activity) opens Home, but for the keyboard's handoff screens, drawn in its look.
     const oldId = botsOnly(body.capabilities?.components) && !isBotsScreen(screenId) && !BOTS_HANDOFF_IDS.has(screenId)
-      && !["home", "desk_notes", "desk_note"].includes(screenId);
-    const botsId = !botsOn ? screenId : screenId === "home" || oldId ? "bots.home" : screenId === "desk_notes" ? "bots.notes" : screenId === "desk_note" ? "bots.note" : screenId;
-    const botsParams = screenId === "desk_note" && body.params?.noteId !== undefined ? { ...body.params, id: body.params.noteId } : body.params;
+      && !["home", "desk_notes", "desk_note"].includes(screenId) && !(screenId === "assistant_approve" && typeof body.params?.taskId === "string");
+    // A change waiting for a yes, opened from its notification: its own card.
+    const approval = screenId === "assistant_approve" && typeof body.params?.taskId === "string" ? body.params.taskId : "";
+    const botsId = !botsOn ? screenId : screenId === "home" || oldId ? "bots.home" : screenId === "desk_notes" ? "bots.notes" : screenId === "desk_note" ? "bots.note" : approval ? "bots.approve" : screenId;
+    const botsParams = screenId === "desk_note" && body.params?.noteId !== undefined ? { ...body.params, id: body.params.noteId } : approval ? { ...body.params, task: approval } : body.params;
     if (isBotsScreen(botsId)) {
       if (!botsOn) return reply.code(404).send({ code: "bad_request", message: `Unknown screen '${screenId}'` });
       // The X0 widget's "last thing done" is news until it is opened: its job's page, or Activity (everything until now). Never in the way.

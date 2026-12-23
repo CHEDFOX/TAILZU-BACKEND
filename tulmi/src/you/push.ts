@@ -33,6 +33,7 @@ import type { Connectors } from "../connectors/index.js";
 import type { PushVerdict } from "../push/engine.js";
 import { pushEngine } from "../push/index.js";
 import { clock, inQuietHours, type YouSettings } from "./settings.js";
+import { errandKind } from "../errands/pushKinds.js";
 import { planVerdictGroup } from "../botsBots/planKinds.js";
 import type { Spending } from "./limits.js";
 
@@ -45,6 +46,8 @@ const MAIL = new Set(["mail_needs_you", "mail_urgent", "mail_paused", "room_wait
 const MEET = new Set(["meet_ready", "meet_waiting", "meet_failed", "inperson_ready", "inperson_failed"]);
 /** The cinema bot's (push/defaults.ts): a storyboard to approve, a film waiting, a film ready; quietly in quiet hours; not with the bot off. */
 const CINEMA = new Set(["cinema_board", "cinema_hold", "cinema_ready", "cinema_dub_ready", "cinema_subs_ready"]);
+/** What they sent from the phone to be done on their computer (src/computer). */
+const COMPUTER = new Set(["computer_task_done", "computer_task_failed", "computer_task_needs"]);
 /** From people in a space (push/defaults.ts): quiet hours apply, Keylessbord being off does not. */
 const PEOPLE = new Set([
   "space_task", "space_plan", "space_message", "space_joined", "space_request", "space_accepted", "space_invited", "space_person", "space_feed", "space_meet", "space_meet_sent",
@@ -95,6 +98,8 @@ export function verdict(s: YouSettings, kind: string, minute: number, bot?: stri
   if (MEET.has(kind)) return n.botsOff.includes("meet") ? "drop" : quiet ? "silent" : "send";
   if (CINEMA.has(kind)) return n.botsOff.includes("cinema") ? "drop" : quiet ? "silent" : "send";
   if (kind === "routine_done" || kind === "routine_failed") return quiet ? "silent" : "send";
+  // What the person asked for and is waiting to hear about: a job's end or question, and a task they sent to their computer.
+  if (errandKind(kind) || COMPUTER.has(kind)) return quiet ? "silent" : "send";
   // What a person's own bot did on the Wall: several a day, so it is shown and never makes a sound. Its own switch is on the bot's page.
   if (kind === "wall_did") return "silent";
   if (kind === "ops_alert") return "send";
