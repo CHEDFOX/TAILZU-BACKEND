@@ -96,6 +96,7 @@ export const notifyState = (s: Settings, ctx: BotsCtx) => ({
   // the Settings line it falls back to, and whether Motion & Fitness is already granted (read, never asked, on appear).
   focusHold: s.notify.focusHold === true, driveWait: s.notify.driveWait === true,
   driveCard: false, driveBlocked: false, motionGranted: false,
+  addSure: s.notify.addSure !== false,
   follow: s.notify.follow !== false, followTell: s.notify.followTell !== false, ringMax: String(s.notify.ringMax ?? 6), phoneCall: s.notify.phoneCall === true,
   ...clockState("sum", s.notify.summaryAt), ...clockState("qf", s.notify.quietFrom), ...clockState("qt", s.notify.quietTo),
   ...Object.fromEntries(ctx.live.bots.map((b) => [`bot_${b.slug.replace(/-/g, "_")}`, !s.notify.botsOff.includes(b.slug)])),
@@ -214,6 +215,12 @@ export function holdRows(ctx: BotsCtx, d: NotifyData, o: { desk?: boolean } = {}
 const flipHold = (key: "focusHold" | "driveWait", on: string, off: string): ActionRef =>
   seq({ kind: "toggleState", path: key }, when2(key, save({ notify: { [key]: true } }, on), save({ notify: { [key]: false } }, off)));
 
+// ------------------------------------------------------------------ Add it for me (botsBots/planCapture.ts)
+const ADD_SURE = { label: "Add it for me", sub: "When I'm sure of everything in a notice or ticket you share, it goes on your days. You can undo it", on: "I'll add what I'm sure of", off: "I'll ask before I add anything" };
+export const addSureRow = (d: NotifyData, desk = false): Node[] => (d.settings.notify.addSure === undefined ? [] : [desk
+  ? row([col([text(ADD_SURE.label, { size: 15, weight: 600 }), meta(ADD_SURE.sub, { size: 12 })], { flexGrow: 1, flexShrink: 1, gap: 2 }), box([switchMark("addSure")], {}, flip("addSure", ADD_SURE.on, ADD_SURE.off, "addSure"))], { gap: 12 })
+  : switchRow(ADD_SURE.label, "addSure", { sub: ADD_SURE.sub, onChange: saveOnly("addSure", ADD_SURE.on, ADD_SURE.off, "addSure") })]);
+
 // ------------------------------------------------------------------ Must not miss (follow-through)
 
 const flip = (path: string, on: string, off: string, key: string): ActionRef => seq({ kind: "toggleState", path }, when2(path, save({ notify: { [key]: true } }, on), save({ notify: { [key]: false } }, off)));
@@ -321,6 +328,7 @@ export function notifyDesk(ctx: BotsCtx, d: NotifyData | undefined) {
             ...holdRows(ctx, d, { desk: true }).flatMap((r) => [divider(), r]),
           ] : []),
         ], { padding: 20, gap: 14 }),
+        ...addSureRow(d, true).map((r) => card([r], { padding: 20 })),
         // Must not miss (follow-through, botsBots/planFollow.ts): only while it is on here.
         ...(d.follow ? [card([
           text("Must not miss", { size: 15, weight: 600 }),

@@ -22,6 +22,7 @@ import { clashesOf, movable } from "./planNeeds.js";
 import { dayItems, isBooked, type DayItem } from "./planRows.js";
 import { lockSafe, looksHealth, safeTitle } from "./planSafe.js";
 import { addPlanSource, removePlanSource, sourceItems } from "./planSources.js";
+import { youStore } from "../you/store.js";
 import { planOn } from "./planSwitch.js";
 import { planWaits } from "./planWaits.js";
 import { onNoteReady } from "../notes/ready.js";
@@ -101,6 +102,8 @@ export function wirePlanIn(o: {
     fits: (u, d) => ease.policy.spend(u, d),
     // A meeting's someone-else's to-do becomes a wait (step 4) when its card is added.
     addWait: async (u, w, x) => ({ id: (await planWaits().add(u, w, x)).id }),
+    // Read as they left it; a settings table that can't be read asks, as before.
+    byItself: async (u) => (await youStore().getSettings(u)).notify.addSure,
     ...o.capture, ...(o.send ? { send: o.send } : {}),
   });
   setPlanCapture(capture);

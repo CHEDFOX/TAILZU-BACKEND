@@ -37,7 +37,7 @@ const MIN = 60_000, DAY = 86_400_000;
 export interface CaptureView {
   id: string; state: string; label: string; title: string;
   rows: Array<{ id: string; tick: boolean; title: string; line: string; dateAsk: boolean; person?: { id: string; name: string } }>;
-  already: string; button: string; added?: { n: number; line: string }; fallback?: string;
+  already: string; button: string; added?: { n: number; line: string; self?: true }; fallback?: string;
 }
 interface LinkView { id: string; provider: string; name: string; hint: string; stopped: boolean }
 interface Meeting { title: string; day: string; start: number | null; end: number | null; allDay: boolean; where?: string; place?: string; people: number; provider: string }
@@ -106,6 +106,17 @@ function captureCard(ctx: BotsCtx, v: CaptureView, o: { share: boolean }): Node[
       call("POST", ACT, { item: `pc:${v.id}`, action: "undo", key: `capundo:${v.id}:${ctx.live.now}`.slice(0, 120) }, { ok: seq(clearState("capDid"), refresh), fail: toast("Couldn't undo that.", true), ...keep(ctx) })),
   ], { gap: 8, alignItems: "center", minHeight: 44 });
   if (v.state === "added" && v.added) {
+    // Added without asking: what it was, and Undo for as long as the card is there.
+    if (v.added.self) {
+      return [col([
+        col([text(`${v.added.line} from the ${v.label}`, { size: desk ? 19 : 17, weight: 500, lineHeight: 24 }), meta("I was sure of all of it, so I didn't ask.", { size: 14 })], { gap: 6 }),
+        col(v.rows.filter((r) => r.tick).map((r) => col([text(r.title, { size: 15, lineHeight: 20 }), ...(r.line ? [meta(r.line, { size: 13 })] : [])], { gap: 2, paddingVertical: 8 })), { gap: 0 }),
+        row([
+          secondaryButton("Open Plan", toPlan, { size: "md" }),
+          secondaryButton("Undo", call("POST", ACT, { item: `pc:${v.id}`, action: "undo", key: `capundo:${v.id}:${ctx.live.now}`.slice(0, 120) }, { ok: refresh, fail: toast("Couldn't undo that.", true), ...keep(ctx) }), { size: "md" }),
+        ], { gap: 8 }),
+      ], { gap: 14 })];
+    }
     return [
       when({ truthy: "capDid" }, did),
       when({ falsy: "capDid" }, col([text(v.added.line, { size: 16, lineHeight: 22 }), meta("They're on your days now.", { size: 14 }), secondaryButton("Open Plan", toPlan, { size: "md" })], { gap: 8 })),
