@@ -1426,13 +1426,22 @@ export class PlanFollows {
    */
   async missedOf<T extends { item: string; line: string }>(userId: string, calls: readonly T[]): Promise<T[]> {
     const out: T[] = [];
+    const idOf = (c: T): string => { const it = parseItem(c.item); return it?.kind === "pf" ? it.followId : ""; };
+    const ids = [...new Set(calls.map(idOf).filter(Boolean))];
+    const follows = new Map((ids.length ? await this.stores.follows.select({}, { among: { id: ids } }).catch(() => []) : []).map((f) => [f.id, f]));
     for (const c of calls) {
-      const it = parseItem(c.item);
-      const f = it?.kind === "pf" ? (await this.stores.follows.select({ id: it.followId }, { limit: 1 }).catch(() => []))[0] ?? null : null;
+      const f = follows.get(idOf(c));
       if (!f) out.push(c);
       else if (f.state !== "done") out.push({ ...c, line: f.title, ...(f.user_id === userId ? { item: f.item } : {}) });
     }
     return out;
+  }
+
+  /** Who has each followed thing of this person's now, by the thing ("pt:<taskId>"); null when it is nobody's any more. */
+  async holders(userId: string): Promise<Map<string, FollowPerson | null>> {
+    if (!followOn()) return new Map();
+    const rows = await this.stores.follows.select({ user_id: userId }, { among: { state: ["open", "snoozed", "told", "nobody"] } });
+    return new Map(rows.map((f) => [f.item, f.state === "nobody" ? null : f.people[f.holder] ?? null]));
   }
 
   async activitySince(userId: string, since: number): Promise<FeedFollowRow[]> {

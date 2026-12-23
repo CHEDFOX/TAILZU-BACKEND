@@ -113,6 +113,8 @@ export interface WorkItem {
   about?: string;
   /** A change in connected apps: the one it was made in, so a day's changes there can be one row. */
   app?: string;
+  /** Done, and not all of it: never folded away with what was (activityBoard.ts foldOf). */
+  part?: true;
 }
 
 /** "4 to-dos": the number goes into the words, so each language can put it where it wants. */
@@ -493,7 +495,7 @@ function taskRow(t: FeedTask, c: Ctx): Row {
   const did = calls.filter((x) => x.ok);
   // One ask, several changes, and the last one got a no, ran out or was refused: what was made before it stands, and is what this row is about. Said as "You
   // said no" it would be asked for again, and made twice.
-  const half: Row = !did.length ? null : { ...base, title: named(said), at: t.updatedAt, state: "done", line: [w("Done in part"), v(up(did.at(-1)!.tool)), ...appsIn([did.at(-1)!.app], "")], ...inApp };
+  const half: Row = !did.length ? null : { ...base, title: named(said), at: t.updatedAt, state: "done", part: true, line: [w("Done in part"), v(up(did.at(-1)!.tool)), ...appsIn([did.at(-1)!.app], "")], ...inApp };
 
   if (t.state === "waiting") {
     if (!t.approval) return null;
@@ -529,6 +531,9 @@ function taskRow(t: FeedTask, c: Ctx): Row {
 
 /** A payment to press, and a thing an ask was missing, are asked for this long: nothing says whether the first was paid somewhere else. */
 export const ASK_MS = DAY;
+
+/** A bill they said they paid no longer ago than this before its day is that bill: a week's bill is not answered by last week's. */
+export const PAID_MS = 3 * DAY;
 
 /** One payment by its name and its payee, however either was typed. */
 export const owedKey = (what: string, payee: string | undefined): string => (payee?.trim() ? `${named(what)}|${named(payee)}`.toLowerCase() : "");
@@ -962,15 +967,20 @@ export function workFrom(input: WorkInput): WorkItem[] {
   const follows = rowsOf((input.follows ?? []).filter((f) => !open.has(f.follow)), followRow, c);
   const theirs = new Set(follows.filter((x) => x.state === "done").map((x) => x.about));
 
+  // A bill they paid from Talk is ticked by that (billPaid.ts): the payment is its row, and speaks for it.
+  const payments = rowsOf(input.events, paidRow, c);
+  const paidBy = (t: WorkTodo): WorkItem | undefined => (t.kind === "due" ? payments.find((x) => !!x.owed && !x.about && x.owed === owedKey(t.title, t.payee) && Math.abs(x.at - t.doneAt) < PAID_MS) : undefined);
+  const todos = (input.todos ?? []).filter((t) => { const x = paidBy(t); if (x) x.about = `pt:${t.id}`; return !x && !theirs.has(`pt:${t.id}`); });
+
   const all: WorkItem[] = [
-    ...rowsOf(input.jobs, jobRow, c), ...rowsOf(input.tasks, taskRow, c), ...rowsOf(input.events, paidRow, c), ...turnRows(c), ...rowsOf(input.routines, routineRows, c),
+    ...rowsOf(input.jobs, jobRow, c), ...rowsOf(input.tasks, taskRow, c), ...payments, ...turnRows(c), ...rowsOf(input.routines, routineRows, c),
     ...rowsOf(input.computer, computerRow, c), ...rowsOf(input.sites, siteRow, c), ...rowsOf(input.orders, orderRow, c),
     ...rowsOf(input.films, filmRow, c), ...rowsOf(input.pictures, pictureRow, c), ...sceneRows(input.scenes ?? [], c),
     ...rowsOf(input.subs, (x) => videoRow("subs", x, c), c), ...rowsOf(input.dubs, (x) => videoRow("dub", x, c), c), ...rowsOf(input.watches, (x) => videoRow("watch", x, c), c),
     ...rowsOf(input.pages, pageRow, c), ...rowsOf(input.made, madeRow, c),
     ...rowsOf(input.meetings, (m) => meetingRow(m, m.noteId ? notes.get(m.noteId) : undefined, c), c), ...rowsOf((input.notes ?? []).filter((n) => !spoken.has(n.id)), noteRow, c),
     ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.calls, (r) => callRow(r, r.noteId ? notes.get(r.noteId) : undefined, c), c), ...(input.mail ? mailRows(input.mail, c) : []),
-    ...rowsOf((input.todos ?? []).filter((t) => !theirs.has(`pt:${t.id}`)), todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c), ...rowsOf(input.standing, standingRow, c),
+    ...rowsOf(todos, todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c), ...rowsOf(input.standing, standingRow, c),
     ...rowsOf(input.cards, cardRow, c), ...rowsOf(input.shares, shareRow, c), ...follows, ...rowsOf(input.missed, missedRow, c),
   ];
   const one = new Map<string, WorkItem>();

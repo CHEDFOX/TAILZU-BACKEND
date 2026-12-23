@@ -326,6 +326,8 @@ describe("taking a row off the list", () => {
     expect(p.has("Take this off the list")).toBe(false);
     await p.tap("Edit");
     await p.tap("Take this off the list", "Buy milk");
+    expect([p.says().includes("Buy milk"), p.calls]).toEqual([false, []]);
+    await p.wait(500);
     expect([bodies(p.calls), p.says().includes("Buy milk"), p.says().includes("Send the fees")]).toEqual([['POST /v1/shell/activity/clear {"id":"todo:d1"}'], false, true]);
     await p.redraw(await list([FEES]));
     await p.wait(500);
@@ -333,9 +335,11 @@ describe("taking a row off the list", () => {
     expect([p.has("Take this off the list"), p.says().includes("Send the fees")]).toEqual([true, true]);
     await p.tap("Take this off the list");
     expect([p.says().includes("Send the fees"), p.says().includes("Today")]).toEqual([false, false]);
+    await p.wait(500);
     const lost = play(await list([MILK]), { answer: () => { throw new NoAnswer(); } });
     await lost.tap("Edit");
     await lost.tap("Take this off the list");
+    await lost.wait(500);
     expect([lost.says().includes("Buy milk"), lost.toasts]).toEqual([true, ["Couldn't do that just now. Try again."]]);
   });
 });
@@ -347,9 +351,11 @@ describe("a double tap", () => {
     await p.tap("Edit");
     await p.tap("Take this off the list", "Wiring");
     await p.tap("Take this off the list", "Paint");
-    expect([p.says().includes("Wiring"), p.says().includes("Paint"), p.calls.length]).toEqual([false, true, 1]);
+    expect([p.says().includes("Wiring"), p.says().includes("Paint")]).toEqual([false, true]);
     await p.wait(500);
+    expect(p.calls.length).toBe(1);
     await p.tap("Take this off the list", "Paint");
+    await p.wait(500);
     expect([p.says().includes("Paint"), p.calls.length]).toEqual([false, 2]);
   });
 });

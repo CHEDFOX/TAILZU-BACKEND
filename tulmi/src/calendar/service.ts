@@ -328,10 +328,16 @@ export class Calendar {
     };
   }
 
+  /** Its reminder is the one its day and time give it (for a bill, 6 pm too), whatever was put off before: nobody asked for that hour with Later. */
+  private ownReminder(r: TaskRow): boolean {
+    const at = Number(r.next_remind_ms);
+    return taskReminder(r, at - 1, TASK_DAY_MINUTE) === at || taskReminder(r, at - 1) === at || (r.kind === "due" && dueAgainAt(r, 0) === at);
+  }
+
   private taskView(r: TaskRow): CalTask {
     const s = r.source;
     return {
-      id: r.id, title: r.title, notes: r.notes, list: r.list, kind: r.kind ?? "todo", snoozes: r.snoozes ?? 0, ...(r.snoozes && r.next_remind_ms && !r.done ? { remindAt: Number(r.next_remind_ms) } : {}),
+      id: r.id, title: r.title, notes: r.notes, list: r.list, kind: r.kind ?? "todo", snoozes: r.snoozes ?? 0, ...(r.snoozes && r.next_remind_ms && !r.done && !this.ownReminder(r) ? { remindAt: Number(r.next_remind_ms) } : {}),
       due: r.due_day, at: r.due_ms, done: r.done, doneAt: r.done_ms, ...(r.created_ms ? { createdAt: Number(r.created_ms) } : {}), remindMin: r.remind_min,
       from: fromOf(s), source: s.kind, fixed: fixedOf(s), ...spaceBits(s), ...(s.kind === "note" ? { noteId: s.noteId, todoId: s.todoId } : {}),
       ...(r.amount_paise ? { amountPaise: Number(r.amount_paise) } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.pay_link ? { payLink: r.pay_link } : {}),

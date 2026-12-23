@@ -44,12 +44,14 @@ export function clock(ms: number, tz: number): string {
 const noon = (key: string): Date => new Date(`${key}T00:00:00Z`);
 
 /** A day's words, and the date that goes into them past a week either way. */
-function dayPhrase(key: string, now: number, tz: number): { words: string; fill?: { day: number } } {
+function dayPhrase(key: string, now: number, tz: number): { words: string; fill?: { day: number; year?: number } } {
   const away = Math.round((noon(key).getTime() - noon(dayKey(now, tz)).getTime()) / DAY);
   if (away === 0) return { words: "Today" };
   if (away === 1) return { words: "Tomorrow" };
   if (away === -1) return { words: "Yesterday" };
   const d = noon(key);
+  // So far off that the date alone would be read as this year's.
+  if (Math.abs(away) > 300) return { words: `{day} ${MONTH[d.getUTCMonth()]} {year}`, fill: { day: d.getUTCDate(), year: d.getUTCFullYear() } };
   return Math.abs(away) < 7 ? { words: WEEKDAY[d.getUTCDay()]! } : { words: `{day} ${MONTH[d.getUTCMonth()]}`, fill: { day: d.getUTCDate() } };
 }
 

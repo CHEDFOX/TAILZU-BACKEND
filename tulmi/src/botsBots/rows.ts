@@ -12,8 +12,11 @@ import { supabase } from "../auth/supabase.js";
 
 export type Row = Record<string, unknown>;
 
+/** Which of the matching rows: `not` leaves out what has this, `among` keeps what has one of these; both before the limit counts. */
+export interface Which<R extends Row> { order?: keyof R & string; desc?: boolean; limit?: number; not?: Partial<R>; among?: { [K in keyof R]?: ReadonlyArray<R[K]> } }
+
 export interface Table<R extends Row> {
-  select(match: Partial<R>, o?: { order?: keyof R & string; desc?: boolean; limit?: number }): Promise<R[]>;
+  select(match: Partial<R>, o?: Which<R>): Promise<R[]>;
   insert(row: R): Promise<R>;
   /** Changes the matching rows; how many. */
   update(match: Partial<R>, patch: Partial<R>): Promise<number>;
@@ -29,8 +32,9 @@ const copy = <R extends Row>(r: R): R => JSON.parse(JSON.stringify(r)) as R;
 export class MemoryTable<R extends Row> implements Table<R> {
   readonly rows: R[] = [];
 
-  async select(match: Partial<R>, o: { order?: keyof R & string; desc?: boolean; limit?: number } = {}): Promise<R[]> {
-    let out = this.rows.filter((r) => matches(r, match));
+  async select(match: Partial<R>, o: Which<R> = {}): Promise<R[]> {
+    let out = this.rows.filter((r) => matches(r, match) && !Object.entries(o.not ?? {}).some(([k, v]) => r[k] === v)
+      && Object.entries(o.among ?? {}).every(([k, l]) => (l as readonly unknown[]).includes(r[k])));
     if (o.order) {
       const k = o.order;
       out = [...out].sort((a, b) => (Number(a[k]) - Number(b[k])) * (o.desc ? -1 : 1));
@@ -70,8 +74,10 @@ const fail = (table: string, what: string, error: { message: string }): never =>
 export class SupabaseTable<R extends Row> implements Table<R> {
   constructor(private readonly sb: SupabaseClient, private readonly name: string) {}
 
-  async select(match: Partial<R>, o: { order?: keyof R & string; desc?: boolean; limit?: number } = {}): Promise<R[]> {
+  async select(match: Partial<R>, o: Which<R> = {}): Promise<R[]> {
     let q = this.sb.from(this.name).select("*").match(match as Record<string, unknown>);
+    for (const [k, v] of Object.entries(o.not ?? {})) q = q.neq(k, v);
+    for (const [k, l] of Object.entries(o.among ?? {})) q = q.in(k, l as unknown[]);
     if (o.order) q = q.order(o.order, { ascending: !o.desc });
     if (o.limit) q = q.limit(o.limit);
     const { data, error } = await q;

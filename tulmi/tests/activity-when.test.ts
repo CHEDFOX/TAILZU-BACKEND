@@ -34,7 +34,9 @@ describe("a time", () => {
     expect([timeSaid(N + HOUR, N, IST), timeSaid(N + 2 * DAY, N, IST), timeSaid(N + 10 * DAY, N, IST)].map((p) => phraseText(p))).toEqual(["Today 3:42 pm", "Friday 2:42 pm", "7 Nov 2:42 pm"]);
     const said = new Set<string>();
     for (let d = -400; d < 400; d++) for (const p of [daySaid(dayKey(N + d * DAY, IST), N, IST), timeSaid(N + d * DAY + d * HOUR, N, IST)]) { if ("w" in p) { said.add(p.w); expect(p.w).not.toMatch(/\d/); } }
-    expect(said.size).toBeLessThanOrEqual(2 * (3 + 7 + 12));
+    // The twelve months twice: past ten months either way the year is said, or next year's passport reads as next month's.
+    expect(said.size).toBeLessThanOrEqual(2 * (3 + 7 + 12 + 12));
+    expect([daySaid("2027-11-07", N, IST), daySaid("2027-01-09", N, IST), timeSaid(N + 375 * DAY, N, IST)].map((p) => phraseText(p))).toEqual(["7 Nov 2027", "9 Jan", "7 Nov 2027 2:42 pm"]);
   });
   it("of something over is its hour today, else its day; never how long ago", () => {
     expect([pastSaid(N - HOUR, N, IST), pastSaid(N - DAY, N, IST), pastSaid(N - 4 * DAY, N, IST), pastSaid(N - 9 * DAY, N, IST)].map((p) => phraseText(p))).toEqual(["1:42 pm", "Yesterday", "Saturday", "19 Oct"]);

@@ -78,7 +78,7 @@ describe("one trial, scripted", () => {
     expect(t.turns).toHaveLength(1);
     expect(t.turns[0]).toMatchObject({ said: "add dentist tomorrow at 4pm", status: 200, asked: false, modelAsked: false, response: { say: "It’s ready. Check it and tap Approve." } });
     expect(t.turns[0]!.response.taskId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(t.approvals).toEqual([expect.objectContaining({ app: "google-calendar", decision: "approve", status: 200, ok: true, preview: 'Add "Dentist" to Google Calendar: Tomorrow 16:00–16:30' })]);
+    expect(t.approvals).toEqual([expect.objectContaining({ app: "google-calendar", decision: "approve", status: 200, ok: true, preview: 'Add "Dentist" on Tue 27 Oct 16:00–16:30 to Google Calendar' })]);
     expect(t.world.mutations).toEqual([expect.objectContaining({ op: "create", what: "event", during: "approval", risk: "write", detail: expect.objectContaining({ title: "Dentist", start: "2026-10-27T16:00:00+05:30" }) })]);
     expect(t.calls).toEqual([expect.objectContaining({ turn: 0, model: "scripted", text: 'USE google-calendar.create_event {"title":"Dentist","start":"tomorrow 4pm"}\n' })]);
     expect(passed(grade(fixture("fx-calendar-en-001"), t))).toBe(true);

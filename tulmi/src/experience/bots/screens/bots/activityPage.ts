@@ -108,7 +108,8 @@ function pictureBody(a: At, one: WorkOne, d: ActivityOneData): Node[] {
   const mime = `image/${ext === "jpg" ? "jpeg" : ext}`;
   const save = (then: "photos" | "files"): ActionSpec => ({ kind: "download", url, filename: name, then, mimeType: mime, onError: toast("Couldn't download that. Try again.", true) } as ActionSpec);
   const keep: Control[] = desk
-    ? [{ words: "Download", primary: true, to: { kind: "download", url, filename: name } as ActionSpec }, { words: "Copy link", to: { kind: "copyText", text: url, message: "Link copied" } }]
+    // The window keeps no files itself: the browser does.
+    ? [{ words: "Open in browser", primary: true, to: { kind: "openUrl", url, external: true } as ActionSpec }, { words: "Copy link", to: { kind: "copyText", text: url, message: "Link copied" } }]
     // The phone's share sheet with the picture itself in it, where the build can fetch it; else its link.
     : ctx.can.has(MEDIA_SAVE_CAPABILITY) ? [{ words: "Share", primary: true, to: save("files") }, { words: "Save to Photos", to: save("photos") }]
       : [{ words: "Share", primary: true,

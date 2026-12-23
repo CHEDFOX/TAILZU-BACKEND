@@ -25,7 +25,7 @@
  */
 import { createHash } from "node:crypto";
 import { KIT_EXTRAS_CAPABILITY, type ActionRef, type ActionSpec, type Condition, type Node } from "../../../../../../shared/types/sdui.js";
-import type { WorkRow } from "../../../../botsBots/activityBoard.js";
+import { HELD_MAX, type WorkRow } from "../../../../botsBots/activityBoard.js";
 import { oneId } from "../../../../botsBots/activityOne.js";
 import type { PlanItem } from "../../../../botsBots/activityPlan.js";
 import { pastSaid } from "../../../../botsBots/activityWhen.js";
@@ -537,9 +537,6 @@ function barsOf(x: WorkItem): Node[] {
 
 const markFor = (x: WorkItem): Pick<RowLook, "mark"> =>
   (x.state === "working" ? { mark: { dot: x.bot.color } } : x.state === "held" ? { mark: { dot: C.idle } } : x.state === "failed" ? { mark: "cross" as const } : {});
-
-/** The most a row unfolds to on a list; the rest is on the whole one. */
-export const HELD_MAX = 8;
 
 /** One of the things a row holds: its ring or its tick, its name, and the one thing to do about it. */
 function heldRow(a: At, r: { id: string; left: Node | { ring: Press }; title: string; when?: Phrase; to?: ActionRef; side?: { words: string; press: Press } }): Node {

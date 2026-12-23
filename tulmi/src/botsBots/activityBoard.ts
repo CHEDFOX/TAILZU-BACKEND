@@ -32,7 +32,7 @@
 import { v, w, type Phrase } from "../experience/say.js";
 import type { PlanItem } from "./activityPlan.js";
 import { clock, DAY, dayKey, startOfDay } from "./activityWhen.js";
-import type { WorkItem } from "./activityWork.js";
+import { PAID_MS, type WorkItem } from "./activityWork.js";
 
 /** A row of the board: one piece of work, or a few small ones together. */
 export interface WorkRow extends WorkItem {
@@ -47,6 +47,8 @@ export interface Board {
   doing: WorkItem[];
   coming: PlanItem[];
   earlier: WorkItem[];
+  /** The to-dos that are late, every one, where the one row they stand in cannot show them all (HELD_MAX): the whole list has them (allComing). */
+  late: PlanItem[];
 }
 
 export interface BoardOptions {
@@ -63,8 +65,11 @@ export const EARLIER_DAYS = 30;
 export const EARLIER_MAX = 60;
 /** The most `coming` holds. */
 export const COMING_MAX = 60;
-/** The most a folded row unfolds to. */
+/** The most a folded row unfolds to; and how many of them it shows before the rest are behind a link. */
 const PARTS_MAX = 20;
+export const HELD_MAX = 8;
+/** What was over long ago keeps at least this many places on the whole list, and never takes all of them from what is really coming. */
+const LATE_MIN = 20;
 
 // ===================================================================== what needs them
 
@@ -114,7 +119,7 @@ function lateRow(list: readonly PlanItem[]): WorkRow | null {
 
 /** What folds, and from how many: the fold's key inside its day, and its words. */
 function foldOf(x: WorkItem): { key: string; from: number; words: string } | null {
-  if (x.state !== "done") return null;
+  if (x.state !== "done" || x.part) return null;
   if (x.kind === "todo" && x.group === "plan") return { key: "todo", from: 2, words: "{n} to-dos done" };
   if (x.kind === "picture") return { key: "picture", from: 3, words: "{n} pictures made" };
   if (x.kind === "task" && x.app) return { key: `task:${x.app}`, from: 3, words: "{n} changes made" };
@@ -150,10 +155,19 @@ export function foldDays(rows: readonly WorkItem[], tz: number): WorkRow[] {
 // ===================================================================== the board
 
 /** What is said on the thing's own row when a missed call or somebody's "can't" was about it. */
-const newsOf = (x: WorkItem, tz: number): Phrase => (x.kind === "call" ? w("X0 called {time}", { time: clock(x.at, tz) }) : x.line[0]!);
+const newsOf = (x: WorkItem, now: number, tz: number): Phrase => (x.kind === "call" && dayKey(x.at, tz) === dayKey(now, tz) ? w("X0 called {time}", { time: clock(x.at, tz) }) : x.line[0]!);
 
-/** A bill they said they paid no longer ago than this before its day is that bill: a week's bill is not answered by last week's. */
-const PAID_MS = 3 * DAY;
+/** Theirs to do, and its day is up: a row under Needs you. */
+const pressing = (p: PlanItem, now: number, today: string): boolean =>
+  p.kind === "todo" && (p.state === "late" ? now - (p.at ?? 0) < ASKED_MS + DAY : p.task === "due" && p.day === today && !p.off);
+
+/** As many as one page can hold (more is over the byte limit), what is really coming first, and of what is late the newest. */
+function fit(late: readonly PlanItem[], rest: readonly PlanItem[]): PlanItem[] {
+  return [...late.slice(-Math.max(LATE_MIN, COMING_MAX - rest.length)), ...rest].slice(0, COMING_MAX);
+}
+
+/** The whole list behind "See all": what is coming, and the late ones their row had no room for. */
+export const allComing = (b: Board): PlanItem[] => (b.late.length ? fit([...b.coming.filter((p) => p.state === "late"), ...b.late], b.coming.filter((p) => p.state !== "late")) : b.coming);
 
 export function boardOf(all: readonly WorkItem[], days: readonly PlanItem[], o: BoardOptions): Board {
   const { now, tz } = o;
@@ -164,13 +178,19 @@ export function boardOf(all: readonly WorkItem[], days: readonly PlanItem[], o: 
   const links = new Map<string, WorkItem>();
   for (const x of all) if (x.kind === "pay" && x.state === "needs" && x.owed && x.open?.params?.upi) links.set(x.owed, x);
   const onBill = new Set<string>();
+  const cards = new Map(all.filter((x) => x.kind === "ask" && x.act && x.about).map((x) => [x.about!, x]));
+  const onCard = new Map<string, WorkItem>();
   const plan = days.filter((p) => !paid(p)).map((p): PlanItem => {
-    const x = p.owed && !p.off && p.day !== null && p.day <= today ? links.get(p.owed) : undefined;
+    const x = p.owed ? links.get(p.owed) : undefined;
     if (!x) return p;
+    const card = p.about ? cards.get(p.about) : undefined;
+    // Nudj is asking about this very bill: its card is the row, so the way to pay goes on the card. A bill with no row of its own takes no link: the link keeps its own.
+    if (card?.act) onCard.set(card.id, { ...card, act: { ...card.act, buttons: [{ id: "pay", label: "Pay", primary: true, open: { screen: x.open!.screenId, params: x.open!.params } }, ...card.act.buttons.map((b) => ({ ...b, primary: false }))] } } as WorkItem);
+    else if (!pressing(p, now, today)) return p;
     onBill.add(x.id);
     return { ...p, pay: p.pay ?? String(x.open!.params!.upi) };
   });
-  const work = all.filter((x) => !onBill.has(x.id));
+  const work = all.filter((x) => !onBill.has(x.id)).map((x) => onCard.get(x.id) ?? x);
   const asked = (x: WorkItem): boolean => x.state === "needs" && (x.until !== undefined ? x.until > now : WAITS.has(x.kind) || now - x.at < ASKED_MS);
   const going = (x: WorkItem): boolean => x.state === "working" || (x.state === "held" && now - x.at < ASKED_MS);
 
@@ -180,7 +200,7 @@ export function boardOf(all: readonly WorkItem[], days: readonly PlanItem[], o: 
   // News about something that is still on the list belongs on that thing's row; about something asked just above, or already ticked, it says nothing new.
   const said = new Set([...answers.map((x) => x.id), ...answers.map((x) => x.about)].filter((x): x is string => !!x));
   const listed = new Set(plan.map((p) => p.about).filter((x): x is string => !!x));
-  const ticked = new Set(work.filter((x) => x.kind === "todo").map((x) => `pt:${x.ref}`));
+  const ticked = new Set(work.flatMap((x) => (x.kind === "todo" ? [`pt:${x.ref}`] : x.kind === "pay" && x.state === "done" && x.about ? [x.about] : [])));
   const theirs = new Set(work.filter((x) => x.kind === "follow" && x.state === "done").map((x) => x.about));
   const news = new Map<string, WorkItem>();
   const told = (x: WorkItem): boolean => {
@@ -195,14 +215,15 @@ export function boardOf(all: readonly WorkItem[], days: readonly PlanItem[], o: 
 
   // Theirs to do, and the day is up: with what is waiting for them, for as long as anything is asked.
   const open = plan.filter((p) => !said.has(p.id) && !(p.about && said.has(p.about)))
-    .map((p): PlanItem => { const n = p.about ? news.get(p.about) : undefined; return n ? { ...p, news: newsOf(n, tz) } : p; });
-  const pressing = (p: PlanItem): boolean => p.kind === "todo" && (p.state === "late" ? now - (p.at ?? 0) < ASKED_MS + DAY : p.task === "due" && p.day === today && !p.off);
-  const up = open.filter(pressing);
+    .map((p): PlanItem => { const n = p.about ? news.get(p.about) : undefined; return n ? { ...p, news: newsOf(n, now, tz) } : p; });
+  const up = open.filter((p) => pressing(p, now, today));
   const bills = up.filter((p) => p.task === "due").map((p) => dueRow(p, now, tz));
-  const late = lateRow(up.filter((p) => p.task !== "due"));
+  const behind = up.filter((p) => p.task !== "due");
+  const late = lateRow(behind);
+  const rest = open.filter((p) => !pressing(p, now, today));
 
   const needs = [...answers, ...bills, ...(late ? [late] : [])].sort((a, b) => needsOrder(a, b, now));
-  return { needs, doing, coming: open.filter((p) => !pressing(p)).slice(0, COMING_MAX), earlier: earlier.slice(0, EARLIER_MAX) };
+  return { needs, doing, coming: fit(rest.filter((p) => p.state === "late"), rest.filter((p) => p.state !== "late")), earlier: earlier.slice(0, EARLIER_MAX), late: behind.length > HELD_MAX ? behind : [] };
 }
 
 /**
@@ -215,10 +236,10 @@ export function comingFirst(coming: readonly PlanItem[], now: number, tz: number
   return coming.map((p, n) => ({ p, n })).sort((a, b) => place(a.p) - place(b.p) || a.n - b.n).map((x) => x.p);
 }
 
-/** What was finished today, counted as things (never as rows): the daily push says it, and it is the number of what is under Earlier. */
-export function doneToday(work: readonly WorkItem[], now: number, tz: number): number {
+/** What was finished today, counted as things (never as rows): the daily push says it, and it is the number of what is under Earlier (`cleared`: what they took off it). */
+export function doneToday(work: readonly WorkItem[], now: number, tz: number, cleared?: ReadonlySet<string>): number {
   const today = dayKey(now, tz);
-  return work.filter((x) => x.state === "done" && dayKey(x.at, tz) === today).length;
+  return work.filter((x) => x.state === "done" && dayKey(x.at, tz) === today && !cleared?.has(x.id)).length;
 }
 
 // ===================================================================== what the tab is given

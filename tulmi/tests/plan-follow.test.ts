@@ -824,9 +824,13 @@ describe("what people see", () => {
     const r = rig(ist(12, 8));
     await medicine(r);
     await r.at(12, 21);
+    const holds = async () => [...(await r.follows.holders(U)).values()].map((x) => x?.name ?? null);
+    expect(await holds()).toEqual(["Mom"]);
     await r.reply(M, "cant");
+    expect(await holds()).toEqual(["Dad"]);
     r.clock.t += 2 * MIN;
     await r.reply(D, "done");
+    expect(await holds()).toEqual([]);
     const t2 = await r.calendar.addTask(U, { title: "Insulin", day: "2026-11-12", time: "08:30", tz: IST });
     void t2;
     const rows = await r.follows.activitySince(U, ist(12, 0));

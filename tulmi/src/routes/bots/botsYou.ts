@@ -67,6 +67,14 @@ import { youStore } from "../../you/store.js";
 
 import type { BotsAreaDeps } from "./botsArea.js";
 
+/** How long the notifications page waits for today's count. */
+const TODAY_MS = 1_000;
+/** What it gives in that time; null when it fails or takes longer. */
+async function inTime<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined;
+  try { return await Promise.race([work.catch(() => null), new Promise<null>((ok) => { timer = setTimeout(() => ok(null), ms); })]); } finally { clearTimeout(timer); }
+}
+
 /** The bots each app is for when the person made no bot of their own that uses it (builtin.ts skills). None today: Nudj runs on
  *  Tailzu's own calendar and to-dos (src/calendar), which are not connected apps. */
 const BUILTIN_APPS: Record<string, string[]> = {};
@@ -115,8 +123,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
    * person (their mail, Xode's schedules): nobody is signed in here. A to-do that is late is theirs to do whenever they like; a line every evening about it nags.
    */
   const count: DayCount = async (userId, { now, tz }) => {
-    const { work, board } = await readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
-    return { done: doneToday(work, now, tz), needs: board.needs.filter((x) => x.kind !== "late").length };
+    const { work, board, missing, cleared } = await readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
+    return { done: doneToday(work, now, tz, cleared), needs: board.needs.filter((x) => x.kind !== "late").length, ...(missing.length ? { part: true as const } : {}) };
   };
   const stopSummaries = startSummaries({ spending, count, log: app.log });
   // The Daily summary rides in Nudj's evening note (botsBots/planEase.ts): its line, for a person who has it on, and how it goes
@@ -319,7 +327,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       const tz = tzOf(user.id, req.query);
       const [settings, today, personality] = await Promise.all([
         store.getSettings(user.id),
-        dayOf(user.id, { spending, count, now: Date.now(), tz }).catch(() => null),
+        // Every bot's records are read for it: a slow one holds the count back, never the page.
+        inTime(dayOf(user.id, { spending, count, now: Date.now(), tz }), TODAY_MS).then((d) => (d?.part && !summaryLine(d) ? null : d)),
         getPersonality(user).catch(() => null),
       ]);
       // Follow-through's part (only while it is on): who may ring this person louder, by name (an id no longer in their X0 people reads

@@ -59,7 +59,7 @@ export function openMedia(f: { url: string; name: string; mime: string; size?: s
 const toast = (message: string, tone?: "error"): ActionSpec => ({ kind: "toast", message, ...(tone ? { tone } : {}) });
 const safeName = (name: string, fallback: string): string => name.replace(/[^\w .()-]+/g, "").trim().slice(0, 80) || fallback;
 
-/** Save or download, in one tap where the build can; else the browser, where the file can still be kept. */
+/** Save or download, in one tap where the build can; else the browser, where the file can still be kept (the window has no download of its own). */
 function saveActions(ctx: BotsCtx, url: string, name: string, mime: string, kind: MediaKind): Node[] {
   const canSave = ctx.can.has(MEDIA_SAVE_CAPABILITY);
   const desk = ctx.client === "desktop";
@@ -71,7 +71,7 @@ function saveActions(ctx: BotsCtx, url: string, name: string, mime: string, kind
   return [
     ...(canSave && !desk ? [primaryButton(keep ? "Save to Photos" : "Download", down(keep ? "photos" : "files"), { size: "md" })] : []),
     ...(canSave && !desk && keep ? [secondaryButton("Save to Files", down("files"), { size: "md" })] : []),
-    ...(desk ? [primaryButton("Download", { kind: "download", url, filename: safeName(name, kind) } as ActionSpec, { size: "md" })] : []),
+    ...(desk ? [primaryButton("Open in browser", { kind: "openUrl", url, external: true } as ActionSpec, { size: "md" })] : []),
     secondaryButton(desk ? "Copy link" : "Share", share, { size: "md" }),
     ...(!canSave && !desk ? [quietButton("Open in browser", { kind: "openUrl", url, external: true } as ActionSpec, { size: "md" })] : []),
   ];

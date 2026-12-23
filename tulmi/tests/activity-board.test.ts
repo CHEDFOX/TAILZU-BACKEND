@@ -8,7 +8,7 @@
  *   NO NAGS   what nobody answers in a week moves down, and what is cleared stays gone, but never a thing still waiting for an answer
  */
 import { describe, expect, it } from "vitest";
-import { ASKED_MS, boardOf, comingFirst, doneToday, EARLIER_DAYS, foldDays, type Board } from "../src/botsBots/activityBoard.js";
+import { allComing, ASKED_MS, boardOf, comingFirst, doneToday, EARLIER_DAYS, foldDays, type Board } from "../src/botsBots/activityBoard.js";
 import { planFrom, type PlanInput, type PlanItem, type PlanTodo } from "../src/botsBots/activityPlan.js";
 import { workFrom, type WorkItem } from "../src/botsBots/activityWork.js";
 import { lineText, phraseText, w } from "../src/experience/say.js";
@@ -38,6 +38,18 @@ describe("a bill of the plan that was paid by asking Talk", () => {
     expect(rows(receipt(N - 6 * 24 * H))[0]).toEqual(["todo:k1"]);
     expect(rows(receipt(N - H), rent({ payee: "Meena" }))[0]).toEqual(["todo:k1"]);
     expect(rows(asked, rent({ due: "2026-10-31" }))).toEqual([["upi:c1"], ["todo:k1"], []]);
+  });
+  it("a payment just asked for is never lost with its bill: over a week late it has its own row, and where Nudj is asking, Pay is on that card", () => {
+    expect(rows(asked, rent({ due: "2026-10-15" }))).toEqual([["upi:c1"], ["todo:k1"], []]);
+    const card = { type: "ask", key: "f1:1", until: N + H, question: "Rent", reason: "Must not miss", item: "pt:k1", buttons: [{ id: "done", label: "Done", primary: true }, { id: "later", label: "Later" }] };
+    const both = workFrom({ now: N, tz: IST, look, cards: [card] as never, turns: [{ id: "c1", role: "bot", text: "", at: N - H, opens: [], approvals: [], paise: 0, did: { upi: LINK } }] });
+    const b = boardOf(both, rent(), { now: N, tz: IST });
+    expect(b.needs.map((x) => [x.id, x.act?.buttons.map((y) => [y.label, !!y.primary, y.open?.screen])])).toEqual([["ask:f1:1", [["Pay", true, "bots.approve"], ["Done", false, undefined], ["Later", false, undefined]]]]);
+  });
+  it("ticked by the payment, it is still one row, and one thing done", () => {
+    const work = workFrom({ now: N, tz: IST, look, events: [{ id: "e1", kind: "paid", bot: "tailzu", title: "Rent", payee: "Ravi Kumar", amountPaise: 0, paise: 0, at: N - H }] as never,
+      todos: [{ id: "k1", title: "Rent", kind: "due", payee: "Ravi Kumar", doneAt: N - H + 40 }, { id: "k0", title: "Rent", kind: "due", payee: "Ravi Kumar", doneAt: N - 29 * D }], missed: [{ id: "m1", line: "Rent", at: N - 2 * H, item: "pt:k1" }] as never });
+    expect([boardOf(work, [], { now: N, tz: IST }).earlier.map((x) => x.id), doneToday(work, N, IST)]).toEqual([["pay:e1", "todo:k0"], 1]);
   });
 });
 
@@ -203,6 +215,20 @@ describe("one thing, one row", () => {
     const cant = item("follow:f:passed", { state: "failed", about: "pt:k1", line: [w("{who} can't do it", { who: "Dad" })] });
     const b = board([cant], plan({ todos: [todo("k1", "Pick up the medicine", { due: "2026-10-28" })] }));
     expect([b.earlier.length, phraseText(b.coming[0]!.news!)]).toEqual([0, "Dad can't do it"]);
+  });
+});
+
+describe("many late to-dos", () => {
+  const late = (n: number, due: string) => Array.from({ length: n }, (_, i) => todo(`${due}-${i}`, `Chore ${i}`, { due }));
+  const see = (todos: PlanTodo[]) => { const b = boardOf([], plan({ todos, events: [event("e1", "Dentist", N + D)] }), { now: N, tz: IST }); return { b, all: allComing(b).map((x) => x.id) }; };
+  it("more than their row can show are all on the whole list; as many as it can are not said twice", () => {
+    const { b, all } = see(late(12, "2026-10-26"));
+    expect([b.needs.map((x) => x.id), b.coming.map((x) => x.id), all.length, all.at(-1)]).toEqual([["late"], ["event:e1"], 13, "event:e1"]);
+    expect(see(late(8, "2026-10-26")).all).toEqual(["event:e1"]);
+  });
+  it("a hundred old ones never push what is coming off the list", () => {
+    const { b, all } = see([...late(100, "2026-10-02"), ...late(30, "2026-10-26")]);
+    expect([b.coming.length, b.coming.at(-1)!.id, all.length, all.at(-1), all.filter((x) => x.includes("10-26")).length]).toEqual([60, "event:e1", 60, "event:e1", 30]);
   });
 });
 

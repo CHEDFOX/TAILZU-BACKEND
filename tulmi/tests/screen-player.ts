@@ -73,7 +73,6 @@ export function play(first: Played, o: { answer?: (call: Call) => unknown; alone
     if (!a) return;
     switch (a.kind as string) {
       case "sequence": for (const x of a.actions as ActionRef[]) await run(x); return;
-      case "parallel": await Promise.all((a.actions as ActionRef[]).map(run)); return;
       case "condition": return run(holds(a.if as Condition) ? a.then as ActionRef : a.else as ActionRef | undefined);
       case "setState": set(a.path as string, fill(copy(a.value))); return;
       case "clearState": set(a.path as string, undefined); return;

@@ -276,7 +276,7 @@ export function summaryPreview(ctx: BotsCtx, d: NotifyData): Node {
   return box([
     row([botAvatar(botOf(ctx, "tailzu").look, 26), col([
       meta(`Tonight, ${clock(d.settings.notify.summaryAt)}`, { size: 12 }),
-      text(d.line ?? "Nothing happened yet today. On a quiet day, no note comes.", { size: 13, weight: d.line ? 500 : 400, lineHeight: 18 }),
+      text(d.line ?? (d.today ? "Nothing happened yet today. On a quiet day, no note comes." : "Today couldn't be counted just now."), { size: 13, weight: d.line ? 500 : 400, lineHeight: 18 }),
     ], { gap: 2, flexShrink: 1 })], { gap: 10, alignItems: "flex-start" }),
   ], { backgroundColor: C.surface, borderRadius: 14, padding: 14 });
 }

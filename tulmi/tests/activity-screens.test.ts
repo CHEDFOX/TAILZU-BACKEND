@@ -76,6 +76,8 @@ const parts = (s: Played): string[] => says(s).filter((x) => HEADINGS.includes(x
 const clean = (s: Played, client: Client): void => {
   expect(lintTree(s.root!, { client } as never), client).toEqual([]);
   expect(lintScreen(s as never).errors, client).toEqual([]);
+  // The shipped window passes over an action it does not know without a word (TAILZU-DESKTOP src/app/sdui/actions.js), so a button made of one is dead.
+  if (client === "desktop") expect(JSON.stringify(s).match(/"kind":"(?:parallel|download|share|copyToClipboard|copyImage)"/g) ?? []).toEqual([]);
 };
 /** What a press does, in one line. */
 const does = (a: ActionRef | undefined): string => {
@@ -437,7 +439,7 @@ describe("one piece of work", () => {
     expect(play(await item(one)).has("Make it 3D")).toBe(false);
     const desk = await item(one, "desktop", scenes([]));
     clean(desk, "desktop");
-    expect([play(desk).has("Download"), play(desk).has("Copy link"), play(desk).has("Share")]).toEqual([true, true, false]);
+    expect([play(desk).has("Open in browser"), play(desk).has("Copy link"), play(desk).has("Share")]).toEqual([true, true, false]);
     clean(await item(one, "phone", scenes([])), "phone");
   });
 

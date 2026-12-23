@@ -262,7 +262,7 @@ export class Sites {
 
   async list(userId: string) {
     if (!mayUseCloudBrowser(userId)) return [];
-    const rows = await this.store.watchesOf(userId);
+    const rows = await this.store.watchesOf(userId).catch(() => [] as SiteWatch[]);
     return rows.map((w) => ({
       id: w.id, site: w.site, label: w.label, state: w.state,
       ...(w.card ? { card: w.card } : {}), ...(w.readAt ? { readAt: w.readAt } : {}),

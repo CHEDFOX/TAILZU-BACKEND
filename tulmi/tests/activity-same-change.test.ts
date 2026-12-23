@@ -18,6 +18,7 @@ vi.hoisted(() => {
 import { taskOne } from "../src/botsBots/activityOne.js";
 import { changeWords, readHere, saidIn, workFrom, type WorkInput, type WorkItem } from "../src/botsBots/activityWork.js";
 import { approvalsOf, type ChatTurn } from "../src/botsBots/chat.js";
+import { MemoryTable } from "../src/botsBots/rows.js";
 import type { Task } from "../src/connectors/store.js";
 import { ConnectorHub } from "../src/connectors/client.js";
 import { MemoryConnectorStore } from "../src/connectors/store.js";
@@ -156,6 +157,17 @@ describe("what became of a change", () => {
     const elsewhere = [{ bot: "gym", turns: [turn({ opens, approvals: [{ taskId: "t1", connector: "cal", preview: 'Create event in Cal — title: "Gym"' }] })] }];
     expect(says({ elsewhere, tasks: [task({ title: "Workout buddy bot", steps: [step("Cal: create event (you approved)")] })] }).sort())
       .toEqual(["Create event: Gym | Done, you said yes · Cal | done", "Dinner | Waiting for you to pay · Ravi Kumar | needs"]);
+  });
+});
+
+describe("what was asked for in another chat", () => {
+  it("is still read after any number of newer turns of Talk", async () => {
+    const turns = new MemoryTable<Record<string, unknown>>();
+    const said = (bot: string, n: number) => ({ id: `${bot}${n}`, user_id: "u1", bot, text: `${bot} ${n}`, at_ms: n });
+    await turns.insert(said("gym", 1));
+    for (let i = 2; i < 700; i++) await turns.insert(said("talk", i));
+    expect((await turns.select({ user_id: "u1" }, { not: { bot: "talk" }, order: "at_ms", desc: true, limit: 300 })).map((r) => r.bot)).toEqual(["gym"]);
+    expect((await turns.select({}, { among: { id: ["gym1", "talk5", "nobody"] } })).map((r) => r.id)).toEqual(["gym1", "talk5"]);
   });
 });
 

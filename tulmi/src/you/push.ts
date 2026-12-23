@@ -128,10 +128,10 @@ export function summaryLine(d: { done: number; needs: number; spentPaise?: numbe
  * How much a day came to: what was finished in it, and what waits for an answer. Counted where Activities is made (routes/bots/botsYou.ts hands it in), since
  * that is where the push opens: "5 things done" over a list of two would be a line nobody believes again.
  */
-export type DayCount = (userId: string, at: { now: number; tz: number }) => Promise<{ done: number; needs: number }>;
+export type DayCount = (userId: string, at: { now: number; tz: number }) => Promise<{ done: number; needs: number; /** Something could not be read: nothing counted is not a quiet day. */ part?: true }>;
 
 /** What one person's day was. */
-export async function dayOf(userId: string, o: { spending: Spending; count: DayCount; now: number; tz: number }): Promise<{ done: number; needs: number; spentPaise: number }> {
+export async function dayOf(userId: string, o: { spending: Spending; count: DayCount; now: number; tz: number }): Promise<{ done: number; needs: number; spentPaise: number; part?: true }> {
   const [day, month] = await Promise.all([o.count(userId, { now: o.now, tz: o.tz }), o.spending.report(userId, o.tz).then((r) => r.report).catch(() => null)]);
   return { ...day, spentPaise: month ? month.byDay[month.today - 1] ?? 0 : 0 };
 }
@@ -163,16 +163,19 @@ export function startSummaries(o: { spending: Spending; count: DayCount; log?: {
         const minute = minuteOf(now, tz);
         const since = (minute - p.settings.notify.summaryAt + 1440) % 1440;
         if (since >= WINDOW_MIN) continue;
-        const local = new Date(now + tz * 60_000).toISOString().slice(0, 10);
+        // The day its hour fell on: a summary at 11:45 pm is still that day's when the look at five past midnight sends it.
+        const local = new Date(now - since * 60_000 + tz * 60_000).toISOString().slice(0, 10);
+        const end = Date.parse(`${local}T00:00:00Z`) - tz * 60_000 + 86_400_000;
         // One evening push, not two: Nudj's evening note carries the line tonight.
         if (counted.get(p.userId) === local) continue;
         if (summaryRide && await summaryRide(p.userId, local).catch(() => false)) continue;
-        const day = await dayOf(p.userId, { ...o, now, tz }).catch(() => null);
+        const day = await dayOf(p.userId, { ...o, now: Math.min(now, end - 1), tz }).catch(() => null);
         if (!day) continue;
-        counted.set(p.userId, local);
         const line = summaryLine(day);
-        if (!line) continue;
-        await engine.notify(p.userId, { kind: "bots_summary", key: local, vars: { time: clock(p.settings.notify.summaryAt), line } }, now).catch(() => null);
+        // Nothing was counted, and something could not be read: the next look asks again.
+        if (!line) { if (!day.part) counted.set(p.userId, local); continue; }
+        const sent = await engine.notify(p.userId, { kind: "bots_summary", key: local, vars: { time: clock(p.settings.notify.summaryAt), line } }, now).then(() => true, () => false);
+        if (sent) counted.set(p.userId, local);
       }
     } catch (err) {
       o.log?.warn({ err: (err as Error)?.message }, "you: summaries");

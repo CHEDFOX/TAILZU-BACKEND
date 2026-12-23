@@ -290,9 +290,9 @@ export class BotChat {
 
   /** The latest turns of every chat but this one, each chat's oldest first: what was asked for there (Activities). */
   async elsewhere(userId: string, slug: string, limit = CHAT_KEEP): Promise<Array<{ bot: string; turns: ChatTurn[] }>> {
-    const rows = await this.turns.select({ user_id: userId }, { order: "at_ms", desc: true, limit: Math.max(1, Math.min(limit, 2 * CHAT_KEEP)) });
+    const rows = await this.turns.select({ user_id: userId }, { not: { bot: slug }, order: "at_ms", desc: true, limit: Math.max(1, Math.min(limit, 2 * CHAT_KEEP)) });
     const by = new Map<string, ChatTurn[]>();
-    for (const r of rows.reverse()) if (r.bot !== slug) by.set(r.bot, [...(by.get(r.bot) ?? []), turnOf(r)]);
+    for (const r of rows.reverse()) by.set(r.bot, [...(by.get(r.bot) ?? []), turnOf(r)]);
     return [...by].map(([bot, turns]) => ({ bot, turns }));
   }
 

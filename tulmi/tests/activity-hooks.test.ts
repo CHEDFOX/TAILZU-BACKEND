@@ -127,4 +127,23 @@ describe("the evening line", () => {
       expect([asked, sent.mock.calls.length, (sent.mock.calls[1]?.[1] as { key?: string } | undefined)?.key]).toEqual([3, 2, "2026-10-29"]);
     } finally { stop(); sent.mockRestore(); }
   });
+
+  it("set for just before midnight it comes every night, about that day; and one that could not be counted or sent is tried again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 9, 28, 18, 12)); // 11:42 pm in India
+    const store = new MemoryYouStore();
+    const S = await store.getSettings(U);
+    await store.putSettings(U, { ...S, notify: { ...S.notify, summary: true, summaryAt: 23 * 60 + 45 } }, Date.now());
+    const engine = initPush({ store: new MemoryPushStore(), sender: { send: async (m: unknown[]) => m.map(() => ({ status: "ok" as const, id: "t" })), receipts: async () => ({}) } as never })!;
+    const sent = vi.spyOn(engine, "notify").mockResolvedValue(undefined as never);
+    sent.mockRejectedValueOnce(new Error("down"));
+    const days: string[] = [];
+    let n = 0;
+    const stop = startSummaries({ spending: new Spending({ store, jobs: null }), count: async (_u, at) => { days.push(new Date(at.now + IST * MIN).toISOString().slice(0, 10)); n += 1; return n === 1 ? { done: 0, needs: 0, part: true } : { done: 5, needs: 0 }; } });
+    try {
+      await vi.advanceTimersByTimeAsync(3 * 24 * H);
+      expect(sent.mock.calls.map((x) => (x[1] as { key: string }).key)).toEqual(["2026-10-28", "2026-10-28", "2026-10-29", "2026-10-30"]);
+      expect(days).toEqual(["2026-10-28", "2026-10-28", "2026-10-28", "2026-10-29", "2026-10-30"]);
+    } finally { stop(); sent.mockRestore(); }
+  });
 });

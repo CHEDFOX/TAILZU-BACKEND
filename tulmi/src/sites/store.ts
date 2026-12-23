@@ -221,8 +221,10 @@ export class SiteStore {
       return [...this.watches.values()].filter((w) => w.ownerId === ownerId && states.includes(w.state))
         .sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0));
     }
-    const { data } = await this.db.from("site_watches").select("*").eq("owner_id", ownerId)
+    const { data, error } = await this.db.from("site_watches").select("*").eq("owner_id", ownerId)
       .in("state", states).order("read_at", { ascending: false, nullsFirst: false }).limit(50);
+    // Nothing watched and nothing read are not the same: Activities says which.
+    if (error) throw new Error(`site_watches: read failed: ${error.message}`);
     return (data ?? []).map((r) => this.rowToWatch(r));
   }
 

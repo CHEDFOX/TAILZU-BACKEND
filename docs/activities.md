@@ -56,13 +56,22 @@ A part with nothing in it is not there. A thing is in the first part that is tru
 
 **One thing, one row.** A missed call about a bill still to be paid is said on the bill. What is asked about in Needs you is not also
 in Coming up. A meeting speaks for its notes. A bill that is paid by asking Talk is the bill of the plan (`owedKey`: what for, and to whom): Talk's link is its Pay on the
-day, and once they said they paid it is asked for no more.
+day (on Nudj's card, where Nudj is asking about it), and "I've paid" ticks the bill, so next month's is made (`botsBots/billPaid.ts`). A payment
+whose bill has no row of its own under Needs you keeps its own.
 
 **Small things are one row a day** on the tab: to-dos ticked from two, pictures and one app's changes from three. A bill paid,
 something somebody else did, and whatever did not finish are never folded away. The whole list folds nothing.
 
 **Nothing nags for ever.** A yes is good for an hour, a payment to press for a day. A film waiting for a go, a routine that stopped, a
-late to-do: a week. After that a film is a row in Earlier, and a to-do is under Late on the whole list.
+late to-do: a week. After that a film is a row in Earlier, and a to-do is under Late on the whole list. More late to-dos than their one row can show
+are there too, and however many they are, what is really coming keeps its place (`allComing`, 60 rows: a page holds no more bytes than that).
+
+**Put off is what somebody put off.** The hour asked for with Later stands as "Put off"; a bill's own 6 pm reminder, or the day a to-do was moved to, does not.
+
+**The presses need migration 0144.** The table that writes them down (0058) refused every row on a real database, so each press answered 503. The tests
+play on a memory store and cannot see that; `tests/bill-paid.test.ts` reads the migrations for it.
+
+**The window knows fewer actions than the phone** and passes over one it doesn't know without a word: no `parallel`, no `download`. `tests/activity-screens.test.ts` holds its pages to that.
 
 **What stands still until it is answered stays until it is:** a job of Xode's that waits for an answer or a yes, somebody asking for
 a share of the plan, somebody's mail. After a week it goes last, so an old one is never in the way of today's.

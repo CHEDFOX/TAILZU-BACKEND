@@ -61,6 +61,7 @@ import { digestFor } from "../../widgets/digest.js";
 import { widgetsConfig, type WidgetsConfigFor } from "../../widgets/config.js";
 import { planEase } from "../../botsBots/planEase.js";
 import { planCalls } from "../../botsBots/planCall.js";
+import { billPaid } from "../../botsBots/billPaid.js";
 import { planFollows } from "../../botsBots/planFollow.js";
 import { followOn, planOn } from "../../botsBots/planSwitch.js";
 import { lockSafe } from "../../botsBots/planSafe.js";
@@ -322,6 +323,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     try {
       const receipt = await events().add(user.id, { kind: "paid", bot, title, paise: 0, amountPaise: upi.amountPaise, payee: upi.name }, now());
       started.add(user.id);
+      // The payment is written down whatever comes of this: a bill that could not be ticked is only asked about again.
+      await billPaid(user.id, { title, payee: upi.name }, now()).catch((err: unknown) => { req.log.warn({ err: (err as Error)?.name }, "receipts: the bill could not be ticked"); });
       return reply.code(201).send({ receipt });
     } catch (err) { return fail(req, reply, err); }
   });

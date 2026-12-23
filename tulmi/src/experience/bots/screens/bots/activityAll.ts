@@ -81,10 +81,9 @@ function cross(ctx: BotsCtx, id: string): Node {
       setState(HELD, true),
       // Gone at once, and back if it could not be taken off after all.
       setState(path, true),
-      { kind: "parallel", actions: [
-        seq({ kind: "delay", ms: TWICE_MS }, setState(HELD, false)),
-        call("POST", "/v1/shell/activity/clear", { id }, { fail: seq(setState(path, false), toast("Couldn't do that just now. Try again.", true)), ...asItIs(ctx) }),
-      ] },
+      // One after the other: the window has no two things at once.
+      { kind: "delay", ms: TWICE_MS }, setState(HELD, false),
+      call("POST", "/v1/shell/activity/clear", { id }, { fail: seq(setState(path, false), toast("Couldn't do that just now. Try again.", true)), ...asItIs(ctx) }),
     ),
   }), "Take this off the list");
 }

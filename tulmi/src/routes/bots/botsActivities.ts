@@ -17,7 +17,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/index.js";
-import { tabOf, type Tab } from "../../botsBots/activityBoard.js";
+import { allComing, tabOf, type Tab } from "../../botsBots/activityBoard.js";
 import { readOne } from "../../botsBots/activityOne.js";
 import type { PlanItem } from "../../botsBots/activityPlan.js";
 import { looksOf, readActivity, type ActivityOptions, type ActivityParts, type Missing } from "../../botsBots/activityRead.js";
@@ -86,7 +86,7 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     const part = (req.query as { part?: unknown } | undefined)?.part === "coming" ? "coming" as const : "earlier" as const;
     try {
       const { board, missing } = await read(req, user, when(req));
-      const answer: ActivitiesAllAnswer = part === "coming" ? { part, coming: board.coming, missing } : { part, earlier: board.earlier, missing };
+      const answer: ActivitiesAllAnswer = part === "coming" ? { part, coming: allComing(board), missing } : { part, earlier: board.earlier, missing };
       return reply.send(answer);
     } catch (err) { return fail(req, reply, err); }
   });

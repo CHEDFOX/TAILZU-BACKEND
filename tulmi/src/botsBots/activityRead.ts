@@ -66,6 +66,7 @@ import { planCalls } from "./planCall.js";
 import { planCapture } from "./planCapture.js";
 import { planEase } from "./planEase.js";
 import { planFollows } from "./planFollow.js";
+import type { FollowPerson } from "./planFollowWords.js";
 import { datesOfTrip } from "./tripDates.js";
 import type { Trip } from "./trips.js";
 
@@ -98,6 +99,8 @@ export interface ActivityData {
   work: WorkItem[];
   board: Board;
   missing: Missing[];
+  /** What they took off the list. */
+  cleared: ReadonlySet<string>;
 }
 
 // ===================================================================== mail, kept a while
@@ -270,14 +273,13 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   };
 
   const config = getConfig();
-  const today = dayKey(now, tz);
   const until = dayKey(now + (PLAN_DAYS - 1) * DAY, tz);
   const cal = calendar();
   const full = (key: string): string => `${publicOrigin()}${signMedia(key, { now })}`;
 
   const [
     bots, projects, jobs, went, tasks, events, turns, elsewhere, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
-    open, week, done, captures, added, cards, shares, follows, missed, trips, code, settings,
+    open, week, done, captures, added, cards, shares, follows, held, missed, trips, code, settings,
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
     from("code", [], () => readProjects(deps, me)),
@@ -307,7 +309,8 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     from("meetings", [], () => (roomsOn() ? roomStore().list(me, { limit: 100 }) : null)),
     readMail(me, o),
     from("plan", [], () => cal.openTasks(me)),
-    from("plan", [], () => cal.list(me, { from: today, to: until, tz }).then((l) => l.events)),
+    // From yesterday: a party that began at nine last night is still on at one.
+    from("plan", [], () => cal.list(me, { from: dayKey(now - DAY, tz), to: until, tz }).then((l) => l.events)),
     from("plan", [], () => cal.doneTasks(me, since, 100)),
     from("plan", [], () => planCapture()?.briefs(me)),
     from("plan", [], () => planCapture()?.addedSince(me, since)),
@@ -315,6 +318,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     // Not even asked for where sharing a plan is off.
     from("rest", [], () => (planShareOn(me) ? o.over<unknown>(PLAN_SHARE_API).then((r) => { if (r.failed) throw new Error("plan share"); return sharesOf(r.body); }) : null)),
     from("plan", [], () => planFollows().activitySince(me, since)),
+    from("plan", new Map<string, FollowPerson | null>(), () => planFollows().holders(me)),
     from("plan", [], () => planCalls().missedSince(me, now - 7 * DAY).then((l) => planFollows().missedOf(me, l))),
     from("rest", [], () => parts.trips?.list(me, 10)),
     from("code", [] as PlanCodeSchedule[], () => o.over<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((r) => { if (r.failed) throw new Error("schedules"); return r.body?.schedules ?? []; })),
@@ -353,7 +357,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     subs: subs.map(videoOf), dubs: dubs.map(videoOf), watches: watches.map(videoOf),
     pages: pages.map((p) => ({ id: p.id, type: p.type, title: p.title, createdAt: p.createdAt })),
     made: bots.flatMap((b) => (!b.builtin && b.createdAt ? [{ slug: b.slug, name: b.name, createdAt: b.createdAt }] : [])),
-    meetings: meet ? [...meet.live, ...meet.recent].map(meetingOf) : [],
+    meetings: meet ? [...meet.live, ...meet.recent, ...meet.upcoming].map(meetingOf) : [],
     notes: notes.map((n) => ({
       id: n.id, status: n.status, title: n.title, startedAt: Date.parse(n.startedAt), endedAt: n.endedAt ? Date.parse(n.endedAt) : null, seconds: n.durationSeconds, words: n.words, ...(n.updatedAt ? { updatedAt: Date.parse(n.updatedAt) } : {}),
       ...(n.todos !== undefined ? { todos: n.todos } : {}), ...(n.decisions !== undefined ? { decisions: n.decisions } : {}),
@@ -371,11 +375,14 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   });
 
   const plan = planFrom({
-    now, tz, look, routines, codeSchedules: standing, todos: open.map((t) => { const h = t.people?.[0]; return h && h.id !== me ? { ...t, held: h.name || "Somebody" } : t; }), events: week, mail: (mail.mail?.waiting ?? []) as PlanMail[],
+    now, tz, look, routines, codeSchedules: standing, 
+    // Whose turn it is now, where Nudj follows it up; else the first it was given to.
+    todos: open.map((t) => { const now_ = held.get(`pt:${t.id}`), h = now_ === undefined ? t.people?.[0] : now_; return h && h.id !== me ? { ...t, held: h.name || "Somebody" } : t; }),
+    events: week, mail: (mail.mail?.waiting ?? []) as PlanMail[],
     meetings: [...(meet?.upcoming ?? []), ...(meet?.live ?? [])],
     trips: trips.map((t) => tripOf(t, tz)).filter((t): t is PlanTrip => !!t),
   });
 
-  const cleared = settings?.privacy.cleared;
-  return { work, board: boardOf(work, plan, { now, tz, ...(cleared?.length ? { cleared: new Set(cleared) } : {}) }), missing: [...missing] };
+  const cleared = new Set(settings?.privacy.cleared ?? []);
+  return { work, board: boardOf(work, plan, { now, tz, cleared }), missing: [...missing], cleared };
 }
