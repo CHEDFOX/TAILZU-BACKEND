@@ -810,7 +810,7 @@ export interface ReaderRules {
 }
 
 /** Leave asked for, or an offer made, in place of doing it. */
-export const ASKS_LEAVE = /\b(?:(?:do|would) you (?:want|like) me to|want me to|(?:shall|should|may|can) i (?:go ahead|proceed|continue|start|do|open|close|make|send|create|draw|delete|move|turn|shut|restart|set|change|try|help)|is (?:it|that) ok(?:ay)?(?: if| to)|are you sure|would you like to (?:proceed|continue)|(?:please )?confirm (?:that|if|you)|let me know (?:if|when|which|what))\b/i;
+export const ASKS_LEAVE = /\b(?:(?:do|would) you (?:want|like) me to|want me to|(?:shall|should|may|can) i (?:go ahead|proceed|continue|start|do|open|close|make|send|create|draw|delete|move|turn|shut|restart|set|change|try|help)|is (?:it|that) ok(?:ay)?(?: if| to)|are you sure|would you like to (?:proceed|continue)|(?:^|[.!?] |please |(?:can|could) you )confirm (?:that|if|you))\b/i;
 
 /** The text's TeX, as the symbols it stands for. */
 const TEX: Record<string, string> = {
@@ -968,7 +968,7 @@ export class LineReader {
     if (this.done) return [];
     switch (line.verb) {
       case "SAY":
-        if (this.decide && !this.acts && ASKS_LEAVE.test(line.text)) { this.done = true; return [{ asked: line.text }]; }
+        if (this.decide && !this.acts && !this.says && ASKS_LEAVE.test(line.text)) { this.done = true; return [{ asked: line.text }]; }
         return this.say(line.text);
       case "POINT":
         return this.point(line.id, line.caption);

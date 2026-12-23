@@ -91,29 +91,48 @@ function wordsRisk(t: string | undefined): AgentRisk {
 
 // ---- a trusted run's rules (the desktop's run/risk.js has the same, word for word) ----------------------------------
 
+/** The press that sends what is written, or sends a form in. */
+const SEND_PRESS = /^\W*(?:send(?!\s+(?:feedback|later|to\s+(?:back|front)))|post|submit|tweet|repl(?:y|y all)|comment)\b/i;
+/** Words of theirs that ask for something to be sent… */
+const SENDING = /\b(?:sen[dt]|sending|post|submit|tweet|repl(?:y|ied)|respond|answer|comment|message|msg|text|tell|ask|e-?mail|mail|ping|dm|wish|thank|congratulate|inform|remind|follow up|invite|schedul\w*|rsvp|accept|decline|report|let \w+ (?:\w+ )?know|say|write (?:to|back)|drop \w+|forward|share|apply|register|sign (?:me )?(?:up|in)|log ?(?:me )?in|search|book|vote|finish|complete|chat ?gpt|claude|gemini|copilot|bhej\w*|bol\w*|bata\w*|jawab|poocho|pucho|env[ií]\w*|manda\w*|escrib\w*|envo\w*|répond\w*|dis à|invia\w*|scriv\w*|schick\w*|sende\w*|antwort\w*|kirim\w*)\b|भेज|बता/iu;
+/** …but not as the name of what is there ("summarise this email", "draft a reply"), nor when they want to see it first. */
+const A_MESSAGE = /\b(?:an?|this|that|the|my|these|those|every|each|last|latest|new|unread|his|her|their|your)\s+(?:\w+\s+)?(?:e-?mails?|mails?|messages?|msgs?|texts?|comments?|posts?|repl(?:y|ies)|tweets?|answers?|reports?|chats?|invites?)\b/gi;
+const NOT_YET = /\b(?:don[’']?t|do not|without) (?:send|post|submit)\w*|\blet me (?:check|see|review|read|look)\b|\bbefore (?:you |i |we )?(?:send|post|submit)\w*|\bi(?:[’']ll| will) (?:send|post|submit)\b/i;
+/** Not in the Latin alphabet: these words cannot be read here, and a command of theirs is taken as asking. */
+const OTHER_SCRIPT = /^[^a-z]*[^\x00-\u024f\s][^a-z]*$/i;
+const asksToSend = (said: string): boolean => OTHER_SCRIPT.test(said) || (!NOT_YET.test(said) && SENDING.test(said.replace(A_MESSAGE, " ")));
+
 /** Each risky act by the words on a control, and the words of theirs that ask for it. Asked for: done. Not: the card. */
 const ACTS: ReadonlyArray<{ on: RegExp; said: RegExp; else: AgentRisk }> = [
   { on: /\b(?:share|invite)\b/i, said: /\b(?:shar(?:e|ing)|invit\w*|access|collaborat\w*|add|send)\b/i, else: "confirm" },
   { on: /\b(?:publish|merge|deploy)\b/i, said: /\b(?:publish\w*|merg\w*|deploy\w*|releas\w*|ship|live|launch|push|post)\b/i, else: "confirm" },
   { on: /\b(?:sign[\s-]*out|log[\s-]*out)\b/i, said: /\b(?:sign|log)\w*\b.{0,24}\b(?:out|off)\b|\blog-?out\b|\b(?:switch|change|another|other)\b.{0,16}\b(?:user|account|profile)\b/i, else: "confirm" },
   { on: /\buninstall\b/i, said: /\b(?:un-?install\w*|remov\w*|delet\w*|get rid|hata\w*)\b/i, else: "confirm" },
-  { on: /\bclose\s+without\s+saving\b|\bdon[’']?t\s+save\b/i, said: /\bwithout saving\b|\bdon[’']?t (?:need to )?save\b|\bdiscard\w*\b|\bno need to save\b/i, else: "confirm" },
-  { on: /\b(?:delete|remove|erase)\b/i, said: /\b(?:delet\w*|remov\w*|eras\w*|clear\w*|clean\w*|trash\w*|bin|get rid|throw\w* (?:\w+ ){0,3}(?:away|out)|toss\w*|discard\w*|unsubscrib\w*|un-?install\w*|wipe|take (?:it |that |this |them )?(?:off|out)|hata\w*|mita\w*|nikal\w*)\b|हटा|मिटा/iu, else: "always" },
+  { on: /\bclose\s+without\s+saving\b|\bdon[’']?t\s+save\b|^\W*discard\b|^\W*leave(?:\s+(?:site|page|anyway))?\W*$/i, said: /\bwithout saving\b|\b(?:leav\w*|exit|end|hang up)\b|\bdon[’']?t (?:need to )?save\b|\bdiscard\w*\b|\bno need to save\b/i, else: "confirm" },
+  { on: /\b(?:delete|remove|erase)\b/i, said: /\b(?:delet\w*|remov\w*|eras\w*|(?:clear|clean)\w*\s+(?:up|out|off|all|my|the|this|these|those|that|it|them|old|every\w*)|trash\w*|bin|get rid|throw\w* (?:\w+ ){0,3}(?:away|out)|toss\w*|discard\w*|unsubscrib\w*|un-?install\w*|wipe|take (?:it |that |this |them )?(?:off|out)|hata\w*|mita\w*|nikal\w*)\b|हटा|मिटा/iu, else: "always" },
+  // Words sent to people, or a form sent in: SENDING below, read by asksToSend.
+  { on: SEND_PRESS, said: SENDING, else: "confirm" },
   { on: /\bcancel\s+(?:my\s+|your\s+|the\s+)?subscription\b/i, said: /\b(?:cancel\w*|unsubscrib\w*|stop|end)\b/i, else: "always" },
 ];
 /** Money leaves, or a thing is bought: asked every time. "Order history" and "Checkout" buy nothing; the press after them does. */
-const MONEY = /\bpay\b|(?<!\bbest\s)\bbuy\b|\bpurchase\b(?!\s+(?:history|orders?|date|price))|(?<!\b(?:file|data|call)\s)\btransfer\b(?!\s+(?:files?|data|call|ownership|speed|history))|\b(?:place|confirm|complete|submit|send)\b.{0,16}\border\b|^\W*order(?:\s+(?:now|and\s+pay|it|online|food))?\W*$/i;
+const MONEY = /\bpay\b(?!\s*(?:slip|stub|roll|cheque|check|history|scale|gap|rise|grade))|(?<!\b(?:best|to|should|we|i)\s)\bbuy\b(?!\s+(?:guide|side))|\bpurchase\b(?!\s+(?:history|orders?|date|price|requisitions?|agreement|invoice|receipt|policy))|(?<!\b(?:file|data|call)\s)\btransfer\b(?!\s+(?:files?|data|call|ownership|speed|history|receipt|certificate|confirmation|request form|details|status))|\b(?:place|confirm|complete|submit|send)\b.{0,16}\border\b|^\W*order(?:\s+(?:now|and\s+pay|it|online|food))?\W*$|\b(?:send|add|request)\s+money\b|\bsend\b.{0,4}(?:[$€£₹]|\brs\.?|\binr)\s?\d|^\W*withdraw\b(?!\s+(?:application|consent|request|offer|from))|\b(?:place|confirm|submit)\b.{0,10}\bbid\b|^\W*bid\s+(?:now|[$€£₹\d])|\bstart\b.{0,16}\b(?:trial|membership|subscription)\b|\b(?:slide|swipe)\s+to\s+(?:pay|confirm|buy|book)\b|^\W*(?:request|confirm|book)\s+(?:an?\s+)?(?:uber\w*|ola|lyft|rapido|cab|taxi|ride)\b/i;
 /** The last press of buying something, whatever it is called: only with a price in sight and an errand that spends. */
-const LAST_PRESS = /^\W*(?:confirm|complete|finish|authori[sz]e|approve|place|book|reserve|donate|renew|upgrade|subscribe|add money|top up|recharge|proceed|start (?:trial|membership|plan))\b/i;
-const SPENDS = /\b(?:pay|buy|purchase|order|book|reserve|ticket|donat\w*|recharge|top[\s-]?up|renew|upgrade|subscri\w*|transfer|checkout|check out|kharid\w*|khareed\w*|mangwa\w*|mangao)\b/i;
+const A_FILE = /\.(?:pdf|docx?|xlsx?|csv|txt|md|png|jpe?g|webp|pptx?|zip|heic|mp4)\b/i;
+const LAST_PRESS = /^\W*(?:confirm|complete|finish|authori[sz]e|approve|accept|place|book|reserve|donate|renew|upgrade|subscribe|join|get|sell|buy|invest|request|top up|recharge|proceed|start (?:trial|membership|plan))\b/i;
+const SPENDS = /\b(?:pay|buy|purchase|order|book|reserve|ticket|donat\w*|recharge|top[\s-]?up|renew|upgrade|subscri\w*|transfer|checkout|check out|cab|taxi|uber|ola|lyft|rapido|flight|hotel|sell|withdraw\w*|bid|invest\w*|shares|stocks?|crypto|bitcoin|premium|membership|trial|sign \w* ?up|kharid\w*|khareed\w*|mangwa\w*|mangao|bech\w*)\b|\b(?:get|take|choose|start|switch to)\b.{0,30}\bplan\b/i;
+/** They are sending someone money: then the press that sends it is the payment, whatever is on the screen. */
+const GIVES_MONEY = /\b(?:send|transfer|give|pay|bhej\w*|wire|venmo|gpay|paytm)\b.{0,24}?(?:[$€£₹]\s?\d|\b\d[\d,.]*\s?(?:k|lakh|rs|inr|rupees?|rupay\w*|rupaye|dollars?|bucks?|usd|euros?|pounds?)\b|\b(?:money|paise|paisa)\b)|\b\d[\d,.]*\s?(?:rs|rupees?|rupay\w*|rupaye|dollars?|bucks?)\b.{0,16}\bbhej/i;
+const GIVES = /^\W*(?:send|confirm|request|proceed|approve|authori[sz]e|done|yes)\b/i;
 const PRICE = /(?:[$€£₹¥]|\b(?:rs\.?|inr|usd|eur|gbp)\s?)\s?\d|\d\s?(?:€|₹|\b(?:usd|eur|inr|rupees|dollars)\b)/i;
 /** Cannot be taken back, by the control's own words… */
-const FOR_GOOD = /\bempty\s+(?:the\s+|my\s+)?(?:trash|bin|recycl\w*\s+bin)\b|\b(?:delete|remove|erase|wipe)\b.{0,40}\b(?:permanently|forever|for good|account|workspace|organi[sz]ation|repository|database|everything|disk|drive|partition)\b|\bpermanently\s+(?:delete|remove|erase)\b|\bfactory\s+reset\b|\b(?:erase|format)\s+(?:this\s+|the\s+)?(?:disk|drive|mac|pc|partition|volume|all)\b|\breset\s+this\s+pc\b/i;
+const FOR_GOOD = /\bempty\s+(?:the\s+|my\s+)?(?:trash|bin|recycl\w*\s+bin)\b|\b(?:delete|remove|erase|wipe)\b.{0,40}\b(?:permanently|forever|for good|account|workspace|organi[sz]ation|repository|database|everything|disk|drive|partition)\b|\bpermanently\s+(?:delete|remove|erase)\b|\bfactory\s+reset\b|\b(?:erase|format)\s+(?:this\s+|the\s+)?(?:disk|drive|mac|pc|partition|volume|all)\b|\breset\s+this\s+pc\b|\b(?:delete|erase)\s+all\b/i;
 /** …or by theirs, when what they asked to delete is an account, or everything of a kind. */
-const A_LOT = /\b(?:delet\w*|eras\w*|wip\w*|remov\w*)\b.{0,32}\b(?:permanently|forever|(?:my|the|this|our)\s+(?:\w+\s+)?account|everything|all\s+(?:of\s+)?(?:my\s+|the\s+|our\s+)?(?:\w+\s+)?(?:files?|e-?mails?|mails?|photos?|pictures?|videos?|messages?|chats?|data|contacts?|documents?|backups?|history|repos\w*|projects?|customers?|users?|records?))\b/i;
+const A_LOT = /\b(?:delet\w*|eras\w*|wip\w*|remov\w*|clear\w*|clean\w*)\b.{0,32}\b(?:permanently|forever|(?:my|the|this|our)\s+(?:\w+\s+){0,2}(?:account|database|db|repo|repository|workspace|organi[sz]ation|server|project|site|website|backups?|partition|drive|disk|bucket|branch)|everything|all\s+(?:of\s+)?(?:my\s+|the\s+|our\s+)?(?:\w+\s+)?(?:files?|e-?mails?|mails?|photos?|pictures?|videos?|messages?|chats?|data|contacts?|documents?|backups?|history|repos\w*|projects?|customers?|users?|records?))\b|\bformat\b.{0,20}\b(?:drive|disk|usb|pen ?drive|sd card|partition|pc|computer|laptop)\b|\b(?:factory )?reset\b.{0,16}\b(?:pc|computer|laptop|mac|windows|phone|device|factory)\b/i;
 /** A command that destroys, typed where commands run. */
 const TERMINAL = /\b(?:terminal|iterm2?|powershell|command prompt|cmd|console|konsole|xterm|warp|ghostty|alacritty|kitty|hyper)\b/i;
-const DESTROYS = /\brm\s+-\w*[rf]|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+[a-z]:|\b(?:del|rd|rmdir)\s+\/|\bremove-item\b.*-(?:recurse|force)|\bdrop\s+(?:table|database)\b|\bpush\b.*(?:--force|\s-f)\b|\breset\s+--hard\b|\bcurl\b.*\|\s*(?:ba)?sh\b|:\(\)\s*\{/i;
+/** An editor has a terminal of its own in it, which its name does not say. */
+const EDITOR = /\b(?:code|code - insiders|vs ?code|visual studio|cursor|windsurf|zed|intellij|pycharm|webstorm|android studio|xcode|sublime|rider|goland|phpstorm|clion)\b/i;
+const DESTROYS = /\brm\s+(?:-\w*[rf]|(?:-\w+\s+)*[*~/.])|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+[a-z]:|\b(?:del|rd|rmdir)\s+\/|\bremove-item\b.*-(?:recurse|force)|\bdrop\s+(?:table|database)\b|\bpush\b.*(?:--force|\s-f)\b|\breset\s+--hard\b|\bcurl\b.*\|\s*(?:ba)?sh\b|:\(\)\s*\{/i;
 
 /**
  * The risk of the words on what is acted on, in a run they asked for. `said`: everything they said in it; `priced`: a price
@@ -122,12 +141,13 @@ const DESTROYS = /\brm\s+-\w*[rf]|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+
 export function askedRisk(text: string | undefined, said: string, priced = false, opening = false): AgentRisk {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "free";
-  if (FOR_GOOD.test(t) || (!opening && MONEY.test(t))) return "always";
+  if (FOR_GOOD.test(t) || (!opening && MONEY.test(t) && !A_FILE.test(t))) return "always";
+  if (!opening && GIVES_MONEY.test(said) && GIVES.test(t)) return "always";
   if (priced && LAST_PRESS.test(t) && SPENDS.test(said)) return "always";
   let risk: AgentRisk = "free";
-  for (const a of ACTS) if (a.on.test(t)) risk = higher(risk, a.said.test(said) ? "free" : a.else);
+  for (const a of ACTS) if (a.on.test(t)) risk = higher(risk, (a.said === SENDING ? asksToSend(said) : a.said.test(said)) ? "free" : a.else);
   // Asked for, but an account or everything of a kind: worth one look first.
-  if (/\b(?:delete|remove|erase|confirm|yes)\b/i.test(t) && A_LOT.test(said)) risk = "always";
+  if (/\b(?:delete|remove|erase|clear|confirm|yes|ok|start|format|reset|continue)\b/i.test(t) && A_LOT.test(said)) risk = "always";
   return risk;
 }
 
@@ -144,6 +164,8 @@ export function isTextEntry(el: AgentElement | undefined): boolean {
   return !!el && (el.role === "field" || el.role === "area" || el.role === "combo");
 }
 
+/** A box things are looked up in, where Enter is Search. */
+const LOOKS_UP = /\b(?:search|find|filter|jump to|go to|address|url)\b/i;
 const MESSAGE_LABEL = /\b(?:message|reply|comment|chat|compose|write|post|send)\b/i;
 function isMessageBox(el: AgentElement | undefined, field: AgentStepRequest["screen"]["field"]): boolean {
   if (el) return el.role === "area" || (isTextEntry(el) && MESSAGE_LABEL.test(el.label ?? ""));
@@ -260,7 +282,7 @@ function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): Age
     case "set": {
       const into = action.kind === "set" ? target : focused;
       const text = action.text ?? "";
-      if (TERMINAL.test(req.app) && DESTROYS.test(text)) return "always";
+      if ((TERMINAL.test(req.app) || EDITOR.test(req.app) || TERMINAL.test(into?.label ?? "")) && DESTROYS.test(text)) return "always";
       return !rewrite && carriesUnasked(text, scene, into) ? "confirm" : "free";
     }
     case "key": {
@@ -268,7 +290,12 @@ function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): Age
       const key = keys.split("+").at(-1) ?? "";
       const plain = !keys.includes("+");
       // Enter on a button that has the focus presses it.
-      if (key === "enter" || key === "space") return isTextEntry(focused) ? "free" : askedRisk(focused?.label, said, priceOn(req));
+      // In a message box, Enter (and Ctrl+Enter anywhere) sends what is written.
+      if (key === "enter" || key === "space") {
+        if (!isTextEntry(focused)) return plain || focused ? askedRisk(focused?.label, said, priceOn(req)) : asksToSend(said) ? "free" : "confirm";
+        const sends = key === "enter" && (/(?:cmd|ctrl)\+/.test(keys) || (plain && MESSAGE_LABEL.test(focused?.label ?? "") && !LOOKS_UP.test(focused?.label ?? "")));
+        return sends && !asksToSend(said) ? "confirm" : "free";
+      }
       const theirs = askedRisk("delete", said) === "free";
       const writing = typingIntoText(req, scene.focus);
       if (keys === "shift+delete" && !writing) return "always";

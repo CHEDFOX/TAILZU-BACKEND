@@ -25,7 +25,10 @@ export const COMPUTER_ACTS: readonly SystemAct[] = [
 /** Ends or suspends what they are doing: done only when they asked for that. */
 export const POWER_ACTS: ReadonlySet<SystemAct> = new Set<SystemAct>(["shutdown", "restart", "sleep", "hibernate", "signout"]);
 
-const PC = "(?:the |my |this |your )?(?:whole |entire )?(?:pc|computer|laptop|desktop|machine|system|windows|mac|macbook|imac|notebook|device)";
+/** Never "windows" ("windows band karo" closes the windows) nor "device" (their headset). */
+const PC = "(?:the |my |this |your )?(?:whole |entire )?(?:pc|computer|laptop|desktop|machine|system|mac|macbook|imac|notebook)";
+/** The same as it is said in Hinglish, before its verb: "bhai mera laptop ko". */
+const PC_HI = `(?:(?:bhai|yaar|zara|arre) )*(?:(?:mera|meri|mere|apna|yeh|ye|is) )?${PC}(?: ko)?`;
 const SCREEN = "(?:the |my |this )?(?:screen|display|monitor)";
 const VOL = "(?:the |my )?(?:volume|sound|audio|speakers?|awaa?z)(?: of (?:the |my )?(?:pc|computer|laptop|system|mac))?";
 const BRI = "(?:the |my )?(?:screen |display )?brightness";
@@ -34,27 +37,27 @@ const HI = "(?: ?(?:kar ?(?:do|dena|dijiye|de)|karo|kardo|kar))";
 
 const RULES: ReadonlyArray<readonly [RegExp, SystemAct]> = [
   [new RegExp(`^(?:cancel|stop|abort|call off|don't|do not) (?:the |that )?(?:shut ?down|shutting down|restart(?:ing)?|reboot|sleep|timer)(?: timer)?$`), "cancel"],
-  [new RegExp(`^(?:shut ?down|power ?(?:off|down)|poweroff)(?: ${PC})?$|^(?:shut|turn|switch|power) ${PC}${OFF}$|^(?:turn|switch) off ${PC}$|^${PC} (?:shut ?down|band|off)${HI}$`), "shutdown"],
-  [new RegExp(`^(?:restart|reboot|re-start|re-boot)(?: ${PC})$|^reboot$|^${PC} (?:restart|reboot|phir se (?:chalu|start))${HI}$`), "restart"],
-  [new RegExp(`^(?:put|send) ${PC} (?:to|in|into) (?:sleep|sleep mode)$|^(?:sleep|suspend) ${PC}$|^(?:go (?:to|into) )?sleep mode$|^${PC} (?:sleep)(?: (?:pe|par|mode|mein|me))?${HI}$`), "sleep"],
+  [new RegExp(`^(?:shut ?down|power ?(?:off|down)|poweroff)(?: ${PC})?$|^(?:shut|turn|switch|power) ${PC}${OFF}$|^(?:turn|switch) off ${PC}$|^${PC_HI} (?:shut ?down|band|off)${HI}$|^shut ?down ${HI}$`), "shutdown"],
+  [new RegExp(`^(?:restart|reboot|re-start|re-boot)(?: (?:${PC}|windows))$|^reboot$|^${PC_HI} (?:restart|reboot|phir se (?:chalu|start))${HI}$`), "restart"],
+  [new RegExp(`^(?:put|send) ${PC} (?:to|in|into) (?:sleep|sleep mode)$|^(?:sleep|suspend) ${PC}$|^(?:go (?:to|into) )?sleep mode$|^${PC_HI} (?:sleep)(?: (?:pe|par|mode|mein|me))?${HI}$`), "sleep"],
   [new RegExp(`^hibernate(?: ${PC})?$|^put ${PC} (?:in|into) hibernat(?:e|ion)$`), "hibernate"],
-  [new RegExp(`^(?:sign|log) ?(?:me )?(?:out|off)(?: of| from)? ${PC}$`), "signout"],
-  [new RegExp(`^lock (?:${PC}|${SCREEN}|it)$|^lock$|^(?:${PC}|${SCREEN}) lock${HI}$`), "lock"],
+  [new RegExp(`^(?:sign|log) ?(?:me )?(?:out|off)(?: of| from)? (?:${PC}|windows)$`), "signout"],
+  [new RegExp(`^lock (?:${PC}|${SCREEN}|it)$|^lock$|^(?:${PC_HI}|${SCREEN}) lock${HI}$`), "lock"],
   [new RegExp(`^(?:turn|switch) off ${SCREEN}$|^(?:turn|switch) ${SCREEN} off$|^${SCREEN} (?:band|off)${HI}$`), "screenoff"],
   [new RegExp(`^(?:un-?mute)(?: (?:${PC}|${VOL}|it))?$|^(?:turn|switch) (?:the |my )?(?:sound|audio|volume) (?:back )?on$|^${VOL} (?:chalu|on)${HI}$`), "unmute"],
   [new RegExp(`^(?:mute|silence)(?: (?:${PC}|${VOL}|it|everything))?$|^(?:turn|switch) (?:off ${VOL}|${VOL} off)$|^${VOL} (?:band|mute|off)${HI}$`), "mute"],
   [new RegExp(`^(?:turn|set|put|raise|bring) ${VOL} (?:all the way )?(?:up )?(?:to )?(?:the )?(?:max(?:imum)?|full)$|^(?:full|max(?:imum)?) volume$|^${VOL} full${HI}?$`), "volume"],
-  [new RegExp(`^(?:turn|crank|pump|bring) (?:up ${VOL}|${VOL} up)(?: (?:a (?:bit|little|lot)|more))?$|^(?:increase|raise|boost) ${VOL}(?: (?:a (?:bit|little|lot)|more))?$|^${VOL} up$|^(?:make it )?louder$|^${VOL} (?:badha(?:o| ?do)|zyada${HI}|tez${HI}|increase${HI})$`), "volumeup"],
-  [new RegExp(`^(?:turn|bring) (?:down ${VOL}|${VOL} down)(?: (?:a (?:bit|little|lot)|more))?$|^(?:decrease|lower|reduce) ${VOL}(?: (?:a (?:bit|little|lot)|more))?$|^${VOL} down$|^(?:make it )?quieter$|^${VOL} (?:kam${HI}|ghata(?:o| ?do)|dheer[ei]${HI}|decrease${HI})$`), "volumedown"],
-  [new RegExp(`^(?:turn|bring) (?:up ${BRI}|${BRI} up)(?: (?:a (?:bit|little|lot)|more))?$|^(?:increase|raise) ${BRI}(?: (?:a (?:bit|little|lot)|more))?$|^${BRI} up$|^(?:make (?:the |my )?(?:screen|display) )brighter$|^${BRI} (?:badha(?:o| ?do)|zyada${HI})$`), "brightnessup"],
-  [new RegExp(`^(?:turn|bring) (?:down ${BRI}|${BRI} down)(?: (?:a (?:bit|little|lot)|more))?$|^(?:decrease|lower|reduce) ${BRI}(?: (?:a (?:bit|little|lot)|more))?$|^${BRI} down$|^(?:make (?:the |my )?(?:screen|display) )(?:dimmer|darker)$|^dim ${SCREEN}$|^${BRI} (?:kam${HI}|ghata(?:o| ?do))$`), "brightnessdown"],
+  [new RegExp(`^(?:turn|crank|pump|bring) (?:up ${VOL}|${VOL} up)(?: (?:a (?:bit|little|lot)|more))?$|^(?:increase|raise|boost) ${VOL}(?: (?:a (?:bit|little|lot)|more))?$|^${VOL} up$|^(?:make it )?louder$|^${VOL} (?:(?:thod[aei]|aur|zara) )*(?:badha(?:o| ?do)|zyada${HI}|tez${HI}|increase${HI})$`), "volumeup"],
+  [new RegExp(`^(?:turn|bring) (?:down ${VOL}|${VOL} down)(?: (?:a (?:bit|little|lot)|more))?$|^(?:decrease|lower|reduce) ${VOL}(?: (?:a (?:bit|little|lot)|more))?$|^${VOL} down$|^(?:make it )?quieter$|^${VOL} (?:(?:thod[aei]|aur|zara) )*(?:kam${HI}|ghata(?:o| ?do)|dheer[ei]${HI}|decrease${HI})$`), "volumedown"],
+  [new RegExp(`^(?:turn|bring) (?:up ${BRI}|${BRI} up)(?: (?:a (?:bit|little|lot)|more))?$|^(?:increase|raise) ${BRI}(?: (?:a (?:bit|little|lot)|more))?$|^${BRI} up$|^(?:make (?:the |my )?(?:screen|display) )brighter$|^${BRI} (?:(?:thod[aei]|aur|zara) )*(?:badha(?:o| ?do)|zyada${HI})$`), "brightnessup"],
+  [new RegExp(`^(?:turn|bring) (?:down ${BRI}|${BRI} down)(?: (?:a (?:bit|little|lot)|more))?$|^(?:decrease|lower|reduce) ${BRI}(?: (?:a (?:bit|little|lot)|more))?$|^${BRI} down$|^(?:make (?:the |my )?(?:screen|display) )(?:dimmer|darker)$|^dim ${SCREEN}$|^${BRI} (?:(?:thod[aei]|aur|zara) )*(?:kam${HI}|ghata(?:o| ?do))$`), "brightnessdown"],
   [/^(?:play|pause|resume)$|^(?:pause|resume|stop) (?:the |my )?(?:music|song|songs|audio|playback)$|^play ?\/? ?pause$/, "playpause"],
   [/^(?:(?:play |skip to )?(?:the )?next (?:song|track)|skip(?: (?:this|the)?(?: ?(?:song|track)))|(?:agla|next) gaana(?: (?:chalao|lagao|bajao))?)$/, "next"],
   [/^(?:(?:play |go back to )?(?:the )?(?:previous|last) (?:song|track)|pichla gaana(?: (?:chalao|lagao|bajao))?)$/, "previous"],
   [/^(?:take|capture|grab|get|save) (?:a |the |me a )?(?:screen ?shots?|screen ?grab|picture of (?:the|my) screen)(?: of (?:the|my|this) (?:screen|whole screen|page|window))?$|^screenshot(?: (?:the|my|this) (?:screen|page|window)| lo| le lo)?$/, "screenshot"],
   [/^(?:show|go to|see) (?:me )?(?:the |my )?desktop$|^minimi[sz]e (?:all|everything|all (?:the |my )?(?:windows|apps))$|^hide (?:all (?:the |my )?windows|everything)$/, "showdesktop"],
-  [new RegExp(`^(?:(?:turn|switch) on|enable|use|switch to|go|set|activate) (?:the |to )?(?:system )?dark (?:mode|theme)(?: on ${PC})?$|^(?:turn|switch) (?:the )?dark mode on$|^(?:turn|switch) off (?:the )?light mode$|^dark mode(?: on)?$`), "darkmode"],
-  [new RegExp(`^(?:(?:turn|switch) on|enable|use|switch to|go|set|activate) (?:the |to )?(?:system )?light (?:mode|theme)(?: on ${PC})?$|^(?:turn|switch) (?:the )?light mode on$|^(?:turn|switch) (?:off (?:the )?dark mode|(?:the )?dark mode off)$|^disable (?:the )?dark mode$|^light mode(?: on)?$`), "lightmode"],
+  [new RegExp(`^(?:(?:turn|switch) on|enable|use|switch to|go|set|activate) (?:the |to )?(?:system )?dark (?:mode|theme)(?: on ${PC})?$|^(?:turn|switch) (?:the )?dark mode on$|^(?:turn|switch) off (?:the )?light mode$|^dark mode(?: (?:on|chalu)(?:${HI})?)?$`), "darkmode"],
+  [new RegExp(`^(?:(?:turn|switch) on|enable|use|switch to|go|set|activate) (?:the |to )?(?:system )?light (?:mode|theme)(?: on ${PC})?$|^(?:turn|switch) (?:the )?light mode on$|^(?:turn|switch) (?:off (?:the )?dark mode|(?:the )?dark mode off)$|^disable (?:the )?dark mode$|^light mode(?: (?:on|chalu)(?:${HI})?)?$`), "lightmode"],
   [/^empty (?:the |my )?(?:trash|bin|recycle bin|recycling bin|rubbish bin)$/, "emptytrash"],
 ];
 const LEVEL = new RegExp(`^(?:set|turn|put|change|make|bring|keep|lower|raise|reduce|increase|decrease)?\\s*(?:up |down )?(${VOL}|${BRI})(?: (?:up|down))?(?: (?:to|at|level))* (\\d{1,3})(?: ?(?:%|percent|per cent|pe|par))?(?:${HI})?$`);
@@ -78,6 +81,9 @@ export function systemCommand(clean: string): SystemCommand | null {
   if (!said || said.length > 90) return null;
   const { rest, inS } = delayOf(said);
   const worded = rest.replace(new RegExp(`\\b(?:to|at) (${Object.keys(LEVEL_WORDS).join("|")})$`), (_m, w: string) => `to ${LEVEL_WORDS[w]}`);
+  // "Increase the volume 20", "by 20": so much more, not up to 20.
+  const by = /^(increase|raise|lower|reduce|decrease|boost)\b(?!.*\bto \d)(.*?)(?: by)? \d{1,3}(?: ?(?:%|percent|per cent))?$/.exec(worded);
+  if (by) { const c = systemCommand(`${by[1]}${by[2]}`); return c && /^(?:volume|brightness)(?:up|down)$/.test(c.act) ? c : null; }
   const level = LEVEL.exec(worded);
   if (level) return { act: /brightness/.test(level[1]!) ? "brightness" : "volume", value: Math.max(0, Math.min(100, Number(level[2]))) };
   for (const [re, act] of RULES) {
@@ -108,17 +114,19 @@ export const systemLine = (c: SystemCommand): string => `SYSTEM ${c.act}${c.valu
 
 /** What they said that asks for each act that ends their session, in any words: with none of them, the act was not theirs. */
 const ASKED_FOR: Partial<Record<SystemAct, RegExp>> = {
-  shutdown: /\b(?:shut\w*|power(?:ed|ing)? ?(?:off|down)|turn\w* (?:\w+ ){0,3}off|switch\w* (?:\w+ ){0,3}off|band|good ?night|done for (?:the day|today))\b|बंद/i,
-  restart: /\b(?:restart\w*|re-?boot\w*|re-?start\w*|turn (?:it|the \w+) off and on|updates?)\b/i,
-  sleep: /\b(?:sleep|suspend|nap|good ?night)\b/i,
-  hibernate: /\b(?:hibernat\w*|sleep)\b/i,
-  signout: /\b(?:sign\w* (?:\w+ ){0,2}(?:out|off)|log\w* ?(?:\w+ ){0,2}(?:out|off)|switch user)\b/i,
+  shutdown: /\bshut(?:ting)? ?(?:(?:it|everything|the \w+|my \w+|this \w+) )?down\b(?=\s*(?:$|[,.!?]|(?:the |my |this |your )?(?:whole )?(?:pc|computer|laptop|desktop|machine|system|mac\w*|imac|notebook)\b|it\b|everything\b|and\b|then\b|when\b|after\b|once\b|in\b|at\b|now\b|please\b|for me\b|kar))|\bpower(?:ing)? ?(?:it )?(?:off|down)\b|\b(?:turn|switch)(?:ing)? (?:off (?:the |my |this )?(?:pc|computer|laptop|desktop|machine|system|mac\w*)|(?:the |my |this )?(?:pc|computer|laptop|desktop|machine|system|mac\w*) off)\b|\b(?:pc|computer|laptop|desktop|system) (?:ko )?(?:band|off)\b/i,
+  restart: /\b(?:re-?start|re-?boot)(?:ing)?\b(?=\s*(?:$|[,.!?]|(?:the |my |this |your )?(?:pc|computer|laptop|desktop|machine|system|mac\w*|windows)\b|and\b|then\b|when\b|after\b|once\b|in\b|at\b|now\b|please\b|kar))|\bturn (?:the |my )?(?:pc|computer|laptop) off and on\b/i,
+  sleep: /\b(?:sleep|suspend)\b/i,
+  hibernate: /\bhibernat\w*\b/i,
+  signout: /\b(?:sign|log)(?:ging|ing)? ?(?:me )?(?:out|off)\b(?=\s*(?:$|[,.!?]|(?:of |from )?(?:the |my |this )?(?:pc|computer|laptop|desktop|system|mac\w*|windows)\b|and\b|then\b|when\b|after\b|now\b|please\b))|\bswitch users?\b/i,
 };
+/** "Don't shut down, just close Chrome" asks for no shutdown. */
+const NOT_THAT = /\b(?:don[’']?t|do not|never|without|instead of)\b[^,.;]{0,40}|\b\w+ (?:mat|nahi|nahin|na) (?:kar\w*|karo)\b/gi;
 /** Whether an act may run on their words alone. Emptying the trash cannot be taken back, and always asks. */
 export function systemRisk(act: SystemAct, said: string): "free" | "confirm" | "always" {
   if (act === "emptytrash") return "always";
   const re = ASKED_FOR[act];
-  return !re || re.test(said) ? "free" : "confirm";
+  return !re || re.test(said.replace(NOT_THAT, " ")) ? "free" : "confirm";
 }
 
 const wait = (s: number) => (s < 90 ? `${s} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 360) / 10} hours`);
@@ -188,6 +196,8 @@ export function runBoxStep(req: AgentStepRequest): number {
   const did = (req.history ?? []).filter((t) => t.did);
   if (!did.length) return 0;
   if (did.some((t) => t.result === "failed" || t.result === "declined")) return -1;
+  // The Run box did not come up: what would be typed next is not a command but words in whatever is in front.
+  if (did[0]!.result !== "ok") return -1;
   const verbs = did.map((t) => t.did!.split(" ")[0]);
   const want = ["KEY", "TYPE", "KEY"];
   return verbs.length <= 3 && verbs.every((v, i) => v === want[i]) ? verbs.length : -1;

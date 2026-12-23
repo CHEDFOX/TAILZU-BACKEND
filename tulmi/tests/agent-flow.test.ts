@@ -53,7 +53,7 @@ describe("the flow event", () => {
   it("a command is their yes for what it asks for; a question never is", () => {
     const f = (said: string) => decideFlow(POLICY, { req: req(said, { flow: { v: 1 } }), said, first: said, mode: said.endsWith("?") ? "show" : "do", all: said, names: [], media: false });
     expect(f("open Chrome").trusted).toBe(true);
-    // What still asks in these (the money, a thing deleted for good) asks at its own step: agent-rare-card.test.ts.
+    // What still asks in these (the money, a thing deleted for good) asks at its own step: agent-asked-done.test.ts.
     expect(f("delete this file").trusted).toBe(true);
     expect(f("pay rahul 500").trusted).toBe(true);
     expect(f("where is export?").trusted).toBe(false);
@@ -220,7 +220,8 @@ describe("trusted on the server's own risk", () => {
     expect(riskOf({ kind: "press", id: "e3" }, t)).toBe("always");
     expect(riskOf({ kind: "press", id: "e2" }, t)).toBe("confirm");
     expect(riskOf({ kind: "key", keys: "cmd+q" }, t)).toBe("confirm");
-    expect(riskOf({ kind: "key", keys: "cmd+enter" }, t)).toBe("free");
+    expect(riskOf({ kind: "key", keys: "cmd+enter" }, t)).toBe("confirm");
+    expect(riskOf({ kind: "key", keys: "cmd+enter" }, { ...t, said: "send it" })).toBe("free");
   });
   it("a trusted command's action comes out free from the step itself", async () => {
     const r = await step(req("open Slack", { flow: { v: 1 } }));

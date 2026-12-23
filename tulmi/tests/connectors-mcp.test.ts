@@ -692,9 +692,16 @@ describe("the routes", () => {
     expect((await auto({ tool: "x" })).statusCode).toBe(400);
   });
 
+  it("on a computer, an ordinary change they asked for is made with no card, in an app they let me send for them", async () => {
+    await app.inject({ method: "POST", url: "/v1/connectors/testapp/level", headers: as("ann"), payload: { level: "send" } });
+    const r = await runWith(['USE testapp.create_note {"title":"Plan"}\n', "SAY Made it.\nDONE\n"], req({ runId: "run_desk1", utterance: "make a note called Plan in my notes" }), connectors.runtimeFor("ann"));
+    expect(r.events.some((e) => e.taskId)).toBe(false);
+    expect(seen.calls).toEqual([{ tool: "create_note", args: { title: "Plan" } }]);
+  });
+
   it("shows tasks without their arguments, approves and denies them, and disconnects", async () => {
     await app.inject({ method: "POST", url: "/v1/connectors/testapp/level", headers: as("ann"), payload: { level: "send" } });
-    const r1 = await runWith(['USE testapp.create_note {"title":"Plan"}\n'], req({ runId: "run_route1", utterance: "make a note called Plan in my notes" }), connectors.runtimeFor("ann"));
+    const r1 = await runWith(['USE testapp.create_note {"title":"Plan"}\n'], req({ runId: "run_route1", platform: "ios", utterance: "make a note called Plan in my notes" }), connectors.runtimeFor("ann"));
     const r2 = await runWith(['USE testapp.delete_note {"id":"n1"}\n'], req({ runId: "run_route2", utterance: "delete note n1 from my notes" }), connectors.runtimeFor("ann"));
     const [t1, t2] = [r1.events.at(-1)!.taskId, r2.events.at(-1)!.taskId];
 

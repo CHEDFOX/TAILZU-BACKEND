@@ -473,6 +473,7 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "desktop.share.partly": "Some of it couldn't be added.",
   "desktop.share.text": "Some text",
   "desktop.share.tooBig": "That file is over {mb} MB, which is the most X0 Bot takes.",
+  "desktop.system.stopNote": "Click here to stop it.",
   "desktop.talk.trouble": "I couldn't get that.",
   "desktop.tasks.cancel": "Cancel",
   "desktop.tasks.couldNot": "Couldn't start it here. Try Go again in a moment.",

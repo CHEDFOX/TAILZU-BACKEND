@@ -60,6 +60,7 @@ import { teach, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
 import { agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, withStepNotes } from "./prompt.js";
+import { onPhone } from "../connectors/handoffs/links.js";
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
@@ -992,7 +993,9 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
   if (!hold || !deps.connectors) return;
   const o = await deps.connectors.use(req.runId, hold.said, line, {
     allowWrite: hold.allowWrite, language: req.language, platform: req.platform, capabilities: req.capabilities,
-    read: hold.results.length > 0, words: everythingSaid(req, hold.said), asked: hold.allowWrite,
+    read: hold.results.length > 0, words: everythingSaid(req, hold.said), 
+    // On a computer; the phone keeps its card for each kind of change.
+    asked: hold.allowWrite && !onPhone(req.platform),
   });
   if (o.kind === "result") {
     hold.results.push(`${line.connector}.${line.tool}: ${o.text}`);

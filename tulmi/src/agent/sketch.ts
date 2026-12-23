@@ -32,12 +32,16 @@ const IN_AN_APP = /\b(?:in|on|using|with|into|inside|open)\s+(?:the\s+|my\s+|ms\
 /** A mark on a thing that is on their screen: the planner's, which has the list of what is there. */
 const ON_A_THING = /\b(?:around|under|over|above|below|beneath|beside|next to|near|on top of|across|through|pointing (?:to|at)|points? (?:to|at)|from|towards?|at|on|to)\s+(?:the|this|that|these|those|my|it|them|here|where)\b(?!\s+(?:(?:whole|entire|computer|desktop|laptop|pc|mac)\s+)?(?:screen|display|monitor|desktop|top|bottom|left|right|middle|cent(?:er|re)|corner|side)\b)/;
 /** "Draw" that draws nothing. */
-const FIGURE_OF_SPEECH = /^(?:draw|sketch)\s+(?:up|on|out|back|from|near|breath|attention|a (?:line under|blank|conclusion|comparison|parallel|distinction)|conclusions?|(?:the |my )?(?:curtains?|blinds?|money|cash)|a (?:contract|plan|proposal|budget|schedule|report|letter|document)|the line)\b/;
+const FIGURE_OF_SPEECH = /^(?:draw|sketch)\s+(?:up|on|out|back|from|near|breath|attention|a (?:line under|blank|conclusion|comparison|parallel|distinction)|conclusions?|(?:the |my )?(?:curtains?|blinds?|money|cash)|(?:a |an |the |my |our )?(?:\w+ )?(?:contract|plan|proposal|budget|schedule|report|letter|document|strategy|outline|agenda|winners?|names?|lots?|raffle|tickets?|salary|pension|blood|cards?|number|breath)|the line)\b/;
 /** An idea to be taught, not a thing to be drawn (lesson.ts). */
-const AN_IDEA = /\b(?:explain\w*|how|why|works?|diagram|cycle|process|theorem|law of|structure|anatomy|circuit|flow ?chart|labell?ed|equation|formula|theory|graph|chart|system|proof|concept|mechanism|photosynthesis|mind ?map)\b/;
+const AN_IDEA = /\b(?:explain\w*|how|why|works?|diagram|cycle|process|theorem|law of|structure|anatomy|circuit|flow ?chart|labell?ed|equation|formula|theory|graph|chart|system|proof|concept|mechanism|photosynthesis|mind ?map|roadmap|timeline|strategy|tables?|columns?|rows?)\b/;
 /** Somewhere on the screen, said: with it, "write", "make" and "put" are the pen's too. */
 const ON_SCREEN = /\b(?:on|across|over|in|at|to)\s+(?:(?:the|my|this|your)\s+)?(?:(?:whole|entire|computer|desktop|laptop|pc|mac|top|bottom|middle|cent(?:er|re)|left|right|corner|upper|lower|side|of|the|my)\s+)*(?:screen|display|monitor|desktop)\b|\bon[- ]?screen\b|\bin the air\b|\b(?:screen|display) (?:pe|par|me|mein|pr)\b/;
 const DRAW_VERB = /^(?:draw|sketch|doodle|scribble)\b\s*(?:out\s+)?(?:for\s+me\s+|me\s+|us\s+)?/;
+/** Words that are to be composed, looked up or put in a file, not written as they stand. */
+const NOT_THE_WORDS = /^(?:to|into|in|down)\b|^(?:what|whatever|everything|all|the text|this|that|it)\b|\b(?:poem|story|joke|essay|notes?|message|e-?mail|letter|list|code|program|script|function|query|macro|formula|test|summary|paragraph|sentence|report|article|blog|page|caption|post|tweet|reply|bio|speech|song|recipe)\b/;
+/** Made in an office document, a plain shape is the document's. */
+const DOCUMENT_APPS = /\b(?:word|excel|powerpoint|onenote|outlook|docs?|sheets?|slides?|keynote|pages|numbers|notion|libreoffice|writer|calc|impress|blender|autocad)\b/i;
 const MAKE_VERB = /^(?:make|create|paint|put|show|give|add|place)\b\s*(?:for\s+me\s+|me\s+|us\s+)?/;
 const WRITE_VERB = /^(?:write|scribble|handwrite|print|put|show|display)\b\s*(?:down\s+|out\s+|for\s+me\s+|me\s+)?/;
 /** Hinglish, where the verb comes last: "screen pe ek circle banao", "gola bana do". */
@@ -58,7 +62,7 @@ const placeOf = (s: string): Pt | null => {
 
 /** What they want drawn or written on their screen, or null when this is not that. `app`: the one in front. */
 export function wantsSketch(said: string, names: string[] = [], app = ""): Sketch | null {
-  const s = commandText(said, names).replace(/[’‘]/g, "'").replace(/[.!]+$/, "").trim();
+  const s = commandText(said, names).replace(/[’‘]/g, "'").replace(/[.!]+$/, "").replace(/^let['’]?s\s+/, "").trim();
   if (!s || s.length > 240) return null;
   const onScreen = ON_SCREEN.test(s);
   // In a drawing app, "draw a circle" is a circle in it, unless they say the screen.
@@ -69,16 +73,21 @@ export function wantsSketch(said: string, names: string[] = [], app = ""): Sketc
     const what = trimPlace(hi[1]!).split(" ").map((w) => (Object.hasOwn(HINGLISH, w) ? HINGLISH[w]! : w)).join(" ");
     return (onScreen || shapeOf(what)) && what ? { kind: "draw", what } : null;
   }
+  // "Screen pe hello likho".
+  const likho = /^(?:(?:mere?|meri)\s+)?(?:screen|display)\s+(?:pe|par|pr)\s+(.{1,60}?)\s+(?:likh ?(?:o|do|na|dijiye)|likhiye)$/.exec(s);
+  if (likho) { const words = casedWords(said, likho[1]!); return NOT_THE_WORDS.test(likho[1]!) ? null : { kind: "write", words, what: s }; }
   const quoted = /^(?:write|scribble|handwrite|print|put|show|display)\b.*?["“]([^"”]{1,60})["”]/i.exec(said.trim().replace(/^.*?\b(?=(?:write|scribble|handwrite|print|put|show|display)\b)/i, ""));
   if (WRITE_VERB.test(s) && onScreen && !shapeOf(trimPlace(s.replace(WRITE_VERB, "")))) {
     const isWrite = /^(?:write|scribble|handwrite|print)\b/.test(s);
     if (ON_A_THING.test(s) && !quoted) return null;
     const words = quoted ? quoted[1]! : casedWords(said, trimPlace(s.replace(WRITE_VERB, "")).replace(/^(?:the )?(?:words?|text|letters?)\s+/, "").replace(/\s+in (?:big|large|huge|small|bold)(?: (?:letters|text|words))?$/, ""));
-    if ((isWrite || quoted) && words && words.split(/\s+/).length <= 12 && !/^(?:a|an|some|me)\b.*\b(?:poem|story|joke|essay|note|message|email|letter|list|code)\b/.test(words.toLowerCase())) return { kind: "write", words, what: s };
+    if ((isWrite || quoted) && words && words.split(/\s+/).length <= 12 && (quoted || !NOT_THE_WORDS.test(words.toLowerCase()))) return { kind: "write", words, what: s };
     if (isWrite) return null;
   }
   const draw = DRAW_VERB.test(s) && !/^scribble\b.*\bdown\b/.test(s);
-  if (!draw && !(MAKE_VERB.test(s) && onScreen)) return null;
+  // "Make a circle", with no screen said, in no document it could be for.
+  const plainMake = !draw && !onScreen && /^(?:make|create)\b/.test(s) && !DOCUMENT_APPS.test(app) && !!shapeOf(s.replace(MAKE_VERB, ""));
+  if (!draw && !plainMake && !(MAKE_VERB.test(s) && onScreen)) return null;
   // "A house with a tree next to it": "it" is the house, not a thing on the screen.
   if (ON_A_THING.test(/\b(?:with|and|having)\b/.test(s) ? s.replace(/\b(?:it|them)\b/g, " ") : s)) return null;
   const rest = s.replace(draw ? DRAW_VERB : MAKE_VERB, "");
@@ -247,15 +256,23 @@ export type SketchEdit =
   | { kind: "move"; by: Pt }
   | { kind: "change"; what: string };
 
+/** Its own names, which are nothing else's: these hold for as long as it is kept. */
+const ITS_NAME = "(?:the |that |this |your |my )?(?:drawings?|sketch|doodle|pen marks|writing on (?:the|my) screen)";
 const NAMED = "(?:the |that |this |your |my )?(?:drawing|drawings|sketch|doodle|picture|shape|shapes|writing|board|pen|lines|marks|circle|square|triangle|star|heart|arrow|smiley|house|flower|tree)";
+/** Right after a drawing "delete it" is the drawing; a while after, more likely what they have gone back to. */
+const JUST_MS = 45_000;
+/** What is added elsewhere, not to a drawing: "add a meeting", "add another tab". */
+const NOT_ADDED = /\b(?:meeting|event|appointment|reminder|tasks?|to-?dos?|tabs?|calls?|contacts?|columns?|rows?|comments?|users?|members?|alarms?|timers?|items?|friends?|songs?|playlists?|links?|files?|folders?|pages?|slides?|sheets?|products?|cart|password|account|bookmarks?|extensions?|subtitles?|notes?|minutes?|seconds?|hours?|days?|break|chance|raise|reply|message|e-?mail|discount|filter|formula|widget|shortcut|language|keyboard|printer|vpn|payment|address|today|tomorrow|calendar|am|pm)\b|\bat \d/;
 /** What they want done to the drawing already on their screen, or null. */
 export function sketchEdit(said: string, last: Kept | null, names: string[] = [], now = Date.now()): SketchEdit | null {
   if (!last) return null;
   const s = commandText(said, names).replace(/[.!]+$/, "").trim();
-  const it = now - last.at < IT_MS ? `(?:it|that|this|them|everything|all(?: of it)?|${NAMED})` : NAMED;
+  const age = now - last.at;
+  const it = age < IT_MS ? `(?:it|that|this|them|${NAMED})` : ITS_NAME;
+  const gone = age < JUST_MS ? it : age < IT_MS ? NAMED : ITS_NAME;
   const at = (re: string) => new RegExp(`^${re}$`).exec(s);
-  if (at(`(?:clear|erase|remove|delete|wipe|hide|close|get rid of|rub out|take)(?: off| away)? (?:${it}|the screen|my screen)(?: (?:off|away|out|now))*(?: (?:from|off) (?:the|my) screen)?`)
-    || (now - last.at < IT_MS && /^(?:clear|erase|wipe|clean)(?: (?:it|the|my))?(?: (?:screen|board))?$/.test(s))) return { kind: "clear" };
+  if (at(`(?:clear|erase|remove|delete|wipe|hide|close|get rid of|rub out|take)(?: off| away)? (?:${gone})(?: (?:off|away|out|now))*(?: (?:from|off) (?:the|my) screen)?`)
+    || (age < IT_MS && /^(?:clear|erase|wipe|clean)(?: (?:it|this|that|all|everything|the|my))?(?: (?:of it|screen|board))?$/.test(s))) return { kind: "clear" };
   const size = at(`(?:make |draw )?${it} (?:a (?:bit|little|lot) |much |way )?(bigger|larger|smaller|tinier|huge|tiny)`);
   if (size) return { kind: "scale", by: size[1] === "huge" ? 1.8 : size[1] === "tiny" ? 0.4 : /^(?:big|larg)/.test(size[1]!) ? 1.4 : 0.68 };
   const tint = at(`(?:make|colou?r|turn|paint|fill|change) (?:the colou?r (?:of )?)?${it} (?:to |in |with |into )*(?:the colou?r )?(\\w+)(?: colou?r)?`);
@@ -263,7 +280,7 @@ export function sketchEdit(said: string, last: Kept | null, names: string[] = []
   const move = at(`(?:move|shift|put|bring) ${it} (?:a (?:bit|little|lot) |more )?(?:to |towards |on )?(?:the )?(left|right|up|down|top|bottom)(?: side| corner)?`);
   if (move) { const d = 220; return { kind: "move", by: { left: [-d, 0], right: [d, 0], up: [0, -d], top: [0, -d], down: [0, d], bottom: [0, d] }[move[1]!] as Pt }; }
   if (now - last.at >= IT_MS) return null;
-  if (IN_AN_APP.test(s)) return null;
+  if (IN_AN_APP.test(s) || NOT_ADDED.test(s)) return null;
   if (/^(?:now |also )?(?:draw|add|put|give (?:it|him|her|them)|write)\b.*\b(?:to it|in it|inside(?: it)?|on it|(?:next to|around|under|below|above|beside|over|on top of|behind) (?:it|that|them|the (?:drawing|circle|square|triangle|star|heart|house|tree|sun))|too|as well|also)$/.test(s)
     || /^give (?:it|him|her|them) (?:a|an|some|two)\b/.test(s) || /^add (?:a|an|some|two|three|more|another)\b/.test(s) || /^(?:draw|add) another\b/.test(s)) return { kind: "change", what: s };
   return null;
@@ -337,19 +354,20 @@ export async function sketch(req: AgentStepRequest, s: Sketch, user: string, dep
   const now = before.length ? `The drawing on the screen now:\n${before.map(lineOf).filter(Boolean).join("\n")}\nDraw only what is new, in the right place beside it; to change what is there, write CLEAR first and then the whole drawing again.` : "";
   const items: Item[] = [...before];
   let fresh: Item[] = [];
-  let opened = before.length > 0;
+  // Added to, the drawing goes up again whole, what was there at once: it may have been closed by its × since.
+  let opened = false;
   let marks = 0, said = "";
   let model: string | undefined;
   const flush = () => {
     if (!fresh.length) return;
-    if (!opened) { opened = true; open(sink); }
+    if (!opened) { opened = true; open(sink); sendItems(sink, items.slice(0, items.length - fresh.length).map((it) => ({ ...it, now: true }))); }
     sendItems(sink, fresh);
     fresh = [];
   };
   const line = (raw: string) => {
     const m = /^([A-Z]+)\b\s*:?\s*([\s\S]*)$/.exec(raw.trim().replace(/^[-*•]\s+/, ""));
     if (!m) return;
-    if (m[1] === "CLEAR") { fresh = []; items.length = 0; if (opened) board(sink, { open: true, glass: true, title: "" }); return; }
+    if (m[1] === "CLEAR") { fresh = []; items.length = 0; if (opened) open(sink); return; }
     if (m[1] === "SAY") { said ||= m[2]!.replace(/\s+/g, " ").trim().slice(0, 160); return; }
     if (m[1] !== "DRAW" || marks >= ITEMS_MAX) return;
     const it = drawLine(m[2]!);
@@ -390,7 +408,7 @@ export async function editSketch(req: AgentStepRequest, e: SketchEdit, last: Kep
     items = items.map((it) => placed(it, ([x, y]) => [cx + (x - cx) * e.by, cy + (y - cy) * e.by], e.by));
   }
   open(sink);
-  sendItems(sink, items);
+  sendItems(sink, items.map((it) => ({ ...it, now: true })));
   keep(user, items);
   sink.emit({ t: "say", text: "Done." });
   return { marks: items.length };
