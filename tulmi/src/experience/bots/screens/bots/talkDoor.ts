@@ -699,8 +699,11 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
   const key = insertKey(ctx, box, { inside: true });
   // A picture pasted into the box goes on the message, as an inserted one does (copy.ts; PasteFiles): into the same row.
   const paste = up && canPasteFiles(ctx) ? pasteAdd({ list: ATTACH, shots: SHOTS, ...sizes, max: INSERT_PATHS.most }) : undefined;
+  // The window's is over the box, at the window's foot, and no taller than the room there is: in a short window a long answer scrolls in
+  // it, held at its newest words, where it would push the box off the window.
   const moment = inThread(ctx) ? null
-    : askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", size: 15, files: up });
+    : col([askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", size: 15, files: up })],
+      { maxHeight: DESK_MOMENT_MOST, overflowY: "auto", flexDirection: "column-reverse" });
   // The box's name on the account: Xobe's own (docs/drafts.md).
   const kept = keepDraft(ctx, "talk");
   const v = voice ? { voice: true } : {};
@@ -817,13 +820,16 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
   // TALK BY VOICE, RIGHT HERE (talkVoice.ts): on a phone that can talk back, the voice key and, while a conversation is on, its strip
   // over the box. Live first where Talk's live conversation is on for this person. Every other build gets Talk exactly as it was.
   const voice = data.down ? null : talkVoice(ctx, { live: liveFor(ctx) });
+  const desk = ctx.client === "desktop";
+  const foot = moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice);
   return page(ctx, {
-    tab: "talk", title: "Xobe", nav: "talk", ...(ctx.client === "desktop" ? { fixed: true } : {}),
+    tab: "talk", title: "Xobe", nav: "talk",
     state: { ...TALK_STATE, ...(inThread(ctx) ? { [TALK_AT]: newestOf(data), [TALK_WAIT]: "" } : {}), ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? "") : {}), ...(voice?.state ?? {}) },
     ...(voice ? { actions: voice.actions } : {}),
     // Opens at the newest turn and stays there as answers come in, as a chat should (only for a build that keeps it).
-    // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top.
-    startAtEnd: !moving,
+    // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top. Nor, in the window,
+    // with nothing said yet: what an empty chat shows is read from its top, however short the window is.
+    startAtEnd: !moving && (!desk || turns.length > 0),
     // But an answer on its way does not drag it: the page holds still while it is written in, and then shows it from its start.
     // On the phone the answer is written in the thread itself, so the page follows it while it is at the end, as a chat does.
     ...(inThread(ctx) ? {} : { holdEndWhile: "asking" }),
@@ -855,7 +861,9 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       // Unseen: off the screen at a phone's size (forYou.ts historyReaders), so the thread looks as it did.
       ...unseenReaders(ctx, { history: data.readers ?? [], trace: data.trace ?? [], used: unseenUsed(ctx, data).used }, { quiet: true }),
     ],
-    footer: moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice),
+    // THE BOX. In the window it stays put at the foot, with the answer being written over it, and the thread scrolls above them (kit.ts
+    // deskPage `dock`): as the page's footer it was the end of what scrolls. 32 from the window's edge, as a footer is.
+    ...(desk ? { dock: [col(foot, { gap: 18, paddingTop: 10, paddingBottom: 16 })] } : { footer: foot }),
     // "HEY XO": on a phone that can hold the live conversation, Talk listens for its name while it is on show (the app, by sound level;
     // a burst of speech is checked by POST /v1/botsapp/talk/wake), and being called starts the conversation (talkVoice.ts vWake).
     ...(ctx.client === "phone" && voice && canRealtimeCall(ctx) && liveFor(ctx) ? { wake: { path: "/v1/botsapp/talk/wake", onWake: "vWake", statePath: "wakeState" } } : {}),
@@ -880,6 +888,10 @@ function chatTop(ctx: BotsCtx, d: TalkData): Node {
   const line = row([meta(words, { size: 12, weight: canStart(ctx) ? 400 : 600 })], { justifyContent: "center", paddingVertical: 6, minHeight: 32 }, canStart(ctx) ? undefined : earlierOf(d));
   return canStart(ctx) ? line : labelled(line, "Show earlier messages");
 }
+
+/** The most of the window an answer being written takes over the box: what is left of its height after the head (72), a hundred of the
+ *  thread, and the box with its room (112). */
+const DESK_MOMENT_MOST = "max(160px, calc(100vh - 284px))";
 
 /** The room the thread leaves at its ends on the phone, under the floating head and over the floating box and tab bar. */
 const TALK_ENDS = { top: 72, bottom: 196 };

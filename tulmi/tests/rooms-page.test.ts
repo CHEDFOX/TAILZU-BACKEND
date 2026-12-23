@@ -214,6 +214,26 @@ describe("in a call", () => {
     expect(words).toContain("₹240");
   });
 
+  it("in the window its document scrolls beside the call, and the buttons stay at the foot whatever its length", async () => {
+    const bot = { name: "X0", taking: true, brief: { title: "", parts: Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, v: 1, title: `Part ${i}`, blocks: [{ type: "text", style: "body", text: "What was said." }] })) } };
+    const desk = await inCall({ client: "desktop", room: ROOM({ status: "live", bot }) });
+    expect(desk.lint).toEqual([]);
+    const style = (n: Node) => (n.style ?? {}) as { overflowY?: string; maxHeight?: string };
+    const main = (desk.s.root as Node).children![1]!;
+    const [scrolling, foot] = main.children!;
+    // Before, the page was held to the window with nothing in it that scrolls: a long document pushed Hang up out of reach.
+    expect(walk(main).some((n) => style(n).overflowY === "hidden")).toBe(false);
+    expect(style(scrolling!).overflowY).toBe("auto");
+    expect(JSON.stringify(foot)).toContain("Hang up");
+    expect(JSON.stringify(scrolling)).not.toContain("Hang up");
+    const doc = walk(scrolling!).find((n) => n !== scrolling && style(n).overflowY === "auto")!;
+    expect(style(doc).maxHeight).toContain("100vh");
+    expect(JSON.stringify(doc)).toContain("Part 19");
+    expect(walk(doc).some((n) => n.type === "Caller")).toBe(false);
+    // The phone scrolls the whole page, as it did.
+    expect(JSON.stringify((await inCall({ room: ROOM({ status: "live", bot }) })).s.root)).not.toContain("100vh");
+  });
+
   it("a call with no bot in it says nothing about one", async () => {
     const { nodes } = await parts();
     const words = nodes.filter((n) => n.type === "Text").map((n) => String((n.props as Record<string, unknown>)?.content ?? ""));

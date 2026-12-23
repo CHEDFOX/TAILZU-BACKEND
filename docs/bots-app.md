@@ -149,7 +149,7 @@ an automatic charge, and **no amount on any screen** (section 12): not what Tail
 
 | Helper | What |
 | --- | --- |
-| `page(ctx, opts)` / `phonePage` / `deskPage` | the screen: frame, tab bar or sidebar, `back`, `body`, `footer`, `state`, `actions`, `gap`, `maxWidth` |
+| `page(ctx, opts)` / `phonePage` / `deskPage` | the screen: frame, tab bar or sidebar, `back`, `body`, `footer`, `state`, `actions`, `gap`, `maxWidth`. In the window a page scrolls whole over its `dock` (a chat's box, a call's buttons), and with `startAtEnd` hangs from its end; `fixed` turns that off, for a body with a scrolling box of its own (`tests/desk-scroll.test.ts` holds every window page to it) |
 | `comingSoon(ctx)` | the "on its way" page |
 | `text(s, { size, weight, color, mono, lineHeight, tracking, upper, align, lines, bind, onPress })` | any text (Geist face per weight) |
 | `title` · `heading` · `sectionLabel` · `body` · `meta` · `bigNumber` · `mono` | type roles: 26/700 · 20/600 · 11/600 caps · 15 · 12 grey · 34/700 · Geist Mono 12 on grey |

@@ -71,8 +71,12 @@ function botColumn(ctx: BotsCtx, room: RoomView, desk: boolean): Node[] {
           ...showNodes(ctx, { blocks: part.blocks as never }, { slug: "mail", turn: `room.${part.id}.${part.v}`, live: false }),
         ])
       : bot.taking ? [meta("The document fills in as you talk.", { size: 12 })] : []),
-  ], { gap: 10, ...(desk ? { width: 320, flexShrink: 0 } : {}) })];
+  ], { gap: 10, ...(desk ? { width: 320, flexShrink: 0, maxHeight: DESK_DOC_MOST, overflowY: "auto" } : {}) })];
 }
+
+/** The most of the window the document takes beside the call: its height less the head (142), the buttons at its foot (92) and room
+ *  between them. It grows as they talk, and past this it scrolls in its own box, the call staying beside it. */
+const DESK_DOC_MOST = "max(420px, calc(100vh - 260px))";
 
 /** One person's tile: their picture, their name, and a ring while they are talking. */
 function tile(desk: boolean): Node {
@@ -167,12 +171,13 @@ export function roomPage(ctx: BotsCtx, d: RoomData | undefined) {
   ], { gap: 8, justifyContent: "center" });
 
   const live = "state.c.phase != 'ended' && state.c.phase != 'failed'";
+  const foot = [whenExpr(live, controls), whenExpr(`!(${live})`, after)];
   return vocab2(page(ctx, {
     back, backTitle: "Call", title: room.title,
     // The document is the server's own data on the room, so the page is redrawn whenever it changes (rooms/scribe.ts
     // publishes the room's topic). The call itself is the app's and is not touched by a redraw.
     live: [roomTopic(room.id)],
-    ...(desk ? { maxWidth: 1100, fixed: true } : {}),
+    ...(desk ? { maxWidth: 1100 } : {}),
     gap: 12,
     state: {
       // Everyone walks in muted and dark: nothing is captured until they turn one on.
@@ -201,7 +206,8 @@ export function roomPage(ctx: BotsCtx, d: RoomData | undefined) {
       ], { gap: 12, flexGrow: 1 }),
       on: { onAppear: "start" },
     }],
-    footer: [whenExpr(live, controls), whenExpr(`!(${live})`, after)],
+    // The buttons stay put at the window's foot and the page scrolls over them, so Hang up is there however much is above it.
+    ...(desk ? { dock: [col(foot, { paddingTop: 10 })] } : { footer: foot }),
   }));
 }
 

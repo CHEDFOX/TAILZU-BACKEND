@@ -122,6 +122,8 @@ Where it lives:
 
 * **In a call** (`bots.mail.room`, params `b`, `r`): the tiles, who waits with Let in, and Mute, Camera, Flip and Speaker (the phone),
   Share screen (the window), Hang up. The mic and camera buttons read the call's own state, so each says what it will do next.
+  In the window those buttons stay at the window's foot and the page scrolls over them, and a long document scrolls in its own box
+  beside the call, so Hang up is there however much has been written.
 
 **The permissions are not asked for here.** The microphone and the camera are granted once, with the rest, on the card that follows
 onboarding. A call never puts a permission card in the way: if a device cannot be reached at all, the screen says so in a line and the

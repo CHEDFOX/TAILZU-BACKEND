@@ -670,6 +670,41 @@ describe("Talk's screen", () => {
     expect(desk.some((n) => (n.style as { position?: string } | undefined)?.position === "absolute" && n.children?.some((c) => c.type === "SafeArea"))).toBe(false);
   });
 
+  it("in the window the thread scrolls over its box, which stays at the foot", async () => {
+    type Styled = { overflowY?: string; flexDirection?: string; minHeight?: number; maxHeight?: string };
+    const style = (n: Node) => (n.style ?? {}) as Styled;
+    const wide = async (api: Record<string, unknown>) => {
+      const s = await build(api, "desktop");
+      const column = s.root!.children![1]!;
+      const main = column.children!.at(-1)!;
+      return { s, column, main, thread: main.children![0]!, foot: main.children![1]! };
+    };
+    const chat = await wide(TALK_API as Record<string, unknown>);
+    // Before, the page was held to the window and nothing in it scrolled: whatever was over the window's top was out of reach.
+    expect((walk(chat.column) as Node[]).some((n) => style(n).overflowY === "hidden")).toBe(false);
+    expect(style(chat.thread)).toMatchObject({ overflowY: "auto", minHeight: 0, flexDirection: "column-reverse" });
+    // Every turn is in what scrolls; the head is over it, and the box (and the answer being written over it) under it.
+    const turns = JSON.stringify(chat.thread);
+    expect(turns).toContain("What's on tomorrow?");
+    const typing = (n: Node) => /^(TextArea|MentionField|TextInput)$/.test(n.type);
+    expect((walk(chat.thread) as Node[]).some(typing)).toBe(false);
+    expect((walk(chat.foot) as Node[]).some(typing)).toBe(true);
+    // Under the head, both fit in what is left of the window.
+    expect(style(chat.main)).toMatchObject({ minHeight: 0 });
+    // A long answer being written scrolls in its own box, so in a short window it never pushes the message box off the foot.
+    const moment = (walk(chat.foot) as Node[]).find((n) => style(n).maxHeight)!;
+    expect(style(moment)).toMatchObject({ overflowY: "auto", flexDirection: "column-reverse", maxHeight: expect.stringContaining("100vh") });
+    expect((walk(moment) as Node[]).some(typing)).toBe(false);
+    // With nothing said yet, what it shows is read from its top.
+    const empty = await wide(TALK_EMPTY_API as Record<string, unknown>);
+    expect(style(empty.thread).overflowY).toBe("auto");
+    expect(style(empty.thread).flexDirection).not.toBe("column-reverse");
+    // The phone's is its Screen, as it was: nothing of the window's in it.
+    const phone = JSON.stringify((await build(TALK_API as Record<string, unknown>)).root);
+    expect(phone).not.toContain("column-reverse");
+    expect(phone).not.toContain("100vh");
+  });
+
   it("the tab you are on, tapped again, plays its pull and refreshes: for a build that runs it", async () => {
     const tapOf = async (can: (c: string) => boolean) => {
       const s = await buildBotsScreen({

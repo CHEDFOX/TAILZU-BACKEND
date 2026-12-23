@@ -312,6 +312,33 @@ describe("the new Spaces' blocks (sdui 3i)", () => {
     expect(JSON.stringify(old)).not.toMatch(/startAtEnd|talkTo/);
   });
 
+  it("a chat over its box in the window hangs from its end; any other page starts at its top", () => {
+    const parts = (o: Parameters<typeof page>[1]) => {
+      const column = page(ctxFor("bots.x", "desktop", live, { can: NEW }), o).root!.children![1]!;
+      const main = o.pinned ? column.children!.at(-1)! : column;
+      const scrolling = o.dock ? main.children![0]! : main;
+      return { column, main, scrolling, inner: scrolling.children![0]! };
+    };
+    const box = text("The box"), head = text("The head");
+    // Newest at the end and held there by the layout: a scroll starts at the end of a reversed column.
+    const chat = parts({ body: [text("Hi")], dock: [box], startAtEnd: true });
+    expect(chat.scrolling.style).toMatchObject({ overflowY: "auto", minHeight: 0, flexDirection: "column-reverse" });
+    // Never squeezed: what stuck out under it would be past the end, where nothing scrolls.
+    expect(chat.inner.style).toMatchObject({ flexGrow: 1, flexShrink: 0 });
+    expect(JSON.stringify(chat.scrolling)).not.toContain("The box");
+    // Under a head that takes room, the two share what is left of the window: at its whole height the box went off its foot.
+    const headed = parts({ body: [text("Hi")], dock: [box], startAtEnd: true, pinned: [head] });
+    expect(headed.main.style).toMatchObject({ height: "100%", minHeight: 0, flexShrink: 1 });
+    expect(chat.main.style).not.toHaveProperty("minHeight");
+    // Not a chat (nothing at its end to open at), or no box under it: from the top, as before.
+    for (const o of [{ body: [text("Hi")], dock: [box] }, { body: [text("Hi")], startAtEnd: true }, { body: [text("Hi")], footer: [box] }]) {
+      const p = parts(o);
+      expect(p.scrolling.style).toMatchObject({ overflowY: "auto" });
+      expect(p.scrolling.style).not.toHaveProperty("flexDirection", "column-reverse");
+      expect(p.inner.style).not.toHaveProperty("flexShrink");
+    }
+  });
+
   it("a screen's wrap goes around whatever page it draws, with its state", () => {
     const ctx = { ...ctxFor("bots.x", "phone", live), wrap: { body: (b: Node[]) => [row([text("Tabs")]), ...b], state: { workTab: "mine" } } };
     const s = page(ctx, { body: [text("Mine")], state: { x: 1 } });

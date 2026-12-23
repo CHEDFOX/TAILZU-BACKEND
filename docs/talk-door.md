@@ -72,6 +72,11 @@ An empty thread opens on the bot in a dashed box. **One bot, in one place:**
 Only on an empty thread: someone who already has turns gets their thread and no hello over it. A build that cannot
 move (no `BotsMotion`) draws the hello still, inside the box. Closing the card ends the welcome on Talk and Home alike.
 
+**In the window** the thread scrolls and the box stays put at the window's foot (the page's `dock`), with the answer being written
+over it; a long one scrolls in its own box, held at its newest words, so it never pushes the box off a short window. The thread
+hangs from its end (`startAtEnd` over a `dock`, kit.ts `deskPage`), so it stays at the newest turn while the answer takes room from
+under it. It was a `fixed` page with nothing in it that scrolled, so whatever was longer than the window could not be reached.
+
 The header is Xobe's name plate alone (except on a `BotFaces` phone, below): its Blip and its name, and not a button (section 4). It used to carry the dotted face at the left (the bot's face, for a phone with `LaunchFace`) and
 search and the person's profile button at the right; all of them are gone. The way to your people and spaces is now a button in
 Activities' header (shown only with Spaces on), search is reached from the other places that open it, and the profile and
@@ -280,8 +285,8 @@ message being written:
   its way, then the strip of what is on the ask with its own send, above the box (`askFiles`; a name per file, since it draws no
   picture). `BoxFiles` (`shared/types/sdui.ts` `BOX_FILES_CAPABILITY`, `kit.ts` `canBoxFiles`) is said by a window release that
   draws an Image whose `source` is bound to state, a `Scroll` sideways, a key laid over a tile's corner, and joins a pasted or
-  dropped picture to the row (`on.onPasteFiles`). In such a window Talk's box stands straight in the page's column, so it neither
-  grows nor shrinks there (`inputBox` `keep`): a box that clips may otherwise be squeezed to nothing by the page's fixed height.
+  dropped picture to the row (`on.onPasteFiles`). In such a window Talk's box neither grows nor shrinks (`inputBox` `keep`): a box
+  that clips may otherwise be squeezed to nothing by the column it stands in.
   Home's ask bar, the Ask screen and Xode's task bar keep the strip above their box too, on every build.
 * **Not yet:** pictures in a bot's answer, and a picture that is not kept (a server with no R2) shows as an empty frame.
 
