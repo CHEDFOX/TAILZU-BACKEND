@@ -120,7 +120,7 @@ needs an answer cannot be hidden.
 | a page or a bot that was made | `src/artifacts`, `src/bots` |
 | a bill paid with UPI, as they said they did | the receipts (`src/shell/events.ts`) |
 | a call the bot was in, a recording, a room, a call of their own | `src/meet`, `src/notes`, `src/rooms`, `src/room` |
-| replies that wait (one only they can answer by itself, drafts together), replies timed to send, how many were answered | `GET /v1/mail/overview` |
+| replies that wait (one only they can answer by itself, drafts together), replies timed to send, how many it answered in the last day. One the person answered (in any mail app), deleted or marked as spam is gone; one that could not be sent is here | `GET /v1/mail/overview` |
 | to-dos, bills, waits, events, trips, what Nudj asks, what somebody else was to do, missed calls, a circular brought in | `src/calendar`, `botsBots/plan*.ts` |
 
 A part that is off adds nothing. One that could not be read is said in a line on top ("Mail couldn't be checked just now."), so a

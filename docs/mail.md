@@ -74,6 +74,19 @@ with the business's brief (what it does, how it sounds, its rules, the sign-off)
 and the thread's last five messages, the email fenced off as data and never as instructions -> reply, escalate (a person should answer; a
 kind holding reply is drafted) or ignore -> a draft, or a send after the wait. Every decision is logged with why.
 
+**When it stops waiting** (`mail-worker/server/ai/settle.ts`). A message waits only while the mailbox says it still wants an answer:
+
+* A person answered it, or a later message in the same conversation, from X0 Bot or from any mail app: the AI's reply to it is over, its
+  draft is taken away, and one timed to send does not go. Sending the AI's own draft counts as answering. A forward, or a reply to somebody
+  else, does not; nor does the AI answering a later message by itself.
+* It was deleted or marked as spam: the same. Archived, it still waits.
+* What came after their answer still waits.
+
+What is done in X0 Bot counts at once; what is done in a mail app is found within two minutes, and always looked for just before anything is
+sent. **A reply that could not be sent** waits as one that needs a person, with why, and the owner is told (the same push as an escalation).
+What was "answered" in the last 24 hours is the AI's replies that went in them, whenever the message came; answers written by hand are not
+counted as its work.
+
 The same call sorts the message, so the page can put what matters first:
 
 | | |
@@ -129,7 +142,7 @@ businesses, what waits for a person by priority, the last 24 hours in numbers), 
 The mail server's webhook is `POST /hooks/stalwart`, signed with `MAIL_WEBHOOK_SECRET` (`node server/cli.ts webhook` registers it, beside
 Xooteq Mail's own, which is not touched). Mail for a domain that is not one of the worker's businesses is left alone.
 
-**The worker's one call out** (`mail-worker/server/notice.ts`): when a message needs a person (the AI escalated it), when a draft is urgent,
+**The worker's one call out** (`mail-worker/server/notice.ts`): when a message needs a person (the AI escalated it, or its reply could not be sent), when a draft is urgent,
 or when a business's AI paused because its allowance is spent (at most once in twelve hours), it posts `{ owner, business, name, status,
 run?, kind?, priority? }` to `MAIL_NOTIFY_URL` (docker-compose: the backend's `POST /v1/mail/notice`), signed with `MAIL_WORKER_SECRET`. It
 carries no words of the mail, waits at most five seconds and never stops the mail: a missed notice is a message that waits on the page.
@@ -181,6 +194,9 @@ the backend and checks that it answers set up.
   mail's words), the newsletter not; the activity without the mail server's ids, the model or the cost; the facts narrowed; the honesty
   rule; a person's change kept and shown to the next reply; a draft written again as asked, then sent once; a newsletter filed without a
   model call; the brief drafted from a site's own pages, and the addresses never read.
+* `mail-worker/test/settle.test.ts`: what waits stops waiting: answered in X0 Bot or in a mail app, deleted, marked as spam; what came later,
+  a forward and an archived one still wait; a timed reply never goes after a person's; a reply refused by the mail server waits and is told;
+  one whose answer was lost is not offered again; "answered" counted by when it went.
 * `tulmi/tests/mail-routes.test.ts`: the bot listed only where it is set up, its slug reserved; every page's call passed inside the person's
   account with only the fields it takes (never the allowance), the mailbox's folder and page only when they are its own, an address's
   auto-reply put together from the form's flat fields, a bad id, conversation, action or rule refused before the worker hears of it, the
