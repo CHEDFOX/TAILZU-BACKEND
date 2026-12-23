@@ -27,6 +27,11 @@
  * went through gets the first answer (`repeat: true`), one still out gets 409 in_progress, and one that failed is let go so trying
  * again does try again. A reply must bring its own key (two "ok"s minutes apart are two messages). Migration 0058 (quick_actions),
  * with a memory twin; kept for KEEP_DAYS.
+ *
+ * AN ANSWER ENDS THE ONES BEFORE IT ABOUT THE SAME THING. Paid, Undo, Paid again is three answers: once the Undo has gone through, the
+ * second Paid is not a retry of the first, and must do it again. So an answer that went through forgets what the item's other buttons
+ * were kept under (only those with no key of the app's own: the item and the button). So does a to-do ticked or
+ * un-ticked some other way (`over`, told by the calendar): Done here, "Not done yet" on its own page, and Done here again is done again.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
@@ -47,6 +52,8 @@ export interface QuickActionStore {
   claim(userId: string, key: string, now: number): Promise<ActClaim>;
   done(userId: string, key: string, reply: unknown, now: number): Promise<void>;
   release(userId: string, key: string): Promise<void>;
+  /** The item's other buttons, answered before (`<item>|<action>`), are forgotten; `key`, just answered, stays. */
+  forget(userId: string, item: string, key: string): Promise<void>;
 }
 
 export class MemoryQuickActionStore implements QuickActionStore {
@@ -66,6 +73,10 @@ export class MemoryQuickActionStore implements QuickActionStore {
   async release(userId: string, key: string) {
     const k = this.k(userId, key);
     if (this.rows.get(k)?.state === "sending") this.rows.delete(k);
+  }
+  async forget(userId: string, item: string, key: string) {
+    const mine = this.k(userId, `${item}|`);
+    for (const [k, r] of this.rows) if (r.state === "sent" && k.startsWith(mine) && k !== this.k(userId, key)) this.rows.delete(k);
   }
 }
 
@@ -101,6 +112,12 @@ class SupabaseQuickActionStore implements QuickActionStore {
   async release(userId: string, key: string) {
     const { error } = await this.sb.from(TABLE).delete().eq("user_id", userId).eq("key", key).eq("state", "sending");
     if (error) throw new Error(`${TABLE}: release failed: ${error.message}`);
+  }
+
+  async forget(userId: string, item: string, key: string) {
+    // An item's own characters are letters, digits and _.:- (the table's check), and only "_" means something to LIKE.
+    const { error } = await this.sb.from(TABLE).delete().eq("user_id", userId).eq("state", "sent").like("key", `${item.replace(/_/g, "\\_")}|%`).neq("key", key);
+    if (error) throw new Error(`${TABLE}: forget failed: ${error.message}`);
   }
 }
 
@@ -211,6 +228,9 @@ export class QuickActs {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** The thing changed by another way than this door: whatever was answered about it here before is over, and the same button does it again. */
+  over(userId: string, item: string): void { void this.store.forget(userId, item, "").catch(() => undefined); }
+
   /** One answer, by one person, through one door. Never throws: every outcome is a status and a body. */
   async run(userId: string, req: ActRequest, via: ActVia, policy: ActPolicy): Promise<ActResult> {
     const item = parseItem(req.item);
@@ -229,7 +249,8 @@ export class QuickActs {
     if (text.length > MAX_REPLY) return no(413, "too_large", `A message can be ${MAX_REPLY} characters.`);
     const given = typeof req.key === "string" && KEY_RE.test(req.key) ? req.key : "";
     if (action === "reply" && !given) return no(400, "bad_request", "A reply needs its key.");
-    const key = given || `${typeof req.item === "string" ? req.item : ""}|${action}`;
+    const said = typeof req.item === "string" ? req.item : "";
+    const key = given || `${said}|${action}`;
 
     const now = this.now();
     let claim: ActClaim;
@@ -240,7 +261,7 @@ export class QuickActs {
     let out: ActResult;
     try { out = await this.perform(userId, item, action, text, policy); } catch (err) { out = failed(err); }
     try {
-      if (out.status === 200) await this.store.done(userId, key, out.body, this.now());
+      if (out.status === 200) { await this.store.done(userId, key, out.body, this.now()); await this.store.forget(userId, said, key); }
       else await this.store.release(userId, key);
     } catch { /* the answer stands; only a retry's shortcut is lost */ }
     // Answered here, so gone from their computers' notices too (live/notices.ts: a notice's id is the item its buttons answer).

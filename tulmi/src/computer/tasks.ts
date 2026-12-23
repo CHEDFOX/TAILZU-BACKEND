@@ -29,6 +29,8 @@ export interface ComputerTaskStore {
   get(userId: string, id: string): Promise<ComputerTask | null>;
   /** The person's tasks in these states, oldest first. */
   list(userId: string, states: readonly ComputerTaskState[], limit?: number): Promise<ComputerTask[]>;
+  /** The person's latest tasks, whatever became of them, newest first (Activities). */
+  recent(userId: string, limit?: number): Promise<ComputerTask[]>;
   /** Moved on only from one of `from`: false when it had moved already (two computers, two presses). */
   move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number): Promise<ComputerTask | null>;
 }
@@ -40,6 +42,10 @@ export class MemoryComputerTaskStore implements ComputerTaskStore {
   async list(userId: string, states: readonly ComputerTaskState[], limit = 50) {
     return [...this.rows.values()].filter((t) => t.userId === userId && states.includes(t.state))
       .sort((a, b) => a.createdAt - b.createdAt).slice(0, limit).map((t) => structuredClone(t));
+  }
+  async recent(userId: string, limit = 20) {
+    return [...this.rows.values()].filter((t) => t.userId === userId)
+      .sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((t) => structuredClone(t));
   }
   async move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number) {
     const t = this.rows.get(id);
@@ -89,6 +95,12 @@ export class SupabaseComputerTaskStore implements ComputerTaskStore {
   async list(userId: string, states: readonly ComputerTaskState[], limit = 50) {
     const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId).in("state", [...states])
       .order("created_at", { ascending: true }).limit(limit);
+    if (error) throw new Error(`${TABLE}: list failed: ${error.message}`);
+    return ((data ?? []) as Row[]).map(fromRow);
+  }
+  async recent(userId: string, limit = 20) {
+    const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId)
+      .order("created_at", { ascending: false }).limit(limit);
     if (error) throw new Error(`${TABLE}: list failed: ${error.message}`);
     return ((data ?? []) as Row[]).map(fromRow);
   }

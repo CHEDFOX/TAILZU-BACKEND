@@ -1,0 +1,225 @@
+/**
+ * ACTIVITIES: THE BOARD (the tab is experience/bots/screens/bots/activities.ts; the rows come from activityWork.ts and activityPlan.ts).
+ *
+ *   boardOf(work, plan, { now, tz, cleared })  ->  { needs, doing, coming, earlier }     every row there is, each in one place
+ *   comingFirst(coming, now, tz)               ->  the same, in the order they earn a place on the tab
+ *   foldDays(rows, tz)                         ->  a day's small things together, as the tab draws them
+ *   tabOf(board, { now, tz })                  ->  what the tab is given of it: the first rows of each part, and how many there are
+ *   doneToday(work, now, tz)                   ->  how much was finished today (the daily push says the same number)
+ *
+ * FOUR PLACES, AND A THING IS IN THE FIRST THAT IS TRUE OF IT:
+ *
+ *   needs     a bot, or somebody, has stopped until they answer; or it is theirs to do and its day is up. What runs out first is first
+ *   doing     being done this minute, or held by something that is not them (a computer that is off, today's limit)
+ *   coming    planned: by day, then what comes round again, then what has no day
+ *   earlier   what it came to, the latest first
+ *
+ * ONE THING, ONE ROW. A missed call about a bill that is still to be paid is said on the bill ("X0 called 5:02 pm"), and is no row of its own. So is
+ * "Dad can't do it" about a to-do that is still open. What somebody is asked about in `needs` is not also in `coming`.
+ *
+ * SMALL THINGS ARE ONE ROW A DAY (foldDays): to-dos ticked from two, pictures and changes in one app from three. A bill paid, something somebody else
+ * did, and anything that did not finish are never folded away: those are what people come to check.
+ *
+ * NOTHING NAGS FOR EVER. What runs out has an end of its own (activityWork.ts). What does not (a question from Xode, a film waiting for a go, a to-do whose
+ * day has gone) is asked for a week. After that a question is a row in `earlier`, with the same words and the same page; a to-do is on the whole list, under Late.
+ *
+ * Pure.
+ */
+import { v, w, type Phrase } from "../experience/say.js";
+import type { PlanItem } from "./activityPlan.js";
+import { clock, DAY, dayKey, startOfDay } from "./activityWhen.js";
+import type { WorkItem } from "./activityWork.js";
+
+/** A row of the board: one piece of work, or a few small ones together. */
+export interface WorkRow extends WorkItem {
+  /** What it holds, the latest first. */
+  parts?: WorkItem[];
+  /** Theirs to do (`due`, `late`): the bill or the to-dos themselves, for their controls. */
+  plan?: PlanItem[];
+}
+
+export interface Board {
+  needs: WorkRow[];
+  doing: WorkItem[];
+  coming: PlanItem[];
+  earlier: WorkItem[];
+}
+
+export interface BoardOptions {
+  now: number;
+  tz: number;
+  /** Rows the person cleared (you/settings.ts privacy.cleared). What still needs an answer is never hidden by it. */
+  cleared?: ReadonlySet<string>;
+}
+
+/** How long something with no end of its own is asked for, and how long something held is still "doing". */
+export const ASKED_MS = 7 * DAY;
+/** How far back `earlier` goes, and its most rows: what is older is on its own bot's page. */
+export const EARLIER_DAYS = 30;
+export const EARLIER_MAX = 60;
+/** The most `coming` holds. */
+export const COMING_MAX = 60;
+/** The most a folded row unfolds to. */
+const PARTS_MAX = 20;
+
+// ===================================================================== what needs them
+
+/** What is asked for has an end within a day: the sooner the end, the sooner it is said. The rest follow, each by what is lost by waiting. */
+const AFTER: Partial<Record<WorkItem["kind"], number>> = { ask: 0, due: 1, job: 2, film: 3, capture: 4, late: 5, routine: 6, mail: 7 };
+
+function needsOrder(a: WorkItem, b: WorkItem, now: number): number {
+  const soon = (x: WorkItem): number => (x.until !== undefined && x.until - now <= DAY ? x.until : Infinity);
+  const byEnd = soon(a) - soon(b);
+  if (Number.isFinite(byEnd) && byEnd) return byEnd;
+  if (soon(a) !== soon(b)) return soon(a) < soon(b) ? -1 : 1;
+  return (AFTER[a.kind] ?? 6) - (AFTER[b.kind] ?? 6) || b.at - a.at || a.id.localeCompare(b.id);
+}
+
+/** Names in a row's second line, as many as a line could ever show. */
+const names = (list: readonly { title: string }[]): string => list.slice(0, 6).map((x) => x.title).join(", ").slice(0, 160);
+
+/** A bill whose day is up, a row each: what somebody comes to check, and each has its own way to be paid. */
+function dueRow(p: PlanItem, now: number, tz: number): WorkRow {
+  const late = p.state === "late";
+  return {
+    id: p.id, kind: "due", ref: p.ref, group: "pay", bot: p.bot, title: p.title, at: p.at ?? 0, state: "needs", plan: [p],
+    line: [w(late ? "Late" : "Last day today"), ...(p.news ? [p.news] : p.line.slice(1))], ...(late && p.when ? { when: p.when } : {}), ...(late ? {} : { until: startOfDay(now, tz) + DAY }),
+    ...(p.open ? { open: p.open } : {}), ...(p.about ? { about: p.about } : {}),
+  };
+}
+
+/** The to-dos whose day has gone: one is itself, more are one row that opens to them. Ten of them are not ten things that need an answer now. */
+function lateRow(list: readonly PlanItem[]): WorkRow | null {
+  const [p] = list;
+  if (!p) return null;
+  const base = { kind: "late" as const, group: "plan" as const, bot: p.bot, at: p.at ?? 0, state: "needs" as const };
+  if (list.length > 1) {
+    const n = list.length;
+    return { ...base, id: "late", ref: "late", title: `${n} to-dos are late`, head: w("{n} to-dos are late", { n }), line: [v(names(list))], plan: list.slice(0, PARTS_MAX) };
+  }
+  return {
+    ...base, id: p.id, ref: p.ref, title: p.title, line: [w("Late"), ...(p.news ? [p.news] : p.given ? p.line : [])], ...(p.when ? { when: p.when } : {}), plan: [p],
+    ...(p.open ? { open: p.open } : {}), ...(p.about ? { about: p.about } : {}),
+  };
+}
+
+// ===================================================================== a day's small things, one row
+
+/** What folds, and from how many: the fold's key inside its day, and its words. */
+function foldOf(x: WorkItem): { key: string; from: number; words: string } | null {
+  if (x.state !== "done") return null;
+  if (x.kind === "todo" && x.group === "plan") return { key: "todo", from: 2, words: "{n} to-dos done" };
+  if (x.kind === "picture") return { key: "picture", from: 3, words: "{n} pictures made" };
+  if (x.kind === "task" && x.app) return { key: `task:${x.app}`, from: 3, words: "{n} changes made" };
+  return null;
+}
+
+/** The rows, the small ones of a day together where there are enough of them. In: the latest first. Out: the same. */
+export function foldDays(rows: readonly WorkItem[], tz: number): WorkRow[] {
+  const together = new Map<string, WorkItem[]>();
+  for (const x of rows) {
+    const f = foldOf(x);
+    if (f) { const k = `${dayKey(x.at, tz)}:${f.key}`; together.set(k, [...(together.get(k) ?? []), x]); }
+  }
+  const drawn = new Set<string>();
+  const out: WorkRow[] = [];
+  for (const x of rows) {
+    const f = foldOf(x);
+    const k = f ? `${dayKey(x.at, tz)}:${f.key}` : "";
+    const parts = f ? together.get(k)! : [];
+    if (!f || parts.length < f.from) { out.push(x); continue; }
+    if (drawn.has(k)) continue;
+    drawn.add(k);
+    const n = parts.length;
+    // Standing where its newest is, and named by its day, so it is the same row all day however many more are added.
+    out.push({
+      id: `fold:${k.replace(/[^A-Za-z0-9_.:-]+/g, "-")}`, kind: x.kind, ref: k, group: x.group, bot: x.bot, title: f.words.replace("{n}", String(n)), head: w(f.words, { n }), at: x.at,
+      state: "done", line: [v(x.kind === "task" ? x.app! : names(parts))], parts: parts.slice(0, PARTS_MAX), ...(x.app ? { app: x.app } : {}),
+    });
+  }
+  return out;
+}
+
+// ===================================================================== the board
+
+/** What is said on the thing's own row when a missed call or somebody's "can't" was about it. */
+const newsOf = (x: WorkItem, tz: number): Phrase => (x.kind === "call" ? w("X0 called {time}", { time: clock(x.at, tz) }) : x.line[0]!);
+
+export function boardOf(work: readonly WorkItem[], plan: readonly PlanItem[], o: BoardOptions): Board {
+  const { now, tz } = o;
+  const today = dayKey(now, tz);
+  const asked = (x: WorkItem): boolean => x.state === "needs" && (x.until !== undefined ? x.until > now : x.kind === "mail" || now - x.at < ASKED_MS);
+  const going = (x: WorkItem): boolean => x.state === "working" || (x.state === "held" && now - x.at < ASKED_MS);
+
+  const answers = work.filter(asked);
+  const doing = work.filter((x) => !asked(x) && going(x));
+
+  // News about something that is still on the list belongs on that thing's row; about something asked just above, or already ticked, it says nothing new.
+  const said = new Set([...answers.map((x) => x.id), ...answers.map((x) => x.about)].filter((x): x is string => !!x));
+  const listed = new Set(plan.map((p) => p.about).filter((x): x is string => !!x));
+  const ticked = new Set(work.filter((x) => x.kind === "todo").map((x) => `pt:${x.ref}`));
+  const theirs = new Set(work.filter((x) => x.kind === "follow" && x.state === "done").map((x) => x.about));
+  const news = new Map<string, WorkItem>();
+  const told = (x: WorkItem): boolean => {
+    if (!x.about || (x.kind !== "call" && !(x.kind === "follow" && x.state === "failed"))) return false;
+    // A call names one day of a series ("pe:<id>.<day>:<day>"); the plan's row for it is the event.
+    const about = x.about.startsWith("pe:") ? x.about.split(":").slice(0, 2).join(":") : x.about;
+    if (listed.has(about) && !said.has(about)) { if (!news.has(about)) news.set(about, x); return true; }
+    return said.has(about) || ticked.has(about) || theirs.has(about);
+  };
+  const since = now - EARLIER_DAYS * DAY;
+  const earlier = work.filter((x) => !asked(x) && !going(x) && x.at >= since && !told(x) && !o.cleared?.has(x.id));
+
+  // Theirs to do, and the day is up: with what is waiting for them, for as long as anything is asked.
+  const open = plan.filter((p) => !said.has(p.id) && !(p.about && said.has(p.about)))
+    .map((p): PlanItem => { const n = p.about ? news.get(p.about) : undefined; return n ? { ...p, news: newsOf(n, tz) } : p; });
+  const pressing = (p: PlanItem): boolean => p.kind === "todo" && (p.state === "late" ? now - (p.at ?? 0) < ASKED_MS + DAY : p.task === "due" && p.day === today && !p.off);
+  const up = open.filter(pressing);
+  const bills = up.filter((p) => p.task === "due").map((p) => dueRow(p, now, tz));
+  const late = lateRow(up.filter((p) => p.task !== "due"));
+
+  const needs = [...answers, ...bills, ...(late ? [late] : [])].sort((a, b) => needsOrder(a, b, now));
+  return { needs, doing, coming: open.filter((p) => !pressing(p)).slice(0, COMING_MAX), earlier: earlier.slice(0, EARLIER_MAX) };
+}
+
+/**
+ * What the tab has room for, in the order it earns its place: what happens once, and what comes round today or tomorrow; then the rest of what comes round;
+ * then what is over a week late, and what the person paused. A weekly routine never pushes Friday's dentist off the tab.
+ */
+export function comingFirst(coming: readonly PlanItem[], now: number, tz: number): PlanItem[] {
+  const tomorrow = dayKey(now + DAY, tz);
+  const place = (p: PlanItem): number => (p.state === "late" ? 2 : p.state === "paused" ? 3 : !p.repeats || (p.day !== null && p.day <= tomorrow) ? 0 : 1);
+  return coming.map((p, n) => ({ p, n })).sort((a, b) => place(a.p) - place(b.p) || a.n - b.n).map((x) => x.p);
+}
+
+/** What was finished today, counted as things (never as rows): the daily push says it, and it is the number of what is under Earlier. */
+export function doneToday(work: readonly WorkItem[], now: number, tz: number): number {
+  const today = dayKey(now, tz);
+  return work.filter((x) => x.state === "done" && dayKey(x.at, tz) === today).length;
+}
+
+// ===================================================================== what the tab is given
+
+/** The most rows of each part the tab is given. It shows the first few of `needs` and `doing`, and the rest of them in place. */
+export const TAB = { needs: 20, doing: 20, coming: 5, earlier: 8 } as const;
+
+export interface Tab {
+  needs: WorkRow[];
+  doing: WorkItem[];
+  /** What earned a place on the tab, in the order it earned it (comingFirst): the screen takes as many as it has room for. */
+  coming: PlanItem[];
+  /** The latest, a day's small things together. */
+  earlier: WorkRow[];
+  /** How many there are of each, whole. */
+  counts: { needs: number; doing: number; coming: number; earlier: number };
+}
+
+export const tabOf = (b: Board, o: { now: number; tz: number }): Tab => ({
+  needs: b.needs.slice(0, TAB.needs),
+  doing: b.doing.slice(0, TAB.doing),
+  // Over a week late is on the whole list, under Late; it is asked about there and not again here.
+  coming: comingFirst(b.coming.filter((p) => p.state !== "late"), o.now, o.tz).slice(0, TAB.coming),
+  // What they said no to or stopped is no news to them.
+  earlier: foldDays(b.earlier.filter((x) => x.state !== "stopped"), o.tz).slice(0, TAB.earlier),
+  counts: { needs: b.needs.length, doing: b.doing.length, coming: b.coming.length, earlier: b.earlier.length },
+});

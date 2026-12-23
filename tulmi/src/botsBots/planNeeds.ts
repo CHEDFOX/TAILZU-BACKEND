@@ -13,6 +13,7 @@
  * ADDING A TYPE (a later step): write a NeedsType (find: its cards from the person's day; its buttons' actions, answered in planEase.ts
  * PLAN_ACTS), give it its tie rank, and put it in NEEDS_TYPES. Pure: what it needs is in NeedsCtx.
  */
+import type { Line, Phrase } from "../experience/say.js";
 import type { PersonLook } from "./personLook.js";
 import { isBooked, type DayItem } from "./planRows.js";
 import { eventRefOf } from "../widgets/items.js";
@@ -23,6 +24,23 @@ import { ASK_NEEDS } from "./planAsks.js";
 import { FOLLOW_NEEDS } from "./planFollow.js";
 
 const MIN = 60_000, DAY = 24 * 60 * MIN;
+
+/**
+ * A card said as a row in a list where the rest are not Nudj's (botsBots/activityWork.ts): the thing it is about, then how that stands. On its own page a
+ * card asks ("Dad hasn't said done"); in a list a person looks for the thing ("Electricity bill"). Our words are phrases, so a name in them is not
+ * sent to a translator.
+ */
+export interface CardRow {
+  /** The thing's own name, or a person's own words. */
+  title?: string;
+  /** Our words, where the question is the name of it ("Did the plumber come?"). */
+  head?: Phrase;
+  line: Line;
+  /** When the thing itself is. */
+  when?: Phrase;
+  /** The to-do or event it is about (widgets/items.ts: "pt:<taskId>"), so the list does not have it twice. */
+  about?: string;
+}
 
 /** A question for the person, ready to draw: on the page (screens/bots/planPage.ts), the widget (widgets/glance.ts), a note. */
 export interface NeedsCard {
@@ -61,6 +79,8 @@ export interface NeedsCard {
   outside?: string;
   /** On the widget: no buttons, a tap opens the app (a card whose answer needs it). */
   openOnly?: true;
+  /** The same question as a row among other things (Activities). */
+  row?: CardRow;
   /** A card answered by typing (the Home card): its field, and the route the words go to. */
   field?: { placeholder: string; path: string; save: string };
   /** What a Move card would do (planEase.ts moves it; the travel it saves is written down). */

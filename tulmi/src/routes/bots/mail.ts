@@ -64,6 +64,7 @@
  * own, then each member's (access "admin", owner), then each business where they answer addresses (access "handler", owner); an address of
  * a business they may change carries who answers it (handledBy).
  */
+import { mailWritten } from "../../botsBots/activityRead.js";
 import { needMet } from "../../botsBots/needs.js";
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -72,6 +73,8 @@ import { signQuery, verifyQuery } from "../../botsBots/spaceLinks.js";
 import { mailOn } from "../../bots/builtin.js";
 import { MemoryNonceStore, type NonceStore } from "../../code/jobs/handoff/sign.js";
 import { getConfig } from "../../config.js";
+import { TOPIC } from "../../live/topics.js";
+import { livePublish } from "../../live/writes.js";
 import { mailAccess, mailBusinesses, mailHandlers, type MailAccess, type MailBusinesses, type MailHandler, type MailHandlers, type MailReach } from "../../mail/access.js";
 import type { MailBusinessView, MailPerson, MailRunView } from "../../mail/digest.js";
 import { mailOwners, type MailOwners } from "../../mail/owners.js";
@@ -603,6 +606,9 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
           return answer(reply, out && typeof out === "object" && isBusiness(out.business) ? { ...out, business: await dress(out.business, reach) } : out);
         } catch (err) {
           return fail(reply, err);
+        } finally {
+          // Activities keeps the last answer for a while (botsBots/activityRead.ts): after a write, even one that failed on the way, it may show what is gone.
+          if (r.method !== "GET") mailWritten(me);
         }
       },
     });
@@ -814,6 +820,9 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     const msg: Parameters<MailNotify>[1] = status === "paused"
       ? { kind: "mail_paused" as const, key: `${n.business}:paused:${day}`, vars: { business }, data: { slug: "mail" } }
       : { kind: status === "needs_person" ? "mail_needs_you" as const : "mail_urgent" as const, key: `${n.business}:${run}`, vars: { business, what }, data: { b: String(n.business), run: String(run) } };
+    // What Activities kept of their mail is from before this one; an open Activities draws again.
+    const waits = (id: string): void => { mailWritten(id); livePublish(id, [TOPIC.activity]); };
+    waits(userId);
     await push(userId, msg).catch(() => undefined);
     // The members the owner gave that address to answer hear of it too, while they are still in a space the owner is the admin of.
     const address = typeof n.address === "string" && EMAIL.test(n.address.trim()) ? lower(n.address) : "";
@@ -822,7 +831,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         .filter((h) => h.ownerId === userId && h.addressEmail === address && h.memberId !== userId);
       if (rows.length) {
         const members = new Set((await access().membersOf(userId)).map((m) => m.id));
-        for (const memberId of new Set(rows.map((h) => h.memberId))) if (members.has(memberId)) await push(memberId, msg).catch(() => undefined);
+        for (const memberId of new Set(rows.map((h) => h.memberId))) if (members.has(memberId)) { waits(memberId); await push(memberId, msg).catch(() => undefined); }
       }
     }
     return reply.send({ ok: true, pushed: true });

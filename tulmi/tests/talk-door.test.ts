@@ -39,6 +39,8 @@ const { registerTalkRoutes, TALK_SLUG } = await import("../src/routes/bots/botsT
 const { registerBotsShellRoutes } = await import("../src/routes/bots/botsShell.js");
 const { botsAreaParts, resetAreaTablesForTests } = await import("../src/botsBots/index.js");
 const { MemoryEventStore } = await import("../src/shell/events.js");
+const { MemorySentAskStore } = await import("../src/shell/sentAsks.js");
+const { live } = await import("../src/live/bus.js");
 const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
 const { SCREENS } = await import("../src/experience/bots/ids.js");
@@ -201,7 +203,7 @@ describe("the two marks", () => {
 describe("the Talk door", () => {
   beforeEach(() => resetAreaTablesForTests());
 
-  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; orders?: unknown } = {}) {
+  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; orders?: unknown; routines?: unknown } = {}) {
     const app = Fastify();
     const asked: Array<Record<string, unknown>> = [];
     // The front door, stubbed: what it decides is its own business and is tested in front-*.test.ts. What is tested here
@@ -223,7 +225,7 @@ describe("the Talk door", () => {
     // only keeps turns (chat.keepDoor asks no model — the door has already answered by the time it is called).
     const bots = { list: async () => MINE.map((b) => ({ ...b, colour: "ochre" })) } as never;
     // The shell's door gets the platform too: it only forwards a NAMED bot to /v1/ask while the bots platform is on.
-    registerBotsShellRoutes(app, { rateLimit: RL, ...NONE, bots } as never, { events });
+    registerBotsShellRoutes(app, { rateLimit: RL, ...NONE, bots, ...(o.routines ? { routines: o.routines } : {}) } as never, { events, sentAsks: new MemorySentAskStore() });
     // A clock that moves a second each time it is read, so two messages in one test are never in the same millisecond.
     let clock = Date.UTC(2026, 10, 2, 9, 0, 0);
     const parts = botsAreaParts({ bots, connectors: null, now: () => (clock += 1000) });
@@ -274,6 +276,49 @@ describe("the Talk door", () => {
     expect(turns[1]!.by).toMatchObject({ slug: "plan", name: "Nudj" });
     // And what it drew under its words (src/show), checked again as it is read back.
     expect((turns[1]!.show as { blocks: unknown[] }).blocks).toHaveLength(1);
+  });
+
+  it("an ask typed offline is answered with nobody looking, so it and its answer are put in this thread, once; an ask made on a page that shows its answer is not", async () => {
+    const heard: string[] = [];
+    const stop = live.subscribe(U, (e) => { heard.push(e.topic); });
+    const t = served({ answer: () => ({ status: 200, body: {
+      result: { text: "I can add it.", paise: 11 }, bot: { slug: "plan", name: "Nudj", colour: "ochre", builtin: true },
+      answer: { opens: [{ label: "Open Maps", url: "https://maps.google.com/?q=clinic" }], approvals: [{ taskId: "t1", approvalId: "a1", connector: "google-calendar", risk: "send", preview: "Create event" }] },
+    } }) });
+    const ask = (payload: Record<string, unknown>) => t.app.inject({ method: "POST", url: "/v1/shell/ask", headers: who, payload });
+    const turns = async () => (await t.read()).json().turns as Array<Record<string, unknown>>;
+    const typed = { message: "put the dentist on Friday at 5", bot: "any", device: "phone", mode: "text", clientId: "q_offline-00000001" };
+    expect((await ask(typed)).statusCode).toBe(200);
+    // Its answer lost on the way back, the phone sends it again: the same answer, and not a second pair.
+    expect((await ask(typed)).headers["idempotent-replayed"]).toBe("true");
+    const [mine, theirs, ...more] = await turns();
+    expect(more).toEqual([]);
+    expect(mine).toMatchObject({ role: "me", text: "put the dentist on Friday at 5" });
+    // What is left to press is there too: the yes it waits for, and the link.
+    expect(theirs).toMatchObject({ role: "bot", text: "I can add it.", by: { slug: "plan", name: "Nudj" }, did: { needs: 1 }, opens: [{ label: "Open Maps" }], approvals: [{ taskId: "t1" }] });
+    // An open chat draws it (a hint is held back a moment when one just went).
+    await vi.waitFor(() => expect(heard).toContain("bot:talk"), { timeout: 4000 });
+    // The Offline page of a build with no outbox asks for it by name; a page that shows the answer itself does not.
+    await ask({ message: "what's the weather", keep: true });
+    await ask({ message: "what's on today" });
+    expect((await turns()).filter((x) => x.role === "me").map((x) => x.text)).toEqual(["put the dentist on Friday at 5", "what's the weather"]);
+    // Talk keeps its own, so a message typed here with an id is one pair as well.
+    await t.say({ message: "and on Saturday?", clientId: "q_offline-00000002" });
+    expect((await turns()).filter((x) => x.role === "me").map((x) => x.text)).toEqual(["put the dentist on Friday at 5", "what's the weather", "and on Saturday?"]);
+    stop();
+  });
+
+  it("an ask typed offline that is really a routine leaves its card in the thread, once: nothing is saved until they press it", async () => {
+    let drafted = 0;
+    const draft = { token: "sealed", task: "sum up my week", when: "Every Friday at 5 pm", bot: null };
+    const t = served({ routines: { draft: async () => { drafted += 1; return draft; } } });
+    const send = () => t.app.inject({ method: "POST", url: "/v1/shell/ask", headers: who, payload: { message: "every friday at 5 sum up my week", clientId: "q_offline-00000003" } });
+    expect((await send()).json().shell.routine).toMatchObject({ token: "sealed" });
+    expect((await send()).headers["idempotent-replayed"]).toBe("true");
+    const turns = (await t.read()).json().turns as Array<Record<string, unknown>>;
+    expect(turns.map((x) => x.role)).toEqual(["me", "bot"]);
+    expect(String((turns[1]!.did as { routine?: string }).routine)).toContain("sealed");
+    expect([drafted, t.asked.length]).toEqual([1, 0]);
   });
 
   it('"/plan …" routes for nothing, and the thread keeps the words the PERSON typed', async () => {

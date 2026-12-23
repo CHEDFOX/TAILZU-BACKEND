@@ -29,6 +29,7 @@ const { verdict } = await import("../src/you/push.js");
 const { DEFAULT_SETTINGS } = await import("../src/you/settings.js");
 const { isSpacePush } = await import("../src/botsBots/spacesSwitch.js");
 const { mailWorker, MailError, ownerOf, mailForAccountDelete } = await import("../src/mail/worker.js");
+const { live } = await import("../src/live/bus.js");
 const { workerSignature } = await import("../src/media/worker.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { builtinBots, isBuiltinSlug } = await import("../src/bots/builtin.js");
@@ -758,7 +759,12 @@ describe("in a space: the pushes", () => {
     const { a, owners, pushes, gone } = await spaceApp();
     await owners.keep(RAVI, ownerOf(RAVI));
     const base = { owner: ownerOf(RAVI), business: "leaf-co", name: "Leaf & Co", kind: "complaint", priority: "urgent" };
+    // An open Activities of theirs is drawn again too: a reply waits there now.
+    const drawn: string[] = [];
+    const stops = [RAVI, SAM, AANYA].map((u) => live.subscribe(u, (e) => { if (e.topic === "activity") drawn.push(u); }));
     await a.inject(notice({ ...base, status: "needs_person", run: 7, address: "Support@leafandco.in" }));
+    stops.forEach((stop) => stop());
+    expect(drawn).toEqual([RAVI, SAM]);
     expect(pushes).toEqual([
       { userId: RAVI, kind: "mail_needs_you", key: "leaf-co:7", vars: { business: "Leaf & Co", what: "A complaint" }, data: { b: "leaf-co", run: "7" } },
       { userId: SAM, kind: "mail_needs_you", key: "leaf-co:7", vars: { business: "Leaf & Co", what: "A complaint" }, data: { b: "leaf-co", run: "7" } },

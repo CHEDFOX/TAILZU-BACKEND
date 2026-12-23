@@ -888,7 +888,11 @@ describe("a missed call in Activity", () => {
     await t.insert(callRow({ state: "missed", ring_at_ms: NOW - 3 * 24 * HOUR }));
     await t.insert(callRow({ state: "ended", ring_at_ms: NOW - HOUR }));
     await t.insert(callRow({ state: "missed", ring_at_ms: NOW - HOUR, user_id: U2 }));
-    expect((await calls.missedSince(U, NOW - 24 * HOUR)).map((c) => c.at)).toEqual([NOW - HOUR]);
+    const missed = await calls.missedSince(U, NOW - 24 * HOUR);
+    expect(missed.map((c) => c.at)).toEqual([NOW - HOUR]);
+    // What it was about, as the act door names it: Activities says the call on that thing's own row.
+    expect(missed[0]!.item).toBe(String(callRow({}).item));
+    expect(missed[0]!.item).toMatch(/^p[te]:/);
   });
 
   it("Home's tasks and the Today page never list or count it; Activity does", async () => {

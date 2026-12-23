@@ -403,7 +403,7 @@ POST /v1/botsapp/talk { message | picks, in?, bot?, to?, session?, streamId?, at
    │  in: not read (an old screen's; the message is Xobe's like any other)
    │  readTalk: "/" → a bot of theirs, "@" → an id checked against their own people, "/new" → starts nothing
    ▼
-POST /v1/shell/ask  (unchanged: the routine draft, the Activity row, the outbox's answer-once)  + draw: true
+POST /v1/shell/ask  (unchanged: the routine draft, the outbox's answer-once)  + draw: true
    ▼
 POST /v1/ask        (unchanged: the front door's rules, its pick of a bot, its guards and budgets)
    ▼
@@ -956,7 +956,8 @@ four above say otherwise.
 | the field | `TAILZU-FRONTEND app/src/sdui/components/{MentionField.tsx,mentionCore.ts}`, `TAILZU-DESKTOP src/app/sdui/mention.js` |
 | the capability | `shared/types/sdui.ts` `MENTION_COMMANDS_CAPABILITY`; declared in the clients' `registry.ts` / `sdui/core.js` |
 | the sample the render check draws | `tulmi/scripts/bots-render/samples/talk.ts` |
-| the Activities tab: what is coming, and what happened, day by day | `docs/activities.md` |
+| the Activities tab: the work, never the talk (what needs them, is being done, is coming, was done) | `docs/activities.md` |
+| an ask typed offline: its answer, put in this thread when it comes | `shell/sentAsks.ts` `setSentAskKeeper`, set in `botsTalk.ts` |
 | the mic key and its card | `tulmi/src/experience/bots/media.ts` `micKeys`, `micAsk` |
 | talking by voice | `tulmi/src/experience/bots/screens/bots/talkVoice.ts` |
 | what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |
@@ -1018,8 +1019,9 @@ and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.j
 
 `localize()` (`tulmi/src/experience/i18n.ts`) rewrites a screen's copy into the person's language. A chat's words are not copy:
 the person's bubble (`parts.ts` `bubble`), a bot's answer (`answerBlocks`; the bots answer in the language they were asked in),
-file names on sent files, and the Activities rows' titles and lines are marked `verbatim` (`experience/verbatim.ts`, a
-`props.verbatim: true` on the node). A marked subtree is never collected, never sent to the translator and never rewritten, and
+file names on sent files, and a person's own words on an Activities row are marked `verbatim` (`experience/verbatim.ts`, a
+`props.verbatim: true` on the node). A sentence of ours with a name or a time in it is phrases (`experience/say.ts`): the words
+are translated, what goes into them never is. A marked subtree is never collected, never sent to the translator and never rewritten, and
 every screen has the mark stripped on its way out (English readers too), so the phone never sees it.
 
 A screen also waits at most `LOCALIZE_WAIT_MS` (700 ms) for words it has not translated yet. Those go out in English this once;

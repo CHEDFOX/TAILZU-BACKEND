@@ -110,9 +110,12 @@ const STILL: Record<string, TabGlyph> = {
  * (docs/talk-door.md). With the Wall on (WALL, docs/wall.md) there is a third between them, which is the one place
  * that is not only about you: your own bot, among everyone else's.
  *
+ * TALK HOLDS WHAT WAS SAID, ACTIVITIES WHAT IS TO DO, BEING DONE AND DONE (docs/activities.md): a conversation is never a
+ * row there, and an answer to something asked is read in Talk.
+ *
  * THERE IS NO BOTS TAB. A list of bots had one job left once nobody has to pick one to get an answer, which is
- * showing what you can start — and that is the "+" on Activities (bots.start), not a room you live in. The bots are
- * still everywhere they matter: "/" in Talk, the "+", the hands drawn on every activity, and each with its own page.
+ * showing what you can start: that is a page (bots.start), not a room you live in. The bots are still everywhere they
+ * matter: "/" in Talk, on what each of them did, and each with its own page.
  *
  * YOU IS NOT ONE EITHER. It is the person button in the header, which is where a profile belongs; a tab as well was
  * the same page twice.

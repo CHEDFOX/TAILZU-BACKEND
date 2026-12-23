@@ -41,6 +41,23 @@ describe("topicsForWrite", () => {
     expect(topicsForWrite("POST", "/v1/botsapp/bots/plan/move")).toEqual(["bot:plan", "home"]);
     expect(topicsForWrite("POST", "/v1/tasks/:id/approve", { id: "t" })).toEqual(["tasks", "activity", "home"]);
     expect(topicsForWrite("PUT", "/v1/bots/first-run/arrival")).toEqual(["home"]);
+    expect(topicsForWrite("POST", "/v1/mail/businesses/:id/replies/:run/send", { id: "b1", run: "7" })).toEqual(["activity"]);
+    expect(topicsForWrite("POST", "/v1/code/schedules/:id/status", { id: "s1" })).toEqual(["code", "activity"]);
+  });
+
+  it("redraws Activities for every write that puts a row on it, changes one or takes one off, on the tab and on its long lists", () => {
+    const heard = (screen: string, method: string, route: string, params: Record<string, unknown> = {}) => topicsForWrite(method, route, params).some((t) => topicsForScreen(screen).includes(t));
+    const writes: Array<[string, string, Record<string, unknown>?]> = [
+      ["POST", "/v1/tasks/:id/approve", { id: "t" }], ["POST", "/v1/tasks/:id/deny", { id: "t" }], ["POST", "/v1/code/jobs"], ["POST", "/v1/code/jobs/:id/answer", { id: "j" }],
+      ["POST", "/v1/code/schedules"], ["DELETE", "/v1/code/schedules/:id", { id: "s" }], ["POST", "/v1/shell/ask"], ["POST", "/v1/shell/receipts"], ["POST", "/v1/botsapp/talk"],
+      ["POST", "/v1/shell/activity/clear"], ["POST", "/v1/mail/businesses/:id/replies/:run/stop", { id: "b", run: "1" }],
+    ];
+    for (const screen of ["bots.activities", "bots.activities.all"]) for (const [m, r, x] of writes) expect(heard(screen, m, r, x), `${screen} · ${m} ${r}`).toBe(true);
+    // What publishes its own: the calendar, the routines, Nudj's acts, the films, the meetings, a room.
+    for (const t of ["calendar", "tasks", "routines", botTopic("plan"), botTopic("cinema"), botTopic("meet"), botTopic("room")]) expect(topicsForScreen("bots.activities"), t).toContain(t);
+    // One thing's own page: the routine or the standing work it is about, run or paused somewhere else.
+    for (const [m, r, x] of [["POST", "/v1/code/schedules/:id/status", { id: "s" }], ["POST", "/v1/tasks/:id/approve", { id: "t" }]] as const) expect(heard("bots.activities.item", m, r, x), r).toBe(true);
+    expect(topicsForScreen("bots.activities.item", { id: "run:r1:1" })).toContain("routines");
   });
 
   it("names nothing for a read, a runner's heartbeat, Spaces (they publish their own) or a write nobody else sees", () => {

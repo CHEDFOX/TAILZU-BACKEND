@@ -28,8 +28,6 @@
  *
  * A person who never opened the screen has the defaults (settings.ts), which are what the pushes did before it: nothing changes for them.
  */
-import type { JobRouter } from "../code/jobs/router.js";
-import type { Connectors } from "../connectors/index.js";
 import type { PushVerdict } from "../push/engine.js";
 import { pushEngine } from "../push/index.js";
 import { clock, inQuietHours, type YouSettings } from "./settings.js";
@@ -126,19 +124,16 @@ export function summaryLine(d: { done: number; needs: number; spentPaise?: numbe
   return parts.length ? `${parts.join(", ")}.` : null;
 }
 
-/** What one person's day was, from the records. */
-export async function dayOf(userId: string, o: { spending: Spending; jobs: JobRouter | null; connectors: Connectors | null; now: number; tz: number }): Promise<{ done: number; needs: number; spentPaise: number }> {
-  const local = new Date(o.now + o.tz * 60_000);
-  const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - o.tz * 60_000;
-  const [jobs, tasks, month] = await Promise.all([
-    o.jobs ? o.jobs.listJobs(userId, 50).catch(() => []) : Promise.resolve([]),
-    o.connectors ? o.connectors.tasks.list(userId, 20).catch(() => []) : Promise.resolve([]),
-    o.spending.report(userId, o.tz).then((r) => r.report).catch(() => null),
-  ]);
-  const done = jobs.filter((j) => j.state === "done" && j.updatedAt >= start).length + tasks.filter((t) => t.state === "done" && t.updatedAt >= start).length;
-  const needs = jobs.filter((j) => j.state === "waiting_for_you").length + tasks.filter((t) => t.state === "waiting").length;
-  const spentPaise = month ? month.byDay[month.today - 1] ?? 0 : 0;
-  return { done, needs, spentPaise };
+/**
+ * How much a day came to: what was finished in it, and what waits for an answer. Counted where Activities is made (routes/bots/botsYou.ts hands it in), since
+ * that is where the push opens: "5 things done" over a list of two would be a line nobody believes again.
+ */
+export type DayCount = (userId: string, at: { now: number; tz: number }) => Promise<{ done: number; needs: number }>;
+
+/** What one person's day was. */
+export async function dayOf(userId: string, o: { spending: Spending; count: DayCount; now: number; tz: number }): Promise<{ done: number; needs: number; spentPaise: number }> {
+  const [day, month] = await Promise.all([o.count(userId, { now: o.now, tz: o.tz }), o.spending.report(userId, o.tz).then((r) => r.report).catch(() => null)]);
+  return { ...day, spentPaise: month ? month.byDay[month.today - 1] ?? 0 : 0 };
 }
 
 /**
@@ -153,8 +148,10 @@ const TICK_MS = 5 * 60_000;
 const WINDOW_MIN = 30;
 
 /** Every five minutes: the people whose summary hour has come. Returns the stop. */
-export function startSummaries(o: { spending: Spending; jobs: JobRouter | null; connectors: Connectors | null; log?: { warn: (o: object, m: string) => void } }): () => void {
+export function startSummaries(o: { spending: Spending; count: DayCount; log?: { warn: (o: object, m: string) => void } }): () => void {
   let busy = false;
+  /** Whose day was counted, and which: it reads every bot's records, so it is done once in the half hour and not at each tick of it. */
+  const counted = new Map<string, string>();
   const tick = async () => {
     const engine = pushEngine();
     if (!engine || busy) return;
@@ -168,8 +165,12 @@ export function startSummaries(o: { spending: Spending; jobs: JobRouter | null; 
         if (since >= WINDOW_MIN) continue;
         const local = new Date(now + tz * 60_000).toISOString().slice(0, 10);
         // One evening push, not two: Nudj's evening note carries the line tonight.
+        if (counted.get(p.userId) === local) continue;
         if (summaryRide && await summaryRide(p.userId, local).catch(() => false)) continue;
-        const line = summaryLine(await dayOf(p.userId, { ...o, now, tz }));
+        const day = await dayOf(p.userId, { ...o, now, tz }).catch(() => null);
+        if (!day) continue;
+        counted.set(p.userId, local);
+        const line = summaryLine(day);
         if (!line) continue;
         await engine.notify(p.userId, { kind: "bots_summary", key: local, vars: { time: clock(p.settings.notify.summaryAt), line } }, now).catch(() => null);
       }

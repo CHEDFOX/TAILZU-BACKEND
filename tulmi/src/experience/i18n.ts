@@ -20,6 +20,7 @@ import { getConfig } from "../config.js";
 import { CATALOG } from "../connectors/catalog.js";
 import { hinglishSeeds } from "../connectors/words.js";
 import { onboardHinglishSeeds } from "./onboard/copy.js";
+import { contentIn, phrasesOf } from "./say.js";
 import { isVerbatim, stripVerbatim } from "./verbatim.js";
 import { homeLineSeeds, settingsHinglishSeeds } from "./settingsWords.js";
 import type {
@@ -225,8 +226,12 @@ function transformNode(node: Node, fn: StrFn): Node {
   const out: Node = { ...node };
   if (node.props) {
     const p: Record<string, unknown> = { ...node.props };
+    // A line of phrases with names and times in them (say.ts): the phrases are translated, and its words are put together from them.
+    // What is already in `content` is that same line in English, with the names in it: never sent.
+    const said = phrasesOf(node);
     for (const key of NODE_TEXT_PROPS) {
-      if (typeof p[key] === "string") p[key] = fn(p[key] as string);
+      if (said && key === "content") p[key] = contentIn(said, fn);
+      else if (typeof p[key] === "string") p[key] = fn(p[key] as string);
     }
     for (const key of NODE_TEXT_ARRAY_PROPS) {
       const v = p[key];

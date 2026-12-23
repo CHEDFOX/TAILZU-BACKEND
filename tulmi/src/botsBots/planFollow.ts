@@ -58,6 +58,8 @@ import {
   type StepRung, type StepState,
 } from "./planFollowWords.js";
 import type { PersonLook } from "./personLook.js";
+import { w } from "../experience/say.js";
+import { daySaid, timeSaid } from "./activityWhen.js";
 import type { NeedsCard, NeedsType } from "./planNeeds.js";
 import { capGive, capTakeAll } from "./planReach.js";
 import { addPlanSource } from "./planSources.js";
@@ -153,7 +155,8 @@ export interface ItemFollow {
 }
 
 export interface FollowCards { cards: NeedsCard[]; lines: Record<string, string> }
-export interface FeedFollowRow { id: string; follow: string; what: "done_by" | "passed" | "missed"; who: string; title: string; at: number; via: FollowVia | null }
+/** `item`: what is followed (widgets/items.ts), so Activities can draw the to-do and its news as one row. */
+export interface FeedFollowRow { id: string; follow: string; what: "done_by" | "passed" | "missed"; who: string; title: string; at: number; via: FollowVia | null; item?: string }
 
 export interface ReplyIn {
   followId: string; by: PersonKey; answer: FollowVerb; later?: LaterChoice;
@@ -387,6 +390,8 @@ export class PlanFollows {
   }
 
   private when(f: FollowRow, now: number): string { return whenWords({ dueMs: f.due_ms, day: f.day, tz: f.tz_min, now }); }
+  /** The same, for a row in Activities (planNeeds.ts CardRow). */
+  private rowWhen(f: FollowRow, now: number) { return f.due_ms !== null ? timeSaid(f.due_ms, now, f.tz_min) : daySaid(f.day, now, f.tz_min); }
 
   private words(kind: FollowPushKind, f: FollowRow, now: number, x: Partial<PushWordsIn> = {}): { title: string; body: string } {
     return followPushWords(kind, { title: f.title, when: this.when(f, now), must: f.importance === "must", asker: "", holder: holderOf(f).name, ...x });
@@ -1334,6 +1339,7 @@ export class PlanFollows {
         // health title or an amount (planEase.ts widgetCard uses it).
         outside: mine ? followTitle(f.title) : forOthers(f.title) || `A reminder from ${askerName}`,
         item: this.pfItem(f),
+        row: { title: f.title, line: [!mine ? w("From {who}", { who: askerName }) : w(f.importance === "must" ? "Must not miss" : "To-do")], when: this.rowWhen(f, now), about: f.item },
         buttons: [{ id: "done", label: "Done", primary: true, done: "Done.", undo: "undone" }, { id: "later", label: "Later", done: "I'll remind you later." }],
       });
     }
@@ -1345,6 +1351,10 @@ export class PlanFollows {
           type: "follow", key: `follow:${f.id}:${f.n}:asker`, until: missAt({ base: f.base_ms, climb: f.climb_ms, t }),
           question: f.state === "nobody" ? "Nobody can do it" : `${firstName(holder.name)} hasn't said done`, reason: `${f.title} · ${this.when(f, now)}`,
           item: this.pfItem(f),
+          row: {
+            title: f.title, line: [f.state === "nobody" ? w("Nobody can do it") : w("{who} hasn't said done", { who: firstName(holder.name) })],
+            when: this.rowWhen(f, now), about: f.item,
+          },
           buttons: f.state === "nobody"
             ? [{ id: "take", label: "I'll do it", primary: true, done: "It's yours now." }]
             : [{ id: "done", label: "Done", primary: true, done: "Done." }, { id: "look", label: "Look", open: { screen: "bots.plan.follow", params: { follow: f.id } } }],
@@ -1413,12 +1423,12 @@ export class PlanFollows {
     const out: FeedFollowRow[] = [];
     for (const f of await this.stores.follows.forAsker(userId, since, 50).catch(() => [] as FollowRow[])) {
       if (f.state === "done" && f.done_by && f.done_by.id !== userId && f.done_ms !== null && f.done_ms >= since) {
-        out.push({ id: `follow:${f.id}:done_by`, follow: f.id, what: "done_by", who: f.done_by.name || "Someone", title: f.title, at: f.done_ms, via: f.done_via });
+        out.push({ id: `follow:${f.id}:done_by`, follow: f.id, what: "done_by", who: f.done_by.name || "Someone", title: f.title, at: f.done_ms, via: f.done_via, item: f.item });
       }
       const cant = [...f.answers].reverse().find((a) => a.verb === "cant" && a.by !== `u:${userId}` && a.at >= since);
-      if (cant) out.push({ id: `follow:${f.id}:passed`, follow: f.id, what: "passed", who: f.people.find((p) => keyOf(p) === cant.by)?.name || "Someone", title: f.title, at: cant.at, via: cant.via });
+      if (cant) out.push({ id: `follow:${f.id}:passed`, follow: f.id, what: "passed", who: f.people.find((p) => keyOf(p) === cant.by)?.name || "Someone", title: f.title, at: cant.at, via: cant.via, item: f.item });
       if (f.state === "missed" && f.importance === "must" && f.updated_ms >= since) {
-        out.push({ id: `follow:${f.id}:missed`, follow: f.id, what: "missed", who: "", title: f.title, at: f.updated_ms, via: null });
+        out.push({ id: `follow:${f.id}:missed`, follow: f.id, what: "missed", who: "", title: f.title, at: f.updated_ms, via: null, item: f.item });
       }
     }
     return out;

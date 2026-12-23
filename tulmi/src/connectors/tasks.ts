@@ -107,17 +107,20 @@ const human = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[
 /** Keys that say who or what a call is about come first on the card. */
 const KEY_FIRST = /^(to|recipient|recipients|email|channel|chat|user|assignee|title|subject|name|text|body|message|content|description|url|id|target|page|issue|repo|date|start|end)/i;
 
-/** "Post message in Slack: channel: #general; text: "Running late"" for the confirm card. */
+/** How many of a call's arguments the card has room for. */
+const FIELDS_SHOWN = 6;
+
+/** "Post message in Slack: channel: #general; text: "Running late"" for the confirm card. What there was no room for is said: a yes is not for part of it. */
 export function previewOf(def: ConnectorDef, tool: string, args: Record<string, unknown>): string {
   const show = (v: unknown): string =>
     typeof v === "string" ? `"${clip(v.replace(/\s+/g, " ").trim(), 160)}"`
       : Array.isArray(v) ? v.map(show).join(", ")
         : v !== null && typeof v === "object" ? clip(JSON.stringify(v), 120) : String(v);
-  const pairs = Object.entries(args)
+  const all = Object.entries(args)
     .filter(([, v]) => v !== undefined && v !== null && v !== "")
-    .sort(([a], [b]) => Number(KEY_FIRST.test(b)) - Number(KEY_FIRST.test(a)))
-    .slice(0, 6)
-    .map(([k, v]) => `${human(k)}: ${show(v)}`);
+    .sort(([a], [b]) => Number(KEY_FIRST.test(b)) - Number(KEY_FIRST.test(a)));
+  const pairs = all.slice(0, FIELDS_SHOWN).map(([k, v]) => `${human(k)}: ${show(v)}`);
+  if (all.length > FIELDS_SHOWN) pairs.push(`…and ${all.length - FIELDS_SHOWN} more`);
   const head = `${clip(human(tool), 60).replace(/^./, (c) => c.toUpperCase())} in ${def.name}`;
   return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, PREVIEW_MAX);
 }

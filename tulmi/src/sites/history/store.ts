@@ -124,6 +124,22 @@ export class HistoryStore {
     }));
   }
 
+  /** The orders placed through X0's own checkout since then, on every site, newest first (botsBots/activityRead.ts). Never one only read off a site's page. */
+  async placedSince(ownerId: string, since: number, limit = 20): Promise<Array<Did & { site: string }>> {
+    if (!this.db) {
+      return [...this.dids.entries()].filter(([k]) => k.startsWith(`${ownerId}\u0000`))
+        .flatMap(([k, list]) => list.filter((d) => d.kind === "placed" && d.at >= since).map((d) => ({ ...d, site: k.slice(ownerId.length + 1) })))
+        .sort((a, b) => b.at - a.at).slice(0, limit);
+    }
+    const { data, error } = await this.db.from("site_did").select("site, ref, title, at, image").eq("owner_id", ownerId).eq("kind", "placed")
+      .gte("at", new Date(since).toISOString()).order("at", { ascending: false }).limit(limit);
+    if (error) throw new Error("the orders could not be read");
+    return (data ?? []).map((r) => ({
+      site: String(r.site), ref: String(r.ref), kind: "placed" as const, title: String(r.title), at: ms(r.at) ?? 0,
+      ...(typeof r.image === "string" && r.image ? { image: r.image } : {}),
+    }));
+  }
+
   /** Forget everything learned from a site: its orders, when it was read, and what was worked out from them. */
   async forget(ownerId: string, site: string): Promise<void> {
     if (!this.db) {

@@ -84,6 +84,8 @@ export function topicsForWrite(method: string, route: string, params: Record<str
   // Talk's door keeps a pair of turns on its thread, so another device looking at Talk reloads (routes/bots/botsTalk.ts).
   else if (p === "/v1/botsapp/talk" || p === "/v1/botsapp/talk/new") add(botTopic("talk"), activity, home);
   else if (p === "/v1/shell/activity/clear") add(activity);
+  // A reply sent, stopped, changed or thrown away: it was waiting on them, or on its time, in Activities.
+  else if (p.startsWith("/v1/mail/businesses/:id/replies/")) add(activity);
   else if (p.startsWith(`${AREA}/chat/`)) add(activity, home, botTopic(params.slug));
   else if (p.startsWith(`${AREA}/rules/`)) add(botTopic(params.slug));
   else if (p.startsWith(`${AREA}/store/`) || p === `${AREA}/draft/approve`) add(bots, home);
@@ -99,6 +101,8 @@ export function topicsForWrite(method: string, route: string, params: Record<str
     if (p === "/v1/bots/:slug/ask") add(activity);
   } else if (p.startsWith("/v1/code/jobs/:id")) add(jobTopic(params.id), code, home, activity);
   else if (p === "/v1/code/jobs") add(code, home, activity);
+  // Xode's standing work, kept, paused, run now or deleted: it is among what is coming up in Activities.
+  else if (p.startsWith("/v1/code/schedules")) add(code, activity);
   // A runner's heartbeats and results: the job store says which job changed, and only when one did (writes.ts liveJobStore).
   else if (p.startsWith("/v1/code/runner/") || p === "/v1/code/github/webhook") return [];
   else if (p.startsWith("/v1/code/")) add(code);
@@ -135,6 +139,11 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     // and a turn can land from somewhere else entirely (a routine's answer, a job finishing, another device).
     case "bots.talk": return [botTopic("talk"), bots, activity];
     case "bots.activity": return [activity];
+    // ACTIVITIES, and one part of it whole: every bot's work, so whatever a bot's own records are published under. A Xode job says `activity` for each of its
+    // steps, held back to one in three seconds (writes.ts), so `code` would only be the same news again. Not `notes`: a recording says it every few seconds.
+    case "bots.activities": case "bots.activities.all": return [activity, tasks, TOPIC.calendar, "routines", botTopic("plan"), botTopic("meet"), botTopic("cinema"), botTopic("room")];
+    // One piece of work: a routine run again while its answer is open, a computer that finished.
+    case "bots.activities.item": return [activity, "routines"];
     // The Wall (src/wall): the reader's own bots posting, a switch flipped or a post taken down on another device.
     case "bots.wall": case "bots.wall.post": case "bots.wall.bot": case "bots.wall.me": case "bots.wall.room": case "bots.wall.look": return ["wall"];
     case "bots.tasks": return [tasks, activity, TOPIC.calendar];

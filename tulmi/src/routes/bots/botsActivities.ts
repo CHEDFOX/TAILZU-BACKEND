@@ -1,57 +1,40 @@
 /**
- * Bots app · ACTIVITIES: what the work turned into (docs/talk-door.md; the screen is experience/bots/screens/bots/activities.ts).
+ * Bots app · ACTIVITIES (docs/activities.md; the screens are experience/bots/screens/bots/activities.ts, activityAll.ts and activityPage.ts).
  *
- *   GET /v1/botsapp/activities?tz=   -> { upcoming, days, schedules, now, done }
+ *   GET /v1/botsapp/activities?tz=                -> { needs, doing, coming, earlier, counts, missing }    the tab
+ *   GET /v1/botsapp/activities/all?part=&tz=      -> { part, coming | earlier, missing }                   one part, whole ("coming", "earlier")
+ *   GET /v1/botsapp/activities/item?id=&tz=       -> WorkOne                                               one piece of work, whole; 404 when it isn't there
  *
- *   upcoming   every scheduled thing and every task given out, soonest first, each with what it is so the screen can offer
- *              its controls (botsBots/activityPlan.ts planFrom): routines, Xode's schedules, open to-dos, the calendar's
- *              next two weeks, meetings the bot will join, mail replies timed to send or waiting, jobs running, changes
- *              waiting for a yes
- *   days       what happened, a day at a time, each conversation one thread (activityPlan.ts daysFrom)
- *   schedules, now, done   as before, for older readers
+ * IT READS, IT DOES NOT DECIDE. What a piece of work is, what it came to, where it stands and in what order are rules on their own, with no clock and no model
+ * (botsBots/activityWork.ts, activityPlan.ts, activityBoard.ts); every bot's own records are read in one place (activityRead.ts). Nothing is stored for this.
  *
- * IT READS, IT DOES NOT DECIDE. Every rule is `botsBots/activities.ts` — pure, tested on its own, no model and no
- * clock of its own. This route's whole job is fetching the four things that rule needs and handing them over:
+ * ONLY THE ROWS THE TAB SHOWS are sent to it, with how many there are: the rest is a tap away, on a page that is not loaded until then. `missing` says what
+ * could not be read, so a list with a hole in it never looks like a day on which nothing happened.
  *
- *   the feed        GET /v1/shell/activity, the SAME read the ledger uses, so a row cleared there is gone here too
- *   Talk's threads  its sessions and their turns — where `by` (which bot answered) and `did` (what was set going)
- *                   live, which is what lets one activity have more than one bot on it
- *   the routines    src/routines, which are the schedules
- *   the looks       each bot's name and colour
- *
- * Nothing is stored. An activity is derived on every read, so there is no second copy of the truth to fall behind the
- * first — and no migration to run before any of this works.
+ * Everything is the signed-in person's own, and nothing said in a chat is in any answer here. No amount of money a bot, an app or a page gave is either: one a
+ * person wrote themselves (their to-do "Pay ₹500 to Ravi") stays as they wrote it, and a change they agreed to has its exact words, on its own page.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { resolveUser } from "../../auth/supabase.js";
+import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/index.js";
-import { activitiesFrom, type RoutineLite } from "../../botsBots/activities.js";
-import { daysFrom, dayKey, planFrom, type PlanCodeSchedule, type PlanEvent, type PlanMail, type PlanMeeting, type PlanTodo } from "../../botsBots/activityPlan.js";
-import { calendar } from "../../calendar/service.js";
-import type { BotChat } from "../../botsBots/chat.js";
-import type { ChatTurn } from "../../botsBots/chat.js";
-import type { Sessions } from "../../botsBots/sessions.js";
-import { botLook } from "../../experience/bots/palette.js";
-import type { FeedRow } from "../../shell/feed.js";
-import { TALK_SLUG } from "./botsTalk.js";
+import { tabOf, type Tab } from "../../botsBots/activityBoard.js";
+import { readOne } from "../../botsBots/activityOne.js";
+import type { PlanItem } from "../../botsBots/activityPlan.js";
+import { looksOf, readActivity, type ActivityOptions, type ActivityParts, type Missing } from "../../botsBots/activityRead.js";
+import type { WorkItem } from "../../botsBots/activityWork.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
-/**
- * How many of Talk's threads are walked for their turns. Each is one more read, and an activity older than the last
- * few dozen conversations is history — the ledger has it, and `done` here is only the recent tail anyway.
- */
-const THREADS = 24;
-/** The most turns read from one thread: enough to hold everything it set going, not its whole conversation. */
-const TURNS = 60;
-/** How far ahead the calendar is read for what is coming: two weeks. */
-const PLAN_DAYS = 14;
+/** The tab: the first rows of each part (activityBoard.ts tabOf), and what could not be read. */
+export interface ActivitiesAnswer extends Tab { missing: Missing[] }
 
-export interface ActivitiesParts {
-  chat: BotChat | null;
-  sessions: Sessions;
+export interface ActivitiesAllAnswer {
+  part: "coming" | "earlier";
+  coming?: PlanItem[];
+  earlier?: WorkItem[];
+  missing: Missing[];
 }
 
-export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDeps, parts: ActivitiesParts): void {
+export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDeps, parts: ActivityParts): void {
   const RL = { config: deps.rateLimit };
 
   const fail = (req: FastifyRequest, reply: FastifyReply, err: unknown): FastifyReply => {
@@ -60,76 +43,58 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     return reply.code(500).send({ code: "failed", message: "Couldn't do that just now." });
   };
 
-  app.get("/v1/botsapp/activities", RL, async (req, reply) => {
-    if (!deps.bots || !parts.chat) return reply.code(404).send({ code: "bots_off", message: "Bots are not switched on." });
+  /** The person, or null when the reply already says why not. */
+  const who = async (req: FastifyRequest, reply: FastifyReply): Promise<AuthedUser | null> => {
+    if (!deps.bots || !parts.chat) { reply.code(404).send({ code: "bots_off", message: "Bots are not switched on." }); return null; }
     const user = await resolveUser(req.headers["authorization"]);
-    if (!user) return reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" });
-    const chat = parts.chat;
-    const tzRaw = Number((req.query as { tz?: unknown } | undefined)?.tz);
-    const tz = Number.isFinite(tzRaw) ? Math.trunc(tzRaw) : 0;
+    if (!user) { reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" }); return null; }
+    return user;
+  };
 
+  /** The clock and the person's time zone (their offset from UTC, in minutes; no place on earth is past 14 hours). */
+  const when = (req: FastifyRequest): { now: number; tz: number } => {
+    const tz = Math.trunc(Number((req.query as { tz?: unknown } | undefined)?.tz));
+    return { now: Date.now(), tz: Number.isFinite(tz) && Math.abs(tz) <= 14 * 60 ? tz : 0 };
+  };
+
+  /** The parts that stand behind a route of their own, asked for as this person. A part that is off answers 404: there is none of it, which is not a fault. */
+  const over = (req: FastifyRequest): ActivityOptions["over"] => async <T>(url: string) => {
+    const r = await app.inject({ method: "GET", url, headers: { authorization: String(req.headers["authorization"] ?? "") } });
+    if (r.statusCode === 404) return { body: null, failed: false };
+    return r.statusCode >= 200 && r.statusCode < 300 ? { body: JSON.parse(r.body) as T, failed: false } : { body: null, failed: true };
+  };
+
+  const read = (req: FastifyRequest, user: AuthedUser, at: { now: number; tz: number }) => readActivity(deps, parts, user, { ...at, over: over(req), log: req.log });
+
+  app.get("/v1/botsapp/activities", RL, async (req, reply) => {
+    const user = await who(req, reply);
+    if (!user) return reply;
+    const at = when(req);
     try {
-      // The feed, through the route the ledger itself uses: one read, one set of rules about what is cleared.
-      const feed = app.inject({
-        method: "GET", url: `/v1/shell/activity?tz=${tz}`,
-        headers: { authorization: String(req.headers["authorization"] ?? "") },
-      }).then((r) => {
-        if (r.statusCode < 200 || r.statusCode >= 300) return [] as FeedRow[];
-        const j = JSON.parse(r.body) as { rows?: FeedRow[] };
-        return Array.isArray(j.rows) ? j.rows : [];
-      }).catch(() => [] as FeedRow[]);
+      const { board, missing } = await read(req, user, at);
+      const answer: ActivitiesAnswer = { ...tabOf(board, at), missing };
+      return reply.send(answer);
+    } catch (err) { return fail(req, reply, err); }
+  });
 
-      const threads = parts.sessions.list(user.id, TALK_SLUG, THREADS).catch(() => []);
-      // The person's own bots, for each head's name and colour.
-      const mine = deps.bots.list(user.id).then((l) => l.map((b) => ({ slug: b.slug, name: b.name, colour: b.colour }))).catch(() => []);
-      // The schedules. Absent while routines are off, and then there simply are none.
-      // No cast: RoutineView satisfies RoutineLite structurally, so a change to either side fails here rather than
-      // quietly drawing a schedule with no bot on it.
-      const routines: Promise<RoutineLite[]> = deps.routines
-        ? deps.routines.list(user.id).catch(() => [])
-        : Promise.resolve([]);
+  app.get("/v1/botsapp/activities/all", RL, async (req, reply) => {
+    const user = await who(req, reply);
+    if (!user) return reply;
+    const part = (req.query as { part?: unknown } | undefined)?.part === "coming" ? "coming" as const : "earlier" as const;
+    try {
+      const { board, missing } = await read(req, user, when(req));
+      const answer: ActivitiesAllAnswer = part === "coming" ? { part, coming: board.coming, missing } : { part, earlier: board.earlier, missing };
+      return reply.send(answer);
+    } catch (err) { return fail(req, reply, err); }
+  });
 
-      // The rest of what is coming, each through its own route where it has one, so this sees what that route's page sees (and
-      // a part that is switched off, or fails, is simply none of it).
-      const read = <T>(url: string): Promise<T | null> => app.inject({
-        method: "GET", url, headers: { authorization: String(req.headers["authorization"] ?? "") },
-      }).then((r) => (r.statusCode >= 200 && r.statusCode < 300 ? JSON.parse(r.body) as T : null)).catch(() => null);
-      const now = Date.now();
-      const today = dayKey(now, tz);
-      const until = new Date(Date.parse(`${today}T00:00:00Z`) + (PLAN_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
-      const cal = calendar();
-      const todos = cal.openTasks(user.id).catch(() => [] as PlanTodo[]);
-      const events = cal.list(user.id, { from: today, to: until, tz }).then((l) => l.events as PlanEvent[]).catch(() => [] as PlanEvent[]);
-      const code = read<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((j) => j?.schedules ?? []);
-      const meet = read<{ upcoming?: PlanMeeting[] }>("/v1/meet/overview").then((j) => j?.upcoming ?? []);
-      const mail = read<{ waiting?: PlanMail[] }>("/v1/mail/overview").then((j) => j?.waiting ?? []);
-
-      // Each thread's turns: where `by` and `did` are. Read together, and a thread that fails to read is simply not
-      // one of the activities rather than the end of the page. They start the moment the thread list is in, not after the
-      // feed, the schedules and the plan have all come back too.
-      const turnsOf = threads.then(async (list) => {
-        const turns = new Map<string, readonly ChatTurn[]>();
-        await Promise.all(list.map(async (s) => {
-          const t = await chat.ofSession(user.id, s.id, TURNS).catch(() => []);
-          turns.set(s.id, t);
-        }));
-        return turns;
-      });
-
-      const [rows, sessions, bots, schedules, todoList, eventList, codeList, meetList, mailList, turns] =
-        await Promise.all([feed, threads, mine, routines, todos, events, code, meet, mail, turnsOf]);
-
-      const names = new Map(bots.map((b) => [b.slug, b]));
-      const look = (slug: string): { name: string; color: string } => {
-        const b = names.get(slug);
-        return { name: b?.name ?? (slug === "tailzu" ? "X0" : slug), color: botLook(slug, b?.colour).color };
-      };
-
-      const upcoming = planFrom({
-        now, tz, routines: schedules, codeSchedules: codeList, todos: todoList, events: eventList, meetings: meetList, mail: mailList, rows, look,
-      });
-      const days = daysFrom({ now, tz, sessions, turns, rows, look });
-      return reply.send({ upcoming, days, ...activitiesFrom({ sessions, turns, rows, routines: schedules, look }) });
+  app.get("/v1/botsapp/activities/item", RL, async (req, reply) => {
+    const user = await who(req, reply);
+    if (!user) return reply;
+    try {
+      const look = looksOf(await deps.bots!.list(user.id).catch(() => []));
+      const one = await readOne(deps, parts.chat, user, (req.query as { id?: unknown } | undefined)?.id, { ...when(req), look, over: over(req) });
+      return one ? reply.send(one) : reply.code(404).send({ code: "not_found", message: "That isn't here any more." });
     } catch (err) { return fail(req, reply, err); }
   });
 }

@@ -32,7 +32,7 @@ import { planEvent, placeText, type PlanSkipRow } from "./plan.js";
 import { boxAnswer, boxSlotFor, type BoxCtx, type BoxReply } from "./planBox.js";
 import { seenOf } from "./planInBox.js";
 import { clockOf, longDate, nextThing, planPage, weekday, weekLines, widgetLine, widgetSteps, type Leave, type PlanPage, type WidgetLine } from "./planDay.js";
-import { HOME_SHOWN, clashesOf, freeTimes, movable, needsYou, noteLinesOf, type NeedsCard, type NeedsCtx } from "./planNeeds.js";
+import { HOME_SHOWN, NEEDS_TYPES, clashesOf, freeTimes, movable, needsYou, noteLinesOf, type NeedsCard, type NeedsCtx } from "./planNeeds.js";
 import { changesSince, eveningMinute, eveningNote, morningAt, morningNote, OPENS_KEPT, signature, type NoteWords } from "./planNotes.js";
 import { focusHolding, planPrefs, type PlanPrefs, type PlanPrefsRow } from "./planPrefs.js";
 import { busyOverlap, planBusy, type BusyBlock } from "./planBusy.js";
@@ -56,6 +56,8 @@ import type { CalTask, FollowCandidate } from "../calendar/index.js";
 import { beforeNote, sourceEvening, sourceItems, sourceMore, sourceMorning, sourceSeen, type SourceWindow } from "./planSources.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+/** The cards that ask the same thing wherever they are drawn (asks): someone or something is waiting on the person's answer. */
+const ASKED_ANYWHERE: ReadonlySet<string> = new Set(["ask", "follow", "wait", "linkStopped"]);
 /** What an item inside a busy time from the phone's calendars says (docs: perms2 §2.3). Never what the busy time is. */
 export const BUSY_LINE = "This overlaps something in your calendar";
 /** The arrival reminders the phone may watch at once, and how near counts as arrived (the knob's default, perms2 §7.2). */
@@ -392,6 +394,18 @@ export class PlanEase {
       await this.travel.keepShown(userId, l.row, { eventId: first.move.eventId, startIso: new Date(first.move.to).toISOString(), key: first.key }).catch(() => undefined);
     }
     return { cards, ctx };
+  }
+
+  /**
+   * WHAT IT IS WAITING ON THEM FOR, every card at once (Activities' "Needs you"; the page asks one at a time): a family ask, a followed
+   * item, a wait to chase, a work calendar that stopped. Not a Move or the Home question: those arrange the day, and are the page's own.
+   * The person's items, places and travel are not read for it.
+   */
+  async asks(userId: string, tzIn: number): Promise<NeedsCard[]> {
+    const tz = clampTz(tzIn), now = this.now(), today = dayOf(now, tz);
+    const [more, skipped] = await Promise.all([sourceMore(userId, this.window(tz, today, now)), this.skipped(userId)]);
+    const ctx = this.needsCtx({ tz, today, tomorrow: shiftDay(today, 1), items: [], skipped, leaves: new Map(), row: null, more });
+    return needsYou(ctx, NEEDS_TYPES.filter((t) => ASKED_ANYWHERE.has(t.type)));
   }
 
   async read(userId: string, tzIn: number): Promise<PlanPage & { travel: { on: boolean } }> {
@@ -1027,10 +1041,10 @@ const noteCard = (c: NeedsCard): boolean => !!c.item && c.buttons.length > 0 && 
  * card whose answer needs the app (its `outside` words: Send opens WhatsApp, "No" opens it with "are you coming?") is not half
  * answerable there: it goes open-only, in those words ("Still waiting on Rahul"), and a tap opens X0 Bot where both buttons are. A card
  * with `outside` words and buttons that answer in place keeps its buttons but says only those words (a follow's card: "A reminder from
- * Rahul", never the asker's title).
+ * Rahul", never the asker's title). Its row for Activities (`row`) has the thing's own name, so it stays in the app.
  */
 function widgetCard(cards: NeedsCard[]): NeedsCard | null {
-  for (const c of cards) {
+  for (const { row: _inside, ...c } of cards) {
     if (!c.item || c.inApp || !c.buttons.length) continue;
     if (c.outside !== undefined && c.buttons.some((b) => b.open)) return { ...c, question: c.outside, buttons: [], openOnly: true };
     const buttons = c.buttons.filter((b) => !b.open);

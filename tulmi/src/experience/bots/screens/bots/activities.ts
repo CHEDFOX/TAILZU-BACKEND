@@ -1,255 +1,100 @@
 /**
- * ACTIVITIES: THE SECOND TAB — what is coming, and what happened, briefly (docs/talk-door.md).
+ * ACTIVITIES, THE SECOND TAB (docs/activities.md): what your bots did, what they are doing, what is coming, and what is waiting for you.
  *
- * TWO THINGS, IN THIS ORDER, EACH A LINE A ROW:
+ * FOUR PARTS, EACH ONLY WHEN THERE IS SOMETHING IN IT, in the order a person needs them:
  *
- *   COMING UP   every scheduled thing and every task given out in the app, soonest first, what waits on the person and what
- *               is overdue on top (botsBots/activityPlan.ts planFrom): routines, Xode's schedules, to-dos, bills and waits,
- *               the calendar's next two weeks, meetings the bot will join, mail timed to send, jobs running, changes waiting
- *               for a yes. A tap opens THE ROW'S CONTROLS under it — Pause, Run now, Done, Later, Change, Delete, Stop, Call it
- *               off — each the item's own route, so nothing has to be found on another page to be changed. Delete asks twice.
- *   THE DAYS    what happened, a day at a time ("Today", "Yesterday", "Wed 9 Dec"), each conversation ONE THREAD: its bots,
- *               its title, what it came to. A tap opens the thread under it — what was asked and what each bot did, in order,
- *               on a hairline — and "Open the conversation". Work that did not come from Talk is a thread of its own.
+ *   Needs you     somebody or something has stopped until they answer. The first is open: all of what is asked, and its buttons
+ *   In progress   being done this minute: a call it sits in, a film being made, a job for Xode
+ *   Coming up     the next few planned things: a tap opens each, and a to-do is ticked right here; all of them on activityAll.ts
+ *   Earlier       what it came to, the latest first: one row a piece of work, and a tap opens the thing itself
  *
- * Brief by rule: a row is one line and its meta; six things coming show until "Show all"; a thread keeps its last few moments.
- * Every line is composed from what is kept (activityPlan.ts), never written by a model.
+ * THE UNIT IS A PIECE OF WORK WITH AN OUTCOME, NEVER A CONVERSATION. No line of a chat is on this page and none is behind a row: Talk keeps the talking. What
+ * counts as a piece of work, and which part it is in, is settled before it gets here (botsBots/activityWork.ts, activityPlan.ts, activityBoard.ts), and how a
+ * row is drawn is activityParts.ts.
  *
- * THE "+" IS THE BOTS: the roster, as the place you go to start something.
+ * ROOM FOR WHAT HAPPENED. A phone shows a few rows before a thumb moves. What needs them comes first and what came of things must still be in sight, so the
+ * middle gives way: with more waiting for them, fewer coming things are shown (comingShown), never none.
+ *
+ * NOTHING LOOKS LIKE NOTHING. A part that could not be read is said in a line on top, and a page on which nothing could be read says that, not "Nothing here yet".
+ *
+ * AT THE FOOT, the mail bot and Keylessbord, a tap each.
  */
-import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
-import type { Activity, ActivityBot, ActivitySchedule } from "../../../../botsBots/activities.js";
-import { clock, type ActivityDay, type ActivityThread, type PlanItem } from "../../../../botsBots/activityPlan.js";
+import type { Node } from "../../../../../../shared/types/sdui.js";
+import type { WorkRow } from "../../../../botsBots/activityBoard.js";
+import type { PlanItem } from "../../../../botsBots/activityPlan.js";
+import type { ActivitiesAnswer } from "../../../../routes/bots/botsActivities.js";
+import { w } from "../../../say.js";
 import {
-  type BotsCtx, page, col, row, text, meta, grow, box, C, open, SCREENS, botRoute, sectionLabel, emptyState, botAvatar,
-  statusMark, roundButton, labelled, icon, title as pageTitle, hasSpaces, RADIUS, botLook, call, seq, when, chip, quietButton, secondaryButton,
+  box, botRoute, C, col, grow, hasSpaces, icon, labelled, meta, open, page, roundButton, row, SCREENS, title as pageTitle, toTab, when, type BotsCtx,
 } from "../../kit.js";
-import { verbatim } from "../../../verbatim.js";
-import { shapes } from "../../glyphs.js";
-import { refresh, setState, toast } from "./parts.js";
+import { emptyCard, idsOf, markOf, needRow, opensHere, part, planRow, pressActions, pressState, quietWord, workRows, type At } from "./activityParts.js";
+import { isDesk, refresh, setState } from "./parts.js";
 
-/** What the screen reads (GET /v1/botsapp/activities). */
-export interface ActivitiesData {
-  /** Everything scheduled or given out, soonest first (activityPlan.ts planFrom). */
-  upcoming?: PlanItem[];
-  /** What happened, a day at a time (activityPlan.ts daysFrom). */
-  days?: ActivityDay[];
-  schedules?: ActivitySchedule[];
-  now?: Activity[];
-  done?: Activity[];
-  down?: boolean;
+/** What the screen reads (GET /v1/botsapp/activities), or that it could not be read at all. */
+export type ActivitiesData = Partial<ActivitiesAnswer> & { down?: true };
+
+/** How many rows a part shows before the rest is a tap away. */
+const SHOWN = { phone: { needs: 3, doing: 3, coming: 3, earlier: 5 }, desktop: { needs: 3, doing: 3, coming: 5, earlier: 8 } } as const;
+/** The rows a phone has over Earlier, headings counted. */
+const ROOM = 7;
+/** Pictures drawn as themselves: each is the whole file. */
+const PICTURES = 3;
+
+/** How many coming things a phone shows, for what is already over them: the first need is open and takes two rows' room. */
+export function comingShown(needs: number, doing: number): number {
+  const over = (needs ? 1 + needs + 1 : 0) + (doing ? 1 + doing : 0);
+  return Math.max(1, Math.min(SHOWN.phone.coming, ROOM - over - 1));
 }
 
-/** How many things coming show before "Show all". */
-export const UPCOMING_SHOWN = 6;
-/** How many days of what happened. */
-export const DAYS_SHOWN = 7;
+/** What earned a place, as it happens: by time, what has none after it, what is held last. */
+const inTime = (list: readonly PlanItem[]): PlanItem[] => {
+  const at = (p: PlanItem): number => (p.state === "paused" ? Infinity : p.at ?? Number.MAX_SAFE_INTEGER);
+  return list.map((p, n) => ({ p, n })).sort((a, b) => at(a.p) - at(b.p) || a.n - b.n).map((x) => x.p);
+};
 
-// ===================================================================== the bots, joined on one thread
-
-/**
- * THE BOTS ON AN ACTIVITY, JOINED. One head per bot on a hairline that runs between them, so two bots on one piece of
- * work read as one piece of work — which is the whole reason this screen exists rather than a list of events.
- *
- * It is one SVG: a line across, and a filled circle per bot in that bot's own colour. Drawn under the real heads, so
- * the heads stay the heads the rest of the app uses (botAvatar) and nothing here invents a second way to draw a bot.
- */
-function botThread(bots: ActivityBot[], size = 26): Node {
-  // The gap is wide enough that the thread between two heads is actually SEEN: at 10 the heads nearly touched and the
-  // line behind them read as nothing, which lost the one thing this card is for.
-  const gap = Math.round(size * 0.6), step = size + gap;
-  const w = bots.length * size + Math.max(0, bots.length - 1) * gap;
-  const mid = size / 2;
-  // The line sits behind the heads and stops at the first and last, so it never runs off either end.
-  const line = bots.length > 1
-    ? [{ d: `M${mid} ${mid}H${(bots.length - 1) * step + mid}`, stroke: C.idle, strokeWidth: 1.5, linecap: "round" as const }]
-    : [];
-  return box([
-    box([shapes(line, { viewBox: `0 0 ${w} ${size}`, width: w, height: size })], { position: "absolute", left: 0, top: 0 }),
-    // The bot's OWN look (its icon and head), wearing the colour the activity kept, so a bot reads as itself here
-    // exactly as it does on Home and in the thread.
-    row(bots.map((b) => botAvatar({ ...botLook(b.slug), color: b.color }, size)), { gap }),
-  ], { width: w, height: size, flexShrink: 0 });
+/** The rest of a part, in its own place: the word at its heading, and the rows that wait for it. */
+function rest(path: string, shown: number, sent: number, all: number): { right: Node[]; drawn: (n: Node, i: number) => Node } {
+  if (sent <= shown) return { right: [], drawn: (n) => n };
+  return {
+    right: [
+      when({ falsy: path }, quietWord(sent < all ? w("Show {n} of {all}", { n: sent, all }) : w("Show all {n}", { n: all }), setState(path, true))),
+      when({ truthy: path }, quietWord(w("Show fewer"), setState(path, false))),
+    ],
+    drawn: (n, i) => (i < shown ? n : when({ truthy: path }, n)),
+  };
 }
 
-// ===================================================================== a row, one line and its meta
-
-/** The rows of a list, each carrying its own top rule, so a row that is hidden (Show all) takes its rule with it. */
-const ruled = (n: Node, first: boolean): Node => (first ? n : { ...n, style: { ...(n.style ?? {}), borderTopWidth: 1, borderTopColor: C.divider } });
-
-/** The list's frame: one card around rows that rule themselves. */
-const frame = (rows: Node[]): Node => col(rows, { borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden", backgroundColor: C.paper });
-
-/** Tap a row: its own panel opens under it, and any other closes; tap again and it closes. */
-const toggle = (path: string, id: string, also?: ActionRef): ActionRef => ({
-  kind: "condition", if: { eq: [path, id] }, then: setState(path, ""), else: seq(setState(path, id), ...(also ? [also] : [])),
-});
-
-/** An action on an item's own route: say it worked and draw the tab again, or say it did not. */
-const act = (method: "POST" | "PUT" | "DELETE", path: string, body: Record<string, unknown> | undefined, done: string): ActionRef =>
-  call(method, path, body, { ok: seq(toast(done), setState("act", ""), setState("del", ""), refresh), fail: toast("Couldn't do that just now. Try again.", true) });
-
-const enc = encodeURIComponent;
-
-/** A control under a row: a chip, or one that asks first (`ask`: the words of the question). */
-interface Control { label: string; onPress?: ActionRef; ask?: { question: string; yes: string; action: ActionRef } }
-
-/**
- * WHAT CAN BE DONE TO IT, by what it is: each control is the item's own route (the same the item's own page uses), so a change
- * made here is the change made there. Someone else's item (`fixed`) is only opened and, a to-do, ticked.
- */
-export function controlsFor(it: PlanItem): Control[] {
-  const ref = enc(it.ref);
-  const openIt: Control[] = it.open ? [{ label: "Open", onPress: open(it.open.screenId, it.open.params) }] : [];
-  const paused = it.state === "paused";
-  switch (it.kind) {
-    case "routine":
-      return [
-        { label: paused ? "Turn on" : "Pause", onPress: act("POST", `/v1/routines/${ref}/status`, { status: paused ? "on" : "paused" }, paused ? "Turned on" : "Paused") },
-        { label: "Run now", onPress: act("POST", `/v1/routines/${ref}/run`, {}, "Done. It ran just now") },
-        { label: "Change", onPress: open(SCREENS.routine, { id: it.ref }) },
-        { label: "Delete", ask: { question: "Delete this routine?", yes: "Delete", action: act("DELETE", `/v1/routines/${ref}`, undefined, "Routine deleted") } },
-      ];
-    case "code":
-      return [
-        { label: paused ? "Turn on" : "Pause", onPress: act("POST", `/v1/code/schedules/${ref}/status`, { status: paused ? "on" : "paused" }, paused ? "Turned on" : "Paused") },
-        { label: "Run now", onPress: act("POST", `/v1/code/schedules/${ref}/run`, {}, "Xode is on it") },
-        ...openIt,
-        { label: "Delete", ask: { question: "Stop this for good?", yes: "Delete", action: act("DELETE", `/v1/code/schedules/${ref}`, undefined, "Deleted") } },
-      ];
-    case "todo":
-      return [
-        { label: "Done", onPress: act("PUT", `/v1/botsapp/calendar/tasks/${ref}`, { done: true }, "Done") },
-        ...(it.fixed ? openIt : [
-          { label: "Later", onPress: act("POST", "/v1/widgets/act", { item: `pt:${it.ref}`, action: "later" }, "Put off till later") },
-          { label: "Change", onPress: open(SCREENS.planItem, { kind: "task", id: it.ref }) },
-          { label: "Delete", ask: { question: "Delete this to-do?", yes: "Delete", action: act("DELETE", `/v1/botsapp/calendar/tasks/${ref}`, undefined, "Deleted") } },
-        ]),
-      ];
-    case "event":
-      return it.fixed ? openIt : [
-        { label: "Change", onPress: open(SCREENS.planItem, { kind: "event", id: it.ref }) },
-        { label: "Delete", ask: { question: it.sub === "Repeats" ? "Delete just this one?" : "Delete this?", yes: "Delete", action: act("DELETE", `/v1/botsapp/calendar/events/${ref}?one=1`, undefined, "Deleted") } },
-      ];
-    case "meeting":
-      return [...openIt, { label: "Call it off", ask: { question: "Call the bot off this meeting?", yes: "Call it off", action: act("DELETE", `/v1/meet/meetings/${ref}`, undefined, "It won't join") } }];
-    case "mail":
-      return it.state === "on" && it.business
-        ? [{ label: "Stop", onPress: act("POST", `/v1/mail/businesses/${enc(it.business)}/replies/${ref}/stop`, {}, "Kept as a draft") }, ...openIt]
-        : openIt;
-    case "job":
-      return [...openIt, { label: "Stop", ask: { question: "Stop this job?", yes: "Stop", action: act("POST", `/v1/code/jobs/${ref}/cancel`, {}, "Stopped") } }];
-    case "approval":
-    default:
-      return openIt;
-  }
-}
-
-/** The mark at a row's end: waiting on them, or running. Nothing for what is simply set. */
-function planMark(it: PlanItem): Node[] {
-  if (it.state === "needs" || it.state === "overdue") return [statusMark("needs", { size: 8 })];
-  if (it.state === "working") return [statusMark("working", { size: 8, color: it.bot.color })];
-  return [];
-}
-
-/** ONE THING COMING: its bot, what it is, when (and what it repeats on); a tap opens its controls under it. */
-function planRow(it: PlanItem, first: boolean): Node {
-  const controls = controlsFor(it);
-  const asks = controls.filter((c) => c.ask);
-  const faint = it.state === "paused" ? { opacity: 0.55 } : {};
-  const head = labelled(row([
-    botAvatar({ ...botLook(it.bot.slug), color: it.bot.color }, 24),
-    col([
-      verbatim(text(it.title, { size: 14, weight: 600, lineHeight: 19, lines: 1 })),
-      meta([it.when, it.sub].filter(Boolean).join(" · "), { size: 12, lines: 1, ...(it.state === "overdue" ? { color: C.ink } : {}) }),
-    ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0, ...faint }),
-    ...planMark(it),
-  ], { gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 },
-  controls.length ? toggle("act", it.id, setState("del", "")) : undefined), `${it.title}. ${it.when}`);
-  const panel = controls.length ? [when({ all: [{ eq: ["act", it.id] }, { neq: ["del", it.id] }] }, row(
-    controls.map((c) => chip(c.label, { onPress: c.ask ? setState("del", it.id) : c.onPress })),
-    { gap: 8, flexWrap: "wrap", paddingHorizontal: 14, paddingBottom: 12, paddingLeft: 50 },
-  ))] : [];
-  // The one control that asks first, asked (an item has one at most: its Delete, Stop or Call it off).
-  const ask = asks[0]?.ask;
-  const confirm = ask ? [when({ all: [{ eq: ["act", it.id] }, { eq: ["del", it.id] }] }, row([
-    meta(ask.question, { size: 13 }), grow(),
-    quietButton("Keep", setState("del", "")),
-    secondaryButton(ask.yes, ask.action),
-  ], { gap: 6, alignItems: "center", paddingHorizontal: 14, paddingBottom: 12, paddingLeft: 50 }))] : [];
-  return ruled(col([head, ...panel, ...confirm], { gap: 0 }), first);
-}
-
-/** COMING UP: the first few, then the rest behind "Show all". */
-function upcomingBlock(items: PlanItem[]): Node[] {
-  if (!items.length) return [];
-  const more = items.length > UPCOMING_SHOWN;
-  const rows = items.map((it, i) => (i < UPCOMING_SHOWN ? planRow(it, i === 0) : when({ truthy: "more" }, planRow(it, false))));
-  const waiting = items.filter((i) => i.state === "needs" || i.state === "overdue").length;
-  return [col([
-    row([sectionLabel("Coming up"), grow(), meta(waiting ? `${waiting} waiting on you` : `${items.length}`, { size: 12 })], { alignItems: "center" }),
-    frame(rows),
-    ...(more ? [
-      when({ falsy: "more" }, labelled(row([text(`Show all ${items.length}`, { size: 13, weight: 500, lineHeight: 17, color: C.meta })], { alignSelf: "flex-start" }, setState("more", true)), `Show all ${items.length}`)),
-      when({ truthy: "more" }, labelled(row([text("Show fewer", { size: 13, weight: 500, lineHeight: 17, color: C.meta })], { alignSelf: "flex-start" }, setState("more", false)), "Show fewer")),
-    ] : []),
-  ], { gap: 10 })];
-}
-
-// ===================================================================== the days, a thread a conversation
-
-/** A thread's mark: waiting on them, working, or not done. Nothing once it is done. */
-function threadMark(t: ActivityThread): Node[] {
-  if (t.state === "needs") return [statusMark("needs", { size: 8 })];
-  if (t.state === "working") return [statusMark("working", { size: 8, color: t.bots[0]?.color ?? C.ink })];
-  if (t.state === "failed") return [statusMark("failed", { size: 8 })];
-  return [];
-}
-
-/** ONE CONVERSATION (or one piece of work): its bots, its title, what it came to, when; a tap opens its thread under it. */
-function threadRow(ctx: BotsCtx, t: ActivityThread, first: boolean): Node {
-  const tz = ctx.tzOffsetMinutes;
-  const steps = t.steps;
-  const head = labelled(row([
-    // The heads in a slot of one width (two heads joined), so every title starts at the same place.
-    box([botThread(t.bots.slice(0, 2), 20)], { width: 52, flexShrink: 0 }),
-    col([
-      verbatim(text(t.title, { size: 14, weight: 600, lineHeight: 19, lines: 1 })),
-      ...(t.line ? [verbatim(meta(t.line, { size: 12, lines: 1 }))] : []),
-    ], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-    col([meta(clock(t.at, tz), { size: 11, lineHeight: 14 }), ...threadMark(t)], { gap: 4, alignItems: "flex-end", flexShrink: 0 }),
-  ], { gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 },
-  // Nothing to unfold: the row opens the work itself.
-  steps.length ? toggle("th", t.id) : t.open ? open(t.open.screenId, t.open.params) : undefined), `${t.title}. ${t.line}`);
-  if (!steps.length) return ruled(head, first);
-  const thread = col([
-    col(steps.map((st) => row([
-      meta(clock(st.at, tz), { size: 11, lineHeight: 17, style: { width: 54, flexShrink: 0 } }),
-      verbatim(text(st.text, { size: 13, lineHeight: 17, lines: 2, color: st.by === "you" ? C.meta : C.grey70, style: { flexShrink: 1 } })),
-      ...(st.state === "needs" ? [statusMark("needs", { size: 7 })] : []),
-    ], { gap: 8, alignItems: "flex-start" }, st.open ? open(st.open.screenId, st.open.params) : undefined)), {
-      gap: 8, borderLeftWidth: 1.5, borderLeftColor: C.line, paddingLeft: 12, marginLeft: 9,
-    }),
-    ...(t.open ? [labelled(row([
-      text(t.id.startsWith("s:") ? "Open the conversation" : "Open", { size: 13, weight: 500, lineHeight: 17 }),
-      icon("chevron", { size: 14, color: C.meta }),
-    ], { gap: 4, alignItems: "center" }, open(t.open.screenId, t.open.params)), "Open the conversation")] : []),
-  ], { gap: 12, paddingHorizontal: 14, paddingBottom: 14, paddingLeft: 30 });
-  return ruled(col([head, when({ eq: ["th", t.id] }, thread)], { gap: 0 }), first);
-}
-
-function dayBlock(ctx: BotsCtx, d: ActivityDay): Node {
-  return col([sectionLabel(d.label), frame(d.threads.map((t, i) => threadRow(ctx, t, i === 0)))], { gap: 10 });
-}
-
-// ===================================================================== the page
+const allOf = (which: "coming" | "earlier") => open(SCREENS.activityAll, { part: which });
 
 export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): ReturnType<typeof page> {
-  const data = d ?? { down: true };
-  const upcoming = data.upcoming ?? [];
-  const days = (data.days ?? []).slice(0, DAYS_SHOWN);
-  const desk = ctx.client === "desktop";
-  const empty = !upcoming.length && !days.length;
+  const data: ActivitiesData = d ?? { down: true };
+  const desk = isDesk(ctx);
+  const rev = markOf(data);
+  const at = (which: string): At => ({ ctx, part: which, rev });
+
+  const needs = data.needs ?? [], doing = data.doing ?? [], missing = data.missing ?? [];
+  const show = desk ? SHOWN.desktop : { ...SHOWN.phone, doing: needs.length ? 2 : SHOWN.phone.doing };
+  const coming = inTime((data.coming ?? []).slice(0, desk ? show.coming : comingShown(Math.min(needs.length, show.needs), Math.min(doing.length, show.doing))));
+  const earlier = (data.earlier ?? []).slice(0, show.earlier);
+  const counts = { needs: needs.length, doing: doing.length, coming: data.coming?.length ?? 0, earlier: 0, ...(data.counts ?? {}) };
+  const empty = !needs.length && !doing.length && !coming.length && !earlier.length;
+
+  // The first thing that waits for them is open, if it is answered here: what is asked can be read without a tap.
+  const first = needs[0] && opensHere(at("needs"), needs[0]) ? needs[0].id : "";
+
+  const needsRest = rest("allNeeds", show.needs, needs.length, counts.needs), doingRest = rest("allDoing", show.doing, doing.length, counts.doing);
+  const now: Node[] = [
+    part(at("needs"), [w("Needs you")], needs.map((x, i) => needsRest.drawn(needRow(at("needs"), x, i === 0), i)), idsOf(needs), { right: needsRest.right, dot: true }),
+    part(at("doing"), [w("In progress")], workRows(at("doing"), doing, 0).map(doingRest.drawn), idsOf(doing), { right: doingRest.right }),
+    part(at("coming"), [w("Coming up")], coming.map((p) => planRow(at("coming"), p)), coming.map((p) => p.id), {
+      right: counts.coming > coming.length ? [quietWord(w("See all {n}", { n: counts.coming }), allOf("coming"))] : [],
+    }),
+  ];
+  const held = earlier.reduce((n, x: WorkRow) => n + (x.parts?.length ?? 1), 0);
+  const before = part(at("earlier"), [w("Earlier")], workRows(at("earlier"), earlier, PICTURES), idsOf(earlier), {
+    // Always there: the whole list is also where a row is taken off.
+    right: [quietWord(counts.earlier > held ? w("See all {n}", { n: counts.earlier }) : w("See all"), allOf("earlier"))],
+  });
 
   const head = row([
     pageTitle("Activities", { size: desk ? 24 : 22 }),
@@ -259,28 +104,33 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
     roundButton("person", open(SCREENS.you), { size: desk ? 36 : 34, light: true, label: "Profile and settings" }),
   ], { gap: 10, alignItems: "center", paddingBottom: 6 });
 
+  const body = (): Node[] => {
+    if (data.down || (empty && missing.length)) return [emptyCard({
+      pose: "think", title: "Couldn't open your activities", body: data.down ? "Check your connection and try again." : "That's on our side. Try again in a minute.",
+      action: { label: "Try again", onPress: refresh },
+    }), ...now, before];
+    if (empty) return [emptyCard({
+      pose: "hello", title: "Nothing here yet", body: "Ask X0 for something: a reminder, a picture, a bill to remember. You will find it here.",
+      action: { label: "Ask for something", onPress: toTab("talk") },
+    }), ...now, before];
+    const gone = missing.length ? [meta(missing.length === 1 && missing[0] === "mail" ? "Mail couldn't be checked just now." : "Some things couldn't be checked just now.", { size: 13, lineHeight: 18 })] : [];
+    if (!desk) return [...gone, ...now, before];
+    // The window: what is theirs and what is coming on the left, what came of things beside it. With one side empty there is one column.
+    const side = (kids: Node[]): Node => col(kids, { gap: 28, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 });
+    const both = (needs.length || doing.length || coming.length) && earlier.length;
+    return [...gone, both ? row([side(now), side([before])], { gap: 32, alignItems: "flex-start" }) : col([...now, before], { gap: 28, maxWidth: 560, width: "100%" })];
+  };
+
   return page(ctx, {
-    tab: "activity", title: "Activities", ...(desk ? { maxWidth: 820 } : {}),
-    state: { act: "", del: "", th: "", more: false },
-    pullBot: { top: true, items: [...upcoming.map((i) => i.id), ...days.flatMap((x) => x.threads.map((t) => t.id))] },
-    body: [
-      head,
-      ...(data.down ? [emptyState({ pose: "think", title: "Couldn't open your activities", body: "Check your connection and try again.", action: { label: "Try again", onPress: refresh } })] : []),
-      ...upcomingBlock(upcoming),
-      ...days.map((x) => dayBlock(ctx, x)),
-      ...(empty && !data.down ? [emptyState({
-        pose: "hello", title: "Nothing on yet",
-        body: "Ask for something in Xobe, or set something to happen, and it shows up here.",
-      })] : []),
-    ],
-    // THE PILL, where the "+" was: the two bots kept closest to hand, mail (its inbox) and Keylessbord, a tap each.
+    tab: "activity", title: "Activities",
+    state: { ...pressState(rev, first), allNeeds: false, allDoing: false },
+    actions: pressActions(ctx),
+    pullBot: { top: true, items: [...needs, ...doing, ...coming, ...earlier].map((x) => x.id) },
+    body: [head, ...body()],
     footer: quickPill(ctx),
     gap: 22,
   });
 }
-
-/** Kept for older readers of the type: an activity card's shape (the tab now draws threads). */
-export type { Activity };
 
 /**
  * THE PILL AT THE FOOT OF ACTIVITIES: one ink pill with the mail bot (an envelope) and Keylessbord (a keyboard), each opening its

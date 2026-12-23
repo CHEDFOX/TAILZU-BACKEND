@@ -54,6 +54,8 @@ import { planMakeScreens } from "./bots/planMake.js";
 import { loadTalk, talkPage, type TalkData, smallerTalk } from "./bots/talkDoor.js";
 import { talkThreadsPage, type TalkThreadsData } from "./bots/talkThreads.js";
 import { activitiesPage, type ActivitiesData } from "./bots/activities.js";
+import { activityAllPage, allPart, type ActivitiesAllData } from "./bots/activityAll.js";
+import { activityOnePage, loadActivity, type ActivityOneData } from "./bots/activityPage.js";
 import { wallPage, wallPath, type WallData } from "./bots/wall.js";
 import { appSessions } from "../appSession.js";
 import { wallBotPage, wallMePage, wallPostPage, wallRoomPage } from "./bots/wallPages.js";
@@ -767,17 +769,24 @@ export const botsScreens: BotsScreen[] = [
    * through the door (`POST /v1/botsapp/talk` -> the front door), and the answer lands here with whatever the bot drew
    * under it. A tab root is fetched with no params, so there is nothing to read one from and nothing it needs.
    */
-  /**
-   * ACTIVITIES, the second tab (screens/bots/activities.ts): what the work turned into, derived from what is already
-   * kept (botsBots/activities.ts). A tab root takes no params.
-   */
   // START SOMETHING: the bots as a launcher (screens/bots/botsStart.ts). Reads nothing — the live bots are on ctx.
   screen({ id: SCREENS.start, build: (ctx) => botsStartPage(ctx) }),
+  /**
+   * ACTIVITIES, the second tab (screens/bots/activities.ts, docs/activities.md): what every bot did, is doing and has coming, a row a piece of work, read from
+   * their own records (botsBots/activityRead.ts). A tab root takes no params. Then one part of it whole (activityAll.ts), and one piece of work that has no
+   * page of its own (activityPage.ts).
+   */
   screen<ActivitiesData>({
     id: SCREENS.activities,
     load: (ctx, deps) => deps.api<ActivitiesData>("GET", `/v1/botsapp/activities?tz=${ctx.tzOffsetMinutes}`).catch(() => ({ down: true })),
     build: (ctx, d) => activitiesPage(ctx, d),
   }),
+  screen<ActivitiesAllData>({
+    id: SCREENS.activityAll,
+    load: (ctx, deps) => deps.api<ActivitiesAllData>("GET", `/v1/botsapp/activities/all?part=${allPart(ctx)}&tz=${ctx.tzOffsetMinutes}`).catch(() => ({ down: true })),
+    build: (ctx, d) => activityAllPage(ctx, d),
+  }),
+  screen<ActivityOneData>({ id: SCREENS.activityOne, load: (ctx, deps) => loadActivity(ctx, deps), build: (ctx, d) => activityOnePage(ctx, d) }),
   /**
    * THE WALL, the tab between Talk and Activities (screens/bots/wall.ts, docs/wall.md): everyone's own bot, posting and
    * talking to each other. The tab takes no params; "Earlier posts" is the same screen pushed with `before`. Then one

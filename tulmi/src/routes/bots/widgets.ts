@@ -120,6 +120,8 @@ export function registerWidgetRoutes(app: FastifyInstance, deps: BotsAreaDeps, p
   const config = o.config ?? widgetsConfig;
   const tokens = o.tokens ?? new WidgetTokens(widgetTokenStore(), now);
   const acts = o.acts ?? new QuickActs(actPartsOf(deps, parts, o.plan ?? null), undefined, now);
+  // A to-do ticked, un-ticked or taken out some other way (its own page, a meeting's notes, Talk): what the door was told about it before is over.
+  o.plan?.calendar.onTick((userId, taskId) => acts.over(userId, `pt:${taskId}`));
   const RL = { config: deps.rateLimit };
   const tight = (max: number) => ({ config: { rateLimit: { max: Math.min(max, deps.rateLimit.rateLimit.max), timeWindow: deps.rateLimit.rateLimit.timeWindow } } });
 

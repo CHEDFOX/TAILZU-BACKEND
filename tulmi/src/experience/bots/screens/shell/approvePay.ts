@@ -38,7 +38,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
   const slug = String(ctx.params.bot ?? "tailzu");
   const who = nameOf(ctx, slug);
   const paid = call("POST", "/v1/shell/receipts", { upi: u.link, bot: slug, title: u.note || `Payment to ${u.name}` }, {
-    ok: seq(toast("Receipt saved to Activity"), toTab("activity")),
+    ok: seq(toast("Receipt saved to Activities"), toTab("activity")),
     fail: toast("Couldn't save the receipt. Try again.", "error"),
   });
   const openUpi = seq({ kind: "openUrl", url: u.link, external: true }, { kind: "setState", path: "opened", value: true });
@@ -76,7 +76,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
               ...(u.note ? [mono(u.note, { size: 11.5, boxed: false, color: C.grey70 })] : []),
               mono("Paid by UPI · ref after you pay", { size: 11.5, boxed: false, color: C.meta }),
             ], { gap: 6, backgroundColor: C.paper, borderRadius: 8, padding: 16 })], { backgroundColor: C.surface, borderRadius: 18, padding: 14 }),
-            row([icon("check", { size: 14, color: C.meta }), meta("Receipt saves to Activity after you pay")], { gap: 8 }),
+            row([icon("check", { size: 14, color: C.meta }), meta("Receipt saves to Activities after you pay")], { gap: 8 }),
           ], { flexGrow: 0.95, flexBasis: 0, minWidth: 0, gap: 10 }),
           col([
             sectionLabel("Pay on your phone"),
@@ -107,7 +107,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
         divider(),
         box([total], { paddingVertical: 12, paddingHorizontal: 16 }),
       ], { borderRadius: 18, borderWidth: 1, borderColor: C.line }),
-      row([icon("check", { size: 14, color: C.meta }), meta("Receipt saves to Activity after you pay", { size: 13 })], { gap: 8 }),
+      row([icon("check", { size: 14, color: C.meta }), meta("Receipt saves to Activities after you pay", { size: 13 })], { gap: 8 }),
     ],
     footer: [
       primaryButton("Open UPI to pay", openUpi, { wide: true }),

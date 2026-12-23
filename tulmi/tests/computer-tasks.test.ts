@@ -64,6 +64,16 @@ describe("a task, from the phone to the computer and back", () => {
     expect(await tasks.pending("u1")).toEqual([]);
   });
 
+  it("the latest tasks for Activities: every state, the newest first, only theirs, as many as asked for", async () => {
+    const store = new MemoryComputerTaskStore();
+    const add = (id: string, userId: string, createdAt: number, state: "waiting" | "done" | "failed") => store.add({
+      id, userId, goal: id, source: "phone", state, runId: null, result: "", why: "", createdAt, startedAt: null, endedAt: null, updatedAt: createdAt,
+    });
+    await add("old", "u1", 1, "done"); await add("newest", "u1", 3, "waiting"); await add("mid", "u1", 2, "failed"); await add("theirs", "u2", 9, "done");
+    expect((await store.recent("u1")).map((x) => [x.id, x.state])).toEqual([["newest", "waiting"], ["mid", "failed"], ["old", "done"]]);
+    expect((await store.recent("u1", 1)).map((x) => x.id)).toEqual(["newest"]);
+  });
+
   it("the computer off: it waits, and is not fresh by the time the computer comes on (the card asks first)", async () => {
     const { tasks } = rig();
     const made = await tasks.create("u1", "Back up my photos");

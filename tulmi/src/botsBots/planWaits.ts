@@ -29,6 +29,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
 import { BotError } from "../bots/types.js";
 import { calendarRows, taskRow, type Source, type TaskRow, type TaskTable } from "../calendar/store.js";
+import { w as said } from "../experience/say.js";
+import { daySaid } from "./activityWhen.js";
 import { DAY, MIN, dayOf } from "../calendar/words.js";
 import { botTopic, TOPIC } from "../live/topics.js";
 import { livePublish } from "../live/writes.js";
@@ -332,6 +334,9 @@ function waitCard(w: WaitView, now: number): NeedsCard | null {
     return {
       type: "came", key: `came:${w.id}:${w.checks}`, until: Math.min(until, endOfDay(dayOf(w.asked, w.tz), w.tz)),
       question: `Did ${who === "a reply" ? "they" : who} come?`, outside: `Did ${who === "a reply" ? "they" : who} come?`, reason: `They said ${day}.`, item,
+      row: {
+        head: who === "a reply" ? said("Did they come?") : said("Did {who} come?", { who }), line: [daySaid(w.day ?? dayOf(w.asked, w.tz), now, w.tz)], about: item,
+      },
       buttons: [
         { id: "came", label: "Yes", primary: true, done: "Good. That's sorted.", undo: "unsort" },
         { id: "notcame", label: "No", open: { screen: SEND_SCREEN, params: { item, go: "notcame", from: "page" } } },
@@ -341,6 +346,7 @@ function waitCard(w: WaitView, now: number): NeedsCard | null {
   return {
     type: "wait", key: `wait:${w.id}:${w.checks}`, until, question: `Still waiting on ${whoOut(w)}. Send this?`, outside: `Still waiting on ${whoOut(w)}`, reason: "",
     ...(w.draft ? { message: w.draft } : {}), item,
+    row: { title: w.title, line: [said("Still waiting on {who}", { who: w.who || whoOut(w) })], ...(w.day ? { when: daySaid(w.day, now, w.tz) } : {}), about: item },
     buttons: [
       { id: "send", label: "Send", primary: true, open: { screen: SEND_SCREEN, params: { item, go: "send", from: "page" } } },
       { id: "sorted", label: "Sorted", done: "Sorted", undo: "unsort" },

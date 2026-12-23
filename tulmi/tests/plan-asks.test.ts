@@ -33,6 +33,11 @@ const { eveningNote } = await import("../src/botsBots/planNotes.js");
 const { removePlanSource } = await import("../src/botsBots/planSources.js");
 const { QuickActs, MemoryQuickActionStore } = await import("../src/widgets/act.js");
 const { resetConfigForTests } = await import("../src/config.js");
+const { lineText, phraseText } = await import("../src/experience/say.js");
+
+/** A card as Activities has it on a row (planNeeds.ts CardRow): "its name | how it stands | when | what it is about". */
+const rowSaid = (c: { row?: import("../src/botsBots/planNeeds.js").CardRow } | null | undefined): string =>
+  (c?.row ? [c.row.head ? phraseText(c.row.head) : c.row.title, lineText(c.row.line), c.row.when ? phraseText(c.row.when) : "", c.row.about ?? ""].join(" | ") : "none");
 
 const MIN = 60_000;
 const IST = 330;
@@ -152,6 +157,7 @@ describe("family asks: ask, take, nudge, nobody", () => {
     expect(card.buttons).toEqual([expect.objectContaining({ id: "take", label: "I'll do it", primary: true, undo: "untake" })]);
     // The widget asks it too, answered in place.
     expect((await g.ease.line(M, IST)).needs?.item).toBe(card.item);
+    expect(rowSaid(card)).toBe("Who picks Kabir up Wednesday? | Priya asked | Wednesday 1 pm | ");
 
     expect((await g.act(M, card.item, "take", { kind: "widget", scopes: ["needs.answer"] })).body).toMatchObject({ ok: true, state: "taken" });
     const momsWed = (await g.cal.list(M, { from: "2026-11-11", to: "2026-11-11", tz: IST })).events;
@@ -199,6 +205,7 @@ describe("family asks: ask, take, nudge, nobody", () => {
     expect(g.kinds("space_ask_none")).toEqual([expect.objectContaining({ userId: P, vars: { title: "Nobody's taken Thursday's pickup yet", body: "Kabir, 1 pm." }, category: "x0_claim" })]);
     const mine = (await g.ease.read(P, IST)).needs!;
     expect(mine).toMatchObject({ type: "nobody", question: "Nobody's taken Thursday's pickup yet", reason: "Kabir, 1 pm." });
+    expect(rowSaid(mine)).toBe("Kabir pickup | Nobody has taken it | Tomorrow 1 pm | ");
     expect((await g.ease.read(R, IST)).needs?.type).toBe("ask");
     // Priya does it herself: on her day, no push to herself, the family's cards go.
     expect((await g.act(P, mine.item, "take")).status).toBe(200);

@@ -119,6 +119,19 @@ describe("the person's own calendar and to-dos", () => {
     expect(oldWalk).toMatchObject({ title: "Walk", allDay: false });
   });
 
+  it("says what was ticked since a time, the latest first: theirs only, and not one that was ticked and put back", async () => {
+    const now = { t: NOW };
+    const { c } = cal(now);
+    const add = async (title: string, who = U) => (await c.addTask(who, { title, day: "2026-10-30", tz: IST })).id;
+    const milk = await add("Milk"), rent = await add("Rent"), cake = await add("Cake"), other = await add("Bread", V);
+    await c.tickTask(U, milk, true);
+    now.t += HOUR; await c.tickTask(U, rent, true); await c.tickTask(V, other, true);
+    now.t += HOUR; await c.tickTask(U, cake, true); await c.tickTask(U, cake, false);
+    expect((await c.doneTasks(U, NOW - DAY)).map((t) => [t.title, t.done, t.doneAt])).toEqual([["Rent", true, NOW + HOUR], ["Milk", true, NOW]]);
+    expect((await c.doneTasks(U, NOW + 1)).map((t) => t.title)).toEqual(["Rent"]);
+    expect((await c.doneTasks(U, NOW - DAY, 1)).map((t) => t.title)).toEqual(["Rent"]);
+  });
+
   it("adds, lists, changes, moves and takes out, and says so live", async () => {
     const { c, published } = cal();
     const e = await c.addEvent(U, { title: "Dentist · Dr. Mehta", day: "2026-10-29", time: "18:00", minutes: 45, place: "Indiranagar, 100 Feet Road", tz: IST });

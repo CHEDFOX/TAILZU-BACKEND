@@ -22,7 +22,7 @@ Ask (Windows and Mac)
 - Pictures are sent when needed. To be asked first, use the tray: Pictures sent without asking › Ask again for all of them.
 
 The window
-- Sidebar: Talk (Xobe's one chat, which every bot answers in; "/" picks a bot, "@" a person), Activities (Schedules, Now, Done; "+" is Start something), Your bots, Make a bot, Today, Notes, and Settings at the bottom. Talk's top bar has the bot switcher (tap the name to talk to Xobe, any one of your bots in its own chat, or Xode), Search everything, and Profile and settings. Every bot keeps one chat throughout: there are no new chats, and a dotted line marks where each session began.
+- Sidebar: Talk (Xobe's one chat, which every bot answers in; "/" picks a bot, "@" a person), Activities (Needs you, In progress, Coming up, Earlier), Your bots, Make a bot, Today, Notes, and Settings at the bottom. Talk's top bar has the bot switcher (tap the name to talk to Xobe, any one of your bots in its own chat, or Xode), Search everything, and Profile and settings. Every bot keeps one chat throughout: there are no new chats, and a dotted line marks where each session began.
 - Settings: Account (Sign out, Plan and billing, Usage); This computer (your key and switches); Talking and writing (Languages, How it writes, Your words, What you call it); Notifications (What pings you); Privacy and your data (Your space, Privacy, Blocked people, Terminal sign-ins, Download my data, Delete account); Help (Write to us: support@x0bot.com); Connected apps (Connect for each app, Sites you sign in to).
 - Xode can run its tests on this computer: tray "Use this computer for Xode" and "Xode activity…", where you Allow or Don't allow each project.
 
@@ -37,7 +37,7 @@ Usage
 Your plan gives a monthly allowance shared by all your bots. See it in Settings › Account › Usage ("This month · 64% used · Resets …").
 
 3. THE PHONE APP
-- Two tabs: Talk and Activities. The person button at the top right opens You: Your space, Spaces and chats, Connected apps, Link a computer, What pings you, Plan and billing, Your data, Privacy, Blocked people, Help. Reach any bot with "/" in Talk or the "+" on Activities.
+- Two tabs: Talk and Activities. Activities has what needs you, answered right there, what is being done, what is coming up and what was done; tap a row to open it. What was said stays in Talk. The person button at the top right opens You: Your space, Spaces and chats, Connected apps, Link a computer, What pings you, Plan and billing, Your data, Privacy, Blocked people, Help. Reach any bot with "/" in Talk.
 - Keylessbord keyboard, iPhone: Settings › X0 Bot › Keyboards, switch on X0 Bot, then Allow Full Access (voice needs the internet, which Full Access allows; it only takes your words after you tap its mic key). Allow the microphone when asked.
 - Android: switch on X0 Bot in your keyboards and tap OK, then allow the microphone.
 - The "Set up Keylessbord" card in the app has Open Settings and Show me how.

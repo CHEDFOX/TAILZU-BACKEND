@@ -50,8 +50,8 @@ export function offline(ctx: BotsCtx) {
   const queued = [0, 1, 2].map((i) => when({ truthy: `queued.${i}` }, row([
     avatarOf(ctx, "tailzu", 30),
     col([text("", { size: 14, lineHeight: 19, bind: `queued.${i}` }), meta("Any bot · waiting to send")], { gap: 2, flexGrow: 1, flexShrink: 1 }),
-    quietButton("Send", call("POST", "/v1/shell/ask", { message: `$state.queued.${i}`, bot: "any", device: ctx.client, mode: "text" }, {
-      ok: seq({ kind: "toggleInArray", path: "queued", value: `$state.queued.${i}` }, toast("Sent. The answer is in Activity.")),
+    quietButton("Send", call("POST", "/v1/shell/ask", { message: `$state.queued.${i}`, bot: "any", device: ctx.client, mode: "text", keep: true }, {
+      ok: seq({ kind: "toggleInArray", path: "queued", value: `$state.queued.${i}` }, toast("Sent. The answer is in your chat.")),
       fail: toast("Still offline. It waits here."),
     }), { size: "md" }),
   ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 })));

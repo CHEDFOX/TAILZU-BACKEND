@@ -133,7 +133,11 @@ export function cleanSettings(raw: unknown): YouSettings {
 
 /** The most Activity rows a person's cleared list keeps: the oldest drop off (by then they are past the feed's days anyway). */
 const CLEARED_MAX = 600;
-const FEED_ID = /^(job|task|ask|pay|words|call|follow):[A-Za-z0-9_.:-]{1,80}$/;
+/** A row's id, by what it is a record of: Activities' own (botsBots/activityWork.ts), and the two only the old ledger had (ask, words). */
+const FEED_ID = new RegExp(`^(${[
+  "job", "task", "pay", "run", "computer", "site", "order", "film", "picture", "scene", "subs", "dub", "watch", "page", "bot", "meeting", "note", "room", "rcall", "maild",
+  "todo", "capture", "follow", "call", "ask", "words",
+].join("|")}):[A-Za-z0-9_.:-]{1,80}$`);
 const cleanCleared = (v: unknown[]): string[] => [...new Set(v.filter((x): x is string => typeof x === "string" && FEED_ID.test(x)))].slice(-CLEARED_MAX);
 
 /** One more Activity row cleared from the list; null when the id isn't one. */

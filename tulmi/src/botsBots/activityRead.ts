@@ -1,0 +1,322 @@
+/**
+ * ACTIVITIES: THE READING (the rules are activityWork.ts, activityPlan.ts and activityBoard.ts; the route is routes/bots/botsActivities.ts).
+ *
+ *   readActivity(deps, parts, user, { now, tz, over })  ->  { work, board, missing }
+ *   mailWritten(userId)                                 ->  their mail changed: what was kept of it is let go
+ *
+ * EVERY PART'S OWN RECORDS, SIDE BY SIDE, once each: Xode's jobs, the connected apps' tasks, payments, Talk's latest turns, routines, the computer's tasks,
+ * watched pages, films, pictures and 3D, the videos worked on, pages, bots made, meetings, notes, rooms, calls, mail, the calendar, and what Nudj
+ * asks. Nothing is stored for this tab, so there is no second copy of the truth to fall behind the first.
+ *
+ * A PART THAT IS OFF IS NONE OF IT. A PART THAT COULD NOT BE READ IS SAID (`missing`): a list with a hole in it that says nothing about the hole
+ * reads as "nothing happened". No part is waited for past READ_MS, so the slowest never decides when the page opens.
+ *
+ * MAIL lives on another server and may take its time. It is waited for a moment, then its last answer stands in, and the late one is kept for the next draw.
+ * With no last answer the page is drawn without it, and told to draw again when it comes.
+ *
+ * NO MONEY is read on the way: a payment's amount, a job's cost and a routine's cost stop here.
+ */
+import type { FastifyBaseLogger } from "fastify";
+import type { AuthedUser } from "../auth/supabase.js";
+import { calendar } from "../calendar/service.js";
+import { LANGUAGES } from "../cinema/dub/types.js";
+import { dubService } from "../cinema/dub/index.js";
+import { signMedia } from "../cinema/media.js";
+import { sceneService } from "../cinema/scene/service.js";
+import { cinemaService, rowOf } from "../cinema/service.js";
+import { cinemaStore } from "../cinema/store.js";
+import { subtitleService } from "../cinema/subs/index.js";
+import { watchCheck } from "../cinema/watch/index.js";
+import { stateOf } from "../code/agent/types.js";
+import { isHelperJob, type CodeJob } from "../code/jobs/types.js";
+import { computerTaskStore } from "../computer/tasks.js";
+import { getConfig } from "../config.js";
+import { ALWAYS_ON, CATALOG } from "../connectors/catalog.js";
+import { DEVICE_DEF } from "../connectors/device.js";
+import { botLook } from "../experience/bots/palette.js";
+import { TOPIC } from "../live/topics.js";
+import { livePublish } from "../live/writes.js";
+import { publicOrigin } from "../media/link.js";
+import { meetService } from "../meet/service.js";
+import type { MeetingView } from "../meet/types.js";
+import { listNotes, NotesNeedAccount } from "../notes/store.js";
+import { room } from "../room/service.js";
+import { mailBusinesses, mailHandlers } from "../mail/access.js";
+import { minutesOf, roomsOn } from "../rooms/service.js";
+import { roomStore } from "../rooms/store.js";
+import type { BotsAreaDeps } from "../routes/bots/botsArea.js";
+import { eventStore } from "../shell/events.js";
+import { withoutAmounts } from "../shell/parse.js";
+import { feedJob, readProjects } from "../shell/read.js";
+import { catalogFor } from "../sites/catalog.js";
+import { mayUseCloudBrowser } from "../sites/gate.js";
+import { historyStore } from "../sites/history/store.js";
+import { siteStore } from "../sites/store.js";
+import { youStore } from "../you/store.js";
+import { boardOf, EARLIER_DAYS, type Board } from "./activityBoard.js";
+import { planFrom, type PlanCodeSchedule, type PlanMail, type PlanTrip } from "./activityPlan.js";
+import { DAY, dayKey } from "./activityWhen.js";
+import { workFrom, type WorkInput, type WorkItem, type WorkJob, type WorkMail, type WorkVideo } from "./activityWork.js";
+import type { BotChat } from "./chat.js";
+import { planCalls } from "./planCall.js";
+import { planCapture } from "./planCapture.js";
+import { planEase } from "./planEase.js";
+import { planFollows } from "./planFollow.js";
+import { tripDates } from "./tripDates.js";
+import type { Trip } from "./trips.js";
+
+/** No part is waited for longer than this. */
+const READ_MS = 4_000;
+/** Mail is waited for this long; what it said last stands in for this long after. */
+const MAIL_WAIT_MS = 1_500, MAIL_KEEP_MS = 10 * 60_000;
+/** How far ahead the calendar is read. */
+const PLAN_DAYS = 14;
+const TALK = "talk";
+
+/** What could not be read, in the kinds the page says it in. */
+export type Missing = "plan" | "mail" | "meetings" | "made" | "code" | "apps" | "rest";
+
+export interface ActivityParts {
+  chat: BotChat | null;
+  trips?: { list(userId: string, limit?: number): Promise<Trip[]> } | null;
+}
+
+export interface ActivityOptions {
+  now: number;
+  tz: number;
+  /** The two parts behind a route of their own, asked for as this person: the answer, or null (off, or it failed: `failed` says which). */
+  over: <T>(url: string) => Promise<{ body: T | null; failed: boolean }>;
+  log?: Pick<FastifyBaseLogger, "warn">;
+}
+
+export interface ActivityData {
+  /** Every piece of work, for a count (activityBoard.ts doneToday). */
+  work: WorkItem[];
+  board: Board;
+  missing: Missing[];
+}
+
+// ===================================================================== mail, kept a while
+
+export interface MailRun { id: number; companyId?: string; sender?: string | null; subject: string | null; summary: string | null; status: string; sendAt: number | null; createdAt: number }
+export interface MailOver { businesses?: Array<{ id: string }>; waiting?: MailRun[]; today?: { answered?: number } }
+
+const kept = new Map<string, { at: number; mail: MailOver }>();
+/** How many times each person's mail was written to here: an answer that set out before a write is not kept after it. */
+const written = new Map<string, number>();
+
+/** Their mail was changed (a reply sent, stopped, thrown away): the kept answer would show what is gone. */
+export function mailWritten(userId: string): void {
+  kept.delete(userId);
+  written.set(userId, (written.get(userId) ?? 0) + 1);
+  if (written.size > 5_000) written.clear();
+}
+
+/** Do they have mail with us at all? Somebody who never set any up is not told that it could not be checked. When even this cannot be read, nothing is said. */
+const hasMail = async (userId: string): Promise<boolean> => {
+  const [own, given] = await Promise.all([
+    mailBusinesses().owning([userId]).then((s) => s.size > 0).catch(() => false), mailHandlers().ofMember(userId).then((l) => l.length > 0).catch(() => false),
+  ]);
+  return own || given;
+};
+
+/** The mail now, or as it was a little ago, or null (nothing is known of it yet). */
+async function readMail(userId: string, o: ActivityOptions): Promise<{ mail: MailOver | null; missing: boolean }> {
+  const turn = written.get(userId) ?? 0;
+  const asked = o.over<MailOver>("/v1/mail/overview").then((r) => {
+    if (r.body && turn === (written.get(userId) ?? 0)) {
+      kept.set(userId, { at: o.now, mail: r.body });
+      if (kept.size > 2_000) kept.delete(kept.keys().next().value!);
+    }
+    return r;
+  }).catch(() => ({ body: null, failed: true }));
+  let timer: NodeJS.Timeout | undefined;
+  const late = Symbol("late");
+  const first = await Promise.race([asked, new Promise<typeof late>((ok) => { timer = setTimeout(() => ok(late), MAIL_WAIT_MS); })]);
+  clearTimeout(timer);
+  if (first !== late && !first.failed) return { mail: first.body, missing: false };
+  const old = kept.get(userId);
+  if (old && o.now - old.at < MAIL_KEEP_MS) return { mail: old.mail, missing: false };
+  // Nothing to stand in: the page is drawn without it, and drawn again once it has come (once: from then on there is a copy).
+  if (first === late) void asked.then((r) => { if (r.body) livePublish(userId, [TOPIC.activity]); });
+  return { mail: null, missing: await hasMail(userId) };
+}
+
+// ===================================================================== each part's record, as the rules read it
+
+/** A Xode job, and how it ended, from what its agent wrote down. No cost, no reason (its reason can carry an amount). */
+export function workJob(j: CodeJob): WorkJob {
+  const s = stateOf(j.checkpoint);
+  const q = s?.waiting && "question" in s.waiting ? s.waiting.question as { text?: unknown; options?: unknown } | undefined : undefined;
+  return {
+    ...feedJob(j), spentPaise: 0, waitingOn: j.waitingOn, agent: j.agent, helper: isHelperJob(j),
+    ...(s?.report ? { reportAt: s.report.at, outcome: s.report.outcome } : {}), ...(s?.pr ? { pr: { number: s.pr.number, ready: s.pr.ready } } : {}),
+    ...(s?.care ? { care: { kind: s.care.kind, pr: s.care.prNumber } } : {}), ...(s?.verify?.ran ? { checks: s.verify.ok } : {}), commits: s?.commits?.length ?? 0,
+    ...(q && typeof q.text === "string" ? { question: { text: q.text, ...(Array.isArray(q.options) ? { options: q.options.filter((x): x is string => typeof x === "string") } : {}) } } : {}),
+  };
+}
+
+const meetingOf = (m: MeetingView): NonNullable<WorkInput["meetings"]>[number] => ({
+  id: m.id, title: m.title, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, at: m.startedAt ?? m.joinAt ?? 0, noteId: m.noteId,
+});
+
+const videoOf = (x: { id: string; name: string; state: string; language?: string; created_ms: number; done_ms: number }): WorkVideo => ({
+  id: x.id, name: x.name, state: x.state === "done" || x.state === "failed" ? x.state : "working", createdAt: Number(x.created_ms), doneAt: Number(x.done_ms) || 0,
+  ...(x.language && LANGUAGES[x.language] ? { language: LANGUAGES[x.language]!.name } : {}),
+});
+
+/** The replies waiting on them, and the day's count. A reply timed to send is not waiting on them: it is coming (activityPlan.ts). */
+export function workMail(m: MailOver): WorkMail {
+  const waiting = (m.waiting ?? []).filter((r) => !(r.status === "scheduled" && r.sendAt != null)).map((r) => ({
+    id: r.id, business: r.companyId ?? "", title: r.subject || r.summary || "", ...(r.sender ? { from: r.sender } : {}), drafted: r.status === "drafted", at: r.createdAt,
+  })).filter((r) => r.business).sort((a, b) => b.at - a.at);
+  const business = m.businesses?.[0]?.id;
+  return { waiting, answered: Math.max(0, Number(m.today?.answered) || 0), ...(business ? { business } : {}) };
+}
+
+function tripOf(t: Trip, today: string): PlanTrip | null {
+  const d = tripDates(t.when, today);
+  return d ? { id: t.id, place: t.place, from: d.from, to: d.to, nights: d.nights, packed: t.packing.filter((x) => x.done).length, of: t.packing.length } : null;
+}
+
+/**
+ * Reminders ticked long ago and brought in on the first sync all arrive ticked at the same moment, that of the sync. Three or more ticked in the same
+ * second and made in it are an import, not things they did today.
+ */
+export function notImported<T extends { doneAt: number | null; createdAt?: number }>(list: readonly T[]): T[] {
+  const together = new Map<number, number>();
+  const born = (t: T): boolean => t.doneAt != null && t.createdAt !== undefined && Math.abs(t.doneAt - t.createdAt) < 1_000;
+  for (const t of list) if (born(t)) { const k = Math.floor(t.doneAt! / 1_000); together.set(k, (together.get(k) ?? 0) + 1); }
+  return list.filter((t) => !born(t) || (together.get(Math.floor(t.doneAt! / 1_000)) ?? 0) < 3);
+}
+
+/** A bot's name and colour, from the person's own bots: what a row wears. */
+export function looksOf(bots: ReadonlyArray<{ slug: string; name: string; colour?: string }>): WorkInput["look"] {
+  const named = new Map(bots.map((b) => [b.slug, b]));
+  return (slug) => {
+    const b = named.get(slug);
+    return { name: b?.name ?? (slug === "tailzu" ? "X0" : slug), color: botLook(slug, b?.colour).color };
+  };
+}
+
+// ===================================================================== all of it
+
+export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, user: AuthedUser, o: ActivityOptions): Promise<ActivityData> {
+  const { now, tz } = o;
+  const me = user.id;
+  const since = now - EARLIER_DAYS * DAY;
+  const missing = new Set<Missing>();
+
+  /** One part: what it gives; nothing, and its name said, when it fails or takes too long. */
+  const from = async <T>(part: Missing, none: T, read: () => Promise<T> | null | undefined): Promise<T> => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const asked = read();
+      if (!asked) return none;
+      return await Promise.race([asked, new Promise<never>((_ok, no) => { timer = setTimeout(() => no(new Error("took too long")), READ_MS); })]);
+    } catch (err) {
+      missing.add(part);
+      o.log?.warn({ part, err: (err as Error)?.name }, "activities: a part could not be read");
+      return none;
+    } finally { clearTimeout(timer); }
+  };
+
+  const config = getConfig();
+  const today = dayKey(now, tz);
+  const until = dayKey(now + (PLAN_DAYS - 1) * DAY, tz);
+  const cal = calendar();
+  const full = (key: string): string => `${publicOrigin()}${signMedia(key, { now })}`;
+
+  const [
+    bots, projects, jobs, tasks, events, turns, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
+    open, week, done, captures, cards, follows, missed, trips, code, settings,
+  ] = await Promise.all([
+    from("rest", [], () => deps.bots?.list(me)),
+    from("code", [], () => readProjects(deps, me)),
+    from("code", [], () => deps.jobs?.listJobs(me, 50)),
+    from("apps", [], () => deps.connectors?.tasks.list(me, 50)),
+    from("rest", [], () => eventStore().list(me, since, 100)),
+    from("rest", [], () => parts.chat?.recent(me, TALK, 200)),
+    from("plan", [], () => deps.routines?.list(me)),
+    from("apps", [], () => computerTaskStore().recent(me, 20)),
+    from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me) : null)),
+    from("apps", [], () => (mayUseCloudBrowser(me) ? historyStore().placedSince(me, since, 20) : null)),
+    from("made", [], () => (cinemaService() ? cinemaStore().listFilms(me, 12) : null)),
+    from("made", [], () => (cinemaService() ? cinemaStore().listPictures(me, 40) : null)),
+    from("made", [], () => sceneService()?.list(me, 12)),
+    from("made", [], () => subtitleService()?.list(me)),
+    from("made", [], () => dubService()?.list(me)),
+    from("made", [], () => watchCheck()?.list(me)),
+    from("made", [], () => deps.artifacts?.service.list(me)),
+    from("meetings", null, () => meetService()?.overview(me)),
+    // Notes need an account: without one there are none, which is not a fault.
+    from("meetings", [], () => listNotes(user, 30).catch((err: unknown) => { if (err instanceof NotesNeedAccount) return []; throw err; })),
+    from("meetings", [], () => (config.ROOM ? room().list(me, 10) : null)),
+    from("meetings", [], () => (roomsOn() ? roomStore().list(me, { limit: 10 }) : null)),
+    readMail(me, o),
+    from("plan", [], () => cal.openTasks(me)),
+    from("plan", [], () => cal.list(me, { from: today, to: until, tz }).then((l) => l.events)),
+    from("plan", [], () => cal.doneTasks(me, since, 100)),
+    from("plan", [], () => planCapture()?.briefs(me)),
+    from("plan", [], () => planEase().asks(me, tz)),
+    from("plan", [], () => planFollows().activitySince(me, since)),
+    from("plan", [], () => planCalls().missedSince(me, now - 7 * DAY)),
+    from("rest", [], () => parts.trips?.list(me, 1)),
+    from("code", [] as PlanCodeSchedule[], () => o.over<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((r) => { if (r.failed) throw new Error("schedules"); return r.body?.schedules ?? []; })),
+    from("rest", null, () => youStore().getSettings(me)),
+  ]);
+  if (mail.missing) missing.add("mail");
+
+  const look = looksOf(bots);
+
+  const work = workFrom({
+    now, tz, look,
+    projects: Object.fromEntries(projects.map((p) => [p.id, p.name])),
+    openers: new Set([...ALWAYS_ON, DEVICE_DEF].map((c) => c.name)),
+    appName: (id) => CATALOG.find((c) => c.id === id)?.name,
+    jobs: jobs.map(workJob),
+    tasks,
+    events: events.map((e) => ({ ...e, amountPaise: 0, paise: 0 })),
+    turns,
+    routines: routines.map((r) => ({ id: r.id, bot: r.bot, task: r.task, when: r.when, status: r.status, pausedWhy: r.pausedWhy, next: r.next, last: r.last ? { at: r.last.at, status: r.last.status } : null })),
+    computer,
+    // Where it has got to, in the site's words, and never what is owed there (`card.owed`), nor an amount it wrote beside it.
+    sites: sites.map((s) => ({ id: s.id, site: s.site, label: s.label, state: s.state, ...(s.card?.line ? { line: withoutAmounts(s.card.line) } : {}), ...(s.readAt ? { readAt: s.readAt } : {}) })),
+    orders: placed.map((o) => ({ id: `${o.site}:${o.ref}`.replace(/[^A-Za-z0-9_.:-]+/g, "-").slice(0, 72), site: o.site, name: catalogFor(o.site)?.name ?? o.site, title: withoutAmounts(o.title), at: o.at })),
+    films: films.map((f) => {
+      const r = rowOf(f);
+      return {
+        id: f.id, title: f.script?.bible.title || f.idea, status: r.status, hold: r.hold, shots: r.shots, done: r.done, seconds: r.seconds,
+        ...(r.poster ? { poster: `${publicOrigin()}${r.poster}` } : {}), createdAt: f.createdAt, updatedAt: f.updatedAt,
+      };
+    }),
+    pictures: pictures.filter((p) => p.createdAt >= since).map((p) => ({ id: p.id, words: p.words, kind: p.kind, url: full(p.key), createdAt: p.createdAt })),
+    scenes,
+    subs: subs.map(videoOf), dubs: dubs.map(videoOf), watches: watches.map(videoOf),
+    pages: pages.map((p) => ({ id: p.id, type: p.type, title: p.title, updatedAt: p.updatedAt })),
+    made: bots.flatMap((b) => (!b.builtin && b.createdAt ? [{ slug: b.slug, name: b.name, createdAt: b.createdAt }] : [])),
+    meetings: meet ? [...meet.live, ...meet.recent].map(meetingOf) : [],
+    notes: notes.map((n) => ({
+      id: n.id, status: n.status, title: n.title, startedAt: Date.parse(n.startedAt), endedAt: n.endedAt ? Date.parse(n.endedAt) : null, seconds: n.durationSeconds,
+      ...(n.todos !== undefined ? { todos: n.todos } : {}), ...(n.decisions !== undefined ? { decisions: n.decisions } : {}),
+    })),
+    rooms: rooms.map((r) => ({
+      id: r.id, about: r.situation, state: r.state, seconds: r.seconds, at: r.at,
+      ...(r.reading ? { headline: r.reading.headline, agreed: r.reading.agreed.length, open: r.reading.open.length } : {}),
+    })),
+    calls: calls.map((r) => ({ id: r.id, title: r.title, status: r.status, minutes: minutesOf(r, now), lastAt: r.sessions.at(-1)?.end ?? r.endedAt ?? r.updatedAt, business: r.businessId })),
+    mail: mail.mail ? workMail(mail.mail) : null,
+    todos: notImported(done).map((t) => ({ id: t.id, title: t.title, kind: t.kind, doneAt: t.doneAt ?? 0, ...(t.payee ? { payee: t.payee } : {}), ...(t.who ? { who: t.who } : {}) })),
+    captures: captures.map((x) => ({ id: x.id, label: x.label, n: x.n, sure: x.sure, until: x.until, at: x.until - 7 * DAY })),
+    cards, follows, missed,
+  });
+
+  const plan = planFrom({
+    now, tz, look, routines, codeSchedules: code, todos: open, events: week, mail: (mail.mail?.waiting ?? []) as PlanMail[],
+    meetings: [...(meet?.upcoming ?? []), ...(meet?.live ?? [])],
+    trips: trips.map((t) => tripOf(t, today)).filter((t): t is PlanTrip => !!t),
+  });
+
+  const cleared = settings?.privacy.cleared;
+  return { work, board: boardOf(work, plan, { now, tz, ...(cleared?.length ? { cleared: new Set(cleared) } : {}) }), missing: [...missing] };
+}

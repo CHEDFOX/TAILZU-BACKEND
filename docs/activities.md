@@ -1,73 +1,122 @@
-# Activities: what is coming, and what happened
+# Activities: what needs you, what is being done, what is coming, what was done
 
-The second tab (`bots.activities`). It is brief by rule: a row is one line and its meta, and nothing on it is written by a
-model. Every line is composed from what is already kept.
+The second tab (`bots.activities`). Talk holds what was said. Activities holds the **work**: a bill to pay, a call being sat in,
+a picture that was made, a change in somebody's calendar. It is the same page for somebody with a home and a holiday coming, somebody
+who runs a salon and somebody who writes software.
 
 ```
 ┌──────────────────────────────────────────┐
-│  ⁘ Activities                    (⌕) (☺) │
-│  COMING UP                2 waiting on you│
+│  Activities                      (⌕) (☺) │
+│  ● Needs you                             │
 │  ┌────────────────────────────────────┐  │
-│  │ ◉ Send the invoice to Mehta     ●  │  │  waiting on you, and overdue, first
-│  │   Waiting on you                   │  │
-│  │ ◉ Pay the electricity bill      ●  │  │
-│  │   Overdue · Mon 26 Oct · Pay BESCOM│  │
-│  │   (Done) (Later) (Change) (Delete) │  │  a tap opens the row's controls under it
-│  │ ◉ Riya's mehendi                   │  │
-│  │   Today at 11 am · Indiranagar     │  │
+│  │ (₹) Pay the electricity bill     ˄ │  │  the first one is open: all of what is asked,
+│  │     Last day today · X0 called 1:06│  │  and its buttons
+│  │     (            Pay             ) │  │
+│  │     ( Already paid ) (   Later   ) │  │
+│  │     Open ›                         │  │
+│  │ (📎) School circular             ˅ │  │
+│  │     4 things, not added yet        │  │
 │  └────────────────────────────────────┘  │
-│  Show all 9                              │
-│  TODAY                                   │
-│  ┌────────────────────────────────────┐  │
-│  │ ◉—◉ Three days in Goa      1:42 pm │  │  one conversation, one thread
-│  │     1 thing needs your yes      ●  │  │
-│  │   │ 12:42 pm  You: plan Goa…       │  │  a tap unfolds it: what was asked, what each bot did
-│  │   │ 12:43 pm  Nomaz found it       │  │
-│  │   Open the conversation ›          │  │
-│  └────────────────────────────────────┘  │
-│  YESTERDAY …                         (+) │  the + is the bots (bots.start)
+│  In progress                             │
+│  │ (💻) Put the holiday photos in on… │  │
+│  │     ● Waiting for your computer    │  │
+│  Coming up                     See all 7 │
+│  │ (📅) Kabir's dentist               │  │  a tap opens the thing itself
+│  │     Indiranagar      Tomorrow 11 am│  │
+│  │ ( ) Collect the school shoes       │  │  only a to-do is ticked on its row
+│  Earlier                       See all 9 │
+│  │ (▣) A birthday card for Riya       │  │
+│  │     Made an illustration   11:42 am│  │
 └──────────────────────────────────────────┘
 ```
 
-## Coming up
+## The rule
 
-Everything scheduled, and every task given out in the app, soonest first. Things waiting on the person and overdue things
-come first, then work that is running, then the rest by time. Items with no day come after those, and paused ones last. Six
-show until "Show all".
+**A row is a piece of work with an outcome, never a conversation.** It is a record a bot really left behind, and its id is that
+record's. Its name is the person's own words or the thing's own name; its line is what it came to, put together by rule from what is
+kept. No model writes anything on this page.
 
-| Kind | Where it comes from | Its controls (each the item's own route) |
+So a question that was answered, words spoken on the keyboard, an app that was only looked at, a link that was only opened and a
+suggestion nobody took are **not rows**. The first is read in Talk, the second on Keylessbord's page.
+
+A row says three things: what the thing **is** (the sign on the left: a bill, a call, a picture, the app's own icon), how it stands,
+and when. Never which bot did it, never a line of a chat, never an amount of money that a bot, an app or a page gave (what a person
+wrote themselves stays as they wrote it).
+
+## The four parts
+
+A part with nothing in it is not there. A thing is in the first part that is true of it.
+
+| | What is in it | On the tab |
 |---|---|---|
-| routine | `src/routines` | Pause / Turn on, Run now, Change (`bots.routine`), Delete |
-| code | Xode's standing work, `code/schedule` (read through `GET /v1/code/schedules`) | Pause / Turn on, Run now, Open, Delete |
-| todo | open to-dos, bills and waits, `calendar().openTasks` | Done, Later (`/v1/widgets/act` `pt:`), Change (`bots.plan.item`), Delete |
-| event | the calendar's next two weeks; a series is one row at its next time | Change, Delete (just this one) |
-| meeting | calls the meeting bot will join (`GET /v1/meet/overview`) | Open, Call it off |
-| mail | replies timed to send, or waiting on the person (`GET /v1/mail/overview`) | Stop (a timed one), Open |
-| job | Xode jobs running or waiting (the feed) | Open, Stop |
-| approval | a connected app's change waiting for a yes (the feed) | Open |
+| **Needs you** | A bot, or somebody, has stopped until they answer; or it is theirs to do and its day is up. What runs out first is first | The first open, three before "Show all" |
+| **In progress** | Being done this minute, or held by something that is not them (a computer that is off, today's limit) | Three (two on a phone when something needs them) |
+| **Coming up** | Planned: by day, then what repeats, then what has no day | Up to three on a phone (fewer when much is above), five in the window; `bots.activities.all?part=coming` |
+| **Earlier** | What it came to, the latest first, for 30 days | Five, eight in the window; `bots.activities.all?part=earlier` |
 
-Someone else's item (`fixed`) is only opened, and a to-do of theirs ticked. Delete, Stop and Call it off ask first. A part
-that is switched off, or fails to read, simply adds nothing.
+**One thing, one row.** A missed call about a bill still to be paid is said on the bill. What is asked about in Needs you is not also
+in Coming up. A meeting speaks for its notes.
 
-`bots.routine` changes a routine in words: what it does, and when ("every Monday at 9"). The time is read by the same rules
-as Ask's card (`POST /v1/routines/:id/change`), and a time those rules cannot read is refused, never guessed.
+**Small things are one row a day** on the tab: to-dos ticked from two, pictures and one app's changes from three. A bill paid,
+something somebody else did, and whatever did not finish are never folded away. The whole list folds nothing.
 
-## The days
+**Nothing nags for ever.** A yes is good for an hour, a payment to press for a day. A question from Xode, a film waiting for a go, a
+late to-do: a week. After that a question is a row in Earlier, and a to-do is under Late on the whole list.
 
-What happened, one day at a time ("Today", "Yesterday", "Wed 9 Dec"), for seven days. Each of Talk's conversations is one
-thread: its bots joined on a line, its title, and what it came to, or "2 questions" when it only asked. Tapping it unfolds
-its last few moments (what was asked, and what each bot did, with times) and "Open the conversation" (`bots.session`). Work
-that did not come from Talk (a job from Xode's own page, a missed call, a payment, Keylessbord's words) is a thread of its
-own. A job that a conversation started is not counted twice.
+## Pressing
+
+**What needs them is answered in its place.** The answer stands where the buttons were for ten seconds, with Undo where it can be
+undone; nothing jumps. A yes is taken on the row only when every word of the change can be read there: longer than that, it opens
+`bots.approve` (`screens/shell/approveTask.ts`), which has them all.
+
+**Everything else opens its own page**, and that is where it is moved, paused, stopped or deleted. A to-do's ring is the one thing to
+press on a row that is not a question. An arrow means "opens here". This keeps a list light: a whole month is one page well inside the
+size a phone takes (`shared/sdui/kernel.cjs` LIMITS), and one with buttons under every row was not.
+
+**Work with no page of its own** has `bots.activities.item?id=`: a routine's answer, a change in an app (its exact words), a task on
+the computer, a picture, a page being watched, and Xode's standing work.
+
+**Taking a row off** is Edit on the whole list, or "Hide from Activities" on the item. The thing itself is untouched, and what still
+needs an answer cannot be hidden.
+
+## What becomes a row
+
+| Work | Read from |
+|---|---|
+| a Xode job; Xode's standing work | `code/jobs`, `GET /v1/code/schedules` |
+| a change in a connected app: waiting for a yes, being made, made, refused | `connectors/tasks.ts` (`src/shell/feed.ts` `FeedTask`) |
+| a payment to press, something an ask is missing (birth details, an app to connect) | Talk's turns (`did.upi`, `did.need`): the payment and the need only, never the words |
+| a routine's answer, a routine that stopped | `src/routines` |
+| a task on their own computer | `src/computer` |
+| a page being watched, an order placed through X0 | `src/sites` (only for whoever has sites) |
+| films, pictures, 3D, subtitles, dubs, video checks | `src/cinema` |
+| a page or a bot that was made | `src/artifacts`, `src/bots` |
+| a bill paid with UPI, as they said they did | the receipts (`src/shell/events.ts`) |
+| a call the bot was in, a recording, a room, a call of their own | `src/meet`, `src/notes`, `src/rooms`, `src/room` |
+| replies that wait, replies timed to send, how many were answered | `GET /v1/mail/overview` |
+| to-dos, bills, waits, events, trips, what Nudj asks, what somebody else was to do, missed calls, a circular brought in | `src/calendar`, `botsBots/plan*.ts` |
+
+A part that is off adds nothing. One that could not be read is said in a line on top ("Mail couldn't be checked just now."), so a
+list with a hole in it never looks like a quiet day.
+
+**To add a kind:** a rule in `activityWork.ts` (or `activityPlan.ts` for something planned) that makes its row from its record; the
+reading in `activityRead.ts`; its sign in `activityParts.ts` `signOf`; its kind in `FEED_ID` (`src/you/settings.ts`), so it can be
+taken off; and what publishes `activity` when it changes (`src/live/topics.ts`). Give it an `open` to its own page, or a rule in
+`activityOne.ts`.
 
 ## Where everything is
 
 | | |
 |---|---|
-| the rules (pure) | `tulmi/src/botsBots/activityPlan.ts` `planFrom`, `daysFrom` |
-| the route | `tulmi/src/routes/bots/botsActivities.ts` (`upcoming`, `days`; `schedules`, `now`, `done` for older readers) |
-| the screen and the controls | `tulmi/src/experience/bots/screens/bots/activities.ts` `controlsFor` |
-| a routine changed | `tulmi/src/experience/bots/screens/routines.ts` `routinePage`; `routines/service.ts` `change` |
-| pause from a screen | `POST /v1/routines/:id/status`, `POST /v1/code/schedules/:id/status` |
-| the sample the render check draws | `tulmi/scripts/bots-render/samples/activities.ts` |
-| tests | `tulmi/tests/activity-plan.test.ts`, `tulmi/tests/routines.test.ts` |
+| the rules (pure: clock, zone and records handed in) | `tulmi/src/botsBots/activityWork.ts` what came of it · `activityPlan.ts` what is coming · `activityBoard.ts` which part, in what order, folded · `activityWhen.ts` times as a person says them |
+| the reading | `activityRead.ts` every bot's records · `activityOne.ts` one of them whole |
+| the routes | `routes/bots/botsActivities.ts`: `GET /v1/botsapp/activities`, `/activities/all?part=`, `/activities/item?id=` |
+| the presses | `POST /v1/widgets/act` (`src/widgets/act.ts`, the widget's own door), `/v1/tasks/:id/approve` and `/deny`, the thing's own routes; `POST /v1/shell/activity/clear` |
+| the screens | `experience/bots/screens/bots/activities.ts` the tab · `activityAll.ts` a part whole · `activityPage.ts` one piece of work · `activityParts.ts` how a row, a part and a press are drawn |
+| words with names and times in them | `experience/say.ts`: a line is phrases, so a name never goes to a translator and the sentence still reads right in every language |
+| what the evening push counts | `you/push.ts` `dayOf`: the same rules, so "5 things done, 1 needs you." is what the tab shows |
+| what the render check draws | `scripts/bots-render/samples/activities.ts`: three days made by the real rules. `npx tsx scripts/bots-render/showcase.ts --only 'bots\.activities'` |
+| tests | `activity-work`, `activity-board`, `activity-when`, `activity-one` (the rules) · `activities` (the routes, from real stores) · `activity-screens`, `activity-press` (what is drawn, and every press played on a screen: `tests/screen-player.ts`) · `activity-hooks`, `live-writes` (what keeps it true) · `approve-task` · `i18n-phrases` |
+
+`bots.routine` changes a routine in words: what it does, and when ("every Monday at 9"). The time is read by the same rules as Ask's
+card (`POST /v1/routines/:id/change`), and one they cannot read is refused, never guessed.

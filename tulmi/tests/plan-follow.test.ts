@@ -34,6 +34,11 @@ const { feedOf } = await import("../src/shell/feed.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { MemoryPushStore } = await import("../src/push/store.js");
 const { PushEngine, addPushOpenHook } = await import("../src/push/engine.js");
+const { lineText, phraseText } = await import("../src/experience/say.js");
+
+/** A card as Activities has it on a row (planNeeds.ts CardRow): "its name | how it stands | when | what it is about". */
+const rowSaid = (c: { row?: import("../src/botsBots/planNeeds.js").CardRow } | null | undefined): string =>
+  (c?.row ? [c.row.head ? phraseText(c.row.head) : c.row.title, lineText(c.row.line), c.row.when ? phraseText(c.row.when) : "", c.row.about ?? ""].join(" | ") : "none");
 
 type YouSettings = import("../src/you/settings.js").YouSettings;
 type FollowRow = import("../src/botsBots/planFollowStore.js").FollowRow;
@@ -824,6 +829,9 @@ describe("what people see", () => {
     void t2;
     const rows = await r.follows.activitySince(U, ist(12, 0));
     expect(rows.map((x) => x.what).sort()).toEqual(["done_by", "passed"]);
+    // Each says which to-do it was, so Activities can say it on that to-do's row.
+    expect(new Set(rows.map((x) => x.item)).size).toBe(1);
+    expect(rows[0]!.item).toMatch(/^pt:[0-9a-f-]{36}$/);
     const feed = feedOf({ now: r.clock.t, tzOffsetMinutes: IST, jobs: [], tasks: [], events: [], words: [], follows: rows });
     expect(feed.map((x) => x.title).sort()).toEqual(["Dad said done", "Mom can't do it"]);
     expect(feed[0]!.open).toMatchObject({ screenId: "bots.plan.follow" });
@@ -852,6 +860,9 @@ describe("what people see", () => {
     expect((await r.follows.cardsFor(M)).cards[0]).toMatchObject({ question: "Mom's evening medicine", reason: "9 pm · from Rahul", item: `pf:${f.id}:1` });
     for (const m of [5, 10, 20]) await r.at(12, 21, m);
     expect((await r.follows.cardsFor(U)).cards[0]).toMatchObject({ question: "Mom hasn't said done" });
+    // In Activities the row is the thing itself, and how it stands: for the one who does it, and for the one who asked.
+    expect(rowSaid((await r.follows.cardsFor(M)).cards[0])).toBe(`Mom's evening medicine | From Rahul | Today 9 pm | pt:${t.id}`);
+    expect(rowSaid((await r.follows.cardsFor(U)).cards[0])).toBe(`Mom's evening medicine | Mom hasn't said done | Today 9 pm | pt:${t.id}`);
   });
 });
 

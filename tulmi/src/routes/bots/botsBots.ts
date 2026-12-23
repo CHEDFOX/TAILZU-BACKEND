@@ -6,7 +6,7 @@
  *                                                      the answer is written down for Activity, as Ask's are (shell/events.ts)
  *   DELETE /v1/botsapp/bots/chat/:slug                 -> { ok }                          start the chat over
  *   /v1/botsapp/talk...                                 TALK, the one screen's one thread, where every bot answers: routes/bots/botsTalk.ts
- *   GET    /v1/botsapp/activities?tz=                  -> { upcoming, days, ... }        what is coming, and what happened: routes/bots/botsActivities.ts
+ *   GET    /v1/botsapp/activities?tz=                  -> { needs, doing, coming, earlier, ... }   the work, and where it stands: routes/bots/botsActivities.ts
  *   GET    /v1/botsapp/bots/sessions/:slug             -> { sessions }                    the bot's thread, newest first
  *   POST   /v1/botsapp/bots/sessions/:slug             -> { session }                     the + : a new session, whatever is open
  *   GET    /v1/botsapp/bots/session/:id                -> { session, turns, proposal?, made? }  one session, oldest first; with the
@@ -205,9 +205,9 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerTalkLiveRoutes(app, deps, { chat: parts.chat });
   // A meeting in the room (routes/bots/room.ts, src/room): what it is about, the recording in parts, and what X0 makes of it.
   registerRoomRoutes(app, deps);
-  // ACTIVITIES: what the work turned into, derived on every read from the feed, Talk's threads and the routines
-  // (routes/bots/botsActivities.ts over botsBots/activities.ts). Nothing stored, nothing decided here.
-  registerActivitiesRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions });
+  // ACTIVITIES: every piece of work and where it stands, read from each bot's own records on every draw
+  // (routes/bots/botsActivities.ts over botsBots/activityRead.ts). Nothing stored, nothing decided here.
+  registerActivitiesRoutes(app, deps, { chat: parts.chat, trips: parts.trips });
   // THE WALL (src/wall, docs/wall.md): each person's own bot, among everyone else's. Null while WALL is off. What a bot
   // writes can be reported and taken out like anything else (Safety), a block keeps two people's bots apart, and the
   // owner is told what their bot did (the push wall_did, never a sound).

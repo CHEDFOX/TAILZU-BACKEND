@@ -22,7 +22,7 @@ import { nicknameOf } from "../../assistantName.js";
 import {
   duration, type BotsCtx, page, hasOutbox, needsCard,  botLook, open, SCREENS, box, text, C, row, col, card, meta, seq, roundButton,
   sectionLabel, grid, icon, grow, botAvatar, botRoute, labelled, back, emptyState, mono, secondaryButton, title, segmented, when,
-  statusMark, button, toTab, call, blip, primaryButton, listCard, listRow, canHomeThought, canSpaces2, hasSpaces, canPersonBot,
+  statusMark, button, toTab, listCard, listRow, canHomeThought, canSpaces2, hasSpaces, canPersonBot,
 } from "../kit.js";
 import { askBar, ASK_BAR_STATE } from "../ask.js";
 import { type BotsScreen, screen } from "../registry.js";
@@ -40,7 +40,8 @@ import { FINDS_PATH, isFindsId } from "./finds.js";
 import type { Card } from "../../../everyday/index.js";
 import { type ActivityData, activityDesk, activityPhone } from "./shell/activity.js";
 import { activityItem } from "./shell/activityItem.js";
-import { stepDot, approveTop, approvePay } from "./shell/approvePay.js";
+import { stepDot, approvePay } from "./shell/approvePay.js";
+import { approveTask, type WaitingTask } from "./shell/approveTask.js";
 import { askAnswer } from "./shell/askAnswer.js";
 import { type Route, askCompose } from "./shell/askCompose.js";
 import { type HomeMore, homeHead, homeNotices, hello, tiles, homePull, homePhone, moreBots } from "./shell/home.js";
@@ -279,11 +280,11 @@ function tasksPhone(ctx: BotsCtx, d: TasksData | undefined) {
 
 // ===================================================================== approve
 interface Receipt { id: string; bot: string; title: string; amountPaise: number; payee: string; at: number }
-interface ApproveData { task?: { id: string; state: string; title: string; approval: { id: string; connector: string; tool: string; preview: string } | null; updatedAt: number } | null; receipt?: Receipt | null }
+interface ApproveData { task?: WaitingTask | null; receipt?: Receipt | null }
 
 async function approveLoad(ctx: BotsCtx, deps: { api<T>(m: "GET", p: string): Promise<T> }): Promise<ApproveData> {
   if (ctx.params.task) {
-    const r = await deps.api<{ tasks: NonNullable<ApproveData["task"]>[] }>("GET", "/v1/tasks");
+    const r = await deps.api<{ tasks: WaitingTask[] }>("GET", "/v1/tasks");
     return { task: (r.tasks ?? []).find((t) => t.id === String(ctx.params.task)) ?? null };
   }
   if (ctx.params.receipt) {
@@ -293,37 +294,9 @@ async function approveLoad(ctx: BotsCtx, deps: { api<T>(m: "GET", p: string): Pr
   return {};
 }
 
-function approveTask(ctx: BotsCtx, d: ApproveData | undefined) {
-  const t = d?.task;
-  const waiting = t && t.state === "waiting" && t.approval;
-  const slug = t?.approval ? ({ "google-calendar": "plan", "google-tasks": "plan", maps: "travel", booking: "travel" } as Record<string, string>)[t.approval.connector] ?? "tailzu" : "tailzu";
-  if (!waiting) {
-    return page(ctx, {
-      back: true, title: "Approve", nav: "activity",
-      body: [d ? emptyState({ pose: "done", title: "Nothing waiting here", body: t ? "This one was already answered." : "It may have expired. Anything that needs you is in Activity.", action: { label: "Open Activity", onPress: toTab("activity") } }) : couldNot("this request")],
-    });
-  }
-  const app = t.approval!.connector.replace(/^google-/, "Google ").replace(/(^|\s)\w/g, (m) => m.toUpperCase());
-  const yes = call("POST", `/v1/tasks/${t.id}/approve`, { approvalId: t.approval!.id }, { ok: seq(toast("Done"), back()), fail: toast("Couldn't do that. Try again.", "error") });
-  const no = call("POST", `/v1/tasks/${t.id}/deny`, undefined, { ok: seq(toast("Left it"), back()), fail: toast("Couldn't do that. Try again.", "error") });
-  const fine = `${nameOf(ctx, slug)} does only this, once. The yes holds for an hour.`;
-  const words = col([
-    sectionLabel(`The exact change · ${app}`),
-    text(t.approval!.preview, { size: 15, lineHeight: 21 }),
-  ], { gap: 8, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: C.line });
-  const question = ctx.client === "desktop"
-    ? row([blip("needs", 84), col([title(t.title), meta(`${app} · waiting since ${clockOf(t.updatedAt, ctx.tzOffsetMinutes)}`, { size: 14, lineHeight: 19 })], { gap: 6, flexShrink: 1 })], { gap: 18 })
-    : col([blip("needs", 140), sectionLabel("Needs you"), text(t.title, { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 })], { gap: 6 });
-  return page(ctx, {
-    title: "Approve", gap: ctx.client === "desktop" ? 18 : 14,
-    body: [approveTop(ctx, slug, "needs"), question, words, ...(ctx.client === "desktop" ? [row([primaryButton("Yes, do it", yes, { size: "md" }), secondaryButton("No", no, { size: "md" })], { gap: 10 }), meta(fine, { size: 13 })] : [])],
-    ...(ctx.client === "desktop" ? {} : { footer: [primaryButton("Yes, do it", yes, { wide: true }), secondaryButton("No", no, { wide: true }), meta(fine, { align: "center" })] }),
-  });
-}
-
 function approveReceipt(ctx: BotsCtx, d: ApproveData | undefined) {
   const r = d?.receipt;
-  if (!r) return page(ctx, { back: true, title: "Receipt", nav: "activity", body: [d ? emptyState({ pose: "think", title: "No such receipt", action: { label: "Open Activity", onPress: toTab("activity") } }) : couldNot("this receipt")] });
+  if (!r) return page(ctx, { back: true, title: "Receipt", nav: "activity", body: [d ? emptyState({ pose: "think", title: "No such receipt", action: { label: "Open Activities", onPress: toTab("activity") } }) : couldNot("this receipt")] });
   const at = `${dayLabel(r.at, ctx.live.now, ctx.tzOffsetMinutes)}, ${clockOf(r.at, ctx.tzOffsetMinutes)}`;
   return page(ctx, {
     back: true, backTitle: "Receipt", title: "Receipt", nav: "activity", gap: 18,

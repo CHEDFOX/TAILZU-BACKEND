@@ -28,6 +28,8 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
 import { calendar } from "../calendar/index.js";
+import { v, w, type Phrase } from "../experience/say.js";
+import { daySaid, timeSaid } from "./activityWhen.js";
 import { DAY, MIN, dayOf, minuteOf, startOfDay } from "../calendar/words.js";
 import { botTopic, TOPIC } from "../live/topics.js";
 import { livePublish } from "../live/writes.js";
@@ -530,26 +532,30 @@ export class PlanAsks {
         const asker = this.nameIn(f, r.set_by, r.set_name);
         const item = `stask:${f.id}:${r.id}`;
         const person = { look: shownLook(looks, r.set_by, userId) as PersonLook, name: asker };
+        const when: Phrase = r.all_day || r.at_ms === null ? daySaid(day, now, tzOf(r)) : timeSaid(r.at_ms, now, tzOf(r));
+        // Who asked, and where: the question is the row's name. It is ours, made from what they wrote ("Who can pick up Aarav from school tomorrow?").
+        const row = { head: w(r.notes), line: [w("{who} asked", { who: asker }), ...(r.place ? [v(r.place)] : [])], when };
         if (!r.taken_by && r.set_by !== userId && r.assignees.includes(userId)) {
           if (isOpenTurns(r)) {
             if (r.turns?.order.includes(userId) || (r.take_by_ms && now >= r.take_by_ms)) continue;
             out.cards.push({
               type: "ask", key: `in:${r.id}:${r.asked_ms}`, until: r.take_by_ms ?? until, question: r.notes, reason: askReason({ asker, time: timeOf(r), place: r.place }),
-              person, item, category: "x0_in",
+              person, item, category: "x0_in", row,
               buttons: [{ id: "in", label: "I'm in", primary: true, done: "You're in. I'll tell you when it's your turn.", undo: "unin" }],
             });
           } else if (!(r.ask?.cant ?? []).includes(userId)) {
             out.cards.push({
               type: "ask", key: `ask:${r.id}:${r.asked_ms}`, until, question: r.notes, reason: askReason({ asker, time: timeOf(r), place: r.place }),
-              person, item, category: "x0_claim",
+              person, item, category: "x0_claim", row,
               buttons: [{ id: "take", label: "I'll do it", primary: true, done: "It's on your day.", undo: "untake" }],
             });
           }
         }
         if (!r.taken_by && r.set_by === userId && r.take_by_ms && now >= r.take_by_ms) {
-          const w = nobodyWords(r, now);
+          const none = nobodyWords(r, now);
           out.cards.push({
-            type: "nobody", key: `nobody:${r.id}:${r.at_ms}`, until, question: w.title, reason: w.body, item, category: "x0_claim",
+            type: "nobody", key: `nobody:${r.id}:${r.at_ms}`, until, question: none.title, reason: none.body, item, category: "x0_claim",
+            row: { title: r.title, line: [isOpenTurns(r) && !(r.turns?.order ?? []).length ? w("Nobody said they're in yet") : w("Nobody has taken it")], when },
             buttons: [{ id: "take", label: "I'll do it", primary: true, done: "It's on your day.", undo: "untake" }],
           });
         }
