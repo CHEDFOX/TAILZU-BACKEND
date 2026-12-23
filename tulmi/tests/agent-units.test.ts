@@ -291,7 +291,8 @@ describe("risk", () => {
     expect(riskOf({ kind: "key", keys: "alt+f4" }, { ...scene({}, "quit spotify"), trusted: true })).toBe("free");
     expect(riskOf({ kind: "key", keys: "ctrl+w" }, { ...scene({}, "open the next video"), trusted: true })).toBe("confirm");
     expect(riskOf({ kind: "key", keys: "ctrl+w" }, scene({}, "close this tab"))).toBe("confirm");
-    expect(riskOf({ kind: "key", keys: "shift+delete" }, { ...scene({}, "close it"), trusted: true })).toBe("always");
+    // Deleted for good, in a list of files; in a text box it only cuts.
+    expect(riskOf({ kind: "key", keys: "shift+delete" }, { ...scene({ screen: { elements: [{ id: "e1", role: "item", label: "a.txt", focused: true }] } }, "close it"), trusted: true })).toBe("always");
   });
 
   it("keys that send or destroy ask", () => {

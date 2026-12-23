@@ -38,8 +38,9 @@
  * Either way the event is the same [x, y, w, h] and [x, y], so the device
  * never knows which model drew.
  */
-import type { AgentDraw, AgentDrawKind, AgentEvent, AgentField, AgentFieldKind, AgentHandoverCard, AgentHandoverWhy, AgentSpot, AgentWayIn } from "../../../shared/types/api.js";
+import type { AgentDraw, AgentDrawKind, AgentEvent, AgentField, AgentFieldKind, AgentHandoverCard, AgentHandoverWhy, AgentSpot, AgentSystemAct, AgentWayIn } from "../../../shared/types/api.js";
 import type { Platform } from "./grammar.js";
+import { parseComputerAct } from "./system.js";
 
 const SAY_MAX = 240;
 const CAPTION_MAX = 80;
@@ -104,7 +105,9 @@ export type ActionLine =
    *  text read off the window included: its middle), on a step that acts by the picture (ask_hands). */
   | { verb: "CLICK" | "DOUBLECLICK" | "RIGHTCLICK"; at?: [number, number]; id?: string; label: string }
   /** A drag from one place in the picture to another. */
-  | { verb: "DRAG"; from: [number, number]; to: [number, number]; label: string };
+  | { verb: "DRAG"; from: [number, number]; to: [number, number]; label: string }
+  /** SYSTEM shutdown, SYSTEM volume 40: the computer itself (agent/system.ts), on a device that said "System". */
+  | { verb: "SYSTEM"; act: AgentSystemAct; value?: number; inS?: number };
 
 /** How a model writes a place in the picture: x first, as [x,y,w,h] and
  *  (x,y), or y first, as Gemini's [ymin,xmin,ymax,xmax] and [y,x]. */
@@ -134,6 +137,8 @@ export type Line =
   | { verb: "BOT"; to: string; message: string }
   /** CARD: they asked to see it written ("show me the card"): the device opens Ask's card. Display only, like a mark. */
   | { verb: "CARD" }
+  /** SKETCH a cat on a skateboard: drawn or written on their screen by Ask's own pen (agent/sketch.ts). The step ends in it. */
+  | { verb: "SKETCH"; what: string }
   | { verb: "SAY"; text: string }
   | { verb: "POINT"; id: string; caption?: string }
   | { verb: "STEPS"; items: string[] }
@@ -281,7 +286,7 @@ export function siteName(url: string): string {
  * no device opens, an id that is not on the screen) is dropped: it is a command that failed, never words to say out loud.
  */
 export const isCommandLine = (raw: string): boolean =>
-  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|CARD|PROGRESS)\b(?:\s|:|$)/.test(raw.trim());
+  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim());
 
 export function parseLine(raw: string, platform: Platform, opts: ParseOptions = {}): Line | null {
   let s = raw.trim();
@@ -391,6 +396,14 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
     }
     case "CARD":
       return { verb };
+    case "SKETCH": {
+      const what = clip(unmark(unquote(arg)), INSTRUCTION_MAX);
+      return what ? { verb, what } : null;
+    }
+    case "SYSTEM": {
+      const c = parseComputerAct(arg);
+      return c ? { verb, ...c } : null;
+    }
     case "LOOK": {
       const why = clip(unmark(unquote(arg)), WHY_MAX);
       return why ? { verb, why } : { verb };
@@ -743,7 +756,9 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 }
 
 /** What one line comes to: an event to send now, or the step's action. */
-export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { bot: { to: string; message: string } };
+export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { bot: { to: string; message: string } }
+  /** The person's own words are the drawing's, or a question the planner is to settle itself (ReaderRules.decide). */
+  | { sketch: string } | { asked: string };
 
 export interface ReaderRules {
   /** The device obeys flow instructions (it asked for them): a BYE may tell it to close the conversation. */
@@ -782,7 +797,20 @@ export interface ReaderRules {
   /** CLICK, DOUBLECLICK, RIGHTCLICK and DRAG honoured: a do-step that acts by its picture (ask_hands, capability PictureHands).
    *  Without it they are read and ignored. */
   hands?: boolean;
+  /** SKETCH lines honoured: the device has a board to draw on (capability UiBoard). */
+  sketch?: boolean;
+  /** SYSTEM lines honoured: the device does them (capability System). */
+  system?: boolean;
+  /**
+   * The planner settles its own questions this time: an ASK, or an offer to do what it was told to do ("Want me to open it?")
+   * before anything was done, goes back to it instead of to the person (run.ts DECIDE_NOTE). Once a step: a second ASK is one
+   * it really cannot go on without.
+   */
+  decide?: boolean;
 }
+
+/** Leave asked for, or an offer made, in place of doing it. */
+export const ASKS_LEAVE = /\b(?:(?:do|would) you (?:want|like) me to|want me to|(?:shall|should|may|can) i (?:go ahead|proceed|continue|start|do|open|close|make|send|create|draw|delete|move|turn|shut|restart|set|change|try|help)|is (?:it|that) ok(?:ay)?(?: if| to)|are you sure|would you like to (?:proceed|continue)|(?:please )?confirm (?:that|if|you)|let me know (?:if|when|which|what))\b/i;
 
 /** The text's TeX, as the symbols it stands for. */
 const TEX: Record<string, string> = {
@@ -918,7 +946,14 @@ export class LineReader {
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
     this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
     this.flow = rules.flow === true;
+    this.sketch = rules.sketch === true && !this.picture;
+    this.system = rules.system === true;
+    this.decide = rules.decide === true && !this.picture;
   }
+
+  private readonly sketch: boolean;
+  private readonly system: boolean;
+  private readonly decide: boolean;
 
   private readonly batch: number;
   private readonly flow: boolean;
@@ -933,6 +968,7 @@ export class LineReader {
     if (this.done) return [];
     switch (line.verb) {
       case "SAY":
+        if (this.decide && !this.acts && ASKS_LEAVE.test(line.text)) { this.done = true; return [{ asked: line.text }]; }
         return this.say(line.text);
       case "POINT":
         return this.point(line.id, line.caption);
@@ -945,6 +981,7 @@ export class LineReader {
         // without it. So it is said, as part of the answer.
         if (this.picture) return this.say(line.text);
         this.done = true;
+        if (this.decide) return [{ asked: line.text }];
         return this.out({ t: "ask", text: line.text });
       case "LOOK":
         // A step with the picture already has it.
@@ -1002,6 +1039,11 @@ export class LineReader {
         if (!this.cardOnDemand || this.cardSent) return [];
         this.cardSent = true;
         return this.out({ t: "card" });
+      case "SKETCH":
+        // The step's last word: the drawing is made and the step ends with it.
+        if (!this.sketch) return [];
+        this.done = true;
+        return [{ sketch: line.what }];
       default:
         return this.action(line);
     }
@@ -1112,6 +1154,7 @@ export class LineReader {
       return [{ act: line }];
     }
     if (this.mode === "show") return id !== undefined ? this.point(id) : [];
+    if (line.verb === "SYSTEM" && !this.system) return [];
     const chained = this.acts > 0;
     if (line.verb !== "SCROLL" && id && isOcrLine(id) && this.ids.has(id)) {
       // Mid-batch, a line of text is no next action: the batch ends with what it has.

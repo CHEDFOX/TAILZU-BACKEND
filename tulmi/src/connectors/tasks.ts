@@ -176,7 +176,7 @@ export class TaskService {
   async use(
     userId: string, runId: string, said: string,
     line: { connector: string; tool: string; args: Record<string, unknown> },
-    opts: { allowWrite: boolean; widget?: unknown },
+    opts: { allowWrite: boolean; widget?: unknown; asked?: boolean },
   ): Promise<UseOutcome> {
     const def = await this.o.hub.resolve(userId, line.connector);
     // An app that needs no permission (the email hand-off) has no connection to look for.
@@ -229,7 +229,14 @@ export class TaskService {
     else if (def.custom) {
       verdict = gateTool(risk, policyOf(info, conn!));
       if (verdict === "run" && await this.otherAppAnswered(userId, runId, def.id)) verdict = "approve";
-    } else verdict = gate(risk, conn!.level, conn!.autoOk.includes(info.name));
+    } else {
+      verdict = gate(risk, conn!.level, conn!.autoOk.includes(info.name));
+      // Told to in so many words (Ask's own command, never a bot's step), in an app they let me send for them: an event added or
+      // a note made is done, with no card. A message to someone still has its one card, the first time; a delete or a payment
+      // always; and so does anything once another app's words are in the run.
+      if (verdict === "approve" && opts.asked === true && opts.allowWrite && risk === "write" && conn!.level === "send"
+        && !(await this.otherAppAnswered(userId, runId, def.id))) verdict = "run";
+    }
     if (verdict === "block") {
       return {
         kind: "stopped", code: "blocked",

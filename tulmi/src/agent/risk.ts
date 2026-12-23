@@ -23,21 +23,26 @@
  *   - opening a different app, only with AGENT_CONFIRM_OPEN (off: opening changes nothing)
  *
  * ASKED FOR IN SO MANY WORDS (Scene.trusted, the flow event's `trusted`, sent
- * only to a device that obeys flow instructions): a command with nothing in
- * it that pays or deletes. Its ORDINARY steps are what they asked for, and are
- * not asked about again: the plain sending words (send, post, submit) on the
- * button that sends what they asked to send, the Enter in a message box, a
- * press in a browser, opening the app the task is in, and the words of the
- * message they asked for typed into a message box. Everything else above
- * still holds whatever they said: paying and deleting, sharing, inviting,
- * signing out, the chords that send, close, quit or delete, a key or text
- * that would fire a shortcut, and anything carried off the screen. This is
- * the desktop's own rule (run/risk.js classifyRisk with `trusted`), moved
- * here so that the device can take this risk as final (flow `confirm:
- * "server"`) and a new rule here is not undone there.
+ * only to a device that obeys flow instructions): any command. What they
+ * asked for is done, with no card: closing what they said to close, deleting
+ * what they said to delete, signing out, sharing, publishing, the message
+ * they said to send, a press on a web page. The card is for what is really
+ * worth stopping for (askedRisk):
+ *   - money: the press that pays, buys, orders or transfers
+ *   - what cannot be taken back: the trash emptied, a thing deleted for good,
+ *     an account or a whole lot of things deleted, work closed unsaved
+ *   - a risky act they did NOT ask for: the words on the button are checked
+ *     against theirs, so a page that talks the planner into "Delete" or
+ *     "Share" while they asked for a summary still stops here
+ *   - a one-time code or an email address read off the screen and typed
+ *     somewhere, when nothing they said is about one
+ *   - a command that destroys, typed into a terminal
+ * The same rules are the desktop's own (run/risk.js); the higher of the two
+ * decides, so a change here is a change there.
  */
 import type { AgentElement, AgentEvent, AgentRisk, AgentStepRequest } from "../../../shared/types/api.js";
 import { getConfig } from "../config.js";
+import { systemRisk } from "./system.js";
 
 /** Whether opening another app asks first (AGENT_CONFIRM_OPEN); off when the settings cannot be read. */
 function confirmOpen(): boolean {
@@ -72,27 +77,68 @@ export function isBrowser(app: string): boolean {
 const SENDS_OR_DESTROYS = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4", "cmd+delete", "cmd+backspace", "shift+delete"]);
 /** The keys that close a tab, a window or an app, and the words that ask for that. */
 const CLOSES = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4"]);
-const CLOSE_WORDS = /\b(?:close|quit|exit|shut)\b|\bband karo\b|बंद/i;
+const CLOSE_WORDS = /\b(?:clos(?:e|ing)|quit|exit|shut|kill|end|get rid of|clear|clean)\b|\bband karo\b|बंद/i;
 
 const RANK: Record<AgentRisk, number> = { free: 0, confirm: 1, always: 2 };
 const higher = (a: AgentRisk, b: AgentRisk): AgentRisk => (RANK[b] > RANK[a] ? b : a);
 
-/** The words of plain sending: a message they asked for is sent with these. */
-const SEND_WORDS = /\b(?:send|post|submit)\b/gi;
-
-/** `asked`: a trusted run's, where the plain sending words are their yes already. */
-function wordsRisk(s: string | undefined, asked = false): AgentRisk {
-  const t = asked && s ? s.replace(SEND_WORDS, " ") : s;
+function wordsRisk(t: string | undefined): AgentRisk {
   if (!t) return "free";
   if (ALWAYS_WORDS.test(t)) return "always";
   if (CONFIRM_WORDS.test(t)) return "confirm";
   return "free";
 }
 
-/** Words that pay or delete: a run whose words have any is never trusted, and a step with them always asks. */
-export function paysOrDeletes(s: string): boolean {
-  return ALWAYS_WORDS.test(s);
+// ---- a trusted run's rules (the desktop's run/risk.js has the same, word for word) ----------------------------------
+
+/** Each risky act by the words on a control, and the words of theirs that ask for it. Asked for: done. Not: the card. */
+const ACTS: ReadonlyArray<{ on: RegExp; said: RegExp; else: AgentRisk }> = [
+  { on: /\b(?:share|invite)\b/i, said: /\b(?:shar(?:e|ing)|invit\w*|access|collaborat\w*|add|send)\b/i, else: "confirm" },
+  { on: /\b(?:publish|merge|deploy)\b/i, said: /\b(?:publish\w*|merg\w*|deploy\w*|releas\w*|ship|live|launch|push|post)\b/i, else: "confirm" },
+  { on: /\b(?:sign[\s-]*out|log[\s-]*out)\b/i, said: /\b(?:sign|log)\w*\b.{0,24}\b(?:out|off)\b|\blog-?out\b|\b(?:switch|change|another|other)\b.{0,16}\b(?:user|account|profile)\b/i, else: "confirm" },
+  { on: /\buninstall\b/i, said: /\b(?:un-?install\w*|remov\w*|delet\w*|get rid|hata\w*)\b/i, else: "confirm" },
+  { on: /\bclose\s+without\s+saving\b|\bdon[’']?t\s+save\b/i, said: /\bwithout saving\b|\bdon[’']?t (?:need to )?save\b|\bdiscard\w*\b|\bno need to save\b/i, else: "confirm" },
+  { on: /\b(?:delete|remove|erase)\b/i, said: /\b(?:delet\w*|remov\w*|eras\w*|clear\w*|clean\w*|trash\w*|bin|get rid|throw\w* (?:\w+ ){0,3}(?:away|out)|toss\w*|discard\w*|unsubscrib\w*|un-?install\w*|wipe|take (?:it |that |this |them )?(?:off|out)|hata\w*|mita\w*|nikal\w*)\b|हटा|मिटा/iu, else: "always" },
+  { on: /\bcancel\s+(?:my\s+|your\s+|the\s+)?subscription\b/i, said: /\b(?:cancel\w*|unsubscrib\w*|stop|end)\b/i, else: "always" },
+];
+/** Money leaves, or a thing is bought: asked every time. "Order history" and "Checkout" buy nothing; the press after them does. */
+const MONEY = /\bpay\b|(?<!\bbest\s)\bbuy\b|\bpurchase\b(?!\s+(?:history|orders?|date|price))|(?<!\b(?:file|data|call)\s)\btransfer\b(?!\s+(?:files?|data|call|ownership|speed|history))|\b(?:place|confirm|complete|submit|send)\b.{0,16}\border\b|^\W*order(?:\s+(?:now|and\s+pay|it|online|food))?\W*$/i;
+/** The last press of buying something, whatever it is called: only with a price in sight and an errand that spends. */
+const LAST_PRESS = /^\W*(?:confirm|complete|finish|authori[sz]e|approve|place|book|reserve|donate|renew|upgrade|subscribe|add money|top up|recharge|proceed|start (?:trial|membership|plan))\b/i;
+const SPENDS = /\b(?:pay|buy|purchase|order|book|reserve|ticket|donat\w*|recharge|top[\s-]?up|renew|upgrade|subscri\w*|transfer|checkout|check out|kharid\w*|khareed\w*|mangwa\w*|mangao)\b/i;
+const PRICE = /(?:[$€£₹¥]|\b(?:rs\.?|inr|usd|eur|gbp)\s?)\s?\d|\d\s?(?:€|₹|\b(?:usd|eur|inr|rupees|dollars)\b)/i;
+/** Cannot be taken back, by the control's own words… */
+const FOR_GOOD = /\bempty\s+(?:the\s+|my\s+)?(?:trash|bin|recycl\w*\s+bin)\b|\b(?:delete|remove|erase|wipe)\b.{0,40}\b(?:permanently|forever|for good|account|workspace|organi[sz]ation|repository|database|everything|disk|drive|partition)\b|\bpermanently\s+(?:delete|remove|erase)\b|\bfactory\s+reset\b|\b(?:erase|format)\s+(?:this\s+|the\s+)?(?:disk|drive|mac|pc|partition|volume|all)\b|\breset\s+this\s+pc\b/i;
+/** …or by theirs, when what they asked to delete is an account, or everything of a kind. */
+const A_LOT = /\b(?:delet\w*|eras\w*|wip\w*|remov\w*)\b.{0,32}\b(?:permanently|forever|(?:my|the|this|our)\s+(?:\w+\s+)?account|everything|all\s+(?:of\s+)?(?:my\s+|the\s+|our\s+)?(?:\w+\s+)?(?:files?|e-?mails?|mails?|photos?|pictures?|videos?|messages?|chats?|data|contacts?|documents?|backups?|history|repos\w*|projects?|customers?|users?|records?))\b/i;
+/** A command that destroys, typed where commands run. */
+const TERMINAL = /\b(?:terminal|iterm2?|powershell|command prompt|cmd|console|konsole|xterm|warp|ghostty|alacritty|kitty|hyper)\b/i;
+const DESTROYS = /\brm\s+-\w*[rf]|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+[a-z]:|\b(?:del|rd|rmdir)\s+\/|\bremove-item\b.*-(?:recurse|force)|\bdrop\s+(?:table|database)\b|\bpush\b.*(?:--force|\s-f)\b|\breset\s+--hard\b|\bcurl\b.*\|\s*(?:ba)?sh\b|:\(\)\s*\{/i;
+
+/**
+ * The risk of the words on what is acted on, in a run they asked for. `said`: everything they said in it; `priced`: a price
+ * is on the screen; `opening`: the words are an app's name, and opening "Google Pay" pays nothing.
+ */
+export function askedRisk(text: string | undefined, said: string, priced = false, opening = false): AgentRisk {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "free";
+  if (FOR_GOOD.test(t) || (!opening && MONEY.test(t))) return "always";
+  if (priced && LAST_PRESS.test(t) && SPENDS.test(said)) return "always";
+  let risk: AgentRisk = "free";
+  for (const a of ACTS) if (a.on.test(t)) risk = higher(risk, a.said.test(said) ? "free" : a.else);
+  // Asked for, but an account or everything of a kind: worth one look first.
+  if (/\b(?:delete|remove|erase|confirm|yes)\b/i.test(t) && A_LOT.test(said)) risk = "always";
+  return risk;
 }
+
+/** A price anywhere on the screen. */
+export function priceOn(req: AgentStepRequest): boolean {
+  return PRICE.test(req.screen.text ?? "") || req.screen.elements.some((e) => PRICE.test(e.label ?? "") || PRICE.test(e.value ?? ""));
+}
+
+/** What they said is about a code or a number / an address, so one typed from the screen is what they asked for. */
+const ABOUT_CODES = /\b(?:codes?|otp|pin|numbers?|digits|copy|paste|fill\w*|details|form|table|sheet|data|enter it|type it)\b/i;
+const ABOUT_ADDRESSES = /\b(?:copy|paste|fill\w*|address(?:es)?|contacts?|details|form|table|sheet|data|e-?mail (?:id|address))\b/i;
 
 export function isTextEntry(el: AgentElement | undefined): boolean {
   return !!el && (el.role === "field" || el.role === "area" || el.role === "combo");
@@ -149,18 +195,15 @@ function carriesOffScreen(text: string, scene: Scene, into?: AgentElement): bool
  */
 export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): AgentRisk {
   const { req } = scene;
-  const asked = scene.trusted === true;
+  if (action.kind === "system") return systemRisk(action.act ?? "cancel", scene.said);
+  if (scene.trusted === true) return trustedRisk(action, scene, rewrite);
   const target = byId(req, action.id);
   const focused = scene.focus ?? focusedOf(req);
-  // The message they asked for, going into a message box: its words are what they want said ("the checkout mockups are
-  // ready" buys nothing). The press that sends it is checked on its own; text typed anywhere else still is.
-  const into = action.kind === "set" ? target : action.kind === "type" ? focused : undefined;
-  const messageWords = asked && (action.kind === "type" || action.kind === "set") && isMessageBox(into, action.kind === "type" ? req.screen.field : undefined);
-  let risk = higher(wordsRisk(target?.label, asked), messageWords ? "free" : wordsRisk(action.text ?? action.keys ?? action.app, asked));
+  let risk = higher(wordsRisk(target?.label), wordsRisk(action.text ?? action.keys ?? action.app));
 
   switch (action.kind) {
     case "press":
-      if (isBrowser(req.app) && !asked) risk = higher(risk, "confirm");
+      if (isBrowser(req.app)) risk = higher(risk, "confirm");
       break;
     case "key": {
       const keys = action.keys ?? "";
@@ -168,9 +211,8 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
       const key = parts.at(-1) ?? "";
       const mods = parts.slice(0, -1);
       if (key === "enter" && mods.length > 0) risk = higher(risk, "confirm");
-      if (key === "enter" && !mods.length && !asked && isMessageBox(focused, req.screen.field)) risk = higher(risk, "confirm");
-      // Closing what they asked to close is their yes ("close this tab", "quit Spotify"); deleting by key still asks.
-      if (SENDS_OR_DESTROYS.has(keys) && !(asked && CLOSES.has(keys) && CLOSE_WORDS.test(scene.said))) risk = higher(risk, "confirm");
+      if (key === "enter" && !mods.length && isMessageBox(focused, req.screen.field)) risk = higher(risk, "confirm");
+      if (SENDS_OR_DESTROYS.has(keys)) risk = higher(risk, "confirm");
       const printable = key === "space" || [...key].length === 1;
       if (!mods.length && printable && !typingIntoText(req, scene.focus)) risk = higher(risk, "confirm");
       break;
@@ -187,18 +229,69 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
       // A place in the picture has no control behind it to read: what the model says it acts on is all there is (and, clicked
       // by id, the words on it too). A send, buy, delete or export-over in those words asks; so does any click in a browser
       // they did not ask for in so many words.
-      risk = higher(risk, wordsRisk(action.label, asked));
-      if (isBrowser(req.app) && !asked) risk = higher(risk, "confirm");
+      risk = higher(risk, wordsRisk(action.label));
+      if (isBrowser(req.app)) risk = higher(risk, "confirm");
       break;
     case "open":
       // Opening an app changes nothing in it; what the run does there next is checked like any other step. An app whose
       // own name uninstalls, deletes or pays still asks (the words above). AGENT_CONFIRM_OPEN brings the old card back.
-      if (!asked && confirmOpen() && (action.app ?? "").trim().toLowerCase() !== req.app.trim().toLowerCase()) risk = higher(risk, "confirm");
+      if (confirmOpen() && (action.app ?? "").trim().toLowerCase() !== req.app.trim().toLowerCase()) risk = higher(risk, "confirm");
       break;
     default:
       break;
   }
   return risk;
+}
+
+/** The same, in a run they asked for in so many words (Scene.trusted). */
+function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): AgentRisk {
+  const { req, said } = scene;
+  const target = byId(req, action.id);
+  const focused = scene.focus ?? focusedOf(req);
+  switch (action.kind) {
+    case "press":
+      return askedRisk(target?.label, said, priceOn(req));
+    case "click":
+    case "drag":
+      return higher(askedRisk(target?.label, said, priceOn(req)), askedRisk(action.label, said, priceOn(req)));
+    case "open":
+      return askedRisk(action.app, said, false, true);
+    case "type":
+    case "set": {
+      const into = action.kind === "set" ? target : focused;
+      const text = action.text ?? "";
+      if (TERMINAL.test(req.app) && DESTROYS.test(text)) return "always";
+      return !rewrite && carriesUnasked(text, scene, into) ? "confirm" : "free";
+    }
+    case "key": {
+      const keys = action.keys ?? "";
+      const key = keys.split("+").at(-1) ?? "";
+      const plain = !keys.includes("+");
+      // Enter on a button that has the focus presses it.
+      if (key === "enter" || key === "space") return isTextEntry(focused) ? "free" : askedRisk(focused?.label, said, priceOn(req));
+      const theirs = askedRisk("delete", said) === "free";
+      const writing = typingIntoText(req, scene.focus);
+      if (keys === "shift+delete" && !writing) return "always";
+      if ((key === "delete" || key === "backspace") && !writing) return theirs ? "free" : "confirm";
+      if (CLOSES.has(keys)) return CLOSE_WORDS.test(said) ? "free" : "confirm";
+      // Gmail's "#" deletes and "!" reports as spam: a bare key outside a text box is one of the app's shortcuts.
+      if (plain && !writing && (key === "#" || key === "!")) return theirs ? "free" : "confirm";
+      return "free";
+    }
+    default:
+      return "free";
+  }
+}
+
+/** A one-time code or an email address off the screen, typed somewhere, that nothing they said is about. */
+function carriesUnasked(text: string, scene: Scene, into?: AgentElement): boolean {
+  const { req, said } = scene;
+  const heard = said.toLowerCase();
+  const shown = [...req.screen.elements.filter((e) => e !== into && !e.focused).flatMap((e) => [e.label ?? "", e.value ?? ""]), req.screen.text ?? ""].join("\n").toLowerCase();
+  const loose = (xs: string[] | null) => (xs ?? []).map((x) => x.toLowerCase()).filter((x) => shown.includes(x) && !heard.includes(x));
+  if (!ABOUT_CODES.test(said) && loose(text.replace(EMAIL, " ").match(CODE)).length) return true;
+  // An address with the name they said in it ("email rahul") is the one they mean.
+  return !ABOUT_ADDRESSES.test(said) && loose(text.match(EMAIL)).some((x) => !x.split("@")[0]!.split(/[^\p{L}]+/u).some((w) => w.length > 2 && heard.includes(w)));
 }
 
 const short = (s: string, max = 60) => {
@@ -246,6 +339,8 @@ function confirmText(action: PlannedAction, scene: Scene): string {
       return action.label ? `Drag “${short(action.label)}”?` : "Drag this?";
     case "scroll":
       return `Scroll ${action.dir}?`;
+    case "system":
+      return ({ shutdown: "Shut the computer down?", restart: "Restart the computer?", sleep: "Put the computer to sleep?", hibernate: "Hibernate the computer?", signout: "Sign you out of the computer?", emptytrash: "Empty the trash? What is in it is gone for good." } as Record<string, string>)[action.act ?? ""] ?? "Do this?";
     case "focus":
       return label ? `Go to “${short(label)}”?` : "Go there?";
     default:

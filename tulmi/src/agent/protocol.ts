@@ -54,7 +54,7 @@ export const LIMITS = {
   did: 160,
   note: 200,
   data: 5000,
-  capabilities: 8,
+  capabilities: 16,
   /** A long job's ledger (AgentJob). */
   jobGoal: 1000,
   jobPlan: 12,

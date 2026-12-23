@@ -15,14 +15,13 @@
  */
 import type { AgentFlow, AgentStepRequest } from "../../../shared/types/api.js";
 import { commandText, modeOf, wantsWords } from "./grammar.js";
-import { paysOrDeletes } from "./risk.js";
 
 /** The policies, from config (flowPolicy) or a test. */
 export interface FlowPolicy {
   /** Kinds of answer after which a conversation listens again: question, command, words, picture. */
   listenAfter: ReadonlySet<string>;
   idleMs: number;
-  /** A command with nothing that pays or deletes is their yes for its ordinary steps. */
+  /** A command is their yes for what it asks for: only money, what cannot be undone and what they did not ask for still ask (risk.ts). */
   trustCommands: boolean;
   /** Ask the device for a clip or a picture when the words want one. */
   media: boolean;
@@ -235,7 +234,8 @@ export function decideFlow(p: FlowPolicy, s: FlowInput): AgentFlow {
   const listen = p.listenAfter.has(kind);
   const flow: AgentFlow = { v: 1, afterAnswer: listen ? "listen" : "close" };
   if (listen) flow.idleMs = p.idleMs;
-  flow.trusted = p.trustCommands && s.mode === "do" && !paysOrDeletes(s.all);
+  // What they asked for is their yes. Money, what cannot be taken back and what they did not ask for still ask, step by step (risk.ts).
+  flow.trusted = p.trustCommands && s.mode === "do";
   // Only at a fresh question: once the run has acted, the screen is not the one the device pictured.
   const can = canShow(req);
   if (p.media && !s.media && !(req.history ?? []).some((t) => t.did)) {

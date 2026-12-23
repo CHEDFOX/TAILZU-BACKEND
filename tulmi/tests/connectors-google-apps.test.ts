@@ -111,8 +111,8 @@ async function setup(o: { connect?: AppId[]; level?: "look" | "draft" | "send"; 
     });
   }
   const call = (connector: string, tool: string, args: Record<string, unknown> = {}) => connectors.hub.call(user, connector, tool, args);
-  const use = (connector: string, tool: string, args: Record<string, unknown>, allowWrite = true) =>
-    connectors.tasks.use(user, "run_1", "said", { connector, tool, args }, { allowWrite });
+  const use = (connector: string, tool: string, args: Record<string, unknown>, more: { asked?: boolean; allowWrite?: boolean; run?: string } = {}) =>
+    connectors.tasks.use(user, more.run ?? "run_1", "said", { connector, tool, args }, { allowWrite: more.allowWrite ?? true, ...(more.asked ? { asked: true } : {}) });
   const risk = async (connector: string, tool: string, args: Record<string, unknown> = {}) =>
     connectors.hub.riskFor(user, connectors.hub.def(connector)!, { name: tool, inputSchema: {} }, args);
   return { g, store, connectors, user, call, use, risk };
@@ -293,6 +293,10 @@ describe("the risk of each tool", () => {
     const add = await use("google-tasks", "add_task", { title: "Gym", due: "tomorrow" });
     expect(add).toMatchObject({ kind: "approval", approval: { risk: "write", preview: 'Add the task "Gym" to Google Tasks, for Tomorrow' } });
     g.to("POST", "/tasks/v1/lists/@default/tasks", { json: { id: "t9" } });
+    // Ask's own command: added with no card. A delete still has one, and so has anything after another app's words were read.
+    expect(await use("google-tasks", "add_task", { title: "Gym" }, { asked: true, run: "run_2" })).toMatchObject({ kind: "result" });
+    expect(await use("google-tasks", "delete_task", { task: "gym" }, { asked: true, run: "run_3" })).toMatchObject({ kind: "approval" });
+    expect(await use("google-tasks", "add_task", { title: "Gym" }, { asked: true })).toMatchObject({ kind: "approval" });
     await store.upsertConnection(user, "google-tasks", { autoOk: ["delete_task", "add_task"] });
     expect(await use("google-tasks", "add_task", { title: "Gym" })).toMatchObject({ kind: "result" });
     expect(await use("google-tasks", "delete_task", { task: "gym" })).toMatchObject({ kind: "approval", approval: { risk: "destructive", preview: 'Delete the task "Gym" from Google Tasks' } });
@@ -737,10 +741,10 @@ describe("YouTube's search", () => {
   it("runs as a read, with nothing connected, on a question as well as a command, and opens through the run when it falls back", async () => {
     const withKey = await setup({ connect: [], youtubeKey: "yt-key" });
     withKey.g.to("GET", "/youtube/v3/search", FOUND);
-    expect(await withKey.use("youtube", "search_videos", { query: "rock" }, false)).toMatchObject({ kind: "result", text: expect.stringContaining(VIDEO) });
+    expect(await withKey.use("youtube", "search_videos", { query: "rock" }, { allowWrite: false })).toMatchObject({ kind: "result", text: expect.stringContaining(VIDEO) });
     const spent = await setup({ connect: [], youtubeKey: "yt-key" });
     spent.g.to("GET", "/youtube/v3/search", QUOTA);
-    expect(await spent.use("youtube", "search_videos", { query: "rock" }, false)).toMatchObject({ kind: "open", url: "https://www.youtube.com/results?search_query=rock" });
+    expect(await spent.use("youtube", "search_videos", { query: "rock" }, { allowWrite: false })).toMatchObject({ kind: "open", url: "https://www.youtube.com/results?search_query=rock" });
     expect(await withKey.risk("youtube", "search_videos")).toBe("read");
     // Not an app on the screens: nothing to connect.
     expect((await connectorList(withKey.connectors, withKey.user)).map((c) => c.id)).not.toContain("youtube");

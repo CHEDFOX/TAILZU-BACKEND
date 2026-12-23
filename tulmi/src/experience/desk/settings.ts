@@ -111,7 +111,11 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
       defRow("Start with the computer", say("d.auto"), sw("autoStart", "Start with the computer")),
       // Call Blip by voice (the desktop's dictation/wake listener): its own switch, off until they turn it on. Shown only
       // where the app has the listener and the server allows it (desktop.wakeReady: desktop.wake.allowed, in the app).
-      shownIf(defRow("Wake on your voice", say("d.wake"), sw("wake", "Wake on your voice")), { truthy: "desktop.wakeReady" }),
+      shownIf(defRow("Wake on your voice", stack([
+        text(say("d.wake"), "d-v"),
+        // On and not hearing (getting ready, no microphone): why, in the app's own words (desktop.wakeSays, main.js wakeSays).
+        { type: "Text", props: { cls: "d-margin", content: "" }, bind: { content: "desktop.wakeSays" }, visibleIf: { truthy: "desktop.wakeSays" } } as Node,
+      ], { gap: 4 }), sw("wake", "Wake on your voice")), { truthy: "desktop.wakeReady" }),
     ]),
 
     // ---- Privacy and data --------------------------------------------------

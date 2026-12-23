@@ -320,6 +320,9 @@ export function buildBootstrap(
           // This server says how a run goes (agent/flow.ts): the desktop leaves "a clip, a picture or the words" to it from the
           // first question on, not only once it has seen a flow event.
           ...(getConfig().AGENT_FLOW ? { "desktop.agent.flowFirst": true } : {}),
+          // "Hey Blip" on the apps out now: one call counted there as several false starts, and three of those stopped the listening
+          // for ten minutes. An app from this release on has its own count (desktop.wake.falseStarts) and does not read these.
+          "desktop.wake.restAfter": 60, "desktop.wake.restMs": 30000,
           // Nudj's notices on this computer while it is in use (the app
           // release, PLAN_V2_APP): only a build that shows them is told to.
           ...(opts.deskNotices === true && planOn("app") ? { "desktop.notices.enabled": true } : {}),

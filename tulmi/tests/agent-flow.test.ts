@@ -50,11 +50,12 @@ describe("the flow event", () => {
     expect(noPolicy.flow).toBeUndefined();
   });
 
-  it("a command is trusted unless it pays or deletes; a question never is", () => {
+  it("a command is their yes for what it asks for; a question never is", () => {
     const f = (said: string) => decideFlow(POLICY, { req: req(said, { flow: { v: 1 } }), said, first: said, mode: said.endsWith("?") ? "show" : "do", all: said, names: [], media: false });
     expect(f("open Chrome").trusted).toBe(true);
-    expect(f("delete this file").trusted).toBe(false);
-    expect(f("pay rahul 500").trusted).toBe(false);
+    // What still asks in these (the money, a thing deleted for good) asks at its own step: agent-rare-card.test.ts.
+    expect(f("delete this file").trusted).toBe(true);
+    expect(f("pay rahul 500").trusted).toBe(true);
     expect(f("where is export?").trusted).toBe(false);
   });
 
@@ -212,14 +213,14 @@ describe("trusted on the server's own risk", () => {
     expect(riskOf({ kind: "open", app: "Slack" }, t)).toBe("free");
     expect(riskOf({ kind: "open", app: "Slack" }, u)).toBe("free");
   });
-  it("the floors hold whatever: paying, deleting, signing out, the chords that close or quit", () => {
+  it("the floors hold whatever: paying, and what they did not ask for: deleting, signing out, closing", () => {
     const r = req("do it", { screen: { elements: [{ id: "e1", role: "button", label: "Delete account" }, { id: "e2", role: "button", label: "Sign out" }, { id: "e3", role: "button", label: "Pay now" }] } });
     const t = { req: r, said: "do it", trusted: true };
     expect(riskOf({ kind: "press", id: "e1" }, t)).toBe("always");
     expect(riskOf({ kind: "press", id: "e3" }, t)).toBe("always");
     expect(riskOf({ kind: "press", id: "e2" }, t)).toBe("confirm");
     expect(riskOf({ kind: "key", keys: "cmd+q" }, t)).toBe("confirm");
-    expect(riskOf({ kind: "key", keys: "cmd+enter" }, t)).toBe("confirm");
+    expect(riskOf({ kind: "key", keys: "cmd+enter" }, t)).toBe("free");
   });
   it("a trusted command's action comes out free from the step itself", async () => {
     const r = await step(req("open Slack", { flow: { v: 1 } }));

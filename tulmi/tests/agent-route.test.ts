@@ -384,10 +384,11 @@ describe("the free paths", () => {
   });
 
   it("an ambiguous label goes to the model", async () => {
+    // Asked back once to settle it itself (run.ts DECIDE); an ASK it makes again is one it cannot go on without.
     llm.plan = ["ASK Which Save?\n"];
     const elements = [...ELEMENTS, { id: "e8", role: "button", label: "Save", region: "tr" }, { id: "e9", role: "button", label: "Save", region: "b" }];
     const res = await post(step({ utterance: "click save", screen: { elements } }));
-    expect(streamCalls()).toHaveLength(1);
+    expect(streamCalls()).toHaveLength(2);
     expect(res.evs.at(-1)).toEqual({ t: "ask", text: "Which Save?" });
   });
 

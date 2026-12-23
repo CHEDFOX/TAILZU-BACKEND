@@ -501,6 +501,11 @@ describe("a known-good answer for each role", () => {
       // Read as lesson.ts reads it: each DRAW in the planner's grammar (LABEL BIG as a LABEL), the rest TITLE, SAY or CLEAR.
       reads: (t) => (t.split("\n").every((l) => /^(?:TITLE|SAY|CLEAR)\b/.test(l) || (l.startsWith("DRAW ") && parseDraw(l.slice(5).replace(/^LABEL\s+BIG\b/, "LABEL")))) ? t : null),
     },
+    ask_sketch: {
+      text: 'DRAW CIRCLE [350,350,300,300] COLOR orange FILL\nDRAW PATH (400,400) (360,260) (460,350) CLOSED\nSAY One cat, coming up.',
+      // Read as sketch.ts reads it: each DRAW in the planner's grammar once its colour is off the end.
+      reads: (t) => (t.split("\n").every((l) => /^(?:SAY|CLEAR)\b/.test(l) || (l.startsWith("DRAW ") && parseDraw(l.slice(5).replace(/\s+FILL$/, "").replace(/\s+COLOR \S+$/, "").replace(/^LABEL\s+BIG\b/, "LABEL")))) ? t : null),
+    },
     ask_look: {
       text: '{"about":true,"look":{"card":{"width":"wider","textOnly":true,"open":true}},"ack":"Wider, and just the words.","only":true}',
       reads: (t) => parseLook(t),

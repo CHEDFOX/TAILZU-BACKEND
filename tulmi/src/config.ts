@@ -566,6 +566,10 @@ const EnvSchema = z.object({
   AGENT_STUCK_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("medium"),
   /** How hard a lesson on the board (agent/lesson.ts) is thought through before it is written. */
   AGENT_LESSON_EFFORT: z.enum(["low", "medium", "high"]).default("medium"),
+  /** A drawing on their screen (agent/sketch.ts) thinks this much before it draws: a circle needs none and never reaches a model. */
+  AGENT_SKETCH_EFFORT: z.enum(["low", "medium", "high"]).default("low"),
+  /** A task of several parts, or a long one, thinks this much at its first move, where the whole way is worked out. */
+  AGENT_HARD_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("medium"),
   AGENT_THINK_STEPS: z.enum(["all", "first"]).default("all"),
   AGENT_THINK_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(25_000),
   /**

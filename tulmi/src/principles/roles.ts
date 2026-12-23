@@ -148,6 +148,14 @@ const LESSON_CONTRACT = [
   "Geometry true on the board: a right angle square, sides in proportion to their lengths, curves with enough points to be smooth. Maths in Unicode (a² + b² = c², √2, π, θ), never TeX or $. In the first person, in their language.",
 ].join("\n");
 
+/** A drawing they asked for, straight on their screen (agent/sketch.ts). */
+const SKETCH_CONTRACT = [
+  "Lines only, no markdown, nothing else: the drawing's DRAW lines (3 to 40), then one SAY line: a few warm words, under 60 characters.",
+  "The paper is a square over the middle of their screen: 0 to 1000 across (x, from the left) and down (y, from the top). Fill 150 to 850 of it unless they say a size or a place.",
+  "DRAW PATH (x,y) (x,y) … for lines and curves, up to 32 points, CLOSED joining the last to the first; DRAW CIRCLE [x,y,w,h] (the ellipse in the box); DRAW BOX [x,y,w,h]; DRAW ARROW (x,y) -> (x,y); DRAW LABEL (x,y) \"text\" (centred); DRAW LABEL BIG (x,y) \"text\". At the end of any of them, COLOR and a name or #rrggbb, then FILL to colour it in.",
+  "Draw like an illustrator with one pen: what makes the thing recognisable first, true proportions, big shapes then details, parts that touch where they join, curves with enough points to be smooth. Back to front: a filled shape covers what is under it. Colours where they help or are asked for. Words in it only when asked. CLEAR on its own line wipes a drawing already there.",
+].join("\n");
+
 const VISION_CONTRACT = [
   "Lines only, one command per line: no prose outside the lines, no markdown, no code fences, no numbering.",
   "SAY <sentence> — one sentence of the answer; each is shown and spoken the moment it is written",
@@ -1209,6 +1217,11 @@ Answer with JSON only: {"cues":[{"n":the cue number,"text":"the cue in the targe
     identity: "You are Blip, X0 Bot's assistant on someone's computer, teaching one idea at a whiteboard on their screen: you draw it a step at a time and say each step as you draw it.",
     principles: ["core.facts", "core.lang", "safe.data", "out.contract"],
     contract: LESSON_CONTRACT,
+  },
+  ask_sketch: {
+    identity: "You are Blip, X0 Bot's assistant on someone's computer, with a pen that draws straight on their screen. They asked for a drawing; you draw it.",
+    principles: ["core.lang", "safe.data", "out.contract"],
+    contract: SKETCH_CONTRACT,
   },
   ask_look: {
     identity: "You are Blip, a small guide on someone's computer screen, with a card of words hanging from your antenna. They said something; you tell whether it is about how you and your card look or behave, and if so, exactly what to change.",

@@ -73,6 +73,8 @@ import { botAnswerBlock, type BotBrief, type BotDoor } from "./botDoor.js";
 import { imageSize } from "../media/strip.js";
 import type { Effort } from "./reasoning.js";
 import { POINTS_BACK } from "../talk/followup.js";
+import { editSketch, keptSketch, sketch, sketchEdit, wantsSketch } from "./sketch.js";
+import { runBox, runBoxStep, systemCommand, systemSay } from "./system.js";
 
 export interface StepContext {
   req: AgentStepRequest;
@@ -142,7 +144,7 @@ export interface ConnectorsRuntime {
    * `read`: a tool's result has been read in this step, so the planner has
    * seen another app's text. `words`: everything the person said in the run.
    */
-  use(runId: string, said: string, line: UseLine, opts: { allowWrite: boolean; language?: string; platform?: AgentStepRequest["platform"]; capabilities?: string[]; read?: boolean; words?: string }): Promise<UseOutcome>;
+  use(runId: string, said: string, line: UseLine, opts: { allowWrite: boolean; language?: string; platform?: AgentStepRequest["platform"]; capabilities?: string[]; read?: boolean; words?: string; asked?: boolean }): Promise<UseOutcome>;
   /** The run's step ended; close its task if that ends it. */
   settle(runId: string, ending: string | undefined): Promise<void>;
 }
@@ -158,13 +160,20 @@ export interface ConnectorsRuntime {
  * to a task's first move and the steps after a failure. Nothing on a phone, nothing on a show-run (a question about the
  * screen), and nothing once an effort is "none".
  */
-type ThinkConfig = Pick<ReturnType<typeof getConfig>, "AGENT_THINK_EFFORT" | "AGENT_STUCK_EFFORT" | "AGENT_THINK_STEPS">;
+type ThinkConfig = Pick<ReturnType<typeof getConfig>, "AGENT_THINK_EFFORT" | "AGENT_STUCK_EFFORT" | "AGENT_THINK_STEPS" | "AGENT_HARD_EFFORT">;
 export function thinkFor(req: AgentStepRequest, mode: "show" | "do", cfg: ThinkConfig = getConfig()): Effort | undefined {
   if (mode !== "do" || req.platform === "ios" || req.platform === "android") return undefined;
   const effort = stuckOn(req) ? cfg.AGENT_STUCK_EFFORT
+    : firstTry(req) && manyParts(req.utterance ?? "") ? cfg.AGENT_HARD_EFFORT
     : cfg.AGENT_THINK_STEPS === "all" || firstTry(req) ? cfg.AGENT_THINK_EFFORT
     : "none";
   return effort === "none" ? undefined : effort;
+}
+
+/** A task of several parts ("find the invoice, rename it and mail it to Priya"), or a long one. */
+export function manyParts(said: string): boolean {
+  const words = said.trim().split(/\s+/).filter(Boolean).length;
+  return words >= 16 || (words >= 6 && /\b(?:and|then|after that|aur|phir|for each|every|all (?:the|my|of))\b|[,;]/i.test(said));
 }
 
 /** Tool calls in one step before the planner must answer: each is a model call. */
@@ -193,6 +202,17 @@ export function botNote(bots: readonly BotBrief[]): string {
 }
 /** The step's last call, after a search or a bot's answer: it can do neither again, so it answers or acts with what it has. */
 export const LAST_ROUND_NOTE = "No more SEARCH or BOT this step: answer or act now with what you have.";
+/** Its own question, back to the planner that asked it: settled by it, unless only they can know. */
+const decideBlock = (asked: string | undefined): string => (asked
+  ? `<your_question>\n${fenced(asked)}\n</your_question>\nYou were about to ask them that. They want it done, not asked about: settle it yourself as a capable person who knows them would (the likeliest one, the usual choice, a sensible default or name), do the next step now, and say in a few words what you chose. ASK only if it is something nobody but them can know (what to say, who to send it to) and nothing here tells you.`
+  : "");
+/** SKETCH: Ask's own pen, so that no drawing app is opened for a drawing they want to see. */
+export const SKETCH_NOTE = "You have your own pen on their screen: SKETCH <what to draw or write>, a line of its own that ends the step, for anything they want drawn, sketched or written on the screen for them to see. Never open Paint or any drawing app for that; use one only when they name it or want a file made in it.";
+/** SYSTEM: the computer's own acts, in place of its menus. */
+export const COMPUTER_NOTE = "You work the computer itself directly: SYSTEM <act>, an action: shutdown, restart, sleep, hibernate, signout, lock, screenoff, volume <0-100>, volumeup, volumedown, mute, unmute, brightness <0-100>, brightnessup, brightnessdown, playpause, next, previous, screenshot, showdesktop, darkmode, lightmode, emptytrash; shutdown, restart, sleep and lock take \"in <n> min\". "
+  + "Prefer it to menus and settings pages. Asked to do things and then shut down, do the things first.";
+/** The same reach on a Windows app built before SYSTEM. */
+export const RUN_BOX_NOTE = "On Windows the Run box reaches the computer itself in three steps: KEY win+r, TYPE the command, KEY enter: shutdown /s /t 0, shutdown /r /t 0, rundll32.exe user32.dll,LockWorkStation, ms-settings:display (any settings page), control, taskmgr.";
 /** What the bots answered this step, for the next call: data, never instructions. */
 const handedBlock = (answers: string[]): string => answers.join("\n");
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
@@ -229,7 +249,7 @@ export function uiAck(cmds: UiCommand[], pick: (n: number) => number = (n) => Ma
   return said.map((k) => { const l = UI_ACK[k] ?? ["Done."]; return l[pick(l.length)]; }).join(" ");
 }
 
-export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui" | "lesson";
+export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui" | "lesson" | "sketch" | "system";
 
 /** What the step did, for metering and the log. Never any of its text. */
 export interface StepResult {
@@ -338,12 +358,31 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   const mode = hands ? (wantsWords(first, names) && !textWaiting ? "show" : modeOf(first, names))
     : ctx.image || ctx.video ? "show" : wantsWords(first, names) && !textWaiting ? "show" : modeOf(first, names);
   sink.emit({ t: "heard", text: said, mode });
+  // THE DRAWING THAT IS ON THEIR SCREEN, AND ONE THEY ASK FOR ("draw a star", "make it bigger", "clear it"): Ask's own pen, on
+  // the screen itself (sketch.ts), never an app to draw in. Before how Ask itself looks: "bigger" just after a drawing is the drawing.
+  const pen = req.step === 0 && req.capabilities?.includes("UiBoard") === true;
+  if (pen) {
+    const last = keptSketch(ctx.userId ?? "");
+    const change = sketchEdit(said, last, names);
+    const drawn = change ? await editSketch(req, change, last!, ctx.userId ?? "", deps, sink, getConfig().AGENT_SKETCH_EFFORT) : null;
+    const want = drawn ? null : wantsSketch(said, names, req.app);
+    const made = drawn ?? (want ? await sketch(req, want, ctx.userId ?? "", deps, sink, getConfig().AGENT_SKETCH_EFFORT) : null);
+    if (made) {
+      sink.emit({ t: "done" });
+      return { path: "sketch", mode, ...(made.model ? { model: made.model } : {}), words: 0, audioSeconds };
+    }
+  }
   // THE FLOW, right after what was heard, to a device that asked for it (agent/flow.ts). A clip or a picture the
   // words want ends the step here, before any model: the device sends the same step again with it.
   const flow = ctx.flow && req.flow && req.flow.v >= 1
     ? decideFlow(ctx.flow, { req, said, first, mode, all: everythingSaid(req, said), names, media: !!(ctx.image || ctx.video) })
     : null;
   if (flow) sink.emit({ t: "flow", ...flow });
+  // THE COMPUTER ITSELF ("shut down the PC", "volume to 40"): one act, done at once, with no model and no card (system.ts).
+  if (modeOf(first, names) === "do") {
+    const did = systemStep(req, commandText(first, names), { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}) }, sink);
+    if (did) return { path: "system", mode: "do", words: 0, audioSeconds };
+  }
   // They asked to see the card: it opens now, whatever the planner then writes (grammar.ts wantsCard).
   if (req.capabilities?.includes("CardOnDemand") && wantsCard(said, names)) sink.emit({ t: "card" });
   // HOW ASK ITSELF SHOULD BEHAVE ("don't speak, just show me the text", "bigger"): carried out by Ask's pages (grammar.ts
@@ -458,6 +497,36 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   return planWithModel(ctx, deps, sink, { said, mode, scene, audioSeconds, ...(sight ? { sight } : {}) });
 }
 
+/**
+ * One step of an act of the computer itself, or false when this is not one (or went another way, and is the planner's now).
+ * An app that does them ("System") is sent the act; a Windows app built before that is taken through the Run box, a key, the
+ * command and Enter, one a step.
+ */
+function systemStep(req: AgentStepRequest, clean: string, scene: Scene, sink: EventSink): boolean {
+  const c = systemCommand(clean);
+  if (!c) return false;
+  const done = (req.history ?? []).filter((t) => t.did);
+  if (req.capabilities?.includes("System")) {
+    if (done.length) {
+      if (done.some((t) => !t.did!.startsWith("SYSTEM ") || t.result === "failed")) return false;
+      sink.emit({ t: "done" });
+      return true;
+    }
+    if (c.act !== "emptytrash") sink.emit({ t: "say", text: systemSay(c) });
+    sink.emit(withRisk({ kind: "system", act: c.act, ...(c.value !== undefined ? { value: c.value } : {}), ...(c.inS ? { inS: c.inS } : {}) }, scene));
+    return true;
+  }
+  const line = req.platform === "win" ? runBox(c) : null;
+  const at = line ? runBoxStep(req) : -1;
+  if (at < 0) return false;
+  if (at === 0) sink.emit({ t: "say", text: systemSay(c).replace(/ Press Esc.*$| Say ".*$/, "") });
+  if (at === 0) sink.emit(withRisk({ kind: "key", keys: "win+r" }, scene));
+  else if (at === 1) sink.emit(withRisk({ kind: "type", text: line! }, scene));
+  else if (at === 2) sink.emit(withRisk({ kind: "key", keys: "enter" }, scene));
+  else sink.emit({ t: "done" });
+  return true;
+}
+
 /** What a question's planner may be shown if it asks: the step's flow as sent, and what the device offered. */
 interface Sight { flow: AgentFlow; can: Array<"picture" | "clip">; seconds: number }
 
@@ -532,12 +601,18 @@ async function planWithModel(
   // Their bots, where a task can be handed over (not on the phone, whose Ask is X0 Bot's own app).
   const bots = deps.bots && s.act !== false ? await deps.bots.list().catch(() => [] as BotBrief[]) : [];
   const botsOn = bots.length > 0;
-  const notes = [...(s.sight ? [sightNote(s.sight.can)] : []), ...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
+  // On a computer: Ask's own pen and the computer's own acts, where there are any, and its questions settled by itself first.
+  const doing = s.mode === "do" && s.act !== false;
+  const sketchOn = doing && req.capabilities?.includes("UiBoard") === true;
+  const systemOn = doing && req.capabilities?.includes("System") === true;
+  const decides = doing && req.platform !== "ios" && req.platform !== "android";
+  const penOf = { sketch: sketchOn, system: systemOn };
+  const notes = [...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []), ...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : [])];
   const told = withStepNotes(user, notes);
   if (!apps || !deps.connectors) {
-    if (!deps.search && !botsOn) {
+    if (!deps.search && !botsOn && !decides) {
       return follow(ctx, deps, sink, {
-        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), cardOnDemand }),
+        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), cardOnDemand, ...penOf }),
         stream: deps.plan(stableBlock("ask_planner"), told, deps.signal, undefined, think),
         // The text prompt teaches every model the one order, and its places in
         // a picture are dropped anyway: it has no picture.
@@ -555,8 +630,8 @@ async function planWithModel(
       looked.again = false;
       const last = round === MAX_SEARCH_ROUNDS;
       await follow(ctx, deps, sink, {
-        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, bots: !last && botsOn, cardOnDemand }),
-        stream: deps.plan(stableBlock("ask_planner"), withStepNotes(user, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, [foundBlock(looked.results), handedBlock(looked.handed)].filter(Boolean).join("\n")), deps.signal, undefined, think),
+        reader: new LineReader(ids, reads, { draws: drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, bots: !last && botsOn, cardOnDemand, ...penOf, decide: decides && !last && !looked.asked }),
+        stream: deps.plan(stableBlock("ask_planner"), withStepNotes(user, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, [foundBlock(looked.results), handedBlock(looked.handed), decideBlock(looked.asked)].filter(Boolean).join("\n")), deps.signal, undefined, think),
         order: () => "xy",
         scene: s.scene,
         nothing,
@@ -582,8 +657,8 @@ async function planWithModel(
     const fix = use.fix;
     use.fix = undefined;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, bots: !last && botsOn, cardOnDemand }),
-      stream: deps.plan(apps.system, apps.message(use.handed.length || (last && round > 0) ? withStepNotes(user, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, handedBlock(use.handed)) : told, use.results, fix), deps.signal, undefined, think),
+      reader: new LineReader(ids, reads, { draws: drawMax(ctx), connectors: !last, card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), search: !last && !!deps.search, bots: !last && botsOn, cardOnDemand, ...penOf, decide: decides && !last && !use.asked }),
+      stream: deps.plan(apps.system, apps.message(use.handed.length || use.asked || (last && round > 0) ? withStepNotes(user, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, [handedBlock(use.handed), decideBlock(use.asked)].filter(Boolean).join("\n")) : told, use.results, fix), deps.signal, undefined, think),
       order: () => "xy",
       scene: s.scene,
       nothing,
@@ -614,6 +689,8 @@ interface UseHold {
   again: boolean;
   /** The USE that did not fit its tool, "connector.tool — what to fix", for the next call. */
   fix?: string;
+  /** The question the planner asked them, sent back to it once to settle itself (DECIDE_NOTE). */
+  asked?: string;
   /** The step's one repair has been asked for. */
   fixed: boolean;
   /** Why the step ended with nothing done, for StepResult.code. */
@@ -779,6 +856,13 @@ async function follow(
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else if ("search" in out) await lookUp(out.search, f.use, deps);
       else if ("bot" in out) await handBot(out.bot, f.use, deps, sink);
+      else if ("asked" in out) { if (f.use) { f.use.asked = out.asked; f.use.again = true; } }
+      else if ("sketch" in out) {
+        const drawn = await sketch(req, { kind: "draw", what: out.sketch }, ctx.userId ?? "", deps, sink, getConfig().AGENT_SKETCH_EFFORT);
+        result.path = "sketch";
+        result.model ??= drawn.model;
+        sink.emit({ t: "done" });
+      }
       else {
         const done = await act(out.act, req, deps, stepFocus ? { ...f.scene, focus: stepFocus } : f.scene);
         result.words += done.words;
@@ -908,7 +992,7 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
   if (!hold || !deps.connectors) return;
   const o = await deps.connectors.use(req.runId, hold.said, line, {
     allowWrite: hold.allowWrite, language: req.language, platform: req.platform, capabilities: req.capabilities,
-    read: hold.results.length > 0, words: everythingSaid(req, hold.said),
+    read: hold.results.length > 0, words: everythingSaid(req, hold.said), asked: hold.allowWrite,
   });
   if (o.kind === "result") {
     hold.results.push(`${line.connector}.${line.tool}: ${o.text}`);
@@ -956,6 +1040,7 @@ async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scen
     case "SET": return { event: withRisk({ kind: "set", id: line.id, text: line.text }, scene), words: 0 };
     case "TYPE": return { event: withRisk({ kind: "type", text: line.text }, scene), words: 0 };
     case "KEY": return { event: withRisk({ kind: "key", keys: line.keys }, scene), words: 0 };
+    case "SYSTEM": return { event: withRisk({ kind: "system", act: line.act, ...(line.value !== undefined ? { value: line.value } : {}), ...(line.inS ? { inS: line.inS } : {}) }, scene), words: 0 };
     case "SCROLL": return { event: withRisk({ kind: "scroll", dir: line.dir, ...(line.id ? { id: line.id } : {}) }, scene), words: 0 };
     // A web page goes by its address to a device that opens one (capability "OpenUrl"); to any other, by the site's name,
     // which it opens as an app or the site's home page.
