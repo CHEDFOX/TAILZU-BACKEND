@@ -102,7 +102,7 @@ export function actPartsOf(deps: BotsAreaDeps, parts: Pick<SpaceParts, "tasks" |
         return { risk: t.approval?.risk ?? "", approvalId: t.approval?.id ?? "", waiting: t.state === "waiting" && !!t.approval };
       },
       approve: (userId, taskId, approvalId) => c.tasks.approve(userId, taskId, approvalId),
-      deny: (userId, taskId) => c.tasks.deny(userId, taskId),
+      deny: (userId, taskId, approvalId) => c.tasks.deny(userId, taskId, approvalId),
     } : null,
     jobs: jobs && agent ? {
       async question(userId, jobId) {

@@ -216,7 +216,7 @@ describe("a yes to a change in an app", () => {
     expect([no.says().includes("Didn't go through. Ask X0 again."), no.says().includes("Done, you said yes"), no.has("Yes, do it")]).toEqual([true, false, false]);
     const deny = play(await tab(day));
     await deny.tap("No");
-    expect([bodies(deny.calls), deny.says().includes("You said no")]).toEqual([["POST /v1/tasks/t1/deny {}"], true]);
+    expect([bodies(deny.calls), deny.says().includes("You said no")]).toEqual([['POST /v1/tasks/t1/deny {"approvalId":"ap1"}'], true]);
   });
 
   it("answered first somewhere else, or too late, is an answer; one that did not arrive brings the buttons back", async () => {
@@ -328,6 +328,7 @@ describe("taking a row off the list", () => {
     await p.tap("Take this off the list", "Buy milk");
     expect([bodies(p.calls), p.says().includes("Buy milk"), p.says().includes("Send the fees")]).toEqual([['POST /v1/shell/activity/clear {"id":"todo:d1"}'], false, true]);
     await p.redraw(await list([FEES]));
+    await p.wait(500);
     // Edit is as they left it.
     expect([p.has("Take this off the list"), p.says().includes("Send the fees")]).toEqual([true, true]);
     await p.tap("Take this off the list");
@@ -336,6 +337,33 @@ describe("taking a row off the list", () => {
     await lost.tap("Edit");
     await lost.tap("Take this off the list");
     expect([lost.says().includes("Buy milk"), lost.toasts]).toEqual([true, ["Couldn't do that just now. Try again."]]);
+  });
+});
+
+describe("a double tap", () => {
+  it("on a cross takes one row off, and the next cross answers a moment later", async () => {
+    const todos = ["Wiring", "Paint", "Lamp"].map((title, i) => ({ id: `d${i}`, title, kind: "todo", doneAt: N - (i + 1) * H }));
+    const p = play(await draw(SCREENS.activityAll, { part: "earlier" }, { "GET /v1/botsapp/activities/all?part=earlier&tz=330": { part: "earlier", earlier: board({ work: { todos } }).earlier, missing: [] } }));
+    await p.tap("Edit");
+    await p.tap("Take this off the list", "Wiring");
+    await p.tap("Take this off the list", "Paint");
+    expect([p.says().includes("Wiring"), p.says().includes("Paint"), p.calls.length]).toEqual([false, true, 1]);
+    await p.wait(500);
+    await p.tap("Take this off the list", "Paint");
+    expect([p.says().includes("Paint"), p.calls.length]).toEqual([false, 2]);
+  });
+});
+
+describe("one kind of what was done", () => {
+  it("a kind that was chosen stays chosen when so few of it are left that it has no chip", async () => {
+    const made = (n: number) => Array.from({ length: n }, (_, i) => ({ slug: `b${i}`, name: `Helper ${i}`, createdAt: N - (i + 1) * 30 * H }));
+    const ticked = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, title: `Errand ${i}`, kind: "todo", doneAt: N - (i + 1) * H }));
+    const list = (bots: number) => draw(SCREENS.activityAll, { part: "earlier" }, { "GET /v1/botsapp/activities/all?part=earlier&tz=330": { part: "earlier", earlier: board({ work: { todos: ticked(12), made: made(bots) } }).earlier, missing: [] } });
+    const p = play(await list(3));
+    await p.tap("Made");
+    expect([p.says().includes("Helper 0"), p.says().includes("Errand 0")]).toEqual([true, false]);
+    await p.redraw(await list(2));
+    expect([p.says().includes("Helper 0"), p.says().includes("Helper 1"), p.says().includes("Errand 0")]).toEqual([true, true, false]);
   });
 });
 

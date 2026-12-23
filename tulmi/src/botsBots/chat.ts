@@ -254,6 +254,11 @@ function turnOf(r: ChatTurnRow): ChatTurn {
   };
 }
 
+let shared: BotChat | null = null;
+/** The server's one, for what is read outside the bots area (the evening's count, routes/bots/botsYou.ts). */
+export const setTalkChat = (c: BotChat | null): void => { shared = c; };
+export const talkChat = (): BotChat | null => shared;
+
 export class BotChat {
   constructor(
     private readonly bots: Bots,
@@ -281,6 +286,14 @@ export class BotChat {
   async recent(userId: string, slug: string, limit = 30): Promise<ChatTurn[]> {
     const rows = await this.turns.select({ user_id: userId, bot: slug }, { order: "at_ms", desc: true, limit: Math.max(1, Math.min(limit, CHAT_KEEP)) });
     return rows.map(turnOf).reverse();
+  }
+
+  /** The latest turns of every chat but this one, each chat's oldest first: what was asked for there (Activities). */
+  async elsewhere(userId: string, slug: string, limit = CHAT_KEEP): Promise<Array<{ bot: string; turns: ChatTurn[] }>> {
+    const rows = await this.turns.select({ user_id: userId }, { order: "at_ms", desc: true, limit: Math.max(1, Math.min(limit, 2 * CHAT_KEEP)) });
+    const by = new Map<string, ChatTurn[]>();
+    for (const r of rows.reverse()) if (r.bot !== slug) by.set(r.bot, [...(by.get(r.bot) ?? []), turnOf(r)]);
+    return [...by].map(([bot, turns]) => ({ bot, turns }));
   }
 
   /** `attached`: what the person's spaces shared with this bot (shared.ts forBot), read as data. */

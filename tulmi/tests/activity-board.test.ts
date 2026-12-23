@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { ASKED_MS, boardOf, comingFirst, doneToday, EARLIER_DAYS, foldDays, type Board } from "../src/botsBots/activityBoard.js";
 import { planFrom, type PlanInput, type PlanItem, type PlanTodo } from "../src/botsBots/activityPlan.js";
-import type { WorkItem } from "../src/botsBots/activityWork.js";
+import { workFrom, type WorkItem } from "../src/botsBots/activityWork.js";
 import { lineText, phraseText, w } from "../src/experience/say.js";
 
 const IST = 330;
@@ -23,6 +23,23 @@ const plan = (o: Partial<PlanInput> = {}): PlanItem[] => planFrom({ now: N, tz: 
 const said = (l: ReadonlyArray<Pick<PlanItem, "id" | "title" | "line" | "when">>): string[] => l.map((x) => `${x.id} | ${x.title} | ${lineText(x.line)} | ${x.when ? phraseText(x.when) : ""}`);
 const todo = (id: string, title: string, o: Partial<PlanTodo> = {}): PlanTodo => ({ id, title, due: null, at: null, done: false, fixed: false, ...o });
 const event = (id: string, title: string, start: number, o: object = {}) => ({ id, seriesId: id, title, start, end: start + H, allDay: false, day: new Date(start + IST * MIN).toISOString().slice(0, 10), repeat: "", fixed: false, ...o });
+
+describe("a bill of the plan that was paid by asking Talk", () => {
+  const LINK = "upi://pay?pa=ravi@okaxis&pn=Ravi%20Kumar&tn=rent";
+  const rent = (o: Partial<PlanTodo> = {}) => plan({ todos: [todo("k1", "Rent", { kind: "due", due: "2026-10-28", payee: "Ravi Kumar", ...o })] });
+  const asked = workFrom({ now: N, tz: IST, look, turns: [{ id: "c1", role: "bot", text: "", at: N - H, opens: [], approvals: [], paise: 0, did: { upi: LINK } }] });
+  const receipt = (at: number) => workFrom({ now: N, tz: IST, look, events: [{ id: "e1", kind: "paid", bot: "tailzu", title: "Rent", payee: "Ravi Kumar", amountPaise: 0, paise: 0, at }] as never });
+  const rows = (work: ReturnType<typeof workFrom>, p = rent()) => { const b = boardOf(work, p, { now: N, tz: IST }); return [b.needs.map((x) => `${x.id} ${x.plan?.[0]?.pay ?? ""}`.trim()), b.coming.map((x) => x.id), b.earlier.map((x) => x.id)]; };
+  it("is one row while it waits, with Talk's link to pay it, and none once they said they paid", () => {
+    expect(rows(asked)).toEqual([[`todo:k1 ${LINK.replace("&tn", "&cu=INR&tn")}`], [], []]);
+    expect(rows(receipt(N - H))).toEqual([[], [], ["pay:e1"]]);
+  });
+  it("last week's payment answers nothing, nor does one to somebody else; not due yet, the payment asked for stands by itself", () => {
+    expect(rows(receipt(N - 6 * 24 * H))[0]).toEqual(["todo:k1"]);
+    expect(rows(receipt(N - H), rent({ payee: "Meena" }))[0]).toEqual(["todo:k1"]);
+    expect(rows(asked, rent({ due: "2026-10-31" }))).toEqual([["upi:c1"], ["todo:k1"], []]);
+  });
+});
 
 describe("what is coming", () => {
   it("late first with the newest of them on top, then by time, no day after, paused last", () => {

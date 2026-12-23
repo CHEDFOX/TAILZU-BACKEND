@@ -143,7 +143,7 @@ export interface ActParts {
   approvals: {
     risk(userId: string, taskId: string): Promise<{ risk: string; approvalId: string; waiting: boolean } | null>;
     approve(userId: string, taskId: string, approvalId?: string): Promise<{ status: string; error?: { message?: string } }>;
-    deny(userId: string, taskId: string): Promise<{ status: string }>;
+    deny(userId: string, taskId: string, approvalId?: string): Promise<{ status: string }>;
   } | null;
   /**
    * Nudj (botsBots/planEase.ts): which buttons its items have and what a widget needs to press one (`scope`; null: no such button),
@@ -291,7 +291,7 @@ export class QuickActs {
         if (!now.waiting || (item.approvalId && item.approvalId !== now.approvalId)) return no(409, "not_waiting", "That was already answered.");
         if (!policy.inPlaceRisks.includes(now.risk)) return no(403, "open_app", "Open X0 to answer this one.");
         if (action === "no") {
-          const r = await a.deny(userId, item.taskId);
+          const r = await a.deny(userId, item.taskId, item.approvalId ?? now.approvalId);
           return r.status === "ok" ? ok("done") : r.status === "not_waiting" ? no(409, "not_waiting", "That was already answered.") : no(404, "not_found", "That isn't there any more.");
         }
         const r = await a.approve(userId, item.taskId, item.approvalId ?? now.approvalId);

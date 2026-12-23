@@ -60,6 +60,7 @@ import { focusHolding, planPrefs } from "../../botsBots/planPrefs.js";
 import { doneToday } from "../../botsBots/activityBoard.js";
 import { readActivity } from "../../botsBots/activityRead.js";
 import { callsOn, followOn } from "../../botsBots/planSwitch.js";
+import { talkChat } from "../../botsBots/chat.js";
 import { planFollows } from "../../botsBots/planFollow.js";
 import { followChannels, phoneReady } from "../../botsBots/planFollowChannels.js";
 import { youStore } from "../../you/store.js";
@@ -114,7 +115,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
    * person (their mail, Xode's schedules): nobody is signed in here. A to-do that is late is theirs to do whenever they like; a line every evening about it nags.
    */
   const count: DayCount = async (userId, { now, tz }) => {
-    const { work, board } = await readActivity(deps, { chat: null }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
+    const { work, board } = await readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
     return { done: doneToday(work, now, tz), needs: board.needs.filter((x) => x.kind !== "late").length };
   };
   const stopSummaries = startSummaries({ spending, count, log: app.log });

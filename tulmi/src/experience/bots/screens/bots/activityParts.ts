@@ -643,7 +643,7 @@ function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?
       if (!x.approval) return null;
       const say = (yes: boolean): Press => (yes
         ? { method: "POST", path: `/v1/tasks/${enc(x.ref)}/approve`, body: { approvalId: x.approval }, said: "Done, you said yes", no: "Didn't go through. Ask X0 again." }
-        : { method: "POST", path: `/v1/tasks/${enc(x.ref)}/deny`, body: {}, said: "You said no" });
+        : { method: "POST", path: `/v1/tasks/${enc(x.ref)}/deny`, body: { approvalId: x.approval }, said: "You said no" });
       return { under: [
         ...(x.ask ? [asked(x.ask)] : []),
         ...controls(a, id, [{ words: "Yes, do it", primary: true, press: say(true) }, { words: "No", press: say(false) }]),

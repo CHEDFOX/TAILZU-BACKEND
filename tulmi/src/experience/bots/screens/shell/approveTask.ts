@@ -58,7 +58,7 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   const said = (words: string, tone?: "error"): ActionRef => seq(toast(words, tone), leave(ctx));
   const send = (yes: boolean): ActionRef => iff({ falsy: "sent" }, seq(
     setState("sent", true),
-    call("POST", `/v1/tasks/${enc(t.id)}/${yes ? "approve" : "deny"}`, yes ? { approvalId: a.id } : undefined, {
+    call("POST", `/v1/tasks/${enc(t.id)}/${yes ? "approve" : "deny"}`, { approvalId: a.id }, {
       ok: yes ? iff({ truthy: "ans.ok" }, said("Done"), said("It didn't go through. Ask X0 again.", "error")) : said("Left it"), fail: "missed",
       ...(yes ? { assignTo: "ans" } : {}), ...asItIs(ctx),
     }),
@@ -83,7 +83,8 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   const asked = verbatim(desk ? title(what) : text(what, { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 }));
   const question = desk
     ? row([blip("needs", 84), col([asked, until], { gap: 6, flexShrink: 1 })], { gap: 18 })
-    : col([blip("needs", 140), sectionLabel("Needs you"), asked, until], { gap: 6 });
+    // No drawing on a phone: on a small one it leaves a yes in sight and what it is a yes to below the edge.
+    : col([sectionLabel("Needs you"), asked, until], { gap: 6 });
 
   const fine = saying(meta("", { size: 13, lineHeight: 18, ...(desk ? {} : { align: "center" as const }) }), [
     onceOnly(a) ? w("After a yes, X0 won't ask again for this kind of change in {app}.", { app }) : w("{bot} does only this, once.", { bot: nameOf(ctx, slug) }),

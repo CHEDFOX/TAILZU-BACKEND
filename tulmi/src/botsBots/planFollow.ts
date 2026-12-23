@@ -1420,6 +1420,21 @@ export class PlanFollows {
   }
 
   /** Activity: someone else said done, someone couldn't do it, a must-not-miss item nobody did. */
+  /**
+   * Missed calls, a followed item's one by the item itself: its ring names the climb ("pf:<follow>:<n>") and says the lock screen's words ("Reminder" for
+   * a medicine), so Activities would have it as a thing of its own. Gone once the thing is done.
+   */
+  async missedOf<T extends { item: string; line: string }>(userId: string, calls: readonly T[]): Promise<T[]> {
+    const out: T[] = [];
+    for (const c of calls) {
+      const it = parseItem(c.item);
+      const f = it?.kind === "pf" ? (await this.stores.follows.select({ id: it.followId }, { limit: 1 }).catch(() => []))[0] ?? null : null;
+      if (!f) out.push(c);
+      else if (f.state !== "done") out.push({ ...c, line: f.title, ...(f.user_id === userId ? { item: f.item } : {}) });
+    }
+    return out;
+  }
+
   async activitySince(userId: string, since: number): Promise<FeedFollowRow[]> {
     if (!followOn()) return [];
     const out: FeedFollowRow[] = [];

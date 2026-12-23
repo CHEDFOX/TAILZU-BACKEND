@@ -19,7 +19,7 @@
  */
 import type { Bots } from "../bots/index.js";
 import type { Connectors } from "../connectors/index.js";
-import { BotChat } from "./chat.js";
+import { BotChat, setTalkChat } from "./chat.js";
 import { Sessions, setSessions } from "./sessions.js";
 import { BotMaker } from "./maker.js";
 import { PlanDays, type PlanReader } from "./plan.js";
@@ -85,8 +85,10 @@ export function botsAreaParts(o: {
   setPlanEase(ease);
   const seen = new Sessions(now);
   setSessions(seen);
+  const chat = o.bots ? new BotChat(o.bots, now, undefined, seen) : null;
+  setTalkChat(chat);
   return {
-    chat: o.bots ? new BotChat(o.bots, now, undefined, seen) : null,
+    chat,
     sessions: seen,
     maker: o.bots ? new BotMaker(o.bots, now) : null,
     shop: o.bots ? new BotShop(o.bots, appName, now) : null,

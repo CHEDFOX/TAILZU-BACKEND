@@ -111,7 +111,9 @@ function pictureBody(a: At, one: WorkOne, d: ActivityOneData): Node[] {
     ? [{ words: "Download", primary: true, to: { kind: "download", url, filename: name } as ActionSpec }, { words: "Copy link", to: { kind: "copyText", text: url, message: "Link copied" } }]
     // The phone's share sheet with the picture itself in it, where the build can fetch it; else its link.
     : ctx.can.has(MEDIA_SAVE_CAPABILITY) ? [{ words: "Share", primary: true, to: save("files") }, { words: "Save to Photos", to: save("photos") }]
-      : [{ words: "Share", primary: true, to: { kind: "share", url, title: item.title } as ActionSpec }];
+      : [{ words: "Share", primary: true,
+        // On Android a share carries its words and drops its link, so there the link is the words.
+        to: { kind: "share", url, title: item.title, ...(ctx.platform === "android" ? { text: url } : {}) } as ActionSpec }];
   const build: Control[] = d.scene ? [{ words: "See it in 3D", to: open(SCREENS.cinemaScene, { s: d.scene }) }]
     : d.can3d ? [{ words: "Make it 3D", press: { method: "POST", path: SCENES, body: { picture: item.ref }, said: "Building it in 3D. A few minutes in all" } }] : [];
   return [
@@ -195,7 +197,8 @@ export function activityOnePage(ctx: BotsCtx, d: ActivityOneData | undefined): R
       call("POST", "/v1/shell/activity/clear", { id: item.id }, { ok: seq(toast("Hidden"), leave(ctx)), fail: toast("Couldn't do that just now. Try again.", true), ...asItIs(ctx) }))] : []),
   ];
   return page(ctx, {
-    back: true, title: item.title, nav: "activity", state: pressState(rev), actions: pressActions(ctx), gap: 18,
+    // Never the thing's own name: every screen's title goes to the translator.
+    back: true, title: "Activities", nav: "activity", state: pressState(rev), actions: pressActions(ctx), gap: 18,
     body: isDesk(ctx) ? [col(body, { gap: 20, maxWidth: 640, width: "100%" })] : body,
   });
 }

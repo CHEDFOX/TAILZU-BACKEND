@@ -29,7 +29,6 @@ import type { Level, Policy, Risk } from "./risk.js";
 import type { NeedsWords } from "../widgets/botWords.js";
 
 export type TaskState = "running" | "waiting" | "done" | "failed" | "cancelled";
-const TERMINAL_STATES: readonly TaskState[] = ["done", "failed", "cancelled"];
 /** The steps a task keeps, the newest. */
 export const TASK_STEPS_MAX = 30;
 /** Tasks the sweeper closes in one pass. */
@@ -151,11 +150,12 @@ export interface ConnectorStore {
   createTask(userId: string, t: { runId?: string; title: string }): Promise<Task>;
   getTask(userId: string, id: string): Promise<Task | null>;
   /** The newest task of this run that has not finished. */
+  /** The run's newest task that is under way and was never asked about. */
   openTaskForRun(userId: string, runId: string): Promise<Task | null>;
   listTasks(userId: string, limit: number): Promise<Task[]>;
   updateTask(userId: string, id: string, patch: TaskPatch): Promise<Task | null>;
-  /** waiting -> running, once, for whoever gets there first. Null for everyone else. */
-  claimWaiting(userId: string, id: string): Promise<Task | null>;
+  /** waiting -> running, once, for whoever gets there first, and only while it still waits for this approval. Null for everyone else. */
+  claimWaiting(userId: string, id: string, approvalId: string): Promise<Task | null>;
   addAudit(row: AuditRow): Promise<void>;
   listAudit(userId: string, taskId: string): Promise<AuditRow[]>;
   /** This person's own apps, oldest first. */
@@ -225,7 +225,7 @@ export class MemoryConnectorStore implements ConnectorStore {
   }
   async openTaskForRun(userId: string, runId: string) {
     const open = [...this.tasks.values()]
-      .filter((t) => t.userId === userId && t.runId === runId && !TERMINAL_STATES.includes(t.state))
+      .filter((t) => t.userId === userId && t.runId === runId && t.state === "running" && !t.approval)
       .sort((a, b) => b.createdAt - a.createdAt)[0];
     return open ? structuredClone(open) : null;
   }
@@ -242,9 +242,9 @@ export class MemoryConnectorStore implements ConnectorStore {
     Object.assign(t, structuredClone(patch), { updatedAt: Date.now() });
     return structuredClone(t);
   }
-  async claimWaiting(userId: string, id: string) {
+  async claimWaiting(userId: string, id: string, approvalId: string) {
     const t = this.tasks.get(id);
-    if (!t || t.userId !== userId || t.state !== "waiting") return null;
+    if (!t || t.userId !== userId || t.state !== "waiting" || t.approval?.id !== approvalId) return null;
     t.state = "running";
     t.updatedAt = Date.now();
     return structuredClone(t);
@@ -394,7 +394,7 @@ export class SupabaseConnectorStore implements ConnectorStore {
   }
   async openTaskForRun(userId: string, runId: string) {
     const rows = ok(await this.sb.from("assistant_tasks").select("*").eq("user_id", this.who(userId)).eq("run_id", runId)
-      .in("state", ["running", "waiting"]).order("created_at", { ascending: false }).limit(1).returns<TaskRow[]>());
+      .eq("state", "running").is("approval", null).order("created_at", { ascending: false }).limit(1).returns<TaskRow[]>());
     return rows?.[0] ? taskOf(rows[0]) : null;
   }
   async listTasks(userId: string, limit: number) {
@@ -408,10 +408,10 @@ export class SupabaseConnectorStore implements ConnectorStore {
       .eq("user_id", this.who(userId)).eq("id", id).select("*").maybeSingle<TaskRow>());
     return r ? taskOf(r) : null;
   }
-  async claimWaiting(userId: string, id: string) {
+  async claimWaiting(userId: string, id: string, approvalId: string) {
     if (!UUID.test(id)) return null;
     const r = ok(await this.sb.from("assistant_tasks").update({ state: "running", updated_at: iso(Date.now()) })
-      .eq("user_id", this.who(userId)).eq("id", id).eq("state", "waiting").select("*").maybeSingle<TaskRow>());
+      .eq("user_id", this.who(userId)).eq("id", id).eq("state", "waiting").eq("approval->>id", approvalId).select("*").maybeSingle<TaskRow>());
     return r ? taskOf(r) : null;
   }
   async addAudit(row: AuditRow) {

@@ -70,14 +70,23 @@ const timeOnly = (p: PlanItem): Phrase | null => {
 /** The state key that says a row was taken off: a key of the page's own, so it holds while the list is drawn again without it. */
 const offPath = (id: string): string => `x_${id.replace(/[^A-Za-z0-9_-]+/g, "_")}`;
 
+const HELD = "cross_held", TWICE_MS = 400;
+
 /** The cross in a row's time's place, while the list is being edited. */
 function cross(ctx: BotsCtx, id: string): Node {
   const path = offPath(id);
-  return labelled(box([icon("close", { size: 18, color: C.ink })], { width: 48, minHeight: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 }, seq(
-    // Gone at once, and back if it could not be taken off after all.
-    setState(path, true),
-    call("POST", "/v1/shell/activity/clear", { id }, { fail: seq(setState(path, false), toast("Couldn't do that just now. Try again.", true)), ...asItIs(ctx) }),
-  )), "Take this off the list");
+  return labelled(box([icon("close", { size: 18, color: C.ink })], { width: 48, minHeight: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 }, {
+    // The row goes at once and the next one's cross slides under the thumb: the second tap of a double tap is not for that one.
+    kind: "condition", if: { falsy: HELD }, then: seq(
+      setState(HELD, true),
+      // Gone at once, and back if it could not be taken off after all.
+      setState(path, true),
+      { kind: "parallel", actions: [
+        seq({ kind: "delay", ms: TWICE_MS }, setState(HELD, false)),
+        call("POST", "/v1/shell/activity/clear", { id }, { fail: seq(setState(path, false), toast("Couldn't do that just now. Try again.", true)), ...asItIs(ctx) }),
+      ] },
+    ),
+  }), "Take this off the list");
 }
 
 function comingBody(ctx: BotsCtx, list: readonly PlanItem[], rev: string): Node[] {
@@ -113,11 +122,11 @@ function earlierBody(ctx: BotsCtx, list: readonly WorkItem[], rev: string): Node
 
   const desk = isDesk(ctx);
   const kinds = kindsOf(list, desk ? KINDS.length : CHIPS.phone);
-  const offered = new Set<string>(kinds.map((k) => k.value));
-  // A row is there until it is taken off, and while its kind (or all of them) is chosen. With no chips nothing is ever chosen.
+  // A row is there until it is taken off, and while its kind (or all of them) is chosen: chosen stays chosen, also when the page is drawn again and there
+  // are too few of it left for a chip. With no chips nothing was ever chosen.
   const there = (x: WorkItem): Condition => {
     const on: Condition = { falsy: offPath(x.id) };
-    return kinds.length ? { all: [on, { in: ["kind", offered.has(x.group) ? ["", x.group] : [""]] }] } : on;
+    return { all: [on, { in: ["kind", ["", x.group]] }] };
   };
   const choose = kinds.length ? [chips([{ label: "All", value: "" }, ...kinds.map((k) => ({ label: k.label, value: k.value as string }))], "kind")] : [];
   let pictures = PICTURES;

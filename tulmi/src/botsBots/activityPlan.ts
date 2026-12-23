@@ -29,7 +29,7 @@ import { SCREENS } from "../experience/bots/ids.js";
 import { v, w, type Line, type Phrase } from "../experience/say.js";
 import type { FeedOpen } from "../shell/feed.js";
 import { DAY, dayKey, daySaid, MIN, timeSaid } from "./activityWhen.js";
-import { named, trim, type ActivityBot } from "./activityWork.js";
+import { CALL_LATE_MS, named, owedKey, trim, type ActivityBot } from "./activityWork.js";
 
 export type PlanKind = "todo" | "event" | "meeting" | "mail" | "trip" | "routine" | "code";
 
@@ -69,6 +69,8 @@ export interface PlanItem {
   given?: true;
   /** A bill's own way to be paid (a upi:// link or the biller's page), when there is a safe one. */
   pay?: string;
+  /** What for and to whom (activityWork.ts owedKey): a payment asked for or made in Talk is this one. */
+  owed?: string;
   /** Where its own page is. */
   open?: FeedOpen;
   /** What it is about, as other records name it (widgets/items.ts: "pt:<taskId>", "pe:<eventRef>"). */
@@ -168,11 +170,12 @@ export function planFrom(input: PlanInput): PlanItem[] {
       id: `todo:${t.id}`, kind: "todo", ref: t.id, title: named(t.title), ...(over ? {} : timed != null ? { when: timeSaid(timed, now, tz) } : day ? { when: daySaid(day, now, tz) } : {}),
       line: off ? [w("Put off"), ...(kind === "todo" ? [] : line)] : line, at: over ? null : timed ?? (day ? midnight(day) : null), day: over ? null : day, bot: bot("plan"), state: late ? "late" : "on", task: kind,
       about: `pt:${t.id}`, ...(t.snoozes ? { snoozes: t.snoozes } : {}), ...(off ? { off: true as const } : {}), ...(t.fixed ? { fixed: true } : {}), ...(t.fixed && t.spaceId ? { given: true as const } : {}),
-      ...(kind === "due" && t.payLink ? { pay: t.payLink } : {}), open: { screenId: SCREENS.planItem, params: { kind: "task", id: t.id } },
+      ...(kind === "due" && t.payLink ? { pay: t.payLink } : {}), ...(kind === "due" && t.payee ? { owed: owedKey(t.title, t.payee) } : {}), open: { screenId: SCREENS.planItem, params: { kind: "task", id: t.id } },
     });
   }
 
-  const calls = input.meetings.filter((m) => m.status === "scheduled");
+  // Half an hour past its time with no word that it began, it is not coming any more (activityWork.ts says what became of it).
+  const calls = input.meetings.filter((m) => m.status === "scheduled" && !(m.joinAt != null && now - m.joinAt > CALL_LATE_MS));
   for (const m of calls) {
     out.push({
       id: `meeting:${m.id}`, kind: "meeting", ref: m.id, ...nameOr(m.title, "A meeting"), when: m.joinAt != null ? timeSaid(m.joinAt, now, tz) : w("When it starts"),

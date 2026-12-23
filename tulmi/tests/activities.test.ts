@@ -47,7 +47,7 @@ beforeEach(() => {
 const ROUTINE = { id: "r1", bot: { slug: "tailzu", name: "X0" }, task: "Sum up my week", when: "every Friday at 5 pm", status: "on", next: { at: Date.now() + D, words: "" }, last: { at: Date.now() - H, status: "done", text: "Nine of eleven done." } };
 interface Rig { routines?: unknown[] | Error; tasks?: Task[]; jobs?: unknown[] | Error; schedules?: unknown[] | number; mail?: (() => Promise<unknown>) | number }
 
-async function served(o: Rig = {}): Promise<{ app: FastifyInstance; chat: NonNullable<ReturnType<typeof botsAreaParts>["chat"]> }> {
+async function served(o: Rig = {}): Promise<{ app: FastifyInstance; chat: NonNullable<ReturnType<typeof botsAreaParts>["chat"]>; trips: ReturnType<typeof botsAreaParts>["trips"] }> {
   const app = Fastify();
   app.get("/v1/code/schedules", async (_q, reply) => (Array.isArray(o.schedules) ? { schedules: o.schedules } : reply.code(o.schedules ?? 404).send({ code: "schedules_off" })));
   if (o.mail !== undefined) app.get("/v1/mail/overview", async (_q, reply) => (typeof o.mail === "number" ? reply.code(o.mail).send({}) : (o.mail as () => Promise<unknown>)()));
@@ -59,7 +59,7 @@ async function served(o: Rig = {}): Promise<{ app: FastifyInstance; chat: NonNul
   const parts = botsAreaParts({ bots, connectors: null });
   registerActivitiesRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, bots, code: null, jobs, connectors, media: null, artifacts: null, routines }, { chat: parts.chat, trips: parts.trips });
   await app.ready();
-  return { app, chat: parts.chat! };
+  return { app, chat: parts.chat!, trips: parts.trips };
 }
 const get = async <T,>(app: FastifyInstance, url: string, who = U): Promise<T> => (await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${who}` } })).json() as T;
 const TAB = "/v1/botsapp/activities?tz=330", ALL = "/v1/botsapp/activities/all?tz=330&part=";
@@ -127,6 +127,18 @@ describe("GET /v1/botsapp/activities", () => {
     const j = await get<ActivitiesAnswer>(app, TAB);
     expect([[...j.missing].sort(), j.doing.map((x) => x.id)]).toEqual([["code", "plan"], ["computer:c1"]]);
     expect((await get<ActivitiesAllAnswer>(app, `${ALL}coming`)).missing.sort()).toEqual(["code", "plan"]);
+  });
+
+  it("has every trip ahead on its own days, the next first, and none that is over; new dates count from the day they are written", async () => {
+    const day = (n: number) => new Date(Date.now() + 330 * 60_000 + n * D).toISOString().slice(0, 10);
+    const said = (n: number) => { const d = new Date(`${day(n)}T00:00:00Z`); return `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+    const { app, trips } = await served();
+    await trips.create(U, { place: "Goa", when: said(-20) });
+    await trips.create(U, { place: "Jaipur", when: said(5) });
+    await trips.create(U, { place: "Kerala", when: said(40) });
+    const coming = async () => (await get<{ coming: Array<{ kind: string; title: string }> }>(app, TAB)).coming.filter((x) => x.kind === "trip").map((x) => x.title);
+    expect(await coming()).toEqual(["Jaipur", "Kerala"]);
+    await app.close();
   });
 
   it("a row that was taken off stays off, and what is coming or waits for an answer cannot be taken off", async () => {

@@ -152,9 +152,25 @@ export function foldDays(rows: readonly WorkItem[], tz: number): WorkRow[] {
 /** What is said on the thing's own row when a missed call or somebody's "can't" was about it. */
 const newsOf = (x: WorkItem, tz: number): Phrase => (x.kind === "call" ? w("X0 called {time}", { time: clock(x.at, tz) }) : x.line[0]!);
 
-export function boardOf(work: readonly WorkItem[], plan: readonly PlanItem[], o: BoardOptions): Board {
+/** A bill they said they paid no longer ago than this before its day is that bill: a week's bill is not answered by last week's. */
+const PAID_MS = 3 * DAY;
+
+export function boardOf(all: readonly WorkItem[], days: readonly PlanItem[], o: BoardOptions): Board {
   const { now, tz } = o;
   const today = dayKey(now, tz);
+  // ONE PAYMENT, ONE ROW. Paid by asking Talk, a bill of the plan is under Earlier as "You paid" and is not asked for again. (It stays in the plan until it is ticked there.)
+  const paid = (p: PlanItem): boolean => !!p.owed && p.at !== null && all.some((x) => x.kind === "pay" && x.state === "done" && x.owed === p.owed && x.at >= p.at! - PAID_MS);
+  // Asked for in Talk and not paid yet, on the day it is due: Talk's link is the bill's own Pay.
+  const links = new Map<string, WorkItem>();
+  for (const x of all) if (x.kind === "pay" && x.state === "needs" && x.owed && x.open?.params?.upi) links.set(x.owed, x);
+  const onBill = new Set<string>();
+  const plan = days.filter((p) => !paid(p)).map((p): PlanItem => {
+    const x = p.owed && !p.off && p.day !== null && p.day <= today ? links.get(p.owed) : undefined;
+    if (!x) return p;
+    onBill.add(x.id);
+    return { ...p, pay: p.pay ?? String(x.open!.params!.upi) };
+  });
+  const work = all.filter((x) => !onBill.has(x.id));
   const asked = (x: WorkItem): boolean => x.state === "needs" && (x.until !== undefined ? x.until > now : WAITS.has(x.kind) || now - x.at < ASKED_MS);
   const going = (x: WorkItem): boolean => x.state === "working" || (x.state === "held" && now - x.at < ASKED_MS);
 

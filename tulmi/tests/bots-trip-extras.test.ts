@@ -29,7 +29,7 @@ vi.mock("../src/auth/supabase.js", async (orig) => {
   return { ...real, resolveUser: async (h: string | undefined) => { const id = h?.replace(/^Bearer\s+/i, "").trim(); return id ? { id, email: `${id}@example.in` } : null; } };
 });
 
-const { tripDates } = await import("../src/botsBots/tripDates.js");
+const { datesOfTrip, tripDates } = await import("../src/botsBots/tripDates.js");
 const { tripWeather, TripExtrasReader, spotParts } = await import("../src/botsBots/tripExtras.js");
 const { compareStays, webStaySource, paiseOf, ratingOf, linkOf, stayFromLabel, nameFromTitle, resetStayFindsForTests, StaysLimit } = await import("../src/botsBots/stays.js");
 const { Trips } = await import("../src/botsBots/trips.js");
@@ -55,6 +55,9 @@ describe("a trip's dates", () => {
   it("reads the ways people write them, with the year that comes next", () => {
     const t = "2026-10-28";
     expect(tripDates("14–16 Nov", t)).toEqual({ from: "2026-11-14", to: "2026-11-16", nights: 2 });
+    // A trip's words are read on the day they were written: over is over, and "tomorrow" is one day.
+    const on = (when: string, d: string) => datesOfTrip({ when, createdAt: Date.parse(`${d}T20:00:00Z`) }, 330)?.from;
+    expect([on("14–16 Nov", "2026-11-01"), on("tomorrow", "2026-12-10"), on("this weekend", "2026-12-10")]).toEqual(["2026-11-14", "2026-12-12", "2026-12-12"]);
     expect(tripDates("Nov 14-16", t)).toEqual({ from: "2026-11-14", to: "2026-11-16", nights: 2 });
     expect(tripDates("Sat 14 Nov", t)).toEqual({ from: "2026-11-14", to: "2026-11-14", nights: 0 });
     expect(tripDates("30 Dec – 2 Jan", t)).toEqual({ from: "2026-12-30", to: "2027-01-02", nights: 3 });

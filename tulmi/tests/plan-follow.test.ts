@@ -842,6 +842,11 @@ describe("what people see", () => {
     await r2.at(12, 21);
     await r2.at(13, 3, 1);
     expect((await r2.follows.activitySince(U, ist(12, 0))).map((x) => x.what)).toEqual(["missed"]);
+    // A call X0 rang about it is news of the to-do itself, by its name, until it is done; a follow of nobody's is left as it is.
+    const f = (await r2.follows.activitySince(U, ist(12, 0)))[0]!;
+    const rang = { id: "c1", item: `pf:${f.follow}:1`, line: "Reminder" }, other = { id: "c2", item: "pt:x", line: "Pay" };
+    expect(await r2.follows.missedOf(U, [rang, other])).toEqual([{ id: "c1", item: f.item, line: f.title }, other]);
+    expect((await r.follows.missedOf(U, [{ id: "c3", item: `pf:${rows.find((x) => x.what === "done_by")!.follow}:1`, line: "Reminder" }]))).toEqual([]);
   });
 
   it("the follow page and the Plan: the asker sees every step, the holder who asked and when the asker hears, the next one \"You're next on it\"; lines and cards", async () => {

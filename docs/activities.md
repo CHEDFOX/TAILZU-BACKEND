@@ -55,7 +55,8 @@ A part with nothing in it is not there. A thing is in the first part that is tru
 | **Earlier** | What it came to, the latest first, for 30 days | Five, eight in the window; `bots.activities.all?part=earlier` |
 
 **One thing, one row.** A missed call about a bill still to be paid is said on the bill. What is asked about in Needs you is not also
-in Coming up. A meeting speaks for its notes.
+in Coming up. A meeting speaks for its notes. A bill that is paid by asking Talk is the bill of the plan (`owedKey`: what for, and to whom): Talk's link is its Pay on the
+day, and once they said they paid it is asked for no more.
 
 **Small things are one row a day** on the tab: to-dos ticked from two, pictures and one app's changes from three. A bill paid,
 something somebody else did, and whatever did not finish are never folded away. The whole list folds nothing.
@@ -78,7 +79,9 @@ undone; nothing jumps, and what is open stays open when something more urgent ar
 and "You decide" for whoever would rather leave it to Xode. What is sent is which answer to which question (`widgets/items.ts` `questionMark`), so an old row
 never answers a newer one.
 
-**The words over a yes are that approval's own** (`taskRow`): one ask can want several changes, and each replaces the one before. Not read on a row, so sent to
+**Every change that asks is a task of its own** (`connectors/tasks.ts` `use`), with its own words, its own yes and its own hour, however many one ask wants; a yes or a
+no carries the id of the approval it was read under and is taken for no other. What a bot did by itself in the same ask is a record beside them. **The words over a yes are
+that approval's own** (`taskRow`). Not read on a row, so sent to
 its page: words that are cut, hide letters, or have an amount in them. What was made before a no is said ("Done in part"), and is never offered to be asked again.
 
 **A page that closes itself uses `leave`** (`experience/bots/leave.ts`), never a bare `back()`: opened from the Home Screen it is the only page there is.
@@ -97,10 +100,10 @@ needs an answer cannot be hidden.
 
 | Work | Read from |
 |---|---|
-| a Xode job, by the person's own words (`code/jobs/name.ts`: a job's `task` is written for its agent, and can hold the talk it came out of); what a helper of a team asks; Xode's standing work, also when it stopped by itself | `code/jobs`, `GET /v1/code/schedules` |
+| a Xode job, by the person's own words (`code/jobs/name.ts`: a job's `task` is written for its agent, and can hold the talk it came out of); what a helper of a team asks; Xode's standing work, also when it stopped by itself; what became of its pull request (the branch's own state) | `code/jobs`, `GET /v1/code/schedules` |
 | somebody asking for a share of the plan (docs/plan-share.md; nothing is read while `PLAN_SHARE` is off) | `GET /v1/botsapp/bots/plan/share` |
 | a change in a connected app: waiting for a yes, being made, made, refused | `connectors/tasks.ts` (`src/shell/feed.ts` `FeedTask`) |
-| a payment to press, something an ask is missing (birth details, an app to connect) | Talk's turns (`did.upi`, `did.need`): the payment and the need only, never the words |
+| a payment to press, something an ask is missing (birth details, an app to connect) | Talk's turns (`did.upi`, `did.need`), and a payment from any bot's own chat: the payment and the need only, never the words |
 | a routine's answer, a routine that stopped | `src/routines` |
 | a task on their own computer | `src/computer` |
 | a page being watched, an order placed through X0 | `src/sites` (only for whoever has sites) |
@@ -108,7 +111,7 @@ needs an answer cannot be hidden.
 | a page or a bot that was made | `src/artifacts`, `src/bots` |
 | a bill paid with UPI, as they said they did | the receipts (`src/shell/events.ts`) |
 | a call the bot was in, a recording, a room, a call of their own | `src/meet`, `src/notes`, `src/rooms`, `src/room` |
-| replies that wait, replies timed to send, how many were answered | `GET /v1/mail/overview` |
+| replies that wait (one only they can answer by itself, drafts together), replies timed to send, how many were answered | `GET /v1/mail/overview` |
 | to-dos, bills, waits, events, trips, what Nudj asks, what somebody else was to do, missed calls, a circular brought in | `src/calendar`, `botsBots/plan*.ts` |
 
 A part that is off adds nothing. One that could not be read is said in a line on top ("Mail couldn't be checked just now."), so a

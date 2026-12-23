@@ -275,12 +275,13 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
     } catch (err) { return fail(reply, err); }
   });
 
-  app.post<{ Params: { id: string } }>("/v1/tasks/:id/deny", RL, async (req, reply) => {
+  app.post<{ Params: { id: string }; Body: { approvalId?: unknown } }>("/v1/tasks/:id/deny", RL, async (req, reply) => {
     const user = await resolveUser(req.headers["authorization"]);
     if (!user) return noSession(reply);
     if (!c) return off(reply);
     try {
-      const r = await c.tasks.deny(user.id, req.params.id);
+      const approvalId = typeof (req.body ?? {}).approvalId === "string" ? (req.body as { approvalId: string }).approvalId : undefined;
+      const r = await c.tasks.deny(user.id, req.params.id, approvalId);
       if (r.status === "not_found") return reply.code(404).send({ code: "not_found", message: "No such task" });
       if (r.status === "not_waiting") return reply.code(409).send({ code: "not_waiting", message: "That isn't waiting for an answer any more." });
       return reply.send({ ok: true, task: taskOut(r.task!) });

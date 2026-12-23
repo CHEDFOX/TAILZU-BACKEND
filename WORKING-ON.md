@@ -13,9 +13,9 @@ Holds: `botsBots/{activityWork,activityPlan,activityBoard,activityOne,activityRe
 `screens/bots/{activities,activityAll,activityPage,activityParts}.ts`, `screens/shell/{approveTask,approvePay,offline}.ts`,
 `screens/outbox.ts`, `routes/bots/{botsActivities,botsPlanShare,botsShell,botsTalk,botsYou,mail,widgets}.ts`, `shell/sentAsks.ts`,
 `widgets/act.ts`, `you/{push,settings}.ts`, `live/topics.ts`, `computer/index.ts`, `calendar/{service,store}.ts`, `connectors/tasks.ts`,
-`code/jobs/name.ts`, `code/agent/{orchestrator,types}.ts`, `front/{dispatch,handlers}.ts`, `sites/{service,store,history/store}.ts`, `experience/bots/leave.ts`,
+`code/jobs/name.ts`, `code/agent/{orchestrator,types}.ts`, `front/{dispatch,handlers}.ts`, `sites/{service,store,history/store}.ts`, `experience/bots/{leave,copy}.ts`,
 `screens/{routines,bots/planIn}.ts`, `routes/bots/routines.ts`, `connectors/google/{calendar,tasks,time}.ts`, `bots/{run,tools}.ts`, `cinema/service.ts`, `meet/service.ts`,
-`computer/service.ts`, `botsBots/{planAsks,planCapture,planFollow}.ts`, `shell/{events,feed,parse}.ts`, `notes/store.ts`, `room/service.ts`, tests activity-* / activities / job-name / approve-task / i18n-phrases / talk-door /
+`computer/service.ts`, `botsBots/{chat,index,planAsks,planCapture,planFollow,tripDates,tripExtras,trips}.ts`, `connectors/store.ts`, `routes/connectors/connectors.ts`, `shell/{events,feed,parse}.ts`, `notes/store.ts`, `room/service.ts`, tests activity-* / activities / job-name / approve-task / i18n-phrases / talk-door /
 live-writes. Remove this item when it lands.
 
 ## 15 Dec: WHILE IT THINKS, THE BOT STAYS AT HIS CORNER ON THE LEFT, SERVER ONLY (no app update)

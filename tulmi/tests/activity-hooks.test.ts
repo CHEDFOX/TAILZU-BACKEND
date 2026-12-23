@@ -28,6 +28,7 @@ import { registerBotsYouRoutes } from "../src/routes/bots/botsYou.js";
 import { initPush } from "../src/push/index.js";
 import { MemoryPushStore } from "../src/push/store.js";
 import { Spending } from "../src/you/limits.js";
+import { setTalkChat } from "../src/botsBots/chat.js";
 import { startSummaries } from "../src/you/push.js";
 import { DEFAULT_SETTINGS, withCleared } from "../src/you/settings.js";
 import { MemoryYouStore, setYouStoreForTests } from "../src/you/store.js";
@@ -99,6 +100,11 @@ describe("the evening line", () => {
     // A change in an app waits for their yes.
     tasks = [{ id: "a1", state: "waiting", title: "tell Riya", steps: [{ at: Date.now(), text: "Waiting for you: send message in Gmail" }], approval: { id: "x", connector: "gmail", tool: "send", risk: "send", preview: "Send message to Riya" }, createdAt: Date.now(), updatedAt: Date.now() }];
     expect((await line()).line).toBe("3 things done, 1 needs you.");
+    // So does a payment asked for in Talk, which only its turn knows of.
+    setTalkChat({ recent: async () => [{ id: "t1", role: "bot", text: "Here you go.", at: Date.now() - H, opens: [], approvals: [], paise: 0, did: { upi: "upi://pay?pa=riya@okbank&pn=Riya&tn=Gas%20cylinder" } }] } as never);
+    const paying = await line();
+    setTalkChat(null);
+    expect(paying.today.needs).toBe(2);
   });
 
   it("is counted once in an evening however often the clock looks, sent once, and counted again the next; a day that could not be read is tried again", async () => {

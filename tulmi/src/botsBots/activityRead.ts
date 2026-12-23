@@ -66,7 +66,7 @@ import { planCalls } from "./planCall.js";
 import { planCapture } from "./planCapture.js";
 import { planEase } from "./planEase.js";
 import { planFollows } from "./planFollow.js";
-import { tripDates } from "./tripDates.js";
+import { datesOfTrip } from "./tripDates.js";
 import type { Trip } from "./trips.js";
 
 /** No part is waited for longer than this. */
@@ -162,7 +162,7 @@ const CLOSED = /^The pull request was (merged|closed)\.$/;
  * A Xode job, and how it ended, from what its agent wrote down. No cost, no reason (its reason can carry an amount). `lead`: the job a helper works for, when it is
  * known: a helper's own task is our instructions to it, so it goes by what the person asked the lead, and by the part of it that is its own.
  */
-export function workJob(j: CodeJob, lead?: CodeJob): WorkJob {
+export function workJob(j: CodeJob, lead?: CodeJob, went?: ReadonlyMap<string, "merged" | "closed">): WorkJob {
   const s = stateOf(j.checkpoint);
   const q = s?.waiting?.kind === "question" ? s.waiting : null;
   const helper = isHelperJob(j);
@@ -173,9 +173,21 @@ export function workJob(j: CodeJob, lead?: CodeJob): WorkJob {
     ...(s?.report && s.report.outcome !== "budget" ? { reportAt: s.report.at, outcome: s.report.outcome } : {}),
     ...(s?.care && CLOSED.test(j.reason ?? "") ? { closed: CLOSED.exec(j.reason!)![1] as "merged" | "closed" } : {}), ...(s?.pr ? { pr: { number: s.pr.number, ready: s.pr.ready } } : {}),
     ...(s?.care ? { care: { kind: s.care.kind, pr: s.care.prNumber } } : {}), ...(s?.verify?.ran ? { checks: s.verify.ok && !s.verify.alreadyBroken.length } : {}), commits: s?.commits?.length ?? 0,
+    ...(s?.rewinds?.at(-1)?.kind === "reverted" && s.rewinds.at(-1)!.to === 0 ? { back: true } : {}),
+    ...(s?.pr && went?.has(`${j.projectId}#${s.pr.number}`) ? { went: went.get(`${j.projectId}#${s.pr.number}`)! } : {}),
     // Told to choose for itself it can, except where the choice is to try again or to stop.
     ...(q ? { question: { text: q.question, ...(q.options?.length ? { options: [...q.options] } : {}), decide: q.from !== "push" && q.from !== "scaffold" } } : {}),
   };
+}
+
+/** What became of the pull requests of their projects: merged or closed since, in the app or on GitHub (its webhook writes it on the branch). By "<project>#<number>". */
+async function pullsOf(deps: BotsAreaDeps, me: string): Promise<Map<string, "merged" | "closed">> {
+  const store = deps.code?.store;
+  const out = new Map<string, "merged" | "closed">();
+  if (!store) return out;
+  const lists = await Promise.all((await store.listProjects(me)).slice(0, 12).map((p) => store.listBranches(p.id)));
+  for (const b of lists.flat()) if (b.prNumber !== null && (b.state === "merged" || b.state === "closed")) out.set(`${b.projectId}#${b.prNumber}`, b.state);
+  return out;
 }
 
 /** Who asks to be put on their plan (routes/bots/botsPlanShare.ts), each with their own tiny bot. */
@@ -187,7 +199,7 @@ export function sharesOf(answer: unknown): WorkShare[] {
 }
 
 const meetingOf = (m: MeetingView): NonNullable<WorkInput["meetings"]>[number] => ({
-  id: m.id, title: m.title, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, at: m.startedAt ?? m.joinAt ?? m.createdAt ?? 0, noteId: m.noteId, ...(m.error ? { error: m.error } : {}),
+  id: m.id, title: m.title, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, at: m.startedAt ?? m.joinAt ?? m.createdAt ?? 0, joinAt: m.joinAt, noteId: m.noteId, ...(m.error ? { error: m.error } : {}),
 });
 
 /** The last call of a link, in minutes: it may be used every morning. */
@@ -205,13 +217,13 @@ const videoOf = (x: { id: string; name: string; state: string; language?: string
 export function workMail(m: MailOver): WorkMail {
   const waiting = (m.waiting ?? []).filter((r) => !(r.status === "scheduled" && r.sendAt != null)).map((r) => ({
     id: r.id, business: r.companyId ?? "", title: r.subject || r.summary || "", ...(r.sender ? { from: r.sender } : {}), drafted: r.status === "drafted", at: r.createdAt,
-  })).filter((r) => r.business).sort((a, b) => b.at - a.at);
+  })).filter((r) => r.business); // in the mail service's own order: what needs the person first, the urgent before the rest
   const business = m.businesses?.[0]?.id;
   return { waiting, answered: Math.max(0, Number(m.today?.answered) || 0), ...(business ? { business } : {}) };
 }
 
-function tripOf(t: Trip, today: string): PlanTrip | null {
-  const d = tripDates(t.when, today);
+function tripOf(t: Trip, tz: number): PlanTrip | null {
+  const d = datesOfTrip(t, tz);
   return d ? { id: t.id, place: t.place, from: d.from, to: d.to, nights: d.nights, packed: t.packing.filter((x) => x.done).length, of: t.packing.length } : null;
 }
 
@@ -264,15 +276,18 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   const full = (key: string): string => `${publicOrigin()}${signMedia(key, { now })}`;
 
   const [
-    bots, projects, jobs, tasks, events, turns, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
+    bots, projects, jobs, went, tasks, events, turns, elsewhere, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
     open, week, done, captures, added, cards, shares, follows, missed, trips, code, settings,
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
     from("code", [], () => readProjects(deps, me)),
     from("code", [], () => deps.jobs?.listJobs(me, 50)),
-    from("apps", [], () => deps.connectors?.tasks.list(me, 50)),
+    from("code", new Map<string, "merged" | "closed">(), () => pullsOf(deps, me)),
+    // Every ask that so much as looked into an app leaves a record, and most of them are no row: fifty would be gone through in days.
+    from("apps", [], () => deps.connectors?.tasks.list(me, 200).then((l) => l.filter((t) => t.updatedAt >= since))),
     from("rest", [], () => eventStore().list(me, since, 100, "paid")),
     from("rest", [], () => parts.chat?.recent(me, TALK, 200)),
+    from("rest", [], () => parts.chat?.elsewhere(me, TALK, 300)),
     from("plan", [], () => deps.routines?.list(me)),
     from("apps", [], () => computerTaskStore().recent(me, 20)),
     from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me, ["open", "done", "lost"]).then((l) => l.filter((x) => x.label !== ORDERS_LABEL)) : null)),
@@ -288,7 +303,8 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     // Notes need an account: without one there are none, which is not a fault.
     from("meetings", [], () => listNotes(user, 30).catch((err: unknown) => { if (err instanceof NotesNeedAccount) return []; throw err; })),
     from("meetings", [], () => (config.ROOM ? room().list(me, 10) : null)),
-    from("meetings", [], () => (roomsOn() ? roomStore().list(me, { limit: 10 }) : null)),
+    // By when the link was made, and the one of every morning was made long ago; which ones were used lately is the rule's to say.
+    from("meetings", [], () => (roomsOn() ? roomStore().list(me, { limit: 100 }) : null)),
     readMail(me, o),
     from("plan", [], () => cal.openTasks(me)),
     from("plan", [], () => cal.list(me, { from: today, to: until, tz }).then((l) => l.events)),
@@ -299,8 +315,8 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     // Not even asked for where sharing a plan is off.
     from("rest", [], () => (planShareOn(me) ? o.over<unknown>(PLAN_SHARE_API).then((r) => { if (r.failed) throw new Error("plan share"); return sharesOf(r.body); }) : null)),
     from("plan", [], () => planFollows().activitySince(me, since)),
-    from("plan", [], () => planCalls().missedSince(me, now - 7 * DAY)),
-    from("rest", [], () => parts.trips?.list(me, 1)),
+    from("plan", [], () => planCalls().missedSince(me, now - 7 * DAY).then((l) => planFollows().missedOf(me, l))),
+    from("rest", [], () => parts.trips?.list(me, 10)),
     from("code", [] as PlanCodeSchedule[], () => o.over<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((r) => { if (r.failed) throw new Error("schedules"); return r.body?.schedules ?? []; })),
     from("rest", null, () => youStore().getSettings(me)),
   ]);
@@ -316,10 +332,10 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     projects: Object.fromEntries(projects.map((p) => [p.id, p.name])),
     openers: new Set([...ALWAYS_ON, DEVICE_DEF].map((c) => c.name)),
     appName: (id) => CATALOG.find((c) => c.id === id)?.name,
-    jobs: jobs.map((j) => workJob(j, jobOf.get(stateOf(j.checkpoint)?.part?.parentId ?? ""))),
+    jobs: jobs.map((j) => workJob(j, jobOf.get(stateOf(j.checkpoint)?.part?.parentId ?? ""), went)),
     tasks,
     events: events.map((e) => ({ ...e, amountPaise: 0, paise: 0 })),
-    turns,
+    turns, elsewhere,
     routines: routines.map((r) => ({ id: r.id, bot: r.bot, task: r.task, when: r.when, status: r.status, pausedWhy: r.pausedWhy, next: r.next, last: r.last ? { at: r.last.at, status: r.last.status } : null })),
     computer,
     // Where it has got to, in the site's words, and never what is owed there (`card.owed`), nor an amount it wrote beside it.
@@ -357,7 +373,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   const plan = planFrom({
     now, tz, look, routines, codeSchedules: standing, todos: open.map((t) => { const h = t.people?.[0]; return h && h.id !== me ? { ...t, held: h.name || "Somebody" } : t; }), events: week, mail: (mail.mail?.waiting ?? []) as PlanMail[],
     meetings: [...(meet?.upcoming ?? []), ...(meet?.live ?? [])],
-    trips: trips.map((t) => tripOf(t, today)).filter((t): t is PlanTrip => !!t),
+    trips: trips.map((t) => tripOf(t, tz)).filter((t): t is PlanTrip => !!t),
   });
 
   const cleared = settings?.privacy.cleared;

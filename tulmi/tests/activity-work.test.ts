@@ -37,6 +37,10 @@ describe("a Xode job", () => {
     const line = (o: Partial<WorkJob>): string => lineText(one({ projects, jobs: [job(o)] }).line);
     expect(line({ pr: { number: 14, ready: true }, checks: true, commits: 2 })).toBe("Pull request ready · checks pass · #14");
     expect(line({ pr: { number: 14, ready: false }, checks: false, commits: 2 })).toBe("Draft pull request · some checks fail · #14");
+    // What became of it since: one that is in, or was let go, is not one that waits for them.
+    expect(line({ pr: { number: 14, ready: true }, went: "merged", checks: true, commits: 2 })).toBe("Merged · #14");
+    expect(line({ pr: { number: 14, ready: true }, went: "closed", commits: 2 })).toBe("Closed, not merged · #14");
+    expect(line({ pr: { number: 14, ready: true }, back: true, commits: 2 })).toBe("Taken back");
     expect(line({ commits: 1 })).toBe("Committed");
     expect(line({ outcome: "answer" })).toBe("Answered · no code changed");
     expect(line({})).toBe("Finished");
@@ -264,7 +268,9 @@ describe("made for them", () => {
     const s = (id: string, createdAt: number) => ({ id, creation: "c9", ask: "a brass lamp", status: "done" as const, createdAt, updatedAt: createdAt });
     expect(work({ scenes: [s("s1", N - 3 * H), s("s2", N - H)] }).map((x) => x.id)).toEqual(["scene:s2"]);
     expect(lineText(one({ subs: [{ id: "b1", name: "Recipe.mp4", state: "done", language: "Hindi", createdAt: N - H, doneAt: N - MIN }] }).line)).toBe("Subtitles ready · Hindi");
-    expect(one({ dubs: [{ id: "d1", name: "", state: "working", createdAt: N - 4 * H, doneAt: 0 }] })).toMatchObject({ title: "Your video", head: { w: "Your video" }, state: "failed" });
+    expect(one({ dubs: [{ id: "d1", name: "", state: "working", createdAt: N - 25 * H, doneAt: 0 }] })).toMatchObject({ title: "Your video", head: { w: "Your video" }, state: "failed" });
+    // Taken up again after the server was away for hours, it is still being made.
+    expect(one({ dubs: [{ id: "d1", name: "", state: "working", createdAt: N - 4 * H, doneAt: 0 }] }).state).toBe("working");
   });
   it("a 3D thing is called what was asked for first, and stays reachable when a change to it fails", () => {
     const s = (id: string, ask: string, status: "done" | "failed", createdAt: number) => ({ id, creation: "c9", ask, status, createdAt, updatedAt: createdAt });
@@ -277,7 +283,7 @@ describe("made for them", () => {
   });
   it("a page and a bot they made", () => {
     expect(said(work({ pages: [{ id: "g1", type: "markdown", title: "Rent agreement", createdAt: N - H }], made: [{ slug: "chef", name: "Chef", createdAt: N - 2 * H }] })))
-      .toEqual(["page:g1 | Rent agreement | Made a document | done", "bot:chef | Chef | Made a bot | done"]);
+      .toEqual(["page:g1 | Rent agreement | Made a document | done", "bot:chef | Chef | New bot | done"]);
   });
 });
 
@@ -290,7 +296,7 @@ describe("meetings", () => {
     expect(lineText(one({ notes: [{ ...n, todos: undefined, decisions: undefined }] }).line)).toBe("Notes ready · 42 min");
   });
   it("nobody spoke, nobody let it in, waiting at the door for half an hour, notes that never came", () => {
-    const x = (o: object) => { const r = one({ meetings: [{ ...m, noteId: null, ...o }] }); return `${lineText(r.line)} | ${r.state}`; };
+    const x = (o: object, none = false) => { const i = { meetings: [{ ...m, noteId: null, ...o }] }; if (none && !work(i).length) return "none"; const r = one(i); return `${lineText(r.line)} | ${r.state}`; };
     expect(x({})).toBe("Nobody spoke | done");
     expect(x({ status: "in_call", startedAt: N - 12 * MIN, endedAt: null })).toBe("In the call since 2:30 pm | working");
     expect(x({ status: "waiting", at: N - 5 * MIN })).toBe("X0 is at the door. Let it in from the call | needs");
@@ -298,6 +304,10 @@ describe("meetings", () => {
     expect(x({ status: "ended", endedAt: N - 5 * MIN })).toBe("Writing the notes | working");
     expect(x({ status: "ended", endedAt: N - 2 * H })).toBe("The notes didn't finish | failed");
     expect(work({ meetings: [{ ...m, status: "scheduled" }, { ...m, id: "m2", status: "cancelled" }] })).toEqual([]);
+    // Nobody told how it went on: it does not stand for ever.
+    expect(x({ status: "scheduled", joinAt: N - 29 * 60_000 }, true)).toBe("none");
+    expect(x({ status: "scheduled", joinAt: N - 31 * 60_000 })).toBe("X0 didn't get into the call | failed");
+    expect(x({ status: "in_call", startedAt: N - 13 * H, endedAt: null })).toBe("The notes didn't finish | failed");
   });
   it("notes that could not be written are not ready; a call it was put out of still has the notes it heard", () => {
     expect(said(work({ meetings: [m], notes: [{ ...n, status: "failed" }] }))).toEqual(["meeting:m1 | Design review | The notes didn't finish | failed"]);
@@ -335,6 +345,13 @@ describe("mail", () => {
     expect(both[0]!.head).toEqual(w("{n} replies wait for you", { n: 3 }));
     expect(both[0]!.open).toEqual({ screenId: "bots.bot", params: { slug: "mail", b: "b1" } });
     expect(work({ mail: { waiting: [], answered: 0 } })).toEqual([]);
+  });
+  it("what only they can answer stands by itself, however many drafts wait beside it; the most the mail service names is not a number", () => {
+    const drafts = (n: number) => Array.from({ length: n }, (_, i) => ({ ...r, id: 20 + i, title: `Question ${i}` }));
+    const angry = { ...r, id: 8, title: "I want my money back", drafted: false };
+    expect(said(work({ mail: { waiting: [angry, ...drafts(2)], answered: 0 } })).sort()).toEqual(["mail:b1:8 | I want my money back | Needs you to answer · Meera | needs", "mail:waiting | 2 replies wait for you | Question 0, Question 1 | needs"]);
+    expect(work({ mail: { waiting: [angry, ...drafts(1)], answered: 0 } }).map((x) => x.id).sort()).toEqual(["mail:b1:20", "mail:b1:8"]);
+    expect(work({ mail: { waiting: drafts(50), answered: 0 } }).map((x) => x.title)).toEqual(["Many replies wait for you"]);
   });
 });
 
@@ -383,7 +400,7 @@ describe("every row", () => {
       jobs: [job({ pr: { number: 14, ready: true }, commits: 1 }), job({ id: "j1" })], todos: [{ id: "k1", title: "  ", kind: "todo", doneAt: N }, { id: "k2", title: "Buy milk", kind: "todo", doneAt: N - D }],
       mail: { waiting: [{ id: 1, business: "b", title: "A", drafted: false, at: N }, { id: 2, business: "b", title: "B", drafted: false, at: N }], answered: 3 }, missed: [{ id: "v1", name: "", line: "Pay", at: N - H }],
     });
-    expect(l.map((x) => x.id)).toEqual(["mail:waiting", "call:v1", "job:j1", "maild:2026-10-28", "todo:k2"]);
+    expect(l.map((x) => x.id)).toEqual(["mail:b:1", "mail:b:2", "call:v1", "job:j1", "maild:2026-10-28", "todo:k2"]);
     for (const x of l) for (const p of [...x.line, ...(x.head ? [x.head] : [])]) if ("w" in p) expect(p.w, "a word that is translated holds no number but X0's own").not.toMatch(/[1-9]/);
   });
   it("small helpers", () => {

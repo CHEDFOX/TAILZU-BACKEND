@@ -14,7 +14,7 @@
  */
 import type { ActionRef, ActionSpec, Node } from "../../../../shared/types/sdui.js";
 import { COPY_IMAGE_CAPABILITY, MEDIA_SAVE_CAPABILITY, PASTE_FILES_CAPABILITY, TEXT_SELECT_CAPABILITY } from "../../../../shared/types/sdui.js";
-import type { BotsCtx } from "./kit.js";
+import { atText, type BotsCtx } from "./kit.js";
 
 const desk = (ctx: BotsCtx): boolean => ctx.client === "desktop";
 
@@ -42,7 +42,7 @@ export function plainWords(s: string): string {
 
 /** Words on the clipboard, said with `said`: each client's own action (the window's copyText, the phone's copyToClipboard). */
 export function copyWords(ctx: BotsCtx, words: string, said = "Copied"): ActionSpec {
-  return desk(ctx) ? { kind: "copyText", text: words, message: said } : { kind: "copyToClipboard", text: words, toastMessage: said };
+  return desk(ctx) ? { kind: "copyText", text: words, message: said } : { kind: "copyToClipboard", text: atText(words), toastMessage: said };
 }
 
 /** A Text whose words can be selected and copied, where the build can (TextSelect); as it was anywhere else. */

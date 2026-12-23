@@ -19,7 +19,9 @@ import { taskOne } from "../src/botsBots/activityOne.js";
 import { changeWords, readHere, saidIn, workFrom, type WorkInput, type WorkItem } from "../src/botsBots/activityWork.js";
 import { approvalsOf, type ChatTurn } from "../src/botsBots/chat.js";
 import type { Task } from "../src/connectors/store.js";
-import { previewOf, WHOLE_MAX } from "../src/connectors/tasks.js";
+import { ConnectorHub } from "../src/connectors/client.js";
+import { MemoryConnectorStore } from "../src/connectors/store.js";
+import { previewOf, TaskService, WHOLE_MAX } from "../src/connectors/tasks.js";
 import { lineText } from "../src/experience/say.js";
 import type { FeedTask } from "../src/shell/feed.js";
 import { openableUpi } from "../src/shell/parse.js";
@@ -45,6 +47,93 @@ describe("one request, several changes", () => {
     const approval = { id: "a2", connector: "linear", tool: "create_issue", risk: "write", preview: asked[1]!.preview } as never;
     const x = row({ turns: [turn({ approvals: [asked[0]!] })], tasks: [task({ state: "waiting", approval, steps: [{ at: N, text: "Waiting for you: create issue in Linear" }] })] });
     expect([x.title, x.approval]).toEqual(["Create issue: Order new till rolls", "a2"]);
+  });
+});
+
+describe("one request, several changes, with the real tasks", () => {
+  const U = "u1";
+  async function rig(slow = 0) {
+    const store = new MemoryConnectorStore(), did: string[] = [];
+    const tool = (name: string, risk: string) => ({ name, description: name, risk, inputSchema: { type: "object", properties: { title: { type: "string" } } } });
+    const cal = { id: "cal", name: "Cal", category: "Calendar", oneLine: "", aliases: [], url: "https://cal.example.test", auth: "oauth", kind: "native", provider: "google", verified: true } as never;
+    const hub = new ConnectorHub({ store, catalog: [cal], redirectUrl: "https://x.example.test/cb", natives: { cal: {
+      tools: () => [tool("create_event", "write"), tool("delete_event", "destructive"), tool("list_events", "read")],
+      async call(_u: string, t: string, a: Record<string, unknown>) { if (slow) await new Promise((r) => setTimeout(r, slow)); did.push(`${t} ${String(a.title ?? "")}`); return { ok: true, text: "ok" }; },
+    } as never } });
+    await store.upsertConnection(U, "cal", { tokensEnc: "x", level: "send" });
+    const tasks = new TaskService({ store, hub });
+    const use = async (name: string, title: string) => {
+      const r = await tasks.use(U, "run1", "X0", { connector: "cal", tool: name, args: { title } }, { allowWrite: true, asked: "gym at 6 and dinner at 8" });
+      return r.kind === "approval" ? { id: r.taskId, ap: r.approval.id } : null;
+    };
+    return { store, tasks, did, use, states: async () => (await tasks.list(U)).map((t) => `${t.state} ${t.approval ? saidIn(t.approval.preview) : "-"}`).sort() };
+  }
+  const waits = expect.stringMatching(/^waiting /);
+
+  it("each asks for itself: two yeses, two changes, each called what was asked", async () => {
+    const r = await rig();
+    const gym = (await r.use("create_event", "Gym"))!, dinner = (await r.use("create_event", "Dinner"))!;
+    expect(gym.id).not.toBe(dinner.id);
+    expect(await r.states()).toEqual([waits, waits]);
+    expect((await r.tasks.list(U)).map((t) => t.title)).toEqual(["gym at 6 and dinner at 8", "gym at 6 and dinner at 8"]);
+    expect((await r.tasks.approve(U, gym.id, gym.ap)).status).toBe("ok");
+    expect(r.did).toEqual(["create_event Gym"]);
+    expect((await r.tasks.approve(U, dinner.id, dinner.ap)).status).toBe("ok");
+    expect(r.did).toEqual(["create_event Gym", "create_event Dinner"]);
+  });
+
+  it("a yes given while the bot is still asking takes nothing with it", async () => {
+    const r = await rig(20);
+    const gym = (await r.use("create_event", "Gym"))!;
+    const yes = r.tasks.approve(U, gym.id, gym.ap);
+    const dinner = (await r.use("delete_event", "Dinner"))!;
+    expect((await yes).status).toBe("ok");
+    expect(await r.states()).toEqual(["done -", waits]);
+    expect((await r.tasks.deny(U, dinner.id, dinner.ap)).status).toBe("ok");
+    expect(r.did).toEqual(["create_event Gym"]);
+  });
+
+  it("what ran by itself keeps its own record beside what was asked about", async () => {
+    const r = await rig();
+    const first = (await r.use("create_event", "Gym"))!;
+    await r.tasks.approve(U, first.id, first.ap); // from now on a new event needs no yes
+    expect(await r.use("create_event", "Dentist")).toBeNull();
+    const del = (await r.use("delete_event", "Gym"))!;
+    expect(await r.use("create_event", "Tea")).toBeNull();
+    await r.tasks.settle(U, "run1", "done");
+    expect(await r.states()).toEqual(["done -", "done -", waits]);
+    await r.tasks.deny(U, del.id, del.ap);
+    const own = (await r.tasks.list(U)).find((t) => t.steps.some((s) => s.text === "Finished"))!;
+    expect(own.steps.filter((s) => s.text === "Cal: create event")).toHaveLength(2);
+  });
+
+  it("a yes or a no to another change is neither", async () => {
+    const r = await rig();
+    const gym = (await r.use("create_event", "Gym"))!;
+    expect([(await r.tasks.approve(U, gym.id, "other")).status, (await r.tasks.deny(U, gym.id, "other")).status]).toEqual(["not_waiting", "not_waiting"]);
+    expect(await r.store.claimWaiting(U, gym.id, "other")).toBeNull();
+    expect([await r.states(), r.did]).toEqual([[waits], []]);
+  });
+});
+
+describe("what became of a change", () => {
+  const step = (text: string) => ({ at: N - H, text });
+  const says = (i: Partial<WorkInput>) => workFrom({ ...o, ...i }).map((x) => `${x.title} | ${lineText(x.line)} | ${x.state}`);
+  it("an app of theirs that has an opener's name keeps its row after the yes; the opener itself is none", () => {
+    const openers = new Set(["Gmail"]);
+    expect(says({ openers, tasks: [task({ steps: [step("Waiting for you: send email in Gmail"), step("Gmail: send email (you approved)")] })] })).toEqual(["Raise the two issues | Done, you said yes · Gmail | done"]);
+    expect(says({ openers, tasks: [task({ steps: [step("Gmail: send email")] })] })).toEqual([]);
+  });
+  it("one the app refused is said, alone or beside one that went through; a second try that worked makes it good", () => {
+    expect(says({ tasks: [task({ steps: [step("Cal: create event failed"), step("Finished")] })] })).toEqual(["Raise the two issues | Didn't go through · Cal | failed"]);
+    expect(says({ tasks: [task({ steps: [step("Cal: create event"), step("Cal: update event failed"), step("Finished")] })] })).toEqual(["Raise the two issues | Done in part · Create event · Cal | done"]);
+    expect(says({ tasks: [task({ steps: [step("Cal: create event failed"), step("Cal: create event"), step("Finished")] })] })).toEqual(["Raise the two issues | Done · Cal | done"]);
+  });
+  it("a change and a payment asked for in a bot's own chat are named and waiting as they are in Talk", () => {
+    const opens = [{ label: "Pay with UPI", url: "upi://pay?pa=ravi.k@okaxis&pn=Ravi%20Kumar&tn=Dinner" }];
+    const elsewhere = [{ bot: "gym", turns: [turn({ opens, approvals: [{ taskId: "t1", connector: "cal", preview: 'Create event in Cal — title: "Gym"' }] })] }];
+    expect(says({ elsewhere, tasks: [task({ title: "Workout buddy bot", steps: [step("Cal: create event (you approved)")] })] }).sort())
+      .toEqual(["Create event: Gym | Done, you said yes · Cal | done", "Dinner | Waiting for you to pay · Ravi Kumar | needs"]);
   });
 });
 

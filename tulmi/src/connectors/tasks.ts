@@ -142,6 +142,9 @@ export function previewOf(def: Pick<ConnectorDef, "name">, tool: string, args: R
   return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, most(PREVIEW_MAX));
 }
 
+/** Still open, and nobody was ever asked about it: a yes leaves its approval on the task while the app is at it. */
+const unasked = (t: Task): boolean => t.state === "running" && !t.approval;
+
 export interface TasksOptions {
   store: ConnectorStore;
   hub: ConnectorHub;
@@ -164,17 +167,22 @@ export class TaskService {
     return (await this.o.store.updateTask(userId, task.id, { steps, ...patch })) ?? task;
   }
 
+  /** The task what a run does by itself goes into. One that waits for a yes, or is being done on one, is never it: that is a task of its own (`use`). */
   private async taskFor(userId: string, runId: string, said: string): Promise<Task> {
     const known = this.runs.get(`${userId}|${runId}`);
     const open = (known ? await this.o.store.getTask(userId, known) : null) ?? (await this.o.store.openTaskForRun(userId, runId));
-    if (open && (open.state === "running" || open.state === "waiting")) {
+    if (open && unasked(open)) {
       this.runs.set(`${userId}|${runId}`, open.id);
       return open;
     }
-    const made = await this.o.store.createTask(userId, { runId, title: clip(said.replace(/\s+/g, " ").trim() || "Assistant task", 80) });
+    const made = await this.newTask(userId, runId, said);
     this.runs.set(`${userId}|${runId}`, made.id);
     if (this.runs.size > 2000) this.runs.delete(this.runs.keys().next().value!);
     return made;
+  }
+
+  private newTask(userId: string, runId: string, said: string): Promise<Task> {
+    return this.o.store.createTask(userId, { runId, title: clip(said.replace(/\s+/g, " ").trim() || "Assistant task", 80) });
   }
 
   /** Whether an app other than this one has already answered in this run (an "ok" in its task's audit trail). */
@@ -275,11 +283,11 @@ export class TaskService {
       }
     }
 
-    let task = await this.taskFor(userId, runId, opts.asked ?? said);
     if (verdict === "run") {
+      const task = await this.taskFor(userId, runId, opts.asked ?? said);
       const out = await this.o.hub.call(userId, def.id, info.name, args);
       await this.audit(userId, task, def.id, info.name, risk, out.ok ? "ok" : "failed", out.error);
-      task = await this.step(userId, task, out.ok ? `${def.name}: ${human(info.name)}` : `${def.name}: ${human(info.name)} failed`);
+      await this.step(userId, task, out.ok ? `${def.name}: ${human(info.name)}` : `${def.name}: ${human(info.name)} failed`);
       if (out.ok && out.open) return { kind: "open", ...out.open };
       if (out.ok) return { kind: "result", text: out.text };
       // A hand-off refuses over what it was given ("What's their UPI ID?"), so their next words answer it.
@@ -294,7 +302,9 @@ export class TaskService {
     const approval: Approval = {
       id: randomUUID(), connector: def.id, tool: info.name, risk, args, preview: short, ...(whole !== short ? { whole } : {}), ...(widget ? { widget } : {}), at: this.now(),
     };
-    task = await this.step(userId, task, `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
+    // EVERY CHANGE THAT ASKS IS A TASK OF ITS OWN. "Put gym at 6 and dinner at 8" asks twice: on one task the second would take the first one's place unsaid,
+    // and a yes given to one could run the other. So each has its own words, its own yes and its own hour, and what ran by itself keeps its own record.
+    const task = await this.step(userId, await this.newTask(userId, runId, opts.asked ?? said), `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
     void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});
     return { kind: "approval", taskId: task.id, approval: viewOfApproval(approval) };
   }
@@ -322,7 +332,7 @@ export class TaskService {
     if (!peek) return { status: "not_found" };
     if (peek.state !== "waiting" || !peek.approval) return { status: "not_waiting", task: viewOfTask(peek) };
     if (approvalId && approvalId !== peek.approval.id) return { status: "not_waiting", task: viewOfTask(peek) };
-    const task = await this.o.store.claimWaiting(userId, taskId);
+    const task = await this.o.store.claimWaiting(userId, taskId, peek.approval.id);
     if (!task?.approval) return { status: "not_waiting", task: peek ? viewOfTask(peek) : undefined };
     const a = task.approval;
     const def = await this.o.hub.resolve(userId, a.connector).catch(() => undefined);
@@ -360,11 +370,12 @@ export class TaskService {
     return out.ok ? { status: "ok", result: out.text, task: viewOfTask(t) } : { status: "failed", error: out.error, task: viewOfTask(t) };
   }
 
-  /** No. Nothing is called. */
-  async deny(userId: string, taskId: string): Promise<{ status: "ok" | "not_found" | "not_waiting"; task?: TaskView }> {
+  /** No. Nothing is called. With `approvalId`, only to the change it was read under. */
+  async deny(userId: string, taskId: string, approvalId?: string): Promise<{ status: "ok" | "not_found" | "not_waiting"; task?: TaskView }> {
     const peek = await this.o.store.getTask(userId, taskId);
     if (!peek) return { status: "not_found" };
-    const task = peek.state === "waiting" && peek.approval ? await this.o.store.claimWaiting(userId, taskId) : null;
+    const mine = peek.state === "waiting" && peek.approval && (!approvalId || approvalId === peek.approval.id) ? peek.approval.id : null;
+    const task = mine ? await this.o.store.claimWaiting(userId, taskId, mine) : null;
     if (!task?.approval) return { status: "not_waiting", task: viewOfTask(peek) };
     const a = task.approval;
     await this.audit(userId, task, a.connector, a.tool, a.risk, "denied");
