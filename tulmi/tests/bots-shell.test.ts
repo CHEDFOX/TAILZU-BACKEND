@@ -34,7 +34,7 @@ const { registerBotsShellRoutes, glanceOf } = await import("../src/routes/bots/b
 const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, FIXED_NOW, IST, SAMPLE_BOTS, SAMPLE_JOBS } = await import("../src/experience/bots/fixtures.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
-const { MemoryYouStore, setYouStoreForTests } = await import("../src/you/store.js");
+const { MemoryYouStore, setYouStoreForTests, youStore } = await import("../src/you/store.js");
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const texts = (n: Node): string[] => walk(n).filter((x) => x.type === "Text").map((x) => String(x.props?.content));
@@ -209,6 +209,11 @@ describe("the shell's routes", () => {
       expect((await app.inject({ method: "POST", url: "/v1/shell/activity/clear", headers: who("u1"), payload: { id } })).json()).toEqual({ ok: true });
       expect(await list()).not.toContain(id);
       expect(await list()).toEqual(expect.arrayContaining(["task:t1", "words:2026-10-28"]));
+      // Several crosses that arrive together: each is kept, not only the last.
+      const more = ["todo:a", "todo:b", "todo:c", "todo:d"];
+      const answers = await Promise.all(more.map((x) => app.inject({ method: "POST", url: "/v1/shell/activity/clear", headers: who("u1"), payload: { id: x } })));
+      expect(answers.map((r) => r.statusCode)).toEqual([200, 200, 200, 200]);
+      expect((await youStore().getSettings("u1")).privacy.cleared).toEqual(expect.arrayContaining([id, ...more]));
     } finally { setYouStoreForTests(null); }
   });
   it("route: who will answer, decided without answering; a bot the person chose is echoed", async () => {

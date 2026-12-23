@@ -20,7 +20,7 @@ import type { CallOutcome } from "../client.js";
 import type { Args, NativeConnector, NativeTool } from "../native.js";
 import type { GoogleSession } from "./oauth.js";
 import { count, noSuchTool, ok, oneLine, pickByName, reject, str, type Describe } from "./plain.js";
-import { atWall, clock, dateOf, dayStart, dayWord, parseWhen } from "./time.js";
+import { atWall, clock, dateOf, dateWord, dayStart, dayWord, parseWhen } from "./time.js";
 import type { ZoneOf } from "./zone.js";
 
 const API = "https://tasks.googleapis.com/tasks/v1";
@@ -97,9 +97,9 @@ export function googleTasks(o: { session: GoogleSession; zone: ZoneOf; now?: () 
   const get = <T>(userId: string, url: string, notFound?: string) => o.session.json<T>(userId, ID, APP, url, { notFound });
 
   /** "Today", "Tomorrow", "Friday", "Fri 30 Oct", for a stored date. */
-  const dayOf = (date: string, tz: string) => {
+  const dayOf = (date: string, tz: string, day: typeof dayWord = dayWord) => {
     const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-    return dayWord(atWall(y, m, d, 12, 0, tz), tz, now());
+    return day(atWall(y, m, d, 12, 0, tz), tz, now());
   };
 
   /** The list they named, as { id, title }; their main list when they named none. */
@@ -226,12 +226,12 @@ export function googleTasks(o: { session: GoogleSession; zone: ZoneOf; now?: () 
     return ok(`Deleted the task "${oneLine(task.title)}" from ${listName(list)}.`);
   }
 
-  /** The confirm card: the task, the day, the list. */
+  /** The confirm card: the task, the day by its date (the words are kept), the list. */
   const describe: Describe = async (userId, tool, args) => {
     if (tool === "add_task") {
       const { title, tz, due } = await draft(userId, args);
       const list = await listFor(userId, args);
-      return `Add the task "${oneLine(title)}" to ${APP}${list.title ? ` (list "${oneLine(list.title, 40)}")` : ""}${due ? `, for ${dayOf(due.date, tz)}${due.time ? ` (${due.time} in its notes)` : ""}` : ""}`;
+      return `Add the task "${oneLine(title)}" to ${APP}${list.title ? ` (list "${oneLine(list.title, 40)}")` : ""}${due ? `, for ${dayOf(due.date, tz, dateWord)}${due.time ? ` (${due.time} in its notes)` : ""}` : ""}`;
     }
     if (tool === "complete_task") return `Mark "${oneLine((await taskFor(userId, args)).task.title)}" done in ${APP}`;
     if (tool === "delete_task") return `Delete the task "${oneLine((await taskFor(userId, args)).task.title)}" from ${APP}`;

@@ -26,6 +26,7 @@ import { MONEY, workFrom, type WorkInput, type WorkItem } from "../src/botsBots/
 import type { NeedsCard } from "../src/botsBots/planNeeds.js";
 import type { FeedTask } from "../src/shell/feed.js";
 import { lineText } from "../src/experience/say.js";
+import { questionMark } from "../src/widgets/items.js";
 import { play, type Played } from "./screen-player.js";
 
 const { buildBotsScreen } = await import("../src/experience/bots/index.js");
@@ -110,8 +111,9 @@ describe("the tab", () => {
 
   it("opens the first thing that waits, with all of it and one filled button; the next is closed", async () => {
     const s = await tab(HOME);
-    expect(s.state!.open).toBe("todo:k1");
     const p = play(s);
+    // Written down as theirs once the page is on show, never named by the server (activity-press: a more urgent one arrives).
+    expect([s.state!.open, p.state.open]).toEqual(["", "todo:k1"]);
     expect(p.says()).toEqual(expect.arrayContaining(["Pay", "Already paid", "Later", "School circular", "4 things, not added yet"]));
     expect([p.has("Add all"), p.has("See them")]).toEqual([false, false]);
     await p.tap("School circular");
@@ -190,10 +192,10 @@ describe("the tab", () => {
     const p = play(await tab({ work: { jobs: [job] } }));
     expect(p.says()).toEqual(expect.arrayContaining(["Nearest rupee, or two decimals?", "Nearest rupee", "Two decimals", "Answer in your own words"]));
     await p.tap("Two decimals");
-    expect([p.calls[0]!.path, p.calls[0]!.body, p.says().includes("Sent to Xode")]).toEqual(["/v1/code/jobs/j1/answer", { answer: "Two decimals" }, true]);
+    expect([p.calls[0]!.path, p.calls[0]!.body, p.says().includes("Sent to Xode")]).toEqual(["/v1/widgets/act", expect.objectContaining({ item: `job:j1:${questionMark("Nearest rupee, or two decimals?")}`, action: "a1" }), true]);
   });
 
-  it("Xode's question: every answer on its button whole and sent to the letter, left to it, or answered on its page", async () => {
+  it("Xode's question: every answer on its button whole and sent as which answer to which question, left to it, or answered on its page", async () => {
     const job = (o: object) => ({ id: "j1", task: "Cart rounds 99.5 down", state: "waiting_for_you", waitingOn: "answer", spentPaise: 0, projectId: "p1", createdAt: N - H, updatedAt: N - MIN, ...o }) as never;
     const long = "Keep the old invoices where they are and send only the new ones from now on, the way the shop has always done it here.";
     const text = "Where does this belong?\nA) src/a.ts: the page\nOr tell me another.";
@@ -203,11 +205,12 @@ describe("the tab", () => {
       const p = play(s);
       expect(p.says()).toEqual(expect.arrayContaining([text, "A: src/a.ts", long, "@later", "None", "You decide", "Answer in your own words"]));
       await p.tap(long);
-      expect(p.calls[0]!.body).toEqual({ answer: long });
+      // Never its words: an old row cannot answer what Xode asks now, and "$state.raw" on a button is no place in the page's state.
+      expect(p.calls[0]!.body).toEqual({ item: `job:j1:${questionMark(text)}`, action: "a1", key: expect.stringMatching(/^job:j1:[0-9a-f]{8}:a1:\d+$/) });
     }
     const left = play(await tab({ work: { jobs: [job({ question: { text: "Which?", options: ["One", "Two"], decide: true } })] } }));
     await left.tap("You decide");
-    expect(left.calls[0]!.body).toEqual({ answer: "You decide. Pick what fits the code best and say which you chose." });
+    expect(left.calls[0]!.body).toMatchObject({ item: `job:j1:${questionMark("Which?")}`, action: "you" });
 
     // Nothing to choose from: the question itself, and where to answer it.
     const open = play(await tab({ work: { jobs: [job({ question: { text: "What is the shop called?", decide: true } })] } }));
@@ -532,5 +535,18 @@ describe("the fullest day there can be", () => {
     const nodes = walk((await tab(HOME)).root! as Node);
     const labelled = nodes.filter((n) => n.on?.onPress && n.props?.accessibilityLabel).map((n) => String(n.props!.accessibilityLabel));
     expect(labelled.every((l) => ["Mark done", "Mail", "Keylessbord", "Your people and spaces", "Profile and settings"].includes(l) || /talk|activit|xobe|home/i.test(l)), labelled.join()).toBe(true);
+  });
+});
+
+describe("a routine whose bot is gone (bots.routine)", () => {
+  it("asks for another bot, and turns on only once one is picked", async () => {
+    const r = { id: "r1", bot: { slug: "gym", name: "Gym coach", color: "#888888" }, task: "Plan my workouts", when: "Every day at 8 am", tz: IST, status: "paused", pausedWhy: "Gym coach was deleted. Pick another bot to turn it back on.", next: null, last: null, runs: 2 };
+    const p = play(await draw("bots.routine", { "GET /v1/routines": { routines: [r] } }, "phone", { id: "r1" }));
+    expect([p.says().includes("Who does it"), p.has("Turn on"), p.has("Run now")]).toEqual([true, false, false]);
+    await p.tap("Turn it on");
+    expect([p.calls, p.toasts]).toEqual([[], ["Pick the bot that does it"]]);
+    await p.tap("Nudj");
+    await p.tap("Turn it on");
+    expect(p.calls[0]).toMatchObject({ method: "POST", path: "/v1/routines/r1/status", body: { status: "on", bot: "plan" } });
   });
 });

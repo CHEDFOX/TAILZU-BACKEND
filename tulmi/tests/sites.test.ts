@@ -170,10 +170,15 @@ describe("one look", () => {
     await sites.signIn(U, "swiggy.com", { cookies: [] });
     const w = await sites.watch(U, "https://swiggy.com/orders/1", "Behrouz");
     await store.saveRead(w.id, { title: "Behrouz", line: "Cooking", stages: [] }, "open", nowAt());
+    const read = (await store.watch(w.id))?.readAt;
+    expect(read).toBeTruthy();
+    await new Promise((ok) => setTimeout(ok, 3));
     fail = true;
     const out = await sites.checkOne({ ...w, state: "open" });
     expect(out.outcome).toBe("failed");
     const after = await store.watch(w.id);
+    // Nor is it "read just now": its words are from the look that got them.
+    expect(after?.readAt).toBe(read);
     // A blank card would read as "nothing is happening", which is a lie about a parcel on a page we could not open.
     expect(after?.card?.line).toBe("Cooking");
     expect(after?.state).toBe("open");
@@ -202,7 +207,7 @@ describe("one look", () => {
     for (let i = 0; i < 2; i++) expect((await sites.checkOne({ ...w, state: "open" })).outcome).toBe("signed_out");
     expect((await store.watch(w.id))?.state).toBe("open");
     expect((await sites.checkOne({ ...w, state: "open" })).outcome).toBe("signed_out");
-    expect((await store.watch(w.id))?.state).toBe("stopped");
+    expect((await store.watch(w.id))?.state).toBe("lost");
     expect((await sites.logins(U))[0]?.needsSignIn).toBe(true);
   });
 
@@ -319,7 +324,7 @@ describe("signed in on the phone", () => {
     const signedOut = { ...PAGE, finalUrl: "https://swiggy.com/auth", title: "Login" };
     for (let i = 0; i < 3; i++) { expect((await sites.phoneRead(U, w.id, signedOut)).outcome).toBe("signed_out"); tick(EVERY); }
     expect((await sites.logins(U))[0]).toMatchObject({ site: "swiggy.com", needsSignIn: true });
-    expect((await store.watch(w.id))?.state).toBe("stopped");
+    expect((await store.watch(w.id))?.state).toBe("lost");
   });
 
   it("reads only for the person who owns the watch, and only a login that is on the phone", async () => {

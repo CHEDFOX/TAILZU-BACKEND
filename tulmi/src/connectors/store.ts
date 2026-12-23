@@ -101,6 +101,8 @@ export interface Approval {
   risk: Risk;
   /** The exact words, recipient or target, in plain words, for the confirm card. */
   preview: string;
+  /** The same words uncut, where `preview` had no room for all of them: what the page a yes is given on shows. */
+  whole?: string;
   /** The call itself, kept until it runs or is refused. Never in an API response. */
   args: Record<string, unknown>;
   /** The bot's own short words for the X0 widget (its x0_widget, bots/tools.ts), checked (widgets/botWords.ts). */

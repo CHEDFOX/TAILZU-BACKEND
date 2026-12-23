@@ -18,7 +18,7 @@ import { signMedia } from "../cinema/media.js";
 import { cinemaStore } from "../cinema/store.js";
 import { computerTaskStore, type ComputerTask } from "../computer/tasks.js";
 import type { Task } from "../connectors/store.js";
-import { w } from "../experience/say.js";
+import { v, w } from "../experience/say.js";
 import { publicOrigin } from "../media/link.js";
 import type { RoutineView } from "../routines/service.js";
 import type { BotsAreaDeps } from "../routes/bots/botsArea.js";
@@ -27,8 +27,9 @@ import { mayUseCloudBrowser } from "../sites/gate.js";
 import { siteStore, type SiteWatch } from "../sites/store.js";
 import { planFrom, type PlanCodeSchedule } from "./activityPlan.js";
 import type { ActivityOptions } from "./activityRead.js";
-import { changeWords, MONEY, named, trim, workFrom, type WorkInput, type WorkItem } from "./activityWork.js";
+import { changeWords, MONEY, named, saidIn, trim, workFrom, type WorkInput, type WorkItem } from "./activityWork.js";
 import type { BotChat } from "./chat.js";
+import { readProjects } from "../shell/read.js";
 
 export interface WorkOne {
   /** Its row, as the list has it. */
@@ -71,17 +72,19 @@ const lost = (item: WorkItem): boolean => item.state === "failed" || item.state 
 
 const rowOf = (o: OneContext, rest: Partial<WorkInput>, id: string): WorkItem | null => workFrom({ now: o.now, tz: o.tz, look: o.look, ...rest }).find((x) => x.id === id) ?? null;
 
-/** `words`: the exact change that was asked about, where they were kept. */
-export function taskOne(t: Task, words: string, app: string | undefined, o: OneContext): WorkOne | null {
+/** `words`: the exact change that was asked about, where they were kept. `asked`: what the person said it with, whole, where Talk still has it. */
+export function taskOne(t: Task, words: string, app: string | undefined, o: OneContext, asked = ""): WorkOne | null {
   const turns = words ? [{ id: "w", role: "bot" as const, text: "", at: 0, opens: [], paise: 0, approvals: [{ taskId: t.id, connector: "", preview: words }] }] : [];
   const item = rowOf(o, { turns, tasks: [{ id: t.id, state: t.state, title: t.title, steps: t.steps, approval: t.approval, createdAt: t.createdAt, updatedAt: t.updatedAt }] }, `task:${t.id}`);
   if (!item) return null;
   // Whatever its name does not say of what was agreed to: the fields one to a line, as the row that asked had them; or the words as they came, where they
   // could not be told apart or are not its name (they have an amount in them).
-  const change = words.trim() ? changeWords(words.trim()) : null;
+  // Of several, only the ones before the last were made: its words are not what was done.
+  const half = item.line.some((x) => "w" in x && x.w === "Done in part");
+  const change = !half && words.trim() ? changeWords(words.trim()) : null;
   const text = change ? (change.plain && item.title === named(change.name) ? change.rest : words.trim()) : "";
   // Its record keeps the first eighty characters of what was asked (connectors/tasks.ts): cut words are not asked again.
-  const again = lost(item) && !/…$/.test(t.title) && t.title !== "Assistant task" ? t.title.trim() : "";
+  const again = !lost(item) ? "" : asked.trim() || (/…$/.test(t.title) ? "" : saidIn(t.title));
   return { item, ...(text ? { text } : {}), ...(app ? { app } : {}), ...(again ? { again } : {}) };
 }
 
@@ -116,15 +119,16 @@ export function siteOne(s: SiteWatch, o: OneContext): WorkOne | null {
 }
 
 /** Xode's standing work on a project: when it runs, whether it is on (and why not, where it stopped by itself), and the job it made last. */
-export function codeOne(s: PlanCodeSchedule, o: OneContext): WorkOne | null {
+export function codeOne(s: PlanCodeSchedule, o: OneContext, project = ""): WorkOne | null {
   const [p] = planFrom({ now: o.now, tz: o.tz, look: o.look, codeSchedules: [s], routines: [], todos: [], events: [], meetings: [], mail: [] });
   if (!p) return null;
   const on = p.state === "on";
   // With its hour, which on the list is said at the row's end.
-  const line = [...(on ? [] : [w("Paused")]), ...(s.when.trim() ? [w(named(s.when))] : [])];
+  const line = [...(on ? [] : [w("Paused")]), ...(s.when.trim() ? [w(named(s.when))] : []), ...(project ? [v(project)] : [])];
   return {
     item: { id: p.id, kind: "job", ref: p.ref, group: "code", bot: p.bot, title: p.title, line, at: p.at ?? 0, state: on ? "working" : "held", ...(p.when ? { when: p.when } : {}) },
-    on, ...(!on && s.pausedWhy?.trim() ? { text: s.pausedWhy.trim() } : {}), ...(s.lastJobId ? { job: s.lastJobId } : {}),
+    // Why it stopped, or why the last run could not start.
+    on, ...(!on && s.pausedWhy?.trim() ? { text: s.pausedWhy.trim() } : on && s.lastStatus === "failed" && s.lastText?.trim() ? { text: s.lastText.trim() } : {}), ...(s.lastJobId ? { job: s.lastJobId } : {}),
   };
 }
 
@@ -140,8 +144,9 @@ export async function readOne(deps: BotsAreaDeps, chat: BotChat | null, user: Au
       if (!t) return null;
       // The exact words that were agreed to are kept on the Talk turn that asked (the task forgets them once it is answered), and the app in its log.
       const [turns, log] = await Promise.all([chat?.recent(me, "talk", 200).catch(() => []) ?? [], deps.connectors!.store.listAudit(me, t.id).catch(() => [])]);
-      const words = turns.flatMap((x) => x.approvals).find((a) => a.taskId === t.id)?.preview ?? "";
-      return taskOne(t, words, log.at(-1)?.connectorId ?? t.approval?.connector, o);
+      const words = turns.flatMap((x) => x.approvals).filter((a) => a.taskId === t.id).at(-1)?.preview ?? "";
+      const asked = turns.slice(0, Math.max(0, turns.findIndex((x) => x.approvals.some((a) => a.taskId === t.id)))).filter((x) => x.role === "me").at(-1)?.text;
+      return taskOne(t, words, log.at(-1)?.connectorId ?? t.approval?.connector, o, asked);
     }
     case "run": {
       const r = (await deps.routines?.list(me))?.find((x) => x.id === at.ref);
@@ -150,14 +155,16 @@ export async function readOne(deps: BotsAreaDeps, chat: BotChat | null, user: Au
     case "computer": { const t = await computerTaskStore().get(me, at.ref); return t ? computerOne(t, o) : null; }
     case "picture": { const p = await cinemaStore().getPicture(me, at.ref); return p ? pictureOne(p, o) : null; }
     case "site": {
-      const s = mayUseCloudBrowser(me) ? (await siteStore().watchesOf(me)).find((x) => x.id === at.ref) : undefined;
+      const s = mayUseCloudBrowser(me) ? (await siteStore().watchesOf(me, ["open", "done", "lost"])).find((x) => x.id === at.ref) : undefined;
       return s ? siteOne(s, o) : null;
     }
     case "code": {
       const r = await o.over?.<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules");
       if (r?.failed) throw new Error("schedules");
       const s = r?.body?.schedules?.find((x) => x.id === at.ref);
-      return s ? codeOne(s, o) : null;
+      if (!s) return null;
+      const projects = await readProjects(deps, me).catch(() => []);
+      return codeOne(s, o, projects.length > 1 ? projects.find((p) => p.id === s.projectId)?.name : "");
     }
   }
 }

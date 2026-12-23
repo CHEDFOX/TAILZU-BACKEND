@@ -461,6 +461,8 @@ export interface AgentState {
   phase: Phase;
   /** The request, whole (the job keeps its first 500 characters). */
   task: string;
+  /** What the person asked, in their words, where `task` was written for the agent out of it by the project's chat: what a list calls the job. */
+  asked?: string;
   classification?: Classification;
   repoEmpty?: boolean;
   baseline?: BaselineState;

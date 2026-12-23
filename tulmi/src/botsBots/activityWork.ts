@@ -26,6 +26,7 @@
  *
  * Pure: the clock, the time zone, the looks and every record are handed in (botsBots/activityRead.ts reads them), so the rules are tested on their own.
  */
+import { stripInvisible } from "../connectors/hygiene.js";
 import { riskOf } from "../connectors/risk.js";
 import { SCREENS } from "../experience/bots/ids.js";
 import { phraseText, v, w, type Line, type Phrase } from "../experience/say.js";
@@ -128,7 +129,11 @@ export const named = (s: unknown): string => up(trim(s, TITLE));
 const nameOr = (s: unknown, ours: string): { title: string; head?: Phrase } => (named(s) ? { title: named(s) } : { title: ours, head: w(ours) });
 
 /** An amount of money anywhere in some words. A number alone is not one: "Table for 4", "Draft 2". */
-export const MONEY = /₹|\brs\.?\s?\d|\binr\b|\d\s?\/-|[$€£]\s?\d|\b\d[\d,.]*\s?(?:rupees|rs)\b/i;
+export const MONEY = new RegExp([
+  "₹", "\\brs\\.?\\s?\\d", "\\binr\\b", "\\d\\s?\\/-", "[$€£¥]\\s?\\d", "\\d\\s?[€£¥]",
+  "\\b(?:inr|usd|eur|gbp|aed|sgd|cad|aud|jpy)\\s?\\d", "\\b\\d[\\d,.]*\\s?(?:rupees?|rs|inr|usd|eur|gbp|aed|sgd|dollars?|euros?|pounds|lakhs?|crores?)\\b",
+  "\\d\\s?(?:रुपये|रुपए|रु)",
+].join("|"), "i");
 
 /** "42 min", "1 h 5 min": as long as it ran. Nothing under a minute. */
 export function lasted(ms: number): Phrase[] {
@@ -154,8 +159,10 @@ export interface WorkJob extends FeedJob {
   pr?: { number: number; ready: boolean };
   /** It looked after a pull request by itself (code/prcare). */
   care?: { kind: "ci" | "review" | "conflict"; pr: number };
-  /** The checks ran: did they pass. */
+  /** The checks ran: did every one of them pass (one that failed before the job too is still a check that fails). */
   checks?: boolean;
+  /** It was stopped because the pull request it looked after was over. */
+  closed?: "merged" | "closed";
   commits?: number;
   /** What it asks, and the answers it offers. `decide`: it can also be told to choose for itself. */
   question?: { text: string; options?: string[]; decide?: boolean };
@@ -184,19 +191,25 @@ export interface WorkScene { id: string; creation: string; ask: string; status: 
 /** Subtitles, a dub, a watch check: a video of theirs, worked on. `language` is its name ("Hindi"). */
 export interface WorkVideo { id: string; name: string; state: "working" | "done" | "failed"; language?: string; createdAt: number; doneAt: number }
 
-export interface WorkPage { id: string; type: string; title: string; updatedAt: number }
+export interface WorkPage { id: string; type: string; title: string; createdAt: number }
 export interface WorkMade { slug: string; name: string; createdAt: number }
 
 export interface WorkMeeting {
   id: string; title: string; status: string; startedAt: number | null; endedAt: number | null; at: number; noteId: string | null;
+  /** Why it ended early, in our words (meet/service.ts whyFailed). */
+  error?: string;
 }
 export interface WorkNote {
   id: string; status: string; title: string; startedAt: number; endedAt: number | null; seconds: number; todos?: number; decisions?: number;
+  /** How many words were heard. */
+  words?: number;
+  /** When it was last written. */
+  updatedAt?: number;
 }
 /** A meeting in the room (src/room): what it was about, and what was agreed. */
-export interface WorkRoom { id: string; about: string; state: string; seconds: number; at: number; headline?: string; agreed?: number; open?: number }
-/** A call of their own (src/rooms). */
-export interface WorkRoomCall { id: string; title: string; status: string; minutes: number; lastAt: number; business: string | null }
+export interface WorkRoom { id: string; about: string; state: string; seconds: number; at: number; headline?: string; agreed?: number; open?: number; updatedAt?: number }
+/** A call of their own (src/rooms). `minutes`: its last one, where the same link is used every morning. `noteId`: the bot sat in, and wrote it up. */
+export interface WorkRoomCall { id: string; title: string; status: string; minutes: number; lastAt: number; business: string | null; noteId?: string }
 
 export interface WorkMail {
   /** Replies waiting on them, the newest first. */
@@ -211,7 +224,10 @@ export interface WorkTodo { id: string; title: string; kind: string; doneAt: num
 export interface WorkOrder { id: string; site: string; name: string; title: string; at: number }
 /** Somebody they share a space with asks to be put on their plan (billing/planShare.ts). `can`: they have a plan of their own to say yes with. */
 export interface WorkShare { id: string; name: string; look: PersonLook; about?: string; at: number; can: boolean }
-export interface WorkCapture { id: string; label: string; n: number; sure: number; until: number; at: number }
+/** `about`: what is in it, in a few words ("The numbers by Thu"). */
+export interface WorkCapture { id: string; label: string; n: number; sure: number; until: number; at: number; about?: string }
+/** Xode's standing work on a project (code/schedule) that stopped by itself. */
+export interface WorkStanding { id: string; task: string; status: string; pausedWhy?: string; lastAt?: number | null; project?: string }
 export interface WorkAdded { id: string; label: string; n: number; at: number }
 
 export interface WorkInput {
@@ -249,6 +265,7 @@ export interface WorkInput {
   orders?: readonly WorkOrder[];
   todos?: readonly WorkTodo[];
   captures?: readonly WorkCapture[];
+  standing?: readonly WorkStanding[];
   added?: readonly WorkAdded[];
   /** Nudj's open questions (planEase.ts asks): a family ask, a followed item, a wait to chase. */
   cards?: readonly NeedsCard[];
@@ -277,13 +294,15 @@ const JOB_ASKS: Readonly<Record<string, string>> = {
   answer: "Has a question for you", approval: "Wants your yes", commit: "Wants your yes to keep the changes", paid: "Wants your yes to use a paid computer",
   budget: "Reached its limit",
 };
-const CARE_DONE = { ci: "Fixed the checks", review: "Did what the review asked", conflict: "Cleared the conflict" } as const;
+/** What it did, not what came of it: the checks run again only after it has ended. */
+const CARE_DONE = { ci: "Pushed a fix for the checks", review: "Did what the review asked", conflict: "Cleared the conflict" } as const;
 
 function jobCame(j: WorkJob): Line {
   const checks: Line = j.checks === undefined ? [] : [w(j.checks ? "checks pass" : "some checks fail")];
   if (j.care) return [w(j.commits ? CARE_DONE[j.care.kind] : "Nothing to change")];
   if (j.outcome === "answer") return [w("Answered"), w("no code changed")];
-  if (j.pr) return [w(j.pr.ready ? "Pull request ready" : "Draft pull request"), v(`#${j.pr.number}`), ...checks];
+  // Its number last: checks that fail are what a cut line may not hide.
+  if (j.pr) return [w(j.pr.ready ? "Pull request ready" : "Draft pull request"), ...checks, v(`#${j.pr.number}`)];
   if (j.commits) return [w("Committed"), ...checks];
   return [w("Finished")];
 }
@@ -303,6 +322,8 @@ function jobRow(j: WorkJob, c: Ctx): Row {
   };
   const project = j.helper ? j.part : j.projectId ? c.projects?.[j.projectId] : undefined;
   const where: Line = project ? [v(trim(project, 30))] : [];
+  // Where a line is long already, only somebody with several projects needs to be told which.
+  const which: Line = Object.keys(c.projects ?? {}).length > 1 ? where : [];
   if (JOB_RUNS.has(j.state)) {
     const s = stageOf(j.phase);
     return {
@@ -321,7 +342,9 @@ function jobRow(j: WorkJob, c: Ctx): Row {
   }
   if (j.state === "paused") return { ...base, at: j.updatedAt, state: "held", line: [w("Paused"), ...where], open: page(SCREENS.codeJob, { id: j.id }) };
   const at = j.reportAt ?? j.updatedAt;
-  if (j.state === "done") return { ...base, at, state: "done", line: jobCame(j), open: page(SCREENS.done, { id: j.id }) };
+  if (j.state === "done") return { ...base, at, state: "done", line: [...jobCame(j), ...which], open: page(SCREENS.done, { id: j.id }) };
+  // Nobody stopped it: the pull request it was looking after was merged, or closed, meanwhile.
+  if (j.closed) return { ...base, at, state: j.closed === "merged" ? "done" : "stopped", line: [w(j.closed === "merged" ? "The pull request was merged" : "The pull request was closed"), ...which] };
   return {
     ...base, at, state: j.state === "cancelled" ? "stopped" : "failed", line: [w(j.state === "cancelled" ? "You stopped it" : "Couldn't finish"), ...where],
     open: page(SCREENS.failed, { id: j.id }),
@@ -363,7 +386,7 @@ export function appCalls(steps: FeedTask["steps"]): AppCall[] {
 }
 
 /** A looking word anywhere in a tool's name ("notion search"), and the words that say it changes something. */
-const LOOKS = /\b(?:get|list|search|find|read|fetch|view|show|query|lookup|describe|check|count|browse|retrieve|whoami|weather|directions|nearby|recommendations?|availability)\b/i;
+const LOOKS = /\b(?:classes|due|announcements|get|list|search|find|read|fetch|view|show|query|lookup|describe|check|count|browse|retrieve|whoami|weather|directions|nearby|recommendations?|availability)\b/i;
 const CHANGES = /\b(?:create|add|update|edit|change|set|move|insert|append|patch|put|write|make|book|schedule|upload|assign|close|open|merge|mark|complete|invite|rename|copy|duplicate|save|cancel|accept|decline|respond|import|start|stop|run|comment|draft|label|tag|submit)\b/i;
 
 /** Did this call change something? A look never makes a row: nothing came of it but the answer, and that is in Talk. */
@@ -374,12 +397,12 @@ export function changed(c: Pick<AppCall, "tool" | "yes">): boolean {
   return risk !== "write" || CHANGES.test(c.tool) || !LOOKS.test(c.tool);
 }
 
-/** What the app was going to be sent, where the server put the words together (connectors/tasks.ts previewOf): `Send message in Gmail — to: "a@b.in"; body: "Hi"`. */
-const FIELDS = /^(.{1,64}?) in .{1,60}? — (.+)$/s;
+/** An app's own sentence ("Add "Dinner in Bandra — for Riya" …") has a quote mark before that, and stays a sentence. What the app was going to be sent, where the server put the words together (connectors/tasks.ts previewOf): `Send message in Gmail — to: "a@b.in"; body: "Hi"`. */
+const FIELDS = /^([^"]{1,64}?) in [^"]{1,60}? — (.+)$/s;
 /** One field: its name, then words in quotes with no quote mark among them (or a few of those), or a bare number or word; then the next one, or the end. */
 const FIELD = /([^:;"]{1,40}): ("[^"]*"(?:, "[^"]*")*|[^";]*)(?:; |$)/sy;
 /** The fields that belong in its name: who it goes to, else what it is called. */
-const TO = /^(?:to|recipients?|email|channel|chat|phone|number)$/i;
+const TO = /^(?:to|recipients?|(?:to|recipient) (?:e-?mail|address|number)(?:es|s)?|email|channel|chat|phone|number)$/i;
 const CALLED = /^(?:title|subject|name|summary|event|task|user|assignee)$/i;
 
 /** The fields one by one, or null when they cannot be told apart for certain (a quote mark or a `; key: ` inside somebody's message). */
@@ -412,8 +435,26 @@ export function changeWords(words: string): { name: string; rest: string; plain:
   return { name: told ? `${m[1]}: ${told.value}` : m[1]!, plain: true, rest: said.map((x) => `${up(x.key)}: ${x.value}`).join("\n") };
 }
 
+/** A field that holds an amount, by its name: apps send "amount: 5000" with nothing beside the number to say it is money. */
+const SUM = /[—;] (?:[a-z ]* )?(?:amounts?|totals?|prices?|costs?|fees?|currency|balance|paise|salary|budget|unit amount)(?: [a-z ]*)?: /i;
+
 /** Are these the whole words of it, plain and short enough to read on a row, and with no money in them? Then a yes can be given there. */
-export const readHere = (words: string): boolean => !!words && words.length <= HERE_MAX && !words.includes("…") && !MONEY.test(words) && changeWords(words).plain;
+export function readHere(words: string): boolean {
+  if (!words || words.length > HERE_MAX || words.includes("…") || MONEY.test(words) || SUM.test(words)) return false;
+  // Letters that show nothing, or turn a name round, cannot be read by anybody. (Joiners belong to Indian scripts and to emoji.)
+  const seen = words.replace(/[\u200c\u200d\ufe0e\ufe0f]/g, "");
+  if (stripInvisible(seen) !== seen) return false;
+  const { name, plain } = changeWords(words);
+  return plain && !named(name).endsWith("…");
+}
+
+/** The names our own bots go by (bots/builtin.ts), and X0 itself. */
+const OUR_NAMES: ReadonlySet<string> = new Set(["x0", "xobe", "talk", "xode", "keylessbord", "nudj", "nomaz", "chamen", "sribbu", "mailo", "babbl", "kutt", "assistant task"]);
+/** What the person asked for, from a task's title. Older tasks have the name of the bot that did it there ("Workout buddy bot", "Nudj"): that is nobody's words. */
+export const saidIn = (title: string): string => {
+  const t = title.trim();
+  return OUR_NAMES.has(t.toLowerCase()) || /^\S+(?: \S+){0,4} bot$/i.test(t) ? "" : t;
+};
 
 /** The apps it was done in, where the row's name does not say so already ("Add "Staff meeting" to Google Calendar: Friday 10:00"). */
 const appsIn = (apps: readonly string[], name: string): Line => {
@@ -424,26 +465,35 @@ const appsIn = (apps: readonly string[], name: string): Line => {
 function taskRow(t: FeedTask, c: Ctx): Row {
   const waited = t.steps.map((s) => WAITS.exec(s.text)).filter((m) => !!m).at(-1);
   const calls = appCalls(t.steps).filter((x) => changed(x) && !c.openers?.has(x.app));
-  const words = (c.asked.get(t.id) || t.approval?.preview || "").trim();
+  // What waits is the task's own: a turn that asked for several changes was shown the ones before it too, and the yes under this row is for this one only.
+  const words = ((t.state === "waiting" ? t.approval?.preview : "") || c.asked.get(t.id) || t.approval?.preview || "").trim();
   const change = words ? changeWords(words) : null;
   // Named by the change itself where its words are kept ("Put “Staff meeting” on Wed 23 Dec at 10 am"), else by what the person asked for. Words with an
   // amount in them are not put on a list: the app and what was done there stand for them.
-  const name = !change ? t.title : !MONEY.test(change.name) ? change.name : waited ? `${waited[2]}: ${waited[1]}` : t.title;
+  const last = calls.at(-1);
+  const said = saidIn(t.title) || (last ? up(last.tool) : t.title);
+  const name = !change ? said : !MONEY.test(change.name) ? change.name : waited ? `${waited[2]}: ${waited[1]}` : said;
   const base = { id: `task:${t.id}`, kind: "task" as const, ref: t.id, group: "apps" as const, bot: c.bot(taskBot(t)), title: named(name) };
   const app: Line = appsIn(waited ? [waited[2]!] : calls.map((x) => x.app), base.title);
+  // The one app it was in, for its logo; a change across several has none.
+  const names = new Set([...(waited ? [waited[2]!] : []), ...calls.map((x) => x.app)]);
+  const inApp = names.size === 1 ? { app: [...names][0]! } : {};
+  const did = calls.filter((x) => x.ok);
+  // One ask, several changes, and the last one got a no, ran out or was refused: what was made before it stands, and is what this row is about. Said as "You
+  // said no" it would be asked for again, and made twice.
+  const half: Row = !did.length ? null : { ...base, title: named(said), at: t.updatedAt, state: "done", line: [w("Done in part"), v(up(did.at(-1)!.tool)), ...appsIn([did.at(-1)!.app], "")], ...inApp };
 
   if (t.state === "waiting") {
     if (!t.approval) return null;
     const until = t.updatedAt + YES_MS;
-    if (ranOut(t, c.now)) return { ...base, at: until, state: "failed", line: [w("Ran out of time"), ...app] };
-    const here = readHere(words);
+    if (ranOut(t, c.now)) return half ?? { ...base, at: until, state: "failed", line: [w("Ran out of time"), ...app] };
+    const here = t.approval.risk !== "pay" && readHere(words);
     return {
       ...base, at: t.updatedAt, state: "needs", until, line: [w("Wants your yes by {time}", { time: clock(until, c.tz) }), ...app], open: page(SCREENS.approve, { task: t.id }),
       ...(here ? { approval: t.approval.id, ...(change?.rest ? { ask: change.rest } : {}) } : {}),
       ...(here && onceOnly(t.approval) ? { once: true as const } : {}), ...(waited ? { app: waited[2]! } : {}),
     };
   }
-  const did = calls.filter((x) => x.ok);
   if (t.state === "running") {
     // Still being answered: a row only once something has been changed, and "running" an hour on is a server that restarted under it.
     if (!did.length) return null;
@@ -451,10 +501,12 @@ function taskRow(t: FeedTask, c: Ctx): Row {
       : { ...base, at: did.at(-1)!.at, state: "done", line: [w("Done"), ...app] };
   }
   if (t.state === "cancelled") {
-    return ranOut(t, c.now) ? { ...base, at: t.updatedAt, state: "failed", line: [w("Ran out of time"), ...app] }
-      : { ...base, at: t.updatedAt, state: "stopped", line: [w("You said no"), ...app] };
+    return half ?? (ranOut(t, c.now) ? { ...base, at: t.updatedAt, state: "failed", line: [w("Ran out of time"), ...app] }
+      : { ...base, at: t.updatedAt, state: "stopped", line: [w("You said no"), ...app], ...inApp });
   }
-  if (t.state === "failed") return waited || calls.length ? { ...base, at: t.updatedAt, state: "failed", line: [w("Didn't go through"), ...app] } : null;
+  // The change was made and only the answer about it failed: "didn't go through" would have them do it twice.
+  const made = did.length > 0 && did.length === calls.length && (!waited || did.some((x) => x.yes));
+  if (t.state === "failed" && !made) return half ?? (waited || calls.length ? { ...base, at: t.updatedAt, state: "failed", line: [w("Didn't go through"), ...app], ...inApp } : null);
   if (!did.length) return null;
   const only = new Set(did.map((x) => x.app));
   return { ...base, at: t.updatedAt, state: "done", line: [w(did.some((x) => x.yes) ? "Done, you said yes" : "Done"), ...app], ...(only.size === 1 ? { app: [...only][0]! } : {}) };
@@ -486,13 +538,22 @@ function missing(kind: string, app: string | undefined): Phrase {
 function turnRows(c: Ctx): WorkItem[] {
   const turns = c.turns ?? [];
   const out: WorkItem[] = [];
+  // One receipt answers one payment: the one it was for (screens/shell/approvePay.ts names it so), and what is owed to the same person for something else still waits.
   const paid = (c.events ?? []).filter((e) => e.kind === "paid");
+  const receipt = (at: number, name: string, note: string): boolean => {
+    const i = paid.findIndex((e) => e.at >= at && e.payee === name && named(e.title) === named(note || `Payment to ${name}`));
+    if (i >= 0) paid.splice(i, 1);
+    return i >= 0;
+  };
   turns.forEach((t, n) => {
     if (t.role !== "bot" || !t.did || c.now - t.at >= ASK_MS) return;
     const slug = t.by?.slug ?? "tailzu";
-    const said = turns[n - 1]?.role === "me" ? turns[n - 1]!.text : "";
+    // The last thing they said before it: Talk picks an ask up again by itself (talkResume.ts), and then its own turn stands between.
+    const said = turns.slice(0, n).filter((x) => x.role === "me").at(-1)?.text ?? "";
     const upi = t.did.upi ? upiOf(t.did.upi) : null;
-    if (upi && !paid.some((e) => e.at >= t.at && e.payee === upi.name)) {
+    // Put right in the next message ("sorry, 540"), the newer link is the payment.
+    const again = !!upi && turns.slice(n + 1).some((x) => { const u = x.did?.upi ? upiOf(x.did.upi) : null; return !!u && u.name === upi.name && named(u.note) === named(upi.note); });
+    if (upi && !again && !receipt(t.at, upi.name, upi.note)) {
       const title = named(upi.note) || named(upi.name);
       out.push({
         id: `upi:${t.id}`, kind: "pay", ref: t.id, group: "pay", bot: c.bot(slug), title, at: t.at, until: t.at + ASK_MS, state: "needs",
@@ -521,23 +582,31 @@ function routineRows(r: WorkRoutine, c: Ctx): WorkItem[] {
   const bot = c.bot(slugOf(r.bot));
   const title = named(r.task);
   const last = r.last && r.last.at ? r.last : null;
-  if (r.status !== "on" && r.pausedWhy && last && c.now - last.at < PAUSED_MS) {
-    const gone = /was deleted/.test(r.pausedWhy);
-    const n = /after (\d+) runs/.exec(r.pausedWhy)?.[1];
-    return [{
-      id: `routine:${r.id}`, kind: "routine", ref: r.id, group: "plan", bot, title, at: last.at, state: "needs", open: page(SCREENS.routine, { id: r.id }),
-      line: [gone ? w("Its bot is gone. Pick another") : n ? w("Paused, it didn't work {n} times in a row", { n }) : w("Paused, it didn't work")],
-      ...(gone ? { gone: true as const } : {}),
-    }];
-  }
   // A run that stopped for a yes in an app is that yes's own row, not an answer.
-  if (!last || last.status === "needs") return [];
-  return [{
-    // One row a run, not one a routine: clearing Monday's answer says nothing about next Monday's.
+  // And one row a run, not one a routine: clearing Monday's answer says nothing about next Monday's.
+  const run: WorkItem[] = !last || last.status === "needs" ? [] : [{
     id: `run:${r.id}:${last.at}`, kind: "run", ref: r.id, group: "plan", bot, title, at: last.at,
     ...(last.status === "failed" ? { state: "failed" as const, line: [w("Didn't finish")] } : { state: "done" as const, line: [w("Answer ready")] }),
   }];
+  if (r.status !== "on" && r.pausedWhy && last && c.now - last.at < PAUSED_MS) {
+    // Run by hand since, and it worked: that is an answer, and what is left to ask is whether to turn it on again.
+    const works = last.status === "done";
+    const gone = /was deleted/.test(r.pausedWhy);
+    const n = /after (\d+) runs/.exec(r.pausedWhy)?.[1];
+    return [...(works ? run : []), {
+      id: `routine:${r.id}`, kind: "routine", ref: r.id, group: "plan", bot, title, at: last.at, state: "needs", open: page(SCREENS.routine, { id: r.id }),
+      line: [gone ? w("Its bot is gone. Pick another") : works ? w("Works again, but it's still paused") : n ? w("Paused, it didn't work {n} times in a row", { n }) : w("Paused, it didn't work")],
+      ...(gone ? { gone: true as const } : {}),
+    }];
+  }
+  return run;
 }
+
+/** Xode's standing work, stopped by itself: asked about for a week, as a routine is. Its own page says what stopped it. */
+const standingRow = (s: WorkStanding, c: Ctx): Row => (s.status === "on" || !s.pausedWhy || !s.lastAt || c.now - s.lastAt >= PAUSED_MS ? null : {
+  id: `code:${s.id}`, kind: "routine", ref: s.id, group: "code", bot: c.bot("code"), title: named(s.task), at: s.lastAt, state: "needs",
+  line: [w("Stopped, it couldn't start"), ...(s.project ? [v(trim(s.project, 30))] : [])], open: page(SCREENS.activityOne, { id: `code:${s.id}` }),
+});
 
 // ===================================================================== a task on their own computer, and a page being watched
 
@@ -620,15 +689,18 @@ const pictureRow = (p: WorkPicture, c: Ctx): Row => ({
 
 /** A 3D thing is one row however many versions it had: the newest. */
 function sceneRows(list: readonly WorkScene[], c: Ctx): WorkItem[] {
-  const newest = new Map<string, WorkScene>();
+  const newest = new Map<string, WorkScene>(), built = new Map<string, WorkScene>();
   for (const s of list) {
     const key = s.creation || s.id;
     if (!newest.has(key) || newest.get(key)!.createdAt < s.createdAt) newest.set(key, s);
+    if (s.status === "done" && (!built.has(key) || built.get(key)!.createdAt < s.createdAt)) built.set(key, s);
   }
   return [...newest.values()].map((s): WorkItem => {
-    const base = { id: `scene:${s.id}`, kind: "scene" as const, ref: s.id, group: "made" as const, bot: c.bot("cinema"), title: named(s.ask), open: page(SCREENS.cinemaScene, { s: s.id }) };
+    // It is asked for with every change so far under it (screens/bots/cinema3d.ts): it is still the thing they asked for first.
+    const row = (x: WorkScene) => ({ id: `scene:${x.id}`, kind: "scene" as const, ref: x.id, group: "made" as const, bot: c.bot("cinema"), title: named(x.ask.split(/\n\s*Change: /)[0]), open: page(SCREENS.cinemaScene, { s: x.id }) });
+    const base = row(s), kept = built.get(s.creation || s.id);
     if (s.status === "done") return { ...base, at: s.updatedAt, state: "done", line: [w("Built in 3D")] };
-    if (s.status === "failed" || c.now - s.updatedAt > HOUR) return { ...base, at: s.updatedAt, state: "failed", line: [w("Couldn't finish building it")] };
+    if (s.status === "failed" || c.now - s.updatedAt > HOUR) return kept ? { ...row(kept), at: s.updatedAt, state: "failed", line: [w("The last change didn't finish")] } : { ...base, at: s.updatedAt, state: "failed", line: [w("Couldn't finish building it")] };
     return { ...base, at: s.createdAt, state: "working", line: [w("Building it in 3D")] };
   });
 }
@@ -654,10 +726,13 @@ function videoRow(kind: keyof typeof VIDEO, x: WorkVideo, c: Ctx): Row {
 
 const PAGE: Readonly<Record<string, string>> = { markdown: "Made a document", mermaid: "Made a diagram", svg: "Made a drawing" };
 
-const pageRow = (p: WorkPage, c: Ctx): Row => ({
-  id: `page:${p.id}`, kind: "page", ref: p.id, group: "made", bot: c.bot("code"), title: named(p.title) || "Page", at: p.updatedAt, state: "done", line: [w(PAGE[p.type] ?? "Made a page")],
-  open: page(SCREENS.design, { id: p.id }),
-});
+/** By the day it was made: sharing its link or mending a word in it is not making it. */
+function pageRow(p: WorkPage, c: Ctx): Row {
+  // An older chart is named by our own words to the model (front/handlers.ts).
+  const title = named(p.title.replace(/^A chart \(use recharts\) of the numbers in this: /, "")) || "Page";
+  const line = [w(PAGE[p.type] ?? (p.type === "react" && /\bchart\b/i.test(title) ? "Made a chart" : "Made a page"))];
+  return { id: `page:${p.id}`, kind: "page", ref: p.id, group: "made", bot: c.bot("code"), title, at: p.createdAt, state: "done", line, open: page(SCREENS.design, { id: p.id }) };
+}
 
 const madeRow = (b: WorkMade, c: Ctx): Row => ({
   id: `bot:${b.slug}`, kind: "bot", ref: b.slug, group: "made", bot: c.bot(b.slug), title: named(b.name), at: b.createdAt, state: "done", line: [w("Made a bot")], open: page(SCREENS.bot, { slug: b.slug }),
@@ -670,12 +745,17 @@ const NOTES_MS = HOUR;
 /** Nobody waits outside a call this long. */
 const DOOR_MS = 30 * MIN;
 const RECORDING_MS = 4 * HOUR;
+const LEFT_MS = 6 * HOUR;
 
 /** "4 to-dos · 2 decisions · 42 min": what was found, and nothing about what was not looked for. */
 function found(n: Pick<WorkNote, "todos" | "decisions"> | undefined, ms: number): Line {
   const got: Line = [...(n?.todos ? [count(n.todos, "{n} to-do", "{n} to-dos")] : []), ...(n?.decisions ? [count(n.decisions, "{n} decision", "{n} decisions")] : [])];
   return [...(got.length ? got : [w("Notes ready")]), ...lasted(ms)];
 }
+
+/** Notes that are not there: being written, or they never came. */
+const written = <T extends object>(n: WorkNote, ended: number, base: T, c: Ctx) => (n.status === "organising" && c.now - Math.max(ended, n.updatedAt ?? 0) < NOTES_MS
+  ? { ...base, at: ended, state: "working" as const, line: [w("Writing the notes")] } : { ...base, at: ended, state: "failed" as const, line: [w("The notes didn't finish")] });
 
 function meetingRow(m: WorkMeeting, note: WorkNote | undefined, c: Ctx): Row {
   const base = { id: `meeting:${m.id}`, kind: "meeting" as const, ref: m.id, group: "meet" as const, bot: c.bot("mail"), open: page(SCREENS.meetMeeting, { m: m.id }), ...nameOr(m.title, "A meeting") };
@@ -684,15 +764,18 @@ function meetingRow(m: WorkMeeting, note: WorkNote | undefined, c: Ctx): Row {
   switch (m.status) {
     case "joining": return c.now - m.at < DOOR_MS ? { ...base, at: m.at, state: "working", line: [w("Joining the call")] } : null;
     case "waiting":
-      return c.now - m.at < DOOR_MS ? { ...base, at: m.at, state: "needs", until: m.at + DOOR_MS, line: [w("Waiting to be let into the call")] }
+      return c.now - m.at < DOOR_MS ? { ...base, at: m.at, state: "needs", until: m.at + DOOR_MS, line: [w("X0 is at the door. Let it in from the call")] }
         : { ...base, at: m.at + DOOR_MS, state: "failed", line: [w("Nobody let it in")] };
     // Since when, not for how long: a number of minutes is wrong a minute later.
     case "in_call": { const since = m.startedAt ?? m.at; return { ...base, at: since, state: "working", line: [w("In the call since {time}", { time: clock(since, c.tz) })] }; }
     case "ended":
       return c.now - ended < NOTES_MS ? { ...base, at: ended, state: "working", line: [w("Writing the notes")] }
         : { ...base, at: ended, state: "failed", line: [w("The notes didn't finish")] };
-    case "done": return { ...base, at: ended, state: "done", line: m.noteId ? found(note, ran) : [w("Nobody spoke")] };
-    case "failed": return { ...base, at: ended, state: "failed", line: [w("Couldn't join the call")] };
+    case "done":
+      if (note && note.status !== "ready") return written(note, ended, base, c);
+      return { ...base, at: ended, state: "done", line: m.noteId ? found(note, ran) : [w("Nobody spoke")] };
+    // Put out of a call it had heard: what was said until then is written up all the same.
+    case "failed": return note?.status === "ready" ? { ...base, at: ended, state: "done", line: found(note, ran) } : { ...base, at: ended, state: "failed", line: [w(m.error?.replace(/\.$/, "") || "Couldn't join the call")] };
     // Set for later (Coming up has it), or called off: a call that was never held.
     default: return null;
   }
@@ -700,16 +783,19 @@ function meetingRow(m: WorkMeeting, note: WorkNote | undefined, c: Ctx): Row {
 
 function noteRow(n: WorkNote, c: Ctx): Row {
   const base = { id: `note:${n.id}`, kind: "note" as const, ref: n.id, group: "meet" as const, bot: c.bot("tailzu"), open: page(SCREENS.note, { id: n.id }), ...nameOr(n.title, "A recording") };
-  const ended = n.endedAt ?? n.startedAt + n.seconds * 1000;
+  // Left behind, it is finished days later, when somebody opens Notes: it is from when it was heard.
+  const heard = n.startedAt + n.seconds * 1000;
+  const ended = n.endedAt && !(n.seconds && n.endedAt - heard > LEFT_MS) ? n.endedAt : heard;
   if (n.status === "recording") return c.now - n.startedAt < RECORDING_MS ? { ...base, at: n.startedAt, state: "working", line: [w("Listening")] } : null;
-  if (n.status === "organising" && c.now - ended < NOTES_MS) return { ...base, at: ended, state: "working", line: [w("Writing the notes")] };
-  if (n.status !== "ready") return { ...base, at: ended, state: "failed", line: [w("The notes didn't finish")] };
+  if (n.status !== "ready") return written(n, ended, base, c);
+  if (n.words === 0) return { ...base, at: ended, state: "done", line: [w("Nothing was heard"), ...lasted(n.seconds * 1000)] };
   return { ...base, at: ended, state: "done", line: found(n, n.seconds * 1000) };
 }
 
 function roomRow(r: WorkRoom, c: Ctx): Row {
   const base = { id: `room:${r.id}`, kind: "room" as const, ref: r.id, group: "meet" as const, bot: c.bot("tailzu"), open: page(SCREENS.roomMeeting, { m: r.id }), ...nameOr(trim(r.about, TITLE) || r.headline, "A meeting") };
-  const ended = r.at + r.seconds * 1000;
+  // How long it was is only known once it is read back.
+  const ended = r.seconds ? r.at + r.seconds * 1000 : r.updatedAt ?? r.at;
   if (r.state === "recording") return c.now - r.at < RECORDING_MS && r.seconds >= 0 ? { ...base, at: r.at, state: "working", line: [w("Listening")] } : null;
   if (r.state === "reading" && c.now - ended < NOTES_MS) return { ...base, at: ended, state: "working", line: [w("Reading it back")] };
   if (r.state !== "read") return { ...base, at: ended, state: "failed", line: [w("Couldn't read it back")] };
@@ -717,13 +803,15 @@ function roomRow(r: WorkRoom, c: Ctx): Row {
   return { ...base, at: ended, state: "done", line: [...(got.length ? got : [w("Read back")]), ...lasted(r.seconds * 1000)] };
 }
 
-function callRow(r: WorkRoomCall, c: Ctx): Row {
+function callRow(r: WorkRoomCall, note: WorkNote | undefined, c: Ctx): Row {
   if (r.status !== "live" && r.minutes < 1) return null;
   const base = {
     id: `rcall:${r.id}`, kind: "rcall" as const, ref: r.id, group: "meet" as const, bot: c.bot("mail"), at: r.lastAt, ...nameOr(r.title, "A call"),
     ...(r.business ? { open: page(SCREENS.mailCall, { b: r.business, r: r.id }) } : {}),
   };
-  return r.status === "live" ? { ...base, state: "working", line: [w("On now")] } : { ...base, state: "done", line: [w("Call"), ...lasted(r.minutes * MIN)] };
+  if (r.status === "live") return { ...base, state: "working", line: [w("On now")] };
+  if (note?.status === "ready" && note.words !== 0) return { ...base, open: page(SCREENS.note, { id: note.id }), state: "done", line: found(note, r.minutes * MIN) };
+  return { ...base, state: "done", line: [w("Call"), ...lasted(r.minutes * MIN)] };
 }
 
 // ===================================================================== mail: the replies that wait, and what was answered
@@ -750,7 +838,7 @@ function mailRows(m: WorkMail, c: Ctx): WorkItem[] {
   // One row for all it answered, and only the last day's: that is what the mail service counts. Named by today, so hiding it is for today.
   if (m.answered > 0) {
     out.push({
-      id: `maild:${dayKey(c.now, c.tz)}`, kind: "maild", ref: "day", group: "mail", bot, title: "Mail", head: w("Mail"), at: startOfDay(c.now, c.tz), state: "done", line: [w("{n} answered in the last day", { n: m.answered })],
+      id: `maild:${dayKey(c.now, c.tz)}`, kind: "maild", ref: "day", group: "mail", bot, title: "Mail", head: w("Mail"), at: startOfDay(c.now, c.tz), state: "done", line: [count(m.answered, "{n} email answered for you since yesterday", "{n} emails answered for you since yesterday")],
       open: box(m.business),
     });
   }
@@ -771,7 +859,7 @@ function todoRow(t: WorkTodo, c: Ctx): Row {
 
 const captureRow = (x: WorkCapture, c: Ctx): Row => (x.until <= c.now ? null : {
   id: `capture:${x.id}`, kind: "capture", ref: x.id, group: "plan", bot: c.bot("plan"), title: named(x.label), at: x.at, until: x.until, state: "needs",
-  line: [count(x.n, "{n} thing, not added yet", "{n} things, not added yet")], adds: { sure: x.sure, of: x.n }, open: page(SCREENS.planCapture, { id: x.id }),
+  line: [count(x.n, "{n} thing, not added yet", "{n} things, not added yet"), ...(x.about && !MONEY.test(x.about) ? [v(trim(x.about, 60))] : [])], adds: { sure: x.sure, of: x.n }, open: page(SCREENS.planCapture, { id: x.id }),
 });
 
 const addedRow = (x: WorkAdded, c: Ctx): Row => (x.n < 1 ? null : {
@@ -803,7 +891,7 @@ function shareRow(x: WorkShare, c: Ctx): Row {
   const about = trim(x.about, 60);
   return {
     id: `share:${x.id}`, kind: "share", ref: x.id, group: "plan", bot: c.bot("tailzu"), title: `${who} is asking for your plan`, head: w("{who} is asking for your plan", { who }), at: x.at,
-    state: "needs", line: [about ? w("For {about}", { about }) : w("To use the same month as you")], person: { look: x.look, name: who }, ...(x.can ? { shares: true as const } : {}),
+    state: "needs", line: [about ? w("For {about}", { about }) : w(x.can ? "They'd use the same month as you" : "You don't have a plan yet")], person: { look: x.look, name: who }, ...(x.can ? { shares: true as const } : {}),
   };
 }
 
@@ -838,7 +926,7 @@ export function workFrom(input: WorkInput): WorkItem[] {
   const c: Ctx = { ...input, asked, bot: (slug) => ({ slug, ...input.look(slug) }) };
 
   const notes = new Map((input.notes ?? []).map((n) => [n.id, n]));
-  const spoken = new Set((input.meetings ?? []).map((m) => m.noteId).filter((id): id is string => !!id));
+  const spoken = new Set([...(input.meetings ?? []), ...(input.calls ?? [])].map((m) => m.noteId).filter((id): id is string => !!id));
   const open = new Set((input.cards ?? []).map(followOf));
   const follows = rowsOf((input.follows ?? []).filter((f) => !open.has(f.follow)), followRow, c);
   const theirs = new Set(follows.filter((x) => x.state === "done").map((x) => x.about));
@@ -850,8 +938,8 @@ export function workFrom(input: WorkInput): WorkItem[] {
     ...rowsOf(input.subs, (x) => videoRow("subs", x, c), c), ...rowsOf(input.dubs, (x) => videoRow("dub", x, c), c), ...rowsOf(input.watches, (x) => videoRow("watch", x, c), c),
     ...rowsOf(input.pages, pageRow, c), ...rowsOf(input.made, madeRow, c),
     ...rowsOf(input.meetings, (m) => meetingRow(m, m.noteId ? notes.get(m.noteId) : undefined, c), c), ...rowsOf((input.notes ?? []).filter((n) => !spoken.has(n.id)), noteRow, c),
-    ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.calls, callRow, c), ...(input.mail ? mailRows(input.mail, c) : []),
-    ...rowsOf((input.todos ?? []).filter((t) => !theirs.has(`pt:${t.id}`)), todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c),
+    ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.calls, (r) => callRow(r, r.noteId ? notes.get(r.noteId) : undefined, c), c), ...(input.mail ? mailRows(input.mail, c) : []),
+    ...rowsOf((input.todos ?? []).filter((t) => !theirs.has(`pt:${t.id}`)), todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c), ...rowsOf(input.standing, standingRow, c),
     ...rowsOf(input.cards, cardRow, c), ...rowsOf(input.shares, shareRow, c), ...follows, ...rowsOf(input.missed, missedRow, c),
   ];
   const one = new Map<string, WorkItem>();

@@ -153,17 +153,20 @@ export function opensOf(v: unknown): Array<{ label: string; url: string }> {
   return out;
 }
 
-/** Changes waiting for a yes, read off a door's reply: the task, its app and its words, at most six. */
+/**
+ * Changes waiting for a yes, read off a door's reply: the task, its app and its words, at most six. One request is one task, and what it asks for last takes the place
+ * of what it asked before (connectors/tasks.ts), so a task is kept once, with its last words: they are what a yes is for.
+ */
 export function approvalsOf(v: unknown): Array<{ taskId: string; connector: string; preview: string }> {
   if (!Array.isArray(v)) return [];
-  const out: Array<{ taskId: string; connector: string; preview: string }> = [];
+  const out = new Map<string, { taskId: string; connector: string; preview: string }>();
   for (const x of v) {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     if (typeof o.taskId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(o.taskId)) continue;
-    out.push({ taskId: o.taskId, connector: String(o.connector ?? "").slice(0, 80), preview: String(o.preview ?? "").slice(0, 400) });
-    if (out.length >= 6) break;
+    if (!out.has(o.taskId) && out.size >= 6) continue;
+    out.set(o.taskId, { taskId: o.taskId, connector: String(o.connector ?? "").slice(0, 80), preview: String(o.preview ?? "").slice(0, 400) });
   }
-  return out;
+  return [...out.values()];
 }
 
 /** A file the person sent with their words: the ref the upload gave back, so the chat can draw it (never its bytes). */
@@ -325,7 +328,7 @@ export class BotChat {
       id: randomUUID(), user_id: userId, bot: found.def.slug, session_id: session, role: "bot", text: answer.text, at_ms: at + 1,
       extra: {
         ...(answer.opens.length ? { opens: answer.opens.slice(0, 6) } : {}),
-        ...(answer.approvals.length ? { approvals: answer.approvals.slice(0, 6).map((a) => ({ taskId: a.taskId, connector: a.connector, preview: a.preview })) } : {}),
+        ...(answer.approvals.length ? { approvals: approvalsOf(answer.approvals) } : {}),
         paise: answer.paise,
         ...(answer.show ? { show: answer.show } : {}),
         ...(made.length ? { images: made } : {}),

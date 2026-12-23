@@ -27,7 +27,7 @@ import { w } from "../../../say.js";
 import {
   box, botRoute, C, col, grow, hasSpaces, icon, labelled, meta, open, page, roundButton, row, SCREENS, title as pageTitle, toTab, when, type BotsCtx,
 } from "../../kit.js";
-import { emptyCard, idsOf, markOf, needRow, opensHere, part, planRow, pressActions, pressState, quietWord, workRows, type At } from "./activityParts.js";
+import { emptyCard, idsOf, keepOpen, markOf, needRow, opensHere, part, planRow, pressActions, pressState, quietWord, workRows, type At } from "./activityParts.js";
 import { isDesk, refresh, setState } from "./parts.js";
 
 /** What the screen reads (GET /v1/botsapp/activities), or that it could not be read at all. */
@@ -123,10 +123,11 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
 
   return page(ctx, {
     tab: "activity", title: "Activities",
-    state: { ...pressState(rev, first), allNeeds: false, allDoing: false },
+    state: { ...pressState(rev), allNeeds: false, allDoing: false },
     actions: pressActions(ctx),
     pullBot: { top: true, items: [...needs, ...doing, ...coming, ...earlier].map((x) => x.id) },
-    body: [head, ...body()],
+    // The space it takes is the one under the page's name.
+    body: [col([head, keepOpen(first)]), ...body()],
     footer: quickPill(ctx),
     gap: 22,
   });

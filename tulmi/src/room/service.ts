@@ -32,7 +32,7 @@ export interface RoomRow {
 }
 /** What the screens are given of a meeting. */
 export interface RoomView {
-  id: string; situation: string; state: RoomState; parts: number; seconds: number; at: number;
+  id: string; situation: string; state: RoomState; parts: number; seconds: number; at: number; updatedAt?: number;
   speakers: Speaker[]; turns: Turn[]; reading: MeetingRead | null; reason: string;
 }
 
@@ -45,7 +45,7 @@ const SITUATION_MAX = 2000;
 export const ROOM_TOPIC = botTopic("room");
 
 const viewOf = (r: RoomRow): RoomView => ({
-  id: r.id, situation: r.situation, state: r.state, parts: r.parts.length, seconds: r.seconds, at: r.created_ms,
+  id: r.id, situation: r.situation, state: r.state, parts: r.parts.length, seconds: r.seconds, at: r.created_ms, updatedAt: r.updated_ms,
   speakers: r.speakers ?? [], turns: r.turns ?? [], reading: r.reading ?? null, reason: r.reason ?? "",
 });
 

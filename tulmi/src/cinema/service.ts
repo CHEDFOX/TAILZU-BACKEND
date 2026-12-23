@@ -58,6 +58,8 @@ export const HANDLE_SECONDS = 1;
  * short outage, or a catalog that came back empty for a moment, failed every film drawing its storyboard for good.
  */
 export const STEP_REST_MS = 30_000;
+/** How often a film that ran out of budget is looked at for more. */
+const MORE_REST_MS = 10 * 60_000;
 /** The steps that count strikes towards giving up (flow.ts stuck), and so rest between them. */
 const COUNTED: ReadonlySet<Step["kind"]> = new Set(["sheet", "still", "voice"]);
 /** Longer than any script takes to write. */
@@ -801,6 +803,12 @@ export class CinemaService {
   }
 
   private async advance(f: Film, models: { video: CatalogModel[]; image: CatalogImageModel[]; jobs: JobModel[] }): Promise<void> {
+    // It ran out of budget on a day with no room for more: asked again now and then, and it goes on by itself once there is (the next look sees the room).
+    const more = `${f.id}|more`;
+    if (f.hold === "budget" && (this.rest.get(more) ?? 0) <= this.now()) {
+      this.rest.set(more, this.now() + MORE_REST_MS);
+      if (await this.extend(f)) return;
+    }
     const busy = this.busy.get(f.id) ?? new Set<string>();
     const still = stillModel(models.image, 3);
     const stillPaise = usdToPaise(still?.usd ?? 0.05, this.d.fx);

@@ -142,8 +142,8 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     // ACTIVITIES, and one part of it whole: every bot's work, so whatever a bot's own records are published under. A Xode job says `activity` for each of its
     // steps, held back to one in three seconds (writes.ts), so `code` would only be the same news again. Not `notes`: a recording says it every few seconds.
     case "bots.activities": case "bots.activities.all": return [activity, tasks, TOPIC.calendar, "routines", botTopic("plan"), botTopic("meet"), botTopic("cinema"), botTopic("room")];
-    // One piece of work: a routine run again while its answer is open, a computer that finished.
-    case "bots.activities.item": return [activity, "routines"];
+    // One piece of work: a routine run again while its answer is open, a computer that finished, a picture whose 3D is ready.
+    case "bots.activities.item": return [activity, "routines", botTopic("cinema")];
     // The Wall (src/wall): the reader's own bots posting, a switch flipped or a post taken down on another device.
     case "bots.wall": case "bots.wall.post": case "bots.wall.bot": case "bots.wall.me": case "bots.wall.room": case "bots.wall.look": return ["wall"];
     case "bots.tasks": return [tasks, activity, TOPIC.calendar];

@@ -1340,7 +1340,9 @@ export class PlanFollows {
         outside: mine ? followTitle(f.title) : forOthers(f.title) || `A reminder from ${askerName}`,
         item: this.pfItem(f),
         row: { title: f.title, line: [!mine ? w("From {who}", { who: askerName }) : w(f.importance === "must" ? "Must not miss" : "To-do")], when: this.rowWhen(f, now), about: f.item },
-        buttons: [{ id: "done", label: "Done", primary: true, done: "Done.", undo: "undone" }, { id: "later", label: "Later", done: "I'll remind you later." }],
+        buttons: [{ id: "done", label: "Done", primary: true, done: "Done.", undo: "undone" }, 
+          // Three times at most: after that it is done, or they can't.
+          f.laters < t.laterMax ? { id: "later", label: "Later", done: "I'll remind you later." } : { id: "cant", label: "Can't do it", done: "Okay. I've noted it." }],
       });
     }
     const since = now - DAY;

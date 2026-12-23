@@ -338,3 +338,61 @@ describe("taking a row off the list", () => {
     expect([lost.says().includes("Buy milk"), lost.toasts]).toEqual([true, ["Couldn't do that just now. Try again."]]);
   });
 });
+
+describe("several things at once", () => {
+  it("a more urgent need that arrives comes closed, under nobody's thumb: what is open stays open", async () => {
+    const p = play(await tab({ plan: { todos: [BILL] } }));
+    expect(p.has("Already paid")).toBe(true);
+    await p.redraw(await tab({ work: { tasks: [task()] }, plan: { todos: [BILL] } }));
+    expect(p.says().indexOf("Create issue: Card machine")).toBeLessThan(p.says().indexOf("Pay the water bill"));
+    expect([p.has("Already paid"), p.has("Yes, do it")]).toEqual([true, false]);
+    // Answered, or gone from somewhere else: nothing opens by itself either.
+    await p.redraw(await tab({ work: { tasks: [task()] } }));
+    expect(p.has("Yes, do it")).toBe(false);
+    await p.tap("Create issue: Card machine");
+    expect(p.has("Yes, do it")).toBe(true);
+  });
+  it("closed by a tap, the first one stays closed", async () => {
+    const p = play(await tab({ plan: { todos: [BILL] } }));
+    await p.tap("Pay the water bill");
+    await p.redraw(await tab({ plan: { todos: [BILL, SHOES] } }));
+    expect(p.has("Already paid")).toBe(false);
+  });
+  it("two answered one after the other both wait: the first cannot be answered again meanwhile", async () => {
+    const other = task({ id: "t2", createdAt: N - 4 * MIN, updatedAt: N - 3 * MIN, approval: { id: "ap2", connector: "linear", preview: "Create page in Linear — title: \"Prices\"", risk: "write" } });
+    const p = play(await tab({ work: { tasks: [task(), other] } }), { answer: () => new Promise(() => {}) });
+    await p.tap("Yes, do it");
+    await p.tap("Create page: Prices");
+    await p.tap("No");
+    await p.tap("Create issue: Card machine");
+    expect([p.says().includes("One moment…"), p.has("Yes, do it"), p.has("No"), p.calls.length]).toEqual([true, false, false, 2]);
+  });
+  it("a tick stays from the tap on, though the news of the one before draws the page again under it", async () => {
+    const day = (...todos: PlanTodo[]): Day => ({ plan: { todos } });
+    const second = held();
+    const p = play(await coming(day(SHOES, CAKE)), { answer: (c) => ((c.body as { item: string }).item === "pt:k3" ? second.answer() : { ok: true }) });
+    await p.tap("Mark done", "Collect the shoes");
+    await p.tap("Mark done", "Book the cake");
+    await p.redraw(await coming(day(CAKE)));
+    await p.tap("Mark done", "Book the cake");
+    expect(p.calls).toHaveLength(2);
+    second.give({ ok: true });
+    await p.wait(0);
+    expect([p.says().includes("Done"), p.calls.length]).toEqual([true, 2]);
+    // Its ring is its Undo now, so it is still filled.
+    await p.tap("Mark done", "Book the cake");
+    expect(bodies(p.calls)[2]).toContain('"action":"undone"');
+  });
+  it("an Undo that comes back late takes only its own answer away", async () => {
+    const undo = held();
+    const RENT = todo("k9", "Pay the rent", { kind: "due", due: "2026-10-28", payee: "Imran" });
+    const p = play(await tab({ plan: { todos: [BILL, RENT] } }), { answer: (c) => ((c.body as { action: string }).action === "unpaid" ? undo.answer() : { ok: true }) });
+    await p.tap("Already paid");
+    await p.tap("Undo");
+    await p.tap("Pay the rent");
+    await p.tap("Already paid");
+    undo.give({ ok: true });
+    await p.wait(0);
+    expect([p.says().includes("Marked paid"), p.has("Undo")]).toEqual([true, true]);
+  });
+});

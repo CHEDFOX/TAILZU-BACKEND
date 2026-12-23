@@ -227,7 +227,7 @@ async function dispatchRequest(decision: Decision, message: string, ctx: FrontCt
       emit({ t: "status", stage: "reading_code" });
       // A project chat's one loop may start a job itself (its start_job tool): the code_job road, with the task it wrote and a job's own budget.
       const r = await stage("code_answer", (sig) => deps.handlers.codeAnswer({
-        ...call(room(routeCap), sig), startJob: (task) => deps.handlers.codeJob(call(jobPaise(), sig, task)),
+        ...call(room(routeCap), sig), startJob: (task) => deps.handlers.codeJob({ ...call(jobPaise(), sig, task), asked: message }),
       }));
       if (r.job) {
         result.job = r.job;

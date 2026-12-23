@@ -161,15 +161,23 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     } catch (err) { return fail(req, reply, err); }
   });
 
+  const clearing = new Map<string, Promise<unknown>>();
   // An Activity row off the list (its ✕): only the list forgets it, never the job, the payment or the words themselves.
   app.post("/v1/shell/activity/clear", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
     try {
       const store = youStore();
-      const next = withCleared(await store.getSettings(user.id), (req.body as { id?: unknown } | null)?.id);
-      if (!next) return reply.code(400).send({ code: "bad_request", message: "That isn't a row of Activity." });
-      await store.putSettings(user.id, next, now());
+      // One after another for each person: six rows taken off at once are six reads and writes of the same settings, and only the last would stay.
+      const before = clearing.get(user.id) ?? Promise.resolve();
+      const mine = before.catch(() => undefined).then(async () => {
+        const next = withCleared(await store.getSettings(user.id), (req.body as { id?: unknown } | null)?.id);
+        if (next) await store.putSettings(user.id, next, now());
+        return !!next;
+      });
+      clearing.set(user.id, mine);
+      const kept = await mine.finally(() => { if (clearing.get(user.id) === mine) clearing.delete(user.id); });
+      if (!kept) return reply.code(400).send({ code: "bad_request", message: "That isn't a row of Activity." });
       return reply.send({ ok: true });
     } catch (err) { return fail(req, reply, err); }
   });

@@ -169,6 +169,8 @@ describe("the tick", () => {
     await w.r.tick();
     expect(await w.r.get("u1", v.id)).toMatchObject({ status: "paused", pausedWhy: "Gym coach was deleted. Pick another bot to turn it back on." });
     expect(w.asked).toEqual([]);
+    // Its page offers another one, and turning it on with that one is one press.
+    expect(await w.r.update("u1", v.id, { status: "on", bot: "plan" })).toMatchObject({ status: "on", pausedWhy: "", bot: { slug: "plan" } });
   });
 });
 

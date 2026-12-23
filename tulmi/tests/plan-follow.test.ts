@@ -539,6 +539,8 @@ describe("replies", () => {
     expect(fourth.body).toMatchObject({ state: "kept", message: "That's the last Later. Done, or can't?" });
     await r.at(12, 21, 48);
     expect(r.pushes.at(-1)).toMatchObject({ key: `${f.id}:4:push`, category: "x0_follow_last" });
+    // So there is no Later on its card either: it is done, or they can't.
+    expect((await r.follows.cardsFor(U)).cards.map((c) => c.buttons.map((b) => b.id))).toEqual([["done", "cant"]]);
   });
 
   it("replies: Later or Can't from someone who doesn't hold it is refused", async () => {

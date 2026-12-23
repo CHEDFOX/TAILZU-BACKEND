@@ -463,6 +463,25 @@ describe("a whole film", () => {
     expect(r.pushes).toContain("cinema_hold");
   });
 
+  it("a film paused for today goes on by itself once there is room again", async () => {
+    const o: Parameters<typeof rig>[0] = { failFirstTakeOf: 3, allowance: "You've reached this stretch's limit." };
+    const r = rig(o);
+    const made = await r.svc.create("u1", { lane: "film", idea: "a 12 second ad for my chai stall", length: 12 });
+    await r.svc.idle();
+    await r.svc.approveScript("u1", made.film.id);
+    await r.until("u1", made.film.id, "board");
+    await r.svc.approveBoard("u1", made.film.id);
+    await r.until("u1", made.film.id, "done");
+    await r.svc.revise("u1", made.film.id, { note: "make Ravi say beta", n: 3 });
+    for (let i = 0; i < 5; i++) { await r.svc.tick(); await r.svc.idle(); r.clock.t += 30_000; }
+    expect((await r.svc.film("u1", made.film.id)).film.hold).toBe("budget");
+    // The next day, with room in the plan.
+    o.allowance = null;
+    r.clock.t += 24 * 3_600_000;
+    await r.until("u1", made.film.id, "done");
+    expect((await r.svc.film("u1", made.film.id)).film.hold).toBeNull();
+  });
+
   it("says a script left unwritten by a restart has failed, so it can be started again", async () => {
     const r = rig();
     const now = r.clock.t;

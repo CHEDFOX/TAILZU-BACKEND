@@ -53,6 +53,9 @@ export function questionMark(text: string): string {
   return createHash("sha256").update(text.trim()).digest("hex").slice(0, 8);
 }
 
+/** What Xode is told when it is to choose for itself (the same words as from Home, experience/bots/live.ts). */
+export const YOU_DECIDE = "You decide. Pick what fits the code best and say which you chose.";
+
 export function itemId(i: QuickItem): string {
   switch (i.kind) {
     case "job": return `job:${i.jobId}:${i.q}`;

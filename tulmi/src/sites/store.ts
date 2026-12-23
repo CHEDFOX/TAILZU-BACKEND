@@ -251,13 +251,14 @@ export class SiteStore {
       if (got) {
         // A failed read keeps the card it had: a blank card would read as "nothing is happening", which is a lie.
         if (card) got.card = card;
-        got.state = state; got.readAt = now;
+        got.state = state; if (card) got.readAt = now;
         if (nextAt) got.nextAt = nextAt; else delete got.nextAt;
       }
       return;
     }
     await this.db.from("site_watches").update({
-      ...(card ? { card } : {}), state, read_at: new Date(now).toISOString(),
+      // When its words are from, so a page that has not opened for days never looks just read.
+      ...(card ? { card, read_at: new Date(now).toISOString() } : {}), state,
       next_at: nextAt ? new Date(nextAt).toISOString() : null,
       ...(state === "done" ? { done_at: new Date(now).toISOString() } : {}),
     }).eq("id", id);

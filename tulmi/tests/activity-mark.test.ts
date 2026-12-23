@@ -127,6 +127,13 @@ describe("a job of Xode's", () => {
     expect(JSON.stringify(await r.page())).not.toMatch(/The person asked|What they say now|Why is the total wrong/);
   });
 
+  it("is called what the person asked in the project's chat, not what the chat wrote for the agent; a bare yes is not a name", async () => {
+    const r = await rig();
+    const named = async (asked: string): Promise<string> => { const j = await r.job({ state: "running", agent: state({ task: "Add input[name=coupon] to CartForm and post it to /api/coupons", asked }) }); return workJob(j).task; };
+    expect(await named("let people type a coupon in the cart")).toBe("let people type a coupon in the cart");
+    expect(await named("ok, do it")).toBe("Add input[name=coupon] to CartForm and post it to /api/coupons");
+  });
+
   it("can be left to choose for itself, but not where the choice is to try again or to stop", async () => {
     const leave = async (from: "locate" | "intake" | "model" | "scaffold" | "push" | "merge"): Promise<boolean | undefined> => {
       const r = await rig();
@@ -188,7 +195,7 @@ describe("somebody who asks for a share of the plan", () => {
     expect(mark).toEqual(body.asks.map((a) => `share:${a.id}`));
     expect(asks).toEqual(mark);
     expect(page.needs).toMatchObject([
-      { title: "Dev is asking for your plan", line: [{ w: "To use the same month as you" }], shares: true, person: { name: "Dev" } },
+      { title: "Dev is asking for your plan", line: [{ w: "They'd use the same month as you" }], shares: true, person: { name: "Dev" } },
       { title: "Mom is asking for your plan", line: [{ w: "For {about}", f: { about: "Diwali party" } }], shares: true, person: { name: "Mom", look: { ink: "#3f7d5a" } } },
     ]);
     // One whose look did not come is drawn with the one everybody has from their own id (personLook.ts).

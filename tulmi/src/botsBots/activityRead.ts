@@ -28,7 +28,7 @@ import { cinemaStore } from "../cinema/store.js";
 import { subtitleService } from "../cinema/subs/index.js";
 import { watchCheck } from "../cinema/watch/index.js";
 import { stateOf } from "../code/agent/types.js";
-import { jobName } from "../code/jobs/name.js";
+import { jobName, jobSays } from "../code/jobs/name.js";
 import { isHelperJob, type CodeJob } from "../code/jobs/types.js";
 import { computerTaskStore } from "../computer/tasks.js";
 import { getConfig } from "../config.js";
@@ -44,8 +44,8 @@ import type { MeetingView } from "../meet/types.js";
 import { listNotes, NotesNeedAccount } from "../notes/store.js";
 import { room } from "../room/service.js";
 import { mailBusinesses, mailHandlers } from "../mail/access.js";
-import { minutesOf, roomsOn } from "../rooms/service.js";
-import { roomStore } from "../rooms/store.js";
+import { roomsOn } from "../rooms/service.js";
+import { type Room, roomStore } from "../rooms/store.js";
 import type { BotsAreaDeps } from "../routes/bots/botsArea.js";
 import { eventStore } from "../shell/events.js";
 import { withoutAmounts } from "../shell/parse.js";
@@ -53,6 +53,7 @@ import { feedJob, readProjects } from "../shell/read.js";
 import { catalogFor } from "../sites/catalog.js";
 import { mayUseCloudBrowser } from "../sites/gate.js";
 import { historyStore } from "../sites/history/store.js";
+import { ORDERS_LABEL } from "../sites/service.js";
 import { siteStore } from "../sites/store.js";
 import { youStore } from "../you/store.js";
 import { boardOf, EARLIER_DAYS, type Board } from "./activityBoard.js";
@@ -148,7 +149,14 @@ async function readMail(userId: string, o: ActivityOptions): Promise<{ mail: Mai
 // ===================================================================== each part's record, as the rules read it
 
 /** The person's own words for a job. Its row in the store has only the first 500 characters of what its agent was told; the agent has them all. */
-const calledFor = (j: CodeJob): string => jobName(stateOf(j.checkpoint)?.task || j.task);
+const calledFor = (j: CodeJob): string => {
+  const s = stateOf(j.checkpoint);
+  // A new project's agent goes on with the first milestone it planned itself: what the person asked is then only in the store.
+  // Asked in a project's chat: its words, unless they were a bare "ok, do it".
+  const asked = s?.asked && jobSays(s.asked) ? jobName(s.asked) : "";
+  return asked || jobName(s?.newProject?.milestoneTask ? j.task : s?.task || j.task);
+};
+const CLOSED = /^The pull request was (merged|closed)\.$/;
 
 /**
  * A Xode job, and how it ended, from what its agent wrote down. No cost, no reason (its reason can carry an amount). `lead`: the job a helper works for, when it is
@@ -161,8 +169,10 @@ export function workJob(j: CodeJob, lead?: CodeJob): WorkJob {
   return {
     ...feedJob(j), task: helper && lead ? calledFor(lead) : s?.part ? s.part.title : calledFor(j), spentPaise: 0, waitingOn: j.waitingOn, agent: j.agent,
     ...(helper ? { helper: true, ...(lead && s?.part ? { part: s.part.title } : {}) } : {}),
-    ...(s?.report ? { reportAt: s.report.at, outcome: s.report.outcome } : {}), ...(s?.pr ? { pr: { number: s.pr.number, ready: s.pr.ready } } : {}),
-    ...(s?.care ? { care: { kind: s.care.kind, pr: s.care.prNumber } } : {}), ...(s?.verify?.ran ? { checks: s.verify.ok } : {}), commits: s?.commits?.length ?? 0,
+    // What it wrote when its money ran out is not its end: it may go on, or be stopped days later.
+    ...(s?.report && s.report.outcome !== "budget" ? { reportAt: s.report.at, outcome: s.report.outcome } : {}),
+    ...(s?.care && CLOSED.test(j.reason ?? "") ? { closed: CLOSED.exec(j.reason!)![1] as "merged" | "closed" } : {}), ...(s?.pr ? { pr: { number: s.pr.number, ready: s.pr.ready } } : {}),
+    ...(s?.care ? { care: { kind: s.care.kind, pr: s.care.prNumber } } : {}), ...(s?.verify?.ran ? { checks: s.verify.ok && !s.verify.alreadyBroken.length } : {}), commits: s?.commits?.length ?? 0,
     // Told to choose for itself it can, except where the choice is to try again or to stop.
     ...(q ? { question: { text: q.question, ...(q.options?.length ? { options: [...q.options] } : {}), decide: q.from !== "push" && q.from !== "scaffold" } } : {}),
   };
@@ -177,8 +187,14 @@ export function sharesOf(answer: unknown): WorkShare[] {
 }
 
 const meetingOf = (m: MeetingView): NonNullable<WorkInput["meetings"]>[number] => ({
-  id: m.id, title: m.title, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, at: m.startedAt ?? m.joinAt ?? 0, noteId: m.noteId,
+  id: m.id, title: m.title, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, at: m.startedAt ?? m.joinAt ?? m.createdAt ?? 0, noteId: m.noteId, ...(m.error ? { error: m.error } : {}),
 });
+
+/** The last call of a link, in minutes: it may be used every morning. */
+function lastCall(r: Room, now: number): number {
+  const s = r.sessions.at(-1);
+  return s ? Math.round(Math.max(0, (s.end ?? now) - s.start) / 60_000) : 0;
+}
 
 const videoOf = (x: { id: string; name: string; state: string; language?: string; created_ms: number; done_ms: number }): WorkVideo => ({
   id: x.id, name: x.name, state: x.state === "done" || x.state === "failed" ? x.state : "working", createdAt: Number(x.created_ms), doneAt: Number(x.done_ms) || 0,
@@ -249,17 +265,17 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
 
   const [
     bots, projects, jobs, tasks, events, turns, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
-    open, week, done, captures, cards, shares, follows, missed, trips, code, settings,
+    open, week, done, captures, added, cards, shares, follows, missed, trips, code, settings,
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
     from("code", [], () => readProjects(deps, me)),
     from("code", [], () => deps.jobs?.listJobs(me, 50)),
     from("apps", [], () => deps.connectors?.tasks.list(me, 50)),
-    from("rest", [], () => eventStore().list(me, since, 100)),
+    from("rest", [], () => eventStore().list(me, since, 100, "paid")),
     from("rest", [], () => parts.chat?.recent(me, TALK, 200)),
     from("plan", [], () => deps.routines?.list(me)),
     from("apps", [], () => computerTaskStore().recent(me, 20)),
-    from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me) : null)),
+    from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me, ["open", "done", "lost"]).then((l) => l.filter((x) => x.label !== ORDERS_LABEL)) : null)),
     from("apps", [], () => (mayUseCloudBrowser(me) ? historyStore().placedSince(me, since, 20) : null)),
     from("made", [], () => (cinemaService() ? cinemaStore().listFilms(me, 12) : null)),
     from("made", [], () => (cinemaService() ? cinemaStore().listPictures(me, 40) : null)),
@@ -278,6 +294,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     from("plan", [], () => cal.list(me, { from: today, to: until, tz }).then((l) => l.events)),
     from("plan", [], () => cal.doneTasks(me, since, 100)),
     from("plan", [], () => planCapture()?.briefs(me)),
+    from("plan", [], () => planCapture()?.addedSince(me, since)),
     from("plan", [], () => planEase().asks(me, tz)),
     // Not even asked for where sharing a plan is off.
     from("rest", [], () => (planShareOn(me) ? o.over<unknown>(PLAN_SHARE_API).then((r) => { if (r.failed) throw new Error("plan share"); return sharesOf(r.body); }) : null)),
@@ -292,6 +309,8 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   const look = looksOf(bots);
   const jobOf = new Map(jobs.map((j) => [j.id, j]));
 
+  // Which project it is on is only said to somebody who has several.
+  const standing = projects.length < 2 ? code : code.map((x) => ({ ...x, project: projects.find((p) => p.id === x.projectId)?.name }));
   const work = workFrom({
     now, tz, look,
     projects: Object.fromEntries(projects.map((p) => [p.id, p.name])),
@@ -316,26 +335,27 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     pictures: pictures.filter((p) => p.createdAt >= since).map((p) => ({ id: p.id, words: p.words, kind: p.kind, url: full(p.key), createdAt: p.createdAt })),
     scenes,
     subs: subs.map(videoOf), dubs: dubs.map(videoOf), watches: watches.map(videoOf),
-    pages: pages.map((p) => ({ id: p.id, type: p.type, title: p.title, updatedAt: p.updatedAt })),
+    pages: pages.map((p) => ({ id: p.id, type: p.type, title: p.title, createdAt: p.createdAt })),
     made: bots.flatMap((b) => (!b.builtin && b.createdAt ? [{ slug: b.slug, name: b.name, createdAt: b.createdAt }] : [])),
     meetings: meet ? [...meet.live, ...meet.recent].map(meetingOf) : [],
     notes: notes.map((n) => ({
-      id: n.id, status: n.status, title: n.title, startedAt: Date.parse(n.startedAt), endedAt: n.endedAt ? Date.parse(n.endedAt) : null, seconds: n.durationSeconds,
+      id: n.id, status: n.status, title: n.title, startedAt: Date.parse(n.startedAt), endedAt: n.endedAt ? Date.parse(n.endedAt) : null, seconds: n.durationSeconds, words: n.words, ...(n.updatedAt ? { updatedAt: Date.parse(n.updatedAt) } : {}),
       ...(n.todos !== undefined ? { todos: n.todos } : {}), ...(n.decisions !== undefined ? { decisions: n.decisions } : {}),
     })),
     rooms: rooms.map((r) => ({
-      id: r.id, about: r.situation, state: r.state, seconds: r.seconds, at: r.at,
+      id: r.id, about: r.situation, state: r.state, seconds: r.seconds, at: r.at, updatedAt: r.updatedAt,
       ...(r.reading ? { headline: r.reading.headline, agreed: r.reading.agreed.length, open: r.reading.open.length } : {}),
     })),
-    calls: calls.map((r) => ({ id: r.id, title: r.title, status: r.status, minutes: minutesOf(r, now), lastAt: r.sessions.at(-1)?.end ?? r.endedAt ?? r.updatedAt, business: r.businessId })),
+    calls: calls.map((r) => ({ id: r.id, title: r.title, status: r.status, minutes: lastCall(r, now), lastAt: r.sessions.at(-1)?.end ?? r.endedAt ?? r.updatedAt, business: r.businessId, ...(r.noteId ? { noteId: r.noteId } : {}) })),
     mail: mail.mail ? workMail(mail.mail) : null,
     todos: notImported(done).map((t) => ({ id: t.id, title: t.title, kind: t.kind, doneAt: t.doneAt ?? 0, ...(t.payee ? { payee: t.payee } : {}), ...(t.who ? { who: t.who } : {}) })),
-    captures: captures.map((x) => ({ id: x.id, label: x.label, n: x.n, sure: x.sure, until: x.until, at: x.until - 7 * DAY })),
+    captures: captures.map((x) => ({ id: x.id, label: x.label, n: x.n, sure: x.sure, until: x.until, at: x.until - 7 * DAY, about: x.summary })),
+    added, standing,
     cards, shares, follows, missed,
   });
 
   const plan = planFrom({
-    now, tz, look, routines, codeSchedules: code, todos: open, events: week, mail: (mail.mail?.waiting ?? []) as PlanMail[],
+    now, tz, look, routines, codeSchedules: standing, todos: open.map((t) => { const h = t.people?.[0]; return h && h.id !== me ? { ...t, held: h.name || "Somebody" } : t; }), events: week, mail: (mail.mail?.waiting ?? []) as PlanMail[],
     meetings: [...(meet?.upcoming ?? []), ...(meet?.live ?? [])],
     trips: trips.map((t) => tripOf(t, today)).filter((t): t is PlanTrip => !!t),
   });

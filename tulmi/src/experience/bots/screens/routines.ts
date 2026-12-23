@@ -10,7 +10,7 @@
  *
  * The phone and the window alike; the window's page is narrower than its frame.
  */
-import type { ActionRef, Node } from "../../../../../shared/types/sdui.js";
+import type { ActionRef, ActionSpec, Node } from "../../../../../shared/types/sdui.js";
 import {
   botAvatar, botLook, box, C, call, chips, col, emptyState, grow, icon, labelled, meta, notice, open, page, primaryButton, quietButton, RADIUS,
   row, SCREENS, secondaryButton, sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
@@ -179,6 +179,9 @@ export function routinesRow(ctx: BotsCtx, d: RoutinesData | undefined): Node[] {
 
 // ===================================================================== one routine, changed
 
+/** Only once a bot is picked. */
+const iffPicked = (go: ActionRef): ActionSpec => ({ kind: "condition", if: { falsy: "rbot" }, then: toast("Pick the bot that does it"), else: go });
+
 /**
  * ONE ROUTINE, CHANGED (bots.routine, params: id), from Activities: what it does and when, both in words, as it was first said.
  * Save reads the time by the same rules as Ask's card (POST /v1/routines/:id/change); a time they cannot read is said back,
@@ -202,18 +205,29 @@ function routinePage(ctx: BotsCtx, d: RoutinesData | undefined, id: string) {
   });
   const run = call("POST", `${ROUTINES_PATH}/${r.id}/run`, {}, { ok: toast(`${r.bot.name} did it`), fail: toast("It didn't run. Try again in a minute.", "error") });
   const remove = call("DELETE", `${ROUTINES_PATH}/${r.id}`, undefined, { ok: seq(toast("Routine deleted"), { kind: "navigateBack" }), fail: toast("Couldn't delete it. Try again.", "error") });
+  // Its bot was deleted: turned on as it is, it would stop again at its next run. Another one is picked first.
+  const orphan = paused && /was deleted/.test(r.pausedWhy ?? "");
+  const pick = iffPicked(call("POST", `${ROUTINES_PATH}/${r.id}/status`, { status: "on", bot: "$state.rbot" }, {
+    ok: seq(toast("Turned on"), { kind: "refresh" }), fail: toast("Couldn't change it. Try again.", "error"),
+  }));
   const box2 = (label: string, f: Node): Node => col([sectionLabel(label), inputBox([f], { radius: 16 })], { gap: 8 });
   return page(ctx, {
     back: true, title: "Routine", gap: 18, maxWidth: 640, live: ["routines"], ...(desk ? { nav: "activity" } : {}),
-    state: { task: r.task, when: r.when, del: false },
+    state: { task: r.task, when: r.when, del: false, ...(orphan ? { rbot: "" } : {}) },
     body: [
       row([face(ctx, r.bot.slug, 36), col([title("Routine"), meta(`${r.bot.name} · ${paused ? "paused" : r.next ? `next ${r.next.words}` : r.when}`, { size: 13, lines: 1 })], { gap: 2, flexShrink: 1, minWidth: 0 })], { gap: 12, alignItems: "center" }),
+      ...(orphan ? [col([
+        sectionLabel("Who does it"),
+        meta("The bot that did this is gone. Pick another one.", { size: 13 }),
+        chips(choicesOf(ctx).map((c) => ({ label: c.name, value: c.slug })), "rbot"),
+        secondaryButton("Turn it on", pick),
+      ], { gap: 10 })] : []),
       box2("What it does", field("routine-task", "task", "Sum up my week", { multiline: true })),
       box2("When", field("routine-when", "when", "Every Friday at 5 pm")),
       meta("Say it as you would: “every weekday at 8”, “every Sunday evening”, “on the 1st of every month”.", { size: 12 }),
       primaryButton("Save", save, { wide: true }),
       when({ falsy: "del" }, row([
-        quietButton("Run now", run), quietButton(paused ? "Turn on" : "Pause", toggle), grow(),
+        ...(orphan ? [] : [quietButton("Run now", run), quietButton(paused ? "Turn on" : "Pause", toggle)]), grow(),
         quietButton("Delete", { kind: "setState", path: "del", value: true }),
       ], { gap: 4, flexWrap: "wrap" })),
       when({ truthy: "del" }, row([

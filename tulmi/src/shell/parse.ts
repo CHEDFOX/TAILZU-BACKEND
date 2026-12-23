@@ -49,6 +49,21 @@ export function upiOf(link: unknown): Upi | null {
   };
 }
 
+const PHONE_OPENS = /^upi:\/\/pay\?pa=[^&#]+(?:&[^#]*)?$/i;
+/**
+ * A UPI link as the phone will open it (app src/security.ts UPI_PAY): the payee first, nothing after a "#". One that is signed breaks when it is moved about, so
+ * with its payee further on it cannot be opened, and the page says to pay from the bank's own app.
+ */
+export function openableUpi(link: string): string | undefined {
+  const l = link.trim().replace(/#.*$/s, "");
+  if (PHONE_OPENS.test(l)) return l;
+  const [, q] = /^upi:\/\/pay\?(.+)$/i.exec(l) ?? [];
+  if (!q || /(?:^|&)sign=/i.test(q)) return undefined;
+  const parts = q.split("&"), at = parts.findIndex((x) => /^pa=./i.test(x));
+  const moved = at < 0 ? "" : `upi://pay?${[parts[at], ...parts.filter((_, i) => i !== at)].join("&")}`;
+  return PHONE_OPENS.test(moved) ? moved : undefined;
+}
+
 /** A part of a line that is an amount of money: "₹790", "Rs. 3,200 a night", "INR 99", "$12". */
 const MONEY_PART = /(?:₹|\brs\.?\s?\d|\binr\s?\d|[$€£]\s?\d)/i;
 

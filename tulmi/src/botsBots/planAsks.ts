@@ -533,8 +533,8 @@ export class PlanAsks {
         const item = `stask:${f.id}:${r.id}`;
         const person = { look: shownLook(looks, r.set_by, userId) as PersonLook, name: asker };
         const when: Phrase = r.all_day || r.at_ms === null ? daySaid(day, now, tzOf(r)) : timeSaid(r.at_ms, now, tzOf(r));
-        // Who asked, and where: the question is the row's name. It is ours, made from what they wrote ("Who can pick up Aarav from school tomorrow?").
-        const row = { head: w(r.notes), line: [w("{who} asked", { who: asker }), ...(r.place ? [v(r.place)] : [])], when };
+        // Who asked, and where: the question is the row's name. It has what they wrote in it ("Who can pick up Aarav from school tomorrow?"), so it is said as it is and never translated.
+        const row = { title: r.notes, line: [w("{who} asked", { who: asker }), ...(r.place ? [v(r.place)] : [])], when };
         if (!r.taken_by && r.set_by !== userId && r.assignees.includes(userId)) {
           if (isOpenTurns(r)) {
             if (r.turns?.order.includes(userId) || (r.take_by_ms && now >= r.take_by_ms)) continue;

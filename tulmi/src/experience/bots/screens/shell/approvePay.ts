@@ -10,6 +10,7 @@ import {
   box, text, C, type BotsCtx, row, labelled, icon, back, statusMark, call, seq, toTab, mono, grow, page, blip, col, title, meta,
   sectionLabel, divider, shapes, secondaryButton, quietButton, primaryButton, when,
 } from "../../kit.js";
+import { leave, stayed } from "../../leave.js";
 import { avatarOf, nameOf, toast, firstName } from "./parts.js";
 
 /** A step number in a grey circle (How a bot works, Pay on your phone). */
@@ -22,10 +23,11 @@ export function stepDot(n: number): Node {
 export function approveTop(ctx: BotsCtx, slug: string, mark: Mark | null): Node {
   const desk = ctx.client === "desktop";
   return row([
-    labelled(box([icon("back", { size: desk ? 22 : 24 })], { width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }, back()), "Back"),
+    labelled(box([icon("back", { size: desk ? 22 : 24 })], { width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }, leave(ctx)), "Back"),
     avatarOf(ctx, slug, desk ? 26 : 30),
     text(nameOf(ctx, slug), desk ? { size: 14, weight: 600, lineHeight: 18 } : { size: 13, color: C.grey70, lineHeight: 17 }),
     ...(mark ? [row([statusMark(mark), ...(desk ? [text(mark === "needs" ? "Needs you" : "Done", { size: 13, color: C.grey70, lineHeight: 17 })] : [])], { gap: 6, marginLeft: desk ? 6 : 0 })] : []),
+    stayed(),
   ], { gap: 8 });
 }
 

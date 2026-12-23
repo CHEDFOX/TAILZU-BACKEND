@@ -157,3 +157,20 @@ describe("nothing left to answer", () => {
     expect(start(await open("phone", [])).says()).toContain("It isn't here any more. Anything that needs you is in Activities.");
   });
 });
+
+describe("leaving the page", () => {
+  it("opened from the Home Screen it is the only page there is: answered or Back, they end up on Activities, not on a dead end", async () => {
+    for (const press of ["Yes, do it", "No", "Back"]) {
+      const p = play(await open("phone", [task()]), { alone: true, answer: () => ({ ok: true }) });
+      await p.tap(press);
+      await p.wait(1_000);
+      expect(p.went.map((a) => a.kind), press).toEqual(["navigateBack", "switchTab"]);
+    }
+  });
+  it("opened from the app it closes, once, and nothing else moves", async () => {
+    const p = play(await open("phone", [task()]), { answer: () => ({ ok: true }) });
+    await p.tap("Yes, do it");
+    await p.wait(1_000);
+    expect(p.went.map((a) => a.kind)).toEqual(["navigateBack"]);
+  });
+});

@@ -162,9 +162,10 @@ export const STAGES = ["Understand", "Plan", "Build", "Check", "Ship"] as const;
 
 const PHASE_STAGE: Record<string, number> = {
   prepare: 0, new_project: 0, baseline: 0, merge: 0, locate: 0,
-  plan: 1, split: 1, team: 1,
-  work: 2, design: 2,
-  verify: 3,
+  plan: 1, split: 1,
+  // A lead's helpers are writing it all the while.
+  work: 2, team: 2, design: 2,
+  verify: 3, screens: 3,
   commit: 4, pr: 4, report: 4, done: 4,
 };
 
@@ -182,9 +183,9 @@ const APP_BOT: Array<[RegExp, string]> = [
 ];
 
 /** The bot a connected-app task belongs to: by the app it is waiting on, else by the app its steps name, else Tailzu. */
-export function taskBot(t: Pick<FeedTask, "approval" | "steps" | "title">): string {
+export function taskBot(t: Pick<FeedTask, "approval" | "steps">): string {
   if (t.approval) return CONNECTOR_BOT[t.approval.connector] ?? "tailzu";
-  const words = `${t.steps.map((s) => s.text).join(" ")} ${t.title}`;
+  const words = t.steps.map((s) => s.text).join(" ");
   for (const [re, bot] of APP_BOT) if (re.test(words)) return bot;
   return "tailzu";
 }

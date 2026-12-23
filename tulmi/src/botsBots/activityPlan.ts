@@ -84,7 +84,7 @@ export interface PlanRoutine {
   next: { at?: number; words: string } | null;
 }
 /** Xode's standing work on a project (`pausedWhy`: it stopped by itself, and why). */
-export interface PlanCodeSchedule { id: string; projectId: string; task: string; when: string; status: string; nextAt: number | null; lastJobId: string | null; pausedWhy?: string }
+export interface PlanCodeSchedule { id: string; projectId: string; task: string; when: string; status: string; nextAt: number | null; lastJobId: string | null; pausedWhy?: string; lastAt?: number | null; lastStatus?: string | null; lastText?: string; /** Its project's name, for somebody with several. */ project?: string }
 export interface PlanTodo {
   id: string; title: string; kind?: string; due: string | null; at: number | null; done: boolean; fixed: boolean;
   /** Who set it, or where it came from. */
@@ -92,6 +92,8 @@ export interface PlanTodo {
   who?: string; payee?: string; payLink?: string; noteId?: string;
   /** How many times it was put off, and when it comes back. */
   snoozes?: number; remindAt?: number;
+  /** Somebody else has it: they are the one who is asked when its time comes. */
+  held?: string;
 }
 export interface PlanEvent {
   id: string; seriesId: string; title: string; start: number; end?: number; allDay: boolean; day: string; repeat: unknown; fixed: boolean; where?: string; spaceName?: string;
@@ -133,6 +135,7 @@ const LIVE_CALL: ReadonlySet<string> = new Set(["joining", "waiting", "in_call"]
 function todoLine(t: PlanTodo): Line {
   if (t.kind === "due") return [w("To pay"), ...(t.payee ? [v(trim(t.payee, 30))] : [])];
   if (t.kind === "wait") return [t.who ? w("Waiting on {who}", { who: trim(t.who, 30) }) : w("Waiting")];
+  if (t.held) return [w("{who} has it", { who: trim(t.held, 30) })];
   if (t.spaceId && t.from && t.from !== "You") return [w("From {who}", { who: trim(t.from, 30) })];
   return [w(t.noteId ? "From a meeting" : "To-do")];
 }
@@ -157,12 +160,12 @@ export function planFrom(input: PlanInput): PlanItem[] {
     // A time said, else the day it is due, else none: a to-do with no day still waits on them, at the end.
     const timed = off ? t.remindAt! : t.at;
     const day = timed != null ? dayKey(timed, tz) : t.due;
-    const late = !off && kind !== "wait" && (t.at != null ? t.at < now : t.due != null && t.due < today);
+    const late = !off && kind !== "wait" && !t.held && (t.at != null ? t.at < now : t.due != null && t.due < today);
     const line = todoLine(t);
-    // Nudj has asked after a wait whose day has gone, and it is somebody else's to do: it stands with what has no day, never at the top for ever.
-    const over = kind === "wait" && !!day && day < today;
+    // Somebody else's to do, and its day has gone (Nudj has asked after it): it stands with what has no day, never at the top for ever, and says no day either.
+    const over = (kind === "wait" || !!t.held) && !!day && day < today;
     out.push({
-      id: `todo:${t.id}`, kind: "todo", ref: t.id, title: named(t.title), ...(timed != null ? { when: timeSaid(timed, now, tz) } : day ? { when: daySaid(day, now, tz) } : {}),
+      id: `todo:${t.id}`, kind: "todo", ref: t.id, title: named(t.title), ...(over ? {} : timed != null ? { when: timeSaid(timed, now, tz) } : day ? { when: daySaid(day, now, tz) } : {}),
       line: off ? [w("Put off"), ...(kind === "todo" ? [] : line)] : line, at: over ? null : timed ?? (day ? midnight(day) : null), day: over ? null : day, bot: bot("plan"), state: late ? "late" : "on", task: kind,
       about: `pt:${t.id}`, ...(t.snoozes ? { snoozes: t.snoozes } : {}), ...(off ? { off: true as const } : {}), ...(t.fixed ? { fixed: true } : {}), ...(t.fixed && t.spaceId ? { given: true as const } : {}),
       ...(kind === "due" && t.payLink ? { pay: t.payLink } : {}), open: { screenId: SCREENS.planItem, params: { kind: "task", id: t.id } },
@@ -192,7 +195,7 @@ export function planFrom(input: PlanInput): PlanItem[] {
     const place = trim(e.where, 40) || trim(e.spaceName, 40);
     out.push({
       id: `event:${e.id}`, kind: "event", ref: e.id, title: name, when: !e.allDay && e.start <= now ? w("Now") : e.allDay ? daySaid(e.day, now, tz) : timeSaid(e.start, now, tz),
-      line: [...(place ? [v(place)] : []), ...(repeats ? [w("Repeats")] : []), ...(place || repeats ? [] : [w("Calendar")])], at: e.start, day: e.day, bot: bot("plan"), state: "on",
+      line: [...(place ? [v(place)] : []), ...(repeats ? [w("Repeats")] : []), ...(place || repeats ? [] : [w(e.allDay ? "All day" : "Calendar")])], at: e.start, day: e.day, bot: bot("plan"), state: "on",
       about: `pe:${e.id.replace("@", ".")}`, ...(repeats ? { repeats: true as const } : {}),
       open: { screenId: SCREENS.planItem, params: { kind: "event", id: e.id } },
     });
@@ -219,17 +222,17 @@ export function planFrom(input: PlanInput): PlanItem[] {
     });
   }
 
-  const round = (kind: "routine" | "code", id: string, task: string, words: string, on: boolean, next: number | null, who: ActivityBot, open: FeedOpen): void => {
+  const round = (kind: "routine" | "code", id: string, task: string, words: string, on: boolean, next: number | null, who: ActivityBot, open: FeedOpen, project = ""): void => {
     const at = on && next != null && Number.isFinite(next) ? next : null;
     out.push({
       id: `${kind}:${id}`, kind, ref: id, title: named(task), ...(at != null ? { when: timeSaid(at, now, tz) } : {}),
-      line: [...(on ? [] : [w("Paused")]), ...(schedule(words) ? [w(schedule(words))] : [])],
+      line: [...(on ? [] : [w("Paused")]), ...(schedule(words) ? [w(schedule(words))] : []), ...(project ? [v(trim(project, 30))] : [])],
       at, day: at != null ? dayKey(at, tz) : null, bot: who, state: on ? "on" : "paused", repeats: true, open,
     });
   };
   for (const r of input.routines) round("routine", r.id, r.task, r.when, r.status === "on", r.next?.at ?? null, bot(slugOf(r.bot)), { screenId: SCREENS.routine, params: { id: r.id } });
   // Nowhere in Code is there a page for it: activityPage.ts has one.
-  for (const s of input.codeSchedules) round("code", s.id, s.task, s.when, s.status === "on", s.nextAt, bot("code"), { screenId: SCREENS.activityOne, params: { id: `code:${s.id}` } });
+  for (const s of input.codeSchedules) round("code", s.id, s.task, s.when, s.status === "on", s.nextAt, bot("code"), { screenId: SCREENS.activityOne, params: { id: `code:${s.id}` } }, s.project);
   // Late first, the newest of them on top (last week's is more use than last month's); then by time, no time last; held ones at the end.
   return out.sort((a, b) => RANK[a.state] - RANK[b.state]
     || (a.state === "late" ? (b.at ?? 0) - (a.at ?? 0) : (a.at ?? Infinity) - (b.at ?? Infinity) || 0)

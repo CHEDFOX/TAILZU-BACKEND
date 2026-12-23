@@ -82,6 +82,8 @@ export interface CalTask {
   /** When it's due, when a time was said. */
   at: number | null;
   done: boolean; doneAt: number | null;
+  /** When it was written down here. */
+  createdAt?: number;
   remindMin: number | null;
   from: string | null;
   source: Source["kind"];
@@ -330,7 +332,7 @@ export class Calendar {
     const s = r.source;
     return {
       id: r.id, title: r.title, notes: r.notes, list: r.list, kind: r.kind ?? "todo", snoozes: r.snoozes ?? 0, ...(r.snoozes && r.next_remind_ms && !r.done ? { remindAt: Number(r.next_remind_ms) } : {}),
-      due: r.due_day, at: r.due_ms, done: r.done, doneAt: r.done_ms, remindMin: r.remind_min,
+      due: r.due_day, at: r.due_ms, done: r.done, doneAt: r.done_ms, ...(r.created_ms ? { createdAt: Number(r.created_ms) } : {}), remindMin: r.remind_min,
       from: fromOf(s), source: s.kind, fixed: fixedOf(s), ...spaceBits(s), ...(s.kind === "note" ? { noteId: s.noteId, todoId: s.todoId } : {}),
       ...(r.amount_paise ? { amountPaise: Number(r.amount_paise) } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.pay_link ? { payLink: r.pay_link } : {}),
       ...(r.repeat === "monthly" ? { repeat: "monthly" as const } : {}), ...(r.capture_id ? { captureId: r.capture_id } : {}), ...(r.prep_for ? { prepFor: r.prep_for } : {}),

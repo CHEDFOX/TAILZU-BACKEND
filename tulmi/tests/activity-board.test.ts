@@ -60,12 +60,18 @@ describe("what is coming", () => {
     const [x, y] = plan({ todos: [todo("k1", "Pick up the medicine", { due: "2026-10-29", from: "Asha", spaceId: "s1", fixed: true }), todo("k2", "Milk", { from: "You", spaceId: "s1" })] });
     expect([lineText(x!.line), x!.given, x!.fixed, lineText(y!.line), y!.given]).toEqual(["From Asha", true, true, "To-do", undefined]);
   });
+  it("what somebody else has is theirs: not late, who has it, and no day once it has gone; so is a wait", () => {
+    const [x] = plan({ todos: [todo("k1", "Water the plants", { due: "2026-10-28", at: N - H, held: "Mom" })] });
+    expect([x!.state, lineText(x!.line)]).toEqual(["on", "Mom has it"]);
+    const [y, z] = plan({ todos: [todo("k2", "The numbers", { kind: "wait", who: "Rahul", due: "2026-10-22" }), todo("k3", "Plants", { due: "2026-10-22", held: "Mom" })] });
+    expect([y!.when, y!.day, z!.when, z!.day]).toEqual([undefined, null, undefined, null]);
+  });
   it("an event stays until it ends, is one row however often it repeats, and one that is over is not coming", () => {
     const l = plan({ events: [
       event("e1", "Workshop", N - H, { end: N + H }), event("e2", "Over", N - 3 * H, { end: N - 2 * H }), event("s@2026-10-29", "Stand-up", N + D, { seriesId: "s", repeat: "daily" }),
       event("s@2026-10-30", "Stand-up", N + 2 * D, { seriesId: "s", repeat: "daily" }), event("e3", "Diwali", Date.UTC(2026, 9, 27, 18, 30), { allDay: true, day: "2026-10-28", end: undefined }),
     ] });
-    expect(said(l)).toEqual(["event:e3 | Diwali | Calendar | Today", "event:e1 | Workshop | Calendar | Now", "event:s@2026-10-29 | Stand-up | Repeats | Tomorrow 2:42 pm"]);
+    expect(said(l)).toEqual(["event:e3 | Diwali | All day | Today", "event:e1 | Workshop | Calendar | Now", "event:s@2026-10-29 | Stand-up | Repeats | Tomorrow 2:42 pm"]);
   });
   it("a call the bot joins, or is in, stands for its entry on the calendar; a different one at the same time does not", () => {
     const at = N + 2 * H;

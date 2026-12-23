@@ -291,7 +291,7 @@ describe("the risk of each tool", () => {
     expect(await use("google-classroom", "my_classes", {})).toMatchObject({ kind: "result" });
     g.to("GET", "/tasks/v1/lists/@default/tasks", { json: { items: [{ id: "t1", title: "Gym", status: "needsAction" }] } });
     const add = await use("google-tasks", "add_task", { title: "Gym", due: "tomorrow" });
-    expect(add).toMatchObject({ kind: "approval", approval: { risk: "write", preview: 'Add the task "Gym" to Google Tasks, for Tomorrow' } });
+    expect(add).toMatchObject({ kind: "approval", approval: { risk: "write", preview: 'Add the task "Gym" to Google Tasks, for Fri 23 Oct' } });
     g.to("POST", "/tasks/v1/lists/@default/tasks", { json: { id: "t9" } });
     await store.upsertConnection(user, "google-tasks", { autoOk: ["delete_task", "add_task"] });
     expect(await use("google-tasks", "add_task", { title: "Gym" })).toMatchObject({ kind: "result" });
@@ -428,7 +428,7 @@ describe("Google Tasks", () => {
     expect(g.last((c) => c.method === "POST").body).toEqual({ title: "Call bank" });
     expect((await call("google-tasks", "add_task", { due: "tomorrow" })).error?.message).toBe("What's the task?");
     const asked = await use("google-tasks", "add_task", { title: "Gym", due: "friday 7am" });
-    expect(asked).toMatchObject({ kind: "approval", approval: { preview: 'Add the task "Gym" to Google Tasks, for Tomorrow (07:00 in its notes)' } });
+    expect(asked).toMatchObject({ kind: "approval", approval: { preview: 'Add the task "Gym" to Google Tasks, for Fri 23 Oct (07:00 in its notes)' } });
   });
 
   it("ticks a task off by its title or id, and deletes one", async () => {

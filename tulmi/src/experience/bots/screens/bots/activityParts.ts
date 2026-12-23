@@ -34,12 +34,15 @@ import { needFromKey } from "../../../../botsBots/needs.js";
 import { LATER_MAX } from "../../../../calendar/service.js";
 import { CATALOG } from "../../../../connectors/catalog.js";
 import type { FeedOpen } from "../../../../shell/feed.js";
+import { openableUpi } from "../../../../shell/parse.js";
+import { questionMark } from "../../../../widgets/items.js";
 import { appIconNode } from "../../../appIcons.js";
 import { lineText, saying, w, type Line, type Phrase } from "../../../say.js";
 import { verbatim } from "../../../verbatim.js";
+import { leave } from "../../leave.js";
 import { answerAskPath } from "../../planShare.js";
 import {
-  atText, back, box, C, call, col, emptyState, grow, icon, labelled, messageText, open, personBot, picture, RADIUS, row, SCREENS, seq, text, when, type BotsCtx, type IconName,
+  atText, box, C, call, col, emptyState, grow, icon, labelled, messageText, open, personBot, picture, RADIUS, row, SCREENS, seq, text, when, type BotsCtx, type IconName,
 } from "../../kit.js";
 import { avatarOf, stageBars } from "../shell/parts.js";
 import { clearState, enc, isDesk, needAction, setState, toast } from "./parts.js";
@@ -84,6 +87,9 @@ const act = (item: string, action: string, said: string, undo?: string, key?: st
   method: "POST", path: ACT, body: { item, action, ...(key ? { key } : {}) }, said, ...(undo ? { undo: { item, action: undo } } : {}),
 });
 
+/** A card's key is new each time it is asked: a question that comes back every day is answered every day, not from what the door remembers of the first. */
+const onceA = (key: string, button: string): string => `${key.replace(/[^A-Za-z0-9_.:-]+/g, "-").slice(-(118 - button.length))}:${button}`.padStart(8, "0");
+
 export const PRESSES = {
   tick: (ref: string): Press => ({ ...act(`pt:${ref}`, "done", "Done", "undone"), how: "tick" }),
   untick: (ref: string): Press => act(`pt:${ref}`, "undone", "Back on your list", "done"),
@@ -114,10 +120,14 @@ const stands = (a: At): Condition => either({ falsy: "kept" }, { eq: ["kept", a.
 export const answered = (a: At, id: string): Condition => both({ eq: ["did.id", id] }, stands(a));
 /** It can still be taken back. */
 const UNDOES: Condition = both({ truthy: "did.action" }, { falsy: "kept" });
-/** A to-do ticked in this drawing: several can be ticked one after another, and each stays ticked until the list is drawn without it. */
+/**
+ * A to-do ticked: "out" from the tap, and the mark of the drawing it was answered on after. Several can be ticked one after another, and the news of one draws the
+ * page again under the next: each stays ticked until a list drawn after its answer comes.
+ */
 const tickPath = (id: string): string => `t_${id.replace(/[^A-Za-z0-9_-]+/g, "_")}`;
-/** A press on this row is on its way (`way`: which kind). */
-const isOut = (id: string): Condition => ({ eq: ["busy", id] });
+/** A press on this row is on its way: "go", or "run" for one that can take a minute. Each row has its own, so two answered one after the other both wait. */
+const outPath = (id: string): string => `b_${id.replace(/[^A-Za-z0-9_-]+/g, "_")}`;
+const isOut = (id: string): Condition => ({ truthy: outPath(id) });
 
 /**
  * ONE PRESS. The row says it is on its way, the call goes, and its answer takes the buttons' place. What was touched on the page while it was out (another row
@@ -126,17 +136,18 @@ const isOut = (id: string): Condition => ({ eq: ["busy", id] });
  */
 export function press(a: At, id: string, p: Press, alone = false): ActionRef {
   const tick = p.how === "tick" ? tickPath(id) : null;
-  const did = p.leave ? seq(toast(p.said), back()) : seq(
-    setState("kept", ""), setState("did", { id, part: a.part, ok: true, ...(p.undo ?? {}) }), setState("did.text", p.said), ...(p.how === "run" ? ["ran"] : []),
+  const did = p.leave ? seq(toast(p.said), leave(a.ctx)) : seq(
+    "fresh", setState("did", { id, part: a.part, ok: true, ...(p.undo ?? {}) }), setState("did.text", p.said), ...(tick ? [setState(tick, "$state.rev")] : []),
+    ...(p.how === "run" ? ["ran"] : []),
   );
   const miss = seq(setState("miss", { id, part: a.part }), ...(tick ? [setState(tick, "")] : []));
   return seq(
-    ...(alone ? [] : [setState("busy", id), setState("way", p.how ?? "")]), ...(tick ? [setState(tick, a.rev)] : []),
+    ...(alone ? [] : [setState(outPath(id), p.how === "run" ? "run" : "go")]), ...(tick ? [setState(tick, "out")] : []),
     call(p.method, p.path, p.body, {
       ok: p.no ? iff({ truthy: "ans.ok" }, did, seq(miss, setState("miss.text", p.no), "refused")) : did, fail: seq(miss, "missed"), ...asItIs(a.ctx),
       ...(p.no || p.how === "run" ? { assignTo: "ans" } : {}),
     }),
-    ...(alone ? [] : [iff(isOut(id), setState("busy", "")), iff(both({ eq: ["did.id", id] }, { eq: ["open", id] }), setState("open", ""))]),
+    ...(alone ? [] : [setState(outPath(id), ""), iff(both({ eq: ["did.id", id] }, { eq: ["open", id] }), setState("open", SHUT))]),
     { kind: "delay", ms: SHOWN_MS },
     iff({ eq: ["did.id", id] }, iff({ eq: ["rev", a.rev] }, setState("kept", a.rev), clearState("did"))),
   );
@@ -150,24 +161,35 @@ const instead = (words: string): ActionRef => seq(
 /** The page's own actions that every press leans on (PageOpts.actions). */
 export const pressActions = (ctx: BotsCtx): Record<string, ActionSpec> => ({
   // Somebody else, another phone or the clock got there first: that is an answer, not a fault. Only what did not arrive brings the buttons back.
-  missed: iff({ in: ["lastError.code", ["not_waiting", "changed", "not_found"]] }, instead("That was already answered"),
+  // The same press, still on its way: its own answer is coming.
+  missed: iff({ eq: ["lastError.code", "in_progress"] }, seq(), iff({ in: ["lastError.code", ["not_waiting", "changed", "not_found"]] }, instead("That was already answered"),
     iff({ eq: ["lastError.code", "expired"] }, instead("That ran out of time"),
       iff({ eq: ["lastError.code", "too_soon"] }, instead("It ran just now"),
-        iff({ eq: ["lastError.code", "has_plan"] }, instead("They have a plan of their own now"), toast("Couldn't do that just now. Try again.", true))))),
+        iff({ eq: ["lastError.code", "has_plan"] }, instead("They have a plan of their own now"), toast("Couldn't do that just now. Try again.", true)))))),
   refused: instead("$state.miss.text") as ActionSpec,
   // A run that was asked for now answers however it went.
   ran: iff({ eq: ["ans.routine.last.status", "done"] }, setState("did.ok", true),
     seq(setState("did.ok", false), iff({ eq: ["ans.routine.last.status", "needs"] }, setState("did.text", "Waiting for your yes"), setState("did.text", "Didn't finish")))),
+  // Before a new answer is written down: it stands because it is new, and an Undo still on its way is not for it.
+  fresh: seq(setState("kept", ""), setState("undoing", false)) as ActionSpec,
   undo: iff({ falsy: "undoing" }, seq(
     setState("undoing", true),
     call("POST", ACT, { item: "$state.did.item", action: "$state.did.action" }, {
-      ok: seq(clearState("did"), setState("undoing", false)), fail: seq(setState("undoing", false), toast("Couldn't undo that.", true)), ...asItIs(ctx),
+      // An answer given meanwhile is not the one that was taken back.
+      ok: seq(iff({ truthy: "undoing" }, clearState("did")), setState("undoing", false)), fail: seq(setState("undoing", false), toast("Couldn't undo that.", true)), ...asItIs(ctx),
     }),
   )),
 });
 
-/** What every press reads and writes. `open`: the row that is open when the page comes. */
-export const pressState = (rev: string, openId = ""): Record<string, unknown> => ({ open: openId, del: "", busy: "", way: "", kept: "", undoing: false, rev });
+/** Nothing is open, by their own tap or answer. */
+const SHUT = "-";
+/**
+ * What every press reads and writes. `open`: the row that is open; "" until the page is on show, when the first need is (RowLook.starts) and is written down as
+ * theirs (`keepOpen`). Named by the server, it would give way to the next one that comes first, and a tap meant for "Pay" would land on that one's "Yes, do it".
+ */
+export const pressState = (rev: string): Record<string, unknown> => ({ open: "", del: "", kept: "", undoing: false, rev });
+
+export const keepOpen = (id: string): Node => ({ ...box([], { height: 0 }), on: { onAppear: iff({ falsy: "open" }, setState("open", id || SHUT)) } }) as Node;
 
 // ===================================================================== a row
 
@@ -196,6 +218,8 @@ export interface RowLook {
   to?: ActionRef;
   /** Or what it unfolds to, under itself. */
   under?: Node[];
+  /** It is open when the page comes. */
+  starts?: boolean;
   /** Drawn under it whether or not it is open. */
   foot?: Node[];
   /** `under` starts at the card's edge, not under the words (it has rows of its own). */
@@ -222,7 +246,7 @@ const doneSign = (): Node => box([tickMark()], { width: SIGN, height: SIGN, alig
  * second tap before the answer is nothing (two taps are one tick).
  */
 function ringOf(a: At, id: string, tick: Press, o: { top?: number; alone?: boolean } = {}): Node {
-  const ticked: Condition = { eq: [tickPath(id), a.rev] };
+  const ticked: Condition = { in: [tickPath(id), ["out", a.rev]] };
   return labelled(box([
     when(no(ticked), box([], { width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1.6, borderColor: C.idle })),
     when(ticked, tickMark()),
@@ -268,12 +292,12 @@ const undoKey = (shown: Condition, onPress: ActionRef = "undo"): Node =>
   when(shown, row([text("Undo", { size: 14, weight: 500, lineHeight: 19 })], { minHeight: 44, paddingHorizontal: PAD, flexShrink: 0 }, onPress));
 
 /** Tap a row: it opens under itself and the one that was open closes; tap it again and it closes. */
-const toggle = (id: string): ActionSpec => iff({ eq: ["open", id] }, setState("open", ""), seq(setState("open", id), setState("del", "")));
+const toggle = (id: string, isOpen: Condition): ActionSpec => iff(isOpen, setState("open", SHUT), seq(setState("open", id), setState("del", "")));
 
 export function listRow(a: At, r: RowLook): Node {
   const under = r.under?.length ? r.under : null;
-  const isOpen: Condition = { eq: ["open", r.id] };
-  const tap = r.to ?? (under ? toggle(r.id) : undefined);
+  const isOpen: Condition = r.starts ? either({ eq: ["open", r.id] }, { falsy: "open" }) : { eq: ["open", r.id] };
+  const tap = r.to ?? (under ? toggle(r.id, isOpen) : undefined);
   const long = { title: !!under && !r.head && r.title.length > ONE_LINE.title, line: !!under && lengthOf(r.line) > ONE_LINE.line };
   const swap = (is: boolean, draw: (whole: boolean) => Node): Node[] => (is ? [when(no(isOpen), draw(false)), when(isOpen, draw(true))] : [draw(false)]);
   const how = swap(long.line || !!r.opened, (whole) => standing(whole && r.opened ? { ...r, line: r.opened, when: null } : r, whole));
@@ -404,8 +428,8 @@ export function controls(a: At, id: string, list: readonly Control[]): Node[] {
       text(ask.question, { size: 14, lineHeight: 19 }),
       pills([{ words: "Keep", onPress: setState("del", "") }, { words: ask.yes, onPress: press(a, id, ask.press) }]),
     ], { gap: 10 }))] : []),
-    when(run ? both(isOut(id), { neq: ["way", "run"] }) : isOut(id), wait("One moment…")),
-    ...(run ? [when(both(isOut(id), { eq: ["way", "run"] }), wait("Running…"))] : []),
+    when(run ? { eq: [outPath(id), "go"] } : isOut(id), wait("One moment…")),
+    ...(run ? [when({ eq: [outPath(id), "run"] }, wait("Running…"))] : []),
   ];
 }
 
@@ -429,8 +453,8 @@ export const small = (words: Line): Node => saying(text("", { size: 13, color: C
 
 const goTo = (o: FeedOpen | undefined): ActionRef | undefined => (o ? open(o.screenId, o.params) : undefined);
 
-/** A bill's own way to be paid. The window hands on only a web page: a UPI link opens an app, and that is on the phone. */
-export const payable = (ctx: BotsCtx, p: PlanItem): string | undefined => (p.pay && (!isDesk(ctx) || /^https:/i.test(p.pay)) ? p.pay : undefined);
+/** A bill's own way to be paid. The window hands on only a web page: a UPI link opens an app, and that is on the phone, as the phone will take it. */
+export const payable = (ctx: BotsCtx, p: PlanItem): string | undefined => (!p.pay || /^https:/i.test(p.pay) ? p.pay : isDesk(ctx) ? undefined : openableUpi(p.pay));
 
 /**
  * NOT NOW. Later is for what has a day and is theirs, three times at most (calendar/service.ts: after that it only stays on the list). What somebody gave them
@@ -486,7 +510,8 @@ function logoOf(x: WorkItem): Node | undefined {
 export function signOf(a: At, x: WorkItem, thumb: boolean): Node {
   if (thumb && x.thumb) return picture(x.thumb, SIGN, SIGN, { radius: 10, background: C.surface, fit: "cover" });
   if (x.kind === "todo" && x.group === "plan") return doneSign();
-  if (x.person) return personBot(a.ctx, x.person.look, { size: SIGN, label: x.person.name });
+  // No label: who it is is on the row in words, and a label would go to a translator.
+  if (x.person) return personBot(a.ctx, x.person.look, { size: SIGN });
   if (x.kind === "bot") return avatarOf(a.ctx, x.ref, SIGN);
   if (x.kind === "task" || x.kind === "need") { const logo = logoOf(x); if (logo) return logo; }
   // A call whose notes are written is its notes: what is read there is them. A bill that was ticked is a bill.
@@ -606,9 +631,6 @@ function goingTo(x: WorkRow): { words: string; to: ActionRef } | null {
 /** The bot's or the app's own words for what is asked. */
 export const asked = (words: string): Node => verbatim(text(atText(words), { size: 15, lineHeight: 20 }));
 
-/** What Xode is told when it is to choose for itself (the same words as from Home, experience/bots/live.ts). */
-const YOU_DECIDE = "You decide. Pick what fits the code best and say which you chose.";
-
 /** WHAT IS UNDER A NEED THAT IS ANSWERED IN ITS PLACE: every word of what is asked, then its buttons. Null: it is answered on its own page. */
 function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?: boolean } | null {
   const { ctx } = a;
@@ -631,13 +653,16 @@ function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?
     }
     case "job": {
       if (!x.ask || !at) return null;
-      const say = (words: string): Press => ({ method: "POST", path: `/v1/code/jobs/${enc(x.ref)}/answer`, body: { answer: words }, said: "Sent to Xode" });
+      // Which answer to which question, never its words: an old row can then not answer the question Xode asks now, and what is on a button is what is sent, to the
+      // letter (a body's words that begin with "$state." would be read as a place in the page's state). Its key has when it was asked: the same question again is a new one.
+      const item = `job:${x.ref}:${questionMark(x.ask)}`;
+      const say = (action: string): Press => act(item, action, "Sent to Xode", undefined, `${item}:${action}:${x.at}`);
       // Somebody who does not write software can leave it to Xode: that is an answer too.
-      const leave: Control[] = x.decide ? [{ words: "You decide", press: say(YOU_DECIDE) }] : [];
+      const leave: Control[] = x.decide ? [{ words: "You decide", press: say("you") }] : [];
       const theirs = x.options ?? [];
       return { under: [
         asked(x.ask),
-        ...controls(a, id, [...(theirs.length ? theirs.map((o): Control => ({ words: o, own: true, press: say(o) })) : [{ words: "Answer", primary: true, to: at }]), ...leave]),
+        ...controls(a, id, [...(theirs.length ? theirs.map((o, i): Control => ({ words: o, own: true, press: say(`a${i}`) })) : [{ words: "Answer", primary: true, to: at }]), ...leave]),
         ...(theirs.length ? [openLink(at, "Answer in your own words")] : []),
       ] };
     }
@@ -647,9 +672,9 @@ function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?
       const leaveIt: Control = { words: "Not now", press: act(item, "decline", "Left it") };
       // Without a plan of their own there is none to share yet: the ask is promised first, then the plans are shown, so it is kept the moment one is paid for.
       const promise = seq(
-        setState("busy", id), setState("way", ""),
+        setState(outPath(id), "go"),
         call("PUT", answerAskPath(x.ref), { decision: "promise" }, { ok: open(SCREENS.plans), fail: seq(setState("miss", { id, part: a.part }), "missed"), ...asItIs(ctx) }),
-        iff(isOut(id), setState("busy", "")),
+        setState(outPath(id), ""),
       );
       return { under: [
         saying(text("", { size: 15, lineHeight: 20 }), [x.shares ? w("{who} would use the same month as you. {n}% of it is left.", { who, n: left })
@@ -665,7 +690,7 @@ function needUnder(a: At, x: WorkRow): { under: Node[]; undoes?: boolean; flush?
         under: [
           // Words a person will send, or wrote: theirs, as a message.
           ...(x.ask ? [verbatim(box([messageText(ctx, atText(x.ask), { lines: 6, size: 14 })], { borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12 }))] : []),
-          ...controls(a, id, card.buttons.map((b) => ({ words: b.label, primary: b.primary, ...(b.open ? { to: open(b.open.screen, b.open.params) } : { press: act(card.item, b.id, b.done ?? "Done", b.undo) }) }))),
+          ...controls(a, id, card.buttons.map((b) => ({ words: b.label, primary: b.primary, ...(b.open ? { to: open(b.open.screen, b.open.params) } : { press: act(card.item, b.id, b.done ?? "Done", b.undo, onceA(card.key, b.id)) }) }))),
           ...more,
         ],
       };
@@ -712,7 +737,7 @@ export function needRow(a: At, x: WorkRow, first: boolean): Node {
   const ring = x.kind === "late" && x.plan?.length === 1 ? { ring: PRESSES.tick(x.plan[0]!.ref) } : null;
   return listRow(a, {
     id: x.id, sign: ring ?? signOf(a, x, false), title: x.title, ...(x.head ? { head: x.head } : {}), line: x.line, when: x.when ?? null,
-    ...(here ? { under: here.under, presses: true, ...(here.undoes ? { undoes: true } : {}), ...(here.flush ? { flush: true, opened: [w("Tick what is done")] } : {}) } : {}),
+    ...(here ? { under: here.under, presses: true, ...(first ? { starts: true } : {}), ...(here.undoes ? { undoes: true } : {}), ...(here.flush ? { flush: true, opened: [w("Tick what is done")] } : {}) } : {}),
     ...(to ? { to: to.to, ...(first ? { foot: [pills([{ words: to.words, onPress: to.to }])] } : {}) } : {}),
   });
 }

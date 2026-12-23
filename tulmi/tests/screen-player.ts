@@ -25,7 +25,8 @@ const copy = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)
 /** Actions that leave the page or the app: written down, not followed. */
 const LEAVES = new Set(["navigate", "navigateBack", "switchTab", "openUrl", "copyText", "copyToClipboard", "share", "refresh", "download"]);
 
-export function play(first: Played, o: { answer?: (call: Call) => unknown } = {}) {
+/** `alone`: opened from the Home Screen or a notification, so it is the only page there is and "back" does nothing on it. */
+export function play(first: Played, o: { answer?: (call: Call) => unknown; alone?: boolean } = {}) {
   let screen = first;
   let state: Dict = copy(first.state ?? {});
   let now = 0;
@@ -93,7 +94,14 @@ export function play(first: Played, o: { answer?: (call: Call) => unknown } = {}
       default:
         if (!LEAVES.has(a.kind)) throw new Error(`the player has no action ${a.kind}`);
         went.push(a);
+        // The page is gone, and says so to itself; what it still had to do goes on.
+        if (a.kind === "navigateBack" && !o.alone) for (const x of having("onDisappear")) await run(x);
     }
+  };
+  /** What the page does as it comes and as it goes. */
+  const having = (when: "onAppear" | "onDisappear", n: Node | undefined = screen.root): ActionRef[] => {
+    const on = (n?.on as Record<string, ActionRef> | undefined)?.[when];
+    return n ? [...(on ? [on] : []), ...(n.children ?? []).flatMap((c) => having(when, c))] : [];
   };
   /** Everything that needs no time and no answer has happened. */
   const settle = async (): Promise<void> => {
@@ -129,6 +137,7 @@ export function play(first: Played, o: { answer?: (call: Call) => unknown } = {}
     return best.n;
   };
 
+  for (const x of having("onAppear")) void run(x);
   return {
     calls, toasts, went,
     get state() { return state; },

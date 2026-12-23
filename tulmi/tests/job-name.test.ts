@@ -83,4 +83,11 @@ describe("a job's name", () => {
     ];
     for (const t of made) for (const n of [500, t.length]) expect(jobName(t.slice(0, n)), t.slice(0, 60)).not.toMatch(OURS);
   });
+
+  it("never has what a maker writes under the request: a change to a job, a new plan, a lead's orders", () => {
+    expect(jobName('Use blue\n\n(A change to "Let people export a note as a PDF", on the same branch.)')).toBe("Use blue");
+    expect(jobName("Dark mode\n\nChange to the plan: Leave the login page alone")).toBe("Dark mode");
+    expect(jobName("Export PDF\n\nYOU ARE THE LEAD OF A TEAM. The goal is big, so it is split")).toBe("Export PDF");
+    expect(jobName("Export PDF\n\nThe parts of this goal were built by helpers and are merged")).toBe("Export PDF");
+  });
 });

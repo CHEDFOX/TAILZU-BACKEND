@@ -20,7 +20,8 @@ import { timeSaid } from "../../../../botsBots/activityWhen.js";
 import { saying, w, type Phrase } from "../../../say.js";
 import { verbatim } from "../../../verbatim.js";
 import { copyablePicture, copyWords, plainWords } from "../../copy.js";
-import { atText, back, box, C, call, col, hasSpaces, icon, open, page, row, SCREENS, seq, text, toTab, when, type BotsCtx } from "../../kit.js";
+import { atText, box, C, call, col, hasSpaces, icon, open, page, row, SCREENS, seq, text, toTab, when, type BotsCtx } from "../../kit.js";
+import { leave, stayed } from "../../leave.js";
 import { shareTo } from "../../shareAction.js";
 import { sitesOn, watchPath } from "../../sites.js";
 import { openMedia } from "../media.js";
@@ -91,7 +92,7 @@ function computerBody(a: At, one: WorkOne): Node[] {
   return [
     ...(words ? [quoted(answerBlocks(words, item.bot.color, 15, { ctx: a.ctx }))] : []),
     ...(item.state === "held" ? [
-      small([w("Your computer asks you before it starts.")]),
+      small([w("Turn on your computer. X0 asks you there before it starts.")]),
       ...answering(a, item.id, [{ words: "Cancel", press: { method: "POST", path: "/v1/surface/tasks/cancel", body: { id: item.ref }, said: "Cancelled", no: "It has already started on your computer" } }]),
     ] : []),
   ];
@@ -189,8 +190,9 @@ export function activityOnePage(ctx: BotsCtx, d: ActivityOneData | undefined): R
     ...(again ? [...answering(a, item.id, [{
       words: "Ask again", primary: true, press: { method: "POST", path: "/v1/botsapp/talk", body: { message: again, device: ctx.client, mode: "text", tz: ctx.tzOffsetMinutes }, said: "Asked. The answer is in Talk" },
     }]), when(answered(a, item.id), openLink(toTab("talk"), "Open Talk"))] : []),
+    stayed(),
     ...(over ? [row([text("Hide from Activities", { size: 14, weight: 500, lineHeight: 19, color: C.meta })], { minHeight: 44, alignSelf: "flex-start", paddingRight: 14 },
-      call("POST", "/v1/shell/activity/clear", { id: item.id }, { ok: seq(toast("Hidden"), back()), fail: toast("Couldn't do that just now. Try again.", true), ...asItIs(ctx) }))] : []),
+      call("POST", "/v1/shell/activity/clear", { id: item.id }, { ok: seq(toast("Hidden"), leave(ctx)), fail: toast("Couldn't do that just now. Try again.", true), ...asItIs(ctx) }))] : []),
   ];
   return page(ctx, {
     back: true, title: item.title, nav: "activity", state: pressState(rev), actions: pressActions(ctx), gap: 18,

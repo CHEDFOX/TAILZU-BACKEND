@@ -88,7 +88,7 @@ export const ACTIVITIES_MISSING_API = api(HOME, ["mail"]);
 
 const ago = (d: number, h = 0): number => N - d * D - h * H;
 /** The very words Google Calendar's connector asks with (connectors/google/calendar.ts preview). */
-const TRIAL = 'Add "Riya, bridal trial" to Google Calendar: Tomorrow 16:00–17:00. Google will email an invite to riya@example.com';
+const TRIAL = 'Add "Riya, bridal trial" on Thu 29 Oct 16:00–17:00 to Google Calendar. Google will email an invite to riya@example.com';
 const STAFF = 'Add "Staff meeting" to Google Calendar: Friday 10:00–10:30';
 const BUSY = board({
   openers: new Set(["WhatsApp"]),
@@ -127,7 +127,7 @@ const BUSY = board({
     { id: "d1", title: "Call the electrician", kind: "todo", doneAt: ago(1, 1) }, { id: "d2", title: "Renew the shop licence", kind: "todo", doneAt: ago(1, 2) }, { id: "d3", title: "Buy tea", kind: "todo", doneAt: ago(1, 4) },
     { id: "d4", title: "Broadband", kind: "due", doneAt: ago(5, 3), payee: "ACT" }, { id: "d5", title: "Mirrors for the front", kind: "wait", doneAt: ago(6), who: "Rahul" }, { id: "d6", title: "Clean the AC filters", kind: "todo", doneAt: ago(7) },
   ],
-  pages: [{ id: "pg1", type: "markdown", title: "Price list, festive season", updatedAt: ago(7, 2) }],
+  pages: [{ id: "pg1", type: "markdown", title: "Price list, festive season", createdAt: ago(7, 2) }],
   made: [{ slug: "recipe-bot", name: "Recipe bot", createdAt: ago(9) }],
   scenes: [{ id: "s1", creation: "s1", ask: "Reception desk with a marble top", status: "done", createdAt: ago(8, 1), updatedAt: ago(8, 1) }],
   missed: [{ id: "call1", name: "X0", line: "Leave for the bank", at: ago(5, 4) }],

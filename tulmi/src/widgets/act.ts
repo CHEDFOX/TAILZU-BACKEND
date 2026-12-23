@@ -4,6 +4,7 @@
  * the same checks, and nothing else:
  *
  *   a0, a1…   answer a bot's question with its first, second… answer           job:<id>:<q>          needs.answer
+ *   you       leave a bot's question to the bot itself                           job:<id>:<q>          needs.answer
  *   yes / no  say yes or no to a connected app's call waiting for one            task:<id>[:<approval>] needs.answer
  *   done      tick a task or plan someone in a space gave you                    stask:<space>:<task>   task.done
  *   a family ask's own (take, in, cant, ask and their Undos) on the same stask: item are Nudj's (botsBots/planAsks.ts)
@@ -35,7 +36,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
-import { itemId, parseItem, questionMark, type QuickItem } from "./items.js";
+import { itemId, parseItem, questionMark, YOU_DECIDE, type QuickItem } from "./items.js";
 import { noticeGone } from "../live/notices.js";
 import type { WidgetScope } from "./token.js";
 
@@ -197,7 +198,7 @@ const isPlanItem = (item: QuickItem): item is Extract<QuickItem, { kind: "pt" | 
 /** What a button needs to be allowed, by what answers it. */
 function scopeFor(item: QuickItem, action: string, parts: ActParts): WidgetScope | "session" | null {
   if (isPlanItem(item)) return parts.plan ? parts.plan.scope(item, action) : null;
-  if (item.kind === "job" && /^a\d{1,2}$/.test(action)) return "needs.answer";
+  if (item.kind === "job" && (action === "you" || /^a\d{1,2}$/.test(action))) return "needs.answer";
   if (item.kind === "task" && (action === "yes" || action === "no")) return "needs.answer";
   if (item.kind === "stask" && action === "done") return "task.done";
   // A family ask's buttons on a space task (I'll do it, I'm in, Can't do it, Ask): Nudj's, through the same door.
@@ -306,7 +307,7 @@ export class QuickActs {
         const q = await j.question(userId, item.jobId);
         if (!q) return no(409, "not_waiting", "That was already answered.");
         if (questionMark(q.text) !== item.q) return no(409, "changed", "The question changed. Open X0 to see it.");
-        const said = q.options.map((o) => o.trim()).filter(Boolean)[Number(action.slice(1))];
+        const said = action === "you" ? YOU_DECIDE : q.options.map((o) => o.trim()).filter(Boolean)[Number(action.slice(1))];
         if (!said) return no(400, "bad_request", "That isn't one of its answers.");
         await j.answer(userId, item.jobId, said);
         return ok("done");

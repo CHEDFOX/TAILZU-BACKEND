@@ -96,6 +96,16 @@ describe("a task, from the phone to the computer and back", () => {
     expect(pushed[1]!.vars.line).toBe("I couldn't tell which window this is.");
   });
 
+  it("a step that looks, asks, wants a yes or hands over is not the end: the task that then finished is done", async () => {
+    const { tasks, pushed } = rig();
+    const a = await tasks.create("u1", "Email the report to Meera");
+    await tasks.start("u1", ("task" in a ? a.task.id : ""));
+    for (const ending of ["look", "ask", "approve", "handover:payment", "action:type", "device:open"]) await tasks.onStep("u1", "run_a", 0, ending, "");
+    expect(pushed).toEqual([]);
+    await tasks.onStep("u1", "run_a", 5, "done", "Sent it.");
+    expect(pushed.map((x) => x.kind)).toEqual(["computer_task_done"]);
+  });
+
   it("a Go that no run took up goes back to waiting; one Ask would not start waits for the next try; cancelled is gone", async () => {
     const { tasks } = rig();
     const a = await tasks.create("u1", "Open Spotify");

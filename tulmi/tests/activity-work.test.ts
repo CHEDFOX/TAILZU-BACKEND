@@ -35,12 +35,12 @@ describe("a Xode job", () => {
   const projects = { p1: "Salon booking app" };
   it("says what it came to, from what its agent wrote down", () => {
     const line = (o: Partial<WorkJob>): string => lineText(one({ projects, jobs: [job(o)] }).line);
-    expect(line({ pr: { number: 14, ready: true }, checks: true, commits: 2 })).toBe("Pull request ready · #14 · checks pass");
-    expect(line({ pr: { number: 14, ready: false }, checks: false, commits: 2 })).toBe("Draft pull request · #14 · some checks fail");
+    expect(line({ pr: { number: 14, ready: true }, checks: true, commits: 2 })).toBe("Pull request ready · checks pass · #14");
+    expect(line({ pr: { number: 14, ready: false }, checks: false, commits: 2 })).toBe("Draft pull request · some checks fail · #14");
     expect(line({ commits: 1 })).toBe("Committed");
     expect(line({ outcome: "answer" })).toBe("Answered · no code changed");
     expect(line({})).toBe("Finished");
-    expect(line({ care: { kind: "ci", pr: 9 }, commits: 1 })).toBe("Fixed the checks");
+    expect(line({ care: { kind: "ci", pr: 9 }, commits: 1 })).toBe("Pushed a fix for the checks");
     expect(line({ care: { kind: "review", pr: 9 }, commits: 0 })).toBe("Nothing to change");
   });
   it("is dated by its report, not by the last time its row was touched, and opens its own page", () => {
@@ -91,7 +91,7 @@ describe("somebody who asks for a share of the plan", () => {
     const x = one({ shares: [share({ about: "Diwali party" })] });
     expect([x.id, x.kind, x.state, x.title, lineText(x.line), x.until, x.person?.name, x.shares, x.bot.name]).toEqual(["share:a1", "share", "needs", "Mom is asking for your plan", "For Diwali party", undefined, "Mom", true, "X0"]);
     const free = one({ shares: [share({ can: false })] });
-    expect([lineText(free.line), free.shares]).toEqual(["To use the same month as you", undefined]);
+    expect([lineText(free.line), free.shares]).toEqual(["You don't have a plan yet", undefined]);
   });
 });
 
@@ -174,6 +174,12 @@ describe("a payment, and what an ask was missing", () => {
     expect(JSON.stringify({ ...x, open: undefined })).not.toMatch(/450|₹/);
     expect(work({ turns: [turn({ did: { upi }, at: N - 25 * H })] })).toEqual([]);
   });
+  it("a receipt answers the one payment it was for, not every payment to that person", () => {
+    const pay = (id: string, note: string, at: number): ChatTurn => turn({ id, at, did: { upi: `upi://pay?pa=riya@upi&pn=Riya&tn=${encodeURIComponent(note)}` } as never });
+    const events = [{ id: "e1", kind: "paid" as const, bot: "tailzu", title: "Lunch on Friday", paise: 0, amountPaise: 0, payee: "Riya", at: N - 5 * MIN }];
+    expect(said(work({ events, turns: [pay("a", "Gas cylinder", N - 30 * MIN), pay("b", "Lunch on Friday", N - 20 * MIN)] })))
+      .toEqual(expect.arrayContaining(["upi:a | Gas cylinder | Waiting for you to pay · Riya | needs", "pay:e1 | Lunch on Friday | You paid · Riya | done"]));
+  });
   it("gives way to the receipt once they said they paid it", () => {
     const events = [{ id: "e1", kind: "paid" as const, bot: "tailzu", title: "Milk for October", paise: 0, amountPaise: 45_000, payee: "Ravi Stores", at: N - 30 * MIN }];
     const l = work({ turns: [turn({ did: { upi } })], events });
@@ -208,10 +214,13 @@ describe("a routine", () => {
     expect(work({ routines: [{ ...r, last: null }, { ...r, id: "r2", last: { at: N - D, status: "needs" } }] })).toEqual([]);
   });
   it("that stopped by itself asks for a week; one the person paused never does", () => {
-    const x = one({ routines: [{ ...r, status: "paused", pausedWhy: "Paused after 3 runs in a row didn't work. Turn it back on when it's ready." }] });
+    const x = one({ routines: [{ ...r, status: "paused", last: { at: N - D, status: "failed" }, pausedWhy: "Paused after 3 runs in a row didn't work. Turn it back on when it's ready." }] });
     expect([x.id, x.state, lineText(x.line), x.gone]).toEqual(["routine:r1", "needs", "Paused, it didn't work 3 times in a row", undefined]);
-    const gone = one({ routines: [{ ...r, status: "paused", pausedWhy: "Chef was deleted. Pick another bot to turn it back on." }] });
+    const gone = one({ routines: [{ ...r, status: "paused", last: { at: N - D, status: "failed" }, pausedWhy: "Chef was deleted. Pick another bot to turn it back on." }] });
     expect([lineText(gone.line), gone.gone]).toEqual(["Its bot is gone. Pick another", true]);
+    // Run by hand since, and it worked: the answer is there, and nothing says that it did not work.
+    expect(said(work({ routines: [{ ...r, status: "paused", pausedWhy: "Paused after 3 runs in a row didn't work." }] })).map((l) => l.split(" | ").slice(2).join(" | "))).toEqual(
+      expect.arrayContaining(["Answer ready | done", "Works again, but it's still paused | needs"]));
     expect(one({ routines: [{ ...r, status: "paused", pausedWhy: "" }] }).id).toBe(`run:r1:${N - D}`);
     expect(one({ routines: [{ ...r, status: "paused", pausedWhy: "x", last: { at: N - 8 * D, status: "failed" } }] }).id).toMatch(/^run:/);
   });
@@ -257,8 +266,17 @@ describe("made for them", () => {
     expect(lineText(one({ subs: [{ id: "b1", name: "Recipe.mp4", state: "done", language: "Hindi", createdAt: N - H, doneAt: N - MIN }] }).line)).toBe("Subtitles ready · Hindi");
     expect(one({ dubs: [{ id: "d1", name: "", state: "working", createdAt: N - 4 * H, doneAt: 0 }] })).toMatchObject({ title: "Your video", head: { w: "Your video" }, state: "failed" });
   });
+  it("a 3D thing is called what was asked for first, and stays reachable when a change to it fails", () => {
+    const s = (id: string, ask: string, status: "done" | "failed", createdAt: number) => ({ id, creation: "c9", ask, status, createdAt, updatedAt: createdAt });
+    const x = one({ scenes: [s("s1", "a brass lamp", "done", N - 3 * H), s("s2", "a brass lamp\n\nChange: green shade", "done", N - 2 * H), s("s3", "a brass lamp\n\nChange: green shade\n\nChange: marble top", "failed", N - H)] });
+    expect([x.id, x.title, lineText(x.line), x.at]).toEqual(["scene:s2", "A brass lamp", "The last change didn't finish", N - H]);
+  });
+  it("a chart is called by what was asked, never by our words to the model", () => {
+    const x = one({ pages: [{ id: "g2", type: "react", title: "A chart (use recharts) of the numbers in this: my sales chart", createdAt: N - H }] });
+    expect([x.title, lineText(x.line)]).toEqual(["My sales chart", "Made a chart"]);
+  });
   it("a page and a bot they made", () => {
-    expect(said(work({ pages: [{ id: "g1", type: "markdown", title: "Rent agreement", updatedAt: N - H }], made: [{ slug: "chef", name: "Chef", createdAt: N - 2 * H }] })))
+    expect(said(work({ pages: [{ id: "g1", type: "markdown", title: "Rent agreement", createdAt: N - H }], made: [{ slug: "chef", name: "Chef", createdAt: N - 2 * H }] })))
       .toEqual(["page:g1 | Rent agreement | Made a document | done", "bot:chef | Chef | Made a bot | done"]);
   });
 });
@@ -275,15 +293,36 @@ describe("meetings", () => {
     const x = (o: object) => { const r = one({ meetings: [{ ...m, noteId: null, ...o }] }); return `${lineText(r.line)} | ${r.state}`; };
     expect(x({})).toBe("Nobody spoke | done");
     expect(x({ status: "in_call", startedAt: N - 12 * MIN, endedAt: null })).toBe("In the call since 2:30 pm | working");
-    expect(x({ status: "waiting", at: N - 5 * MIN })).toBe("Waiting to be let into the call | needs");
+    expect(x({ status: "waiting", at: N - 5 * MIN })).toBe("X0 is at the door. Let it in from the call | needs");
     expect(x({ status: "waiting", at: N - 40 * MIN })).toBe("Nobody let it in | failed");
     expect(x({ status: "ended", endedAt: N - 5 * MIN })).toBe("Writing the notes | working");
     expect(x({ status: "ended", endedAt: N - 2 * H })).toBe("The notes didn't finish | failed");
     expect(work({ meetings: [{ ...m, status: "scheduled" }, { ...m, id: "m2", status: "cancelled" }] })).toEqual([]);
   });
+  it("notes that could not be written are not ready; a call it was put out of still has the notes it heard", () => {
+    expect(said(work({ meetings: [m], notes: [{ ...n, status: "failed" }] }))).toEqual(["meeting:m1 | Design review | The notes didn't finish | failed"]);
+    expect(said(work({ meetings: [{ ...m, status: "failed", error: "It was removed from the call." }], notes: [n] }))).toEqual(["meeting:m1 | Design review | 4 to-dos · 2 decisions · 42 min | done"]);
+    expect(said(work({ meetings: [{ ...m, status: "failed", noteId: null, error: "The meeting link didn't work." }] }))).toEqual(["meeting:m1 | Design review | The meeting link didn't work | failed"]);
+  });
+  it("a call the bot sat in is one row with its notes; a recording with no words has none; one left behind is from when it was heard", () => {
+    const r = { id: "q1", title: "Supplier call", status: "open", minutes: 10, lastAt: N - H, business: "b1", noteId: "n1" };
+    expect(said(work({ calls: [r], notes: [n] }))).toEqual(["rcall:q1 | Supplier call | 4 to-dos · 2 decisions · 10 min | done"]);
+    expect(lineText(one({ notes: [{ ...n, words: 0, todos: undefined, decisions: undefined }] }).line)).toBe("Nothing was heard · 42 min");
+    expect(one({ notes: [{ ...n, startedAt: N - 3 * D, endedAt: N - MIN }] }).at).toBe(N - 3 * D + 42 * MIN);
+    expect(one({ notes: [{ ...n, status: "organising", updatedAt: N - MIN }] }).state).toBe("working");
+    expect(one({ rooms: [{ id: "o1", about: "Coffee", state: "reading", seconds: 0, at: N - 70 * MIN, updatedAt: N - MIN }] }).state).toBe("working");
+  });
   it("a meeting in the room says what was agreed, and a call of their own how long it ran", () => {
     expect(said(work({ rooms: [{ id: "o1", about: "Rent with the landlord", state: "read", seconds: 1440, at: N - H, agreed: 3, open: 2 }] }))).toEqual(["room:o1 | Rent with the landlord | 3 agreed · 2 still open · 24 min | done"]);
     expect(said(work({ calls: [{ id: "q1", title: "Acme", status: "open", minutes: 12, lastAt: N - H, business: "b1" }, { id: "q2", title: "Unused", status: "open", minutes: 0, lastAt: N, business: "b1" }] }))).toEqual(["rcall:q1 | Acme | Call · 12 min | done"]);
+  });
+});
+
+describe("Xode's standing work", () => {
+  const s = { id: "s1", task: "Update the dependencies", status: "paused", pausedWhy: "Paused after 3 runs in a row could not start. GitHub needs connecting again.", lastAt: N - D };
+  it("that stopped by itself is asked about for a week; one the person paused, or that runs, is not", () => {
+    expect(said(work({ standing: [s] }))).toEqual(["code:s1 | Update the dependencies | Stopped, it couldn't start | needs"]);
+    expect(work({ standing: [{ ...s, pausedWhy: "" }, { ...s, id: "s2", status: "on" }, { ...s, id: "s3", lastAt: N - 8 * D }] })).toEqual([]);
   });
 });
 
@@ -292,7 +331,7 @@ describe("mail", () => {
   it("one waiting reply is named; more are one row that says what they are about; the day's answers are said once", () => {
     expect(said(work({ mail: { waiting: [r], answered: 0 } }))).toEqual(["mail:b1:7 | Refund for order 118 | A draft waits for you · Meera | needs"]);
     const both = work({ mail: { waiting: [r, { ...r, id: 8, title: "Uniforms" }, { ...r, id: 9, title: "", from: "Asha" }], answered: 6, business: "b1" } });
-    expect(said(both)).toEqual(["mail:waiting | 3 replies wait for you | Refund for order 118, Uniforms, Asha | needs", "maild:2026-10-28 | Mail | 6 answered in the last day | done"]);
+    expect(said(both)).toEqual(["mail:waiting | 3 replies wait for you | Refund for order 118, Uniforms, Asha | needs", "maild:2026-10-28 | Mail | 6 emails answered for you since yesterday | done"]);
     expect(both[0]!.head).toEqual(w("{n} replies wait for you", { n: 3 }));
     expect(both[0]!.open).toEqual({ screenId: "bots.bot", params: { slug: "mail", b: "b1" } });
     expect(work({ mail: { waiting: [], answered: 0 } })).toEqual([]);

@@ -50,6 +50,8 @@ export interface MeetingView {
   joinAt: number | null;
   startedAt: number | null;
   endedAt: number | null;
+  /** When the bot was sent. A call joined by its link has no other time until it is in it. */
+  createdAt?: number;
   /** The meeting's note in Notes (bots.note, params { id }): its transcript as it goes, its summary and to-dos after. */
   noteId: string | null;
   participants: string[];

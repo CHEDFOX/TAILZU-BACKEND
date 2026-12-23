@@ -27,6 +27,7 @@ import { bookBrief, bookForPlan, type ProjectBook } from "../code/project/book.j
 import type { LiveFiles } from "../code/live/ports.js";
 import { componentArtifact, workspaceFiles } from "../artifacts/kit.js";
 import { contentOf } from "../artifacts/edit.js";
+import { titleOf } from "../artifacts/service.js";
 import { CAP_PAISE, isArtifactError, type Change } from "../artifacts/types.js";
 import { validateArtifact } from "../artifacts/validate.js";
 import type { AgentOrchestrator } from "../code/agent/orchestrator.js";
@@ -54,6 +55,8 @@ export interface RouteCall {
   message: string;
   /** The person's words alone, whatever was put in front of them. */
   said?: string;
+  /** What the person asked, where `message` is what the project chat's own loop wrote for the agent out of it. */
+  asked?: string;
   ctx: FrontCtx;
   decision: Decision;
   signal?: AbortSignal;
@@ -292,6 +295,8 @@ async function codeJobDefault(d: HandlerDeps, c: RouteCall): Promise<{ job: NonN
     // The one loop keeps no located place; its last answer is the plan, with the files and lines it read.
     else { const planned = await chat.planned(c.userId, project.id, c.ctx.threadId, c.said ?? c.message); if (planned) task = planned.slice(0, 20_000); }
   }
+  // The chat's own loop started it (dispatch.ts startJob), in words it wrote for the agent: what the person asked is what the job is called.
+  if (c.asked && c.asked.trim() !== task.trim()) opts = { ...opts, asked: c.asked };
   if (c.decision.mode === "freeform") opts = { ...opts, mode: "freeform" };
   if (c.decision.team) opts = { ...opts, team: c.decision.team };
   // A GOAL THAT SPANS SEVERAL of their projects: the router named them, this one leads, and the rest go to the
@@ -478,7 +483,7 @@ async function artifactDefault(d: HandlerDeps, c: RouteCall & { visual: VisualPl
           const r = await makeDataArtifact(service, c.userId, c.data, "chart", c.ctx.projectId ? { projectId: c.ctx.projectId } : {});
           return { artifact: refOf(r.change, "chart", 0), paise: 0 };
         }
-        const made = await service.generate(c.userId, { request: `A chart (use recharts) of the numbers in this: ${c.message}`, type: "react", ...(c.ctx.projectId ? { projectId: c.ctx.projectId } : {}), ...(c.signal ? { signal: c.signal } : {}) });
+        const made = await service.generate(c.userId, { request: `A chart (use recharts) of the numbers in this: ${c.message}`, title: titleOf(c.message), type: "react", ...(c.ctx.projectId ? { projectId: c.ctx.projectId } : {}), ...(c.signal ? { signal: c.signal } : {}) });
         return { artifact: refOf(made, "chart", made.paise), paise: made.paise };
       }
       case "page": {

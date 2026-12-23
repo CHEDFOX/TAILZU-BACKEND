@@ -55,6 +55,8 @@ export const EXPIRED_STEP = "That request expired before you answered";
 /** How many approved kinds of change one app remembers (the newest kept). */
 const REMEMBER_MAX = 100;
 const PREVIEW_MAX = 400;
+/** The most of a change's words the page a yes is given on holds. Longer still, they end in "…" and the page says that is not all of it. */
+export const WHOLE_MAX = 2500;
 
 /** What the run is told about a USE line. */
 export type UseOutcome =
@@ -81,7 +83,7 @@ export type UseOutcome =
  * An approval as the device sees it: no arguments. "read" only for an app added by link (see the top of this file). `widget`: the asking
  * bot's own short words for the X0 widget, when it gave any.
  */
-export interface ApprovalView { id: string; connector: string; tool: string; risk: Risk; preview: string; widget?: NeedsWords }
+export interface ApprovalView { id: string; connector: string; tool: string; risk: Risk; preview: string; whole?: string; widget?: NeedsWords }
 
 export interface TaskView {
   id: string;
@@ -94,7 +96,7 @@ export interface TaskView {
 }
 
 const viewOfApproval = (a: Approval): ApprovalView =>
-  ({ id: a.id, connector: a.connector, tool: a.tool, risk: a.risk, preview: a.preview, ...(a.widget ? { widget: a.widget } : {}) });
+  ({ id: a.id, connector: a.connector, tool: a.tool, risk: a.risk, preview: a.preview, ...(a.whole ? { whole: a.whole } : {}), ...(a.widget ? { widget: a.widget } : {}) });
 
 const viewOfTask = (t: Task): TaskView => ({
   id: t.id, state: t.state, title: t.title, steps: t.steps, approval: t.approval ? viewOfApproval(t.approval) : null,
@@ -119,19 +121,25 @@ const KEY_FIRST = /^(to|recipient|recipients|email|channel|chat|user|assignee|ti
 /** How many of a call's arguments the card has room for. */
 const FIELDS_SHOWN = 6;
 
-/** "Post message in Slack: channel: #general; text: "Running late"" for the confirm card. What there was no room for is said: a yes is not for part of it. */
-export function previewOf(def: ConnectorDef, tool: string, args: Record<string, unknown>): string {
+/** Tools that change what is there: a value sent empty takes something off, and that is part of what is agreed to. */
+const EDITS = /update|edit|change|set|patch|modify|replace|move/i;
+
+/** "Post message in Slack: channel: #general; text: "Running late"" for the confirm card. What there was no room for is said: a yes is not for part of it. `whole`: every field, uncut. */
+export function previewOf(def: Pick<ConnectorDef, "name">, tool: string, args: Record<string, unknown>, whole = false): string {
+  const most = (n: number) => (whole ? WHOLE_MAX : n);
   const show = (v: unknown): string =>
-    typeof v === "string" ? `"${clip(v.replace(/\s+/g, " ").trim(), 160)}"`
+    // A quote mark of its own is shown as ”, so words inside a value can never pass for the end of it and the start of another field.
+    typeof v === "string" ? `"${clip(v.replace(/\s+/g, " ").replace(/"/g, "”").trim(), most(160))}"`
       : Array.isArray(v) ? v.map(show).join(", ")
-        : v !== null && typeof v === "object" ? clip(JSON.stringify(v), 120) : String(v);
+        : v !== null && typeof v === "object" ? clip(JSON.stringify(v), most(120)) : String(v);
+  const empty = (v: unknown) => v === null || v === "";
   const all = Object.entries(args)
-    .filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .filter(([, v]) => v !== undefined && (!empty(v) || EDITS.test(tool)))
     .sort(([a], [b]) => Number(KEY_FIRST.test(b)) - Number(KEY_FIRST.test(a)));
-  const pairs = all.slice(0, FIELDS_SHOWN).map(([k, v]) => `${human(k)}: ${show(v)}`);
-  if (all.length > FIELDS_SHOWN) pairs.push(`…and ${all.length - FIELDS_SHOWN} more`);
+  const pairs = all.slice(0, most(FIELDS_SHOWN)).map(([k, v]) => `${human(k)}: ${empty(v) ? "(removed)" : show(v)}`);
+  if (!whole && all.length > FIELDS_SHOWN) pairs.push(`…and ${all.length - FIELDS_SHOWN} more`);
   const head = `${clip(human(tool), 60).replace(/^./, (c) => c.toUpperCase())} in ${def.name}`;
-  return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, PREVIEW_MAX);
+  return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, most(PREVIEW_MAX));
 }
 
 export interface TasksOptions {
@@ -188,7 +196,7 @@ export class TaskService {
   async use(
     userId: string, runId: string, said: string,
     line: { connector: string; tool: string; args: Record<string, unknown> },
-    opts: { allowWrite: boolean; widget?: unknown },
+    opts: { allowWrite: boolean; asked?: string; widget?: unknown },
   ): Promise<UseOutcome> {
     const def = await this.o.hub.resolve(userId, line.connector);
     // An app that needs no permission (the email hand-off) has no connection to look for.
@@ -267,7 +275,7 @@ export class TaskService {
       }
     }
 
-    let task = await this.taskFor(userId, runId, said);
+    let task = await this.taskFor(userId, runId, opts.asked ?? said);
     if (verdict === "run") {
       const out = await this.o.hub.call(userId, def.id, info.name, args);
       await this.audit(userId, task, def.id, info.name, risk, out.ok ? "ok" : "failed", out.error);
@@ -281,9 +289,10 @@ export class TaskService {
 
     // The asking bot's own words for the person's phone (the X0 widget): checked, cut at a word, never a reason to refuse the call.
     const widget = opts.widget === undefined ? undefined : needsWords(opts.widget);
+    const short = clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX);
+    const whole = clip(preview ?? previewOf(def, info.name, args, true), WHOLE_MAX);
     const approval: Approval = {
-      id: randomUUID(), connector: def.id, tool: info.name, risk, args,
-      preview: clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX), ...(widget ? { widget } : {}), at: this.now(),
+      id: randomUUID(), connector: def.id, tool: info.name, risk, args, preview: short, ...(whole !== short ? { whole } : {}), ...(widget ? { widget } : {}), at: this.now(),
     };
     task = await this.step(userId, task, `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
     void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});

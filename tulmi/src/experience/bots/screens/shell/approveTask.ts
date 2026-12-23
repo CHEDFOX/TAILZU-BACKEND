@@ -15,8 +15,9 @@ import { changeWords, onceOnly, ranOut, up, waitsIn, YES_MS } from "../../../../
 import { saying, v, w } from "../../../say.js";
 import { verbatim } from "../../../verbatim.js";
 import {
-  type BotsCtx, atText, page, back, blip, C, call, col, meta, primaryButton, row, secondaryButton, sectionLabel, seq, text, title, toTab, when,
+  type BotsCtx, atText, page, blip, C, call, col, meta, primaryButton, row, secondaryButton, sectionLabel, seq, text, title, toTab, when,
 } from "../../kit.js";
+import { leave } from "../../leave.js";
 import { asItIs, emptyCard } from "../bots/activityParts.js";
 import { enc, setState } from "../bots/parts.js";
 import { approveTop } from "./approvePay.js";
@@ -28,7 +29,7 @@ export interface WaitingTask {
   state: string;
   title: string;
   steps: Array<{ at: number; text: string }>;
-  approval: { id: string; connector: string; tool: string; risk?: string; preview: string } | null;
+  approval: { id: string; connector: string; tool: string; risk?: string; preview: string; whole?: string } | null;
   updatedAt: number;
 }
 
@@ -36,7 +37,6 @@ export interface WaitingTask {
 const BOT_OF: Readonly<Record<string, string>> = { "google-calendar": "plan", "google-tasks": "plan", maps: "travel", booking: "travel" };
 
 const iff = (cond: Condition, then: ActionRef, other?: ActionRef): ActionSpec => ({ kind: "condition", if: cond, then, ...(other ? { else: other } : {}) });
-const said = (words: string, tone?: "error"): ActionRef => seq(toast(words, tone), back());
 
 function closed(ctx: BotsCtx, t: WaitingTask | null): Node {
   const more = { label: "Open Activities", onPress: toTab("activity") };
@@ -55,6 +55,7 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   // Its id stands in only for a task from before the step that names it.
   const app = waitsIn(t.steps) ?? a.connector.replace(/^google-/, "Google ").replace(/(^|\s)\w/g, (m) => m.toUpperCase());
 
+  const said = (words: string, tone?: "error"): ActionRef => seq(toast(words, tone), leave(ctx));
   const send = (yes: boolean): ActionRef => iff({ falsy: "sent" }, seq(
     setState("sent", true),
     call("POST", `/v1/tasks/${enc(t.id)}/${yes ? "approve" : "deny"}`, yes ? { approvalId: a.id } : undefined, {
@@ -66,12 +67,15 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   const missed = iff({ in: ["lastError.code", ["not_waiting", "not_found"]] }, said("That was already answered"),
     iff({ eq: ["lastError.code", "expired"] }, said("That ran out of time. Ask X0 again."), seq(setState("sent", false), toast("Couldn't do that. Try again.", "error"))));
 
-  const { name, rest } = changeWords(a.preview);
-  const apart = !!rest && rest !== a.preview;
+  const all = a.whole || a.preview;
+  const { name, rest } = changeWords(all);
+  const apart = !!rest && rest !== all;
   const words = col([
     saying(sectionLabel(""), [w("The exact change"), v(app)]),
-    verbatim(text(atText(apart ? name : a.preview), { size: 15, lineHeight: 21, ...(apart ? { weight: 600 } : {}) })),
+    verbatim(text(atText(apart ? name : all), { size: 15, lineHeight: 21, ...(apart ? { weight: 600 } : {}) })),
     ...(apart ? [verbatim(text(atText(rest), { size: 15, lineHeight: 21, color: C.grey70 }))] : []),
+    // A yes is not for part of it, unsaid.
+    ...(/…$/.test(all.trim()) ? [meta("It is longer than fits here, so this isn't all of it.", { size: 13, lineHeight: 18 })] : []),
   ], { gap: 8, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: C.line });
 
   const until = saying(meta("", { size: 14, lineHeight: 19 }), [v(app), w("Wants your yes by {time}", { time: clock(t.updatedAt + YES_MS, ctx.tzOffsetMinutes) })]);
