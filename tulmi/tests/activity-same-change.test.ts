@@ -146,6 +146,20 @@ describe("one request, several changes, with the real tasks", () => {
     expect((await use("r1", "cal", "add_event")).kind).toBe("approval");
   });
 
+  it("a command is no yes to what somebody else sees, nor to an app that works other apps", async () => {
+    const store = new MemoryConnectorStore();
+    const t = (name: string) => ({ name, description: name, risk: "write", inputSchema: { type: "object", properties: {} } });
+    const app = (id: string, category: string, ...tools: string[]) => ({ id, name: id, category, auth: "oauth", tools: tools.map(t) });
+    const apps: Record<string, unknown> = { linear: app("linear", "Projects", "create_comment", "create_issue"), cal: app("cal", "Calendar", "create_booking", "cancel_booking", "reschedule_booking"), zap: app("zap", "Automation", "execute_zapier_write_action", "add_row") };
+    const hub = { resolve: async (_: string, id: string) => apps[id], tools: async (_: string, id: string) => (apps[id] as { tools: unknown }).tools, riskFor: async (_: string, _d: unknown, x: { risk: string }) => x.risk, previewFor: async () => undefined,
+      call: async () => ({ ok: true, text: "x" }) } as never;
+    for (const id of Object.keys(apps)) await store.upsertConnection(U, id, { tokensEnc: "x", level: "send" });
+    const tasks = new TaskService({ store, hub });
+    const kind = async (c: string, n: string) => (await tasks.use(U, `${c}-${n}`, "do it", { connector: c, tool: n, args: {} }, { allowWrite: true, told: true })).kind;
+    expect(await kind("linear", "create_issue")).toBe("result");
+    for (const [c, n] of [["linear", "create_comment"], ["cal", "create_booking"], ["cal", "cancel_booking"], ["cal", "reschedule_booking"], ["zap", "execute_zapier_write_action"], ["zap", "add_row"]] as const) expect(await kind(c, n), n).toBe("approval");
+  });
+
   it("a yes or a no to another change is neither", async () => {
     const r = await rig();
     const gym = (await r.use("create_event", "Gym"))!;

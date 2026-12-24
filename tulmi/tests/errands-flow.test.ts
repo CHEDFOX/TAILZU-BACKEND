@@ -171,6 +171,20 @@ describe("with nobody watching", () => {
     expect(namedByThem("invite them", { event: { attendees: [{ email: "x@y.zz" }] } })).toBe(false);
   });
 
+  it("its card is told of at once, and put away when nobody can write it down", async () => {
+    const { conn } = await rig();
+    const tasks = new TaskService({ store: conn.store, hub: conn.hub });
+    const told: string[] = [];
+    const use = (run: string, asked: Background["asked"]) => tasks.use(ALICE, run, "x", { connector: "fake-cal", tool: "create_event", args: { title: run } }, { allowWrite: true, background: { ...bg("change"), asked } });
+    const o = await use("r1", async (c) => { told.push(c.taskId); });
+    expect(o.kind === "approval" && told).toEqual([o.kind === "approval" && o.taskId]);
+    await expect(use("r2", async () => { throw new Error("stopped"); })).rejects.toThrow("stopped");
+    expect((await tasks.list(ALICE)).filter((t) => t.state === "waiting").map((t) => t.id)).toEqual(told);
+    // However much is done since, what waits is still in the list.
+    for (let i = 0; i < 25; i += 1) await conn.store.createTask(ALICE, { runId: `n${i}`, title: "later" });
+    expect((await tasks.list(ALICE, 20)).map((t) => t.id)).toContain(told[0]);
+  });
+
   it("its card makes no push, holds past the hour, and is heard when it ends", async () => {
     const { conn } = await rig();
     let now = 1_000_000;

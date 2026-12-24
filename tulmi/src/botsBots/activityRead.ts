@@ -335,7 +335,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     now, tz, look,
     projects: Object.fromEntries(projects.map((p) => [p.id, p.name])),
     openers: new Set([...ALWAYS_ON, DEVICE_DEF].map((c) => c.name)),
-    appName: (id) => CATALOG.find((c) => c.id === id)?.name,
+    appName: (id) => CATALOG.find((c) => c.id === id)?.name ?? catalogFor(id)?.name,
     jobs: jobs.map((j) => workJob(j, jobOf.get(stateOf(j.checkpoint)?.part?.parentId ?? ""), went)),
     tasks,
     events: events.map((e) => ({ ...e, amountPaise: 0, paise: 0 })),

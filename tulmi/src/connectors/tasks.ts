@@ -57,7 +57,7 @@ import { gate, gateTool, type Gate, type Level, type Risk } from "./risk.js";
 import { TASK_STEPS_MAX, type Approval, type ConnectorStore, type Task } from "./store.js";
 import { checkArgs, problemLine } from "./validate.js";
 import { en } from "./words.js";
-import { gateUnseen, wentOf, type Background } from "./background.js";
+import { gateUnseen, reachesOthers, wentOf, type Background } from "./background.js";
 import { needsWords, type NeedsWords } from "../widgets/botWords.js";
 
 export const APPROVAL_TTL_MS = 60 * 60_000;
@@ -66,6 +66,8 @@ export const EXPIRED_STEP = "That request expired before you answered";
 /** How many approved kinds of change one app remembers (the newest kept). */
 const REMEMBER_MAX = 100;
 const PREVIEW_MAX = 400;
+/** How far back a list looks for what still waits. */
+const LIST_LOOKS = 200;
 /** The most of a change's words the page a yes is given on holds. Longer still, they end in "…" and the page says that is not all of it. */
 export const WHOLE_MAX = 2500;
 
@@ -326,8 +328,10 @@ export class TaskService {
       verdict = gate(risk, conn!.level, conn!.autoOk.includes(info.name));
       // Told to in so many words (Ask's own command, never a bot's step), in an app they let me send for them: an event added or
       // a note made is done, with no card. A message to someone still has its one card, the first time; a delete or a payment
-      // always; and so does anything once another app's words are in the run.
+      // always; and so does anything once another app's words are in the run. So does what somebody else sees though the app calls it
+      // a plain change (a comment, a booking), and a tool of an app that works other apps, whose name does not say what it will do.
       if (verdict === "approve" && opts.told === true && opts.allowWrite && risk === "write" && conn!.level === "send"
+        && def.category !== "Automation" && !reachesOthers(info.name, risk)
         && !(await this.otherAppAnswered(userId, runId, def.id))) verdict = "run";
     }
     const unseen = opts.background;
@@ -393,6 +397,9 @@ export class TaskService {
     // and a yes given to one could run the other. So each has its own words, its own yes and its own hour, and what ran by itself keeps its own record.
     const task = await this.step(userId, await this.newTask(userId, runId, opts.asked ?? said), `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
     this.rememberAsked(userId, runId, call, task.id, approval.id);
+    try { await unseen?.asked?.({ taskId: task.id, connector: def.id, preview: approval.preview, risk }); }
+    // The job is over, or could not write it down: a card nobody waits for is not left to be said yes to.
+    catch (e) { await this.standing(userId, task.id, true).catch(() => undefined); throw e; }
     if (!unseen) void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});
     return { kind: "approval", taskId: task.id, approval: viewOfApproval(approval) };
   }
@@ -410,7 +417,9 @@ export class TaskService {
 
   async list(userId: string, limit = 20): Promise<TaskView[]> {
     const now = this.now();
-    return (await this.o.store.listTasks(userId, limit)).map((t) => viewOfTask(lapsed(t, now)));
+    // What waits for a yes is always in it, however much was done since: a job's card is good for a day.
+    const all = (await this.o.store.listTasks(userId, Math.max(limit, LIST_LOOKS))).map((t) => lapsed(t, now));
+    return all.filter((t, i) => i < limit || t.state === "waiting").map(viewOfTask);
   }
 
   /** Yes. Runs the waiting call once, whoever taps first. */

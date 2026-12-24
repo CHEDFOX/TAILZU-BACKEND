@@ -35,12 +35,14 @@ export interface Background {
   goodForMs: number;
   /** Awaited just before anything is changed, so an interruption after it is known to be one that may have changed something. */
   begin: () => Promise<void>;
+  /** A change that asked for a yes, awaited as soon as its card is there: a job cut off after it knows what it asked. When it throws, the card is put away. */
+  asked?: (card: { taskId: string; connector: string; preview: string; risk: Risk }) => Promise<void>;
   /** How each change that began came out, so nobody is told a refused one was done. */
   went: (how: Went) => void;
 }
 
 /** Tools an app calls a plain "write" that somebody else sees, or that cost something. */
-const OUTWARD = /(?:^|[^a-z])(?:invite|share|book|reserve|order|checkout|check_out|subscribe|unsubscribe|cancel|submit|publish|post|reply|comment|run|trigger)(?:$|[^a-z])/;
+const OUTWARD = /(?:^|[^a-z])(?:invite|share|book|booking|reschedule|reserve|order|execute|merge|checkout|check_out|subscribe|unsubscribe|cancel|submit|publish|post|reply|comment|run|trigger)(?:$|[^a-z])/;
 const words = (tool: string): string => tool.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 
 export const reachesOthers = (tool: string, risk: Risk): boolean => risk === "send" || (risk === "write" && OUTWARD.test(words(tool)));

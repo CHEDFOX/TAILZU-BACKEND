@@ -27,7 +27,7 @@ import { siteIconNode } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
 import { countryName } from "../../../sites/whereabouts.js";
 import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
-import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../sites/phone.js";
+import { FIND_LOGIN, PAGE_SHAPE, pageShape, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
 import { oops } from "./keybotParts.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
@@ -294,7 +294,7 @@ function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
     body: [
       siteView({
         mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
-        hosts: [site, ...SIGN_IN_HANDOFFS, ...(canSiteSocial(ctx) ? FACEBOOK_HANDOFFS : [])], scripts: SCRIPTS,
+        hosts: [site, ...SIGN_IN_HANDOFFS, ...(canSiteSocial(ctx) ? FACEBOOK_HANDOFFS : [])], scripts: { ...SCRIPTS, shape: pageShape(site) },
       }, { ctx, onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
     ],
     back: back(),

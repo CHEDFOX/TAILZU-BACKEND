@@ -164,6 +164,7 @@ export function systemSay(c: SystemCommand): string {
 // ---- an app built before "System", on Windows: the Run box ----------------------------------------------------------------
 
 const keys = (code: number, times: number) => `powershell -w hidden -c "$s=New-Object -Com WScript.Shell;1..${times}|%{$s.SendKeys([char]${code})}"`;
+const taps = (...codes: number[]) => `powershell -w hidden -c "$s=New-Object -Com WScript.Shell;${codes.join(",")}|%{$s.SendKeys([char]$_)}"`;
 const PERSONALIZE = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 const THEME = (light: 0 | 1) => `powershell -w hidden -c "$k='${PERSONALIZE}';sp $k AppsUseLightTheme ${light};sp $k SystemUsesLightTheme ${light}"`;
 /** What the Run box is given for each act, on Windows; an act missing here is the planner's. Never /f: unsaved work still stops it. */
@@ -177,7 +178,9 @@ export function runBox(c: SystemCommand): string | null {
     case "cancel": return "shutdown /a";
     case "sleep": return c.inS ? null : `powershell -w hidden -c "Add-Type -A System.Windows.Forms;[Windows.Forms.Application]::SetSuspendState(0,0,0)"`;
     case "lock": return c.inS ? null : "rundll32.exe user32.dll,LockWorkStation";
-    case "mute": case "unmute": return keys(173, 1);
+    // 173 only turns it over. Down and up again is sound on at the level it was, whatever it was before; then one more is silence.
+    case "mute": return taps(174, 175, 173);
+    case "unmute": return taps(174, 175);
     case "volumeup": return keys(175, 5);
     case "volumedown": return keys(174, 5);
     case "volume": return `powershell -w hidden -c "$s=New-Object -Com WScript.Shell;1..50|%{$s.SendKeys([char]174)};1..${Math.max(1, Math.round((c.value ?? 50) / 2))}|%{$s.SendKeys([char]${(c.value ?? 50) > 0 ? 175 : 174})}"`;

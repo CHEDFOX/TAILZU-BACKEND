@@ -614,7 +614,7 @@ function goingTo(x: WorkRow): { words: string; to: ActionRef } | null {
   switch (x.kind) {
     case "meeting": return { words: "Open the call", to };
     case "pay": return { words: "Pay", to };
-    case "need": return { words: /^(?:app|github)\b/.test(x.ref) ? "Connect" : x.ref.startsWith("mail_setup") ? "Set it up" : "Add them", to };
+    case "need": return { words: /^(?:app|github|site)\b/.test(x.ref) ? "Connect" : x.ref.startsWith("mail_setup") ? "Set it up" : "Add them", to };
     case "task": return { words: "Read it", to };
     // Its words were too long to be read here, or it is a yes to something its page has the whole of.
     case "job": return { words: said.startsWith("Has a question") ? "Read it" : said.startsWith("Wants your yes") ? "Look and decide" : "Open", to };

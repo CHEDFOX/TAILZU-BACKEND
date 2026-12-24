@@ -515,7 +515,8 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
           switch (o.kind) {
             case "result": return { content: appResult(s.name, o.text), ok: true };
             case "approval":
-              env.record.approvals.push({ taskId: o.taskId, connector: s.id, tool: t.name, preview: o.approval.preview });
+              // The same change asked again is the card already there, and one thing to say yes to.
+              if (!env.record.approvals.some((a) => a.taskId === o.taskId)) env.record.approvals.push({ taskId: o.taskId, connector: s.id, tool: t.name, preview: o.approval.preview });
               return { content: `Waiting for the owner's yes, shown to them on a card: ${o.approval.preview}. It has NOT happened. Tell them it is waiting; never say it is done.`, ok: true };
             case "invalid": return { content: `The arguments did not fit ${t.name}: ${o.problems}. Call it again with them right, or ask the person for a value they did not give.`, ok: false };
             case "open":

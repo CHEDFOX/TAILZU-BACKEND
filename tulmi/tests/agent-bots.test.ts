@@ -87,6 +87,27 @@ describe("a task handed to a bot in a step", () => {
     expect(r.sent.at(-1)).toMatchObject({ t: "done" });
   });
 
+  it("a change in an app after a bot answered is no longer only their own words: it is not `told`", async () => {
+    const told = async (scripts: string[]) => {
+      const seen: unknown[] = [];
+      let call = 0;
+      await runStep({ req: req("put what my mail says in my calendar"), maxSteps: 8, names: ["X0"] }, {
+        write: async () => "", rewrite: async () => "",
+        plan: () => { const text = scripts[Math.min(call++, scripts.length - 1)]!; return (async function* () { yield { delta: text, model: "m" }; })(); },
+        bots: fakeDoor(),
+        connectors: {
+          cards: async () => ({ system: "s", message: (u: unknown) => u }) as never,
+          use: async (_r, _s, line, opts) => { seen.push([line.tool, opts.told]); return { kind: "result", text: "ok" }; },
+          settle: async () => undefined,
+        },
+      }, new EventSink(() => undefined));
+      return seen;
+    };
+    const add = 'USE google-calendar.create_event {"title":"Gym"}\n';
+    expect(await told([add, "DONE\n"])).toEqual([["create_event", true]]);
+    expect(await told(["BOT Nudj | what does my last mail say\n", add, "DONE\n"])).toEqual([["create_event", false]]);
+  });
+
   it("carries on with the screen after the bot answered: Nomaz finds, Ask books", async () => {
     const door = fakeDoor({ name: "Nomaz", text: "Best: IndiGo 6E 2134, Fri 7:10, ₹4,820 on makemytrip.com." });
     const r = await step(req("book the flight nomaz finds for goa on friday"), [

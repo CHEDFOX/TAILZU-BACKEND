@@ -42,6 +42,8 @@ export interface Step {
   tap?: true;
   /** It said it could not be done, but something had already gone through. */
   partly?: true;
+  /** A change it made besides the ones it asked about got no answer back, so it may have gone through. */
+  unclear?: true;
   result?: string;
   /** What would let it go on (botsBots/needs.ts links), any one of them, and since when it waits. */
   needs?: Link[];

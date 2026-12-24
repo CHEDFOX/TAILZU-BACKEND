@@ -140,7 +140,10 @@ export class Errands {
     const e = await this.d.store.stop(userId, id, this.now());
     if (!e) return false;
     this.driving.get(id)?.cut.abort();
-    for (const c of openCards(e)) await this.d.cards?.standing(userId, c.taskId, true).catch(() => undefined);
+    // Those of a step cut off in the middle too, or a yes given later would still do it.
+    const open = e.steps.flatMap((s) => (s.cards ?? []).filter((c) => !c.end));
+    for (const s of e.steps) if (s.state === "doing") open.push(...(await this.d.cards?.left(userId, runIdOf(e, s)).catch(() => []) ?? []).map(cardOf));
+    for (const id of new Set(open.map((c) => c.taskId))) await this.d.cards?.standing(userId, id, true).catch(() => undefined);
     this.d.publish(userId);
     return true;
   }
@@ -162,7 +165,7 @@ export class Errands {
 
   /** A card was answered somewhere (connectors/tasks.ts onAnswered). Most are not a job's. */
   async answered(userId: string, taskId: string, end: Answered): Promise<void> {
-    const e = (await this.d.store.list(userId, 20)).find((x) => x.state === "working" && openCards(x).some((c) => c.taskId === taskId));
+    const e = (await this.d.store.list(userId, 20)).find((x) => x.state === "working" && x.steps.some((s) => (s.cards ?? []).some((c) => !c.end && c.taskId === taskId)));
     if (!e) return;
     const text = end.outcome === "ok" ? end.text : end.outcome === "failed" ? end.error?.message : undefined;
     if (text) {
@@ -276,6 +279,8 @@ export class Errands {
   private async recover(e: Errand): Promise<boolean> {
     const cut = e.steps.filter((s) => s.state === "doing");
     for (const s of cut) {
+      // What it asked is on the step from the moment it asked, so one answered meanwhile is not asked for, nor done, a second time.
+      if (s.cards?.length) { s.state = "asking"; if (s.began) s.unclear = true; continue; }
       const left = await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? [];
       if (left.length) { s.state = "asking"; s.cards = left.map(cardOf); continue; }
       if (s.began) { s.state = "unsure"; continue; }
@@ -300,8 +305,11 @@ export class Errands {
       const cards = s.cards ?? [];
       if (cards.some((c) => !c.end)) continue;
       const failed = cards.find((c) => c.end === "failed");
-      if (failed) { s.state = "failed"; s.result = this.said.get(failed.taskId) ?? "I couldn't confirm that it went through."; }
-      else if (cards.some((c) => c.end !== "ok")) s.state = "declined";
+      if (s.unclear) { s.state = "unsure"; delete s.result; }
+      else if (failed) { s.state = "failed"; s.result = this.said.get(failed.taskId) ?? "I couldn't confirm that it went through."; }
+      else if (cards.some((c) => c.end !== "ok")) {
+        if (s.partly) { s.state = "failed"; s.result = "What didn't need your yes was done. The rest was left alone."; } else s.state = "declined";
+      }
       else {
         s.state = "done";
         s.result = cards.map((c) => this.said.get(c.taskId) ?? c.preview).join("\n");
@@ -355,6 +363,10 @@ export class Errands {
             if (came.has("unclear")) throw new Error("unclear");
             if (!s.began) { s.began = true; await save(); }
           },
+          asked: async (card) => {
+            if (signal.aborted) throw new Error("not ours any more");
+            if (!s.cards?.some((c) => c.taskId === card.taskId)) { s.cards = [...(s.cards ?? []), cardOf(card)]; await save(); }
+          },
           went: (how) => { came.add(how); },
         },
       });
@@ -369,8 +381,9 @@ export class Errands {
       if (a.images?.length) s.images = a.images.slice(0, 4);
       if (a.approvals.length) {
         const risks = await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? [];
-        s.cards = a.approvals.map((c) => cardOf({ ...c, risk: risks.find((r) => r.taskId === c.taskId)?.risk ?? "" }));
+        for (const c of a.approvals) if (!s.cards?.some((x) => x.taskId === c.taskId)) s.cards = [...(s.cards ?? []), cardOf({ ...c, risk: risks.find((r) => r.taskId === c.taskId)?.risk ?? "" })];
         s.state = "asking";
+        besides(s, came);
       } else {
         const through = came.has("through");
         // To change something, and nothing was: its words say why, and nobody is told it was done.
@@ -386,7 +399,7 @@ export class Errands {
     } catch (err) {
       // Stopped, or the job is somebody else's now: what this one saw no longer counts.
       if (signal.aborted) return;
-      this.wentWrong(s, err as { status?: number; code?: string; message?: string });
+      if (s.cards?.length) { s.state = "asking"; if (s.began && !came.size) s.unclear = true; besides(s, came); } else this.wentWrong(s, err as { status?: number; code?: string; message?: string });
     } finally { e.spentPaise += cost - cap; }
     if (!signal.aborted) await save();
   }
@@ -441,6 +454,12 @@ function handedOn(e: Errand, s: Step): Attached[] {
   if (all.length <= 4) return all;
   const rest = all.slice(3);
   return [...all.slice(0, 3), { name: "The other steps", kind: "text", text: rest.map((x) => `${x.name}: ${cutAt(x.text, Math.floor(3200 / rest.length))}`).join("\n\n") }];
+}
+
+/** What it changed by itself beside what it asked about: said when the cards are answered. */
+function besides(s: Step, came: ReadonlySet<Went>): void {
+  if (came.has("through")) s.partly = true;
+  if (came.has("unclear")) s.unclear = true;
 }
 
 export const runIdOf = (e: Pick<Errand, "id">, s: Pick<Step, "id" | "tries">): string => `errand:${e.id}:${s.id}:${s.tries}`;

@@ -299,6 +299,7 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "desktop.notify.baseUrlRefused": "baseUrl must be https (or http to localhost): {url} was ignored.",
   "desktop.notify.configInvalid": "config.json is invalid JSON: {error}",
   "desktop.notify.configTitle": "X0 Bot — config problem",
+  "desktop.notify.macStoreUpdateRequired": "This version of X0 Bot ({current}) is no longer supported. Click to update it in the App Store.",
   "desktop.notify.notesStartedOneKey": "Taking notes. Nothing is typed anywhere. To stop, say “stop notes” with {key}.",
   "desktop.notify.oneKeyDenied": "X0 Bot can't use {key} until it's allowed in Privacy & Security › Accessibility. Talk with {bound} for now.",
   "desktop.notify.oneKeyNone": "{key} can't be used here, and no other key was free. Use Dictate in the tray menu.",

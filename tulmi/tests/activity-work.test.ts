@@ -202,6 +202,11 @@ describe("a payment, and what an ask was missing", () => {
     const appName = (id: string) => ({ gmail: "Gmail" })[id];
     expect(said(work({ appName, turns: [ask, need] }))).toEqual(["need:c1 | Mail Ravi the invoice | Connect Gmail to carry on | needs"]);
     expect(said(work({ turns: [ask, need] }))).toEqual(["need:c1 | Mail Ravi the invoice | Connect the app to carry on | needs"]);
+    const site = turn({ did: { need: "site:blinkit.com" } });
+    expect(said(work({ appName: () => "Blinkit", turns: [ask, site] }))).toEqual(["need:c1 | Mail Ravi the invoice | Connect Blinkit to carry on | needs"]);
+    expect(said(work({ turns: [ask, site] }))).toEqual(["need:c1 | Mail Ravi the invoice | Connect the site to carry on | needs"]);
+    const job = turn({ text: "“The groceries” needs something connected first", did: { errand: "e1" }, opens: [{ label: "Blinkit", url: "x0-need:site:blinkit.com" }] });
+    expect(work({ appName: () => "Blinkit", turns: [ask, job] }).map((x) => [x.ref, x.title, lineText(x.line)])).toEqual([["site:blinkit.com", expect.stringContaining("The groceries"), "Connect Blinkit to carry on"]]);
     expect(one({ appName, turns: [ask, need] }).ref).toBe("app:gmail");
     expect(work({ turns: [ask, need, turn({ role: "me", id: "c2", text: "never mind", at: N })] })).toEqual([]);
   });

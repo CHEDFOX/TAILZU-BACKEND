@@ -686,6 +686,8 @@ interface UseHold {
   handed: string[];
   /** The bots handed a task this step, as named (lower case): once each. */
   handedTo: string[];
+  /** Words of somebody else's are in the step by another road than a tool of this run: a bot's answer, a web page. */
+  outside?: boolean;
   /** The last call ended on a tool that ran and gave a result, or on one to fix: ask again. */
   again: boolean;
   /** The USE that did not fit its tool, "connector.tool — what to fix", for the next call. */
@@ -958,6 +960,7 @@ function drain(stream: AsyncIterator<PlanChunk>): void {
 async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps): Promise<void> {
   if (!hold || !deps.search) return;
   hold.results.push(await deps.search(query));
+  hold.outside = true;
   hold.again = true;
 }
 
@@ -979,6 +982,7 @@ async function handBot(b: { to: string; message: string }, hold: UseHold | undef
   sink.emit({ t: "say", text: any ? "Asking your bots…" : `Asking ${b.to.trim()}…` });
   const a = await deps.bots.hand(b.to, b.message).catch(() => ({ name: b.to, text: "", failed: true }));
   hold.handed.push(botAnswerBlock(a));
+  if (!("failed" in a && a.failed)) hold.outside = true;
   hold.again = true;
 }
 
@@ -994,8 +998,9 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
   const o = await deps.connectors.use(req.runId, hold.said, line, {
     allowWrite: hold.allowWrite, language: req.language, platform: req.platform, capabilities: req.capabilities,
     read: hold.results.length > 0, words: everythingSaid(req, hold.said), 
-    // On a computer; the phone keeps its card for each kind of change.
-    told: hold.allowWrite && !onPhone(req.platform),
+    // On a computer; the phone keeps its card for each kind of change. Not once a bot's answer or a web page is in the step: what is
+    // written then may be somebody else's words (another app's are looked for in the run itself, connectors/tasks.ts).
+    told: hold.allowWrite && !hold.outside && !onPhone(req.platform),
   });
   if (o.kind === "result") {
     hold.results.push(`${line.connector}.${line.tool}: ${o.text}`);

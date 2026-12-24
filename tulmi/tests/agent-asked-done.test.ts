@@ -173,6 +173,8 @@ describe("the computer itself", () => {
     // The Run box did not come up: the command is not typed into whatever is in front.
     const none = await step(req("shut down the pc", { step: 1, capabilities: old, history: [{ said: "shut down the pc", did: "KEY win+r", result: "nochange" }] }));
     expect(none.sent.some((e) => e.t === "action" && e.kind === "type")).toBe(false);
+    // The key only turns it over: both start from sound on, whatever it was.
+    expect([runBox(act("mute")!), runBox(act("unmute the sound")!)].map((x) => /;([\d,]+)\|/.exec(x!)?.[1])).toEqual(["174,175,173", "174,175"]);
     for (const c of ["volume 40", "dark mode on", "mute", "set brightness to 30"]) expect(runBox(act(c)!)!.length, c).toBeLessThan(259);
   });
   it("the planner can end a job with one; one nobody asked for still asks, and emptying the trash always does", async () => {

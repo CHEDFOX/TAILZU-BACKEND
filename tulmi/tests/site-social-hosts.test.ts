@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { process.env.CLOUD_BROWSER = "true"; process.env.CONNECTOR_TOKEN_KEY ||= Buffer.alloc(32, 7).toString("base64"); });
 import { buildBotsScreen } from "../src/experience/bots/index.js";
 import { fakeDeps } from "../src/experience/bots/fixtures.js";
-import { PAGE_SHAPE } from "../src/sites/phone.js";
+import { PAGE_SHAPE, pageShape } from "../src/sites/phone.js";
 import { walk } from "../src/experience/bots/lint.js";
 
 const siteView = async (client: "phone" | "desktop", can: string[]): Promise<{ hosts: string[] }> => {
@@ -28,12 +28,15 @@ describe("where a sign-in may hand off to", () => {
 
 describe("somewhere else in the middle of a sign-in", () => {
   /** PAGE_SHAPE on a page with nothing on it, such as an account chooser. */
-  const at = (host: string): boolean => {
+  const at = (host: string, shape = PAGE_SHAPE): boolean => {
     const document = { title: "Choose an account", querySelectorAll: () => [] };
-    return (new Function("location", "document", `return ${PAGE_SHAPE}`)({ href: `https://${host}/x`, hostname: host }, document) as { signIn: boolean }).signIn;
+    return (new Function("location", "document", `return ${shape}`)({ href: `https://${host}/x`, hostname: host }, document) as { signIn: boolean }).signIn;
   };
   it("Google's, Apple's or Facebook's page is never the site with them signed in", () => {
     for (const h of ["accounts.google.com", "appleid.apple.com", "www.facebook.com", "m.facebook.com"]) expect(at(h), h).toBe(true);
     for (const h of ["www.swiggy.com", "notfacebook.com", "accounts.google.com.evil.net"]) expect(at(h), h).toBe(false);
+  });
+  it("Facebook, when Facebook is the site being connected, can be where they are signed in", () => {
+    expect([at("www.facebook.com", pageShape("facebook.com")), at("www.facebook.com", pageShape("swiggy.com"))]).toEqual([false, true]);
   });
 });
