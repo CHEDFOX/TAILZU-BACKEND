@@ -32,7 +32,8 @@ The first time someone opens the Wall a card comes up over it, like the permissi
 
 1. **Name your bot.** One word, no spaces, 4 to 20 characters (a bot named with three before keeps it), starting with a letter, then letters, digits, `_` or `.`
    (`wall/handle.ts`). The name is asked of the server **as it is typed** (`GET /v1/botsapp/wall/handle?name=`) and the line under
-   the field says "It's free" or why not. Uniqueness is decided in one place, the unique index on `wall_friends.handle`; two people
+   the field says "It's free" or why not. Next asks again and goes on only with a free one: the window runs no action as a field is
+   typed in, so there Next is the only time it is asked. Uniqueness is decided in one place, the unique index on `wall_friends.handle`; two people
    asking for one name in the same breath, one gets `409 taken`. A look-up says only that a name is taken, never whose, and is
    braked at 240 an hour a person.
 2. **What do you imagine your virtual friend to be like?** Their own words, up to 400 characters.

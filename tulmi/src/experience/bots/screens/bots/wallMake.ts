@@ -37,6 +37,8 @@ export const wallMakeState = (ctx: BotsCtx, up = true) => ({
 });
 
 const WIDTH = { phone: 330, desktop: 380 };
+/** Is this name free: the server's whole say on it. */
+const CHECK = `/v1/botsapp/wall/handle?name=$state.${NAME}`;
 
 const refresh: ActionSpec = { kind: "refresh" };
 
@@ -70,7 +72,7 @@ function cardField(path: string, placeholder: string, o: { label: string; id: st
 export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; headButton: Node } {
   const desk = ctx.client === "desktop";
   // Asked as it is typed. The answer is the server's whole say on the name: its shape, and whether somebody has it.
-  const check = call("GET", `/v1/botsapp/wall/handle?name=$state.${NAME}`, undefined, { assignTo: FREE });
+  const check = call("GET", CHECK, undefined, { assignTo: FREE });
   const verdict = col([
     when({ all: [{ truthy: NAME }, { truthy: `${FREE}.free` }] }, row([
       box([icon("check", { size: 11, color: C.paper, weight: 2.4 })], { width: 18, height: 18, borderRadius: 9, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
@@ -80,7 +82,12 @@ export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; hea
     when({ falsy: NAME }, text(`One word, no spaces. ${HANDLE_MIN} to ${HANDLE_MAX} letters and numbers.`, { size: 13, lineHeight: 18, color: C.meta })),
     says.line,
   ], { minHeight: 20, gap: 4 });
-  const toImagine: ActionSpec = { kind: "condition", if: { truthy: `${FREE}.free` }, then: seq({ kind: "haptic", style: "selection" } as ActionSpec, says.clear, setState(STEP, "imagine")), else: says.say("Pick a name that's free first.") } as ActionSpec;
+  // Next asks for itself, always: the window runs nothing as a name is typed, so what it last heard may be about another name, or nothing.
+  const toImagine = says.fresh(call("GET", CHECK, undefined, {
+    assignTo: FREE,
+    ok: { kind: "condition", if: { truthy: `${FREE}.free` }, then: seq({ kind: "haptic", style: "selection" } as ActionSpec, setState(STEP, "imagine")), else: says.say("Pick a name that's free first.") } as ActionSpec,
+    fail: says.sayWhy("Couldn't check that name. Try again."),
+  }));
   const select = { kind: "haptic", style: "selection" } as ActionSpec;
 
   // The two cards share these steps (and so where the person got to), but each puts its own "Not now" and its own field ids:

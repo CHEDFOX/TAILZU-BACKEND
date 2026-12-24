@@ -713,6 +713,13 @@ describe("the tab and its screens", () => {
         const cards = walk(s.root!).filter((n) => JSON.stringify(n).includes("wSaid.text"));
         expect(cards.length).toBeGreaterThan(0);
         expect(cards.some((n) => n.type === "Text" && JSON.stringify(n.bind).includes("wSaid.text"))).toBe(true);
+        // Next asks about the name itself: the window runs nothing as a name is typed, so without this nobody got past naming there.
+        const nexts = walk(s.root!).filter((n) => n.props?.accessibilityLabel === "Next" || (n.on?.onPress && JSON.stringify(n.children ?? []).includes('"Next"'))).map((n) => JSON.stringify(n.on?.onPress ?? {}));
+        expect(nexts.length).toBeGreaterThan(0);
+        for (const press of nexts) {
+          expect(press).toContain('"path":"/v1/botsapp/wall/handle?name=$state.wName"');
+          expect(press.indexOf("wall/handle")).toBeLessThan(press.indexOf('"path":"wStep","value":"imagine"'));
+        }
         expect(tree).toContain('"path":"wSaid.text","value":"Pick a name that\'s free first."');
         expect(tree).toContain('"path":"wSaid.text","value":"Couldn\'t make it.');
         expect(tree).not.toContain('"kind":"toast","message":"Pick a name');
