@@ -378,7 +378,7 @@ const EnvSchema = z.object({
   AGENT_MODEL: z.string().default("openai/gpt-6-luna"),
   /** Comma-separated. */
   AGENT_FALLBACK_MODELS: z.string().default("anthropic/claude-haiku-5.5"),
-  /** Per model call, the whole stream included. */
+  /** Per model call: to the first written character, and then between one piece and the next (llm.ts keeps a ceiling over the whole). */
   AGENT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(6000),
   /** Steps in one run, counted from 0. Past it a step is refused. */
   AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(50).default(12),

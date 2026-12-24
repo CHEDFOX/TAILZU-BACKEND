@@ -6,8 +6,9 @@
  *
  * What the person meant by what they said with the key held: write, send, answer, task, routine, notes or a bot, in any
  * language. The computer does it without asking which. The person's bots are read here, never sent by the computer. Counted
- * on the person's front-door day like "who answers" (/v1/shell/route): nothing left, and the answer is the safe one, no model.
- * Never a 5xx for a model that could not be reached: decideAsk never throws for that.
+ * on the person's front-door day like "who answers" (/v1/shell/route): nothing left, and no model is asked.
+ * Never a 5xx for a model that could not be reached: decideAsk never throws for that; `do` is then null, and the computer decides by its
+ * own word lists, as it does with the brain off.
  *
  * The person's context (src/context) goes into the prompt, so a follow-up and "message Riya" work from any of their computers; the
  * computer's own `last` is used only while the server has kept no asks. The decided ask is kept after the answer is sent (not from a
@@ -21,12 +22,27 @@ import { defaultGuard } from "../../guard/index.js";
 import { ASK_DOS, GRANTS, decideAsk, type AskTurn, type DecideInput, type GrantState } from "../../askDecide/index.js";
 import { tzOf } from "../../calendar/words.js";
 import type { PersonContext } from "../../context/index.js";
+import { keepDecision } from "../../askDecide/kept.js";
 
 export interface AskDecideRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
   bots: Bots | null;
   /** The person's context; null when CONTEXT is off. */
   context?: PersonContext | null;
+}
+
+/**
+ * INSIDE THE APP'S OWN WAIT. An installed app gives the brain 2.5 s from when it asks (its knob desktop.route.brainMs), the way there and
+ * back included, and then uses its own word lists: an answer after that is thrown away, and "open Spotify" was typed. So the whole
+ * route is done in ANSWER_MS, of which reading their bots and context takes READ_MS at most; the first model tried has askDecide's
+ * FIRST_TRY_MS, and the next one what is left.
+ */
+export const ANSWER_MS = 2_100;
+const READ_MS = 600;
+/** `p`, or `late` when it takes longer: context helps a decision, and a decision without it still beats none. */
+function within<T>(p: Promise<T>, ms: number, late: T): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<T>((resolve) => { t = setTimeout(() => resolve(late), ms); })]).finally(() => clearTimeout(t));
 }
 
 const WORDS_MAX = 2000;
@@ -67,6 +83,7 @@ export function readDecideBody(b: Record<string, unknown>): DecideInput | null {
 export function registerAskDecideRoutes(app: FastifyInstance, deps: AskDecideRouteDeps): void {
   const rl = { config: { rateLimit: { max: Math.min(120, deps.rateLimit.rateLimit.max), timeWindow: deps.rateLimit.rateLimit.timeWindow } } };
   app.post("/v1/ask/decide", rl, async (req, reply) => {
+    const began = Date.now();
     const user = await resolveUser(req.headers["authorization"]).catch(() => null);
     if (!user) return reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" });
     const input = readDecideBody((req.body ?? {}) as Record<string, unknown>);
@@ -74,14 +91,23 @@ export function registerAskDecideRoutes(app: FastifyInstance, deps: AskDecideRou
     // Nothing is read for words that never leave: a private field or X0 Bot's own window.
     const safeOnly = input.ours || !!input.field?.private;
     const [bots, ctx] = await Promise.all([
-      deps.bots ? deps.bots.defs(user.id).then((list) => list.map((b) => ({ slug: b.slug, name: b.name, purpose: b.purpose })), () => []) : Promise.resolve([]),
-      deps.context && !safeOnly ? deps.context.for(user, { about: input.words, ...(input.tz !== undefined ? { tz: input.tz } : {}) }).catch(() => null) : Promise.resolve(null),
+      deps.bots ? within(deps.bots.defs(user.id).then((list) => list.map((b) => ({ slug: b.slug, name: b.name, purpose: b.purpose })), () => []), READ_MS, []) : Promise.resolve([]),
+      deps.context && !safeOnly ? within(deps.context.for(user, { about: input.words, ...(input.tz !== undefined ? { tz: input.tz } : {}) }).catch(() => null), READ_MS, null) : Promise.resolve(null),
     ]);
     const daily = defaultGuard().daily;
     const context = ctx?.text ? { context: { text: ctx.text, turns: ctx.turns } } : {};
-    const d = await decideAsk({ ...input, ...context, ...(bots.length ? { bots } : {}) }, user.id, { leftPaise: daily.leftPaise(user.id) });
+    // The computer says "no box" for one it could not read as well: dictation there is still dictation.
+    const unsure = input.field === null ? { boxUnsure: true } : {};
+    const d = await decideAsk({ ...input, ...unsure, ...context, ...(bots.length ? { bots } : {}) }, user.id, {
+      leftPaise: daily.leftPaise(user.id), byMs: Math.max(300, ANSWER_MS - (Date.now() - began)),
+    });
     if (d.paise) daily.add(user.id, d.paise);
     if (deps.context) void deps.context.keepAsk(user.id, input, d).catch((err) => req.log.warn({ err: (err as Error)?.message }, "context: ask not kept"));
-    return reply.send(d);
+    // Ask is asked next, in the same words: it is told what they were read as (askDecide/kept.ts). Not words that are typed, nor a guess
+    // no model made, nor anything of a private window.
+    if (!input.privateWindow && d.do !== "write" && (d.by === "model" || d.by === "cache")) keepDecision(user.id, { words: input.words, goal: d.goal, do: d.do, screen: d.screen });
+    // NO MODEL ANSWERED: the app's own word lists know more than "typed, or Ask" (its name said first, take notes, a bot, a question),
+    // and it uses them when `do` is not a word. `by` and `reasons` say why.
+    return reply.send(d.by === "fallback" ? { ...d, do: null } : d);
   });
 }

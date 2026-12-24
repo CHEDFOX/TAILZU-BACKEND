@@ -101,6 +101,8 @@ export interface FrontCtx {
   lastAnswer?: string;
   /** The conversation about the project's code this message belongs to (a uuid the app makes): its short rolling summary is what a follow-up leans on (code/chat). */
   threadId?: string;
+  /** Their offset from UTC in minutes, when the device said it: the day and time an answer is written on. Absent from an app that sends none. */
+  tz?: number;
   /** The last three turns at most, summarised. */
   recent: Turn[];
   /** Talk only: the thread before `recent`, one short numbered line an exchange (bots/thread.ts outlineOf). */

@@ -369,7 +369,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // ASKED ON THE PHONE, DONE ON THE COMPUTER ("open Spotify on my laptop", "laptop pe report bhej do"): handed to the person's
       // computer (src/computer), read off the words alone, with no model. On now, its card there starts it in a few seconds unless
       // they stop it; off, it waits, and the computer asks first the next time it is on. The phone is told how it went (a push).
-      const pcGoal = !files.length && !asker && !read.forName && b.device !== "desktop" ? computerTask(read.message || said) : null;
+      const pcGoal = !files.length && !asker && !read.forName && b.device !== "desktop" ? computerTask(read.message || said, [...before].reverse().find((t) => t.role === "me")?.text) : null;
       if (pcGoal) {
         const made = await computerTasks().create(s.user.id, pcGoal, "phone");
         const text = "full" in made

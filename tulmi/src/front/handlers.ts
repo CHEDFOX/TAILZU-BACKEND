@@ -19,6 +19,7 @@
  * reason in words, never silence. Nothing here logs what was sent or received.
  */
 import { aboutLines, sharedFacts } from "../bots/shared.js";
+import { todayLine } from "../bots/prompt.js";
 import type { Artifacts } from "../artifacts/index.js";
 import { CodeChat } from "../code/chat/index.js";
 import type { CodeProject } from "../code/store.js";
@@ -141,16 +142,24 @@ const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 
 // ------------------------------------------------------------------ reply
 
 /** The shape the reply role is told: its length, whether to lead with a table, and whether it will be read out. */
-export function replyUser(c: Pick<RouteCall, "message" | "ctx" | "decision">, files: readonly ReadFile[], about: readonly string[] = [], project = "", job = ""): string {
+export function replyUser(c: Pick<RouteCall, "message" | "ctx" | "decision">, files: readonly ReadFile[], about: readonly string[] = [], project = "", job = "", now = Date.now()): string {
   const v = c.decision.shape.visual;
   const table = v?.kind === "table" && v.via === "inline" && !v.offer;
-  const recent = c.message.trim().split(/\s+/).length <= 8 && c.ctx.recent.length
-    ? `\nRecent:\n${c.ctx.recent.slice(-3).map((t) => `- "${cut(forModel(t.said).replace(/\s+/g, " "), 120)}"`).join("\n")}` : "";
+  // What was said just before, and how it was answered: a long message goes on from the last answer as often as a short one does.
+  const flat = (s: string, n: number) => cut(forModel(s).replace(/\s+/g, " ").replace(/>>>/g, "> > >"), n);
+  const last = c.ctx.recent.at(-1);
+  const recent = c.ctx.recent.length
+    ? `Recent:\n${c.ctx.recent.slice(-3).map((t) => {
+      const answer = t.answer ?? (t === last ? c.ctx.lastAnswer : undefined);
+      return `- "${flat(t.said, 200)}"${answer ? ` -> "${flat(answer, 300)}"` : ""}`;
+    }).join("\n")}` : "";
   return [
     `<shape length="${c.decision.shape.length}" visual="${table ? "table" : "none"}"/>`,
     ...(c.ctx.mode === "voice" ? ["Spoken: yes."] : []),
     ...files.map((f) => `<file name="${esc(f.name)}" kind="${f.kind}">\n${fence(f.text)}\n</file>`),
-    ...(recent ? [recent.trim()] : []),
+    // The day and time, theirs when the device said its clock: a model left to itself takes its training's year for today.
+    todayLine(now, c.ctx.tz),
+    ...(recent ? [recent] : []),
     ...(about.length ? [`About them:\n<<<\n${forModel(aboutLines(about)).replace(/>>>/g, "> > >")}\n>>>`] : []),
     ...(project ? [`The project they are in:\n<<<\n${forModel(project).replace(/>>>/g, "> > >")}\n>>>`] : []),
     ...(job ? [`The job this chat started, as it stands (all that is known of it: never add to it):\n<<<\n${forModel(job).replace(/>>>/g, "> > >")}\n>>>`] : []),

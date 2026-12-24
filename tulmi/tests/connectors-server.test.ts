@@ -42,7 +42,6 @@ vi.mock("openai", () => ({
 }));
 
 const { buildApp } = await import("../src/server.js");
-const { agentUserMessage } = await import("../src/agent/prompt.js");
 const { stableBlock } = await import("../src/principles/roles.js");
 
 let app: FastifyInstance;
@@ -87,7 +86,7 @@ describe("connected apps, switched on", () => {
     });
   });
 
-  it("sends Ask's planner exactly the prompt it always did when nothing is connected", async () => {
+  it("tells Ask's planner nothing of apps or their tools when nothing is connected", async () => {
     const res = await app.inject({
       method: "POST", url: "/v1/agent", headers: auth,
       payload: {
@@ -100,10 +99,9 @@ describe("connected apps, switched on", () => {
     expect(streamed).toHaveLength(1);
     expect(streamed[0]!.body.messages[0].content).toBe(stableBlock("ask_planner"));
     const sent = String(streamed[0]!.body.messages[1].content);
-    expect(sent).toBe(agentUserMessage({
-      runId: "run_srv123", step: 0, platform: "mac", app: "Notion", utterance: "find my launch notes in notion",
-      screen: { elements: [{ id: "e1", role: "button", label: "Search" }] },
-    }, "find my launch notes in notion", "do", Number(process.env.AGENT_MAX_STEPS ?? 12)));
+    // The step's own notes are run.ts's; nothing of the apps is among them.
+    expect(sent).toMatch(/<said>find my launch notes in notion<\/said>$/);
+    expect(sent).not.toMatch(/USE <connector>|Connected:/);
     expect(sent).not.toContain("<tools>");
   });
 });

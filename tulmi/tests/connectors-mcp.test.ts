@@ -36,7 +36,6 @@ vi.mock("../src/auth/supabase.js", async (orig) => ({
   },
 }));
 
-const { agentUserMessage } = await import("../src/agent/prompt.js");
 const { stableBlock } = await import("../src/principles/roles.js");
 const { CONNECTOR_ADDENDUM } = await import("../src/connectors/index.js");
 const PLANNER = stableBlock("ask_planner");
@@ -593,7 +592,9 @@ describe("with connected apps off or out of the picture, the planner is sent wha
     const r = await runWith(["SAY ok\nDONE\n"], req(), undefined);
     expect(r.calls).toHaveLength(1);
     expect(r.calls[0]!.system).toBe(PLANNER);
-    expect(r.calls[0]!.user).toBe(agentUserMessage(req() as any, said, "do", 8));
+    // The step's own notes are run.ts's; nothing of the apps is among them.
+    expect(r.calls[0]!.user).not.toMatch(/<tools>|USE <connector>|Connected:/);
+    expect(r.calls[0]!.user).toMatch(/<said>tell the team in slack that the demo moved to 4pm<\/said>$/);
     // A USE line from a model on its own is read as the prose it is.
     const stray = await runWith(['USE testapp.post_message {"channel":"a","text":"b"}\n', "DONE\n"], req(), undefined);
     expect(stray.events.map((e) => e.t)).toEqual(["heard", "say", "done"]);
@@ -605,14 +606,16 @@ describe("with connected apps off or out of the picture, the planner is sent wha
     const connectors = createConnectors({ store, catalog: [def()], redirectUrl: "x" });
     const r = await runWith(["SAY ok\nDONE\n"], req(), connectors.runtimeFor("fresh-user"));
     expect(r.calls[0]!.system).toBe(PLANNER);
-    expect(r.calls[0]!.user).toBe(agentUserMessage(req() as any, said, "do", 8));
+    expect(r.calls[0]!.user).toBe((await runWith(["SAY ok\nDONE\n"], req(), undefined)).calls[0]!.user);
   });
 
-  it("is identical when what was said has nothing to do with the connected apps", async () => {
+  it("is only told which apps are connected when what was said has nothing to do with them, and no app is asked for its tools", async () => {
     const { connectors, user } = await setup();
     const r = await runWith(["SAY ok\nDONE\n"], req({ app: "Finder", utterance: "make this window bigger" }), connectors.runtimeFor(user));
     expect(r.calls[0]!.system).toBe(PLANNER);
-    expect(r.calls[0]!.user).toBe(agentUserMessage(req({ app: "Finder", utterance: "make this window bigger" }) as any, "make this window bigger", "do", 8));
+    expect(r.calls[0]!.user).toContain("Connected: testapp (Test App)");
+    expect(r.calls[0]!.user).not.toContain("testapp.");
+    expect(r.calls[0]!.user).not.toContain("<tools>");
   });
 });
 

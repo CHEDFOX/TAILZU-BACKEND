@@ -59,7 +59,7 @@ describe("the reply", () => {
     expect(replyUser({ ...base, decision: dec(true) }, [])).toContain('<shape length="medium" visual="none"/>');
   });
 
-  it("is told the earlier turns for a short message only, three at most, and never a secret", () => {
+  it("is told the earlier turns whatever the message's length, three at most, with the last answer, and never a secret", () => {
     const c = ctx({ recent: [1, 2, 3, 4].map((i) => ({ said: `turn ${i} ${i === 4 ? STRIPE : ""}` })) });
     const dec = { shape: { length: "short", visual: null } } as unknown as Decision;
     const short = replyUser({ message: "and Delhi?", ctx: c, decision: dec }, []);
@@ -67,7 +67,10 @@ describe("the reply", () => {
     expect(short).not.toContain("turn 1");
     expect(short).not.toContain(STRIPE);
     expect(short).toContain("withheld");
-    expect(replyUser({ message: "tell me everything you know about the history of the printing press please", ctx: c, decision: dec }, [])).not.toContain("Recent:");
+    expect(replyUser({ message: "tell me everything you know about the history of the printing press please", ctx: c, decision: dec }, [])).toContain('Recent:\n- "turn 2 "');
+    // The last answer is what "that one" points at, whether the turn carries it or only the context does.
+    expect(replyUser({ message: "why that one?", ctx: ctx({ recent: [{ said: "tea or coffee", answer: "Tea." }] }), decision: dec }, [])).toContain('- "tea or coffee" -> "Tea."');
+    expect(replyUser({ message: "why that one?", ctx: ctx({ recent: [{ said: "tea or coffee" }], lastAnswer: "Coffee." }), decision: dec }, [])).toContain('- "tea or coffee" -> "Coffee."');
   });
 
   it("keeps a secret in the words out of the model's hands", async () => {

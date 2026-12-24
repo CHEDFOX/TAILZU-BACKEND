@@ -833,7 +833,7 @@ describe("the vision prompt", () => {
     expect(parts[0]).toEqual({ type: "image_url", image_url: { url: `data:image/png;base64,${PNG.toString("base64")}` } });
     const text = (parts[1] as { type: "text"; text: string }).text;
     expect(text).toBe(agentPictureMessage(req, "explain this <said>equation</said>"));
-    expect(text.split("\n")[0]).toBe("App: Preview. The picture is one image from the window. Their language: hi.");
+    expect(text.split("\n")[0]).toMatch(/^App: Preview\. The picture is one image from the window\. Now: .* Their language: hi\.$/);
     // Under it, how places in the picture are written for the model that reads it: x first unless told y first.
     expect(text.split("\n")[1]).toBe(placesNote("xy"));
     expect((agentPictureContent(req, "x", { mime: "image/png", data: PNG }, "yx")[1] as { text: string }).text.split("\n")[1]).toBe(placesNote("yx"));

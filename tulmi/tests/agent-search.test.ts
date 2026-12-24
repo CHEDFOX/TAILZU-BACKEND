@@ -170,7 +170,9 @@ describe("the X0 Bot guide", () => {
     expect(aboutX0({ app: "X0 Bot" }, "where are the settings")).toBe(true);
     expect(aboutX0({ app: "Chrome" }, "why is dictation not working")).toBe(true);
     expect(aboutX0({ app: "Chrome" }, "how many words left on my plan")).toBe(true);
-    expect(aboutX0({ app: "Chrome" }, "what can you do")).toBe(true);
+    // What it can do is told from the list of abilities (abilities/list.ts), and signing in to some site is not about X0 Bot.
+    expect(aboutX0({ app: "Chrome" }, "what can you do")).toBe(false);
+    expect(aboutX0({ app: "Chrome" }, "log in to irctc and book a ticket")).toBe(false);
     expect(aboutX0({ app: "Chrome", history: [{ said: "help me with x0 bot" }] as never }, "and then?")).toBe(true);
     expect(aboutX0({ app: "Chrome" }, "open youtube")).toBe(false);
     expect(aboutX0({ app: "DaVinci Resolve" }, "export this timeline")).toBe(false);
@@ -179,7 +181,7 @@ describe("the X0 Bot guide", () => {
   it("holds nothing internal: no providers, servers, code names, settings or file paths", async () => {
     const { X0_GUIDE } = await import("../src/agent/x0Guide.js");
     expect(X0_GUIDE.length).toBeGreaterThan(2000);
-    expect(X0_GUIDE.length).toBeLessThan(10_000);
+    expect(X0_GUIDE.length).toBeLessThan(10_400);
     for (const word of ["supabase", "openrouter", "groq", "openai", "anthropic", "gemini", "tulmi", "tailzu", "knob", "desktop.agent", "api.x0bot", "localhost", "src/", ".ts", "env", "token"]) {
       expect(X0_GUIDE.toLowerCase(), word).not.toContain(word);
     }

@@ -16,7 +16,8 @@
  *                                            With a clientId (an ask from the apps' outbox, typed offline at typedAt) it is answered ONCE:
  *                                            a retry gets the first answer (idempotent-replayed), one still out is 409 ask_in_flight. Nobody is
  *                                            looking by then, so what was said and its answer go into their chat with X0; `keep` asks for the
- *                                            same without an id (the Offline page of a build with no outbox)
+ *                                            same without an id (the Offline page of a build with no outbox); `keep: "made"` only when the
+ *                                            answer holds more than words (a picture, a page, a link), and `shell.kept` says it was
  *   POST /v1/shell/receipts { upi, bot?, title? }   the person says they pressed pay in their UPI app: a receipt for Activity. Nothing is paid
  *   GET  /v1/shell/receipts/:id              one receipt
  *   GET  /v1/shell/tasks?tz=                 today's work by bots and what needs the person, and their own open to-dos for the week (src/calendar)
@@ -238,7 +239,13 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     }
     const letGo = async (): Promise<void> => { if (clientId) await sent().release(user.id, clientId).catch((err) => req.log.warn({ err }, "shell: ask id not let go")); };
     /** Answered: written down for a retry, and put in their chat when nobody is looking at the answer. Talk (`draw`) keeps its own. */
-    const answered = async (out: object): Promise<void> => {
+    const answered = async (out: Pick<AskReply, "answer" | "result"> & { shell?: Record<string, unknown> }): Promise<void> => {
+      // Ask hands a task to a bot and says its answer aloud (agent/botDoor.ts), which loses a picture, a page or a link: `keep: "made"` puts
+      // such an answer in their chat, and says it is there, so Ask only tells them to look where it really is.
+      if (b.keep === "made" && out.shell && leftSomething(out)) {
+        const keeper = sentAskKeeper();
+        if (keeper && await keeper(user.id, message, out).then(() => true, (err) => { req.log.warn({ err: (err as Error)?.name }, "shell: answer not put in the chat"); return false; })) out.shell.kept = true;
+      }
       if (clientId) await sent().done(user.id, clientId, out, now()).catch((err) => req.log.warn({ err }, "shell: sent ask not kept"));
       if ((clientId && b.draw !== true) || b.keep === true) await sentAskKeeper()?.(user.id, message, out).catch((err) => req.log.warn({ err: (err as Error)?.name }, "shell: answer not put in the chat"));
     };
@@ -278,6 +285,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       ...(Array.isArray(b.earlier) && b.earlier.length ? { earlier: b.earlier } : {}),
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
+      // Their clock, when the device said it: "tomorrow at 9" is theirs, not India's. An app that sends none gets the default there.
+      ...(typeof b.tz === "number" && Number.isFinite(b.tz) ? { tz: calendarTz(b.tz) } : {}),
     };
     const key = req.headers["idempotency-key"] ? String(req.headers["idempotency-key"]) : clientId ? `ask:${clientId}` : "";
     let r: Awaited<ReturnType<typeof app.inject>>;
@@ -496,11 +505,15 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
 }
 
 /** The parts of POST /v1/ask's answer the shell reads. */
+/** An answer with more to it than words: something made, found or left to press. */
+const leftSomething = (o: Pick<AskReply, "answer" | "result">): boolean =>
+  [o.answer?.images, o.answer?.artifacts, o.answer?.opens, o.result?.artifacts].some((l) => Array.isArray(l) && l.length > 0) || !!o.answer?.finds || !!o.answer?.show;
+
 interface AskReply {
   decision?: { route?: string };
-  result?: { text?: string; paise?: number; job?: unknown };
+  result?: { text?: string; paise?: number; job?: unknown; artifacts?: unknown };
   bot?: { slug: string; name: string };
-  answer?: { opens?: Array<{ label: string; url: string }>; approvals?: unknown[]; finds?: string; made?: unknown; images?: unknown };
+  answer?: { opens?: Array<{ label: string; url: string }>; approvals?: unknown[]; finds?: string; made?: unknown; images?: unknown; artifacts?: unknown; show?: unknown };
 }
 
 /** True as soon as one of them is (a failed one counts as no). */

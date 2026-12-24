@@ -22,28 +22,80 @@
 import type { AgentDraw, AgentSpot, AgentStepRequest } from "../../../shared/types/api.js";
 import type { EventSink } from "./protocol.js";
 import { parseDraw, plainMaths } from "./lines.js";
+import { PLACE_APPS, namesAnApp } from "./grammar.js";
 import { ASK_PERSONALITY } from "./prompt.js";
 import { stableBlock } from "../principles/roles.js";
 import { VOICE_NOTE } from "./voiceTags.js";
 
-/** What they asked to have explained, or null when this is not a lesson. */
+/** Asked for on a board or drawn: a lesson whatever the verb, and of whatever can be taught ("teach me excel on a board"). */
+const ON_A_BOARD = /\s*,?\s*\b(?:on (?:a|the|your) (?:board|whiteboard)|with (?:a |an |some )?(?:drawings?|diagrams?|sketch(?:es)?)|by drawing(?: it)?|(?:and )?draw it(?: out)?|(?:board|whiteboard) (?:pe|par|pr))\b/g;
+/** Who it is for and how it should be put: no part of the idea. */
+const MANNER = /\s+(?:(?:to|for) (?:me|us|(?:a|my|an) (?:[\w-]+ ){0,3}(?:old|kid|child|son|daughter|class|students?|beginners?|mom|mother|dad|father|brother|sister|friend))|like i'?m (?:five|5|a (?:child|kid|beginner))|simply|quickly|briefly|in detail|step by step|in (?:simple|easy|plain) (?:words|terms|language|english)|in (?:hindi|hinglish|english|marathi|tamil|telugu|bengali|gujarati|punjabi|urdu)|please|again)$/;
+/** Somebody's, or in front of them: the planner's, which sees the screen. */
+const THEIRS = /(?:^|\s)(?:this|that|these|those|my|mine|our|his|her|their|your|yours|i|i'm|i'll|i've|me|he|she|they|him|them|here|mera|meri|mere|apna|apni|uska|uski|iska|iski|is|iss|ye|yeh|isko|ise|usko|use)(?=\s|$)/;
+/** Things people have or look at, never ideas: with one of these at the end ("rahul's email", "the second paragraph", "build error"), or
+ *  as the place something is in, it is that thing they mean. */
+const A_THING = "(?:e-?mails?|mails?|messages?|texts?|replies|reply|comments?|reviews?|posts?|tweets?|bills?|invoices?|receipts?|errors?|bugs?|warnings?|paragraphs?|screens?|screenshots?|pages?|windows?|tabs?|documents?|docs?|files?|pdfs?|attachments?|sheets?|spreadsheets?|slides?|decks?|buttons?|settings?|menus?|icons?|pop-?ups?|notifications?|forms?|letters?|notices?|contracts?|resume|cv|assignment|homework|agenda|meeting|chat|thread|conversation|feedback|proposal|website|site|app|repo|repository|build|logs?|videos?|clips?|photos?|pictures?|movies?)";
+const ENDS_IN_A_THING = new RegExp(`(?:^|\\s)${A_THING}$|\\b(?:in|on|from|at|of) (?:the |a |an )?(?:[\\w'-]+ ){0,2}${A_THING}$`
+  // "The red line in the chart", "question 5", "what the save button does".
+  + `|\\b(?:in|on|from) the (?:[\\w'-]+ )?(?:diagram|image|equation|meme|drawing|map|figure|animation|chart|graph|table)$`
+  + `|\\b(?:page|slide|question|problem|exercise|option|figure|table|chart|step|line|section|part|point|paragraph|clause) (?:\\d+|[a-e])$|^the (?:[\\w'-]+ ){0,3}${A_THING} (?:does|do|means?|says?|is for|is|are)$`);
+/** The same said with "the": there it is the one in front of them ("the chart", "the numbers", "the refund policy"), while "the
+ *  quadratic equation" and "the periodic table" are ideas, so these count only bare or with a word that points. */
+const THE_ONE_HERE = /^(?:the )?(?:(?:first|second|third|fourth|last|next|previous|above|below|left|right|top|bottom|whole|entire|highlighted|selected|new|current|latest) )*(?:diagram|image|equation|formula|problem|question|answer|meme|drawing|map|logo|figure|animation|design|layout|code|chart|graph|table|numbers?|totals?|results?|options?|plans?|pricing|prices?|features?|lines?|sections?|columns?|rows?|cells?|terms|clauses?|policy|changes?|steps?|sentences?|words?|points?|parts?|rules|instructions|update|score|order|status|budget)$|^the (?:[\w-]+ )?(?:pricing|results|options|changes|update|status|code|terms and conditions|(?:refund|return|privacy|leave|company|cancellation) policy)$/;
+/** Whose it is, when an idea may carry a name: Ohm's law, Pascal's triangle, the earth's atmosphere. Any other 's is somebody's thing. */
+const NAMED_IDEA = /'s? (?:[\w-]+ )?(?:laws?|theorems?|formula|equations?|principles?|rules?|triangle|paradox|theor(?:y|ies)|effect|cat|constant|razor|disease|syndrome|hierarchy|methods?|algorithm|inequality|lemma|identity|machine|test|ladder|curve|numbers?|series|hypothesis|conjecture|experiment|postulates?|model|cradle|cube|sequence|relativity|dilemma|matrix|criterion|cipher|code of ethics)\b/;
+const NATURES = /\b(?:earth|sun|moon|world|nature|universe|body|heart|brain|cell|plant|atom|india|mars|jupiter|saturn)'s\b/;
+/** The same how-to in Hinglish: "password kaise change kare", never "ye kaise kaam karta hai" of an idea. */
+const KAISE_KARE = /\bkaise (?:[\w]+ )?(?:kar(?:e|en|na|te|tey|u|un)|bana(?:ye|yen|na|te|u)|nikal(?:e|na|te)|lag(?:aye|ana|ate)|khol(?:e|na|te))\b/;
+/** Finding out what went wrong, not learning why something is so. */
+const TROUBLE = /\b(?:not working|isn'?t|won'?t|doesn'?t|didn'?t|can'?t|keeps?|failed|failing|crash(?:ed|es|ing)?|broke|broken|stuck|hanging|went wrong|(?:is|so|are) (?:so )?slow)\b/;
+/** Doing something, not understanding it: "how to change a password", "setting up a VPN". What is learnt by working it out stays. */
+const HOW_TO = /^to (?!(?:solve|add|subtract|multiply|divide|calculate|compute|find (?:the|an?) (?:area|volume|slope|derivative|integral|roots?|mean|median|average|angle|perimeter|circumference|limit|lcm|hcf|gcd)|factor(?:i[sz]e)?|integrate|differentiate|prove|derive|simplify|balance|convert (?:fractions?|decimals?|binary|units)|read (?:music|sheet music|a clock)|count|graph|plot)\b)|^(?:setting|installing|uninstalling|using|changing|connecting|creating|making|booking|filing|filling|adding|removing|sending|opening|turning|moving|exporting|downloading|uploading|signing|logging|getting|going) /;
+/** Follow-ups to what was just said, and nothing to teach. */
+const NO_IDEA = /^(?:more|again|further|better|properly|clearly|simply|slowly|fully|briefly|everything|all|it|yourself|something|anything|what'?s .*|happened|happens|is happening|is going on|changed|to do|went wrong|why|how|what)\b(?: (?:more|again|please|now|better|to me|in detail))*$|^(?:it|them|what'?s|what i)\b/;
+/** Goes on into something to do with it. */
+const AND_DO = /\b(?:and|then)\s+(?:then\s+)?(?:send|email|mail|write|type|put|save|open|reply|post|share|add|paste|make|create|copy|fix|message|tell)\b/;
+/** An app as the thing to be taught: "teach me excel", "photoshop basics" are a how-to with the app in front. */
+const AN_APP = new RegExp(`^(?:the |how )?${PLACE_APPS}(?: (?:app|basics|shortcuts?|formulas?|functions?|macros|tutorial|pivot tables?|works?|tips|tricks))*$`);
+/** What only an idea has drawn: "draw the water cycle", "draw a diagram of a cell". Anything else drawn is the pen's or the planner's. */
+const DRAWN_IDEA = /\b(?:explain|how|why|works?|cycle|process|theorem|law of|structure of|anatomy|circuit|photosynthesis|mechanism|system|labell?ed|diagram of|graph of (?:y|x|sin|cos|tan|log|a)|equation|theory|concept|proof)\b/;
+/** Hinglish and Hindi, the verb last: "photosynthesis samjhao", "mujhe fractions sikhao", "प्रकाश संश्लेषण समझाओ". */
+const SAMJHAO = /^(?:(?:mujhe|mereko|humko|hume|hamein|zara|bhai) )*(.+?)(?: (?:ke baare (?:me|mein)|ko|kya (?:hai|hota hai|hoti hai)))?(?: (?:achhe se|ache se|detail me|detail mein|acchi tarah))? (?:samjha(?:o|iye|na| ?do| ?dijiye)|sikha(?:o|iye|na| ?do| ?dijiye)|explain (?:karo|kar ?do|kijiye))$/;
+const SAMJHAO_HI = new RegExp("^(?:मुझे |हमें |ज़?रा )*(.+?)(?: (?:के बारे में|को|क्या (?:है|होता है|होती है)))? (?:समझाओ|समझाइए|समझा दो|सिखाओ|सिखाइए|सिखा दो)$".normalize("NFKC"), "u");
+const THEIRS_HI = new RegExp("(?:^| )(?:यह|ये|वह|वो|इस|इसे|इसको|उस|उसे|उसको|मेरा|मेरी|मेरे|अपना|अपनी|इसका|उसका|यहाँ|यहां|(?:ईमेल|मेल|मैसेज|संदेश|बिल|एरर|फ़?ाइल|कोड|स्क्रीन|पेज|फ़?ॉर्म|वीडियो|फ़?ोटो))(?= |$)".normalize("NFKC"), "u");
+
+/**
+ * What they asked to have explained, or null when this is not a lesson. A lesson is written from the words alone, so only an IDEA is
+ * one ("explain photosynthesis", "teach me fractions"): what is somebody's, on their screen, gone wrong or done in an app is the
+ * planner's, which can see it. In doubt it is no lesson: the planner can still explain, while a board cannot look.
+ */
 export function wantsLesson(said: string): string | null {
-  const s = String(said || "").replace(/\s+/g, " ").trim();
+  const s = String(said || "").normalize("NFKC").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
   if (!s || s.length > 220) return null;
-  const plain = s.toLowerCase()
+  const plain = s.toLowerCase().replace(/[.?!।]+$/, "").trim()
     // A call and pleasantries in front: "hey blip, can you please explain …".
     .replace(/^(?:(?:hey|hi|ok|okay|yo)\s+[\w']+[,!.]?\s+)?/, "")
-    .replace(/^(?:(?:so|now|please|pls|can you|could you|would you|will you|i want you to|i'd like you to|help me)\s+)+/, "");
-  const m = /^(?:explain|teach me(?: about)?|teach|illustrate|visuali[sz]e|help me understand|understand|walk me through|break down|draw(?: and explain)?(?: me)?(?: out)?|show me how)\s+(?:to me\s+)?(?:what\s+|how\s+)?(.+?)[.?!]*$/.exec(plain)
-    // "… on a board", "… with a drawing": a lesson whatever the verb.
-    ?? /^(?:what is|what are|what's|how does|how do|why does|why do|why is)\s+(.+?)\s+(?:on (?:a|the) (?:board|whiteboard)|with (?:a )?drawings?|and draw it|draw it out)[.?!]*$/.exec(plain);
-  if (!m) return null;
-  const topic = m[1]!.replace(/\s+(?:on (?:a|the) (?:board|whiteboard)|with (?:a )?drawings?|and draw it|draw it out|please)$/, "").trim();
-  if (topic.length < 3 || topic.length > 140) return null;
-  // Something on their screen is the planner's, which can see it: "explain this", "explain the error", "how to fix it".
-  if (/^(?:this|that|these|those|it|here|them|what'?s (?:on|in|here)|what i'?m|my |the (?:screen|page|window|error|code|email|mail|message|text|document|doc|file|tab|chart|graph|table|form|button|setting)s?\b|how to (?:use|do|fix|set|change|open|install|turn|get|make|send|find|close)\b)/.test(topic)) return null;
-  // "Explain the diagram", "what's happening in this video", "the equation on my screen": it is in front of them, to be looked at.
-  if (/^what'?s (?:happening|going on)\b|^(?:the )?(?:diagram|picture|photo|image|video|clip|movie|equation|formula|problem|question|meme|slide|drawing|map|logo|icon|screenshot|figure|animation|design|layout)s?$|\b(?:in|on) (?:this|that|my|the) (?:diagram|picture|photo|image|video|clip|movie|slide|screen|page|chart|graph|map|drawing|screenshot|figure|window)\b/.test(topic)) return null;
+    .replace(/^(?:(?:so|now|please|pls|can you|could you|would you|will you|i want you to|i'd like you to|help me)\s+(?!understand\b))+/, "");
+  const board = new RegExp(ON_A_BOARD.source).test(plain);
+  const ask = plain.replace(ON_A_BOARD, " ").replace(/\s+/g, " ").trim();
+  const m = /^(explain|teach me(?: about)?|teach|illustrate|visuali[sz]e|(?:help me )?understand|walk me through|break down|draw and explain|draw|show me how)\s+(?:to (?:me|us)\s+)?(?:me\s+)?(?:about\s+)?(?:(?:what|how|why)\s+)?(.+)$/.exec(ask)
+    // "What is … on a board", "how does … with a drawing": a lesson only for that.
+    ?? (board ? /^(what is|what are|what's|how does|how do|why does|why do|why is|show me|show)\s+(.+)$/.exec(ask) : null);
+  const hi = m ? null : /^(?:mujhe |zara )*samjha(?:o| ?do) (?:ki |ke )?(.+?)(?: kya (?:hai|hota hai|hoti hai))?$/.exec(ask) ?? SAMJHAO.exec(ask) ?? SAMJHAO_HI.exec(ask);
+  if (!m && !hi) return null;
+  const topic = (m ? m[2]! : hi![1]!).replace(/\s+please$/, "").trim();
+  let idea = topic;
+  for (let i = 0; i < 3; i++) idea = idea.replace(MANNER, "").trim();
+  if (topic.length < 3 || topic.length > 140 || !idea) return null;
+  if (NO_IDEA.test(idea) || THEIRS_HI.test(idea) || AND_DO.test(idea)) return null;
+  // ("Is" and "use" are Hinglish for "this" and "that" only where the verb comes last: "is email ko samjhao"; "what entropy is" is English.)
+  if (THEIRS.test(m ? idea.replace(/\b(?:is|use)\b/g, " ").trim() : idea)) return null;
+  if (ENDS_IN_A_THING.test(idea) || THE_ONE_HERE.test(idea) || TROUBLE.test(idea)) return null;
+  if (/\S's?(?= )|\S's$/.test(idea) && /'/.test(idea) && !NAMED_IDEA.test(idea) && !NATURES.test(idea) && !/(?:parkinson|alzheimer)'s$/.test(idea)) return null;
+  if (m?.[1] === "draw" && !board && !DRAWN_IDEA.test(ask)) return null;
+  // How something is done, and an app to learn: the planner shows it on the app itself, unless they asked for a board.
+  if (!board && (HOW_TO.test(idea) || KAISE_KARE.test(idea) || AN_APP.test(idea) || namesAnApp(idea) || /^how to /.test(idea))) return null;
   return topic;
 }
 

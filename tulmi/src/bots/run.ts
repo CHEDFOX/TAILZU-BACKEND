@@ -46,7 +46,11 @@ import type { BotStore } from "./store.js";
 import { aboutLine, buildTools, CALLS_PER_STEP, newRecord } from "./tools.js";
 import { BotError, type BotAnswer, type BotDef, type BotEvent } from "./types.js";
 import { ORACLE_SLUG, runOracle, type OracleDeps } from "../oracle/run.js";
-import { CINEMA_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn } from "./builtin.js";
+import { abilitiesText, asksAbilities } from "../abilities/list.js";
+import { filmsOn } from "../cinema/films.js";
+import { builtinBots, CINEMA_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn } from "./builtin.js";
+import { builtinBrief } from "./door.js";
+import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
 import { mailDigest, NO_BUSINESS, SETUP_UNFINISHED } from "../mail/digest.js";
@@ -72,6 +76,8 @@ export interface RunDeps {
   oracle?: OracleDeps;
   /** The mail bot's worker (src/mail); the server's own when not given. */
   mail?: { worker?: MailWorker | null };
+  /** Where the moment is read from (moment.ts): the server's own calendar and computers when not given. */
+  moment?: MomentDeps;
 }
 
 export interface RunRequest {
@@ -90,7 +96,7 @@ export interface RunRequest {
   capPaise: number;
   signal?: AbortSignal;
   emit?: (e: BotEvent) => void;
-  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier" | "photos">;
+  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier" | "photos"> & Partial<Pick<FrontCtx, "device">>;
   pickedBy?: BotAnswer["pickedBy"];
   /** The answer's words as the model writes them (streamed), and word that the ones so far are void (it went to a tool after all). */
   onText?: (piece: string) => void;
@@ -125,6 +131,8 @@ const TOOL_TURN_TOKENS = 1_500;
 const SQUEEZED_RESULT = 1_200;
 /** Talk's own bot: their apps and the sites they are signed in to are its job. */
 const TALK_BOT = "talk";
+/** What they call the chat they are in. "Talk" is the bot's name inside, and a bot asked who it is said a name the screen never shows. */
+const XOBE = "Xobe";
 
 /**
  * An answer that ran into its cap ends at its last whole sentence (or line), never mid-word: what is said stands, and it says
@@ -213,6 +221,19 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   notes.push(...scope.notes);
 
   // The context: what it kept of its owner, and the few chunks of its files that are about this.
+  // What is true for them right now (moment.ts), read beside everything below: their own chat only, and never for a job in the background.
+  const momentRead = remember && !r.work && !r.fresh
+    ? momentOf(r.userId, {
+      now: t0, ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}), ...(ctx.device ? { device: ctx.device, mode: ctx.mode } : {}),
+      // A bot they made sees their days only through the apps it was given.
+      ...(bot.ownerId !== null ? { deviceOnly: true } : {}),
+    }, { ...(d.shared ? { shared: d.shared } : {}), ...d.moment })
+    : Promise.resolve([] as string[]);
+  // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in Talk always, elsewhere when that is what they ask.
+  const wantsAbilities = talkOwn && !r.work && (r.everyApp === true || asksAbilities(r.message));
+  const aboutX0 = wantsAbilities
+    ? Promise.all([computerLinked(r.userId, d.moment), d.store.listBots(r.userId).catch(() => [])])
+    : null;
   // What the owner told any of their bots (shared.ts), the few that matter here: only in their own chat, never to an API caller.
   const [mem, shared] = remember
     ? await Promise.all([memoryFor(d.store, r.userId, bot.id).catch(() => ({ facts: [], thread: null })), sharedFacts(r.userId, r.message, { store: d.store, ...d.shared })])
@@ -306,8 +327,29 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
     },
     apps: bot.skills.connectors.filter((id) => kit.defs.some((t) => t.name.startsWith(`${id.replace(/[^a-zA-Z0-9_-]/g, "_")}__`))).map((id) => appNames.get(id) ?? id),
   });
+  const moment = await momentRead;
+  let abilities: { text: string; asked: boolean } | null = null;
+  if (aboutX0) {
+    const [linked, own] = await aboutX0;
+    const has = (tool: string) => kit.defs.some((t) => t.name === tool);
+    // From the phone a job goes to the computer (computer/intent.ts); in a window on it, Ask is a key press away and does it there.
+    const computer = linked && ctx.device !== "desktop";
+    // Only what is truly on: the tools this very turn holds, the apps connected, the bots listed.
+    const text = abilitiesText({
+      at: "xobe", search: has("web_search"), pictures: has("make_picture"), films: has("make_picture") && filmsOn() && builtinBots().some((b) => b.slug === CINEMA_SLUG),
+      computer, apps: theirs.map((a) => a.name),
+      bots: [
+        ...builtinBots().filter((b) => b.slug !== TALK_BOT).map((b) => ({ name: b.name, does: builtinBrief(b.slug)?.for ?? b.purpose })),
+        ...own.map((b) => ({ name: b.name, does: b.purpose })),
+      ],
+    });
+    abilities = {
+      asked: asksAbilities(r.message),
+      text: `${text}${computer ? '\n- A job is sent to their computer by asking here with it named ("open Spotify on my laptop"). You do not do it yourself: never say one was done or sent.' : ""}`,
+    };
+  }
   const user = botUserMessage({
-    bot: { ...bot, skills: bot.skills }, ...(look.length ? { look } : {}),
+    bot: { ...bot, ...(talkOwn && r.everyApp ? { name: XOBE } : {}), skills: bot.skills }, ...(moment.length ? { moment } : {}), ...(abilities ? { abilities } : {}), ...(look.length ? { look } : {}),
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),

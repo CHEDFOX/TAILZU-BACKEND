@@ -33,16 +33,17 @@ describe("commands about Ask itself", () => {
       .toEqual([{ act: "voice", off: true }, { act: "card" }, { act: "text", step: 1 }]);
     expect(uiCommands("stop talking", ["X0"])).toEqual([{ act: "voice", off: true }, { act: "card" }]);
     expect(uiCommands("talk to me again", ["X0"])).toEqual([{ act: "voice", off: false }]);
-    expect(uiCommands("make the text smaller", ["X0"])).toEqual([{ act: "text", step: -1 }]);
-    expect(uiCommands("smaller please", ["X0"])).toEqual([{ act: "text", step: -1 }]);
-    expect(uiCommands("reset the text size", ["X0"])).toEqual([{ act: "text", step: 0 }]);
+    // A size is Ask's when its own part is named, or it has just answered; bare, it is the app's (agent-shortcuts.test.ts).
+    expect(uiCommands("make your text smaller", ["X0"])).toEqual([{ act: "text", step: -1 }]);
+    expect(uiCommands("smaller please", ["X0"], { answered: true })).toEqual([{ act: "text", step: -1 }]);
+    expect(uiCommands("reset your text size", ["X0"])).toEqual([{ act: "text", step: 0 }]);
     for (const s of ["explain the pythagorean theorem", "how do I export this to pdf", "speak to me about rome", "make the logo bigger in this design"]) {
       expect(uiCommands(s, ["X0"]), s).toEqual([]);
     }
   });
 
   it("knows a command said alone from one said with a question", () => {
-    for (const s of ["don't speak, just show the responses in text, make it bigger", "stop talking", "smaller please", "hey X0, voice off", "talk to me again"]) {
+    for (const s of ["don't speak, just show the responses in text, make it bigger", "stop talking", "make the card smaller please", "hey X0, voice off", "talk to me again"]) {
       expect(onlyUiCommands(s, ["X0"]), s).toBe(true);
     }
     expect(onlyUiCommands("don't speak and tell me what's on my screen", ["X0"])).toBe(false);
@@ -64,7 +65,7 @@ describe("commands about Ask itself", () => {
   });
 
   it("an app that never said UiEvents is sent none, and the planner answers it as before", async () => {
-    const r = await step(req("make it bigger"));
+    const r = await step(req("make your text bigger"));
     expect(r.sent.some((e) => e.t === "ui")).toBe(false);
     expect(r.planned).toBe(1);
   });

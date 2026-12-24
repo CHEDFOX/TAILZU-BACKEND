@@ -15,6 +15,8 @@ vi.mock("../src/auth/supabase.js", async (orig) => {
 });
 
 const { computerTask } = await import("../src/computer/intent.js");
+const { systemCommand } = await import("../src/agent/system.js");
+const { commandText } = await import("../src/agent/grammar.js");
 const { makeComputerTasks, FRESH_MS, START_MS } = await import("../src/computer/service.js");
 const { MemoryComputerTaskStore } = await import("../src/computer/tasks.js");
 const { makeRelay } = await import("../src/agent/relay.js");
@@ -34,6 +36,54 @@ describe("what is a task for the computer", () => {
     for (const s of ["how do I install python on my laptop", "my laptop is slow", "what is on my computer", "is my pc on", "play music", "I left my charger at home"]) {
       expect(computerTask(s), s).toBeNull();
     }
+  });
+});
+
+describe("asked for in other words", () => {
+  const YES: Array<[string, string]> = [
+    // The computer itself: in the words agent/system.ts reads, so it is one act there and never a hunt through menus.
+    ["shut down my laptop", "Shut down my laptop"], ["shut my laptop down please", "Shut down my laptop"], ["turn off my office laptop in 10 minutes", "Shut down my laptop in 10 minutes"],
+    ["can you restart my macbook pro?", "Restart my mac"], ["put my pc to sleep", "Put my pc to sleep"], ["lock my computer now", "Lock my computer"], ["log me out of my mac", "Sign out of my mac"],
+    ["laptop band kar do", "Shut down my laptop"], ["10 minute mein laptop band kar do", "Shut down my laptop in 10 minutes"], ["bhai laptop ko lock kar do", "Lock my laptop"],
+    ["लैपटॉप बंद कर दो", "Shut down my laptop"], ["पीसी रीस्टार्ट करो", "Restart my pc"], ["मेरा लैपटॉप 10 मिनट में बंद कर दो", "Shut down my laptop in 10 minutes"],
+    ["save my work and shut down my laptop", "Save my work and shut down my laptop"],
+    // An app, a file, a setting there.
+    ["open spotify on my computer", "Open spotify"], ["ok open spotify on my laptop", "Open spotify"], ["send the report from my pc", "Send the report"], ["send the report from my office laptop to priya", "Send the report to priya"],
+    ["find resume.pdf on my computer and send it to me", "Find resume.pdf and send it to me"], ["set the volume on my laptop to 40", "Set the volume to 40"], ["change my laptop's wallpaper to blue", "Change the wallpaper to blue"],
+    ["use my laptop to print the ticket", "Print the ticket"], ["tell blip to close all tabs", "Close all tabs"], ["download this pdf to my laptop", "Download this pdf"], ["open the budget folder on my desktop", "Open the budget folder on my desktop"],
+    ["open tomorrow's slides on my laptop", "Open tomorrow's slides"],
+    ["report mere laptop se bhej do", "Report bhej do"], ["laptop se report priya ko bhej do", "Report priya ko bhej do"], ["laptop ka wifi band karo", "Wifi band karo"], ["spotify laptop pe chalao", "Spotify chalao"],
+    ["open spotify laptop pe", "Open spotify"], ["jab laptop on ho to photos ka backup bana do", "Photos ka backup bana do"], ["kal ki report laptop se bhej do", "Kal ki report bhej do"],
+    ["मेरे कंप्यूटर पर स्पॉटिफाई चलाओ", "स्पॉटिफाई चलाओ"], ["लैपटॉप से रिपोर्ट भेज दो", "रिपोर्ट भेज दो"],
+  ];
+  it.each(YES)("a job: %s", (said, goal) => { expect(computerTask(said)).toBe(goal); });
+
+  it("the computer's own acts are read by Ask there as that act, with no model", () => {
+    const act = (said: string) => systemCommand(commandText(computerTask(said) ?? ""));
+    expect(act("shut my pc down")).toEqual({ act: "shutdown" });
+    expect(act("10 minute mein laptop band kar do")).toEqual({ act: "shutdown", inS: 600 });
+    expect(act("turn my dell laptop off in 5 minutes")).toEqual({ act: "shutdown", inS: 300 });
+    expect(act("लैपटॉप लॉक कर दो")).toEqual({ act: "lock" });
+    expect(act("increase the volume on my laptop")).toEqual({ act: "volumeup" });
+    expect(act("take a screenshot of my computer")).toEqual({ act: "screenshot" });
+  });
+
+  const NO = [
+    // About the computer, a question, or a no.
+    "my laptop is slow", "mera laptop slow hai", "मेरा लैपटॉप धीमा है", "I shut down my laptop", "I spilled coffee on my laptop", "the report is on my laptop", "mere laptop pe paani gir gaya",
+    "laptop band nahi ho raha", "laptop band ho gaya", "लैपटॉप बंद नहीं हो रहा", "laptop kaise band karu", "लैपटॉप कैसे बंद करूं", "should I update my laptop?", "is it safe to open emails on my laptop?", "which laptop should I buy",
+    "show me how to take a screenshot on my mac", "kya laptop pe spotify chal sakta hai", "don't shut down my laptop", "never open spotify on my laptop", "laptop mat band karo", "find my laptop", "turn on my laptop",
+    // For later or again: starting it now would be the wrong hour.
+    "shut down my laptop at 11 pm", "shut down my laptop tonight", "raat ko laptop band kar dena", "kal laptop band kar dena", "रात को लैपटॉप बंद कर दो", "open spotify on my laptop every night", "har roz laptop band kar do",
+    "remind me to shut down my laptop", "set a reminder to update my laptop", "open spotify on my laptop in 10 minutes",
+    // Not the computer's to do.
+    "buy a cover for my laptop", "put a sticker on my laptop", "write a poem on my laptop", "tell mom I left it on my laptop", "send mom a message that I left keys on my laptop", "my washing machine is loud", "turn off the machine",
+  ];
+  it.each(NO)("not one: %s", (said) => { expect(computerTask(said)).toBeNull(); });
+
+  it("\"do that on my laptop\" is what they said just before, when that was a thing to do", () => {
+    expect(computerTask("do that on my laptop", "find the cheapest flight to goa")).toBe("Find the cheapest flight to goa");
+    for (const before of ["who won the match", "shut it down every night", ""]) expect(computerTask("do that on my laptop", before), before).toBeNull();
   });
 });
 

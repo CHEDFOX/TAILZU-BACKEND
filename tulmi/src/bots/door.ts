@@ -32,6 +32,7 @@ import { readByRules } from "../front/rules.js";
 import type { FrontCtx } from "../front/types.js";
 import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
+import { filmsOn } from "../cinema/films.js";
 import { dubOn, subsOn } from "../cinema/switches.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
@@ -331,7 +332,7 @@ export interface DoorDeps {
  * these whole, beside each bot's own purpose, so it decides from what the bots are rather than from words in common.
  */
 export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
-  talk: { for: "their own things in apps they connected or sites they are signed in to: their orders, parcels, bills, ordering food, what is in those accounts", not: "news, sport, facts or small talk (no bot: the normal answer looks those up), or a job another bot here does" },
+  talk: { for: "their own things in apps they connected or sites they are signed in to: their orders, parcels, bills, ordering food, what is in those accounts; and what X0 itself can do", not: "news, sport, facts or small talk (no bot: those are answered here anyway), or a job another bot here does" },
   code: { for: "code in their own projects: questions about it, bugs, features, changes and pull requests", not: "a general programming question with no project of theirs in it" },
   keybot: { for: "words they will send or post: messages, replies, emails, captions, letters, essays, speeches, bios, rewording, tone, and translating a text", not: "reading their inbox, facts, or learning a language" },
   plan: { for: "their days and goals: plans, schedules, reminders, to-dos, calendar events, what is on today or tomorrow, routines, workout or study plans, following up", not: "trips and travel" },
@@ -340,16 +341,16 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   mail: { for: "questions about their own business mailbox and meetings: what came, what is waiting for a reply, what was said, decided or agreed in a meeting", not: "writing, sending or sorting a message, joining a call, or anything to be done in their inbox (those are done on its page; a message they will send is keybot's)" },
   meet: { for: "questions about their video calls: the notes, decisions and to-dos from one", not: "scheduling a meeting, or joining a call now (that is done on its page)" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
-  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, films and videos when films are on, building a thing in 3D", not: "finding a picture or a video that exists" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, building a thing in 3D", not: "finding a picture or a video that exists" },
 };
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 
-/** A built-in's brief, with what the cinema bot does with a video of theirs as switched on (cinema/switches.ts). */
-function builtinBrief(slug: string): { for: string; not?: string } | undefined {
+/** A built-in's brief, with what the cinema bot does with films and with a video of theirs only as switched on (cinema/films.ts, switches.ts). */
+export function builtinBrief(slug: string): { for: string; not?: string } | undefined {
   const b = BRIEF[slug];
   if (!b || slug !== "cinema") return b;
-  const more = [dubOn() ? "dubbing their video or recording into another language with the lips re-synced" : "", subsOn() ? "subtitling their video or recording in any language" : ""].filter(Boolean);
+  const more = [filmsOn() ? "films and videos" : "", dubOn() ? "dubbing their video or recording into another language with the lips re-synced" : "", subsOn() ? "subtitling their video or recording in any language" : ""].filter(Boolean);
   return more.length ? { ...b, for: `${b.for}, ${more.join(", ")}` } : b;
 }
 
@@ -376,6 +377,35 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
     ...(said ? [`What they said just before, and who answered:\n<<<\n${said}\n>>>`] : []),
     `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
   ].join("\n");
+}
+
+/** Research asked for in so many words. "Find out when the train leaves" and "look into it" are not: Talk's own bot looks those up. */
+const RESEARCH_ASKED = /\b(?:research|investigate|deep\s+dive|in-?depth|thorough(?:ly)?|comprehensive|exhaustive|literature|full\s+report|detailed\s+(?:report|research)|with\s+(?:sources|citations|references)|cite\s+(?:your\s+)?sources)\b|रिसर्च|शोध|गहन/iu;
+/** The front door's rules that say something to LOOK AT was asked for. "How would it look on me" is a question, not a page. */
+const DESIGN_ASKED = new Set(["design:make_ui", "design:see_ui", "design:mockup", "design:hinglish", "design:hindi"]);
+const CHANGE_IT = /^\s*(?:(?:now|and|ok|also|please|can you)\s+)*(?:make|change|turn|add|remove|use|put|give|move)\b|\b(?:kar\s?do|bana\s?do|badal\s?do|badlo|karo)\s*$|(?:कर|बना|बदल)\s?दो\s*$/iu;
+const CODE_ASKED = new Set(["answer:code_no_project", "answer:write_code"]);
+
+/**
+ * WHAT IS NOBODY'S IN XOBE AND STILL THE FRONT DOOR'S: a hello or a thank you (one quick line needs no tools), and the roads only it
+ * has: code, a page or a screen to look at, and research asked for. Everything else no bot is for goes to Talk's own bot, which knows
+ * the date, the conversation and what it kept of them, and can look things up; the front door's plain reply has none of that, and it
+ * answered "what's the date" and "who won last night" from a model's memory. Free: the front door's own rules, read again.
+ */
+export function frontRoad(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">): "hello" | "code" | "design" | "research" | null {
+  if (ctx.projectId) return "code";
+  const r = readByRules(message, ctx);
+  const has = (ids: ReadonlySet<string>) => r.signals.some((s) => ids.has(s));
+  // "Ok", "yes" and "theek hai" right after a question are its answer, not small talk: only the bot that has the thread can take it up.
+  if (r.signals.includes("chat:greeting") && !ctx.attachments.length) return /[?？]\s*$/.test(ctx.recent.at(-1)?.answer?.trim() ?? "") ? null : "hello";
+  // Files sent along are read for Talk's bot too: what is asked of them is not code or a page because of a word in it.
+  if (ctx.attachments.length) return null;
+  if (has(CODE_ASKED)) return "code";
+  // "Make it blue" right after a page the front door made goes on from that page, which only that road can change.
+  const last = ctx.recent.at(-1);
+  const pageBefore = !!last && (!last.by || last.by === "tailzu") && readByRules(last.said, { ...ctx, recent: [] }).signals.some((x) => DESIGN_ASKED.has(x));
+  if (has(DESIGN_ASKED) || (pageBefore && (CHANGE_IT.test(message) || r.intent === "design"))) return "design";
+  return RESEARCH_ASKED.test(message) ? "research" : null;
 }
 
 /**

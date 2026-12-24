@@ -154,12 +154,15 @@ describe("what the planner is offered", () => {
     expect(msg).toContain("this-computer.find_files");
   });
 
-  it("is chosen by what is said, in English or Hinglish, and not for other talk", async () => {
+  it("is shown whole by what is said, in English or Hinglish, and only as a short list for other talk", async () => {
     const rt = connectors().runtimeFor("u1");
     const c = { capabilities: ["DeviceFiles"] };
-    expect(await rt.cards(req(c), "downloads saaf karo")).not.toBeNull();
-    expect(await rt.cards(req(c), "find my invoice pdf")).not.toBeNull();
-    expect(await rt.cards(req(c), "what's the weather")).toBeNull();
+    for (const said of ["downloads saaf karo", "find my invoice pdf"]) {
+      const plan = await rt.cards(req(c), said);
+      expect(plan, said).not.toBeNull();
+      expect(plan!.light, said).toBeUndefined();
+    }
+    expect((await rt.cards(req(c), "what's the weather"))!.light).toBe(true);
   });
 
   it("a run that has begun on the files goes on with them, and reads their results as fenced data", async () => {
@@ -206,8 +209,9 @@ describe("a USE line for this computer", () => {
     expect(await use("find_files", {}, { capabilities: [] })).toEqual({ kind: "stopped", message: EN["dv.off"] });
     expect(await use("find_files", {}, { platform: "ios" })).toEqual({ kind: "stopped", message: EN["dv.off"] });
     expect(await use("find_files", {}, { capabilities: [], language: "hinglish" })).toEqual({ kind: "stopped", message: HG["dv.off"] });
-    expect(await use("format_disk", {})).toMatchObject({ kind: "stopped" });
-    expect(await use("open_file", { path: "../../etc/passwd" })).toMatchObject({ kind: "stopped", message: expect.stringContaining("path") });
+    // A call that does not fit runs nothing and goes back to the planner to be put right once; `message` is for the second time.
+    expect(await use("format_disk", {})).toMatchObject({ kind: "invalid", problems: expect.stringContaining("no such tool") });
+    expect(await use("open_file", { path: "../../etc/passwd" })).toMatchObject({ kind: "invalid", problems: "path is not usable", message: expect.stringContaining("path") });
   });
 
   it("words the card in Hinglish for a Hinglish run", async () => {
@@ -247,7 +251,8 @@ describe("the step", () => {
 
   it("a question may look, never change: the sink is the second lock", async () => {
     const look = await run(req({ utterance: "what is in my downloads folder", capabilities: ["DeviceFiles"] }), 'USE this-computer.list_folder {"folder":"Downloads"}\n');
-    expect(look.sent[0]).toMatchObject({ t: "heard", mode: "show" });
+    // Its answer is in their files, so the run may go and look (intent.ts); changing one is still not what was asked.
+    expect(look.sent[0]).toMatchObject({ t: "heard", mode: "do" });
     expect(look.sent[1]).toMatchObject({ t: "device", tool: "list_folder", risk: "read" });
     const change = await run(req({ utterance: "what is in my downloads folder", capabilities: ["DeviceFiles"] }), 'USE this-computer.trash_files {"kind":"installer"}\n');
     expect(change.sent.map((e) => e.t)).not.toContain("device");

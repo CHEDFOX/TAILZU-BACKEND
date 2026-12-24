@@ -287,7 +287,7 @@ class Step implements StepWatch {
     const tally = this.tally;
     const userId = this.s.userId;
     return {
-      cards: (req, said) => rt.cards(req, said),
+      cards: (req, said, opts) => rt.cards(req, said, opts),
       settle: (runId, ending) => rt.settle(runId, ending),
       use: async (runId, said, line, opts) => {
         let o: UseOutcome;

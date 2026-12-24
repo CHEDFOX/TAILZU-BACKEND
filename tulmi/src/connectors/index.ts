@@ -19,6 +19,12 @@
  * one more of Tailzu's own lines at the top of <tools>, "fix: connector.tool —
  * what to fix", made only of the schema's names.
  *
+ * When the words point at no app, a computer still gets a LIGHT plan
+ * (light.ts): how USE is written, the file tools as signatures, the connected
+ * apps by name. `cards(…, { only })` then loads one app's full cards, for the
+ * planner that asked to see them or got a call wrong. A phone gets none, as
+ * its planner has no screen to work instead and says so.
+ *
  * Which app, and which of its tools comes first, is the router's (router.ts,
  * from intent.ts): one app when the request is clear, with a "pick:" line
  * naming the tool for it. An app they named that is not connected gets no
@@ -34,10 +40,11 @@ import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
 import { ALWAYS_ON, enabledCatalog, enabledIds, type ConnectorDef } from "./catalog.js";
 import { ConnectorHub } from "./client.js";
-import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
+import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, DEVICE_TOOLS, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
 import { buildNatives, type GoogleOAuth, type NotesSource } from "./google/index.js";
 import { linkKind, onPhone } from "./handoffs/index.js";
-import { MAX_CONNECTORS, cardOf, route, toolCards, type Card, type Missing } from "./router.js";
+import { lightHead } from "./light.js";
+import { MAX_CONNECTORS, cardOf, route, toolCards, type Card, type Missing, type Route } from "./router.js";
 import type { SignInConfig } from "./oauth.js";
 import { directoryStore, type DirectoryStore } from "./registry.js";
 import { connectorStore, type ConnectorStore } from "./store.js";
@@ -72,9 +79,11 @@ const oneLine = (s: string) => stripFenceTags(s.replace(/\s+/g, " ").trim(), FEN
  */
 export function withConnectorContext(base: string, cards: Card[], results: string[], ours: string[] = []): string {
   const lines = [...ours.map(oneLine), ...cards.map((c) => oneLine(`${c.connector}.${c.name} — ${c.description || "no description"} ${c.args}`))];
-  const tools = `<tools>\n${lines.join("\n")}\n</tools>`;
+  // A light plan has no cards: with no line of ours either, there is no list to show.
+  const tools = lines.length ? `<tools>\n${lines.join("\n")}\n</tools>` : "";
   const got = results.length ? `<result>\n${results.map((r) => stripFenceTags(r, FENCE)).join("\n---\n")}\n</result>` : "";
   const block = [tools, got].filter(Boolean).join("\n");
+  if (!block) return base;
   const at = base.lastIndexOf("<said>");
   return at < 0 ? `${base}\n${block}` : `${base.slice(0, at)}${block}\n${base.slice(at)}`;
 }
@@ -204,7 +213,7 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   const tasks = new TaskService({ store, hub, now: o.now, notify: o.notify });
 
   const runtimeFor = (userId: string, profileLanguage?: () => Promise<string | undefined>): ConnectorsRuntime => ({
-    async cards(req, said): Promise<ConnectorPlan | null> {
+    async cards(req, said, opts?: { only?: string }): Promise<ConnectorPlan | null> {
       const have: Array<{ def: ConnectorDef; lastUsedAt: number | null }> = [];
       for (const c of (await store.listConnections(userId)).filter((x) => x.tokensEnc)) {
         const def = await hub.resolve(userId, c.connectorId);
@@ -214,35 +223,51 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
       // only on a request that carries its capability.
       for (const def of hub.catalog) if (def.auth === "none" && (def.kind !== "device" || offersDevice(def, req))) have.push({ def, lastUsedAt: null });
       if (!have.length) return null;
-      const routed = route(said, req.app, have);
-      // "This computer" is not in the job tables: a run that has begun on its
-      // files goes on with them, and an ask about files, folders or the
-      // computer's own places puts it first (the planner still sees the rest).
       const device = have.find((h) => h.def.kind === "device");
-      const onFiles = !!device && ((req.history ?? []).some((t) => t.did?.startsWith("DEVICE ")) || FILES_ASK.test(said));
-      const r = onFiles && !routed.picks.some((p) => p.id === device!.def.id)
-        ? { ...routed, sure: false, picks: [{ id: device!.def.id, score: 99, by: "job" as const, verb: null, verbs: [] }, ...routed.picks].slice(0, MAX_CONNECTORS) }
-        : routed;
+      // What this computer gave back on earlier steps of the run is another
+      // app's result like any other: data, in the same fence, on every plan,
+      // so a file found two steps ago can still be opened by its name.
+      const earlier = device ? deviceResults(req.history) : [];
+      // Nothing to show in full: the names of what is there, less any app that just failed to say what it can do.
+      const light = (failed: string[] = []) => lightPlan(req, !!device, have
+        .filter((h) => h.def.auth !== "none" && !h.def.custom && !failed.includes(h.def.id))
+        .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).map((h) => h.def), earlier);
+      const routed = route(said, req.app, have);
+      let r: Route;
+      if (opts?.only) {
+        // The one app the planner asked to see: its own tools, by words in common, whatever the words were routed to.
+        if (!have.some((h) => h.def.id === opts.only)) return null;
+        r = { picks: [{ id: opts.only, score: 10, by: "words" }], sure: false, missing: [], intent: routed.intent };
+      } else {
+        // "This computer" is not in the job tables: a run that has begun on its
+        // files goes on with them, and an ask about files, folders or the
+        // computer's own places puts it first (the planner still sees the rest).
+        const onFiles = !!device && ((req.history ?? []).some((t) => t.did?.startsWith("DEVICE ")) || FILES_ASK.test(said));
+        r = onFiles && !routed.picks.some((p) => p.id === device!.def.id)
+          ? { ...routed, sure: false, picks: [{ id: device!.def.id, score: 99, by: "job" as const, verb: null, verbs: [] }, ...routed.picks].slice(0, MAX_CONNECTORS) }
+          : routed;
+      }
       const missing = r.missing.map((m) => missingLine(m, hub.catalog));
       // The same stable block on a computer and on a phone, with apps and without; what teaches USE is the head of the message.
       const system = stableBlock("ask_planner");
       // Named, not connected: no tools at all, so nothing else stands in for it.
-      if (!r.picks.length) return missing.length ? { system, message: (base, results, fix) => `${CONNECTOR_ADDENDUM}\n${withConnectorContext(base, [], results, [...fixLine(fix), ...missing])}` } : null;
-      const load = Promise.all(r.picks.map(async (p) => {
-        const def = have.find((h) => h.def.id === p.id)!.def;
-        try { return { def, tools: await hub.tools(userId, p.id) }; } catch { return null; }
-      }));
+      if (!r.picks.length) return missing.length ? { system, message: (base, results, fix) => `${CONNECTOR_ADDENDUM}\n${withConnectorContext(base, [], [...earlier, ...results], [...fixLine(fix), ...missing])}` } : light();
+      // Each app has the same few seconds, and one that is slow or down takes only itself away, not the others or the files.
       let timer: NodeJS.Timeout | undefined;
-      const loaded = await Promise.race([
-        load,
-        new Promise<null>((r) => { timer = setTimeout(() => r(null), CARDS_WAIT_MS); timer.unref?.(); }),
-      ]);
+      const late = new Promise<null>((done) => { timer = setTimeout(() => done(null), CARDS_WAIT_MS); timer.unref?.(); });
+      const loaded = (await Promise.all(r.picks.map(async (p) => {
+        const def = have.find((h) => h.def.id === p.id)!.def;
+        const tools = await Promise.race([hub.tools(userId, p.id).catch(() => null), late]);
+        return tools && { def, tools };
+      }))).filter((x): x is NonNullable<typeof x> => !!x);
       clearTimeout(timer);
-      const { cards, pick, lookup } = toolCards(said, (loaded ?? []).filter((x): x is NonNullable<typeof x> => !!x), r);
-      if (!cards.length) return null;
-      // What this computer gave back on earlier steps of the run is another
-      // app's result like any other: data, in the same fence.
-      const earlier = deviceResults(req.history);
+      // The computer's eleven tools beside an app's would leave the app one place of the twelve: "cancel my report meeting" had
+      // the tool that deletes an event and not the one that finds its id. So the two are counted apart, the computer's first.
+      const [own, theirs] = [loaded.filter((x) => x.def.id === DEVICE_ID), loaded.filter((x) => x.def.id !== DEVICE_ID)];
+      const { cards, pick, lookup } = own.length && theirs.length
+        ? { cards: [...toolCards(said, own, r).cards, ...toolCards(said, theirs, r).cards], pick: undefined, lookup: undefined }
+        : toolCards(said, loaded, r);
+      if (!cards.length) return opts?.only ? null : light(r.picks.map((p) => p.id));
       const ours = [...(pick ? [pickLine(pick, lookup)] : []), ...missing];
       // "This computer" has its own lesson, after the apps': "This computer" is only ever on a desktop.
       const teach = cards.some((c) => c.connector === DEVICE_ID) ? `${CONNECTOR_ADDENDUM}\n${DEVICE_ADDENDUM}` : CONNECTOR_ADDENDUM;
@@ -291,11 +316,12 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
 export function deviceRuntime(profileLanguage?: () => Promise<string | undefined>): ConnectorsRuntime {
   const language = (opts: { language?: string }) => async () => (isHinglish(opts.language) ? opts.language : await profileLanguage?.().catch(() => undefined)) ?? opts.language;
   return {
-    async cards(req, said) {
+    async cards(req, said, opts?: { only?: string }): Promise<ConnectorPlan | null> {
       if (!offersDevice(DEVICE_DEF, req)) return null;
-      if (!((req.history ?? []).some((t) => t.did?.startsWith("DEVICE ")) || FILES_ASK.test(said))) return null;
-      const cards = deviceToolInfos().map((t) => cardOf(DEVICE_DEF, t));
+      if (opts?.only && opts.only !== DEVICE_ID) return null;
       const earlier = deviceResults(req.history);
+      if (!opts?.only && !((req.history ?? []).some((t) => t.did?.startsWith("DEVICE ")) || FILES_ASK.test(said))) return lightPlan(req, true, [], earlier);
+      const cards = deviceToolInfos().map((t) => cardOf(DEVICE_DEF, t));
       return {
         system: stableBlock("ask_planner"),
         message: (base, results, fix) => `${CONNECTOR_ADDENDUM}\n${DEVICE_ADDENDUM}\n${withConnectorContext(base, cards, [...earlier, ...results], fixLine(fix))}`,
@@ -308,6 +334,22 @@ export function deviceRuntime(profileLanguage?: () => Promise<string | undefined
     settle: async () => {},
   };
 }
+
+/** The short plan of a step no word of which pointed at an app (light.ts). A computer only, and only when there is something to tell of. */
+function lightPlan(req: AgentStepRequest, device: boolean, apps: ConnectorDef[], earlier: string[]): ConnectorPlan | null {
+  const head = onComputer(req.platform) ? lightHead({ device, apps }) : null;
+  return head && {
+    light: true,
+    system: stableBlock("ask_planner"),
+    message: (base, results, fix) => {
+      const got = [...earlier, ...results];
+      return `${head({ results: got.length > 0, fix: !!fix })}\n${withConnectorContext(base, [], got, fixLine(fix))}`;
+    },
+  };
+}
+
+/** Where Ask works the screen itself. A request that does not say where it is from is not taken for one. */
+const onComputer = (platform: string | undefined): boolean => platform === "mac" || platform === "win" || platform === "linux";
 
 /** Tailzu's own line for a USE to put right (validate.ts), first in <tools>: "fix: google-tasks.add_task — missing "title"". */
 const fixLine = (fix: string | undefined): string[] => (fix ? [`fix: ${fix}`] : []);
@@ -336,10 +378,12 @@ async function deviceUse(
   const w = wordsFor(await language());
   if (!offersDevice(DEVICE_DEF, opts)) return { kind: "stopped", message: w("dv.off") };
   const risk = deviceRisk(line.tool);
-  if (!risk) return { kind: "stopped", message: `${DEVICE_DEF.name} doesn't have an action called ${line.tool.slice(0, 40)}.`, code: "unknown_tool" };
+  // Nothing has run, and what is wrong is ours to say (names of ours, never the person's words): the planner puts it right once,
+  // as it does an app's call, and only a second miss is said to the person.
+  if (!risk) return { kind: "invalid", problems: `no such tool; there are ${DEVICE_TOOLS.map((t) => t.name).join(", ")}`, message: `${DEVICE_DEF.name} doesn't have an action called ${line.tool.slice(0, 40)}.` };
   if (risk !== "read" && !opts.allowWrite) return { kind: "stopped", message: w("dv.show"), code: "show_only" };
   const read = readDeviceArgs(line.tool, line.args);
-  if ("why" in read) return { kind: "stopped", message: `I couldn't use that: ${read.why}.`, code: "invalid_args" };
+  if ("why" in read) return { kind: "invalid", problems: read.why, message: `I couldn't use that: ${read.why}.` };
   return { kind: "device", tool: line.tool, args: read.args, risk, words: deviceWords(await language()) };
 }
 

@@ -23,9 +23,9 @@ const X0_APP = /\b(?:x0 ?bot|tailzu)\b/i;
 const X0_WORDS = new RegExp([
   String.raw`\bx ?0\b`, String.raw`\bx[ -]?zero\b`, String.raw`\bex[ -]?zero\b`, String.raw`\bxo ?bot\b`, String.raw`\bblip\b`,
   String.raw`\bkeyless ?bo(?:a)?rd\b`, String.raw`\bnudj\b`, String.raw`\bnomaz\b`, String.raw`\bxode\b`, String.raw`\bdictat\w*`,
-  String.raw`\bwords? (?:left|limit|quota)\b`, String.raw`\bmy (?:plan|subscription|account)\b`, String.raw`\bsign(?:ed)? (?:in|out)\b`,
-  String.raw`\blog(?:ged)? (?:in|out)\b`, String.raw`\blink (?:a|my|this) (?:computer|pc|laptop|mac)\b`, String.raw`\bqr\b`,
-  String.raw`\bwhat can you do\b`, String.raw`\bhow (?:do i|to) use you\b`, String.raw`\bwho are you\b`, String.raw`\byour (?:settings|app)\b`,
+  // Not "sign in", "my account" or "QR" by themselves: those are said of any site, and ten thousand characters about X0 Bot went with every
+  // step of a job on one. What it can do is asked of the list of abilities (abilities/list.ts), not of the guide.
+  String.raw`\bwords? (?:left|limit|quota)\b`, String.raw`\blink (?:a|my|this) (?:computer|pc|laptop|mac)\b`, String.raw`\bhow (?:do i|to) use you\b`, String.raw`\bwho are you\b`, String.raw`\byour (?:settings|app)\b`,
 ].join("|"), "i");
 
 /** Is this step about X0 Bot: its app in front, or its name or parts in what was said (this step's words and the run's)? */
