@@ -10,7 +10,7 @@ import type { BootstrapResponse } from "../../../shared/types/sdui.js";
 import { APP_KNOB_FLAGS, APP_KNOB_LABELS } from "./appKnobsData.js";
 import { KEYBOARD_KNOBS } from "./keyboardKnobsData.js";
 import { PULL_DUST_FLAGS, SMOOTH_FLAGS } from "./smoothFlags.js";
-import { DESKTOP_FLAGS } from "./desktopFlags.js";
+import { DESKTOP_FLAGS, WINDOWS_FLAGS } from "./desktopFlags.js";
 import { spacesOn } from "../botsBots/spacesSwitch.js";
 import { CALL_CATEGORIES, FOLLOW_CATEGORIES, PLAN_CATEGORIES, PLAN_CHANNELS } from "../botsBots/planKinds.js";
 import { callsOn, followOn, planOn } from "../botsBots/planSwitch.js";
@@ -122,10 +122,10 @@ export const PERM_CARD_LABELS: Record<string, string> = {
   "perm.motion.body": "X0 Bot is told only “driving” or “not driving”, never where. Next, your phone asks you.",
 };
 
-export function withAppKnobs<T extends Pick<BootstrapResponse, "labels" | "flags">>(boot: T, who: { userId?: string } = {}): T {
+export function withAppKnobs<T extends Pick<BootstrapResponse, "labels" | "flags">>(boot: T, who: { userId?: string; os?: string } = {}): T {
   const fill: Record<string, unknown> = {};
   // The tuned values (smoothFlags.ts, desktopFlags.ts) sit on top of the manifest's defaults; the bootstrap's own flags still win.
-  for (const [k, v] of Object.entries({ ...APP_KNOB_FLAGS, ...SMOOTH_FLAGS, ...PULL_DUST_FLAGS, ...DESKTOP_FLAGS })) if (!CATALOG_CONDITIONAL.has(k)) fill[k] = v;
+  for (const [k, v] of Object.entries({ ...APP_KNOB_FLAGS, ...SMOOTH_FLAGS, ...PULL_DUST_FLAGS, ...DESKTOP_FLAGS, ...(/^win/i.test(who.os ?? "") ? WINDOWS_FLAGS : {}) })) if (!CATALOG_CONDITIONAL.has(k)) fill[k] = v;
   // The offline card's colours read with the theme's as their fallback (OfflineScreen.tsx), so the manifest has
   // no value for them and the console could not see them. They are the same bootstrap's theme colours, as the
   // card would have used: listed, and nothing drawn differently until one is changed.

@@ -20,3 +20,17 @@ export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
   // people talking nearby for the next question with nothing on the screen to show it was listening; Blip is seen listening now.
   "desktop.agent.thread": true,
 };
+
+/**
+ * ON WINDOWS, WHAT ASK DRAWS IS SEEN. A drawing or a lesson (the board, agent/sketch.ts and lesson.ts) has a window of its own
+ * whose shape was its × alone, so that every other click went to the app below; on Windows a shape cuts away what is drawn
+ * outside it as well, so a person who asked for a star was shown a round × and nothing else. Without the shape the window lets
+ * every click through and takes them only while the pointer is on its ×, as on a Mac. Looked at on a real Windows screen by
+ * TAILZU-DESKTOP scripts/boardDraws.js. A window already open keeps the shape it was made with: it holds from the next start.
+ *
+ * Not on Linux, where a window that lets clicks through is never told where the pointer is: the tasks card, a surface too,
+ * would lose its buttons.
+ */
+export const WINDOWS_FLAGS: Readonly<Record<string, boolean>> = {
+  "desktop.surfaces.shape": false,
+};

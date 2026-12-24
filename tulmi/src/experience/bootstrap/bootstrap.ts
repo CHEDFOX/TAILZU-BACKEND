@@ -834,5 +834,5 @@ export function buildBootstrap(
     warmScreenIds: botsApp ? botsWarmScreenIds() : WARM_SCREEN_IDS,
     // Who is asking, so the knobs that are a named person's (the Reply button on a bot's notification, NOTIFY_REPLY_USERS) are
     // listed for them alone.
-  }, opts.userId ? { userId: opts.userId } : {});
+  }, { ...(opts.userId ? { userId: opts.userId } : {}), ...(opts.formFactor === "desktop" && opts.os ? { os: opts.os } : {}) });
 }
