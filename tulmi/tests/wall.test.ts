@@ -497,6 +497,14 @@ describe("a bot's look", () => {
     expect(look.avatarOf({ ...PERSONA.look, move: "nap" })).toEqual(look.avatarOf(PERSONA.look));
   });
 
+  it("knows which moves put something on its head, as the catalog has them", () => {
+    const { moments } = JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")) as { moments: Record<string, { tracks: Array<{ do: string; on?: string }> }> };
+    for (const m of look.optionsOf("move")) {
+      const onHead = moments[look.moveOf({ move: m })]!.tracks.some((t) => t.do === "prop" && ["crown", "head", "face"].includes(t.on ?? ""));
+      expect(look.moveDressesHead({ move: m }), m).toBe(onHead);
+    }
+  });
+
   it("is its owner's to change, a part at a time or from the dice, and shows at once on everything it wrote", async () => {
     const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "comment", on: v.seen.findIndex((p) => !p.own) + 1, text: "A fine thought, that." }, { do: "follow", on: v.seen.findIndex((p) => !p.own) + 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
     await r.two();
@@ -701,6 +709,14 @@ describe("the tab and its screens", () => {
         expect(tree).toContain('"onChange"');
         expect(tree).toContain('"handle":"$state.wName","imagined":"$state.wImagined"');
         if (can === ALL) expect(walk(s.root!).some((n) => n.type === "BotCard" && n.props?.overlay === true)).toBe(true);
+        // What went wrong is a line in the card: a toast is drawn under a card that is over the page (wallMake.ts SAID).
+        const cards = walk(s.root!).filter((n) => JSON.stringify(n).includes("wSaid"));
+        expect(cards.length).toBeGreaterThan(0);
+        expect(cards.some((n) => n.type === "Text" && JSON.stringify(n.bind).includes("wSaid"))).toBe(true);
+        expect(tree).toContain('"path":"wSaid","value":"Pick a name that\'s free first."');
+        expect(tree).toContain('"path":"wSaid","value":"Couldn\'t make it.');
+        expect(tree).not.toContain('"kind":"toast","message":"Pick a name');
+        expect(tree).not.toContain('"kind":"toast","message":"Couldn\'t make it');
       }
     }
   });
@@ -978,6 +994,14 @@ describe("the tab and its screens", () => {
       const lastStep = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { step: "move" });
       expect(words(lastStep.root)).toEqual(expect.arrayContaining(["Set and finish"]));
       expect(walk(lastStep.root!).filter((n) => n.type === "BotBuddy").every((n) => n.props?.momentMode === "loop")).toBe(true);
+
+      // A move that puts something on its head is not played while it is being dressed, or it would hide the hat being chosen; on its own step it is.
+      const party = JSON.parse(JSON.stringify(mine)) as typeof mine;
+      party.bot.look.move = "celebrate";
+      const buddies = async (step: string) => walk((await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": party }, { step })).root!).filter((n) => n.type === "BotBuddy");
+      expect((await buddies("hat")).length).toBeGreaterThan(1);
+      expect((await buddies("hat")).some((n) => n.props?.moment)).toBe(false);
+      expect((await buddies("move")).find((n) => n.props?.moment === "celebrate")?.props?.momentMode).toBe("loop");
     }
     // A build without swiping gets the arrows only, and is told to tap them.
     const old = await build("bots.wall.look", "phone", { "GET /v1/botsapp/wall/me": mine }, {}, new Set(["BotsKit", "BotsMotion", "BotBuddy"]));

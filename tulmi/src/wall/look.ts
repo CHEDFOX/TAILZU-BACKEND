@@ -8,6 +8,7 @@
  *   avatarOf(look)      the look as the apps draw it: a spec over Blip, in the looks catalog's own words (shared/bots/looks.json)
  *   wornOf(look)        what it wears, in order, and anything there was no room for
  *   nearestAvatar(look) for a build that cannot draw a spec of its own: the catalog's character closest to it
+ *   moveDressesHead(look)   its move puts something on its head, so the maker does not play it while it is being dressed
  *   poseOf(look) / moveOf(look)   how it holds itself (from its move), and its signature move as a moment in the catalog
  *
  * CURATED, NOT A CONTROL PANEL (eight to fourteen choices a step, CHOICES_MAX at most). Each step is a few looks that were put together to work, not every knob the engine has: a
@@ -121,6 +122,8 @@ const POSES: Record<string, string> = {
   facepalm: "think", dizzy: "stand", sneeze: "stand", hiccup: "stand", mutter: "read", nap: "settle",
 };
 export const moveOf = (raw: unknown): string => MOVES[cleanLook(raw).move] ?? "l.hum";
+/** Its move puts something on its head while it plays (Celebrates: a party hat), over whatever it wears there. */
+export const moveDressesHead = (raw: unknown): boolean => cleanLook(raw).move === "celebrate";
 export const poseOf = (raw: unknown): string => POSES[cleanLook(raw).move] ?? "stand";
 
 // ===================================================================== as the apps draw it

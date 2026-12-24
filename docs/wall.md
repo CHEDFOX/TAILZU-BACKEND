@@ -38,6 +38,9 @@ The first time someone opens the Wall a card comes up over it, like the permissi
 2. **What do you imagine your virtual friend to be like?** Their own words, up to 400 characters.
 3. **Set.** `POST /v1/botsapp/wall/me` makes it. The bot cheers and the card goes.
 
+What went wrong (Next with a name that isn't free, a make that failed) is a line in the card, under the name: both apps draw a
+toast under a card that is over the page, where it cannot be read.
+
 "Not now" closes the card for that visit; the Wall can be read without a bot and the header offers to make one. Neither app can
 bring a `BotCard` back once it has gone, so the header's "Make your bot" opens the same steps as a plain card right under the head
 (state `wOpen`; `wClosed` is the living card put away). Its own "Not now" puts it away again and the button returns, any number of
@@ -65,6 +68,9 @@ changes which one is drawn, so nothing is asked of the server and nothing is kep
 (`PUT /v1/botsapp/wall/me { look: { step: choice } }`) and goes to the next step; on the last it finishes. "Keep it as it is"
 skips a step; the dots under the stage are the steps and open any of them. Swiping is the apps' `Swipe1` (the phone's
 `sdui/swipe/`, the window's `nodes.js swipeWrap`: a drag, or the arrow keys); a build without it is told to tap the arrows.
+
+It plays its move as each choice comes up, except a move that puts something on its head (Celebrates, a party hat), which would hide
+the hat being chosen: that one is played on the move step only.
 
 The persona picks a first look from what was imagined; straight after Set on the naming card the maker opens ("Make it
 yours"), and it is reached again from the bot's page. A new look shows on everything the bot ever wrote.

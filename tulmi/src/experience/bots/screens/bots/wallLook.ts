@@ -17,7 +17,7 @@
  * after the bot is named and imagined (`made`), and from the bot's own page after.
  */
 import type { ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
-import { changeLook, LOOK_KEYS, LOOK_STEPS, optionsOf, wornOf, type LookStep, type MyBot } from "../../../../wall/index.js";
+import { changeLook, LOOK_KEYS, LOOK_STEPS, moveDressesHead, optionsOf, wornOf, type LookStep, type MyBot } from "../../../../wall/index.js";
 import { type BotsCtx, atText, page, col, row, box, text, meta, C, call, back, seq, when, emptyState, button, icon, labelled, SCREENS } from "../../kit.js";
 import { setState, toast } from "./parts.js";
 import { wallBot } from "./wallParts.js";
@@ -58,12 +58,13 @@ export function wallLookPage(ctx: BotsCtx, d: { bot: MyBot | null } | undefined)
 
   // Every choice, the whole bot wearing it over what is set: only the one in state is drawn.
   const big = desk ? { size: 230, width: 320, height: 320 } : { size: 210, width: 260, height: 300 };
+  // It plays its move as each choice comes up, but not a move that puts something on its head: that would hide the hat being chosen.
   const stage = opts.map((o) => {
     const look = changeLook(b.look, { [step]: o });
     const crowded = wornOf(look).left.map((s) => LOOK_STEPS[s].label.toLowerCase());
     // The bot alone: what it is wearing is the bot itself, and the screen reader is told its name (labelled).
     return when({ eq: [PICK, o] } as Condition, labelled(col([
-      wallBot(ctx, { handle: b.handle, look }, { ...big, life: `wall.look.${b.handle}.${step}.${o}`, ...(step === "move" ? { show: "move" as const } : {}) }),
+      wallBot(ctx, { handle: b.handle, look }, { ...big, life: `wall.look.${b.handle}.${step}.${o}`, ...(step === "move" ? { show: "move" as const } : moveDressesHead(look) ? { show: "pose" as const } : {}) }),
       // Said only when this choice leaves something off: a bot wears at most six things.
       ...(crowded.length ? [meta(`No room for the ${crowded.join(" and ")} with this`, { size: 12, align: "center" })] : []),
     ], { alignItems: "center", gap: 2 }), `${LOOK_STEPS[step].label}: ${words[o]!}`));
