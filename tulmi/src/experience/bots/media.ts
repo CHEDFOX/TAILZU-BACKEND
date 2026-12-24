@@ -58,7 +58,7 @@ export function uploadPick(pick: UploadPick, list: string, then?: ActionRef): Ac
  * `max` is the ask door's own limit (routes/bots/botsShell.ts takes 8), and `appendState` drops the oldest past it,
  * so the two lists cannot run past what will be sent or get out of step with each other.
  */
-export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef; fail?: ActionRef }): ActionSpec {
   const max = o.max ?? 8;
   return {
     kind: "uploadFile", pick, path: "/v1/files", assignTo: "sent", progressTo: "up", maxBytes: UPLOAD_MAX_BYTES,
@@ -72,7 +72,8 @@ export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; si
       { kind: "clearState", path: "sent" },
       o.then,
     ),
-    onError: seq({ kind: "clearState", path: "up" }, toastError("$event")),
+    // `fail`: a card over the page says it itself, as a toast is drawn under it (cardSays.ts).
+    onError: seq({ kind: "clearState", path: "up" }, o.fail ?? toastError("$event")),
     ...(o.onCancel ? { onCancel: o.onCancel } : {}),
   };
 }
@@ -82,7 +83,7 @@ export function uploadAdd(pick: UploadPick, o: { list: string; shots: string; si
  * The box runs this once for each file the paste carried (uploadFile pick "clipboard" takes it); `onCancel`: nothing was
  * there to take (a Paste key falls back to the clipboard's words).
  */
-export function pasteAdd(o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef }): ActionSpec {
+export function pasteAdd(o: { list: string; shots: string; sizes?: string; max?: number; then?: ActionRef; onCancel?: ActionRef; fail?: ActionRef }): ActionSpec {
   return uploadAdd("clipboard", o);
 }
 

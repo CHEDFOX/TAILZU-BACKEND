@@ -30,6 +30,7 @@ import {
   type BotsCtx, C, SCREENS, botCrowd, botLook, botStage, box, button, call, col, crowdSurprises, dottedButton, emptyState, grow, icon, labelled, meta,
   open, page, primaryButton, roamFor, row, sectionLabel, seq, statusMark, text, when, type PersonLookSpec,
 } from "../../kit.js";
+import type { CardSays } from "../../cardSays.js";
 import { said } from "../../said.js";
 import { A, clearState, enc, facesRow, facesWidth, field, ifFilled, iconButton, inputBox, isDesk, messagePerson, personMark, PREVIEW_STATE, refresh, shareLook, toast, type MailPreview, type Space } from "./parts.js";
 import { countDot, facesLine, plural, quietLinks } from "./spaceDetail.js";
@@ -191,23 +192,26 @@ function addPersonAction(username: string, q: string, after?: ActionRef): Action
 /**
  * A username field that lists, as it is typed, the usernames that start with it (GET .../people/search, from three letters): each
  * row its @name and Add. Submitting adds the name exactly as typed. `add` is what adding one does (Spaces' own by default; Xobe's
- * card says its own words, screens/bots/talkDoor.ts).
+ * card says its own words, screens/bots/talkDoor.ts). `says`: a card over the page says what went wrong in itself (cardSays.ts); its
+ * line is drawn right under the field.
  */
-export function personSearch(o: { q: string; found: string; placeholder: string; autoFocus?: boolean; after?: ActionRef; add?: (username: string) => ActionRef }): Node[] {
+export function personSearch(o: { q: string; found: string; placeholder: string; autoFocus?: boolean; after?: ActionRef; add?: (username: string) => ActionRef; says?: CardSays }): Node[] {
   const add = o.add ?? ((username: string) => addPersonAction(username, o.q, o.after));
   // A refusal (searched a lot this hour) says the server's words; an ordinary search says nothing.
-  const search = call("GET", `${A}/people/search?q=$state.${o.q}`, undefined, { assignTo: o.found, fail: said("Couldn't search right now. Type their whole username and tap Add.") });
-  const typed = ifFilled(o.q, add(`$state.${o.q}`), "Type their username first");
+  const press = (then: ActionRef): ActionRef => o.says ? o.says.fresh(then) : then;
+  const search = press(call("GET", `${A}/people/search?q=$state.${o.q}`, undefined, { assignTo: o.found, fail: (o.says?.sayWhy ?? said)("Couldn't search right now. Type their whole username and tap Add.") }));
+  const typed = press(ifFilled(o.q, add(`$state.${o.q}`), "Type their username first", o.says?.say));
   const hit = (i: number): Node => when({ all: [{ truthy: o.q }, { truthy: `${o.found}.people.${i}` }] }, row([
     box([icon("person", { size: 16, color: C.ink })], { width: 32, height: 32, borderRadius: 16, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
     text("", { size: 15, weight: 600, lineHeight: 20, lines: 1, bind: `${o.found}.people.${i}.username`, style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } }),
-    button("Add", add(`$state.${o.found}.people.${i}.username`), { kind: "secondary", size: "md" }),
+    button("Add", press(add(`$state.${o.found}.people.${i}.username`)), { kind: "secondary", size: "md" }),
   ], { gap: 10, minHeight: 48, paddingHorizontal: 4 }));
   return [
     row([
       box([inputBox([field(o.q, o.q, o.placeholder, { onSubmit: typed, onChange: search, extras: { kind: "email", maxLength: 21, ...(o.autoFocus ? { autoFocus: true } : {}) } })], { radius: 27 })], { flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       primaryButton("Add", typed, { size: "md" }),
     ], { gap: 8 }),
+    ...(o.says ? [o.says.line] : []),
     col(Array.from({ length: HITS }, (_, i) => hit(i)), { gap: 0 }),
   ];
 }

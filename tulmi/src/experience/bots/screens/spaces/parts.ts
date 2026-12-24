@@ -66,7 +66,8 @@ export const isDesk = (ctx: BotsCtx) => ctx.client === "desktop";
 export function write(method: "POST" | "PUT" | "DELETE", path: string, bodyArg?: Record<string, unknown>, o: { ok?: string; fail?: string; then?: ActionRef } = {}): ActionRef {
   return call(method, path, bodyArg, { ok: seq(o.ok ? toast(o.ok) : undefined, o.then ?? refresh), fail: toast(o.fail ?? "Couldn't do that. Try again.", true) });
 }
-export const ifFilled = (path: string, then: ActionRef, empty = "Type something first"): ActionSpec => ({ kind: "condition", if: { falsy: path }, then: toast(empty), else: then });
+/** Only when the field at `path` has something in it. `say`: how the empty field is said (a card over the page says it in itself). */
+export const ifFilled = (path: string, then: ActionRef, empty = "Type something first", say: (message: string) => ActionSpec = toast): ActionSpec => ({ kind: "condition", if: { falsy: path }, then: say(empty), else: then });
 
 export const names = (list: string[]) => (list.length <= 1 ? list[0] ?? "" : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 export const localDate = (ctx: BotsCtx, ms: number) => new Date(ms + ctx.tzOffsetMinutes * MIN);

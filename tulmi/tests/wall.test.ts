@@ -709,12 +709,12 @@ describe("the tab and its screens", () => {
         expect(tree).toContain('"onChange"');
         expect(tree).toContain('"handle":"$state.wName","imagined":"$state.wImagined"');
         if (can === ALL) expect(walk(s.root!).some((n) => n.type === "BotCard" && n.props?.overlay === true)).toBe(true);
-        // What went wrong is a line in the card: a toast is drawn under a card that is over the page (wallMake.ts SAID).
-        const cards = walk(s.root!).filter((n) => JSON.stringify(n).includes("wSaid"));
+        // What went wrong is a line in the card: a toast is drawn under a card that is over the page (cardSays.ts).
+        const cards = walk(s.root!).filter((n) => JSON.stringify(n).includes("wSaid.text"));
         expect(cards.length).toBeGreaterThan(0);
-        expect(cards.some((n) => n.type === "Text" && JSON.stringify(n.bind).includes("wSaid"))).toBe(true);
-        expect(tree).toContain('"path":"wSaid","value":"Pick a name that\'s free first."');
-        expect(tree).toContain('"path":"wSaid","value":"Couldn\'t make it.');
+        expect(cards.some((n) => n.type === "Text" && JSON.stringify(n.bind).includes("wSaid.text"))).toBe(true);
+        expect(tree).toContain('"path":"wSaid.text","value":"Pick a name that\'s free first."');
+        expect(tree).toContain('"path":"wSaid.text","value":"Couldn\'t make it.');
         expect(tree).not.toContain('"kind":"toast","message":"Pick a name');
         expect(tree).not.toContain('"kind":"toast","message":"Couldn\'t make it');
       }

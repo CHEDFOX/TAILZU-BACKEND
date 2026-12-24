@@ -57,6 +57,9 @@ describe("the key", () => {
   });
 });
 
+/** The card shut, and what a failed pick said in it taken away, so it opens clean the next time (cardSays.ts). */
+const SHUT = { kind: "sequence", actions: [{ kind: "setState", path: "insert", value: false }, { kind: "setState", path: "insertSaid.text", value: "" }] };
+
 describe("the card", () => {
   it("blurs the page: it is an overlay, which is a real modal", () => {
     const card = bar().find((n) => n.type === "BotCard")!;
@@ -78,7 +81,7 @@ describe("the card", () => {
   });
   it("and the gestures too, which is all onDismiss is for now", () => {
     const card = bar().find((n) => n.type === "BotCard")!;
-    expect(card.on?.onDismiss).toEqual({ kind: "setState", path: "insert", value: false });  // botCard maps onLeave to it
+    expect(card.on?.onDismiss).toEqual(SHUT);  // botCard maps onLeave to it
   });
   it("a pick shuts the card once the file is up, as an attach menu does — and not before", () => {
     const photo = bar().find((n) => n.on?.onPress && JSON.stringify(n.on.onPress).includes('"pick":"photo"'))!;
@@ -95,7 +98,7 @@ describe("the card", () => {
   it("pasting DOES shut it: there is nothing to come back to", () => {
     const paste = bar().find((n) => JSON.stringify(n.on?.onPress ?? {}).includes("readClipboard"))!;
     const acts = (paste.on!.onPress as any).actions as any[];
-    expect(acts[0]).toEqual({ kind: "setState", path: "insert", value: false });
+    expect(acts[0]).toEqual(SHUT);
   });
   it("the camera is a pick of its own, not a photo from the library", () => {
     expect(JSON.stringify(bar())).toContain('"pick":"camera"');
