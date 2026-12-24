@@ -64,7 +64,7 @@ export interface FeedTask {
   title: string;
   steps: Array<{ at: number; text: string }>;
   /** `risk` and `widget` (the asking bot's own short words): what the X0 widget reads to answer it in place (widgets/glance.ts). */
-  approval: { id: string; connector: string; preview: string; risk?: string; widget?: NeedsWords } | null;
+  approval: { id: string; connector: string; preview: string; risk?: string; widget?: NeedsWords; until?: number } | null;
   createdAt: number;
   updatedAt: number;
 }

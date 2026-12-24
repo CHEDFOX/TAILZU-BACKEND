@@ -62,6 +62,8 @@ import { orderCards, orderCardsOf } from "../sites/orderCard.js";
 import { drawable, historyReaders, unseenReaders } from "../sites/forYou.js";
 import { loadReaders, type Reader } from "../sites/data.js";
 import { loadTrace, UNSEEN_MOST } from "../sites/dossier.js";
+import type { ErrandView } from "../../../../errands/service.js";
+import { errandCard } from "./errandCard.js";
 import { loadResearchTurn, researchNodes, researchReader, withoutReader, type ResearchShown } from "../sites/research.js";
 import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
@@ -153,6 +155,8 @@ export interface TalkData {
   trace?: TraceReader[];
   /** The researched orders of the newest two turns that have one, by turn id (sites/research). */
   research?: Record<string, ResearchShown>;
+  /** The jobs X0 took on in these turns, by id (src/errands). Each is drawn under its newest turn only. */
+  errands?: Record<string, ErrandView>;
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -367,7 +371,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`path`), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -417,6 +421,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
     // and the links to finish in another app. A turn that kept its approvals draws them here, so the row that sends
     // the person to Activity to find them is left out; a turn from before they were kept still gets that row.
     ...turnActions(ctx, t),
+    ...(o.errand ? [errandCard(ctx, o.errand)] : []),
     ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
     answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
   ], { gap: 10 });
@@ -467,6 +472,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
   // The person's newest turn, on the phone: what they just sent, whose pictures this phone still has (sentFiles `underlay`).
   const lastMine = inThread(ctx) ? [...turns].reverse().find((t) => t.role === "me") : undefined;
   const out: Node[] = [];
+  const errandAt = new Map(turns.flatMap((t) => (t.did?.errand ? [[t.did.errand, t.id] as const] : [])));
   turns.forEach((t, i) => {
     // ONE CHAT, THROUGHOUT: a line where each session begins and where the day changes (parts.ts threadBreak).
     const line = threadBreak(ctx, turns[i - 1], t, { days: true });
@@ -474,6 +480,7 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
     out.push(talkTurn(ctx, t, {
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(t === lastMine ? { underlay: true } : {}),
+      ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand] } : {}),
     }));
   });
   return out;

@@ -71,7 +71,7 @@ export interface TaskLite {
   state: "running" | "waiting" | "done" | "failed" | "cancelled";
   title: string;
   /** Waiting for the person's yes: which app, which approval, what it would do. */
-  approval?: { id: string; connector: string; preview: string };
+  approval?: { id: string; connector: string; preview: string; risk?: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -248,11 +248,18 @@ function jobChoices(job: JobLite): Choice[] {
   ];
 }
 
+/** What to say once a yes was carried out (POST /v1/tasks/:id/approve, its answer kept at `said`). */
+export const approvedToast = (ok: string): ActionSpec => ({
+  kind: "condition", if: { falsy: "said.ok" }, then: { kind: "toast", message: "The app didn't take it, so nothing was done.", tone: "error" }, else: { kind: "toast", message: ok },
+});
+
 function taskChoices(task: TaskLite): Choice[] {
   const call = (verb: "approve" | "deny", ok: string): ActionSpec => ({
     kind: "callEndpoint", method: "POST", path: `/v1/tasks/${task.id}/${verb}`,
     ...(verb === "approve" ? { body: { approvalId: task.approval!.id } } : {}),
-    onSuccess: { kind: "sequence", actions: [{ kind: "toast", message: ok }, { kind: "refresh" }] },
+    // A yes that the app then refused answers 200 with ok false: it is never called done.
+    ...(verb === "approve" ? { assignTo: "said" } : {}),
+    onSuccess: { kind: "sequence", actions: [verb === "approve" ? approvedToast(ok) : { kind: "toast", message: ok }, { kind: "refresh" }] },
     onError: { kind: "toast", message: "Couldn't do that. Try again.", tone: "error" },
   });
   return [

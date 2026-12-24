@@ -32,7 +32,7 @@ import { SCREENS } from "../experience/bots/ids.js";
 import { phraseText, v, w, type Line, type Phrase } from "../experience/say.js";
 import { stageOf, taskBot, type FeedCall, type FeedEvent, type FeedFollow, type FeedJob, type FeedOpen, type FeedTask } from "../shell/feed.js";
 import { upiOf } from "../shell/parse.js";
-import { clock, DAY, dayKey, HOUR, MIN, startOfDay } from "./activityWhen.js";
+import { clock, DAY, dayKey, daySaid, HOUR, MIN, startOfDay } from "./activityWhen.js";
 import type { ChatTurn } from "./chat.js";
 import { needFromKey } from "./needs.js";
 import type { PersonLook } from "./personLook.js";
@@ -365,16 +365,21 @@ function jobRow(j: WorkJob, c: Ctx): Row {
 
 // ===================================================================== a connected app: a change made, or waiting for a yes
 
-/** A yes is good for this long (connectors/tasks.ts APPROVAL_TTL_MS): after it the app is not touched, whatever is pressed. */
+/** A yes is good for this long (connectors/tasks.ts APPROVAL_TTL_MS): after it the app is not touched, whatever is pressed. A job's card says its own time. */
 export const YES_MS = HOUR;
+export const yesUntil = (t: { updatedAt: number; approval?: { until?: number } | null }): number => t.approval?.until ?? t.updatedAt + YES_MS;
+/** When a yes is wanted by; one that is good into another day says which. */
+export const wantsBy = (until: number, now: number, tz: number): Line => [
+  w("Wants your yes by {time}", { time: clock(until, tz) }), ...(dayKey(until, tz) === dayKey(now, tz) ? [] : [daySaid(dayKey(until, tz), now, tz)]),
+];
 /** The step a request that nobody answered ends on (connectors/tasks.ts EXPIRED_STEP). */
 const EXPIRED = "That request expired before you answered";
 /**
  * Nobody answered in its hour. A list says so itself (connectors/tasks.ts list); the task read by its id, and one listed in the last seconds of the hour, still
  * say "waiting", so the hour is read here too.
  */
-export const ranOut = (t: { state: string; steps: FeedTask["steps"]; updatedAt: number }, now: number): boolean =>
-  (t.state === "waiting" ? now > t.updatedAt + YES_MS : t.state === "cancelled" && t.steps.at(-1)?.text === EXPIRED);
+export const ranOut = (t: { state: string; steps: FeedTask["steps"]; updatedAt: number; approval?: { until?: number } | null }, now: number): boolean =>
+  (t.state === "waiting" ? now > yesUntil(t) : t.state === "cancelled" && t.steps.at(-1)?.text === EXPIRED);
 /** The longest words a yes is taken for on a row: about four lines on a phone. More is read on its own page. */
 const HERE_MAX = 240;
 
@@ -499,11 +504,11 @@ function taskRow(t: FeedTask, c: Ctx): Row {
 
   if (t.state === "waiting") {
     if (!t.approval) return null;
-    const until = t.updatedAt + YES_MS;
+    const until = yesUntil(t);
     if (ranOut(t, c.now)) return half ?? { ...base, at: until, state: "failed", line: [w("Ran out of time"), ...app] };
     const here = t.approval.risk !== "pay" && readHere(words);
     return {
-      ...base, at: t.updatedAt, state: "needs", until, line: [w("Wants your yes by {time}", { time: clock(until, c.tz) }), ...app], open: page(SCREENS.approve, { task: t.id }),
+      ...base, at: t.updatedAt, state: "needs", until, line: [...wantsBy(until, c.now, c.tz), ...app], open: page(SCREENS.approve, { task: t.id }),
       ...(here ? { approval: t.approval.id, ...(change?.rest ? { ask: change.rest } : {}) } : {}),
       ...(here && onceOnly(t.approval) ? { once: true as const } : {}), ...(waited ? { app: waited[2]! } : {}),
     };

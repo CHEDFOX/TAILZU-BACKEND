@@ -57,6 +57,8 @@ export interface NotifySettings {
    */
   focusHold: boolean;
   driveWait: boolean;
+  /** Something they shared where X0 is sure of every thing goes on their days without asking, with Undo (botsBots/planCapture.ts). On unless they turn it off. */
+  addSure: boolean;
 }
 
 export interface YouSettings {
@@ -72,7 +74,7 @@ export const DEFAULT_SETTINGS: YouSettings = {
   stopAtLimit: false,
   notify: {
     done: "ping", summary: false, summaryAt: 21 * 60, quiet: false, quietFrom: 23 * 60, quietTo: 7 * 60, botsOff: [], calls: true,
-    follow: true, followTell: true, ringMax: 6, followFrom: [], phoneCall: false, focusHold: false, driveWait: false,
+    follow: true, followTell: true, ringMax: 6, followFrom: [], phoneCall: false, focusHold: false, driveWait: false, addSure: true,
   },
   privacy: { personalise: true },
 };
@@ -121,6 +123,7 @@ export function cleanSettings(raw: unknown): YouSettings {
       // Build 8.9.1's two holds (perms2): off unless the row was turned on, so an older row reads as off.
       focusHold: n.focusHold === true,
       driveWait: n.driveWait === true,
+      addSure: n.addSure !== false,
     },
     privacy: {
       personalise: p.personalise !== false,
@@ -175,7 +178,7 @@ export function applyPatch(cur: YouSettings, raw: unknown): Patched {
     if (n.done !== "quiet" && n.done !== "ping") return { ok: false, message: 'done is "quiet" or "ping".' };
     next.notify.done = n.done;
   }
-  for (const k of ["summary", "quiet", "calls", "follow", "followTell", "phoneCall", "focusHold", "driveWait"] as const) {
+  for (const k of ["summary", "quiet", "calls", "follow", "followTell", "phoneCall", "focusHold", "driveWait", "addSure"] as const) {
     if (n[k] !== undefined) {
       if (typeof n[k] !== "boolean") return { ok: false, message: `${k} is true or false.` };
       next.notify[k] = n[k] as boolean;

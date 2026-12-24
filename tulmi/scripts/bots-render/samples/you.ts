@@ -14,7 +14,7 @@ const RESETS = utc(2026, 11, 1) - IST * MIN;
 
 const settings = {
   monthLimitPaise: 50_000, stopAtLimit: true,
-  notify: { done: "quiet", summary: true, summaryAt: 1260, quiet: true, quietFrom: 1380, quietTo: 420, botsOff: ["keybot"], calls: true },
+  notify: { done: "quiet", summary: true, summaryAt: 1260, quiet: true, quietFrom: 1380, quietTo: 420, botsOff: ["keybot"], addSure: true, calls: true },
   privacy: {},
 };
 const byBot = [{ bot: "code", paise: 14_200 }, { bot: "keybot", paise: 1800 }, { bot: "plan", paise: 1500 }, { bot: "gym-bot", paise: 900 }];

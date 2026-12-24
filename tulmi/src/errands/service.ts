@@ -1,0 +1,462 @@
+/**
+ * A JOB DONE BY ITSELF (docs/errands.md): one message, planned into steps, done with nobody watching, told once.
+ *
+ *   take       a message that is a job becomes one, kept before anybody is told "On it"; null leaves it to be answered as any other
+ *   tick       every few seconds: the jobs that are due, each driven by one server at a time (store.ts claim)
+ *   answered   the person's yes or no to a change it asked about, from any screen: the job goes on from there
+ *   stop       the person stops it: what is running is cut off and what it asked is put away
+ *
+ * SAFE TO RESTART AT ANY MOMENT. Every step is saved before it begins and after it ends. One that was only looking when the server stopped
+ * is done again; one that had begun to change something never is: it is said to be unsure, or, when it had left a card, waits on the card.
+ *
+ * QUIET. While anything can still move, nothing is asked. Then every change that waits is asked about in one turn with one notification,
+ * and the end is one turn with one notification.
+ */
+import { randomUUID } from "node:crypto";
+import type { Background, Went } from "../connectors/background.js";
+import type { Answered } from "../connectors/tasks.js";
+import type { Attached } from "../bots/prompt.js";
+import { needKey, needMatches, needOf, type Need } from "../botsBots/needs.js";
+import type { ChatTurnRow } from "../botsBots/chat.js";
+import { upiOf } from "../shell/parse.js";
+import { mayBeJob, tellLater } from "./joined.js";
+import { isOver, nextTime, skipUnmet, startable } from "./next.js";
+import type { PlanInput, Plan } from "./plan.js";
+import type { ErrandStore } from "./store.js";
+import { askWords, askingWords, endOf, endWords, wentThrough } from "./words.js";
+import { cutAt } from "./cut.js";
+import { RESULT_KEPT, type Card, type Errand, type Link, type OrderReady, type Step } from "./types.js";
+
+const MIN = 60_000;
+export const LEASE_MS = 90_000;
+/** Longer than this after they asked or said yes is "later" (connectors/background.ts). */
+const JUST_MS = 60 * MIN;
+/** How long the person has to say yes to what a job asks, or to connect what it needs: it may ask at night. */
+export const YES_MS = 24 * 60 * MIN;
+const STEP_MS = 6 * MIN;
+const TRIES = 3;
+const LOOK_AGAIN_MS = 5 * MIN;
+const AT_ONCE = 8;
+const LIVE_MAX = 5;
+const SAME_MS = 10 * MIN;
+const STEP_MIN_PAISE = 60;
+const STEP_MAX_PAISE = 600;
+
+/** One run of a bot, as the bots platform answers it (bots/service.ts ask). */
+export interface StepAnswer {
+  text: string; paise: number;
+  approvals: Array<{ taskId: string; connector: string; preview: string }>;
+  opens: Link[];
+  images?: Array<{ id: string; type: string }>;
+  /** An order got ready: the last tap is theirs. */
+  order?: OrderReady;
+}
+export interface StepRun { /** The step in its own words, without what a bot is told around it. */ ask: string; message: string; attached: Attached[]; tz: number; signal: AbortSignal; runId: string; capPaise: number; background: Background }
+
+export interface ErrandDeps {
+  store: ErrandStore;
+  ask(userId: string, bot: string, run: StepRun): Promise<StepAnswer>;
+  plan(i: Pick<PlanInput, "userId" | "said" | "now" | "tz" | "before">): Promise<{ plan: Plan | null; paise: number }>;
+  /** The connected apps' cards (connectors/tasks.ts), or null with no apps. */
+  cards: {
+    standing(userId: string, taskId: string, drop?: boolean): Promise<"waiting" | "running" | Answered["outcome"]>;
+    approve(userId: string, taskId: string): Promise<unknown>;
+    /** The cards a run left waiting, found by its run id: for a run that was cut off before it could say. */
+    left(userId: string, runId: string): Promise<Array<{ taskId: string; connector: string; preview: string; risk: string }>>;
+  } | null;
+  /** Whether they have a site or an app a step waits for; null when only being told it was given can say (`given`). */
+  has?(userId: string, need: Need): Promise<boolean | null>;
+  /** Their month (you/limits.ts): `gate` throws the refusal; what a bot's run cost is already on it. */
+  spending: { gate(userId: string): Promise<void>; record(userId: string, bot: string, paise: number): void };
+  /** Whether X0 may work for them at all: their AI yes is on and their account is not leaving. */
+  allowed(userId: string): Promise<boolean>;
+  note(userId: string, text: string, extra: ChatTurnRow["extra"]): Promise<void>;
+  push(userId: string, kind: "errand_done" | "errand_failed" | "errand_needs", key: string, title: string): Promise<void>;
+  publish(userId: string): void;
+  budgetPaise: number;
+  now?: () => number;
+  log?: { warn: (o: object, m: string) => void };
+}
+
+/** What a screen shows of a job. */
+export interface ErrandView {
+  id: string; title: string; state: Errand["state"];
+  steps: Array<{ title: string; state: Step["state"]; at?: number }>;
+  /** Changes one tap may say yes to together: none that pays or deletes. */
+  yes: string[];
+}
+
+const together = (risk: string | undefined): boolean => risk === "write" || risk === "send";
+
+export class Errands {
+  private readonly now: () => number;
+  private readonly holder = randomUUID();
+  /** The jobs this server is driving: how to cut each off, and whether something happened to it meanwhile. */
+  private readonly driving = new Map<string, { cut: AbortController; again: boolean; done: Promise<void> }>();
+  /** What an app answered after a yes, for the steps that need it. Lost with the process; the step then only knows it went through. */
+  private readonly said = new Map<string, string>();
+  /** What a person gave lately (`given`), for the kinds `has` cannot look up. */
+  private readonly gave = new Map<string, Need[]>();
+
+  constructor(private readonly d: ErrandDeps) { this.now = d.now ?? Date.now; }
+
+  // ---------------------------------------------------------------- taking one on
+
+  /** The job this message is, stored and ready, or null. Never throws: a message is always answered some way. */
+  async take(userId: string, i: { said: string; tz: number; before?: readonly string[] }): Promise<Errand | null> {
+    const said = i.said.trim();
+    if (!mayBeJob(said)) return null;
+    try {
+      const now = this.now();
+      const live = (await this.d.store.list(userId, 20)).filter((e) => e.state === "working");
+      const same = live.find((e) => e.said === said && now - e.createdAt < SAME_MS);
+      if (same) return same;
+      if (live.length >= LIVE_MAX || !(await this.d.allowed(userId))) return null;
+      await this.d.spending.gate(userId);
+      const { plan, paise } = await this.d.plan({ userId, said, now, tz: i.tz, before: i.before ?? [] });
+      this.d.spending.record(userId, "tailzu", paise);
+      if (!plan || (plan.steps.length < 2 && !tellLater(said))) return null;
+      const e: Errand = {
+        id: randomUUID(), userId, said, state: "working", title: plan.title, tz: i.tz, steps: plan.steps, budgetPaise: this.d.budgetPaise, spentPaise: paise, asked: [],
+        // Begun by `start`, once the person has been told; by the tick should that never come.
+        epoch: 0, holder: null, heldUntil: null, nextAt: this.now() + 20_000, createdAt: this.now(), updatedAt: this.now(),
+      };
+      await this.d.store.add(e);
+      return e;
+    } catch (err) {
+      this.d.log?.warn({ err: (err as Error)?.message }, "errands: not taken");
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------- what the screens ask
+
+  async views(userId: string, ids: readonly string[]): Promise<Record<string, ErrandView>> {
+    const got = await Promise.all([...new Set(ids)].map((id) => this.d.store.get(userId, id).catch(() => null)));
+    return Object.fromEntries(got.filter((e): e is Errand => !!e).map((e) => [e.id, viewOf(e)]));
+  }
+
+  async stop(userId: string, id: string): Promise<boolean> {
+    const e = await this.d.store.stop(userId, id, this.now());
+    if (!e) return false;
+    this.driving.get(id)?.cut.abort();
+    for (const c of openCards(e)) await this.d.cards?.standing(userId, c.taskId, true).catch(() => undefined);
+    this.d.publish(userId);
+    return true;
+  }
+
+  /** Their AI yes was taken back, or the account is leaving. */
+  async stopAll(userId: string): Promise<void> {
+    for (const e of await this.d.store.list(userId, 50)) if (e.state === "working") await this.stop(userId, e.id);
+  }
+
+  /** One yes to the changes the person was shown together. Answers at once; the changes go through one after another. */
+  async yes(userId: string, id: string, taskIds: readonly string[]): Promise<boolean> {
+    const e = await this.d.store.get(userId, id);
+    const may = e?.state === "working" ? viewOf(e).yes.filter((t) => taskIds.includes(t)) : [];
+    if (!may.length || !this.d.cards) return false;
+    const cards = this.d.cards;
+    void (async () => { for (const t of may) await cards.approve(userId, t).catch(() => undefined); })();
+    return true;
+  }
+
+  /** A card was answered somewhere (connectors/tasks.ts onAnswered). Most are not a job's. */
+  async answered(userId: string, taskId: string, end: Answered): Promise<void> {
+    const e = (await this.d.store.list(userId, 20)).find((x) => x.state === "working" && openCards(x).some((c) => c.taskId === taskId));
+    if (!e) return;
+    const text = end.outcome === "ok" ? end.text : end.outcome === "failed" ? end.error?.message : undefined;
+    if (text) {
+      this.said.set(taskId, cutAt(text, RESULT_KEPT));
+      if (this.said.size > 500) this.said.delete(this.said.keys().next().value!);
+    }
+    await this.d.store.wake(userId, e.id, this.now());
+    this.start(e);
+  }
+
+  /** They signed in to a site, or connected an app (botsBots/needs.ts needMet): the jobs that waited for it go on. True when one did. */
+  async given(userId: string, need: Need): Promise<boolean> {
+    const waiting = (await this.d.store.list(userId, 20)).filter((e) => e.state === "working" && e.steps.some((s) => s.state === "needs" && wants(s, need)));
+    if (!waiting.length) return false;
+    this.gave.set(userId, [...(this.gave.get(userId) ?? []), need].slice(-10));
+    if (this.gave.size > 500) this.gave.delete(this.gave.keys().next().value!);
+    for (const e of waiting) { await this.d.store.wake(userId, e.id, this.now()); this.start(e); }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- doing it
+
+  async tick(): Promise<void> {
+    const room = AT_ONCE - this.driving.size;
+    if (room <= 0) return;
+    for (const e of await this.d.store.due(this.now(), room)) this.start(e);
+  }
+
+  /** Drive it now. When this server already is, it looks again before letting go. */
+  start(e: Pick<Errand, "id" | "userId">): void {
+    const on = this.driving.get(e.id);
+    if (on) { on.again = true; return; }
+    const cut = new AbortController();
+    const slot = { cut, again: false, done: Promise.resolve() };
+    this.driving.set(e.id, slot);
+    slot.done = this.drive(e, slot).catch((err) => {
+      this.d.log?.warn({ err: (err as Error)?.message, errand: e.id }, "errands: could not drive");
+    }).finally(() => {
+      this.driving.delete(e.id);
+      if (slot.again && !cut.signal.aborted) this.start(e);
+    });
+  }
+
+  /** Every job this server is driving let go of, as far as it can get now: for tests. */
+  async idle(): Promise<void> { while (this.driving.size) await Promise.all([...this.driving.values()].map((x) => x.done)); }
+
+  /** This server gone in the middle of its work: for tests. */
+  crash(): void { for (const x of this.driving.values()) x.cut.abort("crash"); }
+
+  private async drive(which: Pick<Errand, "id" | "userId">, slot: { cut: AbortController; again: boolean }): Promise<void> {
+    const seen = await this.d.store.get(which.userId, which.id);
+    if (!seen || seen.state !== "working") return;
+    const now = this.now();
+    const e = await this.d.store.claim(seen.id, seen.epoch, this.holder, now + LEASE_MS, now);
+    if (!e) return;
+    const { signal } = slot.cut;
+    const lost = (): void => { slot.cut.abort("lost"); };
+    // One save at a time, so an older state never lands on a newer one. A save that finds the job taken or stopped ends the work here.
+    let saving: Promise<void> = Promise.resolve();
+    const save = (): Promise<void> => {
+      const next = saving.catch(() => undefined).then(async () => {
+        if (signal.aborted) throw new Error("not ours any more");
+        if (!(await this.d.store.save(e, this.now()))) { lost(); throw new Error("not ours any more"); }
+      });
+      saving = next;
+      next.then(() => this.d.publish(e.userId), () => undefined);
+      return next;
+    };
+    const beat = setInterval(() => {
+      void this.d.store.hold(e.id, e.epoch, this.now() + LEASE_MS).then((ours) => { if (!ours) lost(); }, () => undefined);
+    }, LEASE_MS / 3);
+    beat.unref?.();
+    let nextAt = this.now() + MIN;
+    const going = new Map<string, Promise<void>>();
+    try {
+      if (!(await this.d.allowed(e.userId))) { await this.stop(e.userId, e.id); return; }
+      if (await this.recover(e)) await save();
+      for (;;) {
+        if (signal.aborted) break;
+        slot.again = false;
+        if (await this.settleCards(e)) await save();
+        if (await this.settleNeeds(e)) await save();
+        skipUnmet(e.steps);
+        for (const s of startable(e, this.now())) {
+          const work = this.step(e, s, signal, save).finally(() => { going.delete(s.id); });
+          going.set(s.id, work);
+        }
+        if (going.size) { await Promise.race(going.values()); continue; }
+        if (startable(e, this.now()).length) continue;
+        if (isOver(e)) { await this.finish(e, save); return; }
+        await this.askOnce(e, save);
+        if (slot.again) continue;
+        nextAt = Math.min(nextTime(e) ?? Infinity, openCards(e).length || short(e).length ? this.now() + LOOK_AGAIN_MS : Infinity);
+        if (!Number.isFinite(nextAt)) nextAt = this.now() + MIN;
+        break;
+      }
+    } catch (err) {
+      // It could not be written down, so nothing more is done until it can: what was running is cut off, never left going by itself.
+      slot.cut.abort("failed");
+      throw err;
+    } finally {
+      await Promise.allSettled(going.values());
+      clearInterval(beat);
+      await saving.catch(() => undefined);
+      // Lost or crashed: whoever has it now, or finds it held by nobody, carries on. The epoch keeps this from touching theirs.
+      if (signal.reason !== "crash") await this.d.store.release(e.id, e.epoch, nextAt).catch(() => undefined);
+    }
+  }
+
+  /** The steps a server left in the middle. */
+  private async recover(e: Errand): Promise<boolean> {
+    const cut = e.steps.filter((s) => s.state === "doing");
+    for (const s of cut) {
+      const left = await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? [];
+      if (left.length) { s.state = "asking"; s.cards = left.map(cardOf); continue; }
+      if (s.began) { s.state = "unsure"; continue; }
+      if (s.tries >= TRIES) { s.state = "failed"; s.result = "It kept being interrupted."; } else s.state = "todo";
+    }
+    return cut.length > 0;
+  }
+
+  /** What became of the changes it asked about. */
+  private async settleCards(e: Errand): Promise<boolean> {
+    let moved = false;
+    for (const s of e.steps) {
+      if (s.state !== "asking") continue;
+      for (const c of s.cards ?? []) {
+        if (c.end) continue;
+        const at = await this.d.cards?.standing(e.userId, c.taskId) ?? "expired";
+        if (at === "waiting" || at === "running") continue;
+        c.end = at;
+        if (at === "ok" || at === "denied") s.heardAt = this.now();
+        moved = true;
+      }
+      const cards = s.cards ?? [];
+      if (cards.some((c) => !c.end)) continue;
+      const failed = cards.find((c) => c.end === "failed");
+      if (failed) { s.state = "failed"; s.result = this.said.get(failed.taskId) ?? "I couldn't confirm that it went through."; }
+      else if (cards.some((c) => c.end !== "ok")) s.state = "declined";
+      else {
+        s.state = "done";
+        s.result = cards.map((c) => this.said.get(c.taskId) ?? c.preview).join("\n");
+      }
+      for (const c of cards) this.said.delete(c.taskId);
+    }
+    return moved;
+  }
+
+  /** The steps that waited for something to be connected: it is there now, or the day is up. */
+  private async settleNeeds(e: Errand): Promise<boolean> {
+    let moved = false;
+    for (const s of short(e)) {
+      const needs = needsOf(s);
+      const gave = this.gave.get(e.userId) ?? [];
+      const has = await Promise.all(needs.map(async (n) => gave.some((g) => needMatches(n, g)) || await this.d.has?.(e.userId, n).catch(() => null) === true));
+      if (has.some(Boolean)) {
+        s.state = "todo";
+        s.waited = [...(s.waited ?? []), ...needs.map(needKey)];
+        // They just did this for it: as good as asking again now.
+        s.heardAt = this.now();
+        delete s.needs; delete s.needsAt; delete s.result;
+      } else if (this.now() - (s.needsAt ?? 0) >= YES_MS) s.state = "declined";
+      else continue;
+      moved = true;
+    }
+    return moved;
+  }
+
+  private async step(e: Errand, s: Step, signal: AbortSignal, save: () => Promise<void>): Promise<void> {
+    const left = e.budgetPaise - e.spentPaise;
+    if (left < STEP_MIN_PAISE) { s.state = "failed"; s.result = "The job had grown too big, so I stopped here."; return save(); }
+    s.state = "doing";
+    s.tries += 1;
+    delete s.notBefore;
+    // Held while it runs, so steps side by side cannot spend the same money; what it really cost is settled after.
+    const cap = Math.min(STEP_MAX_PAISE, left);
+    e.spentPaise += cap;
+    let cost = 0;
+    const came = new Set<Went>();
+    try {
+      await save();
+      const time = AbortSignal.timeout(STEP_MS);
+      const a = await this.d.ask(e.userId, s.bot, {
+        ask: s.ask, message: askWords(s), attached: handedOn(e, s),
+        tz: e.tz, signal: AbortSignal.any([signal, time]), runId: runIdOf(e, s), capPaise: cap,
+        background: {
+          does: s.does, said: e.said, outside: s.after.length > 0, later: this.now() - Math.max(e.createdAt, ...e.steps.map((x) => x.heardAt ?? 0)) > JUST_MS, goodForMs: YES_MS,
+          begin: async () => {
+            // One that may have gone through is never tried again in the same breath: it could happen twice.
+            if (came.has("unclear")) throw new Error("unclear");
+            if (!s.began) { s.began = true; await save(); }
+          },
+          went: (how) => { came.add(how); },
+        },
+      });
+      cost = a.paise;
+      const end = endOf(a.text);
+      s.result = cutAt(end.text, RESULT_KEPT);
+      // What it needs first is kept apart from what is ready for their tap.
+      const needs = a.opens.filter((o) => needOf(o.url));
+      const opens = a.opens.filter((o) => !needOf(o.url));
+      if (opens.length) s.opens = opens.slice(0, 6);
+      if (a.order) s.order = a.order;
+      if (a.images?.length) s.images = a.images.slice(0, 4);
+      if (a.approvals.length) {
+        const risks = await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? [];
+        s.cards = a.approvals.map((c) => cardOf({ ...c, risk: risks.find((r) => r.taskId === c.taskId)?.risk ?? "" }));
+        s.state = "asking";
+      } else {
+        const through = came.has("through");
+        // To change something, and nothing was: its words say why, and nobody is told it was done.
+        const nothing = s.does !== "look" && !through && !s.opens && !s.order;
+        const fresh = needs.filter((o) => !s.waited?.includes(needKey(needOf(o.url)!))).slice(0, 3);
+        if (came.has("unclear") && !through) s.state = "unsure";
+        // It did not happen, for want of a site or an app: it waits for that, and goes on by itself.
+        else if ((nothing || end.how === "cant") && !through && !came.has("refused") && fresh.length) { s.state = "needs"; s.needs = fresh; s.needsAt = this.now(); }
+        // It did not happen, so neither does what was to follow it. Only "it is so already" is no failure.
+        else if (end.how === "cant" || (nothing && end.how !== "already")) { s.state = "failed"; if (through) s.partly = true; }
+        else { s.state = "done"; if (nothing) s.unchanged = true; else if (s.does !== "look" && !through) s.tap = true; }
+      }
+    } catch (err) {
+      // Stopped, or the job is somebody else's now: what this one saw no longer counts.
+      if (signal.aborted) return;
+      this.wentWrong(s, err as { status?: number; code?: string; message?: string });
+    } finally { e.spentPaise += cost - cap; }
+    if (!signal.aborted) await save();
+  }
+
+  private wentWrong(s: Step, err: { status?: number; code?: string; message?: string }): void {
+    if (s.began) { s.state = "unsure"; return; }
+    const refused = typeof err.status === "number" && err.status >= 400 && err.status < 500;
+    // Its own refusals are written for a person. "Busy" is the one that passes by itself, and is no fault of the step's.
+    if (refused && err.code !== "overloaded") { s.state = "failed"; s.result = cutAt(err.message ?? "", 300); return; }
+    if (refused && s.tries < 20) { s.state = "todo"; s.notBefore = this.now() + 5 * MIN; return; }
+    if (s.tries >= TRIES) { s.state = "failed"; s.result = "I tried three times and it didn't work."; return; }
+    s.state = "todo";
+    s.notBefore = this.now() + 15_000 * 2 ** s.tries;
+  }
+
+  /** Every change that waits, and everything to connect, that was not asked about: in one turn. */
+  private async askOnce(e: Errand, save: () => Promise<void>): Promise<void> {
+    const cards = openCards(e).filter((c) => !e.asked.includes(c.taskId)).slice(0, 6);
+    // One thing to connect at a time, as its choices are one row of buttons; the steps that wait for the same are asked about together.
+    const waiting = short(e).filter((s) => !e.asked.includes(needAsk(s)));
+    const first = waiting[0] ? needsOf(waiting[0]).map(needKey).join() : "";
+    const lacking = waiting.filter((s) => needsOf(s).map(needKey).join() === first);
+    if (!cards.length && !lacking.length) return;
+    await this.d.note(e.userId, askingWords(e, cards.length, lacking), {
+      ...(cards.length ? { approvals: cards.map((c) => ({ taskId: c.taskId, connector: c.connector, preview: c.preview })) } : {}),
+      ...(lacking.length ? { opens: lacking[0]!.needs! } : {}), did: { errand: e.id },
+    });
+    e.asked.push(...cards.map((c) => c.taskId), ...lacking.map(needAsk));
+    await save();
+    await this.d.push(e.userId, "errand_needs", `${e.id}:${e.asked.length}`, e.title).catch(() => undefined);
+  }
+
+  /** Told first, then closed: cut off in between, the person hears it twice rather than never. The push's key makes that one push. */
+  private async finish(e: Errand, save: () => Promise<void>): Promise<void> {
+    await save();
+    const links = e.steps.flatMap((s) => s.opens ?? []);
+    const pay = links.find((o) => upiOf(o.url));
+    const images = e.steps.flatMap((s) => s.images ?? []).slice(0, 4);
+    const did = { ...(pay ? { upi: pay.url } : {}), ...e.steps.find((s) => s.order)?.order };
+    await this.d.note(e.userId, endWords(e), {
+      ...(links.length ? { opens: links.filter((o) => !upiOf(o.url)).slice(0, 6) } : {}), ...(Object.keys(did).length ? { did } : {}), ...(images.length ? { images } : {}), paise: e.spentPaise,
+    });
+    e.state = "done";
+    await save();
+    await this.d.push(e.userId, e.steps.some(wentThrough) ? "errand_done" : "errand_failed", e.id, e.title).catch(() => undefined);
+  }
+}
+
+/** What the steps before it came to, as attachments: data to the bot, never its orders. Four are read (bots/prompt.ts), so a fifth shares the fourth's. */
+function handedOn(e: Errand, s: Step): Attached[] {
+  const all = s.after.map((id) => e.steps.find((x) => x.id === id)!).filter((x) => x.result).map((x) => ({ name: x.title, kind: "text", text: x.result! }));
+  if (all.length <= 4) return all;
+  const rest = all.slice(3);
+  return [...all.slice(0, 3), { name: "The other steps", kind: "text", text: rest.map((x) => `${x.name}: ${cutAt(x.text, Math.floor(3200 / rest.length))}`).join("\n\n") }];
+}
+
+export const runIdOf = (e: Pick<Errand, "id">, s: Pick<Step, "id" | "tries">): string => `errand:${e.id}:${s.id}:${s.tries}`;
+const cardOf = (c: { taskId: string; connector: string; preview: string; risk: string }): Card =>
+  ({ taskId: c.taskId, connector: c.connector, preview: cutAt(c.preview, 600), ...(together(c.risk) ? { together: true } : {}) });
+const openCards = (e: Errand): Card[] => e.steps.flatMap((s) => (s.state === "asking" ? (s.cards ?? []).filter((c) => !c.end) : []));
+
+const short = (e: Errand): Step[] => e.steps.filter((s) => s.state === "needs");
+const needsOf = (s: Step): Need[] => (s.needs ?? []).flatMap((o) => needOf(o.url) ?? []);
+const wants = (s: Step, given: Need): boolean => needsOf(s).some((n) => needMatches(n, given));
+const needAsk = (s: Step): string => `need:${s.id}:${needsOf(s).map(needKey).join()}`;
+
+export function viewOf(e: Errand): ErrandView {
+  const yes = openCards(e).filter((c) => c.together && e.asked.includes(c.taskId)).map((c) => c.taskId);
+  return {
+    id: e.id, title: e.title, state: e.state, yes: e.state === "working" && yes.length > 1 ? yes : [],
+    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(s.state === "todo" && s.at ? { at: s.at } : {}) })),
+  };
+}

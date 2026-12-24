@@ -13,12 +13,12 @@
  */
 
 /** What can be missing. Adding one: a kind here, its screen (parts.ts needAction), and `needMet` where it is saved. */
-export const NEED_KINDS = ["github", "birth", "birth_person", "mail_setup", "app"] as const;
+export const NEED_KINDS = ["github", "birth", "birth_person", "mail_setup", "app", "site"] as const;
 export type NeedKind = (typeof NEED_KINDS)[number];
 
 export interface Need {
   kind: NeedKind;
-  /** Which one, where it matters: the connector's id for `app`, the person's ref ("p:<id>") for `birth_person`. */
+  /** Which one, where it matters: the connector's id for `app`, the person's ref ("p:<id>") for `birth_person`, the host for `site`. */
   ref?: string;
 }
 

@@ -29,6 +29,7 @@
  */
 import { computerTask } from "../../computer/intent.js";
 import { computerTasks } from "../../computer/index.js";
+import { TAKEN, type Errands } from "../../errands/index.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError, type Bots } from "../../bots/index.js";
@@ -55,7 +56,7 @@ import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
 import type { Book } from "../../book/index.js";
 import type { OrderOption } from "../../sites/history/types.js";
-import { orderToken } from "../../sites/history/token.js";
+import { orderDid } from "../../sites/history/token.js";
 import { readOrderAsk } from "../../sites/history/ask.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
@@ -93,6 +94,8 @@ export interface TalkRoutesParts {
    * road for money, and every such message goes through the door, where a built-in bot has the book's tools only when the book is on.
    */
   book?: () => Book | null;
+  /** THE JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md). Null, or absent: a message of several parts goes through the door like any other. */
+  errands?: () => Errands | null;
 }
 
 /**
@@ -125,7 +128,8 @@ export type TalkPictures = PicturePort;
 /** Who answers with a picture: the cinema bot, as itself. */
 const PICTURE_BY: TurnBy = { slug: "cinema", name: "Kutt", color: botLook("cinema").color };
 /** Talk's own answer for a task handed to the computer (src/computer). */
-const COMPUTER_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
+/** Talk itself, for a job it took on (src/errands) and for what goes to the computer. */
+const OWN_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
 
 /** How much of a turn the door is told: enough to know what was asked and answered, never the whole of a long answer. */
 const TOLD_CHARS = 500;
@@ -149,8 +153,9 @@ export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string
   const out: Array<{ said: string; by?: string; answer?: string }> = [];
   before.forEach((me, i) => {
     if (me.role !== "me" || !me.text.trim()) return;
-    const next = before[i + 1];
-    const bot = next?.role === "bot" ? next : undefined;
+    // The newest thing a bot said before they spoke again: a job they gave first says "On it", and its answer comes later.
+    let bot: ChatTurn | undefined;
+    for (let k = i + 1; before[k]?.role === "bot"; k += 1) if (before[k]!.text.trim() || !bot) bot = before[k];
     const by = bot?.by?.slug && BOT_SLUG.test(bot.by.slug) && bot.by.slug.length <= 40 ? bot.by.slug : "";
     const answer = bot?.text.replace(/\s+/g, " ").trim().slice(0, TOLD_CHARS) ?? "";
     out.push({ said: me.text.slice(0, TOLD_CHARS), ...(by ? { by } : {}), ...(answer ? { answer } : {}) });
@@ -258,7 +263,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // `start`: these go back to the chat's very first turn, so there is nothing earlier to scroll back to.
       const start = turns.length < limit;
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
-      return reply.send({ turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
+      const jobs = turns.slice(-TURNS).flatMap((t) => (t.did?.errand ? [t.did.errand] : [])).slice(-8);
+      const errands = jobs.length ? await parts.errands?.()?.views(s.user.id, jobs) : undefined;
+      return reply.send({ ...(errands ? { errands } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -370,8 +377,20 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           : made.online
             ? `On it. Your computer's on, so I'm starting “${pcGoal}” there now. You've got a few seconds to stop me on the screen.`
             : `Your computer's off. The moment it's on I'll ask you there, then I'll do “${pcGoal}”. I'll tell you here when it's done.`;
-        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text, by: COMPUTER_BY, ...(session ? { session } : {}) });
-        return reply.send(answer({ turns, shell: { bot: COMPUTER_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text, by: OWN_BY, ...(session ? { session } : {}) });
+        return reply.send(answer({ turns, shell: { bot: OWN_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
+      }
+
+      // A JOB OF SEVERAL PARTS ("find a dentist near me, book Friday and add it to my calendar"): planned, done in the background, and
+      // told about once (src/errands). Kept before "On it" is said; anything it does not take is answered below as it always was.
+      const errands = !files.length && !asker && !read.forName && !read.command && read.by === "any" ? parts.errands?.() ?? null : null;
+      const job = errands ? await errands.take(s.user.id, {
+        said: read.message || said, tz: tzOf(b), before: before.filter((t) => t.role === "me" && t.text.trim()).map((t) => t.text),
+      }) : null;
+      if (errands && job) {
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text: TAKEN, by: OWN_BY, did: { errand: job.id }, ...(session ? { session } : {}) });
+        errands.start(job);
+        return reply.send(answer({ turns, shell: { bot: OWN_BY, text: TAKEN }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
       }
 
       // A PICTURE, ASKED FOR: made by the picture engine and kept as the cinema bot's answer, with the picture on its turn.
@@ -449,8 +468,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           }
         }
         if (plan) {
-          const did: TurnDid = plan.research ? { research: plan.research }
-            : plan.wait ? { orderWait: `${plan.wait.site}|${plan.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` } : { order: orderToken(plan.options) };
+          const did: TurnDid = orderDid(plan);
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
             said, text: plan.line, by: ORDER_BY, did,
             ...(read.forName ? { forName: read.forName } : {}),
@@ -548,7 +566,7 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
   };
 }
 
-export { talkName };
+export { talkName, OWN_BY };
 
 /** What the bot is told when a photo or a file came with no words: the file is the question. */
 export function filesLine(files: readonly TurnFile[]): string {

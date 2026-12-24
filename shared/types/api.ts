@@ -1187,6 +1187,8 @@ export interface AgentApproval {
   risk: "read" | "write" | "send" | "destructive" | "pay";
   /** The exact text, recipient or target, in plain words. */
   preview: string;
+  /** Until when a yes is still a yes, for a change a job X0 does by itself asks for; an hour after it was asked when absent. */
+  until?: number;
 }
 
 /** One app in GET /v1/connectors. */

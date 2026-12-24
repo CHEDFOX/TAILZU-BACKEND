@@ -3,6 +3,7 @@
  * drawn again, and still says what it said.
  *
  *   orderToken(options)   the options as the turn keeps them: JSON, capped
+ *   orderDid(plan)        what Talk's planner found, as its turn keeps it: the options, a site being read first, or a thing being looked into
  *   readOrderToken(raw)   the options read back, checked again: a kept row is data too, and a card opens a real site
  *
  * Every address is checked on the way back out: https, on a site this server allows, and the site the option names. An
@@ -11,6 +12,7 @@
 import { siteAllowed } from "../gate.js";
 import { safeImage } from "./pictures.js";
 import type { OrderItem, OrderOption } from "./types.js";
+import type { TurnDid } from "../../botsBots/chat.js";
 
 export const ORDER_TOKEN_MAX = 3000;
 const OPTIONS_KEPT = 3, ITEMS_KEPT = 8;
@@ -33,6 +35,12 @@ export function orderToken(options: readonly OrderOption[]): string {
     if (s.length <= ORDER_TOKEN_MAX) return s;
   }
   return "";
+}
+
+export function orderDid(p: { options: readonly OrderOption[]; wait?: { site: string; words: string }; research?: string }): Pick<TurnDid, "order" | "orderWait" | "research"> {
+  if (p.research) return { research: p.research };
+  if (p.wait) return { orderWait: `${p.wait.site}|${p.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` };
+  return { order: orderToken(p.options) };
 }
 
 /** A site's host and the address are one site: the address is on it or one of its subdomains. */

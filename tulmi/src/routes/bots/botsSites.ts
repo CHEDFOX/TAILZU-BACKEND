@@ -59,7 +59,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { SitesView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
-import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, watchLimits } from "../../sites/gate.js";
+import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, siteOf, watchLimits } from "../../sites/gate.js";
+import { needMet } from "../../botsBots/needs.js";
 import { fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
 import { suggestedSites } from "../../sites/catalog.js";
 import { countryParam } from "../../sites/region.js";
@@ -186,6 +187,8 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     await o.sites.connectedOnPhone(user.id, site, str(b.who, 60) || undefined);
     // Its logo, for Connected apps, looked for now so it is there when they get back to it.
     void warmSiteIcons([site]);
+    // An ask in Talk, or a job, that waited for it goes on by itself (botsBots/needs.ts).
+    needMet(user.id, { kind: "site", ref: siteOf(site) });
     return { view: await view(user.id) };
   }));
 

@@ -53,6 +53,7 @@ const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
+const { ErrandPlanReply } = await import("../src/errands/plan.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
 const { WallMindReply } = await import("../src/wall/think.js");
@@ -331,6 +332,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_pick: 809, // 736 measured
   thread_read: 845, // 769 measured
   bot_brief: 800,
+  errand_plan: 2200,
   wall_persona: 1830,
   wall_learn: 1320,
   wall_mind: 3030, // thinks before it acts, answers comments, and follows back, writes to other bots and makes groups
@@ -479,6 +481,7 @@ describe("the contracts say what the parsers read", () => {
     ["bot_pick", BotPickReply],
     ["thread_read", ThreadReadReply],
     ["bot_brief", BotBriefReply],
+    ["errand_plan", ErrandPlanReply],
     ["wall_persona", WallPersonaReply],
     ["wall_learn", WallLearnReply],
     ["wall_mind", WallMindReply],

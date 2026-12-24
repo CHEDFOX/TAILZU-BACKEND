@@ -48,7 +48,7 @@ import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
 import { memoryFor, recentTurnsOf } from "./memory.js";
 import { Meter } from "./meter.js";
-import { runBot } from "./run.js";
+import { runBot, type RunRequest } from "./run.js";
 import type { BotPorts } from "./ports.js";
 import { botUserMessage, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
 import { buildTools, newRecord, type ToolKit } from "./tools.js";
@@ -150,6 +150,13 @@ export interface AskInput {
   draw?: boolean;
   /** Talk: the bot may use every app the person connected, and knows their signed-in sites (run.ts everyApp). */
   everyApp?: boolean;
+  /**
+   * A step of a background job (src/errands): what it may do, and what it may cost. The job has a budget of its own, so the step takes
+   * nothing from what the bot may spend talking to them today; the person's month still holds it (you/limits.ts).
+   */
+  work?: NonNullable<RunRequest["work"]> & { capPaise: number };
+  /** Their offset from UTC, in minutes, for work done when no request says it. */
+  tz?: number;
   /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on the reasoning tier. */
   deep?: boolean;
 }
@@ -671,7 +678,8 @@ export class Bots {
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
       ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}),
-      ...(i.deep ? { deep: true } : {}),
+      ...(i.deep ? { deep: true } : {}), ...(i.tz !== undefined ? { tzOffsetMinutes: i.tz } : {}),
+      ...(i.work ? { work: { runId: i.work.runId, background: i.work.background } } : {}),
     };
   }
 
@@ -710,14 +718,14 @@ export class Bots {
     const ran = expand(await this.store.listCommands(userId, def.id), message);
     if (ran) message = ran.message;
     // A call asks no day budget and adds nothing to one: it is never stopped for money. Everything else is held to its day as before.
-    const left = input.call ? CALL_RUN_PAISE : this.dailyLeft(userId, def);
+    const left = input.call ? CALL_RUN_PAISE : input.work ? input.work.capPaise : this.dailyLeft(userId, def);
     if (left <= 0) throw new BotError("bot_daily_limit", `${def.name} has used its budget for today. It starts again tomorrow, or you can raise it in the bot's settings.`, 429);
     const answer = await runBot(this.runDeps(), {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
-      capPaise: input.call ? CALL_RUN_PAISE : Math.min(def.budgets.perRequestPaise, left), ...this.rest(input),
+      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left : Math.min(def.budgets.perRequestPaise, left), ...this.rest(input),
     });
-    if (!input.call) this.daily.add(`${userId}|${def.id}`, answer.paise);
+    if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
     return answer;
   }
 

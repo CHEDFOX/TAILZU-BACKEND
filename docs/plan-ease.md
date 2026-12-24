@@ -246,6 +246,12 @@ Each later step adds entries to lists. No existing line changes:
   It becomes "Added 3 things · Undo" for 10 seconds. Add all makes events (all day when there is no time), to-dos, bills with their amount,
   and "before" steps as to-dos. A row given to a family member (its sheet: title, day, time, who) goes to them as a space task.
   Everything carries `capture_id`, so Undo and "Take out all from the circular" take out the lot.
+- **Added without asking.** Something they shared where every thing found is sure (0.7 or more) and has its day is added at once: the
+  card says "Added 3 things from the school circular", with Undo for as long as it is there. Anything else asks as above, all of it: one
+  thing unsure or with no day, a bill with a link to pay by (a false one looks just like it), a thing for somebody else, a meeting's
+  notes, and anything read by the rules alone. When they had left the share screen it is one push with nothing to answer, or one line in
+  the evening note. "Add it for me" in What pings you turns it off (`you/settings.ts addSure`, on by default). Adding takes the card
+  first, so two taps at once, or a tap while it adds by itself, add once.
 - **Left alone.** A card read after the person left the share screen gets one push, "Read the school circular: 4 things" [Add all]
   [Look]. It becomes a Needs-you card, comes once in the evening note, and goes after 7 days.
 - **Consent and money.** Nothing is sent before the person's yes. Every call goes through the gate and runs as them. Without the yes,

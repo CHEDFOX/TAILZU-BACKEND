@@ -1,0 +1,110 @@
+/**
+ * JOBS X0 DOES BY ITSELF (docs/errands.md).
+ *
+ *   joined.ts     could this message be a job? free, off the words
+ *   plan.ts       the message into steps (role errand_plan)
+ *   next.ts       what may go now, side by side or one at a time
+ *   service.ts    Errands: take, drive, ask once, tell once, stop
+ *   store.ts      the table (migration 0145)
+ *   words.ts      what is said, built from what each step came to
+ *   pushKinds.ts  its notifications
+ *
+ *   createErrands(o)       the service over the bots platform, or null while ERRANDS or the bots platform is off
+ *   startErrands(e, log)   every ten seconds: the jobs that are due. Returns the stop
+ */
+import { getConfig } from "../config.js";
+import type { Bots } from "../bots/index.js";
+import type { CallFn } from "../code/work/model.js";
+import { BRIEF } from "../bots/door.js";
+import type { BotSites } from "../bots/ports.js";
+import type { TalkOrders } from "../routes/bots/botsTalk.js";
+import { orderDid } from "../sites/history/token.js";
+import type { BotChat, TurnBy } from "../botsBots/chat.js";
+import { lockSafe } from "../botsBots/planSafe.js";
+import type { Connectors } from "../connectors/index.js";
+import { aiAllowedFor, asPerson } from "../privacy/aiGate.js";
+import { isLeaving } from "../you/deletion.js";
+import { Errands, type ErrandDeps } from "./service.js";
+import { planErrand } from "./plan.js";
+import { errandStore, type ErrandStore } from "./store.js";
+
+export { Errands, viewOf, type ErrandView } from "./service.js";
+export { TAKEN } from "./words.js";
+
+const TICK_MS = 10_000;
+const TALK = "talk";
+
+export interface ErrandsOptions {
+  bots: Bots | null;
+  connectors: Connectors | null;
+  chat: BotChat | null;
+  by: TurnBy;
+  spending: ErrandDeps["spending"];
+  /** Talk's orders and the person's sites, asked for at each step: the server builds them after this. */
+  orders?: () => TalkOrders | null;
+  sites?: () => BotSites | null;
+  push: (userId: string, msg: { kind: string; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
+  publish: (userId: string, topics: string[]) => void;
+  store?: ErrandStore;
+  /** The planner's model; the gateway's unless given. */
+  call?: CallFn;
+  log?: { warn: (o: object, m: string) => void };
+}
+
+export function createErrands(o: ErrandsOptions): Errands | null {
+  const c = getConfig();
+  const { bots, chat, connectors } = o;
+  if (!c.ERRANDS || !bots || !chat) return null;
+  const tasks = connectors?.tasks ?? null;
+  const errands = new Errands({
+    store: o.store ?? errandStore(),
+    // Everything a step does is the person's, so what they allowed (their AI yes, their month) holds it as if they had asked just now.
+    ask: (userId, bot, r) => asPerson(userId, async () => {
+      // Something to order or buy: the same card Talk makes, from the sites they are signed in to. The last tap stays theirs.
+      const card = r.background.does === "change" ? await o.orders?.()?.plan(userId, r.ask, r.tz, { phone: true }).catch(() => null) ?? null : null;
+      if (card) return { text: card.line, paise: 0, approvals: [], opens: [], order: orderDid(card) };
+      return bots.ask(userId, bot, {
+      message: r.message, attached: r.attached, tz: r.tz, signal: r.signal, pickedBy: "rules", fresh: true, everyApp: true,
+      ctx: { attachments: [], recent: [], mode: "text" }, work: { runId: r.runId, capPaise: r.capPaise, background: r.background },
+      });
+    }),
+    has: async (userId, need) => {
+      if (need.kind === "site" && need.ref) return (await o.sites?.()?.snapshot(userId))?.logins.some((l) => l.site === need.ref && !l.needsSignIn) ?? null;
+      if (need.kind === "app" && need.ref && connectors) return !!(await connectors.store.getConnection(userId, need.ref))?.tokensEnc;
+      return null;
+    },
+    plan: async (i) => {
+      const [mine, apps] = await Promise.all([
+        bots.list(i.userId),
+        connectors ? connectedNames(connectors, i.userId) : [],
+      ]);
+      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, apps, bots: mine.map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) }));
+    },
+    cards: tasks ? {
+      standing: (userId, taskId, drop) => tasks.standing(userId, taskId, drop),
+      approve: (userId, taskId) => tasks.approve(userId, taskId),
+      left: (userId, runId) => tasks.leftBy(userId, runId),
+    } : null,
+    spending: o.spending,
+    allowed: async (userId) => (await aiAllowedFor(userId)) && !(await isLeaving(userId)),
+    note: (userId, text, extra) => chat.note(userId, TALK, text, { quiet: true, extra: { by: o.by, ...extra } }),
+    push: async (userId, kind, key, title) => { await o.push(userId, { kind, key, vars: { title: lockSafe(title) }, data: { slug: TALK } }); },
+    publish: (userId) => o.publish(userId, [`bot:${TALK}`, "home", "activity"]),
+    budgetPaise: c.ERRAND_PAISE,
+    ...(o.log ? { log: o.log } : {}),
+  });
+  tasks?.onAnswered((userId, taskId, end) => errands.answered(userId, taskId, end));
+  return errands;
+}
+
+async function connectedNames(c: Connectors, userId: string): Promise<string[]> {
+  const rows = await Promise.all(c.hub.catalog.filter((d) => !d.hidden && d.kind !== "device" && d.auth !== "none")
+    .map(async (d) => ((await c.store.getConnection(userId, d.id).catch(() => null))?.tokensEnc ? d.name : "")));
+  return rows.filter(Boolean);
+}
+
+export function startErrands(e: Errands, log?: { warn: (o: object, m: string) => void }): () => void {
+  const timer = setInterval(() => { void e.tick().catch((err) => log?.warn({ err: (err as Error)?.message }, "errands: tick")); }, TICK_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}

@@ -120,6 +120,12 @@ describe("a change in a connected app", () => {
     const gone = at(N - 2 * H);
     expect([gone.state, lineText(gone.line), gone.at]).toEqual(["failed", "Ran out of time · Gmail", N - H]);
   });
+  it("one a job asks for is good for as long as its card says, and past midnight the day is said", () => {
+    const at = (until: number, updatedAt: number) => one({ tasks: [task({ state: "waiting", approval: { id: "a1", connector: "gmail", preview: "Send the note to Ravi", risk: "send" as const, until }, updatedAt, steps: [step("Waiting for you: send email in Gmail")] })] });
+    const live = at(N + 22 * H, N - 2 * H);
+    expect([live.state, live.until, lineText(live.line)]).toEqual(["needs", N + 22 * H, expect.stringMatching(/^Wants your yes by .+ · Tomorrow · Gmail$/)]);
+    expect(lineText(at(N - MIN, N - 24 * H).line)).toBe("Ran out of time · Gmail");
+  });
   it("takes a yes on the row only for words that are all there: not cut, not long, no money", () => {
     const ask = (preview: string, o: object = {}) => one({ tasks: [task({ state: "waiting", updatedAt: N - MIN, steps: [step("Waiting for you: send message in Gmail")], approval: { id: "a1", connector: "gmail", preview, risk: "send" as const, ...o } })] });
     // The server's own words for a change: its name says who it is for, its other fields are read under it, one to a line.

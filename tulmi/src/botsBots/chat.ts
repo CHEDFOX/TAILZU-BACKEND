@@ -84,6 +84,8 @@ export interface TurnDid {
    * reading, then the best pick, under the words (screens/bots/talkDoor.ts).
    */
   research?: string;
+  /** A job X0 took on (src/errands): its id. The thread draws how far it has got (screens/bots/errandCard.ts). */
+  errand?: string;
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
   made?: string;
   /**
@@ -226,7 +228,7 @@ function byOf(v: unknown): TurnBy | null {
 function didOf(v: unknown): TurnDid | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
-  const job = word(o.job, ID_RE, 64), finds = word(o.finds, ID_RE, 64), research = word(o.research, ID_RE, 64), routine = typeof o.routine === "string" ? o.routine.slice(0, 4000) : "";
+  const job = word(o.job, ID_RE, 64), finds = word(o.finds, ID_RE, 64), research = word(o.research, ID_RE, 64), errand = word(o.errand, ID_RE, 64), routine = typeof o.routine === "string" ? o.routine.slice(0, 4000) : "";
   const order = typeof o.order === "string" ? o.order.slice(0, ORDER_TOKEN_MAX) : "";
   const orderWait = typeof o.orderWait === "string" && /^[a-z0-9.-]{3,80}\|[^\n]{0,300}$/.test(o.orderWait) ? o.orderWait : "";
   const made = typeof o.made === "string" && o.made.length <= 6000 && o.made.startsWith("{") ? o.made : "";
@@ -234,7 +236,7 @@ function didOf(v: unknown): TurnDid | null {
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
   const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
   const need = needs0 ? needKey(needs0) : null;
-  const did: TurnDid = { ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
+  const did: TurnDid = { ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
   return Object.keys(did).length ? did : null;
 }
 
@@ -425,11 +427,12 @@ export class BotChat {
     const bot = slug.toLowerCase();
     // Who answered, what it left to do and what it drew, on a thread every bot answers in (Talk: an ask picked up by itself).
     const by = byOf(o.extra?.by), did = didOf(o.extra?.did), show = keptShown(o.extra?.show);
+    const images = imagesOf(o.extra?.images);
     const extra: ChatTurnRow["extra"] = {
       ...(o.extra?.opens?.length ? { opens: o.extra.opens.slice(0, 6) } : {}),
       ...(o.extra?.approvals?.length ? { approvals: o.extra.approvals.slice(0, 6) } : {}),
       ...(typeof o.extra?.paise === "number" ? { paise: o.extra.paise } : {}),
-      ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}),
+      ...(by ? { by } : {}), ...(did ? { did } : {}), ...(show ? { show } : {}), ...(images.length ? { images } : {}),
     };
     // Every turn belongs to a session, and nothing is deleted: the branch that brought sessions retired the pruning this
     // used to do, so CHAT_KEEP is now only how many are handed back. `extra` is kept - the branch sent none and lost the

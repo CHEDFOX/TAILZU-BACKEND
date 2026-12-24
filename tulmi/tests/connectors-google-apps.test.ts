@@ -118,6 +118,18 @@ async function setup(o: { connect?: AppId[]; level?: "look" | "draft" | "send"; 
   return { g, store, connectors, user, call, use, risk };
 }
 
+describe("a job working by itself", () => {
+  it("reaches Google only right after they asked, never later", async () => {
+    const { g, connectors, user } = await setup({ connect: ["google-tasks"] });
+    const use = (later: boolean) => connectors.tasks.use(user, "run_b", "said", { connector: "google-tasks", tool: "list_tasks", args: {} },
+      { allowWrite: true, background: { does: "look", said: "", outside: false, later, goodForMs: 1, begin: async () => undefined, went: () => undefined } });
+    expect(await use(true)).toMatchObject({ kind: "stopped", code: "show_only" });
+    expect(g.calls).toEqual([]);
+    await use(false);
+    expect(g.calls.length).toBeGreaterThan(0);
+  });
+});
+
 // ------------------------------------------------------------------- the catalog
 
 describe("the Google family in the catalog", () => {

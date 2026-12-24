@@ -42,6 +42,7 @@ import { type DeleteData, goesAway, planWarning, type AccountData, deleteDesk } 
 import {
   when2, type NotifyData, notifyState, alwaysOn, doneSeg, timeChip, summarySwitch, timePicker, summaryPreview, botSwitch, botSub, holdRows,
   quietSwitch, quietTimes, save, notifyDesk, callsSave, callsLine, followRows, followFromRows,
+  addSureRow,
 } from "./you/notifyDesk.js";
 import { type SettingsData, settingsCard } from "./you/settingsCard.js";
 import {
@@ -294,6 +295,7 @@ function notifyPhone(ctx: BotsCtx, d: NotifyData | undefined) {
       ]),
       timePicker("sum", "summaryAt", "Summary time changed"),
       when({ truthy: "summary" }, summaryPreview(ctx, d)),
+      ...addSureRow(d).map((r) => listCard([r])),
       // Must not miss (follow-through, botsBots/planFollow.ts): only while it is on here.
       ...(d.follow ? [col([
         sectionLabel("Must not miss"),

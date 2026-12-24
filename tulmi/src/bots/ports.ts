@@ -13,6 +13,7 @@ import type { Artifacts } from "../artifacts/index.js";
 import type { ConnectorDef } from "../connectors/catalog.js";
 import type { Connectors } from "../connectors/index.js";
 import type { UseOutcome } from "../connectors/tasks.js";
+import type { Background } from "../connectors/background.js";
 import type { LingoWords } from "../lingo/tool.js";
 import type { WebToolDeps, WebTools } from "../code/webTools.js";
 import type { KnowledgeMedia } from "./knowledge.js";
@@ -37,7 +38,7 @@ export interface BotConnectors {
   tools(userId: string, id: string): Promise<ConnectorToolInfo[]>;
   /** One tool call, through the permission tiers. */
   /** `widget`: the bot's own short words for a change it asks a yes for (x0_widget, tools.ts), checked where the approval is made. */
-  use(userId: string, runId: string, said: string, line: { connector: string; tool: string; args: Record<string, unknown> }, opts: { allowWrite: boolean; asked?: string; widget?: unknown }): Promise<UseOutcome>;
+  use(userId: string, runId: string, said: string, line: { connector: string; tool: string; args: Record<string, unknown> }, opts: { allowWrite: boolean; asked?: string; widget?: unknown; background?: Background }): Promise<UseOutcome>;
   /** The request ended: the task it made, if any, is closed (a change still waiting for a yes stays waiting). */
   settle(userId: string, runId: string, ending: "done" | "error"): Promise<void>;
 }

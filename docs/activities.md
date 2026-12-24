@@ -62,7 +62,7 @@ whose bill has no row of its own under Needs you keeps its own.
 **Small things are one row a day** on the tab: to-dos ticked from two, pictures and one app's changes from three. A bill paid,
 something somebody else did, and whatever did not finish are never folded away. The whole list folds nothing.
 
-**Nothing nags for ever.** A yes is good for an hour, a payment to press for a day. A film waiting for a go, a routine that stopped, a
+**Nothing nags for ever.** A yes is good for an hour (one a job X0 does by itself asks for, a day: `approval.until`), a payment to press for a day. A film waiting for a go, a routine that stopped, a
 late to-do: a week. After that a film is a row in Earlier, and a to-do is under Late on the whole list. More late to-dos than their one row can show
 are there too, and however many they are, what is really coming keeps its place (`allComing`, 60 rows: a page holds no more bytes than that).
 

@@ -30,6 +30,10 @@
  * gave the bot that is not connected yet has no tools, and the bot is told so it can say how to connect it.
  */
 import { PLACE_NAMES, placesFrom } from "../sites/map.js";
+import { mayUseCloudBrowser } from "../sites/gate.js";
+import { siteButton, sitesFor } from "../sites/offer.js";
+import { countryName, countryFor } from "../sites/whereabouts.js";
+import { needOf } from "../botsBots/needs.js";
 import { neutral } from "./prompt.js";
 import { madeTools } from "./blueprint/tools.js";
 import type { ArtifactService } from "../artifacts/service.js";
@@ -52,6 +56,7 @@ import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
+import type { Background } from "../connectors/background.js";
 
 /** Everything the tools of one request write down, for the answer. */
 export interface ToolRecord {
@@ -91,6 +96,8 @@ export interface ToolEnv {
   sites?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
   photoIds?: string[];
+  /** A background job's step (src/errands): held to what connectors/background.ts says, in every tool. */
+  background?: Background;
   /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
   book?: boolean;
 }
@@ -176,6 +183,24 @@ export const SITE_ABOUT_TOOL: ToolDef = {
   },
 };
 
+/** Offering a site to sign in to, for an ask that needs one (src/sites/offer.ts). Names only: the directory decides the address. */
+const siteConnectTool = (country: string | undefined): ToolDef => ({
+  name: "site_connect",
+  description:
+    "Offer them the sites that can do what they asked, when it needs a site they are not signed in to in X0 (groceries, a cab, a train, a film, "
+    + "medicines, a parcel, a bill, an order they made there) and no connected app, signed-in site or other tool does it. Buttons to connect "
+    + "go under your answer, and once they sign in X0 picks the ask up by itself. sites: up to 3 real sites people "
+    + `${country ? `in ${country} ` : "there "}use for exactly this, the most fitting first; only the one they named, when they named one. kind: what it is for, in one or two English words. `
+    + "Not for something you can answer or do without a site.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["kind"],
+    properties: {
+      sites: { type: "array", maxItems: 3, items: { type: "string" }, description: "Names of sites (\"Blinkit\"), never addresses." },
+      kind: { type: "string", description: "What it is for: \"groceries\", \"cab\", \"train tickets\"." },
+    },
+  },
+});
+
 /** A site's words made safe to repeat to a model: one line, our fences broken, at most `max` characters. */
 function aboutText(s: unknown, max: number): string {
   if (typeof s !== "string") return "";
@@ -213,6 +238,15 @@ export function aboutLine(a: SiteAbout, now: number, full = true): string {
     a.readAt ? `last checked ${agoWords(now - a.readAt)}` : "",
   ].filter(Boolean).join("; ");
 }
+
+/** The tools that only read, for a background job's step that may only look. An app's own are judged one call at a time (connectors/tasks.ts). */
+const LOOKS: ReadonlySet<string> = new Set([
+  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "site_connect", "rows_list",
+  ...Object.values(EVERYDAY_TOOLS).map((t) => t.name), "find_places", "place_details",
+]);
+
+/** Never by a job working by itself: what a bot is, is changed with its owner there. */
+const NEVER_UNSEEN: ReadonlySet<string> = new Set(["bot_change"]);
 
 export interface ToolResult { content: string; ok: boolean }
 
@@ -296,7 +330,11 @@ const timed = <T>(p: Promise<T>, ms: number): Promise<T | null> => {
 
 export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   const { bot, userId, ports } = env;
-  const allow = env.allow ?? (() => true);
+  const unseen = env.background;
+  // An app's tools are held where the call is made, by what each does; every other tool here either only reads or changes something.
+  const changes = (name: string): boolean => !LOOKS.has(name) && !name.includes("__");
+  const held = (name: string): boolean => !!unseen && changes(name) && (unseen.does === "look" || NEVER_UNSEEN.has(name) || (name === "rows_delete" && unseen.does !== "remove"));
+  const allow = (name: string): boolean => (env.allow?.(name) ?? true) && !held(name);
   const all: ToolDef[] = [];
   // The one place a name is kept or dropped: a dropped name reaches neither the model nor a handler.
   const defs = {
@@ -473,7 +511,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
           // The bot's words for the owner's phone are ours, never the app's: taken off before the app's own schema reads the call.
           const { [X0_WIDGET]: widget, ...rest } = raw;
           const args = ours ? rest : raw;
-          const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(env.said?.trim() ? { asked: env.said } : {}), ...(ours && widget !== undefined ? { widget } : {}) });
+          const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(env.said?.trim() ? { asked: env.said } : {}), ...(ours && widget !== undefined ? { widget } : {}), ...(unseen ? { background: unseen } : {}) });
           switch (o.kind) {
             case "result": return { content: appResult(s.name, o.text), ok: true };
             case "approval":
@@ -508,6 +546,24 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         return { content: typeof m === "string" && m ? m : "Couldn't watch that page.", ok: false };
       }
     });
+    // Only for somebody who can connect one (sites/gate.ts).
+    if (mayUseCloudBrowser(userId)) {
+      const cc = countryFor(userId, env.tz);
+      const connect = siteConnectTool(cc ? countryName(cc) : undefined);
+      defs.push(connect);
+      handlers.set(connect.name, async (a) => {
+        const names = Array.isArray(a.sites) ? a.sites.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)) : [];
+        const snap = await sitesNow.snapshot(userId).catch(() => null);
+        const { have, offer } = sitesFor({
+          names, ...(typeof a.kind === "string" ? { kind: a.kind.slice(0, 60) } : {}), ...(cc ? { cc } : {}),
+          signedIn: (snap?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => l.site),
+        });
+        if (have.length) return { content: `They are already signed in to ${have.map((e) => e.name).join(", ")}: use what X0 knows of it. Nothing was offered.`, ok: true };
+        if (!offer.length) return { content: "No site X0 can sign in to does this. Say so, and help without one as far as you can.", ok: true };
+        env.record.opens = [...env.record.opens.filter((o) => needOf(o.url)?.kind !== "site"), ...offer.map(siteButton)];
+        return { content: `Buttons to connect ${offer.map((e) => e.name).join(", ")} are under your answer. In one short line say what connecting ${offer.length > 1 ? "one of them" : "it"} is for; X0 carries on by itself after that. It has not been done yet.`, ok: true };
+      });
+    }
     defs.push(SITE_PLACES_TOOL);
     handlers.set(SITE_PLACES_TOOL.name, async (a) => {
       const site = typeof a.site === "string" ? a.site.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "") : "";
@@ -585,7 +641,12 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       const args = parseArgs(call.arguments);
       if (!args) return { content: `${call.name} was called with arguments that are not a JSON object.`, ok: false };
       try {
-        const r = await h(args, call);
+        // Written down before it changes anything, so a job cut off after this never does it twice (an app's call says so itself, once it is let through).
+        // Steps got ready on a site change nothing: the tap is theirs.
+        const change = unseen && changes(call.name) && call.name !== "site_act" ? unseen : null;
+        await change?.begin();
+        const r = await h(args, call).catch((err: unknown) => { change?.went("unclear"); throw err; });
+        change?.went(r.ok ? "through" : "refused");
         return { content: cut(r.content, RESULT_MAX + 400), ok: r.ok };
       } catch (err) {
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;

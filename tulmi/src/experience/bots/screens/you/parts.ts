@@ -16,6 +16,8 @@ export interface Settings {
     follow?: boolean; followTell?: boolean; ringMax?: number; followFrom?: string[]; phoneCall?: boolean;
     /** Build 8.9.1 (docs: perms2 §4, §5.2), absent from an older server: calls wait during a Focus, and while driving. */
     focusHold?: boolean; driveWait?: boolean;
+    /** What they share goes on their days without asking when X0 is sure of it (absent from an older server: the row isn't drawn). */
+    addSure?: boolean;
   };
   privacy: { personalise?: boolean };
 }

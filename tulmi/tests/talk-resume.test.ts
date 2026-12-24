@@ -94,3 +94,34 @@ describe("picking up the ask once GitHub is connected", () => {
     expect(turns[turns.length - 1]!.text).toContain("Say it again");
   });
 });
+
+describe("signed in to a site it needed", () => {
+  const asked = (said: string, order?: Parameters<typeof talkResume>[0]["order"]) => {
+    const clock = { t: 1_800_000_000_000 };
+    const chat = new BotChat({} as never, () => clock.t, new MemoryTable());
+    const bots: string[] = [];
+    const resume = talkResume({
+      chat, plan: async () => "paid", now: () => clock.t, publish: () => undefined, ...(order ? { order } : {}),
+      askBot: async (_u, slug, words) => { bots.push(`${slug}: ${words}`); return { text: "Your train is at 6.", bot: { slug, name: "Talk" }, paise: 3 }; },
+    });
+    return { chat, bots, resume, kept: chat.keepDoor(U, "talk", {
+      said, text: "Connect one of these.", by: { slug: "talk", name: "Talk", color: "#000" }, did: { need: "site:swiggy.com" },
+      opens: [{ label: "Connect Swiggy", url: "x0-need:site:swiggy.com" }, { label: "Connect Zomato", url: "x0-need:site:zomato.com" }],
+    }).then(() => { clock.t += 60_000; }) };
+  };
+  it("any one of those offered picks it up, and no other", async () => {
+    const r = asked("when is my train");
+    await r.kept;
+    expect(await r.resume.met(U, { kind: "site", ref: "irctc.co.in" })).toBe(false);
+    expect(await r.resume.met(U, { kind: "site", ref: "zomato.com" })).toBe(true);
+    expect(r.bots).toEqual(["talk: when is my train"]);
+    expect((await r.chat.recent(U, "talk", 5)).at(-1)!.text).toBe("You're signed in. Picking up where we left off.\n\nYour train is at 6.");
+  });
+  it("an order gets its card, with no bot asked", async () => {
+    const r = asked("order biryani", async () => ({ text: "Here's a good one.", did: { orderWait: "zomato.com|order biryani" } }));
+    await r.kept;
+    expect(await r.resume.met(U, { kind: "site", ref: "zomato.com" })).toBe(true);
+    expect(r.bots).toEqual([]);
+    expect((await r.chat.recent(U, "talk", 5)).at(-1)!.did).toEqual({ orderWait: "zomato.com|order biryani" });
+  });
+});

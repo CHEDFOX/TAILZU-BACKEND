@@ -9,6 +9,8 @@
  *   capture.toggle / edit           a row ticked or not; its title, day, time and who (a family member: a space task for them)
  *   capture.addAll(user, id)        every ticked thing: events, to-dos, bills with their amount, "before" steps as to-dos, and what is
  *                                  given to someone as a task in the family space. "Added 3 things · Undo"
+ *   by itself                       something they shared where every thing is sure is added without asking (byItself below), with Undo on
+ *                                  the card and one line that says so. Off with "Add it for me" in What pings you
  *   capture.undo / takeOut          all of what it added, out again
  *                                  Without a yes to AI nothing is asked here (Home's card is the one place): words with a date become
  *                                  the card's things by the rules at once; a photo, or nothing found, is one to-do with the file
@@ -130,7 +132,7 @@ export interface CaptureRow {
   file_id: string | null; in_hash: string; items: CaptureItem[]; state: CaptureState;
   /** Shared or pasted words (no file): kept only until the card is answered or its week is up, like a file. */
   words?: string | null;
-  added: { events?: string[]; tasks?: string[]; space?: Array<{ spaceId: string; taskId: string }>; monthly?: boolean };
+  added: { events?: string[]; tasks?: string[]; space?: Array<{ spaceId: string; taskId: string }>; monthly?: boolean; self?: true };
   paise: number; seen_ms: number | null; told_ms: number | null; created_ms: number; updated_ms: number; expires_ms: number;
 }
 
@@ -145,7 +147,7 @@ export interface CaptureView {
   /** "Add all" when every row is ticked, "Add 3" when some aren't; "" when none is. */
   button: string;
   /** After Add all: "Added 3 things", with Undo for 10 seconds (and "I'll remind you each month" when a bill came two months running). */
-  added?: { n: number; line: string };
+  added?: { n: number; line: string; self?: true };
   /** It couldn't be read: what it became instead. */
   fallback?: string;
 }
@@ -389,6 +391,8 @@ export interface CaptureDeps {
   /** A family member's task (spaces/spaceTasks.ts), made as the person, with their tap. */
   giveTask?: (userId: string, spaceId: string, b: Record<string, unknown>) => Promise<{ id: string }>;
   takeBackTask?: (userId: string, spaceId: string, taskId: string) => Promise<void>;
+  /** Whether this person lets it add what it is sure of without asking (you/settings.ts addSure). Absent: it asks. */
+  byItself?: (userId: string) => Promise<boolean>;
   /** A push (plan_decide) when a card was read after they left. */
   send?: (userId: string, msg: { kind: string; key: string; vars: Record<string, string>; data?: Record<string, string>; category?: string }) => Promise<unknown>;
   /** The day's six: whether one more of Nudj's own pushes fits today (planEase.ts policy.spend). */
@@ -617,8 +621,22 @@ export class PlanCapture {
     } else {
       // Read: the words did their job. They go now, not when the card is answered: only the things found are kept.
       row = await this.save(row, { state: "ready", items: checked.items, label: checked.label || row.label, words: null });
+      row = await this.byItself(row);
     }
     this.ready(row);
+  }
+
+  /**
+   * Added without asking: what they shared was theirs to give, a wrong guess is one Undo away, and the question is one less. Only when there
+   * is nothing to ask about: every thing found is sure and has its day. A bill with a link to pay by is always asked about, as a false one
+   * looks just like it; so is anything for somebody else, and a meeting's notes, which they did not share. Any trouble: the card asks.
+   */
+  private async byItself(row: CaptureRow): Promise<CaptureRow> {
+    const shown = row.items.filter((x) => !x.dupe);
+    if (row.source === "notes" || !shown.length || !shown.every((x) => x.tick && x.day && x.sure >= SURE && !x.payLink && !x.who && x.kind !== "wait")) return row;
+    if (!(await this.d.byItself?.(row.user_id).catch(() => false))) return row;
+    await this.addAll(row.user_id, row.id, true).catch(() => undefined);
+    return this.get(row.user_id, row.id).catch(() => row);
   }
 
   /** Ready: the screen reloads, and if nobody looks at it soon (they left the share screen) it is one push and a Needs-you card. */
@@ -632,7 +650,8 @@ export class PlanCapture {
     const [raw] = await this.store.select({ id, user_id: userId }, { limit: 1 });
     if (!raw) return;
     const r = rowOf(raw);
-    if (r.state !== "ready" || r.told_ms || (r.seen_ms ?? 0) > r.updated_ms) return;
+    const self = r.state === "added" && !!r.added.self;
+    if ((r.state !== "ready" && !self) || r.told_ms || (r.seen_ms ?? 0) > r.updated_ms) return;
     const shown = r.items.filter((x) => !x.dupe);
     const sure = shown.filter((x) => x.tick);
     if (!shown.length || !this.d.send) return;
@@ -642,8 +661,8 @@ export class PlanCapture {
     const label = safeLabel(r.label);
     await this.d.send(userId, {
       kind: "plan_decide", key: `capture:${r.id}`,
-      vars: { title: lockSafe(`Read the ${label}: ${shown.length === 1 ? "1 thing" : `${shown.length} things`}`, 80), body: lockSafe(summaryOf(sure.length ? sure : shown), 120) },
-      data: { item: `pc:${r.id}`, capture: r.id }, ...(sure.length ? { category: "x0_capture" } : {}),
+      vars: { title: lockSafe(self ? `Added ${thingsOf(sure.length)} from the ${label}` : `Read the ${label}: ${thingsOf(shown.length)}`, 80), body: lockSafe(summaryOf(sure.length ? sure : shown), 120) },
+      data: { item: `pc:${r.id}`, capture: r.id }, ...(sure.length && !self ? { category: "x0_capture" } : {}),
     }).catch(() => undefined);
   }
 
@@ -782,16 +801,27 @@ export class PlanCapture {
    * Add all (the card's one button, the Needs-you card's, a push's): every ticked thing, as the person's own (or a family member's task,
    * given with their tap). A push's Add all adds the sure ones, the only ones it named. Again: nothing more is added.
    */
-  async addAll(userId: string, id: unknown): Promise<{ n: number; line: string }> {
-    const r = await this.get(userId, id);
+  async addAll(userId: string, id: unknown, self = false): Promise<{ n: number; line: string }> {
+    let r = await this.get(userId, id);
     if (r.state === "added") return { n: (r.added.events?.length ?? 0) + (r.added.tasks?.length ?? 0) + (r.added.space?.length ?? 0), line: "Already added" };
     if (r.state !== "ready") throw new BotError("not_waiting", "That isn't ready yet.", 409);
     const tz = await this.tz(userId);
+    // Taken before anything is added, and only as it was read: two taps at once, or a tap while it adds by itself, add once.
+    const mark: CaptureRow["added"] = self ? { self: true } : {};
+    const at = Math.max(this.now(), r.updated_ms + 1);
+    if (!(await this.store.update({ id: r.id, user_id: userId, state: "ready", updated_ms: r.updated_ms } as Partial<CaptureRow>, { state: "added", added: mark, updated_ms: at }))) {
+      const now = await this.get(userId, id);
+      if (now.state === "added") return { n: now.items.filter((x) => x.tick && !x.dupe).length, line: "Already added" };
+      throw new BotError("not_waiting", "That just changed. Try again.", 409);
+    }
+    r = { ...r, state: "added", updated_ms: at };
     const by = { kind: "capture" as const, captureId: r.id, label: r.label };
-    const added: Required<Pick<CaptureRow["added"], "events" | "tasks" | "space">> & { monthly?: boolean } = { events: [], tasks: [], space: [] };
+    const added: Required<Pick<CaptureRow["added"], "events" | "tasks" | "space">> & { monthly?: boolean; self?: true } = { ...mark, events: [], tasks: [], space: [] };
     let n = 0;
     try {
       for (const it of r.items.filter((x) => x.tick && x.day)) {
+        // What went in so far is written down, so Undo takes it all out even when the server stops in the middle.
+        if (n) await this.store.update({ id: r.id, user_id: userId }, { added });
         // Spaces off: a row given to someone before is the person's own now, never a hidden space task that comes back later.
         if (it.who && this.d.giveTask && spacesOn()) {
           const t = await this.d.giveTask(userId, it.who.spaceId, {
@@ -834,6 +864,7 @@ export class PlanCapture {
     } catch (err) {
       // Half added is worse than none: what went in comes out, and the card stays as it was.
       await this.takeOutAdded(userId, added).catch(() => undefined);
+      await this.save(r, { state: "ready", added: {} }).catch(() => undefined);
       throw err;
     }
     await this.save(r, { state: "added", added });
@@ -911,8 +942,15 @@ export class PlanCapture {
    */
   async eveningLine(userId: string, asked?: string): Promise<string[]> {
     const now = this.now();
-    const rows = (await this.store.select({ user_id: userId, state: "ready" }, { limit: 10 }).catch(() => [])).map(rowOf)
+    const of = async (state: CaptureState) => (await this.store.select({ user_id: userId, state }, { limit: 10 }).catch(() => [])).map(rowOf)
       .filter((r) => r.expires_ms > now && r.items.length && !r.told_ms && (r.seen_ms ?? 0) <= r.updated_ms);
+    // Added by itself, and no push could say so: said here, before anything is asked.
+    const mine = (await of("added")).find((x) => x.added.self);
+    if (mine) {
+      await this.store.update({ id: mine.id, user_id: userId }, { told_ms: now }).catch(() => undefined);
+      return [`I added ${thingsOf(mine.items.filter((x) => x.tick && !x.dupe).length)} from the ${safeLabel(mine.label)}`];
+    }
+    const rows = await of("ready");
     const q = rows.find((x) => `pc:${x.id}` === asked);
     if (q) await this.store.update({ id: q.id, user_id: userId }, { told_ms: now }).catch(() => undefined);
     const r = rows.find((x) => x !== q);
@@ -1028,6 +1066,7 @@ export function nextMonth(day: string): string {
 }
 
 /** A capture's label for outside the app or a question: a health file is "your file", never its kind. */
+const thingsOf = (n: number): string => (n === 1 ? "1 thing" : `${n} things`);
 export const safeLabel = (label: string): string => (looksHealth(label) ? "file" : label || "share");
 
 /** "Dress-up Fri, trip money by Wed, PTM Sat 9:30…": the first few things, lock-safe. */
@@ -1121,7 +1160,7 @@ export function viewOf(r: CaptureRow): CaptureView {
   if (r.state === "added") {
     const m = (r.added.events?.length ?? 0) + (r.added.space?.length ?? 0) + (r.added.tasks?.length ?? 0);
     const k = shown.filter((x) => x.tick).length || m;
-    v.added = { n: k, line: `Added ${k === 1 ? "1 thing" : `${k} things`}${r.added.monthly ? ". I'll remind you each month" : ""}` };
+    v.added = { n: k, ...(r.added.self ? { self: true as const } : {}), line: `Added ${k === 1 ? "1 thing" : `${k} things`}${r.added.monthly ? ". I'll remind you each month" : ""}` };
   }
   if (r.state === "failed") v.fallback = `Added: Look at the ${safeLabel(label)}`;
   return v;

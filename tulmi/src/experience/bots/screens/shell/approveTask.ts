@@ -10,8 +10,7 @@
  * (botsBots/activityWork.ts), and names the app the same way.
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
-import { clock } from "../../../../botsBots/activityWhen.js";
-import { changeWords, onceOnly, ranOut, up, waitsIn, YES_MS } from "../../../../botsBots/activityWork.js";
+import { changeWords, onceOnly, ranOut, up, waitsIn, wantsBy, yesUntil } from "../../../../botsBots/activityWork.js";
 import { saying, v, w } from "../../../say.js";
 import { verbatim } from "../../../verbatim.js";
 import {
@@ -29,7 +28,7 @@ export interface WaitingTask {
   state: string;
   title: string;
   steps: Array<{ at: number; text: string }>;
-  approval: { id: string; connector: string; tool: string; risk?: string; preview: string; whole?: string } | null;
+  approval: { id: string; connector: string; tool: string; risk?: string; preview: string; whole?: string; until?: number } | null;
   updatedAt: number;
 }
 
@@ -41,7 +40,7 @@ const iff = (cond: Condition, then: ActionRef, other?: ActionRef): ActionSpec =>
 function closed(ctx: BotsCtx, t: WaitingTask | null): Node {
   const more = { label: "Open Activities", onPress: toTab("activity") };
   if (!t) return emptyCard({ pose: "done", title: "Nothing waiting here", body: "It isn't here any more. Anything that needs you is in Activities.", action: more });
-  if (ranOut(t, ctx.live.now)) return emptyCard({ pose: "think", title: "That ran out of time", body: "A yes is good for an hour. If you still want it, ask X0 again.", action: more });
+  if (ranOut(t, ctx.live.now)) return emptyCard({ pose: "think", title: "That ran out of time", body: t.approval?.until ? "If you still want it, ask X0 again." : "A yes is good for an hour. If you still want it, ask X0 again.", action: more });
   return emptyCard({ pose: "done", title: "Nothing waiting here", body: "This one was already answered.", action: more });
 }
 
@@ -78,7 +77,7 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
     ...(/…$/.test(all.trim()) ? [meta("It is longer than fits here, so this isn't all of it.", { size: 13, lineHeight: 18 })] : []),
   ], { gap: 8, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: C.line });
 
-  const until = saying(meta("", { size: 14, lineHeight: 19 }), [v(app), w("Wants your yes by {time}", { time: clock(t.updatedAt + YES_MS, ctx.tzOffsetMinutes) })]);
+  const until = saying(meta("", { size: 14, lineHeight: 19 }), [v(app), ...wantsBy(yesUntil(t), ctx.live.now, ctx.tzOffsetMinutes)]);
   const what = atText(up(t.title));
   const asked = verbatim(desk ? title(what) : text(what, { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 }));
   const question = desk

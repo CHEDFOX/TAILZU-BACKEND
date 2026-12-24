@@ -21,7 +21,7 @@ import KEYBOT_API from "./keybot.json";
 import FIRSTRUN_API from "./firstrun.json";
 import CODE from "./code.json";
 import { CALL_API } from "./planCall.js";
-import { CAPTURE_API, CIRCULAR_WORDS, PHOTO_ID, RULES_ID } from "./planCapture.js";
+import { CAPTURE_API, CIRCULAR_WORDS, PHOTO_ID, RULES_ID, SELF_ID } from "./planCapture.js";
 import { FOLLOW_API, TASK_ID } from "./planFollow.js";
 import { phoneApi } from "./followPhone.js";
 import { MAKE_API, MAKE_OFF_API, MAKE_PARAMS, MAKE_STATES, MADE_KEY, PLAN_DAY_API } from "./planMake.js";
@@ -30,7 +30,7 @@ import {
   SHARE_ASKED_NEWEST, SHARE_ASKED_NEWEST_FREE, SHARE_OWNER, SHARE_WAITING, person, share,
 } from "./planShare.js";
 import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_SESSION_AT } from "./cinema.js";
-import { TALK_API, TALK_EMPTY_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
+import { TALK_API, TALK_EMPTY_API, TALK_ERRAND_API, TALK_SITES_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
 import { AMAZON_DOSSIER, chargerParams, dossierApi, NEW_DOSSIER, talkResearchApi } from "./siteDossier.js";
 import {
@@ -87,6 +87,8 @@ export const SAMPLES: Sample[] = [
   { id: S.talk, area: "shell", api: TALK_API },
   { id: S.talk, area: "shell", variant: "empty", api: TALK_EMPTY_API },
   { id: S.talk, area: "shell", variant: "welcome", api: TALK_WELCOME_API },
+  { id: S.talk, area: "shell", variant: "errand", api: TALK_ERRAND_API },
+  { id: S.talk, area: "shell", variant: "sites", api: TALK_SITES_API },
   { id: S.talkThreads, area: "shell", api: TALK_THREADS_API },
   // Talk asked "order my usual": the order card made from seven weeks of Swiggy orders (samples/sitePortrait.ts, docs/site-portrait.md).
   { id: S.talk, area: "shell", variant: "order", api: talkOrderApi() },
@@ -322,6 +324,7 @@ export const SAMPLES: Sample[] = [
   { id: S.shareIn, area: "bots", variant: "plan", params: { text: CIRCULAR_WORDS }, api: CAPTURE_API },
   { id: S.planCapture, area: "bots", variant: "rules", params: { id: RULES_ID }, api: CAPTURE_API },
   { id: S.planCapture, area: "bots", variant: "photo", params: { id: PHOTO_ID }, api: CAPTURE_API },
+  { id: S.planCapture, area: "bots", variant: "self", params: { id: SELF_ID }, api: CAPTURE_API },
   { id: S.avatars, area: "bots", board: "Avatars" },
   // screens/keybot.ts
   { id: S.keybot, area: "keybot", board: "Keylessbord", deskBoard: "DKeybot" },

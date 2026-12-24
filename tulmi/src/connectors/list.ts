@@ -180,7 +180,7 @@ export function activityOf(runs: readonly RunView[], tasks: readonly AssistantTa
         if (!task) return null;
         switch (task.state) {
           case "waiting":
-            return now - task.updatedAt > APPROVAL_TTL_MS
+            return now > (task.approval?.until ?? task.updatedAt + APPROVAL_TTL_MS)
               ? ended("failed", "cancelled", "expired")
               : { ...base, state: "waiting", outcome: "needs_you", reason: "approval", ...(task.approval ? { app: task.approval.connector } : {}) };
           // A yes is being carried out.
