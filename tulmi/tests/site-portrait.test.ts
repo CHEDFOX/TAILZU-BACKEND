@@ -773,6 +773,18 @@ describe("done for you", () => {
     expect(p.ready?.[0]?.place).toBe("Behrouz Biryani");
   });
 
+  it("an order placed through X0 is found on every site, the latest first; a cart filled, somebody else's and an old one are not", async () => {
+    const store = new HistoryStore(null);
+    const H = 3_600_000;
+    await store.addDid(U, SITE, { ref: "o1", kind: "placed", title: "Chicken Dum Biryani", at: NOW - 5 * H });
+    await store.addDid(U, "amazon.in", { ref: "o2", kind: "placed", title: "Hair colour, 12 tubes", at: NOW - H });
+    await store.addDid(U, SITE, { ref: "c1", kind: "cart", title: "Filled your cart", at: NOW - H });
+    await store.addDid(U, SITE, { ref: "o0", kind: "placed", title: "Long ago", at: NOW - 40 * 24 * H });
+    await store.addDid("somebody-else", SITE, { ref: "o9", kind: "placed", title: "Theirs", at: NOW - H });
+    expect((await store.placedSince(U, NOW - 30 * 24 * H)).map((o) => [o.site, o.ref, o.title])).toEqual([["amazon.in", "o2", "Hair colour, 12 tubes"], [SITE, "o1", "Chicken Dum Biryani"]]);
+    expect(await store.placedSince(U, NOW - 30 * 24 * H, 1)).toHaveLength(1);
+  });
+
   it("forgetting the site forgets what was done there too", async () => {
     const r = await rig();
     await r.h.noteCart(U, SITE, { ref: "abc123", title: "Filled your cart" });

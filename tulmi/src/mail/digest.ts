@@ -55,7 +55,7 @@ export interface MailOverview {
 
 /** Each status in the words the page uses. */
 export const STATUS_WORDS: Record<string, string> = {
-  needs_person: "needs a person", drafted: "draft waiting", scheduled: "about to send", sent: "answered", sending: "sending",
+  needs_person: "needs a person", drafted: "draft waiting", scheduled: "about to send", sent: "answered", answered: "answered by a person", sending: "sending",
   skipped: "filed", cancelled: "stopped", discarded: "thrown away", error: "couldn't be read",
 };
 

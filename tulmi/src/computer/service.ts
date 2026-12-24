@@ -77,14 +77,16 @@ export function makeComputerTasks(deps: { store: ComputerTaskStore; relay: Relay
     /**
      * EACH STEP OF ASK ON A COMPUTER (the agent route, after the step): the first step of a run binds it to a task started there;
      * the step that ends the run ends the task, and the phone is told. `ending` is the step's (EventSink.ending): "done",
-     * "error:<code>", or "action:…"/"device:…" while it is still going.
+     * "error:<code>", or, while it is still going, "action:…", "device:…", "look", "ask", "approve" or "handover".
      */
     async onStep(userId: string, runId: string, step: number, ending: string | undefined, says: string): Promise<void> {
       if (step === 0) {
         const starting = (await deps.store.list(userId, ["starting"])).find((t) => t.startedAt !== null && now() - t.startedAt <= START_MS);
         if (starting) await deps.store.move(userId, starting.id, ["starting"], { state: "running", runId }, now());
       }
-      if (!ending || /^(?:action|device):/.test(ending)) return;
+      // It looked, asked, wanted a yes or handed something over: that ends a STEP (agent/protocol.ts), and the same run goes on when it is answered there. One
+      // that nobody answers stays "running", which a list stops believing after three hours (botsBots/activityWork.ts).
+      if (!ending || /^(?:action|device|look|ask|approve|handover)\b/.test(ending)) return;
       const t = (await deps.store.list(userId, ["running"])).find((x) => x.runId === runId);
       if (!t) return;
       const said = says.replace(/\s+/g, " ").trim();

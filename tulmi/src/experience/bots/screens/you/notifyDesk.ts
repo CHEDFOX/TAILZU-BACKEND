@@ -276,7 +276,7 @@ export function summaryPreview(ctx: BotsCtx, d: NotifyData): Node {
   return box([
     row([botAvatar(botOf(ctx, "tailzu").look, 26), col([
       meta(`Tonight, ${clock(d.settings.notify.summaryAt)}`, { size: 12 }),
-      text(d.line ?? "Nothing happened yet today. On a quiet day, no note comes.", { size: 13, weight: d.line ? 500 : 400, lineHeight: 18 }),
+      text(d.line ?? (d.today ? "Nothing happened yet today. On a quiet day, no note comes." : "Today couldn't be counted just now."), { size: 13, weight: d.line ? 500 : 400, lineHeight: 18 }),
     ], { gap: 2, flexShrink: 1 })], { gap: 10, alignItems: "flex-start" }),
   ], { backgroundColor: C.surface, borderRadius: 14, padding: 14 });
 }
@@ -291,7 +291,7 @@ export function notifyDesk(ctx: BotsCtx, d: NotifyData | undefined) {
   return page(ctx, {
     back: true, backTitle: "You", nav: "you", title: "What pings you", maxWidth: 1040, gap: 20, state: notifyState(s, ctx),
     body: [
-      heading(ctx, "What pings you", "Needs you always reaches you. The rest waits quietly in Activity."),
+      heading(ctx, "What pings you", "Needs you always reaches you. The rest waits quietly in Activities."),
       columns([
         card([
           table([{ label: "By bot", flex: 2 }, { label: "Needs you" }, { label: "Done pings", align: "right" }],
@@ -342,7 +342,7 @@ export function notifyDesk(ctx: BotsCtx, d: NotifyData | undefined) {
           quietTimes(s),
           quietBar,
           row([meta("12 am", { size: 11 }), grow(), meta("12 pm", { size: 11 }), grow(), meta("11 pm", { size: 11 })]),
-          meta("Bots keep working. Done waits in Activity. Needs you still reaches you, without sound.", { size: 12, lineHeight: 17 }),
+          meta("Bots keep working. Done waits in Activities. Needs you still reaches you, without sound.", { size: 12, lineHeight: 17 }),
         ], { padding: 20, gap: 12 }),
       ], { rightWidth: 400 }),
     ],

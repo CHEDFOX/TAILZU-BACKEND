@@ -145,7 +145,7 @@ export interface ConnectorsRuntime {
    * `read`: a tool's result has been read in this step, so the planner has
    * seen another app's text. `words`: everything the person said in the run.
    */
-  use(runId: string, said: string, line: UseLine, opts: { allowWrite: boolean; language?: string; platform?: AgentStepRequest["platform"]; capabilities?: string[]; read?: boolean; words?: string; asked?: boolean }): Promise<UseOutcome>;
+  use(runId: string, said: string, line: UseLine, opts: { allowWrite: boolean; language?: string; platform?: AgentStepRequest["platform"]; capabilities?: string[]; read?: boolean; words?: string; told?: boolean }): Promise<UseOutcome>;
   /** The run's step ended; close its task if that ends it. */
   settle(runId: string, ending: string | undefined): Promise<void>;
 }
@@ -995,7 +995,7 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
     allowWrite: hold.allowWrite, language: req.language, platform: req.platform, capabilities: req.capabilities,
     read: hold.results.length > 0, words: everythingSaid(req, hold.said), 
     // On a computer; the phone keeps its card for each kind of change.
-    asked: hold.allowWrite && !onPhone(req.platform),
+    told: hold.allowWrite && !onPhone(req.platform),
   });
   if (o.kind === "result") {
     hold.results.push(`${line.connector}.${line.tool}: ${o.text}`);

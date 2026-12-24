@@ -49,6 +49,7 @@ import { botTopic } from "../../live/topics.js";
 import { TALK_ASK_HEADER } from "../../botsBots/talkLiveWords.js";
 import { answersChoice } from "../../show/answer.js";
 import { upiOf } from "../../shell/parse.js";
+import { setSentAskKeeper } from "../../shell/sentAsks.js";
 import { spacesOn } from "../../botsBots/spacesSwitch.js";
 import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
@@ -197,6 +198,13 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     req.log.error({ err: (err as Error)?.name }, "talk: request failed");
     return reply.code(500).send({ code: "failed", message: "Couldn't do that just now." });
   };
+
+  // An ask typed offline is answered with nobody looking (shell/sentAsks.ts): what was said and its answer go into this thread, as if asked here.
+  const { chat } = parts;
+  setSentAskKeeper(deps.bots && chat ? async (userId, said, answered) => {
+    await chat.keepDoor(userId, TALK_SLUG, { said, ...doorTurn(answered as DoorReply) });
+    livePublish(userId, [botTopic(TALK_SLUG)]);
+  } : null);
 
   /** Signed in, and the bots platform on: Talk is the bots' one door, so with BOTS off there is nothing for it to open. */
   const who = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; bots: Bots; chat: BotChat } | null> => {
@@ -479,45 +487,15 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // a thread with the person's words and no answer under them reads as an answer that was lost.
       if (r.statusCode < 200 || r.statusCode >= 300) return reply.code(r.statusCode).send(j);
 
-      const shell = j.shell ?? {};
-      const by: TurnBy | null = shell.bot && typeof shell.bot.slug === "string"
-        ? { slug: shell.bot.slug, name: String(shell.bot.name ?? shell.bot.slug), color: String(shell.bot.color ?? botLook(shell.bot.slug).color) }
-        : null;
-      const did: TurnDid = {
-        ...(typeof shell.job === "string" && shell.job ? { job: shell.job } : {}),
-        ...(typeof shell.upi === "string" && shell.upi ? { upi: shell.upi } : {}),
-        ...(typeof shell.finds === "string" && shell.finds ? { finds: shell.finds } : {}),
-        ...(typeof shell.needs === "number" && shell.needs > 0 ? { needs: shell.needs } : {}),
-        // A routine is a card to save and not an answer: its sealed draft rides on the turn, so the card is still there
-        // when the thread is drawn again (src/routines; the door makes it with no model call).
-        ...(keptRoutine(shell.routine) ? { routine: keptRoutine(shell.routine) } : {}),
-        // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
-        ...(keptMade(shell.made) ? { made: keptMade(shell.made) } : {}),
-      };
-      // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
-      // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
-      const opens = (Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url));
-      // WHAT IT NEEDS FIRST (botsBots/needs.ts): GitHub, birth details, a mail address, an app. Its button is one of the links;
-      // the turn is marked, so once it is given the ask is picked up by itself (botsBots/talkResume.ts).
-      const need = needIn(opens) ?? (j.decision?.connect === "github" ? { kind: "github" as const } : null);
-      if (need) did.need = needKey(need);
-      // The pictures the bot made with its make_picture tool (bots/tools.ts): kept on the turn like the quick road's.
-      const images = (Array.isArray(j.answer?.images) ? j.answer.images : [])
-        .filter((i): i is { id: string; type: string } => !!i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string" && typeof (i as { type?: unknown }).type === "string")
-        .slice(0, 4).map((i) => ({ id: i.id, type: i.type }));
-      const text = String(shell.text ?? j.result?.text ?? "");
+      const theirs = doorTurn(j);
       const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
-        said, text, by, did,
-        ...(opens.length ? { opens } : {}),
-        ...(Array.isArray(j.answer?.approvals) && j.answer.approvals.length ? { approvals: j.answer.approvals } : {}),
-        ...(j.answer?.show ? { show: j.answer.show } : {}),
-        ...(images.length ? { images } : {}),
+        said, ...theirs,
         ...(read.forName ? { forName: read.forName } : {}),
         ...(session ? { session } : {}),
         ...(files.length ? { files } : {}),
       });
-      return reply.send(answer({ turns, shell, ...(turns[0]?.session ? { session: turns[0].session } : {}) }, text));
+      return reply.send(answer({ turns, shell: j.shell ?? {}, ...(turns[0]?.session ? { session: turns[0].session } : {}) }, theirs.text));
     } catch (err) { return fail(req, reply, err); }
   });
 }
@@ -531,6 +509,43 @@ interface DoorReply {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;
   } | undefined;
+}
+
+/** The bot's turn as the thread keeps it, from what the door answered: its words, who said them, what they did, and what is left to press. */
+function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"> {
+  const shell = j.shell ?? {};
+  const by: TurnBy | null = shell.bot && typeof shell.bot.slug === "string"
+    ? { slug: shell.bot.slug, name: String(shell.bot.name ?? shell.bot.slug), color: String(shell.bot.color ?? botLook(shell.bot.slug).color) }
+    : null;
+  const did: TurnDid = {
+    ...(typeof shell.job === "string" && shell.job ? { job: shell.job } : {}),
+    ...(typeof shell.upi === "string" && shell.upi ? { upi: shell.upi } : {}),
+    ...(typeof shell.finds === "string" && shell.finds ? { finds: shell.finds } : {}),
+    ...(typeof shell.needs === "number" && shell.needs > 0 ? { needs: shell.needs } : {}),
+    // A routine is a card to save and not an answer: its sealed draft rides on the turn, so the card is still there
+    // when the thread is drawn again (src/routines; the door makes it with no model call).
+    ...(keptRoutine(shell.routine) ? { routine: keptRoutine(shell.routine) } : {}),
+    // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
+    ...(keptMade(shell.made) ? { made: keptMade(shell.made) } : {}),
+  };
+  // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
+  // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
+  const opens = (Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url));
+  // WHAT IT NEEDS FIRST (botsBots/needs.ts): GitHub, birth details, a mail address, an app. Its button is one of the links;
+  // the turn is marked, so once it is given the ask is picked up by itself (botsBots/talkResume.ts).
+  const need = needIn(opens) ?? (j.decision?.connect === "github" ? { kind: "github" as const } : null);
+  if (need) did.need = needKey(need);
+  // The pictures the bot made with its make_picture tool (bots/tools.ts): kept on the turn like the quick road's.
+  const images = (Array.isArray(j.answer?.images) ? j.answer.images : [])
+    .filter((i): i is { id: string; type: string } => !!i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string" && typeof (i as { type?: unknown }).type === "string")
+    .slice(0, 4).map((i) => ({ id: i.id, type: i.type }));
+  return {
+    text: String(shell.text ?? j.result?.text ?? ""), by, did,
+    ...(opens.length ? { opens } : {}),
+    ...(Array.isArray(j.answer?.approvals) && j.answer.approvals.length ? { approvals: j.answer.approvals } : {}),
+    ...(j.answer?.show ? { show: j.answer.show } : {}),
+    ...(images.length ? { images } : {}),
+  };
 }
 
 export { talkName };

@@ -4,6 +4,7 @@
  * the same checks, and nothing else:
  *
  *   a0, a1…   answer a bot's question with its first, second… answer           job:<id>:<q>          needs.answer
+ *   you       leave a bot's question to the bot itself                           job:<id>:<q>          needs.answer
  *   yes / no  say yes or no to a connected app's call waiting for one            task:<id>[:<approval>] needs.answer
  *   done      tick a task or plan someone in a space gave you                    stask:<space>:<task>   task.done
  *   a family ask's own (take, in, cant, ask and their Undos) on the same stask: item are Nudj's (botsBots/planAsks.ts)
@@ -27,10 +28,15 @@
  * went through gets the first answer (`repeat: true`), one still out gets 409 in_progress, and one that failed is let go so trying
  * again does try again. A reply must bring its own key (two "ok"s minutes apart are two messages). Migration 0058 (quick_actions),
  * with a memory twin; kept for KEEP_DAYS.
+ *
+ * AN ANSWER ENDS THE ONES BEFORE IT ABOUT THE SAME THING. Paid, Undo, Paid again is three answers: once the Undo has gone through, the
+ * second Paid is not a retry of the first, and must do it again. So an answer that went through forgets what the item's other buttons
+ * were kept under (only those with no key of the app's own: the item and the button). So does a to-do ticked or
+ * un-ticked some other way (`over`, told by the calendar): Done here, "Not done yet" on its own page, and Done here again is done again.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
-import { itemId, parseItem, questionMark, type QuickItem } from "./items.js";
+import { itemId, parseItem, questionMark, YOU_DECIDE, type QuickItem } from "./items.js";
 import { noticeGone } from "../live/notices.js";
 import type { WidgetScope } from "./token.js";
 
@@ -47,6 +53,8 @@ export interface QuickActionStore {
   claim(userId: string, key: string, now: number): Promise<ActClaim>;
   done(userId: string, key: string, reply: unknown, now: number): Promise<void>;
   release(userId: string, key: string): Promise<void>;
+  /** The item's other buttons, answered before (`<item>|<action>`), are forgotten; `key`, just answered, stays. */
+  forget(userId: string, item: string, key: string): Promise<void>;
 }
 
 export class MemoryQuickActionStore implements QuickActionStore {
@@ -66,6 +74,10 @@ export class MemoryQuickActionStore implements QuickActionStore {
   async release(userId: string, key: string) {
     const k = this.k(userId, key);
     if (this.rows.get(k)?.state === "sending") this.rows.delete(k);
+  }
+  async forget(userId: string, item: string, key: string) {
+    const mine = this.k(userId, `${item}|`);
+    for (const [k, r] of this.rows) if (r.state === "sent" && k.startsWith(mine) && k !== this.k(userId, key)) this.rows.delete(k);
   }
 }
 
@@ -102,6 +114,12 @@ class SupabaseQuickActionStore implements QuickActionStore {
     const { error } = await this.sb.from(TABLE).delete().eq("user_id", userId).eq("key", key).eq("state", "sending");
     if (error) throw new Error(`${TABLE}: release failed: ${error.message}`);
   }
+
+  async forget(userId: string, item: string, key: string) {
+    // An item's own characters are letters, digits and _.:- (the table's check), and only "_" means something to LIKE.
+    const { error } = await this.sb.from(TABLE).delete().eq("user_id", userId).eq("state", "sent").like("key", `${item.replace(/_/g, "\\_")}|%`).neq("key", key);
+    if (error) throw new Error(`${TABLE}: forget failed: ${error.message}`);
+  }
 }
 
 let current: QuickActionStore | null = null;
@@ -125,7 +143,7 @@ export interface ActParts {
   approvals: {
     risk(userId: string, taskId: string): Promise<{ risk: string; approvalId: string; waiting: boolean } | null>;
     approve(userId: string, taskId: string, approvalId?: string): Promise<{ status: string; error?: { message?: string } }>;
-    deny(userId: string, taskId: string): Promise<{ status: string }>;
+    deny(userId: string, taskId: string, approvalId?: string): Promise<{ status: string }>;
   } | null;
   /**
    * Nudj (botsBots/planEase.ts): which buttons its items have and what a widget needs to press one (`scope`; null: no such button),
@@ -180,7 +198,7 @@ const isPlanItem = (item: QuickItem): item is Extract<QuickItem, { kind: "pt" | 
 /** What a button needs to be allowed, by what answers it. */
 function scopeFor(item: QuickItem, action: string, parts: ActParts): WidgetScope | "session" | null {
   if (isPlanItem(item)) return parts.plan ? parts.plan.scope(item, action) : null;
-  if (item.kind === "job" && /^a\d{1,2}$/.test(action)) return "needs.answer";
+  if (item.kind === "job" && (action === "you" || /^a\d{1,2}$/.test(action))) return "needs.answer";
   if (item.kind === "task" && (action === "yes" || action === "no")) return "needs.answer";
   if (item.kind === "stask" && action === "done") return "task.done";
   // A family ask's buttons on a space task (I'll do it, I'm in, Can't do it, Ask): Nudj's, through the same door.
@@ -211,6 +229,9 @@ export class QuickActs {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** The thing changed by another way than this door: whatever was answered about it here before is over, and the same button does it again. */
+  over(userId: string, item: string): void { void this.store.forget(userId, item, "").catch(() => undefined); }
+
   /** One answer, by one person, through one door. Never throws: every outcome is a status and a body. */
   async run(userId: string, req: ActRequest, via: ActVia, policy: ActPolicy): Promise<ActResult> {
     const item = parseItem(req.item);
@@ -229,7 +250,10 @@ export class QuickActs {
     if (text.length > MAX_REPLY) return no(413, "too_large", `A message can be ${MAX_REPLY} characters.`);
     const given = typeof req.key === "string" && KEY_RE.test(req.key) ? req.key : "";
     if (action === "reply" && !given) return no(400, "bad_request", "A reply needs its key.");
-    const key = given || `${typeof req.item === "string" ? req.item : ""}|${action}`;
+    const said = typeof req.item === "string" ? req.item : "";
+    // A button's own key is kept under its item, so another answer to that item ends it like any other: taken, undone and taken again is taken. (A message's
+    // key is its own: nothing said later makes an old one new.)
+    const key = given && action === "reply" ? given : `${said}|${action}${given ? `|${given}` : ""}`;
 
     const now = this.now();
     let claim: ActClaim;
@@ -240,7 +264,7 @@ export class QuickActs {
     let out: ActResult;
     try { out = await this.perform(userId, item, action, text, policy); } catch (err) { out = failed(err); }
     try {
-      if (out.status === 200) await this.store.done(userId, key, out.body, this.now());
+      if (out.status === 200) { await this.store.done(userId, key, out.body, this.now()); await this.store.forget(userId, said, key); }
       else await this.store.release(userId, key);
     } catch { /* the answer stands; only a retry's shortcut is lost */ }
     // Answered here, so gone from their computers' notices too (live/notices.ts: a notice's id is the item its buttons answer).
@@ -269,7 +293,7 @@ export class QuickActs {
         if (!now.waiting || (item.approvalId && item.approvalId !== now.approvalId)) return no(409, "not_waiting", "That was already answered.");
         if (!policy.inPlaceRisks.includes(now.risk)) return no(403, "open_app", "Open X0 to answer this one.");
         if (action === "no") {
-          const r = await a.deny(userId, item.taskId);
+          const r = await a.deny(userId, item.taskId, item.approvalId ?? now.approvalId);
           return r.status === "ok" ? ok("done") : r.status === "not_waiting" ? no(409, "not_waiting", "That was already answered.") : no(404, "not_found", "That isn't there any more.");
         }
         const r = await a.approve(userId, item.taskId, item.approvalId ?? now.approvalId);
@@ -285,7 +309,7 @@ export class QuickActs {
         const q = await j.question(userId, item.jobId);
         if (!q) return no(409, "not_waiting", "That was already answered.");
         if (questionMark(q.text) !== item.q) return no(409, "changed", "The question changed. Open X0 to see it.");
-        const said = q.options.map((o) => o.trim()).filter(Boolean)[Number(action.slice(1))];
+        const said = action === "you" ? YOU_DECIDE : q.options.map((o) => o.trim()).filter(Boolean)[Number(action.slice(1))];
         if (!said) return no(400, "bad_request", "That isn't one of its answers.");
         await j.answer(userId, item.jobId, said);
         return ok("done");

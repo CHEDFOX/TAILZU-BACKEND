@@ -292,7 +292,8 @@ describe("connected apps go through the permission tiers", () => {
     const tasks = await r.conn.tasks.list(ALICE);
     expect(tasks).toHaveLength(1);
     expect(tasks[0]!.state).toBe("done");
-    expect(tasks[0]!.title).toBe("Workout buddy bot");
+    // By what the person asked: "Workout buddy bot" says nothing on a list of what was done.
+    expect(tasks[0]!.title).toBe("what is on?");
   });
 });
 

@@ -84,6 +84,8 @@ export interface EnqueueOptions {
   located?: Located;
   /** "chat": a conversation about the code found it (code/chat); "care": a reviewer's comment pointed at it (code/prcare). Either way the job does not look for the place again. */
   locatedFrom?: "chat" | "care";
+  /** What the person asked, where the task was written out of it (AgentState.asked). */
+  asked?: string;
   /** How the job is worked, when the request or the front door decided; else the project's setting. */
   mode?: JobMode;
   /** "Always show me the plan first", when the request said; else the project's setting. */
@@ -306,6 +308,7 @@ export class AgentOrchestrator {
         if (o.locatedFrom) state.handoff = true;
       }
       if (o.care) state.care = o.care;
+      if (o.asked?.trim()) state.asked = o.asked.trim().slice(0, 500);
       // How it is worked: the request's own word, else the project's setting, else the server's default (free-form unless CODE_JOB_MODE says guided), with no plan-first.
       const set = await this.deps.settings?.get(job.projectId).catch(() => null);
       const mode = o.mode ?? set?.mode ?? defaultJobMode(this.deps.jobMode);

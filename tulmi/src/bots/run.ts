@@ -276,7 +276,8 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
   const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
   const kit = await buildTools({
-    bot, userId: r.userId, runId, ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
+    // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
+    bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
     ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
     ...(photoIds.length ? { photoIds } : {}),
     // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),

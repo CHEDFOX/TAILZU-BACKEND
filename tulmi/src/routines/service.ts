@@ -293,11 +293,11 @@ export class Routines {
 
   async removeAll(userId: string): Promise<void> { await this.store.removeAll(userId); }
 
-  /** Runs it once now; its schedule is unchanged. */
+  /** Runs it once now; its schedule is unchanged. 409, not 429: a phone reads a 429 as its own limit and never sees which answer it was. */
   async runNow(userId: string, id: string): Promise<RoutineView> {
     const r = await this.store.get(userId, id);
     if (!r) throw new RoutineError("not_found", "There is no such routine.", 404);
-    if (r.lastAt && this.now() - r.lastAt < RUN_NOW_GAP_MS) throw new RoutineError("too_soon", "It just ran. Try again in a minute.", 429);
+    if (r.lastAt && this.now() - r.lastAt < RUN_NOW_GAP_MS) throw new RoutineError("too_soon", "It just ran. Try again in a minute.", 409);
     return this.view(await this.run(r, "now"));
   }
 

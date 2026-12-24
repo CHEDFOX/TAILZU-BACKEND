@@ -10,6 +10,8 @@ export function fakeStalwart() {
   const emails: FakeEmail[] = [];
   const calls: { method: string; args: Record<string, unknown> }[] = [];
   const submitted: string[] = [];
+  /** What the next sends answer: "refused" (nothing goes), or "lost" (it goes, and the answer never comes back). */
+  const next: { send: ("refused" | "lost")[] } = { send: [] };
   let seq = 1;
   const MAILBOXES: { id: string; name: string; role: string | null; parentId: string | null }[] = [
     { id: "in", name: "Inbox", role: "inbox", parentId: null }, { id: "dr", name: "Drafts", role: "drafts", parentId: null },
@@ -104,7 +106,9 @@ export function fakeStalwart() {
             case "Email/set": {
               const created: Record<string, { id: string }> = {};
               for (const [k, v] of Object.entries((a.create ?? {}) as Record<string, Record<string, unknown>>)) {
-                const e = { threadId: "t-draft", receivedAt: new Date().toISOString(), ...v, id: `e${seq++}` } as unknown as FakeEmail;
+                // A reply is in the conversation of what it answers, as a mail server threads it.
+                const answers = emails.find((x) => (x.messageId as string[] | undefined)?.some((i) => ((v.inReplyTo ?? []) as string[]).includes(i)));
+                const e = { threadId: answers?.threadId ?? "t-draft", receivedAt: new Date().toISOString(), ...v, id: `e${seq++}` } as unknown as FakeEmail;
                 // what a mail server would hand back: the body parts as values
                 const values = (v.bodyValues ?? {}) as Record<string, { value: string }>;
                 e.bodyValues = values;
@@ -124,9 +128,12 @@ export function fakeStalwart() {
             }
             case "EmailSubmission/set": {
               const s = (a.create as Record<string, { emailId: string }>).s;
+              const how = next.send.shift();
+              if (how === "refused") return ["error", { type: "forbiddenToSend", description: "over the sending limit" }];
               submitted.push(s.emailId);
               const e = emails.find((x) => x.id === s.emailId);
-              if (e) { delete e.keywords.$draft; e.mailboxIds = { se: true }; }
+              if (e) { delete e.keywords.$draft; delete e.keywords.$ai_scheduled; e.mailboxIds = { se: true }; }
+              if (how === "lost") return ["error", { type: "serverFail", description: "the connection was lost" }];
               return [m, { created: { s: { id: `sub${seq++}` } } }];
             }
             default: return ["error", { type: "unknownMethod" }];
@@ -155,7 +162,7 @@ export function fakeStalwart() {
   }
 
   return {
-    store, emails, calls, submitted, deliver, folder,
+    store, emails, calls, submitted, next, deliver, folder,
     listen: () => new Promise<number>((r) => server.listen(0, "127.0.0.1", () => r((server.address() as { port: number }).port))),
     close: () => new Promise<void>((r) => server.close(() => r())),
   };

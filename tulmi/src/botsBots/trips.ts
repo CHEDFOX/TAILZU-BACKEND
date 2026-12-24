@@ -90,10 +90,11 @@ export class Trips {
   async change(userId: string, id: string, b: { place?: unknown; when?: unknown; who?: unknown }): Promise<Trip> {
     const r = await this.mine(userId, id);
     if (b.place !== undefined) { const p = clean(b.place, 60); if (!p) throw new BotError("bad_request", "Where are you going?"); r.place = p; }
-    if (b.when !== undefined) r.when_text = clean(b.when, 40);
+    // New dates are read on the day they are written (tripDates.ts datesOfTrip): the trip is written down anew.
+    if (b.when !== undefined && clean(b.when, 40) !== r.when_text) { r.when_text = clean(b.when, 40); r.created_ms = this.now(); }
     if (b.who !== undefined) r.who = clean(b.who, 60);
     r.updated_ms = this.now();
-    await this.rows.update({ id, user_id: userId }, { place: r.place, when_text: r.when_text, who: r.who, updated_ms: r.updated_ms });
+    await this.rows.update({ id, user_id: userId }, { place: r.place, when_text: r.when_text, who: r.who, created_ms: r.created_ms, updated_ms: r.updated_ms });
     return tripOf(r);
   }
 

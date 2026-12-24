@@ -311,7 +311,8 @@ No viewer set, or a build without LiveView: the artifact's parts, as before.
 `offline.tsx` + `outboxCore.ts`, the window's `outbox.js`) and puts `online`, `outbox` (each ask's `id`, `label`, `sub`, `state`,
 `typedAt`) and `outboxWaiting` in every screen's state. The `outbox` action (kit `keepAsk`) keeps an ask with its own client id
 and when it was typed; once online the asks go in order to POST /v1/shell/ask with `clientId` and `typedAt`, which answers an id
-ONCE (src/shell/sentAsks.ts, migration 0047): a retry gets the first answer, one still out is 409. The bootstrap's flags
+ONCE (src/shell/sentAsks.ts, migration 0047): a retry gets the first answer, one still out is 409. Nobody is looking when it is
+answered, so what was said and its answer go into Talk's thread, and that is where the app says they are. The bootstrap's flags
 (`BOTS_OFFLINE_FLAGS`) say what happens when the connection drops: Home (`offline.roots`) is shown as `bots.offline` (kept for a
 day, `cacheTtlSeconds`, so it can be drawn without a connection) and comes back when it returns; any other screen gets the line
 `offline.bar`; `offline.sentToast` once kept asks went. The Offline screen lists the asks with their state (Waiting to send,

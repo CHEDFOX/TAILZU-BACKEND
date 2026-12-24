@@ -37,7 +37,7 @@ export interface BotConnectors {
   tools(userId: string, id: string): Promise<ConnectorToolInfo[]>;
   /** One tool call, through the permission tiers. */
   /** `widget`: the bot's own short words for a change it asks a yes for (x0_widget, tools.ts), checked where the approval is made. */
-  use(userId: string, runId: string, said: string, line: { connector: string; tool: string; args: Record<string, unknown> }, opts: { allowWrite: boolean; widget?: unknown }): Promise<UseOutcome>;
+  use(userId: string, runId: string, said: string, line: { connector: string; tool: string; args: Record<string, unknown> }, opts: { allowWrite: boolean; asked?: string; widget?: unknown }): Promise<UseOutcome>;
   /** The request ended: the task it made, if any, is closed (a change still waiting for a yes stays waiting). */
   settle(userId: string, runId: string, ending: "done" | "error"): Promise<void>;
 }

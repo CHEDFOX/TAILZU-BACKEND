@@ -131,7 +131,7 @@ describe("the roads", () => {
     const started = rig({ handlers: { codeAnswer: async (r: { startJob: (t: string) => Promise<{ job: unknown }> }) => ({ text: "", paise: 3, job: (await r.startJob("Add a gift card field to checkout.")).job }) } });
     const { result } = await started.run(d, "where is the cart kept?", c);
     expect(started.h.calls.codeJob).toHaveLength(1);
-    expect(started.h.calls.codeJob[0]).toMatchObject({ message: "Add a gift card field to checkout.", said: "Add a gift card field to checkout." });
+    expect(started.h.calls.codeJob[0]).toMatchObject({ message: "Add a gift card field to checkout.", said: "Add a gift card field to checkout.", asked: "where is the cart kept?" });
     expect(result.job).toBeTruthy();
     expect(result.text).toMatch(/branch/i);
     const asked = rig({ handlers: { codeAnswer: async () => ({ text: "Fix what?", paise: 2, clarify: { question: "Fix what?", options: ["#7", "the cart"] } }) } });

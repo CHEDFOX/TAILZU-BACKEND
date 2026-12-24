@@ -9,12 +9,14 @@
  *   POST /v1/shell/route { message, bot?, recent? }   who will answer, WITHOUT answering: Xobe's own pick, as in Talk (the model reads every bot's
  *                                            job, the rules only when it is down; counted on the person's front-door day); `bot` the person
  *                                            chose: echoed back
- *   POST /v1/shell/ask { message, bot?, device?, mode?, attachments?, projectId?, clientId?, typedAt?, tz? }
+ *   POST /v1/shell/ask { message, bot?, device?, mode?, attachments?, projectId?, clientId?, typedAt?, keep?, tz? }
  *                                            POST /v1/ask as the person (same guard, same money), and the answer written down for Activity.
  *                                            Words that ask for something done on a schedule ("every Friday at 5, ...") are not answered:
  *                                            `shell.routine` is the routine's card to save (src/routines, POST /v1/routines), nothing kept yet.
  *                                            With a clientId (an ask from the apps' outbox, typed offline at typedAt) it is answered ONCE:
- *                                            a retry gets the first answer (idempotent-replayed), one still out is 409 ask_in_flight
+ *                                            a retry gets the first answer (idempotent-replayed), one still out is 409 ask_in_flight. Nobody is
+ *                                            looking by then, so what was said and its answer go into their chat with X0; `keep` asks for the
+ *                                            same without an id (the Offline page of a build with no outbox)
  *   POST /v1/shell/receipts { upi, bot?, title? }   the person says they pressed pay in their UPI app: a receipt for Activity. Nothing is paid
  *   GET  /v1/shell/receipts/:id              one receipt
  *   GET  /v1/shell/tasks?tz=                 today's work by bots and what needs the person, and their own open to-dos for the week (src/calendar)
@@ -45,7 +47,7 @@ import {
   feedJob, previewOf, readJobs, readProjects, readSearchSources, readTasks, readVoiceRows, routeOf, wordsByDay,
 } from "../../shell/read.js";
 import { searchAll } from "../../shell/search.js";
-import { CLIENT_ID, sentAskStore, type Claim, type SentAskStore } from "../../shell/sentAsks.js";
+import { CLIENT_ID, sentAskKeeper, sentAskStore, type Claim, type SentAskStore } from "../../shell/sentAsks.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 import { calendar, todayForShell, upcomingForShell } from "../../calendar/index.js";
 import { getConfig } from "../../config.js";
@@ -59,6 +61,7 @@ import { digestFor } from "../../widgets/digest.js";
 import { widgetsConfig, type WidgetsConfigFor } from "../../widgets/config.js";
 import { planEase } from "../../botsBots/planEase.js";
 import { planCalls } from "../../botsBots/planCall.js";
+import { billPaid } from "../../botsBots/billPaid.js";
 import { planFollows } from "../../botsBots/planFollow.js";
 import { followOn, planOn } from "../../botsBots/planSwitch.js";
 import { lockSafe } from "../../botsBots/planSafe.js";
@@ -159,15 +162,23 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     } catch (err) { return fail(req, reply, err); }
   });
 
+  const clearing = new Map<string, Promise<unknown>>();
   // An Activity row off the list (its ✕): only the list forgets it, never the job, the payment or the words themselves.
   app.post("/v1/shell/activity/clear", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
     try {
       const store = youStore();
-      const next = withCleared(await store.getSettings(user.id), (req.body as { id?: unknown } | null)?.id);
-      if (!next) return reply.code(400).send({ code: "bad_request", message: "That isn't a row of Activity." });
-      await store.putSettings(user.id, next, now());
+      // One after another for each person: six rows taken off at once are six reads and writes of the same settings, and only the last would stay.
+      const before = clearing.get(user.id) ?? Promise.resolve();
+      const mine = before.catch(() => undefined).then(async () => {
+        const next = withCleared(await store.getSettings(user.id), (req.body as { id?: unknown } | null)?.id);
+        if (next) await store.putSettings(user.id, next, now());
+        return !!next;
+      });
+      clearing.set(user.id, mine);
+      const kept = await mine.finally(() => { if (clearing.get(user.id) === mine) clearing.delete(user.id); });
+      if (!kept) return reply.code(400).send({ code: "bad_request", message: "That isn't a row of Activity." });
       return reply.send({ ok: true });
     } catch (err) { return fail(req, reply, err); }
   });
@@ -211,6 +222,26 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     const message = typeof b.message === "string" ? b.message.trim() : "";
     if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });
     const bot = typeof b.bot === "string" && SLUG.test(b.bot) ? b.bot : "any";
+    // An ask from the apps' outbox (typed offline) carries the id it got when it was typed: it is answered once, however often it is sent
+    // (src/shell/sentAsks.ts). A retry of one that was answered gets that answer; one still out is told so (409) and tries again later.
+    const clientId = typeof b.clientId === "string" ? b.clientId : undefined;
+    if (b.clientId !== undefined && !(clientId && CLIENT_ID.test(clientId))) return reply.code(400).send({ code: "bad_request", message: "clientId is 8 to 64 letters, digits, - or _." });
+    const typedAt = typedAtOf(b.typedAt, now());
+    if (clientId) {
+      let c: Claim;
+      try { c = await sent().claim(user.id, clientId, now(), typedAt); } catch (err) {
+        req.log.error(err);
+        return reply.code(503).send({ code: "try_again", message: "Couldn't send that yet. It goes again soon." });
+      }
+      if (c.state === "sent") return reply.header("idempotent-replayed", "true").send(c.reply);
+      if (c.state === "sending") return reply.code(409).send({ code: "ask_in_flight", message: "That ask is already on its way." });
+    }
+    const letGo = async (): Promise<void> => { if (clientId) await sent().release(user.id, clientId).catch((err) => req.log.warn({ err }, "shell: ask id not let go")); };
+    /** Answered: written down for a retry, and put in their chat when nobody is looking at the answer. Talk (`draw`) keeps its own. */
+    const answered = async (out: object): Promise<void> => {
+      if (clientId) await sent().done(user.id, clientId, out, now()).catch((err) => req.log.warn({ err }, "shell: sent ask not kept"));
+      if ((clientId && b.draw !== true) || b.keep === true) await sentAskKeeper()?.(user.id, message, out).catch((err) => req.log.warn({ err: (err as Error)?.name }, "shell: answer not put in the chat"));
+    };
     // "Every Friday at 5, sum up my week": a routine to set up (src/routines), not a question to answer now. Ask shows its card and
     // nothing is kept until the person saves it. Rules only (routines/words.ts), so an ordinary ask costs nothing more.
     if (deps.routines && !(Array.isArray(b.attachments) && b.attachments.length)) {
@@ -218,10 +249,12 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       if (draft) {
         const slug = draft.bot?.slug ?? "tailzu", name = draft.bot?.name ?? "X0";
         const text = `${draft.when}: ${draft.task}. Save it as a routine?`;
-        return reply.send({
+        const out = {
           result: { text, notes: [], paise: 0 },
           shell: { bot: { slug, name, color: previewOf(slug, name, "chosen", 1).color }, text, paise: 0, needs: 0, routine: draft },
-        });
+        };
+        await answered(out);
+        return reply.send(out);
       }
     }
     const body: Record<string, unknown> = {
@@ -246,21 +279,6 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
     };
-    // An ask from the apps' outbox (typed offline) carries the id it got when it was typed: it is answered once, however often it is sent
-    // (src/shell/sentAsks.ts). A retry of one that was answered gets that answer; one still out is told so (409) and tries again later.
-    const clientId = typeof b.clientId === "string" ? b.clientId : undefined;
-    if (b.clientId !== undefined && !(clientId && CLIENT_ID.test(clientId))) return reply.code(400).send({ code: "bad_request", message: "clientId is 8 to 64 letters, digits, - or _." });
-    const typedAt = typedAtOf(b.typedAt, now());
-    if (clientId) {
-      let c: Claim;
-      try { c = await sent().claim(user.id, clientId, now(), typedAt); } catch (err) {
-        req.log.error(err);
-        return reply.code(503).send({ code: "try_again", message: "Couldn't send that yet. It goes again soon." });
-      }
-      if (c.state === "sent") return reply.header("idempotent-replayed", "true").send(c.reply);
-      if (c.state === "sending") return reply.code(409).send({ code: "ask_in_flight", message: "That ask is already on its way." });
-    }
-    const letGo = async (): Promise<void> => { if (clientId) await sent().release(user.id, clientId).catch((err) => req.log.warn({ err }, "shell: ask id not let go")); };
     const key = req.headers["idempotency-key"] ? String(req.headers["idempotency-key"]) : clientId ? `ask:${clientId}` : "";
     let r: Awaited<ReturnType<typeof app.inject>>;
     try {
@@ -290,7 +308,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
         ...(clientId ? { clientId, ...(typedAt ? { typedAt } : {}) } : {}),
       },
     };
-    if (clientId) await sent().done(user.id, clientId, out, now()).catch((err) => req.log.warn({ err }, "shell: sent ask not kept"));
+    await answered(out);
     return reply.send(out);
   });
 
@@ -305,6 +323,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     try {
       const receipt = await events().add(user.id, { kind: "paid", bot, title, paise: 0, amountPaise: upi.amountPaise, payee: upi.name }, now());
       started.add(user.id);
+      // The payment is written down whatever comes of this: a bill that could not be ticked is only asked about again.
+      await billPaid(user.id, { title, payee: upi.name }, now()).catch((err: unknown) => { req.log.warn({ err: (err as Error)?.name }, "receipts: the bill could not be ticked"); });
       return reply.code(201).send({ receipt });
     } catch (err) { return fail(req, reply, err); }
   });

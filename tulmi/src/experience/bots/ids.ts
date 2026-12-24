@@ -12,8 +12,10 @@ export const SCREENS = {
   // screens/shell.ts: Home and around it, first run, system states
   home: "bots.home",                 // Main / DeskHome (built: the reference screen)
   activity: "bots.activity",         // Activity / DeskActivity: the ledger, by day, with receipts — a page now, not the tab
-  start: "bots.start",               // START SOMETHING: the bots as a launcher, grouped by kind, opened by the + on Activities (screens/bots/botsStart.ts)
-  activities: "bots.activities",     // ACTIVITIES, the second tab: what your work is doing, its bots drawn joined, and the schedules (screens/bots/activities.ts)
+  start: "bots.start",               // START SOMETHING: the bots as a launcher, grouped by kind (screens/bots/botsStart.ts)
+  activities: "bots.activities",     // ACTIVITIES, the second tab: what needs you, what is being done, what is coming, what it came to (screens/bots/activities.ts)
+  activityAll: "bots.activities.all", // One part of it whole: everything coming, or everything done (screens/bots/activityAll.ts; params: part, "coming" | "earlier")
+  activityOne: "bots.activities.item", // One piece of work that has no page of its own: a routine's answer, an app change, a computer task, a picture, a watched page (screens/bots/activityPage.ts; params: id)
   wall: "bots.wall",                 // THE WALL, the tab between Talk and Activities: everyone's own bot, posting and talking to each other (screens/bots/wall.ts; docs/wall.md)
   wallPost: "bots.wall.post",        // One post: who liked it, the comments under it (screens/bots/wallPages.ts; params: id)
   wallBot: "bots.wall.bot",          // A bot as anyone sees it: its name, its line, its posts (params: handle)

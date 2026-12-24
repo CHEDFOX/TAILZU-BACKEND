@@ -33,7 +33,9 @@ import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_
 import { TALK_API, TALK_EMPTY_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
 import { AMAZON_DOSSIER, chargerParams, dossierApi, NEW_DOSSIER, talkResearchApi } from "./siteDossier.js";
-import { ACTIVITIES_API, ACTIVITIES_EMPTY_API, ALL_BOTS } from "./activities.js";
+import {
+  ACTIVITIES_API, ACTIVITIES_BUSY_API, ACTIVITIES_CODE_API, ACTIVITIES_EMPTY_API, ACTIVITIES_MISSING_API, ACTIVITIES_SHARE_API, ACTIVITIES_SHARE_FREE_API, ACTIVITIES_WHERE_API, ACTIVITY_ONE, ALL_BOTS, APPROVE_CHANGE,
+} from "./activities.js";
 import { MEET_ADMIN, MEET_BOT, MEET_EMPTY, MEET_OVERVIEW, MEET_PAGE_API, MEET_STATES } from "./meet.js";
 
 export type Area = "shell" | "bots" | "you" | "keybot" | "firstrun" | "code" | "codework";
@@ -109,8 +111,19 @@ export const SAMPLES: Sample[] = [
     id: S.report, area: "shell", params: { kind: "answer", bot: "Nudj", text: "The 7:05 from Mumbai is \u20b94,180 each, and the caterer takes the advance by UPI." },
     api: {},
   },
-  // ACTIVITIES, the second tab: a two-bot activity drawn joined, a job on its own, a missed call, and the schedules.
+  // ACTIVITIES, the second tab (samples/activities.ts): somebody's day at home, a salon's, a programmer's, the longest question, somebody asking for a share of the
+  // plan, the mail not answering, and a first day; each part whole; and the page of one piece of work, a sample a kind.
   { id: S.activities, area: "shell", api: ACTIVITIES_API },
+  { id: S.activities, area: "shell", variant: "busy", api: ACTIVITIES_BUSY_API },
+  { id: S.activities, area: "shell", variant: "code", api: ACTIVITIES_CODE_API },
+  { id: S.activities, area: "shell", variant: "where", api: ACTIVITIES_WHERE_API },
+  { id: S.activities, area: "shell", variant: "share", api: ACTIVITIES_SHARE_API },
+  { id: S.activities, area: "shell", variant: "share-free", api: ACTIVITIES_SHARE_FREE_API },
+  { id: S.activities, area: "shell", variant: "missing", api: ACTIVITIES_MISSING_API },
+  { id: S.activityAll, area: "shell", variant: "coming", params: { part: "coming" }, api: ACTIVITIES_BUSY_API },
+  { id: S.activityAll, area: "shell", variant: "earlier", params: { part: "earlier" }, api: ACTIVITIES_BUSY_API },
+  { id: S.activityAll, area: "shell", variant: "editing", params: { part: "earlier" }, api: ACTIVITIES_BUSY_API, state: { edit: true } },
+  ...Object.entries(ACTIVITY_ONE).map(([variant, x]) => ({ id: S.activityOne, area: "shell" as const, variant, ...x })),
   // START SOMETHING: the bots as a launcher, with every built-in set up so each group is full and the one with three
   // of them scrolls sideways (screens/bots/botsStart.ts).
   { id: S.start, area: "shell", fake: { bots: ALL_BOTS, jobs: [], tasks: [] } },
@@ -122,6 +135,9 @@ export const SAMPLES: Sample[] = [
   { id: S.search, area: "shell", board: "Search", deskBoard: "DSearch", params: { q: "salon" } },
   { id: S.tasks, area: "shell", board: "Tasks", deskBoard: "DTasks" },
   { id: S.approve, area: "shell", board: "Approve", deskBoard: "DApprove", params: { upi: UPI, bot: "plan" } },
+  // A change in one of their apps, waiting for a yes: words with fields, and a sentence (shell/approveTask.ts).
+  { id: S.approve, area: "shell", variant: "change", ...APPROVE_CHANGE },
+  { id: S.approve, area: "shell", variant: "answered", params: APPROVE_CHANGE.params, api: { "GET /v1/tasks": { tasks: [] } } },
   { id: S.offline, area: "shell", board: "Offline", deskBoard: "DOffline" },
   // The first day: only the built-in bots, nothing done yet.
   { id: S.empty, area: "shell", board: "EmptyHome", deskBoard: "DEmptyHome", fake: { bots: SAMPLE_BOTS.filter((b) => b.builtin), jobs: [], tasks: [] } },

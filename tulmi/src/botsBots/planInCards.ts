@@ -10,6 +10,7 @@
  * The two link cards open the link page, so they stay on the page (never the widget or a note). Pure: what they read is in
  * NeedsCtx.more (planSources.ts: "links" from planLinks.ts, "captures" from planCapture.ts) and NeedsCtx.skipped.
  */
+import { w } from "../experience/say.js";
 import type { NeedsCard, NeedsCtx, NeedsType } from "./planNeeds.js";
 
 const MIN = 60_000, DAY = 24 * 60 * MIN;
@@ -65,6 +66,7 @@ const LINK_STOPPED: NeedsType = {
     return [{
       type: "linkStopped", key: `linkStopped:${s.id}:${s.since}`, until: s.since + 7 * DAY, inApp: true,
       question: "Your work calendar stopped updating", reason: "Link it again to keep your day right.",
+      row: { head: w("Your work calendar stopped updating"), line: [w("Link it again to keep your day right")] },
       item: `pl:${s.id}`, buttons: [{ id: "again", label: "Link again", primary: true, open: { screen: LINK_SCREEN, params: { again: s.id } } }],
     }];
   },

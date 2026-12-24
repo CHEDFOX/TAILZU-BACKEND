@@ -35,6 +35,11 @@ const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, FIXED_NOW } = await import("../src/experience/bots/fixtures.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
 const { sampleApi } = await import("./bots-bots-data.js");
+const { lineText, phraseText } = await import("../src/experience/say.js");
+
+/** A card as Activities has it on a row (planNeeds.ts CardRow): "its name | how it stands | when | what it is about". */
+const rowSaid = (c: { row?: import("../src/botsBots/planNeeds.js").CardRow } | null | undefined): string =>
+  (c?.row ? [c.row.head ? phraseText(c.row.head) : c.row.title, lineText(c.row.line), c.row.when ? phraseText(c.row.when) : "", c.row.about ?? ""].join(" | ") : "none");
 
 const MIN = 60_000;
 const IST = 330;
@@ -170,6 +175,7 @@ describe("waiting on: the box, the page and the check-back", () => {
     expect(page.needs).toMatchObject({
       type: "wait", question: "Still waiting on Rahul. Send this?", reason: "", message: "Hi Rahul, just checking on the numbers. Could you send them today?", item: `pt:${w!.id}`,
     });
+    expect(rowSaid(page.needs)).toBe(`The numbers | Still waiting on Rahul | Today | pt:${w!.id}`);
     expect(page.needs!.buttons).toEqual([
       expect.objectContaining({ id: "send", label: "Send", primary: true, open: { screen: "bots.plan.send", params: { item: `pt:${w!.id}`, go: "send", from: "page" } } }),
       expect.objectContaining({ id: "sorted", label: "Sorted", undo: "unsort" }),
@@ -237,6 +243,7 @@ describe("waiting on: the box, the page and the check-back", () => {
     expect(r.sent.at(-1)).toMatchObject({ kind: "plan_came", vars: { title: "Did the plumber come?", body: "They said Tuesday." }, data: { item: `pt:${w!.id}` } });
     const card = (await r.ease.read(U, IST)).needs!;
     expect(card).toMatchObject({ type: "came", question: "Did the plumber come?", reason: "They said Tuesday." });
+    expect(rowSaid(card)).toMatch(/^Did the plumber come\? \| (?:Today|Yesterday|Tuesday) \|  \| pt:/);
     expect(card.buttons.map((b) => [b.id, b.label])).toEqual([["came", "Yes"], ["notcame", "No"]]);
     expect((await r.act(`pt:${w!.id}`, "notcame")).body).toMatchObject({ url: "https://wa.me/?text=Hi%2C%20are%20you%20coming%20today%3F" });
     expect((await r.ease.read(U, IST)).needs).toBeNull();

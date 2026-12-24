@@ -250,7 +250,7 @@ function taskPage(ctx: BotsCtx, t: TaskView, x?: Details) {
   // Waiting on someone (step 4, botsBots/planWaits.ts): Send opens WhatsApp with the follow-up written, Sorted closes it.
   const marks = t.kind === "wait" && !t.done && planOn("waits") ? [row([
     primaryButton("Send", open(SCREENS.planSend, { item: `pt:${t.id}`, go: "send", from: "page" }), { size: "md" }),
-    secondaryButton("Sorted", call("POST", "/v1/widgets/act", { item: `pt:${t.id}`, action: "sorted" }, { ok: done("Sorted"), fail: failed("Couldn't do that. Try again.") }), { size: "md", icon: "check" }),
+    secondaryButton("Sorted", actThen(ctx, `pt:${t.id}`, "sorted", "Sorted"), { size: "md", icon: "check" }),
   ], { gap: 8, flexWrap: "wrap" })] : [secondaryButton(t.done ? "Not done yet" : "Mark done", tick, { size: "md", icon: "check" })];
   return shell(ctx, t.done ? `${t.title} · done` : t.title, [dueLine, fromLine(t)].filter(Boolean).join(" · "), [
     ...marks,

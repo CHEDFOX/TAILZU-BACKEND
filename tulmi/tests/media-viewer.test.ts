@@ -71,11 +71,11 @@ describe("the viewer", () => {
     expect(v.acts).toContain('"then":"files"');
   });
 
-  it("any other file: Open, Download, Share; the window downloads and copies the link", async () => {
+  it("any other file: Open, Download, Share; the window opens it in the browser and copies the link", async () => {
     const v = await view({ u: FILE, n: "fees.pdf", m: "application/pdf" }, { can: [...BASE, "MediaSave"] });
     expect(v.texts).toEqual(expect.arrayContaining(["fees.pdf", "Open", "Download", "Share"]));
     const desk = await view({ u: FILE, n: "fees.pdf", m: "application/pdf" }, { client: "desktop" });
-    expect(desk.texts).toEqual(expect.arrayContaining(["Download", "Copy link"]));
+    expect(desk.texts).toEqual(expect.arrayContaining(["Open in browser", "Copy link"]));
   });
 
   it("a link from anywhere else is not opened as the person's file", async () => {

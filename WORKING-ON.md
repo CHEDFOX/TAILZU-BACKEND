@@ -1,5 +1,24 @@
 # Being built right now (read before you start)
 
+## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
+
+The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a
+job, a to-do ticked), under Needs you, In progress, Coming up and Earlier, each only when there is something in it. What needs them is
+answered on the row, with Undo; everything else opens its own page, and work that had none has one (`bots.activities.item`). Long lists
+are `bots.activities.all`. No model writes any of it, no amount of money is on it, and the evening push counts the same rows. The page
+for a change in an app (`bots.approve`) now says so when the app refused it, when its hour is over, and what a yes covers from then on.
+An ask typed offline is answered into Talk's thread, where it can be read. Rules and how to add a kind: docs/activities.md. Migration 0144 (runs on
+deploy): every press through `POST /v1/widgets/act`, a widget's and a notification's too, was refused by the database since 0058.
+
+Holds: `botsBots/{activityWork,activityPlan,activityBoard,activityOne,activityRead,activityWhen,billPaid,rows}.ts`, `screens/{media,you/notifyDesk}.ts`, `experience/say.ts`,
+`screens/bots/{activities,activityAll,activityPage,activityParts}.ts`, `screens/shell/{approveTask,approvePay,offline}.ts`,
+`screens/outbox.ts`, `routes/bots/{botsActivities,botsPlanShare,botsShell,botsTalk,botsYou,mail,widgets}.ts`, `shell/sentAsks.ts`,
+`widgets/act.ts`, `you/{push,settings}.ts`, `live/topics.ts`, `computer/index.ts`, `calendar/{service,store}.ts`, `connectors/tasks.ts`,
+`code/jobs/name.ts`, `code/agent/{orchestrator,types}.ts`, `front/{dispatch,handlers}.ts`, `sites/{service,store,history/store}.ts`, `experience/bots/{leave,copy}.ts`,
+`screens/{routines,bots/planIn}.ts`, `routes/bots/routines.ts`, `connectors/google/{calendar,tasks,time}.ts`, `bots/{run,tools}.ts`, `cinema/service.ts`, `meet/service.ts`,
+`computer/service.ts`, `botsBots/{chat,index,planAsks,planCapture,planFollow,tripDates,tripExtras,trips}.ts`, `connectors/store.ts`, `routes/connectors/connectors.ts`, `shell/{events,feed,parse}.ts`, `notes/store.ts`, `room/service.ts`, tests activity-* / activities / bill-paid / job-name / approve-task / i18n-phrases / talk-door /
+live-writes. Remove this item when it lands.
+
 ## 15 Dec: WHILE IT THINKS, THE BOT STAYS AT HIS CORNER ON THE LEFT, SERVER ONLY (no app update)
 
 The ask's lane (`experience/bots/askMoment.ts` workLane) no longer walks the bot across the screen with a bag. For a build that

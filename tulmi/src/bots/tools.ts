@@ -72,6 +72,8 @@ export interface ToolEnv {
   bot: Pick<BotDef, "id" | "name" | "skills" | "knowledge" | "blueprint">;
   /** The person's offset, for a job a change makes (blueprint/tools.ts). */
   tz?: number;
+  /** What the person asked for, in their words: the connected apps call what this request does by it. */
+  said?: string;
   userId: string;
   /** One id for the whole request: the connected apps group what it does into one task under it. */
   runId: string;
@@ -471,7 +473,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
           // The bot's words for the owner's phone are ours, never the app's: taken off before the app's own schema reads the call.
           const { [X0_WIDGET]: widget, ...rest } = raw;
           const args = ours ? rest : raw;
-          const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(ours && widget !== undefined ? { widget } : {}) });
+          const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(env.said?.trim() ? { asked: env.said } : {}), ...(ours && widget !== undefined ? { widget } : {}) });
           switch (o.kind) {
             case "result": return { content: appResult(s.name, o.text), ok: true };
             case "approval":

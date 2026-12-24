@@ -32,6 +32,8 @@ import { installPlanShareAnswer } from "../../billing/planShareActs.js";
 import { Blocks } from "../../botsBots/blocks.js";
 import { lookOf, looksIn, type PersonLook } from "../../botsBots/personLook.js";
 import type { Spaces } from "../../botsBots/spaces.js";
+import { TOPIC } from "../../live/topics.js";
+import { livePublish } from "../../live/writes.js";
 import { pushEngine } from "../../push/index.js";
 import { heldFreeUse } from "../../trust/actions.js";
 import { itemId } from "../../widgets/items.js";
@@ -98,6 +100,8 @@ export function registerPlanShareRoutes(
     void pushEngine()?.notify(memberId, { kind: "plan_share_on", key: `pson:${memberId}:${Math.floor(now() / 60_000)}`, vars: {}, data: {} })
       ?.catch?.(() => undefined);
   };
+  /** An ask came, or was taken back: the one it is put to has it on a screen (Activities, Home), and only the one who wrote hears of a write by itself. */
+  const askChanged = (ownerId: string): void => livePublish(ownerId, [TOPIC.activity, TOPIC.home]);
   // A promise kept the moment the payment lands (entitlements.ts -> settlePromisedAsks): the asker is told, and nothing on the
   // owner's side has to be pressed again.
   installSharedTold(({ memberId }) => tellOn(memberId));
@@ -254,6 +258,7 @@ export function registerPlanShareRoutes(
     await reachable(user.id, ownerId);
     const about = String(b.about ?? "").replace(/\s+/g, " ").trim().slice(0, ABOUT_MAX) || undefined;
     const ask = await askFor(user.id, ownerId, about, now());
+    askChanged(ownerId);
     const me = (await peopleAround(spaces, blocks, ownerId)).find((p) => p.userId === user.id);
     void pushEngine()?.notify(ownerId, {
       kind: "plan_share_ask", key: `psask:${ask.id}`,
@@ -273,6 +278,7 @@ export function registerPlanShareRoutes(
     if (ask.askerId === user.id) {
       if (decision !== "withdraw") throw new PlanShareError("bad_request", "That isn't yours to answer.", 403);
       await withdrawAsk(ask, now());
+      askChanged(ask.ownerId);
       return { view: await view(user.id) };
     }
     if (ask.ownerId !== user.id) throw new PlanShareError("not_found", "That ask has gone.", 404);

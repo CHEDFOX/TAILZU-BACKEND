@@ -111,8 +111,8 @@ async function setup(o: { connect?: AppId[]; level?: "look" | "draft" | "send"; 
     });
   }
   const call = (connector: string, tool: string, args: Record<string, unknown> = {}) => connectors.hub.call(user, connector, tool, args);
-  const use = (connector: string, tool: string, args: Record<string, unknown>, more: { asked?: boolean; allowWrite?: boolean; run?: string } = {}) =>
-    connectors.tasks.use(user, more.run ?? "run_1", "said", { connector, tool, args }, { allowWrite: more.allowWrite ?? true, ...(more.asked ? { asked: true } : {}) });
+  const use = (connector: string, tool: string, args: Record<string, unknown>, more: { told?: boolean; allowWrite?: boolean; run?: string } = {}) =>
+    connectors.tasks.use(user, more.run ?? "run_1", "said", { connector, tool, args }, { allowWrite: more.allowWrite ?? true, ...(more.told ? { told: true } : {}) });
   const risk = async (connector: string, tool: string, args: Record<string, unknown> = {}) =>
     connectors.hub.riskFor(user, connectors.hub.def(connector)!, { name: tool, inputSchema: {} }, args);
   return { g, store, connectors, user, call, use, risk };
@@ -291,12 +291,12 @@ describe("the risk of each tool", () => {
     expect(await use("google-classroom", "my_classes", {})).toMatchObject({ kind: "result" });
     g.to("GET", "/tasks/v1/lists/@default/tasks", { json: { items: [{ id: "t1", title: "Gym", status: "needsAction" }] } });
     const add = await use("google-tasks", "add_task", { title: "Gym", due: "tomorrow" });
-    expect(add).toMatchObject({ kind: "approval", approval: { risk: "write", preview: 'Add the task "Gym" to Google Tasks, for Tomorrow' } });
+    expect(add).toMatchObject({ kind: "approval", approval: { risk: "write", preview: 'Add the task "Gym" to Google Tasks, for Fri 23 Oct' } });
     g.to("POST", "/tasks/v1/lists/@default/tasks", { json: { id: "t9" } });
     // Ask's own command: added with no card. A delete still has one, and so has anything after another app's words were read.
-    expect(await use("google-tasks", "add_task", { title: "Gym" }, { asked: true, run: "run_2" })).toMatchObject({ kind: "result" });
-    expect(await use("google-tasks", "delete_task", { task: "gym" }, { asked: true, run: "run_3" })).toMatchObject({ kind: "approval" });
-    expect(await use("google-tasks", "add_task", { title: "Gym" }, { asked: true })).toMatchObject({ kind: "approval" });
+    expect(await use("google-tasks", "add_task", { title: "Gym" }, { told: true, run: "run_2" })).toMatchObject({ kind: "result" });
+    expect(await use("google-tasks", "delete_task", { task: "gym" }, { told: true, run: "run_3" })).toMatchObject({ kind: "approval" });
+    expect(await use("google-tasks", "add_task", { title: "Gym" }, { told: true })).toMatchObject({ kind: "approval" });
     await store.upsertConnection(user, "google-tasks", { autoOk: ["delete_task", "add_task"] });
     expect(await use("google-tasks", "add_task", { title: "Gym" })).toMatchObject({ kind: "result" });
     expect(await use("google-tasks", "delete_task", { task: "gym" })).toMatchObject({ kind: "approval", approval: { risk: "destructive", preview: 'Delete the task "Gym" from Google Tasks' } });
@@ -432,7 +432,7 @@ describe("Google Tasks", () => {
     expect(g.last((c) => c.method === "POST").body).toEqual({ title: "Call bank" });
     expect((await call("google-tasks", "add_task", { due: "tomorrow" })).error?.message).toBe("What's the task?");
     const asked = await use("google-tasks", "add_task", { title: "Gym", due: "friday 7am" });
-    expect(asked).toMatchObject({ kind: "approval", approval: { preview: 'Add the task "Gym" to Google Tasks, for Tomorrow (07:00 in its notes)' } });
+    expect(asked).toMatchObject({ kind: "approval", approval: { preview: 'Add the task "Gym" to Google Tasks, for Fri 23 Oct (07:00 in its notes)' } });
   });
 
   it("ticks a task off by its title or id, and deletes one", async () => {

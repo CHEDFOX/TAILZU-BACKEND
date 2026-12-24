@@ -629,7 +629,7 @@ describe("Google Calendar tools", () => {
     const send = await use("google-calendar", "create_event", { title: "Demo", start: "friday 16:00", attendees: ["rahul@example.com"] });
     expect(send).toMatchObject({ kind: "approval", approval: { risk: "send", tool: "create_event" } });
     if (send.kind === "approval") {
-      expect(send.approval.preview).toBe('Add "Demo" to Google Calendar: Tomorrow 16:00–16:30. Google will email an invite to rahul@example.com');
+      expect(send.approval.preview).toBe('Add "Demo" on Fri 23 Oct 16:00–16:30 to Google Calendar. Google will email an invite to rahul@example.com');
     }
     // Nothing was created yet.
     expect(g.only((c) => c.method === "POST")).toHaveLength(0);
@@ -638,7 +638,7 @@ describe("Google Calendar tools", () => {
     await store.upsertConnection(user, "google-calendar", { autoOk: ["delete_event", "create_event"] });
     const del = await use("google-calendar", "delete_event", { event_id: "ev1" });
     expect(del).toMatchObject({ kind: "approval", approval: { risk: "destructive" } });
-    if (del.kind === "approval") expect(del.approval.preview).toBe('Delete "Design sync" (Saturday 10:00–10:30) from Google Calendar. Google will tell Rahul it\'s cancelled');
+    if (del.kind === "approval") expect(del.approval.preview).toBe('Delete "Design sync" (Sat 24 Oct 10:00–10:30) from Google Calendar. Google will tell Rahul it\'s cancelled');
 
     // At "draft" a send is not available at all; at "look" nothing but reads.
     await store.upsertConnection(user, "google-calendar", { level: "draft", autoOk: [] });

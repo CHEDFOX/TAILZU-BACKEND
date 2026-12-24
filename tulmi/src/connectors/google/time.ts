@@ -183,20 +183,26 @@ export function dayWord(ms: number, tz: string, now: number): string {
   if (diff === 1) return "Tomorrow";
   if (diff === -1) return "Yesterday";
   if (diff > 1 && diff < 7) return DAYS[w.wd]!;
-  return `${DAYS[w.wd]!.slice(0, 3)} ${w.d} ${MONTHS[w.mo - 1]}${w.y !== n.y ? ` ${w.y}` : ""}`;
+  return dateWord(ms, tz, now);
+}
+
+/** "Fri 30 Oct": the day by its date, for words that are kept and read again on another day. */
+export function dateWord(ms: number, tz: string, now: number): string {
+  const w = wallOf(ms, tz);
+  return `${DAYS[w.wd]!.slice(0, 3)} ${w.d} ${MONTHS[w.mo - 1]}${w.y !== wallOf(now, tz).y ? ` ${w.y}` : ""}`;
 }
 
 /** "Friday 10:00–10:30", or "Friday 22:00 to Saturday 01:00" across midnight. */
-export function rangeWords(startMs: number, endMs: number, tz: string, now: number): string {
+export function rangeWords(startMs: number, endMs: number, tz: string, now: number, day: typeof dayWord = dayWord): string {
   const a = wallOf(startMs, tz), b = wallOf(endMs, tz);
-  const first = `${dayWord(startMs, tz, now)} ${clock(startMs, tz)}`;
+  const first = `${day(startMs, tz, now)} ${clock(startMs, tz)}`;
   if (endMs <= startMs) return first;
   if (a.y === b.y && a.mo === b.mo && a.d === b.d) return `${first}–${clock(endMs, tz)}`;
-  return `${first} to ${dayWord(endMs, tz, now)} ${clock(endMs, tz)}`;
+  return `${first} to ${day(endMs, tz, now)} ${clock(endMs, tz)}`;
 }
 
 /** The day alone, for an all-day event: "Friday" / "Tomorrow". */
-export const allDayWords = (dateIso: string, tz: string, now: number) => {
+export const allDayWords = (dateIso: string, tz: string, now: number, day: typeof dayWord = dayWord) => {
   const [y, m, d] = dateIso.split("-").map(Number) as [number, number, number];
-  return `${dayWord(atWall(y, m, d, 12, 0, tz), tz, now)}, all day`;
+  return `${day(atWall(y, m, d, 12, 0, tz), tz, now)}, all day`;
 };

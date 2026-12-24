@@ -313,7 +313,7 @@ function notifyPhone(ctx: BotsCtx, d: NotifyData | undefined) {
       card([
         row([glyph(G.moon, 18), col([text("Quiet hours", { size: 15, weight: 500 }), meta("Every night", { size: 12 })], { flexGrow: 1, gap: 2 }), switchMark("quiet")], { gap: 12 }, quietSwitch()),
         quietTimes(s),
-        meta("Bots keep working. Done waits in Activity. Needs you still reaches you, without sound.", { size: 12, lineHeight: 17 }),
+        meta("Bots keep working. Done waits in Activities. Needs you still reaches you, without sound.", { size: 12, lineHeight: 17 }),
       ], { gap: 10, padding: 16 }),
     ],
   });

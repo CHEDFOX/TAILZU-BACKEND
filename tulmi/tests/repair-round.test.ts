@@ -100,7 +100,7 @@ describe("a USE that does not fit its tool", () => {
     expect(resultOf(r.sent[1]!.user)).not.toContain("fix:");
     // Put right, it goes on as any call does: a change waits for the person's yes.
     expect(r.events.map((e) => e.t)).toEqual(["heard", "approve"]);
-    expect(r.events[1].approval).toMatchObject({ connector: "google-tasks", tool: "add_task", preview: 'Add the task "Gym" to Google Tasks, for Tomorrow' });
+    expect(r.events[1].approval).toMatchObject({ connector: "google-tasks", tool: "add_task", preview: 'Add the task "Gym" to Google Tasks, for Fri 23 Oct' });
     const tasks = await r.store.listTasks(user, 10);
     expect(tasks.length).toBe(1);
     expect(tasks[0]!.approval!.args).toEqual({ title: "Gym", due: "tomorrow" });

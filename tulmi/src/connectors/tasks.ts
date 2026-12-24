@@ -55,6 +55,8 @@ export const EXPIRED_STEP = "That request expired before you answered";
 /** How many approved kinds of change one app remembers (the newest kept). */
 const REMEMBER_MAX = 100;
 const PREVIEW_MAX = 400;
+/** The most of a change's words the page a yes is given on holds. Longer still, they end in "…" and the page says that is not all of it. */
+export const WHOLE_MAX = 2500;
 
 /** What the run is told about a USE line. */
 export type UseOutcome =
@@ -81,7 +83,7 @@ export type UseOutcome =
  * An approval as the device sees it: no arguments. "read" only for an app added by link (see the top of this file). `widget`: the asking
  * bot's own short words for the X0 widget, when it gave any.
  */
-export interface ApprovalView { id: string; connector: string; tool: string; risk: Risk; preview: string; widget?: NeedsWords }
+export interface ApprovalView { id: string; connector: string; tool: string; risk: Risk; preview: string; whole?: string; widget?: NeedsWords }
 
 export interface TaskView {
   id: string;
@@ -94,12 +96,21 @@ export interface TaskView {
 }
 
 const viewOfApproval = (a: Approval): ApprovalView =>
-  ({ id: a.id, connector: a.connector, tool: a.tool, risk: a.risk, preview: a.preview, ...(a.widget ? { widget: a.widget } : {}) });
+  ({ id: a.id, connector: a.connector, tool: a.tool, risk: a.risk, preview: a.preview, ...(a.whole ? { whole: a.whole } : {}), ...(a.widget ? { widget: a.widget } : {}) });
 
 const viewOfTask = (t: Task): TaskView => ({
   id: t.id, state: t.state, title: t.title, steps: t.steps, approval: t.approval ? viewOfApproval(t.approval) : null,
   createdAt: t.createdAt, updatedAt: t.updatedAt,
 });
+
+/**
+ * A request nobody answered in its hour, as it is listed from then on: run out, its words kept. The store goes on saying "waiting" (a late yes gets an answer of its
+ * own, approve below), so a list that repeated that would ask for ever: the mark on the tab, Home's card and the widget would each want a yes that nothing takes.
+ */
+const lapsed = (t: Task, now: number): Task => {
+  const until = (t.approval?.at ?? 0) + APPROVAL_TTL_MS;
+  return t.state === "waiting" && t.approval && now > until ? { ...t, state: "cancelled", steps: [...t.steps, { at: until, text: EXPIRED_STEP }], updatedAt: until } : t;
+};
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 const human = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ").trim();
@@ -107,20 +118,32 @@ const human = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[
 /** Keys that say who or what a call is about come first on the card. */
 const KEY_FIRST = /^(to|recipient|recipients|email|channel|chat|user|assignee|title|subject|name|text|body|message|content|description|url|id|target|page|issue|repo|date|start|end)/i;
 
-/** "Post message in Slack: channel: #general; text: "Running late"" for the confirm card. */
-export function previewOf(def: ConnectorDef, tool: string, args: Record<string, unknown>): string {
+/** How many of a call's arguments the card has room for. */
+const FIELDS_SHOWN = 6;
+
+/** Tools that change what is there: a value sent empty takes something off, and that is part of what is agreed to. */
+const EDITS = /update|edit|change|set|patch|modify|replace|move/i;
+
+/** "Post message in Slack: channel: #general; text: "Running late"" for the confirm card. What there was no room for is said: a yes is not for part of it. `whole`: every field, uncut. */
+export function previewOf(def: Pick<ConnectorDef, "name">, tool: string, args: Record<string, unknown>, whole = false): string {
+  const most = (n: number) => (whole ? WHOLE_MAX : n);
   const show = (v: unknown): string =>
-    typeof v === "string" ? `"${clip(v.replace(/\s+/g, " ").trim(), 160)}"`
+    // A quote mark of its own is shown as ”, so words inside a value can never pass for the end of it and the start of another field.
+    typeof v === "string" ? `"${clip(v.replace(/\s+/g, " ").replace(/"/g, "”").trim(), most(160))}"`
       : Array.isArray(v) ? v.map(show).join(", ")
-        : v !== null && typeof v === "object" ? clip(JSON.stringify(v), 120) : String(v);
-  const pairs = Object.entries(args)
-    .filter(([, v]) => v !== undefined && v !== null && v !== "")
-    .sort(([a], [b]) => Number(KEY_FIRST.test(b)) - Number(KEY_FIRST.test(a)))
-    .slice(0, 6)
-    .map(([k, v]) => `${human(k)}: ${show(v)}`);
+        : v !== null && typeof v === "object" ? clip(JSON.stringify(v), most(120)) : String(v);
+  const empty = (v: unknown) => v === null || v === "";
+  const all = Object.entries(args)
+    .filter(([, v]) => v !== undefined && (!empty(v) || EDITS.test(tool)))
+    .sort(([a], [b]) => Number(KEY_FIRST.test(b)) - Number(KEY_FIRST.test(a)));
+  const pairs = all.slice(0, most(FIELDS_SHOWN)).map(([k, v]) => `${human(k)}: ${empty(v) ? "(removed)" : show(v)}`);
+  if (!whole && all.length > FIELDS_SHOWN) pairs.push(`…and ${all.length - FIELDS_SHOWN} more`);
   const head = `${clip(human(tool), 60).replace(/^./, (c) => c.toUpperCase())} in ${def.name}`;
-  return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, PREVIEW_MAX);
+  return clip(pairs.length ? `${head} — ${pairs.join("; ")}` : head, most(PREVIEW_MAX));
 }
+
+/** Still open, and nobody was ever asked about it: a yes leaves its approval on the task while the app is at it. */
+const unasked = (t: Task): boolean => t.state === "running" && !t.approval;
 
 export interface TasksOptions {
   store: ConnectorStore;
@@ -144,25 +167,37 @@ export class TaskService {
     return (await this.o.store.updateTask(userId, task.id, { steps, ...patch })) ?? task;
   }
 
+  /** The task what a run does by itself goes into. One that waits for a yes, or is being done on one, is never it: that is a task of its own (`use`). */
   private async taskFor(userId: string, runId: string, said: string): Promise<Task> {
     const known = this.runs.get(`${userId}|${runId}`);
     const open = (known ? await this.o.store.getTask(userId, known) : null) ?? (await this.o.store.openTaskForRun(userId, runId));
-    if (open && (open.state === "running" || open.state === "waiting")) {
+    if (open && unasked(open)) {
       this.runs.set(`${userId}|${runId}`, open.id);
       return open;
     }
-    const made = await this.o.store.createTask(userId, { runId, title: clip(said.replace(/\s+/g, " ").trim() || "Assistant task", 80) });
+    const made = await this.newTask(userId, runId, said);
     this.runs.set(`${userId}|${runId}`, made.id);
     if (this.runs.size > 2000) this.runs.delete(this.runs.keys().next().value!);
     return made;
   }
 
-  /** Whether an app other than this one has already answered in this run (an "ok" in its task's audit trail). */
+  private newTask(userId: string, runId: string, said: string): Promise<Task> {
+    return this.o.store.createTask(userId, { runId, title: clip(said.replace(/\s+/g, " ").trim() || "Assistant task", 80) });
+  }
+
+  /**
+   * Whether an app other than this one has already answered in this run (an "ok" in the audit trail): in what the run did by itself, or in
+   * a change of its own that was said yes to, which is a task of its own and answered in the run all the same.
+   */
   private async otherAppAnswered(userId: string, runId: string, connectorId: string): Promise<boolean> {
     const known = this.runs.get(`${userId}|${runId}`);
-    const task = (known ? await this.o.store.getTask(userId, known) : null) ?? (await this.o.store.openTaskForRun(userId, runId));
-    if (!task) return false;
-    return (await this.o.store.listAudit(userId, task.id)).some((a) => a.outcome === "ok" && a.connectorId !== connectorId);
+    const own = known ?? (await this.o.store.openTaskForRun(userId, runId))?.id;
+    const ids = new Set((await this.o.store.listTasks(userId, 50)).filter((t) => t.runId === runId).map((t) => t.id));
+    if (own) ids.add(own);
+    for (const id of ids) {
+      if ((await this.o.store.listAudit(userId, id)).some((a) => a.outcome === "ok" && a.connectorId !== connectorId)) return true;
+    }
+    return false;
   }
 
   private audit(userId: string, task: Task, connectorId: string, tool: string, risk: Risk, outcome: "ok" | "failed" | "denied", fail?: Fail) {
@@ -176,7 +211,8 @@ export class TaskService {
   async use(
     userId: string, runId: string, said: string,
     line: { connector: string; tool: string; args: Record<string, unknown> },
-    opts: { allowWrite: boolean; widget?: unknown; asked?: boolean },
+    /** `asked`: the person's own words, for the task's title. `told`: Ask's own command, in so many words (never a bot's step). */
+    opts: { allowWrite: boolean; asked?: string; told?: boolean; widget?: unknown },
   ): Promise<UseOutcome> {
     const def = await this.o.hub.resolve(userId, line.connector);
     // An app that needs no permission (the email hand-off) has no connection to look for.
@@ -234,7 +270,7 @@ export class TaskService {
       // Told to in so many words (Ask's own command, never a bot's step), in an app they let me send for them: an event added or
       // a note made is done, with no card. A message to someone still has its one card, the first time; a delete or a payment
       // always; and so does anything once another app's words are in the run.
-      if (verdict === "approve" && opts.asked === true && opts.allowWrite && risk === "write" && conn!.level === "send"
+      if (verdict === "approve" && opts.told === true && opts.allowWrite && risk === "write" && conn!.level === "send"
         && !(await this.otherAppAnswered(userId, runId, def.id))) verdict = "run";
     }
     if (verdict === "block") {
@@ -262,11 +298,11 @@ export class TaskService {
       }
     }
 
-    let task = await this.taskFor(userId, runId, said);
     if (verdict === "run") {
+      const task = await this.taskFor(userId, runId, opts.asked ?? said);
       const out = await this.o.hub.call(userId, def.id, info.name, args);
       await this.audit(userId, task, def.id, info.name, risk, out.ok ? "ok" : "failed", out.error);
-      task = await this.step(userId, task, out.ok ? `${def.name}: ${human(info.name)}` : `${def.name}: ${human(info.name)} failed`);
+      await this.step(userId, task, out.ok ? `${def.name}: ${human(info.name)}` : `${def.name}: ${human(info.name)} failed`);
       if (out.ok && out.open) return { kind: "open", ...out.open };
       if (out.ok) return { kind: "result", text: out.text };
       // A hand-off refuses over what it was given ("What's their UPI ID?"), so their next words answer it.
@@ -276,11 +312,14 @@ export class TaskService {
 
     // The asking bot's own words for the person's phone (the X0 widget): checked, cut at a word, never a reason to refuse the call.
     const widget = opts.widget === undefined ? undefined : needsWords(opts.widget);
+    const short = clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX);
+    const whole = clip(preview ?? previewOf(def, info.name, args, true), WHOLE_MAX);
     const approval: Approval = {
-      id: randomUUID(), connector: def.id, tool: info.name, risk, args,
-      preview: clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX), ...(widget ? { widget } : {}), at: this.now(),
+      id: randomUUID(), connector: def.id, tool: info.name, risk, args, preview: short, ...(whole !== short ? { whole } : {}), ...(widget ? { widget } : {}), at: this.now(),
     };
-    task = await this.step(userId, task, `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
+    // EVERY CHANGE THAT ASKS IS A TASK OF ITS OWN. "Put gym at 6 and dinner at 8" asks twice: on one task the second would take the first one's place unsaid,
+    // and a yes given to one could run the other. So each has its own words, its own yes and its own hour, and what ran by itself keeps its own record.
+    const task = await this.step(userId, await this.newTask(userId, runId, opts.asked ?? said), `Waiting for you: ${human(info.name)} in ${def.name}`, { state: "waiting", approval });
     void Promise.resolve().then(() => this.o.notify?.(userId, task, approval)).catch(() => {});
     return { kind: "approval", taskId: task.id, approval: viewOfApproval(approval) };
   }
@@ -297,7 +336,8 @@ export class TaskService {
   }
 
   async list(userId: string, limit = 20): Promise<TaskView[]> {
-    return (await this.o.store.listTasks(userId, limit)).map(viewOfTask);
+    const now = this.now();
+    return (await this.o.store.listTasks(userId, limit)).map((t) => viewOfTask(lapsed(t, now)));
   }
 
   /** Yes. Runs the waiting call once, whoever taps first. */
@@ -307,7 +347,7 @@ export class TaskService {
     if (!peek) return { status: "not_found" };
     if (peek.state !== "waiting" || !peek.approval) return { status: "not_waiting", task: viewOfTask(peek) };
     if (approvalId && approvalId !== peek.approval.id) return { status: "not_waiting", task: viewOfTask(peek) };
-    const task = await this.o.store.claimWaiting(userId, taskId);
+    const task = await this.o.store.claimWaiting(userId, taskId, peek.approval.id);
     if (!task?.approval) return { status: "not_waiting", task: peek ? viewOfTask(peek) : undefined };
     const a = task.approval;
     const def = await this.o.hub.resolve(userId, a.connector).catch(() => undefined);
@@ -345,11 +385,12 @@ export class TaskService {
     return out.ok ? { status: "ok", result: out.text, task: viewOfTask(t) } : { status: "failed", error: out.error, task: viewOfTask(t) };
   }
 
-  /** No. Nothing is called. */
-  async deny(userId: string, taskId: string): Promise<{ status: "ok" | "not_found" | "not_waiting"; task?: TaskView }> {
+  /** No. Nothing is called. With `approvalId`, only to the change it was read under. */
+  async deny(userId: string, taskId: string, approvalId?: string): Promise<{ status: "ok" | "not_found" | "not_waiting"; task?: TaskView }> {
     const peek = await this.o.store.getTask(userId, taskId);
     if (!peek) return { status: "not_found" };
-    const task = peek.state === "waiting" && peek.approval ? await this.o.store.claimWaiting(userId, taskId) : null;
+    const mine = peek.state === "waiting" && peek.approval && (!approvalId || approvalId === peek.approval.id) ? peek.approval.id : null;
+    const task = mine ? await this.o.store.claimWaiting(userId, taskId, mine) : null;
     if (!task?.approval) return { status: "not_waiting", task: viewOfTask(peek) };
     const a = task.approval;
     await this.audit(userId, task, a.connector, a.tool, a.risk, "denied");

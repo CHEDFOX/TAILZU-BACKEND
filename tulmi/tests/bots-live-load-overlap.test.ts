@@ -44,7 +44,7 @@ function gatedDeps(api: Record<string, unknown>, started: string[], gate: Promis
 describe("buildBotsScreen overlaps the live reads with the screen's load", () => {
   it("starts both before either finishes, and draws the same screen", async () => {
     const path = `/v1/botsapp/activities?tz=${REQ.tzOffsetMinutes}`;
-    const api = { [`GET ${path}`]: { upcoming: [], days: [] } };
+    const api = { [`GET ${path}`]: { needs: [], doing: [], coming: [], earlier: [], missing: [] } };
     const started: string[] = [];
     const g = deferred<void>();
     const timing: BotsTiming = {};
@@ -90,7 +90,7 @@ describe("buildBotsScreen overlaps the live reads with the screen's load", () =>
   });
 
   it("a failed live read still draws the screen without it, and one that throws still throws", async () => {
-    const base = fakeDeps({ api: { [`GET /v1/botsapp/activities?tz=330`]: { upcoming: [], days: [] } } });
+    const base = fakeDeps({ api: { [`GET /v1/botsapp/activities?tz=330`]: { needs: [], doing: [], coming: [], earlier: [], missing: [] } } });
     const bad: BotsDeps = { ...base, now: () => { throw new Error("clock"); } };
     await expect(buildBotsScreen({ screenId: "bots.activities", ...REQ, user: USER }, bad)).rejects.toThrow("clock");
     const failing: BotsDeps = { ...base, bots: () => Promise.reject(new Error("x")) };
@@ -110,7 +110,7 @@ describe("buildBotsScreen overlaps the live reads with the screen's load", () =>
       return now === undefined ? undefined : was(ctx, deps);
     }) as typeof def.load;
     try {
-      const api = { [`GET /v1/botsapp/activities?tz=330`]: { upcoming: [], days: [] } };
+      const api = { [`GET /v1/botsapp/activities?tz=330`]: { needs: [], doing: [], coming: [], earlier: [], missing: [] } };
       const timing: BotsTiming = {};
       const built = await buildBotsScreen({ screenId: "bots.activities", ...REQ, user: USER }, fakeDeps({ api }), timing);
       def.load = was;

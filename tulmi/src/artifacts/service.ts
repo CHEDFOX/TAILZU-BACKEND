@@ -465,7 +465,8 @@ const FORMAT_RULES: Record<ArtifactType, string> = {
 
 const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-function titleOf(request: string): string {
+/** What a made thing is called, from what was asked for. */
+export function titleOf(request: string): string {
   const first = request.replace(/\s+/g, " ").split(/(?<=[.!?])\s/)[0] ?? request;
   const t = cut(first.replace(/^(?:please\s+)?(?:make|build|create|design|show|draw|write)\s+(?:me\s+)?(?:an?\s+|the\s+)?/i, "").replace(/[.!?]+$/, "") || request, 60);
   return t.charAt(0).toUpperCase() + t.slice(1);

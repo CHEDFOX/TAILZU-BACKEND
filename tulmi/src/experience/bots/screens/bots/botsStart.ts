@@ -1,5 +1,5 @@
 /**
- * START SOMETHING: THE BOTS, AS A LAUNCHER (`bots.start`, opened by the "+" on Activities).
+ * START SOMETHING: THE BOTS, AS A LAUNCHER (`bots.start`).
  *
  * Once nobody has to pick a bot to get an answer — you say what you need in Talk and the door routes it — a list of
  * bots has exactly one job left: showing someone what this app can do, at the moment they are looking to begin. That

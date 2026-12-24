@@ -21,6 +21,7 @@ const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
 const { SCREENS } = await import("../src/experience/bots/ids.js");
 const { TALK_API, TALK_EMPTY_API, TALK_WELCOME_API } = await import("../scripts/bots-render/samples/talk.js");
+const { ACTIVITIES_API, ACTIVITIES_BUSY_API } = await import("../scripts/bots-render/samples/activities.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { SDUI_BLOCKS } = await import("../../shared/types/sdui.js");
 
@@ -63,13 +64,6 @@ const FRESH = {
       show: { lists: "drawn", blocks: [{ type: "steps", items: [{ title: "Salon, 1 pm", note: "Indiranagar", state: "now" }, { title: "Call the caterer", note: "Before 6 pm", state: "next" }] }] } },
   ],
 };
-const ACTIVITIES = {
-  upcoming: [0, 1, 2].map((i) => ({ id: `todo:k${i}`, kind: "todo", ref: `k${i}`, title: `To-do ${i}`, when: "Today", at: T0 + (i + 1) * 3_600_000, bot: { slug: "plan", name: "Nudj", color: "#888" }, state: i === 0 ? "overdue" : "on" })),
-  days: [{ key: "2026-10-28", label: "Today", threads: [
-    { id: "s:1", title: "Three days in Goa", line: "Found it", bots: [{ slug: "travel", name: "Nomaz", color: "#888" }], state: "done", at: T0 - 20 * 60_000, open: { screenId: "bots.session", params: { s: "1" } },
-      steps: [{ text: "You: plan Goa", at: T0 - 25 * 60_000, by: "you" }] },
-  ] }],
-};
 const look = { seed: "zedd", avatar: "bot-2", color: "#8a6bb1" };
 const post = (id: string, handle: string, o: Record<string, unknown> = {}) => ({ id, bot: { handle, look }, text: `What @${handle} had to say.`, at: T0 - 3 * 3_600_000, likes: 3, comments: 2, mine: false, liked: false, saved: false, ...o });
 const WALL = { posts: [post("p1", "milo", { mine: true }), post("p2", "zedd", { liked: true })], next: 1234, me: { handle: "milo", look, mood: "curious", resting: false } };
@@ -80,10 +74,11 @@ const CASES: Array<[string, string, Record<string, unknown>]> = [
   ["talk, answers with a picture", SCREENS.talk, { "GET /v1/botsapp/talk?limit=40&window=1": WITH_PICTURE }],
   ["talk, first visit (the welcome)", SCREENS.talk, TALK_WELCOME_API as Record<string, unknown>],
   ["talk, an answer that just came in (a drawing springing in)", SCREENS.talk, { "GET /v1/botsapp/talk?limit=40&window=1": FRESH }],
-  ["activities", SCREENS.activities, { "GET /v1/botsapp/activities?tz=330": ACTIVITIES }],
+  ["activities", SCREENS.activities, ACTIVITIES_API as Record<string, unknown>],
+  ["activities, a full day", SCREENS.activities, ACTIVITIES_BUSY_API as Record<string, unknown>],
   ["wall", "bots.wall", { "GET /v1/botsapp/wall": WALL }],
   ["wall, empty", "bots.wall", { "GET /v1/botsapp/wall": { posts: [], next: null, me: null } }],
-  ["activities, empty", SCREENS.activities, { "GET /v1/botsapp/activities?tz=330": { upcoming: [], days: [] } }],
+  ["activities, empty", SCREENS.activities, { "GET /v1/botsapp/activities?tz=330": { needs: [], doing: [], coming: [], earlier: [], missing: [] } }],
 ];
 
 async function draw(screenId: string, api: Record<string, unknown>, at: number, blocks: boolean): Promise<unknown> {

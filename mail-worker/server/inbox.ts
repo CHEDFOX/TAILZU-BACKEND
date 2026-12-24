@@ -8,6 +8,7 @@ import { getCompany, InputError, listRules, saveRules, type Company, type Compan
 import { Mailbox, unwrap } from "./stalwart.ts";
 import { allowance, bodyText, newMessageId, sendDraft, suggestReply, textToHtml } from "./ai/engine.ts";
 import { AiError, complete } from "./ai/model.ts";
+import { hold, settle } from "./ai/settle.ts";
 import { getProfile } from "./ai/prompt.ts";
 import type { Action, Condition, Rule } from "./sieve.ts";
 
@@ -228,6 +229,8 @@ export async function act(company: Company, threadId: string, action: ThreadActi
     }
   }
   if (Object.keys(update).length) await box.call("Email/set", { update });
+  // Nothing waits for an answer in what they threw away.
+  if (action === "trash" || action === "junk") await settle(company, { threadId });
 }
 
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
@@ -290,8 +293,14 @@ export async function send(company: Company, input: { from?: unknown; to?: unkno
     textBody: [{ partId: "t", type: "text/plain" }], htmlBody: [{ partId: "h", type: "text/html" }],
   } } });
   const id = (made.created as Record<string, { id: string }>).d!.id;
+  const answers = original && input.replyTo ? original : undefined;
+  if (answers) hold(company.id, answers.threadId);
   await sendDraft(box, id, address.email);
-  if (original && input.replyTo) await box.call("Email/set", { update: { [original.id]: { "keywords/$answered": true } } }).catch(() => undefined);
+  if (answers) {
+    // $ai_replied goes: a person has answered it now, whatever the AI said to it before.
+    await box.call("Email/set", { update: { [answers.id]: { "keywords/$answered": true, "keywords/$ai_replied": null } } }).catch(() => undefined);
+    await settle(company, { threadId: answers.threadId });
+  }
   return { id };
 }
 

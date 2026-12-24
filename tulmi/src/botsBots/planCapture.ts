@@ -897,6 +897,14 @@ export class PlanCapture {
     }).filter((b) => b.sure > 0);
   }
 
+  /** What was added from a card since then, for the list of what was done (Activities): from what, and how much. */
+  async addedSince(userId: string, since: number): Promise<Array<{ id: string; label: string; n: number; at: number }>> {
+    if (!planOn("capture")) return [];
+    const rows = (await this.store.select({ user_id: userId, state: "added" }, { limit: 40, order: "updated_ms", desc: true })).map(rowOf);
+    return rows.filter((r) => r.updated_ms >= since)
+      .map((r) => ({ id: r.id, label: safeLabel(r.label), n: (r.added.events?.length ?? 0) + (r.added.tasks?.length ?? 0) + (r.added.space?.length ?? 0), at: r.updated_ms }));
+  }
+
   /**
    * The evening note's line for a card left alone, once: "4 things from the school circular. Add them in Nudj". `asked`: the item
    * the note's own question is about. That card rides as the question, so it is counted as told and never said a second time as well.

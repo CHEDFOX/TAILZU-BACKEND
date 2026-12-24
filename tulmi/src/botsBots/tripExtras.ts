@@ -17,7 +17,7 @@ import type { Later } from "./later.js";
 import { lookNow, type Look } from "./look.js";
 import { dayOf, startOfDay } from "./plan.js";
 import { compareStays, StaysLimit, type StayCompared, type StaySource } from "./stays.js";
-import { tripDates, tripDays, type TripDates } from "./tripDates.js";
+import { datesOfTrip, tripDays, type TripDates } from "./tripDates.js";
 import type { Trip, Trips } from "./trips.js";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -138,7 +138,7 @@ export class TripExtrasReader {
     const tz = Math.max(-720, Math.min(840, Math.round(opts.tz) || 0));
     const places = this.o.places;
     const today = dayOf(this.now, tz);
-    const dates = tripDates(trip.when, today);
+    const dates = datesOfTrip(trip, tz);
     const country = countryForOffset(tz);
     const measure = places.locates && places.routes;
 

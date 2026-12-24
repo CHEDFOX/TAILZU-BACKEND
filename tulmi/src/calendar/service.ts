@@ -74,13 +74,16 @@ export interface CalTask {
   id: string; title: string; notes: string; list: string;
   /** A to-do, a bill (step 3) or a wait (step 4): botsBots/planRows.ts draws each its way. */
   kind: TaskKind;
-  /** How many times its reminder was put off with Later. */
+  /** How many times its reminder was put off with Later, and when it comes back. */
   snoozes: number;
+  remindAt?: number;
   /** The day it's due, or null. */
   due: string | null;
   /** When it's due, when a time was said. */
   at: number | null;
   done: boolean; doneAt: number | null;
+  /** When it was written down here. */
+  createdAt?: number;
   remindMin: number | null;
   from: string | null;
   source: Source["kind"];
@@ -236,6 +239,7 @@ export class Calendar {
   private tzSaid: ((userId: string, tz: number) => void) | null = null;
   private tzLoad: ((userId: string) => Promise<number | null>) | null = null;
   private tickHook: TickHook | null = null;
+  private readonly tickEars: TickHook[] = [];
   private changeHook: ChangeHook | null = null;
 
   constructor(o: { rows?: CalendarRows; now?: () => number; publish?: (userId: string) => void } = {}) {
@@ -253,6 +257,9 @@ export class Calendar {
   /** Who hears a to-do ticked, un-ticked or taken out (follow-through, wired by routes/bots/planFollows.ts). Fire and forget. */
   setTickHook(fn: TickHook | null): void { this.tickHook = fn; }
 
+  /** Another who hears it, beside the hook (the act door: what was answered about a to-do before it changed is over; routes/bots/widgets.ts). */
+  onTick(fn: TickHook): void { this.tickEars.push(fn); }
+
   /** Who hears every item written (the call judge, wired by routes/bots/planCallJudge.ts). Fire and forget. */
   setChangeHook(fn: ChangeHook | null): void { this.changeHook = fn; }
 
@@ -262,8 +269,10 @@ export class Calendar {
   }
 
   private ticked(userId: string, taskId: string, what: "done" | "undone" | "gone"): void {
-    if (!this.tickHook) return;
-    try { this.tickHook(userId, taskId, what); } catch { /* the tick stands */ }
+    for (const hear of [this.tickHook, ...this.tickEars]) {
+      if (!hear) continue;
+      try { hear(userId, taskId, what); } catch { /* the tick stands */ }
+    }
   }
 
   /**
@@ -319,11 +328,17 @@ export class Calendar {
     };
   }
 
+  /** Its reminder is the one its day and time give it (for a bill, 6 pm too), whatever was put off before: nobody asked for that hour with Later. */
+  private ownReminder(r: TaskRow): boolean {
+    const at = Number(r.next_remind_ms);
+    return taskReminder(r, at - 1, TASK_DAY_MINUTE) === at || taskReminder(r, at - 1) === at || (r.kind === "due" && dueAgainAt(r, 0) === at);
+  }
+
   private taskView(r: TaskRow): CalTask {
     const s = r.source;
     return {
-      id: r.id, title: r.title, notes: r.notes, list: r.list, kind: r.kind ?? "todo", snoozes: r.snoozes ?? 0,
-      due: r.due_day, at: r.due_ms, done: r.done, doneAt: r.done_ms, remindMin: r.remind_min,
+      id: r.id, title: r.title, notes: r.notes, list: r.list, kind: r.kind ?? "todo", snoozes: r.snoozes ?? 0, ...(r.snoozes && r.next_remind_ms && !r.done && !this.ownReminder(r) ? { remindAt: Number(r.next_remind_ms) } : {}),
+      due: r.due_day, at: r.due_ms, done: r.done, doneAt: r.done_ms, ...(r.created_ms ? { createdAt: Number(r.created_ms) } : {}), remindMin: r.remind_min,
       from: fromOf(s), source: s.kind, fixed: fixedOf(s), ...spaceBits(s), ...(s.kind === "note" ? { noteId: s.noteId, todoId: s.todoId } : {}),
       ...(r.amount_paise ? { amountPaise: Number(r.amount_paise) } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.pay_link ? { payLink: r.pay_link } : {}),
       ...(r.repeat === "monthly" ? { repeat: "monthly" as const } : {}), ...(r.capture_id ? { captureId: r.capture_id } : {}), ...(r.prep_for ? { prepFor: r.prep_for } : {}),
@@ -359,6 +374,11 @@ export class Calendar {
   async openTasks(userId: string): Promise<CalTask[]> {
     const rows = (await this.rows.tasks.open(userId, OPEN_MAX)).map((t) => this.taskView(taskRow(t))).filter((t) => !hiddenNow(t.source));
     return rows.sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)) || (a.at ?? Infinity) - (b.at ?? Infinity));
+  }
+
+  /** The to-dos, bills and waits ticked since `sinceMs`, the latest first (Activities: what got done). */
+  async doneTasks(userId: string, sinceMs: number, limit = 60): Promise<CalTask[]> {
+    return (await this.rows.tasks.doneSince(userId, sinceMs, limit)).map((t) => this.taskView(taskRow(t))).filter((t) => !hiddenNow(t.source));
   }
 
   private async eventRowOf(userId: string, id: unknown): Promise<{ row: EventRow; day: string | null }> {

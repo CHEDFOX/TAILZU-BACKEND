@@ -144,16 +144,19 @@ export async function getNote(user: AuthedUser, id: string): Promise<Note | null
   return data ? fromRow(data as Row) : null;
 }
 
-export async function listNotes(user: AuthedUser, limit = 100): Promise<NoteSummary[]> {
+/** A note in the list, and when it was last written: being written up again starts long after its recording ended. */
+export type ListedNote = NoteSummary & { updatedAt?: string };
+
+export async function listNotes(user: AuthedUser, limit = 100): Promise<ListedNote[]> {
   const sb = client(user);
   const cap = Math.max(1, Math.min(500, Math.floor(limit)));
-  if (!sb) return mem(user.id).slice(0, cap).map(summaryOf);
+  if (!sb) return mem(user.id).slice(0, cap).map((n) => { const t = touched.get(n.id); return { ...summaryOf(n), ...(t ? { updatedAt: new Date(t).toISOString() } : {}) }; });
   const { data, error } = await sb.from("notes")
     .select("id,user_id,status,started_at,ended_at,duration_seconds,words,title,summary,body,organised,deleted_at,updated_at")
     .eq("user_id", user.id).is("deleted_at", null)
     .order("started_at", { ascending: false }).limit(cap);
   if (error) throw new Error(`notes list failed: ${error.message}`);
-  return (data as Row[]).map((r) => summaryOf(fromRow({ ...r, transcript: [] })));
+  return (data as Row[]).map((r) => ({ ...summaryOf(fromRow({ ...r, transcript: [] })), updatedAt: r.updated_at }));
 }
 
 /** Milliseconds since this process last wrote the note, or null if it has

@@ -8,7 +8,8 @@
  *   - the clock moves whatever happens, so one bad run never blocks the next;
  *   - a due run is TAKEN before it starts, so two servers ticking the same minute start it once;
  *   - a person reads and steers only their own: another's is not found, never forbidden;
- *   - "Run now" runs once and leaves the schedule's own time alone.
+ *   - "Run now" runs once and leaves the schedule's own time alone;
+ *   - a screen pauses one and turns it on again through its own POST (its page is in Activities: bots.activities.item, "code:<id>").
  */
 import { describe, expect, it, vi } from "vitest";
 import { noNetwork } from "./no-network.js";
@@ -18,8 +19,15 @@ vi.hoisted(() => {
   process.env.GROQ_API_KEY = "k";
   process.env.DEV_SKIP_AUTH = "true";
   process.env.NODE_ENV = "test";
+  // The routes answer only where standing work is on.
+  process.env.CODE_SCHEDULES = "true";
 });
 noNetwork();
+
+vi.mock("../src/auth/supabase.js", async (orig) => {
+  const real = await orig<typeof import("../src/auth/supabase.js")>();
+  return { ...real, resolveUser: async (h: string | undefined) => { const id = h?.replace(/^Bearer\s+/i, "").trim(); return id ? { id } : null; } };
+});
 
 const { CodeSchedules, MemoryCodeScheduleStore, FAILS_TO_PAUSE, SCHEDULES_MAX, DUE_PER_TICK, ScheduleError } = await import("../src/code/schedule/index.js");
 const { LATE_MS } = await import("../src/routines/service.js");
@@ -266,5 +274,24 @@ describe("steering one", () => {
     expect(await r.s.list("u1")).toEqual([]);
     r.clock.t = MONDAY_9 + 8 * 86_400_000;
     expect(await r.s.tick()).toMatchObject({ started: 0 });
+  });
+});
+
+describe("POST /v1/code/schedules/:id/status, what a screen sends (a page has no PATCH)", () => {
+  it("pauses and turns on, for the signed-in person, and refuses anything else", async () => {
+    const { default: Fastify } = await import("fastify");
+    const { registerCodeScheduleRoutes } = await import("../src/routes/code/codeSchedules.js");
+    const seen: unknown[] = [];
+    const schedules = { update: async (_u: string, id: string, b: unknown) => { seen.push([id, b]); return { id, ...(b as object) }; } } as never;
+    const app = Fastify();
+    registerCodeScheduleRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, code: null, jobs: null, schedules });
+    await app.ready();
+    const who = { authorization: "Bearer u1" };
+    expect((await app.inject({ method: "POST", url: "/v1/code/schedules/c1/status", payload: { status: "paused" } })).statusCode).toBe(401);
+    const r = await app.inject({ method: "POST", url: "/v1/code/schedules/c1/status", headers: who, payload: { status: "paused" } });
+    expect(r.json()).toMatchObject({ schedule: { id: "c1", status: "paused" } });
+    expect((await app.inject({ method: "POST", url: "/v1/code/schedules/c1/status", headers: who, payload: { status: "on" } })).json()).toMatchObject({ schedule: { status: "on" } });
+    expect((await app.inject({ method: "POST", url: "/v1/code/schedules/c1/status", headers: who, payload: { status: "gone" } })).statusCode).toBe(400);
+    expect(seen).toEqual([["c1", { status: "paused" }], ["c1", { status: "on" }]]);
   });
 });

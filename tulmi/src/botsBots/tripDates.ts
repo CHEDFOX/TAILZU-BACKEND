@@ -41,6 +41,13 @@ function span(from: string | null, to: string | null): TripDates | null {
   return nights > 30 ? null : { from, to: t, nights };
 }
 
+/**
+ * A trip's days, its words read on the day they were WRITTEN: "tomorrow" is one day and not every day it is looked at, and "14-16 Nov" is over
+ * once it is over, never next year's.
+ */
+export const datesOfTrip = (t: { when: string; createdAt: number }, tz: number): TripDates | null =>
+  tripDates(t.when, new Date(t.createdAt + tz * 60_000).toISOString().slice(0, 10));
+
 export function tripDates(when: string, today: string): TripDates | null {
   const w = when.toLowerCase().replace(/[–—]/g, "-").replace(/(\d)(st|nd|rd|th)\b/g, "$1").replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*,?\s+/g, "")
     .replace(/\s+/g, " ").trim();

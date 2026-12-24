@@ -23,8 +23,8 @@ export type NewEvent = Omit<FeedEvent, "id" | "at">;
 
 export interface EventStore {
   add(userId: string, e: NewEvent, now: number): Promise<FeedEvent>;
-  /** Newest first, since `since`. */
-  list(userId: string, since: number, limit?: number): Promise<FeedEvent[]>;
+  /** Newest first, since `since`; `kind`: only those, so that a hundred questions never push a payment out. */
+  list(userId: string, since: number, limit?: number, kind?: FeedEvent["kind"]): Promise<FeedEvent[]>;
   get(userId: string, id: string): Promise<FeedEvent | null>;
   /** Whether the person has any row at all. */
   any(userId: string): Promise<boolean>;
@@ -47,8 +47,8 @@ export class MemoryEventStore implements EventStore {
     this.rows.set(userId, [row, ...kept]);
     return row;
   }
-  async list(userId: string, since: number, limit = 100) {
-    return (this.rows.get(userId) ?? []).filter((r) => r.at >= since).sort((a, b) => b.at - a.at).slice(0, limit);
+  async list(userId: string, since: number, limit = 100, kind?: FeedEvent["kind"]) {
+    return (this.rows.get(userId) ?? []).filter((r) => r.at >= since && (!kind || r.kind === kind)).sort((a, b) => b.at - a.at).slice(0, limit);
   }
   async get(userId: string, id: string) {
     return (this.rows.get(userId) ?? []).find((r) => r.id === id) ?? null;
@@ -77,9 +77,9 @@ class SupabaseEventStore implements EventStore {
     void this.sb.from("bots_app_events").delete().eq("user_id", userId).lt("created_at", new Date(now - KEEP_DAYS * 86_400_000).toISOString()).then(() => undefined, () => undefined);
     return of(data);
   }
-  async list(userId: string, since: number, limit = 100) {
-    const { data, error } = await this.sb.from("bots_app_events").select(COLUMNS).eq("user_id", userId)
-      .gte("created_at", new Date(since).toISOString()).order("created_at", { ascending: false }).limit(limit).returns<Row[]>();
+  async list(userId: string, since: number, limit = 100, kind?: FeedEvent["kind"]) {
+    const rows = this.sb.from("bots_app_events").select(COLUMNS).eq("user_id", userId).gte("created_at", new Date(since).toISOString());
+    const { data, error } = await (kind ? rows.eq("kind", kind) : rows).order("created_at", { ascending: false }).limit(limit).returns<Row[]>();
     if (error) throw new Error(`bots_app_events: list failed: ${error.message}`);
     return (data ?? []).map(of);
   }

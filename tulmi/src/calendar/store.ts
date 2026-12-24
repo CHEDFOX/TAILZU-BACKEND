@@ -5,6 +5,7 @@
  *     events.overlapping(user, fromMs, toMs)   single events that overlap the range, and every series that started before its end
  *     tasks.between(user, fromKey, toKey)      to-dos due on those days (done or not)
  *     tasks.open(user)                         to-dos not done yet, with a day or without
+ *     tasks.doneSince(user, sinceMs)           to-dos ticked since then, the latest first (Activities)
  *     *.due(nowMs, limit)                      rows whose next reminder is due, across everyone (the reminder sweep)
  *
  * A row's fields are its column names; times are epoch milliseconds (bigint), lists and the source are jsonb. Written by the server
@@ -94,6 +95,8 @@ export interface EventTable extends Table<EventRow> {
 export interface TaskTable extends Table<TaskRow> {
   between(userId: string, fromKey: string, toKey: string, limit: number): Promise<TaskRow[]>;
   open(userId: string, limit: number): Promise<TaskRow[]>;
+  /** Ticked since `sinceMs`, the latest first. */
+  doneSince(userId: string, sinceMs: number, limit: number): Promise<TaskRow[]>;
   due(nowMs: number, limit: number): Promise<TaskRow[]>;
   /** 0094: the person's to-dos linked to an item in the X0 Bot Reminders list, done or not (calendar/remindersSync.ts). */
   linked(userId: string, limit: number): Promise<TaskRow[]>;
@@ -158,6 +161,10 @@ class MemoryTasks extends MemoryTable<TaskRow> implements TaskTable {
   async open(userId: string, limit: number): Promise<TaskRow[]> {
     return (await this.select({ user_id: userId, done: false }, { order: "created_ms" })).slice(0, limit);
   }
+  async doneSince(userId: string, sinceMs: number, limit: number): Promise<TaskRow[]> {
+    return (await this.select({ user_id: userId, done: true }, { order: "done_ms", desc: true }))
+      .filter((r) => typeof r.done_ms === "number" && r.done_ms >= sinceMs).slice(0, limit);
+  }
   async due(nowMs: number, limit: number): Promise<TaskRow[]> {
     return this.rows.filter((r) => r.next_remind_ms !== null && r.next_remind_ms !== undefined && r.next_remind_ms <= nowMs)
       .sort((a, b) => Number(a.next_remind_ms) - Number(b.next_remind_ms)).slice(0, limit).map((r) => JSON.parse(JSON.stringify(r)) as TaskRow);
@@ -197,6 +204,12 @@ class SupabaseTasks extends SupabaseTable<TaskRow> implements TaskTable {
   }
   async open(userId: string, limit: number): Promise<TaskRow[]> {
     const { data, error } = await this.client.from("calendar_tasks").select("*").eq("user_id", userId).eq("done", false).order("created_ms").limit(limit);
+    if (error) fail("calendar_tasks", error);
+    return (data ?? []) as TaskRow[];
+  }
+  async doneSince(userId: string, sinceMs: number, limit: number): Promise<TaskRow[]> {
+    const { data, error } = await this.client.from("calendar_tasks").select("*").eq("user_id", userId).eq("done", true).gte("done_ms", sinceMs)
+      .order("done_ms", { ascending: false }).limit(limit);
     if (error) fail("calendar_tasks", error);
     return (data ?? []) as TaskRow[];
   }

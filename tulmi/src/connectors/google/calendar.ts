@@ -26,7 +26,7 @@ import type { Args, NativeConnector, NativeTool } from "../native.js";
 import { ConnectorError } from "../oauth.js";
 import type { Risk } from "../risk.js";
 import type { GoogleSession } from "./oauth.js";
-import { DAY, MIN, allDayWords, atWall, clock, dateOf, dayStart, dayWord, parseWhen, rangeWords, rfc3339, validZone, wallOf, type When } from "./time.js";
+import { DAY, MIN, allDayWords, atWall, clock, dateOf, dateWord, dayStart, dayWord, parseWhen, rangeWords, rfc3339, validZone, wallOf, type When } from "./time.js";
 import { calendarZone } from "./zone.js";
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -194,14 +194,14 @@ export function googleCalendar(o: CalendarOptions): NativeConnector {
     const [y2, m2, d2] = (e.end?.date ?? e.start?.date ?? "1970-01-01").split("-").map(Number) as [number, number, number];
     return { start: atWall(y, m, d, 0, 0, tz), end: atWall(y2, m2, d2, 0, 0, tz), allDay: true };
   }
-  function whenWords(e: GEvent, tz: string): string {
+  function whenWords(e: GEvent, tz: string, day: typeof dayWord = dayWord): string {
     const s = span(e, tz);
-    return s.allDay ? allDayWords(e.start?.date ?? "", tz, now()) : rangeWords(s.start, s.end, tz, now());
+    return s.allDay ? allDayWords(e.start?.date ?? "", tz, now(), day) : rangeWords(s.start, s.end, tz, now(), day);
   }
 
   /** "Friday 10:00–10:30", or "Friday, all day". */
-  const atWords = (start: When, endMs: number, tz: string) =>
-    start.dateOnly ? `${dayWord(start.ms, tz, now())}, all day` : rangeWords(start.ms, endMs, tz, now());
+  const atWords = (start: When, endMs: number, tz: string, day: typeof dayWord = dayWord) =>
+    start.dateOnly ? `${day(start.ms, tz, now())}, all day` : rangeWords(start.ms, endMs, tz, now(), day);
 
   /** "tomorrow 10:00", "Friday 10:00", "Fri 30 Oct 10:00". */
   const atClock = (ms: number, tz: string) => {
@@ -424,13 +424,13 @@ export function googleCalendar(o: CalendarOptions): NativeConnector {
       return undefined;
     },
 
-    /** The confirm card: what exactly, and who Google will email. */
+    /** The confirm card: what exactly, and who Google will email. By its date, never "tomorrow": these words are kept, and read again days later. */
     async preview(userId, tool, args): Promise<string | undefined> {
       const tz = await zoneFor(userId, args);
       if (tool === "create_event") {
         const { start, endMs } = window(args, tz);
         const g = emails(args.attendees);
-        return `Add "${oneLine(str(args.title, 200))}" to ${APP}: ${atWords(start, endMs, tz)}${g.length ? `. Google will email an invite to ${g.join(", ")}` : ""}`;
+        return `Add "${oneLine(str(args.title, 200))}" on ${atWords(start, endMs, tz, dateWord)} to ${APP}${g.length ? `. Google will email an invite to ${g.join(", ")}` : ""}`;
       }
       if (tool === "move_event") {
         const cur = await fetchEvent(userId, args.event_id);
@@ -438,12 +438,12 @@ export function googleCalendar(o: CalendarOptions): NativeConnector {
         const old = span(cur, tz);
         const endMs = args.end ? (when(args.end, tz, "the new end").ms) : start.ms + (old.end - old.start);
         const g = guests(cur);
-        return `Move "${oneLine(cur.summary)}" (${whenWords(cur, tz)}) to ${atWords(start, endMs, tz)}${g.length ? `. Google will tell ${g.map(nameOf).join(", ")}` : ""}`;
+        return `Move "${oneLine(cur.summary)}" (${whenWords(cur, tz, dateWord)}) to ${atWords(start, endMs, tz, dateWord)}${g.length ? `. Google will tell ${g.map(nameOf).join(", ")}` : ""}`;
       }
       if (tool === "delete_event") {
         const cur = await fetchEvent(userId, args.event_id);
         const g = guests(cur);
-        return `Delete "${oneLine(cur.summary)}" (${whenWords(cur, tz)}) from ${APP}${g.length ? `. Google will tell ${g.map(nameOf).join(", ")} it's cancelled` : ""}`;
+        return `Delete "${oneLine(cur.summary)}" (${whenWords(cur, tz, dateWord)}) from ${APP}${g.length ? `. Google will tell ${g.map(nameOf).join(", ")} it's cancelled` : ""}`;
       }
       return undefined;
     },

@@ -988,10 +988,13 @@ export class PlanCalls {
 
   // ------------------------------------------------------------------ Activity
 
-  /** Missed calls since `since`, newest first (Activity's "Missed call from X0"). The person's own Call backs never miss. */
-  async missedSince(userId: string, since: number): Promise<Array<{ id: string; name: string; line: string; at: number }>> {
+  /**
+   * Missed calls since `since`, newest first (Activity's "Missed call from X0"). The person's own Call backs never miss. `item` is what it
+   * was about (widgets/items.ts), so Activities can say it on that thing's own row.
+   */
+  async missedSince(userId: string, since: number): Promise<Array<{ id: string; name: string; line: string; at: number; item: string }>> {
     const rows = await this.table.select({ user_id: userId, state: "missed", origin: "server" }, { order: "ring_at_ms", desc: true, limit: 50 });
-    return rows.map(callRowOf).filter((r) => r.ring_at_ms >= since).map((r) => ({ id: r.id, name: r.name, line: r.line, at: r.ring_at_ms }));
+    return rows.map(callRowOf).filter((r) => r.ring_at_ms >= since).map((r) => ({ id: r.id, name: r.name, line: r.line, at: r.ring_at_ms, item: r.item }));
   }
 }
 

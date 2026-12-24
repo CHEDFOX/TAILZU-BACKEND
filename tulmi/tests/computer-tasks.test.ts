@@ -64,6 +64,16 @@ describe("a task, from the phone to the computer and back", () => {
     expect(await tasks.pending("u1")).toEqual([]);
   });
 
+  it("the latest tasks for Activities: every state, the newest first, only theirs, as many as asked for", async () => {
+    const store = new MemoryComputerTaskStore();
+    const add = (id: string, userId: string, createdAt: number, state: "waiting" | "done" | "failed") => store.add({
+      id, userId, goal: id, source: "phone", state, runId: null, result: "", why: "", createdAt, startedAt: null, endedAt: null, updatedAt: createdAt,
+    });
+    await add("old", "u1", 1, "done"); await add("newest", "u1", 3, "waiting"); await add("mid", "u1", 2, "failed"); await add("theirs", "u2", 9, "done");
+    expect((await store.recent("u1")).map((x) => [x.id, x.state])).toEqual([["newest", "waiting"], ["mid", "failed"], ["old", "done"]]);
+    expect((await store.recent("u1", 1)).map((x) => x.id)).toEqual(["newest"]);
+  });
+
   it("the computer off: it waits, and is not fresh by the time the computer comes on (the card asks first)", async () => {
     const { tasks } = rig();
     const made = await tasks.create("u1", "Back up my photos");
@@ -84,6 +94,16 @@ describe("a task, from the phone to the computer and back", () => {
     await tasks.onStep("u1", "run_b", 0, "error:unknown_window", "I couldn't tell which window this is.");
     expect(pushed.map((x) => x.kind)).toEqual(["computer_task_needs", "computer_task_failed"]);
     expect(pushed[1]!.vars.line).toBe("I couldn't tell which window this is.");
+  });
+
+  it("a step that looks, asks, wants a yes or hands over is not the end: the task that then finished is done", async () => {
+    const { tasks, pushed } = rig();
+    const a = await tasks.create("u1", "Email the report to Meera");
+    await tasks.start("u1", ("task" in a ? a.task.id : ""));
+    for (const ending of ["look", "ask", "approve", "handover:payment", "action:type", "device:open"]) await tasks.onStep("u1", "run_a", 0, ending, "");
+    expect(pushed).toEqual([]);
+    await tasks.onStep("u1", "run_a", 5, "done", "Sent it.");
+    expect(pushed.map((x) => x.kind)).toEqual(["computer_task_done"]);
   });
 
   it("a Go that no run took up goes back to waiting; one Ask would not start waits for the next try; cancelled is gone", async () => {

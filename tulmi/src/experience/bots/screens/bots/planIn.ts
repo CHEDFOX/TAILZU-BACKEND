@@ -23,6 +23,7 @@ import { screen, type BotsScreen } from "../../registry.js";
 import { A, clearState, field, inputBox, isDesk, lookOf, refresh, setState, toast } from "./parts.js";
 import { lookOf as personLookOf, type PersonLook } from "../../../../botsBots/personLook.js";
 import type { ItemFollow } from "../../../../botsBots/planFollow.js";
+import { openableUpi } from "../../../../shell/parse.js";
 import { followSection, followState } from "./planFollow.js";
 
 const ACT = "/v1/widgets/act";
@@ -277,6 +278,7 @@ const rupeesOf = (paise: number): string => {
 export function duePage(ctx: BotsCtx, t: DueView, follow?: ItemFollow) {
   const doneBack = (m: string): ActionRef => seq(toast(m), back());
   const title = t.amountPaise ? `${t.title} ${rupeesOf(t.amountPaise)}` : t.title;
+  const pay = t.payLink ? (/^https:/i.test(t.payLink) ? t.payLink : openableUpi(t.payLink)) : undefined;
   return page(ctx, {
     back: true, title: t.title, nav: "plan", maxWidth: 560, ...(t.done ? {} : { state: followState(follow) }),
     body: [
@@ -286,14 +288,14 @@ export function duePage(ctx: BotsCtx, t: DueView, follow?: ItemFollow) {
         ...(t.payee ? [text(t.payee, { size: 15, lineHeight: 21 })] : []),
         ...(t.from ? [text(`From the ${t.from}`, { size: 15, lineHeight: 21, color: C.meta })] : [text("Added by you", { size: 15, lineHeight: 21, color: C.meta })]),
       ], { gap: 6, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: C.line }),
-      ...(!t.payLink && !t.done ? [notice("Pay it from your bank or UPI app.")] : []),
+      ...(!pay && !t.done ? [notice("Pay it from your bank or UPI app.")] : []),
       // Follow-through: Must not miss, who pays it (anyone on it who says paid stops it for everyone), its open follow.
       ...(t.done ? [] : followSection("task", t.id, follow)),
       ...captureFoot(ctx, t.captureId, t.from),
     ],
     footer: [row([
-      ...(t.payLink && !t.done ? [primaryButton("Pay", { kind: "openUrl", url: t.payLink } as ActionSpec, { size: "md" })] : []),
-      (t.payLink && !t.done ? secondaryButton : primaryButton)(t.done ? "Not paid yet" : "Paid", act(ctx, `pt:${t.id}`, t.done ? "unpaid" : "paid", { ok: doneBack(t.done ? "Back on your list" : "Paid") }), { size: "md" }),
+      ...(pay && !t.done ? [primaryButton("Pay", { kind: "openUrl", url: pay } as ActionSpec, { size: "md" })] : []),
+      (pay && !t.done ? secondaryButton : primaryButton)(t.done ? "Not paid yet" : "Paid", act(ctx, `pt:${t.id}`, t.done ? "unpaid" : "paid", { ok: doneBack(t.done ? "Back on your list" : "Paid") }), { size: "md" }),
       quietButton("Take it out", call("DELETE", `/v1/botsapp/calendar/tasks/${enc(t.id)}`, undefined, { ok: doneBack("Taken out"), fail: toast("Couldn't take it out. Try again.", true) }), { size: "md" }),
     ], { gap: 10, flexWrap: "wrap" })],
   });

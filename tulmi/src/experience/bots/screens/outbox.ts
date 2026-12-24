@@ -34,7 +34,7 @@ export const BOTS_OFFLINE_FLAGS: Readonly<Record<string, unknown>> = {
   "offline.roots": [SCREENS.talk, SCREENS.activities],
   "offline.bar": "You're offline · I'll keep working and catch you up",
   "offline.bar.font": FACE.regular,
-  "offline.sentToast": "Sent. The answers are in Activity.",
+  "offline.sentToast": "Sent. The answers are in your chat.",
 };
 
 const toast = (message: string): ActionSpec => ({ kind: "toast", message });
@@ -100,7 +100,7 @@ function outboxHeading(o: { idle?: string } = {}): Node {
   return col([
     when({ gt: ["outboxWaiting", 1] }, row([waitMark, row([text("", { size: 15, weight: 600, lineHeight: 20, bind: "outboxWaiting" }), line("asks will send when you're back")], { gap: 4 })], { gap: 8 })),
     when({ eq: ["outboxWaiting", 1] }, row([waitMark, line("1 ask will send when you're back")], { gap: 8 })),
-    when({ all: [{ falsy: "outboxWaiting" }, { truthy: "outbox.0.id" }] }, row([box([statusMark("done", { size: 12 })], { width: 16, alignItems: "center" }), line("Sent. The answers are in Activity.")], { gap: 8 })),
+    when({ all: [{ falsy: "outboxWaiting" }, { truthy: "outbox.0.id" }] }, row([box([statusMark("done", { size: 12 })], { width: 16, alignItems: "center" }), line("Sent. The answers are in your chat.")], { gap: 8 })),
     when({ all: [{ falsy: "outboxWaiting" }, { falsy: "outbox.0.id" }] }, row([icon("send", { size: 16 }), line(o.idle ?? "Asks wait here until you're back")], { gap: 8 })),
   ]);
 }

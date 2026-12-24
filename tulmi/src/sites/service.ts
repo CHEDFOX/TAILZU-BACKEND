@@ -49,6 +49,9 @@ export interface SitesDeps {
 export const ORDERS_LOOK_AGAIN_MS = 6 * 60 * 60_000;
 
 /** Their orders page on this site: the catalog's, else the one found on the site itself (ordersPage.ts). */
+/** What the watch on a site's own orders page is called: X0 starts that one by itself, nobody asked for it. */
+export const ORDERS_LABEL = "Your orders";
+
 export function ordersPageOf(site: string, login?: Pick<SiteLogin, "ordersUrl"> | null): string | undefined {
   return catalogFor(site)?.orders ?? login?.ordersUrl;
 }
@@ -94,7 +97,7 @@ export class Sites {
     const url = ordersPageOf(site, login) ?? await this.lookForOrders(userId, site, login);
     if (!url) return undefined;
     const open = await this.store.watchesOf(userId, ["open"]).catch(() => [] as SiteWatch[]);
-    if (!open.some((w) => w.url === url)) await this.watch(userId, url, "Your orders");
+    if (!open.some((w) => w.url === url)) await this.watch(userId, url, ORDERS_LABEL);
     return url;
   }
 
@@ -259,7 +262,7 @@ export class Sites {
 
   async list(userId: string) {
     if (!mayUseCloudBrowser(userId)) return [];
-    const rows = await this.store.watchesOf(userId);
+    const rows = await this.store.watchesOf(userId).catch(() => [] as SiteWatch[]);
     return rows.map((w) => ({
       id: w.id, site: w.site, label: w.label, state: w.state,
       ...(w.card ? { card: w.card } : {}), ...(w.readAt ? { readAt: w.readAt } : {}),
@@ -323,8 +326,8 @@ export class Sites {
     // refusal count, so three strikes could never add up and nobody was ever asked to sign in again.
     if (looksSignedOut(page)) {
       const fails = await this.store.noteRefusal(w.ownerId, w.site);
-      // Three in a row and the slip is dead: stop looking, and the screen asks them to sign in again.
-      if (fails >= FAILS_BEFORE_SIGN_IN) await this.store.setWatchState(w.id, "stopped");
+      // Three in a row and the slip is dead: stop looking, and the screen asks them to sign in again. "lost", not "stopped": they did not ask for it.
+      if (fails >= FAILS_BEFORE_SIGN_IN) await this.store.setWatchState(w.id, "lost");
       else await this.store.saveRead(w.id, undefined, "open", this.now() + every);
       return { card: null, outcome: "signed_out" };
     }

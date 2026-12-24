@@ -138,7 +138,7 @@ type Member = { userId: string; name: string; spaceId: string };
 function viewOf(m: Meeting): MeetingView {
   return {
     id: m.id, title: m.title, platform: m.platform, url: m.url, status: m.status, voice: m.voice, source: m.source, joinAt: m.joinAt,
-    startedAt: m.startedAt, endedAt: m.endedAt, noteId: m.noteId, participants: [...m.participants], error: m.error, liveNotes: m.liveNotes,
+    startedAt: m.startedAt, endedAt: m.endedAt, createdAt: m.createdAt, noteId: m.noteId, participants: [...m.participants], error: m.error, liveNotes: m.liveNotes,
     ...(m.brief ? { brief: m.brief } : {}),
   };
 }

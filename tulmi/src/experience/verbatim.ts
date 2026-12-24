@@ -5,9 +5,10 @@
  * (i18n.ts) would otherwise send each new one to a translator and rewrite it. A node carrying
  * `props.verbatim: true` — and everything under it — is left exactly as written. The mark is the server's own:
  * `stripVerbatim` takes it off every screen before it leaves (i18n.ts localize does it on every path, English
- * included), so the phone never sees it.
+ * included), so the phone never sees it. The other mark of the server's own, a line's phrases (say.ts), goes with it.
  */
 import type { Node } from "../../../shared/types/sdui.js";
+import { PHRASES_PROP } from "./say.js";
 
 export const VERBATIM_PROP = "verbatim";
 
@@ -22,8 +23,8 @@ export function verbatim(n: Node): Node {
 /** `n` without any mark in its tree; the very same object where it held none. */
 export function stripVerbatim(n: Node): Node {
   let out = n;
-  if (n.props && VERBATIM_PROP in n.props) {
-    const { [VERBATIM_PROP]: _mark, ...rest } = n.props;
+  if (n.props && (VERBATIM_PROP in n.props || PHRASES_PROP in n.props)) {
+    const { [VERBATIM_PROP]: _mark, [PHRASES_PROP]: _phrases, ...rest } = n.props;
     out = { ...out, props: rest };
   }
   if (n.children?.length) {

@@ -11,6 +11,9 @@
  *   done     the ask was answered: the answer is kept with the id, for the retries.
  *   release  the ask was refused or failed: the id is let go, so trying again does try again.
  *
+ * THE ANSWER HAS TO BE READABLE. Nobody is looking when an ask typed offline is answered, minutes or hours later, so its answer goes into their chat with X0 as
+ * if it had been asked there (`setSentAskKeeper`). What is kept here is only for the retries, and no screen reads it.
+ *
  * Kept for KEEP_DAYS, then dropped the next time the person sends one. Migration 0047 (bots_app_sent_asks), with a memory twin for tests and
  * a server with no Supabase (a restart then forgets, which only the in-process guard covers). Written with the service key; no token reads it.
  */
@@ -24,6 +27,12 @@ export const STALE_MS = 10 * 60_000;
 export const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 /** The answer kept for a retry, at most. A bigger one keeps only its `shell` part. */
 const REPLY_MAX = 32 * 1024;
+
+/** Keeps an ask and its answer (what POST /v1/shell/ask sends) in the person's chat. Set by routes/bots/botsTalk.ts, whose chat it is; null while the bots are off. */
+export type SentAskKeeper = (userId: string, said: string, answered: unknown) => Promise<void>;
+let keeper: SentAskKeeper | null = null;
+export function setSentAskKeeper(fn: SentAskKeeper | null): void { keeper = fn; }
+export function sentAskKeeper(): SentAskKeeper | null { return keeper; }
 
 export type Claim = { state: "new" } | { state: "sending" } | { state: "sent"; reply: unknown };
 

@@ -10,13 +10,24 @@
 import { relay } from "../agent/relay.js";
 import { pushEngine } from "../push/index.js";
 import { registerSurface, unregisterSurface } from "../routes/surfaces.js";
+import { TOPIC } from "../live/topics.js";
+import { livePublish } from "../live/writes.js";
 import { makeComputerTasks, type ComputerTasks } from "./service.js";
-import { computerTaskStore } from "./tasks.js";
+import { computerTaskStore, type ComputerTaskStore } from "./tasks.js";
+
+/** The store, telling the person's open screens when a task is asked for or moves on: it is a row of Activities, on the phone it was asked from. */
+export function liveComputerTasks(store: ComputerTaskStore, publish: (userId: string, topics: string[]) => void = livePublish): ComputerTaskStore {
+  return {
+    get: (u, id) => store.get(u, id), list: (u, states, limit) => store.list(u, states, limit), recent: (u, limit) => store.recent(u, limit),
+    add: async (t) => { await store.add(t); publish(t.userId, [TOPIC.activity]); },
+    move: async (u, id, from, patch, now) => { const t = await store.move(u, id, from, patch, now); if (t) publish(u, [TOPIC.activity]); return t; },
+  };
+}
 
 let shared: ComputerTasks | null = null;
 export function computerTasks(): ComputerTasks {
   return shared ?? (shared = makeComputerTasks({
-    store: computerTaskStore(),
+    store: liveComputerTasks(computerTaskStore()),
     relay: relay(),
     notify: async (userId, msg) => pushEngine()?.notify(userId, msg),
   }));

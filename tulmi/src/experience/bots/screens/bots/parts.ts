@@ -9,7 +9,7 @@ import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
 import {
-  call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
+  call, seq, botLook, type BotsCtx, C, FACE, row, roundButton, text, text as kitText, atText, box, shapes, divider, col, button, botAvatar, meta, open, SCREENS,
   botKind, icon, labelled, hasSpaces, mentionField, canScrollX, canBoxFiles,
   keepDraft,
   when, canGlyphMotion, needsSendFace,
@@ -202,7 +202,7 @@ export function colourDot(name: string, o: { chosen: boolean; taken?: string; on
 export function answerBlocks(textIn: string, color: string, size = 14, o: { lists?: boolean; drawn?: string; ctx?: BotsCtx } = {}): Node[] {
   const out: Node[] = [];
   // With the screen's ctx, each paragraph and line can be selected and copied where the build can (copy.ts).
-  const text = (s: string, t: Parameters<typeof kitText>[1]): Node => (o.ctx ? selectable(o.ctx, kitText(s, t)) : kitText(s, t));
+  const text = (s: string, t: Parameters<typeof kitText>[1]): Node => (o.ctx ? selectable(o.ctx, kitText(atText(s), t)) : kitText(atText(s), t));
   const lines = textIn.replace(/\r/g, "").split("\n");
   let para: string[] = [];
   let list: string[] = [];

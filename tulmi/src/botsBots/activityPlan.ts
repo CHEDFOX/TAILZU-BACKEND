@@ -1,42 +1,40 @@
 /**
- * ACTIVITIES, BRIEF: WHAT IS COMING, AND WHAT HAPPENED, DAY BY DAY (the second tab; screens/bots/activities.ts).
+ * ACTIVITIES: WHAT IS COMING (the tab is experience/bots/screens/bots/activities.ts; what the work came to is activityWork.ts).
  *
- *   planFrom(input)  ->  PlanItem[]      every scheduled thing and every task given out in the app, soonest first
- *   daysFrom(input)  ->  ActivityDay[]   what happened, a day at a time, each conversation one thread with its steps
+ *   planFrom(input)  ->  PlanItem[]      every planned thing: what is late first, then by day and time, then what has no day
  *
- * Both are pure: everything they need is handed in (the route reads it, routes/bots/botsActivities.ts), the clock and the
- * person's time zone included, so the rules are tested on their own.
+ * WHAT COUNTS AS COMING. Whatever is set to happen, or is theirs to do, and is not over:
  *
- * WHAT COUNTS AS COMING. Whatever will happen without the person doing anything more, or is waiting on them:
+ *   todo       a to-do, a bill or a wait on Nudj's list (calendar), open
+ *   event      what is on the calendar in the next two weeks, until it ends
+ *   meeting    a call the bot will join (meet)
+ *   mail       a reply the mail bot will send at a time
+ *   trip       the trip being planned, until its last day
+ *   routine    a bot doing something on a schedule (src/routines)
+ *   code       Xode's standing work on a project (code/schedule)
  *
- *   routine    a bot doing something on a schedule (src/routines)               Pause / Turn on, Run now, Change, Delete
- *   code       Xode's standing work on a project (code/schedule)                 Pause / Turn on, Run now, Delete
- *   todo       a to-do, a bill or a wait on Nudj's list (calendar), open         Done, Later, Change, Delete
- *   event      what is on the calendar in the next two weeks                     Change, Delete
- *   meeting    a call the meeting bot will join (meet)                           Call it off
- *   mail       a reply the mail bot will send at a time, or one waiting on them  Stop (a timed one), Open
- *   job        a Xode job running or waiting on them (the feed)                  Stop
- *   approval   a connected app's change waiting for a yes (the feed)             Open
+ * EACH HAS A PAGE OF ITS OWN (`open`), and what can be done about it is there: move it, pay it, pause it, take it out. Only a to-do is ticked on the row.
  *
- * The controls are the screen's (it knows the routes); an item says only what it is, so a control is never offered for
- * something it cannot change (someone else's event is `fixed`; a paused routine has no next run).
+ * What is being done now, and what a bot is waiting on them for, is not coming: it is here (activityWork.ts, activityBoard.ts).
  *
- * A REPEATING EVENT IS ONE ROW. A daily stand-up is not fourteen things coming: its next time, and that it repeats.
+ * LATE is only what is theirs and has a day that has gone: a to-do, a bill. Put off with Later, it is not late until it comes back. A WAIT is never late
+ * here: its day is when Nudj will ask after it, and it is someone else's to do. A CALL THE BOT WILL JOIN, OR IS IN, AND ITS ENTRY ON THE CALENDAR ARE ONE
+ * ROW, the call's. A REPEATING EVENT IS ONE ROW: a daily stand-up is not fourteen things coming.
+ *
+ * WORDS are phrases, as in activityWork.ts: how it stands on the left (`line`), when on the right (`when`), and the same fact never on both.
+ *
+ * Pure: the clock, the time zone and every record are handed in (botsBots/activityRead.ts reads them).
  */
-import type { FeedOpen, FeedRow } from "../shell/feed.js";
-import type { ActivityBot, ActivityState } from "./activities.js";
-import type { ChatTurn } from "./chat.js";
-import type { Session } from "./sessions.js";
+import { SCREENS } from "../experience/bots/ids.js";
+import { v, w, type Line, type Phrase } from "../experience/say.js";
+import type { FeedOpen } from "../shell/feed.js";
+import { DAY, dayKey, daySaid, MIN, timeSaid } from "./activityWhen.js";
+import { CALL_LATE_MS, named, owedKey, trim, type ActivityBot } from "./activityWork.js";
 
-const MIN = 60_000;
-const DAY = 24 * 60 * MIN;
-const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export type PlanKind = "todo" | "event" | "meeting" | "mail" | "trip" | "routine" | "code";
 
-export type PlanKind = "routine" | "code" | "todo" | "event" | "meeting" | "mail" | "job" | "approval";
-
-/** How it stands: waiting on them, being done now, set to happen, put off, held, or past its time. */
-export type PlanState = "needs" | "working" | "on" | "paused" | "overdue";
+/** How it stands: set to happen, late, or held by the person. */
+export type PlanState = "on" | "late" | "paused";
 
 export interface PlanItem {
   /** "<kind>:<ref>": stable, so a list can be compared and a row's controls opened by it. */
@@ -44,37 +42,69 @@ export interface PlanItem {
   kind: PlanKind;
   /** The item's own id, as its routes take it. */
   ref: string;
+  /** The person's own words, or the thing's own name; in English where the name is ours. */
   title: string;
-  /** When, as a person says it: "Today at 5 pm", "Overdue · Mon 7 Dec", "No day set". */
-  when: string;
-  /** Its second line: what it repeats on ("Every Friday at 5 pm"), whose it waits on, where it is. */
-  sub?: string;
+  /** The name is our words ("A meeting"): said in the person's language. */
+  head?: Phrase;
+  /** When, as a person says it: "Today 5 pm", "Friday". None for what has no day, and for what is held. */
+  when?: Phrase;
+  /** What there is to know besides: where, who it is paid to, what it repeats on. */
+  line: Line;
   /** For the order: the next time it happens, or null (no day). */
   at: number | null;
+  /** Its day ("2026-12-25"), or null. */
+  day: string | null;
   bot: ActivityBot;
   state: PlanState;
-  /** Someone else's: it is seen here, and only they change it. */
+  /** A to-do: which one it is, so its tick is the right one (a bill's sets up next month's, a wait's is Sorted). */
+  task?: "todo" | "due" | "wait";
+  /** How many times its reminder was put off; and that it is put off now, until `at`. */
+  snoozes?: number;
+  off?: true;
+  /** It comes round again. */
+  repeats?: true;
+  /** A to-do that is someone else's: only they change it. */
   fixed?: boolean;
+  /** Given to them in a space: they can say they can't. */
+  given?: true;
+  /** A bill's own way to be paid (a upi:// link or the biller's page), when there is a safe one. */
+  pay?: string;
+  /** What for and to whom (activityWork.ts owedKey): a payment asked for or made in Talk is this one. */
+  owed?: string;
   /** Where its own page is. */
   open?: FeedOpen;
-  /** A mail reply's business (its routes are under it). */
-  business?: string;
+  /** What it is about, as other records name it (widgets/items.ts: "pt:<taskId>", "pe:<eventRef>"). */
+  about?: string;
+  /** News about it, said on its row (activityBoard.ts): X0 called and nobody answered, Dad can't do it. */
+  news?: Phrase;
 }
 
-// ------------------------------------------------------------------ what the route hands in
+// ------------------------------------------------------------------ what is handed in
 
 export interface PlanRoutine {
   id: string; bot: { slug: string } | string | null; task: string; when: string; status: string;
   next: { at?: number; words: string } | null;
 }
-export interface PlanCodeSchedule { id: string; projectId: string; task: string; when: string; status: string; nextAt: number | null; lastJobId: string | null }
+/** Xode's standing work on a project (`pausedWhy`: it stopped by itself, and why). */
+export interface PlanCodeSchedule { id: string; projectId: string; task: string; when: string; status: string; nextAt: number | null; lastJobId: string | null; pausedWhy?: string; lastAt?: number | null; lastStatus?: string | null; lastText?: string; /** Its project's name, for somebody with several. */ project?: string }
 export interface PlanTodo {
   id: string; title: string; kind?: string; due: string | null; at: number | null; done: boolean; fixed: boolean;
-  who?: string; payee?: string;
+  /** Who set it, or where it came from. */
+  from?: string | null; spaceId?: string;
+  who?: string; payee?: string; payLink?: string; noteId?: string;
+  /** How many times it was put off, and when it comes back. */
+  snoozes?: number; remindAt?: number;
+  /** Somebody else has it: they are the one who is asked when its time comes. */
+  held?: string;
 }
-export interface PlanEvent { id: string; seriesId: string; title: string; start: number; allDay: boolean; day: string; repeat: unknown; fixed: boolean; where?: string }
-export interface PlanMeeting { id: string; title: string; status: string; joinAt: number | null }
+export interface PlanEvent {
+  id: string; seriesId: string; title: string; start: number; end?: number; allDay: boolean; day: string; repeat: unknown; fixed: boolean; where?: string; spaceName?: string;
+}
+/** A call the bot will join, or is at now (`at`: when it began). */
+export interface PlanMeeting { id: string; title: string; status: string; joinAt: number | null; startedAt?: number | null }
 export interface PlanMail { id: number; companyId?: string; subject: string | null; summary: string | null; status: string; sendAt: number | null; createdAt: number }
+/** The trip being planned: its first and last days when they could be read ("2026-12-26"), and how much is packed. */
+export interface PlanTrip { id: string; place: string; from: string | null; to: string | null; nights: number; packed: number; of: number }
 
 export interface PlanInput {
   now: number;
@@ -82,287 +112,132 @@ export interface PlanInput {
   tz: number;
   routines: readonly PlanRoutine[];
   codeSchedules: readonly PlanCodeSchedule[];
-  /** The open to-dos (calendar openTasks): overdue, due soon, no day. */
+  /** The open to-dos (calendar openTasks): late, due soon, no day. */
   todos: readonly PlanTodo[];
   /** The calendar's next two weeks. */
   events: readonly PlanEvent[];
   meetings: readonly PlanMeeting[];
   mail: readonly PlanMail[];
-  /** The feed (shell/feed.ts), for the jobs running and the changes waiting for a yes. */
-  rows: readonly FeedRow[];
+  trips?: readonly PlanTrip[];
   look: (slug: string) => { name: string; color: string };
 }
 
-// ------------------------------------------------------------------ words for a time
-
-/** The day key ("2026-12-12") of a moment, in the person's time. */
-export const dayKey = (ms: number, tz: number): string => new Date(ms + tz * MIN).toISOString().slice(0, 10);
-
-const shift = (key: string, days: number): string => new Date(Date.parse(`${key}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
-
-/** "Today", "Tomorrow", "Yesterday", or "Wed 9 Dec". */
-export function dayWords(key: string, now: number, tz: number): string {
-  const today = dayKey(now, tz);
-  if (key === today) return "Today";
-  if (key === shift(today, 1)) return "Tomorrow";
-  if (key === shift(today, -1)) return "Yesterday";
-  const d = new Date(`${key}T00:00:00Z`);
-  return `${WEEKDAY[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH[d.getUTCMonth()]}`;
-}
-
-/** "5 pm", "9:30 am". */
-export function clock(ms: number, tz: number): string {
-  const d = new Date(ms + tz * MIN);
-  const h = d.getUTCHours(), m = d.getUTCMinutes();
-  return `${h % 12 === 0 ? 12 : h % 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
-}
-
-/** "Today at 5 pm", "Fri 18 Dec at 9:30 am". */
-export const whenWords = (ms: number, now: number, tz: number): string => `${dayWords(dayKey(ms, tz), now, tz)} at ${clock(ms, tz)}`;
-
-const trim = (s: unknown, n: number): string => {
-  const t = String(s ?? "").replace(/\s+/g, " ").trim();
-  return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
-};
+// ------------------------------------------------------------------ what is coming
 
 /** A bot's slug from a routine's `bot`, which is an object, a slug or nothing. */
 const slugOf = (b: PlanRoutine["bot"]): string => (typeof b === "string" ? b : b?.slug) || "tailzu";
 
-// ------------------------------------------------------------------ what is coming
+const RANK: Record<PlanState, number> = { late: 0, on: 1, paused: 2 };
+/** The same call on the calendar and on the meeting bot's list: its name is the same, and it starts within this of the other. */
+const SAME_CALL_MS = 15 * MIN;
+/** The bot is at the call, or on its way in: it has a row of its own under what is being done now. */
+const LIVE_CALL: ReadonlySet<string> = new Set(["joining", "waiting", "in_call"]);
 
-/** How a state orders: what waits on them first, then what is running, then what is set, then what is held. */
-const STATE_RANK: Record<PlanState, number> = { needs: 0, overdue: 0, working: 1, on: 2, paused: 3 };
+/** What a to-do is, beside its name: who a bill is paid to, who is waited on, who gave it. */
+function todoLine(t: PlanTodo): Line {
+  if (t.kind === "due") return [w("To pay"), ...(t.payee ? [v(trim(t.payee, 30))] : [])];
+  if (t.kind === "wait") return [t.who ? w("Waiting on {who}", { who: trim(t.who, 30) }) : w("Waiting")];
+  if (t.held) return [w("{who} has it", { who: trim(t.held, 30) })];
+  if (t.spaceId && t.from && t.from !== "You") return [w("From {who}", { who: trim(t.from, 30) })];
+  return [w(t.noteId ? "From a meeting" : "To-do")];
+}
 
-/** Every scheduled thing and every task given out, soonest first: what needs them and what is overdue lead. */
+/** "Every Friday at 5 pm" as "Every Friday": the hour is said beside it, with the day it comes next. */
+const schedule = (words: string): string => named(trim(words, 60).replace(/ at \d{1,2}(?::\d{2})? ?(?:am|pm)$/i, ""));
+
+/** Everything planned, soonest first: what is late leads, what has no day follows, what the person paused is last. */
 export function planFrom(input: PlanInput): PlanItem[] {
   const { now, tz } = input;
   const bot = (slug: string): ActivityBot => ({ slug, ...input.look(slug) });
   const out: PlanItem[] = [];
   const today = dayKey(now, tz);
-
-  for (const r of input.routines) {
-    const paused = r.status !== "on";
-    const at = !paused && Number.isFinite(r.next?.at) ? Number(r.next!.at) : null;
-    out.push({
-      id: `routine:${r.id}`, kind: "routine", ref: r.id, title: trim(r.task, 90),
-      when: paused ? "Paused" : at != null ? whenWords(at, now, tz) : trim(r.next?.words, 40) || trim(r.when, 40),
-      sub: trim(r.when, 60), at, bot: bot(slugOf(r.bot)), state: paused ? "paused" : "on",
-    });
-  }
-
-  for (const s of input.codeSchedules) {
-    const paused = s.status !== "on";
-    const at = !paused && s.nextAt != null ? s.nextAt : null;
-    out.push({
-      id: `code:${s.id}`, kind: "code", ref: s.id, title: trim(s.task, 90),
-      when: paused ? "Paused" : at != null ? whenWords(at, now, tz) : trim(s.when, 40),
-      sub: trim(s.when.charAt(0).toUpperCase() + s.when.slice(1), 60), at, bot: bot("code"), state: paused ? "paused" : "on",
-      ...(s.lastJobId ? { open: { screenId: "bots.code.job", params: { id: s.lastJobId } } } : {}),
-    });
-  }
+  const midnight = (key: string): number => Date.parse(`${key}T00:00:00Z`) - tz * MIN;
+  const nameOr = (s: unknown, ours: string): { title: string; head?: Phrase } => (named(s) ? { title: named(s) } : { title: ours, head: w(ours) });
 
   for (const t of input.todos) {
-    if (t.done) continue;
+    if (t.done || !named(t.title)) continue;
+    const kind = t.kind === "due" || t.kind === "wait" ? t.kind : "todo";
+    // Put off with Later: it stands at the time it comes back, and is not late before that.
+    const off = !!t.snoozes && t.remindAt !== undefined && t.remindAt > now && kind !== "wait";
     // A time said, else the day it is due, else none: a to-do with no day still waits on them, at the end.
-    const at = t.at ?? (t.due ? Date.parse(`${t.due}T00:00:00Z`) - tz * MIN : null);
-    const overdue = t.at != null ? t.at < now : t.due != null && t.due < today;
-    const when = t.at != null ? whenWords(t.at, now, tz) : t.due ? dayWords(t.due, now, tz) : "No day set";
-    const what = t.kind === "due" ? (t.payee ? `Pay ${trim(t.payee, 30)}` : "A bill") : t.kind === "wait" ? (t.who ? `Waiting on ${trim(t.who, 30)}` : "Waiting") : "";
+    const timed = off ? t.remindAt! : t.at;
+    const day = timed != null ? dayKey(timed, tz) : t.due;
+    const late = !off && kind !== "wait" && !t.held && (t.at != null ? t.at < now : t.due != null && t.due < today);
+    const line = todoLine(t);
+    // Somebody else's to do, and its day has gone (Nudj has asked after it): it stands with what has no day, never at the top for ever, and says no day either.
+    const over = (kind === "wait" || !!t.held) && !!day && day < today;
     out.push({
-      id: `todo:${t.id}`, kind: "todo", ref: t.id, title: trim(t.title, 90),
-      when: overdue ? `Overdue · ${when}` : when, ...(what ? { sub: what } : {}),
-      at, bot: bot("plan"), state: overdue ? "overdue" : "on", ...(t.fixed ? { fixed: true } : {}),
-      open: { screenId: "bots.plan.item", params: { kind: "task", id: t.id } },
+      id: `todo:${t.id}`, kind: "todo", ref: t.id, title: named(t.title), ...(over ? {} : timed != null ? { when: timeSaid(timed, now, tz) } : day ? { when: daySaid(day, now, tz) } : {}),
+      line: off ? [w("Put off"), ...(kind === "todo" ? [] : line)] : line, at: over ? null : timed ?? (day ? midnight(day) : null), day: over ? null : day, bot: bot("plan"), state: late ? "late" : "on", task: kind,
+      about: `pt:${t.id}`, ...(t.snoozes ? { snoozes: t.snoozes } : {}), ...(off ? { off: true as const } : {}), ...(t.fixed ? { fixed: true } : {}), ...(t.fixed && t.spaceId ? { given: true as const } : {}),
+      ...(kind === "due" && t.payLink ? { pay: t.payLink } : {}), ...(kind === "due" && t.payee ? { owed: owedKey(t.title, t.payee) } : {}), open: { screenId: SCREENS.planItem, params: { kind: "task", id: t.id } },
     });
   }
 
-  // One row a series: its next time, and that it repeats.
+  // Half an hour past its time with no word that it began, it is not coming any more (activityWork.ts says what became of it).
+  const calls = input.meetings.filter((m) => m.status === "scheduled" && !(m.joinAt != null && now - m.joinAt > CALL_LATE_MS));
+  for (const m of calls) {
+    out.push({
+      id: `meeting:${m.id}`, kind: "meeting", ref: m.id, ...nameOr(m.title, "A meeting"), when: m.joinAt != null ? timeSaid(m.joinAt, now, tz) : w("When it starts"),
+      line: [w("X0 takes notes")], at: m.joinAt, day: m.joinAt != null ? dayKey(m.joinAt, tz) : null, bot: bot("mail"), state: "on",
+      open: { screenId: SCREENS.meetMeeting, params: { m: m.id } },
+    });
+  }
+
+  const has = [...calls, ...input.meetings.filter((m) => LIVE_CALL.has(m.status))].map((m) => ({ name: named(m.title).toLowerCase(), at: m.joinAt ?? m.startedAt ?? null }));
   const seen = new Set<string>();
   for (const e of [...input.events].sort((a, b) => a.start - b.start)) {
-    if (e.start + (e.allDay ? DAY : 0) < now) continue;
+    const ends = Math.max(e.end ?? e.start, e.allDay ? e.start + DAY : e.start);
+    const name = named(e.title);
+    if (ends <= now || !name) continue;
+    if (has.some((m) => m.at !== null && Math.abs(m.at - e.start) <= SAME_CALL_MS && m.name === name.toLowerCase())) continue;
     const series = e.seriesId || e.id;
     if (seen.has(series)) continue;
     seen.add(series);
     const repeats = typeof e.repeat === "string" ? e.repeat !== "none" && e.repeat !== "" : !!e.repeat;
+    const place = trim(e.where, 40) || trim(e.spaceName, 40);
     out.push({
-      id: `event:${e.id}`, kind: "event", ref: e.id, title: trim(e.title, 90),
-      when: e.allDay ? dayWords(e.day, now, tz) : whenWords(e.start, now, tz),
-      ...(repeats ? { sub: "Repeats" } : e.where ? { sub: trim(e.where, 40) } : {}),
-      at: e.start, bot: bot("plan"), state: "on", ...(e.fixed ? { fixed: true } : {}),
-      open: { screenId: "bots.plan.item", params: { kind: "event", id: e.id } },
-    });
-  }
-
-  for (const m of input.meetings) {
-    if (m.status !== "scheduled") continue;
-    out.push({
-      id: `meeting:${m.id}`, kind: "meeting", ref: m.id, title: trim(m.title, 90) || "A meeting",
-      when: m.joinAt != null ? whenWords(m.joinAt, now, tz) : "When it starts", sub: "Joins and takes notes",
-      at: m.joinAt, bot: bot("meet"), state: "on", open: { screenId: "bots.meet.meeting", params: { m: m.id } },
+      id: `event:${e.id}`, kind: "event", ref: e.id, title: name, when: !e.allDay && e.start <= now ? w("Now") : e.allDay ? daySaid(e.day, now, tz) : timeSaid(e.start, now, tz),
+      line: [...(place ? [v(place)] : []), ...(repeats ? [w("Repeats")] : []), ...(place || repeats ? [] : [w(e.allDay ? "All day" : "Calendar")])], at: e.start, day: e.day, bot: bot("plan"), state: "on",
+      about: `pe:${e.id.replace("@", ".")}`, ...(repeats ? { repeats: true as const } : {}),
+      open: { screenId: SCREENS.planItem, params: { kind: "event", id: e.id } },
     });
   }
 
   for (const r of input.mail) {
-    const timed = r.status === "scheduled" && r.sendAt != null;
-    if (!timed && r.status !== "needs_person" && r.status !== "drafted") continue;
+    if (r.status !== "scheduled" || r.sendAt == null) continue;
     const b = r.companyId ?? "";
     out.push({
-      id: `mail:${b}:${r.id}`, kind: "mail", ref: String(r.id), business: b, title: trim(r.subject || r.summary, 90) || "A reply",
-      when: timed ? `Sends ${whenWords(r.sendAt!, now, tz).replace(/^Today at /, "today at ")}` : r.status === "drafted" ? "A draft waits for you" : "Needs you to answer",
-      at: timed ? r.sendAt : r.createdAt, bot: bot("mail"), state: timed ? "on" : "needs",
-      ...(b ? { open: { screenId: "bots.mail.reply", params: { b, run: String(r.id) } } } : {}),
+      id: `mail:${b}:${r.id}`, kind: "mail", ref: String(r.id), ...nameOr(r.subject || r.summary, "A reply"), when: timeSaid(r.sendAt, now, tz), line: [w("Sends by itself")],
+      at: r.sendAt, day: dayKey(r.sendAt, tz), bot: bot("mail"), state: "on", ...(b ? { open: { screenId: SCREENS.mailReply, params: { b, run: String(r.id) } } } : {}),
     });
   }
 
-  // From the feed: the work bots are doing for them now, and the changes waiting on their yes.
-  for (const r of input.rows) {
-    if (r.mark !== "working" && r.mark !== "needs") continue;
-    if (r.type !== "job" && r.type !== "task") continue;
-    const ref = r.id.slice(r.id.indexOf(":") + 1);
+  for (const t of input.trips ?? []) {
+    if (!named(t.place) || !t.from || (t.to ?? t.from) < today) continue;
     out.push({
-      id: `${r.type === "job" ? "job" : "approval"}:${ref}`, kind: r.type === "job" ? "job" : "approval", ref, title: trim(r.title, 90),
-      when: r.mark === "needs" ? "Waiting on you" : r.stage ? `${r.stage.name} · ${r.stage.at} of ${r.stage.of}` : "Working on it",
-      at: r.at, bot: bot(r.bot), state: r.mark === "needs" ? "needs" : "working", ...(r.open ? { open: r.open } : {}),
+      id: `trip:${t.id}`, kind: "trip", ref: t.id, title: named(t.place), when: t.from <= today ? w("Now") : daySaid(t.from, now, tz),
+      line: [
+        ...(t.nights ? [w(t.nights === 1 ? "{n} night" : "{n} nights", { n: t.nights })] : []), ...(t.of ? [w("{n} of {of} packed", { n: t.packed, of: t.of })] : []),
+        ...(t.nights || t.of ? [] : [w("Trip")]),
+      ],
+      at: midnight(t.from), day: t.from, bot: bot("travel"), state: "on", open: { screenId: SCREENS.travel },
     });
   }
 
-  // Waiting on them and overdue first, then running, then the rest by time (no time last), held ones at the end.
-  return out.sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state]
-    || (a.at ?? Infinity) - (b.at ?? Infinity)
-    || a.title.localeCompare(b.title));
-}
-
-// ------------------------------------------------------------------ what happened, day by day
-
-/** One moment of a thread: what was asked, or what a bot did. */
-export interface ActivityStep {
-  text: string;
-  at: number;
-  /** Who: "you", or a bot's slug. */
-  by: string;
-  state?: ActivityState;
-  open?: FeedOpen;
-}
-
-/** One conversation (or one piece of work from outside Talk), as a thread. */
-export interface ActivityThread {
-  id: string;
-  title: string;
-  /** What it came to, in one line. */
-  line: string;
-  bots: ActivityBot[];
-  state: ActivityState;
-  /** When it last moved. */
-  at: number;
-  /** Its moments, oldest first (the last few). */
-  steps: ActivityStep[];
-  /** The whole conversation, or the work's own page. */
-  open?: FeedOpen;
-}
-
-export interface ActivityDay {
-  key: string;
-  /** "Today", "Yesterday", "Wed 9 Dec". */
-  label: string;
-  threads: ActivityThread[];
-}
-
-export interface DaysInput {
-  now: number;
-  tz: number;
-  sessions: readonly Session[];
-  turns: ReadonlyMap<string, readonly ChatTurn[]>;
-  rows: readonly FeedRow[];
-  look: (slug: string) => { name: string; color: string };
-}
-
-/** The most moments a thread keeps: the last ones. A longer conversation is read on its own page. */
-export const STEPS_MAX = 6;
-
-/** The feed's kinds that are activities of their own when no conversation speaks for them. */
-const OWN_ROWS = new Set<FeedRow["type"]>(["job", "task", "payment", "call", "follow", "words"]);
-
-const RANK: Record<ActivityState, number> = { needs: 0, working: 1, failed: 2, done: 3 };
-const stateOfRow = (m: FeedRow["mark"]): ActivityState =>
-  m === "needs" ? "needs" : m === "working" || m === "waiting" ? "working" : m === "failed" ? "failed" : "done";
-
-/** What one answer set going, as steps: each thing it did, in the bot's words, by rule (never a model's). */
-function didSteps(t: ChatTurn, rows: ReadonlyMap<string, FeedRow>, name: string): ActivityStep[] {
-  const d = t.did;
-  if (!d) return [];
-  const by = t.by?.slug ?? "tailzu";
-  const out: ActivityStep[] = [];
-  if (d.job) {
-    const r = rows.get(`job:${d.job}`);
+  const round = (kind: "routine" | "code", id: string, task: string, words: string, on: boolean, next: number | null, who: ActivityBot, open: FeedOpen, project = ""): void => {
+    const at = on && next != null && Number.isFinite(next) ? next : null;
     out.push({
-      text: `${name} ${r ? `· ${trim(r.sub || r.title, 60)}` : "started on it"}`, at: t.at, by,
-      state: r ? stateOfRow(r.mark) : "working", open: { screenId: "bots.code.job", params: { id: d.job } },
+      id: `${kind}:${id}`, kind, ref: id, title: named(task), ...(at != null ? { when: timeSaid(at, now, tz) } : {}),
+      line: [...(on ? [] : [w("Paused")]), ...(schedule(words) ? [w(schedule(words))] : []), ...(project ? [v(trim(project, 30))] : [])],
+      at, day: at != null ? dayKey(at, tz) : null, bot: who, state: on ? "on" : "paused", repeats: true, open,
     });
-  }
-  if (d.upi) out.push({ text: "A payment to press", at: t.at, by, state: "needs", open: { screenId: "bots.approve", params: { upi: d.upi } } });
-  if (d.needs) out.push({ text: d.needs === 1 ? "1 thing needs your yes" : `${d.needs} things need your yes`, at: t.at, by, state: "needs" });
-  if (d.finds) out.push({ text: `${name} found what you asked for`, at: t.at, by, state: "done" });
-  if (d.routine) out.push({ text: "Saved as a routine", at: t.at, by, state: "done", open: { screenId: "bots.routines" } });
-  return out;
-}
-
-/** What happened, a day at a time, newest first: each of Talk's conversations one thread, and work from elsewhere its own. */
-export function daysFrom(input: DaysInput): ActivityDay[] {
-  const { now, tz } = input;
-  const byId = new Map<string, FeedRow>();
-  for (const r of input.rows) byId.set(r.id, r);
-  const bot = (slug: string): ActivityBot => ({ slug, ...input.look(slug) });
-  const threads: ActivityThread[] = [];
-  const taken = new Set<string>();
-
-  for (const s of input.sessions) {
-    const turns = input.turns.get(s.id) ?? [];
-    if (!turns.length) continue;
-    const slugs: string[] = [];
-    const steps: ActivityStep[] = [];
-    const did: string[] = [];
-    let asked = 0;
-    let state: ActivityState = "done";
-    for (const t of turns) {
-      if (t.role === "me") {
-        asked++;
-        const said = trim(t.text, 70);
-        if (said) steps.push({ text: `You: ${said}`, at: t.at, by: "you" });
-        continue;
-      }
-      const slug = t.by?.slug ?? "tailzu";
-      if (!slugs.includes(slug)) slugs.push(slug);
-      if (t.did?.job) taken.add(`job:${t.did.job}`);
-      const done = didSteps(t, byId, input.look(slug).name);
-      for (const st of done) {
-        steps.push(st);
-        did.push(st.text);
-        if (st.state && RANK[st.state] < RANK[state]) state = st.state;
-      }
-    }
-    // The line: the latest things it did; a conversation that did nothing says how much was asked.
-    const line = did.length ? did.slice(-2).reverse().join(" · ") : asked === 1 ? "1 question" : `${asked} questions`;
-    threads.push({
-      id: `s:${s.id}`, title: trim(s.title, 80) || "A conversation", line,
-      bots: (slugs.length ? slugs : ["tailzu"]).slice(0, 4).map(bot), state,
-      at: s.touchedAt || turns[turns.length - 1]!.at,
-      steps: steps.slice(-STEPS_MAX),
-      open: { screenId: "bots.session", params: { s: s.id } },
-    });
-  }
-
-  for (const r of input.rows) {
-    if (!OWN_ROWS.has(r.type) || taken.has(r.id)) continue;
-    threads.push({
-      id: `r:${r.id}`, title: trim(r.title, 80), line: trim(r.sub, 70), bots: [bot(r.bot)], state: stateOfRow(r.mark), at: r.at,
-      steps: [], ...(r.open ? { open: r.open } : {}),
-    });
-  }
-
-  const days = new Map<string, ActivityThread[]>();
-  for (const t of threads.sort((a, b) => b.at - a.at)) {
-    const k = dayKey(t.at, tz);
-    days.set(k, [...(days.get(k) ?? []), t]);
-  }
-  return [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, list]) => ({ key, label: dayWords(key, now, tz), threads: list }));
+  };
+  for (const r of input.routines) round("routine", r.id, r.task, r.when, r.status === "on", r.next?.at ?? null, bot(slugOf(r.bot)), { screenId: SCREENS.routine, params: { id: r.id } });
+  // Nowhere in Code is there a page for it: activityPage.ts has one.
+  for (const s of input.codeSchedules) round("code", s.id, s.task, s.when, s.status === "on", s.nextAt, bot("code"), { screenId: SCREENS.activityOne, params: { id: `code:${s.id}` } }, s.project);
+  // Late first, the newest of them on top (last week's is more use than last month's); then by time, no time last; held ones at the end.
+  return out.sort((a, b) => RANK[a.state] - RANK[b.state]
+    || (a.state === "late" ? (b.at ?? 0) - (a.at ?? 0) : (a.at ?? Infinity) - (b.at ?? Infinity) || 0)
+    || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }

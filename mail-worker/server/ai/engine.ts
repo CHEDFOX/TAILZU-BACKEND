@@ -25,6 +25,7 @@ import { Mailbox } from "../stalwart.ts";
 import { mayAnswer } from "../answering.ts";
 import { notice } from "../notice.ts";
 import { AiError, complete } from "./model.ts";
+import { end, endsOf, settle, settleAll } from "./settle.ts";
 import { getProfile, KINDS, PRIORITIES, relevantKnowledge, REPLY_SCHEMA, systemPrompt, userPrompt, type Example, type Kind, type Priority,
   type ReplyAnswer, type ThreadMessage } from "./prompt.ts";
 
@@ -286,6 +287,9 @@ async function handle(job: Job): Promise<void> {
       update(runId, { status: "skipped", reason: answer.reason || "no answer needed" });
       return;
     }
+    // Answered, or thrown away, while the AI was writing: nothing is made of it.
+    const over = (await endsOf(box, company, [{ id: runId, email_id: e.id, draft_id: null }]).catch(() => null))?.get(runId);
+    if (over) { update(runId, { status: over.status, reason: over.reason }); return; }
     const { profile } = getProfile(company.id);
     const text = signed(answer.reply, company, profile.signature);
     const sender = e.from?.[0]?.email?.toLowerCase() ?? "";
@@ -300,14 +304,16 @@ async function handle(job: Job): Promise<void> {
 
     const later = mode === "send" && profile.sendDelayMinutes > 0;
     const draftId = await saveDraft(box, company, address, e, text, later ? { $ai: true, $ai_scheduled: true } : { $ai: true });
+    // The marks a mail app shows on a message: one that could not be put there is no reason to lose the reply.
+    const mark = (keywords: Record<string, boolean>) => box.call("Email/set", { update: { [e.id]: keywords } }).catch(() => undefined);
     if (later) {
-      await box.call("Email/set", { update: { [e.id]: { "keywords/$ai_draft": true, "keywords/$ai_scheduled": true } } });
+      await mark({ "keywords/$ai_draft": true, "keywords/$ai_scheduled": true });
       db.prepare("UPDATE ai_runs SET status = 'scheduled', reason = ?, draft_id = ?, mode = ?, send_at = ? WHERE id = ?")
         .run(why, draftId, mode, now() + profile.sendDelayMinutes * 60_000, runId);
       return;
     }
     if (mode === "draft") {
-      await box.call("Email/set", { update: { [e.id]: { "keywords/$ai_draft": true } } });
+      await mark({ "keywords/$ai_draft": true });
       const status = answer.decision === "escalate" ? "needs_person" : "drafted";
       update(runId, { status, reason: why, draft_id: draftId, mode });
       // The owner hears of what needs them: a message only a person should answer, or an urgent one. Every other draft waits on the page.
@@ -317,12 +323,35 @@ async function handle(job: Job): Promise<void> {
       }
       return;
     }
-    await sendDraft(box, draftId, address.email);
-    await box.call("Email/set", { update: { [e.id]: { "keywords/$answered": true, "keywords/$ai_replied": true } } });
-    update(runId, { status: "sent", reason: why, draft_id: draftId, mode });
+    update(runId, { reason: why, draft_id: draftId, mode });
+    try {
+      await sendDraft(box, draftId, address.email);
+    } catch (err) {
+      await notSent(runId, err as Error);
+      return;
+    }
+    update(runId, { status: "sent", sent_at: now() });
+    await mark({ "keywords/$answered": true, "keywords/$ai_replied": true });
   } catch (err) {
     update(runId, { status: "error", reason: (err as Error).message.slice(0, 300) });
   }
+}
+
+/**
+ * A reply that was to go by itself and did not: it waits for a person, who is told, for they think it went. Unless it did go, and only the
+ * mail server's answer was lost.
+ */
+async function notSent(runId: number, err: Error): Promise<void> {
+  const r = db.prepare("SELECT * FROM ai_runs WHERE id = ?").get(runId) as RunRow | undefined;
+  if (!r) return;
+  update(runId, { status: "needs_person", reason: `The AI's reply could not be sent: ${err.message}`.slice(0, 300) });
+  const company = getCompany(r.company_id);
+  const box = new Mailbox(company.email);
+  if (r.email_id) {
+    const over = (await endsOf(box, company, [{ id: runId, email_id: r.email_id, draft_id: r.draft_id }]).catch(() => null))?.get(runId);
+    if (over && await end(box, runId, over).catch(() => false)) return;
+  }
+  void notice({ owner: company.owner, business: company.id, name: company.name, status: "needs_person", run: runId, kind: r.kind, priority: r.priority, address: r.address });
 }
 
 /** For the composer's "Write with AI": a reply to one message, not saved anywhere. */
@@ -353,7 +382,7 @@ export function activityView(companyId: string, limit = 50): Record<string, unkn
 type Due = { id: number; company_id: string; address: string; email_id: string | null; draft_id: string; send_at: number };
 let ticking = false;
 
-/** Sends every scheduled reply that is due. A reply whose draft was edited or deleted is not sent. */
+/** Sends every scheduled reply that is due. A reply whose draft was edited or deleted is not sent, nor one to a message a person has dealt with. */
 export async function sendDue(): Promise<number> {
   if (ticking) return 0;
   ticking = true;
@@ -367,6 +396,12 @@ export async function sendDue(): Promise<number> {
       try {
         const company = getCompany(r.company_id);
         const box = new Mailbox(company.email);
+        const over = r.email_id ? (await endsOf(box, company, [{ id: r.id, email_id: r.email_id, draft_id: r.draft_id }])).get(r.id) : undefined;
+        if (over) {
+          update(r.id, { status: "drafted" });
+          await end(box, r.id, over);
+          continue;
+        }
         const d = ((await box.call("Email/get", { ids: [r.draft_id], properties: ["keywords"] })).list as { keywords: Record<string, boolean> }[])[0];
         if (!d || !d.keywords.$draft || !d.keywords.$ai_scheduled) {
           update(r.id, { status: "cancelled", reason: "changed or discarded before it was sent" });
@@ -374,13 +409,13 @@ export async function sendDue(): Promise<number> {
           continue;
         }
         await sendDraft(box, r.draft_id, r.address);
-        if (r.email_id) {
-          await box.call("Email/set", { update: { [r.email_id]: { "keywords/$answered": true, "keywords/$ai_replied": true, "keywords/$ai_draft": null, "keywords/$ai_scheduled": null } } });
-        }
-        update(r.id, { status: "sent" });
+        update(r.id, { status: "sent", sent_at: now() });
         sent++;
+        if (r.email_id) {
+          await box.call("Email/set", { update: { [r.email_id]: { "keywords/$answered": true, "keywords/$ai_replied": true, "keywords/$ai_draft": null, "keywords/$ai_scheduled": null } } }).catch(() => {});
+        }
       } catch (err) {
-        update(r.id, { status: "error", reason: `not sent: ${(err as Error).message}`.slice(0, 300) });
+        await notSent(r.id, err as Error);
       }
     }
   } finally {
@@ -394,7 +429,11 @@ export function startScheduler(everyMs = 15_000): () => void {
   db.prepare("UPDATE ai_runs SET status = 'scheduled' WHERE status = 'sending'").run();
   const t = setInterval(() => { sendDue().catch(() => {}); }, everyMs);
   sendDue().catch(() => {});
-  return () => clearInterval(t);
+  // What was answered or thrown away in a mail app, which tells nobody.
+  const look = () => { settleAll().catch((e) => console.error("ai: could not look at what waits:", (e as Error).message)); };
+  const s = setInterval(look, 120_000);
+  look();
+  return () => { clearInterval(t); clearInterval(s); };
 }
 
 export function scheduled(companyId: string): { id: number; draftId: string; threadId: string | null; emailId: string | null; sendAt: number }[] {
@@ -528,21 +567,41 @@ export async function rewriteDraft(companyId: string, runId: number, instruction
 /** Sends a waiting draft now, as it stands. */
 export async function sendNow(companyId: string, runId: number): Promise<void> {
   const r = runOf(companyId, runId);
-  if (r.status === "scheduled") return sendScheduledNow(companyId, runId);
+  if (r.status === "scheduled") {
+    await sendScheduledNow(companyId, runId);
+    // It was answered or thrown away meanwhile, or the mail server refused it: never "sent" to a person when it was not.
+    const after = runOf(companyId, runId);
+    if (after.status === "needs_person") throw new AiError("Couldn't send it. It waits for you as a draft.", 502);
+    if (after.status !== "sent" && after.status !== "scheduled" && after.status !== "sending") throw new AiError(`Not sent: ${after.reason ?? "it is over"}.`, 409);
+    if (after.status === "sent") await sentByPerson(getCompany(companyId), after);
+    return;
+  }
   if (!WAITING.has(r.status) || !r.draft_id || !r.address) throw new AiError("That reply was already sent or thrown away.", 409);
+  const company = getCompany(companyId);
+  const box = new Mailbox(company.email);
+  // Answered from their mail app a moment ago, or already gone: never a second reply.
+  const over = r.email_id ? (await endsOf(box, company, [{ id: runId, email_id: r.email_id, draft_id: r.draft_id }])).get(runId) : undefined;
+  if (over) {
+    await end(box, runId, over);
+    throw new AiError(over.status === "answered" ? "You already answered this one." : over.status === "sent" ? "That reply was already sent." : "That message was thrown away.", 409);
+  }
   // Claimed first, so two taps cannot send it twice.
   if (db.prepare("UPDATE ai_runs SET status = 'sending' WHERE id = ? AND status = ?").run(runId, r.status).changes !== 1) throw new AiError("That reply is already being sent.", 409);
-  const box = new Mailbox(getCompany(companyId).email);
   try {
     await sendDraft(box, r.draft_id, r.address);
   } catch (e) {
     update(runId, { status: r.status });
     throw e;
   }
-  if (r.email_id) {
-    await box.call("Email/set", { update: { [r.email_id]: { "keywords/$answered": true, "keywords/$ai_replied": true, "keywords/$ai_draft": null } } }).catch(() => {});
-  }
-  update(runId, { status: "sent", reason: "sent by a person" });
+  update(runId, { status: "sent", reason: "sent by a person", sent_at: now() });
+  await sentByPerson(company, r);
+}
+
+/** The AI's words, sent by a person: the conversation is answered up to there, so what the same customer wrote before it stops waiting too. */
+async function sentByPerson(company: Company, r: RunRow): Promise<void> {
+  if (!r.email_id) return;
+  await new Mailbox(company.email).call("Email/set", { update: { [r.email_id]: { "keywords/$answered": true, "keywords/$ai_replied": true, "keywords/$by_person": true, "keywords/$ai_draft": null } } }).catch(() => {});
+  if (r.thread_id) await settle(company, { threadId: r.thread_id });
 }
 
 /** Throws a waiting draft away: nothing is sent. */
@@ -574,7 +633,7 @@ export function waiting(companyIds: string[], limit = 50): Record<string, unknow
     LIMIT ?`).all(...companyIds, limit) as Record<string, unknown>[];
 }
 
-/** What happened since `sinceMs`: messages looked at, answered, waiting as drafts, needing a person, filed without an answer. */
+/** What happened since `sinceMs`: messages looked at, the AI's replies that went then (whenever the message came), waiting as drafts, needing a person, filed without an answer. */
 export function counts(companyIds: string[], sinceMs: number): { received: number; answered: number; drafted: number; needsPerson: number; filed: number } {
   const zero = { received: 0, answered: 0, drafted: 0, needsPerson: 0, filed: 0 };
   if (!companyIds.length) return zero;
@@ -583,10 +642,10 @@ export function counts(companyIds: string[], sinceMs: number): { received: numbe
     .all(...companyIds, sinceMs) as { status: string; n: number }[];
   for (const r of rows) {
     zero.received += r.n;
-    if (r.status === "sent") zero.answered += r.n;
-    else if (r.status === "drafted" || r.status === "scheduled") zero.drafted += r.n;
+    if (r.status === "drafted" || r.status === "scheduled") zero.drafted += r.n;
     else if (r.status === "needs_person") zero.needsPerson += r.n;
     else if (r.status === "skipped") zero.filed += r.n;
   }
+  zero.answered = (db.prepare(`SELECT COUNT(*) AS n FROM ai_runs WHERE company_id IN (${marks}) AND status = 'sent' AND sent_at >= ?`).get(...companyIds, sinceMs) as { n: number }).n;
   return zero;
 }

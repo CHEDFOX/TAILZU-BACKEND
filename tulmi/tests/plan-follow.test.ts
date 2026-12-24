@@ -34,6 +34,11 @@ const { feedOf } = await import("../src/shell/feed.js");
 const { resetConfigForTests } = await import("../src/config.js");
 const { MemoryPushStore } = await import("../src/push/store.js");
 const { PushEngine, addPushOpenHook } = await import("../src/push/engine.js");
+const { lineText, phraseText } = await import("../src/experience/say.js");
+
+/** A card as Activities has it on a row (planNeeds.ts CardRow): "its name | how it stands | when | what it is about". */
+const rowSaid = (c: { row?: import("../src/botsBots/planNeeds.js").CardRow } | null | undefined): string =>
+  (c?.row ? [c.row.head ? phraseText(c.row.head) : c.row.title, lineText(c.row.line), c.row.when ? phraseText(c.row.when) : "", c.row.about ?? ""].join(" | ") : "none");
 
 type YouSettings = import("../src/you/settings.js").YouSettings;
 type FollowRow = import("../src/botsBots/planFollowStore.js").FollowRow;
@@ -534,6 +539,8 @@ describe("replies", () => {
     expect(fourth.body).toMatchObject({ state: "kept", message: "That's the last Later. Done, or can't?" });
     await r.at(12, 21, 48);
     expect(r.pushes.at(-1)).toMatchObject({ key: `${f.id}:4:push`, category: "x0_follow_last" });
+    // So there is no Later on its card either: it is done, or they can't.
+    expect((await r.follows.cardsFor(U)).cards.map((c) => c.buttons.map((b) => b.id))).toEqual([["done", "cant"]]);
   });
 
   it("replies: Later or Can't from someone who doesn't hold it is refused", async () => {
@@ -817,13 +824,20 @@ describe("what people see", () => {
     const r = rig(ist(12, 8));
     await medicine(r);
     await r.at(12, 21);
+    const holds = async () => [...(await r.follows.holders(U)).values()].map((x) => x?.name ?? null);
+    expect(await holds()).toEqual(["Mom"]);
     await r.reply(M, "cant");
+    expect(await holds()).toEqual(["Dad"]);
     r.clock.t += 2 * MIN;
     await r.reply(D, "done");
+    expect(await holds()).toEqual([]);
     const t2 = await r.calendar.addTask(U, { title: "Insulin", day: "2026-11-12", time: "08:30", tz: IST });
     void t2;
     const rows = await r.follows.activitySince(U, ist(12, 0));
     expect(rows.map((x) => x.what).sort()).toEqual(["done_by", "passed"]);
+    // Each says which to-do it was, so Activities can say it on that to-do's row.
+    expect(new Set(rows.map((x) => x.item)).size).toBe(1);
+    expect(rows[0]!.item).toMatch(/^pt:[0-9a-f-]{36}$/);
     const feed = feedOf({ now: r.clock.t, tzOffsetMinutes: IST, jobs: [], tasks: [], events: [], words: [], follows: rows });
     expect(feed.map((x) => x.title).sort()).toEqual(["Dad said done", "Mom can't do it"]);
     expect(feed[0]!.open).toMatchObject({ screenId: "bots.plan.follow" });
@@ -832,6 +846,11 @@ describe("what people see", () => {
     await r2.at(12, 21);
     await r2.at(13, 3, 1);
     expect((await r2.follows.activitySince(U, ist(12, 0))).map((x) => x.what)).toEqual(["missed"]);
+    // A call X0 rang about it is news of the to-do itself, by its name, until it is done; a follow of nobody's is left as it is.
+    const f = (await r2.follows.activitySince(U, ist(12, 0)))[0]!;
+    const rang = { id: "c1", item: `pf:${f.follow}:1`, line: "Reminder" }, other = { id: "c2", item: "pt:x", line: "Pay" };
+    expect(await r2.follows.missedOf(U, [rang, other])).toEqual([{ id: "c1", item: f.item, line: f.title }, other]);
+    expect((await r.follows.missedOf(U, [{ id: "c3", item: `pf:${rows.find((x) => x.what === "done_by")!.follow}:1`, line: "Reminder" }]))).toEqual([]);
   });
 
   it("the follow page and the Plan: the asker sees every step, the holder who asked and when the asker hears, the next one \"You're next on it\"; lines and cards", async () => {
@@ -852,6 +871,9 @@ describe("what people see", () => {
     expect((await r.follows.cardsFor(M)).cards[0]).toMatchObject({ question: "Mom's evening medicine", reason: "9 pm · from Rahul", item: `pf:${f.id}:1` });
     for (const m of [5, 10, 20]) await r.at(12, 21, m);
     expect((await r.follows.cardsFor(U)).cards[0]).toMatchObject({ question: "Mom hasn't said done" });
+    // In Activities the row is the thing itself, and how it stands: for the one who does it, and for the one who asked.
+    expect(rowSaid((await r.follows.cardsFor(M)).cards[0])).toBe(`Mom's evening medicine | From Rahul | Today 9 pm | pt:${t.id}`);
+    expect(rowSaid((await r.follows.cardsFor(U)).cards[0])).toBe(`Mom's evening medicine | Mom hasn't said done | Today 9 pm | pt:${t.id}`);
   });
 });
 

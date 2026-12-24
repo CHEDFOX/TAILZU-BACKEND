@@ -13,7 +13,7 @@
  *   POST   /v1/routines/:id/change { task?, when?, tz? }
  *                                       changed in words from its page (bots.routine): `when` read as Ask reads it -> { routine }
  *   DELETE /v1/routines/:id                    gone: 204
- *   POST   /v1/routines/:id/run                once now, its schedule unchanged: { routine } (429 too_soon within a minute of its last run)
+ *   POST   /v1/routines/:id/run                once now, its schedule unchanged: { routine } (409 too_soon within a minute of its last run)
  *
  * Every route is the signed-in person's own (401 without a session); another person's routine is 404. Off (no bots platform, or
  * ROUTINES=false): 404 routines_off.
@@ -97,14 +97,15 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     } catch (err) { return fail(req, reply, err); }
   });
 
-  // The apps' screens send POST: a pause or resume through the kit's call() (PATCH is not one of its verbs).
+  // The apps' screens send POST: a pause or resume through the kit's call() (PATCH is not one of its verbs). `bot`: another one does it from now on (its own is gone).
   app.post("/v1/routines/:id/status", RL, async (req, reply) => {
     const w = await who(req, reply);
     if (!w) return reply;
     const id = idOf(req, reply);
     if (!id) return reply;
     try {
-      return reply.send({ routine: await w.r.update(w.user.id, id, { status: (req.body as { status?: unknown } | null)?.status }) });
+      const b = (req.body ?? {}) as { status?: unknown; bot?: unknown };
+      return reply.send({ routine: await w.r.update(w.user.id, id, { status: b.status, ...(b.bot !== undefined ? { bot: b.bot } : {}) }) });
     } catch (err) { return fail(req, reply, err); }
   });
 

@@ -49,6 +49,13 @@ const migrations: string[] = [
   // Who a business answers by itself: everyone who writes, or only the senders it chose (answering.ts).
   `ALTER TABLE companies ADD COLUMN reply_to TEXT NOT NULL DEFAULT 'everyone';
    ALTER TABLE companies ADD COLUMN reply_senders TEXT NOT NULL DEFAULT '[]';`,
+  // When a reply went, so what was answered is counted by that and not by when the message came. And the replies that could not be sent,
+  // which nobody heard of, wait for a person as any other.
+  `ALTER TABLE ai_runs ADD COLUMN sent_at INTEGER;
+   UPDATE ai_runs SET sent_at = COALESCE(send_at, created_at) WHERE status = 'sent';
+   CREATE INDEX ai_runs_sent ON ai_runs(company_id, sent_at);
+   UPDATE ai_runs SET status = 'needs_person', reason = 'The AI''s reply could not be sent: ' || substr(reason, 11)
+     WHERE status = 'error' AND draft_id IS NOT NULL AND reason LIKE 'not sent: %';`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)");

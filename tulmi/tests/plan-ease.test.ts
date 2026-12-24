@@ -20,6 +20,7 @@ const { EVENT_PUSH_KINDS, PUSH_DEFAULTS } = await import("../src/push/defaults.j
 const { verdict } = await import("../src/you/push.js");
 const { DEFAULT_SETTINGS } = await import("../src/you/settings.js");
 const { PlanEase, setPlanSummary } = await import("../src/botsBots/planEase.js");
+const { addPlanSource, removePlanSource } = await import("../src/botsBots/planSources.js");
 const { memoryPlanPrefs } = await import("../src/botsBots/planPrefs.js");
 const { MemoryTable } = await import("../src/botsBots/rows.js");
 const { QuickActs, MemoryQuickActionStore } = await import("../src/widgets/act.js");
@@ -231,6 +232,8 @@ describe("reminders", () => {
     r.clock.t = ist(12, 17, 30);
     await r.remind();
     expect(await r.c.later(U, t.id)).toEqual({ quiet: false, at: ist(12, 18, 30) });
+    // The list knows it was put off, and until when: Activities says so instead of calling it late.
+    expect((await r.c.openTasks(U)).find((x) => x.id === t.id)).toMatchObject({ snoozes: 1, remindAt: ist(12, 18, 30) });
     r.clock.t = ist(12, 20, 30);
     expect(await r.c.later(U, t.id)).toEqual({ quiet: false, at: ist(13, 9) });
     expect((await r.c.later(U, t.id)).quiet).toBe(false);
@@ -299,6 +302,35 @@ describe("Nudj's buttons at the act door", () => {
     expect((await door.run(U, { item: `pt:${t.id}`, action: "fly" }, { kind: "session" }, policy)).status).toBe(400);
   });
 
+  it("do it again once it has been taken back: here, or on its own page", async () => {
+    const r = rig(ist(12, 9));
+    const t = await r.c.addTask(U, { title: "Buy milk", day: "2026-11-12", tz: IST });
+    const door = acts(r.ease, () => r.clock.t);
+    r.c.onTick((u, id) => door.over(u, `pt:${id}`));
+    const press = async (action: string) => (await door.run(U, { item: `pt:${t.id}`, action }, { kind: "session" }, policy)).body;
+    const done = async () => (await r.c.task(U, t.id)).done;
+    // A press whose answer was lost, and is sent again: the first answer, and nothing twice.
+    expect(await press("done")).toEqual({ ok: true, state: "done" });
+    expect(await press("done")).toEqual({ ok: true, state: "done", repeat: true });
+    // Undo, and Done again: no retry of the first, so it is done again. And so is the second Undo.
+    expect(await press("undone")).toEqual({ ok: true, state: "done" });
+    expect(await done()).toBe(false);
+    expect(await press("done")).toEqual({ ok: true, state: "done" });
+    expect(await done()).toBe(true);
+    expect(await press("undone")).toEqual({ ok: true, state: "done" });
+    expect(await done()).toBe(false);
+    expect(await press("done")).toEqual({ ok: true, state: "done" });
+    // Un-ticked on its own page (the calendar's route, not this door): Done here does it, where it used to say so and do nothing.
+    await r.c.changeTask(U, t.id, { done: false });
+    expect(await press("done")).toEqual({ ok: true, state: "done" });
+    expect(await done()).toBe(true);
+    // Somebody else's answer about their own thing is untouched.
+    const theirs = await r.c.addTask("other", { title: "Theirs", day: "2026-11-12", tz: IST });
+    await door.run("other", { item: `pt:${theirs.id}`, action: "done" }, { kind: "session" }, policy);
+    await press("undone");
+    expect((await door.run("other", { item: `pt:${theirs.id}`, action: "done" }, { kind: "session" }, policy)).body).toMatchObject({ repeat: true });
+  });
+
   it("move or keep on the Move card that is there now, and nothing for a stale one", async () => {
     const r = rig(ist(12, 9));
     const grocery = await r.c.addEvent(U, { title: "Grocery run", day: "2026-11-12", time: "18:00", minutes: 60, tz: IST });
@@ -339,6 +371,21 @@ describe("the Needs-you queue", () => {
     await r.c.addEvent(U, { title: "Standup", day: "2026-11-12", time: "10:00", minutes: 30, tz: IST, place: "Zoom" });
     await r.c.addEvent(U, { title: "Client call", day: "2026-11-12", time: "10:30", minutes: 30, tz: IST, place: "Google Meet" });
     expect((await r.ease.read(U, IST)).needs).toBeNull();
+  });
+
+  it("gives Activities every open question at once: what somebody waits on, soonest to run out first, and never a Move or one left alone", async () => {
+    const r = rig(ist(12, 9));
+    // Two of their own at the same time: the page offers to move one. Activities does not.
+    await r.c.addEvent(U, { title: "Gym", day: "2026-11-12", time: "18:00", minutes: 60, tz: IST });
+    await r.c.addEvent(U, { title: "Client call", day: "2026-11-12", time: "18:15", minutes: 60, tz: IST });
+    const card = (type: string, key: string, h: number) => ({ type, key, until: ist(12, h), question: key, reason: "", item: "pt:x", buttons: [{ id: "done", label: "Done", primary: true }] });
+    addPlanSource({ name: "ask", more: async () => ({ cards: [card("ask", "ask:late", 20), card("ask", "ask:gone", 8)], lines: {} }) });
+    addPlanSource({ name: "follow", more: async () => ({ cards: [card("follow", "follow:soon", 11), card("follow", "follow:left", 12)], lines: {} }) });
+    try {
+      await r.skips.insert({ user_id: U, key: "follow:left", at_ms: ist(12, 8) });
+      expect((await r.ease.asks(U, IST)).map((c) => c.key)).toEqual(["follow:soon", "ask:late"]);
+      expect((await r.ease.asks("bbbbbbbb-0000-4000-8000-000000000002", IST)).map((c) => c.key)).toEqual(["follow:soon", "follow:left", "ask:late"]);
+    } finally { removePlanSource("ask"); removePlanSource("follow"); }
   });
 
   it("has a slot for each step's card, row kind and box reading", () => {

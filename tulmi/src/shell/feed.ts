@@ -84,16 +84,16 @@ export interface FeedEvent {
 /** Keylessbord on one day: the words spoken and the apps they went into (history). */
 export interface FeedWords { day: string; at: number; words: number; apps: string[] }
 
-/** A missed call (botsBots/planCall.ts missedSince): the name it called as and the reminder's lock-safe line. */
-export interface FeedCall { id: string; name: string; line: string; at: number }
+/** A missed call (botsBots/planCall.ts missedSince): the name it called as, the reminder's lock-safe line, and what it was about (widgets/items.ts). */
+export interface FeedCall { id: string; name: string; line: string; at: number; item?: string }
 
 /** How an answer came, as a follow's Activity row says it. */
 export type FeedFollowVia = "app" | "ring" | "call" | "item";
 /**
  * A followed item's news (botsBots/planFollow.ts activitySince): someone else said done, someone couldn't do it, or a must-not-miss one
- * nobody did. `title` is the item's own (inside the app the full title is fine).
+ * nobody did. `title` is the item's own (inside the app the full title is fine); `item` is the item itself (widgets/items.ts).
  */
-export interface FeedFollow { id: string; follow: string; what: "done_by" | "passed" | "missed"; who: string; title: string; at: number; via: FeedFollowVia | null }
+export interface FeedFollow { id: string; follow: string; what: "done_by" | "passed" | "missed"; who: string; title: string; at: number; via: FeedFollowVia | null; item?: string }
 
 export interface FeedInput {
   now: number;
@@ -162,9 +162,10 @@ export const STAGES = ["Understand", "Plan", "Build", "Check", "Ship"] as const;
 
 const PHASE_STAGE: Record<string, number> = {
   prepare: 0, new_project: 0, baseline: 0, merge: 0, locate: 0,
-  plan: 1, split: 1, team: 1,
-  work: 2, design: 2,
-  verify: 3,
+  plan: 1, split: 1,
+  // A lead's helpers are writing it all the while.
+  work: 2, team: 2, design: 2,
+  verify: 3, screens: 3,
   commit: 4, pr: 4, report: 4, done: 4,
 };
 
@@ -182,9 +183,9 @@ const APP_BOT: Array<[RegExp, string]> = [
 ];
 
 /** The bot a connected-app task belongs to: by the app it is waiting on, else by the app its steps name, else Tailzu. */
-function taskBot(t: Pick<FeedTask, "approval" | "steps" | "title">): string {
+export function taskBot(t: Pick<FeedTask, "approval" | "steps">): string {
   if (t.approval) return CONNECTOR_BOT[t.approval.connector] ?? "tailzu";
-  const words = `${t.steps.map((s) => s.text).join(" ")} ${t.title}`;
+  const words = t.steps.map((s) => s.text).join(" ");
   for (const [re, bot] of APP_BOT) if (re.test(words)) return bot;
   return "tailzu";
 }
