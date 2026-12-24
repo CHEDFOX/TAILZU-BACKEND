@@ -61,14 +61,14 @@ import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type Acti
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
 import { ABILITIES_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
-import { EITHER_NOTE, intentOf, orderNeedsEyes } from "./intent.js";
+import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
 import { onPhone } from "../connectors/handoffs/links.js";
 import { DEVICE_ID } from "../connectors/device.js";
 import { stableBlock } from "../principles/roles.js";
 import type { AgentClip, AgentImage, EventSink } from "./protocol.js";
 import { resolve, resolverAsk } from "./resolver.js";
 import { canShow, decideFlow, type FlowPolicy } from "./flow.js";
-import { isBrowser, isTextEntry, withRisk, type ActionEvent, type PlannedAction, type Scene } from "./risk.js";
+import { askedRisk, isBrowser, isTextEntry, withRisk, type ActionEvent, type PlannedAction, type Scene } from "./risk.js";
 import { getConfig } from "../config.js";
 import type { UseOutcome } from "../connectors/tasks.js";
 import { sensitiveApp } from "../pipeline/sensitive.js";
@@ -103,6 +103,8 @@ export interface StepContext {
   context?: string | ((said: string) => Promise<string>);
   /** What the one key's brain read these words as, a moment ago (askDecide/kept.ts); asked once, with what was heard. */
   decided?: (said: string) => { do: string; screen?: boolean } | null;
+  /** What the run was read as at its first request, kept for the rest of it with the words it began with (intent.ts). Absent: read again at every step. */
+  intent?: { had(first: string): Intent | null; keep(first: string, i: Intent): void };
   /** The flow policies (agent/flow.ts): with them, a request that asks for flow instructions is sent a `flow` event. */
   flow?: FlowPolicy;
   /** Actions one step may carry (AGENT_BATCH_MAX), for a device that runs a batch (capability "ActionBatch"). 1 or absent: one. */
@@ -273,6 +275,8 @@ export interface StepResult {
   /** Words their writer wrote for them (WRITE, REWRITE, a selection rewrite). */
   words: number;
   audioSeconds: number;
+  /** The run is a question that may need going somewhere (intent.ts): what it came to is an answer, not a job done. */
+  either?: boolean;
   /**
    * An error event's code; or, on a step that ended with a sentence and done,
    * why it could do nothing: "nothing_usable" (the planner gave nothing it
@@ -305,6 +309,11 @@ const DEEP_SAYS = 24;
 function everythingSaid(req: AgentStepRequest, said: string): string {
   return [...(req.history ?? []).map((t) => t.said ?? ""), said].join("\n");
 }
+
+/** What the device writes down for a run that only shows too: a question put to them, their hands asked for, a file or an app read. */
+const SHOWS_TOO = /^(?:ASK|HANDOVER|EDIT|DEVICE|USE|LOOK|SEARCH|BOT)\b/;
+/** A window that gives this many named controls or fewer is one that draws its own: nothing in it can be read. */
+const BARE_CONTROLS = 6;
 
 const verbOf = (line: string) => line.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
 
@@ -367,10 +376,12 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // in an app whose controls the list mostly lacks. Its words decide show or do, as a step with no picture's would.
   const hands = !!ctx.image && req.picture?.act === true && req.picture.region === "window" && req.capabilities?.includes("PictureHands") === true;
   // Shown, done, or a question that may need going somewhere (intent.ts), which the device is told is a do-run: it holds a run to the first mode it hears.
-  const intent = intentOf(first, names, {
-    app: req.app, elements: req.screen.elements, textWaiting, acted: history.some((t) => t.did),
+  const had = ctx.intent?.had(first) ?? null;
+  const intent = had ?? intentOf(first, names, {
+    app: req.app, elements: req.screen.elements, textWaiting, acted: history.some((t) => t.did && !SHOWS_TOO.test(t.did)),
     decided: req.step === 0 && !history.length ? ctx.decided?.(said) ?? null : null,
   });
+  if (!had) ctx.intent?.keep(first, intent);
   const either = intent === "either";
   const mode = (ctx.image || ctx.video) && !hands ? "show" : intent === "look" ? "show" : "do";
   sink.emit({ t: "heard", text: said, mode });
@@ -443,7 +454,7 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   if (ctx.image && !(hands && mode === "do")) return answerPicture(ctx, deps, sink, { said, image: ctx.image, audioSeconds });
 
   // Trusted only for a device told so: its own lowering then matches this one.
-  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}) };
+  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }]) } : {}) };
   const clean = commandText(said, names);
   const acted = history.some((t) => t.did);
   const done = (path: StepPath, extra: Partial<StepResult> = {}): StepResult =>
@@ -473,7 +484,7 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     // for more after it. Otherwise the model reads the history, sees the text
     // is in, and presses Send or says DONE.
     const last = history.at(-1);
-    const wholeEdit = mode === "do" && aboutTheText(clean)
+    const wholeEdit = mode === "do" && !either && aboutTheText(clean)
       && history.filter((t) => t.did).length === 1 && !MORE_TO_DO.test(clean) && !MORE_TO_DO.test(scene.said);
     const expected = g ? verbOf(grammarLine(g))
       : wholeEdit ? "TYPE"
@@ -490,7 +501,7 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     const selection = req.screen.selection?.trim();
     // Text picked on a page that takes no writing ("translate this" over an article) has nowhere to be pasted: it is read, and answered.
     const writable = textWaiting || req.screen.elements.some((e) => e.focused && isTextEntry(e)) || !isBrowser(req.app);
-    if (mode === "do" && selection && writable && aboutTheText(clean)) {
+    if (mode === "do" && !either && selection && writable && aboutTheText(clean)) {
       const text = await deps.rewrite(selection, said);
       sink.emit(withRisk({ kind: "type", text }, scene, true));
       return done("selection", { words: countWords(text) });
@@ -512,10 +523,11 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // A question on a fresh screen: the planner is told what it has not seen, and how to look.
   const sight: Sight | undefined = flow && ctx.flow?.media && ctx.flow.sight && mode === "show" && !acted
     ? { flow, can: canShow(req), seconds: ctx.flow.clipSeconds } : undefined;
+  const bare = !textWaiting && !req.page && !req.screen.text?.trim() && req.screen.elements.filter((e) => e.label?.trim()).length <= BARE_CONTROLS;
   // AN ORDER ABOUT SOMETHING TO SEE ("fix this", "make the logo bigger"): the list has no logo, and the planner guessed or asked which.
   // The device is told to look first, and the same step comes back with the whole window to act on. Only where it could send one now.
   if (flow && ctx.flow?.media && ctx.flow.sight && mode === "do" && !either && !acted && !ctx.image && !pointsBack && !req.screen.selection?.trim()
-    && req.capabilities?.includes("PictureHands") && canShow(req).includes("picture") && orderNeedsEyes(clean)) {
+    && req.capabilities?.includes("PictureHands") && canShow(req).includes("picture") && orderNeedsEyes(clean, bare)) {
     sink.emit({ t: "look", why: "what you mean" });
     return { path: "look", mode, words: 0, audioSeconds, asked: "rule:eyes" };
   }
@@ -618,12 +630,12 @@ async function planWithModel(
   const { req } = ctx;
   const maxSteps = req.job && ctx.jobMaxSteps ? Math.max(ctx.maxSteps, ctx.jobMaxSteps) : ctx.maxSteps;
   const ids = new Set(req.screen.elements.map((e) => e.id));
-  const result: StepResult = { path: s.image ? "picture" : "model", mode: s.mode, words: 0, audioSeconds: s.audioSeconds };
+  const result: StepResult = { path: s.image ? "picture" : "model", mode: s.mode, words: 0, audioSeconds: s.audioSeconds, ...(s.either ? { either: true } : {}) };
   const reads = s.act === false ? "show" : s.mode;
   const nothing = s.nothing ?? NOT_FOUND;
   const think = s.act === false ? undefined : thinkFor(req, s.mode);
   const batch = s.act === false ? 1 : ctx.batchMax;
-  const either = s.either ? EITHER_NOTE : undefined;
+  const either = s.either ? (s.scene.ordered ? EITHER_SINCE_NOTE : EITHER_NOTE) : undefined;
 
   // What X0 keeps about them, their apps and their bots: read at the same time.
   const routeBy = s.routeBy ?? s.said;
@@ -691,8 +703,8 @@ async function planWithModel(
    * result, and the planner is asked again with it, up to `rounds` times; the last round reads none of them, so the step always ends. A USE that
    * did not fit its tool is asked again the same way, with what to fix, once; one that reached for an app only named so far, with its tools.
    */
-  // A question looks things up in their apps and files, and changes nothing there.
-  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && !s.either, results: [], found: [], handed: [], handedTo: [], again: false, fixed: false };
+  // A question looks things up in their apps and files, and changes nothing there, until they order it.
+  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], handed: [], handedTo: [], again: false, fixed: false };
   const rounds = apps ? MAX_USE_ROUNDS : MAX_SEARCH_ROUNDS;
   for (let round = 0; round <= rounds; round++) {
     hold.again = false;
@@ -736,6 +748,8 @@ async function contextOf(ctx: StepContext, said: string): Promise<string> {
 interface UseHold {
   said: string;
   allowWrite: boolean;
+  /** What a question's run has since been told to do (Scene.ordered): files go to the Trash only when that says so, for the device judges by everything said. */
+  ordered?: string;
   /** Results so far, "connector.tool: text", fed back to the next call. */
   results: string[];
   /** What this step's searches found (foundBlock). */
@@ -1043,7 +1057,7 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
     return;
   }
   const o = await deps.connectors.use(req.runId, hold.said, line, {
-    allowWrite: hold.allowWrite, language: req.language, platform: req.platform, capabilities: req.capabilities,
+    allowWrite: hold.allowWrite && !(hold.ordered !== undefined && line.connector === DEVICE_ID && line.tool === "trash_files" && askedRisk("delete", hold.ordered) !== "free"), language: req.language, platform: req.platform, capabilities: req.capabilities,
     read: hold.results.length > 0 || hold.found.length > 0, words: everythingSaid(req, hold.said), 
     // On a computer; the phone keeps its card for each kind of change. Not once a bot's answer or a web page is in the step: what is
     // written then may be somebody else's words (another app's are looked for in the run itself, connectors/tasks.ts).

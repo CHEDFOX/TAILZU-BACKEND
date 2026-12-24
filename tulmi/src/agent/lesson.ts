@@ -54,6 +54,25 @@ const TROUBLE = /\b(?:not working|isn'?t|won'?t|doesn'?t|didn'?t|can'?t|keeps?|f
 const HOW_TO = /^to (?!(?:solve|add|subtract|multiply|divide|calculate|compute|find (?:the|an?) (?:area|volume|slope|derivative|integral|roots?|mean|median|average|angle|perimeter|circumference|limit|lcm|hcf|gcd)|factor(?:i[sz]e)?|integrate|differentiate|prove|derive|simplify|balance|convert (?:fractions?|decimals?|binary|units)|read (?:music|sheet music|a clock)|count|graph|plot)\b)|^(?:setting|installing|uninstalling|using|changing|connecting|creating|making|booking|filing|filling|adding|removing|sending|opening|turning|moving|exporting|downloading|uploading|signing|logging|getting|going) /;
 /** Follow-ups to what was just said, and nothing to teach. */
 const NO_IDEA = /^(?:more|again|further|better|properly|clearly|simply|slowly|fully|briefly|everything|all|it|yourself|something|anything|what'?s .*|happened|happens|is happening|is going on|changed|to do|went wrong|why|how|what)\b(?: (?:more|again|please|now|better|to me|in detail))*$|^(?:it|them|what'?s|what i)\b/;
+/** The same in Hinglish and Hindi, wherever it is said: how it should be put ("hindi me", "aasan bhasha me") and that it is wanted once more
+ *  ("phir se", "ek baar aur"). Nothing but these left is the last answer explained again, which only the planner has the thread for. */
+const LANGS = "hindi|hinglish|english|marathi|tamil|telugu|bengali|bangla|gujarati|punjabi|urdu";
+const MANNER_HI = `(?:(?:phir|fir) ?se|(?:samajh|samjh|samaj) (?:me |mein )?(?:nahi|nahin|nhi) a+y[ai]|(?:nahi|nahin|nhi) samjh[aei]|itna|batao aur|(?:ek|do) baar(?: (?:aur|phir|fir)(?: ?se)?)?|d[ou]bara(?: se)?|wapas(?: se)?|aur|thod[aei]|zara|jara|bas|ab|(?:a(?:ch|cch|chh)[aei]|thik|theek|sahi|dhang|dhyan|aaram|aasani|asani|dheere|jaldi) se|a(?:ch|cch|chh)i (?:tarah|tarike)(?: se)?`
+  + `|detail (?:me|mein|se)|vistar se|short (?:me|mein)|simple (?:me|mein|way me|way mein)|(?:(?:aasaa?n|asaa?n|simple|saral|easy|(?:${LANGS})) )+(?:bhasha|shabdo|shabdon|words|language|tarike|tareeke) (?:me|mein|se)|(?:${LANGS}) (?:me|mein)|(?:example|udaharan) (?:ke saath|deke|dekar|se)|step by step|line by line|(?:aasaa?n|asaa?n|simple|short|easy|sahi|theek) kar ?ke`
+  + "|tum|aap|mujhe|mujhko|mereko|humko|hume|hamein|bhai|yaar|please|na|aage(?: ka)?|matlab|sab(?: kuch)?|kuch|poora|pura)";
+const MANNER_DEVA = ("(?:फिर से|समझ (?:में )?नहीं आ(?:या|ई)|नहीं समझ[ाेी]|इतना|बताओ और|(?:दोबारा|दुबारा)(?: से)?|एक बार (?:और|फिर)(?: से)?|और|थोड़?[ाीे]|ज़?रा|अब|(?:ठीक|अच्छे|सही|ध्यान|आराम|आसानी|विस्तार|डिटेल) से|अच्छी तरह(?: से)?|डिटेल में|(?:हिंदी|हिन्दी|इंग्लिश|अंग्रेज़?ी|मराठी)(?: में)|(?:(?:आसान|सरल|सिंपल|हिंदी|हिन्दी) )+(?:भाषा|शब्दों|तरीके) (?:में|से)"
+  + "|उदाहरण (?:के साथ|देकर|से)|तुम|आप|मुझे|हमें|भाई|यार|प्लीज़?|आगे(?: का)?|मतलब|सब(?: कुछ)?|कुछ|पूरा)").normalize("NFKC");
+const AROUND_HI = new RegExp(`^(?:${MANNER_HI}|${MANNER_DEVA})(?= |$) ?|(?:^| )(?:${MANNER_HI}|${MANNER_DEVA})$`, "u");
+/** What is pointed at, in the same: "pehla question", "dusra option", "email wala", "jo upar likha hai", "kya hua". An ordinal alone is no
+ *  sign of it ("newton ka dusra niyam", "dusra vishwa yuddh"), and neither is a question inside a topic. */
+const HERE_HI = new RegExp(("(?:^| )(?:wo|woh|vo|us|usne|isne|unhone|maine|dono|galti|gadbad|dikkat|error(?= (?:kyo?u?n?|kya|kaise|aa))|unk[aei]|ink[aei]|hama?ar[aei]|tumhar[aei]|aapk[aei]|(?:is|us) ?(?:me|mein)|jo|upar|neeche|niche|yahan|wahan|wal[aei]|इसमें|उसमें|जो|ऊपर|नीचे|दोनों|उसने|गलती|गड़बड़|दिक्कत|वाल[ाेी])(?= |$)"
+  + `|^(?:(?:pe?hl[aei]|d(?:u|oo)sr[aei]|teesr[aei]|tisr[aei]|chauth[aei]|aa?khri|agl[aei]|pichh?l[aei]|last|next|first|second|third|poor[aei]|\\d+(?:st|nd|rd|th)?) )*(?:sawaa?l|prashn|jawaa?b|answer|question|option|point|line|step|part|section|paragraph|para|slide|page|word|shabd|column|row|chapter|graph|chart|table|diagram|${A_THING})?(?: (?:number |no )?(?:\\d+|[a-e]))?$`
+  + "|^(?:(?:पहल[ाेी]|दूसर[ाेी]|तीसर[ाेी]|चौथ[ाेी]|आख़?िरी|अगल[ाेी]|पिछल[ाेी]) )*(?:सवाल|प्रश्न|क्वेश्चन|जवाब|उत्तर|ऑप्शन|विकल्प|पॉइंट|लाइन|स्टेप|भाग|पैराग्राफ|स्लाइड|पेज|शब्द|चार्ट|ग्राफ|टेबल|डायग्राम)?(?: (?:नंबर )?\\d+)?$"
+  + "|^(?:kya|kyo?u?n?|kaise|kab|kahan|क्या|क्यों|कैसे)(?: (?:hua|hota|hoti|ho|raha|rahi|hai|tha|thi|kiya|kar(?:na|u|un|oon)|chahiye|problem|dikkat|galat|likha|bola|हुआ|होता|हो|रहा|है|था|करना|करूं|चाहिए|लिखा|गलत))*$|^(?:kahan|कहाँ|कहां) |^problem (?:kya|kahan)").normalize("NFKC"), "u");
+/** To be explained TO somebody at home: a message or a talk, not a topic. */
+const TO_KIN_HI = /^(?:(?:mer[aei]|apn[aei]) )?(?:mummy|papa|mom|dad|bhai|bhaiya|didi|boss|wife|husband|beta|beti|bacch?[aeo]n?|dost)$/;
+/** The last answer again, or put another way, in English. */
+const ONCE_MORE = /^(?:once (?:more|again)|one more time|(?:in )?(?:another|a different|a simpler|an easier) way|with (?:an? |some |more )?examples?|(?:a (?:bit|little) )?(?:more )?(?:slower|simpler|slowly|simply|easier|differently))$/;
 /** Goes on into something to do with it. */
 const AND_DO = /\b(?:and|then)\s+(?:then\s+)?(?:send|email|mail|write|type|put|save|open|reply|post|share|add|paste|make|create|copy|fix|message|tell)\b/;
 /** An app as the thing to be taught: "teach me excel", "photoshop basics" are a how-to with the app in front. */
@@ -86,9 +105,12 @@ export function wantsLesson(said: string): string | null {
   if (!m && !hi) return null;
   const topic = (m ? m[2]! : hi![1]!).replace(/\s+please$/, "").trim();
   let idea = topic;
-  for (let i = 0; i < 3; i++) idea = idea.replace(MANNER, "").trim();
+  // (With a space in front, so a manner alone is one too: "explain in hindi" has no idea in it.)
+  for (let i = 0; i < 3; i++) idea = ` ${idea}`.replace(MANNER, "").trim();
+  if (hi) for (let i = 0; i < 6; i++) idea = idea.replace(AROUND_HI, "").trim();
   if (topic.length < 3 || topic.length > 140 || !idea) return null;
-  if (NO_IDEA.test(idea) || THEIRS_HI.test(idea) || AND_DO.test(idea)) return null;
+  if (hi && (HERE_HI.test(idea) || TO_KIN_HI.test(idea))) return null;
+  if (NO_IDEA.test(idea) || ONCE_MORE.test(idea) || THEIRS_HI.test(idea) || AND_DO.test(idea)) return null;
   // ("Is" and "use" are Hinglish for "this" and "that" only where the verb comes last: "is email ko samjhao"; "what entropy is" is English.)
   if (THEIRS.test(m ? idea.replace(/\b(?:is|use)\b/g, " ").trim() : idea)) return null;
   if (ENDS_IN_A_THING.test(idea) || THE_ONE_HERE.test(idea) || TROUBLE.test(idea)) return null;

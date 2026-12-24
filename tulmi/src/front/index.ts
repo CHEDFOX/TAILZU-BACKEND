@@ -26,7 +26,7 @@ import type { CallFn } from "../code/work/model.js";
 import { getConfig } from "../config.js";
 import { defaultGuard, type Guard } from "../guard/index.js";
 import { AttachmentRegistry, type ReadResult } from "./attachments.js";
-import { decide, namesProject, type DecideDeps } from "./decide.js";
+import { decide, namesProject, onlyProjectNamed, PICK_ANSWER_MAX, type DecideDeps } from "./decide.js";
 import { addProject, listRepos } from "../code/projects.js";
 import { dispatch, type DispatchOptions } from "./dispatch.js";
 import { defaultHandlers, projectDeps, type HandlerDeps, type Handlers } from "./handlers.js";
@@ -51,8 +51,6 @@ const LISTED_FRESH_MS = 60_000;
 const REPOS_READ = 28;
 /** How long "which project?" waits for its answer. */
 const PICK_KEPT_MS = 15 * 60_000;
-/** An answer to "which project?" is a name, not a new ask: anything longer is read as one. */
-const PICK_ANSWER_MAX = 80;
 
 /** The outcomes a person reports with a tap. */
 export const PERSON_OUTCOMES = ["visual_closed", "visual_kept", "thumbs_up", "thumbs_down"] as const satisfies readonly Outcome[];
@@ -85,6 +83,11 @@ export interface Front {
   dispatch(decision: Decision, message: string, ctx: FrontCtx, o?: DispatchOptions): Promise<{ id: string | null; result: FrontResult }>;
   /** decide, then dispatch. */
   ask(message: string, ctx: FrontCtx, o?: DispatchOptions): Promise<{ id: string | null; decision: Decision; result: FrontResult }>;
+  /**
+   * Whether the message is the answer to the "which project?" they were just asked, and nothing else: it is the front door's,
+   * whoever would be picked for a bare name (routes/ask/front.ts). Read only: `ask` is what takes the answer.
+   */
+  awaits(userId: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent">): boolean;
   /** Forget what is kept about their projects and repos (GitHub just connected): the next message reads them afresh. */
   forget(userId: string): void;
   /** What the person did with an answer: closed or kept its visual, a thumb. False when it is not theirs. */
@@ -191,7 +194,12 @@ export function createFront(o: FrontOptions = {}): Front | null {
   };
 
   /** "Which project?" asked, per person: the ask it was about, and what it offered. One answer, then it is gone. */
-  const waiting = new Map<string, { message: string; from: Array<{ id: string; name: string }>; at: number }>();
+  const waiting = new Map<string, { message: string; question: string; from: Array<{ id: string; name: string }>; at: number }>();
+  /** The offered project the message is and nothing more (so "app-web" tapped is never lost to "app"), or null when it is not one of them alone. */
+  const tappedOf = (message: string, from: ReadonlyArray<{ id: string; name: string }>) => {
+    const hit = from.filter((p) => onlyProjectNamed(message, p.name));
+    return hit.length === 1 ? hit[0]! : null;
+  };
 
   const front: Front = {
     store, learning, guard,
@@ -222,14 +230,16 @@ export function createFront(o: FrontOptions = {}): Front | null {
       const wait = ctx.projectId ? undefined : waiting.get(ctx.userId);
       if (wait) {
         waiting.delete(ctx.userId);
-        const hit = now() - wait.at <= PICK_KEPT_MS && message.trim().length <= PICK_ANSWER_MAX ? wait.from.filter((p) => namesProject(message, [p])) : [];
-        const id = hit.length === 1 ? await resolve(ctx.userId, hit[0]!.id) : null;
+        const from = now() - wait.at <= PICK_KEPT_MS && message.trim().length <= PICK_ANSWER_MAX ? wait.from : [];
+        const hit = from.filter((p) => namesProject(message, [p]));
+        const one = tappedOf(message, from) ?? (hit.length === 1 ? hit[0]! : null);
+        const id = one ? await resolve(ctx.userId, one.id) : null;
         if (id) { said = wait.message; here = { ...ctx, projectId: id }; lists.delete(ctx.userId); }
       }
       const decision = await front.decide(said, here, opts.signal ? { signal: opts.signal } : {});
       if (decision.pickFrom?.length) {
         if (waiting.size > 5000) waiting.clear();
-        waiting.set(ctx.userId, { message: said, from: decision.pickFrom, at: now() });
+        waiting.set(ctx.userId, { message: said, question: decision.clarify?.question ?? "", from: decision.pickFrom, at: now() });
       }
       // THE PROJECT THE ROUTER PICKED. Every road that DOES something needs one and refuses without it
       // ("Pick a project first"), which is why Xode's front door could only ever answer. Now that the words have
@@ -247,6 +257,14 @@ export function createFront(o: FrontOptions = {}): Front | null {
       userId, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })),
       { question, lang: "en", budget: { maxPaise: opts.maxPaise }, model: { ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}), userId, ...(opts.signal ? { signal: opts.signal } : {}) } },
     )),
+    awaits(userId, message, ctx) {
+      const wait = ctx.projectId || ctx.attachments.length ? undefined : waiting.get(userId);
+      if (!wait || now() - wait.at > PICK_KEPT_MS) return false;
+      // Another answer came after the question (a bot's, in Talk): a name now answers that one, or nothing.
+      const last = ctx.recent[ctx.recent.length - 1]?.answer;
+      if (last !== undefined && !last.includes(wait.question)) return false;
+      return tappedOf(message, wait.from) !== null;
+    },
     forget(userId) { lists.delete(userId); },
     async feedback(userId, id, outcome) {
       if (!(PERSON_OUTCOMES as readonly string[]).includes(outcome)) return false;

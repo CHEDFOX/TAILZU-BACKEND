@@ -242,6 +242,14 @@ describe("the door", () => {
     expect(calls.at(-1)!.body!.bot).toBe("any");
   });
 
+  it("from a private window, asks that nothing of it is kept in Talk", async () => {
+    const posted: Array<Record<string, unknown> | undefined> = [];
+    const post = async (_m: "GET" | "POST", _u: string, body?: Record<string, unknown>) => { posted.push(body); return { status: 200, body: {} }; };
+    await botDoor({ bots: async () => [], post, privateWindow: true }).hand("nudj", "plan my day");
+    await botDoor({ bots: async () => [], post }).hand("nudj", "plan my day");
+    expect(posted.map((b) => b?.keep)).toEqual([undefined, "made"]);
+  });
+
   it("Xode works on the project the words name, bringing the repo in from GitHub first when it is no project yet", async () => {
     const have = server({ projects: [{ id: "proj_1", fullName: "chedfox/portfolio" }] });
     await have.door.hand("Xode", "in my portfolio repo, add a dark mode toggle");

@@ -13,7 +13,7 @@ process.env.NODE_ENV = "test";
 
 const { EventSink } = await import("../src/agent/protocol.js");
 const { runStep } = await import("../src/agent/run.js");
-const { intentOf, orderNeedsEyes, EITHER_NOTE } = await import("../src/agent/intent.js");
+const { intentOf, orderNeedsEyes, EITHER_NOTE, EITHER_SINCE_NOTE } = await import("../src/agent/intent.js");
 const { commandText } = await import("../src/agent/grammar.js");
 const { deviceRuntime } = await import("../src/connectors/index.js");
 const { flowPolicy } = await import("../src/agent/flow.js");
@@ -30,12 +30,13 @@ const bots = { list: async () => [{ name: "Nudj", does: "their days: reminders, 
 
 let heardBy: string[] = [];
 beforeEach(() => { heardBy = []; });
-async function run(r: AgentStepRequest, answers: string | string[], o: { image?: boolean; bots?: boolean; context?: string; find?: (q: string) => Promise<string> } = {}) {
+async function run(r: AgentStepRequest, answers: string | string[], o: { image?: boolean; bots?: boolean; kept?: { i: unknown }; decided?: { do: string }; context?: string; find?: (q: string) => Promise<string> } = {}) {
   const sent: AgentEvent[] = [];
   const told: string[] = [];
   const queue = [answers].flat();
   const result = await runStep({
     req: r, maxSteps: 12, names: ["X0", "Blip"], batchMax: 6, flow: flowPolicy(getConfig()),
+    ...(o.kept ? { intent: { had: () => (o.kept!.i ?? null) as never, keep: (_first: string, i: unknown) => { o.kept!.i = i; } } } : {}), ...(o.decided ? { decided: () => o.decided! } : {}),
     ...(o.image ? { image: IMAGE } : {}), context: async (said) => { heardBy.push(said); return o.context ?? "People they message:\n- Rahul, on WhatsApp"; },
   }, {
     write: async (t) => t, rewrite: async () => "rewritten", connectors: deviceRuntime(), search: o.find ?? (async (q) => `found for ${q}`), ...(o.bots ? { bots } : {}),
@@ -53,10 +54,11 @@ async function run(r: AgentStepRequest, answers: string | string[], o: { image?:
 describe("shown, done, or either", () => {
   const T: Record<"look" | "act" | "either", string[]> = {
     look: ["where's export?", "what does this error mean", "what is this", "how do I crop a photo", "which button saves it", "explain this page", "what's on my screen", "where do i click to pay",
-      "find the export button", "show me how to add a column", "show me where the settings are", "find export", "what is the capital of france", "why is the sky blue", "is this email rude", "write a poem", "give me 5 names for a cat"],
+      "find the export button", "show me how to add a column", "show me where the settings are", "find export", "what is the capital of france", "why is the sky blue", "is this email rude", "who wrote hamlet", "what version of this is better", "how much space is there between planets", "how do i send a message on slack", "what is the last line of this", "write a poem", "give me 5 names for a cat"],
     act: ["open youtube", "send this to rahul", "delete the second paragraph", "book a cab home", "make a list of groceries in notes", "create a list of groceries in notes", "rahul ko message karo ki main late hoon", "turn on dark mode", "find my resume and open it", "find my resume", "look for the pdf priya sent", "check my battery"],
     either: ["find the cheapest flight to goa on friday", "show me cheap hotels in goa", "did i get any email from rahul today", "do i have any meetings tomorrow", "what's on my calendar this week", "how much storage do i have left",
-      "when is my next meeting", "did rahul reply", "has priya sent the invoice", "any new mail?", "where is my order", "how many unread emails do i have", "what did mom text me"],
+      "when is my next meeting", "did rahul reply", "has priya sent the invoice", "any new mail?", "where is my order", "how many unread emails do i have", "what did mom text me",
+      "how much space is left on my c drive", "what's my bank balance", "who emailed me today", "what did priya say on slack", "what's the last message from rahul", "which files are taking up the most space", "is there an update for windows", "which version of chrome do i have", "mera resume kahan hai"],
   };
   const elements = [{ id: "e2", role: "button" as const, label: "Export" }];
   for (const want of ["look", "act", "either"] as const) it(want, () => {
@@ -64,7 +66,9 @@ describe("shown, done, or either", () => {
   });
   it("stays what it was once the run has acted, and follows the brain that heard it", () => {
     expect(intentOf("find export", [], { elements, acted: true })).toBe("either");
-    expect(intentOf("what's the score", [], { decided: { do: "task" } })).toBe("either");
+    expect(intentOf("what if the heading was bigger", [], { decided: { do: "task" } })).toBe("act");
+    expect(intentOf("message rahul on whatsapp: where are you?", [], { decided: { do: "send" } })).toBe("act");
+    expect(intentOf("how do i crop this", [], { decided: { do: "task" } })).toBe("look");
     expect(intentOf("what's the score", [], { decided: { do: "answer" } })).toBe("look");
   });
 
@@ -116,8 +120,15 @@ describe("it looks first at what only eyes can place", () => {
   const eyes = ["fix this", "make the logo bigger", "make this look better", "move that image to the left", "solve this", "ise theek karo", "change the background to blue", "इसे ठीक करो"];
   const not = ["open spotify", "reply to this email", "delete this file", "close this tab", "send this to rahul", "book a cab", "translate this sentence", "create a poster in canva", "do my homework", "summarise this page", "call mom"];
   it("by the words", () => {
-    expect(eyes.map((s) => [s, orderNeedsEyes(commandText(s, []))])).toEqual(eyes.map((s) => [s, true]));
-    expect(not.map((s) => [s, orderNeedsEyes(commandText(s, []))])).toEqual(not.map((s) => [s, false]));
+    expect(eyes.map((s) => [s, orderNeedsEyes(commandText(s, []), true)])).toEqual(eyes.map((s) => [s, true]));
+    expect(not.map((s) => [s, orderNeedsEyes(commandText(s, []), true)])).toEqual(not.map((s) => [s, false]));
+  });
+  it("a bare 'fix this' only where the window gives nothing to read", async () => {
+    const bare = await run(req("fix this", { ...can, screen: { elements: [] } } as never), "DONE\n");
+    expect(bare.has("look")).toBeTruthy();
+    const words = await run(req("fix this", { ...can, screen: { elements: [], text: "Teh cat sat" } } as never), "DONE\n");
+    expect(words.has("look")).toBeUndefined();
+    expect(words.told).toHaveLength(1);
   });
   it("asks the device to look, once, and only when it can", async () => {
     const r = await run(req("make the logo bigger", can as never), "DONE\n");
@@ -155,5 +166,64 @@ describe("it knows what it can do", () => {
   it("the person's context is read for what was heard", async () => {
     await run(req("message rahul hi"), "OPEN WhatsApp\n");
     expect(heardBy).toEqual(["message rahul hi"]);
+  });
+});
+
+describe("a run keeps what it was read as, and a question's verb orders nothing", () => {
+  const send = { screen: { elements: [{ id: "e1", role: "button" as const, label: "Send" }, { id: "e2", role: "button" as const, label: "Delete" }, { id: "e3", role: "button" as const, label: "Reply to Priya" }, { id: "e4", role: "button" as const, label: "Book" }] } };
+  const after = (first: string, did = "OPEN Gmail") => ({ step: 1, history: [{ said: first, did, result: "ok" as const }], ...send });
+
+  it("a question it asked back does not make a show run act, with or without the memory", async () => {
+    for (const kept of [undefined, { i: "look" }]) for (const did of ["ASK", "DEVICE find_files", "HANDOVER"]) {
+      const r = await run(req("the second one", after("How do I crop this", did)), "PRESS e1\n", { ...(kept ? { kept } : {}) });
+      expect(r.mode).toBe("show");
+      expect(r.has("action")).toBeUndefined();
+    }
+  });
+  it("what the brain decided lasts the run, also when the first step is sent again with a picture", async () => {
+    const kept = { i: null as unknown };
+    const one = await run(req("what if the heading was bigger", { app: "Canva" }), "LOOK\n", { kept, decided: { do: "task" } });
+    expect([one.mode, kept.i]).toEqual(["do", "act"]);
+    const two = await run(req("what if the heading was bigger", { app: "Canva", picture: { region: "window", act: true } as never }), "CLICK [100,100,200,50] | the heading\n", { kept, image: true });
+    expect(two.mode).toBe("do");
+    expect(two.has("action")).toMatchObject({ kind: "click" });
+  });
+  it("a message the brain read as one is sent as ordered", async () => {
+    const r = await run(req("Message Rahul on WhatsApp: where are you?"), "OPEN WhatsApp\n", { decided: { do: "send" } });
+    expect(r.mode).toBe("do");
+    expect(r.told[0]).not.toContain(EITHER_NOTE);
+  });
+  it("send, delete, share and restart ask on a question's run, though its words name them", async () => {
+    for (const [first, line] of [["did Rahul reply to my message", "PRESS e1"], ["did Priya send me the invoice", "PRESS e1"], ["which of my emails should I delete", "PRESS e2"],
+      ["did my laptop restart after the update", "SYSTEM restart"]] as const) {
+      const r = await run(req(first, after(first)), line + "\n", { kept: { i: "either" } });
+      expect([first, (r.has("action") as { risk?: string } | undefined)?.risk]).not.toEqual([first, "free"]);
+      expect(r.has("action")).toBeDefined();
+    }
+    // Plain steps of the looking stay free.
+    const go = await run(req("did Rahul reply to my message", { ...after("did Rahul reply to my message"), screen: { elements: [{ id: "e1", role: "link" as never, label: "Inbox" }] } }), "PRESS e1\n", { kept: { i: "either" } });
+    expect(go.has("action")).toMatchObject({ risk: "free" });
+  });
+  it("ordered since, it is theirs; and the question's words still raise a risk", async () => {
+    const yes = await run(req("yes, send him a reply saying ok", after("did Rahul reply to my message")), "PRESS e1\n", { kept: { i: "either" } });
+    expect(yes.has("action")).toMatchObject({ risk: "free" });
+    expect(yes.told[0]).toContain(EITHER_SINCE_NOTE);
+    const book = await run(req("find the cheapest flight to goa", { ...after("find the cheapest flight to goa"), screen: { ...send.screen, text: "Goa ₹4,999" } }), "PRESS e4\n", { kept: { i: "either" } });
+    expect(book.has("action")).toMatchObject({ risk: "always" });
+  });
+  it("Enter in a message box asks there, in a search box it does not", async () => {
+    const box = (label: string) => ({ ...after("did Rahul reply to my message"), screen: { elements: [{ id: "e1", role: "area" as const, label, focused: true }] } });
+    expect((await run(req("did Rahul reply to my message", box("Message")), "KEY enter\n", { kept: { i: "either" } })).has("action")).toMatchObject({ risk: "confirm" });
+    expect((await run(req("did Rahul reply to my message", box("Search")), "KEY enter\n", { kept: { i: "either" } })).has("action")).toMatchObject({ risk: "free" });
+  });
+  it("a question about their words never rewrites the selection", async () => {
+    const r = await run(req("did Rahul proofread my document", { app: "Microsoft Word", screen: { elements: [], selection: "Dear all" } }), "SAY Not yet.\nDONE\n");
+    expect(r.has("action")).toBeUndefined();
+    expect(r.told).toHaveLength(1);
+  });
+  it("a plain order in words goes to the planner, never to a picture that may be refused", () => {
+    for (const s of ["add this to my shopping list", "put this in my calendar", "add it to the cart", "delete this", "fill it in", "do this for me", "fix the bug in the code here", "put the image in my folder", "delete the photo from downloads"]) expect([s, orderNeedsEyes(s)]).toEqual([s, false]);
+    expect(orderNeedsEyes("fix this", true)).toBe(true);
+    expect(orderNeedsEyes("make the logo bigger")).toBe(true);
   });
 });

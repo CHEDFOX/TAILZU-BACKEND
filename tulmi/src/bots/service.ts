@@ -830,9 +830,10 @@ export class Bots {
   async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; own?: boolean } = {}): Promise<Target> {
     if (bot === "any" || bot === "auto") {
       // IN XOBE, WHAT IS NOBODY'S IS TALK'S OWN BOT'S (`own`: the ask itself, never the preview of who would answer). Not once its day is
-      // spent: the front door's plain reply then answers, as it used to, rather than nobody.
+      // spent, which is when what is left can't hold one whole ask: a smaller rest is refused before the first call (run.ts, 402) and
+      // never shrinks, so every ask would be until tomorrow. The front door's plain reply then answers, as it used to, rather than nobody.
       const talk = o.everyApp && o.own ? builtinBot(TALK_SLUG) : null;
-      const own = talk && this.dailyLeft(userId, talk) > 0 ? talk : null;
+      const own = talk && this.dailyLeft(userId, talk) >= talk.budgets.perRequestPaise ? talk : null;
       // "What can you do?" is about X0, whoever answered last: Talk's bot has the list of what is really on (run.ts), and no model is asked who.
       if (own && !ctx.attachments.length && !/^\s*@/.test(message) && message.trim().split(/\s+/).length <= 14 && asksAbilities(message)) {
         return { kind: "bot", bot: own, by: "rules", message, confidence: 1, reasons: ["talk:abilities"], paise: 0 };

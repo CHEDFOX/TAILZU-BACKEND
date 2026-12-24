@@ -56,6 +56,22 @@ describe("asked for in other words", () => {
     ["open spotify laptop pe", "Open spotify"], ["jab laptop on ho to photos ka backup bana do", "Photos ka backup bana do"], ["kal ki report laptop se bhej do", "Kal ki report bhej do"],
     ["मेरे कंप्यूटर पर स्पॉटिफाई चलाओ", "स्पॉटिफाई चलाओ"], ["लैपटॉप से रिपोर्ट भेज दो", "रिपोर्ट भेज दो"],
   ];
+  const MORE_YES: Array<[string, string]> = [
+    // The desktop is where a thing is kept: without it, "all the files" would be every file there is.
+    ["delete everything on my desktop", "Delete everything on my desktop"], ["clear all the icons from my desktop", "Clear all the icons from my desktop"], ["save this pdf to my desktop", "Save this pdf to my desktop"],
+    ["on my desktop, make a folder called taxes", "On my desktop, make a folder called taxes"], ["sort my desktop's files by date", "Sort my desktop's files by date"],
+    ["desktop ki saari files delete kar do", "Desktop ki saari files delete kar do"], ["desktop ke saare screenshots delete kar do", "Desktop ke saare screenshots delete kar do"], ["mere desktop pe ek folder bana do", "Mere desktop pe ek folder bana do"],
+    ["डेस्कटॉप की सारी फाइलें डिलीट कर दो", "डेस्कटॉप की सारी फाइलें डिलीट कर दो"], ["डेस्कटॉप पर एक फोल्डर बना दो", "डेस्कटॉप पर एक फोल्डर बना दो"],
+    // …and an app opened, or a setting, is the computer's.
+    ["open spotify on my desktop", "Open spotify"], ["um can you open word on my laptop please", "Open word"], ["set the volume on my desktop to 40", "Set the volume to 40"], ["desktop pe chrome khol do", "Chrome khol do"], ["find my tax papers on my desktop computer", "Find my tax papers"],
+    // "Laptop ka/ki/ke …": its own parts.
+    ["laptop ki brightness kam kar do", "Brightness kam kar do"], ["mere laptop ki saari photos ek folder me daal do", "Saari photos ek folder me daal do"], ["laptop ka volume badha do", "Volume badha do"], ["लैपटॉप का वॉल्यूम कम कर दो", "वॉल्यूम कम कर दो"],
+    ["mere system pe antivirus scan chala do", "Antivirus scan chala do"], ["मेरे सिस्टम पर क्रोम खोलो", "क्रोम खोलो"], ["mere office ke laptop se ppt bhej do", "Ppt bhej do"], ["hamare laptop pe movie chala do", "Movie chala do"],
+    // Somebody named, and the computer still theirs.
+    ["rahul ko mere laptop se invoice bhej do", "Rahul ko invoice bhej do"], ["priya ki file laptop se bhej do", "Priya ki file bhej do"], ["mummy ke liye laptop pe serial laga do", "Mummy ke liye serial laga do"], ["पापा के लिए लैपटॉप पर फिल्म लगा दो", "पापा के लिए फिल्म लगा दो"],
+  ];
+  it.each(MORE_YES)("a job there, whole: %s", (said, goal) => { expect(computerTask(said)).toBe(goal); });
+
   it.each(YES)("a job: %s", (said, goal) => { expect(computerTask(said)).toBe(goal); });
 
   it("the computer's own acts are read by Ask there as that act, with no model", () => {
@@ -78,6 +94,13 @@ describe("asked for in other words", () => {
     "remind me to shut down my laptop", "set a reminder to update my laptop", "open spotify on my laptop in 10 minutes",
     // Not the computer's to do.
     "buy a cover for my laptop", "put a sticker on my laptop", "write a poem on my laptop", "tell mom I left it on my laptop", "send mom a message that I left keys on my laptop", "my washing machine is loud", "turn off the machine",
+    // Somebody else's computer.
+    "Rahul ke laptop se report delete kar do", "report Neha ke laptop se bhej do", "papa ke laptop pe movie laga do", "uske laptop se report delete kar do", "mere bhai ke laptop pe movie chalao", "tumhare laptop se bhej do",
+    "Priya wale laptop se notes bhej do", "kisi aur ke laptop pe chala do", "बहन के लैपटॉप से फोटो हटा दो", "उसके कंप्यूटर से फाइल भेज दो", "राहुल के लैपटॉप से रिपोर्ट भेज दो", "delete everything on Rahul's laptop",
+    // Another kind of system or machine, or something about computers.
+    "solar system ka diagram bana do", "operating system ke notes bana do", "nervous system pe video dikha do", "washing machine ki service book kar do", "machine band kar do", "washing machine band kar do", "सोलर सिस्टम का चित्र बना दो", "नर्वस सिस्टम पर नोट्स बना दो",
+    "computer ke baare me essay likh do", "laptop pe ek essay likh do", "mere laptop ke liye bag dhundo", "laptop ki warranty check kar do", "mere laptop ki kimat check karo", "laptop ki screen theek kar do", "laptop pe best offers dhundo", "कंप्यूटर के बारे में निबंध लिख दो", "लैपटॉप के लिए बैग ढूंढ दो", "लैपटॉप की कीमत बता दो",
+    "meri notebook mein ye note kar do", "write this in my notebook",
   ];
   it.each(NO)("not one: %s", (said) => { expect(computerTask(said)).toBeNull(); });
 

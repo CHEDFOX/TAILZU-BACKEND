@@ -570,7 +570,8 @@ describe("a run that uses a connected app", () => {
   it("only looks things up when the run is a question, never changes anything", async () => {
     const { connectors, user } = await setup();
     const r = await runWith(['USE testapp.post_message {"channel":"#team","text":"hi"}\n'], req({ utterance: "what did the team say in slack today" }), connectors.runtimeFor(user));
-    expect(r.events.find((e) => e.t === "heard")!.mode).toBe("show");
+    // It may go to Slack and look (agent/intent.ts), and still changes nothing there.
+    expect(r.events.find((e) => e.t === "heard")!.mode).toBe("do");
     expect(r.events.map((e) => e.t)).not.toContain("approve");
     expect(seen.calls).toEqual([]);
   });

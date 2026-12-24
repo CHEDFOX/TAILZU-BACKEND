@@ -58,6 +58,16 @@ const KIN_FIRST = new RegExp(`^(?:${KIN})(?!['’]s)${END}`, "iu");
 const NAME_FIRST = /^(?!(?:X0|Blip|Xobe|Me|Us|The|This|That|These|Those|A|An|I|It|Is|What|How|Why|Which|Who|Where|When|If|All|Size|Box)(?!\p{L}))\p{Lu}\p{Ll}+(?!['’]s)/u;
 const TELLS = /^(?:tell|text|message|msg|dm|whatsapp|e-?mail|mail|ping)\s+|^let\s+(?=.+\sknow(?!\p{L}))/iu;
 
+/** "Email", "text" and "message" are things too, and what follows says so: one that came ("email Priya sent me about the trip", "Message Rahul
+ *  ka aaya"), a part of a program or a trade ("WhatsApp Web", "Text Editor", "Email Marketing"), or something to be read or explained.
+ *  A message that could be either ("message Rahul got the tickets") is left as the model read it. */
+const CAME = new RegExp(`^(?:[Tt]ext|[Mm]essage|[Mm]sg|[Dd][Mm]|[Ww]hats[Aa]pp|[Ee]-?[Mm]ail|[Mm]ail|[Pp]ing)\\s+(?:[Mm]y\\s+|[Oo]ur\\s+)?[\\p{L}\\p{M}.'’-]+\\s+(?:(?:\\p{Lu}\\p{Ll}+|(?<=['’]s\\s+)\\p{L}+)\\s+)?(?:(?:has|had|just)\\s+)*(?:sent|wrote|shared|forwarded|gave|got|posted|texted|e-?mailed|mailed|messaged|replied|left|ne|ने)${END}`, "u");
+/** …or named by whose it is, which an order may do as well ("email Rahul ka invoice bhejo"). */
+const RECEIVED = new RegExp(`^(?:[Tt]ext|[Mm]essage|[Mm]sg|[Dd][Mm]|[Ww]hats[Aa]pp|[Ee]-?[Mm]ail|[Mm]ail|[Pp]ing)\\s+(?:[Mm]y\\s+|[Oo]ur\\s+)?[\\p{L}\\p{M}.'’-]+\\s+(?:(?:\\p{Lu}\\p{Ll}+|(?<=['’]s\\s+)\\p{L}+)\\s+)?(?:(?:has|had|just)\\s+)*(?:sent|wrote|shared|forwarded|gave|got|posted|texted|e-?mailed|mailed|messaged|replied|left|ne|ka|ke|ने|का|की|के)${END}`, "u");
+const A_PRODUCT = /^(?:text|message|msg|dm|whatsapp|e-?mail|mail|ping)\s+(?:web|desktop|business|status|editor|marketing|queue|merge|wrap|address|box|body|subject|template|thread|threads|signature|format|formatting|field|size|group|groups|channel|client|server|automation|campaign|notifications?|list|bubble|broker|app|account|password|backup|storage|chat|chats|call|calls|settings?|encryption|bot|api|extension|filters?|rules?|history|scam|spam|etiquette|messages?|messaging)(?!\p{L})/iu;
+const TO_READ = /(?<!\p{L})(?:summari[sz]e|read|explain|translate)\s+(?:it|this|that|out)(?:\s+(?:out|aloud|loud|to me|for me|please))*[\s.!]*$|(?<!\p{L})(?:samjhao|samjha do|padho|padh ?ke sunao|padh do|explain (?:karo|kar do)|summari[sz]e (?:karo|kar do))[\s.!]*$/iu;
+const aboutOne = (w: string): boolean => RECEIVED.test(w) || A_PRODUCT.test(w) || (/^(?:text|message|msg|dm|whatsapp|e-?mail|mail|ping)\s/iu.test(w) && TO_READ.test(w));
+
 /** Between "ko" and the verb only how it goes may stand: "Riya ko gift kya doon batao" asks them, and tells Riya nothing. */
 const HOW_HI = "(?:(?:whats ?app|telegram|slack|sms|e-?mail|mail|text|message|msg|line|pe|par|mein|me|karke|se|ek|abhi|jaldi|zara|please|ye|yeh|bhi)\\s+){0,4}";
 const VERB_HI = "(?:bolo|bol do|bol dena|batao|bata do|bata dena|bhejo|bhej do|bhej dena|(?:message|msg|whats ?app|text|e-?mail|mail|dm)\\s+(?:karo|kar do|kardo|kar dena|bhejo|bhej do|bhej dena))";
@@ -69,7 +79,7 @@ const KO_DEVA = new RegExp(`(?:^|\\s)(?:(?!(?:मुझ|हम|इस|रात|
 export function messageTo(words: string): boolean {
   const w = words.trim().replace(LEAD, "");
   const t = TELLS.exec(w);
-  if (t) {
+  if (t && !aboutOne(w)) {
     const who = w.slice(t[0].length);
     if (KIN_FIRST.test(who) || NAME_FIRST.test(who)) return true;
   }
@@ -96,6 +106,7 @@ export function asked(words: string): boolean {
 export function sendSaid(words: string): boolean {
   if (asked(words)) return false;
   if (messageTo(words)) return true;
+  if (CAME.test(words.trim().replace(LEAD, ""))) return false;
   const others = words.replace(TOLD_ME, " ");
   const rest = (SOMEBODY_KO.test(others) ? others : others.replace(BATA, " ")).trim();
   return !asked(rest) && channelSaid(words) && SEND.test(rest);

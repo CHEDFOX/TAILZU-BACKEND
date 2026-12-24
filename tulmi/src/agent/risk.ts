@@ -57,6 +57,13 @@ export interface Scene {
   /** Everything the user said in this run. A code they read out themselves
    *  is theirs to type. */
   said: string;
+  /**
+   * In a run that began as a QUESTION which may go and look (intent.ts `either`): what they have ordered since (orderedSince), "" when nothing. The
+   * question's own verb is no order: "did Rahul reply to my message" asks for no reply, and "which of these should I delete" for no
+   * delete. An act is then as risky as the riskier of the two readings, for the question's words can also raise it ("find the
+   * cheapest flight", then "Book").
+   */
+  ordered?: string;
   /** Their words are their yes for the ordinary steps (see above). Only ever
    *  set for a device that obeys flow instructions, which was told so. */
   trusted?: boolean;
@@ -216,7 +223,18 @@ function carriesOffScreen(text: string, scene: Scene, into?: AgentElement): bool
  * rewritten in place, so nothing in it is being carried from anywhere.
  */
 export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): AgentRisk {
-  const { req } = scene;
+  const { req, ordered } = scene;
+  // (What is typed is weighed by where it came from, and there everything they said counts.)
+  if (ordered !== undefined && action.kind !== "type" && action.kind !== "set") {
+    const { ordered: _, ...all } = scene;
+    const risk = higher(riskOf(action, all, rewrite), riskOf(action, { ...all, said: ordered }, rewrite));
+    const box = scene.focus ?? focusedOf(req);
+    // A box that says it takes a message, or one with no name in an app that is neither a terminal nor an editor.
+    const label = box?.label ?? req.screen.field?.label ?? "";
+    const message = MESSAGE_LABEL.test(label) || req.screen.field?.kind === "message" || (box?.role === "area" && !label.trim() && !TERMINAL.test(req.app) && !EDITOR.test(req.app));
+    const sends = action.kind === "key" && action.keys === "enter" && message && !LOOKS_UP.test(label);
+    return sends && !asksToSend(ordered) ? higher(risk, "confirm") : risk;
+  }
   if (action.kind === "system") return systemRisk(action.act ?? "cancel", scene.said);
   if (scene.trusted === true) return trustedRisk(action, scene, rewrite);
   const target = byId(req, action.id);

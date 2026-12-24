@@ -50,7 +50,7 @@ import { abilitiesText, asksAbilities } from "../abilities/list.js";
 import { filmsOn } from "../cinema/films.js";
 import { builtinBots, CINEMA_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn } from "./builtin.js";
 import { builtinBrief } from "./door.js";
-import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
+import { clockOf, computerLinked, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
 import { mailDigest, NO_BUSINESS, SETUP_UNFINISHED } from "../mail/digest.js";
@@ -101,7 +101,7 @@ export interface RunRequest {
   /** The answer's words as the model writes them (streamed), and word that the ones so far are void (it went to a tool after all). */
   onText?: (piece: string) => void;
   onReset?: () => void;
-  /** The person's offset from UTC, in minutes: the day and time the bot is told it is (India's when not known). */
+  /** The person's offset from UTC, in minutes: the day and time the bot is told it is. When not sent, the one their apps told the calendar, else India's. */
   tzOffsetMinutes?: number;
   /** Not a turn in the chat (a routine): no earlier turns from the thread (service.ts AskInput.fresh). */
   fresh?: boolean;
@@ -188,7 +188,11 @@ export function runBot(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   return inRequestSpend(() => runBotRequest(d, r));
 }
 
-async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
+async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> {
+  // ONE CLOCK FOR THE WHOLE RUN: the ask's own, else the one their apps told the calendar (the computer's one key sends none), in their
+  // own chat only. Read here once, so the day the bot is told, its tools' times and the moment's lines never disagree.
+  const kept = asked.tzOffsetMinutes === undefined && (asked.surface === "chat" || asked.surface === "command") ? await clockOf(asked.userId, d.moment) : undefined;
+  const r: RunRequest = typeof kept === "number" ? { ...asked, tzOffsetMinutes: kept } : asked;
   // Chamen's words are its own service's (src/oracle/run.ts): the sky, the turns, the route; no tool loop.
   if (r.bot.ownerId === null && r.bot.slug === ORACLE_SLUG) return runOracle(d, r);
   const t0 = (d.now ?? Date.now)();
@@ -225,8 +229,8 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const momentRead = remember && !r.work && !r.fresh
     ? momentOf(r.userId, {
       now: t0, ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}), ...(ctx.device ? { device: ctx.device, mode: ctx.mode } : {}),
-      // A bot they made sees their days only through the apps it was given.
-      ...(bot.ownerId !== null ? { deviceOnly: true } : {}),
+      // A bot they made sees their days only through the apps it was given. And with their clock unread, a time said would be on another one.
+      ...(bot.ownerId !== null || kept === null ? { deviceOnly: true } : {}),
     }, { ...(d.shared ? { shared: d.shared } : {}), ...d.moment })
     : Promise.resolve([] as string[]);
   // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in Talk always, elsewhere when that is what they ask.

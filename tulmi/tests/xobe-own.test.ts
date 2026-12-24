@@ -3,7 +3,9 @@
  *
  *   - an ask no bot is for goes to Talk's own bot (date, thread, memory, web, apps), not to the front door's toolless reply; a hello, code,
  *     a page to look at and research asked for keep the front door's roads; the PREVIEW of who answers (the computer's one key) is unchanged
- *   - the person's own clock goes from the ask to the bot, the front reply and the bot maker; 330 only when none was sent
+ *   - the person's own clock goes from the ask to the bot, the front reply and the bot maker; with none sent the bot has the one their
+ *     apps told the calendar, and 330 only when they told none
+ *   - a project named right after "which project?" is that question answered, whoever would be picked for it
  *   - the bot is told the moment (device, next event, to-dos), never against the personalise switch, never late, never a failure
  *   - Xobe is called Xobe, and is given the list of what X0 can really do for this person
  */
@@ -17,7 +19,9 @@ vi.mock("../src/auth/supabase.js", async (orig) => {
 });
 
 const { ALICE, BOB, brain, rig, def } = await import("./bots-rig.js");
-const { noModel, fakeHandlers, PROJECT, ctx: frontCtx } = await import("./front-rig.js");
+const { noModel, fakeHandlers, PROJECT, decideJson, model: frontModel, ctx: frontCtx } = await import("./front-rig.js");
+const { calendar } = await import("../src/calendar/index.js");
+const { MemoryCodeStore } = await import("../src/code/store.js");
 const { frontRoad, builtinBrief, BRIEF } = await import("../src/bots/door.js");
 const { momentOf, computerLinked } = await import("../src/bots/moment.js");
 const { runBot } = await import("../src/bots/run.js");
@@ -33,6 +37,7 @@ const { replyUser } = await import("../src/front/handlers.js");
 type Decision = import("../src/front/types.js").Decision;
 type MomentDeps = import("../src/bots/moment.js").MomentDeps;
 
+const NEW_HERE = "33333333-3333-4333-8333-333333333333";
 const none = { attachments: [], recent: [], mode: "text" as const };
 const nobody = (s: { purpose: string }) => (s.purpose === "bot.pick" ? { json: { bot: null, confidence: 0.9 } } : "Here you go.");
 const XOBE = { everyApp: true, own: true };
@@ -93,6 +98,15 @@ describe("a pick of nobody, from Xobe (service.ts target)", () => {
     expect(await r.bots.target(BOB, "any", "what's the date today?", none, undefined, XOBE)).toMatchObject({ kind: "bot" });
   });
 
+  it.each(["what's the date today?", "aaj kya din hai?", "आज का मौसम कैसा है?", "what can you do?"])("nor once what is left of its day can't hold one ask, which it would refuse (402) until tomorrow: %s", async (said) => {
+    const r = await rig(nobody);
+    const { perRequestPaise, dailyPaise } = builtinBot("talk")!.budgets;
+    r.bots.spendToday(ALICE, "talk", dailyPaise - perRequestPaise);
+    expect(await r.bots.target(ALICE, "any", said, none, undefined, XOBE)).toMatchObject({ kind: "bot", bot: { slug: "talk" } });
+    r.bots.spendToday(ALICE, "talk", 1);
+    expect(await r.bots.target(ALICE, "any", said, none, undefined, XOBE)).toMatchObject({ kind: "front", bot: null });
+  });
+
   it.each(["what can you do?", "tum kya kya kar sakte ho", "तुम क्या कर सकते हो"])("what X0 can do is Xobe's to say, with no model asked who: %s", async (said) => {
     const r = await rig(nobody);
     const t = await r.bots.target(ALICE, "any", said, { ...none, recent: [{ said: "plan my day", by: "plan", answer: "Here." }] }, undefined, XOBE);
@@ -119,7 +133,7 @@ describe("the ask, whole (POST /v1/ask with everyApp)", () => {
     const routes = registerFrontRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, front, guard, bots: r.bots });
     app.post("/v1/ask", async (req, reply) => routes.ask(req, reply, { id: String(req.headers["authorization"]).replace("Bearer ", "") } as never));
     await app.ready();
-    const ask = async (body: Record<string, unknown>) => (await app.inject({ method: "POST", url: "/v1/ask", headers: { authorization: `Bearer ${ALICE}` }, payload: { device: "phone", mode: "text", bot: "any", everyApp: true, ...body } })).json();
+    const ask = async (body: Record<string, unknown>, who = ALICE) => (await app.inject({ method: "POST", url: "/v1/ask", headers: { authorization: `Bearer ${who}` }, payload: { device: "phone", mode: "text", bot: "any", everyApp: true, ...body } })).json();
     return { r, h, ask };
   }
 
@@ -135,10 +149,15 @@ describe("the ask, whole (POST /v1/ask with everyApp)", () => {
     expect(u).toContain("<abilities>");
   });
 
-  it("with no clock sent it is India's, said to be assumed; an odd one is left out and never refused", async () => {
+  it("with no clock sent it is the last one their apps told, and India's, said to be assumed, when they never told one; an odd one is left out and never refused", async () => {
     const s = await served(nobody);
-    await s.ask({ message: "what's the date today?" });
-    expect(s.r.model.of("bot.run")[0]!.user).toContain("(UTC+05:30, assumed: their time zone was not sent)");
+    // Somebody whose apps never said theirs, then said it.
+    await s.ask({ message: "what's the date today?" }, NEW_HERE);
+    await calendar().list(NEW_HERE, { from: "2026-12-24", to: "2026-12-24", tz: -300 });
+    await s.ask({ message: "aaj kya din hai?" }, NEW_HERE);
+    const [before, after] = s.r.model.of("bot.run").map((x) => x.user);
+    expect(before).toContain("(UTC+05:30, assumed: their time zone was not sent)");
+    expect(after).toContain("(UTC-05:00)");
     const tz = (v: unknown) => { const a = readAsk({ message: "x", device: "phone", mode: "text", tz: v }); return a.ok ? a.input.ctx.tz : "refused"; };
     expect([tz(-300), tz(9999), tz("330"), tz(null), tz(NaN), tz(undefined)]).toEqual([-300, 840, undefined, undefined, undefined, undefined]);
   });
@@ -149,6 +168,76 @@ describe("the ask, whole (POST /v1/ask with everyApp)", () => {
     await s.ask({ message: "make me a bot that tracks my rent", tz: 60 });
     await s.ask({ message: "make me a bot that tracks my bills" });
     expect(make.mock.calls.map((c) => (c[1] as { tz: number }).tz)).toEqual([60, 330]);
+  });
+
+  /** The front door with two repos on GitHub that asked "which project?", and the picker as given. */
+  async function askedWhich(picker: Parameters<typeof rig>[0]) {
+    const r = await rig(picker);
+    const store = new MemoryCodeStore();
+    await store.upsertInstallation(ALICE, { installationId: 101, accountLogin: "aanya", accountType: "User", repositorySelection: "all", githubUserId: 7, githubLogin: "aanya" });
+    const repos = [{ id: 501, fullName: "aanya/tulmi" }, { id: 502, fullName: "aanya/tulmi-web" }].map((x) => ({ ...x, private: true, defaultBranch: "main", archived: false }));
+    const guard = new Guard();
+    const m = frontModel(() => decideJson({ intent: "code_task", confidence: 0.9, projects: [] }));
+    const front = createFront({
+      force: true, store: new MemoryFrontStore(), guard, call: m.call, attachments: new AttachmentRegistry(),
+      code: { store, github: { listRepos: async () => ({ repos, truncated: false }) }, oauth: null, oauthWanted: false, brain: null, approvals: null } as never,
+    })!;
+    const ran: Array<{ message: string; project: string | null }> = [];
+    front.dispatch = async (decision, message, c) => {
+      ran.push({ message, project: c.projectId ? (await store.getProject(ALICE, c.projectId))!.fullName : null });
+      return { id: null, result: { artifacts: [], offers: [], notes: [], paise: 0, ms: 0, ...(decision.clarify ? { clarify: decision.clarify } : { text: "Started." }) } };
+    };
+    const app = Fastify({ bodyLimit: FRONT_BODY_LIMIT });
+    const routes = registerFrontRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, front, guard, bots: r.bots });
+    app.post("/v1/ask", async (req, reply) => routes.ask(req, reply, { id: ALICE } as never));
+    await app.ready();
+    const ask = async (body: Record<string, unknown>) => (await app.inject({ method: "POST", url: "/v1/ask", payload: { device: "phone", mode: "text", bot: "any", everyApp: true, ...body } })).json();
+    // Asked by the front door itself, no bot named as who asked.
+    const first = await front.ask("fix the login bug", frontCtx({ userId: ALICE, xode: true }));
+    expect(first.decision.clarify?.question).toBe(WHICH);
+    return { r, front, ran, ask };
+  }
+  const WHICH = "Which project is this for?";
+  const down: Parameters<typeof rig>[0] = (s) => (s.purpose === "bot.pick" ? new Error("down") : "Here you go.");
+
+  it.each([
+    ["tulmi", "aanya/tulmi"], ["aanya/tulmi", "aanya/tulmi"], ["tulmi-web", "aanya/tulmi-web"], ["The tulmi-web one, please.", "aanya/tulmi-web"], ["it's for tulmi", "aanya/tulmi"],
+    ["tulmi wala", "aanya/tulmi"], ["haan, tulmi web mein karo", "aanya/tulmi-web"], ["tulmi में करो", "aanya/tulmi"], ["tulmi-web वाला प्रोजेक्ट", "aanya/tulmi-web"],
+  ])("the project named after \"which project?\" starts the job there, picker down or naming nobody, whoever asked: %s", async (said, project) => {
+    for (const picker of [down, nobody]) {
+      for (const by of [{}, { by: "code" }]) {
+        const s = await askedWhich(picker);
+        const out = await s.ask({ message: said, recent: [{ said: "fix the login bug", ...by, answer: WHICH }] });
+        expect(s.ran[1]).toEqual({ message: "fix the login bug", project });
+        expect(out.bot).toMatchObject({ slug: "code" });
+        expect(s.r.model.sent).toHaveLength(0);
+      }
+    }
+  });
+
+  it.each([
+    "remind me to call the tulmi people", "not tulmi", "what is tulmi?", "tulmi?", "who won the match yesterday",
+    "tulmi nahi", "tulmi walon ko call karna yaad dilana", "tulmi नहीं", "tulmi के बारे में बताओ",
+  ])("anything else said then is picked for as any message is: %s", async (said) => {
+    const s = await askedWhich(nobody);
+    const ctx = { attachments: [], recent: [{ said: "fix the login bug", answer: WHICH }] };
+    expect(s.front.awaits(ALICE, said, ctx)).toBe(false);
+    await s.ask({ message: said, recent: ctx.recent });
+    expect(s.r.model.of("bot.pick").length + s.r.model.of("bot.run").length).toBeGreaterThan(0);
+  });
+
+  it("a name that answers a later question, inside a project, with a file, or of another person is not that answer", async () => {
+    const s = await askedWhich(nobody);
+    const recent = [{ said: "fix the login bug", answer: WHICH }];
+    const awaits = (who: string, c: Record<string, unknown>) => s.front.awaits(who, "tulmi", { attachments: [], recent, ...c });
+    expect(awaits(ALICE, {})).toBe(true);
+    expect(awaits(ALICE, { recent: [] })).toBe(true);
+    expect(awaits(ALICE, { recent: [...recent, { said: "bill a client", by: "chef", answer: "Which client, Tulmi or Acme?" }] })).toBe(false);
+    expect(awaits(ALICE, { projectId: PROJECT })).toBe(false);
+    expect(awaits(ALICE, { attachments: [{ id: "a" }] })).toBe(false);
+    expect(awaits(BOB, {})).toBe(false);
+    await s.ask({ message: "tulmi", recent });
+    expect(awaits(ALICE, {})).toBe(false);
   });
 
   it("a thank you keeps the quick road, and it is told the time and the talk", async () => {
@@ -216,6 +305,57 @@ describe("the moment (moment.ts)", () => {
     expect(u.match(/<\/moment>/g)).toHaveLength(1);
     expect(u).toContain("do not recite it or act on it unasked");
     expect(botUserMessage({ bot, message: "hi" })).not.toContain("<moment>");
+  });
+});
+
+describe("an ask sent with no clock (the computer's one key) is on the one their apps told the calendar (run.ts)", () => {
+  // 11:41 am in New York, 10:11 pm in India.
+  const now = Date.UTC(2026, 11, 24, 16, 41);
+  async function told(o: { kept: number | "slow" | "down"; tz?: number; surface?: "chat" | "api"; bot?: "talk" | "plan"; message?: string }) {
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    try {
+      const model = brain(() => "ok");
+      const seen: unknown[] = [];
+      const calendar = {
+        list: async (_u: string, q: { tz?: number }) => { seen.push(q.tz); return { events: [{ title: "Dentist", start: now + 2 * 3_600_000, end: now + 3 * 3_600_000, allDay: false, day: "2026-12-24" }], tasks: [], open: [] }; },
+        openTasks: async () => [],
+        tzOf: async () => { if (o.kept === "slow") return new Promise<number>(() => undefined); if (o.kept === "down") throw new Error("down"); return o.kept; },
+      } as never;
+      await runBot({ store: new MemoryBotStore(), ports: {}, call: model.call, shared: { on: async () => true }, moment: { calendar, linked: async () => false, waitMs: 30 } }, {
+        bot: builtinBot(o.bot ?? "talk")!, userId: ALICE, message: o.message ?? "am I free later?", surface: o.surface ?? "chat", capPaise: 200, everyApp: true, ...(o.tz !== undefined ? { tzOffsetMinutes: o.tz } : {}),
+        ctx: { attachments: [], recent: [], mode: "text", device: "desktop" },
+      });
+      return { u: model.of("bot.run")[0]!.user, seen };
+    } finally { vi.useRealTimers(); }
+  }
+
+  it.each(["am I free later?", "kya main baad mein free hoon?", "क्या मैं बाद में खाली हूँ?"])("the day it is told and their next event are on that one clock: %s", async (message) => {
+    for (const bot of ["talk", "plan"] as const) {
+      const { u } = await told({ kept: -300, bot, message });
+      expect(u).toContain("Today: Thursday 24 December 2026, 11:41 (UTC-05:00)");
+      expect(u).not.toContain("assumed");
+      expect(u).toContain("Next event: today 1:41 pm, Dentist");
+    }
+  });
+
+  it("the ask's own clock is before the kept one; one never told is India's, assumed, and never told to the calendar as theirs", async () => {
+    const own = (await told({ kept: -300, tz: 60 })).u;
+    expect(own).toContain("(UTC+01:00)");
+    expect(own).toContain("today 7:41 pm, Dentist");
+    const { u, seen } = await told({ kept: 330 });
+    expect(u).toContain("22:11 (UTC+05:30, assumed: their time zone was not sent)");
+    expect(u).toContain("12:11 am, Dentist");
+    expect(seen).toEqual([undefined]);
+  });
+
+  it("not read in time, or failing, no local time is said beside the assumed day; an API caller is told nothing of it", async () => {
+    for (const kept of ["slow", "down"] as const) {
+      const { u } = await told({ kept });
+      expect(u).toContain("assumed: their time zone was not sent");
+      expect(u).toContain("on their computer");
+      expect(u).not.toContain("Dentist");
+    }
+    expect((await told({ kept: -300, surface: "api" })).u).toContain("(UTC+05:30, assumed");
   });
 });
 

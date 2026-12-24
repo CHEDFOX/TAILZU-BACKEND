@@ -95,10 +95,44 @@ export const GRAMMAR_RULES = {
  * here: writing one is a task. A place named ("here", "in this", "into the doc") keeps it a task too: they said where it goes.
  */
 const WORDS_ASKED = /^(?:write|compose|draft|make up|give me|generate|create|come up with|think of|suggest|tell me)\b.*\b(?:poem|poems|story|stories|joke|jokes|essay|summary|haiku|limerick|song|lyrics|paragraph|quote|quotes|names?|ideas?|recipe|speech|riddle|facts?|definition|explanation|slogan|tagline|caption|toast|wish(?:es)?|list)\b/;
-/** The same as it is said in Hinglish and Hindi, the verb last: "barish par ek kavita likho", "ek joke sunao". */
+/** The same as it is said in Hinglish and Hindi, the verb last: "barish par ek kavita likho", "ek joke sunao". A song is words only when
+ *  it is to be written or named: "ek gaana suna do" is to play one. "Taxes naam ka folder bana do" asks for a folder. */
 const WORDS_ASKED_HI = [
-  /\b(?:poems?|kavita|shayari|sher|stor(?:y|ies)|kahani|jokes?|chutkula|chutkule|essay|nibandh|song|gaana|lyrics|names?|naam|ideas?|recipe|speech|slogan|caption|list)\b.*\b(?:likho|likh ?do|likhiye|sunao|suna ?do|batao|bata ?do|soch(?:o| ?do)|bana(?:o| ?do)|de ?do)$/,
-  hindi("(?:कविता|शायरी|कहानी|चुटकुला|चुटकुले|निबंध|गाना|नाम|आइडिया|रेसिपी|भाषण|सूची|लिस्ट).* ?(?:लिखो|लिख दो|लिखिए|सुनाओ|सुना दो|बताओ|बता दो|सोचो|बनाओ|बना दो|दे दो)$"),
+  // A name written or given is given to something ("certificate pe Rahul ka naam likh do"), and a list made is kept somewhere; told or thought of, they are the answer.
+  /\b(?:(?:names?|naam)(?! (?:se|ka|ki|wal[aei])\b)|list)\b.*\b(?:batao|bata ?do|sujhao|soch(?:o| ?do))(?: (?:yaar|bhai|na|ji))*$/,
+  /\b(?:poems?|kavita|shayari|sher|stor(?:y|ies)|kahani|jokes?|chutkula|chutkule|essay|nibandh|lyrics|ideas?|recipe|speech|slogan|caption)\b.*\b(?:likho|likh ?do|likhiye|sunao|suna ?do|batao|bata ?do|soch(?:o| ?do)|bana(?:o| ?do)|de ?do)(?: (?:yaar|bhai|na|ji))*$/,
+  // A list only somebody who knows could make: "top 10 movies ki list de do", "trip ke liye packing list bana do".
+  /(?:\b\d+ .*\bki|\bke liye\b.*) list (?:bana(?:o| ?do)|de ?do|likho|likh ?do)(?: (?:yaar|bhai|na|ji))*$/,
+  /\b(?:song|gaana|gana)\b.*\b(?:likho|likh ?do|likhiye|batao|bata ?do|soch(?:o| ?do))(?: (?:yaar|bhai|na|ji))*$/,
+  hindi("(?:कविता|शायरी|कहानी|चुटकुला|चुटकुले|निबंध|आइडिया|रेसिपी|भाषण).* ?(?:लिखो|लिख दो|लिखिए|सुनाओ|सुना दो|बताओ|बता दो|सोचो|बनाओ|बना दो|दे दो)(?: (?:यार|भाई|ना|जी))*$"),
+  hindi("(?:नाम(?! (?:से|का|की|वाल[ाेी])(?: |$))|सूची|लिस्ट).* ?(?:बताओ|बता दो|सोचो|सुझाओ)(?: (?:यार|भाई|ना|जी))*$"),
+  hindi("(?:गाना|गीत).* ?(?:लिखो|लिख दो|लिखिए|बताओ|बता दो|सोचो)(?: (?:यार|भाई|ना|जी))*$"),
+];
+/**
+ * …and not when somebody else is to have them ("Priya ko guest list de do": a message), when they go into something ("form me mera naam
+ * likh do"), or when they are read off the person's own things ("mere unread emails ki list bana do"): those are done, not answered.
+ * "Beti ko sulane ke liye kahani sunao" is still a story.
+ */
+const NOT_WORDS_HI = [
+  /\b(?:youtube|netflix|audible|spotify|hotstar|prime video|kindle|amazon|insta(?:gram)?|facebook) (?:me|mein|pe|par)\b(?! (?:post|dalne|daalne|likhne))|\b(?:khol(?:o| ?do)|bhej ?(?:o|do)) aur\b|\baur\b.*\b(?:bhej|post|save|daal|dal|mail)\b/,
+  hindi("(?:यूट्यूब|नेटफ्लिक्स|स्पॉटिफाई|हॉटस्टार) (?:में|पर|पे)(?= |$)"),
+  /\b(?!(?:mujh|hum|ham|mere|mer[ai]|is|us|raat|subah|shaam|sham|din|dopahar)\b)[a-z]+ ko\b(?! \w+n[ea] (?:ke liye|wal[aei])\b)|\b(?:sab|us|un)ko\b/,
+  /\b(?:form|field|column|row|slide|subject(?: line)?|title|header|heading|bio|profile|status|post|comment|e?-?mail|message|msg|reply|textbox|search bar|insta|fb|story)(?: (?:\d+|[a-z]))? (?:me|mein|main|pe|par)\b/,
+  /\b(?:mer[aei]|apn[aei]) (?:pur[aei] |poor[aei] )?(?:naam|name)\b/,
+  /\b(?:e?-?mails?|mails|messages|files?|folders?|contacts?|photos|screenshots?|downloads?|tabs|links|apps|orders?|invoices?|bills?|meetings?|events?|tasks?|reminders?|notifications?|documents?|pdfs?)(?: \w+){0,2} (?:ki|ke|ka) (?:ek )?(?:list|naam|names?)\b/,
+  hindi("(?<![\\p{L}\\p{M}])(?!(?:मुझ|हम|इस|उस|रात|सुबह|शाम|दिन|दोपहर) )[\\p{L}\\p{M}]+ को(?! [\\p{L}\\p{M}]+न[ेा] (?:के लिए|वाल[ाेी]))(?= |$)"),
+  hindi("(?:फ़?ॉर्म|फ़?ील्ड|कॉलम|स्लाइड|टाइटल|बायो|प्रोफ़?ाइल|स्टेटस|पोस्ट|कमेंट|ईमेल|मेल|मैसेज|मेसेज) (?:में|पर|पे)(?= |$)"),
+  hindi("(?:मेरा|अपना) (?:पूरा )?नाम(?= |$)"),
+  hindi("(?:ईमेल्?स?|मेल्?स?|मैसेज|मेसेज|फ़?ाइल(?:ें|ों|्स)?|फ़?ोल्डर|फ़?ोटो|डाउनलोड्?स?|टैब्?स?|लिंक्?स?|ऐप्?स?|मीटिंग्?स?|टास्क|बिल)(?: [\\p{L}\\p{M}]+){0,2} (?:की|के|का) (?:एक )?(?:लिस्ट|सूची|नाम)(?= |$)"),
+];
+
+/** …nor in English when more is to be done with them ("write a poem and email it to mom"), when they name what is made ("create a folder named
+ *  recipe"), or when they are gathered from the person's own things ("create a list of my unread emails"). */
+const NOT_WORDS = [
+  /\b(?:and|then)\b.*\b(?:e-?mail|mail|send|post|share|text|message|dm|tweet|publish|save|paste|put|upload|print|whatsapp|forward|add|set|insert) (?:it|them|this|that|to|on|in|as)\b|\band (?:post|send|share|tweet|publish|save|print|e-?mail) ?(?:it|them)?$/,
+  /^(?:create|generate|make)\b.*?\b(?:folder|file|column|row|table|spreadsheet|sheet|playlist|channel|group|board|repo|function|component|button)\b/,
+  /\blist (?:called|named|titled|on)\b|\breading list$|^write an? (?:\w+ )?(?:function|script|test|class|method|component|comment)\b/,
+  /\blist of (?:all |every )?(?:(?:my|the|our) )?(?:(?:open|unread|recent|new|old) )?(?:e-?mails?|files?|folders?|tabs|messages|contacts|photos|screenshots|downloads|apps|meetings|events|invoices|bills|orders|tasks|reminders|notes)\b/,
 ];
 
 /** Apps people name as the place something is, or should go: "in Word", "on Slack", "to my Keep". Only read after such a word, so a name
@@ -115,13 +149,13 @@ const IN_APP_DEVANAGARI = hindi("(?:वर्ड|एक्सेल|नोट्
 export const namesAnApp = (clean: string): boolean => IN_APP.test(clean) || IN_APP_HI.test(clean) || IN_APP_DEVANAGARI.test(clean);
 
 /** A place that is not an app. "In the" is one unless what follows is part of what is asked for: "a poem in the style of Ghalib". */
-const PLACE_NAMED = new RegExp(`\\b(?:here|in (?:this|it|my)|in the (?!style|voice|tone|manner|form|words|rain|dark|world|sky|sea|city|mountains?|forest|future|past|night|morning|language)|into|reply|respond|type it|paste|(?:in|on|to) ${OF_THEIRS}(?:documents?|spreadsheet|file|folder|calendar|cell|field|text box|chat|deck|presentation|clipboard|whiteboard|to-?do list|shopping list))\\b|\\b(?:yahan|yahaan|yaha|is(?:me|mein| me| mein)|(?:doc|document|file|chat|box|cell) (?:me|mein|pe|par))\\b`);
+const PLACE_NAMED = new RegExp(`\\b(?:here|in (?:this|it|my)|in the (?!style|voice|tone|manner|form of|words|rain|dark|world|sky|sea|city|mountains?|forest|future|past|night|morning|language)|into|reply|respond|type it|paste|(?:in|on|to) ${OF_THEIRS}(?:documents?|spreadsheet|file|folder|calendar|cell|field|text box|chat|deck|presentation|clipboard|whiteboard|to-?do list|shopping list))\\b|\\b(?:yahan|yahaan|yaha|is(?:me|mein| me| mein)|(?:doc|document|file|chat|box|cell) (?:me|mein|pe|par))\\b`);
 const PLACE_NAMED_HI = hindi("यहाँ|यहां|इसमें|इस में|(?:फ़?ाइल|डॉक्यूमेंट|चैट|बॉक्स) (?:में|पर)");
 
 /** Words asked for, with no place named for them (WORDS_ASKED above). The caller also checks no text box is waiting. */
 export function wantsWords(said: string, names: string[] = []): boolean {
   const clean = commandText(said, names);
-  return (WORDS_ASKED.test(clean) || WORDS_ASKED_HI.some((re) => re.test(clean)))
+  return ((WORDS_ASKED.test(clean) && !NOT_WORDS.some((re) => re.test(clean))) || (WORDS_ASKED_HI.some((re) => re.test(clean)) && !NOT_WORDS_HI.some((re) => re.test(clean))))
     && !PLACE_NAMED.test(clean) && !PLACE_NAMED_HI.test(clean) && !namesAnApp(clean);
 }
 

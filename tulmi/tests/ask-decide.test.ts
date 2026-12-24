@@ -131,6 +131,22 @@ describe("the meaning is the model's, in any language", () => {
     expect((await decideAsk({ words: "go to Gmail and unsubscribe from the promos", field: null }, ME, { call: model({ cheap: [{ do: "task", sure: 0.9 }] }).call })).do).toBe("task");
   });
 
+  it("what is kept in, changed in or read from their own day is their bots', whatever it is about", async () => {
+    for (const words of ["set a reminder to pay my phone bill tomorrow", "add buy phone charger to my to-do list", "put a call with the website team on my calendar", "set a reminder to check my email at 5", "cancel the reminder to pay rent", "remove gym from my calendar", "what's on my calendar today", "show me my schedule for tomorrow",
+      "kal 5 baje ka reminder laga do", "phone bill ka reminder set karo", "calendar me dentist ka appointment daal do", "mera aaj ka schedule dikhao", "कल सुबह का रिमाइंडर लगा दो", "कैलेंडर में मीटिंग जोड़ दो", "मुझे याद दिलाना दवाई लेनी है"]) {
+      resetAskDecideCacheForTests();
+      expect((await decideAsk({ words, field: null }, ME, { call: model({ cheap: [{ do: "task", sure: 0.9 }] }).call })).do, words).toBe("bot");
+    }
+  });
+
+  it("a day word that is another program's, a page's or no day at all stays a task", async () => {
+    for (const words of ["hide the task bar", "end the task in task manager", "send the schedule to Rahul on WhatsApp", "sort the tasks by due date in Excel", "print my schedule", "mark the task done in jira", "find the schedule for IPL and put it in Excel", "complete the tasks on this page", "add a row to the tasks sheet",
+      "set a reminder in todoist to pay rent", "set a reminder to pay rent in outlook", "add lunch to my calendar in outlook", "delete the reminder emails", "email my schedule to priya", "task manager khol do", "calendar app kholo", "schedule print kar do", "टास्क मैनेजर खोलो", "शेड्यूल प्रिंट कर दो"]) {
+      resetAskDecideCacheForTests();
+      expect((await decideAsk({ words, field: null }, ME, { call: model({ cheap: [{ do: "task", sure: 0.9 }] }).call })).do, words).toBe("task");
+    }
+  });
+
   it("a routine is only what repeats: a one-off reminder the model called a routine goes to their bots", async () => {
     for (const words of ["remind me to send the invoice to Acme on Friday", "set a reminder for the dentist tomorrow at 4", "mujhe kal subah 9 baje doctor ko call karna yaad dila dena"]) {
       resetAskDecideCacheForTests();

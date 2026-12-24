@@ -64,7 +64,9 @@ import { enforceQuota, quotaBody, quotaHeaders, recordPicture, recordUsage } fro
 import { unauthorized } from "../../http/helpers.js";
 import type { Bots } from "../../bots/index.js";
 import { botDoor } from "../../agent/botDoor.js";
+import { createHash } from "node:crypto";
 import { takeDecision } from "../../askDecide/kept.js";
+import type { Intent } from "../../agent/intent.js";
 
 /** The context a run was given, for its later steps: in memory, minutes, never written down. */
 const RUN_CONTEXT_MS = 10 * 60_000;
@@ -74,6 +76,14 @@ function keepRunContext(key: string, text: string): void {
   // Oldest first out: a Map keeps the order things were put in.
   while (runContext.size >= RUN_CONTEXT_MAX) runContext.delete(runContext.keys().next().value!);
   runContext.set(key, { text, until: Date.now() + RUN_CONTEXT_MS });
+}
+
+/** What each run was read as at its first request (agent/intent.ts), for the rest of it: a word a run, for as long. */
+const RUN_INTENT_MAX = 5_000;
+const runIntent = new Map<string, { intent: Intent; until: number }>();
+function keepRunIntent(key: string, intent: Intent): void {
+  while (runIntent.size >= RUN_INTENT_MAX) runIntent.delete(runIntent.keys().next().value!);
+  runIntent.set(key, { intent, until: Date.now() + RUN_CONTEXT_MS });
 }
 
 export interface AgentRouteDeps {
@@ -246,6 +256,9 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       return built?.text ?? "";
     };
 
+    // By the words it began with too: a run id used again for another ask is another run. Only their digest is held.
+    const intentKey = (first: string) => `${contextKey}:${createHash("sha256").update(first).digest("base64url")}`;
+
     const t0 = Date.now();
     let result: StepResult | undefined;
     try {
@@ -269,6 +282,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           ...(video ? { video } : {}),
           ...(context && !offLimits ? { context: contextOf } : {}),
           decided: (said) => takeDecision(user.id, said),
+          intent: {
+            had: (first) => { const i = runIntent.get(intentKey(first)); return i && i.until > Date.now() ? i.intent : null; },
+            keep: (first, intent) => keepRunIntent(intentKey(first), intent),
+          },
           ...(cfg.AGENT_FLOW ? { flow: flowPolicy(cfg) } : {}),
         },
         {
@@ -307,6 +324,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           ...(deps.bots && cfg.FRONT_DOOR && cfg.AGENT_BOTS && !user.id.startsWith("static-") ? {
             bots: botDoor({
               ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}),
+              ...(step.privateWindow ? { privateWindow: true } : {}),
               bots: () => deps.bots!.list(user.id),
               post: async (method, url, body) => {
                 const r = await app.inject({
@@ -340,8 +358,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // A task the phone asked this computer to do (src/computer): this run is it, or it has ended, and the phone is told how it went.
     void computerTasks().onStep(user.id, step.runId, step.step, sink.ending, says).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
     // A private window's is handed over marked so: keepResult keeps nothing of it.
-    // What was answered about a picture or a clip of their screen is not kept; what a task came to is, though its last step saw one.
-    if (context && sink.ending === "done" && !offLimits && !video && (!image || result?.mode === "do")) {
+    // What was answered about a picture or a clip of their screen is not kept (a question that went looking is one too); what a task came to is, though its last step saw one.
+    if (context && sink.ending === "done" && !offLimits && !video && (!image || (result?.mode === "do" && !result.either))) {
       const runSaid = step.history?.find((t) => t.said)?.said ?? heard;
       const did = says || (step.step > 0 ? "done" : "");
       // orNew: a question put to Ask directly has no ask from the one key's brain to go on, and is kept as one of its own, so the next

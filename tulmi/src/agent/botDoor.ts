@@ -49,6 +49,8 @@ export interface BotDoorDeps {
   post(method: "GET" | "POST", url: string, body?: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
   /** Their offset from UTC in minutes, when the device said it: "tomorrow at 9" is then theirs. */
   tz?: number;
+  /** Asked from a private window: nothing of it is written into the Talk. */
+  privateWindow?: boolean;
   /** How long a bot may take before Ask stops waiting (its answer still lands in X0 Bot). */
   waitMs?: number;
 }
@@ -147,7 +149,7 @@ export function botDoor(d: BotDoorDeps): BotDoor {
     const who = await slugOf(to);
     const xode: { id?: string; imported?: string; noGithub?: boolean } = who.slug === "code" ? await projectFor(message).catch(() => ({})) : {};
     const asked = d.post("POST", "/v1/shell/ask", {
-      message, bot: who.slug, device: "desktop", mode: "voice", keep: "made", ...(d.tz !== undefined ? { tz: d.tz } : {}), ...(xode.id ? { projectId: xode.id } : {}),
+      message, bot: who.slug, device: "desktop", mode: "voice", ...(d.privateWindow ? {} : { keep: "made" }), ...(d.tz !== undefined ? { tz: d.tz } : {}), ...(xode.id ? { projectId: xode.id } : {}),
     });
     const waited = await Promise.race([
       asked.then((r) => ({ r })).catch(() => ({ r: null })),

@@ -295,14 +295,37 @@ async function decideOnce(i: DecideInput, userId: string, d: DecideDeps): Promis
   return out;
 }
 
-/** A reminder, a to-do, or their calendar, named in the words (English, Hinglish, Hindi). */
-const OWN_DAY = /\b(?:remind(?:er)?s?|to-?dos?|to do(?: list)?|(?:my|the) (?:tasks?|task list|calendar|schedule|diary))\b|yaad (?:dila|dilana|rakh)|याद (?:दिला|दिलाना)|रिमाइंडर/i;
+/**
+ * THEIR OWN DAY, IN SO MANY WORDS (English, Hinglish, Hindi): something is kept in it, changed in it or read from it. Only then is a
+ * `task` of the model's taken for their bots; a day word alone is as often another program's, or no day at all ("hide the task bar",
+ * "print my schedule", "mark the task done in jira", "find the schedule for IPL"), and stays with Ask.
+ */
 const GOOGLE = /\bgoogle\b|गूगल/i;
-/** The reminder itself is theirs whatever it is about ("remind me to email the bank"); else a day word beside another app, a device or
- *  mail is about that thing: "open the calendar app", "delete the reminder email from the bank", "set a reminder on my iPhone". */
+/** The reminder itself is theirs whatever it is about: "remind me to email the bank". */
 const REMIND = /\bremind (?:me|us)\b|yaad (?:dila|dilana|rakh)|याद (?:दिला|दिलाना)/i;
-const ELSEWHERE = /^(?:please |can you |could you )?(?:open|launch|close|quit)\b|\b(?:apps?|e-?mails?|gmail|outlook|todoist|notion|trello|asana|ticktick|teams|slack|iphone|ipad|android|phone|website|site|tab|page)\b/i;
-const ownDay = (words: string): boolean => OWN_DAY.test(words) && !GOOGLE.test(words) && (REMIND.test(words) || !ELSEWHERE.test(words));
+/** A name is over here, and not the start of another ("task bar", "calendar app", "reminder email"). */
+const OVER = String.raw`(?=\s*(?:$|[,.!?;])|\s+(?:for|on|at|by|to|about|that|and|then|of|from|today|tomorrow|tonight|this|next|please|now|too|also|as|with|saying|in|every|daily|mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?\b|\s+\d)`;
+const DAY = String.raw`(?:(?:list of )?to-?dos?(?: list)?|to do(?: list)?|tasks?(?: list)?|calendar|schedule|diary|reminders?(?: list)?)`;
+/** Kept somewhere else, which only Ask reaches: "set a reminder on my iPhone", "add lunch to my calendar in Outlook". */
+const KEEPER = String.raw`(?:in|on|using|via|with|into)\s+(?:my\s+|the\s+)?(?:todoist|notion|trello|asana|ticktick|teams|outlook|slack|jira|excel|word|sheets?|iphone|ipad|android|phone|apple)\b`;
+const OWN_DAY = new RegExp([
+  // "Set a reminder to pay my phone bill", said to be nobody else's right there or at the very end.
+  String.raw`\b(?:set|add|create|make|put|schedule|save|new|cancel|delete|remove|stop)\s+(?:up\s+)?(?:me\s+)?(?:(?:an?|another|one|the|all|my|[\w]+'s)\s+){0,2}(?:(?:new|quick|daily|weekly|monthly)\s+)?reminders?\b(?!\s+(?:e-?mails?|mails?|apps?|sounds?|bar|settings?|notifications?|letters?|text|slides?|banner|column|field|pop-?up|button|feature|component|template|function)\b)(?!\s+${KEEPER})(?!.*\s${KEEPER}\s*[.!]?\s*$)`,
+  // "Add buy phone charger to my to-do list", "put a call with the website team on my calendar", "take milk off my to-do list".
+  String.raw`\b(?:add|put|note|save|write|jot|block|schedule|book|plan|hold|keep|enter|insert|log|move|shift|push|reschedule|cancel|delete|remove|clear|take|mark|tick|check|cross|make|create|set)\b.*\s(?:to|on|onto|in|into|from|off|down in)\s+(?:my\s+|the\s+(?=calendar|to-?do|to do|reminder))${DAY}${OVER}(?!.*\s${KEEPER})`,
+  String.raw`\b(?:add|create|make|new)\s+(?:an?\s+)?(?:new\s+)?to-?do\b(?!\s+(?:list\s+)?(?:apps?|bar|website|site|page|component|program|project|template|tracker|function|widget)\b)(?!.*\s${KEEPER})`,
+  String.raw`^add\b.*\sto-?\s?do(?: list)?\s*[.!]?$`,
+  String.raw`\b(?:block|find\b.*\sin|free up)\s+(?:off\s+)?my calendar${OVER}(?!.*\s${KEEPER})`,
+  // "Clear my tasks", "cancel the dentist reminder", "show my calendar", "what's on my schedule today".
+  String.raw`^(?:please |can you |could you )?(?:cancel|delete|remove|clear|snooze|change|update|edit|move|mark|tick|finish|complete|reschedule|show|see|view|check|read|tell|list|give)\s+(?:me\s+)?(?:off\s+|all\s+|all of\s+)?(?:what'?s (?:on|in) )?(?:(?:my|the)\s+(?:[\w'-]+\s+){0,2}?reminders?|the\s+(?:calendar|to-?dos?(?: list)?|to do list)|my\s+(?:[\w'-]+\s+)?${DAY})${OVER}(?!.*\s${KEEPER})(?!.*\b(?:whats ?app|e-?mail|mail)\b)`,
+  String.raw`^what(?:'s| is| are) (?:(?:on|in) )?my ${DAY}${OVER}(?!.*\s${KEEPER})`,
+  // "Kal 5 baje ka reminder laga do", "calendar me dentist daal do", "mera calendar dikhao".
+  String.raw`\breminders?\s+(?:set|add|laga|daal|dal|bana|rakh|save|hata|cancel|delete)\w*(?!\s+(?:e-?mail|mail))(?!.*\s${KEEPER})`,
+  String.raw`\b(?:calendar|to-?do(?: list)?|to do(?: list)?|task list|diary)\s+(?:me|mein|main|pe|par|se)\s+.*\b(?:add|daal|dal|laga|likh|rakh|note|save|hata|jod)\w*`,
+  String.raw`\b(?:mer[aei]|apn[aei])\s+(?:aaj ka\s+|aaj ke\s+|kal ka\s+|kal ke\s+)?${DAY}\s+(?:dikha|bata|suna|khol|clear|saaf)\w*`,
+  String.raw`रिमाइंडर\s+(?:सेट|लगा|डाल|बना|ऐड|जोड़|हटा|कैंसिल|डिलीट)|(?:कैलेंडर|कैलेन्डर|(?:टू-?\s?डू|to-?do)(?: लिस्ट)?|डायरी)\s+(?:में|पर|से)\s+.*(?:जोड़|डाल|लिख|लगा|ऐड|हटा|नोट)|(?:मेर[ाेी]|अपन[ाेी])\s+(?:आज (?:का|के)\s+)?(?:कैलेंडर|कैलेन्डर|शेड्यूल|रिमाइंडर)\s+(?:दिखा|बता)`,
+].join("|"), "i");
+const ownDay = (words: string): boolean => !GOOGLE.test(words) && (REMIND.test(words) || OWN_DAY.test(words.replace(/[’‘]/g, "'").trim()));
 
 /** Their general chat, by its slug, and the name everyone knows it by (it is listed as Talk). */
 const TALK_SLUG = "talk";
@@ -343,7 +366,7 @@ function shape(i: DecideInput, words: string, r: AskDecideReply, by: AskDecision
   const spoken = botAddressed(words, i.bots ?? []);
   const toSpoken = !!spoken && (r.do === "answer" || r.do === "chat" || r.do === "task" || r.do === "bot" || (r.do === "send" && !r.via && (!r.to || botNamed(r.to, [spoken]) === spoken)));
   if (toSpoken && kind !== "bot") { kind = "bot"; reasons.push("bot_spoken_to"); }
-  // Their own day, in so many words, and Google not named: their bots keep X0 Bot's calendar and to-dos (Ask reaches only Google's).
+  // Their own day, in so many words, and neither Google nor another program named for it: their bots keep X0 Bot's calendar and to-dos.
   if (kind === "task" && ownDay(words)) { kind = "bot"; reasons.push("own_day"); }
   // A request to act the model read as talk (acts.ts, risk.ts): a send said in so many words is a send; money or a delete is a task,
   // which Ask asks about before it happens. Never a question. What it read as an ANSWER is overruled only by the plain order to tell

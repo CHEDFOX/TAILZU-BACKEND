@@ -115,6 +115,16 @@ describe("a lesson on a board", () => {
       "walk me through setting up a VPN on this laptop", "draw a circle around the total", "draw a line under the total", "draw a cat", "explain the red line in the chart", "explain question 5", "explain what the save button does", "break down the budget", "password kaise change kare samjhao", "explain photosynthesis and send it to Priya", "help me understand what this email is asking",
       "ye error samjhao", "rahul ka email samjhao", "is email ko samjhao", "mera bill samjhao", "excel sikhao", "यह एरर समझाओ", "राहुल का ईमेल समझाओ", "मेरा बिल समझाओ"], (s) => expect.soft(wantsLesson(s), s).toBeNull());
   });
+  it("is never the last answer again, or put another way: there is no topic in that", () => {
+    each(["phir se samjhao", "fir se samjhao", "firse samjhao", "samajh nahi aaya dobara samjhao", "dobara samjhao", "thik se samjhao", "achhe se samjhao", "ek baar aur samjhao", "mujhe phir se samjhao", "mujhe samjhao", "hindi me samjhao", "thoda aur detail me samjhao", "phir se aasan bhasha me samjhao", "simple karke samjhao", "aage samjhao", "matlab samjhao", "samjhao phir se",
+      "फिर से समझाओ", "समझ नहीं आया फिर से समझाओ", "ठीक से समझाओ", "हिंदी में समझाओ", "एक बार और समझाओ", "आसान भाषा में समझाओ", "मतलब समझाओ", "explain in hindi", "explain in simple words", "explain step by step", "explain one more time", "explain it again"], (s) => expect.soft(wantsLesson(s), s).toBeNull());
+    each(["phir se photosynthesis samjhao", "compound interest hindi me samjhao", "recursion aasan bhasha me samjhao", "black hole detail me samjhao", "प्रकाश संश्लेषण आसान भाषा में समझाओ", "explain vaccines in hindi", "explain relativity again"], (s) => expect.soft(wantsLesson(s), s).not.toBeNull());
+  });
+  it("is never what is pointed at in Hinglish or Hindi; an ordinal inside an idea is no pointing", () => {
+    each(["pehla question samjhao", "dusra option samjhao", "email wala samjhao", "last wala samjhao", "teesra sawal samjhao", "question 4 samjhao", "upar wala paragraph samjhao", "jo likha hai wo samjhao", "kya hua samjhao", "kaise karna hai samjhao", "kahan galti hui samjhao", "error kyu aa raha hai samjhao", "chart samjhao", "mummy ko samjhao",
+      "पहला सवाल समझाओ", "दूसरा ऑप्शन समझाओ", "ईमेल वाला समझाओ", "जो लिखा है वो समझाओ", "क्या हुआ समझाओ", "गलती समझाओ"], (s) => expect.soft(wantsLesson(s), s).toBeNull());
+    each(["newton ka dusra niyam samjhao", "dusra vishwa yuddh samjhao", "gravity kya hoti hai samjhao", "न्यूटन का दूसरा नियम समझाओ", "पहला विश्व युद्ध समझाओ", "ब्लैक होल क्या होता है समझाओ"], (s) => expect.soft(wantsLesson(s), s).not.toBeNull());
+  });
 });
 
 describe("a drawing by Ask's own pen", () => {
@@ -135,5 +145,13 @@ describe("words to be written for them", () => {
   it("a place named, or an app, is where they go: a task", () => {
     each(["create a list of groceries in notes", "write a poem in word", "make a list in excel", "add milk to my keep", "write a poem in a new google doc", "create a list of ideas on notion", "write a caption to my notes", "write a poem in the document", "write a story in Word about a dog",
       "notes me ek list banao", "word mein ek kavita likho", "yahan ek joke likho", "वर्ड में एक कविता लिखो"], (s) => expect.soft(wantsWords(s), s).toBe(false));
+  });
+  it("a song to be played, a message, a form to fill and a list of their own things are done", () => {
+    each(["ek gaana suna do", "arijit ka gaana sunao", "rahul ko mera naam bata do", "priya ko guest list de do", "sabko guest list bhej kar bata do", "form me mera naam likh do", "slide pe naam likh do", "column b me sabke naam likh do", "mera pura naam likh do", "mere unread emails ki list bana do", "meri files ki list bana do", "Taxes naam ka folder bana do",
+      "एक गाना सुना दो", "राहुल को मेरा नाम बता दो", "प्रिया को लिस्ट दे दो", "फॉर्म में मेरा नाम लिख दो", "मेरे ईमेल की लिस्ट बना दो", "टैक्स नाम का फोल्डर बना दो"], (s) => expect.soft(wantsWords(s), s).toBe(false));
+  });
+  it("…while these are still words, whoever they are for", () => {
+    each(["mujhe ek joke sunao", "meri behen ke birthday ke liye ek speech likho", "mere kutte ke liye 5 naam batao", "beti ko sulane ke liye ek kahani sunao", "raat ko sunane ke liye kahani sunao", "monsoon par ek gaana likho", "90s ke best gaane ke naam batao", "top 10 movies ki list de do", "trip ke liye packing list bana do", "ek chutkula sunao yaar",
+      "बेटे के लिए नाम बताओ", "बच्चों के लिए कहानी सुनाओ", "मॉनसून पर एक गाना लिखो", "राजमा की रेसिपी बता दो"], (s) => expect.soft(wantsWords(s), s).toBe(true));
   });
 });

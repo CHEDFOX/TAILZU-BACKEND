@@ -22,4 +22,11 @@ describe("what X0 can do, said once", () => {
     for (const s of ["what can you do about this error", "what can i do here", "what does this do", "can you do this for me", "what can you do with this photo", "main kya kar sakta hoon", "explain the features of this phone",
       "how can you help me with this", "what do you think", "do it", "what are the features of react"]) expect([s, asksAbilities(s)]).toEqual([s, false]);
   });
+  it("in Hinglish and Hindi, only when that is the whole of what they said", () => {
+    for (const s of ["kya kya kar sakte ho", "acha batao tum kya kya kar sakte ho", "suno blip tum kya kya kar lete ho", "aur kya kar sakte ho", "aap kya kya kar sakte hain", "tum mere liye kya kar sakte ho", "kya kar sakte ho tum", "aap meri kya madad kar sakte ho", "tum meri help kaise kar sakte ho",
+      "तुम क्या क्या कर सकते हो", "आप क्या कर सकते हैं?", "अच्छा बताओ तुम क्या कर सकते हो", "तुम मेरी क्या मदद कर सकते हो", "hey blip what can you do", "I'm new here. What can you do?", "so what all can you do on my computer"]) expect([s, asksAbilities(s)]).toEqual([s, true]);
+    for (const s of ["laptop bahut slow hai kya kar sakte hain", "ghutne me dard hai kya kar sakte hain", "goa me 3 din me kya kya kar sakte hain", "is error ka kya kar sakte hain", "kya kar sakte hai agar visa reject ho jaye", "is bimari mein kya kar sakte ho", "kya kar sakte hain", "hum kya kar sakte hain",
+      "tum kya kar rahe ho", "aap kya karte ho office me", "kya tum mail bhej sakte ho", "Rahul bola tum kya kar sakte ho akele", "translate \"tum kya kar rahe ho\" to English", "सिर दर्द में क्या कर सकते हैं", "तुम क्या कर रहे हो", "हम क्या कर सकते हैं", "क्या तुम मेल भेज सकते हो",
+      "what can you do with python", "what can you do with an mba degree", "what can you do with 500 rupees in Goa", "what can you do about my refund", "my laptop is slow what can you do", "tell me what you can do about this bill"]) expect([s, asksAbilities(s)]).toEqual([s, false]);
+  });
 });

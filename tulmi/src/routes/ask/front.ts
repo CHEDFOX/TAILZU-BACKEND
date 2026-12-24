@@ -33,7 +33,7 @@ import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
 import { tapsOf, type FrontTaps } from "../../front/taps.js";
 export { tapsOf, CONNECT_GITHUB_LINE } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
-import type { MakeResult } from "../../bots/service.js";
+import type { MakeResult, Target } from "../../bots/service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
@@ -300,7 +300,10 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target). So is an ask that is nobody's
           // at all (`own`): Talk's bot knows the date, the thread and what it kept of them, and can look things up. The preview of who
           // would answer (shell/read.ts) does not ask for that, so the computer's one key still sends an ordinary ask to Ask.
-          const target = await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true, own: true } : {});
+          // A BARE PROJECT NAME RIGHT AFTER "WHICH PROJECT IS THIS FOR?" is that question answered: no bot is picked for it, or the job would
+          // never start (front/index.ts `awaits`).
+          const project = (input.bot === "any" || input.bot === "auto") && !!front?.awaits(user.id, input.message, ctx);
+          const target: Target = project ? { kind: "front", bot: builtinBot(CODE_SLUG), by: "rules", message: input.message, confidence: 1, reasons: ["front:which_project"], paise: 0 } : await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true, own: true } : {});
           // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
           // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
           if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {

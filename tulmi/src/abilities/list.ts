@@ -78,16 +78,30 @@ export function askAbilities(req: Pick<AgentStepRequest, "platform" | "capabilit
  * THEY ASK WHAT X0 CAN DO, in English, Hinglish or Hindi, however put: "what can you do", "what all can you help with", "are you able
  * to draw", "what are your features", "tum kya kya kar sakte ho", "aap kya kar sakti ho", "तुम क्या कर सकते हो".
  * Not "what can you do about this error" (that is about the error) nor "what can I do here".
+ *
+ * In Hinglish and Hindi the same words ask what can be done about anything ("laptop slow hai kya kar sakte hain", "goa me kya kya kar
+ * sakte hain"), and in English what a thing is good for ("what can you do with python"). So there the question has to be the whole of
+ * what was said, but for a greeting and "batao"; "kya kar sakte hain", with nobody named, is about something, never X0.
  */
+const X0 = "(?:x0(?: bot)?|blip|xobe)";
+const HELLO = String.raw`(?:(?:hey|hi|hello|ok|okay|so|and|then|well|please|yo|a(?:ch|cch|chh)a|arre|are|bhai|yaar|suno|aur|to|toh|waise|vaise|namaste|${X0}|(?:mujhe |zara )?(?:batao|bata ?do)|(?:can you |could you |please )?tell me|i want to know|i'm new(?: here)?)[\s,.!]+)*`;
+const SAKTE = String.raw`(?:kar|kr)\s*(?:sak(?:te|ti|ta)|let[aei])`;
+const KYA = String.raw`(?:aur\s+)?kya(?:[ -]?kya)?(?:\s+(?:sab|kuch|aur))?`;
+const FOR_ME = String.raw`(?:mere liye\s+|hamare liye\s+)?`;
+const HI_END = String.raw`(?:\s+(?:tum|aap|tu|bhai|yaar|mere liye|batao|bata ?do|zara))*[\s?!.]*$`;
 const ABOUT_ABILITIES = new RegExp([
-  String.raw`\bwhat (?:all |else |other things |things |stuff |kind of things |sort of things )?(?:can|could|do) (?:you|u|x0|blip|xobe) (?:actually |really |even |all )?(?:do|help(?: me)?(?: with)?|offer|know how to do)(?=\s*(?:$|[?!.,]|for me\b|here\b|exactly\b|with|on my\b|and\b|then\b|now\b|these days\b))(?! (?:about|with (?:this|that|it|the)|for (?:this|that|it)))`,
-  String.raw`\bwhat (?:are|r) (?:all )?(?:you|u) (?:capable of|able to do|good at|for)\b`,
+  String.raw`(?:^${HELLO}|[.!?]\s+${HELLO})what (?:all |else |other things |things |stuff |kind of things |sort of things )?(?:can|could|do) (?:you|u|${X0}) (?:actually |really |even |all )?(?:do|help(?: me)?(?: with)?|offer|know how to do)(?=\s*(?:$|[?!.,]|for me\b|here\b|exactly\b|on my\b|and\b|then\b|now\b|these days\b))`,
+  String.raw`\bwhat (?:are|r) (?:all )?(?:you|u) (?:capable of|able to do|good at|for)\b(?! (?:about|with|if)\b)`,
   String.raw`\bwhat(?:'s| is| are) (?:all )?(?:your|x0'?s|blip'?s|xobe'?s) (?:abilit(?:y|ies)|capabilit(?:y|ies)|features?|skills?|powers?|functions?|use)\b`,
   String.raw`\b(?:list|show(?: me)?|tell me(?: about)?|explain) (?:all )?(?:of )?(?:your|x0'?s|blip'?s|xobe'?s) (?:abilit(?:y|ies)|capabilit(?:y|ies)|features?|skills?|powers?|functions?)\b`,
-  String.raw`\btell me (?:everything |all )?(?:what )?(?:you can|can you) do\b(?! (?:about|with|for) (?:this|that|it|the)\b)`,
-  String.raw`\bhow can (?:you|u|x0|blip|xobe) help(?: me)?(?=\s*(?:$|[?!.,]|here\b|today\b))`,
-  String.raw`\b(?:tum|aap|tu|blip|xobe|x0)\s+(?:mere liye\s+)?(?:kya(?: ?-?kya)?(?: sab)?|kitna|kya kuch)\s+(?:kar|karte|kr)\s*(?:sak\w*)?(?=\s|$|[?!.,])`,
-  String.raw`\bkya(?: ?-?kya)?\s+(?:kar|kr)\s+sak(?:te|ti|ta|te ho|ti ho)\b(?!\s+(?:hu|hoon|hun|main|hain hum))`,
-  String.raw`(?:तुम|आप|तू)\s+(?:मेरे लिए\s+)?क्या(?:[ -]?क्या)?\s+कर\s+सक`,
+  String.raw`\btell me (?:everything |all )?(?:what )?(?:you can|can you) do\b(?! (?:about|with|if|to|for (?:this|that|it|the))\b)`,
+  String.raw`\bhow can (?:you|u|${X0}) help(?: me)?(?=\s*(?:$|[?!.,]|here\b|today\b))`,
+  // "Tum mere liye kya kar sakte ho", "kya kya kar sakte ho", "aap meri kya madad kar sakte hain".
+  String.raw`^${HELLO}(?:(?:tum|aap)(?:\s+log)?|tu|${X0})\s+${FOR_ME}${KYA}\s+${SAKTE}(?:\s+(?:ho|hain?|h))?${HI_END}`,
+  String.raw`^${HELLO}${FOR_ME}${KYA}\s+${SAKTE}(?:\s+ho)?${HI_END}`,
+  String.raw`^${HELLO}(?:(?:tum|aap|tu|${X0})\s+)?mer[ai]\s+(?:(?:kya|kaise)\s+(?:help|madad)|(?:help|madad)\s+(?:kya|kaise))\s+${SAKTE}(?:\s+(?:ho|hain?))?${HI_END}`,
+  String.raw`^(?:(?:अरे|अच्छा|भाई|नमस्ते|हाय|और|तो|ब्लिप|ज़ोबी|मुझे|बताओ)[\s,]+)*(?:तुम|आप|तू)\s+(?:मेरे लिए\s+)?(?:और\s+)?क्या(?:[ -]?क्या)?\s+कर\s+सक(?:ते|ती|ता)(?:\s+(?:हो|हैं|है))?[\s?!.।]*(?:बताओ)?$`,
+  String.raw`^(?:(?:अरे|अच्छा|भाई|और|तो|ब्लिप)[\s,]+)*(?:(?:तुम|आप|तू)\s+)?मेरी\s+(?:क्या\s+मदद|मदद\s+कैसे)\s+कर\s+सक(?:ते|ती)\s+(?:हो|हैं)[\s?!.।]*$`,
+  String.raw`^(?:(?:अरे|अच्छा|भाई|और|तो|ब्लिप)[\s,]+)*(?:मेरे लिए\s+)?(?:और\s+)?क्या(?:[ -]?क्या)?\s+कर\s+सक(?:ते|ती)\s+हो[\s?!.।]*$`,
 ].join("|"), "iu");
-export const asksAbilities = (said: string): boolean => ABOUT_ABILITIES.test(said.replace(/[’‘]/g, "'"));
+export const asksAbilities = (said: string): boolean => ABOUT_ABILITIES.test(said.replace(/[’‘]/g, "'").trim());

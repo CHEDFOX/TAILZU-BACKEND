@@ -68,6 +68,21 @@ describe("a send said in so many words", () => {
     expect(messageTo(w)).toBe(false);
   });
 
+  // Mail that came, a part of a program, or something to be read: "email", "text" and "message" are things there.
+  const THINGS = ["Email Priya sent me about the trip", "Message Rahul sent yesterday", "text my mom sent me this morning", "Mail Rahul sent me summarise it", "Email Priya Sharma sent about the lease", "Message Rahul sent on WhatsApp yesterday", "Message Rahul ne bheja usme kya hai", "Message mom ka aaya hai padho",
+    "WhatsApp Web kaam nahi kar raha", "Text Editor explain karo", "Email Marketing explain karo", "Message Queue samjhao mujhe", "Email Deliverability samjhao", "WhatsApp Backup nahi ho raha", "मैसेज पढ़ो", "मैसेज समझाओ"];
+  it.each(THINGS)("orders nothing sent, and the brain's answer stands: %s", async (words) => {
+    expect(messageTo(words)).toBe(false);
+    for (const kind of ["answer", "chat"]) {
+      resetAskDecideCacheForTests();
+      expect(await decideAsk({ words, field: null }, "u", { call: said({ do: kind }) })).toMatchObject({ do: "answer", risk: "none" });
+    }
+  });
+
+  it.each(["Message Riya I'm late", "text mom I got the tickets", "text mom I left the keys with papa", "Message Priya ki main late hoon", "Email Priya the deck I sent", "tell Rahul I sent the file", "WhatsApp Rahul the address", "Message Rahul Sharma I'm outside", "papa ko message karo ki train late hai", "राहुल को मैसेज करो कि मैं लेट हूं"])("still tells somebody: %s", (w) => {
+    expect(messageTo(w)).toBe(true);
+  });
+
   it.each([["is mail ko Riya ko bhej do", false], ["is this safe", true], ["what does this mean", true], ["kya aap Riya ko whatsapp bhej sakte ho", false], ["kya hua", true], ["क्या हुआ", true], ["can you open Spotify", false]] as const)("a question by its wording: %s", (w, yes) => {
     expect(asked(w)).toBe(yes);
   });
