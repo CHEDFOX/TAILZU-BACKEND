@@ -42,6 +42,8 @@ export interface Step {
   tap?: true;
   /** It said it could not be done, but something had already gone through. */
   partly?: true;
+  /** The run ended before the bot was through, after it had asked for a yes: the rest of the step was never got to. */
+  cut?: true;
   /** A change it made besides the ones it asked about got no answer back, so it may have gone through. */
   unclear?: true;
   result?: string;

@@ -34,7 +34,7 @@ import { stageOf, taskBot, type FeedCall, type FeedEvent, type FeedFollow, type 
 import { upiOf } from "../shell/parse.js";
 import { clock, DAY, dayKey, daySaid, HOUR, MIN, startOfDay } from "./activityWhen.js";
 import type { ChatTurn } from "./chat.js";
-import { needFromKey, needIn } from "./needs.js";
+import { needFromKey } from "./needs.js";
 import type { PersonLook } from "./personLook.js";
 import type { NeedsCard } from "./planNeeds.js";
 
@@ -591,12 +591,11 @@ function turnRows(c: Ctx): WorkItem[] {
       });
     }
     // Only while it is the newest thing said: once they have gone on, Talk will not pick the ask up by itself any more (talkResume.ts).
-    // A job X0 does by itself keeps what it lacks among its links: Talk does not ask it again, the job goes on.
-    const job = !!t.did?.errand;
-    const need = !bot && n === turns.length - 1 ? needFromKey(t.did?.need) ?? (job ? needIn(t.opens) : null) : null;
+    // What a job X0 does by itself lacks is said on its own turn in Talk: whether it still lacks it is the job's to know, not the turn's.
+    const need = !bot && n === turns.length - 1 ? needFromKey(t.did?.need) : null;
     if (need) {
       out.push({
-        id: `need:${t.id}`, kind: "need", ref: [need.kind, need.ref].filter(Boolean).join(":"), group: "apps", bot: c.bot(slug), title: job ? named(t.text) : named(said) || named(t.text), at: t.at,
+        id: `need:${t.id}`, kind: "need", ref: [need.kind, need.ref].filter(Boolean).join(":"), group: "apps", bot: c.bot(slug), title: named(said) || named(t.text), at: t.at,
         until: t.at + ASK_MS, state: "needs", line: [missing(need.kind, need.ref && (need.kind === "app" || need.kind === "site") ? c.appName?.(need.ref) : undefined)],
       });
     }

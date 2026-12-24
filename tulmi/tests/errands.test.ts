@@ -341,12 +341,12 @@ describe("a restart, a stop, another server", () => {
 describe("what a step asked, from the moment it asked", () => {
   const card = (id: string) => ({ taskId: id, connector: "gmail", preview: `Send ${id}`, risk: "send" as const });
   const asks = (id: string, then: (r: StepRun) => Promise<StepAnswer>) => async (r: StepRun): Promise<StepAnswer> => { w.cards.set(id, "waiting"); await r.background.asked!(card(id)); return then(r); };
-  it("a run that breaks after it asked is not run again: its card stands for it", async () => {
+  it("a run that breaks after it asked is not run again: its card stands for it, and the rest is said to be undone", async () => {
     w.does = { a: asks("t1", async () => { throw new Error("timed out"); }) };
     const id = await w.go(step("a", "change"), step("z", "look"));
     expect([(await w.states(id)).a, w.runs.filter((r) => r.id === "a").length, w.notes.length]).toEqual(["asking", 1, 1]);
     w.cards.set("t1", "ok"); await w.e.answered("u1", "t1", { outcome: "ok", text: "went" }); await w.e.idle();
-    expect([(await w.states(id)).a, w.runs.filter((r) => r.id === "a").length]).toEqual(["done", 1]);
+    expect([(await w.states(id)).a, w.runs.filter((r) => r.id === "a").length]).toEqual(["failed", 1]);
   });
   it("answered before the run ended, and the server gone: not done a second time", async () => {
     const hang = (r: StepRun) => new Promise<StepAnswer>((_f, no) => { r.signal.addEventListener("abort", () => no(new Error("cut"))); });
@@ -359,7 +359,7 @@ describe("what a step asked, from the moment it asked", () => {
     w.e.crash(); await w.e.idle();
     w.e = w.server(); w.now += LEASE_MS + 1;
     await w.e.tick(); await w.e.idle();
-    expect([(await w.states(e.id)).a, w.runs.filter((r) => r.id === "a").length]).toEqual(["done", 1]);
+    expect([(await w.states(e.id)).a, w.runs.filter((r) => r.id === "a").length]).toEqual(["failed", 1]);
   });
   it("stopped while the bot still writes: the card is put away, and one made after is refused", async () => {
     let late: Promise<void> | undefined;
@@ -371,6 +371,21 @@ describe("what a step asked, from the moment it asked", () => {
     await w.e.stop("u1", e.id); await w.e.idle();
     expect(w.cards.get("t1")).toBe("expired");
     await expect(late).rejects.toThrow();
+  });
+  it("a card that could not be written down is nobody's, and one yes among two is told as what it was", async () => {
+    w.does = { a: async (r) => {
+      const save = w.store.save.bind(w.store);
+      w.store.save = async () => { w.store.save = save; throw new Error("a blip"); };
+      await expect(r.background.asked!(card("t0"))).rejects.toThrow("a blip");
+      for (const t of ["t1", "t2"]) { w.cards.set(t, "waiting"); await r.background.asked!(card(t)); }
+      return answer("waiting", { approvals: [card("t1"), card("t2")] });
+    } };
+    const id = await w.go(step("a", "change"), step("z", "look", ["a"]));
+    expect((await w.at(id)).steps[0]!.cards!.map((c) => c.taskId)).toEqual(["t1", "t2"]);
+    w.cards.set("t1", "ok"); await w.e.answered("u1", "t1", { outcome: "ok", text: "Sent to Riya." }); await w.e.idle();
+    w.cards.set("t2", "denied"); await w.e.answered("u1", "t2", { outcome: "denied" }); await w.e.idle();
+    expect((await w.states(id)).a).toBe("failed");
+    expect(w.notes.at(-1)!.text).toContain("only partly done. Sent to Riya.\nThe rest was left alone.");
   });
   it("what it did besides is said after a no, and one that may have gone through is never called done", async () => {
     const also = (how: "through" | "unclear") => async (r: StepRun): Promise<StepAnswer> => { await r.background.begin(); r.background.went(how); w.cards.set("t1", "waiting"); await r.background.asked!(card("t1")); return answer("waiting", { approvals: [card("t1")] }); };

@@ -71,8 +71,13 @@ export const PAGE_SHAPE = `(function () {
   return { url: location.href, title: document.title, signIn: elsewhere || password || (askBox && sends) || (byWords && typeable), loginLink: loginLink };
 })()`;
 
-/** The same for one site: on Facebook itself, being at Facebook says nothing about whether they are in. */
-export const pageShape = (site: string): string => (site === "facebook.com" ? PAGE_SHAPE.replace("signIn: elsewhere || ", "signIn: ") : PAGE_SHAPE);
+/**
+ * The same for one site: on Facebook itself, being at Facebook says nothing about whether they are in. Its pages in the middle of a
+ * sign-in (a code, "check your other device") can have nothing to type in, so those are known by their address.
+ */
+export const pageShape = (site: string): string => (site === "facebook.com"
+  ? PAGE_SHAPE.replace("|facebook)", ")").replace("signIn: elsewhere || ", "signIn: elsewhere || /^\\/(login|checkpoint|two_step_verification|two_factor|recover)/.test(location.pathname) || ")
+  : PAGE_SHAPE);
 
 /**
  * FROM ANY PAGE OF THE SITE TO ITS SIGN-IN. The site's own "Sign in" is pressed — never an address we made up, which

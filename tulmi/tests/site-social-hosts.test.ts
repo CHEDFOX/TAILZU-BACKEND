@@ -28,9 +28,9 @@ describe("where a sign-in may hand off to", () => {
 
 describe("somewhere else in the middle of a sign-in", () => {
   /** PAGE_SHAPE on a page with nothing on it, such as an account chooser. */
-  const at = (host: string, shape = PAGE_SHAPE): boolean => {
+  const at = (host: string, shape = PAGE_SHAPE, path = "/x"): boolean => {
     const document = { title: "Choose an account", querySelectorAll: () => [] };
-    return (new Function("location", "document", `return ${shape}`)({ href: `https://${host}/x`, hostname: host }, document) as { signIn: boolean }).signIn;
+    return (new Function("location", "document", `return ${shape}`)({ href: `https://${host}/x`, hostname: host, pathname: path }, document) as { signIn: boolean }).signIn;
   };
   it("Google's, Apple's or Facebook's page is never the site with them signed in", () => {
     for (const h of ["accounts.google.com", "appleid.apple.com", "www.facebook.com", "m.facebook.com"]) expect(at(h), h).toBe(true);
@@ -38,5 +38,6 @@ describe("somewhere else in the middle of a sign-in", () => {
   });
   it("Facebook, when Facebook is the site being connected, can be where they are signed in", () => {
     expect([at("www.facebook.com", pageShape("facebook.com")), at("www.facebook.com", pageShape("swiggy.com"))]).toEqual([false, true]);
+    expect([at("www.facebook.com", pageShape("facebook.com"), "/two_step_verification/x"), at("accounts.google.com", pageShape("facebook.com"))]).toEqual([true, true]);
   });
 });

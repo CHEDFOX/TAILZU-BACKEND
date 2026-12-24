@@ -42,7 +42,7 @@ export interface Background {
 }
 
 /** Tools an app calls a plain "write" that somebody else sees, or that cost something. */
-const OUTWARD = /(?:^|[^a-z])(?:invite|share|book|booking|reschedule|reserve|order|execute|merge|checkout|check_out|subscribe|unsubscribe|cancel|submit|publish|post|reply|comment|run|trigger)(?:$|[^a-z])/;
+const OUTWARD = /(?:^|[^a-z])(?:invite(?:e|es|s)?|share|book|bookings?|reserve|orders?|execute|merge|checkout|check_out|subscribe|unsubscribe|cancel|submit|publish|posts?|reply|replies|comments?|run|trigger)(?:$|[^a-z])/;
 const words = (tool: string): string => tool.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 
 export const reachesOthers = (tool: string, risk: Risk): boolean => risk === "send" || (risk === "write" && OUTWARD.test(words(tool)));

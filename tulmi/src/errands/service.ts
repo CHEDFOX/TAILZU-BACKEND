@@ -280,9 +280,9 @@ export class Errands {
     const cut = e.steps.filter((s) => s.state === "doing");
     for (const s of cut) {
       // What it asked is on the step from the moment it asked, so one answered meanwhile is not asked for, nor done, a second time.
-      if (s.cards?.length) { s.state = "asking"; if (s.began) s.unclear = true; continue; }
-      const left = await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? [];
-      if (left.length) { s.state = "asking"; s.cards = left.map(cardOf); continue; }
+      // One made in the very moment it was cut off is still found by its run.
+      addCards(s, (await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? []).map(cardOf));
+      if (s.cards?.length) { s.state = "asking"; s.cut = true; if (s.began) s.unclear = true; continue; }
       if (s.began) { s.state = "unsure"; continue; }
       if (s.tries >= TRIES) { s.state = "failed"; s.result = "It kept being interrupted."; } else s.state = "todo";
     }
@@ -305,14 +305,17 @@ export class Errands {
       const cards = s.cards ?? [];
       if (cards.some((c) => !c.end)) continue;
       const failed = cards.find((c) => c.end === "failed");
+      const went = cards.filter((c) => c.end === "ok").map((c) => this.said.get(c.taskId) ?? c.preview);
       if (s.unclear) { s.state = "unsure"; delete s.result; }
-      else if (failed) { s.state = "failed"; s.result = this.said.get(failed.taskId) ?? "I couldn't confirm that it went through."; }
-      else if (cards.some((c) => c.end !== "ok")) {
-        if (s.partly) { s.state = "failed"; s.result = "What didn't need your yes was done. The rest was left alone."; } else s.state = "declined";
-      }
+      else if (!failed && !s.cut && went.length === cards.length) { s.state = "done"; delete s.partly; s.result = went.join("\n"); }
+      else if (!failed && !went.length && !s.partly) s.state = "declined";
       else {
-        s.state = "done";
-        s.result = cards.map((c) => this.said.get(c.taskId) ?? c.preview).join("\n");
+        // Some of it was done: what was, and what was not, each by name.
+        s.state = "failed";
+        const not = failed ? this.said.get(failed.taskId) ?? "I couldn't confirm that the rest went through."
+          : went.length < cards.length ? "The rest was left alone." : "I was cut off before the rest of it.";
+        s.result = cutAt([...(s.partly ? ["What didn't need your yes was done."] : []), ...went, not].join("\n"), RESULT_KEPT);
+        if (went.length) s.partly = true;
       }
       for (const c of cards) this.said.delete(c.taskId);
     }
@@ -365,7 +368,10 @@ export class Errands {
           },
           asked: async (card) => {
             if (signal.aborted) throw new Error("not ours any more");
-            if (!s.cards?.some((c) => c.taskId === card.taskId)) { s.cards = [...(s.cards ?? []), cardOf(card)]; await save(); }
+            const before = s.cards;
+            addCards(s, [cardOf(card)]);
+            // Not written down is not asked: the card is put away (connectors/tasks.ts), and nobody waits for it.
+            if (s.cards !== before) try { await save(); } catch (err) { s.cards = s.cards!.filter((c) => c.taskId !== card.taskId); throw err; }
           },
           went: (how) => { came.add(how); },
         },
@@ -381,7 +387,7 @@ export class Errands {
       if (a.images?.length) s.images = a.images.slice(0, 4);
       if (a.approvals.length) {
         const risks = await this.d.cards?.left(e.userId, runIdOf(e, s)).catch(() => []) ?? [];
-        for (const c of a.approvals) if (!s.cards?.some((x) => x.taskId === c.taskId)) s.cards = [...(s.cards ?? []), cardOf({ ...c, risk: risks.find((r) => r.taskId === c.taskId)?.risk ?? "" })];
+        addCards(s, a.approvals.map((c) => cardOf({ ...c, risk: risks.find((r) => r.taskId === c.taskId)?.risk ?? "" })));
         s.state = "asking";
         besides(s, came);
       } else {
@@ -399,7 +405,7 @@ export class Errands {
     } catch (err) {
       // Stopped, or the job is somebody else's now: what this one saw no longer counts.
       if (signal.aborted) return;
-      if (s.cards?.length) { s.state = "asking"; if (s.began && !came.size) s.unclear = true; besides(s, came); } else this.wentWrong(s, err as { status?: number; code?: string; message?: string });
+      if (s.cards?.length) { s.state = "asking"; s.cut = true; if (s.began && !came.size) s.unclear = true; besides(s, came); } else this.wentWrong(s, err as { status?: number; code?: string; message?: string });
     } finally { e.spentPaise += cost - cap; }
     if (!signal.aborted) await save();
   }
@@ -454,6 +460,11 @@ function handedOn(e: Errand, s: Step): Attached[] {
   if (all.length <= 4) return all;
   const rest = all.slice(3);
   return [...all.slice(0, 3), { name: "The other steps", kind: "text", text: rest.map((x) => `${x.name}: ${cutAt(x.text, Math.floor(3200 / rest.length))}`).join("\n\n") }];
+}
+
+/** Each change it asked about, once. */
+function addCards(s: Step, cards: readonly Card[]): void {
+  for (const c of cards) if (!s.cards?.some((x) => x.taskId === c.taskId)) s.cards = [...(s.cards ?? []), c];
 }
 
 /** What it changed by itself beside what it asked about: said when the cards are answered. */
