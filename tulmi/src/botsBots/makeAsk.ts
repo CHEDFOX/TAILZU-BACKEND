@@ -58,6 +58,13 @@ const FIRST = /\b(?:original|first|start|beginning)\b/i;
 const PLAIN_CHANGE = /\b(?:crop|trim|rotate|flip|mirror|straighten|upscale|sharpen|sharper|blur|blurry|brighten|brighter|darken|darker|lighten|saturate|saturated|vibrant|recolou?r|colou?ri[sz]e|retouch|warmer|cooler|vertical|horizontal|landscape|portrait|square|louder|quieter|mute|unmute|slow(?:er|\s*-?mo(?:tion)?)|slow\s+(?:it|this)\s+down|speed\s+(?:it|this)?\s*up|faster|reverse|fade|vocals?|karaoke|echo|reverb|pitch|bass|treble|black\s+and\s+white|vintage|cinematic|noir)\b|\b(?:remove|erase|replace|change|swap|clean\s+up)\b[^.?!]{0,40}\b(?:background|sky|face|hair|lighting|noise|music|voice|colou?rs?|text|logo|watermark)\b|\bcut\b[^.?!]{0,30}\b(?:seconds?|secs?|minutes?|start|end|beginning|intro|\d+:\d\d)\b|\b(?:cartoon|anime|ghibli|pixar|sketch|watercolou?r|oil\s+painting|pencil\s+drawing)\s+(?:style|version)\b|\b\d+:\d\d\b/i;
 /** Words that change the thing right here, and could mean something else further away from it. */
 const NEAR_CHANGE = /\b(?:make|turn|change|edit|fix|remove|erase|delete|replace|swap|add|put|write|cut|shorten|shorter|longer|extend|lengthen|loop|join|enlarge|bigger|smaller|zoom|resize|move|keep|start\s+(?:at|from)|end\s+(?:at|with)|less|more|without|instead|again|try|redo|give\s+(?:it|him|her|them|me))\b|\b(?:hata|nikaal|nikal|kaat|badal|laga|daal|dal|jod)\s*(?:o|do|de|dijiye|iye)?\b|\b(?:karo|kar\s*do|kar\s*de)\b/i;
+/** The song right here, not a new one: "make the song longer", "a jazz version of this song". */
+const THIS_SONG = new RegExp(String.raw`\b(?:make|turn|sing)\s+the\s+(?:song|tune|melody|beat|music|track)\s+\S|\b(?:make|turn|change|redo|remix|rework|version|cover)\b[^.?!]{0,30}\b(?:this|that|same)\s+(?:song|tune|melody|beat|music|track|gaana|gana)\b`, "i");
+/** The same in Hindi, where "is" is "this" and not the start of a question. */
+const IS_GAANE = new RegExp(String.raw`\b(?:is|iss|us)\s+(?:gaane|gane|song)\b[^.?!]{0,40}\b(?:karo|kar\s*d[oe]|${BANAO}|badl\w*|dal\w*|jod\w*|hata\w*)\b`, "i");
+const IN_SONG = String.raw`(?:chorus|verse|bridge|intro|outro|hook|lyrics|words|singer|singing|vocals?|voice|melody|tune|beat|tempo|drums?|percussion|guitars?|piano|keys|synths?|bass|flute|violins?|strings|cello|trumpet|brass|sax(?:ophone)?|tabla|dhol|sitar|harmonium|choir|instruments?)`;
+/** What is said about a song and changes it, when a song is right here. */
+const SONG_CHANGE = new RegExp(String.raw`\b(?:use|take\s+(?:out|away|off)|drop|bring\s+(?:in|up|down|out)|give\s+(?:it|the)|translate|rewrite|rephrase|lose|bump|raise|lower)\b[^.?!]{0,50}\b${IN_SONG}\b|\bsing\s+(?:it|this|that)\b|\b(?:a|an|the)\s+(?:[^\s.?!]+\s+){1,3}version\b|^\s*(?:a\s+(?:bit|little)\s+)?(?:happier|sadder|softer|slower|calmer|livelier|sweeter|heavier|more\s+\S+|less\s+\S+)\b`, "i");
 /** Something else entirely, however near a picture it is said. */
 const ELSEWHERE = /\b(?:calendar|reminder|remind|alarm|meeting|mail|email|inbox|message|whatsapp|call|to-?do|notes?|invoice|payment|pay|order|book|ticket|flight|hotel|weather|news|repo|branch|bug|code|spreadsheet|contact|routine|every\s+(?:day|week|morning|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b|\b(?:send|share|forward|post|upload|save|download|print)\b|\b(?:transcribe|transcript|summari[sz]e|summary|subtitles?|captions?|translate|dub|describe|caption|review|feedback|recipe)\b/i;
 
@@ -81,13 +88,17 @@ export function shapeIn(words: string): string | undefined {
 export function readMake(words: string, target: MakeTarget | null): MakeAsk | null {
   const all = String(words ?? "").trim();
   const w = all.replace(/\s+/g, " ");
-  if (w.length < 3 || all.length > 2000 || QUESTION.test(w)) return null;
+  if (w.length < 3 || all.length > 2000) return null;
+  const song = target?.kind === "sound" && target.near && w.length <= 600;
+  if (song && IS_GAANE.test(w)) return { do: "change", words: all };
+  if (QUESTION.test(w)) return null;
   if (target && w.length <= 80 && UNDO.test(w)) return { do: "undo", to: FIRST.test(w) ? "first" : "last" };
   const seconds = secondsIn(w);
   const long = seconds ? { seconds } : {};
   if (target?.kind === "image" && (target.near || target.sent) && MOVE.test(w)) return { do: "move", words: w, ...long };
   // A photo sent with "make a video of this" is what the video starts from.
   if (target?.sent && target.kind === "image" && FILM.some((r) => r.test(w)) && !NOT_FILM.test(w)) return { do: "move", words: w, ...long };
+  if (song && THIS_SONG.test(w) && !NOT_SONG.test(w) && !FILM.some((r) => r.test(w))) return { do: "change", words: all };
   if (!target?.sent && SONG.some((r) => r.test(w)) && !NOT_SONG.test(w) && !FILM.some((r) => r.test(w))) {
     // Written under the ask, on lines of their own: the words to sing.
     const [first = "", ...rest] = all.split("\n");
@@ -98,6 +109,7 @@ export function readMake(words: string, target: MakeTarget | null): MakeAsk | nu
     const aspect = shapeIn(w);
     return { do: "film", words: all, ...long, ...(aspect ? { aspect } : {}) };
   }
+  if (song && SONG_CHANGE.test(w)) return { do: "change", words: all };
   if (!target || w.length > 600 || ELSEWHERE.test(w)) return null;
   // A video or a recording sent with words that ask nothing about it: the words are what to do to it.
   const yes = PLAIN_CHANGE.test(w) || ((target.near || target.sent) && NEAR_CHANGE.test(w)) || (target.sent && target.kind !== "image");

@@ -26,6 +26,20 @@ export interface EditVersion {
   /** What the person said, when they said it rather than pressed it. */
   words: string;
   at: number;
+  /** A song the song model made: what it needs to change it again. */
+  song?: SongState;
+}
+
+/** How a song was made (songs.ts), as long as the sound still comes from it. */
+export interface SongState {
+  /** The file its memory is in. */
+  key: string;
+  /** What our own tools did to it since: done again after the next change. */
+  since: EditOp[];
+  /** Its sections and lyrics, as the model wrote them. */
+  plan: string;
+  /** How long it was when the model made it. */
+  seconds: number;
 }
 
 /** A provider's job that was started and not yet fetched, kept so that a server that restarts waits for it instead of paying twice. */
@@ -43,6 +57,9 @@ export interface EditJob {
   /** The half-finished work, after the edits already done. */
   key?: string;
   type?: string;
+  inside?: SongState;
+  /** Song memories put away during this go; the ones no version ends up with are thrown away. */
+  kept?: string[];
   pending?: PendingJob | null;
   /** An upload being made ready, before its first version. */
   opening?: boolean;
@@ -82,4 +99,4 @@ export interface EditRow {
 }
 
 /** What an edit works on, in memory between one edit and the next. */
-export interface Work { bytes: Buffer; type: string; seconds: number; width: number; height: number }
+export interface Work { bytes: Buffer; type: string; seconds: number; width: number; height: number; song?: SongState }

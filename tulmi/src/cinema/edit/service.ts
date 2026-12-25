@@ -21,9 +21,9 @@ import type { Table } from "../../botsBots/rows.js";
 import { contactSheet, frames } from "../ffmpeg.js";
 import { MediaError } from "../openrouter.js";
 import type { Think } from "../plan.js";
-import { changesTime, planEdit, tellOps } from "./ask.js";
+import { changesTime, movesTime, planEdit, rewordSong, tellOps } from "./ask.js";
 import { openVideo } from "./clips.js";
-import { askStudio, doEdit, EditError, filmPicture, type Desk, type Makers } from "./made.js";
+import { askStudio, doEdit, EditError, filmPicture, newSong, type Desk, type Makers } from "./made.js";
 import { measure } from "./ff.js";
 import { needsAi, readOp, type EditOp } from "./ops.js";
 import { forEye, openPicture } from "./pixels.js";
@@ -100,8 +100,10 @@ export class EditService {
     this.wait = d.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
-  /** Whether songs can be edited from the inside here (made.ts studioEdit). */
-  get studio(): boolean { return this.d.makers.studio !== null; }
+  /** Whether songs can be changed from the inside here (made.ts insideSong). */
+  get studio(): boolean { return this.d.makers.studio !== null || this.freely; }
+  /** And by saying any change at all, which the song model takes and the studio does not. */
+  private get freely(): boolean { return this.d.makers.songs.changes; }
 
   // ------------------------------------------------------------------------------------------------------------- the doors
 
@@ -217,7 +219,7 @@ export class EditService {
     if (o.ops?.length) {
       ops = [];
       for (const raw of o.ops.slice(0, 12)) {
-        const r = readOp(raw, { kind: row.kind, seconds: ops.some(changesTime) ? 36_000 : v.seconds, files: files.length, studio: this.studio });
+        const r = readOp(raw, { kind: row.kind, seconds: ops.some(changesTime) ? 36_000 : v.seconds, files: files.length, studio: this.studio, song: this.freely });
         if ("why" in r) throw new EditError(r.why);
         ops.push(r.op);
       }
@@ -337,7 +339,7 @@ export class EditService {
       const p = await planEdit(this.d.think(row.owner_id), {
         words: job.words, kind: row.kind, name: row.name, seconds: base.seconds, width: base.width, height: base.height,
         files: await Promise.all(job.files.map((_, i) => this.attached(row, job, i + 1).then((f) => ({ kind: f.kind, name: f.name, seconds: 0 })))),
-        studio: this.studio, versions: row.versions, head: row.head, look: await look(row.kind, w).catch(() => null),
+        studio: this.studio, song: this.freely, versions: row.versions, head: row.head, ...(base.song?.plan && !base.song.since.some(movesTime) ? { plan: base.song.plan } : {}), look: await look(row.kind, w).catch(() => null),
       });
       await this.spend(row, p.usd);
       if (!p.ops.length) {
@@ -351,12 +353,12 @@ export class EditService {
       await this.save(row);
     } else if (job.key) {
       const bytes = await this.d.files.get(job.key);
-      if (bytes) w = { bytes, type: job.type!, ...(await measure(bytes, job.type!)) }; else job.at = 0;
+      if (bytes) w = { bytes, type: job.type!, ...(await measure(bytes, job.type!)), ...(job.inside ? { song: job.inside } : {}) }; else job.at = 0;
     }
     const desk = this.desk(row, job);
     for (; job.at < job.ops.length;) {
       // Held to the file as it is now: an edit before may have made it shorter.
-      const r = readOp(job.ops[job.at], { kind: row.kind, seconds: w.seconds, files: job.files.length, studio: this.studio });
+      const r = readOp(job.ops[job.at], { kind: row.kind, seconds: w.seconds, files: job.files.length, studio: this.studio, song: this.freely });
       if ("why" in r) throw new EditError(r.why);
       job.ops[job.at] = r.op;
       w = await doEdit(desk, r.op, w, row.kind);
@@ -367,27 +369,22 @@ export class EditService {
         const old = job.key;
         job.key = await this.keep(row, `work-${job.at}`, w);
         job.type = w.type;
+        if (w.song) job.inside = w.song; else delete job.inside;
         await this.save(row);
         if (old && old !== job.key) await this.d.files.drop(old).catch(() => undefined);
       }
     }
-    await this.keepVersion(row, row.kind === "sound" ? await seal(w) : w, { parent: base.n, what: tellOps(job.ops), words: job.words });
+    await this.keepVersion(row, row.kind === "sound" ? await sealed(w) : w, { parent: base.n, what: tellOps(job.ops), words: job.words });
     await this.rest(row, [job.say || (job.words ? "Done." : ""), ...job.notes].filter(Boolean).join(" "), true);
   }
 
   private async sing(row: EditRow, job: EditJob): Promise<void> {
     const s = job.song!;
     const desk = this.desk(row, job);
-    let w: Work;
-    if (this.d.makers.studio) w = await askStudio(desk, { task: "song", style: s.style, ...(s.lyrics ? { lyrics: s.lyrics } : {}), instrumental: s.instrumental, seconds: s.seconds });
-    else {
-      desk.afford(0.1);
-      const made = await this.d.makers.song(s);
-      if (!made) throw new EditError("The song didn't come back. Try again in a moment.");
-      await desk.spend(made.usd);
-      w = await openSound(made);
-    }
-    await this.keepVersion(row, await seal(w), { parent: 0, what: "The song", words: s.style });
+    const studio = (): Promise<Work> => askStudio(desk, { task: "song", style: s.style, ...(s.lyrics ? { lyrics: s.lyrics } : {}), instrumental: s.instrumental, seconds: s.seconds });
+    // The song model first; where there is a music studio too, it steps in when the model can't or won't.
+    const w = !this.d.makers.studio ? await newSong(desk, s) : job.pending?.on === "studio" ? await studio() : await newSong(desk, s).catch(studio);
+    await this.keepVersion(row, await sealed(w), { parent: 0, what: "The song", words: s.style });
     await this.rest(row, "Here it is. Tell me what to change.", true);
   }
 
@@ -418,6 +415,18 @@ export class EditService {
       lend: async (b) => {
         await this.d.files.put(lent, b.bytes, b.type);
         return { url: this.d.files.link(lent), drop: () => this.d.files.drop(lent) };
+      },
+      remember: async (memory) => {
+        const key = await this.keep(row, `memory-${randomUUID().slice(0, 8)}`, { bytes: memory, type: "application/json" });
+        (job.kept ??= []).push(key);
+        await this.save(row);
+        return key;
+      },
+      recall: (key) => this.d.files.get(key),
+      reword: async (style) => {
+        const r = await rewordSong(this.d.think(row.owner_id), style);
+        await this.spend(row, r.usd);
+        return r.style;
       },
       wait: this.wait,
       now: this.now,
@@ -480,7 +489,7 @@ export class EditService {
   private async load(v: EditVersion): Promise<Work> {
     const bytes = await this.d.files.get(v.key);
     if (!bytes) throw new EditError("That version's file is gone. Go back to another one.");
-    return { bytes, type: v.type, seconds: v.seconds, width: v.width, height: v.height };
+    return { bytes, type: v.type, seconds: v.seconds, width: v.width, height: v.height, ...(v.song ? { song: v.song } : {}) };
   }
 
   private async attached(row: EditRow, job: EditJob, n: number): Promise<{ bytes: Buffer; type: string; kind: EditKind; name: string }> {
@@ -499,12 +508,13 @@ export class EditService {
   private async keepVersion(row: EditRow, w: Work, o: { parent: number; what: string; words: string }): Promise<void> {
     const n = Math.max(0, ...row.versions.map((v) => v.n)) + 1;
     const key = await this.keep(row, `v${n}`, w);
-    row.versions.push({ n, parent: o.parent, key, type: w.type, seconds: Math.round(w.seconds * 100) / 100, width: w.width, height: w.height, what: o.what, words: o.words, at: this.now() });
+    row.versions.push({ n, parent: o.parent, key, type: w.type, seconds: Math.round(w.seconds * 100) / 100, width: w.width, height: w.height, what: o.what, words: o.words, at: this.now(), ...(w.song ? { song: w.song } : {}) });
     row.head = n;
     while (row.versions.length > MAX_VERSIONS) {
       const old = row.versions.find((v) => v.n !== row.versions[0]!.n && v.n !== o.parent && v.n !== n)!;
       row.versions = row.versions.filter((v) => v !== old).map((v) => (v.parent === old.n ? { ...v, parent: old.parent } : v));
-      await this.d.files.drop(old.key).catch(() => undefined);
+      const still = new Set(editKeysOf(row));
+      for (const k of [old.key, old.song?.key]) if (k && !still.has(k)) await this.d.files.drop(k).catch(() => undefined);
     }
   }
 
@@ -518,13 +528,14 @@ export class EditService {
 
   /** The go is over: the half-finished work goes, the project is ready for the next. */
   private async rest(row: EditRow, reply: string, made = false): Promise<void> {
-    const key = row.job?.key;
+    const mine = editKeysOf(row);
     row.job = null;
     row.state = "ready";
     row.reply = reply.slice(0, 600);
     row.error = "";
     await this.save(row);
-    if (key) await this.d.files.drop(key).catch(() => undefined);
+    const still = new Set(editKeysOf(row));
+    for (const k of mine) if (!still.has(k)) await this.d.files.drop(k).catch(() => undefined);
     // Lent by a server that stopped before it could take it back.
     if (row.kind === "video") await this.d.files.drop(this.lentKey(row)).catch(() => undefined);
     if (made) await this.d.notify?.(row.owner_id, { title: "Your edit is ready", body: row.name, editId: row.id }).catch(() => undefined);
@@ -551,7 +562,11 @@ export class EditService {
 }
 
 /** Every file a project keeps, for deleting it. */
-export const editKeysOf = (row: Pick<EditRow, "versions" | "job">): string[] => [...row.versions.map((v) => v.key), row.job?.key].filter((k): k is string => !!k);
+export const editKeysOf = (row: Pick<EditRow, "versions" | "job">): string[] =>
+  [...new Set([...row.versions.flatMap((v) => [v.key, v.song?.key]), row.job?.key, ...(row.job?.kept ?? [])].filter((k): k is string => !!k))];
+
+/** A sound as the person gets it, still the song it was. */
+const sealed = async (w: Work): Promise<Work> => ({ ...(await seal(w)), ...(w.song ? { song: w.song } : {}) });
 
 const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r/g, "").trim().slice(0, max) : "");
 

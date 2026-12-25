@@ -98,6 +98,7 @@ export const OPS = {
   effect: { on: HEARD, how: "model", did: "Added a sound", needs: ["text"], time: true, amount: [0.05, 2, 0.8], tell: "text: one sound effect or ambience, from when" },
   stems: { on: HEARD, how: "model", did: "Separated the sound", needs: ["pick"], pick: ["voice", "music"], tell: "pick: voice keeps only the singing or speech; music keeps everything but the voice (karaoke)" },
   // A song made again, in part or whole.
+  song: { on: ["sound"], how: "studio", did: "Changed the song", either: ["text", "lyrics"], tell: "one change inside a song, the rest of it kept: an instrument taken out or swapped, the chorus bigger, another singer, new words in one part, a new intro; text: that one change, naming the section it is in; lyrics: the exact new words, if words change" },
   section: { on: ["sound"], how: "studio", did: "Made a part again", needs: ["from", "to"], either: ["text", "lyrics"], time: true, tell: "a stretch of a song made again in place, the rest untouched: text: how it should sound; lyrics: the words sung there" },
   cover: { on: ["sound"], how: "studio", did: "Made a new version", needs: ["text"], amount: [0.1, 1, 0.6], tell: "the same tune in another style, voice or language: text: the style; lyrics: new words if they changed; amount: 1 stays close to the original, 0.2 takes only its feel" },
   layer: { on: ["sound"], how: "studio", did: "Added a part", needs: ["pick"], pick: TRACKS, tell: `one instrument or voice added that plays along: pick: ${TRACKS.join(", ")}; text: how it should play` },
@@ -115,7 +116,7 @@ export function needsAi(op: EditOp, kind: EditKind): boolean {
   if (op.do === "music") return !op.file;
   return specOf(op.do).how !== "tool";
 }
-/** Whether it needs the music studio: the song edits, and a longer song (a longer video is a take of its own). */
+/** Whether it changes a song from the inside (songs.ts or the music studio): the song edits, and a longer song (a longer video is a take of its own). */
 export const needsStudio = (op: EditOp, kind: EditKind): boolean => specOf(op.do).how === "studio" || (op.do === "extend" && kind === "sound");
 
 const num = (v: unknown): number | null => {
@@ -149,7 +150,9 @@ export function readArea(v: unknown): Box | null {
   return box.w * box.h > 0.95 ? null : box;
 }
 
-export interface OpContext { kind: EditKind; seconds: number; files: number; studio: boolean }
+export const NO_INSIDE = "Changing a song from the inside isn't set up here yet. I can still cut it, fade it, and change its volume, speed and tone.";
+
+export interface OpContext { kind: EditKind; seconds: number; files: number; /** Songs can be changed from the inside here. */ studio: boolean; /** And by saying any change at all, which only the song model takes. */ song?: boolean }
 
 /** One edit, held to shape; or why it cannot be done, in words for the person. */
 export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: string } {
@@ -159,7 +162,8 @@ export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: stri
   const what = c.kind === "image" ? "a picture" : c.kind === "video" ? "a video" : "a sound";
   if (!spec.on.includes(c.kind)) return { why: `That edit isn't for ${what}.` };
   const op: EditOp = { do: r.do };
-  if (needsStudio(op, c.kind) && !c.studio) return { why: "Making parts of a song again needs the music studio, which isn't set up here yet." };
+  if (needsStudio(op, c.kind) && !c.studio) return { why: NO_INSIDE };
+  if (op.do === "song" && !c.song) return { why: NO_INSIDE };
 
   if (spec.time && c.kind !== "image") {
     const from = moment(r.from), to = moment(r.to);

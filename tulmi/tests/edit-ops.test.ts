@@ -35,9 +35,11 @@ describe("one edit, held to shape", () => {
     expect(why({ do: "place", file: 2 }, { files: 1 })).toMatch(/Attach/);
     expect(why({ do: "speed", amount: 1 })).toMatch(/already/);
   });
-  it("the song edits need the music studio, and a longer video does not", () => {
+  it("the song edits need a way inside the song, any change by words needs the song model, and a longer video does not", () => {
     const section = { do: "section", from: 5, to: 20, text: "brass" };
-    expect(why(section, { kind: "sound" })).toMatch(/music studio/);
+    expect(why(section, { kind: "sound" })).toMatch(/inside/);
+    expect(why({ do: "song", text: "no drums" }, { kind: "sound", studio: true })).toMatch(/inside/);
+    expect(op({ do: "song", text: "no drums" }, { kind: "sound", studio: true, song: true })).toEqual({ do: "song", text: "no drums" });
     expect(op(section, { kind: "sound", studio: true })).toEqual(section);
     expect(needsStudio({ do: "extend" }, "sound")).toBe(true);
     expect(needsStudio({ do: "extend" }, "video")).toBe(false);
@@ -70,11 +72,15 @@ describe("the plan from their words", () => {
     expect(text).not.toContain("- section:");
     expect(text).not.toContain("- crop:");
     expect(opsFor("image")).not.toContain("trim");
+    const able = planInput({ ...a, studio: true, song: true, plan: "[Chorus] 0:20", words: "louder chorus", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never);
+    expect(able).toContain("- song:");
+    expect(able).toContain("[Chorus] 0:20");
+    expect(planInput({ ...a, studio: true, words: "x", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never)).not.toContain("- song:");
   });
   it("keeps the edits that stand, says why the rest do not, and survives nonsense", () => {
     const p = readPlan({ ops: [{ do: "trim", from: 0, to: 10 }, { do: "cover", text: "jazz" }, { do: "nope" }], say: "Trimmed." }, a);
     expect(p.ops).toEqual([{ do: "trim", from: 0, to: 10 }]);
-    expect(p.left[0]).toMatch(/music studio/);
+    expect(p.left[0]).toMatch(/inside/);
     for (const bad of [null, "x", [], { ops: "all" }]) expect(readPlan(bad, a).ops).toEqual([]);
   });
 });

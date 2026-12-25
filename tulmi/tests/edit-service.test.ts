@@ -7,16 +7,19 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; });
 
-const { EditService, MAX_PROJECTS } = await import("../src/cinema/edit/service.js");
+const { EditService, editKeysOf, MAX_PROJECTS } = await import("../src/cinema/edit/service.js");
 const { MediaError } = await import("../src/cinema/openrouter.js");
+const { SongRefused } = await import("../src/cinema/edit/songs.js");
 const { MemoryTable } = await import("../src/botsBots/rows.js");
 import type { Makers } from "../src/cinema/edit/made.js";
 import type { EditDeps, Origin } from "../src/cinema/edit/service.js";
+import type { SongMaker, SongOut } from "../src/cinema/edit/songs.js";
+import type { Studio } from "../src/cinema/edit/studio.js";
 import type { EditRow } from "../src/cinema/edit/types.js";
 
 const have = spawnSync("ffmpeg", ["-version"]).status === 0;
 let dir = "";
-let pic: Buffer, blue: Buffer, clip: Buffer, green: Buffer, tone: Buffer;
+let pic: Buffer, blue: Buffer, clip: Buffer, green: Buffer, tone: Buffer, long: Buffer;
 beforeAll(() => {
   if (!have) return;
   dir = mkdtempSync(join(tmpdir(), "edit-svc-"));
@@ -27,10 +30,22 @@ beforeAll(() => {
   clip = gen("c.mp4", film("red", 4));
   green = gen("g.mp4", film("green", 2));
   tone = gen("t.mp3", ["-f", "lavfi", "-i", "sine=440:d=6"]);
+  long = gen("l.mp3", ["-f", "lavfi", "-i", "sine=440:d=24"]);
 }, 60_000);
 afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
 const ME = "u1";
+/** A song model: hands back `sound` with a memory when it can change songs, and keeps what it was asked. */
+function maker(o: { sound?: () => Buffer; changes?: boolean; refuse?: (n: number) => "voice" | "words" | null; seen?: unknown[] } = {}): SongMaker {
+  let n = 0;
+  const out = async (what: unknown): Promise<SongOut> => {
+    o.seen?.push(what);
+    const no = o.refuse?.(++n);
+    if (no) throw new SongRefused(no);
+    return { bytes: (o.sound ?? (() => tone))(), type: "audio/mpeg", usd: 0.1, plan: "[Chorus] 0:02 to 0:04", memory: o.changes ? Buffer.from(`memory ${o.seen?.length ?? 0}`) : null };
+  };
+  return { changes: o.changes === true, make: (x) => out(x), change: (x) => out({ ask: x.ask, ...(x.memory ? { memory: x.memory.toString() } : {}), ...(x.sound ? { sound: x.sound.type } : {}) }) };
+}
 function desk(o: { plan?: unknown; makers?: Partial<Makers>; ai?: boolean; maxPaise?: number; table?: InstanceType<typeof MemoryTable<EditRow>>; store?: Map<string, Buffer> } = {}) {
   const table = o.table ?? new MemoryTable<EditRow>();
   const store = o.store ?? new Map<string, Buffer>();
@@ -38,7 +53,7 @@ function desk(o: { plan?: unknown; makers?: Partial<Makers>; ai?: boolean; maxPa
   const none = async (): Promise<never> => { throw new Error("not asked for in this test"); };
   const makers = {
     picture: none, cutout: none, editors: async () => [], animators: async () => [], enlarger: async () => null, startClip: none, clip: none, fetchClip: none,
-    music: async () => null, effect: async () => null, voice: none, separate: none, song: async () => null, studio: null, ...o.makers,
+    music: async () => null, effect: async () => null, voice: none, separate: none, songs: maker(), studio: null, ...o.makers,
   } as Makers;
   const things: Record<string, () => Origin> = {
     "picture:p1": () => ({ key: "k/p1", bytes: pic, type: "image/png", kind: "image", name: "A red card", ours: true }),
@@ -189,16 +204,18 @@ describe.skipIf(!have)("the edit desk", () => {
     expect(started).toBe(0);
   });
 
-  it("makes a song, with the music studio where there is one, and then edits it from the inside", async () => {
-    const plain = desk({ makers: { song: async () => ({ bytes: tone, type: "audio/mpeg", usd: 0.08 }) } });
+  it("makes a song, and with a music studio changes it from the inside there", async () => {
+    const plain = desk();
     const a = await plain.s.song(ME, { words: "a birthday song" });
     expect(a.state).toBe("working");
     await plain.s.settled();
     expect(await plain.s.get(ME, a.id)).toMatchObject({ kind: "sound", head: 1, state: "ready", name: "a birthday song" });
-    await expect(plain.s.change(ME, a.id, { ops: [{ do: "section", from: 1, to: 5, text: "brass" }] })).rejects.toThrow(/music studio/);
+    expect(plain.s.studio).toBe(false);
+    await expect(plain.s.change(ME, a.id, { ops: [{ do: "section", from: 1, to: 5, text: "brass" }] })).rejects.toThrow(/inside/);
 
     const tasks: string[] = [];
-    const d = desk({ makers: { studio: { start: async (x) => { tasks.push(x.task); return "t1"; }, state: async () => ({ status: "done", path: "p" }), fetch: async () => ({ bytes: tone, type: "audio/mpeg" }) } } });
+    const studio: Studio = { start: async (x) => { tasks.push(x.task); return "t1"; }, state: async () => ({ status: "done", path: "p" }), fetch: async () => ({ bytes: tone, type: "audio/mpeg" }) };
+    const d = desk({ makers: { studio } });
     const b = await d.s.song(ME, { words: "", lyrics: "[Verse]\nHello there" });
     expect(b.name).toBe("Hello there");
     await d.s.settled();
@@ -207,8 +224,99 @@ describe.skipIf(!have)("the edit desk", () => {
     const r = (await d.s.get(ME, b.id))!;
     expect(r).toMatchObject({ head: 2, error: "" });
     expect(r.versions[1]!.seconds).toBeCloseTo(6, 0);
-    expect(tasks).toEqual(["song", "section"]);
-    expect(d.charged).toEqual([]);
+    expect(tasks).toEqual(["section"]);
+
+    // Where the song model won't, the studio makes the song too.
+    const e = desk({ makers: { studio, songs: maker({ refuse: () => "words" }) } });
+    const c = await e.s.song(ME, { words: "a hymn" });
+    await e.s.settled();
+    expect(await e.s.get(ME, c.id)).toMatchObject({ head: 1, error: "" });
+    expect(tasks).toEqual(["section", "song"]);
+  });
+
+  const inside = async (o: { refuse?: (n: number) => "voice" | "words" | null; plan?: unknown } = {}) => {
+    const seen: unknown[] = [];
+    const d = desk({ makers: { songs: maker({ changes: true, seen, ...(o.refuse ? { refuse: o.refuse } : {}) }) }, ...(o.plan ? { plan: o.plan } : {}) });
+    const { id } = await d.s.song(ME, { words: "a birthday song" });
+    await d.s.settled();
+    const go = async (...ops: unknown[]): Promise<EditRow> => { await d.s.change(ME, id, { ops }); await d.s.settled(); return (await d.s.get(ME, id))!; };
+    return { ...d, id, seen, go };
+  };
+  const files = (d: { store: Map<string, Buffer> }, r: EditRow): void => expect([...d.store.keys()].sort()).toEqual(editKeysOf(r).sort());
+
+  it("a song is changed from how it was made, and what the tools did since is done again", async () => {
+    const d = await inside();
+    let r = await d.go({ do: "fade", pick: "out", amount: 1 }, { do: "volume", amount: 0.5 });
+    expect(r.versions[1]!.song).toMatchObject({ key: r.versions[0]!.song!.key, since: [{ do: "fade" }, { do: "volume" }] });
+    expect(d.seen).toHaveLength(1);
+    r = await d.go({ do: "song", text: "add a flute" });
+    expect(r).toMatchObject({ head: 3, error: "" });
+    expect(d.seen[1]).toEqual({ ask: "add a flute. Keep everything else in the song exactly as it is.", memory: "memory 1" });
+    expect(r.versions[2]!.song!.since).toHaveLength(2);
+    expect(r.versions[2]!.song!.key).not.toBe(r.versions[0]!.song!.key);
+    // From an older version, its own memory.
+    await d.s.use(ME, d.id, 1);
+    r = await d.go({ do: "layer", pick: "drums" });
+    expect(d.seen[2]).toMatchObject({ memory: "memory 1" });
+    expect(d.charged).toEqual([0.1, 0.1, 0.1]);
+    files(d, r);
+    await d.s.forAccountDelete(ME);
+    expect(d.store.size).toBe(0);
+  });
+
+  it("a part can't be found by its time once the song was cut, but the end can go on", async () => {
+    const d = await inside();
+    let r = await d.go({ do: "remove", from: 0, to: 2 }, { do: "section", from: 1, to: 3, text: "brass" });
+    expect(r).toMatchObject({ head: 1, error: expect.stringMatching(/Undo/) });
+    files(d, r);
+    expect(d.seen).toHaveLength(1);
+    r = await d.go({ do: "remove", from: 0, to: 2 }, { do: "song", text: "no drums" });
+    expect(r.versions[1]!.seconds).toBeCloseTo(4, 0);
+    await d.s.use(ME, d.id, 1);
+    // Cut at the end only: the model still has the rest, so less is asked for, and the old end is not cut again.
+    r = await d.go({ do: "trim", from: 0, to: 4 }, { do: "extend", amount: 20 });
+    expect(d.seen.at(-1)).toMatchObject({ ask: expect.stringMatching(/by 18 seconds/) });
+    expect(r.versions.at(-1)!.song!.since).toEqual([]);
+    expect(r.versions.at(-1)!.seconds).toBeCloseTo(6, 0);
+  });
+
+  it("their own recording goes as it is, and one with singing in it is refused in words and not paid for", async () => {
+    const seen: unknown[] = [];
+    let no: "voice" | null = null;
+    const d = desk({ makers: { songs: maker({ changes: true, seen, refuse: () => no }) } });
+    const { id } = await d.s.open(ME, "upload", "s1");
+    await d.s.settled();
+    await d.s.change(ME, id, { ops: [{ do: "band", text: "rock" }] });
+    await d.s.settled();
+    expect(seen).toEqual([{ ask: expect.stringMatching(/full arrangement/), sound: "audio/mpeg" }]);
+    expect((await d.s.get(ME, id))!.versions[1]!.song).toBeDefined();
+    await d.s.use(ME, id, 1);
+    no = "voice";
+    await d.s.change(ME, id, { ops: [{ do: "band", text: "rock" }] });
+    await d.s.settled();
+    expect(await d.s.get(ME, id)).toMatchObject({ head: 1, error: expect.stringMatching(/singing in it/) });
+    expect(d.charged).toEqual([0.1]);
+  });
+
+  it("an artist's name is said another way once; the reader is told how the song goes", async () => {
+    const d = await inside({ refuse: (n) => (n === 1 ? "words" : null), plan: { style: "a soft Hindi ballad" } });
+    expect(d.seen[1]).toMatchObject({ style: "a soft Hindi ballad" });
+    expect(await d.s.get(ME, d.id)).toMatchObject({ head: 1, error: "" });
+    await d.s.change(ME, d.id, { words: "make the chorus louder" });
+    await d.s.settled();
+    expect(d.said.at(-1)).toContain("[Chorus] 0:02 to 0:04");
+    const no = await inside({ refuse: () => "words", plan: { style: "still no" } });
+    expect(await no.s.get(ME, no.id)).toMatchObject({ head: 0, error: expect.stringMatching(/instead of naming an artist/) });
+    expect(no.seen).toHaveLength(2);
+  });
+
+  it("a short song is cut to the length asked for, and still changes whole", async () => {
+    const d = desk({ makers: { songs: maker({ changes: true, sound: () => long }) } });
+    const { id } = await d.s.song(ME, { words: "a jingle", seconds: 15 });
+    await d.s.settled();
+    const r = (await d.s.get(ME, id))!;
+    expect(r.versions[0]!.seconds).toBeCloseTo(15, 0);
+    expect(r.versions[0]!.song).toMatchObject({ seconds: expect.closeTo(24, 0), since: [{ do: "trim" }, { do: "fade" }] });
   });
 
   it("a file that can't be read says so and can be tried again; an attached file goes in", async () => {

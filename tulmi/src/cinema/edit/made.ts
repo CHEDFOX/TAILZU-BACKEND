@@ -12,9 +12,12 @@ import { frames } from "../ffmpeg.js";
 import { MediaError } from "../openrouter.js";
 import type { Aspect } from "../types.js";
 import { append, clipEdit, openVideo, patch, stretch } from "./clips.js";
-import { needsAi, needsStudio, type EditOp } from "./ops.js";
+import { movesTime } from "./ask.js";
+import { needsAi, needsStudio, NO_INSIDE, readOp, type EditOp } from "./ops.js";
 import { canvas, cutBy, forModel, isPixelEdit, layBack, marked, padTo, pixelEdit, ratioOf, readCutout } from "./pixels.js";
 import { lay, lengthen, openSound, seal, silence, soundEdit, splice, underVideo } from "./sounds.js";
+import { changeWords, SONG_MAX, type SongAsk } from "./songWords.js";
+import { SONG_USD, SongRefused, type SongChange, type SongMaker, type SongOut } from "./songs.js";
 import { MAX_SECTION_SECONDS, MAX_SONG_SECONDS, MIN_SECTION_SECONDS, type Studio, type StudioAsk } from "./studio.js";
 import type { EditKind, PendingJob, Work } from "./types.js";
 
@@ -46,7 +49,8 @@ export interface Makers {
   effect(text: string, seconds: number): Promise<Paid | null>;
   voice(text: string, who: "woman" | "man"): Promise<Paid>;
   separate(mp3: Buffer, seconds: number): Promise<{ voice: Buffer; others: Buffer[]; usd: number }>;
-  song(o: { style: string; lyrics?: string; instrumental?: boolean; seconds: number }): Promise<Paid | null>;
+  /** The song model: every song is made there, and changed there where it can be. */
+  songs: SongMaker;
   studio: Studio | null;
 }
 
@@ -63,6 +67,11 @@ export interface Desk {
   hold(p: PendingJob | null): Promise<void>;
   /** A short-lived signed address of ours for some bytes, for a model that only takes an address. Gone when `drop` is called. */
   lend(b: Bytes): Promise<{ url: string; drop(): Promise<void> }>;
+  /** A song's memory put away in a file of its project, and read back. */
+  remember(memory: Buffer): Promise<string>;
+  recall(key: string): Promise<Buffer | null>;
+  /** The person's words for a song said again without the artist or the known song in them; null when that leaves nothing new. */
+  reword(style: string): Promise<string | null>;
   wait(ms: number): Promise<void>;
   now(): number;
 }
@@ -80,7 +89,7 @@ const VOICE_USD = 0.03;
 
 /** One edit of one file. */
 export async function doEdit(d: Desk, op: EditOp, w: Work, kind: EditKind): Promise<Work> {
-  if (needsStudio(op, kind)) return studioEdit(d, op, w);
+  if (needsStudio(op, kind)) return insideSong(d, op, w);
   if (needsAi(op, kind)) {
     if (kind === "image") return pictureEdit(d, op, w);
     if (kind === "video" && (op.do === "change" || op.do === "erase")) return changeClip(d, op, w);
@@ -104,7 +113,11 @@ async function fileOf(d: Desk, op: EditOp, kinds: readonly EditKind[]): Promise<
 // --------------------------------------------------------------------------------------------------------------------- the sound
 
 async function onSound(d: Desk, op: EditOp, w: Work, kind: EditKind): Promise<Work> {
-  if (kind === "sound") return soundOnce(d, op, w, true);
+  if (kind === "sound") {
+    const out = await soundOnce(d, op, w, true);
+    // A song stays one the model can change while all that was done to it since can simply be done again.
+    return w.song && !needsAi(op, kind) && !op.file && w.song.since.length < 20 ? { ...out, song: { ...w.song, since: [...w.song.since, op] } } : out;
+  }
   if (op.do === "volume" && op.amount === 0 && op.from === undefined && op.to === undefined) return underVideo(w, null);
   // A silent video can be given a sound, but there is nothing in it to change.
   const adds = op.do === "music" || op.do === "voice" || op.do === "effect";
@@ -352,9 +365,78 @@ async function enlargeClip(d: Desk, op: EditOp, w: Work): Promise<Work> {
 
 // ---------------------------------------------------------------------------------------------------------------------- the song
 
+const VOICE_NO = "There is singing in it, and I can only change the inside of a song with singing when I made it here. I can still cut it, fade it, take the voice out, or change its volume, speed and tone.";
+const WORDS_NO = "The song model wouldn't make that. Describe the style instead of naming an artist or a song, and use words of your own.";
+
+async function songOut(d: Desk, ask: () => Promise<SongOut>): Promise<Work> {
+  d.afford(SONG_USD);
+  const r = await ask().catch((err: unknown) => { throw err instanceof SongRefused ? new EditError(err.why === "voice" ? VOICE_NO : WORDS_NO, 422) : err; });
+  await d.spend(r.usd);
+  const w = await openSound(r);
+  return r.memory ? { ...w, song: { key: await d.remember(r.memory), since: [], plan: r.plan, seconds: w.seconds } } : w;
+}
+
+/** What our own tools did, done again to a song that was just changed. */
+async function again(w: Work, since: readonly EditOp[]): Promise<Work> {
+  let out = w;
+  for (const op of since) {
+    const r = readOp(op, { kind: "sound", seconds: out.seconds, files: 0, studio: false });
+    if ("op" in r) out = await soundEdit(r.op, out);
+  }
+  return w.song ? { ...out, song: { ...w.song, since: [...since] } } : out;
+}
+
+/** A new song from words. A short one is cut from the shortest the model makes, and faded out. */
+export async function newSong(d: Desk, o: SongAsk): Promise<Work> {
+  const make = (s: SongAsk): Promise<Work> => songOut(d, () => d.makers.songs.make(s));
+  let w: Work;
+  try { w = await make(o); } catch (err) {
+    // An artist's name or a known song in what they said: the same wish without it, once.
+    const style = err instanceof EditError && err.status === 422 ? await d.reword(o.style) : null;
+    if (!style) throw err;
+    w = await make({ ...o, style });
+  }
+  if (o.seconds >= 45 || w.seconds <= o.seconds + 3) return w;
+  return again(w, [{ do: "trim", from: 0, to: o.seconds }, { do: "fade", pick: "out", amount: 2 }]);
+}
+
+/**
+ * A change inside a song. One the song model made goes back to it as it was made, sung or not, and what our tools did since is done again
+ * to what comes back. Any other goes to the music studio where there is one, and else to the song model as a recording, which it takes
+ * only when nobody sings in it.
+ */
+async function insideSong(d: Desk, op: EditOp, w: Work): Promise<Work> {
+  const songs = d.makers.songs.changes ? d.makers.songs : null;
+  const studio = d.makers.studio && op.do !== "song";
+  // A change the studio was already doing when the server stopped is waited for there.
+  if (studio && d.pending()?.on === "studio") return studioEdit(d, op, w);
+  const total = w.seconds + (op.amount ?? 30);
+  const ask = async (o: Omit<SongChange, "ask">, seconds = w.seconds): Promise<Work> => {
+    if (op.do === "extend" && total > SONG_MAX + 5) throw new EditError(`A song can be up to ${SONG_MAX / 60} minutes long.`);
+    // One whose end was cut off is still whole at the model: only what is missing past that is asked for.
+    const words = op.do === "extend" ? { ...op, amount: Math.max(5, total - seconds) } : op;
+    return songOut(d, () => songs!.change({ ask: changeWords(words, seconds), ...o }));
+  };
+  if (songs && w.song) {
+    const { key, seconds } = w.song;
+    // A longer one has a new end: what was cut or faded at the old one is not done again.
+    const since = op.do === "extend" ? w.song.since.filter((x) => !(x.do === "trim" && !x.from) && !(x.do === "fade" && x.pick === "out")) : w.song.since;
+    // Its times are the model's own only while nothing before them was cut, stretched or turned round since.
+    const lost = since.some(movesTime) && (op.do === "section" || op.do === "extend");
+    const memory = lost ? null : await d.recall(key);
+    if (memory) return again(await ask({ memory }, seconds), since);
+    if (lost && !studio) throw new EditError("It was cut or sped up after it was made, so that part can't be found in the song any more. Go back to before that with Undo, change the part, then cut it again.");
+  }
+  if (studio) return studioEdit(d, op, w);
+  if (!songs) throw new EditError(NO_INSIDE, 503);
+  if (w.seconds < 3 || w.seconds > SONG_MAX + 5) throw new EditError(`I can change the inside of a song of up to ${SONG_MAX / 60} minutes; trim it first.`);
+  const mp3 = await seal(w);
+  return ask({ sound: { bytes: mp3.bytes, type: mp3.type } });
+}
+
 export async function askStudio(d: Desk, a: StudioAsk): Promise<Work> {
   const s = d.makers.studio;
-  if (!s) throw new EditError("Making parts of a song again needs the music studio, which isn't set up here yet.", 503);
+  if (!s) throw new EditError("The music studio isn't set up here.", 503);
   const had = d.pending();
   let id = had?.on === "studio" ? had.id : "";
   if (!id) {
@@ -404,11 +486,13 @@ async function studioEdit(d: Desk, op: EditOp, w: Work): Promise<Work> {
   return (await alreadyIn(w, made)) ? made : lay(w, made, { from: 0, volume: 0.9 });
 }
 
-/** Whether one sound is already heard inside another: their waves move together, not only their loudness. */
-export async function alreadyIn(a: Work, b: Work): Promise<boolean> {
+/** How far two sounds' waves move together, not only their loudness: 1 is the same sound, 0 another one. */
+export async function sameWave(a: Work, b: Work): Promise<number> {
   const [x, y] = await Promise.all([pcm(a.bytes, "flac", 4000), pcm(b.bytes, "flac", 4000)]);
   const n = Math.min(x.length, y.length);
   let xy = 0, xx = 0, yy = 0;
   for (let i = 0; i < n; i++) { xy += x[i]! * y[i]!; xx += x[i]! * x[i]!; yy += y[i]! * y[i]!; }
-  return xx > 0 && yy > 0 && xy / Math.sqrt(xx * yy) > 0.35;
+  return xx > 0 && yy > 0 ? xy / Math.sqrt(xx * yy) : 0;
 }
+/** Whether one sound is already heard inside another. */
+export const alreadyIn = async (a: Work, b: Work): Promise<boolean> => (await sameWave(a, b)) > 0.35;

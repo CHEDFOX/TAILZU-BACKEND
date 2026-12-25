@@ -23,6 +23,9 @@ export interface PlanAsk {
   /** What is attached, in order: each one's kind and name. */
   files: { kind: EditKind; name: string; seconds: number }[];
   studio: boolean;
+  song?: boolean;
+  /** A song's sections and lyrics, where the model that made it wrote them down. */
+  plan?: string;
   /** The versions so far, oldest first, and which is shown. */
   versions: readonly EditVersion[];
   head: number;
@@ -35,8 +38,8 @@ export interface Plan { ops: EditOp[]; say: string; ask: string; left: string[] 
 const fence = (s: string): string => s.replace(/<\/?data>/gi, "").trim();
 
 /** The edits this file can have, a line each: what the reader chooses from. */
-export function menu(kind: EditKind, studio: boolean): string {
-  return opsFor(kind).filter((k) => studio || !needsStudio({ do: k }, kind)).map((k) => `- ${k}: ${specOf(k).tell}`).join("\n");
+export function menu(kind: EditKind, studio: boolean, song = false): string {
+  return opsFor(kind).filter((k) => (studio || !needsStudio({ do: k }, kind)) && (song || k !== "song")).map((k) => `- ${k}: ${specOf(k).tell}`).join("\n");
 }
 
 export function planInput(a: PlanAsk): string {
@@ -46,27 +49,30 @@ export function planInput(a: PlanAsk): string {
     `The file: ${what}.`,
     a.look?.times.length ? `The sheet shows its frames left to right, top to bottom, at ${a.look.times.map((t) => `${t.toFixed(1)}s`).join(", ")}.` : "",
     a.files.length ? `Attached: ${a.files.map((f, i) => `file ${i + 1}, a ${f.kind === "image" ? "picture" : f.kind}${f.seconds ? ` of ${f.seconds.toFixed(0)} seconds` : ""}`).join("; ")}.` : "Nothing is attached.",
-    `Edits there are:\n${menu(a.kind, a.studio)}`,
+    `Edits there are:\n${menu(a.kind, a.studio, a.song)}`,
     a.kind === "sound" && !a.studio ? "Making a part of a song again, a new version of it, more of it or added instruments are not available here: say so plainly if that is what they want." : "",
+    a.plan ? `How the song goes:\n<data>\n${fence(a.plan).slice(0, 3000)}\n</data>` : "",
     past ? `Done to it before:\n${fence(past)}` : "",
     `<data>\nIts name: ${fence(a.name)}\nThey say: ${fence(a.words)}\n</data>`,
   ].filter(Boolean).join("\n\n");
 }
 
 /** The reader's answer, held to shape. An edit that cannot be is left out and said. */
-export function readPlan(json: unknown, a: Pick<PlanAsk, "kind" | "seconds" | "files" | "studio">): Plan {
+export function readPlan(json: unknown, a: Pick<PlanAsk, "kind" | "seconds" | "files" | "studio" | "song">): Plan {
   const j = (json && typeof json === "object" ? json : {}) as { ops?: unknown; say?: unknown; ask?: unknown };
   const line = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const ops: EditOp[] = [];
   const left: string[] = [];
   for (const raw of Array.isArray(j.ops) ? j.ops.slice(0, MAX_OPS) : []) {
     // Times are checked against the file as it will be then (service.ts): what is cut before changes them.
-    const r = readOp(raw, { kind: a.kind, seconds: ops.some(changesTime) ? 36_000 : a.seconds, files: a.files.length, studio: a.studio });
+    const r = readOp(raw, { kind: a.kind, seconds: ops.some(changesTime) ? 36_000 : a.seconds, files: a.files.length, studio: a.studio, song: a.song === true });
     if ("op" in r) ops.push(r.op); else if (!left.includes(r.why)) left.push(r.why);
   }
   return { ops, say: line(j.say, 280), ask: line(j.ask, 280), left };
 }
 export const changesTime = (op: EditOp): boolean => ["trim", "remove", "speed", "join", "extend"].includes(op.do);
+/** Whether what is heard at a time is no longer what was there before. Cutting only the end moves nothing. */
+export const movesTime = (op: EditOp): boolean => op.do === "reverse" || (changesTime(op) && !(op.do === "trim" && !op.from));
 
 export async function planEdit(think: Think, a: PlanAsk): Promise<Plan & { usd: number }> {
   const text = planInput(a);
@@ -83,3 +89,16 @@ export async function planEdit(think: Think, a: PlanAsk): Promise<Plan & { usd: 
 
 /** What was done, for the versions list, when the reader did not say. */
 export const tellOps = (ops: readonly EditOp[]): string => ops.map(tellOp).join(", ").slice(0, 200);
+
+export const REWORD_CAP_PAISE = 30;
+
+/** Their words for a song with any artist, singer, band, film or known song in them turned into what it sounds like (role cinema_song_words). */
+export async function rewordSong(think: Think, style: string): Promise<{ style: string | null; usd: number }> {
+  const r = await think({ purpose: "cinema.song.words", tier: "cheap", role: "cinema_song_words", user: `<data>\n${fence(style)}\n</data>`, maxTokens: 500, capPaise: REWORD_CAP_PAISE });
+  return { style: readReword(r.json, style), usd: r.usd ?? 0 };
+}
+export function readReword(json: unknown, was: string): string | null {
+  const v = (json as { style?: unknown } | null)?.style;
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 600) : "";
+  return s && s.toLowerCase() !== was.trim().toLowerCase() ? s : null;
+}

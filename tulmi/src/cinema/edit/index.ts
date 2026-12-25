@@ -6,6 +6,7 @@
  *   ops.ts       every edit there is and what each needs (pure)
  *   ask.ts       what the person said, read into edits (a model)
  *   pixels.ts, clips.ts, sounds.ts   the tools: pictures, video, sound (ffmpeg; ff.ts runs it)
+ *   songs.ts     the song model (Lyria 4): songs made, and changed from the inside; songWords.ts is what it is told
  *   studio.ts    the music studio: ACE-Step on a machine of the owner's own
  *   made.ts      one edit done: tools, or a model's work put into the person's own file
  *   service.ts   EditService: projects, versions, changes in the background, resumable
@@ -37,6 +38,7 @@ import { cinemaStore } from "../store.js";
 import { ASPECTS, CINEMA_SLUG, type ShotCard } from "../types.js";
 import { nearShape, type Makers } from "./made.js";
 import { EditError, EditService, type Origin } from "./service.js";
+import { songsFromConfig, type SongMaker } from "./songs.js";
 import { studioFromConfig } from "./studio.js";
 import type { EditKind, EditRow } from "./types.js";
 
@@ -97,7 +99,7 @@ export function realMakers(): Makers {
     fetchClip: fetchVideo,
     music: async (text, seconds) => mp3(await makeMusic(text, seconds)),
     effect: async (text, seconds) => mp3(await makeSound(text, seconds)),
-    song: async (o) => mp3(await makeSong(o)),
+    songs: shortOnes(songsFromConfig()),
     async voice(text, who) {
       const v = await synthesize({ text, voice: VOICE[who], format: "mp3" });
       return { bytes: v.audio, type: "audio/mpeg", usd: v.usd ?? 0 };
@@ -109,6 +111,14 @@ export function realMakers(): Makers {
     },
   };
 }
+/** A tune of half a minute is made by the cheaper model, where it could not be changed afterwards anyway. */
+const shortOnes = (songs: SongMaker): SongMaker => ({
+  ...songs,
+  async make(o) {
+    const r = o.seconds <= 30 && !songs.changes ? await makeSong(o) : null;
+    return r ? { ...r, type: "audio/mpeg", plan: "", memory: null } : songs.make(o);
+  },
+});
 const mp3 = (r: { bytes: Buffer; usd: number } | null) => (r ? { ...r, type: "audio/mpeg" } : null);
 
 const KINDS: Record<string, EditKind> = { image: "image", video: "video", audio: "sound" };

@@ -108,3 +108,20 @@ describe("what the words are about", () => {
     expect([shapeIn("for my whatsapp status"), shapeIn("4:5 please"), shapeIn("a video")]).toEqual(["9:16", "4:5", undefined]);
   });
 });
+
+describe("a song right here", () => {
+  const near = { from: "edit" as const, id: "s1", kind: "sound" as const, sent: false, near: true };
+  it("is changed by what is said about it, however it is put", () => {
+    for (const t of ["make the song longer", "make a jazz version of this song", "take out the guitar", "sing it in Hindi", "use a female singer", "translate the lyrics to Hindi", "a happier version", "more energetic", "make the chorus louder and add a flute", "gaane mein flute add karo", "is gaane ko slow karo"])
+      expect(readMake(t, near), t).toEqual({ do: "change", words: t });
+  });
+  it("is left alone by a new song, a question, or words about something else", () => {
+    expect(readMake("make another song about rain", near)?.do).toBe("song");
+    expect(readMake("make a song about the music of rain", near)?.do).toBe("song");
+    for (const t of ["I like the chorus", "what does the chorus say?", "I love this song", "play this song", "thanks, that song is lovely", "I want to learn guitar", "I need a new guitar", "send this song to mom"]) expect(readMake(t, near), t).toBeNull();
+    for (const t of ["take out the guitar", "use a female singer"]) {
+      expect(readMake(t, { ...near, near: false }), t).toBeNull();
+      expect(readMake(t, { ...near, kind: "image" }), t).toBeNull();
+    }
+  });
+});

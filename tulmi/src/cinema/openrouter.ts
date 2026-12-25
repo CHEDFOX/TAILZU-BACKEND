@@ -307,8 +307,8 @@ export function makeMusic(prompt: string, seconds: number): Promise<{ bytes: Buf
   return soundOut(model, `Instrumental film score, no vocals, about ${Math.round(seconds)} seconds: ${prompt}`, 0.04);
 }
 
-/** A song made from words: sung (their own lyrics, or ones that suit it) or instrumental. Null when none came back. */
+/** A short song or tune of about thirty seconds, from words. Longer ones, and ones to be changed afterwards, are the song model's (edit/songs.ts). */
 export function makeSong(o: { style: string; lyrics?: string; instrumental?: boolean; seconds: number }): Promise<{ bytes: Buffer; usd: number } | null> {
   const how = o.instrumental ? "An instrumental piece, no vocals." : o.lyrics ? `A finished song with a singer. Sing exactly these lyrics:\n${o.lyrics}\n` : "A finished song with a singer and lyrics that suit it.";
-  return soundOut(o.seconds > 30 ? "google/lyria-3-pro-preview" : "google/lyria-3-clip-preview", `${how} About ${Math.round(o.seconds)} seconds. Style: ${o.style}`, 0.08);
+  return soundOut("google/lyria-3-clip-preview", `${how} About ${Math.round(o.seconds)} seconds. Style: ${o.style}`, 0.04);
 }
