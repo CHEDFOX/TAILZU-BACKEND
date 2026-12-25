@@ -13,6 +13,7 @@
  *
  * Nothing here reads a model. The calls go through `post`, the route's app.inject as the person (routes/ask/agent.ts).
  */
+import { builtinBrief } from "../bots/door.js";
 import { fenced } from "./prompt.js";
 
 /** One of their bots, as the planner is shown it. */
@@ -43,22 +44,29 @@ export interface BotDoor {
 
 export interface BotDoorDeps {
   /** The person's bots (bots platform `list`). */
-  bots(): Promise<Array<{ slug: string; name: string; purpose?: string }>>;
+  bots(): Promise<Array<{ slug: string; name: string; purpose?: string; /** False for one they made, whatever its slug. */ builtin?: boolean; brief?: { for: string; not?: string } }>>;
   /** A request to this server as the person. */
   post(method: "GET" | "POST", url: string, body?: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
+  /** Their offset from UTC in minutes, when the device said it: "tomorrow at 9" is then theirs. */
+  tz?: number;
+  /** Asked from a private window: nothing of it is written into the Talk. */
+  privateWindow?: boolean;
   /** How long a bot may take before Ask stops waiting (its answer still lands in X0 Bot). */
   waitMs?: number;
 }
 
-/** What each of X0 Bot's own bots is handed, in the planner's words. Keylessbord is voice typing, never handed a task. */
-const OWN: Readonly<Record<string, string>> = {
-  plan: "reminders, to-dos, plans and events for their own day (X0 Bot's calendar and to-dos)",
-  travel: "trips: plans, flights, stays, what to see",
-  code: "their code on GitHub: fix, build, test, bring in a repo, open a pull request",
-  talk: "questions, ideas and writing, when they ask for Talk",
+/** What a brief leaves out that a task from the screen needs: whose calendar it is, and that a repo is no step of theirs. */
+const ALSO: Readonly<Record<string, string>> = {
+  plan: " (in X0 Bot's own calendar and to-dos)",
+  code: " (a repo of theirs on GitHub is brought in by itself)",
 };
+/** Keylessbord is voice typing, never handed a task. */
 const NEVER_HANDED = new Set(["keybot"]);
-const BOTS_SHOWN = 12;
+/** The built-ins (nine at most) and the first of their own: at twelve, a person's third bot was never offered. */
+const BOTS_SHOWN = 16;
+const DOES_MAX = 420;
+/** Links named to the planner, so it can say what is there or open one it was asked to. */
+const LINKS_SHOWN = 3;
 const ANSWER_MAX = 3000;
 const WAIT_MS = 90_000;
 
@@ -72,12 +80,43 @@ const names = (said: string, name: string) => {
   return s.includes(` ${n} `) || (n.replace(/ /g, "").length >= 6 && s.replace(/ /g, "").includes(n.replace(/ /g, "")));
 };
 
+/**
+ * WHAT A BOT IS FOR, AND WHAT IT IS NOT: the same brief Xobe's own picker reads (bots/door.ts), with only what is switched on. Ask had
+ * four lines of its own and a cut purpose for the rest, so it never knew that Kutt makes pictures or that Sribbu reads their mail.
+ */
+function doesOf(b: { slug: string; purpose?: string; builtin?: boolean; brief?: { for: string; not?: string } }): string {
+  const own = b.builtin === false;
+  const brief = own ? b.brief : builtinBrief(b.slug) ?? b.brief;
+  if (!brief) return clip((b.purpose ?? "").trim() || "their own bot", 160);
+  return clip(`${brief.for}${own ? "" : ALSO[b.slug] ?? ""}.${brief.not ? ` Not for: ${brief.not}.` : ""}`.replace(/\s+/g, " "), DOES_MAX);
+}
+
+/** What the answer holds besides its words, said in words: heard and not read, Ask's answer lost all of it. */
+function leftIn(b: { answer?: unknown; result?: unknown; shell?: { kept?: unknown } }): string[] {
+  const a = (b.answer && typeof b.answer === "object" ? b.answer : {}) as { images?: unknown; artifacts?: unknown; opens?: unknown; finds?: unknown; show?: unknown };
+  const count = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+  const there = b.shell?.kept === true;
+  const where = there ? ": it is in X0 Bot's Talk" : "";
+  const pictures = count(a.images), pages = count(a.artifacts) + count((b.result as { artifacts?: unknown } | undefined)?.artifacts);
+  const links = (Array.isArray(a.opens) ? a.opens : []).filter((o): o is { label: string; url: string } => !!o && typeof (o as { url?: unknown }).url === "string" && typeof (o as { label?: unknown }).label === "string").slice(0, LINKS_SHOWN);
+  const web = links.filter((l) => /^https:\/\//i.test(l.url) && l.url.length <= 300), other = links.filter((l) => !web.includes(l));
+  return [
+    ...(pictures ? [pictures === 1 ? `It made a picture${where}.` : `It made ${pictures} pictures${there ? ": they are in X0 Bot's Talk" : ""}.`] : []),
+    // Talk's thread shows no page, only the words beside it: the page is among their things in X0 Bot.
+    ...(pages ? [pages === 1 ? "It made a page: it is in X0 Bot." : `It made ${pages} pages: they are in X0 Bot.`] : []),
+    ...(web.length ? [`It left ${web.length === 1 ? "a link" : "links"}: ${web.map((l) => `${clip(l.label.trim(), 60)} ${l.url}`).join("; ")}.`] : []),
+    // A payment or something to connect first is pressed by them, there: named, never its address.
+    ...(other.length ? [`To press${there ? " in X0 Bot's Talk" : " in X0 Bot"}: ${other.map((l) => clip(l.label.trim(), 60)).join("; ")}.`] : []),
+    ...((a.finds || a.show) && there && !pictures ? ["It is laid out to look at in X0 Bot's Talk."] : []),
+  ];
+}
+
 export function botDoor(d: BotDoorDeps): BotDoor {
   let listed: Promise<BotBrief[]> | null = null;
   const list = (): Promise<BotBrief[]> => (listed ??= d.bots().then((all) => all
     .filter((b) => b && typeof b.slug === "string" && typeof b.name === "string" && !NEVER_HANDED.has(b.slug))
     .slice(0, BOTS_SHOWN)
-    .map((b) => ({ slug: b.slug, name: clip(b.name.trim(), 40), does: OWN[b.slug] ?? clip((b.purpose ?? "").trim() || "their own bot", 90) })))
+    .map((b) => ({ slug: b.slug, name: clip(b.name.trim(), 40), does: doesOf(b) })))
     .catch(() => []));
 
   /** "Nudj", "nudj", "plan", "the travel bot": one of theirs; "any" or nothing that fits: X0 Bot picks. */
@@ -110,7 +149,7 @@ export function botDoor(d: BotDoorDeps): BotDoor {
     const who = await slugOf(to);
     const xode: { id?: string; imported?: string; noGithub?: boolean } = who.slug === "code" ? await projectFor(message).catch(() => ({})) : {};
     const asked = d.post("POST", "/v1/shell/ask", {
-      message, bot: who.slug, device: "desktop", mode: "voice", ...(xode.id ? { projectId: xode.id } : {}),
+      message, bot: who.slug, device: "desktop", mode: "voice", ...(d.privateWindow ? {} : { keep: "made" }), ...(d.tz !== undefined ? { tz: d.tz } : {}), ...(xode.id ? { projectId: xode.id } : {}),
     });
     const waited = await Promise.race([
       asked.then((r) => ({ r })).catch(() => ({ r: null })),
@@ -121,13 +160,13 @@ export function botDoor(d: BotDoorDeps): BotDoor {
     }
     const r = waited.r;
     if (!r) return { name: who.name, text: "", failed: true };
-    const b = (r.body ?? {}) as { message?: unknown; result?: { text?: unknown }; shell?: { bot?: { name?: unknown }; text?: unknown; job?: unknown; needs?: unknown; routine?: unknown } };
+    const b = (r.body ?? {}) as { message?: unknown; result?: { text?: unknown }; answer?: unknown; shell?: { kept?: unknown; bot?: { name?: unknown }; text?: unknown; job?: unknown; needs?: unknown; routine?: unknown } };
     if (r.status >= 300) return { name: who.name, text: typeof b.message === "string" ? clip(b.message, 300) : "", failed: true };
     const sh = b.shell ?? {};
     const text = typeof sh.text === "string" && sh.text ? sh.text : typeof b.result?.text === "string" ? b.result.text : "";
     return {
       name: typeof sh.bot?.name === "string" && sh.bot.name ? sh.bot.name : who.name,
-      text: clip(text.trim(), ANSWER_MAX),
+      text: [clip(text.trim(), ANSWER_MAX), ...leftIn(b)].filter(Boolean).join("\n"),
       ...(typeof sh.job === "string" && sh.job ? { job: sh.job } : {}),
       ...(typeof sh.needs === "number" && sh.needs > 0 ? { needs: sh.needs } : {}),
       ...(sh.routine ? { routine: true } : {}),

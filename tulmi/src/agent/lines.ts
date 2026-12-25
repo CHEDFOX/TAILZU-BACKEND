@@ -918,6 +918,7 @@ export class LineReader {
   private readonly bots: boolean;
   private readonly cardOnDemand: boolean;
   private readonly hands: boolean;
+  private readonly answers: boolean;
   private cardSent = false;
   private readonly saysMax: number;
   private readonly drawsMax: number;
@@ -937,18 +938,21 @@ export class LineReader {
     this.cardOn = rules.card === true;
     this.picture = rules.picture === true;
     this.places = this.picture && rules.places !== false;
-    this.connectors = rules.connectors === true && !this.picture;
-    this.search = rules.search === true && !this.picture;
-    this.bots = rules.bots === true && !this.picture;
-    this.cardOnDemand = rules.cardOnDemand === true;
     this.hands = rules.hands === true && this.picture;
+    // A step that ANSWERS about its picture says and shows, and no more (it may look something up). One that ACTS by its picture
+    // is a do-step like any other, with eyes: it asks, hands over, uses their apps and files, and keeps its job's ledger.
+    this.answers = this.picture && !this.hands;
+    this.connectors = rules.connectors === true && !this.answers;
+    this.search = rules.search === true;
+    this.bots = rules.bots === true && !this.answers;
+    this.cardOnDemand = rules.cardOnDemand === true;
     this.saysMax = rules.says ?? SAYS_MAX;
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
     this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
     this.flow = rules.flow === true;
-    this.sketch = rules.sketch === true && !this.picture;
+    this.sketch = rules.sketch === true && !this.answers;
     this.system = rules.system === true;
-    this.decide = rules.decide === true && !this.picture;
+    this.decide = rules.decide === true && !this.answers;
   }
 
   private readonly sketch: boolean;
@@ -977,9 +981,9 @@ export class LineReader {
       case "DRAW":
         return this.draw(line.draw);
       case "ASK":
-        // The picture goes once: a question back would be answered on a step
+        // An answer's picture goes once: a question back would be answered on a step
         // without it. So it is said, as part of the answer.
-        if (this.picture) return this.say(line.text);
+        if (this.answers) return this.say(line.text);
         this.done = true;
         if (this.decide) return [{ asked: line.text }];
         return this.out({ t: "ask", text: line.text });
@@ -994,7 +998,7 @@ export class LineReader {
       case "BYE": {
         // With a picture it is only a sentence of the answer. Otherwise: its line said, the device told that nothing
         // follows this answer (the conversation closes, the microphone with it), and the step ends.
-        if (this.picture) return line.text ? this.say(line.text) : [];
+        if (this.answers) return line.text ? this.say(line.text) : [];
         this.done = true;
         return [
           ...(line.text ? this.say(line.text) : []),
@@ -1004,7 +1008,7 @@ export class LineReader {
       }
       case "PROGRESS":
         // Bookkeeping, honoured on a do-run only; the device keeps it in the job's ledger.
-        if (this.mode !== "do" || this.picture) return [];
+        if (this.mode !== "do" || this.answers) return [];
         return this.out(line.note ? { t: "progress", done: line.done.map((n) => n - 1), note: line.note } : { t: "progress", done: line.done.map((n) => n - 1) });
       case "FIELD":
         // A box of the card. Like a DRAW it never ends anything and says nothing on its own;
@@ -1013,8 +1017,8 @@ export class LineReader {
       case "ALSO":
         return this.keepWay(line.way);
       case "HANDOVER": {
-        // The person's turn ends the step. In show mode, and with a picture, it is simply said.
-        if (this.mode !== "do" || this.picture) return this.say(line.text);
+        // The person's turn ends the step. In show mode, and in an answer about a picture, it is simply said.
+        if (this.mode !== "do" || this.answers) return this.say(line.text);
         this.done = true;
         const card = this.card(line.why);
         return this.out(card ? { t: "handover", why: line.why, text: line.text, card } : { t: "handover", why: line.why, text: line.text });
@@ -1083,7 +1087,7 @@ export class LineReader {
    * The same id twice is the model repeating itself, not two boxes.
    */
   private keepField(field: AgentField): ReaderOut[] {
-    if (this.mode !== "do" || this.picture) return [];
+    if (this.mode !== "do" || this.answers) return [];
     if (!this.fillable(field.id) || this.fields.length >= FIELDS_MAX || this.fields.some((f) => f.id === field.id)) {
       this.cardDropped += 1;
       return [];
@@ -1103,7 +1107,7 @@ export class LineReader {
 
   /** Another way in. Same rules; a way in that is also a box would press and fill the same thing. */
   private keepWay(way: AgentWayIn): ReaderOut[] {
-    if (this.mode !== "do" || this.picture) return [];
+    if (this.mode !== "do" || this.answers) return [];
     if (!this.fillable(way.id) || this.ways.length >= WAYS_MAX
       || this.ways.some((w) => w.id === way.id) || this.fields.some((f) => f.id === way.id)) {
       this.cardDropped += 1;
@@ -1147,6 +1151,8 @@ export class LineReader {
     // A place in the picture is acted on only by the hands that see (ask_hands), and never in show mode.
     if (line.verb === "CLICK" || line.verb === "DOUBLECLICK" || line.verb === "RIGHTCLICK" || line.verb === "DRAG") {
       if (!this.hands || this.mode === "show") return [];
+      // After an action of this step the picture is no longer how the window looks: the batch ends, and the next step looks again.
+      if (this.acts > 0) { this.done = true; return []; }
       // By id: only one of this screen's (a line of text read off it may be clicked, as a person clicks words they see).
       if (id !== undefined && !this.ids.has(id)) return this.out({ t: "error", code: "bad_target", message: "That isn't on the screen any more." });
       this.acts += 1;

@@ -125,6 +125,22 @@ export function deviceToolInfos(): ToolInfo[] {
   });
 }
 
+/**
+ * Every tool as one short signature, for a step no word of which pointed at files (light.ts): made from the table above, so a
+ * tool or an argument added there is in it. A ? marks an argument that may be left out; the shared ways of picking files are
+ * written once.
+ */
+export function deviceSignatures(): string {
+  const shared = Object.keys(SELECTOR);
+  const lines = DEVICE_TOOLS.map((t) => {
+    const picks = shared.every((k) => k in t.args);
+    const own = Object.entries(t.args).filter(([k]) => !picks || !shared.includes(k))
+      .map(([k, a]) => `${k}${"required" in a && a.required ? "" : "?"}${a.t === "enum" ? `:${a.values.join("|")}` : ""}`);
+    return `${t.name}{${[...(picks ? ["FILTERS"] : []), ...own].join(",")}}`;
+  });
+  return `${lines.join(" ")}\nFILTERS, all optional: ${shared.map((k) => (k === "kind" ? `kind:${FILE_KINDS.join("|")}` : k)).join(",")}. Days: YYYY-MM-DD. A path starts with a folder's name (Downloads/a.pdf), never a drive, and is one they said or you were shown.`;
+}
+
 /** The catalog entry. Not in ALWAYS_ON: it is offered per request, by capability. */
 export const DEVICE_DEF: ConnectorDef = {
   id: DEVICE_ID, name: "This computer", category: "Files", kind: "device", capability: DEVICE_CAPABILITY,

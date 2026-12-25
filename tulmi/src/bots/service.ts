@@ -43,7 +43,9 @@ import type { FrontCtx } from "../front/types.js";
 import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug } from "./builtin.js";
 import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
-import { pickBot } from "./door.js";
+import { frontRoad, pickBot } from "./door.js";
+import { asksAbilities } from "../abilities/list.js";
+import type { MomentDeps } from "./moment.js";
 import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
 import { memoryFor, recentTurnsOf } from "./memory.js";
@@ -93,6 +95,8 @@ export interface BotsOptions {
   stopped?: (userId: string) => Promise<boolean>;
   /** A made bot's own rows (bots/blueprint/records.ts): memory or Supabase by default. */
   records?: RecordStore;
+  /** Where the moment a bot is told of is read from (moment.ts); the server's own by default. */
+  moment?: MomentDeps;
 }
 
 /** A made bot's screen, as its route sends it. */
@@ -129,7 +133,7 @@ export interface AskInput {
   history?: Turn[];
   signal?: AbortSignal;
   emit?: (e: BotEvent) => void;
-  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier" | "photos">;
+  ctx?: Pick<FrontCtx, "attachments" | "recent" | "mode" | "earlier" | "photos"> & Partial<Pick<FrontCtx, "device">>;
   pickedBy?: BotAnswer["pickedBy"];
   /** Files attached to the message, already read, and what that cost (the front door reads them): see run.ts. */
   attached?: Attached[];
@@ -171,6 +175,9 @@ export interface KeyAnswer {
 export type Target =
   | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number; /** Xobe's router judged it needs careful thought (bots/door.ts). */ deep?: boolean }
   | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number; /** As for "front": the bot thinks harder (run.ts). */ deep?: boolean };
+
+/** Xobe's own bot. */
+const TALK_SLUG = "talk";
 
 const notFound = (): BotError => new BotError("not_found", "There is no such bot.", 404);
 
@@ -234,6 +241,7 @@ export class Bots {
   private readonly keyRate: Limiter;
   private readonly draftRate: Limiter;
   private readonly stopped: (userId: string) => Promise<boolean>;
+  private readonly moment: MomentDeps | undefined;
 
   constructor(o: BotsOptions = {}) {
     this.now = o.now ?? Date.now;
@@ -241,6 +249,7 @@ export class Bots {
     this.ports = o.ports ?? {};
     this.call = o.call;
     this.gateway = o.gateway;
+    this.moment = o.moment;
     this.guard = o.guard;
     this.limits = { ...limitsFromConfig(), ...(o.limits ?? {}) };
     this.pepper = o.pepper !== undefined ? o.pepper : getConfig().BOT_KEY_PEPPER || null;
@@ -668,7 +677,7 @@ export class Bots {
   // ------------------------------------------------------------------ asking
 
   private runDeps() {
-    return { store: this.store, ports: this.ports, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), now: this.now };
+    return { store: this.store, ports: this.ports, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(this.moment ? { moment: this.moment } : {}), now: this.now };
   }
 
   private rest(i: AskInput) {
@@ -818,8 +827,17 @@ export class Bots {
   // ------------------------------------------------------------------ the front door
 
   /** "Ask any bot" (`bot` is "any"), or a bot the person chose: where the message goes. */
-  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean } = {}): Promise<Target> {
+  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; own?: boolean } = {}): Promise<Target> {
     if (bot === "any" || bot === "auto") {
+      // IN XOBE, WHAT IS NOBODY'S IS TALK'S OWN BOT'S (`own`: the ask itself, never the preview of who would answer). Not once its day is
+      // spent, which is when what is left can't hold one whole ask: a smaller rest is refused before the first call (run.ts, 402) and
+      // never shrinks, so every ask would be until tomorrow. The front door's plain reply then answers, as it used to, rather than nobody.
+      const talk = o.everyApp && o.own ? builtinBot(TALK_SLUG) : null;
+      const own = talk && this.dailyLeft(userId, talk) >= talk.budgets.perRequestPaise ? talk : null;
+      // "What can you do?" is about X0, whoever answered last: Talk's bot has the list of what is really on (run.ts), and no model is asked who.
+      if (own && !ctx.attachments.length && !/^\s*@/.test(message) && message.trim().split(/\s+/).length <= 14 && asksAbilities(message)) {
+        return { kind: "bot", bot: own, by: "rules", message, confidence: 1, reasons: ["talk:abilities"], paise: 0 };
+      }
       // Which apps they have connected: a bot given an app they have not connected is no better a fit for it.
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
       const connected = apps ? new Set(apps.filter((a) => a.connected).map((a) => a.id)) : undefined;
@@ -835,6 +853,9 @@ export class Bots {
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
         ...(o.everyApp ? { understand: { ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true } } : {}),
       }, userId, message, defs, ctx);
+      if (!picked.bot && own && !picked.reasons.includes("model:make") && frontRoad(picked.message, ctx) === null) {
+        return { kind: "bot", bot: own, by: picked.reasons.includes("model:none") ? "model" : "rules", message: picked.message, confidence: 0.6, reasons: [...picked.reasons, "talk:nobody"], paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
+      }
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
       }

@@ -203,6 +203,33 @@ export function namesProject(text: string, projects: ReadonlyArray<{ name: strin
   });
 }
 
+/** An answer to "which project?" is a name, not a new ask: anything longer is read as one. */
+export const PICK_ANSWER_MAX = 80;
+
+/** What may stand beside a project's name when the whole message is that name, given as an answer: "the tulmi one", "tulmi wale mein", "tulmi में करो". */
+const BESIDE_NAME = new Set([
+  "the", "my", "one", "project", "repo", "repository", "app", "in", "on", "for", "with", "it", "it's", "its", "is", "this", "that", "that's", "use", "go", "do", "i", "mean", "meant", "please", "yes", "yeah", "ok", "okay",
+  "wala", "wali", "wale", "vala", "vali", "vale", "mein", "me", "mai", "main", "ka", "ki", "ke", "ko", "liye", "haan", "han", "ji", "ye", "yeh", "wo", "woh", "hai", "hi", "karo", "kar", "kardo", "karna", "isko", "ise",
+  "में", "मे", "का", "की", "के", "को", "लिए", "वाला", "वाली", "वाले", "हाँ", "हां", "जी", "ये", "यह", "वो", "वह", "है", "ही", "करो", "कर", "दो", "करना", "इसे", "इसको", "प्रोजेक्ट", "रेपो", "ऐप",
+]);
+
+/**
+ * Whether the message is a project's name and nothing more, as an answer to "which project?" is. One that says anything else
+ * ("remind me to call the tulmi people", "not tulmi", "tulmi nahi"), or asks, is not: who it is for is read as any message is.
+ */
+export function onlyProjectNamed(text: string, name: string): boolean {
+  const t = text.trim().toLowerCase().replace(/’/g, "'").replace(/[.!,।]+(?=\s|$)/g, "");
+  if (t.length > PICK_ANSWER_MAX || /[?？]/.test(t)) return false;
+  const full = name.trim().toLowerCase(), short = shortName(full);
+  if (t === full || t === short) return true;
+  if (short.length < 3) return false;
+  for (const w of [full, short, short.replace(/[-_.]+/g, " ")]) {
+    const i = ` ${t} `.indexOf(` ${w} `);
+    if (i >= 0) return `${t.slice(0, i)} ${t.slice(i + w.length)}`.split(/\s+/).filter(Boolean).every((x) => BESIDE_NAME.has(x));
+  }
+  return false;
+}
+
 // ------------------------------------------------------------------ decide
 
 /** One request: its model calls (the small read of the message) are rounded up to the paise once, together, and with the dispatch's when `ask` joins them (brain/spend.ts). */

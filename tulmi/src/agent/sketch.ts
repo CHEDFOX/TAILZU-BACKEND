@@ -30,7 +30,13 @@ type Pt = [number, number];
 /** An app they want it drawn in, by name: then it is that app's. */
 const IN_AN_APP = /\b(?:in|on|using|with|into|inside|open)\s+(?:the\s+|my\s+|ms\s+|microsoft\s+|google\s+|apple\s+|adobe\s+)*(?:paint(?:\s*3d|\.net|brush)?|photoshop|illustrator|figma|sketch|canva|excalidraw|miro|gimp|inkscape|procreate|krita|blender|autocad|word|docs?|document|sheets?|excel|spreadsheet|powerpoint|slides?|keynote|presentation|notes?|onenote|notepad|whiteboard app|freeform|preview|tldraw|jamboard|draw\.io|snipping tool|this app|the app|editor|canvas)\b/;
 /** A mark on a thing that is on their screen: the planner's, which has the list of what is there. */
-const ON_A_THING = /\b(?:around|under|over|above|below|beneath|beside|next to|near|on top of|across|through|pointing (?:to|at)|points? (?:to|at)|from|towards?|at|on|to)\s+(?:the|this|that|these|those|my|it|them|here|where)\b(?!\s+(?:(?:whole|entire|computer|desktop|laptop|pc|mac)\s+)?(?:screen|display|monitor|desktop|top|bottom|left|right|middle|cent(?:er|re)|corner|side)\b)/;
+const ON_A_THING = /\b(?:around|under|over|above|below|beneath|beside|next to|near|on top of|across|through|pointing (?:to|at)|points? (?:to|at)|from|towards?|at|on|to)\s+(?:the|this|that|these|those|my|our|his|her|their|it|them|here|where)\b(?!\s+(?:(?:whole|entire|computer|desktop|laptop|pc|mac)\s+)?(?:screen|display|monitor|desktop|top|bottom|left|right|middle|cent(?:er|re)|corner|side)\b)/;
+/** The same with no "the", when what is drawn is a mark ("a circle around compose", "an arrow to settings", "a line under heading"): a
+ *  name after it is a control's. "An arrow to the left", "a circle in the middle" and "a cat under a tree" are drawings still. */
+const MARKS_A_THING = /\b(?:circles?|rings?|box(?:es)?|squares?|rectangles?|ovals?|arrows?|lines?|underlines?|cross(?:es)?|ticks?|check ?marks?|x)\b(?: (?:pointing|going|drawn))? (?:around|under|over|above|below|beneath|beside|next to|near|on top of|across|through|pointing (?:to|at)|from|towards?|at|to|on)\s+(?!(?:(?:the|my|this|a|an|its?|each|one|another|some|two|three|top|bottom|left|right|up|upper|lower|down|middle|cent(?:er|re)|corner|side|screen|display|monitor|desktop)\b))[\w'-]+/;
+/** …and in Hinglish and Hindi, where the thing comes first: "save button ke around gola", "total pe circle". */
+const KE_AROUND = /\S+ (?:ke|ki) (?:around|charo|charon|aas ?paas|neeche|niche|upar|paas|taraf|andar|side)\b|\b(?:button|total|heading|menu|icon|word|line|link|naam|name) (?:pe|par|pr|ko|ka|ki)\b/;
+const KE_AROUND_HI = new RegExp("(?:के|की) (?:चारों|चारो|आसपास|आस पास|नीचे|ऊपर|पास|तरफ़?|अंदर|साइड)|(?:बटन|टोटल|हेडिंग|मेनू|आइकन|नाम|लाइन|लिंक) (?:पर|पे|को)".normalize("NFKC"), "u");
 /** "Draw" that draws nothing. */
 const FIGURE_OF_SPEECH = /^(?:draw|sketch)\s+(?:up|on|out|back|from|near|breath|attention|a (?:line under|blank|conclusion|comparison|parallel|distinction)|conclusions?|(?:the |my )?(?:curtains?|blinds?|money|cash)|(?:a |an |the |my |our )?(?:\w+ )?(?:contract|plan|proposal|budget|schedule|report|letter|document|strategy|outline|agenda|winners?|names?|lots?|raffle|tickets?|salary|pension|blood|cards?|number|breath)|the line)\b/;
 /** An idea to be taught, not a thing to be drawn (lesson.ts). */
@@ -47,6 +53,14 @@ const WRITE_VERB = /^(?:write|scribble|handwrite|print|put|show|display)\b\s*(?:
 /** Hinglish, where the verb comes last: "screen pe ek circle banao", "gola bana do". */
 const BANAO = /^(?:(?:mere?|meri)\s+)?(?:(?:screen|display)\s+(?:pe|par|pr|me|mein)\s+)?(?:ek\s+|one\s+)?(.+?)\s+(?:draw\s*(?:karo|kar ?do|kijiye|kar)|bana ?(?:o|do|na|dijiye|iye))$/;
 const HINGLISH: Record<string, string> = { gola: "circle", chakra: "circle", tikon: "triangle", trikon: "triangle", chaukor: "square", tara: "star", sitara: "star", dil: "heart", suraj: "sun", chand: "moon", ghar: "house", ped: "tree", phool: "flower", phul: "flower", badal: "cloud", teer: "arrow", rekha: "line" };
+
+/** Hindi, for the plain shapes: "एक तारा बनाओ", "स्क्रीन पर लाल गोला बना दो". Every word has to be one of these: "एक लिस्ट बनाओ" is not a drawing. */
+const BANAO_HI = new RegExp("^(?:(?:मेरी )?स्क्रीन (?:पर|पे) )?(?:एक )?(.+?) (?:बनाओ|बना दो|बनाइए|बना दीजिए|ड्रॉ करो|ड्रा करो)$".normalize("NFKC"), "u");
+const HINDI: Record<string, string> = Object.fromEntries(Object.entries({
+  "गोला": "circle", "सर्कल": "circle", "वृत्त": "circle", "तारा": "star", "सितारा": "star", "स्टार": "star", "दिल": "heart", "सूरज": "sun", "चाँद": "moon", "चांद": "moon", "घर": "house", "पेड़": "tree",
+  "फूल": "flower", "बादल": "cloud", "तीर": "arrow", "रेखा": "line", "लाइन": "line", "त्रिकोण": "triangle", "त्रिभुज": "triangle", "चौकोर": "square", "वर्ग": "square",
+  "बड़ा": "big", "बड़ी": "big", "छोटा": "small", "छोटी": "small", "लाल": "red", "नीला": "blue", "नीली": "blue", "हरा": "green", "हरी": "green", "पीला": "yellow", "पीली": "yellow", "काला": "black", "सफ़ेद": "white", "सफेद": "white", "एक": "a", "सा": "a", "सी": "a",
+}).map(([k, v]) => [k.normalize("NFKC"), v]));
 
 export type Sketch =
   | { kind: "draw"; what: string }
@@ -68,6 +82,14 @@ export function wantsSketch(said: string, names: string[] = [], app = ""): Sketc
   // In a drawing app, "draw a circle" is a circle in it, unless they say the screen.
   if (!onScreen && DRAWING_APPS.test(app)) return null;
   if (IN_AN_APP.test(s) || FIGURE_OF_SPEECH.test(s)) return null;
+  // A mark on something they can see is the planner's to draw: it has the list of what is where.
+  if (MARKS_A_THING.test(s) || KE_AROUND.test(s) || KE_AROUND_HI.test(s)) return null;
+  const hindi = BANAO_HI.exec(s);
+  if (hindi) {
+    const words = hindi[1]!.split(" ").map((w) => (Object.hasOwn(HINDI, w) ? HINDI[w]! : ""));
+    const what = words.join(" ");
+    return words.every(Boolean) && shapeOf(what) ? { kind: "draw", what } : null;
+  }
   const hi = BANAO.exec(s);
   if (hi) {
     const what = trimPlace(hi[1]!).split(" ").map((w) => (Object.hasOwn(HINGLISH, w) ? HINGLISH[w]! : w)).join(" ");

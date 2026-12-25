@@ -643,7 +643,8 @@ describe("what the model is shown", () => {
     expect(systemText(0)).toBe(systemText(1));
     expect(systemText(0)).toBe(PLANNER);
     expect(systemText(0)).not.toMatch(/Slack|Visual Studio|dónde|Settings"/);
-    expect(userMessage(1)).toContain("Platform: win. App: Visual Studio Code. Mode: show.");
+    // (A run that has already done something is not one that only shows, whatever its words: intent.ts.)
+    expect(userMessage(1)).toContain("Platform: win. App: Visual Studio Code. Mode: do.");
   });
 
   it("screen text that gives orders stays inside the fence, and fence tags in labels are stripped", async () => {
@@ -753,7 +754,7 @@ describe("the picture path: what the vision model is sent", () => {
     expect(parts[0]).toEqual({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${data.toString("base64")}` } });
     expect(parts[1]!.type).toBe("text");
     const text = String(parts[1]!.text);
-    expect(text.split("\n")[0]).toBe("App: Slack. The picture is one image from the window.");
+    expect(text.split("\n")[0]).toMatch(/^App: Slack\. The picture is one image from the window\. Now: .*\.$/);
     expect(text).toContain('<screen>\ne1 button "Search" @t\n');
     expect(text).toContain('e3 button "Export…" @tr');
     expect(text.endsWith("<said>explain this equation</said>")).toBe(true);
@@ -785,7 +786,7 @@ describe("the picture path: what the vision model is sent", () => {
     expect(systemText(1)).toBe(VISION);
     expect(systemText(2)).toBe(VISION);
     expect(VISION).not.toMatch(/Slack|Microsoft Edge|Preview|qué|Figure 3/);
-    expect(String(userParts(1)[1]!.text).split("\n")[0]).toBe("App: Microsoft Edge. The picture is the whole window. Their language: es.");
+    expect(String(userParts(1)[1]!.text).split("\n")[0]).toMatch(/^App: Microsoft Edge\. The picture is the whole window\. Now: .* Their language: es\.$/);
     // The primary is a Gemini model: the note under that line is its own order for places.
     for (const i of [0, 1, 2]) expect(String(userParts(i)[1]!.text).split("\n")[1]).toBe(placesNote("yx"));
     // Gemini caches a repeated prefix on its own: no mark.

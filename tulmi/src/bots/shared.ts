@@ -71,6 +71,9 @@ async function switchOn(userId: string, d: SharedDeps): Promise<boolean> {
   return (await youStore().getSettings(userId)).privacy.personalise !== false;
 }
 
+/** Whether bots may use what is known of this person at all (moment.ts: their next event and to-dos). No when it cannot be read. */
+export const botsMayUse = (userId: string, d: Pick<SharedDeps, "on"> = {}): Promise<boolean> => switchOn(userId, d).catch(() => false);
+
 /** The switch and the space's marks, from one read of the settings. */
 async function readSwitch(userId: string, d: SharedDeps): Promise<{ on: boolean; marks: SpaceMarks }> {
   if (d.on || d.marks) return { on: await switchOn(userId, d), marks: d.marks ? await d.marks(userId) : NO_MARKS };

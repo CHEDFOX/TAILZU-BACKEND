@@ -14,6 +14,7 @@ const { EventSink } = await import("../src/agent/protocol.js");
 const { runStep, runCommand, botNote, LAST_ROUND_NOTE } = await import("../src/agent/run.js");
 const { LineReader, parseLine } = await import("../src/agent/lines.js");
 const { botDoor, botAnswerBlock } = await import("../src/agent/botDoor.js");
+const { BRIEF } = await import("../src/bots/door.js");
 import type { AgentEvent, AgentStepRequest } from "../../shared/types/api.js";
 import type { BotAnswer, BotDoor } from "../src/agent/botDoor.js";
 
@@ -158,7 +159,7 @@ describe("a task handed to a bot in a step", () => {
 
 describe("the door", () => {
   type Call = { method: string; url: string; body?: Record<string, unknown> };
-  function server(o: { projects?: unknown[]; repos?: unknown[]; ask?: { status: number; body: unknown }; slow?: boolean } = {}) {
+  function server(o: { tz?: number; projects?: unknown[]; repos?: unknown[]; ask?: { status: number; body: unknown }; slow?: boolean } = {}) {
     const calls: Call[] = [];
     const door = botDoor({
       bots: async () => [
@@ -174,7 +175,7 @@ describe("the door", () => {
         if (o.slow) await new Promise((ok) => setTimeout(ok, 200));
         return o.ask ?? { status: 200, body: { result: { text: "ok" }, shell: { bot: { slug: "plan", name: "Nudj" }, text: "Reminder set for 6 pm.", needs: 0 } } };
       },
-      waitMs: 50,
+      waitMs: 50, ...(o.tz !== undefined ? { tz: o.tz } : {}),
     });
     return { door, calls };
   }
@@ -187,10 +188,51 @@ describe("the door", () => {
     expect(list.find((b) => b.slug === "chef-bot")!.does).toBe("Recipes from what is in my fridge");
   });
 
+  it("each is described by its whole brief, what it is not for too; a made bot by its own, and nothing that is switched off", async () => {
+    const list = await botDoor({
+      bots: async () => [
+        { slug: "cinema", name: "Kutt", purpose: "x", builtin: true }, { slug: "travel", name: "Nomaz", builtin: true }, { slug: "talk", name: "Talk", builtin: true }, { slug: "code", name: "Xode", builtin: true },
+        { slug: "rent", name: "Rent", purpose: "Tracks rent", builtin: false, brief: { for: "rent due and paid", not: "other bills" } },
+        // Theirs, though it took a built-in's word for its slug: described as theirs.
+        { slug: "plan", name: "My plan", purpose: "Plans my wedding", builtin: false },
+      ],
+      post: async () => ({ status: 200, body: {} }),
+    }).list();
+    const does = (slug: string) => list.find((b) => b.slug === slug)!.does;
+    expect(does("cinema")).toMatch(/posters.*Not for: finding a picture/);
+    expect(does("cinema")).not.toContain("when films are on");
+    expect(does("travel")).toBe(`${BRIEF.travel!.for}. Not for: ${BRIEF.travel!.not}.`);
+    expect(does("talk")).toContain("ordering food");
+    expect(does("code")).toContain("brought in by itself");
+    expect(does("rent")).toBe("rent due and paid. Not for: other bills.");
+    expect(does("plan")).toBe("Plans my wedding");
+  });
+
+  it("their clock goes with the task when the device said it", async () => {
+    const { door, calls } = server({ tz: -300 });
+    await door.hand("nudj", "remind me at 9");
+    expect(calls.at(-1)!.body).toMatchObject({ tz: -300 });
+  });
+
+  it("a picture, a page or a link in the answer is said, with where it is only when it was really kept there", async () => {
+    const answer = (answered: Record<string, unknown>, kept = true) => server({ ask: { status: 200, body: { answer: answered, shell: { bot: { name: "Kutt" }, text: "Here is your poster.", ...(kept ? { kept: true } : {}) } } } }).door.hand("any", "make a poster").then((a) => a.text);
+    expect(await answer({ images: [{ id: "i1", type: "image/png" }] })).toBe("Here is your poster.\nIt made a picture: it is in X0 Bot's Talk.");
+    expect(await answer({ images: [{ id: "i1" }, { id: "i2" }] })).toContain("It made 2 pictures: they are in X0 Bot's Talk.");
+    expect(await answer({ images: [{ id: "i1" }] }, false)).toBe("Here is your poster.\nIt made a picture.");
+    expect(await answer({ artifacts: [{ id: "a1" }] })).toContain("It made a page: it is in X0 Bot.");
+    expect(await answer({ opens: [{ label: "The menu", url: "https://example.in/menu" }] })).toContain("It left a link: The menu https://example.in/menu.");
+    const pay = await answer({ opens: [{ label: "Pay by UPI", url: "upi://pay?pa=a@okaxis" }] });
+    expect(pay).toContain("To press in X0 Bot's Talk: Pay by UPI.");
+    expect(pay).not.toContain("upi://");
+    expect(await answer({ finds: "f1" })).toContain("laid out to look at");
+    expect(await answer({ opens: "junk", images: null })).toBe("Here is your poster.");
+    expect(botAnswerBlock({ name: "Kutt", text: await answer({ images: [{ id: "i1" }] }) })).toContain("X0 Bot's Talk");
+  });
+
   it("sends the task as the person to the bot named, by name or slug; anything else lets X0 Bot pick", async () => {
     const { door, calls } = server();
     const a = await door.hand("nudj", "remind me to call mom at 6");
-    expect(calls.at(-1)).toEqual({ method: "POST", url: "/v1/shell/ask", body: { message: "remind me to call mom at 6", bot: "plan", device: "desktop", mode: "voice" } });
+    expect(calls.at(-1)).toEqual({ method: "POST", url: "/v1/shell/ask", body: { message: "remind me to call mom at 6", bot: "plan", device: "desktop", mode: "voice", keep: "made" } });
     expect(a).toEqual({ name: "Nudj", text: "Reminder set for 6 pm." });
     await door.hand("the travel bot", "plan goa");
     expect(calls.at(-1)!.body!.bot).toBe("travel");
@@ -198,6 +240,14 @@ describe("the door", () => {
     expect(calls.at(-1)!.body!.bot).toBe("chef-bot");
     await door.hand("someone else", "hm");
     expect(calls.at(-1)!.body!.bot).toBe("any");
+  });
+
+  it("from a private window, asks that nothing of it is kept in Talk", async () => {
+    const posted: Array<Record<string, unknown> | undefined> = [];
+    const post = async (_m: "GET" | "POST", _u: string, body?: Record<string, unknown>) => { posted.push(body); return { status: 200, body: {} }; };
+    await botDoor({ bots: async () => [], post, privateWindow: true }).hand("nudj", "plan my day");
+    await botDoor({ bots: async () => [], post }).hand("nudj", "plan my day");
+    expect(posted.map((b) => b?.keep)).toEqual([undefined, "made"]);
   });
 
   it("Xode works on the project the words name, bringing the repo in from GitHub first when it is no project yet", async () => {

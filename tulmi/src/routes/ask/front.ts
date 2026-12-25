@@ -33,7 +33,7 @@ import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
 import { tapsOf, type FrontTaps } from "../../front/taps.js";
 export { tapsOf, CONNECT_GITHUB_LINE } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
-import type { MakeResult } from "../../bots/service.js";
+import type { MakeResult, Target } from "../../bots/service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
@@ -168,6 +168,9 @@ export function readAsk(body: unknown): AskRead {
     photos.push(...(b.photos as string[]).slice(0, 4));
   }
 
+  // Their clock. An installed app may send none, or something odd: it is then left out, never a refused ask.
+  const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : undefined;
+
   return {
     ok: true,
     input: {
@@ -175,7 +178,7 @@ export function readAsk(body: unknown): AskRead {
       ...(b.draw === true ? { draw: true as const } : {}),
       ...(b.everyApp === true ? { everyApp: true as const } : {}),
       ctx: {
-        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}), ...(photos.length ? { photos } : {}),
+        device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}), ...(photos.length ? { photos } : {}), ...(tz !== undefined ? { tz } : {}),
         ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), ...(typeof b.threadId === "string" ? { threadId: b.threadId } : {}),
         ...(b.visual !== undefined ? { takeOffer: b.visual as VisualKind } : {}),
       },
@@ -294,15 +297,20 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
         // "Ask any bot", or a bot the person chose: the front door picks, or is told. Xode and "none of them" go down the front door's own roads, unchanged.
         if (bots) {
           // Talk (everyApp): the bot may use every app they connected and knows their sites, and an ask about one of those
-          // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target).
-          const target = await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true } : {});
+          // that no bot fits is Talk's own bot's rather than the toolless road's (bots/service.ts target). So is an ask that is nobody's
+          // at all (`own`): Talk's bot knows the date, the thread and what it kept of them, and can look things up. The preview of who
+          // would answer (shell/read.ts) does not ask for that, so the computer's one key still sends an ordinary ask to Ask.
+          // A BARE PROJECT NAME RIGHT AFTER "WHICH PROJECT IS THIS FOR?" is that question answered: no bot is picked for it, or the job would
+          // never start (front/index.ts `awaits`).
+          const project = (input.bot === "any" || input.bot === "auto") && !!front?.awaits(user.id, input.message, ctx);
+          const target: Target = project ? { kind: "front", bot: builtinBot(CODE_SLUG), by: "rules", message: input.message, confidence: 1, reasons: ["front:which_project"], paise: 0 } : await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true, own: true } : {});
           // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
           // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
           if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {
             const talk = builtinBot("talk");
             if (talk) {
               let made: MakeResult;
-              try { made = await bots.make(user.id, { sentence: input.message, tz: 330 }, stop); } catch (err) {
+              try { made = await bots.make(user.id, { sentence: input.message, tz: ctx.tz ?? 330 }, stop); } catch (err) {
                 if (!(err instanceof BotError)) throw err;
                 const text = `I couldn't make that bot: ${err.message}`;
                 const env = frontEnvelope({ bot: { slug: "talk", name: talk.name, colour: talk.colour, builtin: true }, text, paise: target.paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ms: 0 }, talk, { by: "model", confidence: target.confidence, reasons: target.reasons });
@@ -335,7 +343,8 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             const shared = deps.sharedFor ? await deps.sharedFor(user.id, target.bot.slug).catch(() => []) : [];
             const attached: Attached[] = [...(read?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text })), ...shared];
             const answer = await bots.ask(user.id, target.bot.id, {
-              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}) },
+              message: target.message, signal: stop, pickedBy: target.by, ctx: { attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode, ...(ctx.earlier?.length ? { earlier: ctx.earlier } : {}), ...(ctx.photos?.length ? { photos: ctx.photos } : {}), device: ctx.device },
+              ...(ctx.tz !== undefined ? { tz: ctx.tz } : {}),
               ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
               // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
               emit: (e) => { if (e.t === "result") return; if (e.t === "text") words?.whole(e.text); else toWords(e); emitOut(e); },

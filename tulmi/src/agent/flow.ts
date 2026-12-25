@@ -220,6 +220,8 @@ export interface FlowInput {
   names: string[];
   /** The step carried a picture or a clip. */
   media: boolean;
+  /** A question that may need going somewhere (intent.ts): run as a request, and still a question in the conversation. */
+  either?: boolean;
 }
 
 /** What may be asked of the device: what it offered, but never a clip of a private window, nor of a call (CALLS), whoever asks for it. */
@@ -230,7 +232,7 @@ export function canShow(req: AgentStepRequest): ("picture" | "clip")[] {
 /** The step's flow event, for a request that asked for version 1 or later. */
 export function decideFlow(p: FlowPolicy, s: FlowInput): AgentFlow {
   const { req } = s;
-  const kind = s.media ? "picture" : s.mode === "do" ? "command" : wantsWords(s.first, s.names) ? "words" : "question";
+  const kind = s.media ? "picture" : s.either ? "question" : s.mode === "do" ? "command" : wantsWords(s.first, s.names) ? "words" : "question";
   const listen = p.listenAfter.has(kind);
   const flow: AgentFlow = { v: 1, afterAnswer: listen ? "listen" : "close" };
   if (listen) flow.idleMs = p.idleMs;

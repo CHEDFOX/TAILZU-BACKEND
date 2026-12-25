@@ -40,6 +40,9 @@ function plainWords(s: string): string {
     .trim();
 }
 
+/** A Hindi rule as commands are cleaned (NFKC): a letter with a dot under it is two characters there, so a "?" after one makes the dot optional. */
+const hindi = (source: string) => new RegExp(source.normalize("NFKC"), "u");
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const HEAD_FILLER = /^(?:u+m+|u+h+|uhm+|e+r+m*|h+m+|ok(?:ay)?|so|well|hey|hi|yo|alright|and|now|just|please|pls|kindly|actually)\b[\s,]*/;
@@ -92,12 +95,68 @@ export const GRAMMAR_RULES = {
  * here: writing one is a task. A place named ("here", "in this", "into the doc") keeps it a task too: they said where it goes.
  */
 const WORDS_ASKED = /^(?:write|compose|draft|make up|give me|generate|create|come up with|think of|suggest|tell me)\b.*\b(?:poem|poems|story|stories|joke|jokes|essay|summary|haiku|limerick|song|lyrics|paragraph|quote|quotes|names?|ideas?|recipe|speech|riddle|facts?|definition|explanation|slogan|tagline|caption|toast|wish(?:es)?|list)\b/;
-const PLACE_NAMED = /\b(?:here|in (?:this|the|it|my)|into|reply|respond|type it|paste)\b/;
+/** The same as it is said in Hinglish and Hindi, the verb last: "barish par ek kavita likho", "ek joke sunao". A song is words only when
+ *  it is to be written or named: "ek gaana suna do" is to play one. "Taxes naam ka folder bana do" asks for a folder. */
+const WORDS_ASKED_HI = [
+  // A name written or given is given to something ("certificate pe Rahul ka naam likh do"), and a list made is kept somewhere; told or thought of, they are the answer.
+  /\b(?:(?:names?|naam)(?! (?:se|ka|ki|wal[aei])\b)|list)\b.*\b(?:batao|bata ?do|sujhao|soch(?:o| ?do))(?: (?:yaar|bhai|na|ji))*$/,
+  /\b(?:poems?|kavita|shayari|sher|stor(?:y|ies)|kahani|jokes?|chutkula|chutkule|essay|nibandh|lyrics|ideas?|recipe|speech|slogan|caption)\b.*\b(?:likho|likh ?do|likhiye|sunao|suna ?do|batao|bata ?do|soch(?:o| ?do)|bana(?:o| ?do)|de ?do)(?: (?:yaar|bhai|na|ji))*$/,
+  // A list only somebody who knows could make: "top 10 movies ki list de do", "trip ke liye packing list bana do".
+  /(?:\b\d+ .*\bki|\bke liye\b.*) list (?:bana(?:o| ?do)|de ?do|likho|likh ?do)(?: (?:yaar|bhai|na|ji))*$/,
+  /\b(?:song|gaana|gana)\b.*\b(?:likho|likh ?do|likhiye|batao|bata ?do|soch(?:o| ?do))(?: (?:yaar|bhai|na|ji))*$/,
+  hindi("(?:कविता|शायरी|कहानी|चुटकुला|चुटकुले|निबंध|आइडिया|रेसिपी|भाषण).* ?(?:लिखो|लिख दो|लिखिए|सुनाओ|सुना दो|बताओ|बता दो|सोचो|बनाओ|बना दो|दे दो)(?: (?:यार|भाई|ना|जी))*$"),
+  hindi("(?:नाम(?! (?:से|का|की|वाल[ाेी])(?: |$))|सूची|लिस्ट).* ?(?:बताओ|बता दो|सोचो|सुझाओ)(?: (?:यार|भाई|ना|जी))*$"),
+  hindi("(?:गाना|गीत).* ?(?:लिखो|लिख दो|लिखिए|बताओ|बता दो|सोचो)(?: (?:यार|भाई|ना|जी))*$"),
+];
+/**
+ * …and not when somebody else is to have them ("Priya ko guest list de do": a message), when they go into something ("form me mera naam
+ * likh do"), or when they are read off the person's own things ("mere unread emails ki list bana do"): those are done, not answered.
+ * "Beti ko sulane ke liye kahani sunao" is still a story.
+ */
+const NOT_WORDS_HI = [
+  /\b(?:youtube|netflix|audible|spotify|hotstar|prime video|kindle|amazon|insta(?:gram)?|facebook) (?:me|mein|pe|par)\b(?! (?:post|dalne|daalne|likhne))|\b(?:khol(?:o| ?do)|bhej ?(?:o|do)) aur\b|\baur\b.*\b(?:bhej|post|save|daal|dal|mail)\b/,
+  hindi("(?:यूट्यूब|नेटफ्लिक्स|स्पॉटिफाई|हॉटस्टार) (?:में|पर|पे)(?= |$)"),
+  /\b(?!(?:mujh|hum|ham|mere|mer[ai]|is|us|raat|subah|shaam|sham|din|dopahar)\b)[a-z]+ ko\b(?! \w+n[ea] (?:ke liye|wal[aei])\b)|\b(?:sab|us|un)ko\b/,
+  /\b(?:form|field|column|row|slide|subject(?: line)?|title|header|heading|bio|profile|status|post|comment|e?-?mail|message|msg|reply|textbox|search bar|insta|fb|story)(?: (?:\d+|[a-z]))? (?:me|mein|main|pe|par)\b/,
+  /\b(?:mer[aei]|apn[aei]) (?:pur[aei] |poor[aei] )?(?:naam|name)\b/,
+  /\b(?:e?-?mails?|mails|messages|files?|folders?|contacts?|photos|screenshots?|downloads?|tabs|links|apps|orders?|invoices?|bills?|meetings?|events?|tasks?|reminders?|notifications?|documents?|pdfs?)(?: \w+){0,2} (?:ki|ke|ka) (?:ek )?(?:list|naam|names?)\b/,
+  hindi("(?<![\\p{L}\\p{M}])(?!(?:मुझ|हम|इस|उस|रात|सुबह|शाम|दिन|दोपहर) )[\\p{L}\\p{M}]+ को(?! [\\p{L}\\p{M}]+न[ेा] (?:के लिए|वाल[ाेी]))(?= |$)"),
+  hindi("(?:फ़?ॉर्म|फ़?ील्ड|कॉलम|स्लाइड|टाइटल|बायो|प्रोफ़?ाइल|स्टेटस|पोस्ट|कमेंट|ईमेल|मेल|मैसेज|मेसेज) (?:में|पर|पे)(?= |$)"),
+  hindi("(?:मेरा|अपना) (?:पूरा )?नाम(?= |$)"),
+  hindi("(?:ईमेल्?स?|मेल्?स?|मैसेज|मेसेज|फ़?ाइल(?:ें|ों|्स)?|फ़?ोल्डर|फ़?ोटो|डाउनलोड्?स?|टैब्?स?|लिंक्?स?|ऐप्?स?|मीटिंग्?स?|टास्क|बिल)(?: [\\p{L}\\p{M}]+){0,2} (?:की|के|का) (?:एक )?(?:लिस्ट|सूची|नाम)(?= |$)"),
+];
+
+/** …nor in English when more is to be done with them ("write a poem and email it to mom"), when they name what is made ("create a folder named
+ *  recipe"), or when they are gathered from the person's own things ("create a list of my unread emails"). */
+const NOT_WORDS = [
+  /\b(?:and|then)\b.*\b(?:e-?mail|mail|send|post|share|text|message|dm|tweet|publish|save|paste|put|upload|print|whatsapp|forward|add|set|insert) (?:it|them|this|that|to|on|in|as)\b|\band (?:post|send|share|tweet|publish|save|print|e-?mail) ?(?:it|them)?$/,
+  /^(?:create|generate|make)\b.*?\b(?:folder|file|column|row|table|spreadsheet|sheet|playlist|channel|group|board|repo|function|component|button)\b/,
+  /\blist (?:called|named|titled|on)\b|\breading list$|^write an? (?:\w+ )?(?:function|script|test|class|method|component|comment)\b/,
+  /\blist of (?:all |every )?(?:(?:my|the|our) )?(?:(?:open|unread|recent|new|old) )?(?:e-?mails?|files?|folders?|tabs|messages|contacts|photos|screenshots|downloads|apps|meetings|events|invoices|bills|orders|tasks|reminders|notes)\b/,
+];
+
+/** Apps people name as the place something is, or should go: "in Word", "on Slack", "to my Keep". Only read after such a word, so a name
+ *  that is also an everyday one ("word", "pages", "keep") is safe here. */
+export const PLACE_APPS = "(?:(?:google|microsoft|ms|apple|adobe) )?(?:word|excel|powerpoint|onenote|outlook|teams|notes?|notepad(?:\\+\\+)?|sticky notes|notion|keep|docs?|sheets?|slides?|gmail|drive|slack|whatsapp|telegram|discord|messenger|evernote|obsidian|bear|craft|pages|keynote|numbers|trello|asana|jira|todoist|reminders|calendar|canva|figma|photoshop|illustrator|premiere(?: pro)?|after effects|blender|autocad|paint|vs ?code|visual studio code|cursor|chrome|safari|edge|firefox|linkedin|instagram|facebook|twitter|reddit|youtube|spotify|obs|capcut|davinci resolve|zoom|github)";
+const OF_THEIRS = "(?:(?:my|the|a|an|this|that|our|new|blank) )*";
+/** …and what comes after such a name when it is the place, not the start of something else ("an essay on word problems"). */
+const PLACE_ENDS = "(?=$| (?:and|then|for|about|called|named|titled|with|so|app|document|doc|file|please|now)\\b)";
+const IN_APP = new RegExp(`\\b(?:in|into|on|onto|inside|using) ${OF_THEIRS}${PLACE_APPS}${PLACE_ENDS}|\\bto (?:my |the |our |a |google |microsoft )+${PLACE_APPS}${PLACE_ENDS}|\\bto (?:gmail|slack|whatsapp|telegram|discord|notion|trello|evernote|onenote|linkedin|instagram|facebook|twitter)${PLACE_ENDS}`);
+/** Hinglish and Hindi, the place before its word: "notes me", "excel mein", "वर्ड में". */
+const IN_APP_HI = new RegExp(`\\b${PLACE_APPS} (?:me|mein|main|pe|par|ko)\\b`);
+const IN_APP_DEVANAGARI = hindi("(?:वर्ड|एक्सेल|नोट्स|नोटपैड|नोशन|डॉक्स?|शीट्स?|जीमेल|स्लैक|व्हाट्सए?ऐ?प|कीप|पावरपॉइंट) (?:में|पर|पे|को)");
+/** An app of theirs named as the place ("in Word", "notes me"), in words already cleaned. */
+export const namesAnApp = (clean: string): boolean => IN_APP.test(clean) || IN_APP_HI.test(clean) || IN_APP_DEVANAGARI.test(clean);
+
+/** A place that is not an app. "In the" is one unless what follows is part of what is asked for: "a poem in the style of Ghalib". */
+const PLACE_NAMED = new RegExp(`\\b(?:here|in (?:this|it|my)|in the (?!style|voice|tone|manner|form of|words|rain|dark|world|sky|sea|city|mountains?|forest|future|past|night|morning|language)|into|reply|respond|type it|paste|(?:in|on|to) ${OF_THEIRS}(?:documents?|spreadsheet|file|folder|calendar|cell|field|text box|chat|deck|presentation|clipboard|whiteboard|to-?do list|shopping list))\\b|\\b(?:yahan|yahaan|yaha|is(?:me|mein| me| mein)|(?:doc|document|file|chat|box|cell) (?:me|mein|pe|par))\\b`);
+const PLACE_NAMED_HI = hindi("यहाँ|यहां|इसमें|इस में|(?:फ़?ाइल|डॉक्यूमेंट|चैट|बॉक्स) (?:में|पर)");
 
 /** Words asked for, with no place named for them (WORDS_ASKED above). The caller also checks no text box is waiting. */
 export function wantsWords(said: string, names: string[] = []): boolean {
   const clean = commandText(said, names);
-  return WORDS_ASKED.test(clean) && !PLACE_NAMED.test(clean);
+  return ((WORDS_ASKED.test(clean) && !NOT_WORDS.some((re) => re.test(clean))) || (WORDS_ASKED_HI.some((re) => re.test(clean)) && !NOT_WORDS_HI.some((re) => re.test(clean))))
+    && !PLACE_NAMED.test(clean) && !PLACE_NAMED_HI.test(clean) && !namesAnApp(clean);
 }
 
 /**
@@ -112,7 +171,7 @@ const CARD_WANTED = [
   /\b(?:show|put|write|display|keep|give)\b(?:\s+[\w']+){0,4}?\s+on\s+(?:the\s+|your\s+|a\s+|my\s+)?(?:card|screen)\b/,
   /\bcard\s+(?:dikhao|dikha\s*do|kholo|khol\s*do)\b/,
 ];
-const OTHER_CARD = /\b(?:credit|debit|gift|sim|business|visiting|id|sd|memory|graphics|video|sound|report|trello|playing|greeting|birthday|boarding|loyalty|key|bank|atm|aadhaar|pan|ration|metro)\s+card\b/;
+const OTHER_CARD = /\b(?:wedding|invitation|flash|index|score|credit|debit|gift|sim|business|visiting|id|sd|memory|graphics|video|sound|report|trello|playing|greeting|birthday|boarding|loyalty|key|bank|atm|aadhaar|pan|ration|metro)\s+card\b/;
 export function wantsCard(said: string, names: string[] = []): boolean {
   const clean = commandText(said, names);
   return CARD_WANTED.some((re) => re.test(clean)) && !OTHER_CARD.test(clean);
@@ -128,37 +187,85 @@ export function wantsCard(said: string, names: string[] = []): boolean {
  * A voice turned off also opens the card: written is the only way the answer can be had then.
  */
 export type UiCommand = { act: "voice"; off: boolean } | { act: "text"; step: 1 | -1 | 0 } | { act: "card" };
+
+/** What is known of the moment these words were said in, for a word that could mean Ask or the app in front. */
+export interface AskMoment {
+  /** Ask has just answered on its card (cardAnswered below): "bigger" alone is then the card's words. */
+  answered?: boolean;
+}
+
+/**
+ * Has Ask just answered them on its card, with nothing else in hand? The conversation's last turn was a question it answered (after
+ * "make the logo bigger", "bigger" is still the logo), and no text is selected in the app.
+ */
+export function cardAnswered(req: Pick<AgentStepRequest, "thread" | "screen">, names: string[] = []): boolean {
+  const last = req.thread?.at(-1);
+  if (!last?.answered?.trim() || req.screen.selection?.trim()) return false;
+  return modeOf(last.asked, names) === "show" || wantsWords(last.asked, names);
+}
+
+/** Not Ask being told: "I don't speak French", "tell Rahul to be quiet". */
+const NOT_ASK = "(?<!\\b(?:i|we|he|she|they|who|people|him|her|them|us)\\s(?:to\\s)?)(?<!(?<!\\byou\\s)\\bto\\s)";
+/** Not about its voice: "don't talk to him", "stop talking about it", "don't speak Hindi". */
+const NOT_VOICE = "(?!\\s+(?:to (?!me\\b)|with|about|(?:in )?(?:hindi|english|hinglish|spanish|french|german|marathi|tamil|telugu|bengali|gujarati|punjabi|urdu|arabic|japanese|chinese)\\b))";
+const VOICE_OFF = new RegExp(`${NOT_ASK}(?:\\b(?:don'?t|do not|dont|stop|no more|quit)\\s+(?:speak(?:ing)?|talk(?:ing)?|reading (?:it )?(?:out|aloud)|saying (?:it|things|anything) (?:out loud|aloud))\\b(?:\\s+(?:out loud|aloud|to me))?${NOT_VOICE}|\\b(?:be quiet|keep quiet|stay quiet|quiet please|shut up|go silent|be silent)\\b)|\\b(?:silent mode|mute (?:yourself|your voice|the voice)|no voice|without (?:the |your |any )?voice|voice off|turn (?:off|down) (?:the |your )?voice|switch off (?:the |your )?voice|text only|only text|just text|in text only|mat bolo|chup raho|bolna band (?:karo|kar do))\\b`);
+
+/** What a size is of: Ask's own words by any of these, or the bare "it" and "the text", which need a reason (sized, below). */
+const SIZED = "(?:it|that|text|everything|them|(?:the|your|its|this)(?: (?:card(?:'s)?|answers?|responses?|repl(?:y|ies)|text|words?|font|letters|writing|size))+)(?: (?:on|in|of) (?:the|your) (?:card|answers?|responses?))?";
+const SIZE_HI = "(?:(?:card|text|font|jawab|answer)(?: (?:ko|ka|ke|ki|text|font|size))* )?(?:(?:thod[aei]|aur|zara) )*";
+const KARO = "(?:karo|kar ?do|kijiye|kar ?dijiye)";
+/** Bigger, smaller, as it was: about Ask's own words only when `sized` says so. */
+const SIZE_RULES: Array<[RegExp, UiCommand]> = [
+  [new RegExp(`\\b(?:make|turn|set|put)\\s+${SIZED}\\s+(?:a (?:bit|little) |much )?(?:bigger|larger|huge|large)\\b|\\b(?:bigger|larger) (?:text|font|words|letters|card)\\b|\\b(?:increase|enlarge) ${SIZED}(?: size)?(?= |$)|\\bzoom in(?: on (?:the|your) (?:card|answers?|text))?\\b|\\b(?:text|font) (?:size )?(?:up|bigger)\\b|\\b${SIZE_HI}bad[aei] ${KARO}\\b|^(?:a (?:bit|little) |much )?(?:bigger|larger)$`), { act: "text", step: 1 }],
+  [new RegExp(`\\b(?:make|turn|set|put)\\s+${SIZED}\\s+(?:a (?:bit|little) |much )?(?:smaller|tiny|small)\\b|\\bsmaller (?:text|font|words|letters|card)\\b|\\b(?:decrease|reduce|shrink) ${SIZED}(?: size)?(?= |$)|\\bzoom out(?: (?:on|of) (?:the|your) (?:card|answers?|text))?\\b|\\b(?:text|font) (?:size )?(?:down|smaller)\\b|\\b${SIZE_HI}(?:chh?ot[aei]) ${KARO}\\b|^(?:a (?:bit|little) |much )?smaller$`), { act: "text", step: -1 }],
+  [/\b(?:normal|regular|default|original) (?:text |font )?size\b|\breset (?:the |your )?(?:card(?:'s)? )?(?:text|font|size|zoom)(?: size)?\b/, { act: "text", step: 0 }],
+  [hindi("(?:(?:कार्ड|जवाब|टेक्स्ट|फ़?ॉन्ट)(?: (?:को|का|के|की|टेक्स्ट|साइज़?))* )?(?:थोड़?[ाीे] |और |ज़?रा )*बड़?[ाीे] (?:करो|कर दो|कीजिए)"), { act: "text", step: 1 }],
+  [hindi("(?:(?:कार्ड|जवाब|टेक्स्ट|फ़?ॉन्ट)(?: (?:को|का|के|की|टेक्स्ट|साइज़?))* )?(?:थोड़?[ाीे] |और |ज़?रा )*छोट[ाीे] (?:करो|कर दो|कीजिए)"), { act: "text", step: -1 }],
+];
 const UI_RULES: Array<[RegExp, UiCommand]> = [
-  [/\b(?:don'?t|do not|dont|stop|no more|quit)\s+(?:speak(?:ing)?|talk(?:ing)?|reading (?:it )?(?:out|aloud)|saying (?:it|things|anything) (?:out loud|aloud))(?:\s+(?:out loud|aloud|to me))?\b|\b(?:be quiet|keep quiet|stay quiet|quiet please|shut up|go silent|be silent|silent mode|mute (?:yourself|your voice|the voice)|no voice|without (?:the |your |any )?voice|voice off|turn (?:off|down) (?:the |your )?voice|switch off (?:the |your )?voice|text only|only text|just text|in text only|mat bolo|chup raho|bolna band (?:karo|kar do))\b/, { act: "voice", off: true }],
+  [VOICE_OFF, { act: "voice", off: true }],
   [/\b(?:speak again|talk again|start (?:speaking|talking) again|talk to me again|speak to me again|voice on|turn (?:on|up) (?:the |your )?voice|switch on (?:the |your )?voice|unmute(?: yourself)?|use (?:your|the) voice(?: again)?|read (?:your answers|it) (?:out|aloud)(?: again)?|bol ke batao|bolo phir se)\b/, { act: "voice", off: false }],
-  [/\b(?:make|turn|set|put)\s+(?:it|that|the text|the card|the words|the font|the answer|the answers|the responses?|text|everything|them)\s+(?:a (?:bit|little) |much )?(?:bigger|larger|huge|large)\b|\b(?:bigger|larger) (?:text|font|words|letters|card)\b|\b(?:increase|enlarge) (?:the )?(?:text|font|card|size)(?: size)?\b|\bzoom in\b|\b(?:text|font) (?:size )?(?:up|bigger)\b|\bbada (?:karo|kar do)\b/, { act: "text", step: 1 }],
-  [/\b(?:make|turn|set|put)\s+(?:it|that|the text|the card|the words|the font|the answer|the answers|the responses?|text|everything|them)\s+(?:a (?:bit|little) |much )?(?:smaller|tiny|small)\b|\bsmaller (?:text|font|words|letters|card)\b|\b(?:decrease|reduce|shrink) (?:the )?(?:text|font|card|size)(?: size)?\b|\bzoom out\b|\b(?:text|font) (?:size )?(?:down|smaller)\b|\bchhota (?:karo|kar do)\b/, { act: "text", step: -1 }],
-  [/\b(?:normal|regular|default|original) (?:text |font )?size\b|\breset (?:the )?(?:text|font|size|zoom)\b/, { act: "text", step: 0 }],
-  // A word alone: "bigger", "smaller please".
-  [/^(?:a (?:bit|little) |much )?(?:bigger|larger)$/, { act: "text", step: 1 }],
-  [/^(?:a (?:bit|little) |much )?smaller$/, { act: "text", step: -1 }],
+  ...SIZE_RULES,
   [/\b(?:show|give|write|put)\b(?:\s+[\w']+){0,4}?\s+(?:in|as) (?:text|writing)\b|\b(?:write it|written) (?:down|out)\b/, { act: "card" }],
 ];
-/** The commands about Ask itself in what was said, in the order they were said; none, when there are none. */
+
+/** Ask's own part, by name: the card, the answer, "your text", Blip. */
+const ASKS_OWN = /\b(?:card|yourself|jawab|(?:your|the|this) (?:answers?|responses?|repl(?:y|ies))|your (?:text|font|words?|letters|writing|size)|blip|xobe|x0|ask's)\b/;
+const ASKS_OWN_HI = hindi("कार्ड|जवाब|ब्लिप");
+/** The words name a part of Ask (never another kind of card, nor a card in an app they name: "make the card bigger in Figma"). */
+function namesAsk(clean: string, names: string[]): boolean {
+  if (OTHER_CARD.test(clean) || namesAnApp(clean)) return false;
+  return ASKS_OWN.test(clean) || ASKS_OWN_HI.test(clean) || names.some((n) => { const p = plainWords(n); return !!p && ` ${clean} `.replace(/'s /g, " ").includes(` ${p} `); });
+}
+
 /** What they said, lower case and plain, before the tidying that drops "again" and "please" from the end. */
-const plainOf = (said: string) => said.toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}'\s]+/gu, " ").replace(/\s+/g, " ").trim();
-export function uiCommands(said: string, names: string[] = []): UiCommand[] {
+const plainOf = (said: string) => said.toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{M}\p{N}'\s]+/gu, " ").replace(/\s+/g, " ").trim();
+/**
+ * The commands about Ask itself in what was said, in the order they were said; none, when there are none.
+ *
+ * A size ("zoom in", "make it bigger", "smaller") is as often the page's or the picture's in the app in front, and there it is the
+ * grammar's key or the planner's work. It is Ask's only with a reason: Ask's own part is named, the same breath has another command
+ * about Ask ("don't speak, show it in text, make it bigger"), or Ask has just answered on its card (`now.answered`).
+ */
+export function uiCommands(said: string, names: string[] = [], now: AskMoment = {}): UiCommand[] {
   const clean = commandText(said, names), plain = plainOf(said);
   const found: Array<[number, UiCommand]> = [];
   for (const [re, c] of UI_RULES) { const m = re.exec(plain) ?? re.exec(clean); if (m) found.push([m.index, c]); }
-  const out = found.sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  // After an answer "zoom in" is still the app's: nobody zooms a card.
+  const sized = namesAsk(clean, names) || found.some(([, c]) => c.act !== "text") || (now.answered === true && !/\bzoom\b/.test(clean));
+  const out = found.filter(([, c]) => c.act !== "text" || sized).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
   if (out.some((c) => c.act === "voice" && c.off) && !out.some((c) => c.act === "card")) out.push({ act: "card" });
   return out;
 }
 /** Nothing was said but commands about Ask itself (and the card): no question left for the planner to answer. */
 const UI_FILLER = /^(?:\s|,|\.|!|and|also|then|please|pls|just|ok|okay|now|from now on|for now|the|your|responses?|answers?|replies|it|me|instead|thanks|thank you|i want|show|everything)*$/;
-export function onlyUiCommands(said: string, names: string[] = []): boolean {
-  if (!uiCommands(said, names).length) return false;
+export function onlyUiCommands(said: string, names: string[] = [], now: AskMoment = {}): boolean {
+  if (!uiCommands(said, names, now).length) return false;
   // What is left of it, the commands taken out and tidied as any command is (the name, "hey", "please", "again" go), is nothing
   // but filler: from what they said as it was, or as tidied (a rule for a word alone matches only the tidied one).
   const left = (text: string) => {
     let rest = text;
-    for (const [re] of UI_RULES) rest = rest.replace(new RegExp(re.source, "g"), " ");
+    for (const [re] of UI_RULES) rest = rest.replace(new RegExp(re.source, `g${re.flags}`), " ");
     for (const re of CARD_WANTED) rest = rest.replace(new RegExp(re.source, "g"), " ");
     rest = commandText(rest.replace(/\s+/g, " ").trim(), names);
     return UI_FILLER.test(rest) || !rest.replace(/\b(?:again|please|hey|x0|bot)\b/g, "").trim();
@@ -235,10 +342,37 @@ const KNOWN_OPEN = new Set([
   "outlook", "teams", "zoom", "slack", "discord", "spotify", "whatsapp", "telegram", "notion", "figma", "obs", "vlc", "steam",
   "youtube", "gmail", "netflix", "google drive", "google docs", "google sheets", "google meet", "instagram", "facebook", "twitter",
   "linkedin", "reddit", "github", "chatgpt", "claude", "amazon", "flipkart", "wikipedia", "whatsapp web", "prime video", "hotstar",
+  "microsoft word", "microsoft excel", "microsoft powerpoint", "microsoft teams", "youtube music", "amazon music", "amazon prime", "github desktop",
+  "telegram desktop", "whatsapp desktop", "facebook messenger", "zoom workplace",
 ]);
+/** The ones people say in Hindi, as they are spelled there. */
+const KNOWN_OPEN_HI: Record<string, string> = Object.fromEntries(Object.entries({
+  "क्रोम": "chrome", "यूट्यूब": "youtube", "वर्ड": "word", "एक्सेल": "excel", "पावरपॉइंट": "powerpoint", "नोटपैड": "notepad", "व्हाट्सएप": "whatsapp", "व्हाट्सऐप": "whatsapp",
+  "स्पॉटिफाई": "spotify", "जीमेल": "gmail", "कैलकुलेटर": "calculator", "इंस्टाग्राम": "instagram", "फेसबुक": "facebook", "टेलीग्राम": "telegram", "स्लैक": "slack", "नेटफ्लिक्स": "netflix",
+}).map(([k, v]) => [k.normalize("NFKC"), v]));
 
-/** Words that make "open X" about something on this screen, not an app. */
-const ON_SCREEN = /(?:^|\s)(?:the|this|that|these|those|my|a|an|new|menu|tab|tabs|button|panel|settings|preferences|options|file|files|folder|link|page|window|dialog|channel|chat|message|messages|thread|conversation|inbox|email|mail|item|list|sidebar|section|it)(?:\s|$)/;
+/** Words that make "open X" about something on this screen or among their files, not an app. */
+const ON_SCREEN = /(?:^|\s)(?:the|this|that|these|those|my|our|your|his|her|their|a|an|new|all|both|everything|something|menu|tabs?|button|panel|settings|preferences|options?|files?|folders?|links?|pages?|windows?|dialog|channel|chat|messages?|thread|conversation|inbox|emails?|mails?|items?|list|sidebar|section|it|them|one|first|second|third|last|latest|next|previous|other|pdf|docs?|documents?|downloads|desktop|trash|bin|photo|pictures?|images?|videos?|songs?|screenshots?|resume|cv|invoices?|receipts?|reports?|budget|assignment|attachments?|presentation|spreadsheet|project|comments?|repl(?:y|ies)|notifications?|history|bookmarks?|profile|mode|theme|view|hindi|english|\d+(?:st|nd|rd|th)?|\S+'s)(?:\s|$)/;
+/** Words an app's name has none of: with one of these there is more in it than a name ("youtube and play lofi", "chrome for me to read"). */
+const MORE_THAN_A_NAME = /(?:^|\s)(?:and|then|or|to|for|with|that|which|who|from|about|of|at|in|on|me|us|so|if|when|where|please|play|find|search|sent|made)(?:\s|$)/;
+/** An app's name by its look alone: one or two words of nothing else, and not one people open with something in it after ("youtube lofi"). */
+function mayBeAnApp(name: string, words = 2): boolean {
+  const w = name.split(" ");
+  if (w.length > words || ON_SCREEN.test(name) || MORE_THAN_A_NAME.test(name)) return false;
+  return w.length === 1 || !KNOWN_OPEN.has(w[0]!);
+}
+/** The verb last, as in Hinglish and Hindi: "notepad kholo", "spotify open kar do", "क्रोम खोलो". Known names only: "darwaza kholo" is no app. */
+const KHOLO = /^(.+?)(?: ko)? (?:khol(?:o| ?do| ?dena| ?dijiye|iye)|open (?:karo|kar ?do|kijiye)|chalu (?:karo|kar ?do))$/;
+const KHOLO_HI = hindi("^(.+?)(?: को)? (?:खोलो|खोल दो|खोलिए|खोल दीजिए|ओपन करो|ओपन कर दो|चालू करो)$");
+
+/**
+ * Apps where the everyday zoom keys only zoom. Not the Office apps: in Excel Ctrl and minus deletes cells, in Word they are a hyphen and
+ * a subscript. There, and in an app nobody has checked, the planner uses what the app has.
+ */
+const ZOOM_KEYS = /\b(?:chrome|chromium|safari|edge|firefox|arc|brave|opera|vivaldi|visual studio code|vs ?code|cursor|slack|discord|notion|obsidian|figma|photoshop|illustrator|acrobat|preview)\b/i;
+const ZOOM = /^zoom (in|out)(?: (?:karo|kar ?do|kijiye))?(?: (?:a (?:bit|little)|a little bit|more|a lot))?(?: (?:on )?(?:this|the) (?:page|tab|window|website|site))?$/;
+const ZOOM_HI = hindi("^(?:पेज को )?(?:थोड़?ा )?ज़?ूम (इन|आउट) (?:करो|कर दो|कीजिए)$");
+const ZOOM_RESET = /^(?:reset (?:the )?zoom|zoom reset|(?:normal|default) zoom)$/;
 
 const titleCase = (s: string) => s.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase());
 
@@ -250,9 +384,10 @@ function labelsSay(name: string, elements: AgentElement[]): boolean {
 /**
  * The grammar's answer for a cleaned utterance, or null. `elements` is the
  * screen, read only to keep "open export" (a menu right there) from becoming
- * an app called Export.
+ * an app called Export. `app` is the one in front, by its label: the zoom
+ * keys are pressed only where they zoom, so without it zoom is the planner's.
  */
-export function grammar(clean: string, platform: Platform, elements: AgentElement[] = []): GrammarAction | null {
+export function grammar(clean: string, platform: Platform, elements: AgentElement[] = [], app = ""): GrammarAction | null {
   let m = /^(launch|switch to|open|open up|start|go to|take me to|bring up) (.+)$/.exec(clean);
   if (m) {
     let name = m[2]!.replace(/\s+(?:app|application|website|site|on my (?:computer|laptop|pc|mac))$/, "").trim();
@@ -260,15 +395,31 @@ export function grammar(clean: string, platform: Platform, elements: AgentElemen
     const bare = name.replace(/^(?:my|the|up)\s+/, "");
     const named = KNOWN_OPEN.has(bare);
     if (named) name = bare;
-    if (!name || name.split(" ").length > 4 || /^[#@]/.test(name)) return null;
-    // "Launch" and "switch to" only ever name an app. "Open" (and "start", "go to") name a thing on the screen just as
-    // often, and that is the resolver's or the model's, unless it is an app or site everyone opens by that name and the
-    // screen has nothing called that.
-    if (m[1] !== "launch" && m[1] !== "switch to") {
-      if (labelsSay(name, elements)) return null;
-      if (!named && (m[1] !== "open" || ON_SCREEN.test(name))) return null;
-    }
+    if (!name || /^[#@]/.test(name)) return null;
+    // A name everyone opens is certain. Any other is taken for one only when it reads as a name and nothing more: "open youtube and play
+    // lofi" and "open the pdf Priya sent" have more in them, which the planner reads with the screen in front of it.
+    // "Launch" and "switch to" name an app more surely than "open"; "start" and "go to" name a thing on the screen as often.
+    const surer = m[1] === "launch" || m[1] === "switch to";
+    if (named ? !surer && labelsSay(name, elements) : labelsSay(name, elements) || !(surer || m[1] === "open") || !mayBeAnApp(name, surer ? 3 : 2)) return null;
     return { kind: "open", app: titleCase(name) };
+  }
+  m = KHOLO.exec(clean) ?? KHOLO_HI.exec(clean);
+  if (m) {
+    const said = m[1]!.replace(/^(?:zara|bhai|mera|apna) /, "");
+    const name = Object.hasOwn(KNOWN_OPEN_HI, said) ? KNOWN_OPEN_HI[said]! : said;
+    return KNOWN_OPEN.has(name) && !labelsSay(name, elements) ? { kind: "open", app: titleCase(name) } : null;
+  }
+
+  // The page's zoom, by its keys. A screen with a zoom control of its own (a map, a drawing) is zoomed by that, which the planner sees.
+  if (ZOOM_KEYS.test(app)) {
+    const way = ZOOM.exec(clean)?.[1] ?? ZOOM_HI.exec(clean)?.[1];
+    const mod = platform === "mac" ? "cmd" : "ctrl";
+    if (way && !labelsSay("zoom", elements)) {
+      // Spelled as each device's helper takes it: "+" splits a chord on Windows, where "=" is the same key; a Mac has it by name.
+      if (way === "out" || way === "आउट") return { kind: "key", keys: `${mod}+-` };
+      return { kind: "key", keys: platform === "mac" ? "cmd+plus" : "ctrl+=" };
+    }
+    if (ZOOM_RESET.test(clean)) return { kind: "key", keys: `${mod}+0` };
   }
 
   m = /^scroll(?: (?:back|the page|this|this page|the list|it))? (?:to the )?(up|down|left|right|top|bottom)(?: (?:a bit|a little|a little bit|a lot|some|more|of the page))?$/.exec(clean);
@@ -306,13 +457,33 @@ export function grammarLine(a: GrammarAction): string {
 }
 
 /**
- * Said with text selected, is this about the text? "Make this shorter",
+ * Said with text selected, is this about its WORDING? "Make this shorter",
  * "rewrite it", "bullet points", "translate to Hindi", "fix the grammar". Then
- * the writer rewrites the selection and the model is never asked.
+ * the writer rewrites the selection and the model is never asked. How the
+ * text LOOKS (bold, a colour, a size, a heading, a table, a link) and what is
+ * done WITH it (copied, deleted, searched for, answered) is the app's work,
+ * and the planner's: rewriting the words there would lose them for nothing.
  */
-const ABOUT_THE_TEXT = /\b(?:make (?:this|it|that|them)|rewrite|re-write|reword|rephrase|shorter|longer|shorten|lengthen|condense|expand (?:this|it|on)|bullet(?:ed)?(?: points?| list)?|numbered list|translate|fix (?:the |my |this |its |any )?(?:grammar|spelling|typos?|punctuation|wording)|proofread|correct (?:this|it|the grammar|the spelling)|more (?:formal|casual|polite|friendly|professional|concise|direct)|less (?:formal|casual|harsh|wordy)|summari[sz]e|simplify|turn (?:this|it|that) into|in (?:hindi|english|hinglish|spanish|french|german|marathi|tamil|telugu|bengali|gujarati|punjabi|urdu|arabic|japanese|chinese|portuguese))\b/;
+const TONGUE = "(?:hindi|english|hinglish|spanish|french|german|marathi|tamil|telugu|bengali|gujarati|punjabi|urdu|arabic|japanese|chinese|portuguese)";
+const TONE = "(?:formal|casual|polite|friendly|professional|concise|direct|clear|simple|natural|persuasive|confident|warm|brief|crisp|punchy|catchy|funny|wordy|harsh|readable|respectful)";
+const ABOUT_THE_TEXT = new RegExp(`\\b(?:`
+  + `(?:make|keep) (?:this|it|that|them|the (?:text|wording|tone|paragraph|sentence|message|email))(?: \\w+){0,2}? (?:shorter|longer|short|better|clearer|simpler|nicer|warmer|softer|stronger|funnier|friendlier|politer|crisper|tighter|${TONE}|sound|read|one (?:line|sentence|paragraph))`
+  + `|rewrite|re-write|reword|rephrase|paraphrase|(?<!\\b(?:no|any|much|how) )(?:shorter|longer)|shorten|lengthen|condense|expand (?:this|it|on)|elaborate on (?:this|it)|bullet(?:ed)?(?: points?| list)?|numbered list`
+  + `|translate|(?:write|put|say|convert|change|turn|make) (?:this|it|that)(?: text| paragraph| sentence)? (?:in|to|into) ${TONGUE}`
+  + `|(?:fix|check|correct) (?:the |my |this |its |any )?(?:grammar|spellings?|typos?|punctuation|wording)|proofread|correct (?:this|it)|polish (?:this|it)|improve (?:this|it|the (?:writing|wording|tone|text))`
+  + `|(?:more|less) ${TONE}|summari[sz]e(?= (?:this|it|that)(?: (?:text|paragraph|in\\b.*))?$|$)|simplify|turn (?:this|it|that) into (?:an? )?(?:\\w+ )?(?:paragraphs?|sentences?|questions?|list|poem|email|summary))\\b`
+  + `|^(?:in|to) ${TONGUE}$`
+  // Hinglish: "isko hindi me likho", "grammar theek karo", "thoda formal bana do".
+  + `|\\b(?:${TONGUE} (?:me|mein) (?:likh(?:o| ?do)|badl(?:o| ?do)|kar(?:o| ?do)|translate kar(?:o| ?do))|(?:grammar|spelling) (?:theek|thik|sahi) kar(?:o| ?do)|${TONE} (?:kar(?:o| ?do)|bana(?:o| ?do)))\\b`);
+const ABOUT_THE_TEXT_HI = hindi("अनुवाद कर|(?:हिंदी|हिन्दी|अंग्रेज़?ी|इंग्लिश|मराठी|उर्दू) में (?:लिख|बदल|कर|अनुवाद)|(?:व्याकरण|ग्रामर|वर्तनी|स्पेलिंग) (?:ठीक|सही) कर|(?:फिर|दोबारा|दुबारा) से? ?लिख|(?:फ़?ॉर्मल|औपचारिक|सरल|विनम्र) (?:कर|बना)|संक्षेप में लिख");
+/** How it looks, or where it goes. */
+const LOOKS_OR_PLACE = new RegExp(`\\b(?:bold|italics?|italici[sz]e|underlined?|strike ?through|highlight(?:ed)?|colou?r(?:ed)?|red|blue|green|yellow|orange|purple|pink|black|white|gr[ea]y|fonts?|size|bigger|larger|smaller|(?:upper|lower) ?case|superscript|subscript|align(?:ed)?|cent(?:er|re)d?|justif(?:y|ied)|indent(?:ed)?|spacing|(?:left|right) side|hyper ?link|(?:a|an|into|as|in) (?:\\w+ )?(?:table|columns?|headings?|headers?|title|link|chart|pdf|slides?|file|new \\w+))\\b`);
+const LOOKS_OR_PLACE_HI = hindi("बोल्ड|इटैलिक|अंडरलाइन|रंग|लाल|नीला|टेबल|हेडिंग|लिंक");
+/** Something other than what is selected ("translate this page"), or something done with it, by its first word: "copy this and translate it", "reply in Hindi", "search this in English". */
+const DONE_WITH_IT = /\b(?:this|the|whole|entire) (?:web ?)?(?:page|site|website|screen|video|file)\b|^(?:delete|remove|copy|cut|paste|duplicate|move|search|google|look up|find|open|reply|respond|answer|send|e-?mail|message|share|save|print|read|add|insert|create|draft|write (?:an?|the|me)\b)\b/;
 export function aboutTheText(clean: string): boolean {
-  return ABOUT_THE_TEXT.test(clean);
+  if (LOOKS_OR_PLACE.test(clean) || LOOKS_OR_PLACE_HI.test(clean) || DONE_WITH_IT.test(clean)) return false;
+  return ABOUT_THE_TEXT.test(clean) || ABOUT_THE_TEXT_HI.test(clean);
 }
 
 /**

@@ -30,6 +30,7 @@ const { searchAll, snippetOf, turnOf } = await import("../src/shell/search.js");
 const { upiOf, calendarOf, googleTasksOf } = await import("../src/shell/parse.js");
 const { qrOf, qrPath } = await import("../src/shell/qr.js");
 const { MemoryEventStore } = await import("../src/shell/events.js");
+const { setSentAskKeeper } = await import("../src/shell/sentAsks.js");
 const { registerBotsShellRoutes, glanceOf } = await import("../src/routes/bots/botsShell.js");
 const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps, FIXED_NOW, IST, SAMPLE_BOTS, SAMPLE_JOBS } = await import("../src/experience/bots/fixtures.js");
@@ -248,6 +249,29 @@ describe("the shell's routes", () => {
     expect(asked).toEqual([{ message: "Book the Pune train", device: "phone", mode: "text", bot: "travel" }]);
     expect(r.json().shell).toMatchObject({ bot: { slug: "travel", name: "Nomaz" }, text: "Here is the plan.", paise: 240, needs: 1, upi: upiOf(UPI)!.link });
     expect(await events.list("u1", 0)).toMatchObject([{ kind: "ask", bot: "travel", title: "Book the Pune train", paise: 240 }]);
+  });
+  it("ask: the person's clock goes on when the device said one, and none is made up for a device that did not", async () => {
+    const { app, asked } = served({ bots: { target: async () => null } });
+    for (const tz of [-300, undefined, "330", 9999]) await app.inject({ method: "POST", url: "/v1/shell/ask", headers: who("u1"), payload: { message: `hi ${tz}`, ...(tz !== undefined ? { tz } : {}) } });
+    expect(asked.map((b) => (b as { tz?: number }).tz)).toEqual([-300, undefined, undefined, 840]);
+  });
+  it("ask: keep \"made\" puts an answer that is more than words in their chat, and says so only when it is there", async () => {
+    const kept: string[] = [];
+    const ask = async (answer: object) => {
+      const { app } = served({ bots: { target: async () => null }, askReply: { result: { text: "Here." }, bot: { slug: "cinema", name: "Kutt" }, answer } });
+      return (await app.inject({ method: "POST", url: "/v1/shell/ask", headers: who("u1"), payload: { message: "make a poster", keep: "made" } })).json().shell.kept;
+    };
+    const picture = { images: [{ id: "i1", type: "image/png" }] };
+    try {
+      setSentAskKeeper(async (_u, said) => { kept.push(said); });
+      expect(await ask(picture)).toBe(true);
+      expect(await ask({ images: [], opens: [] })).toBeUndefined();
+      expect(kept).toEqual(["make a poster"]);
+      setSentAskKeeper(async () => { throw new Error("down"); });
+      expect(await ask(picture)).toBeUndefined();
+      setSentAskKeeper(null);
+      expect(await ask(picture)).toBeUndefined();
+    } finally { setSentAskKeeper(null); }
   });
   it("ask: a refusal is passed through and nothing is written down", async () => {
     const { app, events } = served({ askStatus: 429, askReply: { code: "quota_exceeded", message: "That's all for today." } });

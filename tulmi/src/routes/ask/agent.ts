@@ -64,6 +64,27 @@ import { enforceQuota, quotaBody, quotaHeaders, recordPicture, recordUsage } fro
 import { unauthorized } from "../../http/helpers.js";
 import type { Bots } from "../../bots/index.js";
 import { botDoor } from "../../agent/botDoor.js";
+import { createHash } from "node:crypto";
+import { takeDecision } from "../../askDecide/kept.js";
+import type { Intent } from "../../agent/intent.js";
+
+/** The context a run was given, for its later steps: in memory, minutes, never written down. */
+const RUN_CONTEXT_MS = 10 * 60_000;
+const RUN_CONTEXT_MAX = 500;
+const runContext = new Map<string, { text: string; until: number }>();
+function keepRunContext(key: string, text: string): void {
+  // Oldest first out: a Map keeps the order things were put in.
+  while (runContext.size >= RUN_CONTEXT_MAX) runContext.delete(runContext.keys().next().value!);
+  runContext.set(key, { text, until: Date.now() + RUN_CONTEXT_MS });
+}
+
+/** What each run was read as at its first request (agent/intent.ts), for the rest of it: a word a run, for as long. */
+const RUN_INTENT_MAX = 5_000;
+const runIntent = new Map<string, { intent: Intent; until: number }>();
+function keepRunIntent(key: string, intent: Intent): void {
+  while (runIntent.size >= RUN_INTENT_MAX) runIntent.delete(runIntent.keys().next().value!);
+  runIntent.set(key, { intent, until: Date.now() + RUN_CONTEXT_MS });
+}
 
 export interface AgentRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -222,17 +243,26 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
         else if (e.t === "say" && says.length < RESULT_CHARS) says = `${says} ${e.text}`.trim();
       },
     });
-    const offLimits = !!step.privateField || sensitiveApp(step.app) || !!image || !!video;
+    const offLimits = !!step.privateField || sensitiveApp(step.app);
+    // What X0 keeps about them goes with every step of a run, pictures too (a picture says nothing about who Rahul is), and is read once a run.
+    const contextKey = `${user.id}:${step.runId}`;
+    const contextOf = async (said: string): Promise<string> => {
+      if (!context || offLimits) return "";
+      const had = runContext.get(contextKey);
+      if (had && had.until > Date.now()) return had.text;
+      const built = await context.for(user, { about: said, ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) }).catch(() => null);
+      // A failed read is tried again at the next step; an empty one is an answer.
+      if (built) keepRunContext(contextKey, built.text);
+      return built?.text ?? "";
+    };
+
+    // By the words it began with too: a run id used again for another ask is another run. Only their digest is held.
+    const intentKey = (first: string) => `${contextKey}:${createHash("sha256").update(first).digest("base64url")}`;
 
     const t0 = Date.now();
     let result: StepResult | undefined;
     try {
-      const [personality, kept] = await Promise.all([
-        getPersonality(user),
-        context && step.step === 0 && !offLimits
-          ? context.for(user, { about: step.utterance ?? "", ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) }).catch(() => null)
-          : Promise.resolve(null),
-      ]);
+      const personality = await getPersonality(user);
       const lang = await effectiveLanguage(user, step.language, personality);
       const writer = {
         targetApp: step.app,
@@ -250,7 +280,12 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           ...(step.capabilities?.includes("ActionBatch") ? { batchMax: cfg.AGENT_BATCH_MAX } : {}), names: [ASSISTANT_NAME, ...NAME_HEARD, "Blip", ...(nick ? [nick] : [])],
           ...(image ? { image } : {}),
           ...(video ? { video } : {}),
-          ...(kept?.text ? { context: kept.text } : {}),
+          ...(context && !offLimits ? { context: contextOf } : {}),
+          decided: (said) => takeDecision(user.id, said),
+          intent: {
+            had: (first) => { const i = runIntent.get(intentKey(first)); return i && i.until > Date.now() ? i.intent : null; },
+            keep: (first, intent) => keepRunIntent(intentKey(first), intent),
+          },
           ...(cfg.AGENT_FLOW ? { flow: flowPolicy(cfg) } : {}),
         },
         {
@@ -288,6 +323,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           // brought in first). Not for a static bearer, which is nobody.
           ...(deps.bots && cfg.FRONT_DOOR && cfg.AGENT_BOTS && !user.id.startsWith("static-") ? {
             bots: botDoor({
+              ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}),
+              ...(step.privateWindow ? { privateWindow: true } : {}),
               bots: () => deps.bots!.list(user.id),
               post: async (method, url, body) => {
                 const r = await app.inject({
@@ -321,7 +358,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // A task the phone asked this computer to do (src/computer): this run is it, or it has ended, and the phone is told how it went.
     void computerTasks().onStep(user.id, step.runId, step.step, sink.ending, says).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
     // A private window's is handed over marked so: keepResult keeps nothing of it.
-    if (context && sink.ending === "done" && !offLimits) {
+    // What was answered about a picture or a clip of their screen is not kept (a question that went looking is one too); what a task came to is, though its last step saw one.
+    if (context && sink.ending === "done" && !offLimits && !video && (!image || (result?.mode === "do" && !result.either))) {
       const runSaid = step.history?.find((t) => t.said)?.said ?? heard;
       const did = says || (step.step > 0 ? "done" : "");
       // orNew: a question put to Ask directly has no ask from the one key's brain to go on, and is kept as one of its own, so the next

@@ -4,7 +4,8 @@
  * The models are AGENT_MODEL, then each of AGENT_FALLBACK_MODELS, then
  * CLEANUP_MODEL. The next is tried only when a call fails before it has
  * written anything: an HTTP error, a refused parameter, AGENT_TIMEOUT_MS
- * passing in silence, or an answer that ends with nothing in it. Once a model has written a line, that line may already
+ * passing in silence (to the first character and then from chunk to chunk, so
+ * a steady long answer is not cut in the middle), or an answer that ends with nothing in it. Once a model has written a line, that line may already
  * be on the user's screen, and a second model starting over would contradict
  * it; so from then on the step belongs to that model, and a failure or the
  * timeout just ends its answer where it is.
@@ -43,9 +44,9 @@
  * AGENT_VISION_FALLBACK_MODELS, then CLEANUP_MODEL, by the same rule, each
  * model once however often the config names it. Asked for the long answer
  * ("step by step", "in detail") it starts at AGENT_VISION_DEEP_MODEL, with
- * more room to write. Its timeout runs to the first character and then from
- * chunk to chunk, not over the whole call, because a worked answer that is
- * still arriving is not a stall; a ceiling over the whole call still ends
+ * more room to write. Its timeout too runs to the first character and then
+ * from chunk to chunk, not over the whole call, because a worked answer that
+ * is still arriving is not a stall; a ceiling over the whole call still ends
  * one that never stops. Its requests ask OpenRouter for the provider of each
  * model that answers soonest (AGENT_VISION_PROVIDER_SORT): measured, that
  * took the primary's worst first sentence from 4.6 s to 2.4 s.
@@ -76,6 +77,9 @@ const VISION_DEEP_MAX_TOKENS = 1000;
 /** One vision call, however steadily it writes. The device gives a whole run
  *  a minute, and an answer this long has long since been read. */
 const VISION_CALL_MAX_MS = 45_000;
+/** One text call, however steadily it writes, past the time it had to its first character: a step is a line or a short answer,
+ *  and one still dripping after this would use up the run's minute. */
+const TEXT_CALL_MORE_MS = 24_000;
 
 export interface PlanChunk {
   model: string;
@@ -362,9 +366,9 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
     let timedOut = false;
     const expire = () => { timedOut = true; ctrl.abort(); };
     let timer = setTimeout(expire, timeoutMs);
-    // A picture answer's clock starts again with every chunk it writes; this
-    // is the bound on the whole of it.
-    const ceiling = picture ? setTimeout(expire, Math.max(timeoutMs, VISION_CALL_MAX_MS)) : undefined;
+    // An answer's clock starts again with every chunk it writes; this is the
+    // bound on the whole of it.
+    const ceiling = setTimeout(expire, picture ? Math.max(timeoutMs, VISION_CALL_MAX_MS) : timeoutMs + TEXT_CALL_MORE_MS);
     const t0 = Date.now();
     const call: CallRecord = { model, outcome: "stopped", ms: 0 };
     if (picture) call.picture = true;
@@ -409,10 +413,8 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
         if (typeof delta === "string" && delta) {
           if (!wrote) call.firstMs = Date.now() - t0;
           wrote = true;
-          if (picture) {
-            clearTimeout(timer);
-            timer = setTimeout(expire, timeoutMs);
-          }
+          clearTimeout(timer);
+          timer = setTimeout(expire, timeoutMs);
           yield { model, delta };
         }
       }

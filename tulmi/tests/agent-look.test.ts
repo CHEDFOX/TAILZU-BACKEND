@@ -38,7 +38,7 @@ const ui = (sent: AgentEvent[]) => sent.filter((e) => e.t === "ui").map((e) => (
 describe("what may be about Ask's look", () => {
   it("a part of Ask and how it should be, in English or Hinglish; a plain question is not", () => {
     for (const s of ["make the card wider", "make the bot more large", "make the bot small", "remove the bot just talk", "just show me the text",
-      "put it on the left side", "too bright, go dark", "card thoda chauda karo"]) expect(mightBeLook(s), s).toBe(true);
+      "put the card on the left side", "too bright, go dark", "card thoda chauda karo"]) expect(mightBeLook(s), s).toBe(true);
     for (const s of ["what's on my screen", "open chrome", "reply to Priya's email", "how do I export this"]) expect(mightBeLook(s), s).toBe(false);
   });
 });

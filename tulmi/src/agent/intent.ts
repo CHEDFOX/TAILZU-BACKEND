@@ -1,0 +1,150 @@
+/**
+ * WHAT AN ASK WANTS OF THE RUN: to be shown, to be done, or either.
+ *
+ *   look    a question about what is in front of them: "where's export?", "what does this error mean", "how do I crop this"
+ *   act     a request: "send this to Rahul"
+ *   either  a question whose answer is somewhere else: "find the cheapest flight to Goa", "did I get any mail from Rahul today",
+ *           "how much storage do I have left". It used to be read as `look` from its first word, and a run that only shows drops every
+ *           action: the planner wrote OPEN, and the person heard "I couldn't find that here".
+ *
+ * The device keeps the first mode it hears for the whole run and refuses every action of a show run, so this cannot be put right later:
+ * an `either` run is told to the device as `do`, and the planner is told that answering is enough when it can (EITHER_NOTE). What a run
+ * may do without a card is settled on what they ORDERED, not on the question's own verb ("did Rahul reply" orders no reply; Scene.ordered
+ * in risk.ts): a send, a delete, a share or a restart there still asks.
+ *
+ * Free. Read once, at the run's first request (from its words, the screen, where a control of that name makes "find export" a question
+ * about the screen again, and what the brain decided), and kept for the run (routes/ask/agent.ts): the later steps, and the first one
+ * sent again with a picture, have none of the three. With nothing kept (a restart), it is read again from the words: a run that has
+ * acted was no `look`, while one that has only asked them something may have been.
+ */
+import type { AgentElement } from "../../../shared/types/api.js";
+import { commandText, modeOf, wantsWords } from "./grammar.js";
+import { resolve, resolverAsk } from "./resolver.js";
+import { HOW_TO_DO, wantsSight } from "./flow.js";
+
+export type Intent = "look" | "act" | "either";
+
+/** X0 Bot's own line on the steps of an `either` run. */
+export const EITHER_NOTE = "They asked something; they did not order it. If the screen, <context>, <thread> or what you know plainly holds the answer, SAY it, then DONE. "
+  + "If getting it takes going somewhere (their mail, calendar, files, settings, an app, a site, a search), go and get it, then SAY what you found. "
+  + "Do only what finding the answer needs: send, change, buy or delete nothing.";
+/** The same once they have said more in the run: what they said then may be an order ("yes, reply to him"), or only an answer. */
+export const EITHER_SINCE_NOTE = EITHER_NOTE.replace("send, change, buy or delete nothing.", "send, change, buy or delete nothing they have not since told you to.");
+
+/** It points at the screen in front of them, or names a part of an app's window: shown there. ("This week" is a time.) */
+const HERE = /\b(?:this|these|here)\b(?!\s+(?:week|weekend|month|year|morning|afternoon|evening|time|quarter|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)|\bon (?:my|the) (?:screen|page|left|right)\b|\bat the (?:top|bottom)\b|\b(?:button|menu|icon|settings?|options?|tab|link|toggle|switch|checkbox|toolbar|sidebar|panel|shortcut|key|column|row|cell|formula|line|word|paragraph|sentence|heading|section)s?\b/;
+/** It opens as a search for a thing. "Show me how…", "tell me why…" ask for an explanation. */
+const SEEKS = /^(?:find|look for|search(?: for)?|locate|show me|get me|pull up|bring up|fetch|check|see if|help me find|where(?:'s| is| are|s) my|point me to|i can'?t find my|i cannot find my)\b(?! (?:how|why|what|where|who|when|x|y|z|out how|out why)\b)/;
+/** Their own things, which live in an app, a file or the computer. */
+const OWN = String.raw`(?:e-?mails?|mails?|gmail|inbox|messages?|whatsapps?|texts?|dms?|slack|chats?|calendar|meetings?|events?|appointments?|schedule|orders?|parcels?|packages?|delivery|bookings?|reservations?|tickets?|flights?|trains?|files?|folders?|documents?|docs?|pdfs?|resume|cv|invoices?|bills?|receipts?|statements?|subscriptions?|notifications?|downloads?|photos?|notes?|reminders?|to-?dos?|tasks?|assignments?|battery|storage|disk|ram|memory|wi-?fi|ip address|windows version|updates?|screen time|(?:disk |drive |free )?space|[a-z] drive|balance|payments?|refunds?|class(?:es)?|repo(?:sitor(?:y|ies))?s?|pull requests?|prs?|issues?|deadline|interview|exam|homework|playlist)`;
+const MINE = new RegExp([
+  String.raw`\b(?:my|our|mer[aie]|hamar[aie]|apn[aie])\b[^?]*\b${OWN}\b`,
+  String.raw`\b(?:do|did|have|has|am|are) (?:i|we)\b[^?]*\b${OWN}\b`,
+  String.raw`\b(?:any|how many|how much)(?: \w+){0,2} (?:new |unread |more |free )?${OWN}\b[^?]*(?:\b(?:i|me|my|we|today|yesterday|tomorrow|from|left|unread|this week)\b)`,
+  String.raw`\b(?:any|is there an?)(?: new| unread)? ${OWN}\s*$`,
+  // "Did Rahul reply", "has Priya sent the file", "what did mom text me".
+  String.raw`^(?:did|has|have|what did|when did)\b(?! (?:you|this|it|that)\b).*\b(?:repl(?:y|ied)|respond(?:ed)?|sen[dt]|messaged?|text(?:ed)?|e-?mail(?:ed)?|call(?:ed)?|paid|share[d]?|invited?)\b`,
+  // "Who emailed me today", "who called".
+  String.raw`^who(?:'s| has| all)? (?:e-?mailed|messaged|texted|called|replied|wrote to|pinged|dm(?:e?d)?|invited)\b`,
+  // "What did Priya say on Slack", "what's new on whatsapp": the app is named, and is where the answer is.
+  String.raw`^(?:what|who|when|did|has|have|any|is|are|how many)\b.*\b(?:on|in) (?:my )?(?:slack|whatsapp|telegram|gmail|outlook|teams|discord|instagram|linkedin|messenger|signal|notion|jira|trello)\b`,
+  // "What's the last message from Rahul".
+  String.raw`\b(?:last|latest|newest|recent) (?:\w+ )?(?:e-?mails?|mails?|messages?|texts?|chats?|files?|downloads?|payments?|orders?)\b`,
+  // This computer's own state: what is on it, what takes the room, what version, whether there is an update.
+  String.raw`\bwhich (?:files?|folders?|apps?|programs?)\b.*\b(?:space|storage|memory|ram|battery|cpu)\b`,
+  String.raw`\bhow much (?:\w+ )?(?:space|storage|disk|battery|ram|memory)\b.*\b(?:left|free|have|used|using|remaining|available|taking|computer|laptop|pc|mac|drive)\b`,
+  String.raw`\b(?:is|are) there (?:an? |any )?(?:new )?updates?\b`,
+  String.raw`\b(?:which|what) version of\b.*\b(?:do i have|am i (?:on|using|running)|is (?:installed|this))\b`,
+].join("|"));
+
+/** Opens as a question, and asks for nothing more. */
+const ASKED = /^(?:did|has|have|is|are|was|were|any|how (?:many|much)|when)\b(?!.*(?:\b(?:and|then|if)\b|,))/;
+
+/** How a thing is done, in Hinglish and Hindi: "mera order kaise cancel karu". ("Kaise hain" asks after them.) */
+const HOW_TO_HI = /\bkaise\b(?!\s+(?:hai|hain|ho|h)\b)|कैसे(?!\s+(?:है|हैं|हो))/u;
+const WRITTEN = /\b(?:poems?|haiku|stor(?:y|ies)|jokes?|essay|lyrics|kavita|shayari|kahani|chutkul[ae]|nibandh)\b|कविता|शायरी|कहानी|चुटकुल|निबंध/u;
+
+export interface IntentOn {
+  /** The app in front, and its controls: at the run's first step. */
+  app?: string;
+  elements?: AgentElement[];
+  /** A text box is waiting for words. */
+  textWaiting?: boolean;
+  /** The run has already done something on their computer, which a run that only shows never does. */
+  acted?: boolean;
+  /** What the one key's brain read these words as, a moment ago (askDecide/kept.ts). */
+  decided?: { do: string; screen?: boolean } | null;
+}
+
+/** The ask's intent, from the run's first words. */
+export function intentOf(first: string, names: string[] = [], on: IntentOn = {}): Intent {
+  const decided = on.decided?.do;
+  // The brain that heard it read a message to send: that is the order, however the message ends ("message Rahul: where are you?").
+  if (decided === "send") return "act";
+  const clean = commandText(first, names).toLowerCase().replace(/[’‘]/g, "'").replace(/[?!.\s]+$/, "");
+  // It read a job to do: a list or a name is then put somewhere. A poem is words, whoever read it.
+  const task = decided === "task" && !WRITTEN.test(clean);
+  // Words asked for with nowhere to put them (a poem, three names) are the answer itself.
+  if (!task && wantsWords(first, names) && !on.textWaiting) return "look";
+  // ("Has Priya sent the invoice" is asked, though it opens like nothing the mode rules know.)
+  if (modeOf(first, names) === "do") return ASKED.test(clean) && MINE.test(clean) ? "either" : "act";
+  if (on.acted) return "either";
+  if (!clean || HOW_TO_DO.test(clean) || HOW_TO_HI.test(clean)) return "look";
+  // "What if the heading was bigger" is an order; "which of my emails should I delete" is still a question, whose answer is to be fetched.
+  if (task) return SEEKS.test(clean) || MINE.test(clean) ? "either" : "act";
+  if (HERE.test(clean) || wantsSight(first, on.app ?? "", names)) return "look";
+  if (!SEEKS.test(clean) && !MINE.test(clean)) return "look";
+  // A control of that name is on the screen: shown, for nothing.
+  const ask = resolverAsk(clean);
+  if (ask && on.elements?.length && resolve(ask, on.elements)) return "look";
+  return "either";
+}
+
+// ---- what a question's run has since been told to do -----------------------------------------------------------------
+
+const VERBS = "delete|remove|trash|erase|clear|clean|empty|move|copy|rename|organi[sz]e|sort|tidy|put|make|create|add|send|reply|respond|answer|forward|share|invite|post|submit|say|write|cancel|book|buy|order|pay|save|mark|archive|update|change|edit|schedule|set|turn|restart|reboot|shut|lock|close|quit|sign out|log out|install|uninstall|unsubscribe|accept|decline|(?:tell|let|ask) (?!me\\b|us\\b)|(?:message|text|mail|e-?mail|ping|whatsapp) \\w";
+const ORDERS = new RegExp(`(?:^|[,.;:!]\\s*|\\b(?:and|then|yes|yeah|yep|sure|ok|okay|please|now|just|so|also|aur|phir|haan|ha|you|to) )(?:${VERBS})`, "i");
+const ORDERS_HI = /\b(?:bhej|hata|mita|bana|daal|dal|laga|bata|bol|likh|rakh|kar|band kar|delete kar)\s?(?:do|dena|o)\b|\bkaro\b|(?:भेज|हटा|मिटा|बना|डाल|लगा|लिख|रख|कर|बता|बोल) ?(?:दो|देना|ो|ओ)|करो/u;
+/** Not to do it, and what is to be told to them or looked for. */
+const NOT_TO = /\b(?:do not|don'?t|dont|never|not|no|without|mat)\s+(?:\w+ing\b|\w+)|\b(?:tell|show|read|give|let) (?:me|us)\b[^,.;]*?(?=$|[,.;]|\band\b|\bthen\b)|\b\w+ mat (?:kar\w*|karo)\b/gi;
+const YES = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|do it|go ahead|please do|haan?|ji|theek hai|kar do|हाँ|हां|जी|ठीक है|कर दो)(?![\p{L}\p{M}])/iu;
+
+/**
+ * In a run that began as a question: the orders they have given since, "" when none. "The second one", "tell me what he said" and "no,
+ * don't reply" are none. A "yes" to what Ask put to them ("Shall I delete these?") orders that.
+ */
+export function orderedSince(first: string, turns: Array<{ said?: string; did?: string; note?: string }>): string {
+  const out: string[] = [];
+  turns.forEach((t, k) => {
+    const said = t.said?.trim();
+    if (!said || said === first) return;
+    const asked = turns[k - 1]?.did === "ASK" ? turns[k - 1]!.note?.trim() : "";
+    if (asked && YES.test(said) && !/\b(?:no|not|don'?t)\b/i.test(said)) out.push(asked);
+    const left = said.replace(/[’‘]/g, "'").replace(NOT_TO, " ").replace(/\s+/g, " ").trim();
+    if (ORDERS.test(left) || ORDERS_HI.test(left)) out.push(left);
+  });
+  return [...new Set(out)].join("\n");
+}
+
+// ---- an order that needs eyes ------------------------------------------------------------------------------------------
+
+/** Changing how something is, or setting it right. */
+const CHANGES = /\b(?:fix|correct|repair|improve|polish|clean up|tidy|sort out|finish|complete|solve|answer|do|fill(?: in| out)?|make|change|move|resize|enlarge|shrink|rotate|flip|crop|align|cent(?:er|re)|straighten|colou?r|recolou?r|brighten|darken|blur|remove|erase|delete|replace|add|put|place|drag|select|pick|choose|click|press|arrange|match|trim|cut|split)\b|\b(?:theek|thik|sahi|bada|chhota|chota|badal|hata|laga|bana|solve|pura|poora)\b.*\b(?:kar|karo|kr|do|de|dena)\b|(?:ठीक|सही|बड़ा|छोटा|बदल|हटा).*(?:कर|दो|करो)/u;
+/** Pointed at, and not named: "fix this", "make it look better", "ise theek karo". */
+const POINTED_AT = /\b(?:this|these|that one|this one|here|it|ise|isko|isse|yeh?)\b(?!\s+(?:week|month|year|morning|evening|time|e-?mail|mail|message|chat|page|site|website|file|folder|document|doc|pdf|app|window|tab|link|song|video|track|text|sentence|paragraph|word|line|number|person|contact|form|setting|computer|laptop|pc|mac)\b)|(?:इसे|इसको|यह|ये)(?=\s|$)/u;
+/** Things with a look and a place, which a list of controls does not have. */
+const SEEN = /\b(?:logo|image|picture|photo|drawing|shape|layer|slide|background|foreground|banner|thumbnail|poster|design|layout|clip|timeline|canvas|chart|graph|diagram|icon|arrow|circle|rectangle|square|text ?box|puzzle|captcha|board|piece|colou?rs?|gradient|shadow|border|margin|spacing)\b/;
+
+/** A thing kept somewhere: a file, or one to be found, is no thing on the page. */
+const KEPT = /\b(?:folders?|files?|downloads?|documents|desktop|drive|gallery|album|photos app|usb|google|wall ?paper)\b/;
+
+/**
+ * The order is about something only a look at the window can place (run.ts sends a `look` first). `clean`: commandText's words.
+ * `bare`: the window gives almost nothing to read (no text, no page, hardly a control). A bare "fix this" is about what cannot be read
+ * only there: anywhere else the planner has the words in front of it, and looks for itself when it must. An installed app that is
+ * refused the picture ends the run, so this asks for one only when there is no other way.
+ */
+export function orderNeedsEyes(clean: string, bare = false): boolean {
+  const c = clean.toLowerCase().replace(/[’‘]/g, "'");
+  return CHANGES.test(c) && ((SEEN.test(c) && !KEPT.test(c)) || (bare && POINTED_AT.test(c))) && !/^(?:open|launch|play|search|google|send|message|text|call|remind|schedule|create|write|type|download|install)\b/.test(c);
+}
