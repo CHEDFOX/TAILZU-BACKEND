@@ -117,7 +117,10 @@ export function buildScreens(env: Env): ScreensDeps | undefined {
   return {
     shoot: (url, viewport) => shootUrl(url, { viewport }, shoot),
     store: new BlobJobShots(blobs),
-    ...(render ? { read: async (url: string) => (await render(url)).html } : {}),
+    ...(render ? {
+      read: async (url: string) => (await render(url)).html,
+      inPage: (url: string, o: { viewport: { width: number; height: number; mobile: boolean }; script: string }) => render(url, { ...o, blockResources: false, timeoutMs: 40_000 }),
+    } : {}),
     ...(secret && /^https?:\/\//.test(origin) ? { link: ({ userId, jobId, shotId }) => `${origin}${signJobShotPath({ secret, userId, jobId, shotId })}` } : {}),
   };
 }

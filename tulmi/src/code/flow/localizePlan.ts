@@ -37,12 +37,15 @@ function hasOf(catalogs: readonly Catalog[], sizes: ReadonlyMap<string, number>)
 
 /**
  * WHAT A JOB OF THIS SIZE MAY SPEND, IN PAISE, so that one yes is enough for the whole of it: what any job may, and more for every text to move out of the code
- * and every kilobyte to put into every language. Worked out from the tiers' own prices, which are above what the models cost, so it is a ceiling and not a
+ * and every kilobyte to put into every language, and for looking each language up. Worked out from the tiers' own prices, which are above what the models cost, so it is a ceiling and not a
  * guess at the bill; the person's plan still has its own limits over it (you/limits.ts).
  */
 const PAISE_PER_KB = 15;
 const PAISE_PER_TEXT = 4;
 const PAISE_PER_FILE = 25;
+/** Studying the product, and looking a language up and choosing its words. */
+const PAISE_TO_STUDY = 600;
+const PAISE_PER_LANGUAGE = 1200;
 const BUDGET_MAX_PAISE = 300_000;
 /** From here on the person is told, before the yes, that it is a big job. */
 const BIG_PAISE = 10_000;
@@ -50,7 +53,7 @@ export function budgetFor(seen: Seen, tags: readonly string[], base: number): nu
   // Texts still in the code have to be translated too, at about 60 bytes each with their key.
   const total = seen.bytes + seen.texts * 60;
   const kb = tags.reduce((n, t) => n + Math.max(0, total - (seen.has[t] ?? 0)), 0) / 1024;
-  return Math.max(base, Math.min(BUDGET_MAX_PAISE, Math.ceil(base + kb * PAISE_PER_KB + seen.texts * PAISE_PER_TEXT + seen.files * PAISE_PER_FILE)));
+  return Math.max(base, Math.min(BUDGET_MAX_PAISE, Math.ceil(base + (kb > 0 ? PAISE_TO_STUDY + tags.length * PAISE_PER_LANGUAGE : 0) + kb * PAISE_PER_KB + seen.texts * PAISE_PER_TEXT + seen.files * PAISE_PER_FILE)));
 }
 /** The same for an agreed plan, from its own words. */
 export function planBudget(goal: string, seen: Seen, base: number): number {
@@ -84,7 +87,9 @@ export function localizePlan(was: ProjectPlan, ask: LocalizeAsk, seen: Seen | nu
     ...(!seen ? ["Find where the app keeps its words, and move any still written in the code there"]
       : !seen.catalogs.length ? [`Set up translations the usual way for this project, and move the words people see out of the code into it${count ? ` (${count})` : ""}`]
         : seen.texts ? [`Move the words still written in the code into ${where}${ask.rest ? ", as far as this covers them" : ""} (${count})`] : []),
-    `Translate everything missing into ${all(names)}, with every placeholder, plural and tag checked`,
+    `Look up how apps like this one are worded in ${all(names)}, region by region, and keep the chosen words in the project`,
+    `Translate everything missing into ${all(names)}, by where each text stands, with every placeholder, plural and tag checked`,
+    "Let buttons, tabs and the rest grow with their words, and see every language in the running app where it can be run",
     ...(fresh.length ? [`Add ${all(fresh.map(nameOf))} to the languages people can choose${rtl.length ? `, laid out right to left for ${all(rtl.map(nameOf))}` : ""}`] : []),
     "Run the project's checks and mend what this broke",
   ];

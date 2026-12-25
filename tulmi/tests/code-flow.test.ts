@@ -303,7 +303,9 @@ describe("the flow's routes", () => {
     expect(r.body).toMatchObject({ changed: true, plan: { v: 2, status: "proposed", state: "A school site.", goal: "Localize into Hindi and Arabic: only the settings screen, informal" } });
     expect(r.body.plan.steps).toEqual([
       "Move the words still written in the code into src/locales/en.json, as far as this covers them (about 30, in 1 file)",
-      "Translate everything missing into Hindi and Arabic, with every placeholder, plural and tag checked",
+      "Look up how apps like this one are worded in Hindi and Arabic, region by region, and keep the chosen words in the project",
+      "Translate everything missing into Hindi and Arabic, by where each text stands, with every placeholder, plural and tag checked",
+      "Let buttons, tabs and the rest grow with their words, and see every language in the running app where it can be run",
       "Add Hindi and Arabic to the languages people can choose, laid out right to left for Arabic",
       "Run the project's checks and mend what this broke",
     ]);

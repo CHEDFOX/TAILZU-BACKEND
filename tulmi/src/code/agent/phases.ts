@@ -712,8 +712,8 @@ export async function workPhase(r: Run): Promise<void> {
   // A merge is a change even when its resolution leaves the files as the branch has them (keeping this branch's side): the commit has two parents.
   // A lead (code/team) has things to do after its own work: the contracts that needed no change hand over to the helpers, and the full check goes on after a fix that changed nothing.
   if (s.team?.stage === "contracts" && r.tools.changes.empty) { await afterContracts(r, { none: true }); return; }
-  // A localize job whose work is all committed already (in layers, or when its budget ran out) still opens its pull request.
-  s.phase = !r.tools.changes.empty || s.merge || wholeBranch(s) ? "verify" : s.commits.length && layered(s, r.ws.own) ? "commit" : "report";
+  // A localize job whose work is all committed already (in layers, or when its budget ran out) is still looked at in the running app, and opens its pull request.
+  s.phase = !r.tools.changes.empty || s.merge || wholeBranch(s) ? "verify" : s.commits.length && layered(s, r.ws.own) ? (screensDue(r) ? "screens" : "commit") : "report";
   await r.save();
 }
 

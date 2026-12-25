@@ -92,6 +92,11 @@ export interface ScreensDeps {
    * the free floor and says once that the deeper look was not taken.
    */
   measure?: ProbeRender;
+  /**
+   * Runs one of our own scripts in the page and hands back what it said and the page as it left it (localize/fit.ts, for a job that puts the app into
+   * other languages): Cloudflare's /snapshot on the Worker. Absent: how the components take each language is not looked at, and the report says so.
+   */
+  inPage?: (url: string, o: { viewport: { width: number; height: number; mobile: boolean }; script: string }) => Promise<{ html?: string; value?: unknown; png?: Uint8Array }>;
 }
 
 /**

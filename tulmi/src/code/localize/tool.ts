@@ -16,6 +16,9 @@ import type { ModelCtx } from "../work/model.js";
 import { copyIn, findCatalogs, languagesOf, newCopy, sourceOf, type Catalog, type Copy } from "./catalogs.js";
 import { needsWords, problemsWith, stillSource } from "./check.js";
 import { countForms, isRtl, languageOf, nameOf, sameLanguage, tagOf } from "./langs.js";
+import { GUIDE_PATH, guideFor, learn, readGuide, study, writeGuide, type Guide, type GuideInput, type Looked } from "./guide.js";
+import type { Pair } from "./fit.js";
+import { pagesIn, tightSpots, usesOf, whereOf, type Use } from "./usage.js";
 import { sameness, translate, type Item, type LanguageJob, type Stop } from "./translate.js";
 import { CannotLocalize, SEP, isForms, textOf, type Unit, type Value } from "./units.js";
 
@@ -42,6 +45,16 @@ export interface LocalizeHost {
   deps(): Promise<readonly string[]>;
   /** What the product is, in a line. */
   about(): Promise<string | undefined>;
+  /** What the project goes by, to keep out of what is searched for. */
+  name: string;
+  /** All that is known of the product: what its index, its owner and its parts say. */
+  product(): Promise<string>;
+  /** The code of the whole project that shows words, by path, as the work stands; empty when it could not be had. */
+  sources(): Promise<ReadonlyMap<string, string>>;
+  /** Looks a question up on the web. */
+  lookUp?: (question: string) => Promise<Looked | null>;
+  /** The languages this job has put words in, and the pages of the app they show on: what is looked at in the running app (agent/fit.ts). */
+  did(o: { tags: readonly string[]; pages: readonly string[] }): void;
   model: ModelCtx;
   beat?: () => Promise<void>;
   now: () => number;
@@ -60,6 +73,10 @@ export interface Progress {
   bad: string[];
   failed: number;
   layers: number;
+  /** The languages the guide was made or tried for, whether the study was, and the guide itself where the project would not take the file. */
+  guided?: string[];
+  studied?: boolean;
+  guide?: Guide;
 }
 export const newProgress = (): Progress => ({ done: [], skip: [], words: {}, files: [], fresh: [], bad: [], failed: 0, layers: 0 });
 
@@ -75,6 +92,10 @@ const BAD_SHOWN = 24;
 const SKIP_KEPT = 3000;
 const TEXTS_MAX = 100;
 const SHOWN_FILES = 25;
+/** A handful of new strings is not worth looking a language up for: what the project already says is the guide then. */
+const LOOKED_UP_FROM = 15;
+const PAGES_MAX = 6;
+const SPOTS_SHOWN = 20;
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : typeof v === "string" && v.trim() ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
 const no = (content: string): LocalizeResult => ({ ok: false, content });
@@ -91,8 +112,9 @@ async function pooled<T, R>(items: readonly T[], n: number, f: (x: T) => Promise
 
 interface Open { c: Catalog; tag: string; units: Unit[]; counted: Set<string>; /** The base's texts before this job, by id. */ was: Map<string, string>; inside: string[] }
 interface Shut { c: Catalog; why: string }
+type Reads = Pick<LocalizeHost, "read" | "before">;
 
-async function open(host: LocalizeHost, c: Catalog, from: string): Promise<Open | Shut> {
+async function open(host: Reads, c: Catalog, from: string): Promise<Open | Shut> {
   if (!c.format) return { c, why: "this cannot write that kind of file" };
   try {
     const text = await host.read(c.base.path);
@@ -112,7 +134,7 @@ const isOpen = (x: Open | Shut): x is Open => "units" in x;
 
 interface Side { copy: Copy; isNew: boolean; units: Map<string, Unit>; /** The copy's own texts before this job. */ was: Map<string, string> }
 /** The copy of a catalog in a language: as it is, or where it would go. */
-async function side(host: LocalizeHost, o: Open, tag: string): Promise<Side> {
+async function side(host: Reads, o: Open, tag: string): Promise<Side> {
   const { c } = o;
   const inside = o.inside.find((l) => sameLanguage(l, tag));
   const there = c.whole ? (inside ? { path: c.base.path, locale: inside } : undefined) : copyIn(c, tag);
@@ -193,6 +215,16 @@ async function survey(host: LocalizeHost, catalogs: readonly Catalog[], asked: r
     for (const [p, t] of files.slice(0, SHOWN_FILES)) lines.push(`- ${p} (${t.length}): ${t.slice(0, 3).map((x) => JSON.stringify(x.length > 50 ? `${x.slice(0, 49)}…` : x)).join(", ")}`);
     if (files.length > SHOWN_FILES) lines.push(`- and ${files.length - SHOWN_FILES} more files`);
   }
+  const sources = await host.sources().catch(() => new Map<string, string>());
+  const { spots, sides } = tightSpots(sources, good.flatMap((o) => o.units.map((u) => u.key)));
+  if (spots.length) {
+    lines.push("", `Components that will not grow with longer words: ${plural(spots.length, "place")}. Mend them in this job, in the shared component where there is one:`);
+    for (const t of spots.slice(0, SPOTS_SHOWN)) lines.push(`- ${t.path}:${t.line} ${t.role} (${t.key}): ${t.why}`);
+    if (spots.length > SPOTS_SHOWN) lines.push(`- and ${spots.length - SPOTS_SHOWN} more`);
+  }
+  if (sides.length && langs.some(isRtl)) lines.push("", `Styles that say left and right, for ${langs.filter(isRtl).map(nameOf).join(", ")} to turn to start and end: ${sides.slice(0, 12).map((x) => `${x.path} (${x.n})`).join(", ")}${sides.length > 12 ? ` and ${sides.length - 12} more files` : ""}.`);
+  const guide = readGuide(await host.read(GUIDE_PATH).catch(() => null));
+  if (guide) lines.push("", `How it is worded is written down in ${GUIDE_PATH}, for ${Object.keys(guide.languages).map(nameOf).join(", ") || "no language yet"}.`);
   const libs = (await host.deps().catch(() => [])).filter((d) => LIBS.test(d));
   if (libs.length) lines.push("", `Libraries for it: ${libs.slice(0, 10).join(", ")}.`);
   const say = !good.length && !n ? "Found no catalog of texts and no text people see in the index. Look for them yourself (grep for the words on a screen)."
@@ -288,6 +320,39 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
   const todoOf = (x: Work): number => x.parts.reduce((n, y) => n + y.need.length, 0);
   let about: string | undefined;
   let asked = false;
+  let uses = new Map<string, Use[]>();
+  let guide: Guide | null = p.guide ?? readGuide(await host.read(GUIDE_PATH).catch(() => null));
+  const keep = async (g: Guide): Promise<void> => {
+    guide = g;
+    const kept = await host.put([{ path: GUIDE_PATH, text: writeGuide(g) }], "Write down how the product is worded in each language");
+    // A project that will not have the file still gets its words from it, in this call.
+    if (kept.refused.length) p.guide = g; else if (!p.files.includes(GUIDE_PATH)) p.files.push(GUIDE_PATH);
+  };
+  /** What is not known yet about how the product is worded in these languages, found out and kept, a few languages at a time (guide.ts). */
+  const prepare = async (langs: ReadonlyArray<{ tag: string; known: ReadonlyArray<{ from: string; to: string }> }>): Promise<void> => {
+    const input = async (): Promise<GuideInput> => ({
+      from, name: host.name, product: await host.product().catch(() => about ?? ""), candidates: saidMost(good.flatMap((o) => o.units), uses), ...(style ? { style } : {}),
+      said: (tag) => langs.find((l) => l.tag === tag)?.known ?? [], ...(host.lookUp ? { lookUp: host.lookUp } : {}),
+    });
+    if (!langs.length) return;
+    p.guided ??= [];
+    if (!guide && !p.studied) {
+      const r = await study(host.model, await input());
+      if (r.ok) await keep(r.guide); else if (r.reason === "budget" && host.broke) { await host.pause(); host.broke(); }
+      p.studied = true;
+      await host.pause();
+    }
+    for (;;) {
+      const need = langs.map((l) => l.tag).filter((t) => !p.guided!.includes(t) && !guideFor(guide, t));
+      if (!guide || !need.length) return;
+      const r = await learn(host.model, await input(), guide, need, tags.length);
+      if (Object.keys(r.guide.languages).length > Object.keys(guide.languages).length) await keep(r.guide);
+      if (r.stopped === "budget" && host.broke) { await host.pause(); host.broke(); }
+      p.guided!.push(...r.done);
+      if (host.beat) await host.beat();
+      await host.pause();
+    }
+  };
   let stopped: Stop | undefined;
 
   while (!stopped) {
@@ -296,7 +361,17 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
       const x = await begin(host, good, waiting.shift()!, from, w, problems);
       if (todoOf(x)) work.push(x); else p.done.push(x.tag);
     }
+    // Looked at in the running app even when nothing was missing: the words may be there and the components still not hold them.
+    if (!asked) {
+      asked = true;
+      about = await host.about().catch(() => undefined);
+      const sources = await host.sources().catch(() => new Map<string, string>());
+      uses = usesOf(sources, good.flatMap((o) => o.units.map((u) => u.key)));
+      host.did({ tags, pages: pagesIn(sources, from, PAGES_MAX) });
+    }
     if (!work.length) break;
+
+    await prepare(work.filter((x) => todoOf(x) >= LOOKED_UP_FROM));
 
     let room = SLICE_STRINGS;
     const slice = work.map((x) => {
@@ -305,12 +380,15 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
       x.parts.forEach((y, i) => y.need.forEach((u) => {
         const again = w.redo ? undefined : x.said.get(sameness(u));
         if (again !== undefined) ready.set(`${i}${SAME}${u.id}`, again);
-        else if (room > 0) { room -= 1; items.push({ id: `${i}${SAME}${u.id}`, key: u.key, text: u.text, ...(u.note ? { note: u.note } : {}) }); }
+        else if (room > 0) {
+          room -= 1;
+          const note = [whereOf(uses.get(u.key)), u.note ?? ""].filter(Boolean).join(". ");
+          items.push({ id: `${i}${SAME}${u.id}`, key: u.key, text: u.text, ...(note ? { note } : {}) });
+        }
       }));
       return { x, ready, items };
     });
-    const jobs: LanguageJob[] = slice.filter((y) => y.items.length).map((y) => ({ tag: y.x.tag, items: y.items, known: y.x.known }));
-    if (jobs.length && !asked) { asked = true; about = await host.about().catch(() => undefined); }
+    const jobs: LanguageJob[] = slice.filter((y) => y.items.length).map((y) => { const g = guideFor(guide, y.x.tag); return { tag: y.x.tag, items: y.items, known: y.x.known, ...(g ? { guide: g } : {}) }; });
     const res = jobs.length ? await translate(host.model, {
       from, jobs, ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + SLICE_MS, now: host.now,
     }) : { languages: [], stopped: undefined };
@@ -403,6 +481,36 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
   return { ok: written > 0 || (!left && !waiting.length && !p.failed && !problems.size), content: say, data: lines.join("\n") };
 }
 
+/** The words the screens say most, short ones, each with how many texts have it and what it stands on: what the study chooses from. */
+function saidMost(units: readonly Unit[], uses: ReadonlyMap<string, Use[]>): string[] {
+  const all = units.flatMap((u) => { const t = textOf(u.text).trim(); return t ? [{ key: u.key, t, flat: ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} ` }] : []; });
+  const by = new Map<string, { say: string; n: number; roles: Set<string> }>();
+  for (const x of all) {
+    if (x.t.length > 32 || x.t.split(/\s+/).length > 3 || /[{}<>%$]/.test(x.t)) continue;
+    const had = by.get(x.flat) ?? by.set(x.flat, { say: x.t, n: 0, roles: new Set() }).get(x.flat)!;
+    for (const u of uses.get(x.key) ?? []) if (u.role) had.roles.add(u.role);
+  }
+  const text = all.slice(0, 5000).map((x) => x.flat);
+  const list = [...by].slice(0, 600);
+  for (const [w, x] of list) x.n = text.reduce((n, t) => n + (t.includes(w) ? 1 : 0), 0);
+  const weight = (x: { n: number; roles: Set<string> }) => x.n + (["button", "tab", "menu item"].some((r) => x.roles.has(r)) ? 3 : 0);
+  return list.map(([, x]) => x).sort((a, b) => weight(b) - weight(a)).slice(0, 120).map((x) => `${x.say} (${x.n}${x.roles.size ? `, ${[...x.roles].slice(0, 2).join(", ")}` : ""})`);
+}
+
+/** Every string of the catalogs with what these languages say for it, as the work stands: what the running app is looked at with. */
+export async function pairsOf(host: Pick<LocalizeHost, "paths" | "read">, tags: readonly string[]): Promise<Pair[]> {
+  const catalogs = findCatalogs(await host.paths());
+  const from = sourceOf(catalogs);
+  const reads: Reads = { read: host.read, before: async () => null };
+  const out: Pair[] = [];
+  for (const o of (await pooled(catalogs, 8, (c) => open(reads, c, from))).filter(isOpen)) {
+    const to = new Map<string, Record<string, Value>>(o.units.map((u) => [u.id, {}]));
+    await pooled(tags, 4, async (tag) => { const s = await side(reads, o, tag).catch(() => null); for (const u of o.units) { const v = s?.units.get(u.id)?.text; if (v !== undefined && textOf(v).trim()) to.get(u.id)![tag] = v; } });
+    out.push(...o.units.map((u) => ({ key: u.key, source: u.text, to: to.get(u.id)! })));
+  }
+  return out;
+}
+
 /** Strings from the call itself, translated and handed back. */
 async function loose(host: LocalizeHost, given: Record<string, unknown>, tags: readonly string[], from: string, style: string | undefined): Promise<LocalizeResult> {
   const items: Item[] = Object.entries(given).flatMap(([id, v]): Item[] => {
@@ -413,7 +521,8 @@ async function loose(host: LocalizeHost, given: Record<string, unknown>, tags: r
   if (!items.length) return no('texts is needed as {"key": "the text"}, with a counted text as {"one": "…", "other": "…"}.');
   if (items.length * tags.length > TEXTS_MAX) return no(`At most ${TEXTS_MAX} translations come back in one call (strings times languages), and this asks for ${items.length * tags.length}. Send fewer at a time.`);
   const about = await host.about().catch(() => undefined);
-  const r = await translate(host.model, { from, jobs: tags.map((tag) => ({ tag, items, known: [] })), ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + SLICE_MS, now: host.now });
+  const guide = readGuide(await host.read(GUIDE_PATH).catch(() => null));
+  const r = await translate(host.model, { from, jobs: tags.map((tag) => { const g = guideFor(guide, tag); return { tag, items, known: [], ...(g ? { guide: g } : {}) }; }), ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + SLICE_MS, now: host.now });
   const failed = r.languages.flatMap((l) => l.failed.map((f) => `${l.tag} ${f.item.key}: ${f.why}`));
   const any = r.languages.some((l) => l.done.size);
   return {

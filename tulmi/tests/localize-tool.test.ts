@@ -20,9 +20,10 @@ const good = (user: string) => ({
   items: rowsOf(user).map((r) => (r.forms ? { n: r.n, forms: Object.fromEntries((FORMS[into(user)] ?? ["one", "other"]).map((f) => [f, say(r.forms!.other!, into(user))])) } : { n: r.n, text: say(r.text!, into(user)) })),
 });
 
-function rig(files: Record<string, string>, o: { texts?: StoredText[]; deps?: string[]; staged?: Record<string, string>; now?: () => number; refuse?: string; layers?: boolean; pause?: () => void; broke?: () => never } = {}) {
+function rig(files: Record<string, string>, o: { texts?: StoredText[]; deps?: string[]; staged?: Record<string, string>; now?: () => number; refuse?: string; layers?: boolean; code?: Record<string, string>; pause?: () => void; broke?: () => never } = {}) {
   const puts: string[][] = [];
   const pauses = { n: 0 };
+  const did: Array<{ tags: readonly string[]; pages: readonly string[] }> = [];
   const staged = new Map(Object.entries(o.staged ?? {}));
   const model = fakeCall().on("localize", (_i, s) => good(s.user)).on("localize.again", (_i, s) => good(s.user));
   const read = async (p: string) => staged.get(p) ?? files[p] ?? null;
@@ -34,10 +35,11 @@ function rig(files: Record<string, string>, o: { texts?: StoredText[]; deps?: st
       return { refused: list.filter((f) => f.path === o.refuse).map((f) => ({ path: f.path, why: `${f.path} is not yours.` })), committed: o.layers === true };
     },
     changed: () => new Set(staged.keys()), progress: newProgress(), pause: async () => { pauses.n += 1; o.pause?.(); }, ...(o.broke ? { broke: o.broke } : {}),
-    texts: async () => o.texts ?? [], deps: async () => o.deps ?? [], about: async () => "A shop for plants.",
+    texts: async () => o.texts ?? [], deps: async () => o.deps ?? [], name: "ana/leafy-shop", about: async () => "A shop for plants.", product: async () => "A shop for plants, for people in India.",
+    sources: async () => new Map(Object.entries(o.code ?? {})), did: (x) => { did.push(x); },
     model: { call: model.call, userId: "u1", jobId: "j1", budget: "job" }, now: o.now ?? (() => 0),
   };
-  return { host, staged, model, puts, pauses, json: (p: string) => JSON.parse(staged.get(p)!) as Record<string, unknown> };
+  return { host, staged, model, puts, pauses, did, json: (p: string) => JSON.parse(staged.get(p)!) as Record<string, unknown> };
 }
 const EN = JSON.stringify({ title: "Settings", home: { hello: "Hello, {{name}}", again: "Welcome back to the shop" }, items_one: "{{count}} item", items_other: "{{count}} items", size: "12px" }, null, 2);
 
@@ -109,9 +111,10 @@ describe("translate", () => {
     const en = Object.fromEntries([["cart", "Cart"], ...Array.from({ length: BATCH_ITEMS * 2 }, (_x, i) => [`k${i}`, `Open the cart number ${i} now`])]);
     const r = rig({ "locales/en.json": JSON.stringify(en) });
     await localize(r.host, { action: "translate", languages: ["es"] });
-    expect(r.model.calls).toHaveLength(3);
-    expect(r.model.calls[0]!.user).not.toContain("Already said");
-    expect(r.model.calls[2]!.user).toContain("Cart = ñññ");
+    const asked = r.model.of("localize");
+    expect(asked).toHaveLength(3);
+    expect(asked[0]!.user).not.toContain("already said in it");
+    expect(asked[2]!.user).toContain("Cart = ñññ");
   });
   it("keeps what is done when the money runs out, and says so", async () => {
     const r = rig({ "locales/en.json": EN });
@@ -227,4 +230,53 @@ describe("which jobs are given it", () => {
     ["Localize into Hindi and Spanish", true], ["Add i18n to the app", true], ["Translate the settings screen into Tamil", true], ["translate the app to other languages", true], ["traduce la app al español", true],
     ["Fix the transform: translate(-50%, 0) on the badge", false], ["translate the error codes into exceptions", false], ["Make the button blue", false], ["Add translateX to the animation", false],
   ])("%s: %s", (task, yes) => { expect(isLocalizing(task)).toBe(yes); expect(!!localizeBrief(task)).toBe(yes); });
+});
+
+describe("knowing the product and the region first", () => {
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, `Sentence ${i} about plants`]));
+  const SHOP = JSON.stringify({ pay: "Checkout", ...many }, null, 2);
+  const code = { "app/page.tsx": 'export default () => <button className="w-24">{t("pay")}</button>;' };
+  const STUDY = { product: "Sells plants.", kind: "plant shop", readers: "People in India", voice: "Warm", words: [{ say: "Checkout", means: "the step where you pay" }] };
+  const words = (use: string) => ({ region: "India", manner: "polite", notes: [], words: [{ say: "Checkout", use }] });
+
+  it("settles the words once, tells the translator, and keeps them in the project for the next time", async () => {
+    const r = rig({ "locales/en.json": SHOP }, { code });
+    r.model.on("localize.study", STUDY).on("localize.words", (_i, s) => words(s.user.includes("(hi)") ? "ककक" : "жжж"));
+    const out = await localize(r.host, { action: "translate", languages: ["hi", "ru"] });
+    expect(out.ok).toBe(true);
+    expect(r.model.of("localize.study")[0]!.user).toContain("Checkout (1, button)");
+    expect(r.model.of("localize.words")).toHaveLength(2);
+    expect(r.model.of("localize").find((c) => into(c.user) === "hi")!.user).toContain("Checkout = ककक");
+    expect(r.model.of("localize")[0]!.user).toContain("button, in app/page.tsx");
+    expect(JSON.parse(r.staged.get(".xode/localization.json")!)).toMatchObject({ product: "Sells plants.", languages: { hi: { region: "India" }, ru: { words: [{ say: "Checkout", use: "жжж" }] } } });
+    expect(r.did).toEqual([{ tags: ["hi", "ru"], pages: ["/"] }]);
+    // Another language later: the study stands, and only the new one is looked up.
+    r.model.on("localize.words", words("ééé"));
+    await localize(r.host, { action: "translate", languages: ["hi", "ru", "fr"] });
+    expect(r.model.of("localize.study")).toHaveLength(1);
+    expect(r.model.of("localize.words")).toHaveLength(3);
+  });
+  it("is not done for a few strings, does not stop a job when it fails, and is not tried again and again", async () => {
+    const few = rig({ "locales/en.json": EN });
+    await localize(few.host, { action: "translate", languages: ["hi"] });
+    expect(few.model.of("localize.study")).toHaveLength(0);
+    const r = rig({ "locales/en.json": SHOP });
+    r.model.on("localize.study", () => { throw new Error("down"); });
+    expect((await localize(r.host, { action: "translate", languages: ["hi", "ru"] })).content).toContain("into 2 languages");
+    expect(r.model.of("localize.study")).toHaveLength(1);
+    expect(r.staged.has(".xode/localization.json")).toBe(false);
+  });
+  it("uses its words even where the project will not take the file", async () => {
+    const r = rig({ "locales/en.json": SHOP }, { refuse: ".xode/localization.json" });
+    r.model.on("localize.study", STUDY).on("localize.words", words("ककक"));
+    await localize(r.host, { action: "translate", languages: ["hi"] });
+    expect(r.model.of("localize")[0]!.user).toContain("Checkout = ककक");
+  });
+  it("survey names the components that will not grow, and the styles to turn for Arabic", async () => {
+    const r = rig({ "locales/en.json": SHOP }, { code: { ...code, "a.css": ".x { margin-left: 4px }" } });
+    const out = await localize(r.host, { action: "survey", languages: ["ar"] });
+    expect(out.data).toContain("app/page.tsx:1 button (pay): a fixed width");
+    expect(out.data).toContain("a.css (1)");
+    expect(r.model.calls).toHaveLength(0);
+  });
 });

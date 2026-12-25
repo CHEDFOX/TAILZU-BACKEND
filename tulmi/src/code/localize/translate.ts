@@ -14,6 +14,7 @@ import { askJson, fence, forModel, type Asked, type ModelCtx } from "../work/mod
 import { problemsWith, tidy } from "./check.js";
 import { FORMS, countForms, isIndic, isRtl, nameOf, numbersFor, type PluralForm } from "./langs.js";
 import { isForms, textOf, type Value } from "./units.js";
+import type { LanguageGuide } from "./guide.js";
 
 /** One string to put into one language. `id` is the caller's own. */
 export interface Item { id: string; key: string; text: Value; note?: string }
@@ -22,6 +23,8 @@ export interface LanguageJob {
   items: Item[];
   /** What the project already says in this language, by its source text. */
   known: ReadonlyArray<{ from: string; to: string }>;
+  /** How the product is worded there (guide.ts). */
+  guide?: LanguageGuide;
 }
 export interface Translated { tag: string; done: Map<string, Value>; failed: Array<{ item: Item; why: string }>; /** Not asked for: it ended first. */ left: number }
 export type Stop = "budget" | "down" | "aborted" | "time";
@@ -47,6 +50,8 @@ export const BATCH_ITEMS = 60;
 const BATCH_CHARS = 3500;
 const AT_ONCE = 10;
 const TERMS_MAX = 40;
+/** A look at the words chosen for the product: the text is that word and nothing else. */
+const chosenFor = (text: Value, g: LanguageGuide | undefined): string | undefined => (isForms(text) || !g ? undefined : g.words.find((w) => w.say === text.trim())?.use);
 
 const wordsIn = (s: string): string[] => s.toLowerCase().match(/\p{L}[\p{L}\p{M}'’]+/gu) ?? [];
 const sizeOf = (v: Value): number => (isForms(v) ? Object.values(v).reduce((n, t) => n + t.length, 0) : v.length);
@@ -90,7 +95,7 @@ function termsFor(batch: readonly Item[], known: ReadonlyArray<{ from: string; t
 
 interface Wrong { item: Item; why: string; got?: Value }
 
-function question(o: TranslateInput, tag: string, batch: readonly Item[], terms: string, wrong?: ReadonlyMap<string, Wrong>): string {
+function question(o: TranslateInput, tag: string, guide: LanguageGuide | undefined, batch: readonly Item[], terms: string, wrong?: ReadonlyMap<string, Wrong>): string {
   const rows = batch.map((i, n) => {
     const w = wrong?.get(i.id);
     return JSON.stringify({
@@ -103,7 +108,8 @@ function question(o: TranslateInput, tag: string, batch: readonly Item[], terms:
     ...(batch.some((i) => isForms(i.text) || /\{\s*\w+\s*,\s*plural/.test(i.text)) ? [`It counts with: ${formsLine(tag)}`] : []),
     ...(o.about ? [`The product: <data>${fence(forModel(o.about))}</data>`] : []),
     ...(o.style ? [`How it should sound, from its owner: <data>${fence(forModel(o.style))}</data>`] : []),
-    ...(terms ? [`Already said in the product, keep to it:\n<data>\n${fence(terms)}\n</data>`] : []),
+    ...(guide ? [`How it is worded there: <data>${fence(forModel([guide.region, guide.manner, ...guide.notes].filter(Boolean).join(" ")))}</data>`] : []),
+    ...(terms ? [`Chosen for the product or already said in it, keep to it:\n<data>\n${fence(terms)}\n</data>`] : []),
     `<data>\n${fence(rows.join("\n"))}\n</data>`,
   ].join("\n");
 }
@@ -126,7 +132,7 @@ export async function translate(ctx: ModelCtx, o: TranslateInput): Promise<{ lan
   let asked = 0;
   let answered = 0;
 
-  const ask = async (tag: string, batch: readonly Item[], known: ReadonlyArray<{ from: string; to: string }>, wrong?: ReadonlyMap<string, Wrong>): Promise<{ right: Map<string, Value>; wrong: Wrong[] } | null> => slot(async () => {
+  const ask = async (tag: string, guide: LanguageGuide | undefined, batch: readonly Item[], known: ReadonlyArray<{ from: string; to: string }>, wrong?: ReadonlyMap<string, Wrong>): Promise<{ right: Map<string, Value>; wrong: Wrong[] } | null> => slot(async () => {
     if (!stopped && ctx.signal?.aborted) stopped = "aborted";
     if (!stopped && o.until !== undefined && now() >= o.until) stopped = "time";
     if (stopped) return null;
@@ -134,7 +140,7 @@ export async function translate(ctx: ModelCtx, o: TranslateInput): Promise<{ lan
     const chars = batch.reduce((n, i) => n + sizeOf(i.text) * (isForms(i.text) ? Math.max(1, countForms(tag).length / 2) : 1), 0);
     const r: Asked<z.infer<typeof LocalizeReply>> = await askJson(ctx, {
       tier: wrong ? "strong" : isIndic(tag) ? "indic" : "cheap", purpose: wrong ? "localize.again" : "localize", role: "localize_strings", schema: LocalizeReply,
-      user: question(o, tag, batch, termsFor(batch, known), wrong), maxTokens: Math.min(12_000, Math.round(500 + chars * 3 + batch.length * 20)), timeoutMs: 100_000,
+      user: question(o, tag, guide, batch, termsFor(batch, [...(guide?.words ?? []).map((w) => ({ from: w.say, to: w.use })), ...known]), wrong), maxTokens: Math.min(12_000, Math.round(500 + chars * 3 + batch.length * 20)), timeoutMs: 100_000,
       ...(wrong ? { reasoning: "low" as const } : {}),
     });
     // The job was taken by somebody else: nothing more is asked for in its name.
@@ -154,6 +160,9 @@ export async function translate(ctx: ModelCtx, o: TranslateInput): Promise<{ lan
       if (got === undefined) { bad.push({ item, why: x ? (isForms(item.text) ? "give it as forms" : "give it as text") : "it was left out" }); return; }
       const t = tidy(item.text, got, tag);
       const why = problemsWith(item.text, t, tag, { again: !!wrong, from: o.from });
+      // The word that was looked up and chosen, unless asked again it still says otherwise: where this one stands may call for another.
+      const chosen = wrong ? undefined : chosenFor(item.text, guide);
+      if (chosen && textOf(t).trim().toLowerCase() !== chosen.toLowerCase()) why.push(`the word chosen for this is ${JSON.stringify(chosen)}: use it, unless what this one stands on calls for another`);
       if (why.length) bad.push({ item, why: why.join("; "), got }); else right.set(item.id, t);
     });
     return { right, wrong: bad };
@@ -180,14 +189,14 @@ export async function translate(ctx: ModelCtx, o: TranslateInput): Promise<{ lan
       }
     };
     const wrong: Wrong[] = [];
-    const run = async (b: readonly Item[]): Promise<void> => { const r = await ask(job.tag, b, known); if (r) { keep(r.right); wrong.push(...r.wrong); } };
+    const run = async (b: readonly Item[]): Promise<void> => { const r = await ask(job.tag, job.guide, b, known); if (r) { keep(r.right); wrong.push(...r.wrong); } };
     const [first, ...rest] = batches(firsts);
     if (first) await run(first);
     await Promise.all(rest.map(run));
     // Once more for what was not right, smaller, on a stronger model, told what was wrong.
     const by = new Map(wrong.map((w) => [w.item.id, w]));
     await Promise.all(batches(wrong.map((w) => w.item)).map(async (b) => {
-      const r = await ask(job.tag, b, known, by);
+      const r = await ask(job.tag, job.guide, b, known, by);
       if (!r) return;
       keep(r.right);
       for (const w of r.wrong) for (const item of group.get(w.item.id)!) failed.push({ item, why: w.why });

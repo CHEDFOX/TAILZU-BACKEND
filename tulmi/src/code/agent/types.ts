@@ -25,6 +25,7 @@
  * A phase is entered, worked and left; the state says which, and what was decided
  * on the way. Nothing in this file reaches a network or a store.
  */
+import type { Misfit } from "../localize/fit.js";
 import type { Progress } from "../localize/tool.js";
 import type { FloorFinding } from "./floor.js";
 import type { ProbeResult } from "./probe.js";
@@ -346,7 +347,7 @@ export interface Report {
 }
 
 /** One real screenshot of the running app: the page, the size it was taken at, and its id in the job's picture store. */
-export interface ScreenShot { id: string; route: string; viewport: DesignViewport }
+export interface ScreenShot { id: string; route: string; viewport: DesignViewport; /** The language whose words were put into the page for it (agent/fit.ts). */ language?: string }
 
 /** The screens round (screens.ts): a job that changed what people see keeps real screenshots of it for its report. */
 export interface ScreensState {
@@ -371,6 +372,8 @@ export interface ScreensState {
   probe?: ProbeResult;
   /** How many times the job has gone back to fix what the measurement found (coherence.ts REPAIR_ROUNDS_MAX). */
   round?: number;
+  /** For a job that put the app into other languages (agent/fit.ts): the pages looked at with each language's words in them, and what did not fit, then and at first. */
+  fit?: { pages: string[]; languages: string[]; first?: number; left: Misfit[]; unread: string[]; /** Pages still to look at in this look. */ todo?: string[] };
   /** What the FIRST measurement found, kept so the report can show the before and after rather than only the after. */
   first?: FloorFinding[];
   /**
@@ -506,6 +509,8 @@ export interface AgentState {
   layers?: Array<{ sha: string; step: number }>;
   layer?: { base: string };
   unchecked?: boolean;
+  /** What this job has put into other languages: the languages, and the app's pages to look at them on (agent/fit.ts). */
+  localized?: { tags: string[]; pages: string[] };
   /** Times the person rewound the job, and how. */
   rewinds?: Array<{ to: number; at: number; kind: "restored" | "reverted"; sha?: string }>;
   plan?: ChangePlan;

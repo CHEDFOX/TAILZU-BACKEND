@@ -105,6 +105,7 @@ const { readAdapted, readSpotted, readListened } = await import("../src/cinema/d
 const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 const { LocalizeReply } = await import("../src/code/localize/translate.js");
+const { StudyReply, WordsReply } = await import("../src/code/localize/guide.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
 
@@ -544,6 +545,14 @@ describe("a known-good answer for each role", () => {
   localize_strings: {
     text: '{"items":[{"n":1,"text":"सेटिंग"},{"n":2,"forms":{"one":"{{count}} आइटम","other":"{{count}} आइटम"}},{"n":3,"text":"फिर से स्वागत है, <b>{{name}}</b>!"}]}',
     reads: (t: string) => LocalizeReply.parse(JSON.parse(t)).items[1]!.forms!.other,
+  },
+  localize_study: {
+    text: '{"product":"Sells houseplants and tells you how to keep them alive.","kind":"online plant shop","readers":"People in India buying their first plants.","voice":"Warm, short, a little playful.","words":[{"say":"Checkout","means":"the step where the buyer pays","keep":false},{"say":"Leafy Plus","means":"the paid plan","keep":true}]}',
+    reads: (t: string) => StudyReply.parse(JSON.parse(t)).words[1]!.say,
+  },
+  localize_words: {
+    text: '{"region":"Mexico","manner":"tú; buttons in the infinitive","notes":["Sentence case in buttons and headings."],"words":[{"say":"Cart","use":"Tu carrito","why":"the usual word in Mexico","page":1},{"say":"Checkout","use":"Pagar","page":2},{"say":"Leafy Plus","use":"Leafy Plus"}]}',
+    reads: (t: string) => WordsReply.parse(JSON.parse(t)).words[0]!.use,
   },
   dub_adapt: {
     text: '{"lines":[{"n":1,"text":"नमस्ते, मैं रवि हूँ।","direction":"warm, unhurried"},{"n":2,"text":"ये चाय मेरी दुकान की सबसे ख़ास चीज़ है।","direction":"proud, smiling"}]}',

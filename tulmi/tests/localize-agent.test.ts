@@ -32,7 +32,7 @@ describe("a localize job", () => {
     expect(r.fake.files(r.repo, branch)["src/locales/fr.json"]).toBe('{\n  "title": "Réglages",\n  "hello": "Salut, {{name}}"\n}\n');
     const first = r.model.seen[0]!;
     expect(first.tools).toContain("localize");
-    expect(first.messages).toContain("This job puts the software into other languages.");
+    expect(first.messages).toContain("This job puts the software into other languages");
   });
   it("any other job has neither", async () => {
     const { r, job } = await rig("Make the title bigger");
@@ -238,5 +238,73 @@ describe("a project too big for one change", () => {
     const got = JSON.parse(r.fake.files(r.repo, branch)["App/Localizable.xcstrings"]!) as { strings: Record<string, { localizations: Record<string, unknown> }> };
     expect(Object.values(got.strings).every((x) => Object.keys(x.localizations).length === 4)).toBe(true);
     expect(s.report!.outcome).toBe("done");
+  });
+});
+
+describe("a localize job on a web app that can be run", () => {
+  const PAY = 'export default function Page() { return <button className="w-24 whitespace-nowrap">{t("pay")}</button>; }\n';
+  const files = {
+    "package.json": '{"name":"app","scripts":{"dev":"next dev","test":"vitest run"},"dependencies":{"next":"15","next-intl":"3"}}\n',
+    "locales/en.json": JSON.stringify({ pay: "Checkout", ...Object.fromEntries(Array.from({ length: 18 }, (_, i) => [`k${i}`, `Sentence ${i} about plants`])) }, null, 2),
+    "app/page.tsx": PAY, "app/help/page.tsx": "export default function Help() { return <p>{t(\"k1\")}</p>; }\n",
+  };
+  const start = async (o: { mends: boolean }) => {
+    const looks: Array<{ url: string; width: number; tags: string[] }> = [];
+    let overlay: Array<{ path: string; content?: string | null }> = [];
+    const preview = {
+      async start(_j: unknown, x: { overlay: typeof overlay }) { overlay = x.overlay; return { ok: true as const }; },
+      async status() { return { state: "ready" as const, url: "https://tok.preview.example/" }; }, async stop() { /* closed */ },
+    };
+    // The page as a browser would give it: the button holds the words only once it may grow.
+    const inPage = async (url: string, x: { viewport: { width: number }; script: string }) => {
+      const ask = JSON.parse(/var ASK=(\{.*\});/.exec(x.script)![1]!) as { languages: Array<{ tag: string; words: string[][] }> };
+      const { width } = x.viewport;
+      const home = new URL(url).pathname === "/";
+      if (!ask.languages.length) return { value: { width, texts: home ? ["Checkout", "Something else"] : ["Sentence 1 about plants"] } };
+      looks.push({ url, width, tags: ask.languages.map((l) => l.tag) });
+      const stiff = home && !overlay.some((f) => f.path === "app/page.tsx" && f.content?.includes("min-w-24"));
+      const rows = (l: { words: string[][] }) => (stiff ? [{ from: l.words[0]![0], at: "button.w-24", control: true, cutX: 0, cutY: 0, spill: 21, hit: 0, lines: 1, was: 1, chars: 9 }] : []);
+      return { value: { width, languages: Object.fromEntries(ask.languages.map((l) => [l.tag, { side: 0, rows: rows(l) }])) }, png: new Uint8Array([1, 2, 3]) };
+    };
+    const { BlobJobShots } = await import("../src/code/agent/jobShots.js");
+    const { MemoryBlobStore } = await import("../src/media/blob.js");
+    const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+    const screens = {
+      shoot: async () => PNG, inPage: async (u: string, x: { viewport: { width: number }; script: string }) => { const r = await inPage(u, x); return "png" in r ? { ...r, png: PNG } : r; }, store: new BlobJobShots(new MemoryBlobStore()),
+      link: (x: { shotId: string }) => `https://api.example/${x.shotId}`,
+    };
+    const structure = { ...CHECKS, frameworks: ["Next.js"], commands: [...CHECKS.commands, { kind: "dev", cmd: "npm run dev", cwd: "", source: "package.json" }] };
+    const r = await agentRig({ files, rows: Object.keys(files).map((path) => ({ path })), jobMode: "freeform", jobReview: false, structure: structure as never, live: { preview } as never, screens: screens as never });
+    r.model.json.on("localize", (_i, s) => { const tag = /Into: .* \(([\w-]+)\)/.exec(s.user)![1]!; return { items: s.user.split("\n").filter((l) => l.startsWith('{"n":')).map((l) => JSON.parse(l) as { n: number; text: string }).map((x) => ({ n: x.n, text: x.text === "Checkout" ? `Pagar ${tag}` : `${tag} ${x.text.replace("Sentence", "Frase").replace("about plants", "de plantas")}` })) }; });
+    r.model.json.on("localize.study", { product: "Sells plants.", kind: "plant shop", readers: "Everyone", voice: "Warm", words: [{ say: "Checkout", means: "the step where you pay" }] });
+    r.model.json.on("localize.words", (_i, s) => ({ region: "all of it", manner: "informal", notes: [], words: [{ say: "Checkout", use: `Pagar ${/Into: .* \(([\w-]+)\)/.exec(s.user)![1]!}` }] }));
+    const { job, branch } = await r.start("Localize into Spanish and Portuguese");
+    r.model.push(call("localize", { action: "translate", languages: ["es", "pt"] }), done("In Spanish and Portuguese."));
+    r.model.push(...(o.mends ? [call("edit_file", { path: "app/page.tsx", old: "w-24 whitespace-nowrap", new: "min-w-24 px-3" }), done("The button grows.")] : [done("Nothing to do."), done("Nothing to do.")]));
+    await r.orch.idle();
+    return { r, branch, looks, s: await r.stateNow(job.id) };
+  };
+  it("looks at every page in every language, mends the button that did not hold the words, looks again and shows it", async () => {
+    const { r, branch, looks, s } = await start({ mends: true });
+    expect(s.report!.outcome).toBe("done");
+    expect(s.localized).toEqual({ tags: ["es", "pt"], pages: ["/", "/help"] });
+    // Two pages at two sizes, before and after.
+    expect(looks).toHaveLength(8);
+    expect(looks[0]).toEqual({ url: "https://tok.preview.example/", width: 360, tags: ["es", "pt"] });
+    const told = r.model.seen.map((x) => x.messages).find((m) => m.includes("do not hold them"))!;
+    expect(told).toContain('button.w-24 (pay, "Checkout"): "Pagar es" sticks 21px out of it');
+    const got = r.fake.files(r.repo, branch);
+    expect(got["app/page.tsx"]).toContain("min-w-24");
+    expect(JSON.parse(got["locales/es.json"]!)).toMatchObject({ pay: "Pagar es" });
+    expect(JSON.parse(got[".xode/localization.json"]!)).toMatchObject({ languages: { es: { words: [{ say: "Checkout", use: "Pagar es" }] } } });
+    expect(s.report!.text).toContain("1 place did not fit and was fixed.");
+    expect(s.report!.text).toContain("/ with its words in Spanish: https://api.example/");
+    expect(s.pr).toBeDefined();
+  });
+  it("says what still does not fit when it was not mended, and opens the pull request all the same", async () => {
+    const { s } = await start({ mends: false });
+    expect(s.screens!.round).toBe(2);
+    expect(s.report!.text).toContain("1 place does not fit yet");
+    expect(s.pr).toBeDefined();
   });
 });

@@ -36,6 +36,7 @@ import type { AgentDeps } from "./deps.js";
 import type { RunControl, RunOutcome, RunSpec } from "./runner.js";
 import { OwnedPaths, type PathGuard } from "../team/guard.js";
 import { commitTranslations } from "./layers.js";
+import { sourcesOf } from "./sources.js";
 import { Tools } from "./tools.js";
 import type { AgentState, WaitFor } from "./types.js";
 
@@ -169,7 +170,7 @@ export class Run {
       now: d.now, signal: this.signal, ...(d.findResources ? { findResources: d.findResources } : {}),
       ...(files ? { files } : {}), ...(live?.progress ? { progress: (ev) => this.progress(ev) } : {}),
       owns: () => this.guard(), model: () => this.model(), renew: () => this.renew(),
-      layer: (list, say) => commitTranslations(this, list, say), broke: () => { throw new BudgetStop(0); },
+      sources: sourcesOf(this), name: this.project.fullName, layer: (list, say) => commitTranslations(this, list, say), broke: () => { throw new BudgetStop(0); },
       pause: async (startedAt) => {
         await this.save();
         if (this.env.turnsPerAdvance !== undefined && this.now() - startedAt > CALL_MS_PER_ADVANCE) throw new Yield();

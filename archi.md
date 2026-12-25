@@ -173,7 +173,7 @@ talk/              the voice chat: one key anywhere, turn after turn; the route 
 front/             the front door: one entry for a message, decided and dispatched (docs/front-door.md)
 guard/             overload guards: limiter, breaker, coalescing, idempotency
 code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work to it (docs/code-flow.md)
-  localize/        /localize: the catalogs found, read, translated, checked, written; formats/ has one file per kind (docs/localize.md)
+  localize/        /localize: the project read, the region's words looked up, the catalogs translated, checked and written, the fit measured; formats/ has one file per kind (docs/localize.md)
   brain/           model tiers, money, the gateway (callModel), classify and route
   project/         the project brain: scan, tree-sitter symbols, graph, summaries, the project book
   chat/            the code chat (look, answer, cite)
