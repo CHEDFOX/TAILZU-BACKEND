@@ -6,20 +6,21 @@
  * there is nothing to halve; three silences give a pack up, and three waves of nothing but silence give up all that is left.
  *
  * AND WHATEVER ALL OF THAT COMES TO, IT ENDS. How often a window was asked about is kept on its row and has a most (ASKS_MAX); so have the calls of the job, on the run
- * (readsMax); and a round that asked nobody and changed nothing is the last one. None of the three looks at why.
+ * (readsMax, and `most`, three times what was planned or expected); and a round that asked nobody and changed nothing is the last one. None of them looks at why, or at what a call costs.
  *
  * MONEY ENDS IT TOO. What is left for reading is asked before every wave, with the judges' share kept back; when it does not cover one more call at its
  * dearest, what is open becomes "not reached" and what was found is judged.
  */
 import { ladderOf } from "../brain/tiers.js";
 import { askHunt, askThreat, RESERVE, trips, type SafetyAsked } from "./ask.js";
-import { DOWNS, finish, order, PACKS, untried } from "./auditChain.js";
+import { DOWNS, finish, order, PACKS, readsLeft, untried } from "./auditChain.js";
 import { afterDistrust, planned, skip, withGaps, type Desk } from "./auditDesk.js";
 import { keep } from "./auditKeep.js";
 import { packagesOf } from "./auditSweep.js";
 import { CLASSES, lensOf } from "./classes.js";
 import { asFinding, readHunt } from "./gates.js";
 import { asideOf, cellOf, close, distrust, openCells, plan } from "./ledger.js";
+import { callsMax } from "./estimate.js";
 import { forReader, maskText } from "./mask.js";
 import { fillPack, halve, keepFiles, lensesIn, nextPacks, type Pack, type PlannedPack } from "./pack.js";
 import type { Texts } from "./read.js";
@@ -90,6 +91,8 @@ declare module "./types.js" {
   interface SafetyCursor {
     /** Models that miss what is planted for them, and whose windows were opened again. Named here only when that is done. */
     barred?: string[];
+    /** The most calls that read in this job, across files too. Counted once, when the reading starts: a count that moved with the packs would never be reached. */
+    most?: number;
   }
 }
 
@@ -246,7 +249,9 @@ class Reading {
 export async function hunt(d: Desk): Promise<void> {
   const files = await d.files();
   if (caught(d).length) return bar(d, files);
+  if (d.run.cursor.most === undefined) await d.patch(d.cursor({ most: callsMax(d.run.estimate, nextPacks(planned(files), { max: Infinity, seed: d.run.sha }).length) }));
   const packs = nextPacks(planned(files), { max: PACKS, seed: d.run.sha });
+  const left = (): number => Math.min(readsMax(files) - d.calls().read, readsLeft(d));
   const heat = (p: PlannedPack): number => d.byPath.get(p.files[0]!.path)!.heat;
   const n = (h: number): number => packs.filter((p) => heat(p) === h).length;
   const chains = d.run.cursor.chainsOff ? 0 : untried(d, files).length;
@@ -255,7 +260,7 @@ export async function hunt(d: Desk): Promise<void> {
     if (chains) return d.patch({ stage: "chain", ...d.cursor({ downWaves: 0 }) });
     return finish(d, files, "not_reached");
   }
-  if (d.calls().read >= readsMax(files)) return finish(d, files, "weak_answer");
+  if (left() < 1) return finish(d, files, "weak_answer");
   const start = order({ hot: n(2), warm: n(1), cold: n(0), chains, poolPaise: (await d.money()).pool });
   if (start === "stop") return finish(d, files, "not_reached");
   if (start === "chain") return d.patch({ stage: "chain", ...d.cursor({ downWaves: 0 }) });
@@ -271,7 +276,7 @@ export async function hunt(d: Desk): Promise<void> {
 
   while (queue.length && !d.over()) {
     const { pool } = await d.money();
-    const wide = Math.min(WAVE, Math.floor(pool / RESERVE("hunt")), readsMax(files) - d.calls().read);
+    const wide = Math.min(WAVE, Math.floor(pool / RESERVE("hunt")), left());
     if (wide < 1) break;
     const open = readers(d);
     if (!open.length) {

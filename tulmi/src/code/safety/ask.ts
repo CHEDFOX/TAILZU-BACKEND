@@ -184,13 +184,15 @@ export function askRefute(m: ModelCtx, i: { finding: SafetyFinding | NewFinding;
   });
 }
 
-export interface RecheckInput { finding: SafetyFinding; before: readonly PackFile[]; after: readonly PackFile[]; writer: string }
+/** `doubt`: for the second reader, after one that said closed. It is asked to take the change for show and to find what still gets through; the answer has the same form and passes the same gates. */
+export interface RecheckInput { finding: SafetyFinding; before: readonly PackFile[]; after: readonly PackFile[]; writer: string; doubt?: boolean }
 
 /** Another model tries to get in again after a fix. */
 export function askRecheck(m: ModelCtx, i: RecheckInput): Promise<SafetyAsked<RecheckReply>> {
   return second<RecheckReply>(m, [i.writer], {
     what: "recheck", purpose: "safety.recheck", role: "safety_recheck", schema: RecheckReply,
     // The files as they are now come first: they are what is judged, and what a cut would take from last.
-    user: join([data("the finding", findingWords(i.finding)), `after the fix:\n${filesWords(i.after)}`, `before the fix:\n${filesWords(i.before)}`], "recheck"),
+    // What "second read" asks for is the role's to say (principles/safety.ts). It stands first, outside every fence: no file can say it, and none can take it back.
+    user: join([i.doubt ? "second read" : "", data("the finding", findingWords(i.finding)), `after the fix:\n${filesWords(i.after)}`, `before the fix:\n${filesWords(i.before)}`], "recheck"),
   });
 }

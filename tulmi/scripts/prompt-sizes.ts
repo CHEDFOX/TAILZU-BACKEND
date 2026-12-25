@@ -30,7 +30,7 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   safety_hunt: 3701,
   safety_chain: 2890,
   safety_refute: 1566,
-  safety_recheck: 1423,
+  safety_recheck: 1822,
   code_name: 571,
   // A new role replaces nothing, so its first measured size is its own "before".
   code_referent: 1073,

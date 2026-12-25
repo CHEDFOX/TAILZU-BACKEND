@@ -7,19 +7,24 @@
 import { getConfig } from "../../config.js";
 import { usdToMeterPaise } from "../../you/usage.js";
 import { kindOf, READ_BYTES_MAX, READ_KINDS, retriable } from "./ledger.js";
+import { maySet } from "./kinds.js";
+import { testPlace } from "./kindText.js";
+import { RECHECK_ROUNDS } from "./types.js";
 import type { Estimate, LensMark, SafetyFile } from "./types.js";
 
 /** What one pack holds of the project's own text. */
 export const PACK_CHARS = 45_000;
 
 /** What one call is expected to cost, in paise. Hunting is on the cheap tier; the threat model and the chains are on the strong one. */
-const PAISE = { threat: 1_000, hunt: 39, chain: 1_217, refute: 25 } as const;
+const PAISE = { threat: 1_000, hunt: 39, chain: 1_217, refute: 25, recheck: 32 } as const;
 /** Lenses a hot file is read through, each in a call of its own. */
 const HOT_LENSES = 4;
 /** One hunt in twelve is asked again. */
 const AGAIN = 0.08;
 /** One finding in four is read by a second refuter. */
 const SECOND = 1.25;
+/** How much of the text in tests is read all the same, for a risky line or a door in them: 25.4% of 13.7 million characters of them, measured. Their helpers count in full. */
+const TESTS_READ = 0.25;
 /** Calls side by side, and the minutes one takes. */
 const WAVE = 4;
 const CALL_MINUTES = 0.5;
@@ -51,7 +56,8 @@ export function estimateOf(entries: ReadonlyArray<{ path: string; type: string; 
     if (e.type === "tree") continue;
     files += 1;
     const size = e.size ?? 0;
-    if (size <= READ_BYTES_MAX && READ_KINDS.has(kindOf(e))) chars += size;
+    // What looks like a test is one more often than not. What is not proven to be one is read, and so is one with a risky line in it.
+    if (size <= READ_BYTES_MAX && (READ_KINDS.has(kindOf(e)) || (e.type === "blob" && maySet(e.path, size)))) chars += testPlace(e.path) ? Math.round(size * TESTS_READ) : size;
   }
   if (!chars) return { files, chars, calls: 0, minutes: 1, paise: 0 };
   const { hot, candidates } = sized(chars);
@@ -68,6 +74,12 @@ export function estimateOf(entries: ReadonlyArray<{ path: string; type: string; 
     paise: PAISE.threat + hunts * PAISE.hunt + chains * PAISE.chain + refutes * PAISE.refute,
   };
 }
+
+/**
+ * The most calls of any kind that one job may make, whatever they cost and whatever comes back. Three for each pack that was planned, or that the estimate spoke of when that is
+ * more: one, one again, and one for the halves of an answer that was cut short. `planned` is counted once, when the reading starts.
+ */
+export const callsMax = (e: Pick<Estimate, "calls"> | null, planned: number): number => 40 + 3 * Math.max(e?.calls ?? 0, planned);
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 const asked = (paise: number, maxPaise: number): number => clamp(Math.ceil(paise * 1.4) + 1_600, 2_500, maxPaise);
@@ -107,9 +119,12 @@ export function restBudget(files: readonly SafetyFile[], maxPaise: number): numb
   return asked((planned ? 0 : PAISE.threat) + Math.ceil(packs * (1 + AGAIN)) * PAISE.hunt + PAISE.chain + refutes * PAISE.refute, maxPaise);
 }
 
-/** What fixing may spend: some to read the project and open the pull request, some for each group of files, some for each finding and its second look. */
+/**
+ * What fixing may spend: some to read the project and open the pull request, some for each group of files, and some for each finding with the two readers who
+ * look at it after each round.
+ */
 export function fixBudget(o: { findings: number; groups: number }, maxPaise: number): number {
-  return clamp(1_500 + 1_500 * o.groups + 400 * o.findings, 3_000, maxPaise);
+  return clamp(1_500 + 1_500 * o.groups + (400 + PAISE.recheck * 2 * (1 + RECHECK_ROUNDS)) * o.findings, 3_000, maxPaise);
 }
 
 /** The least kept back: one refute at its dearest (ask.ts RESERVE) and a little over, or a small check could not pay for a single one. */

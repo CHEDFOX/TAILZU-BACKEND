@@ -31,7 +31,7 @@ const said = (): string[] => [
   ...texts(Object.values(W).filter((v) => typeof v !== "function")),
   W.beforeWords("shop", { files: 3, minutes: "about 2 minutes", share: "a little of this month's usage" }), W.coversWords(60), W.olderWords("3 weeks ago", 2), W.olderWords("today", 0),
   W.progressWords(1, 2), W.foundWords(0), W.foundWords(1), W.foundWords(1200), W.setAsideWords(2),
-  ...[{ closed: 0, looks: 0, open: 0, left: 0 }, { closed: 2, looks: 1, open: 1, left: 3 }].map(W.checkedWords), ...READS.map(W.coverageWords), W.moneyOut(2, 9), W.modelsDown(1), W.modelsDown(4), W.changedFirst(1), W.changedFirst(2),
+  ...[{ closed: 0, looks: 0, changed: 0, open: 0, left: 0 }, { closed: 2, looks: 1, changed: 2, open: 1, left: 3 }].map(W.checkedWords), ...READS.map(W.coverageWords), W.moneyOut(2, 9), W.modelsDown(1), W.modelsDown(4), W.changedFirst(1), W.changedFirst(2),
   ...["", "You stopped this job.", "no_access: gone", "TypeError: x"].flatMap((r) => [W.stoppedWords(r, "shop", { some: true }), W.stoppedWords(r, "shop", { some: false })]),
   ...CODES.flatMap((code) => [{ code, what: "", n: 1 }, { code, what: "", n: 7 }, { code, what: "src/a.ts", n: 1 }] satisfies Gap[]).map(W.gapWords), ...CODES.map(W.fileGapWords),
   W.unsureWords("src/a.ts", ["Someone else's data"]), W.andMore(1), W.andMore(2), W.alsoWords(1), W.alsoWords(5), W.fixEnded(true), W.fixEnded(false), W.noFinding("9"), W.tooMany(40),
@@ -63,9 +63,10 @@ describe("the words of a safety check", () => {
     expect([W.many(1, "file"), W.many(0, "file"), W.many(1204, "file")]).toEqual(["1 file", "0 files", "1,204 files"]);
     expect([W.listed([]), W.listed(["a"]), W.listed(["a", "b"]), W.listed(["a", "b", "c"])]).toEqual(["", "a", "a and b", "a, b and c"]);
     expect(W.foundWords(1)).toBe("1 thing to look at.");
-    expect(W.checkedWords({ closed: 2, looks: 0, open: 1, left: 3 })).toBe("2 closed, 1 still open and 3 not picked yet.");
-    expect(W.checkedWords({ closed: 1, looks: 2, open: 0, left: 0 })).toBe("1 closed and 2 look closed.");
-    expect(W.checkedWords({ closed: 0, looks: 1, open: 0, left: 0 })).toBe("1 looks closed.");
+    expect(W.checkedWords({ closed: 2, looks: 0, changed: 0, open: 1, left: 3 })).toBe("2 closed, 1 still open and 3 not picked yet.");
+    expect(W.checkedWords({ closed: 1, looks: 2, changed: 0, open: 0, left: 0 })).toBe("1 closed and 2 look closed.");
+    expect(W.checkedWords({ closed: 0, looks: 1, changed: 0, open: 0, left: 0 })).toBe("1 looks closed.");
+    expect(W.checkedWords({ closed: 0, looks: 1, changed: 3, open: 1, left: 0 })).toBe("1 looks closed, 3 changed and waiting for your look and 1 still open.");
   });
 
   it("every result says what was read, and none says it finds everything", () => {
@@ -96,6 +97,15 @@ describe("the words of a safety check", () => {
     expect(W.sureWords(f({ evidence: "" }))).toBe("Confirmed. A second model tried and could not break it.");
     expect(W.sureWords(f({ confidence: "likely", judge: undefined, evidence: "your host's settings" }))).toBe("Likely. It depends on something I can't see here: your host's settings. Not checked by a second model.");
     expect(W.sureWords(f({ reach: "none" }))).toMatch(/I could not see how it is reached\.$/);
+  });
+
+  it("a change that code can't prove right waits for a look, and isn't called still open", () => {
+    const at = (why: string, state: "unsure" | "open" = "unsure") => f({ status: "still_open", why, closure: { state, how: "model", sha: "x", why, at: 1 } });
+    expect(W.isChanged(at(W.UNPROVEN))).toBe(true);
+    expect(W.statusWords(at(W.UNPROVEN))).toBe(W.UNPROVEN);
+    // One that somebody could still get in by, or that nobody read, is as open as it was.
+    for (const x of [at("Another model could still get in.", "open"), at("Nobody could be asked."), at(W.UNPROVEN, "open")]) expect(W.isChanged(x)).toBe(false);
+    expect(W.statusWords(at("Nobody could be asked."))).toBe("Still open. Nobody could be asked.");
   });
 
   it("a closed one is not protected until it is merged, and a key someone says they replaced was not checked", () => {

@@ -83,7 +83,7 @@ describe("a claim", () => {
 });
 
 const mk = (o: Partial<NewFinding>): NewFinding => ({
-  fp: "1", cls: "auth.object", severity: "soon", confidence: "likely", reach: "signed_in", gain: "others_data", path: "src/o.ts", line: 10, lineTo: 30, blobSha: "b", spanHash: "h", title: "t", how: "h", impact: "i",
+  fp: "1".repeat(32), cls: "auth.object", severity: "soon", confidence: "likely", reach: "signed_in", gain: "others_data", path: "src/o.ts", line: 10, lineTo: 30, blobSha: "b", spanHash: "h", title: "t", how: "h", impact: "i",
   evidence: "e", fix: "f", must: "m", trail: [], touches: [], by: "model", finder: "a/b", who: "xode", steps: [], ...o,
 });
 async function table(status: "refuted" | "dismissed" | "open") {
@@ -135,17 +135,17 @@ describe("a place on another's row", () => {
 
   it.each(["refuted", "dismissed"] as const)("another route on the lines of a row that was %s is a row, and not part of it", async (status) => {
     const t = await table(status);
-    expect((await keep(t.desk, [mk({ fp: "2", line: 25, lineTo: 25 })])).dropped).toBe(0);
-    expect(await t.rows()).toEqual([["1", 10, status, []], ["2", 25, "open", []]]);
+    expect((await keep(t.desk, [mk({ fp: "2".repeat(32), line: 25, lineTo: 25 })])).dropped).toBe(0);
+    expect(await t.rows()).toEqual([["1".repeat(32), 10, status, []], ["2".repeat(32), 25, "open", []]]);
     // The very same one stays as it was left, and what came with it is counted.
     expect((await keep(t.desk, [mk({ also: ["src/o.ts:40"] })])).dropped).toBe(1);
-    expect((await t.rows())[0]).toEqual(["1", 10, status, []]);
+    expect((await t.rows())[0]).toEqual(["1".repeat(32), 10, status, []]);
   });
 
   it("and on the lines of an open one it joins, as before", async () => {
     const t = await table("open");
-    await keep(t.desk, [mk({ fp: "2", line: 25, lineTo: 25 })]);
-    expect(await t.rows()).toEqual([["1", 10, "open", ["src/o.ts:25"]]]);
+    await keep(t.desk, [mk({ fp: "2".repeat(32), line: 25, lineTo: 25 })]);
+    expect(await t.rows()).toEqual([["1".repeat(32), 10, "open", ["src/o.ts:25"]]]);
   });
 });
 
@@ -313,11 +313,11 @@ describe("a file that could not be fetched", () => {
 
   it("may show that a class applies after all: the files that were read without it are asked about it, and it is not said to be looked at before", () => {
     const f: SafetyFile = { ...newFile("r", { path: "src/a.ts", type: "blob", sha: "a".repeat(40), size: 900 }), swept: true };
-    const facts = { ...NOTHING_KNOWN, xml: "no" as const };
+    const facts = { ...NOTHING_KNOWN, web: "no" as const, xml: "no" as const };
     plan([f], facts, { focus: new Set(), shape: new Map() });
     for (const lens of LENSES) close(f, lens, 0, { model: "m/one", depth: "once", unsure: [] });
     expect([cellOf(f, "in.xml").state, cellOf(f, "in.sql").state]).toEqual(["na", "looked"]);
-    plan([f], { ...NOTHING_KNOWN, xml: "yes" }, { focus: new Set(), shape: new Map(), was: new Map([[f.path, f.na]]) });
+    plan([f], { ...facts, xml: "yes" }, { focus: new Set(), shape: new Map(), was: new Map([[f.path, f.na]]) });
     expect([cellOf(f, "in.xml").state, cellOf(f, "in.sql").state]).toEqual(["open", "looked"]);
     expect(nextPacks([f], { max: 9, seed: "s" })).toMatchObject([{ lens: "input", again: true, files: [{ path: "src/a.ts", window: 0 }] }]);
     close(f, "input", 0, { model: "m/two", depth: "once", unsure: [] });

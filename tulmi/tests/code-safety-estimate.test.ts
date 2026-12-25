@@ -11,7 +11,7 @@ vi.hoisted(() => {
   process.env.NODE_ENV = "test";
 });
 
-const { estimateOf, auditBudget, restBudget, fixBudget, holdBack, minutesWords, shareWords, PACK_CHARS } = await import("../src/code/safety/estimate.js");
+const { callsMax, estimateOf, auditBudget, restBudget, fixBudget, holdBack, minutesWords, shareWords, PACK_CHARS } = await import("../src/code/safety/estimate.js");
 const L = await import("../src/code/safety/ledger.js");
 const { FACTS, LENSES } = await import("../src/code/safety/types.js");
 const { resetConfigForTests } = await import("../src/config.js");
@@ -38,6 +38,19 @@ describe("the estimate", () => {
     ]);
     expect(e).toMatchObject({ files: 7, chars: 1_000 });
     expect(estimateOf([])).toEqual({ files: 0, chars: 0, calls: 0, minutes: 1, paise: 0 });
+  });
+
+  it("counts a quarter of the tests, and in full what only looks like one", () => {
+    const of = (path: string) => estimateOf([{ path, type: "blob", size: 100_000 }]).chars;
+    expect(["src/a.test.ts", "tests/a.py", "packages/x/test/a.go"].map(of)).toEqual([25_000, 25_000, 25_000]);
+    expect(["src/app/tests/[id]/page.tsx", "app/Services/SpeedTest.php", "app/services/spec/runner.rb", "src/main/java/OrderSpec.java"].map(of)).toEqual([100_000, 100_000, 100_000, 100_000]);
+  });
+
+  it("is what the calls are bounded by, whatever each of them costs", () => {
+    expect(callsMax({ calls: 179 }, 100)).toBe(40 + 3 * 179);
+    expect(callsMax({ calls: 179 }, 300)).toBe(40 + 3 * 300);
+    expect(callsMax(null, 0)).toBe(40);
+    for (const chars of [150_000, 1_200_000, 8_000_000]) { const e = estimateOf(tree(chars)); expect(callsMax(e, 0)).toBeLessThanOrEqual(4.3 * e.calls); }
   });
 
   it("only grows with the project", () => {
@@ -75,9 +88,9 @@ describe("the budgets", () => {
   });
 
   it("of a fix grow with the findings and their groups", () => {
-    expect(fixBudget({ findings: 1, groups: 1 }, MAX)).toBe(3_400);
+    expect(fixBudget({ findings: 1, groups: 1 }, MAX)).toBe(3_592);
     expect(fixBudget({ findings: 0, groups: 0 }, MAX)).toBe(3_000);
-    expect(fixBudget({ findings: 12, groups: 4 }, MAX)).toBe(12_300);
+    expect(fixBudget({ findings: 12, groups: 4 }, MAX)).toBe(14_604);
     expect(fixBudget({ findings: 300, groups: 40 }, MAX)).toBe(MAX);
   });
 

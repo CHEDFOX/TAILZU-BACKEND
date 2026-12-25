@@ -7,18 +7,20 @@
  * no longer sees changes nothing.
  *
  * NO CODE IS KEPT HERE. A file's row is names, places and marks; a finding is a place and our own words, and every one of those words goes through the
- * secret scan and its length before it is written, by either store (cleanFinding). The tables have no policy: only the server reads them.
+ * secret scan and its length before it is written, by either store (kept.ts). The memory store refuses what the tables would (limits.ts), in the same words. The tables have no policy: only the server reads them.
  */
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../auth/supabase.js";
-import { redactText } from "../work/worklog.js";
+import { cleanFile, cleanFinding, cleanParts, cleanRunPatch } from "./kept.js";
 import { hasGap } from "./ledger.js";
-import { maskText } from "./mask.js";
+import { refusal, type SafetyTable } from "./limits.js";
+import { soundAll } from "./text.js";
 import {
-  ALSO_MAX, LIVE_STATUSES, RULES_V,
-  type Closure, type Estimate, type FindingStatus, type NewFinding, type RunStatus, type SafetyFile, type SafetyFinding, type SafetyRun, type ThreatModel,
+  LIVE_STATUSES, RULES_V, type Closure, type Estimate, type FindingStatus, type NewFinding, type RunStatus, type SafetyFile, type SafetyFinding, type SafetyRun,
 } from "./types.js";
+
+export { cleanFinding } from "./kept.js";
 
 export interface NewRun { userId: string; projectId: string; branch: string; isPublic: boolean; estimate: Estimate }
 export type RunPatch = Partial<Omit<SafetyRun, "id" | "userId" | "projectId" | "createdAt" | "updatedAt">>;
@@ -70,66 +72,6 @@ const RUNS_KEPT = 180 * DAY;
 const RUNS_ALWAYS = 3;
 const live = (s: RunStatus): boolean => LIVE_STATUSES.includes(s);
 
-// --------------------------------------------------------- what may be kept
-
-const CAPS = { title: 90, how: 700, impact: 400, evidence: 400, fix: 700, must: 200, why: 300 } as const;
-type Worded = keyof typeof CAPS;
-/** Masked as a text for a model is, and whole: what is cut first may not look like a secret any more. Then through the scan of every row, and only then cut. */
-const words = (s: string, max: number): string => redactText(maskText(s), max).trim();
-const whole = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
-
-/** The parts of a finding that a patch or a new row brings, each through the scan and its cap. Keys that are not there stay away. */
-function cleanParts<T extends Partial<SafetyFinding>>(f: T): T {
-  const o: Partial<SafetyFinding> = { ...f };
-  for (const k of Object.keys(CAPS) as Worded[]) if (o[k] !== undefined) o[k] = words(o[k], CAPS[k]);
-  if (o.steps) o.steps = o.steps.slice(0, 6).map((s) => words(s, 300));
-  if (o.trail) o.trail = o.trail.slice(0, 6).map((t) => ({ path: t.path, line: whole(t.line), note: words(t.note, 160), ...(t.blob ? { blob: t.blob } : {}) }));
-  if (o.touches) o.touches = o.touches.slice(0, 6);
-  if (o.also) o.also = o.also.slice(0, ALSO_MAX);
-  if (o.closure) o.closure = { ...o.closure, why: words(o.closure.why, 300) };
-  if (o.line !== undefined) o.line = whole(o.line);
-  if (o.lineTo !== undefined) o.lineTo = Math.max(whole(o.lineTo), o.line ?? 0);
-  // A secret's line is never hashed, whoever made the finding: a weak password can be guessed from its hash.
-  if (o.cls?.startsWith("secret.")) o.spanHash = "";
-  return o as T;
-}
-
-/** Every text of a finding through redactText and the length caps of types.ts. Used by both stores before a write. */
-export function cleanFinding(f: NewFinding): NewFinding {
-  return cleanParts(f);
-}
-
-const THREAT_CHARS_MAX = 60_000;
-
-/** The threat model's words are a model's, made from the repo's: scanned and cut like a finding's. The doors furthest down the list go first when it is too long for its column. */
-function cleanThreat(t: ThreatModel): ThreatModel {
-  const out: ThreatModel = {
-    does: words(t.does, 600),
-    actors: t.actors.slice(0, 8).map((a) => ({ name: words(a.name, 60), may: words(a.may, 200) })),
-    assets: t.assets.slice(0, 10).map((a) => words(a, 160)),
-    entries: t.entries.slice(0, 200).map((e) => ({ ...e, name: words(e.name, 200) })),
-    journeys: t.journeys.slice(0, 12).map((j) => ({ name: words(j.name, 160), why: words(j.why, 300), paths: j.paths.slice(0, 12) })),
-  };
-  while (out.entries.length && JSON.stringify(out).length > THREAT_CHARS_MAX) out.entries.pop();
-  return out;
-}
-
-function cleanRunPatch(p: RunPatch, at: number): RunPatch {
-  const o: RunPatch = { ...p };
-  if (o.reason !== undefined) o.reason = words(o.reason, 300);
-  if (o.threat) o.threat = cleanThreat(o.threat);
-  if (o.status !== undefined && o.endedAt === undefined) o.endedAt = live(o.status) ? null : at;
-  for (const k of Object.keys(o) as Array<keyof RunPatch>) if (o[k] === undefined) delete o[k];
-  return o;
-}
-
-/** A lead's `why` is a model's sentence, and a door's name is the repo's own text. */
-const cleanFile = (runId: string, f: SafetyFile): SafetyFile => ({
-  ...f, runId,
-  leads: f.leads.map((l) => (l.why === undefined ? l : { ...l, why: words(l.why, 200) })),
-  entries: f.entries.map((e) => ({ ...e, name: words(e.name, 200) })),
-});
-
 /** The last row for each key: one statement may not write a row twice. */
 const lastOf = <T>(list: readonly T[], key: (x: T) => string): T[] => [...new Map(list.map((x) => [key(x), x])).values()];
 /** The first of each fingerprint: the list is worst first. */
@@ -148,6 +90,12 @@ function pruned(runs: readonly SafetyRun[], now: number): { files: string[]; run
 }
 
 // ------------------------------------------------------------------ memory
+
+/** What the table would say no to, the twin says no to as well. */
+function refuse(table: SafetyTable, row: Row): void {
+  const why = refusal(table, row);
+  if (why) throw new Error(`${table}: write failed: ${why}`);
+}
 
 /** Enough for a server with no database, and for every test. */
 export class MemorySafetyStore implements SafetyStore {
@@ -174,12 +122,14 @@ export class MemorySafetyStore implements SafetyStore {
 
   async createRun(n: NewRun): Promise<SafetyRun> {
     this.busy(n.projectId);
+    n = soundAll(n);
     const at = this.now();
     const run = {
       id: randomUUID(), userId: n.userId, projectId: n.projectId, auditJobId: null, fixJobId: null, status: "starting" as const, stage: "list" as const, partial: false, version: 1,
       branch: n.branch, sha: "", isPublic: n.isPublic, rulesV: RULES_V, cursor: {}, threat: null, whole: {}, counts: null, gaps: [], estimate: structuredClone(n.estimate),
       fixBranch: "", fixRound: 0, reason: "", createdAt: at, updatedAt: at, endedAt: null, seq: (this.seq += 1),
     };
+    refuse(RUNS, runRow(run));
     this.runs.set(run.id, run);
     return this.out(run);
   }
@@ -203,13 +153,16 @@ export class MemorySafetyStore implements SafetyStore {
     const at = this.now();
     const next = { ...r, ...structuredClone(cleanRunPatch(patch, at)), updatedAt: at };
     if (live(next.status)) this.busy(r.projectId, id);
+    refuse(RUNS, runRow(next));
     this.runs.set(id, next);
     return this.out(next);
   }
 
   async putFiles(runId: string, files: readonly SafetyFile[]): Promise<void> {
     const rows = this.ledger.get(runId) ?? new Map<string, SafetyFile>();
-    for (const f of files) rows.set(f.path, structuredClone(cleanFile(runId, f)));
+    const clean = files.map((f) => structuredClone(cleanFile(runId, f)));
+    for (const f of clean) refuse(FILES, fileRow(f));
+    for (const f of clean) rows.set(f.path, f);
     this.ledger.set(runId, rows);
   }
 
@@ -234,6 +187,7 @@ export class MemorySafetyStore implements SafetyStore {
       const row: SafetyFinding = had
         ? { ...f, runId, no: had.no, status: had.status, why: had.why, closure: had.closure, also: f.also ?? had.also, ...(f.part ?? had.part ? { part: f.part ?? had.part } : {}) }
         : { ...f, runId, no: (no += 1), status: "open", why: "", closure: null, also: f.also ?? [] };
+      refuse(FINDINGS, findingRow(row, true));
       if (had) rows[at] = row; else rows.push(row);
       out.push(structuredClone(row));
     }
@@ -257,6 +211,7 @@ export class MemorySafetyStore implements SafetyStore {
     if (!had || (o.if && !o.if.includes(had.status))) return null;
     const { runId: _r, no: _n, fp: _f, ...rest } = cleanParts(patch);
     const next = { ...had, ...structuredClone(rest) };
+    refuse(FINDINGS, findingRow(next, true));
     rows[at] = next;
     return structuredClone(next);
   }
@@ -275,9 +230,9 @@ export class MemorySafetyStore implements SafetyStore {
 
 // ---------------------------------------------------------------- Supabase
 
-const RUNS = "code_safety_runs";
-const FILES = "code_safety_files";
-const FINDINGS = "code_safety_findings";
+const RUNS: SafetyTable = "code_safety_runs";
+const FILES: SafetyTable = "code_safety_files";
+const FINDINGS: SafetyTable = "code_safety_findings";
 const UNIQUE = "23505";
 const WRITE = 500;
 /** PostgREST gives no more than this many rows an answer. */
@@ -328,8 +283,9 @@ const FINDING_COLUMNS: ReadonlyArray<[keyof SafetyFinding, string]> = [
 /** Columns that may be empty, and are left out of a finding when they are. */
 const OPTIONAL: ReadonlySet<string> = new Set(["rule", "finder", "judge", "part"]);
 
-function findingRow(f: Partial<SafetyFinding>): Row {
-  const o: Row = {};
+/** `named`: with the number and the fingerprint, which are never written over. */
+function findingRow(f: Partial<SafetyFinding>, named = false): Row {
+  const o: Row = named ? { no: f.no, fp: f.fp } : {};
   for (const [key, column] of FINDING_COLUMNS) if (f[key] !== undefined) o[column] = f[key];
   return o;
 }
@@ -374,6 +330,7 @@ export class SupabaseSafetyStore implements SafetyStore {
   }
 
   async createRun(n: NewRun): Promise<SafetyRun> {
+    n = soundAll(n);
     const a = await this.sb.from(RUNS).insert({
       user_id: n.userId, project_id: n.projectId, branch: n.branch, is_public: n.isPublic, estimate: n.estimate, rules_v: RULES_V,
     }).select("*");
@@ -406,7 +363,7 @@ export class SupabaseSafetyStore implements SafetyStore {
   }
 
   async putFiles(runId: string, files: readonly SafetyFile[]): Promise<void> {
-    const rows = lastOf(files, (f) => f.path).map((f) => fileRow(cleanFile(runId, f)));
+    const rows = lastOf(files.map((f) => cleanFile(runId, f)), (f) => f.path).map(fileRow);
     for (let i = 0; i < rows.length; i += WRITE) {
       this.ok(await this.sb.from(FILES).upsert(rows.slice(i, i + WRITE), { onConflict: "run_id,path" }), `${FILES}: write`);
     }

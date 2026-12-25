@@ -196,3 +196,16 @@ describe("the ways to it", () => {
     }
   });
 });
+
+describe("a fix whose branch changed after it was closed", () => {
+  it.each(BOTH)("is looked at again with one press, and nobody is sent to fix it (%s)", async (client) => {
+    const x = safetySample("checked");
+    const [at, was] = Object.entries(x.api).find(([, v]) => (v as { can?: object }).can)! as [string, { can: object }];
+    const s = await build("bots.code.safety", client, x.params, { ...x.api, [at]: { ...was, can: { ...was.can, look: true } } });
+    expect(s.all).toContain("Look at it again");
+    expect(s.all).not.toContain("Try the open ones again");
+    expect(posts(s.s.root!).some((a) => JSON.stringify(a).includes('"picks":"look"'))).toBe(true);
+    sound(s.s.root!, client);
+    expect((await main("checked", client)).all).not.toContain("Look at it again");
+  });
+});

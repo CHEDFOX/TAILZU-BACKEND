@@ -17,7 +17,7 @@ import { anchor, briefFor, partSafety } from "../src/code/safety/fix.js";
 import { MemorySafetyStore, SafetyBusy } from "../src/code/safety/store.js";
 import type { SafetyFinding } from "../src/code/safety/types.js";
 import { reviewMessage as partMessage } from "../src/code/team/review.js";
-import { ASKS, done, edit, fixRig, flaw, guard, handler, HANDLER, project, sent, statusOf, tells, unowned, type FixRig } from "./safety-fix-rig.js";
+import { ASKS, done, edit, fixRig, flaw, guard, handler, HANDLER, project, readerOf, sent, statusOf, tells, unowned, type FixRig } from "./safety-fix-rig.js";
 import { honestHunt } from "./safety-rig.js";
 import { noNetwork } from "./no-network.js";
 
@@ -35,7 +35,8 @@ describe("one job", () => {
     expect(run).toMatchObject({ status: "checked", fixRound: 1, version: 4, reason: "" });
     expect(pull!.draft).toBe(false);
     expect(s.report!.text).toContain("Done: Project upkeep");
-    expect(s.report!.text).toContain("Closed: 1.");
+    expect(s.report!.text).toContain("Looks closed: 1. Read the change before you merge it.");
+    expect(s.report!.text).not.toContain("when you are happy");
     expect(s.screens).toBeUndefined();
     expect(tells(sent(rig))).toEqual([]);
   });
@@ -114,7 +115,7 @@ describe("code that is not what it was", () => {
   const above = (n: number) => `// Reads one.\n\n${HANDLER(n)}`;
 
   it("is followed when it moved in its file, and when its file has another name", async () => {
-    const rig = await fixRig({ findings: [1, 2], since: { [handler(1)]: above(1), [handler(2)]: null, "src/things/two.ts": `${HANDLER(2)}\nexport const more = 1;\n` } });
+    const rig = await fixRig({ findings: [1, 2], since: { [handler(1)]: above(1), [handler(2)]: null, "src/things/two.ts": `${HANDLER(2)}\nexport const mine = (req: any) => db.item2.findMany({ where: { userId: req.user.id } });\n` } });
     env("CODE_TEAM", "false");
     rig.scripts.set("lead", [guard(1), edit("src/things/two.ts", "  res.json(item);", `${ASKS}\n  res.json(item);`), done()]);
     const { findings, run } = await rig.fix();
@@ -125,8 +126,11 @@ describe("code that is not what it was", () => {
   });
 
   it("is looked at first when it changed: closed only with a proof, else fixed", async () => {
-    const changed = (n: number, line: string) => HANDLER(n).replace("  res.json(item);", line);
-    const rig = await fixRig({ findings: [1, 2], since: { [handler(1)]: changed(1, `${ASKS}\n  res.json({ item });`), [handler(2)]: changed(2, "  res.json({ item });") } });
+    const BY_ID = "db.item1.findFirst({ where: { id: req.params.id } })";
+    const [one, two] = [HANDLER(1).replace("db.item1.find(req.params.id)", BY_ID), HANDLER(2)];
+    const files = { ...project(2), [handler(1)]: one };
+    const rig = await fixRig({ files, more: [flaw(files, handler(1), "findFirst("), unowned(files, 2)], since: { [handler(1)]: one.replace("id: req.params.id", "id: req.params.id, userId: req.user.id"), [handler(2)]: two.replace("res.json(item)", "res.json({ item })") } });
+    rig.reader.on("recheck", (c) => readerOf(c.user.includes(`place: "${handler(1)}"`) ? "userId: req.user.id" : "status(403)")(c));
     rig.scripts.set("lead", [edit(handler(2), "  res.json({ item });", `${ASKS}\n  res.json({ item });`), done()]);
     const { findings, run, pull } = await rig.fix();
     expect(statusOf(findings)).toBe("1:closed 2:closed");
@@ -230,7 +234,7 @@ describe("a team", () => {
     const { findings, s, pull } = await rig.fix(undefined, { budgetPaise: 200_000 });
     expect(s.team!.parts).toHaveLength(8);
     expect(findings.every((f) => f.status === "closed")).toBe(true);
-    expect(rig.reader.of("recheck")).toHaveLength(n);
+    expect(rig.reader.of("recheck")).toHaveLength(2 * n);
     expect(pull!.draft).toBe(false);
     expect(tells(sent(rig))).toEqual([]);
   }, 60_000);

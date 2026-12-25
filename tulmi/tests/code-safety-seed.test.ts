@@ -152,6 +152,19 @@ describe("POST /v1/code/jobs with safetyRun", () => {
     expect((await rewind(job.id)).body.code).toBe("cannot_rewind");
   });
 
+  it("the fixing of what a check found cannot be rewound either: half of it back would leave a list that calls closed what is open again", async () => {
+    const rig = await safetyRig();
+    const { rewind } = await door(rig);
+    const state = fixState({ runId: (await rig.newRun()).id, picks: [1], now: Date.now() });
+    const { branch } = await createWorkBranch(rig.d, "alice", rig.project.id, FIX_TASK);
+    const fix = await rig.jobs.createJob("alice", rig.project.id, branch, FIX_TASK, undefined, { agentState: state as unknown as Record<string, unknown> });
+    const was = await rig.jobNow(fix.id);
+    const got = await rewind(fix.id);
+    expect(got).toMatchObject({ status: 409, body: { code: "cannot_rewind" } });
+    expect(got.body.message).toContain("Close its pull request");
+    expect(await rig.jobNow(fix.id)).toEqual(was);
+  });
+
   it("the same start again within 30 seconds, at a new version, is a new job", async () => {
     const rig = await safetyRig();
     const { post } = await door(rig);

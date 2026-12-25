@@ -3,24 +3,31 @@
  *
  * A fix that does nothing looks like any other change, and the model that wrote it will say it holds. So "closed" needs two things that do not come from it:
  *
- *   ANOTHER READER   of a family that is not the writer's looked at the code before and after, tried to get in, and says it cannot. For "Fix now" a second one too,
- *                    when there is one. No reader, no money, or in doubt: not closed
- *   A PROOF          code sees it for itself, in one of the shapes known to be right (proof.ts). What it does not recognise is not closed, and the person is told to have a look
+ *   TWO READERS      of two families, neither of them the writer's, looked at the code before and after, tried to get in, and say they cannot. Where there is only one, a finding
+ *                    of "Fix now" or "Fix soon" stays unsure. No reader, no money, or in doubt: not closed
+ *   A PROOF          code sees it for itself: the whole change is one of a few known to be right (proof.ts). What it does not recognise is not closed, and the person is told
+ *                    to have a look
  *
- * What a rule found must also be silent to that rule. A key or a package is no question of opinion: the value is gone from the branch or it is not, the version has
- * a known hole or it has not. Every further place of a finding has to close as the first one does.
+ * BOTH ARE ASKED WHENEVER THE FIRST DOES NOT SAY "OPEN", though code can prove nothing: most right fixes end there, so a hole would be missed there first. The second takes the change
+ * for show (ask.ts `doubt`); when it gets in, the finding is open and goes back to work. When it does not, the word of the first stands as it was: that is no proof.
+ *
+ * Where a rule still fires on what the fix wrote, it is open, and nobody has to be asked. Where it fires on a line that is as it was, a guard may stand in front of it now, and that
+ * is asked and proved like any other. A key, a package or a setting is no question of opinion: the value is gone from the branch or it is not, the version has a known hole or it has
+ * not, the word is the opposite one or it is not. Those close by code alone, and only they say so (`how` is "rule"). Every further place of a finding has to close as the first one does.
  */
 import type { SafetyAsked, RecheckInput } from "./ask.js";
 import { packageOf, packKey, sameKey } from "./bump.js";
+import { FAMILY } from "./gone.js";
 import { diffOf, fileAt, filesAt, followed } from "./changed.js";
-import { keySeen, type KeySearch } from "./keys.js";
+import { fileSeen, keySeen, type KeySearch } from "./keys.js";
 import { showFiles } from "./pack.js";
-import { proven, sidesOf, type Spot } from "./proof.js";
-import { FAMILY } from "./right.js";
+import { provable, proven, sidesOf, type Spot } from "./proof.js";
+import { isSetting, settingNow } from "./settings.js";
 import type { RepoReader } from "./read.js";
 import type { RecheckReply } from "./replies.js";
 import { ruleStillFires } from "./sweep/index.js";
 import type { Closure, SafetyFinding } from "./types.js";
+import { STILL_THERE, UNPROVEN } from "./words.js";
 
 export type Ask = (i: RecheckInput) => Promise<SafetyAsked<RecheckReply>>;
 
@@ -33,7 +40,7 @@ export interface ClosureInput {
   writer: string;
   ask: Ask | null;
   now: number;
-  /** For "Fix now": how to ask one more reader, none of kin to the first. null: the pool has no other. */
+  /** How to ask one more reader, none of kin to the first. null: the pool has no other. */
   second?: (first: string) => Ask | null;
   /** The files near these in the import graph (card.ts): where a guard may stand. */
   near?: (paths: readonly string[]) => readonly string[];
@@ -54,13 +61,11 @@ const WHY: Readonly<Record<string, string>> = {
   aborted: "The second look was stopped.", secret: "It could not be shown to another model: there is a key in what it would have to read.",
 };
 /** Said kindly: it may well be right. */
-const UNPROVEN = "I changed it, but I could not prove it is closed. Have a look at this line.";
 const UNCHANGED = "Nothing on this branch changed what it is about.";
 /** A reader that fills in the field to say there is no other way. */
 const NO_WAY = /^(?:(?:none|no|null|n\/a|nothing|unknown|-)[\s.,;]*)*(?:(?:there (?:is|are) )?(?:no|not any) other ways?(?: in)?(?: (?:was |were )?(?:found|seen|known))?|none (?:found|seen|known))?[\s.]*$/i;
 const NOBODY = "No other model could be asked to look at it again.";
-/** Whether it is open for want of a reader: more work on the code would not change that. */
-export const unasked = (c: Closure): boolean => c.state === "unsure" && (c.why === NOBODY || Object.values(WHY).includes(c.why));
+const ONLY_ONE = "Only one other model could be asked, and for this I want two. Have a look at this line.";
 /** Characters of the files as they are, and as they were, one question shows. */
 const AFTER_CHARS = 44_000, BEFORE_CHARS = 24_000;
 const FILES_SHOWN = 12;
@@ -80,7 +85,7 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
     if (!p || !known) return end("unsure", "rule", "I couldn't ask which packages have known holes.");
     return [...known].some((k) => sameKey(k) === packKey(p)) ? end("open", "rule", "The package is still at a version with a known hole.") : end("closed", "rule", "The package is at a version without a known hole.");
   }
-  if (f.cls === "secret.file") return (await fileAt(x.rd, f.path)) === null ? end("closed", "rule", "The file is gone from the branch. The keys that were in it still have to be changed.") : end("open", "rule", "The file is still there.");
+  if (f.cls === "secret.file") return secretFile(x, end);
   if (f.cls.startsWith("secret.")) return keyClosure(x, end);
 
   // ----------------------------------------------- where it was and where it is
@@ -95,10 +100,13 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
     const lineTo = start.line + (i === 0 ? Math.max(0, f.lineTo - f.line) : 0);
     // Made or moved by this branch: there is no line of it to follow, only the place itself.
     const to = was === null ? { line: p.line, same: true, sure: false } : is === null ? { line: start.line, same: false, sure: true } : followed({ path: p.path, line: start.line, lineTo, spanHash: i === 0 ? f.spanHash : "" }, was, is, p.path, FAMILY[f.cls]);
-    spots.push({ path: p.path, was, is, wasLine: start.line, line: to.line, same: is !== null && to.same, sure: start.sure, placed: to.sure });
+    spots.push({ path: p.path, was, is, wasLine: start.line, line: to.line, same: is !== null && to.same, sure: start.sure });
   }
   const main = spots[0]!;
 
+  const sides0 = f.by === "rule" ? sidesOf({ texts: others, was: await filesAt(x.before, x.changed.keys()), changed: x.changed }) : null;
+  /** A line that a rule found is as it was. Whether what is around it stops everyone is for the readers and the proof to say. */
+  let stands = false;
   if (f.by === "rule" && f.rule) {
     for (const s of spots) {
       if (s.is === null) continue;
@@ -106,8 +114,15 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
       const still = ruleStillFires(f.rule, s.path, s.is);
       // A line of the same kind that was there before and was not found wrong is no part of this finding.
       const line = still.lines.find((l) => own.has(l) || x.changed.get(s.path)?.has(l));
-      if (line !== undefined) return end("open", "rule", `It is still written the same way at ${s.path}:${line}.`, { path: s.path, line });
+      if (line === undefined) continue;
+      if (isSetting(f.rule) || (x.changed.get(s.path)?.has(line) && !provable(f, s, sides0!))) return end("open", "rule", `It is still written the same way at ${s.path}:${line}.`, { path: s.path, line });
+      stands ||= !x.changed.get(s.path)?.has(line);
     }
+  }
+  if (sides0 && x.changed.size) {
+    const locks = new Map<string, string | null>();
+    if (f.rule?.startsWith("dep.")) for (const s of spots) locks.set(s.path, (await fileAt(x.before, s.path.replace(/[^/]*$/, "package-lock.json"))) ?? null);
+    if (spots.every((s) => s.sure && settingNow(f, s.path, s.wasLine, sides0, (rule, path, t) => ruleStillFires(rule, path, t).fires, locks.get(s.path)))) return end("closed", "rule", "The setting is right now.", main);
   }
   if (!x.ask) return end("unsure", "model", NOBODY, main);
 
@@ -125,7 +140,6 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
   };
   const after = showFiles([...new Set(order)].slice(0, FILES_SHOWN).map((path) => ({ path, lines: lineIn(path) })), texts, { chars: AFTER_CHARS });
   const earlier = showFiles([...new Set(order)].slice(0, FILES_SHOWN).map((path) => ({ path, lines: spots.filter((s) => s.path === path).map((s) => s.wasLine) })), was, { chars: BEFORE_CHARS });
-  const nearSet = new Set([...near, ...touched]);
   // The way there, with its lines where they are now.
   const trail = await Promise.all(f.trail.map(async (t) => {
     if (!x.changed.has(t.path)) return t;
@@ -134,8 +148,8 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
   }));
 
   const sides = sidesOf({ texts, was: new Map([...was, ...(await filesAt(x.before, [...own, ...near, ...x.changed.keys()]))]), changed: x.changed });
-  /** The proof for one place: a shape code knows to be right. */
-  const holds = (s: Spot, reply: RecheckReply): boolean => proven(f, s, sides, reply.guard, { trail: s === main ? trail : [], near: nearSet });
+  /** The proof for one place: a change code knows to be right. */
+  const holds = (s: Spot, reply: RecheckReply): boolean => proven(f, s, sides, reply.guard);
   /** What a reader says of another way in. "none": it says there is not. "here": a file of the branch. "words": it means something, and nobody can say where. */
   const wayIn = async (o: RecheckReply["otherWay"]): Promise<{ kind: "none" | "here" | "words"; path?: string; line?: number }> => {
     if (!o) return { kind: "none" };
@@ -161,7 +175,7 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
     if (v.verdict === "unsure") return { end: end("unsure", "model", v.why || "Another model could not tell whether it holds.", at), left: [], model: res.model };
     if (way.kind === "words") return { end: end("unsure", "model", `There may be another way in: ${[v.otherWay!.path, v.otherWay!.note].filter(Boolean).join(", ")}`, at), left: [], model: res.model };
     const left = places.filter((s) => !holds(s, v));
-    if (left.includes(at)) return { end: end("unsure", "model", x.changed.size ? UNPROVEN : UNCHANGED, at), left: [], model: res.model };
+    if (left.includes(at)) return { end: end("unsure", "model", !x.changed.size ? UNCHANGED : stands ? STILL_THERE : UNPROVEN, at), left: [], model: res.model };
     return { left, model: res.model };
   };
 
@@ -178,15 +192,28 @@ export async function closureOf(x: ClosureInput): Promise<Closure> {
   };
 
   const one = await read(x.ask);
-  if (one.end) return one.end;
-  if (f.severity === "now") {
-    const second = x.second?.(one.model) ?? null;
-    if (second) {
-      const two = await read(second);
-      if (two.end) return two.end;
-    }
+  // Nobody answered, or somebody got in: a second one would change nothing.
+  if (one.end && (one.end.state === "open" || !one.model)) return one.end;
+  const second = x.second?.(one.model) ?? null;
+  if (one.end) {
+    const two = second ? await read(second) : null;
+    return two?.end?.state === "open" ? two.end : one.end;
   }
-  return end("closed", "model", "Another model tried to get in and could not, and the code shows why.", main);
+  if (second) {
+    const two = await read(second);
+    if (two.end) return two.end;
+  } else if (f.severity === "now" || f.severity === "soon") return end("unsure", "model", ONLY_ONE, main);
+  return end("closed", "model", `${second ? "Two other models" : "Another model"} tried to get in and could not, and the code shows why.`, main);
+}
+
+async function secretFile(x: ClosureInput, end: (state: Closure["state"], how: Closure["how"], why: string, at?: { path: string; line: number }) => Closure): Promise<Closure> {
+  const f = x.finding;
+  if ((await fileAt(x.rd, f.path)) !== null) return end("open", "rule", "The file is still there.");
+  const text = x.found ? (await x.found()).text : (await fileAt(x.before, f.path)) ?? null;
+  const left = await fileSeen(text, await filesAt(x.rd, x.changed.keys()), x.search);
+  if (left.state === "gone") return end("closed", "rule", "The file is gone from the branch. The keys that were in it still have to be changed.");
+  if (left.state === "unknown") return end("unsure", "rule", "The file is gone, but I couldn't look for what was in it everywhere, so I can't say that it is out of the project.");
+  return end("open", "rule", `The file is gone, but what was in it is still in the project, in ${left.path}.`, { path: left.path, line: 1 });
 }
 
 async function keyClosure(x: ClosureInput, end: (state: Closure["state"], how: Closure["how"], why: string, at?: { path: string; line: number }) => Closure): Promise<Closure> {

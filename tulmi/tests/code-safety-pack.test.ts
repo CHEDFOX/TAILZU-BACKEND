@@ -6,7 +6,7 @@ import { CARD_CHARS, nearOf, tiesOf } from "../src/code/safety/card.js";
 import { CONTROLS } from "../src/code/safety/controls.js";
 import { close, distrust, pathsOf, reopen, windowLines, windowsOf } from "../src/code/safety/ledger.js";
 import { HELD } from "../src/code/safety/mask.js";
-import { chainPacks, CHAIN_CHARS, fillPack, halve, keepFiles, lensesIn, nextPacks, numbered, showFiles, threatWords, type PlannedPack } from "../src/code/safety/pack.js";
+import { chainPacks, CHAIN_CHARS, fillPack, halve, keepFiles, lensesIn, markHolds, nextPacks, numbered, showFiles, threatWords, type PlannedPack } from "../src/code/safety/pack.js";
 import { LEADS_PER_PACK, LENSES, type LensId } from "../src/code/safety/types.js";
 import { project, row, run, SEARCH, SERVER, shop, type FileSpec } from "./code-safety-packs.js";
 
@@ -177,6 +177,13 @@ describe("what is shown", () => {
     const plan = nextPacks(s.files, { max: 50, seed: "s" }).find((p) => p.lens === lens)!;
     return { ...s, plan, ...fillPack(plan, s.texts, run(), s.byPath) };
   };
+
+  it("has end marks that the mask leaves alone: one that looks like a password would not come back", () => {
+    for (let i = 0; i < 200; i += 1) for (const x of filled().pack.files) {
+      expect(x.mark).not.toMatch(/[pwkt]/i);
+      expect(markHolds(x.mark), x.mark).toBe(true);
+    }
+  });
 
   it("is the files with their numbers, an end mark of this call, and one planted file for the lens", () => {
     const { pack, withheld, held } = filled();

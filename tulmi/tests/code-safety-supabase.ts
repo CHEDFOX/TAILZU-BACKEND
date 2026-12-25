@@ -1,11 +1,12 @@
 /**
  * A SUPABASE CLIENT FOR /safety's THREE TABLES, IN MEMORY (src/code/safety/store.ts, migration 0146). It reads the migration itself for the columns, so a column the
  * store names and the table does not have fails here, and it holds what the store leans on: the primary keys, unique (run_id, fp), the one live run a
- * project, the rows that go with their run, and that no answer is longer than 1,000 rows.
+ * project, the rows that go with their run, that no answer is longer than 1,000 rows, and what the columns refuse (limits.ts, held to the migration by its own test).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { refusal, type SafetyTable } from "../src/code/safety/limits.js";
 
 type Row = Record<string, any>;
 type Answer = { data: any; error: { message: string; code?: string } | null; count?: number | null };
@@ -33,6 +34,7 @@ export function safetySupabase() {
   const columns = new Map<string, Map<string, unknown>>(TABLES.map((t) => [t, columnsOf(t)]));
   const tables: Record<string, Row[]> = Object.fromEntries(TABLES.map((t) => [t, []]));
   const calls: Array<{ table: string; op: string; rows: number }> = [];
+  // The store writes the end of a run by the real clock, so its start is by the real one too.
   let clock = Date.now();
   /** The table's own unique rules, for a row about to stand among the others. */
   const clash = (table: string, row: Row, others: Row[]): string | null => {
@@ -64,6 +66,8 @@ export function safetySupabase() {
         for (const raw of structuredClone(payload)) {
           const old = op === "upsert" ? list.find((x) => conflict.every((k) => x[k] === raw[k])) : undefined;
           if (old) {
+            const bad = refusal(table as SafetyTable, { ...old, ...raw });
+            if (bad) return fail(bad, "23514");
             if (touched.has(old)) return fail("ON CONFLICT DO UPDATE command cannot affect row a second time", "21000");
             Object.assign(old, raw);
             touched.add(old);
@@ -75,6 +79,8 @@ export function safetySupabase() {
           const row: Row = { ...structuredClone(Object.fromEntries(known)), ...(table === "code_safety_runs" ? { id: randomUUID(), created_at: at, updated_at: at } : {}), ...raw };
           const why = clash(table, row, list);
           if (why) return fail(`duplicate key value violates unique constraint "${why}"`, "23505");
+          const bad = refusal(table as SafetyTable, row);
+          if (bad) return fail(bad, "23514");
           list.push(row);
           touched.add(row);
           out.push(row);
@@ -85,6 +91,8 @@ export function safetySupabase() {
         for (const r of hit) {
           const why = clash(table, { ...r, ...payload[0] }, list.filter((x) => x !== r));
           if (why) return fail(`duplicate key value violates unique constraint "${why}"`, "23505");
+          const bad = refusal(table as SafetyTable, { ...r, ...payload[0] });
+          if (bad) return fail(bad, "23514");
           Object.assign(r, structuredClone(payload[0]));
         }
         return { data: structuredClone(hit), error: null };

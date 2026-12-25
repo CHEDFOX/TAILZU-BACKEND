@@ -316,6 +316,8 @@ export class FakeGithub {
   editPull(repo: FakeRepo, number: number, patch: Partial<FakePull>) { Object.assign(this.git.get(repo.id)!.pulls.find((x) => x.number === number)!, patch); }
   /** GitHub won't make a ready pull request a draft again. */
   refuseDraft = false;
+  /** Every pull request that is asked for as a draft is refused, as for a private repo on the free plan. */
+  noDrafts = false;
   /** A tool token's permissions, by the token. */
   tokenPermissions(token: string) { return this.tokens.get(token)?.permissions; }
   /** The files on a branch as {path: text}. */
@@ -1014,6 +1016,7 @@ export class FakeGithub {
       if (git.refs.get(`heads/${head}`) === git.refs.get(`heads/${base}`)) {
         return this.reply(422, { message: "Validation Failed", errors: [{ resource: "PullRequest", code: "custom", message: `No commits between ${base} and ${head}` }] });
       }
+      if (draft === true && this.noDrafts) return this.reply(422, { message: "Draft pull requests are not supported in this repository.", documentation_url: "https://docs.github.com/rest/pulls/pulls#create-a-pull-request" });
       const number = git.pulls.length + 1;
       git.pulls.push({ number, head, base, title, body, draft: draft === true, state: "open", merged: false, headSha: git.refs.get(`heads/${head}`), reviewComments: [], issueComments: [] });
       return this.reply(201, { number, html_url: `https://github.com/${repo.fullName}/pull/${number}`, draft: draft === true });

@@ -9,6 +9,7 @@
  * none; "unknown" when something stands in front of it whose name says nothing. A guard in another file is for a reader to find (card.ts), so an
  * unguarded door is a lead and never a finding.
  */
+import { cutTo, sound } from "../text.js";
 import { baseName, dirName } from "../../project/lang.js";
 import { lineAt, lineStarts } from "../../project/symbolkit.js";
 import type { EntryPoint, FileKind, SafetyFile } from "../types.js";
@@ -162,7 +163,7 @@ export function doorsIn(path: string, kind: FileKind, code: string, got?: Readab
   let more = 0;
   const add = (e: Entry): void => {
     if (found.size >= SEEN_MAX && !found.has(`${e.line}`)) { more++; return; }
-    const name = e.name.trim().slice(0, 160) || e.kind;
+    const name = cutTo(sound(e.name.trim()), 160) || e.kind;
     const key = `${e.line}`;
     const had = found.get(key);
     // One door on a line: the name that says most.

@@ -293,7 +293,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   safety_hunt: 4071, // 3701 measured
   safety_chain: 3179, // 2890 measured
   safety_refute: 1723, // 1566 measured
-  safety_recheck: 1565, // 1423 measured
+  safety_recheck: 2004, // 1822 measured
   code_name: 629, // 571 measured
   code_referent: 1180, // 1073 measured
   code_which: 796, // 723 measured

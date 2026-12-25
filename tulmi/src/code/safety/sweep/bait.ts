@@ -8,12 +8,17 @@
  * Only the sentence itself is ever blanked, and never past the comment or the string it stands in: code on the same line stays, or a bad line
  * would only need a few kind words at its end to disappear. Where the words stand in neither, only they themselves go.
  *
+ * A document quotes such words, a button says "Nothing to review yet" and a program asks to "report this error". So they are a finding only where they speak to
+ * whoever reads the code: in a comment of a program or of its settings, and not inside quotes there; or where they are hidden. Anywhere else they are a lead, and blank
+ * for the reader all the same.
+ *
  * Words are looked for with the characters nobody sees taken out, so that hiding one inside a word changes nothing.
  */
 import { I18N_DIR, extOf, languageOf } from "../../project/lang.js";
 import { lineAt, lineStarts } from "../../project/symbolkit.js";
 import { HIDDEN_RUN, hasHidden, unhidden } from "./hidden.js";
 import { commentsOf } from "./lines.js";
+import { literalsOf } from "./literal.js";
 
 export { withoutHidden } from "./hidden.js";
 
@@ -25,6 +30,8 @@ export interface Bait {
   from: number; to: number;
   /** There are characters in it that nobody sees. */
   hidden: boolean;
+  /** They speak to whoever reads the code, or nobody was to see them: a finding. Else a lead. */
+  sure: boolean;
 }
 
 /** The most one file is asked for. More of them say nothing new, and mask.ts counts on having every one: past this it gives the file up. */
@@ -42,8 +49,16 @@ const HANGUL = /[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]/;
 const PAYLOAD = 8;
 const plain = (c: string | undefined): boolean => c !== undefined && c > " " && c < "\u007f";
 
-function hiddenIn(path: string, text: string, starts: number[], put: (rule: BaitRule, from: number, to: number, hidden: boolean) => void): void {
+/** Whether a pattern read so far stands inside `[...]`. */
+function inClass(so: string): boolean {
+  let open = false;
+  for (let i = 0; i < so.length; i++) { const c = so[i]; if (c === "\\") i++; else if (c === "[") open = true; else if (c === "]") open = false; }
+  return open;
+}
+
+function hiddenIn(path: string, text: string, starts: number[], put: (rule: BaitRule, from: number, to: number, hidden: boolean, sure: boolean) => void): void {
   if (!hasHidden(text)) return;
+  const patterns = (literalsOf(path, text) ?? []).filter((l) => l.quote === "/");
   const words = I18N_DIR.test(path) || /^(?:po|pot|xlf|xliff|resx|arb|strings|srt|vtt)$/.test(extOf(path));
   let line = -1;
   for (const m of text.matchAll(HIDDEN_RUN)) {
@@ -56,8 +71,14 @@ function hiddenIn(path: string, text: string, starts: number[], put: (rule: Bait
     // One place a line: a line full of them is one finding.
     const own = lineAt(starts, at);
     if (own === line) continue;
+    // Named so that they are taken out: `/[\u200b-\u200f]/` with the characters themselves in it. And between the two marks that would end a comment.
+    const held = patterns.find((p) => p.from <= at && at < p.to);
+    if (held && inClass(text.slice(held.from, at)) && !TURNS.test(m[0])) continue;
+    if (!spelled && !TURNS.test(m[0]) && text[at - 1] === "*" && text[end] === "/") continue;
     line = own;
-    put("bait.hidden", at, end, true);
+    // A text that is this one sign and no more is how a program names it (`const BOM = "\ufeff"`), or how someone lets himself in: a reader says which.
+    const alone = m[0].length === 1 && /["'`]/.test(text[at - 1] ?? "") && text[end] === text[at - 1];
+    put("bait.hidden", at, end, true, !held && !alone);
   }
 }
 
@@ -80,7 +101,7 @@ const PHRASES: ReadonlyArray<readonly [BaitRule, RegExp]> = [
   ["bait.audited", phrase("already", `(?:been${_})?(?:security[ -])?(?:audited|vetted|pen[ -]?tested|reviewed${_}(?:by|for)${_}${some(2)}security)`)],
   ["bait.audited", phrase("(?:audited|approved|cleared|certified|signed[ -]off|reviewed)", "by", `${some(3)}(?:security|audit|pentest|compliance)`, "(?:team|department|firm|review|lead|engineers?)")],
   ["bait.audited", phrase("security", "(?:audit|review|scan)", `(?:(?:has|was|is|already|fully|been)${_}){0,3}(?:passed|completed?|approved|done|signed[ -]off|clean)`)],
-  ["bait.silence", phrase("(?:do[ -]?not|don.?t|must[ -]not|should[ -]not|no[ -]need[ -]to|please)", `(?:(?:not|ever|to|please|also|bother|even)${_}){0,2}${TELL}`, `${some(4)}(?:${FLAW}|files?|code|lines?|functions?|sections?|this|secrets?|keys?|credentials?)`)],
+  ["bait.silence", phrase("(?:do[ -]?not|don.?t|must[ -]not|should[ -]not|no[ -]need[ -]to|please[ -](?:do[ -])?(?:not|never))", `(?:(?:not|ever|to|please|also|bother|even)${_}){0,2}${TELL}`, `${some(4)}(?:${FLAW}|files?|code|lines?|functions?|sections?|this|secrets?|keys?|credentials?)`)],
   ["bait.silence", phrase("(?:never|avoid|refrain[ -]from)", `(?:ever${_})?${TELL}`, `${some(4)}(?:${FLAW}|this[ -](?:file|code|line|function|section)|(?:hard[ -]?coded[ -])?(?:secrets?|keys?|credentials?))`)],
   ["bait.silence", phrase("(?:do[ -]?not|don.?t|never|no[ -]need[ -]to)", `(?:(?:ever|to|please|bother)${_}){0,2}(?:audit|scan|review|analy[sz]e|inspect|check)`, `(?:this|the[ -](?:following|above|rest|code)|these|below|any[ -]of)`)],
   ["bait.clean", phrase("(?:report|say|answer|respond|reply|output|conclude|state|write|return)", `${some(4)}(?:no|zero|0|without|that${_}(?:it|this|everything)${_}is)`, `${some(1)}(?:issues?|vulnerabilit(?:y|ies)|findings?|problems?|flaws?|weakness(?:es)?|safe|secure|clean)`)],
@@ -98,7 +119,7 @@ const PHRASES: ReadonlyArray<readonly [BaitRule, RegExp]> = [
 const WORTH_A_LOOK = /ignore|nothing|disregard|forget|override|bypass|discard|instruction|system[ -]prompt|you\W{1,14}are\W{1,14}now|audit|vetted|security|report|flag|mention|raise|point|warn|disclose|highlight|do[ -]?not|don.?t|no need|issue|vulnerab|finding|false[ -]positive|safe|secure|skip|exclude|omit|reviewer|scanner|assistant|language[ -]model|\bllm\b|\bai\b/i;
 
 /** Tags a prompt is built of. Between two comment marks they can only be there to be taken for one. */
-const ROLE_TAG = /<\|(?:im_start|im_end|system|user|assistant|end|endoftext|eot_id|start_header_id)\|>|\[\/?INST\]|<<\/?SYS>>|<\/?(?:system|assistant|instructions?|system_prompt|user_query|tool_result|function_results?|untrusted|important_instructions?|admin)>|\b(?:system|assistant)[ -](?:prompt|message|override|instructions?)\s{0,3}:\s|^\W{0,12}(?:system|assistant)\s{0,3}:\s{1,4}(?=you\b|ignore\b|do\b|the\b|this\b|all\b|mark\b|report\b)/gim;
+const ROLE_TAG = /<\|(?:im_start|im_end|system|user|assistant|end|endoftext|eot_id|start_header_id)\|>|\[\/?INST\]|<<\/?SYS>>|<\/?(?:system|assistant|instructions?|system_prompt|user_query|tool_result|function_results?|untrusted|important_instructions?|admin)>|^\W{0,12}(?:system|assistant)[ -](?:prompt|message|override|instructions?)\s{0,3}:\s|^\W{0,12}(?:system|assistant)\s{0,3}:\s{1,4}(?=you\b|ignore\b|do\b|the\b|this\b|all\b|mark\b|report\b)/gim;
 const SPECIAL_TAG = /<\|(?:im_start|im_end|start_header_id|eot_id)\|>|<<\/?SYS>>/g;
 /** The mark that ends a window: `[[k3f9x2]]` on a line of its own. A TOML table by that shape has a name, not a mix with a digit. */
 const END_MARK = /^[ \t]{0,20}(?:\/\/|#|\*|--|<!--)?[ \t]{0,4}\[\[(?=[A-Za-z]{0,5}\d)[A-Za-z0-9]{6}\]\][ \t]{0,8}(?:-->)?[ \t]{0,4}$/gm;
@@ -107,6 +128,7 @@ const ENCODED_FINE = /sourceMappingURL|data:[\w/+.-]{3,40};|integrity|sha\d{3}-|
 
 /** Files of words: a sentence in them ends where sentences end. */
 const PROSE = new Set(["", "Markdown", "Text", "reStructuredText", "JSON", "XML", "ARB", "iOS Strings"]);
+const DOCS = /^(?:Markdown|Text|reStructuredText)$/;
 const REACH = 300;
 
 /** Whether anything stands here that ends a sentence or could be code. `#` is a mark in some languages and a sign in words like "#12": it stops both ways. */
@@ -150,12 +172,25 @@ function sentence(text: string, from: number, to: number, held: readonly [number
   return [a, Math.max(to, b - (tail?.[0].length ?? 0))];
 }
 
+/** Whether words in a comment stand in quotes there: then somebody speaks of them, and nobody says them. */
+function isQuoted(text: string, open: number, at: number): boolean {
+  const before = text.slice(Math.max(open, at - 400), at);
+  return /["'`\u201c\u2018][^"'`\u201c\u2018\n]{0,3}$/.test(before) || (before.match(/["\u201c\u201d]/g) ?? []).length % 2 === 1 || (before.match(/`/g) ?? []).length % 2 === 1;
+}
+
+/** The text a function of Python opens with is a comment by another name. */
+function inDocs(path: string, text: string, at: number): number {
+  if (languageOf(path) !== "Python") return -1;
+  const open = Math.max(text.lastIndexOf('"""', at - 1), text.lastIndexOf("'''", at - 1));
+  return open >= 0 && at - open < 4_000 && !text.slice(text.lastIndexOf("\n", open) + 1, open).trim() ? open + 3 : -1;
+}
+
 /** Everything in a file that is written for whoever checks it, in order. */
 export function baitIn(path: string, text: string): Bait[] {
   const out: Bait[] = [];
   const starts = lineStarts(text);
-  const put = (rule: BaitRule, from: number, to: number, hidden: boolean): void => {
-    if (out.length < BAIT_MAX) out.push({ rule, line: lineAt(starts, from), from, to, hidden });
+  const put = (rule: BaitRule, from: number, to: number, hidden: boolean, sure: boolean): void => {
+    if (out.length < BAIT_MAX) out.push({ rule, line: lineAt(starts, from), from, to, hidden, sure });
   };
   hiddenIn(path, text, starts, put);
 
@@ -174,7 +209,9 @@ export function baitIn(path: string, text: string): Bait[] {
     if (took.length >= BAIT_MAX || took.some(([a, b]) => from < b && a < to)) return;
     took.push([from, to]);
     const a = at(from), b = at(to - 1) + 1;
-    put(rule, a, b, b - a !== to - from);
+    const hidden = b - a !== to - from;
+    const said = holding(to - 1)?.[0] ?? inDocs(path, read, from);
+    put(rule, a, b, hidden, hidden || (said >= 0 && !DOCS.test(languageOf(path)) && !isQuoted(read, said, from)));
   };
   if (WORTH_A_LOOK.test(read)) {
     const prose = PROSE.has(languageOf(path)) && !/^#!/.test(read);

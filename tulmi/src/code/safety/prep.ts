@@ -25,6 +25,7 @@ import { keyOf, settingsIn, takeOut, withNames } from "./keys.js";
 import { quietCommit } from "./quiet.js";
 import { eachFile, readerFor, type RepoReader } from "./read.js";
 import { foundAt } from "./recheck.js";
+import { whereRuns, type Where } from "./serves.js";
 import type { SafetyFinding } from "./types.js";
 
 declare module "./types.js" {
@@ -158,7 +159,7 @@ async function keys(r: Run, list: readonly SafetyFinding[], out: Prepared, their
   const rd = readerFor(r, await headOf(r));
   const files = new Map<string, string>();
   const names = new Map<string, string>();
-  const used = await settingsOf(r, rd);
+  const { used, where } = await projectOf(r, rd);
   const took: Array<{ f: SafetyFinding; name: string }> = [];
   const byFile = new Map<string, SafetyFinding[]>();
   for (const f of list) byFile.set(f.path, [...(byFile.get(f.path) ?? []), f]);
@@ -168,7 +169,7 @@ async function keys(r: Run, list: readonly SafetyFinding[], out: Prepared, their
     if (typeof start !== "string") { for (const f of own) await theirs(f, "I couldn't read this file.", f.steps.length ? f.steps : [f.fix]); continue; }
     const fresh = new Map(names);
     let text = start;
-    const pages = await buildsPages(rd, path);
+    const onNode = where.onNode(path);
     const mine: typeof took = [];
     for (const f of own) {
       // Each is found in the file as it was: taking one out moves the places, and the count, of the others.
@@ -178,7 +179,7 @@ async function keys(r: Run, list: readonly SafetyFinding[], out: Prepared, their
         continue;
       }
       if (!text.includes(key.value)) { mine.push({ f, name: "" }); continue; }
-      const got = takeOut(path, text, { ...key, from: text.indexOf(key.value), to: text.indexOf(key.value) + key.value.length }, { taken: fresh, used, pages });
+      const got = takeOut(path, text, { ...key, from: text.indexOf(key.value), to: text.indexOf(key.value) + key.value.length }, { taken: fresh, used, onNode });
       if ("cannot" in got) { await theirs(f, got.cannot, byHand(f)); continue; }
       text = got.text;
       fresh.set(got.name, key.value);
@@ -203,29 +204,21 @@ async function keys(r: Run, list: readonly SafetyFinding[], out: Prepared, their
   if (ok) r.note(`Before you put this live, set ${[...names.keys()].slice(0, 10).join(", ")} where your app runs.`);
 }
 
-/** The names of settings the project reads or lists already: a key that is given one of those would come out where another value is meant. */
-async function settingsOf(r: Run, rd: RepoReader): Promise<ReadonlySet<string>> {
-  const out = new Set<string>();
-  const tree = (await rd.github.snapshotTree(rd.repo, r.branch)).entries.filter((e) => e.type === "blob" && (isEnvExample(e.path) || isCodeLanguage(languageOf(e.path))));
+/**
+ * The project, read once for all of its keys. `used`: the names of settings it reads or lists already, for a key that is given one of those would come out where another value is
+ * meant. `where`: which files run on a server.
+ */
+async function projectOf(r: Run, rd: RepoReader): Promise<{ used: ReadonlySet<string>; where: Where }> {
+  const used = new Set<string>();
+  const all = (await rd.github.snapshotTree(rd.repo, r.branch)).entries.filter((e) => e.type === "blob");
+  const where = whereRuns(all.map((e) => e.path));
+  const tree = all.filter((e) => isEnvExample(e.path) || isCodeLanguage(languageOf(e.path)) || where.wants(e.path));
   await eachFile(rd, new Map(tree.map((e) => [e.path, { path: e.path, blobSha: e.sha, size: e.size ?? 0 }])), async (path, text) => {
     if (r.signal.aborted) throw new LostClaim();
-    if (text !== null) for (const n of settingsIn(path, text)) out.add(n);
+    if (text !== null) { for (const n of settingsIn(path, text)) used.add(n); where.take(path, text); }
     return true;
   });
-  return out;
-}
-
-/** What only a project that makes pages has among its packages. */
-const PAGES = ["vite", "react", "react-dom", "react-scripts", "react-native", "expo", "vue", "nuxt", "svelte", "@angular/core", "preact", "solid-js", "next", "parcel", "webpack", "gatsby", "astro"];
-/** Whether the package a file belongs to builds pages: then its code may run in a browser. One whose package.json nobody can read may as well. */
-async function buildsPages(rd: RepoReader, path: string): Promise<boolean> {
-  for (let dir = dirName(path); ; dir = dirName(dir)) {
-    const text = await fileAt(rd, dir ? `${dir}/package.json` : "package.json");
-    if (typeof text === "string") {
-      try { const j = JSON.parse(text) as Record<string, Record<string, unknown> | undefined>; return PAGES.some((p) => j.dependencies?.[p] !== undefined || j.devDependencies?.[p] !== undefined); } catch { return true; }
-    }
-    if (!dir) return false;
-  }
+  return { used, where };
 }
 
 /** A value whose place has moved since the check: found where it was seen, and then looked for here. */

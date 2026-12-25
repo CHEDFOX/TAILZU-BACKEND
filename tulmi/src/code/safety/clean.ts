@@ -2,18 +2,22 @@
  * THE WORDS OF A FINDING, CLEANED BEFORE ANYONE KEEPS THEM. They are a model's, made from a repo a stranger may have written, and they are read by a person, kept in a
  * row and, for a fix, shown to an agent that has a shell. So:
  *
- *   no value     what stands in quotes on the cited lines is written "[value]": it may be a password no rule knows
+ *   no value     what stands in quotes on the cited lines, whole or a part of it (`root:x@tcp(db)`), and what stands there where a password does, is written "[value]"; so is
+ *                every word that looks made up and that a file the model was shown holds as a value: it may be a password no rule knows
  *   no code      a whole line of the repo becomes the place it stands at
  *   no key       maskText over all of it
  *   no orders    a "what to change" with a web address or a command line in it is not kept: the class's own words say it instead
  *
- * Pure.
+ * `cleaner` is for a finding, which cites lines; `saidOf` for every other sentence of a model's (why a lead is no flaw, what a refuter says, the threat model). Both are
+ * needed only where the files are at hand: the store runs maskText over all words whoever sends them (kept.ts). Pure.
  */
 import { languageOf } from "../project/lang.js";
 import { oneLine } from "../work/model.js";
 import { CLASSES } from "./classes.js";
 import { maskText } from "./mask.js";
 import { isFlat } from "./place.js";
+import { nearSecrets } from "./sweep/secrets.js";
+import { isMade, isOdd } from "./sweep/worth.js";
 import type { ClassId } from "./types.js";
 
 const VALUE = "[value]";
@@ -49,22 +53,66 @@ export function literalsOn(path: string, lines: readonly string[]): string[] {
   return [...out].filter((v) => v.length >= 6 && !/\s/.test(v)).sort((a, b) => b.length - a.length);
 }
 
+/** What a string is put together from, each part looked at by itself: `root:x@tcp(db:3306)/shop`. */
+const PARTS = /[^\s:@/${}=;,"'`?&()<>[\]|]{6,300}/g;
+
+/** All that must not be said again of some lines: what is written out on them, the parts of it that look made up, and what stands where a password does. Longest first. */
+function valuesOn(path: string, lines: readonly string[]): string[] {
+  const out = new Set(literalsOn(path, lines));
+  const strings = new Set<string>();
+  for (const l of lines) stringsOn(l, strings);
+  for (const s of strings) for (const m of s.matchAll(PARTS)) if (isMade(m[0]) || isOdd(m[0])) out.add(m[0]);
+  const text = lines.join("\n");
+  for (const b of nearSecrets(path, text)) { const v = text.slice(b.from, b.to).trim(); if (v.length >= 4 && !v.includes("\n")) out.add(v); }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** Whether a file uses this word as a name of its own: `s3Client.send(`, `oauth2Url =`. What stands in quotes or behind a `:` is none. */
+function isNameIn(text: string, word: string): boolean {
+  let seen = 0;
+  for (let i = text.indexOf(word); i >= 0 && seen < 200; i = text.indexOf(word, i + word.length), seen++) {
+    if (/[\w"'`:@/=$-]/.test(text[i - 1] ?? "") || /[\w-]/.test(text[i + word.length] ?? "")) continue;
+    if (/^\s{0,3}(?:[.([,;)\]}]|[-+*]?=|:|=>|$)/.test(text.slice(i + word.length, i + word.length + 6))) return true;
+  }
+  return false;
+}
+
+/** The words of a sentence that look made up and that a file holds, but not as a name. */
+function valuesSaid(s: string, texts: ReadonlyMap<string, string>): string[] {
+  const out = new Set<string>();
+  for (const m of s.matchAll(PARTS)) {
+    const word = m[0].replace(/[.!*-]+$/, "");
+    if (out.has(word) || !(isOdd(word) || (isMade(word) && /[^\w.-]/.test(word)))) continue;
+    const held = [...texts.values()].filter((t) => t.includes(word));
+    if (held.length && !held.some((t) => isNameIn(t, word))) out.add(word);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
 /** An address or something a shell would run. */
 const ORDERS = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b(?!asp\.net\b|socket\.io\b)[\w-]+\.(?:com|net|org|io|xyz|ru|cn|top)\b|\b(?:curl|wget|chmod|chown|sudo|scp|ssh|powershell|iwr|apt-get|apk)\s+[-\w./$"']|\b(?:npm|npx|yarn|pnpm|pip3?|gem|cargo|brew|docker|kubectl|go|git|bash|sh|python3?|node)\s+(?:-\w|--\w|(?:i|install|add|run|exec|x|get|pull|push|clone|config|apply|checkout|remote|dlx)\b\s*\S)|\|\s*(?:ba|z)?sh\b|\$\(|\brm\s+-/i;
 export const givesOrders = (s: string): boolean => ORDERS.test(s);
 
 export interface Cleaner { line(s: string, max: number): string }
 
-/** What a finding's sentences go through. `spare`: names that may be said (paths of the repo, its doors). */
-export function cleaner(o: { path: string; line: number; lines: readonly string[]; spare: (word: string) => boolean }): Cleaner {
-  const values = literalsOn(o.path, o.lines);
+type Spare = (word: string) => boolean;
+const without = (s: string, values: readonly string[], spare: Spare): string => values.reduce((t, v) => (t.includes(v) && !spare(v) ? t.split(v).join(VALUE) : t), s);
+
+/** What any sentence of a model's goes through before it is kept, when it was not made for a finding. `texts`: the files it was shown, as they are, by path. */
+export const saidOf = (texts: ReadonlyMap<string, string>, spare: Spare = () => false): Cleaner => ({
+  line(s, max) { const t = s.replace(/\s+/g, " ").trim(); return oneLine(maskText(without(t, valuesSaid(t, texts), spare)), max); },
+});
+
+/** What a finding's sentences go through. `spare`: names that may be said (paths of the repo, its doors). `texts`: the files the model was shown, when they are at hand. */
+export function cleaner(o: { path: string; line: number; lines: readonly string[]; spare: Spare; texts?: ReadonlyMap<string, string> }): Cleaner {
+  const values = valuesOn(o.path, o.lines);
+  const rest = saidOf(o.texts ?? new Map(), o.spare);
   const code = o.lines.map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length >= 20);
   return {
     line(s, max) {
       let t = s.replace(/\s+/g, " ").trim();
       for (const c of code) t = t.split(c).join(`the line at ${o.path}:${o.line}`);
-      for (const v of values) if (t.includes(v) && !o.spare(v)) t = t.split(v).join(VALUE);
-      return oneLine(maskText(t), max);
+      return rest.line(without(t, values, o.spare), max);
     },
   };
 }

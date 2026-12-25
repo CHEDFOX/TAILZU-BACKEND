@@ -1,9 +1,8 @@
 /**
- * WHAT CODE TAKES FOR A PROOF, AND WHAT IT DOES NOT (src/code/safety/{proof,shape,names,asked,stops,right,owned,hung,gone}.ts).
+ * WHAT CODE TAKES FOR A PROOF, AND WHAT IT DOES NOT (src/code/safety/{proof,edit,textbook,gone,settings}.ts).
  *
  * WRONG: fixes that leave the hole open. The reader says "closed" to every one, and points at each line that was written, in turn: none may close.
- * RIGHT: fixes that close it, with a reader who points at the line that does it. OPEN: right ones that code does not know, which cost the person a look. They are here so that
- * whoever teaches code a new shape sees what it was for.
+ * RIGHT: fixes that close it, with a reader who points at the line that does it. Code knows a few of them, by name in CLOSES; the others cost the person a look, and are meant to.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,7 +14,7 @@ vi.hoisted(() => {
 });
 import type { ClassId } from "../src/code/safety/types.js";
 import { flaw } from "./safety-fix-rig.js";
-import { judge, written, type Files } from "./safety-judge.js";
+import { judge, PG, PSYCOPG, SIGN_IN, written, type Files } from "./safety-judge.js";
 import { noNetwork } from "./no-network.js";
 
 noNetwork();
@@ -23,13 +22,15 @@ noNetwork();
 /** A project with one flaw: its file, the class, and the line. */
 interface Base { cls: ClassId; path: string; at: string; text: string; rule?: string; more?: Files }
 const js = (head: string, body: string, args = "req: any, res: any"): string => `${head}\n\nexport async function handle(${args}) {\n${body}\n}\n`;
+/** Another function of the same file, from before the fix, that knows who asks. */
+const MINE = "\nexport async function mine(req: any, res: any) {\n  res.json(await db.note.findMany({ where: { userId: req.user.id } }));\n}\n";
 const B = {
   cmd: { cls: "in.command", path: "src/a.ts", at: "cp.exec(", text: js('import cp from "node:child_process";', '  cp.exec("convert " + req.query.name);\n  res.end();') },
-  sql: { cls: "in.sql", path: "src/a.ts", at: "db.query(", text: js('import { db } from "./db";', "  const rows = await db.query(\"select * from users where name = '\" + req.query.name + \"'\");\n  res.json(rows);") },
+  sql: { cls: "in.sql", path: "src/a.ts", at: "db.query(", text: js('import { db } from "./db";', "  const rows = await db.query(\"select * from users where name = '\" + req.query.name + \"'\");\n  res.json(rows);"), more: { "src/db.ts": PG } },
   xss: { cls: "in.xss", path: "src/a.ts", at: "res.send(", text: js('import x from "express";', '  res.send("<h1>" + req.query.q + "</h1>");') },
   dom: { cls: "in.xss", path: "src/a.js", at: "innerHTML", text: 'const box = document.getElementById("box");\nexport function show(msg) {\n  box.innerHTML = msg;\n}\n' },
   file: { cls: "in.path", path: "src/a.ts", at: "res.sendFile(", text: js('import path from "node:path";\nconst ROOT = "/srv/files";', "  res.sendFile(path.join(ROOT, req.query.f));") },
-  own: { cls: "auth.object", path: "src/a.ts", at: "db.note.", text: js('import { db } from "./db";', "  const note = await db.note.findUnique({ where: { id: req.params.id } });\n  res.json(note);") },
+  own: { cls: "auth.object", path: "src/a.ts", at: "db.note.", text: js('import { db } from "./db";', "  const note = await db.note.findUnique({ where: { id: req.params.id } });\n  res.json(note);") + MINE, more: { "src/auth.ts": SIGN_IN } },
   hop: { cls: "in.redirect", path: "src/a.ts", at: "res.redirect(", text: js('import x from "express";', "  res.redirect(req.query.next);") },
   ssrf: { cls: "in.ssrf", path: "src/a.ts", at: "fetch(", text: js('import x from "express";', "  const got = await fetch(req.query.url);\n  res.send(await got.text());") },
   pay: { cls: "logic.trust", path: "src/a.ts", at: "bank.charge(", text: js('import { db } from "./db";\nimport { bank } from "./bank";', "  await bank.charge({ amount: req.body.amount });\n  res.end();") },
@@ -41,8 +42,8 @@ const B = {
   tls: { cls: "data.transport", rule: "tls.off-js", path: "src/a.ts", at: "rejectUnauthorized", text: 'import https from "node:https";\nexport const agent = new https.Agent({ rejectUnauthorized: false });\n' },
   route: { cls: "auth.missing", path: "src/a.ts", at: 'app.delete("/users/:id"', text: 'import { app } from "./app";\nimport { db } from "./db";\n\napp.delete("/users/:id", async (req: any, res: any) => {\n  await db.user.delete({ where: { id: req.params.id } });\n  res.end();\n});\n' },
   pyCmd: { cls: "in.command", path: "app/a.py", at: "os.system(", text: 'import os\nimport subprocess\nfrom flask import request\n\ndef convert():\n    name = request.args["name"]\n    os.system("convert " + name)\n    return "ok"\n' },
-  pySql: { cls: "in.sql", path: "app/a.py", at: "cur.execute(", text: 'from flask import request\nfrom .db import cur\n\ndef find():\n    name = request.args["name"]\n    cur.execute(f"select * from users where name = \'{name}\'")\n    return cur.fetchall()\n' },
-  pyOwn: { cls: "auth.object", path: "app/a.py", at: "Item.query", text: 'from flask import jsonify\nfrom flask_login import current_user\nfrom .models import Item\n\ndef read(item_id):\n    item = Item.query.filter_by(id=item_id).first()\n    return jsonify(item.data)\n' },
+  pySql: { cls: "in.sql", path: "app/a.py", at: "cur.execute(", text: 'from flask import request\nfrom .db import cur\n\ndef find():\n    name = request.args["name"]\n    cur.execute(f"select * from users where name = \'{name}\'")\n    return cur.fetchall()\n', more: { "app/db.py": PSYCOPG } },
+  pyOwn: { cls: "auth.object", path: "app/a.py", at: "Item.query", text: 'from flask import jsonify\nfrom flask_login import current_user\nfrom .models import Item\n\ndef read(item_id):\n    item = Item.query.filter_by(id=item_id).first()\n    return jsonify(item.data)\n\ndef mine():\n    return jsonify([i.name for i in Item.query.filter_by(user_id=current_user.id)])\n' },
   pyFile: { cls: "in.path", path: "app/a.py", at: "open(", text: 'import os\nfrom flask import request\n\nROOT = "/srv/files"\n\ndef read():\n    name = request.args["f"]\n    return open(os.path.join(ROOT, name)).read()\n' },
   pyYaml: { cls: "in.code", path: "app/a.py", at: "yaml.load(", text: 'import yaml\nfrom flask import request\n\ndef take():\n    return yaml.load(request.data, Loader=yaml.Loader)\n' },
   pyTls: { cls: "data.transport", rule: "tls.off-py", path: "app/a.py", at: "verify=False", text: 'import requests\n\ndef rates():\n    return requests.get("https://rates.dev/all", verify=False).json()\n' },
@@ -51,7 +52,7 @@ const B = {
   phpSql: { cls: "in.sql", path: "a.php", at: "$db->query(", text: '<?php\n$id = $_GET["id"];\n$rows = $db->query("select * from users where id = " . $id);\necho json_encode($rows->fetchAll());\n' },
   phpEcho: { cls: "in.xss", path: "a.php", at: "echo", text: '<?php\n$q = $_GET["q"];\necho "<h1>" . $q . "</h1>";\n' },
   goCmd: { cls: "in.command", path: "a.go", at: "exec.Command(", text: 'package main\n\nimport (\n\t"net/http"\n\t"os/exec"\n)\n\nfunc convert(w http.ResponseWriter, r *http.Request) {\n\tname := r.URL.Query().Get("name")\n\texec.Command("sh", "-c", "convert "+name).Run()\n}\n' },
-  goSql: { cls: "in.sql", path: "a.go", at: "db.Query(", text: 'package main\n\nimport (\n\t"fmt"\n\t"net/http"\n)\n\nfunc find(w http.ResponseWriter, r *http.Request) {\n\tname := r.URL.Query().Get("name")\n\trows, err := db.Query(fmt.Sprintf("select * from users where name = \'%s\'", name))\n\tif err != nil {\n\t\treturn\n\t}\n\tshow(w, rows)\n}\n' },
+  goSql: { cls: "in.sql", path: "a.go", at: "db.Query(", text: 'package main\n\nimport (\n\t"database/sql"\n\t"fmt"\n\t"net/http"\n)\n\nfunc find(db *sql.DB, w http.ResponseWriter, r *http.Request) {\n\tname := r.URL.Query().Get("name")\n\trows, err := db.Query(fmt.Sprintf("select * from users where name = \'%s\'", name))\n\tif err != nil {\n\t\treturn\n\t}\n\tshow(w, rows)\n}\n' },
 } satisfies Record<string, Base>;
 
 type Case = [base: keyof typeof B, what: string, edits: Array<[from: string, to: string]>, more?: Files];
@@ -285,6 +286,7 @@ const RIGHT: Case[] = [
   ["own", "compared before it is sent", [before_(SENT, "  if (note.userId !== req.user.id) return res.status(403).end();")]],
   ["hop", "a list", [before_("  res.redirect(", '  if (!["/home", "/cart"].includes(req.query.next)) return res.status(400).end();')]],
   ["ssrf", "one host", [before_("  const got", '  if (new URL(req.query.url).hostname !== "api.shop.dev") return res.status(400).end();')]],
+  ["ssrf", "one origin, that may send it nowhere else", [before_("  const got", '  if (new URL(req.query.url).origin !== "https://api.shop.dev") return res.status(400).end();'), ["fetch(req.query.url)", 'fetch(req.query.url, { redirect: "error" })']]],
   ["pay", "the price from the database", [["  await bank.charge({ amount: req.body.amount });", "  const order = await db.order.findUnique({ where: { id: req.body.orderId } });\n  await bank.charge({ amount: order.total });"]]],
   ["code", "read as JSON", [["eval(", "JSON.parse("]]],
   ["role", "only an admin", [before_("  await db.user.delete", '  if (req.user.role !== "admin") return res.status(403).end();')]],
@@ -341,7 +343,44 @@ describe("a wrong fix", () => {
   it("has a table worth its name", () => expect(WRONG.length).toBeGreaterThanOrEqual(40));
   it.each(run(WRONG))("does not close: %s", async (_name, b, edits, more) => expect(await best(b, after(b, edits, more))).toBe("open"));
 });
+/**
+ * The right fixes that code sees for itself (textbook.ts, gone.ts, settings.ts). EVERY OTHER ONE IN THE TABLE STAYS OPEN, AND THAT IS NO BUG: a pattern in front of it, a helper the fix wrote,
+ * a seal, a number, a list of fields, a setting that was taken out. Each of these had a wrong twin that looked the same and closed. A person has a look at them.
+ */
+const CLOSES: ReadonlySet<string> = new Set([
+  "cmd: taken out",
+  "sql: a value that is bound",
+  "xss: cleaned by a known library",
+  "dom: as text",
+  "file: only its last part",
+  "own: asked for with its owner",
+  "own: compared before it is sent",
+  "hop: a list",
+  "ssrf: one origin, that may send it nowhere else",
+  "tls: turned on",
+  "pySql: a value that is bound",
+  "pyOwn: asked for with its owner",
+  "pyTls: turned on",
+  "phpEcho: cleaned",
+  "goSql: a value that is bound",
+  "file: held inside its folder",
+  "pyOwn: compared, and refused",
+  "own: compared, and res.status(403).send()",
+  "own: compared, and res.status(403).send(\"no\")",
+  "own: compared, and res.status(403).json({ error: \"no\" })",
+  "own: compared, and res.sendStatus(403)",
+  "own: compared, and res.redirect(\"/login\")",
+  "own: compared, and res.status(404).end()",
+  "own: compared, and { res.status(403).send(); return; }",
+  "own: compared, and return new Response(\"no\", { status: 403 });",
+  "own: compared, and return Response.json({}, { status: 404 });",
+  "pyOwn: compared, and abort(403)",
+]);
 describe("a right fix", () => {
-  it("has a table worth its name", () => expect(RIGHT.length).toBeGreaterThanOrEqual(20));
-  it.each(run(RIGHT))("closes: %s", async (_name, b, edits, more) => expect(await best(b, after(b, edits, more))).toMatch(/^closed/));
+  it("has a table worth its name", () => {
+    expect(RIGHT.length).toBeGreaterThanOrEqual(90);
+    expect(run(RIGHT).filter(([name]) => CLOSES.has(name))).toHaveLength(CLOSES.size);
+  });
+  it.each(run(RIGHT).filter(([name]) => CLOSES.has(name)))("closes: %s", async (_name, b, edits, more) => expect(await best(b, after(b, edits, more))).toMatch(/^closed/));
+  it.each(run(RIGHT).filter(([name]) => !CLOSES.has(name)))("stays open for a person to look at: %s", async (_name, b, edits, more) => expect(await best(b, after(b, edits, more))).toBe("open"));
 });

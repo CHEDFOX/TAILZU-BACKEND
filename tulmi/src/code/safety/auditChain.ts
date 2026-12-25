@@ -9,6 +9,7 @@
  *
  * IT ENDS: each reading is tried once a job, silences are counted on the run and not here, and so are the calls.
  */
+import { createHash } from "node:crypto";
 import { askChain, RESERVE } from "./ask.js";
 import { planned, withGaps, type Desk } from "./auditDesk.js";
 import { keep } from "./auditKeep.js";
@@ -29,7 +30,7 @@ declare module "./types.js" {
   interface SafetyCursor {
     /** The paths across files are left as they are: no money or no answer for them. Else the hunt would send us back to them for ever. */
     chainsOff?: boolean;
-    /** The readings across files that were tried, by their files. "whole": read. "part": some of it can never be seen whole. "weak": no answer that proves anything, and it may be asked again when the check goes on. */
+    /** The readings across files that were tried, by a short hash of each of their files: their paths would be more than a cursor holds. "whole": read. "part": some of it can never be seen whole. "weak": no answer that proves anything, and it may be asked again when the check goes on. */
     chained?: Array<{ files: string[]; how: "whole" | "part" | "weak" }>;
   }
 }
@@ -50,12 +51,13 @@ export function order(o: { hot: number; warm: number; cold: number; chains: numb
 // ------------------------------------------------------------ what there is
 
 type Chain = ReturnType<typeof chainPacks>[number];
-const keyOf = (paths: readonly string[]): string => [...paths].sort().join("\0");
+const idOf = (path: string): string => createHash("sha256").update(path).digest("hex").slice(0, 8);
+const idsOf = (paths: readonly string[]): string[] => [...new Set(paths.map(idOf))].sort();
 
 /** The readings across files that nobody tried in this job. */
 export function untried(d: Desk, files: readonly SafetyFile[]): Chain[] {
-  const tried = new Set((d.run.cursor.chained ?? []).map((c) => keyOf(c.files)));
-  return chainPacks(files, d.run.threat).filter((c) => !tried.has(keyOf(c.paths)));
+  const tried = new Set((d.run.cursor.chained ?? []).map((c) => c.files.join()));
+  return chainPacks(files, d.run.threat).filter((c) => !tried.has(idsOf(c.paths).join()));
 }
 /** Whether going on could bring more of them: some were never tried, or nothing came back. */
 export const chainsLeft = (d: Desk, files: readonly SafetyFile[]): boolean =>
@@ -63,11 +65,14 @@ export const chainsLeft = (d: Desk, files: readonly SafetyFile[]): boolean =>
 /** When a check goes on: what only a poor answer left behind is tried again. */
 export const againChained = (c: SafetyRun["cursor"]): NonNullable<SafetyRun["cursor"]["chained"]> => (c.chained ?? []).filter((x) => x.how !== "weak");
 
+/** How many calls that read, files or across files, this job may still make (estimate.ts callsMax). */
+export const readsLeft = (d: Desk): number => (d.run.cursor.most ?? Infinity) - d.calls().read - d.calls().chain;
+
 /** How the paths stand. `of` counts those that end in, or run through, a file nobody may be shown. */
 function mark(d: Desk, files: readonly SafetyFile[]): { n: number; of: number; cut: boolean } {
   const { paths, cut } = pathsIn(files, { unread: true });
   const whole = (d.run.cursor.chained ?? []).filter((c) => c.how === "whole").map((c) => new Set(c.files));
-  const n = whole.length ? paths.filter((p) => whole.some((w) => [p.door, ...p.via, p.sink].every((x) => w.has(x)))).length : 0;
+  const n = whole.length ? paths.filter((p) => whole.some((w) => [p.door, ...p.via, p.sink].every((x) => w.has(idOf(x))))).length : 0;
   return { n, of: paths.length, cut };
 }
 
@@ -98,8 +103,8 @@ export async function chain(d: Desk): Promise<void> {
   const tree = new Set(files.map((f) => f.path));
   const cold = (): number => nextPacks(planned(files), { max: PACKS, seed: d.run.sha }).length;
   const { threat } = d.run;
-  const calls = (): number => d.run.cursor.calls?.chain ?? 0;
-  while (todo.length && !d.over() && calls() < CHAINS_MAX * DOWNS) {
+  const left = (): number => Math.min(CHAINS_MAX * DOWNS - d.calls().chain, readsLeft(d));
+  while (todo.length && !d.over() && left() > 0) {
     if (order({ hot: 0, warm: 0, cold: 0, chains: todo.length, poolPaise: (await d.money()).pool }) !== "chain") break;
     const c = todo[0]!;
     const { pack } = fillPack(c.pack, texts.texts, d.run, d.byPath);
@@ -136,11 +141,11 @@ export async function chain(d: Desk): Promise<void> {
     }
     const { dropped } = await keep(d, found);
     todo.shift();
-    const chained = [...(d.run.cursor.chained ?? []), { files: [...c.paths].sort(), how }];
+    const chained = [...(d.run.cursor.chained ?? []), { files: idsOf(c.paths), how }];
     await d.patch(d.cursor({ chained, dropped: dropped + lost, downWaves: 0, calls: d.calls({ chain: sent }) }));
     await d.say(`Followed ${chained.length} of ${chained.length + todo.length} paths across files`);
   }
-  if (todo.length && d.over() && (d.run.cursor.downWaves ?? 0) < DOWNS && calls() < CHAINS_MAX * DOWNS) return;
+  if (todo.length && d.over() && (d.run.cursor.downWaves ?? 0) < DOWNS && left() > 0) return;
   // Either all were read, or no more can be. The cold files that waited for them are next, and the hunt ends itself when there is no money for those either.
   if (cold() > 0) return d.patch({ stage: "hunt", ...d.cursor({ chainsOff: true, downWaves: 0 }) });
   return finish(d, files, "not_reached");

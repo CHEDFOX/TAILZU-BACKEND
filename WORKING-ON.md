@@ -7,13 +7,15 @@ job reads the whole project at one commit and keeps a ledger of what was looked 
 person ticks findings; a second job fixes them as a lead with helpers on one draft pull request, then checks each is really closed.
 Off until `CODE_SAFETY=true` (or `CODE_SAFETY_USERS`); migration 0146. Not yet tried with real models (docs/code-safety.md).
 
-NOT FINISHED, DO NOT SWITCH IT ON YET. A second review found faults that are being put right: too many shapes of a fix count as proof that a
-finding is closed; a ready pull request can stay ready while a later fix works on its branch; files whose name only looks like a test are
-passed over without a word; some ways of writing a password reach a model; half an emoji in a name makes a check fail.
+Built, and attacked by four reviewers with models that only play their part. Still to do before anyone but the owner has it: a trial with real models
+on a project or two (how many real flaws it finds, what a check costs), with `CODE_SAFETY_USERS` set to the owner's account.
+
+Any job that pushes to the branch of a fix makes its pull request a draft first (`code/safety/hold.ts`, called from `agent/run.ts`). Keep that call
+when you change how a job pushes.
 
 Holds: `tulmi/src/code/safety/` (new), `principles/safety.ts` (new) and one line of `principles/roles.ts` (the cinema and `screen_draw` roles are
 not touched), `code/agent/{loop,deps,phases,report,review,context,run,runner,tools}.ts`, `code/team/{lead,spawn,report,review}.ts`,
-`code/{policy,github}.ts`, `code/secrets/gitleaks.ts`, `code/work/model.ts`, `code/jobs/router.ts`, `routes/code/codeJobs.ts`,
+`code/{policy,github}.ts`, `code/prcare/engine.ts`, `code/secrets/gitleaks.ts`, `code/work/model.ts`, `code/jobs/router.ts`, `routes/code/codeJobs.ts`,
 `routes/bots/{botsCodeSafety,botsCode,botsXode}.ts`, `botsCodeWork/read.ts`, `screens/code/{safety,projectHome}.ts`, `screens/code.ts`,
 `screens/codeWork/{flow,failed,parts}.ts`, the `CODE_SAFETY*` lines of `config.ts`, tests code-safety-*. Remove this item when it lands.
 

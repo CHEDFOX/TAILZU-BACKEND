@@ -8,6 +8,7 @@
  * never came: a run is moved by its own job, so when the job dies before it says so, nobody else would.
  */
 import type { CodeJob } from "../jobs/types.js";
+import { allClosed, toLookAgain, untake, waitsForLook, withAdded } from "./branch.js";
 import { minutesWords, shareWords } from "./estimate.js";
 import { cellOf, countsOf, FILE_CLASSES, gapsOf, openCells, reopen } from "./ledger.js";
 import { CLASSES, SEVERITY_WORDS } from "./classes.js";
@@ -22,6 +23,8 @@ export type ShownStatus = FindingStatus | "merged" | "merged_changed";
 export interface FindingRow {
   no: number; title: string; at: string; severity: Severity; severityWords: string; confidence: "Confirmed" | "Likely";
   status: ShownStatus; statusWords: string; who: "xode" | "person"; also: number;
+  /** Still open, with a change on the branch that waits for the person's look (words.ts isChanged). */
+  changed?: true;
 }
 export interface SafetyPage {
   project: { id: string; name: string; branch: string; isPublic: boolean };
@@ -39,7 +42,7 @@ export interface SafetyPage {
   gaps: string[];
   /** Code that could not be read, each by name. */
   unread: Array<{ path: string; why: string }>;
-  can: { start: boolean; stop: boolean; fix: boolean; carryOn: boolean; again: boolean };
+  can: { start: boolean; stop: boolean; fix: boolean; carryOn: boolean; again: boolean; look?: true };
   /** On a page that would start a new check: the one before it. */
   older?: { run: string; when: number; open: number };
 }
@@ -129,9 +132,9 @@ export function picked(picks: unknown, findings: readonly SafetyFinding[]): Pick
   return ok.length > FIX_MAX ? { code: "too_many", message: W.tooMany(FIX_MAX) } : { ok };
 }
 
-/** What "Fix now and Fix soon" ticks: the worst that Xode can do, as many as one fix takes. */
-export function worst(rows: ReadonlyArray<Pick<FindingRow, "no" | "who" | "status" | "severity">>): number[] {
-  const of = (s: Severity): number[] => rows.filter((r) => r.severity === s && r.who === "xode" && (r.status === "open" || r.status === "still_open")).map((r) => r.no);
+/** What "Fix now and Fix soon" ticks: the worst that Xode can do and has not changed yet, as many as one fix takes. */
+export function worst(rows: ReadonlyArray<Pick<FindingRow, "no" | "who" | "status" | "severity" | "changed">>): number[] {
+  const of = (s: Severity): number[] => rows.filter((r) => r.severity === s && r.who === "xode" && (r.status === "open" || (r.status === "still_open" && !r.changed))).map((r) => r.no);
   return [...of("now"), ...of("soon")].slice(0, FIX_MAX);
 }
 
@@ -143,13 +146,13 @@ export const NEVER_MS = 10 * 60_000;
 
 /**
  * A live run whose job is over, or never came, is put right: a check is `stopped` with the job's reason, a fix is `checked` and what it did not get to is
- * still open. Any other run comes back as it is. A job that ends well moves its run first and ends after, so a run read just before that is read again and
+ * still open. A run that is not live has nothing "being fixed": what says so was written by a job as it was stopped, and is still open too. Any other run comes back as it is. A job that ends well moves its run first and ends after, so a run read just before that is read again and
  * not touched.
  */
 export async function reconcile(
   x: { store: SafetyStore; job(id: string): Promise<CodeJob | null>; cancel(id: string): Promise<unknown>; now: number }, run: SafetyRun,
 ): Promise<SafetyRun> {
-  if (!isLive(run.status)) return run;
+  if (!isLive(run.status)) return run.cursor.fix ? leftOver(x.store, run) : run;
   const fix = run.status === "fixing";
   const jobId = fix ? run.fixJobId : run.auditJobId;
   const job = jobId ? await x.job(jobId) : null;
@@ -169,16 +172,34 @@ export async function reconcile(
   return endRun(x.store, run, reason, job?.state === "cancelled" && reason !== W.NEVER_STARTED);
 }
 
-/** Ends a live run from outside its job. What a fix did not get to is still open, and says so. */
+/** The version first: a fix that starts in this moment was for the list as it was, and its picks are its own. */
+async function leftOver(store: SafetyStore, run: SafetyRun): Promise<SafetyRun> {
+  const left = (await store.findings(run.id)).filter((f) => f.status === "fixing");
+  if (!left.length) return run;
+  const now = await store.patchRun(run.id, { version: run.version + 1 }, { if: [run.status], version: run.version });
+  if (!now) return (await store.run(run.id)) ?? run;
+  for (const f of left) await store.patchFinding(run.id, f.no, { status: "still_open", why: f.why || W.fixEnded(false) }, { if: ["fixing"] });
+  return now;
+}
+
+/** Ends a live run from outside its job. What a fix did not get to is still open, and says so; one whose job never took a step gives its picks back. */
 export async function endRun(store: SafetyStore, run: SafetyRun, reason: string, byPerson: boolean): Promise<SafetyRun> {
   const fix = run.status === "fixing";
-  if (fix) {
-    for (const f of await store.findings(run.id)) {
+  // As it is now: Stop has noted on it what GitHub said about the pull request, after the caller read it.
+  const now = fix ? ((await store.run(run.id)) ?? run) : run;
+  if (now.status !== run.status || now.version !== run.version) return now;
+  run = now;
+  let { cursor } = run;
+  if (fix && cursor.was) cursor = await untake(store, run);
+  else if (fix) {
+    const all = await store.findings(run.id);
+    cursor = withAdded(run, all);
+    for (const f of all) {
       if (f.status === "fixing") await store.patchFinding(run.id, f.no, { status: "still_open", why: W.fixEnded(byPerson) }, { if: ["fixing"] });
     }
   }
   const next = await store.patchRun(
-    run.id, fix ? { status: "checked", version: run.version + 1 } : { status: "stopped", reason, version: run.version + 1 }, { if: [run.status], version: run.version },
+    run.id, fix ? { status: "checked", cursor, version: run.version + 1 } : { status: "stopped", reason, version: run.version + 1 }, { if: [run.status], version: run.version },
   );
   return next ?? (await store.run(run.id)) ?? run;
 }
@@ -261,7 +282,7 @@ export function rowOf(f: SafetyFinding, merged: Merged = () => null): FindingRow
   const status: ShownStatus = (f.status === "closed" && merged(f)) || f.status;
   return {
     no: f.no, title: f.title, at: place(f.path, f.line), severity: f.severity, severityWords: SEVERITY_WORDS[f.severity], confidence: W.CONFIDENCE[f.confidence],
-    status, statusWords: W.statusWords(f, status), who: f.who, also: f.also.length,
+    status, statusWords: W.statusWords(f, status), who: f.who, also: f.also.length, ...(W.isChanged(f) ? { changed: true as const } : {}),
   };
 }
 
@@ -285,8 +306,15 @@ export interface PageIn {
   readable?: boolean;
   merged?: Merged;
   prUrl?: string;
+  /** The pull request of the last fix, when GitHub said how it is. */
+  pull?: { draft: boolean; open: boolean };
+  /** The branch of the last fix, when it is there and has no pull request. */
+  alone?: string;
   older?: SafetyPage["older"];
 }
+
+/** GitHub would not make the pull request a draft: said whatever else is going on, until it is one, or is no longer open. */
+const dontMerge = (i: PageIn): string[] => (i.run?.cursor.fix?.stuck && (!i.pull || (i.pull.open && !i.pull.draft)) ? [W.DONT_MERGE] : []);
 
 const empty = (): Pick<SafetyPage, "groups" | "yours" | "aside" | "gaps" | "unread" | "notes"> => ({ groups: [], yours: [], aside: [], gaps: [], unread: [], notes: [] });
 
@@ -314,7 +342,7 @@ export function pageOf(i: PageIn): SafetyPage {
   if (run.status === "starting" || run.status === "auditing") {
     const at = run.status === "starting" ? 0 : STEP_OF[run.stage];
     return {
-      ...base, headline: W.WORKING, coverage: W.CANT_SEE, ...empty(),
+      ...base, headline: [W.WORKING, ...dontMerge(i)].join(" "), coverage: W.CANT_SEE, ...empty(),
       steps: W.STEPS.map((words, n) => ({ words, state: n < at ? "done" : n === at ? "now" : "next" })),
       ...(read ? { progress: { read: read.files - read.notReached, of: read.files } } : run.estimate ? { progress: { read: 0, of: run.estimate.files } } : {}),
       can: { start: false, stop: true, fix: false, carryOn: false, again: false },
@@ -326,14 +354,20 @@ export function pageOf(i: PageIn): SafetyPage {
   const main = of((f) => f.who === "xode" && !ASIDE.has(f.status));
   const gaps = i.readout?.gaps ?? run.gaps;
   const fixing = run.status === "fixing";
+  const waiting = fixing ? 0 : i.findings.filter(waitsForLook).length;
+  // With nothing that waits, another look is for a pull request that is a draft although all of its findings are closed.
+  const look = !fixing && toLookAgain(run, i.findings).length > 0 && (waiting > 0 || (!!i.pull?.open && i.pull.draft));
   return {
     ...base,
-    headline: headlineOf(run, project.name, i.findings, read), coverage: W.coverageWords(read), notes: notesOf(run, i.findings, gaps, read, rows.map((x) => x.row)),
+    headline: headlineOf(run, project.name, i.findings, read), coverage: W.coverageWords(read), notes: [
+      ...dontMerge(i), ...(i.alone && !fixing && allClosed(run, i.findings) ? [W.noPull(i.alone)] : []), ...(waiting ? [W.waitsWords(waiting)] : []), ...(run.cursor.fix?.shut && !fixing ? [W.SHUT[run.cursor.fix.shut]] : []),
+      ...notesOf(run, i.findings, gaps, read, rows.map((x) => x.row)),
+    ],
     groups: SEVERITIES.map((severity) => ({ severity, words: SEVERITY_WORDS[severity], rows: main.filter((r) => r.severity === severity) })).filter((g) => g.rows.length),
     yours: of((f) => f.who === "person" && !ASIDE.has(f.status)), aside: of((f) => ASIDE.has(f.status)), ...gapsShown(gaps),
     can: {
       start: false, stop: fixing, fix: !fixing && i.findings.some(fixable),
-      carryOn: !fixing && canCarryOn(run, i.readout), again: !fixing,
+      carryOn: !fixing && canCarryOn(run, i.readout), again: !fixing, ...(look ? { look } : {}),
     },
   };
 }
@@ -355,7 +389,8 @@ function headlineOf(run: SafetyRun, name: string, findings: readonly SafetyFindi
     const mine = findings.filter((f) => f.who === "xode");
     const n = (s: FindingStatus): number => mine.filter((f) => f.status === s).length;
     const sure = mine.filter((f) => f.status === "closed" && W.isProven(f)).length;
-    return W.checkedWords({ closed: sure, looks: n("closed") - sure, open: n("still_open"), left: n("open") });
+    const changed = mine.filter(W.isChanged).length;
+    return W.checkedWords({ closed: sure, looks: n("closed") - sure, changed, open: n("still_open") - changed, left: n("open") });
   }
   if (run.status === "stopped") return W.stoppedWords(run.reason, name, { some: open > 0 || (read?.read ?? 0) > 0 });
   if (!open && isEmpty(run, read)) return W.NO_CODE;
@@ -382,7 +417,7 @@ function notesOf(run: SafetyRun, findings: readonly SafetyFinding[], gaps: reado
 export function findingOf(run: SafetyRun, f: SafetyFinding, shown: { lines: FindingPage["lines"]; why: string }, merged?: Merged): FindingPage {
   const free = !isLive(run.status);
   const closure = f.closure
-    ? `${f.closure.state === "closed" ? (f.closure.how === "rule" ? "A rule looked again and it is gone." : "Another model read it again on the branch and couldn't get back in.") : "Looked at again on the branch, and it is not closed."}${f.closure.why ? ` ${f.closure.why}` : ""}`
+    ? `${f.closure.state === "closed" ? (f.closure.how === "rule" ? "A rule looked again and it is gone." : "Another model read it again on the branch and couldn't get back in.") : W.isChanged(f) ? "Looked at again on the branch." : "Looked at again on the branch, and it is not closed."}${f.closure.why ? ` ${f.closure.why}` : ""}`
     : "";
   return {
     row: rowOf(f, merged), how: f.how, impact: f.impact, fix: f.fix, sure: W.sureWords(f), steps: f.steps, trail: f.trail.map((t) => ({ at: place(t.path, t.line), note: t.note })),
@@ -502,12 +537,13 @@ export function linesOf(p: SafetyPage): { lines: string[]; choices: Array<{ id: 
     ...(p.project.isPublic && p.can.fix ? ["", W.PUBLIC_WARNING] : []),
   ];
   const best = worst(p.groups.flatMap((g) => g.rows));
-  const marked = p.groups.filter((g) => g.severity === "now" || g.severity === "soon").flatMap((g) => g.rows).filter((r) => r.status === "open" || r.status === "still_open").length;
+  const marked = p.groups.filter((g) => g.severity === "now" || g.severity === "soon").flatMap((g) => g.rows).filter((r) => r.status === "open" || (r.status === "still_open" && !r.changed)).length;
   const seen = p.groups.length + p.yours.length + p.aside.length > 0;
   return {
     lines,
     choices: [
       ...(p.can.stop ? [{ id: "stop", words: "Stop the fix" }] : []),
+      ...(p.can.look ? [{ id: "fix:look", words: W.LOOK_AGAIN }] : []),
       ...(p.can.fix && best.length ? [{ id: `fix:${best.join(" ")}`, words: marked > best.length ? `Fix the worst ${best.length}` : best.length === 1 ? "Fix the one marked fix now or fix soon" : `Fix the ${best.length} marked fix now and fix soon` }] : []),
       ...(p.can.fix ? [{ id: "choose", words: "Choose which to fix" }] : []),
       ...(seen ? [{ id: "look", words: "Look at one" }] : []),

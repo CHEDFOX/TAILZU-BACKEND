@@ -10,7 +10,7 @@
 
 /** Words and shapes that say: somebody else fills this in. */
 const STAND_IN = /example|placeholder|change[_-]?(?:me|this|it)|your[_-]?|replace|dummy|redacted|insert|goes[_-]?here|todo|fixme|^\*\.|x{3,}|\*{3,}|•{2,}|…|\.{3,}|_{4,}|0{6,}|#{3,}|^-+$|not[_-]?a[_-]?real|\bfake\b|\bmock\b|\bsample\b|\[secret\]|line withheld/i;
-const STAND_IN_WHOLE = /^(?:none|null|nil|undefined|true|false|yes|no|on|off|empty|blank|unset|default|foo|bar|baz|test|testing|test[_-]?(?:key|token|secret|password)|string|str|text|value|n\/a|tbd|optional|required|hidden|masked|removed|some[_-]?(?:key|token|secret|password)|my[_-]?(?:token|key)|the[_-]?(?:key|token|secret|password)|a|b|c|x|y|z|abc|key|bearer|basic|jwt|env|vault|keychain)$/i;
+const STAND_IN_WHOLE = /^(?:my[-_]?(?:password|passwd|pass|secret)|key[-_]\d{1,4}|none|null|nil|undefined|true|false|yes|no|on|off|empty|blank|unset|default|foo|bar|baz|test|testing|test[_-]?(?:key|token|secret|password)|string|str|text|value|n\/a|tbd|optional|required|hidden|masked|removed|some[_-]?(?:key|token|secret|password)|my[_-]?(?:token|key)|the[_-]?(?:key|token|secret|password)|a|b|c|x|y|z|abc|key|bearer|basic|jwt|env|vault|keychain)$/i;
 /** `${X}`, `{{ x }}`, `<your-key>`, `$VAR`, `%s`, `@x@`, and the name of another setting (`JWT_SECRET`): the value comes from somewhere else. */
 const FILLED_IN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^SECRET$|\$\{|\$\(|\{\{|<%|#\{|%[sdv](?![a-z0-9])|%\(|%\{|^\$[A-Za-z_]|^<[^<>]*>$|^\{[^{}]*\}$|^\[[^\]]*\]$|^@[A-Z_]+@$|^%[A-Z_]+%$|^!(?:Ref|GetAtt|Sub|vault|reference)\b|^(?:vault|secret|op|ssm|sm|env|awssm|gcpsm|keyvault|file|arn|projects)[:/]{1,3}/;
 
@@ -90,7 +90,11 @@ export function nameOf(name: string): SecretName | null {
 
 /** An address, a path, a file, a type, a colour, a pattern, a class list: strings that hold digits and signs and are no secret. */
 const OTHER_THING = /^(?:https?|wss?|ftp|data|urn|mailto|tel):|^(?:\.{0,2}\/|~\/|@\/|[A-Za-z]:\\)|\.(?:js|ts|tsx|jsx|json|ya?ml|pem|key|crt|cer|txt|py|rb|go|php|html?|css|png|jpe?g|svg|env|md|sql|sh|toml|ini|conf|local|com|org|net|io|dev)$|^#[0-9a-f]{3,8}$|^[a-z]+\/[a-z0-9.+-]+$|\\[dwsbu]|^\^|\$$|\.\*\.|\[\d*\*?\]|^v?\d+\.\d+(?:\.\d+)?$|^\d{4}-\d\d-\d\d|^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;
-const ALGO = /^(?:sha|hs|rs|es|ps|md|aes|ed|x|p|oauth|base|utf|argon|rfc|pbkdf)[-_]?\d[\w-]*$/i;
+const ALGO = /^(?:sha|hs|rs|es|ps|md|aes|ed|x|p|oauth|base|utf|latin|iso|argon|rfc|pbkdf)[-_]?\d[\w-]*$/i;
+/** What the word means elsewhere: `fetch(u, { credentials: "include" })`; the number of a thing (`1.2.840.113549`); a place in a page (`pwd#module-pwd`); where a program runs. */
+const NO_VALUE = /^(?:include|omit|same-origin|localhost)$|^\d+(?:\.\d+){2,}$|^[a-z_]\w*#[a-z_][\w.-]*$/i;
+/** What a reader of programs calls a piece: `?InterpolationInJSX`, `<EndOfFile`. */
+const KIND_OF = /^[?<@#$]?[A-Z][a-z]+(?:[A-Z]+[a-z]*){1,8}>?$/;
 /** One word, or words joined by one sign, as a program names things: "reset-password", "auth.token", "accessToken". */
 const SLUG = /^[A-Za-z]+(?:[-_.:/ ][A-Za-z]+)*(?:[-_.]?v?\d{1,2})?$/;
 const camel = (v: string): boolean => /^[A-Za-z][a-z]+(?:[A-Z][a-z]+)+\d{0,2}$/.test(v);
@@ -98,6 +102,9 @@ const camel = (v: string): boolean => /^[A-Za-z][a-z]+(?:[A-Z][a-z]+)+\d{0,2}$/.
 /** Letters with digits, or a sign no name has, or capitals where a name has none. */
 const isMixed = (v: string): boolean => /[A-Za-z]/.test(v) && (/\d/.test(v) || /[!@#$%^&*+=?~]/.test(v)) || /\d/.test(v) && /[!@#$%^&*+=?~]/.test(v)
   || (/[a-z]/.test(v) && /[A-Z]/.test(v) && !camel(v) && !/^[A-Z][a-z]+$/.test(v) && !/[-_. ]/.test(v) && v.length >= 8);
+
+/** What stands around the name when a value only says the name: "a secret value", "your password". */
+const SAID_ABOUT = /^(?:my|your|the|an?|new|old|this|value|here)$/;
 
 /**
  * How sure the place is that what stands there is the value itself.
@@ -114,14 +121,14 @@ export function isSecretValue(name: SecretName, value: string, standing: Standin
   if (isStandIn(v) || v.length > 4_000) return false;
   const said = wordsOf(v);
   // "password", "db_password", "jwtSecret": the name said again.
-  if (said.length && said.every((w) => name.words.includes(w) || FAMILY[w] !== undefined || w === "my" || w === "the" || /^\d$/.test(w))) return name.family === "password" && given && name.loud && /\d{2,}/.test(v);
+  if (said.length && said.every((w) => name.words.includes(w) || FAMILY[w] !== undefined || SAID_ABOUT.test(w) || /^\d$/.test(w))) return name.family === "password" && given && name.loud && /\d{2,}/.test(v);
   if (/\s/.test(v)) {
     // Words with spaces are a label or a sentence, except the lower-case phrase a session is signed with.
     if (!given || o.words || name.about || /[.:?!,]$|^[A-Z]/.test(v) || v.length > 60) return false;
     const n = v.split(/\s+/).length;
     return n <= 5 && (name.family === "secret" ? n >= 2 : /\d/.test(v) && name.family === "password");
   }
-  if (OTHER_THING.test(v) || ALGO.test(v)) return false;
+  if (OTHER_THING.test(v) || ALGO.test(v) || NO_VALUE.test(v) || KIND_OF.test(v)) return false;
   if (name.family === "token" || name.family === "key") {
     const min = name.family === "key" ? 12 : 10;
     if (SLUG.test(v) && said.length > 1) return false;

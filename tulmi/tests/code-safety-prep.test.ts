@@ -17,6 +17,7 @@ import { diffOf } from "../src/code/safety/changed.js";
 import { holdsKey, keyOf, keySeen, takeOut, withNames, type Around } from "../src/code/safety/keys.js";
 import { fpOf } from "../src/code/safety/ledger.js";
 import { sweepFile } from "../src/code/safety/sweep/index.js";
+import { whereRuns } from "../src/code/safety/serves.js";
 import type { NewFinding } from "../src/code/safety/types.js";
 import { done, fixRig, flaw, guard, handler, project, sent, statusOf, tells, unowned, type FixRig } from "./safety-fix-rig.js";
 import { noNetwork } from "./no-network.js";
@@ -37,6 +38,8 @@ const keysIn = (files: Record<string, string>, path: string): NewFinding[] => sw
 const npm = (rig: FixRig, v: Record<string, string>, over: Array<{ path: string; content: string | null }> = []) => {
   rig.runner.changesFor = (run) => (run.commands.some((c) => /npm/.test(c)) && !run.wrapped ? [{ path: "package-lock.json", content: lockOf(v) }, { path: "node_modules/.cache", content: "x" }, ...over] : undefined);
 };
+/** What makes src/config.ts a file that runs under Node: something that listens imports it. */
+const SERVER = { "src/server.ts": 'import http from "node:http";\nimport { config } from "./config";\nhttp.createServer((_q, a) => a.end(String(config.port))).listen(config.port);\n' };
 const config = (key: string): string => `export const config = {\n  port: 3000,\n  stripeKey: "${key}",\n};\n`;
 
 describe("a package", () => {
@@ -82,7 +85,7 @@ describe("a key", () => {
   const key = keyOf(f, files["src/config.ts"])!;
   it("is found again, and read from a setting in its place", () => {
     expect(key.value).toBe(KEY);
-    const got = takeOut("src/config.ts", files["src/config.ts"], key, { taken: new Map() }) as { text: string; name: string };
+    const got = takeOut("src/config.ts", files["src/config.ts"], key, { taken: new Map(), onNode: true }) as { text: string; name: string };
     expect(got.name).toBe("STRIPE_KEY");
     expect(got.text).toContain('stripeKey: (process.env.STRIPE_KEY || (() => { throw new Error("STRIPE_KEY is not set"); })()),');
     expect(got.text).not.toContain(KEY);
@@ -90,14 +93,14 @@ describe("a key", () => {
   it("is read in Python with the import it needs", () => {
     const text = `import json\n\nSTRIPE = "${KEY}"\n`;
     const k = keyOf(keysIn({ "a.py": text }, "a.py")[0]!, text)!;
-    expect(takeOut("a.py", text, k, { taken: new Map() })).toMatchObject({ text: expect.stringMatching(/^import os\nimport json\n\nSTRIPE = os\.environ\["\w+"\]\n$/) });
+    expect(takeOut("a.py", text, k, { taken: new Map(), onNode: true })).toMatchObject({ text: expect.stringMatching(/^import os\nimport json\n\nSTRIPE = os\.environ\["\w+"\]\n$/) });
   });
   it.each([
     ["in the middle of an address", `const a = "https://x/${KEY}/y";\n`],
     ["in a page the browser runs", `"use client";\nexport const k = "${KEY}";\n`],
   ])("stays the person's %s", (_what, text) => {
     const from = text.indexOf(KEY);
-    expect(takeOut("a.ts", text, { value: KEY, from, to: from + KEY.length, kind: "a key" }, { taken: new Map() })).toHaveProperty("cannot");
+    expect(takeOut("a.ts", text, { value: KEY, from, to: from + KEY.length, kind: "a key" }, { taken: new Map(), onNode: true })).toHaveProperty("cannot");
   });
   it("is gone only when it is nowhere: not in pieces, not in base64, not in a file nobody touched, not another key", async () => {
     const was = files["src/config.ts"];
@@ -129,7 +132,7 @@ describe("a key", () => {
     const got = await keySeen({ ...f, path: "src/config.ts" }, { text: files["src/config.ts"], path: "src/config.ts" }, { path: "src/config.ts", text: null }, { texts: new Map(), changed: new Map() }, async () => ({ at: null, all: false }));
     expect(got.state).toBe("unknown");
   });
-  const out = (path: string, text: string, around: Partial<Around> = {}) => { const from = text.indexOf(KEY); return takeOut(path, text, { value: KEY, from, to: from + KEY.length, kind: "a key" }, { taken: new Map(), ...around }); };
+  const out = (path: string, text: string, around: Partial<Around> = {}) => { const from = text.indexOf(KEY); return takeOut(path, text, { value: KEY, from, to: from + KEY.length, kind: "a key" }, { taken: new Map(), onNode: true, ...around }); };
   it.each([
     ["a page of React", "src/pay.ts", `import { useState } from "react";\nexport const payKey = "${KEY}";\n`],
     ["a component", "src/Pay.tsx", `export const payKey = "${KEY}";\n`],
@@ -141,10 +144,10 @@ describe("a key", () => {
     ["a text that stays as it is", "src/k.ts", `import fs from "node:fs";\nexport const keys = { pay: "${KEY}" as const };\n`],
     ["Python where os is another thing", "k.py", `import json\nos = "linux"\nPAY = "${KEY}"\n`],
   ])("is not taken out of %s", (_what, path, text) => expect(out(path, text)).toHaveProperty("cannot"));
-  it("is not taken out of a file nobody can place, in a project that builds pages", () => {
+  it("is not taken out of a file that is not proven to run on a server, whatever stands in it", () => {
     const text = `export const payKey = "${KEY}";\n`;
-    expect(out("src/pay.ts", text, { pages: true })).toHaveProperty("cannot");
-    expect(out("src/pay.ts", `import fs from "node:fs";\n${text}`, { pages: true })).toHaveProperty("name", "PAY_KEY");
+    for (const x of [text, `import fs from "node:fs";\n${text}`, `const port = process.env.PORT;\n${text}`]) expect(out("src/pay.ts", x, { onNode: false })).toHaveProperty("cannot", expect.stringContaining("couldn't tell for sure"));
+    expect(out("k.py", `import json\nPAY = "${KEY}"\n`, { onNode: false })).toHaveProperty("name", "PAY");
   });
   it("is read below the import in Python, wherever the import stood", () => {
     const got = out("k.py", `import json\nPAY = "${KEY}"\nimport os\n`) as { text: string };
@@ -159,6 +162,50 @@ describe("a key", () => {
   it("has its name written down where people look for it, once", () => {
     expect(withNames("A=\n", ["A", "B"])).toBe("A=\nB=\n");
     expect(withNames(null, ["B"])).toBe("B=\n");
+  });
+});
+
+describe("where a file runs", () => {
+  const K = "src/config.ts";
+  const PKG = { "package.json": JSON.stringify({ name: "a", scripts: { start: "node dist/server.js", seed: "tsx scripts/seed.ts" } }) };
+  const on = (files: Record<string, string>, path = K): boolean => {
+    const where = whereRuns(Object.keys(files));
+    for (const [p, text] of Object.entries(files)) if (where.wants(p)) where.take(p, text);
+    return where.onNode(path);
+  };
+  const base = { ...PKG, ...SERVER, [K]: "export const config = { port: 1 };\n" };
+  it("is a server when something that listens imports it, however far off", () => {
+    expect(on(base)).toBe(true);
+    expect(on({ ...base, "src/server.ts": SERVER["src/server.ts"].replace("./config", "./deep"), "src/deep.ts": 'export { config } from "./config.js";\n' })).toBe(true);
+    expect(on(base, "src/server.ts")).toBe(true);
+    // By another name for the folder, which tsconfig.json explains.
+    expect(on({ ...base, "tsconfig.json": '{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}}}', "src/server.ts": SERVER["src/server.ts"].replace("./config", "@/config") })).toBe(true);
+  });
+  it("is a server for a script that package.json gives to node, and for a route of Next", () => {
+    expect(on({ ...PKG, "scripts/seed.ts": "export {};\n" }, "scripts/seed.ts")).toBe(true);
+    expect(on({ ...PKG, "scripts/other.ts": "export {};\n" }, "scripts/other.ts")).toBe(false);
+    const next = { "package.json": '{"dependencies":{"next":"15.0.0"}}', "app/api/pay/route.ts": 'import { config } from "../../../src/config";\nexport const GET = () => new Response(String(config.port));\n', [K]: base[K] };
+    expect(on(next)).toBe(true);
+    expect(on({ ...next, "package.json": "{}" })).toBe(false);
+  });
+  it.each<[string, Record<string, string | null>]>([
+    ["nothing that serves imports it", { "src/server.ts": null }],
+    ["only a test starts a server with it", { "src/server.ts": null, "tests/a.test.ts": SERVER["src/server.ts"].replace("./config", "../src/config") }],
+    ["there is no package.json", { "package.json": null }],
+    ["a component imports it too", { "src/Pay.tsx": 'import { config } from "./config";\nexport const Pay = () => config.port;\n' }],
+    ["a page imports it by a name nobody can follow", { "web/main.ts": 'import { config } from "~shared/config";\ndocument.title = String(config.port);\n' }],
+    ["a page loads what imports it", { "web/index.html": '<script type="module" src="./main.js"></script>\n', "web/main.js": 'import { config } from "../src/config";\nconsole.log(config.port);\n' }],
+    ["a page names it", { "public.html": '<script type="module">import { config } from "./src/config.ts";</script>\n' }],
+    ["a component of Vue imports it", { "src/Pay.vue": '<script setup>\nimport { config } from "./config";\n</script>\n' }],
+    ["it is a Worker's", { "wrangler.toml": 'name = "a"\n' }],
+    ["a Worker of its own imports it", { "edge/wrangler.jsonc": "{}", "edge/index.ts": 'import { config } from "../src/config";\nexport default { fetch: () => new Response(String(config.port)) };\n' }],
+    ["it is an extension's", { "manifest.json": '{"manifest_version":3}' }],
+    ["it is Deno's", { "deno.json": "{}" }],
+  ])("is not proven when %s", (_what, more) => {
+    expect(on(Object.fromEntries(Object.entries({ ...base, ...more }).filter((x): x is [string, string] => x[1] !== null)))).toBe(false);
+  });
+  it("is not taken for a page's because a page has a file of that name", () => {
+    expect(on({ ...base, "public/index.html": '<script src="config.js"></script>\n', "public/config.js": "const a = 1;\n" })).toBe(true);
   });
 });
 
@@ -225,7 +272,7 @@ describe("packages only", () => {
 });
 
 describe("keys only", () => {
-  const files = { ...project(1), "src/config.ts": config(KEY), ".env.example": "PORT=\n" };
+  const files = { ...project(1), ...SERVER, "src/config.ts": config(KEY), ".env.example": "PORT=\n" };
   it("are taken out by code, shown to nobody and kept nowhere", async () => {
     const rig = await fixRig({ files, more: keysIn(files, "src/config.ts") });
     const { job, findings, pull, s } = await rig.fix();
@@ -270,6 +317,18 @@ describe("keys only", () => {
     expect(blind.fake.files(blind.repo, got.pull!.head)[".env.example"]).toBe("PORT=\n");
   });
 
+  it.each<[string, Record<string, string>, string]>([
+    ["a plain page", { "index.html": '<script src="js/api.js"></script>\n', "js/api.js": `const API_KEY = "${KEY}";\nexport const pay = (id) => fetch("https://api.pay.dev/" + id, { headers: { authorization: API_KEY } });\n` }, "js/api.js"],
+    ["a Worker's helper", { "wrangler.toml": 'main = "src/index.js"\n', "package.json": "{}", "src/index.js": 'import { pay } from "./pay.js";\nexport default { async fetch() { return pay(1); } };\n', "src/pay.js": `const API_KEY = "${KEY}";\nexport const pay = (id) => fetch("https://api.pay.dev/" + id, { headers: { authorization: API_KEY } });\n` }, "src/pay.js"],
+    ["an extension", { "manifest.json": '{"manifest_version":3}', "bg.js": `const API_KEY = "${KEY}";\nchrome.runtime.onMessage.addListener((m) => fetch("https://api.pay.dev/" + m, { headers: { authorization: API_KEY } }));\n` }, "bg.js"],
+  ])("of %s are the person's, and nothing is written there", async (_what, own, path) => {
+    const rig = await fixRig({ files: own, more: keysIn(own, path) });
+    const { findings, pull, s } = await rig.fix();
+    expect(findings[0]).toMatchObject({ status: "still_open", who: "person" });
+    expect(findings[0]!.steps.length).toBeGreaterThan(0);
+    expect([pull, s.commits]).toEqual([undefined, []]);
+  });
+
   it("two in one file go together, and one alone waits for the other", async () => {
     const two = { ...files, "src/config.ts": config(KEY).replace("port: 3000", `gitToken: "${OTHER}"`) };
     const both = await fixRig({ files: two, more: keysIn(two, "src/config.ts") });
@@ -295,7 +354,7 @@ describe("keys only", () => {
 
 describe("a server that dies in the middle", () => {
   it("does not commit twice, forgets no commit, and finishes", async () => {
-    const files = { ...project(1), "package-lock.json": lockOf({ "left-pad": "1.0.0" }), "src/config.ts": config(KEY) };
+    const files = { ...project(1), "package-lock.json": lockOf({ "left-pad": "1.0.0" }), ...SERVER, "src/config.ts": config(KEY) };
     for (const at of [1, 2]) {
       const rig = await fixRig({ files, more: [pack(), ...keysIn(files, "src/config.ts"), unowned(files, 1)] });
       npm(rig, { "left-pad": "1.3.1" });

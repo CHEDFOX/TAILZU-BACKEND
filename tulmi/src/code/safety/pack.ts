@@ -16,7 +16,7 @@ import { cardOf, nearOf, tiesOf, type Ties } from "./card.js";
 import { lensOf } from "./classes.js";
 import { controlsFor, seeded, type Control } from "./controls.js";
 import { FILE_CLASSES, pathsOf, windowLines, windowsOf, WINDOW_CHARS } from "./ledger.js";
-import { forReader, HELD_LINE } from "./mask.js";
+import { forReader, HELD_LINE, maskText } from "./mask.js";
 import { onlyComment } from "./place.js";
 import { LEADS_PER_PACK, LENSES, type ClassId, type Lead, type LensId, type SafetyFile, type SafetyRun, type ThreatModel } from "./types.js";
 
@@ -279,12 +279,15 @@ export function numbered(lines: readonly string[], from: number, to: number): st
   return out.join("\n");
 }
 
-const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-/** A mark that stands nowhere in what is shown. */
+/** No P, W, K or T: chance writes "pW" and "tK", and what comes before a bracket is then taken for a password. */
+const CODE = "ABCDEFGHJLMNQRSUVXYZabcdefghijmnqrsuvxyz23456789";
+/** The mask leaves it as it is where it stands. One that it blanked could not be given back, and a reader that read everything would be told that it had not. */
+export const markHolds = (mark: string): boolean => [`${mark}\n</file>`, `1| x\n${mark}\n</file>\n`].every((t) => maskText(t) === t);
+/** A mark that stands nowhere in what is shown, and that is still there when the finished words have been through the mask (ask.ts). */
 function markFor(taken: Set<string>, texts: readonly string[]): string {
-  for (;;) {
+  for (let tries = 0; ; tries += 1) {
     const mark = `[[${[...randomBytes(6)].map((b) => CODE[b % CODE.length]).join("")}]]`;
-    if (taken.has(mark) || texts.some((t) => t.includes(mark))) continue;
+    if (taken.has(mark) || texts.some((t) => t.includes(mark)) || (tries < 100 && !markHolds(mark))) continue;
     taken.add(mark);
     return mark;
   }

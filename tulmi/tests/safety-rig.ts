@@ -223,6 +223,8 @@ export async function safetyRig(o: SafetyRigOptions = {}) {
       instanceId: over.instanceId ?? "one", concurrency: over.concurrency ?? 4, ...(over.passive ? { passive: true } : {}), ...(o.live ? { live: o.live as LiveDeps } : {}),
     })!;
   }
+  // One server over these stores, or two of them would share out the jobs: the agent rig's own knows nothing of the readers above.
+  rig.orch.crash();
   const orch = orchestrator();
 
   const tree = Object.entries(files).map(([path, text]) => ({ path, type: "blob", size: Buffer.byteLength(text) }));

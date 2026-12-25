@@ -7,6 +7,7 @@ import { z } from "zod";
 import { REASONING_ALLOWANCE } from "../src/agent/reasoning.js";
 import { BudgetExceeded, ModelUnavailable } from "../src/code/brain/gateway.js";
 import { buildTierTable, familyOf, tierTable } from "../src/code/brain/tiers.js";
+import { SAFETY_ROLES } from "../src/principles/safety.js";
 import { askChain, askHunt, askRecheck, askRefute, askThreat, RESERVE, stillSecret, trips } from "../src/code/safety/ask.js";
 import { fillPack, nextPacks, showFiles } from "../src/code/safety/pack.js";
 import type { SafetyFinding } from "../src/code/safety/types.js";
@@ -201,6 +202,19 @@ describe("a second opinion", () => {
     const r = await askRecheck(ctx, { finding: finding(), before: files(), after: files(), writer: "deepseek/x" });
     expect(r).toMatchObject({ ok: true, value: { verdict: "open", otherWay: { line: 3 } } });
     expect(f.calls[1]!.user.indexOf("after the fix")).toBeLessThan(f.calls[1]!.user.indexOf("before the fix"));
+  });
+
+  it("asks the second reader of a re-check to take the change for show, in the same form and of the same model tier", async () => {
+    f.on("safety.recheck", { verdict: "closed", guard: { path: "a.ts", line: 3, quote: "x" }, why: "tried" }, { verdict: "closed", guard: { path: "a.ts", line: 3, quote: "x" }, why: "tried" });
+    const i = { finding: finding(), before: files(), after: files(), writer: "deepseek/x" };
+    const [one, two] = [await askRecheck(ctx, i), await askRecheck(ctx, { ...i, doubt: true })];
+    expect(two).toEqual(one);
+    const [a, b] = f.calls as [(typeof f.calls)[number], (typeof f.calls)[number]];
+    expect(a.user).not.toMatch(/^second read$/m);
+    expect(b.user).toBe(`second read\n${a.user}`);
+    expect([b.tier, b.maxTokens]).toEqual([a.tier, a.maxTokens]);
+    // The words for that line are the role's.
+    expect(SAFETY_ROLES.safety_recheck.contract).toContain('When the first line is "second read"');
   });
 });
 

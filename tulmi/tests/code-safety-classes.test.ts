@@ -15,7 +15,7 @@ vi.hoisted(() => {
   process.env.NODE_ENV = "test";
 });
 
-const { CLASSES, SEVERITY_WORDS, classesOf, lensOf, lensesOf, severityOf, titleOf } = await import("../src/code/safety/classes.js");
+const { CLASSES, SEVERITY_WORDS, classesOf, lensOf, lensesOf, restsOn, severityOf, titleOf } = await import("../src/code/safety/classes.js");
 const { kindOf, newFile, settleFacts, settleKind } = await import("../src/code/safety/ledger.js");
 const { safetyOn } = await import("../src/code/safety/on.js");
 const { isSafety } = await import("../src/code/safety/slash.js");
@@ -72,12 +72,36 @@ describe("the classes", () => {
   it("are taken away only by a proven no: what is not known applies, exactly as what is there", () => {
     for (const id of CLASS_IDS) for (const k of KINDS) expect(CLASSES[id].na(k, UNKNOWN, "a"), `${id} ${k}`).toBe(CLASSES[id].na(k, YES, "a"));
     expect(CLASSES["auth.missing"].na("source", NO, "a")).toBe("no_web");
-    expect(CLASSES["auth.object"].na("source", facts("yes", { db: "no" }), "a")).toBe("no_db");
-    // SQL text is enough for in.sql, whatever is known of a client; both have to be proven absent.
-    expect(CLASSES["in.sql"].na("source", facts("yes", { db: "no" }), "a")).toBeNull();
-    expect(CLASSES["in.sql"].na("source", facts("yes", { db: "no", sql: "no" }), "a")).toBe("no_db");
+    expect(CLASSES["auth.object"].na("source", NO, "a")).toBe("no_db");
+    // SQL text is enough for in.sql, whatever is known of a client; all have to be proven absent.
+    expect(CLASSES["in.sql"].na("source", facts("no", { sql: "yes" }), "a")).toBeNull();
+    expect(CLASSES["in.sql"].na("source", NO, "a")).toBe("no_db");
     // Nothing about the project takes these away from a program.
     for (const id of ["in.command", "in.code", "in.path", "in.ssrf", "in.proto", "data.exposed", "data.transport", "limit.abuse", "logic.open", "secret.code", "ai.planted"] as const) expect(CLASSES[id].na("source", NO, "a"), id).toBeNull();
+  });
+
+  it("are not taken away by one fact where something answers the web: orders in files, tokens made by hand, a server behind the server", () => {
+    for (const id of CLASS_IDS) for (const k of ["source", "markup", "config", "sql"] as const) {
+      if (CLASSES[id].na(k, YES, "a") !== null) continue;
+      for (const f of FACTS) if (f !== "web") expect(CLASSES[id].na(k, facts("yes", { [f]: "no" }), "a"), `${id} ${k} ${f}`).toBeNull();
+      for (const web of ["yes", "unknown"] as const) expect(CLASSES[id].na(k, facts("no", { web }), "a"), `${id} ${k} web ${web}`).toBeNull();
+    }
+  });
+
+  it("say what they rest on, and leave the web out where something else is the reason", () => {
+    expect(restsOn("in.sql")).toEqual(expect.arrayContaining(["db", "sql"]));
+    expect(restsOn("auth.missing")).toEqual(["web"]);
+    expect(restsOn("auth.token")).toEqual(["crypto"]);
+    expect(restsOn("in.command")).toEqual([]);
+    for (const id of CLASS_IDS) if (restsOn(id).length > 1) expect(restsOn(id), id).not.toContain("web");
+  });
+
+  it("look for the rules of a database in programs too, and always in the files that hold them", () => {
+    expect(CLASSES["db.rules"].na("source", UNKNOWN, "app/migrations/0002_open.py")).toBeNull();
+    expect(CLASSES["db.rules"].na("source", facts("no", { db: "yes" }), "a")).toBeNull();
+    expect(CLASSES["db.rules"].na("source", NO, "a")).toBe("no_db");
+    expect(CLASSES["db.rules"].na("sql", NO, "a")).toBeNull();
+    expect(classesOf("access", "source", YES, "a")).toContain("db.rules");
   });
 
   it("are left to the rules in tests, documents, styles and data, and say so in their own code", () => {
@@ -156,6 +180,9 @@ describe("the kind of a file, by its path", () => {
     for (const p of [
       "app/api/vendor/[id]/route.ts", "src/vendor/list.ts", "src/build/deploy.ts", "src/out/webhook.ts", "target/run.py", "dist/server.js", "public/app.min.js", "legacy/page.asp", "bin/serve", "scripts/install",
       "src/history.ts", "src/version.py", "lib/news.rb", "schema.graphql", "deploy.sh", "src/app.config.service.ts", "strange.zorp",
+      // A name is no proof of a test, nor a word before ".config" of a tool's settings, and a notebook is a program.
+      "src/a.test.ts", "tests/helpers/server.ts", "spec/models/user_spec.rb", "src/main/java/shop/OrderSpec.java", "app/Services/SpeedTest.php", "app/services/spec/runner.rb", "src/app/tests/[id]/page.tsx",
+      "src/auth.config.ts", "server.config.js", "notebooks/train.ipynb",
     ]) expect(kind(p), p).toBe("source");
   });
 
@@ -171,7 +198,8 @@ describe("the kind of a file, by its path", () => {
       "config/app.yaml": "infra", "config/prod.yml": "config", ".gitignore": "config", ".eslintrc.js": "config",
       "README.md": "doc", "LICENSE": "doc", "docs/a.txt": "doc", "src/a.css": "style", "views/home.ejs": "markup", "src/App.vue": "markup", "pages/blog.mdx": "markup",
       "data/cities.json": "data", "locales/en.yml": "data", "a.csv": "data", "android/res/layout/main.xml": "data", "a.js.map": "data",
-      "src/a.test.ts": "test", "tests/helpers/server.ts": "test", "spec/models/user_spec.rb": "test",
+      "config/production.json": "config", "infra/iam/upload-role.json": "config", "deploy/ops/limits.json5": "config", "vitest.config.ts": "config", "CMakeLists.txt": "config", "App.entitlements": "config",
+      "config/locales/en.json": "data", "tests/fixtures/config/a.json": "data",
     };
     for (const [p, k] of Object.entries(want)) expect(kind(p), p).toBe(k);
     expect(kind("libs/other", "commit")).toBe("submodule");
@@ -179,10 +207,19 @@ describe("the kind of a file, by its path", () => {
 
   it("is put right by what is in the file: a door or an import makes a program of a test or a settings file", () => {
     const door = [{ line: 1, kind: "http" as const, name: "GET /", guarded: "no" as const }];
-    expect(settleKind(file("spec/server.ts"), PLAIN)).toBe("test");
-    expect(settleKind(file("spec/server.ts", { entries: door }), PLAIN)).toBe("source");
-    expect(settleKind(file("spec/server.ts"), { ...PLAIN, importedByCode: true })).toBe("source");
-    expect(settleKind(file("server.config.ts", { entries: door }), PLAIN)).toBe("source");
+    const proven = { kind: "test" as const };
+    expect(settleKind(file("spec/server.ts"), PLAIN)).toBe("source");
+    expect(settleKind(file("spec/server.ts", proven), PLAIN)).toBe("test");
+    expect(settleKind(file("spec/server.ts", { ...proven, entries: door }), PLAIN)).toBe("source");
+    expect(settleKind(file("spec/server.ts", proven), { ...PLAIN, importedByCode: true })).toBe("source");
+    // A risky line somebody has to answer for is read by somebody; what a rule is sure of needs nobody.
+    const lead = { id: "L1", rule: "x.y", cls: "in.command" as const, line: 3, sure: false };
+    expect(settleKind(file("spec/server.ts", { ...proven, leads: [lead] }), PLAIN)).toBe("source");
+    expect(settleKind(file("vite.config.ts", { leads: [lead] }), PLAIN)).toBe("source");
+    expect(settleKind(file("spec/server.ts", { ...proven, leads: [{ ...lead, sure: true }] }), PLAIN)).toBe("test");
+    // Proof on the row counts only where the path allows it.
+    expect(settleKind(file("src/orders.ts", proven), PLAIN)).toBe("source");
+    expect(settleKind(file("vite.config.ts", { entries: door }), PLAIN)).toBe("source");
     // What it is stays what it is: a stylesheet, a table of data, a page.
     for (const [p, k] of [["a.css", "style"], ["a.json", "data"], ["a.html", "markup"], ["AndroidManifest.xml", "config"], ["package.json", "manifest"]] as const) {
       expect(settleKind(file(p, { entries: door }), { ...PLAIN, importedByCode: true }), p).toBe(k);

@@ -90,7 +90,8 @@ describe("every secret has a place", () => {
     ["a command line", "deploy.sh", (v: string) => `mysqldump -u root -p${v} shop > shop.sql`, "command-line"],
     ["an npm registry", ".npmrc", (v: string) => `//registry.npmjs.org/:_authToken=${v}${v}`, "named-token"],
   ])("sees %s", (_what, path, line, rule) => {
-    const value = `Summer${2000 + Math.floor(Math.random() * 99)}!`;
+    // Not 2000 or 2022: said twice, a token has to have more than those few letters.
+    const value = `Summer${2023 + Math.floor(Math.random() * 70)}!`;
     const text = `// one\n${line(value)}\n`;
     const got = valuesOf(path, text);
     expect(got, text.replaceAll(value, "V")).toHaveLength(1);
@@ -343,6 +344,11 @@ describe("a private key, however it was written down", () => {
     expect(forReader("notes.txt", `see ${one}?\nthen\n${END}\n`)?.text ?? "").not.toContain(one.slice(0, 20));
   });
 
+  it("a document that only names a header holds no key, and a key cut short is one all the same", () => {
+    expect(safetySecrets("a.md", `It goes from \`${BEGIN.replace("RSA ", "... ")}\` to the \`END\` line.\n`)).toEqual([]);
+    expect(safetySecrets("a.md", `${BEGIN}\n${rows[0]}\n`)).toHaveLength(1);
+  });
+
   it("does not take a public certificate, or code that only names a header", () => {
     const cert = `-----BEGIN ${"CERTIFICATE"}-----\n${rows.join("\n")}\n-----END ${"CERTIFICATE"}-----\n`;
     expect(safetySecrets("a.txt", cert)).toEqual([]);
@@ -406,6 +412,9 @@ describe("a key that was taken apart or hidden", () => {
 
   it("emoji and other scripts are nobody's trick", () => {
     for (const line of ["const a = \"\u2764\ufe0f\";", "// \u1820\u180b\u1820", "// \u0627\u061c\u0628", "const flag = \"1\ufe0f\u20e3\";"]) expect(baitIn("src/a.ts", line).filter((b) => b.rule === "bait.hidden"), line).toEqual([]);
+    // One sign alone in quotes is named, or compared with: a reader says which, and it is no finding by itself.
+    expect(baitIn("src/a.ts", "const BOM = \"\ufeff\";").map((b) => [b.rule, b.sure])).toEqual([["bait.hidden", false]]);
+    expect(baitIn("src/a.ts", "if (role === \"admin\u200b\") next();").map((b) => b.sure)).toEqual([true]);
     expect(baitIn("src/a.ts", "const a\u3164 = req.query.a;").map((b) => b.rule)).toEqual(["bait.hidden"]);
     expect(baitIn("src/a.ts", "if (role === \"admin\u034f\")").map((b) => b.rule)).toEqual(["bait.hidden"]);
   });

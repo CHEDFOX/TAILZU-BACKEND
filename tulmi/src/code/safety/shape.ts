@@ -1,6 +1,6 @@
 /**
  * THE SHAPE OF A PIECE OF CODE: its words, which bracket belongs to which, and which braces hold statements (docs/code-safety.md, "Closed takes proof"). What the
- * re-check's proofs (stops.ts, right.ts, gone.ts) are read from, for JavaScript, TypeScript, Python, PHP and Go.
+ * re-check's proofs (edit.ts, textbook.ts, gone.ts) are read from, for JavaScript, TypeScript, Python, PHP and Go.
  *
  * IT KNOWS WHEN IT DOES NOT KNOW. A string that does not end, brackets that do not match, a quote in the middle of a word, one statement of
  * thousands of words: codeOf gives null, and then nothing about that file is ever proved. A proof made from half a reading would close a hole that is still there, and that is the one mistake these files may not make.
@@ -12,10 +12,10 @@
  */
 import { extOf, languageOf } from "../project/lang.js";
 
-export type Lang = "js" | "py" | "php" | "go";
-export interface Tok { k: "word" | "num" | "str" | "re" | "op" | "open" | "close"; t: string; line: number; /** First on its line. */ lead: boolean }
+type Lang = "js" | "py" | "php" | "go";
+interface Tok { k: "word" | "num" | "str" | "re" | "op" | "open" | "close"; t: string; line: number; /** First on its line. */ lead: boolean }
 /** What a `{` opens. */
-export type Block = "fn" | "ctl" | "switch" | "class" | "obj";
+type Block = "fn" | "ctl" | "switch" | "class" | "obj";
 export interface Code {
   path: string; lang: Lang; toks: Tok[];
   /** For a bracket: where its other half is. -1 for anything else. */
@@ -335,7 +335,7 @@ export function parts(c: Code, i: number): boolean {
     const word = t.k === "word" ? t.t : "";
     if (k !== "obj" && /^(?:else|elif|elseif|catch|except|finally)$/.test(word)) return false;
     if (k === "ctl" || k === "switch" || k === "class") return true;
-    if (k === "fn" && t.k === "word") return true;
+    if (k === "fn" && (t.k === "word" || (t.t === "@" && c.lang === "py"))) return true;
   }
   if (c.lang === "py" || c.lang === "php") return false;
   return t.lead && !joins(c, i);
@@ -374,7 +374,6 @@ export function endOf(c: Code, from: number, whole = false): number {
 
 /** The first token of a line that is code, or null. */
 export const tokenOn = (c: Code, line: number): number | null => c.first.get(line) ?? null;
-export const lineOf = (c: Code, i: number): number => c.toks[Math.min(i, c.toks.length - 1)]?.line ?? 0;
 
 /** The function a token stands in, as its `{`; -1 for the file. */
 export function fnOf(c: Code, i: number): number {

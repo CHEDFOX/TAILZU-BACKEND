@@ -13,7 +13,7 @@ import { spanHash } from "../project/map.js";
 import { keyLeft } from "../secrets/keyBlocks.js";
 import { baitIn } from "./sweep/bait.js";
 import { withoutHidden } from "./sweep/hidden.js";
-import { likelyKeys, safetySecrets } from "./sweep/secrets.js";
+import { likelyKeys, nearSecrets, safetySecrets } from "./sweep/secrets.js";
 
 export const HELD = "[secret]";
 export const HELD_LINE = "[line withheld: it holds a secret]";
@@ -30,18 +30,8 @@ const startsOf = (text: string): number[] => {
   return out;
 };
 
-/** What has to go: secrets first, for a sentence can hold one. Null: the file is one, whatever is in it. */
-function cutsIn(path: string, text: string, bait: boolean): Cut[] | null {
-  const starts = startsOf(text);
-  const cuts: Cut[] = [];
-  for (const p of safetySecrets(path, text, { every: true })) {
-    const from = starts[p.line - 1]! + p.from;
-    const to = starts[p.lineTo - 1]! + p.to;
-    if (to <= from) return null;
-    cuts.push({ from, to, word: HELD });
-  }
-  for (const k of likelyKeys(text)) cuts.push({ ...k, word: HELD });
-  if (bait) for (const b of baitIn(path, text)) cuts.push({ from: b.from, to: b.to, word: BAIT });
+/** In order, and those that touch as one. */
+function inOrder(cuts: Cut[]): Cut[] {
   cuts.sort((a, b) => a.from - b.from || (a.word === HELD ? -1 : 1));
   const out: Cut[] = [];
   for (const c of cuts) {
@@ -52,6 +42,21 @@ function cutsIn(path: string, text: string, bait: boolean): Cut[] | null {
     } else out.push({ ...c });
   }
   return out;
+}
+
+/** What has to go: secrets first, for a sentence can hold one. Null: the file is one, whatever is in it. */
+function cutsIn(path: string, text: string, bait: boolean): Cut[] | null {
+  const starts = startsOf(text);
+  const cuts: Cut[] = [];
+  for (const p of safetySecrets(path, text, { every: true, said: true })) {
+    const from = starts[p.line - 1]! + p.from;
+    const to = starts[p.lineTo - 1]! + p.to;
+    if (to <= from) return null;
+    cuts.push({ from, to, word: HELD });
+  }
+  for (const k of likelyKeys(text)) cuts.push({ ...k, word: HELD });
+  if (bait) for (const b of baitIn(path, text)) cuts.push({ from: b.from, to: b.to, word: BAIT });
+  return inOrder(cuts);
 }
 
 /** The cuts made, each line of a long one with its own word, so that the lines stay where they are. */
@@ -69,15 +74,22 @@ function blank(text: string, cuts: readonly Cut[]): { text: string; held: number
   return { text: out.join(""), held };
 }
 
+/** What may be a password by where it stands. Only the value goes, however often it is looked for: a line is not lost over a guess. In a sentence with no file a plain word is only a word. */
+const guessedIn = (path: string, text: string): Cut[] => nearSecrets(path, text, path === "").map((b) => ({ ...b, word: HELD }));
+
 /** The search and the blanking, until there is nothing left to find. `lost`: lines that had to go whole. Null: it never got clean. */
 function clean(path: string, text: string, bait: boolean): { text: string; lost: number[]; held: number } | null {
   const first = cutsIn(path, text, bait);
   if (!first) return null;
-  let { text: now, held } = blank(text, first);
+  let { text: now, held } = blank(text, inOrder([...first, ...guessedIn(path, text)]));
   const lost = new Set<number>();
   for (let round = 0; round < ROUNDS; round++) {
     const left = cutsIn(path, now, bait);
     if (!left) return null;
+    if (!left.length) {
+      const more = inOrder(guessedIn(path, now));
+      if (more.length) { const next = blank(now, more); now = next.text; held += next.held; if (round < ROUNDS - 1) continue; }
+    }
     // A piece of a private key in a form that was not foreseen: then nobody reads the file.
     if (!left.length) return scanForSecrets([{ path, content: now }]).length || keyLeft(text, now) ? null : { text: now, lost: [...lost].sort((a, b) => a - b), held };
     const lines = now.split("\n");

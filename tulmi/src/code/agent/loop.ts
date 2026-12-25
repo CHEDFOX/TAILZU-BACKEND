@@ -44,6 +44,7 @@ import { screensPhase } from "./screens.js";
 import { mergePhase } from "./merge.js";
 import { splitPhase, teamPhase } from "../team/lead.js";
 import { safetyPhase } from "../safety/phase.js";
+import { stopping } from "../safety/hold.js";
 import { settleFix } from "../safety/recheck.js";
 import { isSafetyPhase } from "../safety/types.js";
 import { reportText } from "./report.js";
@@ -100,6 +101,7 @@ async function endedWith(r: Run, err: unknown): Promise<{ end: LoopEnd; waitingO
     return { end: "parked", waitingOn: "team", waitMs: err.ms };
   }
   if (err instanceof Park) {
+    await safely(r);
     await park(r, err);
     return { end: "parked", waitingOn: err.waitingOn };
   }
@@ -114,6 +116,7 @@ async function endedWith(r: Run, err: unknown): Promise<{ end: LoopEnd; waitingO
   // Something nobody planned for. The driver backs off and tries again, and fails the job on the third time with a report (orchestrator.ts errored): all of it starts
   // from the checkpoint, so what this run holds in memory and has not saved (an edit staged by a call that then threw) is saved now, before the error goes up.
   await keepWhatIsStaged(r);
+  await safely(r);
   throw err;
 }
 
@@ -193,6 +196,14 @@ export async function advanceLoop(env: LoopEnv, o: { turns?: number } = {}): Pro
 
 // ------------------------------------------------------------ the ways out
 
+/** On the branch of a fix of /safety the pull request is a draft while nobody works, whoever marked it ready (code/safety/hold.ts). Best effort: a job that stops, stops. */
+async function safely(r: Run): Promise<boolean> {
+  try { return await stopping(r); } catch (err) {
+    if (err instanceof LostClaim) throw err;
+    return false;
+  }
+}
+
 /** The job waits for the person; the claim is let go; they are told. */
 async function park(r: Run, p: Park): Promise<void> {
   // A live session is never left open while a person thinks: it is closed first, always, before they are asked anything (code/live).
@@ -220,8 +231,9 @@ async function over(r: Run, why: string): Promise<void> {
 /** The job stops for a reason, with a report that says what was and was not done. */
 async function failed(r: Run, why: string): Promise<void> {
   const s = r.state;
+  const onFix = await safely(r);
   const money = await r.money();
-  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "failed", why });
+  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "failed", why, ...(onFix ? { onFix } : {}) });
   s.report = { at: r.now(), outcome: "failed", text, ...(s.pr ? { prUrl: s.pr.url } : {}), costPaise: money.spent };
   s.waiting = undefined;
   s.phase = "done";
@@ -262,12 +274,13 @@ async function budgetStop(r: Run, needPaise: number): Promise<void> {
       } else throw err;
     }
   }
+  const onFix = await safely(r);
   const money = await r.money();
   const short = budgetShortfall(money, needPaise, await usageSpanWords(r.userId));
   // The top-up on offer covers what is short, not only half of what was spent: a job that stopped at 1% spent needs the step's price, not a rule of thumb.
   const top = Math.max(topUpFor(money.spent), short.kind === "short" ? Math.ceil((short.needPaise - short.leftPaise) / 100) * 100 : 0);
   const why = `${short.words} ${outcome}`.trim();
-  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "budget", why, continueWithPaise: top });
+  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "budget", why, continueWithPaise: top, ...(onFix ? { onFix } : {}) });
   s.report = { at: r.now(), outcome: "budget", text, ...(s.pr ? { prUrl: s.pr.url } : {}), costPaise: money.spent, continueWithPaise: top };
   s.waiting = { kind: "budget", needPaise, at: r.now() };
   await park(r, new Park("budget", `${short.ask} Keep going?`));

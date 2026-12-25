@@ -13,7 +13,7 @@ import { askHunt, trips } from "./ask.js";
 import { nearOf, tiesOf } from "./card.js";
 import { fileAt, filesAt, followed, type Diff } from "./changed.js";
 import { asFinding, merge, readHunt } from "./gates.js";
-import { asideOf, close, newFile, plan, READ_KINDS } from "./ledger.js";
+import { asideOf, close, kindIn, newFile, plan, READ_KINDS } from "./ledger.js";
 import { fillPack, halve, keepFiles, nextPacks, type PlannedPack } from "./pack.js";
 import type { RepoReader } from "./read.js";
 import { ROTATE } from "./sweep/say.js";
@@ -58,6 +58,7 @@ export async function cameWith(r: Run, x: FreshInput): Promise<{ found: NewFindi
     const e = byPath.get(path);
     if (text === undefined || !e) { if (e) blind = true; continue; }
     const row = newFile(x.run.id, e);
+    row.kind = kindIn(row, text);
     const got = sweepFile(row, text, { resolver });
     const before = await fileAt(x.before, path);
     if (typeof before === "string") olds.set(path, before);

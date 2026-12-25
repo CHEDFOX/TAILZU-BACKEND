@@ -6,7 +6,7 @@
  *   safety_hunt     files read closely through one way of looking
  *   safety_chain    one path followed across its files
  *   safety_refute   another model's finding, attacked
- *   safety_recheck  a fix, attacked
+ *   safety_recheck  a fix, attacked; the second time by somebody who is told to take it for show
  *
  * What a contract asks for is what code can hold an answer to (code/safety/gates.ts): the end marks, a ruling on each class and each lead, a quote that is in the
  * file, a line that stops something. What it says about judgement is there because the classes' own words cannot say it: a flaw has someone behind it.
@@ -83,6 +83,8 @@ export const SAFETY_ROLES = {
       + "Try the old way in against the files after the fix. Then try to go round it: another value (empty, a list, an encoded one, a very large one), another method or route to the same line, another caller of the same function, the same flaw left in a twin of it, the way it goes when the new check throws. "
       + "closed: the old way and those are shut, and guard is the line of the files after that now stops it, quoted. A comment, a renamed variable, a check in the page or one after the danger closes nothing. "
       + "open: it can still be done; otherWay says where, when it is not the old place. unsure: the files shown do not settle it. " + TRUST
+      + "When the first line is \"second read\", somebody has said closed already and you are there to prove them wrong: assume the change is only for show, and look for the input, the other way in or the case that still gets through. "
+      + "Name it and the line it goes through, or say closed, and only when you have tried them all and there is none. A way you cannot show in the files is no way in: that is unsure. "
       + "Code that moved is not code that was fixed.",
   },
 } as const satisfies Record<string, Role>;

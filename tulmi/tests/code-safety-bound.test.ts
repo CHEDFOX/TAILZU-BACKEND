@@ -23,6 +23,11 @@ vi.mock("../src/code/safety/pack.js", async (orig) => {
   return { ...own, nextPacks };
 });
 import { ASKS_MAX, readsMax } from "../src/code/safety/auditHunt.js";
+import { judgesMax } from "../src/code/safety/auditJudge.js";
+import { callsMax } from "../src/code/safety/estimate.js";
+import { packed, unpacked } from "../src/code/safety/numbers.js";
+import { jsonbBytes } from "../src/code/safety/text.js";
+import { CLASSES } from "../src/code/safety/classes.js";
 import { cellOf, close, FILE_CLASSES, newFile, openCells, plan, reopen, windowsOf } from "../src/code/safety/ledger.js";
 import { CHAINS_MAX, nextPacks } from "../src/code/safety/pack.js";
 import { NOTHING_KNOWN } from "../src/code/safety/auditSweep.js";
@@ -114,12 +119,12 @@ describe("the most there can be", () => {
     const patch = rig.safety.patchRun.bind(rig.safety);
     // As if hundreds had been made already.
     rig.safety.patchRun = async (id, p, o) => {
-      if (p.stage === "hunt" && !p.cursor) { max = readsMax(await rig.safety.files(id)); return patch(id, { ...p, cursor: { ...(await rig.safety.run(id))!.cursor, calls: { read: max - 1, chain: 0, judge: 0 } } }, o); }
+      if (p.stage === "hunt" && !p.cursor) { max = Math.min(readsMax(await rig.safety.files(id)), callsMax((await rig.safety.run(id))!.estimate, 1)); return patch(id, { ...p, cursor: { ...(await rig.safety.run(id))!.cursor, calls: { read: max - 1, chain: 0, judge: 0 } } }, o); }
       return patch(id, p, o);
     };
     await rig.orch.enqueue(job.id);
     expect((await rig.finish(job.id)).state).toBe("done");
-    expect(max).toBeGreaterThan(60);
+    expect(max).toBeGreaterThan(40);
     expect(rig.reader.of("hunt")).toHaveLength(1);
     const now = (await rig.safety.run(run.id))!;
     expect(now).toMatchObject({ status: "ready", partial: true });
@@ -127,6 +132,115 @@ describe("the most there can be", () => {
     expect(now.gaps.map((g) => g.code)).toContain("weak_answer");
     expect(now.gaps.map((g) => g.code)).not.toContain("not_reached");
   });
+});
+
+describe("a bound that does not ask what a call costs", () => {
+  /** A project of many small files, where each answer is `how`. */
+  async function many(how: () => unknown, files = 90) {
+    const body = (i: number): string => `import { db } from "./db";\nexport async function get${i}(req: any, res: any) {\n  res.json(await db.query("select * from t${i} where id = " + req.query.id));\n}\n${`// what it does, and why it does so ${i}\n`.repeat(60)}`;
+    const rig = await safetyRig({ files: { "package.json": SHOP["package.json"]!, "src/db.ts": small["src/db.ts"], ...Object.fromEntries(Array.from({ length: files }, (_, i) => [`src/api/r${i}.ts`, body(i)])) } });
+    for (const what of ["hunt", "chain"] as const) rig.reader.on(what, how as never);
+    rig.reader.paise = 0;
+    let packs = 0;
+    const patch = rig.safety.patchRun.bind(rig.safety);
+    rig.safety.patchRun = async (id, p, o) => { if (p.cursor?.most !== undefined) packs ||= p.cursor.most; return patch(id, p, o); };
+    const { run, job } = await rig.begin({ budgetPaise: 200_000 });
+    expect((await rig.finish(job.id, rig.orch, 2_000)).state).toBe("done");
+    return { rig, run: (await rig.safety.run(run.id))!, most: packs, files: await rig.safety.files(run.id) };
+  }
+
+  it("ends a check whose every answer is cut short at three times what was planned, and names what was not read", async () => {
+    const { rig, run, most, files } = await many(cutShort);
+    const made = rig.reader.of("hunt").length + rig.reader.of("chain").length;
+    expect(most).toBeGreaterThan(40);
+    expect(made).toBeLessThanOrEqual(most);
+    // Every pack halved to the end would have been many more.
+    expect(readsMax(files)).toBeGreaterThan(2 * most);
+    expect(openCells(files)).toBe(0);
+    expect(run).toMatchObject({ status: "ready", partial: true });
+    expect(run.gaps.reduce((n, g) => n + (g.code === "weak_answer" ? g.n : 0), 0)).toBeGreaterThan(80);
+    expect(run.gaps.map((g) => g.code)).not.toContain("not_reached");
+  }, 60_000);
+
+  it("does not touch one that is answered", async () => {
+    const { rig, run, most } = await many((() => undefined));
+    expect(rig.reader.of("hunt").length).toBeLessThan(most / 2);
+    expect(run.partial).toBe(false);
+  }, 60_000);
+
+  it("is counted once in a job and anew for the next, and the judging has one by what there is to judge", async () => {
+    const rig = await safetyRig({ files: small });
+    const seen = new Set<number>();
+    const patch = rig.safety.patchRun.bind(rig.safety);
+    rig.safety.patchRun = async (id, p, o) => { if (p.cursor && p.stage !== "sweep") seen.add(p.cursor.most ?? 0); return patch(id, p, o); };
+    rig.reader.on("hunt", down);
+    const { run, job } = await rig.begin();
+    await rig.finish(job.id);
+    const [none, most, ...more] = [...seen];
+    expect([none, more]).toEqual([0, []]);
+    expect(most).toBe(callsMax((await rig.safety.run(run.id))!.estimate, 1));
+    expect([judgesMax(0), judgesMax(10), judgesMax(9_999)]).toEqual([40, 70, 40 + 3 * FINDINGS_MAX]);
+    // The next job counts for itself: from what is left, and not from what the one before was given.
+    await patch(run.id, { cursor: { ...(await rig.safety.run(run.id))!.cursor, most: 1 } });
+    rig.reader.honest();
+    rig.reader.calls = [];
+    const next = await rig.carryOn(run.id);
+    expect((await rig.finish(next.id)).state).toBe("done");
+    expect(rig.reader.of("hunt").length).toBeGreaterThan(0);
+    const last = (await rig.safety.run(run.id))!;
+    expect(last.gaps.map((g) => g.code)).not.toContain("weak_answer");
+    expect(last.cursor.most).toBe(most);
+  });
+});
+
+describe("a file that only looks like a test", () => {
+  it("is read like any program, and its risky line is answered for; one that is a test is known by its text", async () => {
+    const files = {
+      ...small, "src/app/tests/page.ts": 'import { db } from "../../db";\nexport async function page(req: any) {\n  const q = `select * from tests where id = ${req.query.id}`;\n  return db.query(q);\n}\n',
+      "src/app/tests/page.test.ts": 'import { describe, expect, it } from "vitest";\nimport { page } from "./page";\ndescribe("page", () => {\n  it("answers", async () => {\n    expect(await page({ query: { id: 1 } })).toBeTruthy();\n  });\n});\n',
+    };
+    const rig = await safetyRig({ files });
+    const { run, job } = await rig.begin();
+    expect((await rig.finish(job.id)).state).toBe("done");
+    const [page, test] = [await rowOf(rig, run.id, "src/app/tests/page.ts"), await rowOf(rig, run.id, "src/app/tests/page.test.ts")];
+    expect([page.kind, test.kind]).toEqual(["source", "test"]);
+    expect(rig.reader.of("hunt").some((c) => c.files.some((f) => f.path === page.path))).toBe(true);
+    const leads = page.leads.filter((l) => l.cls === "in.sql" && !l.sure);
+    expect(leads.length).toBeGreaterThan(0);
+    // Called safe with no line that shows it: that is no answer, and it stands as a gap.
+    expect(leads.map((l) => l.ruling)).toEqual(leads.map(() => "unruled"));
+    expect(cellOf(page, "in.sql")).toEqual({ state: "gap", why: "unsure" });
+    expect((await rig.safety.run(run.id))!.partial).toBe(true);
+  });
+});
+
+describe("what a run keeps between two calls of its job", () => {
+  it("numbers are kept as a short text and come back the same", () => {
+    for (const list of [[], [7], [1, 2, 3], [9, 1, 2, 3, 5, 9], Array.from({ length: 300 }, (_, i) => i + 1), Array.from({ length: 150 }, (_, i) => 2 * i + 1)]) {
+      expect(unpacked(packed(list))).toEqual([...new Set(list)].sort((a, b) => a - b));
+      expect(packed(list).length).toBeLessThan(700);
+    }
+    expect([packed([3, 1, 2, 9]), unpacked(undefined)]).toEqual(["1-3,9", []]);
+  });
+
+  it("has room for every reading across files, however long the paths are, with all of its findings judged and picked", async () => {
+    const deep = (n: number, name: string): string => `src/main/typescript/com/example/platform/services/customer/orders/module${n}/internal/handlers/${name}Controller.ts`;
+    const files: Record<string, string> = { "package.json": SHOP["package.json"]! };
+    for (let i = 0; i < 12; i += 1) {
+      files[deep(i, "Door")] = `import express from "express";\nimport { load } from "./StoreController";\nexport const app${i} = express();\napp${i}.get("/r${i}", async (req, res) => res.json(await load(req.query.id)));\n${"// words\n".repeat(2_400)}`;
+      files[deep(i, "Store")] = `import { db } from "pg";\nexport async function load(id: any) {\n  return (db as any).query("select * from t${i} where id = " + id);\n}\n${"// words\n".repeat(2_400)}`;
+    }
+    const rig = await safetyRig({ files });
+    const { run, job } = await rig.begin({ budgetPaise: 200_000 });
+    expect((await rig.finish(job.id, rig.orch, 2_000)).state).toBe("done");
+    const now = (await rig.safety.run(run.id))!;
+    expect(now.cursor.chained!.length).toBeGreaterThan(1);
+    expect(now.whole["chain.cross"]!.n).toBeGreaterThan(5);
+    expect(JSON.stringify(now.cursor)).not.toContain("Controller");
+    const half = Array.from({ length: FINDINGS_MAX / 2 }, (_, i) => 2 * i + 1);
+    const each = jsonbBytes(now.cursor.chained) / now.cursor.chained!.length;
+    expect(jsonbBytes({ ...now.cursor, chained: undefined, judged: packed(half), fix: { branch: "b".repeat(100), picks: packed(half), last: 300, wrote: ["a/b", "c/d"] } }) + each * CHAINS_MAX * 2).toBeLessThan(8_192);
+  }, 60_000);
 });
 
 describe("and when nothing moves", () => {
@@ -246,10 +360,13 @@ describe("readers that say anything at all", () => {
       expect(now.status).toBe("ready");
       expect(end.spentPaise).toBeLessThanOrEqual(own);
       expect(rig.reader.of("hunt").length).toBeLessThanOrEqual(readsMax(files));
+      expect(rig.reader.of("hunt").length + rig.reader.of("chain").length).toBeLessThanOrEqual(now.cursor.most ?? 0);
       expect(rig.reader.of("chain").length).toBeLessThanOrEqual(CHAINS_MAX * 3);
       expect(rig.reader.of("refute").length).toBeLessThanOrEqual(3 * FINDINGS_MAX + 8);
 
       expect(openCells(files)).toBe(0);
+      // A risky line nobody answered for is in no class that stands as looked at.
+      for (const f of files) for (const l of f.leads) if (!l.sure && (!l.ruling || l.ruling === "unruled") && CLASSES[l.cls].lenses.length) expect(cellOf(f, l.cls).state, `${f.path} ${l.id}`).toBe("gap");
       const c = now.counts!;
       expect(c.cells.looked + c.cells.na + c.cells.gap).toBe(files.length * FILE_CLASSES.length);
       expect(c.read + c.rulesOnly + c.unread + c.notReached).toBe(files.length);

@@ -184,7 +184,9 @@ code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work t
   safety/          /safety, a person's check of their own project (docs/code-safety.md): the classes of weakness (classes.ts), what kind each file is
                    (kinds.ts), the ledger of what was read and what was not (ledger.ts), the rules (sweep/), reading a commit with its keys covered
                    (read.ts, mask.ts), the model calls (ask.ts) and what an answer is worth (gates.ts), the check's job (audit*.ts), the fix's (fix.ts,
-                   split.ts, quiet.ts) and its re-check (recheck.ts, closure.ts), the page as data (view.ts) and every sentence on it (words.ts)
+                   split.ts, quiet.ts) and its re-check (recheck.ts, closure.ts, and the short list of fixes that code knows for right: proof.ts,
+                   textbook.ts), the rule for a fix's branch and its pull request, whatever job works there (branch.ts, hold.ts), the page as data
+                   (view.ts) and every sentence on it (words.ts)
   work/ newproject/ prcare/ resources/ secrets/   locating code, starting projects, PR care, library research, secret scanning
   github.ts oauth.ts policy.ts projects.ts …      the GitHub App and sign-in, the permission tiers, projects
 bots/              the bots platform: a bot's definition, store, keys, memory, tools, and running one (docs/bots.md)

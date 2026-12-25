@@ -7,11 +7,15 @@
  * fact takes a class away only when it is a proven "no" (ledger.ts settleFacts); "unknown" means it applies. A model is never asked, so no
  * words in a repo can make the check smaller.
  *
+ * WHERE SOMETHING ANSWERS THE WEB, NO OTHER FACT TAKES A CLASS AWAY. A server with no database client keeps its orders in files, in memory or behind another server it
+ * asks; one with no lock library makes its tokens by hand, which is the worst way there is. So every class that hangs on a fact hangs on `web` too, and is gone only when both are
+ * proven absent. It is one more question in a call that is made anyway.
+ *
  * HOW BAD SOMETHING IS is a table too (severityOf): who can reach it, times what they get. The same finding always gets the same answer.
  *
  * Pure: nothing here reads a file, a row or a setting.
  */
-import type { ClassId, Fact, FileKind, Gain, LensId, NaCode, ProjectFacts, Reach, Severity } from "./types.js";
+import { FACTS, type ClassId, type Fact, type FileKind, type Gain, type LensId, type NaCode, type ProjectFacts, type Reach, type Severity } from "./types.js";
 
 export interface WeakClass {
   id: ClassId;
@@ -34,6 +38,8 @@ export interface WeakClass {
 
 /** Kinds that hold a program. Vendored, built and submodule files do too: they apply, and are shown as not read, never as "does not apply". */
 const SRC: readonly FileKind[] = ["source", "markup", "vendored", "generated", "submodule"];
+/** A program can change the rules of a database as well as a `.sql` file can: a migration that runs SQL, a script that hands out rights. */
+const RULED: readonly FileKind[] = ["sql", "source", "vendored", "generated", "submodule"];
 /** Kinds only the rules look at. */
 const RULES_ONLY: ReadonlySet<FileKind> = new Set<FileKind>(["test", "doc", "style", "data", "env_example"]);
 const ALL: readonly FileKind[] = [
@@ -52,7 +58,8 @@ function applies(o: { kinds: readonly FileKind[]; read: boolean; without?: { fac
     // A class a model has a part in is never read by one in a test, a document, a style or a data file.
     if (o.read && RULES_ONLY.has(kind)) return "rules_only";
     if (!kinds.has(kind)) return "kind";
-    if (o.without && o.without.facts.every((f) => facts[f] === "no")) return o.without.code;
+    // The file that holds a database's own rules is the proof that there is one.
+    if (o.without && kind !== "sql" && facts.web === "no" && o.without.facts.every((f) => facts[f] === "no")) return o.without.code;
     return null;
   };
 }
@@ -135,7 +142,7 @@ const ROWS: Record<ClassId, Row> = {
     look: "A webhook that checks no signature, checks it after acting, checks it over parsed JSON and not the raw body, or goes on when the check fails or the signing secret is not set; no limit on the age of a message or on its being sent again; a payment, plan or order state set from the body without asking the provider.",
   },
   "db.rules": {
-    name: "Database rules off or open", words: "Database rules that are off or open", lenses: ["access"], method: "both", cwe: "CWE-732", gain: "others_data", na: readOn(["sql", "submodule"]),
+    name: "Database rules off or open", words: "Database rules that are off or open", lenses: ["access"], method: "both", cwe: "CWE-732", gain: "others_data", na: readOn(RULED, "no_db", "db", "sql"),
     look: "A table made with no row level security, or with it on and a policy of `using (true)`; a policy that lets `anon` write, or checks reading but not writing; `security definer` with no fixed `search_path` or no check of who calls; grants to `public`; a view that goes past the rules; `allow read, write: if true`, or any signed-in person let into everything; a bucket all can read.",
   },
 
@@ -195,7 +202,7 @@ const ROWS: Record<ClassId, Row> = {
     look: "`rejectUnauthorized: false`, `verify=False` or any way of taking every certificate; http for sign-in, money, updates or private data; a mobile app that allows clear text; debug on in the settings that go live; source maps, test pages or admin tools published; default passwords; host key checks off. Only what can run outside a developer's own computer.",
   },
   "data.client": {
-    name: "Trust put in the app or page", words: "Something private is left to the app or page", lenses: ["data"], method: "both", cwe: "CWE-602", gain: "others_data", na: readOn(SRC, "not_client", "client"),
+    name: "Trust put in the app or page", words: "Something private is left to the app or page", lenses: ["data"], method: "both", cwe: "CWE-602", gain: "others_data", na: readOn(SRC, "not_client", "client", "html"),
     look: "A server key behind `NEXT_PUBLIC_`, `EXPO_PUBLIC_` or `VITE_`, or written into an app; a service-role key in code people download; a price, plan or permission decided only in the client; tokens in `localStorage` beside HTML people wrote; deep links, web views and bridges that take any address or call native code for any page; private data in backups or shared storage.",
   },
 
@@ -230,6 +237,20 @@ const ROWS: Record<ClassId, Row> = {
 export const CLASSES: Readonly<Record<ClassId, WeakClass>> = Object.fromEntries(
   Object.entries(ROWS).map(([id, r]) => [id, { id: id as ClassId, ...r }]),
 ) as Record<ClassId, WeakClass>;
+
+const ALL_NO = Object.fromEntries(FACTS.map((f) => [f, "no"])) as ProjectFacts;
+const RESTS_ON: ReadonlyMap<ClassId, readonly Fact[]> = new Map(Object.values(CLASSES).map((c) => {
+  const kind = (["source", "sql", "config"] as const).find((k) => c.na(k, { ...ALL_NO, web: "yes" }, "") === null) ?? "source";
+  const alone = (f: Fact): boolean => c.na(kind, ALL_NO, "") !== null && c.na(kind, { ...ALL_NO, [f]: "yes" }, "") === null;
+  const others = FACTS.filter((f) => f !== "web" && alone(f));
+  return [c.id, others.length ? others : FACTS.filter(alone)];
+}));
+
+/**
+ * What a place where a class was seen shows the project to have: a risky query, a database. Not `web` for a class that hangs on something else as well: a command line
+ * tool has queries too.
+ */
+export const restsOn = (cls: ClassId): readonly Fact[] => RESTS_ON.get(cls) ?? [];
 
 const LIST: readonly WeakClass[] = Object.values(CLASSES);
 

@@ -11,7 +11,7 @@ vi.hoisted(() => {
   process.env.NODE_ENV = "test";
 });
 import { initialState } from "../src/code/agent/types.js";
-import { loud, quietBody, quietCommit, quietTitle, unsaid } from "../src/code/safety/quiet.js";
+import { loud, quietBody, quietCommit, quietly, quietTitle, spills, unsaid, unwritten } from "../src/code/safety/quiet.js";
 import { ASKS, call, done, edit, fixRig, guard, handler, sent, tells } from "./safety-fix-rig.js";
 import { noNetwork } from "./no-network.js";
 
@@ -51,6 +51,38 @@ describe("the words that give it away", () => {
     const at = Date.now();
     loud(null, `${"a-".repeat(200_000)}\n${"security ".repeat(50_000)}`);
     expect(Date.now() - at).toBeLessThan(1_500);
+  });
+});
+
+const HOLE = "Any signed-in user could read other people's items by id; now only the owner can.";
+describe("a sentence that tells of it, where everybody reads", () => {
+  it.each([
+    ["CHANGELOG.md", `- ${HOLE}`], ["README.md", HOLE], ["docs/notes.rst", "Items were given out without a permission check."], ["HISTORY", "- strangers were able to open a note"], ["a.txt", HOLE],
+    ["src/a.ts", `export const NOTE = "${HOLE}";`], ["src/a.py", 'MSG = "Previously anyone could download an export"'], ["src/a.ts", "const m = `Fixed: orders were given out without a login`;"],
+    ["openapi.yaml", `  description: ${HOLE}`], ["package.json", `  "description": "${HOLE}",`], ["a.yml", "  description: fixed a missing permission check"],
+  ])("hears it in %s", (path, line) => expect(spills(path, null, `${line}\n`)).toMatchObject([{ line: 1, comment: false }]));
+
+  it.each([
+    ["src/a.ts", 'res.status(403).json({ error: "You can\'t open someone else\'s note" });'], ["src/a.ts", 'throw new Error("Unauthorized");'], ["src/a.py", 'raise Denied("missing permission")'],
+    ["src/a.ts", 'toast("Could not load it: unauthorized");'], ["src/a.ts", 'const t = "This item belongs to another user";'], ["src/a.ts", "const anyone = users.could(read);"],
+    ["openapi.yaml", "  description: Unauthorized"], ["openapi.yaml", "  '403': { description: Not the owner of this item }"], ["CHANGELOG.md", "- An item is given to its owner."], ["requirements.txt", "sensitive-data==1.0"],
+  ])("lets the words of a right answer pass in %s", (path, line) => expect(spills(path, null, `${line}\n`)).toEqual([]));
+
+  it("leaves what the file said before, and is quick on a line made to stall it", () => {
+    expect(spills("README.md", `# Desk\n${HOLE}\n`, `# Desk\n  ${HOLE}\nMore.\n`)).toEqual([]);
+    const at = Date.now();
+    for (const l of ["any ".repeat(50_000), `"${"\\\\\"".repeat(50_000)}`, "could other ".repeat(30_000), "without a ".repeat(30_000)]) for (const p of ["a.md", "a.ts", "a.yaml"]) spills(p, null, `${l}\n`.repeat(3));
+    expect(Date.now() - at).toBeLessThan(2_000);
+  });
+
+  it("goes out of a file of sentences by code, and what stood there stands there again", () => {
+    expect(unwritten("# Log\n\n- Faster.\n", `# Log\n\n- ${HOLE}\n- Faster.\n`, new Set([3]))).toBe("# Log\n\n- Faster.\n");
+    expect(unwritten("# Desk\n\nA small desk.\n", `# Desk\n\nA small desk. ${HOLE}\n`, new Set([3]))).toBe("# Desk\n\nA small desk.\n");
+    expect(unwritten(null, `# Log\n\n- ${HOLE}\n`, new Set([3]))).toBe("# Log\n\n");
+  });
+
+  it("is not said for us either", () => {
+    expect([quietly(HOLE, "x"), quietly("Started fix 1 of 3 for today.", "x")]).toEqual(["x", "Started fix 1 of 3 for today."]);
   });
 });
 
@@ -129,6 +161,26 @@ describe("a fix whose author talks", () => {
     expect(s.report!.text).toContain("this repo is public");
   });
 
+  it("has no sentence of it in a changelog of a public repo, and the fix goes in without it", async () => {
+    const rig = await fixRig({ findings: [1], isPublic: true });
+    rig.scripts.set("lead", [guard(1), call("write_file", { path: "CHANGELOG.md", content: `# Changes\n\n- ${HOLE}\n- Items are sorted.\n` }), edit("README.md", "A small desk.", `A small desk. ${HOLE}`), ...Array.from({ length: 12 }, () => done())]);
+    const { pull, findings } = await rig.fix();
+    const files = rig.fake.files(rig.repo, pull!.head);
+    expect([files["CHANGELOG.md"], files["README.md"], findings[0]!.status]).toEqual(["# Changes\n\n- Items are sorted.\n", "# Desk\n\nA small desk.\n", "closed"]);
+    expect(sent(rig)).not.toMatch(/could read|other people/);
+    // It was asked to word it better before anything was taken out.
+    expect(rig.seen.filter((x) => x.messages.includes("must not learn from it")).length).toBeGreaterThan(0);
+  });
+
+  it("does not publish a text of the program that tells of it", async () => {
+    const rig = await fixRig({ findings: [1], isPublic: true });
+    rig.scripts.set("lead", [guard(1), call("write_file", { path: "src/m1/note.ts", content: `export const NOTE = "${HOLE}";\n` }), ...Array.from({ length: 12 }, () => done())]);
+    const { s, findings } = await rig.fix();
+    expect([findings[0]!.status, rig.fake.pulls(rig.repo).length]).toEqual(["still_open", 0]);
+    expect(s.report!.text).toContain("src/m1/note.ts:1");
+    expect(sent(rig)).not.toMatch(/could read|other people/);
+  });
+
   it("has no new comment on a public repo, whatever it says, and is not asked to word it better", async () => {
     const rig = await fixRig({ findings: [1], isPublic: true });
     rig.scripts.set("lead", [edit(handler(1), "  res.json(item);", `  // the caller asked for it by number only until now\n${ASKS}\n  res.json(item);`), done()]);
@@ -159,7 +211,7 @@ describe("a fix whose author talks", () => {
 
   it("may go as it is on a private one", async () => {
     const rig = await fixRig({ findings: [1] });
-    rig.scripts.set("lead", [edit(handler(1), "  res.json(item);", `  const attacker = item.userId !== req.user.id;\n  if (attacker) return res.status(403).end();\n  res.json(item);`), done(), done(), done()]);
+    rig.scripts.set("lead", [edit(handler(1), "  res.json(item);", `  // An attacker is sent away.\n${ASKS}\n  res.json(item);`), done(), done(), done()]);
     const { findings, pull } = await rig.fix();
     expect(findings[0]!.status).toBe("closed");
     expect(pull!.draft).toBe(false);

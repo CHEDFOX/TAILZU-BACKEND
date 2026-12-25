@@ -16,7 +16,10 @@ import { scanForSecrets, secretPlaces } from "../../policy.js";
 import { I18N_DIR, baseName, extOf, isCodeLanguage, languageOf } from "../../project/lang.js";
 import { placer, type PlaceOptions, type SecretPlace } from "../../secrets/gitleaks.js";
 import { bareBodies, type Block } from "../../secrets/keyBlocks.js";
+import { coverings } from "./cover.js";
 import { joinedUp } from "./hidden.js";
+import { commentsOf } from "./lines.js";
+import { literalsOf, type Literal } from "./literal.js";
 import { entropy, isDefaultWord, isMachineMade, isSecretValue, isStandIn, nameOf, type Family, type SecretName, type Standing } from "./judge.js";
 
 /** A place by its offsets. `rank`: which rule's word is kept where two find the same thing (3 a provider's own, 2 one of ours, 1 a guess by name). */
@@ -72,7 +75,7 @@ const IN_WORDS = /\s{0,2}(?::|=|\bis\b)[ \t]{1,4}[`"']?([^\s"'`<>()[\]{}|,;]{8,1
 const CLOSE = /["'`]?(?:\s{0,2}[\])]{1,2})?[?!]?/y;
 const TYPED = /\s{0,4}:\s{0,4}[A-Za-z_&*][\w.<>[\]|&? ]{0,40}?\s{0,4}(?==(?![=>]))/y;
 /** `string DB_PASSWORD`, `var password string =`: Go puts the type after the name. */
-const GO_TYPED = /\s{1,4}(?:string|\[\]byte|\*?\w{1,20})\s{0,4}(?==)/y;
+const GO_TYPED = /[ \t]{1,4}(?:string|\[\]byte|\*?\w{1,20})\s{0,4}(?==)/y;
 const SIGN = /\s{0,20}(?:(===?|!==?|\|\||\?\?|\?:|\bor\b(?=\s{1,4}[bru]?["'])|:=|<-|=(?![=>~]))|(=>|:(?!:)))/y;
 const COMMA = /["'`]\s{0,10},\s{0,20}(?:(?:default|fallback|defaultValue)\s{0,4}[=:]\s{0,4}|\|\|\s{0,4}|\?\?\s{0,4}|\?:\s{0,4}|or\s{1,4})?/y;
 /** Reading or setting one named setting, as against a list of names. */
@@ -137,13 +140,14 @@ function byName(path: string, text: string, add: (s: Span) => void): void {
     if (eat(TAGGED, b)) {
       const from = TAGGED.lastIndex;
       const v = /^[^<>"'\n]{3,400}/.exec(text.slice(from, from + 401));
-      if (v && /[<"']/.test(text[from + v[0].length] ?? "") && put(name, from, from + v[0].length, v[0].length < 4 ? "loose" : "given")) continue;
+      if (v && v[0][0] !== "@" && /[<"']/.test(text[from + v[0].length] ?? "") && put(name, from, from + v[0].length, v[0].length < 4 ? "loose" : "given")) continue;
     }
     CLOSE.lastIndex = b;
     CLOSE.exec(text);
     let at = Math.max(b, CLOSE.lastIndex);
     if (eat(TYPED, at)) at = TYPED.lastIndex;
-    else if (eat(GO_TYPED, at)) at = GO_TYPED.lastIndex;
+    // Not `type="password" name="new-password"`: there a quote closes the word, and what follows is another field.
+    else if (!/["'`]/.test(text[b] ?? "") && eat(GO_TYPED, at)) at = GO_TYPED.lastIndex;
     const sign = eat(SIGN, at);
     const told = eat(IN_WORDS, b);
     if (told && (!isCodeLanguage(languageOf(path)) || /^\s{0,60}(?:\/\/|#|\*|\/\*|--|<!--)|\s(?:\/\/|#)\s/.test(lineTo(text, a)))) {
@@ -151,7 +155,8 @@ function byName(path: string, text: string, add: (s: Span) => void): void {
       const from = IN_WORDS.lastIndex - told[1]!.length;
       if (/\d/.test(v) && /[A-Za-z]/.test(v) && entropy(v) >= 2.8 && put(name, from, from + v.length, "loose")) continue;
     }
-    if (!sign) continue;
+    // `says "password" or "secure"`: words that are listed, not one that is given.
+    if (!sign || (sign[1] === "or" && /["'`]/.test(text[b] ?? "") && /["'`]/.test(text[a - 1] ?? ""))) continue;
     at = SIGN.lastIndex;
     if (eat(BLOCK, at) && /\.ya?ml$/i.test(path)) at = BLOCK.lastIndex;
     const how: Standing = sign[1] ? "set" : "given";
@@ -354,11 +359,54 @@ export function likelyKeys(text: string): Block[] {
   return out;
 }
 
+/** What stands near a password's name and may be one, for the same reason (cover.ts): in the text as it is, and with its strings joined. `made`: only what nobody would write as a word. */
+export function nearSecrets(path: string, text: string, made = false): Block[] {
+  const out: Block[] = coverings(path, text).filter((c) => c.made || !made).map((c) => ({ from: c.from, to: c.to }));
+  const joined = joinedUp(text);
+  if (joined) for (const c of coverings(path, joined.text)) {
+    const from = joined.at(c.from), to = joined.at(c.to - 1) + 1;
+    if ((c.made || !made) && to - from !== c.to - c.from) out.push({ from, to });
+  }
+  return out;
+}
+
+/** A short word with a number, as tests write them: `secret1`, `abc123`. */
+const IN_TESTS = /^(?:secret|value|hidden|password|pass|abc|test|token|foo|bar|user|admin|key|private|sensitive)[-_]?\d{0,4}$/i;
+
+/** What has the form of a secret and is none: the pattern of a rule that looks for them, a header with no key under it, a line quoted in a comment to say what it means, the word a test tries, the key a site shows to a search engine. */
+function onlySaid(path: string, text: string): (whole: { from: number; to: number }, own: Span) => boolean {
+  const inTest = /(?:^|\/)(?:tests?|__tests__|spec|e2e)\/|[._-](?:test|spec)\.\w{1,5}$/i.test(path);
+  const document = /^(?:Markdown|reStructuredText)$/.test(languageOf(path));
+  const quoted = (from: number, at: number): boolean => (text.slice(from, at).match(/`/g) ?? []).length % 2 === 1;
+  // Asked for once, and only by a file that has a place to ask about.
+  let written: ReadonlyArray<Literal> | null = null;
+  return (whole, own) => {
+    if (whole.to <= whole.from) return false;
+    const v = text.slice(own.from, own.to);
+    const line = lineTo(text, whole.from);
+    if (/^\s{0,20}["']?(?:regex|pattern)["']?\s{0,20}[:=]/.test(line)) return true;
+    if (own.rule === "private-key") {
+      const after = text.slice(whole.from, Math.max(whole.to, whole.from + 400)).replace(/-----[^\n]{0,80}?-----/g, " ");
+      return !/[A-Za-z0-9+/=]{24}|^\s{0,20}[A-Za-z0-9+/=]{4,64}\s{0,9}$/m.test(after);
+    }
+    if (!/^(?:named-|key-argument$|address-login$)/.test(own.rule)) return false;
+    if (own.rule === "named-key" && /^\s{0,20}(?:export\s)?\w{0,20}KEY\s{0,3}=/.test(line) && /indexnow/i.test(text) && /^[0-9a-f]{8,128}$/i.test(v)) return true;
+    if (inTest && IN_TESTS.test(v)) return true;
+    if (isMachineMade(v)) return false;
+    // `ADMIN_PASSWORD = "letmein"` between two back quotes, in a comment or a document: somebody says how such a line looks. A document also says what the password is.
+    if (document) return quoted(whole.from - line.length, own.from) && text[own.from - 1] !== "`" && !(/\d/.test(v) && /[!@#$%^&*]/.test(v));
+    written ??= literalsOf(path, text) ?? commentsOf(path, text).map(([from, to]) => ({ from, to, quote: "#" }));
+    const at = written.find((l) => l.from <= own.from && own.from < l.to);
+    return at?.quote === "/" || (at?.quote === "#" && quoted(Math.max(at.from, own.from - 4_000), own.from));
+  };
+}
+
 /**
  * Every place in a file that holds a secret, in order, none of them overlapping: secretPlaces and the rules above. Two that cover the same text are one,
  * as wide as both and with the more particular one's word. A place with no width says the file itself is one (an .env, a key store).
+ * `said`: with what only has the form of one, for whoever is not to see it (mask.ts).
  */
-export function safetySecrets(path: string, text: string, o: PlaceOptions = {}): SecretPlace[] {
+export function safetySecrets(path: string, text: string, o: PlaceOptions & { said?: boolean } = {}): SecretPlace[] {
   if (!text) return [];
   const spans: Span[] = [];
   const add = (s: Span): void => { spans.push(s); };
@@ -370,6 +418,8 @@ export function safetySecrets(path: string, text: string, o: PlaceOptions = {}):
     byName(path, t, put);
     byCall(t, put);
     byShape(path, t, put);
+    // What only its place gives away, in a language or a tool none of the rules above knows.
+    for (const c of coverings(path, t)) if (c.sure) put({ from: c.from, to: c.to, rule: "named-near", kind: KIND.password, rank: 0.5 });
   };
   search(text, add);
   byMaking(text, add);
@@ -389,5 +439,6 @@ export function safetySecrets(path: string, text: string, o: PlaceOptions = {}):
       if (s.rank > last.own.rank) last.own = s;
     } else merged.push({ whole: { from: s.from, to: s.to }, own: s });
   }
-  return merged.map(({ whole, own }) => place(own.rule, own.kind, whole.from, whole.to, text.slice(own.from, own.to)));
+  const isOnlySaid = onlySaid(path, text);
+  return merged.filter(({ whole, own }) => o.said || !isOnlySaid(whole, own)).map(({ whole, own }) => place(own.rule, own.kind, whole.from, whole.to, text.slice(own.from, own.to)));
 }

@@ -25,6 +25,7 @@ import { HELD, HELD_LINE, maskText, spanHashOf } from "./mask.js";
 import { UNSEEN, type Pack, type PackFile, type PackLead } from "./pack.js";
 import { withoutHidden } from "./sweep/bait.js";
 import { fnsAt, onlyComment, placeIn, type Place } from "./place.js";
+import { safetySecrets } from "./sweep/secrets.js";
 import type { ChainReply, Claim, HuntReply } from "./replies.js";
 import {
   ALSO_MAX, CLASS_ROWS_MAX, FINDINGS_MAX, LENSES, RULE_FINDINGS_MAX,
@@ -225,14 +226,16 @@ export function asFinding(c: Claim, x: { pack: Pack; texts: ReadonlyMap<string, 
   if (!found || found.line < f.from || found.line > lastLine(f)) return { dropped: "the quoted words are not there" };
   const { line } = found;
   const place = placeIn(x.texts, f.path)!;
-  if (c.cls !== "ai.planted" && onlyComment(f.path, text)(line)) return { dropped: "a comment" };
+  // Words for a model and a password are what they are in a comment too.
+  if (c.cls !== "ai.planted" && c.cls !== "secret.code" && onlyComment(f.path, text)(line)) return { dropped: "a comment" };
   if (c.how.length < HOW_MIN) return { dropped: "it does not say how" };
 
   const secret = c.cls === "secret.code";
   const shown = x.pack.views?.get(f.path)?.split("\n")[line - 1] ?? "";
-  if (secret && (shown.includes(HELD) || shown === HELD_LINE)) return { dropped: "reported by the rules" };
 
   const lineTo = Math.min(lines.length, line + Math.min(SPAN_MAX, Math.max(0, (c.lineTo ?? c.line) - c.line)));
+  // What is covered may also be a guess of the mask's: only one that a rule made a finding of is said twice.
+  if (secret && (shown.includes(HELD) || shown === HELD_LINE) && safetySecrets(f.path, text).some((p) => p.line <= lineTo && p.lineTo >= line)) return { dropped: "reported by the rules" };
   const trail: TrailStep[] = [];
   const cited = lines.slice(line - 1, lineTo);
   for (const t of c.trail) {
@@ -252,7 +255,7 @@ export function asFinding(c: Claim, x: { pack: Pack; texts: ReadonlyMap<string, 
   // A name that is itself a value (a password in an address) is spared nowhere: only what the mask leaves whole, and of an address only its path.
   const doors = new Set(x.entries.map((e) => e.name).filter((d) => maskText(d) === d && !/:\/\/|[?#;=@]/.test(d)));
   const parts = [...doors].filter((d) => d.includes("/"));
-  const words = cleaner({ path: f.path, line, lines: cited, spare: (w) => (x.tree.has(w) && maskText(w) === w) || doors.has(w) || (w.startsWith("/") && parts.some((d) => d.includes(w))) });
+  const words = cleaner({ path: f.path, line, lines: cited, texts: x.texts, spare: (w) => (x.tree.has(w) && maskText(w) === w) || doors.has(w) || (w.startsWith("/") && parts.some((d) => d.includes(w))) });
   const name = nameOf(c.cls, place, text, line, lineTo);
   const fix = words.line(c.fix, 700);
   const must = words.line(c.must, 200);

@@ -9,6 +9,7 @@
  */
 import { ConnectorError } from "../../connectors/state.js";
 import { initialState, type AgentState, type Phase } from "../agent/types.js";
+import { noted } from "./hold.js";
 import type { RunPatch, SafetyStore } from "./store.js";
 import { SAFETY_PHASE, type SafetyRun, type SafetyState } from "./types.js";
 import { AUDIT_TASK, FIX_TASK } from "./words.js";
@@ -57,14 +58,15 @@ export async function seedFor(o: { store: SafetyStore; userId: string; projectId
   if (audit ? run.auditJobId : run.fixJobId) throw new SafetyNotWaiting("This check has its job already.");
   if (o.branch !== (audit ? run.branch : run.fixBranch)) throw new ConnectorError("bad_request", "That isn't the branch this check is for.");
 
-  const picks = audit ? [] : (await store.findings(run.id)).filter((f) => f.status === "fixing").map((f) => f.no);
+  const all = audit ? [] : await store.findings(run.id);
+  const picks = all.filter((f) => f.status === "fixing").map((f) => f.no);
   if (!audit && !picks.length) throw new SafetyNotWaiting("Nothing is picked to be fixed.");
 
   const linked = async (jobId: string): Promise<void> => {
     // Looked at once more: two starts of the same run, side by side, are both past the check above.
     const now = await store.run(run.id);
     const taken = !now || (audit ? now.auditJobId : now.fixJobId) !== null;
-    const patch: RunPatch = audit ? { auditJobId: jobId, status: "auditing", ...restOf(run) } : { fixJobId: jobId };
+    const patch: RunPatch = audit ? { auditJobId: jobId, status: "auditing", ...restOf(run) } : { fixJobId: jobId, cursor: noted(run, all, picks, o.branch) };
     if (taken || !(await store.patchRun(run.id, patch, { if: audit ? ["starting", "auditing"] : ["fixing"], version: run.version }))) throw new SafetyNotWaiting();
   };
   return audit

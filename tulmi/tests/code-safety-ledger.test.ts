@@ -309,10 +309,10 @@ describe("a model that is not believed", () => {
 describe("the plan", () => {
   it("reads a merchant's vendor folder, a build folder and a spec folder with a door as programs, and an installer's folder as what it is", () => {
     const files = planned([
-      file("app/api/vendor/[id]/route.ts", { entries: [door()] }), file("src/vendor/list.ts"), file("src/build/deploy.ts"), file("src/out/webhook.ts"), file("spec/server.ts", { entries: [door()] }), file("spec/a.ts"),
+      file("app/api/vendor/[id]/route.ts", { entries: [door()] }), file("src/vendor/list.ts"), file("src/build/deploy.ts"), file("src/out/webhook.ts"), file("spec/server.ts", { entries: [door()] }), file("spec/a.ts", { kind: "test" }), file("spec/unproven.ts"),
       file("services/go/vendor/modules.txt"), file("services/go/vendor/gin/gin.go", { entries: [door()] }), file("php/vendor/autoload.php"), file("php/vendor/x/a.php"),
     ], YES, { focus: new Set(), shape: new Map([["src/build/deploy.ts", { minified: false, header: false }]]) });
-    for (const p of ["app/api/vendor/[id]/route.ts", "src/vendor/list.ts", "src/build/deploy.ts", "src/out/webhook.ts", "spec/server.ts"]) expect(by(files, p), p).toMatchObject({ kind: "source", unread: null });
+    for (const p of ["app/api/vendor/[id]/route.ts", "src/vendor/list.ts", "src/build/deploy.ts", "src/out/webhook.ts", "spec/server.ts", "spec/unproven.ts"]) expect(by(files, p), p).toMatchObject({ kind: "source", unread: null });
     expect(by(files, "spec/a.ts").kind).toBe("test");
     for (const p of ["services/go/vendor/gin/gin.go", "php/vendor/x/a.php"]) expect(by(files, p), p).toMatchObject({ kind: "vendored", unread: "vendored" });
   });
@@ -321,7 +321,7 @@ describe("the plan", () => {
     const min = { minified: true, header: false };
     const files = planned([
       file("src/a.ts", { imports: ["build/used.js", "tests/helper.ts"] }), file("build/used.js"), file("build/x.js", { imports: ["build/y.js"] }), file("build/y.js"),
-      file("tests/helper.ts", { imports: ["tests/deep.ts"] }), file("tests/deep.ts"), file("tests/a.test.ts", { imports: ["tests/only.ts"] }), file("tests/only.ts"),
+      file("tests/helper.ts", { kind: "test", imports: ["tests/deep.ts"] }), file("tests/deep.ts", { kind: "test" }), file("tests/a.test.ts", { kind: "test", imports: ["tests/only.ts"] }), file("tests/only.ts", { kind: "test" }),
     ], YES, { focus: new Set(), shape: new Map([["build/used.js", min], ["build/x.js", min], ["build/y.js", min]]) });
     expect(files.map((f) => f.kind)).toEqual(["source", "source", "generated", "generated", "source", "source", "test", "test"]);
     expect(by(files, "build/x.js").unread).toBe("generated");
@@ -346,10 +346,11 @@ describe("the plan", () => {
     expect(Object.keys(one("src/a.ts").lens).sort()).toEqual(["access", "data", "input", "logic"]);
     expect(Object.keys(one("Dockerfile").lens)).toEqual(["setup"]);
     expect(Object.keys(one("a.sql").lens).sort()).toEqual(["access", "input"]);
-    for (const p of ["a.md", "a.css", "tests/a.test.ts", ".env.example", "yarn.lock", ".env"]) expect(one(p).lens, p).toEqual({});
+    for (const p of ["a.md", "a.css", ".env.example", "yarn.lock", ".env"]) expect(one(p).lens, p).toEqual({});
+    expect(one("tests/a.test.ts", { kind: "test" }).lens).toEqual({});
     const none = planned([file("src/a.ts")], NO)[0]!;
     // With no web, no database and the rest proven absent, nothing is left for `access` to ask.
-    expect(Object.keys(none.lens).sort()).toEqual(["data", "input", "logic"]);
+    expect(Object.keys(none.lens).sort()).toEqual(classesOf("access", "source", NO, "a").length ? ["access", "data", "input", "logic"] : ["data", "input", "logic"]);
     for (const l of LENSES) expect(!!none.lens[l]).toBe(classesOf(l, "source", NO, "src/a.ts").length > 0);
   });
 

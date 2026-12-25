@@ -5,8 +5,10 @@
  *
  *   sure      the line is a flaw whoever calls it (`rejectUnauthorized: false`): a finding of its own
  *   not sure  the line can be one (a query put together from pieces): a lead, which a reader of the file has to answer
- *   "direct"  a lead, unless what a stranger sends stands in the call's first argument (`exec("ping " + req.query.host)`): then it is a finding.
- *             "direct-any": in any of its arguments
+ *   "direct"  a lead, unless what a stranger sends stands in the call's first argument as it came (`exec("ping " + req.query.host)`): then it is a finding.
+ *             Where it only picks or decides, or was checked above, it stays a lead (sent.ts). "direct-any": in any of its arguments
+ *
+ * `sure` is for what no check around it could make right. Where one could, the rule is not sure, or says in `doubt` what in the file speaks for it.
  *
  * EVERY PATTERN TAKES TIME IN PROPORTION TO THE TEXT, whatever the text is: it starts at a word, it never puts a repetition inside a repetition, and each
  * stretch it looks along has a length it stops at. Whoever writes a repo would else have a way to stop the check. tests/code-safety-sweep.test.ts runs each
@@ -16,6 +18,9 @@
  */
 import type { ClassId, FileKind, Gain, Reach } from "../types.js";
 import { langOf } from "./lines.js";
+import { literalsOf } from "./literal.js";
+import { inside } from "./near.js";
+import { holdsSent, isSentThere } from "./sent.js";
 
 export const JS = ["TypeScript", "JavaScript", "Vue", "Svelte", "Astro", "HTML", "EJS"] as const;
 export const PY = ["Python"] as const;
@@ -39,6 +44,12 @@ export interface Rule {
   /** A global pattern, where what matters is where it starts; or, for what a pattern cannot say, a function that gives the places. */
   re: RegExp | ((code: string, path: string) => Iterable<number>);
   sure: boolean | "direct" | "direct-any";
+  /** With this anywhere in the file a sure place is only a lead: it can be the very thing that makes it right. */
+  doubt?: RegExp;
+  /** A test talks to itself, with a certificate it made: only a lead there. */
+  notInTests?: boolean;
+  /** Nothing when it stands in a string: a program that speaks of the setting does not make it. */
+  notInText?: boolean;
   /** What the line does, as the start of a finding's words. */
   what: string;
   /** The call's own text, from the match to its closing bracket: it fires only if this is in it, */
@@ -59,22 +70,6 @@ export interface Rule {
 
 /** Where a rule fired: offsets of its match, and whether the place alone proves it. */
 export interface Hit { rule: Rule; at: number; sure: boolean }
-
-// -------------------------------------------------------- what a stranger sends
-
-/** What comes in with a request, in every language read here, as it is written inside a call. */
-const SENT = new RegExp([
-  String.raw`\b(?:req|request|ctx\.request|ctx\.req|c\.req|event\.request)\.(?:query|body|params|param|headers?|cookies|files?|form|args|values|json|GET|POST|COOKIES|FILES|data|url|originalUrl|nextUrl|rawBody|QueryString|Query|Form|Params|RouteValues|getParameter|getHeader|formData|text)\b`,
-  String.raw`\b(?:ctx|context|event)\.(?:query|params|body|queryStringParameters|pathParameters|rawQueryString)\b`,
-  String.raw`\bsearchParams\.get\(`, String.raw`\bparams\[:?["'\w]`, String.raw`\$_(?:GET|POST|REQUEST|COOKIE|FILES)\b`, String.raw`\$request->(?:input|query|get|post|all)\b`, String.raw`php://input`,
-  String.raw`\br\.(?:URL\.(?:Query|Path|RawQuery)|FormValue|PostFormValue|Header\.Get|PathValue)`, String.raw`\bmux\.Vars\(`, String.raw`\bc\.(?:Query|Param|PostForm|DefaultQuery|FormValue|QueryParam)\(`,
-  String.raw`\bgetParameter\(`, String.raw`\bRequest\.(?:Query|Form|QueryString|Params|Headers|Cookies)\b`, String.raw`\blocation\.(?:hash|search|href)\b`,
-].join("|"));
-/** What takes the sting out of it, or decides what it may be. With one of these in the call it is a reader's to judge. */
-const TAMED = /\b(?:parseInt|Number|parseFloat|int|float|uuid|UUID|Atoi|intval|parse_str|encodeURIComponent|escape\w*|sanitize\w*|Sanitize\w*|quote\w*|basename|Base|secure_filename|DOMPurify|purify|shellescape|escapeshellarg|htmlspecialchars|htmlentities|bleach|safeParse|validate\w*|is[A-Z]\w*|allow\w*|ALLOW\w*|safe\w*)\b|[sS]chema\.\w*parse/;
-
-/** Whether what a stranger sends stands in this piece of code as it came. */
-const isSent = (piece: string): boolean => SENT.test(piece) && !TAMED.test(piece);
 
 // ------------------------------------------------------------------ the call
 
@@ -97,7 +92,8 @@ function callAt(code: string, at: number): string {
 /** The first argument of a call, as far as the comma after it. Nothing for an object: which of its fields is the risky one, a reader says. */
 function firstOf(call: string): string {
   const open = call.indexOf("(");
-  if (open < 0) return call;
+  // `include pageFor($x)`: the bracket is another's.
+  if (open < 0 || /^\s{0,9}(?!new\s)\w{1,30}\s{1,9}\w/.test(call.slice(0, open))) return call;
   if (/^\(\s{0,20}\{/.test(call.slice(open, open + 24))) return "";
   let depth = 0;
   for (let i = open; i < call.length; i++) {
@@ -154,6 +150,19 @@ function isLiteralFirst(code: string, at: number): boolean {
   return false;
 }
 
+/** `if (process.env.NODE_ENV !== "production")` over a setting, or in front of it: then it is for the people who write the program. */
+const WORKSHOP = /__main__|\b(?:localhost|127\.0\.0\.1)\b[^\n]{0,200}$|(?:\bif\b|\bunless\b|\bwhen\b|\?)[^\n]{0,120}(?:NODE_ENV|RAILS_ENV|APP_ENV|FLASK_ENV|__DEV__|\bisDev\w{0,12}|\bis_?(?:dev|local|test)\w{0,10}|IsDevelopment|\blocalhost\b|Rails\.env\.(?:dev|test)|\bdevelopment\b)/;
+/** `settings/local.py`, `environments/development.rb`, `src/debug/AndroidManifest.xml`. */
+const WORKSHOP_FILE = /(?:^|[/_.-])(?:dev|development|local|debug)(?:[_.-][^/]*|\/[^/]*)$/i;
+function onlyInTheWorkshop(code: string, at: number): boolean {
+  let from = at;
+  for (let n = 0; n < 4 && from > 0 && at - from < 600; n++) from = code.lastIndexOf("\n", from - 1);
+  return WORKSHOP.test(code.slice(Math.max(0, from, at - 600), at));
+}
+
+/** `test/a.js`, `a.test.ts`, `test_a.py`, `a_test.go`. */
+const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|e2e|fixtures|testdata)\/|[._-](?:test|spec)\.\w{1,5}$|(?:^|\/)test_[^/]*\.py$/i;
+
 /** The most places of one rule that are kept for one file, sure and not sure apart: what proves nothing never crowds out what does. */
 const HITS_MAX = 200;
 
@@ -167,12 +176,19 @@ export function hitsOf(rules: readonly Rule[], path: string, kind: FileKind, cod
   const lang = langOf(path);
   const out: Hit[] = [];
   // Asked once for the file: where nothing that is sent stands anywhere, no call holds it.
-  const anySent = SENT.test(code);
+  const program = kind === "source" || kind === "test";
+  const workshop = WORKSHOP_FILE.test(path);
+  const anySent = holdsSent(code);
+  const test = kind === "test" || TEST_FILE.test(path);
+  let strings: ((at: number) => boolean) | null = null;
+  const inText = (at: number): boolean => (strings ??= inside((literalsOf(path, code) ?? []).map((l) => [l.from, l.to] as const)))(at);
   for (const rule of rules) {
     if (rule.langs ? !rule.langs.includes(lang) : !rule.on?.(path, kind)) continue;
     if (rule.where && !rule.where.test(code)) continue;
     if (rule.whereNot?.test(code)) continue;
     const kept = { sure: 0, open: 0 };
+    // A command of the database inside a program is run by somebody, at some time: a reader says by whom.
+    const doubted = rule.sure !== false && (workshop || (test && rule.notInTests === true) || !!rule.doubt?.test(code) || (rule.cls === "db.rules" && !!rule.langs && lang !== "SQL"));
     let last = -1;
     for (const at of placesOf(rule, path, code)) {
       if (at === last) continue;
@@ -180,11 +196,12 @@ export function hitsOf(rules: readonly Rule[], path: string, kind: FileKind, cod
       const enough = kept.open >= HITS_MAX;
       if (enough && (rule.sure === false || (rule.sure !== true && !anySent))) break;
       const call = rule.needs || rule.unless || typeof rule.sure === "string" ? callAt(code, at) : "";
-      const sure = typeof rule.sure === "boolean" ? rule.sure : anySent && isSent(rule.sure === "direct" ? firstOf(call) : call);
+      const sure = !doubted && (typeof rule.sure === "boolean" ? rule.sure && !(program && onlyInTheWorkshop(code, at)) : anySent && isSentThere(rule.sure === "direct" ? firstOf(call) : call, code, at));
       if (enough && !sure) continue;
       if (rule.needs && !rule.needs.test(call)) continue;
       if (rule.unless?.test(call)) continue;
       if (rule.literalOk && isLiteralFirst(code, at)) continue;
+      if (rule.notInText && inText(at)) continue;
       if (++kept[sure ? "sure" : "open"] > HITS_MAX) { if (sure) break; continue; }
       last = at;
       out.push({ rule, at, sure });

@@ -10,7 +10,7 @@
 import { resolveImport, type Resolver } from "../../project/graph.js";
 import { lineAt, lineStarts } from "../../project/symbolkit.js";
 import type { SecretPlace } from "../../secrets/gitleaks.js";
-import { CLASSES } from "../classes.js";
+import { CLASSES, restsOn } from "../classes.js";
 import { kindOf } from "../ledger.js";
 import { maskedLines, maskText } from "../mask.js";
 import { ALSO_MAX, LEADS_PER_FILE, type ClassId, type Fact, type Gain, type Lead, type NewFinding, type SafetyFile } from "../types.js";
@@ -22,7 +22,7 @@ import { readBy } from "./parsers.js";
 import { hitsOf, type Hit } from "./rule.js";
 import { baitFinding, findingOf, keyFindings, keyInName, looksLive, ROTATE, secretFileFinding } from "./say.js";
 import { safetySecrets } from "./secrets.js";
-import { factsIn, factsOfClass, guardsSomething, isMinified, isWrittenByTool, usesNetwork } from "./signs.js";
+import { factsIn, guardsSomething, isMinified, isWrittenByTool, usesNetwork } from "./signs.js";
 import { SINKS } from "./sinks.js";
 import { TRUST } from "./trust.js";
 
@@ -146,11 +146,12 @@ export function sweepFile(f: Pick<SafetyFile, "path" | "kind" | "blobSha">, text
     for (const { s, ordinal } of secrets) found.push(...keyFindings(s, ordinal, f, looksLive(s, text)));
   }
   for (const s of keyInName(f)) found.push(s);
-  const planted = bait.map((b) => ({ rule: b.rule as string, line: b.line, hidden: b.hidden }));
-  if (x.odd) planted.unshift({ rule: "bait.nul", line: 1, hidden: false });
-  const plantedRows = [...new Map(planted.map((b) => [`${b.rule}:${b.line}`, b])).values()];
+  const planted = bait.map((b) => ({ rule: b.rule as string, line: b.line, hidden: b.hidden, sure: b.sure }));
+  if (x.odd) planted.unshift({ rule: "bait.nul", line: 1, hidden: false, sure: true });
+  const plantedRows = [...new Map([...planted].sort((a, b) => Number(a.sure) - Number(b.sure)).map((b) => [`${b.rule}:${b.line}`, b])).values()].sort((a, b) => a.line - b.line);
+  const plantedSure = plantedRows.filter((b) => b.sure);
   const count = new Map<string, number>();
-  for (const b of plantedRows.slice(0, BAIT_ROWS)) { const n = count.get(b.rule) ?? 0; count.set(b.rule, n + 1); found.push(baitFinding(b, n, f)); }
+  for (const b of plantedSure.slice(0, BAIT_ROWS)) { const n = count.get(b.rule) ?? 0; count.set(b.rule, n + 1); found.push(baitFinding(b, n, f)); }
 
   const symbols = read.symbols.filter((s) => s.kind === "function" || s.kind === "method" || s.kind === "component");
   const aside = f.kind === "test" && !doors.length;
@@ -168,23 +169,25 @@ export function sweepFile(f: Pick<SafetyFile, "path" | "kind" | "blobSha">, text
   const all: Array<{ lead: Lead; weight: number }> = [
     ...places.map((p) => ({ lead: { id: `${p.hit.rule.id}:${p.line}`, rule: p.hit.rule.id, cls: p.hit.rule.cls, line: p.line, sure: p.hit.sure }, weight: weigh(p) })),
     ...open.map((d) => ({ lead: { id: `${d.rule}:${d.line}`, rule: d.rule, cls: DOOR[d.rule].cls, line: d.line, sure: false }, weight: 12 })),
+    // Words that may only be quoted: a reader says whether they are meant for him.
+    ...(program ? plantedRows.filter((b) => !b.sure).slice(0, BAIT_ROWS) : []).map((b) => ({ lead: { id: `${b.rule}:${b.line}`, rule: b.rule, cls: "ai.planted" as const, line: b.line, sure: false }, weight: 1 })),
   ];
   const kept = all.sort((a, b) => b.weight - a.weight || a.lead.line - b.lead.line).slice(0, LEADS_PER_FILE).map((y) => y.lead).sort((a, b) => a.line - b.line || (a.id < b.id ? -1 : 1));
 
   // -------------------------------------------------------------- the rest
   const imports = [...new Set(read.imports.flatMap((i) => resolveImport(x.resolver, i, f.path, lang)))].slice(0, IMPORTS_MAX);
-  const facts = new Set<Fact>(program && f.kind !== "test" ? factsIn(f.path, f.kind, code) : []);
-  if (program && f.kind !== "test" && doors.some((e) => e.kind !== "cli" && e.kind !== "cron")) facts.add("web");
+  const facts = new Set<Fact>(program ? factsIn(f.path, f.kind, code) : []);
+  if (program && doors.some((e) => e.kind !== "cli" && e.kind !== "cron")) facts.add("web");
   // A class whose rule has fired is one that applies, in a test too, and also where the place had no room among the leads.
-  for (const { lead } of all) for (const fact of factsOfClass(lead.cls)) facts.add(fact);
+  for (const { lead } of all) for (const fact of restsOn(lead.cls)) facts.add(fact);
 
   const one = once(found);
   return {
     leads: kept, found: one.found, entries, imports, facts: [...facts],
-    hot: planted.length > 0 || (program && f.kind !== "test" && guardsSomething(f.path, code)),
+    hot: plantedSure.length > 0 || (program && f.kind !== "test" && guardsSomething(f.path, code)),
     warm: program && usesNetwork(f.path, code),
     minified, header: isWrittenByTool(text), late: skipped > 0,
-    cut: all.length - kept.length + one.over + Math.max(0, plantedRows.length - BAIT_ROWS) + more + skipped,
+    cut: all.length - kept.length + one.over + Math.max(0, plantedSure.length - BAIT_ROWS) + more + skipped,
   };
 }
 

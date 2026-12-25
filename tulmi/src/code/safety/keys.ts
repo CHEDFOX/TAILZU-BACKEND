@@ -4,8 +4,9 @@
  *   keyOf(finding, text)      finds the value again, in memory. It is in no table and no state, and must not get into a log or an error either
  *   takeOut(path, text, key)  the text with the literal read from the environment, and the name of the setting; or why code cannot do it
  *   keySeen(...)              whether a value is out of the branch, which takes the value and every file of it: not whole, not in pieces, not written another way
+ *   fileSeen(...)             the same for all that stood in a file of settings that is gone: under another name it is as open as it was
  *
- * Only a whole string literal of JavaScript, TypeScript or Python is replaced, where a value may stand. Everything else is the person's: a wrong guess here
+ * Only a whole string literal of JavaScript, TypeScript or Python is replaced, where a value may stand, and of the first two only in a file that is proven to run under Node. Everything else is the person's: a wrong guess here
  * is a program that does not start, or a key sent to every visitor. The new line stops with a clear message when the setting is missing, so that nobody runs on without knowing.
  *
  * Pure.
@@ -59,6 +60,17 @@ export function keyOf(f: Pick<SafetyFinding, "fp" | "path" | "line" | "rule">, t
 const joined = (text: string): string => text.replace(/(["'`])\s{0,200}(?:[+.]\s{0,200}|\\\n\s{0,200})?[bBrRuUfF]{0,2}["'`]/g, "");
 const listed = (text: string): string => text.replace(/(["'`])\s{0,200},\s{0,200}["'`]/g, "");
 
+const CODE = String.raw`(?:0x[0-9a-fA-F]{2}|\d{2,3})`;
+const CODES = new RegExp(`(?:\\b(?:String\\s{0,9}\\.\\s{0,9})?fromCharCode\\s{0,9}\\(\\s{0,9})?(?<![\\w.])(${CODE}(?:\\s{0,9},\\s{0,9}${CODE}){2,})(?![\\w.])\\s{0,9},?\\s{0,9}(\\))?`, "g");
+const letter = (n: number): string => (n > 31 && n < 127 ? String.fromCharCode(n) : "\u0000");
+/** The text with what is written as numbers of letters written as letters: `%73`, `\x73`, `\u0073`, `chr(115)`, `[115, 107, ...]`. */
+function spelled(text: string): string {
+  if (!/%[0-9a-fA-F]{2}|\\[xu]|chr\(|,\s{0,9}(?:0x|\d{2})/.test(text)) return text;
+  return text.replace(/%([0-9a-fA-F]{2})|\\x([0-9a-fA-F]{2})|\\u\{?(?:00)?([0-9a-fA-F]{2})\}?/g, (_m, a?: string, b?: string, d?: string) => letter(Number.parseInt((a ?? b ?? d)!, 16)))
+    .replace(/\bchr\(\s{0,9}(\d{2,3})\s{0,9}\)/g, (_m, n: string) => `"${letter(Number(n))}"`)
+    .replace(CODES, (_m, list: string) => `"${list.split(",").map((n) => letter(Number(n))).join("")}"`);
+}
+
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A value that is a word like others counts only where it is a value: "sunflower" may be a flower somewhere else. */
 const WORDLIKE = /^(?:[a-z]+|[A-Z]?[a-z]+\d{0,4}|[A-Z_]+)$/;
@@ -67,7 +79,8 @@ const WORDLIKE = /^(?:[a-z]+|[A-Z]?[a-z]+\d{0,4}|[A-Z_]+)$/;
 export function holdsKey(text: string, value: string): boolean {
   const whole = value.trim();
   if (whole.length < 3) return false;
-  const all = [text, joined(text), listed(text)];
+  const plain = spelled(text);
+  const all = [text, joined(text), listed(text), ...(plain === text ? [] : [plain, joined(plain), listed(plain)])];
   if (WORDLIKE.test(whole)) { const re = new RegExp(`(?:["'\`]|[=:]\\s{0,8})${escaped(whole)}(?![\\w-])`); return all.some((t) => t.includes(whole) && re.test(t)); }
   const b = Buffer.from(whole, "utf8");
   const other = whole.length < 8 ? [] : [b.toString("base64").replace(/=+$/, ""), b.toString("base64url"), b.toString("hex"), b.toString("hex").toUpperCase(), [...whole].reverse().join(""), encodeURIComponent(whole)];
@@ -122,6 +135,36 @@ export async function keySeen(
   return rest?.all ? { state: "gone" } : { state: "unknown" };
 }
 
+/** What a file of settings says that is no secret, whoever says it. A name that speaks of one makes it one. */
+const HARMLESS = /^(?:true|false|on|off|yes|no|none|null|\d{1,5}|development|production|test|testing|staging|local|localhost|info|debug|warn|error|utf-?8|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?\/?)$/i;
+const SPEAKS = /pass|pwd|secret|key|token|pin\b|auth|cred|salt/i;
+/** Values that are looked for in every file, the longest first; the others only in what the branch wrote. */
+const VALUES_SOUGHT = 4;
+/** The values a file of settings holds, line by line: after a `=` or a `:`, or the whole line, as in a key of many lines. */
+function valuesIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const line of text.split(/\r?\n|\\n/)) {
+    const l = line.trim();
+    if (!l || /^(?:#|\/\/|-{5})/.test(l)) continue;
+    const m = /^(?:export\s+)?["']?([\w.-]{1,100})["']?\s{0,9}[=:]\s{0,9}(.*)$/.exec(l);
+    const value = (m ? m[2]! : l).replace(/,$/, "").trim().replace(/^(["'`])(.*?)\1?$/, "$2");
+    if (value.length >= 3 && /[\w]/.test(value) && !(HARMLESS.test(value) && !SPEAKS.test(m?.[1] ?? ""))) out.add(value);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+/** Whether something that stood in a file is still on the branch. `texts`: the files the branch wrote. */
+export async function fileSeen(text: string | null, texts: ReadonlyMap<string, string>, search?: KeySearch): Promise<KeySeen> {
+  if (text === null) return { state: "unknown" };
+  const values = valuesIn(text);
+  for (const [path, t] of texts) if (values.some((v) => holdsKey(t, v))) return { state: "here", path };
+  for (const v of values.slice(0, VALUES_SOUGHT)) {
+    const rest = await search?.(v);
+    if (rest?.at) return { state: "here", path: rest.at };
+    if (!rest?.all) return { state: "unknown" };
+  }
+  return { state: "gone" };
+}
+
 // ------------------------------------------------------------- taking it out
 
 export type TakenOut = { text: string; name: string } | { cannot: string };
@@ -132,8 +175,6 @@ const BROWSER = /^[ \t]{0,20}["']use client["']|\bimport\.meta\.env\b|(?<![\w.])
 const PAGE_LIB = /(?:\bfrom|\brequire\s?\(|\bimport\s?\(?)\s?["'](?:react|preact|vue|svelte|solid-js|lit|jquery|vite|pinia|vuex|zustand|expo|htm|alpinejs|ember|next\/(?:link|image|router|navigation|head|dynamic|script)|(?:react|preact|vue|svelte|vite|expo)-[\w-]+|@(?:angular|vue|vitejs|sveltejs|react-native|expo|remix-run\/react|tanstack|testing-library)[\w/-]*|(?:react|preact|vue|svelte|vite|solid-js|lit)\/[\w/-]+)["']/;
 /** Folders whose files go to the visitor as they are. */
 const PAGE_DIR = /(?:^|\/)(?:public|static|assets|www|browser|client|frontend|webapp)\//i;
-/** What runs on a server for certain: it reads settings already, or takes in what no page has. */
-const SERVER = /\bprocess\.env\b|\bmodule\.exports\b|\b(?:from|require\s?\()\s?["'](?:node:[\w/]+|fs|path|http|https|crypto|child_process|os|net|express|fastify|koa|hono|pg|mysql2?|mongoose|mongodb|ioredis|redis|bullmq|nodemailer|jsonwebtoken|next\/(?:server|headers)|server-only|@(?:nestjs|prisma|fastify|hapi)\/[\w-]+)["']/;
 
 /** SETTING_NAME from the name a value is given to, or from what kind of key it is. */
 function settingName(before: string, kind: string): { name: string; said: boolean } {
@@ -190,8 +231,10 @@ function withOs(path: string, text: string, first: number): string | null {
 
 const PAGE = "This code runs in the visitor's browser, where no key is safe. The call has to go through your server.";
 
-/** What is known around the file: the names other keys were given in this fix, the settings the project has already, and whether it builds pages. */
-export interface Around { taken: ReadonlyMap<string, string>; used?: ReadonlySet<string>; pages?: boolean }
+/** What is known around the file: the names other keys were given in this fix, the settings the project has already, and whether it is proven to run on a server (serves.ts). */
+export interface Around { taken: ReadonlyMap<string, string>; used?: ReadonlySet<string>; onNode: boolean }
+/** Whether a file of JavaScript goes to a visitor, by what it is made with or where it lies. */
+export const isPage = (path: string, text: string): boolean => /x$/.test(extOf(path)) || PAGE_DIR.test(path) || BROWSER.test(text) || PAGE_LIB.test(text);
 
 /** The names of settings a text reads or lists. */
 export function settingsIn(path: string, text: string): string[] {
@@ -204,8 +247,8 @@ export function takeOut(path: string, text: string, key: Key, around: Around): T
   const lang = languageOf(path);
   const ext = extOf(path);
   if (!["TypeScript", "JavaScript", "Python"].includes(lang) || !["ts", "mts", "cts", "tsx", "js", "mjs", "cjs", "jsx", "py"].includes(ext)) return { cannot: "This kind of file can't read a setting by itself." };
-  if (lang !== "Python" && (/x$/.test(ext) || PAGE_DIR.test(path) || BROWSER.test(text) || PAGE_LIB.test(text))) return { cannot: PAGE };
-  if (lang !== "Python" && around.pages && !SERVER.test(text)) return { cannot: "I couldn't tell whether this code runs on your server or in the visitor's browser, where no key is safe." };
+  if (lang !== "Python" && isPage(path, text)) return { cannot: PAGE };
+  if (lang !== "Python" && !around.onNode) return { cannot: "I couldn't tell for sure that this code runs on your server. In a visitor's browser no key is safe." };
   if (/\bDeno\.|\baddEventListener\(\s{0,9}["']fetch|\bfetch\s{0,9}\(\s{0,9}\w{1,40}\s{0,9}:?[^)\n]{0,80},\s{0,9}env\b/.test(text)) return { cannot: "This code gets its settings in another way than I can write here." };
 
   const lineStart = (i: number): number => Math.max(text.lastIndexOf("\n", i - 1) + 1, i - BEFORE);

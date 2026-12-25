@@ -4,6 +4,7 @@
  *
  * GitHub is tests/github-fake.ts. The job routes are a stand-in that makes a job as the real one does (code/safety/seed.ts) and moves it only when told.
  */
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 
@@ -44,7 +45,7 @@ const MIN = 60_000;
 const FILES = { "src/orders/read.ts": Array.from({ length: 60 }, (_, i) => `const line${i + 1} = ${i};`).join("\n"), "src/pay.ts": "export const pay = 1;\n", "README.md": "# shop" };
 
 const finding = (path: string, line: number, o: Partial<NewFinding> = {}): NewFinding => ({
-  fp: `fp-marker-${path}-${line}`, cls: "auth.object", severity: "now", confidence: "confirmed", reach: "anyone", gain: "others_data", path, line, lineTo: line, blobSha: "", spanHash: "span-marker",
+  fp: `f9a4be7f${createHash("sha256").update(`${path}:${line}`).digest("hex").slice(0, 24)}`, cls: "auth.object", severity: "now", confidence: "confirmed", reach: "anyone", gain: "others_data", path, line, lineTo: line, blobSha: "", spanHash: "span-marker",
   title: `Someone else's data can be reached in ${path.split("/").pop()}`, how: "They change the number.", impact: "Every order.", evidence: "Nothing compares the owner.", fix: "Look it up by owner.", must: "Only owners.",
   trail: [], touches: [path], by: "model", finder: "finder-model/one", judge: "judge-model/two", who: "xode", steps: [], ...o,
 });
@@ -128,6 +129,11 @@ async function rig(o: { files?: Record<string, string>; private?: boolean; empty
   return { fake, repo, code, store, safety, project, jobs, made, next, call, P, ended, threads, model, app };
 }
 type Rig = Awaited<ReturnType<typeof rig>>;
+/** The first step of a fix, as its job takes it: its picks are worked on from here (fix.ts). */
+const begins = async (r: Rig, id: string): Promise<void> => {
+  const { was: _w, ...cursor } = (await r.safety.run(id))!.cursor;
+  await r.safety.patchRun(id, { cursor });
+};
 const start = async (r: Rig) => (await r.call("POST", r.P)).body as { run: string; jobId: string };
 
 describe("who gets in", () => {
@@ -402,6 +408,7 @@ describe("a check whose job died", () => {
     const r = await rig();
     const run = await r.ended();
     const { body } = await r.call("POST", `/safety/${run.id}/fix`, { v: 2, picks: [1, 2] });
+    await begins(r, run.id);
     await r.safety.patchFinding(run.id, 1, { status: "closed", closure: { state: "closed", how: "model", sha: "d".repeat(40), why: "", at: 1 } });
     Object.assign(r.jobs.get(body.jobId)!, { state: "failed", reason: "out of retries" });
     const page = (await r.call("GET", `/safety/${run.id}`)).body;
@@ -466,7 +473,7 @@ describe("merged", () => {
     await r.safety.patchRun(run.id, { status: "checked", fixBranch: "tailzu/project-upkeep-1a2b", fixJobId: NOBODY });
     await r.safety.patchFinding(run.id, 1, { status: "closed", closure: { state: "closed", how: "model", sha, why: "", at: 1 } });
     await r.safety.patchFinding(run.id, 2, { status: "closed", closure: { state: "closed", how: "rule", sha: "e".repeat(40), why: "", at: 1 } });
-    const pull = vi.spyOn(github, "getPull").mockResolvedValue({ headSha: sha } as never);
+    const pull = vi.spyOn(github, "getPull").mockResolvedValue({ state: "merged", headSha: sha } as never);
     try {
       const page = (await r.call("GET", `/safety/${run.id}`)).body;
       expect(page.groups.flatMap((g: any) => g.rows).map((x: any) => [x.status, x.statusWords])).toEqual([["merged", "Merged."], ["merged_changed", "Merged, but it changed after I checked."]]);
@@ -511,7 +518,7 @@ describe("nothing of ours leaves", () => {
     for (const g of got) {
       expect(g.status).toBe(200);
       walk(g.body, "");
-      expect(g.text).not.toMatch(/-model\/|fp-marker|span-marker|4321|[$₹]/);
+      expect(g.text).not.toMatch(/-model\/|f9a4be7f|span-marker|4321|[$₹]/);
     }
   });
 });

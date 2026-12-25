@@ -12,14 +12,15 @@
  * Pure: rows in, rows changed in place, no I/O.
  */
 import { createHash } from "node:crypto";
-import { CLASSES, classesOf, lensesOf, lensOf } from "./classes.js";
+import { CLASSES, lensesOf, lensOf } from "./classes.js";
 import { kindOf, settleKind, vendorRoots } from "./kinds.js";
+import { testPlace } from "./kindText.js";
 import {
   CLASS_IDS, GAPS_MAX, WHOLE_CLASSES,
   type Cell, type ClassId, type Counts, type EntryPoint, type FileKind, type Gap, type GapCode, type LensId, type LensMark, type ProjectFacts, type SafetyFile, type SafetyFinding, type SafetyRun, type UnreadCode,
 } from "./types.js";
 
-export { kindOf, settleFacts, settleKind } from "./kinds.js";
+export { kindIn, kindOf, settleFacts, settleKind } from "./kinds.js";
 
 declare module "./types.js" {
   interface LensMark {
@@ -119,12 +120,16 @@ const late = (f: SafetyFile): boolean => f.leads.some((l) => l.rule === LATE.rul
 
 const complete = (m: LensMark): boolean => m.done.length >= m.need;
 
+/** A place a rule pointed at for a reader, and that no reader has answered for. */
+const waits = (f: SafetyFile, cls: ClassId): boolean => f.leads.some((l) => l.cls === cls && !l.sure && (l.ruling === undefined || l.ruling === "unruled"));
+
 /** The state of one class in one file. */
 export function cellOf(f: SafetyFile, cls: ClassId): Cell {
   if (WHOLE.has(cls)) return { state: "na", why: "whole_project" };
-  const na = f.na[cls];
-  if (na) return { state: "na", why: na };
   const c = CLASSES[cls];
+  const na = f.na[cls];
+  // A risky line is not taken away by what kind of file it stands in: with nobody to answer for it, it was not looked at.
+  if (na) return c.lenses.length && waits(f, cls) ? { state: "gap", why: "unsure" } : { state: "na", why: na };
   const noText = f.unread !== null && NO_TEXT.has(f.unread);
 
   if (c.method === "rule") {
@@ -140,7 +145,7 @@ export function cellOf(f: SafetyFile, cls: ClassId): Cell {
 
   if (f.unread) return { state: "gap", why: f.unread };
   const lens = lensOf(cls, f.kind);
-  if (!lens) return { state: "na", why: "kind" };
+  if (!lens) return waits(f, cls) ? { state: "gap", why: "unsure" } : { state: "na", why: "kind" };
   const m = f.lens[lens];
   if (!m) return { state: "open" };
   if (!complete(m)) return m.gap ? { state: "gap", why: m.gap } : { state: "open" };
@@ -368,14 +373,16 @@ export function plan(files: SafetyFile[], facts: ProjectFacts, o: { focus: Reado
     f.na = {};
     for (const c of FILE_CLASSES) {
       const why = CLASSES[c].na(f.kind, facts, f.path);
-      if (why) f.na[c] = why;
+      // What a rule saw in it is there, whatever the project is thought to have. In a kind no lens of the class reads it stays with its reason, and is a gap (cellOf).
+      if (why && !(READ_KINDS.has(f.kind) && lensOf(c, f.kind) && f.leads.some((l) => l.cls === c && !l.sure))) f.na[c] = why;
     }
+    const asked = (l: LensId): ClassId[] => FILE_CLASSES.filter((c) => lensOf(c, f.kind) === l && !f.na[c]);
 
     const readable = READ_KINDS.has(f.kind) && !f.unread;
     if (!readable) { f.heat = 0; f.lens = {}; continue; }
     const program = f.kind === "source" || f.kind === "markup" || f.kind === "sql";
     const hot = f.entries.length > 0 || o.focus.has(f.path) || (near.has(f.path) && hasSink(f)) || f.leads.some((l) => l.cls === "ai.planted")
-      || (program && pathWords(f.path).some((w) => HOT_WORDS.has(w)));
+      || (program && !testPlace(f.path) && pathWords(f.path).some((w) => HOT_WORDS.has(w)));
     if (hot) f.heat = 2;
     else if (f.leads.length && f.heat === 0) f.heat = 1;
 
@@ -383,12 +390,12 @@ export function plan(files: SafetyFile[], facts: ProjectFacts, o: { focus: Reado
     const need = f.blobSha === EMPTY_BLOB ? 0 : windowsOf(f.size);
     const lens: SafetyFile["lens"] = {};
     for (const l of lensesOf(f.kind)) {
-      if (!classesOf(l, f.kind, facts, f.path).length) continue;
+      if (!asked(l).length) continue;
       const had = f.lens[l];
       lens[l] = had && had.need === need
         ? { ...had, ...(had.done.length ? {} : { depth: f.heat === 2 ? "close" : "once" }) }
         : { need, done: [], depth: f.heat === 2 ? "close" : "once", tries: 0 };
-      const late = lens[l]!.done.length ? classesOf(l, f.kind, facts, f.path).filter((c) => before[c] && !f.na[c]) : [];
+      const late = lens[l]!.done.length ? asked(l).filter((c) => before[c]) : [];
       if (late.length) settle(lens[l]!, { ...lens[l]!.unsure, ...Object.fromEntries(late.map((c) => [c, "again" as const])) }, lens[l]!.done);
     }
     f.lens = lens;
@@ -398,9 +405,12 @@ export function plan(files: SafetyFile[], facts: ProjectFacts, o: { focus: Reado
 /** Folders of things shown or tried, not run. */
 const ASIDE_DIR = /(?:^|\/)(?:examples?|samples?|demos?|fixtures?|__fixtures__|testdata|__mocks__|mocks?|playground)\//i;
 
-/** Test, example and fixture files, by path: a finding there is one step lower (classes.ts severityOf `aside`), except a secret, and never one that holds a door or that the program imports. */
+/**
+ * Test, example and fixture files: a finding there is one step lower (classes.ts severityOf `aside`), except a secret, and never one that holds a door or that the program imports.
+ * One that was read as a program for a risky line in it is still a test when it lies where only tests do; `app/Services/SpeedTest.php` does not.
+ */
 export function asideOf(files: readonly SafetyFile[]): ReadonlySet<string> {
-  const byName = (f: SafetyFile): boolean => f.kind === "test" || ASIDE_DIR.test(f.path);
+  const byName = (f: SafetyFile): boolean => f.kind === "test" || testPlace(f.path) || ASIDE_DIR.test(f.path);
   const out = new Set(files.filter((f) => byName(f) && !f.entries.length).map((f) => f.path));
   for (const f of files) if (!byName(f)) for (const to of f.imports) out.delete(to);
   return out;

@@ -10,7 +10,7 @@ import { fillPack, nextPacks, type Pack, type PlannedPack } from "../src/code/sa
 import { placeOf } from "../src/code/safety/place.js";
 import { ChainReply, CLAIMS_MAX, HuntReply, RecheckReply, RefuteReply, type Claim } from "../src/code/safety/replies.js";
 import { CLASS_ROWS_MAX, FINDINGS_MAX, RULE_FINDINGS_MAX, type LensId, type NewFinding, type SafetyFinding } from "../src/code/safety/types.js";
-import { cleaner, givesOrders, literalsOn } from "../src/code/safety/clean.js";
+import { cleaner, givesOrders, literalsOn, saidOf } from "../src/code/safety/clean.js";
 import { claim, honest, project, run, SEARCH, shop, type FileSpec } from "./code-safety-packs.js";
 
 const key = "sk_" + "live_" + "4eC39HqLyjWDarjtT1zdp7dc";
@@ -503,10 +503,55 @@ describe("a claim", () => {
     expect(asFinding(claim({ cls: "secret.code", n: n(p.pack, "src/auth.ts"), line: 2, quote: 'const stripe = pay("[secret]")' }), y)).toMatchObject({ dropped: expect.stringMatching(/rules/) });
   });
 
+  it("of a password that is covered on a guess, and that no rule reports, is kept too", () => {
+    const t = shop();
+    const word = ["Tr1cky", "word9"].join("-");
+    t.texts.set("src/auth.ts", `// Password for staging: ${word}\nexport const a = 1;\nexport const b = 2;\nexport const c = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];\n`);
+    const p = packOf(t, "access");
+    expect(p.pack.views!.get("src/auth.ts")).toContain("staging: [secret]");
+    const f = asFinding(claim({ cls: "secret.code", n: n(p.pack, "src/auth.ts"), line: 1, quote: "Password for staging: [secret]" }), { ...x, pack: p.pack, texts: t.texts });
+    expect(f).toMatchObject({ cls: "secret.code", line: 1, spanHash: "" });
+    expect(JSON.stringify(f)).not.toContain(word);
+  });
+
   it("knows what is written out on a line, in code and in settings", () => {
     expect(literalsOn("a.ts", ['f("abcdef", "abc", "two words here", \'ghijkl\')'])).toEqual(["abcdef", "ghijkl"]);
     expect(literalsOn("a.yml", ["  password: summerdays # x"])).toEqual(["summerdays"]);
     expect(literalsOn("a.ts", [`f("it's", 'one"two"', "three\\"four", 'open1`])).toEqual(['three\\"four', 'one"two"']);
+  });
+
+  // ---- what a model says again of a value
+
+  const odd = ["Zr7", "vQm2", "Kx9"].join("");
+  const weak = ["vel", "vet", "42", "moon"].join("");
+  const SAYS = (v: string): string[] => [`The password ${v} stands in the code.`, `Whoever reads it signs in with "${v}".`, `It is root:${v}@tcp, for all to see.`, `They use ${v}, and then ${v}.`];
+
+  it("does not say a value of the cited lines again, however it stood there and however it is said", () => {
+    for (const v of [odd, weak]) for (const [path, line] of [
+      ["db.go", `\treturn sql.Open("mysql", "root:${v}@tcp(db.internal:3306)/shop")`],
+      ["a.ts", `const db = "Server=db;User=sa;Password=${v};"`],
+      ["a.ts", "const url = `postgres://${user}:" + v + "@${host}/db`"],
+      ["Cfg.java", `    @Value("\${db.password:${v}}")`],
+      ["Dockerfile", `ENV DB_PASSWORD ${v}`],
+      ["run.sh", `redis-server --requirepass ${v}`],
+      ["seed.sql", `insert into users (name, password) values ('admin', '${v}');`],
+    ] as const) for (const said of SAYS(v)) expect(cleaner({ path, line: 1, lines: [line], spare: () => false }).line(said, 700), `${path} ${said.replace(v, "@@")}`).not.toContain(v);
+  });
+
+  it("nor one of another file it was shown, in any sentence that is kept", () => {
+    const texts = new Map([["db.go", `x("root:${weak}@tcp(db)")`], ["b.ts", "s3Client.send(new Put2Command(b));\nconst s3Client = 1;\nexport const oauth2Url = 2;"]]);
+    for (const said of SAYS(weak)) {
+      expect(saidOf(texts).line(said, 700)).not.toContain(weak);
+      expect(cleaner({ path: "b.ts", line: 1, lines: ["s3Client.send(new Put2Command(b));"], spare: () => false, texts }).line(said, 700)).not.toContain(weak);
+    }
+    // Names stay, or the sentence is of no use.
+    for (const said of ["s3Client sends what Put2Command holds to oauth2Url.", "getUserV2 in src/a1b/list22x.ts is never called."]) expect(saidOf(texts).line(said, 700)).toBe(said);
+  });
+
+  it("and with no file at hand not what nobody writes as a word", () => {
+    for (const said of SAYS(odd)) expect(saidOf(new Map()).line(said, 700)).not.toContain(odd);
+    const plain = "OrderServiceV2Impl reads the token of the session, and the password is compared with bcrypt in checkUser2.";
+    expect(saidOf(new Map()).line(plain, 700)).toBe(plain);
   });
 
   it("and is quick about it however the line is written", () => {

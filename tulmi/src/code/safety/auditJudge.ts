@@ -15,6 +15,7 @@ import { withGaps, type Desk } from "./auditDesk.js";
 import { asNew } from "./auditKeep.js";
 import { apart, guardHolds, judged, placesHeld, type Opinion } from "./gates.js";
 import { countsOf, gapsOf, giveUp, openCells, reopen } from "./ledger.js";
+import { packed, unpacked } from "./numbers.js";
 import { showFiles } from "./pack.js";
 import { ALSO_MAX, FINDINGS_MAX, type SafetyFile, type SafetyFinding, type SafetyRun, type Severity } from "./types.js";
 import { CAPPED, coverageWords, foundWords, modelsDown, moneyOut, NO_CODE, setAsideWords } from "./words.js";
@@ -22,14 +23,14 @@ import { CAPPED, coverageWords, foundWords, modelsDown, moneyOut, NO_CODE, setAs
 const WAVE = 4;
 const DOWNS = 3;
 const REST_MS = 10_000;
-/** The most calls that judge in one job: two for each finding there can be, and half as many that nobody answers. */
-const JUDGE_MAX = 3 * FINDINGS_MAX;
+/** The most calls that judge in one job, for so many findings: two for each, half as many that nobody answers, and room for a few. */
+export const judgesMax = (n: number): number => 40 + 3 * Math.min(n, FINDINGS_MAX);
 const ORDER: Record<Severity, number> = { now: 0, soon: 1, worth: 2, know: 3 };
 
 // ------------------------------------------------------------------ refute
 
 const toJudge = (d: Desk, list: readonly SafetyFinding[]): SafetyFinding[] => {
-  const done = new Set(d.run.cursor.judged ?? []);
+  const done = new Set(unpacked(d.run.cursor.judged));
   return list.filter((f) => f.by === "model" && f.status === "open" && !done.has(f.no)).sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || a.no - b.no);
 };
 
@@ -39,6 +40,7 @@ export async function refute(d: Desk): Promise<void> {
   const todo = toJudge(d, await d.store.findings(d.run.id));
   const nearFor = (f: SafetyFinding): string[] => nearOf(ties, [...new Set([f.path, ...f.trail.map((t) => t.path)])]);
   if (!todo.length) return d.patch({ stage: "settle" });
+  const most = judgesMax(todo.length + unpacked(d.run.cursor.judged).length);
   const batch = todo.slice(0, WAVE * 10);
   const { texts } = await d.texts(batch.flatMap((f) => [f.path, ...f.trail.map((t) => t.path), ...f.also.map((p) => p.replace(/:\d+$/, "")), ...nearFor(f)]));
 
@@ -66,7 +68,7 @@ export async function refute(d: Desk): Promise<void> {
   let queue = batch;
   while (queue.length && !d.over()) {
     const wide = Math.min(WAVE, Math.floor((await d.money()).left / RESERVE("refute")));
-    if (wide < 1 || d.calls().judge >= JUDGE_MAX) return d.patch({ stage: "settle" });
+    if (wide < 1 || d.calls().judge >= most) return d.patch({ stage: "settle" });
     const wave = queue.slice(0, wide);
     const got = await d.wave(wave, judge);
     for (const { f, said, how } of got) {
@@ -85,7 +87,7 @@ export async function refute(d: Desk): Promise<void> {
     }
     const looked = got.filter((g) => g.how === "ok").map((g) => g.f.no);
     const silent = looked.length || got.some((g) => g.how === "money") ? 0 : (d.run.cursor.downWaves ?? 0) + 1;
-    await d.patch(d.cursor({ judged: [...new Set([...(d.run.cursor.judged ?? []), ...looked])], downWaves: silent, calls: d.calls({ judge: got.reduce((n, g) => n + g.calls, 0) }) }));
+    await d.patch(d.cursor({ judged: packed([...unpacked(d.run.cursor.judged), ...looked]), downWaves: silent, calls: d.calls({ judge: got.reduce((n, g) => n + g.calls, 0) }) }));
     if (got.some((g) => g.how === "money") || silent >= DOWNS) return d.patch({ stage: "settle" });
     if (silent) await d.r.deps.sleep(REST_MS * silent);
     // The ones nobody answered about go to the back, so that they do not hold up the rest.

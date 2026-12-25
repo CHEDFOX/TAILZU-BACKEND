@@ -10,7 +10,8 @@
  *                                        code; then, on a public repo, the change is not published. It happens BEFORE the checks, so what is committed is what they saw
  *
  * No list of words has every way to say it: "anyone signed in could read other people's items" has none that is loud. So on a PUBLIC repo no new comment is published at all, but
- * for the ones a tool reads and the ones of a license: code takes them out, whatever they say.
+ * for the ones a tool reads and the ones of a license: code takes them out, whatever they say. And a sentence of that kind counts there wherever it stands: in a file that is all
+ * sentences (a changelog, a readme) and in a new text of the code (`spills`). It is asked to be reworded like a name is; what is left goes out of the first by code, and is not published in the second.
  *
  *   stepLoud(r, tag, spec)               the same for a step's files and commands, which GitHub's computers get from a branch of the repo
  *
@@ -22,10 +23,11 @@ import type { AgentState } from "../agent/types.js";
 import { fingerprintOf } from "../policy.js";
 import { isLockfile, languageOf } from "../project/lang.js";
 import { fence } from "../work/model.js";
+import { diffOf } from "./changed.js";
 import { publicNow, readerFor } from "./read.js";
 import { codeOf, langOf, said as words } from "./shape.js";
 import { commentsOf } from "./sweep/lines.js";
-import { FIX_TASK } from "./words.js";
+import { FIX_TASK, READ_FIRST } from "./words.js";
 
 // ------------------------------------------------------------ the fixed words
 
@@ -53,7 +55,7 @@ export const quietBody = (s: AgentState, jobId: string): string => {
   return [
     `${quietTitle}.`, "", ...(files ? [`Files changed: ${files}`, ""] : []),
     ...(checks.length ? ["## Checks", "", ...checks.map((c) => `- ${c}`)] : ["The project's own checks were not run. Run them before merging."]),
-    "", "Details are in X0 Bot.", "", "---", `Made by X0 Bot (job \`${jobId.slice(0, 8)}\`). It is a draft until the checks are green and you say it is ready.`,
+    "", "Details are in X0 Bot.", "", "---", `Made by X0 Bot (job \`${jobId.slice(0, 8)}\`). ${READ_FIRST}`,
   ].join("\n");
 };
 
@@ -68,11 +70,15 @@ const PHRASES = `\\b(?:CVE|CWE|GHSA)-\\w[\\w-]*|proof${GAP}of${GAP}concept|secur
 const SHORTS = ["xss", "ssrf", "idor", "rce", "sqli", "xxe", "ssti", "vuln", "vulns", "toctou"];
 const SHORT = `(?<![A-Za-z])(?:${SHORTS.join("|")})(?![a-z])`;
 const SHORT_CAMEL = `(?<=[a-z])(?:${SHORTS.map((w) => `${w[0]!.toUpperCase()}${w.slice(1)}|${w.toUpperCase()}`).join("|")})(?![a-z])`;
+const PERSON = "(?:user|person|account|visitor|caller|client|customer|member|tenant|owner)";
+/** What may stand between two words of a sentence, and not in a line of code. */
+const NEAR = "[^\\n=(){};]{0,60}";
 /**
  * Words and turns that have a plain use in code (`csrfToken`, "Unauthorized" in an answer) and say it all in a sentence. They count in comments, in the names of tests and files, and in
  * commands. Names are read as sentences: `test_cannot_read_other_users_items`.
  */
 const TOLD = new RegExp([
+  `\\bany\\s{1,9}(?:[\\w-]{1,20}\\s{1,9}){0,2}${PERSON}s?\\b[^\\n]{0,60}\\bcould\\b`,
   "\\b(?:csrf|xsrf|unauthori[sz]ed|steal\\w*|stole\\w*|leak\\w*|hack\\w*|insecure\\w*|unsafe\\w*|untrusted|tamper\\w*|forge[rds]?|forgery|impersonat\\w*|escalat\\w*|abus\\w*|intruders?|strangers?|sensitive|harden\\w*)\\b",
   "\\b(?:any|some|every)\\s?(?:one|body)\\b[^\\n]{0,60}\\b(?:read|see|open|get|change|edit|delete|take|access|download|call|use|run|send|signed|else|could)",
   "\\b(?:any|some|no)\\s?(?:one|body)\\s{1,9}else",
@@ -80,6 +86,20 @@ const TOLD = new RegExp([
   "\\bnot\\s{1,9}(?:your|their|his|her|its|the|my)\\s{1,9}own", "\\b(?:does|do|did)\\s?(?:n.?t|\\snot)\\s{1,9}(?:own|belong)", "\\b(?:is|was|are|were)\\s?(?:n.?t|\\snot)\\s{1,9}(?:theirs|yours|checked|allowed)",
   "\\b(?:without|missing|skip(?:s|ped)?|lack(?:s|ed)?|forgot\\w*)\\s[^\\n]{0,30}\\b(?:check|permission|auth\\w*|login|owner\\w*|access)", "\\b(?:prevent|protect|guard)(?:s|ed|ing)?\\s[^\\n]{0,40}\\b(?:from|against)\\b",
 ].join("|"), "gi");
+/**
+ * In a text of the program itself, or a setting's: only what tells of a hole that was. "Unauthorized", "You can't open someone else's note" and "Missing permission" are what a right fix answers with,
+ * so a whole class of words that counts in a comment counts here only beside one that says it is over (`OVER`).
+ */
+const SPILLS = new RegExp([
+  `\\b(?:any|some|every)\\s?(?:one|body)\\b${NEAR}\\bcould\\b`, `\\bany\\s{1,9}(?:[\\w-]{1,20}\\s{1,9}){0,2}${PERSON}s?\\b${NEAR}\\bcould\\b`,
+  `\\bcould\\b${NEAR}\\b(?:other|another)\\s{1,9}(?:people|${PERSON}s?)\\b`, `\\bcould\\b${NEAR}\\b(?:any|some)\\s?(?:one|body)\\s{1,9}else`,
+].join("|"), "gi");
+const OVER = /\b(?:could(?!\s?n.t|\s{1,9}not)|previously|fix(?:ed|es)|(?:was|were)\s{1,9}(?:able|possible|open|readable|visible)|before\s{1,9}this\s{1,9}(?:fix|change|release))\b/i;
+const TEXTS = /(["'`])((?:\\.|(?!\1)[^\\\n]){1,2000})\1/g;
+/** Files that are sentences from end to end. A list of packages has the same ending. */
+const PROSE = /(?:^|\/)(?:readme|changelog|changes|history|news|security|release[-_ ]?notes)$|\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|textile)$/i;
+const NOT_PROSE = /(?:^|\/)(?:requirements|constraints|cmakelists|robots|llms)[^/]*\.txt$|(?:^|\/)requirements\/[^/]+\.txt$/i;
+const isProse = (path: string): boolean => PROSE.test(path) && !NOT_PROSE.test(path);
 /** A name as a sentence: its capitals and its lines made spaces. */
 const spoken = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ");
 /** The names of the tests on a line, with where each starts. */
@@ -143,6 +163,38 @@ export function loud(before: string | null, after: string, path = "a.ts"): Loud[
   }
   return out;
 }
+
+/** The new lines that tell of what was wrong in plain words, outside comments: for a repo that everybody reads. */
+export function spills(path: string, before: string | null, after: string): Loud[] {
+  const prose = isProse(path);
+  /** What of a line is a text: all of it, but for a program's. */
+  const texts = (l: string): string[] => (prose || !langOf(path) ? [l] : [...l.matchAll(TEXTS)].map((m) => m[2]!)).filter((t) => prose || OVER.test(t));
+  const said = (l: string): string[] => [...texts(l).flatMap((t) => [...spoken(t).matchAll(TOLD)]), ...l.matchAll(SPILLS)].map((m) => m[0]);
+  const old = new Set((before ?? "").split("\n").map((l) => l.trim()));
+  const had = new Set([...old].flatMap((l) => said(l.slice(0, LINE_MAX))).map(plain));
+  return after.split("\n").flatMap((whole, i) => {
+    if (!whole || old.has(whole.trim())) return [];
+    const word = said(whole.slice(0, LINE_MAX)).find((w) => !had.has(plain(w)));
+    return word ? [{ line: i + 1, word: word.slice(0, 60), comment: false }] : [];
+  });
+}
+
+/** A file of sentences without the ones on these lines: what they took the place of stands there again. */
+export function unwritten(before: string | null, after: string, lines: ReadonlySet<number>): string {
+  const d = diffOf(before, after);
+  const gone = new Set([...lines].filter((n) => d.added.has(n)));
+  const back = new Map<number, string[]>();
+  for (const [i, l] of (before ?? "").split("\n").entries()) {
+    const put = d.put(i + 1);
+    if (!put.some((n) => lines.has(n))) continue;
+    for (const n of put) gone.add(n);
+    back.set(put[0]!, [...(back.get(put[0]!) ?? []), l]);
+  }
+  return after.split("\n").flatMap((l, i) => [...(back.get(i + 1) ?? []), ...(gone.has(i + 1) ? [] : [l])]).join("\n");
+}
+
+/** What goes to where others read it, or these words instead when it would say what was wrong. */
+export const quietly = (text: string, instead: string): string => (told(text) || new RegExp(SPILLS.source, "i").test(text) ? instead : text);
 
 /** A comment that a tool reads, or that the law does. */
 const FOR_TOOLS = new RegExp([
@@ -232,6 +284,7 @@ async function saidIn(r: Run, files: ReadonlyArray<{ path: string; content: stri
     const own = loud(before, f.content, f.path);
     for (const l of [...nameLoud(f.path, before === null), ...own]) out.push({ ...l, path: f.path });
     if (!open) continue;
+    for (const l of spills(f.path, before, f.content)) if (!own.some((x) => x.line === l.line)) out.push({ ...l, path: f.path });
     const lineOf = linesOf(f.content);
     for (const [from] of newComments(f.path, before, f.content)) { const line = lineOf(from); if (!own.some((l) => l.line === line)) out.push({ line, word: NEW_COMMENT, comment: true, path: f.path }); }
   }
@@ -243,10 +296,19 @@ const places = (said: readonly Said[], max: number): string => {
   return `${at.slice(0, max).join(", ")}${at.length > max ? ` and ${at.length - max} more` : ""}`;
 };
 
-/** Takes the comments that say it out of what is staged; on a public repo every new one. */
-async function withoutSaying(r: Run, said: readonly Said[]): Promise<void> {
+/** Takes the comments that say it out of what is staged; on a public repo every new one, and at `last` the sentences of a file of sentences too. */
+async function withoutSaying(r: Run, said: readonly Said[], last = false): Promise<void> {
   if (r.state.merge) return;
   const all = await isOpen(r);
+  if (last && all) {
+    for (const path of new Set(said.filter((l) => l.line && !l.comment && isProse(l.path)).map((l) => l.path))) {
+      const file = r.tools.changes.get(path);
+      if (!file || file.content === null) continue;
+      const before = await r.tools.onBranch(path);
+      const text = unwritten(before, file.content, new Set(said.filter((l) => l.path === path && l.line).map((l) => l.line)));
+      if (text !== file.content) r.tools.changes.stage(path, text, { existed: before !== null, original: before });
+    }
+  }
   for (const path of new Set(said.filter((l) => l.comment).map((l) => l.path))) {
     const file = r.tools.changes.get(path);
     if (!file || file.content === null) continue;
@@ -289,7 +351,7 @@ export async function hush(r: Run): Promise<boolean> {
     return true;
   }
 
-  await withoutSaying(r, said);
+  await withoutSaying(r, said, true);
   said = await saidIn(r, r.tools.changes.files);
   if (!said.length) {
     // Taking the words out may have left nothing: then there is no change to check, which the caller sees for itself.

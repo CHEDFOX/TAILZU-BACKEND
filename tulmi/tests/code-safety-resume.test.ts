@@ -272,9 +272,14 @@ describe("Read the rest", () => {
     await rig.finish(job.id);
     rig.reader.on("hunt", undefined);
     gone = true;
+    // A fix was made meanwhile, and GitHub would not make its pull request a draft: what its branch answers for is no part of the list of files.
+    const fix = { branch: "tailzu/project-upkeep-1a2b", picks: "1", stuck: true as const };
+    const had = (await rig.safety.run(run.id))!;
+    await rig.safety.patchRun(run.id, { cursor: { ...had.cursor, fix } });
     const next = await rig.carryOn(run.id);
     expect((await rig.finish(next.id)).state).toBe("done");
     const now = (await rig.safety.run(run.id))!;
+    expect(now.cursor.fix).toEqual(fix);
     expect(now).toMatchObject({ status: "ready", partial: false });
     expect(openCells(await rig.safety.files(run.id))).toBe(0);
     expect(open(await rig.findings(run.id)).map(placeOfFinding).sort()).toEqual(flawPlaces());

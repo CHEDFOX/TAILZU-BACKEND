@@ -199,7 +199,7 @@ function resultPage(ctx: BotsCtx, p: SafetyPage, team: boolean): ScreenResponse 
     ] : [button(`Show the next ${Math.min(ROWS, total - from - ROWS)}`, open(SCREENS.codeSafety, { project: p.project.id, from: from + ROWS }), { kind: "secondary", size: "md" })]),
   ];
 
-  const stillOpen = mine.filter((r) => r.status === "still_open").map((r) => r.no).slice(0, FIX_MAX);
+  const stillOpen = mine.filter((r) => r.status === "still_open" && !r.changed).map((r) => r.no).slice(0, FIX_MAX);
   const merged = mine.length > 0 && mine.every((r) => r.status === "merged" || r.status === "merged_changed");
   const changes = p.state === "checked" && run.fixJobId && run.prUrl && !merged ? open(SCREENS.codeReview, { id: run.fixJobId }) : undefined;
   const wide = !desk;
@@ -213,7 +213,8 @@ function resultPage(ctx: BotsCtx, p: SafetyPage, team: boolean): ScreenResponse 
   const main: Node[] = [
     ...fixThese,
     ...(changes ? [aside(button("Open the changes", changes, { kind: "primary", wide }))] : []),
-    ...(changes && stillOpen.length ? [aside(button("Try the open ones again", fix(stillOpen), { kind: "secondary", wide, size: desk ? "lg" : "md" }))] : []),
+    // Nothing on the branch is really open then: it is looked at once more, and nobody is sent to fix it again.
+    ...(p.can.look ? [aside(button(W.LOOK_AGAIN, fix("look"), { kind: "secondary", wide, size: desk ? "lg" : "md" }))] : changes && stillOpen.length ? [aside(button("Try the open ones again", fix(stillOpen), { kind: "secondary", wide, size: desk ? "lg" : "md" }))] : []),
   ];
   const size = desk ? "lg" as const : "md" as const;
   const checkAgain = p.can.again ? [button("Check again", again, { kind: "secondary", size, wide: wide && !main.length && !p.can.carryOn })] : [];

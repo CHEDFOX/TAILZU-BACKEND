@@ -6,8 +6,7 @@
  * Pure, and in proportion to the text.
  */
 import { extOf, languageOf } from "../../project/lang.js";
-import { CLASSES } from "../classes.js";
-import { FACTS, type ClassId, type Fact, type FileKind, type ProjectFacts } from "../types.js";
+import { FACTS, type Fact, type FileKind } from "../types.js";
 import { knownLang } from "./entries.js";
 
 const SIGNS: Record<Fact, RegExp> = {
@@ -34,14 +33,6 @@ export function factsIn(path: string, kind: FileKind, code: string): Fact[] {
   if (extOf(path) === "xaml") out.add("client");
   return [...out];
 }
-
-const ALL_NO = Object.fromEntries(FACTS.map((f) => [f, "no"])) as ProjectFacts;
-/** For each class that can be taken away, the facts that have to be absent for it. Asked of the class itself, so that the two never part. */
-const RESTS_ON: ReadonlyMap<string, readonly Fact[]> = new Map(Object.entries(CLASSES).map(([id, c]) =>
-  [id, c.na("source", ALL_NO, "") === null ? [] : FACTS.filter((f) => c.na("source", { ...ALL_NO, [f]: "yes" }, "") === null)]));
-
-/** What a place shows the project to have, by its class: where a rule about pages fired there are pages, whatever words the file has or lacks. */
-export const factsOfClass = (cls: ClassId): readonly Fact[] => RESTS_ON.get(cls) ?? [];
 
 const GUARDS = /\bjwt\.(?:sign|verify)\b|\bjwtVerify\b|\bcreateHmac\b|\bcreateCipheriv\b|\btimingSafeEqual\b|\bbcrypt\w{0,3}\b|\bargon2\b|\bscrypt\b|\bpassport\.(?:use|authenticate)\b|\bgetServerSession\b|\bverifyIdToken\b|\bsignInWith\w{0,20}\b|\bconstructEvent\w{0,6}\b|\bset_?password\b|\bcheck_?password\b|\bverify_?password\b|\bhash_?password\b|\breset_?password\b|\bservice_?role\b|\bis_?(?:admin|superuser|staff)\b|\brow\s{1,9}level\s{1,9}security\b|\bsecurity\s{1,9}definer\b|\b(?:multer|formidable|busboy)\(|\bcheckout\.sessions\b|\bpayment_?intents?\b|\bSecurityFilterChain\b|\bUserDetailsService\b|\bdevise\b|\bhas_secure_password\b|\bAuthGuard\b|\bcanActivate\b|\bset_?custom_?user_?claims\b/i;
 const GUARD_PATH = /(?:^|[/_.-])(?:auth\w{0,12}|login|sign-?in|sign-?up|session|password|oauth|sso|saml|jwt|token|crypto|permission|policy|policies|rbac|acl|admin|billing|payment|checkout|webhook|upload|middleware|guard|security)s?(?:[/_.-]|$)/i;

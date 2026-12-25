@@ -9,6 +9,7 @@ import type { LensId, SafetyFile } from "../src/code/safety/types.js";
 import {
   canCarryOn, coverageLines, coverageOf, estimateWords, fileOutcome, findingLines, findingOf, fixable, FIX_MAX, gapsShown, linesOf, NEVER_MS, pageOf, parsePicks, picked, readoutOf, reconcile, rowOf, worst,
 } from "../src/code/safety/view.js";
+import { UNPROVEN } from "../src/code/safety/words.js";
 import { FINDINGS, MANY, READOUT, SAFETY_ONE, SAFETY_PAGES, safetyFinding, safetyRun } from "../scripts/bots-render/samples/safety.js";
 
 const project = { id: "p", name: "shop-api", branch: "main", isPublic: false };
@@ -50,6 +51,15 @@ describe("picks", () => {
     expect(worst(FINDINGS.map((f) => rowOf(f)))).toEqual([1, 2, 3, 4, 5]);
     expect(FINDINGS.filter(fixable).map((f) => f.no)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
+
+  it("one that was changed and waits for a look is not ticked again unasked, but can be picked", () => {
+    const list = FINDINGS.map((f) => (f.no === 2 ? { ...f, status: "still_open" as const, why: UNPROVEN, closure: { state: "unsure" as const, how: "model" as const, sha: "x", why: UNPROVEN, at: 1 } } : f));
+    expect(worst(list.map((f) => rowOf(f)))).toEqual([1, 3, 4, 5]);
+    expect(picked([2], list)).toEqual({ ok: [2] });
+    const p = pageOf({ project, run: safetyRun({ status: "checked", fixJobId: "j", fixBranch: "b" }), findings: list.filter((f) => f.no < 4), readout: READOUT });
+    expect(p.headline).toBe("1 changed and waiting for your look and 2 not picked yet.");
+    expect(p.groups.flatMap((g) => g.rows).find((r) => r.no === 2)).toMatchObject({ changed: true, statusWords: UNPROVEN });
+  });
 });
 
 describe("a run whose job is over", () => {
@@ -75,7 +85,7 @@ describe("a run whose job is over", () => {
     expect(await a.go({ state: "failed", reason: "broke" })).toMatchObject({ status: "stopped", reason: "broke", version: a.run.version + 1 });
     for (const [state, why] of [["cancelled", "You stopped the fix before it got to this."], ["failed", "The fix ended before this was done."]] as const) {
       const x = await setup("fixing", "j");
-      await x.store.putFindings(x.run.id, [safetyFinding(1, "auth.object", "a.ts", 1), safetyFinding(2, "auth.object", "b.ts", 1)]);
+      await x.store.putFindings(x.run.id, [{ ...safetyFinding(1, "auth.object", "a.ts", 1), fp: "1".repeat(32) }, { ...safetyFinding(2, "auth.object", "b.ts", 1), fp: "2".repeat(32) }]);
       await x.store.patchFinding(x.run.id, 1, { status: "fixing" });
       expect((await x.go({ state })).status).toBe("checked");
       expect((await x.store.findings(x.run.id)).map((f) => [f.status, f.why])).toEqual([["still_open", why], ["open", ""]]);

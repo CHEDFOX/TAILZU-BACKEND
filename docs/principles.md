@@ -205,7 +205,7 @@ The front door's six roles (`src/front/`), PR care's two (`care_review`, `care_c
 | bot_memory | 1058 | 303 |
 | **total (14 new)** | **15181** | **4338** |
 
-The five of `/safety` were written after that table and replace nothing either: `safety_threat` 1623 characters (464 tokens), `safety_hunt` 3701 (1058), `safety_chain` 2890 (826), `safety_refute` 1566 (448), `safety_recheck` 1423 (407). `safety_hunt` is the longest of the small roles because every rule in it is one that code then checks: a ruling on each class and each lead, the end marks, a guard that is a line.
+The five of `/safety` were written after that table and replace nothing either: `safety_threat` 1623 characters (464 tokens), `safety_hunt` 3701 (1058), `safety_chain` 2890 (826), `safety_refute` 1566 (448), `safety_recheck` 1822 (521), what its second reader is told included. `safety_hunt` is the longest of the small roles because every rule in it is one that code then checks: a ruling on each class and each lead, the end marks, a guard that is a line.
 
 Counted once per role, which says little about a job: the agent's prompt goes out on every turn (dozens), the classifier's on every request, the index summaries' once for each batch of ten files. `front_decide` is sent only when the free rules are under 0.7 sure; the rules are meant to make it the exception, and the decision log (`docs/front-door.md`) records `via` so the share of messages that needed it is measured, not assumed.
 

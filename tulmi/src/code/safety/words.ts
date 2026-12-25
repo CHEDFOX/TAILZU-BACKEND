@@ -64,9 +64,9 @@ export const NOTHING_FOUND = "I found nothing that needs fixing in what I read."
 export const foundWords = (n: number): string => (n ? `${many(n, "thing")} to look at.` : NOTHING_FOUND);
 export const setAsideWords = (n: number): string => `${num(n)} more I set aside, worth a look.`;
 export const CAPPED = "There were more than I can list; these are the worst.";
-/** After a fix: what came of it. `looks`: closed by a reader's word and not by code alone (isProven). `left`: found and never picked. */
-export function checkedWords(o: { closed: number; looks: number; open: number; left: number }): string {
-  const parts = [...(o.closed ? [`${num(o.closed)} closed`] : []), ...(o.looks ? [`${num(o.looks)} ${o.looks === 1 ? "looks" : "look"} closed`] : []), ...(o.open ? [`${num(o.open)} still open`] : []), ...(o.left ? [`${num(o.left)} not picked yet`] : [])];
+/** After a fix: what came of it. `looks`: closed by a reader's word and not by code alone (isProven). `changed`: see isChanged. `left`: found and never picked. */
+export function checkedWords(o: { closed: number; looks: number; changed: number; open: number; left: number }): string {
+  const parts = [...(o.closed ? [`${num(o.closed)} closed`] : []), ...(o.looks ? [`${num(o.looks)} ${o.looks === 1 ? "looks" : "look"} closed`] : []), ...(o.changed ? [`${num(o.changed)} changed and waiting for your look`] : []), ...(o.open ? [`${num(o.open)} still open`] : []), ...(o.left ? [`${num(o.left)} not picked yet`] : [])];
   return parts.length ? `${listed(parts)}.` : NOTHING_FOUND;
 }
 export const SO_FAR = "Here is what I found so far.";
@@ -92,6 +92,31 @@ export function coverageWords(c: Read | null): string {
 export const moneyOut = (read: number, of: number): string => `I read ${num(read)} of ${many(of, "file")} before this check's share of your month ran out. ${SO_FAR}`;
 export const modelsDown = (n: number): string => `The models I use stopped answering, so ${many(n, "file")} ${n === 1 ? "was" : "were"} not read.`;
 export const changedFirst = (n: number): string => `${num(n)} of these changed since I looked. I looked at ${n === 1 ? "it" : "them"} again first.`;
+/** GitHub would not make the pull request of a fix a draft again. It is on the page as long as that is so, whatever else is going on. */
+export const DONT_MERGE = "Don't merge the pull request yet: GitHub wouldn't make it a draft again, and this fix isn't finished.";
+/** Said with every fix: what a reader found to hold is still for the person to read. */
+export const READ_FIRST = "Read the change before you merge it.";
+/** Why one that was closed is not any more: somebody pushed to its branch since. */
+export const MOVED_ON = "The branch changed after it was closed.";
+/** On the page, for those. The button for it ticks the same ones. */
+export const waitsWords = (n: number): string =>
+  `${num(n)} ${n === 1 ? "waits" : "wait"} for a new look, because the branch changed after ${n === 1 ? "it was" : "they were"} closed. Pick ${n === 1 ? "it" : "them"} again: I look first, and what still holds I leave as it is.`;
+export const LOOK_AGAIN = "Look at it again";
+/** The last fix went away without going in: its pull request was closed, or its branch was deleted. */
+export const SHUT: Readonly<Record<"closed" | "gone", string>> = {
+  closed: "The pull request of the last fix was closed without going in, so what it fixed is open again.",
+  gone: "The branch of the last fix is gone and did not go in, so what it fixed is open again.",
+};
+export const ONLY_THERE = "It came with a fix that did not go in.";
+/** Taken back on the list, on the branch of a fix. */
+export const BACK_ON = "You put it back on the list, and nothing on the branch closes it yet.";
+/** The end of a job whose repo has no draft pull requests (a private one on GitHub's free plan). */
+export const noDrafts = (branch: string): string =>
+  `The work is on the branch ${branch}. GitHub allows no draft pull requests for this repo, so I opened none. Read the change, then open the pull request yourself.`;
+/** The page, for a fix that is done and has no pull request. */
+export const noPull = (branch: string): string => `The fix is on the branch ${branch} and has no pull request. Read the change, then open one yourself.`;
+/** For an ordinary job that pushed to the branch of a fix. */
+export const ON_A_FIX = "Read the change before you merge it. This branch holds a safety fix, so its pull request is a draft until I looked at that again: open the safety check and pick what waits for a new look.";
 export const MERGED_CHANGED_NOTE = "The branch changed after I checked it, and was merged. Check again to be sure.";
 
 /** Why a check has stopped, from the job's own reason, which is written for a log and is never shown as it is. */
@@ -217,6 +242,12 @@ const isRotation = (f: Pick<SafetyFinding, "cls" | "who">): boolean => f.who ===
 export const CLOSED = "Closed on the branch. Merge it to be protected.";
 /** Another model could not get back in, and code saw the change that stops it. That is a good sign and not a proof, and it is never called one. */
 export const LOOKS_CLOSED = "Looks closed on the branch: another model tried and couldn't get back in. Read the change, then merge it.";
+/** What a fix says of a change that code does not know for a right one. Most right fixes end here: what counts as proof is a short list (textbook.ts). */
+export const UNPROVEN = "I changed it, but I could not prove it is closed. Have a look at this line.";
+/** The same where the very line a rule found is as it was, and only what stands around it is new. */
+export const STILL_THERE = "The line is still there, and I could not prove that what is in front of it stops everyone.";
+/** Open, and something was done about it: there is a change to read, and no reason to fix it again unasked. */
+export const isChanged = (f: Pick<SafetyFinding, "status" | "closure">): boolean => f.status === "still_open" && f.closure?.state === "unsure" && [UNPROVEN, STILL_THERE].some((w) => f.closure!.why.startsWith(w));
 /** Whether code alone can tell that it is gone: a key, a package, a setting. */
 export const isProven = (f: Pick<SafetyFinding, "closure">): boolean => f.closure?.state === "closed" && f.closure.how === "rule";
 export const MERGED = "Merged.";
@@ -230,7 +261,8 @@ export function statusWords(f: Pick<SafetyFinding, "cls" | "who" | "why" | "stat
     case "closed": { const said = isProven(f) ? CLOSED : LOOKS_CLOSED; return why ? `${said} ${stop(upper(why))}` : said; }
     case "merged": return MERGED;
     case "merged_changed": return MERGED_CHANGED;
-    case "still_open": return why ? `Still open. ${stop(upper(why))}` : "Still open.";
+    case "still_open": if (isChanged({ status, closure: f.closure })) return why ? stop(upper(why)) : UNPROVEN;
+      return why ? `Still open. ${stop(upper(why))}` : "Still open.";
     case "refuted": return why ? `Looked at and set aside: ${stop(why)}` : "Looked at and set aside.";
     case "dismissed": return why ? `You set this aside: ${stop(why)}` : "You set this aside.";
     case "yours_done": return isRotation(f) ? "You said this is done. I can't check it from here." : "You said this is done. The next check looks again.";
@@ -264,6 +296,7 @@ export const SAYS = {
   no_picks: "Pick at least one, by its number.",
   nothing_for_xode: "These are yours to do. The steps are on each one.",
   nothing_open: "None of these is open any more.",
+  nothing_to_look_at: "There is nothing on the branch that only needs another look.",
   nothing_left: "There is nothing left to read. Check again for a fresh look.",
   nothing_runs: "Nothing is going right now.",
   while_fixing: "A fix is going. Wait for it to end first.",

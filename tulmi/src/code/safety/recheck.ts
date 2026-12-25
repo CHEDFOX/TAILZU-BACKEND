@@ -1,12 +1,15 @@
 /**
  * THE RE-CHECK: WHAT A FIX REALLY CLOSED (docs/code-safety.md). At the top of the pull request step, on the branch as it is, before anyone is told anything.
  *
- *   recheck(r)     each finding of this fix by itself (closure.ts), then the files it changed for what came with it (fresh.ts). What is still open goes back to work,
- *                  RECHECK_ROUNDS times at most; after that the pull request stays a draft and says nothing, and the person sees what is open and why
+ *   recheck(r)     each finding of this fix by itself (closure.ts), then the files it changed for what came with it (fresh.ts). What is open goes back to work,
+ *                  RECHECK_ROUNDS times at most; what code can't prove, or nobody could tell, does not: it waits for the person. With either, the pull request stays a draft
  *   settleFix(r)   at the end of the job: the findings and the run as they came out
  *
+ * IT ANSWERS FOR THE BRANCH, not for this job's picks alone (hold.ts): what an earlier fix picked there and left open is open here too, and what one closed is looked at again
+ * whenever the branch has moved since, whichever files that changed. A check that stands in a file far away can be taken out of it, and nothing near the finding would show it.
+ *
  * EVERY PASS WRITES the head it read and what it left open before the job goes anywhere, so a round that changed nothing is seen for what it is: used up. The head is the
- * same, nothing is asked again, and what was open is open. A finding is written as soon as it is judged, so a server that dies half way asks only for the rest.
+ * same, nothing is asked again, and what was open is open. Findings are judged a few at a time and written before the next few, so a server that dies half way, or an advance that has run long enough, leaves only the rest to ask.
  */
 import { ConnectorError } from "../../connectors/state.js";
 import { LostClaim, type Run } from "../agent/run.js";
@@ -16,13 +19,16 @@ import { resetWork } from "../team/lead.js";
 import { askRecheck } from "./ask.js";
 import { nearOf, tiesOf } from "./card.js";
 import { baseOf, changedPaths, diffOf, fileAt, type Diff } from "./changed.js";
-import { closureOf, unasked, type Ask } from "./closure.js";
+import { closureOf, type Ask } from "./closure.js";
 import { cameWith } from "./fresh.js";
 import { codeOnly, forgetBrief, ours, storeOf } from "./fix.js";
+import { cameThere, onBranch, withAdded } from "./branch.js";
+import { allWriters, draftAgain, LOOK_AT } from "./hold.js";
 import { holdsKey, type KeySearch } from "./keys.js";
 import { decodeSource, eachFile, readerFor, type RepoReader } from "./read.js";
 import { pathOfPlace } from "./split.js";
 import { RECHECK_ROUNDS, type Closure, type SafetyFile, type SafetyFinding, type SafetyRun, type SafetyState } from "./types.js";
+import { BACK_ON, isChanged, isProven, READ_FIRST } from "./words.js";
 
 export { closureOf } from "./closure.js";
 
@@ -34,8 +40,15 @@ declare module "./types.js" {
     last?: number;
     /** What the fix changed was not read whole by anyone but the rules: then the pull request stays a draft, with nothing on the list for it. */
     unseen?: boolean;
+    /** The findings this job judged at a head, so that a re-check that is taken up again asks nobody twice. */
+    seen?: { sha: string; nos: number[] };
   }
 }
+
+/** Findings judged side by side. */
+const WAVE = 4;
+/** After so long an advance of a Workflow lets go, and the next one goes on from what is judged: it has 15 minutes, and a last finding whose readers all time out takes twelve. */
+const RECHECK_MS = 2 * 60_000;
 
 /** The task of a round after a re-check. In place of a team's, which tells the lead not to build what its helpers did not. */
 const AGAIN_TASK = "Some items in the list below do not hold yet. Make them hold and change nothing else.";
@@ -68,9 +81,6 @@ function writersOf(r: Run, no: number): string[] {
   return [...new Set([helper, ...(s.safety!.writers ?? []), s.work.lastModel].filter((m): m is string => !!m))];
 }
 
-/** Everyone who wrote anything on this branch in this job. */
-const allWriters = (r: Run): string[] => [...new Set([...(r.state.team?.parts ?? []).map((p) => p.helperModel), ...(r.state.safety!.writers ?? []), r.state.work.lastModel].filter((m): m is string => !!m))];
-
 const partOf = (safety: SafetyState, no: number): number | undefined => { const hit = Object.entries(safety.parts ?? {}).find(([, list]) => list.includes(no)); return hit ? Number(hit[0]) : undefined; };
 
 // ------------------------------------------------------------- the re-check
@@ -82,15 +92,31 @@ interface Scene {
   tree: Array<{ path: string; type: string; sha: string; size?: number }>;
 }
 
-/** The changed files since a commit, with how each changed. */
-async function diffsSince(sc: Scene, before: RepoReader): Promise<Map<string, Diff>> {
+/** How each of these files changed between two commits; the ones that did. */
+async function diffsOf(paths: Iterable<string>, before: RepoReader, now: RepoReader): Promise<Map<string, Diff>> {
   const out = new Map<string, Diff>();
-  for (const path of sc.paths) {
-    const [was, is] = [await fileAt(before, path), await fileAt(sc.rd, path)];
+  for (const path of paths) {
+    const [was, is] = [await fileAt(before, path), await fileAt(now, path)];
     if (was === undefined || is === undefined || was === is) continue;
     out.set(path, diffOf(was, is));
   }
   return out;
+}
+
+/** What is different since the check itself, near a finding and on the whole branch: anyone may have changed it, on this branch or before it was cut. */
+export async function sinceChecked(r: Run, run: SafetyRun, f: SafetyFinding, rd: RepoReader, on?: Pick<Scene, "ledger" | "tree" | "paths">) {
+  const before = readerFor(r, run.sha);
+  const ledger = on?.ledger ?? await storeOf(r).files(run.id);
+  const tree: Scene["tree"] = on?.tree ?? (await rd.github.snapshotTree(rd.repo, r.branch)).entries;
+  const ties = tiesOf(ledger);
+  const near = (paths: readonly string[]): readonly string[] => nearOf(ties, paths);
+  const had = new Map(ledger.map((x) => [x.path, x.blobSha]));
+  const about = new Set([f.path, ...f.trail.map((t) => t.path), ...f.touches, ...near([f.path, ...f.trail.map((t) => t.path)])]);
+  const paths = new Set([
+    ...tree.filter((e) => e.type === "blob" && about.has(e.path) && had.get(e.path) !== e.sha).map((e) => e.path),
+    ...(on?.paths ?? (await changedPaths(r, rd)).filter((p) => about.has(p))), f.path,
+  ]);
+  return { before, near, tree, diffs: await diffsOf(paths, before, rd) };
 }
 
 /** The files a finding is about. */
@@ -125,6 +151,8 @@ export async function recheck(r: Run): Promise<boolean> {
   // Nothing new since the last look: what it left open is open, and the round that was to close it is spent.
   if (safety.recheckedSha === head) return true;
 
+  // Not looked at yet is not ready: someone may have marked it so, or pushed to it, since this job last wrote.
+  await draftAgain(r);
   await r.log.note("Checking whether the fixes hold.");
   const rd = readerFor(r, head);
   const base = await baseOf(r, run.sha);
@@ -133,50 +161,89 @@ export async function recheck(r: Run): Promise<boolean> {
   const readers = new Map<string, RepoReader>([[head, rd]]);
   const at = (sha: string): RepoReader => { const had = readers.get(sha) ?? readerFor(r, sha); readers.set(sha, had); return had; };
   const diffs = new Map<string, Map<string, Diff>>();
-  const since = async (sha: string): Promise<Map<string, Diff>> => { const had = diffs.get(sha) ?? await diffsSince(sc, at(sha)); diffs.set(sha, had); return had; };
+  const since = async (sha: string): Promise<Map<string, Diff>> => { const had = diffs.get(sha) ?? await diffsOf(sc.paths, at(sha), rd); diffs.set(sha, had); return had; };
 
   const picks = new Set(safety.picks ?? []);
   const all = await store.findings(run.id);
-  // One that an earlier fix on this branch closed is looked at too: this one may have undone it.
-  const mine = all.filter((f) => (picks.has(f.no) && f.status !== "dismissed" && f.status !== "yours_done") || f.status === "closed");
+  // What an earlier fix on this branch picked is looked at too: this one may have undone what it closed, and what it left open is still open.
+  const answers = new Set(onBranch(run, r.branch, all).map((f) => f.no));
+  const came = cameThere(run, all);
+  // One that is still "open" there came with a fix, and the server died before it was sent to work: it is one of the new ones below.
+  const mine = all.filter((f) => ((picks.has(f.no) || (answers.has(f.no) && !(came.has(f.no) && f.status === "open"))) && f.status !== "dismissed" && f.status !== "yours_done") || f.status === "closed");
   if (safety.last === undefined) { safety.last = Math.max(0, ...all.map((f) => f.no)); await r.save(); }
   const open: number[] = [];
-  const again: number[] = [];
+  const redo: number[] = [];
   let closed = 0;
 
-  for (const f of mine) {
-    if (r.signal.aborted) throw new LostClaim();
-    await r.renew();
-    const was = safety.came?.[f.no] ?? base;
-    const c = await judge(r, sc, f, at(was), await since(was));
-    if (c === "closed") {
-      // It holds at this commit as well, and that is the one a merge is compared with.
-      if (f.closure!.sha !== head) await store.patchFinding(run.id, f.no, { closure: { ...f.closure!, sha: head } });
+  const began = r.now();
+  if (safety.seen?.sha !== head) safety.seen = { sha: head, nos: [] };
+  const { seen } = safety;
+  const look = async (f: SafetyFinding): Promise<Closure | null> => {
+    const came = safety.came?.[f.no];
+    // One that was closed before may be so by what stood there before this branch was cut.
+    const past = came === undefined && (f.status === "closed" || !!safety.again?.includes(f.no));
+    let from = { before: at(came ?? base), diffs: await since(came ?? base) };
+    // And one that somebody put right before this branch was cut has nothing on it.
+    if (past || (came === undefined && base !== run.sha && !codeOnly(f.cls) && !touched(sc, f, from.diffs))) from = await sinceChecked(r, run, f, rd, sc);
+    return judge(r, sc, f, from.before, from.diffs, past);
+  };
+  /** What one came to, on the list first and then in the job. */
+  const settle = async (f: SafetyFinding, c: Closure | null, had: boolean): Promise<void> => {
+    if (c?.state === "closed") {
+      if (!had) await store.patchFinding(run.id, f.no, { closure: c, status: "closed", why: "" });
       closed += 1;
-      continue;
+      return;
     }
     picks.add(f.no);
-    if (c && c.state === "closed") {
-      await store.patchFinding(run.id, f.no, { closure: c, status: "closed", why: "" });
-      closed += 1;
-      continue;
-    }
-    if (c) await store.patchFinding(run.id, f.no, { closure: c, why: c.why, ...(f.status === "closed" ? { status: "fixing" as const } : {}) });
+    if (c && !had) await store.patchFinding(run.id, f.no, { closure: c, why: c.why, ...(f.status === "closed" ? { status: "fixing" as const } : {}) }, { if: [f.status] });
+    // Put back on the list by the person, and not picked since: it is open on this branch, and not only "not picked yet".
+    if (!c && f.status === "open") await store.patchFinding(run.id, f.no, { status: "still_open", why: f.why || BACK_ON }, { if: ["open"] });
     open.push(f.no);
-    if ((f.status === "fixing" || f.status === "closed") && ours(f) && !(c && unasked(c))) again.push(f.no);
+    // Only what is open goes back to work: a reader got in, a rule still fires, nothing was changed for it. One that code can't prove, or nobody could tell, would most often come
+    // back the same after another round, and is the person's to look at.
+    if (c?.state === "open" && ours(f)) redo.push(f.no);
+  };
+  // Looked at at this very commit already: by its closure, or by this job before it let go.
+  const known = (f: SafetyFinding): boolean => !!f.closure && f.closure.sha === head && ((f.status === "closed" && f.closure.state === "closed") || (f.status === "fixing" && seen.nos.includes(f.no)));
+  for (const f of mine.filter(known)) await settle(f, f.closure!, true);
+  const todo = mine.filter((f) => !known(f));
+  while (todo.length) {
+    if (r.signal.aborted) throw new LostClaim();
+    await r.renew();
+    const wave = todo.splice(0, WAVE);
+    // One that fails takes nothing from the others: what they were told is kept, and then the failure goes up.
+    const got = await Promise.allSettled(wave.map(look));
+    if (r.signal.aborted) throw new LostClaim();
+    await r.renew();
+    for (const [i, f] of wave.entries()) {
+      const one = got[i]!;
+      if (one.status === "rejected") continue;
+      await settle(f, one.value, false);
+      if (one.value) seen.nos.push(f.no);
+    }
+    const lost = got.find((x) => x.status === "rejected");
+    if (lost) { await r.save(); throw lost.reason; }
+    // The same phase again: what is judged is not asked about a second time.
+    if (r.env.pollOnce && r.now() - began >= RECHECK_MS) { await r.save(); return false; }
   }
 
-  const fresh = await cameWith(r, { run, rd, before: at(base), diffs: withText(await since(base), sc), tree: sc.tree, ledger: sc.ledger, known: await store.findings(run.id), writers: allWriters(r) });
-  if (fresh.found.length) await store.putFindings(run.id, fresh.found);
+  const fresh = await cameWith(r, { run, rd, before: at(base), diffs: withText(await since(base), sc), tree: sc.tree, ledger: sc.ledger, known: await store.findings(run.id), writers: allWriters(r.state) });
+  // What is written now belongs to the branch, and is known by its numbers: those are marked before there are any.
+  const noteAdded = async (nos?: readonly number[]): Promise<void> => {
+    const now = await store.run(run.id);
+    if (now?.cursor.fix) await store.patchRun(run.id, { cursor: nos ? withAdded(now, [], nos) : { ...now.cursor, fix: { ...now.cursor.fix, adding: safety.last! } } }, { if: ["fixing"] });
+  };
+  if (fresh.found.length) { await noteAdded(); await store.putFindings(run.id, fresh.found); }
   // Read back, and not taken from what was just written: a server that died after writing them left some that no pass would find again, for they are known now.
-  const news = (await store.findings(run.id)).filter((f) => f.no > safety.last! && !picks.has(f.no) && f.status !== "dismissed" && f.status !== "yours_done");
+  const news = (await store.findings(run.id)).filter((f) => ((f.no > safety.last! && !picks.has(f.no)) || (came.has(f.no) && f.status === "open")) && f.status !== "dismissed" && f.status !== "yours_done");
+  if (news.length) await noteAdded(news.map((f) => f.no));
   for (const f of news) {
     const mineToo = ours(f);
     await store.patchFinding(run.id, f.no, { status: mineToo ? "fixing" : "still_open", why: CAME, closure: { state: "open", how: f.by, sha: head, path: f.path, line: f.line, why: CAME, at: r.now() } });
     picks.add(f.no);
     safety.came = { ...safety.came, [f.no]: head };
     open.push(f.no);
-    if (mineToo) again.push(f.no);
+    if (mineToo) redo.push(f.no);
   }
   safety.unseen = !fresh.read;
   if (safety.unseen) r.note("Not everything this changed could be read again for something new, so the pull request stays a draft. Have a look at the change yourself.");
@@ -184,11 +251,13 @@ export async function recheck(r: Run): Promise<boolean> {
 
   safety.open = [...new Set(open)].sort((a, b) => a - b);
   safety.recheckedSha = head;
+  safety.again = undefined;
+  safety.seen = undefined;
   forgetBrief(r);
   await r.log.decision(`Looked at the fixes again: ${closed} hold${closed === 1 ? "s" : ""}, ${safety.open.length} still open${news.length ? ` (${news.length} of them new)` : ""}.`);
 
   const round = safety.round ?? 0;
-  if (!again.length || round >= RECHECK_ROUNDS) {
+  if (!redo.length || round >= RECHECK_ROUNDS) {
     await r.save();
     return true;
   }
@@ -197,50 +266,33 @@ export async function recheck(r: Run): Promise<boolean> {
   return false;
 }
 
-/** A closure, "closed" when it is and nothing about it changed since, or null when there is nothing to judge: it was the person's all along. */
-async function judge(r: Run, sc: Scene, f: SafetyFinding, before: RepoReader, diffs: ReadonlyMap<string, Diff>): Promise<Closure | "closed" | null> {
+/** Whether anything that changed may have to do with a finding: a file near it, or one that is new. */
+function touched(sc: Scene, f: SafetyFinding, diffs: ReadonlyMap<string, Diff>): boolean {
+  const about = new Set([...filesAbout(f), ...nearOf(tiesOf(sc.ledger), filesAbout(f))]);
+  return [...diffs.keys()].some((p) => about.has(p) || !sc.ledger.some((x) => x.path === p));
+}
+
+/** A closure, or null when there is nothing to judge: it was the person's all along, or an earlier fix left it open. `past`: it was closed before, by whatever stands there now. */
+async function judge(r: Run, sc: Scene, f: SafetyFinding, before: RepoReader, diffs: ReadonlyMap<string, Diff>, past: boolean): Promise<Closure | null> {
   const open = (why: string): Closure => ({ state: "open", how: "rule", sha: sc.head, path: f.path, line: f.line, why: why.slice(0, 300), at: r.now() });
-  if (f.status === "closed" && f.closure?.state === "closed" && f.closure.sha) {
-    if (f.closure.sha === sc.head || !(await movedSince(r, sc, f, f.closure))) return "closed";
-  }
   if (f.status !== "fixing" && f.status !== "closed") return null;
 
-  const missed = partMissed(r, f.no);
+  const missed = past ? null : partMissed(r, f.no);
   if (missed) return open(missed);
   const ties = tiesOf(sc.ledger);
-  const near = (paths: readonly string[]): readonly string[] => nearOf(ties, paths);
-  if (!codeOnly(f.cls)) {
-    const about = new Set([...filesAbout(f), ...near(filesAbout(f))]);
-    const made = [...diffs].some(([p]) => !sc.ledger.some((x) => x.path === p));
-    if (!made && ![...diffs.keys()].some((p) => about.has(p))) return open("Nothing was changed for it.");
-  }
+  // A file that is new since the check has nothing near it that anybody knows of: what stands in front of everything is shown for it.
+  const near = (paths: readonly string[]): readonly string[] => [...new Set([...nearOf(ties, paths), ...(paths.some((p) => !ties.byPath.has(p)) ? ties.fronts : [])])];
+  if (!codeOnly(f.cls) && !touched(sc, f, diffs)) return open("Nothing was changed for it.");
 
-  const writers = writersOf(r, f.no);
+  const writers = [...new Set([...writersOf(r, f.no), ...(past ? sc.run.cursor.fix?.wrote ?? [] : [])])];
   // A file that is gone, or lost lines only, is a changed file with no line of its own.
   const changed = new Map([...diffs].map(([p, d]) => [p, d.added] as const));
   return closureOf({
     finding: f, rd: sc.rd, before, changed, writer: writers[0] ?? "", ask: readerNot(r, writers), now: r.now(),
-    second: (first) => readerNot(r, [...writers, first]),
+    second: (first) => { const ask = readerNot(r, [...writers, first]); return ask && ((i) => ask({ ...i, doubt: true })); },
     near, exists: async (p) => sc.tree.some((e) => e.path === p),
     vulnerable: () => vulnerableAt(r, sc.rd, sc.tree, sc.run.id), found: () => foundAt(r, f), checked: readerFor(r, sc.run.sha), search: searchAt(r, sc.rd, sc.tree),
   });
-}
-
-/** Whether a later round touched what a closed finding rests on. */
-async function movedSince(r: Run, sc: Scene, f: SafetyFinding, c: Closure): Promise<boolean> {
-  const then = readerFor(r, c.sha);
-  const about = [...filesAbout(f), ...(c.path ? [c.path] : [])];
-  // What stops it may stand in a file near it, or in one that this branch made.
-  const known = new Set(sc.ledger.map((x) => x.path));
-  const around = codeOnly(f.cls) ? [] : [...nearOf(tiesOf(sc.ledger), about), ...sc.paths.filter((p) => !known.has(p))];
-  for (const p of new Set([...about, ...around])) {
-    const is = await fileAt(sc.rd, p);
-    // What cannot be read cannot be said to be the same.
-    if (is === undefined || (await fileAt(then, p)) !== is) return true;
-  }
-  if (f.cls === "dep.known") return false;
-  // A key that moved to another file is a key in the code.
-  return codeOnly(f.cls);
 }
 
 /** Only files that are there and have a text. */
@@ -337,11 +389,12 @@ export async function settleFix(r: Run): Promise<void> {
   if (!run || run.status !== "fixing" || run.fixJobId !== r.jobId) return;
   const picks = new Set(safety.picks ?? []);
   for (const f of await store.findings(run.id)) {
-    if (!picks.has(f.no)) continue;
+    // Whatever still waits for a look got none, one of an earlier fix among them.
+    if (!picks.has(f.no) && f.status !== "fixing") continue;
     if (f.status === "fixing") await store.patchFinding(run.id, f.no, { status: "still_open", why: withChecks(r, f.why || f.closure?.why || "It was not put right in this round.") }, { if: ["fixing"] });
     else if (f.status === "closed" && withChecks(r, "") && !f.why.includes(NOT_RUN)) await store.patchFinding(run.id, f.no, { why: withChecks(r, f.why) }, { if: ["closed"] });
   }
-  await store.patchRun(run.id, { status: "checked", fixRound: run.fixRound + 1, version: run.version + 1 }, { if: ["fixing"], version: run.version });
+  await store.patchRun(run.id, { status: "checked", fixRound: run.fixRound + 1, version: run.version + 1, cursor: withAdded(run, await store.findings(run.id)) }, { if: ["fixing"], version: run.version });
 }
 
 /** Why one is open, for the job's report. The report is kept with the job, so a reader's own sentence about a hole is not in it: that one is on the finding. */
@@ -350,13 +403,16 @@ function whyWords(f: SafetyFinding): string {
   return f.why.replace(NOT_RUN, "").trim().replace(/\.$/, "") || "it was not put right";
 }
 
-/** "Closed: 3, 7. Still open: 9 (why)." "" when the job had no findings. */
+/** "Closed: 3. Looks closed: 5. Changed, for you to look at: 7, 8. Still open: 9 (why)." "Closed" is what code alone can show; a reader's word is a reader's word. "" when the job had no findings. */
 export async function fixLine(r: Run): Promise<string> {
   const safety = r.state.safety;
   if (!safety || safety.kind !== "fix") return "";
   const picks = new Set(safety.picks ?? []);
   const rows = (await storeOf(r).findings(safety.runId)).filter((f) => picks.has(f.no));
-  const closed = rows.filter((f) => f.status === "closed").map((f) => f.no);
-  const open = rows.filter((f) => f.status === "still_open" || f.status === "fixing");
-  return [closed.length ? `Closed: ${closed.join(", ")}.` : "", open.length ? `Still open: ${open.map((f) => `${f.no} (${whyWords(f).slice(0, 160)})`).join(", ")}.` : ""].filter(Boolean).join(" ");
+  const nos = (proven: boolean): string => rows.filter((f) => f.status === "closed" && isProven(f) === proven).map((f) => f.no).join(", ");
+  const [closed, looks] = [nos(true), nos(false)];
+  const left = rows.filter((f) => f.status === "still_open" || f.status === "fixing");
+  const waits = (f: SafetyFinding): boolean => isChanged({ status: "still_open", closure: f.closure });
+  const [changed, open] = [left.filter(waits).map((f) => f.no).join(", "), left.filter((f) => !waits(f))];
+  return [closed ? `Closed: ${closed}.` : "", looks ? `Looks closed: ${looks}.` : "", changed ? `${LOOK_AT}: ${changed}.` : "", open.length ? `Still open: ${open.map((f) => `${f.no} (${whyWords(f).slice(0, 160)})`).join(", ")}.` : "", looks ? READ_FIRST : ""].filter(Boolean).join(" ");
 }

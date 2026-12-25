@@ -9,6 +9,7 @@
  */
 import type { Desk } from "./auditDesk.js";
 import { merge } from "./gates.js";
+import { packed, unpacked } from "./numbers.js";
 import { ALSO_MAX, CLASS_ROWS_MAX, FINDINGS_MAX, RULE_FINDINGS_MAX, type NewFinding, type SafetyFinding, type Severity } from "./types.js";
 
 /** Places at the end of the list kept for what is urgent. */
@@ -85,14 +86,14 @@ export async function keep(d: Desk, found: readonly NewFinding[]): Promise<{ row
     await d.r.renew();
     for (const row of await d.store.putFindings(d.run.id, [...puts.values()].sort((a, b) => ORDER[a.severity] - ORDER[b.severity]))) by.set(row.fp, row);
     for (const no of reopened) { const row = await d.store.patchFinding(d.run.id, no, { status: "open", why: "" }, { if: ["refuted"] }); if (row) by.set(row.fp, row); }
-    if (reopened.length) await d.patch(d.cursor({ judged: (d.run.cursor.judged ?? []).filter((n) => !reopened.includes(n)) }));
+    if (reopened.length) await d.patch(d.cursor({ judged: packed(unpacked(d.run.cursor.judged).filter((n) => !reopened.includes(n))) }));
   }
   return { rows: where.map((fp) => (fp ? by.get(fp) ?? null : null)), dropped };
 }
 
 declare module "./types.js" {
   interface SafetyCursor {
-    /** Findings a second reader has looked at, by number. */
-    judged?: number[];
+    /** Findings a second reader has looked at, by number (numbers.ts). */
+    judged?: string;
   }
 }

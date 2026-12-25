@@ -14,6 +14,7 @@ import { stateOf } from "../src/code/agent/types.js";
 import { baseName } from "../src/code/project/lang.js";
 import { buildResolver } from "../src/code/project/graph.js";
 import { createWorkBranch, repoRef } from "../src/code/projects.js";
+import { take } from "../src/code/safety/branch.js";
 import { CLASSES } from "../src/code/safety/classes.js";
 import { FIX_TASK } from "../src/code/safety/words.js";
 import { spanHashOf } from "../src/code/safety/mask.js";
@@ -21,6 +22,7 @@ import { fpOf, newFile } from "../src/code/safety/ledger.js";
 import { sweepFile } from "../src/code/safety/sweep/index.js";
 import type { NewFinding, SafetyFinding } from "../src/code/safety/types.js";
 import { call, done, type Turn } from "./agent-rig.js";
+import { SIGN_IN } from "./safety-judge.js";
 import { safetyRig, type SafetyCall, type SafetyRigOptions } from "./safety-rig.js";
 
 export { call, done } from "./agent-rig.js";
@@ -40,6 +42,8 @@ export const project = (n: number): Record<string, string> => ({
   "README.md": "# Desk\n\nA small desk.\n",
   "package.json": JSON.stringify({ name: "desk", scripts: { test: "vitest run", typecheck: "tsc --noEmit" }, dependencies: { "left-pad": "1.0.0" } }, null, 2) + "\n",
   "src/db.ts": "export const db: any = {};\n",
+  // Who asks is said by the project's own sign-in, from before any fix.
+  "src/middleware.ts": SIGN_IN,
   ...Object.fromEntries(Array.from({ length: n }, (_, i) => [handler(i + 1), HANDLER(i + 1)])),
 });
 
@@ -113,7 +117,13 @@ export async function fixRig(o: FixRigOptions = {}) {
     return res;
   }) as typeof rig.model.call;
   rig.json.on("team.review", { verdict: "pass", summary: "It holds.", findings: [] });
+  // The one server over these stores (safety-rig.ts): the check's rig made one that does not know the scripts above.
+  rig.orch.crash();
   const orch = rig.orchestrator();
+  const finish: typeof rig.finish = (jobId, by = orch, max) => rig.finish(jobId, by, max);
+  const jobFor: typeof rig.jobFor = (run, budgetPaise, over = {}) => rig.jobFor(run, budgetPaise, { by: orch, ...over });
+  const begin: typeof rig.begin = (over = {}) => rig.begin({ by: orch, ...over });
+  const carryOn: typeof rig.carryOn = (id, budgetPaise, over = {}) => rig.carryOn(id, budgetPaise, { by: orch, ...over });
 
   // ---------------------------------------------------- the check that was made
   const sha = rig.fake.head(rig.repo, "main")!;
@@ -135,8 +145,8 @@ export async function fixRig(o: FixRigOptions = {}) {
   async function start(picks: readonly number[] = rows.map((f) => f.no), over: { budgetPaise?: number; enqueue?: boolean; by?: typeof orch } = {}) {
     const was = (await rig.safety.run(made.id))!;
     const branch = was.fixBranch || (await createWorkBranch(rig.d, "alice", rig.project.id, FIX_TASK)).branch;
-    for (const no of picks) await rig.safety.patchFinding(made.id, no, { status: "fixing", why: "" });
-    const run = (await rig.safety.patchRun(made.id, { status: "fixing", fixBranch: branch, fixJobId: null, version: was.version + 1 }))!;
+    await take(rig.safety, was, (await rig.findings(made.id)).filter((f) => picks.includes(f.no)));
+    const run = (await rig.safety.patchRun(made.id, { fixBranch: branch }))!;
     const job = await rig.jobFor(run, over.budgetPaise ?? 40_000, { by: orch, ...over });
     return { job, branch };
   }
@@ -147,7 +157,7 @@ export async function fixRig(o: FixRigOptions = {}) {
     return { job: ended, branch, s: await rig.stateNow(job.id), run: (await rig.safety.run(made.id))!, findings: await rig.findings(made.id), pull: rig.fake.pulls(rig.repo)[0] };
   }
 
-  return { ...rig, orch, scripts, seen, models, files, runId: made.id, start, fix };
+  return { ...rig, orch, finish, jobFor, begin, carryOn, scripts, seen, models, files, runId: made.id, start, fix };
 }
 export type FixRig = Awaited<ReturnType<typeof fixRig>>;
 

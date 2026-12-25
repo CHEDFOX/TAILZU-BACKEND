@@ -47,7 +47,7 @@
  *                                             after it: a NEW commit returns the files to that step, through the policy (history is never rewritten) and
  *                                             the job ends; or { kind: "needs_approval", approvalId, action, summary, faceId, expiresAt }: say yes by sending
  *                                             the same call with that approvalId. 404 not_found for a step with no point, 409 job_over
- *                                             A safety check's job is refused with 409 cannot_rewind: it changes nothing
+ *                                             A safety check's job, and the fixing of what it found, is refused with 409 cannot_rewind
  *   GET    /v1/code/jobs/:id/checkpoints   -> { checkpoints: [{ step, at, note, files }] }  the points a rewind can go to, oldest first
  *   GET    /v1/code/projects/:id/settings  -> { settings: { mode, planFirst } }  how the project's jobs are worked: "guided" (locate, plan, work) or
  *   PUT    /v1/code/projects/:id/settings { mode?, planFirst? }  "freeform" (the model decides the order of explore, change and run); planFirst: every
@@ -170,6 +170,7 @@ function withShotLinks<V extends { report?: { shots?: ScreenShot[] } }>(view: V,
 }
 import { stateOf } from "../../code/agent/types.js";
 import { ConnectorError } from "../../connectors/state.js";
+import { beforeCommit, leftByStop } from "../../code/safety/hold.js";
 import { safetyOn } from "../../code/safety/on.js";
 import { SafetyNotWaiting, seedFor } from "../../code/safety/seed.js";
 import { safetyStore } from "../../code/safety/store.js";
@@ -232,6 +233,15 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     const user = await resolveUser(authorization);
     if (!user) { noSession(reply); return null; }
     return { jobs, user };
+  };
+
+  /** On the branch of a fix of /safety, a job that is stopped leaves a draft (code/safety/hold.ts). The job is stopped already, so nothing that goes wrong here is an answer to Stop. */
+  const projects = code?.github ? { store: code.store, github: code.github, approvals: code.approvals, oauth: code.oauthWanted ? code.oauth : null } : null;
+  const stopped = async (userId: string, jobId: string): Promise<void> => {
+    if (!projects || !jobs) return;
+    try {
+      await leftByStop(projects, safetyStore(), await jobs.job(userId, jobId));
+    } catch (err) { app.log.warn({ error: (err as Error)?.name }, "code jobs: a pull request could not be looked at after Stop"); }
   };
 
   // Leases that ran out and jobs waiting for a place, every 15 seconds once the server is ready, like the stuck-task sweeper.
@@ -355,7 +365,9 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (!s) return reply;
     try {
       const job = await s.jobs.job(s.user.id, req.params.id);
-      return reply.send({ job: stripAgent(await s.jobs.cancelJob(job.id)) });
+      const ended = stripAgent(await s.jobs.cancelJob(job.id));
+      await stopped(s.user.id, job.id);
+      return reply.send({ job: ended });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -407,7 +419,9 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (!s) return reply;
     if (!deps.agent) return agentOff(reply);
     try {
-      return reply.send({ job: await deps.agent.stopJob(s.user.id, req.params.id) });
+      const ended = await deps.agent.stopJob(s.user.id, req.params.id);
+      await stopped(s.user.id, ended.id);
+      return reply.send({ job: ended });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -419,7 +433,14 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
       const id = req.query.approvalId ?? bodyOf(req.body).approvalId;
       if (id !== undefined && (typeof id !== "string" || !id || id.length > 200)) return reply.code(400).send({ code: "bad_request", message: "approvalId is the id the question gave." });
       // A check reads one commit and stages nothing, so there is no step of it to go back to; and the ordinary work a rewound job goes on with is not what it was made for.
-      if (stateOf((await s.jobs.job(s.user.id, req.params.id)).checkpoint)?.safety?.kind === "audit") throw new ConnectorError("cannot_rewind", "A safety check changes nothing, so there is nothing to rewind.");
+      const job = await s.jobs.job(s.user.id, req.params.id);
+      const state = stateOf(job.checkpoint);
+      const kind = state?.safety?.kind;
+      if (kind === "audit") throw new ConnectorError("cannot_rewind", "A safety check changes nothing, so there is nothing to rewind.");
+      // Half of it taken back would leave a list that calls closed what is open again.
+      if (kind) throw new ConnectorError("cannot_rewind", "This fix can't be taken back step by step. Close its pull request, and nothing it changed goes in.");
+      // After its commit a rewind is a new commit, and the branch may be one that holds a fix.
+      if (projects && state?.commits.length) await beforeCommit(projects, safetyStore(), { userId: s.user.id, projectId: job.projectId, branch: job.branch, now: Date.now() });
       return reply.send(await deps.agent.rewind(s.user.id, req.params.id, bodyOf(req.body).toStep, id as string | undefined));
     } catch (err) { return fail(reply, err); }
   });

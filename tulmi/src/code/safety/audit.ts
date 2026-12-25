@@ -71,8 +71,8 @@ async function batch(d: Desk): Promise<void> {
 async function goOn(d: Desk): Promise<void> {
   const files = await d.files();
   const { rest: _r, ...cursor } = d.run.cursor;
-  // The rows are kept for 30 days. Without them nobody knows what was read, so the list is made again, of the project as it is now.
-  if (!files.length) return d.patch({ stage: "list", sha: "", threat: null, whole: {}, gaps: [], cursor: { ...(cursor.dropped ? { dropped: cursor.dropped } : {}) } });
+  // The rows are kept for 30 days. Without them nobody knows what was read, so the list is made again, of the project as it is now. What the branch of a fix answers for is no part of that list.
+  if (!files.length) return d.patch({ stage: "list", sha: "", threat: null, whole: {}, gaps: [], cursor: { ...(cursor.dropped ? { dropped: cursor.dropped } : {}), ...(cursor.fix ? { fix: cursor.fix } : {}) } });
   const early = d.run.stage === "sweep" || d.run.stage === "history" || d.run.stage === "deps" || d.run.stage === "threat";
   // What could not be fetched is fetched again, and the rules come first for it. Then on from here: old commits and packages are not gone through twice.
   const back = files.some(retriable) && d.run.stage !== "sweep" ? { back: early ? d.run.stage : "hunt" as const } : {};
@@ -80,7 +80,7 @@ async function goOn(d: Desk): Promise<void> {
   reopen(files);
   await d.save(files);
   // A reader that was turned away may be tested again, from nothing: what it had closed was opened when it was turned away.
-  const { chainsOff: _c, calls: _n, barred, controls, ...kept } = cursor;
+  const { chainsOff: _c, calls: _n, most: _m, barred, controls, ...kept } = cursor;
   const tested = Object.fromEntries(Object.entries(controls ?? {}).filter(([m]) => !barred?.includes(m)));
   await d.patch({
     cursor: { ...kept, controls: tested, chained: againChained(kept), downWaves: 0, ...back }, ...("back" in back ? { stage: "sweep" as const } : early ? {} : { stage: "hunt" as const }),

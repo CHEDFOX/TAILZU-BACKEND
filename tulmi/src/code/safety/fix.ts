@@ -16,19 +16,20 @@ import { affordable, reserveOf } from "../team/budget.js";
 import { leadWith } from "../team/lead.js";
 import { validateSplit } from "../team/split.js";
 import type { TeamPart } from "../team/types.js";
-import { nearOf, tiesOf } from "./card.js";
-import { changedPaths, diffOf, fileAt, followed, spanIn, spansIn } from "./changed.js";
+import { fileAt, followed, spanIn, spansIn } from "./changed.js";
 import { closureOf } from "./closure.js";
+import { noted, onBranch } from "./branch.js";
+import { draftAgain } from "./hold.js";
 import { keySeen } from "./keys.js";
 import { spanHashOf } from "./mask.js";
 import { prep } from "./prep.js";
 import { eachFile, readerFor, type Wanted } from "./read.js";
-import { foundAt, readerNot, searchAt, vulnerableAt } from "./recheck.js";
+import { foundAt, readerNot, searchAt, sinceChecked, vulnerableAt } from "./recheck.js";
 import { ACCEPTANCE, filesOf, GOAL, groupsOf, offLimits, toSplit } from "./split.js";
 import { safetyStore, type SafetyStore } from "./store.js";
 import { withoutHidden } from "./sweep/bait.js";
 import type { ClassId, SafetyFinding, SafetyRun, SafetyState } from "./types.js";
-import { changedFirst, FIX_TASK } from "./words.js";
+import { changedFirst, FIX_TASK, MOVED_ON } from "./words.js";
 
 export const storeOf = (r: Run): SafetyStore => r.deps.safety ?? safetyStore();
 
@@ -147,26 +148,37 @@ async function setup(r: Run): Promise<void> {
   s.classification = { type: "bug_fix", difficulty: "medium", risk: "medium", needs: { web: false, exec: true, vision: false, indic: false }, language: "en", confidence: 1, signals: [] };
 
   const { run, list } = await picked(r);
+  // What is picked is not closed, so the pull request of an earlier fix is a draft from here on. Its picks are noted with the job (seed.ts); one that was made another way gets it here.
+  await draftAgain(r);
+  // This is its first step: from here on a pick is one that was worked on, and does not go back to what it was (branch.ts untake).
+  const { was: _w, ...cursor } = noted((await store.run(run.id)) ?? run, await store.findings(run.id), s.safety!.picks ?? [], r.branch);
+  await store.patchRun(run.id, { cursor }, { if: ["fixing"] });
   const d = r.deps.projects;
   const head = await d.github.branchHead(repoRef(d, r.userId, r.project), r.branch);
   const rd = readerFor(r, head);
   const blobs = new Map((await d.github.snapshotTree(rd.repo, r.branch)).entries.map((e) => [e.path, e.sha]));
   // A server that died in the middle of this has some of them behind it.
   let changed = list.filter((f) => f.status === "closed" && f.closure?.sha === head).length;
+  const again = new Set(s.safety!.again);
+  /** Each is written only while it is as it was read: a job that was stopped in between has had its findings put right (view.ts). */
+  const set = (f: SafetyFinding, patch: Partial<SafetyFinding>): Promise<unknown> => store.patchFinding(run.id, f.no, patch, { if: [f.status] });
   for (const f of list) {
     if (r.signal.aborted) throw new LostClaim();
     await r.renew();
+    // Closed once, and its branch has moved on, or somebody asked for another look: the re-check looks, and nobody is sent to work on it before that.
+    if (f.status === "fixing" && (f.closure?.state === "closed" || f.closure?.why === MOVED_ON)) { again.add(f.no); continue; }
     if (f.status === "closed" || f.status === "still_open" || f.status === "dismissed" || f.status === "yours_done") continue;
-    if (f.who === "person") { await store.patchFinding(run.id, f.no, { status: "still_open", why: "This one is yours to do." }); continue; }
+    if (f.who === "person") { await set(f, { status: "still_open", why: "This one is yours to do." }); continue; }
     if (codeOnly(f.cls)) { await codeOnlyNow(r, run, f, head); continue; }
     const text = await fileAt(rd, f.path);
-    if (text === undefined) { await store.patchFinding(run.id, f.no, { status: "still_open", why: "I can't read its file here, so I can't change it." }); continue; }
+    if (text === undefined) { await set(f, { status: "still_open", why: "I can't read its file here, so I can't change it." }); continue; }
     const at = await anchor(r, f, text);
-    if (at.state === "gone") { await store.patchFinding(run.id, f.no, { status: "still_open", why: LOST }); continue; }
-    if (at.state === "changed" && head !== run.sha) {
-      changed += 1;
+    if (at.state === "gone") { await set(f, { status: "still_open", why: LOST }); continue; }
+    // Its own line may stand as it was, and what stops it above it.
+    if (head !== run.sha && (at.state === "changed" || (at.path === f.path && text !== (await foundAt(r, f)).text))) {
       const closed = await holdsNow(r, run, f, at, head);
-      if (closed) { await store.patchFinding(run.id, f.no, { status: "closed", closure: closed, why: "" }); continue; }
+      if (closed || at.state === "changed") changed += 1;
+      if (closed) { await set(f, { status: "closed", closure: closed, why: "" }); continue; }
     }
     // The place, the file it was seen in and the print of its lines go together, or stay together: the re-check follows the one through the other.
     let to: Partial<SafetyFinding> = {};
@@ -175,14 +187,18 @@ async function setup(r: Run): Promise<void> {
       const there = path === f.path ? text : await fileAt(rd, path);
       to = { path, line, lineTo, blobSha: blobs.get(path) ?? f.blobSha, spanHash: f.spanHash && typeof there === "string" ? spanHashOf(path, there, line, lineTo) : f.spanHash };
     } else if (at.state === "changed") s.safety!.at = { ...s.safety!.at, [f.no]: `${at.path}:${at.line}` };
-    await store.patchFinding(run.id, f.no, { status: "fixing", ...to });
+    await set(f, { status: "fixing", why: "", ...to });
   }
+  if (again.size) s.safety!.again = [...again].sort((a, b) => a - b);
 
   await store.patchRun(run.id, { reason: changed ? changedFirst(changed) : "" }, { if: ["fixing"] });
 
-  if (!(await picked(r)).list.some((f) => f.status === "fixing")) {
+  if (!(await picked(r)).list.some((f) => f.status === "fixing" && !again.has(f.no))) {
     s.work.doneSummary = NOTHING_LEFT;
-    s.phase = "report";
+    // Nobody is sent to work. An open pull request with all of its findings closed is looked at as it is: it can only be ready again for a head that was checked. So is what waits for a new look.
+    s.safety!.whole = again.size > 0 || (s.pr !== undefined && onBranch((await store.run(run.id))!, r.branch, await store.findings(run.id)).every((f) => f.status === "closed"));
+    if (s.safety!.whole) { s.safety!.prepped = true; s.safety!.step = "prep"; }
+    s.phase = s.safety!.whole ? "baseline" : "report";
     await r.save();
     return;
   }
@@ -202,7 +218,7 @@ async function codeOnlyNow(r: Run, run: SafetyRun, f: SafetyFinding, head: strin
     const snap = await rd.github.snapshotTree(rd.repo, r.branch);
     gone = (await closureOf({ finding: f, rd, before: rd, changed: new Map(), writer: "", ask: null, now: r.now(), vulnerable: () => vulnerableAt(r, rd, snap.entries, run.id) })).state === "closed";
   } else if (text === null) {
-    await store.patchFinding(run.id, f.no, { status: "still_open", why: LOST });
+    await store.patchFinding(run.id, f.no, { status: "still_open", why: LOST }, { if: [f.status] });
     return;
   } else if (text !== undefined && f.cls === "secret.code") {
     const found = await foundAt(r, f);
@@ -210,28 +226,16 @@ async function codeOnlyNow(r: Run, run: SafetyRun, f: SafetyFinding, head: strin
     const snap = await rd.github.snapshotTree(rd.repo, r.branch);
     gone = (await keySeen(f, found, { path: f.path, text }, { texts: new Map([[f.path, text]]), changed: new Map() }, searchAt(r, rd, snap.entries))).state === "gone";
   }
-  if (gone) await store.patchFinding(run.id, f.no, { status: "closed", why: "", closure: { state: "closed", how: "rule", sha: head, path: f.path, line: f.line, why: "It was gone from the branch already.", at: r.now() } });
+  if (gone) await store.patchFinding(run.id, f.no, { status: "closed", why: "", closure: { state: "closed", how: "rule", sha: head, path: f.path, line: f.line, why: "It was gone from the branch already.", at: r.now() } }, { if: [f.status] });
 }
 
 /** Code that changed since the check: one look, with the same proof as after a fix. null: it is still to be fixed. */
 async function holdsNow(r: Run, run: SafetyRun, f: SafetyFinding, at: Anchor, head: string) {
-  const before = readerFor(r, run.sha);
   const rd = readerFor(r, head);
-  const ledger = await storeOf(r).files(run.id);
-  const ties = tiesOf(ledger);
-  // The files the check knew, that are not what they were: anyone may have changed them, not only this branch.
-  const snap = await rd.github.snapshotTree(rd.repo, r.branch);
-  const had = new Map(ledger.map((x) => [x.path, x.blobSha]));
-  const about = new Set([f.path, ...f.trail.map((t) => t.path), ...f.touches, ...nearOf(ties, [f.path, ...f.trail.map((t) => t.path)])]);
-  const paths = new Set([...snap.entries.filter((e) => e.type === "blob" && about.has(e.path) && had.get(e.path) !== e.sha).map((e) => e.path), ...(await changedPaths(r, rd)).filter((p) => about.has(p)), f.path]);
-  const changed = new Map<string, Set<number>>();
-  for (const p of paths) {
-    const [was, is] = [await fileAt(before, p), await fileAt(rd, p)];
-    if (was === undefined || is === undefined || was === is) continue;
-    changed.set(p, diffOf(was, is).added);
-  }
+  const { before, near, tree, diffs } = await sinceChecked(r, run, f, rd);
+  const changed = new Map([...diffs].map(([p, d]) => [p, d.added] as const));
   const c = await closureOf({
-    finding: f, rd, before, changed, writer: "", ask: readerNot(r, []), second: (first) => readerNot(r, [first]), now: r.now(), near: (p) => nearOf(ties, p), exists: async (p) => snap.entries.some((e) => e.path === p),
+    finding: f, rd, before, changed, writer: "", ask: readerNot(r, []), second: (first) => readerNot(r, [first]), now: r.now(), near, exists: async (p) => tree.some((e) => e.path === p),
     found: () => foundAt(r, f), checked: before,
   });
   return c.state === "closed" ? { ...c, path: c.path ?? at.path } : null;
@@ -243,19 +247,23 @@ async function prepStep(r: Run): Promise<void> {
   const s = r.state;
   const safety = s.safety!;
   const store = storeOf(r);
+  // Closed before anything was pushed here: the re-check looks at it again, and nobody works on it.
+  const waits = (f: SafetyFinding): boolean => !!safety.again?.includes(f.no);
   if (!safety.prepped) {
-    await prep(r, (await picked(r)).list.filter((f) => f.status === "fixing"));
+    await prep(r, (await picked(r)).list.filter((f) => f.status === "fixing" && !waits(f)));
     safety.prepped = true;
     await r.save();
   }
   const { run, list } = await picked(r);
-  const todo = list.filter((f) => f.status === "fixing" && ours(f));
+  const todo = list.filter((f) => f.status === "fixing" && ours(f) && !waits(f));
   // Nothing in this job's words says where to look: the list does.
   Object.assign(s.work, { hints: "", look: "", direction: "", scopeHints: [] });
 
   if (!todo.length) {
-    if (!s.commits.length) s.work.doneSummary = "There was nothing here I could put right by myself.";
-    s.phase = s.commits.length ? "verify" : "report";
+    // Nothing to work on, and something to look at.
+    if (!s.commits.length && safety.again?.length) safety.whole = true;
+    if (!s.commits.length && !safety.whole) s.work.doneSummary = "There was nothing here I could put right by myself.";
+    s.phase = s.commits.length || safety.whole ? "verify" : "report";
     await r.save();
     return;
   }
@@ -317,7 +325,9 @@ export function briefFor(r: Run, picks?: readonly number[]): Promise<string> {
 
 async function writeBrief(r: Run, safety: SafetyState, own: ReadonlySet<number>, writer: boolean): Promise<string> {
   const again = safety.kind === "fix" && !!safety.recheckedSha;
-  const list = (await storeOf(r).findings(safety.runId)).filter((f) => own.has(f.no) && f.status === "fixing" && ours(f));
+  const list = (await storeOf(r).findings(safety.runId)).filter((f) => own.has(f.no) && f.status === "fixing" && ours(f) && !safety.again?.includes(f.no)
+    // After a re-check only what is open is work. The rest waits for the person, and is left as it is.
+    && !(writer && again && f.closure?.state === "unsure" && f.closure.sha === safety.recheckedSha));
   if (!list.length) return "";
   // A lead's helpers have been over them: it keeps them true while it makes the whole hold together.
   const done = writer && !again && !!r.state.team;

@@ -12,6 +12,7 @@
 import { ConnectorError } from "../../connectors/state.js";
 import { repoRef } from "../projects.js";
 import { buildResolver } from "../project/graph.js";
+import { isTestPath } from "../project/lang.js";
 import { declaredDeps } from "../project/registry.js";
 import { extractCore } from "../project/scan.js";
 import { coreKindOf } from "../project/snapshot.js";
@@ -20,7 +21,7 @@ import type { Desk } from "./auditDesk.js";
 import { withGaps } from "./auditDesk.js";
 import { keep } from "./auditKeep.js";
 import { merge } from "./gates.js";
-import { kindOf, LATE, newFile, plan, READ_KINDS, settleFacts, settleKind } from "./ledger.js";
+import { kindIn, kindOf, LATE, newFile, plan, READ_KINDS, settleFacts, settleKind } from "./ledger.js";
 import { forReader } from "./mask.js";
 import { eachFile, type Wanted } from "./read.js";
 import { knownLang } from "./sweep/entries.js";
@@ -63,9 +64,10 @@ export async function list(d: Desk): Promise<boolean> {
     throw err;
   }
   const rows = snap.entries.filter((e) => e.type !== "tree").map((e) => newFile(d.run.id, e));
-  // What a model may read comes before pictures and lists when there is not room for all.
+  // What a model may read comes before pictures and lists when there is not room for all, and what looks like a test after the rest of it.
   const over = rows.length - FILES_MAX;
-  if (over > 0) rows.sort((a, b) => Number(READ_KINDS.has(b.kind)) - Number(READ_KINDS.has(a.kind)) || (a.path < b.path ? -1 : 1));
+  const first = (f: SafetyFile): number => (READ_KINDS.has(f.kind) ? 2 - Number(isTestPath(f.path)) : 0);
+  if (over > 0) rows.sort((a, b) => first(b) - first(a) || (a.path < b.path ? -1 : 1));
   const files = rows.slice(0, FILES_MAX);
 
   // Rows of a list that was broken off, when the branch has moved since: what is no longer there is said to be so, and nothing had been read.
@@ -174,6 +176,8 @@ export async function sweep(d: Desk): Promise<void> {
         f.unread = how.why === "too_big" || !how.why ? "missing" : how.why;
         if (f.kind === "secret") { const own = sweepFile(f, "", { resolver }).found; if (own.length) { found.set(path, own); f.leads = marked([], own); } }
       } else {
+        // Before the rules run: what only the text can prove, that it is a test or somebody's rights, is kept on the row, and they go by it.
+        f.kind = kindIn(f, text);
         const s = sweepFile(f, text, { resolver, odd: how.odd });
         Object.assign(f, { leads: [...marked(s.leads, s.found), ...(s.late ? [LATE] : [])], entries: s.entries, imports: s.imports, swept: true });
         f.heat = s.hot ? 2 : s.warm ? Math.max(1, f.heat) as SafetyFile["heat"] : f.heat;
@@ -208,7 +212,7 @@ export async function sweep(d: Desk): Promise<void> {
         return true;
       }
       // As the kind it was swept as the first time.
-      const own = sweepFile({ ...f, kind: kindOf({ path, type: "blob", size: f.size }) }, text ?? "", { resolver, odd: how.odd }).found;
+      const own = sweepFile({ ...f, kind: text === null ? kindOf({ path, type: "blob", size: f.size }) : kindIn(f, text) }, text ?? "", { resolver, odd: how.odd }).found;
       if (own.length) found.set(path, own);
       return true;
     });

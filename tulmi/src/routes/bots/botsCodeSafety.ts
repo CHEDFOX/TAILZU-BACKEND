@@ -8,7 +8,8 @@
  *   GET  /v1/bots/code/safety/:run/coverage?page=&only=gaps|read -> CoveragePage   what was read and what was not, 100 files a page
  *   GET  /v1/bots/code/safety/:run/findings/:no   -> FindingPage   one finding, with its lines when they can be shown
  *   POST /v1/bots/code/safety/:run/findings/:no { act: dismiss | undo | done, why? } -> { finding, version }
- *   POST /v1/bots/code/safety/:run/fix { v, picks }   -> { jobId, findings }   fixes these, on a work branch. `v`: the list the person was looking at
+ *   POST /v1/bots/code/safety/:run/fix { v, picks }   -> { jobId, findings }   fixes these, on a work branch. `v`: the list the person was looking at. `picks: "look"`: nothing is
+ *                                                         picked, and what the last fix closed is looked at again, so that its pull request can be ready once more
  *   POST /v1/bots/code/safety/:run/carry-on    -> { run, jobId }   reads what was left
  *   POST /v1/bots/code/safety/:run/stop        -> { run }
  *
@@ -17,10 +18,12 @@
  * WHO MAY READ IT   the signed-in person's own run, in a project of theirs, while GitHub still lets them write to that repo: a finding is a way in,
  *                   so someone who lost the repo gets a refusal and not one word of it
  * WHAT NEVER LEAVES   amounts, fingerprints, models' names, a job's own reason
- * OFF, or not on the list: 404 safety_off
+ * OFF, or not on the list: 404 safety_off. A check or a fix that is going can still be stopped
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser } from "../../auth/supabase.js";
+import { onBranch, take, toLookAgain, untake } from "../../code/safety/branch.js";
+import { givenUp, leaveDraft, standsNow, type Stands } from "../../code/safety/hold.js";
 import { cachedTexts, publicNow } from "../../code/safety/read.js";
 import { shownLines } from "../../code/safety/mask.js";
 import { auditBudget, estimateOf, fixBudget, restBudget } from "../../code/safety/estimate.js";
@@ -31,7 +34,7 @@ import {
   canCarryOn, COVER_PAGE, coverageLines, coverageOf, endRun, estimateWords, findingLines, findingOf, fixable, isLive, linesOf, pageOf, picked, readoutOf, reconcile, REFUSED, rowOf,
   type FindingPage, type Merged, type Readout, type SafetyPage,
 } from "../../code/safety/view.js";
-import { AUDIT_TASK, FIX_TASK, LINES_WORDS, noFinding, SAYS } from "../../code/safety/words.js";
+import { AUDIT_TASK, BACK_ON, FIX_TASK, LINES_WORDS, noFinding, SAYS } from "../../code/safety/words.js";
 import { isSecretPath } from "../../code/project/lang.js";
 import { assertAccess, createWorkBranch, repoRef, type ProjectDeps } from "../../code/projects.js";
 import type { CodeProject } from "../../code/store.js";
@@ -91,16 +94,16 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
   const budgetMax = (): number => getConfig().CODE_SAFETY_BUDGET_MAX_PAISE;
   const trees = new Kept<Estimate>(200);
   const readouts = new Kept<Readout | null>(60);
-  const heads = new Kept<string>(300);
+  const stands = new Kept<Stands>(300);
 
   interface Who { userId: string; d: ProjectDeps }
   /** Signed in, and the check is on for them; else the answer has been sent. */
-  const who = async (req: FastifyRequest, reply: FastifyReply): Promise<Who | null> => {
+  const who = async (req: FastifyRequest, reply: FastifyReply, evenOff = false): Promise<Who | null> => {
     const code = deps.code;
     if (!code?.github) { say(reply, 404, "code_off", "Xode is not switched on."); return null; }
     const user = await resolveUser(req.headers["authorization"]);
     if (!user) { say(reply, 401, "unauthorized", "Missing or invalid token"); return null; }
-    if (!safetyOn(user.id)) { say(reply, 404, "safety_off", SAYS.safety_off); return null; }
+    if (!evenOff && !safetyOn(user.id)) { say(reply, 404, "safety_off", SAYS.safety_off); return null; }
     return { userId: user.id, d: { store: code.store, github: code.github, approvals: code.approvals, oauth: code.oauthWanted ? code.oauth : null } };
   };
 
@@ -118,21 +121,34 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
     return p;
   };
 
-  interface At extends Who { run: SafetyRun; p: CodeProject }
+  interface At extends Who { run: SafetyRun; p: CodeProject; at?: Stands | null }
   /** Their run, in a project of theirs, put right when its job is over. */
-  const runFor = async (req: FastifyRequest, reply: FastifyReply, id: string): Promise<At | null> => {
-    const w = await who(req, reply);
+  const runFor = async (req: FastifyRequest, reply: FastifyReply, id: string, toStop = false): Promise<At | null> => {
+    const w = await who(req, reply, toStop);
     if (!w) return null;
     const run = UUID.test(id) ? await store().run(id) : null;
     const p = run && run.userId === w.userId ? await w.d.store.getProject(w.userId, run.projectId) : null;
     if (!run || !p) { say(reply, 404, "not_found", SAYS.no_run); return null; }
+    // Switched off, what is going can be stopped, and nothing else is there.
+    if (toStop && !isLive(run.status) && !safetyOn(w.userId)) { say(reply, 404, "safety_off", SAYS.safety_off); return null; }
     await assertAccess(w.d, w.userId, p, req.method !== "GET");
-    return { ...w, p, run: await settled(w.userId, run) };
+    return standing({ ...w, p, run: await settled(w.userId, run) }, req.method !== "GET");
+  };
+
+  /** Where the branch of the last fix is by now. One that went away without going in has its findings open again: nothing on a page may say closed with nothing behind it. */
+  const standing = async (at: At, fresh: boolean): Promise<At> => {
+    const { run, p, d, userId } = at;
+    if (!run.fixBranch || isLive(run.status) || run.cursor.fix?.shut) return at;
+    const key = `${p.id}:${run.fixBranch}:${run.version}`;
+    const had = fresh ? undefined : stands.get(key, Date.now());
+    const is = had ?? (await standsNow(d, { userId, project: p, branch: run.fixBranch }));
+    if (is && !had) stands.set(key, is, Date.now() + TREE_MS);
+    return { ...at, at: is, run: is?.is === "closed" || is?.is === "gone" ? await givenUp(store(), run, is.is) : run };
   };
 
   const settled = async (userId: string, run: SafetyRun): Promise<SafetyRun> => {
     const jobs = deps.jobs;
-    if (!jobs || !isLive(run.status)) return run;
+    if (!jobs) return run;
     const job = async (id: string) => {
       try { return await jobs.job(userId, id); } catch (err) {
         if (err instanceof ConnectorError && err.code === "not_found") return null;
@@ -163,17 +179,15 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
   };
 
   /** How a closed finding stands once its branch is merged: as it was checked, or changed after. Empty while the branch is not merged. */
-  const branchOf = async (at: At, findings: readonly SafetyFinding[]): Promise<{ merged?: Merged; prUrl?: string }> => {
-    const { run, p, d, userId } = at;
-    if (!run.fixBranch) return {};
+  const branchOf = async (at: At): Promise<{ merged?: Merged; prUrl?: string; pull?: { draft: boolean; open: boolean }; alone?: string }> => {
+    const { run, p, d } = at;
+    if (!run.fixBranch || run.cursor.fix?.shut) return {};
     const b = await d.store.getBranch(p.id, run.fixBranch);
     if (!b) return {};
-    const prUrl = b.prUrl ? { prUrl: b.prUrl } : {};
-    if (b.state !== "merged" || !b.prNumber || !findings.some((f) => f.status === "closed")) return prUrl;
-    const key = `${p.id}:${b.prNumber}`;
-    const head = heads.get(key, Date.now()) ?? (await d.github.getPull(repoRef(d, userId, p), b.prNumber).then((x) => heads.set(key, x.headSha, Date.now() + TREE_MS), () => ""));
-    // GitHub did not say what was merged, so the page does not either.
-    return head ? { ...prUrl, merged: (f) => (f.closure?.sha === head ? "merged" : "merged_changed") } : prUrl;
+    const pull = at.at?.pull;
+    const out = { ...(b.prUrl ? { prUrl: b.prUrl } : {}), ...(at.at ? { pull: { open: at.at.is === "open", draft: !!pull?.draft } } : {}), ...(at.at?.is === "none" ? { alone: run.fixBranch } : {}) };
+    // When GitHub did not say what was merged, the page does not either.
+    return at.at?.is === "merged" && pull ? { ...out, merged: (f) => (f.closure?.sha === pull.headSha ? "merged" : "merged_changed") } : out;
   };
 
   const projectOf = (p: CodeProject, branch: string, isPublic: boolean): SafetyPage["project"] => ({ id: p.id, name: nameOf(p), branch, isPublic });
@@ -182,7 +196,7 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
     const { run } = at;
     const reading = run.status === "starting" || run.status === "auditing";
     const [findings, readout] = await Promise.all([reading ? [] : store().findings(run.id), readoutFor(run)]);
-    return pageOf({ project: projectOf(at.p, run.branch, run.isPublic), run, findings, readout, ...(await branchOf(at, findings)) });
+    return pageOf({ project: projectOf(at.p, run.branch, run.isPublic), run, findings, readout, ...(await branchOf(at)) });
   };
 
   /** What the project holds, from its list of files alone. Null: nothing in it yet. */
@@ -239,7 +253,7 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
       const p = await projectFor(reply, w, req.params.id, false);
       if (!p) return reply;
       const run = await shown(w.userId, p.id);
-      const page = run && (isLive(run.status) || req.query.again !== "1") ? await pageFor({ ...w, p, run }) : await previewFor(req, w, p, run);
+      const page = run && (isLive(run.status) || req.query.again !== "1") ? await pageFor(await standing({ ...w, p, run: await settled(w.userId, run) }, false)) : await previewFor(req, w, p, run);
       return reply.send(asLines(req) ? linesOf(page) : page);
     } catch (err) { return done(reply, err); }
   });
@@ -324,7 +338,7 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
       if (!at) return reply;
       const f = await findingFor(reply, at.run, req.params.no);
       if (!f) return reply;
-      const [lines, { merged }] = await Promise.all([linesFor(at, f), branchOf(at, [f])]);
+      const [lines, { merged }] = await Promise.all([linesFor(at, f), branchOf(at)]);
       const out = findingOf(at.run, f, lines, merged);
       return reply.send(asLines(req) ? { lines: findingLines(out) } : out);
     } catch (err) { return done(reply, err); }
@@ -346,8 +360,12 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
       // The version first: a fix that starts in this moment was for the list as it was.
       const run = await store().patchRun(at.run.id, { version: at.run.version + 1 }, { if: ["ready", "checked", "stopped"], version: at.run.version });
       if (!run) return say(reply, 409, "safety_changed", SAYS.safety_changed, { v: (await store().run(at.run.id))?.version ?? at.run.version });
-      const status = act === "dismiss" ? "dismissed" : act === "done" ? "yours_done" : "open";
-      const kept = await store().patchFinding(run.id, f.no, { status, why: act === "dismiss" && typeof why === "string" ? why.trim() : "" }, { if: from });
+      const { fix } = run.cursor;
+      // Back on the list of a branch that is not merged: something on it is open again, so its pull request is a draft before the list says so.
+      const there = act === "undo" && !!fix && at.at?.is !== "merged" && onBranch(run, fix.branch, [{ ...f, status: "open" }]).length > 0;
+      if (there) await leaveDraft(at.d, store(), run.id, { userId: at.userId, project: at.p, branch: fix!.branch });
+      const status = act === "dismiss" ? "dismissed" : act === "done" ? "yours_done" : there ? "still_open" : "open";
+      const kept = await store().patchFinding(run.id, f.no, { status, why: there ? f.closure?.why || BACK_ON : act === "dismiss" && typeof why === "string" ? why.trim() : "" }, { if: from });
       return reply.send({ finding: rowOf(kept ?? f), version: run.version });
     } catch (err) { return done(reply, err); }
   });
@@ -363,16 +381,17 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
       if (isLive(run.status)) return busy(reply, run.id);
       if (body.v !== run.version) return say(reply, 409, "safety_changed", SAYS.safety_changed, { v: run.version });
       const findings = await store().findings(run.id);
-      const got = picked(body.picks, findings);
+      const again = body.picks === "look" ? toLookAgain(run, findings) : null;
+      if (again && !again.length) return say(reply, 400, "no_picks", SAYS.nothing_to_look_at);
+      const got = again ? { ok: again } : picked(body.picks, findings);
       if ("code" in got) return say(reply, 400, got.code, got.message);
-      const rows = findings.filter((f) => got.ok.includes(f.no) && fixable(f));
+      const rows = findings.filter((f) => got.ok.includes(f.no) && (again || fixable(f)));
 
       const isPublic = await publicNow({ github: d.github, repo: repoRef(d, userId, p) });
       const v = run.version + 1;
-      const now = await store().patchRun(run.id, { status: "fixing", fixJobId: null, version: v, isPublic, reason: "" }, { if: ["ready", "checked", "stopped"], version: run.version });
+      const now = await take(store(), run, rows, isPublic);
       if (!now) return say(reply, 409, "safety_changed", SAYS.safety_changed, { v: (await store().run(run.id))?.version ?? run.version });
       try {
-        for (const f of rows) await store().patchFinding(run.id, f.no, { status: "fixing", why: "" }, { if: [f.status] });
         const had = run.fixBranch ? await d.store.getBranch(p.id, run.fixBranch) : null;
         let branch = had && !["merged", "closed", "deleted"].includes(had.state) ? had.branch : "";
         if (!branch) {
@@ -384,8 +403,8 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
       } catch (err) {
         const jobId = await linkedTo(now);
         if (jobId) return reply.send({ jobId, findings: got.ok });
-        for (const f of rows) await store().patchFinding(run.id, f.no, { status: f.status, why: f.why }, { if: ["fixing"] });
-        await store().patchRun(run.id, { status: run.status, fixJobId: run.fixJobId, version: run.version, reason: run.reason, endedAt: run.endedAt }, { if: ["fixing"], version: v });
+        await untake(store(), now);
+        await store().patchRun(run.id, { status: run.status, cursor: run.cursor, fixJobId: run.fixJobId, version: run.version, reason: run.reason, endedAt: run.endedAt }, { if: ["fixing"], version: v });
         throw err;
       }
     } catch (err) {
@@ -425,7 +444,7 @@ export function registerBotsCodeSafetyRoutes(app: FastifyInstance, deps: BotsAre
 
   app.post<{ Params: { run: string }; Body: unknown }>(`${B}/safety/:run/stop`, RL, async (req, reply) => {
     try {
-      const at = await runFor(req, reply, req.params.run);
+      const at = await runFor(req, reply, req.params.run, true);
       if (!at) return reply;
       const { run, userId } = at;
       if (!isLive(run.status)) return say(reply, 409, "safety_state", SAYS.nothing_runs);
