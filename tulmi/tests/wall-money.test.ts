@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => { process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; process.env.DEV_SKIP_AUTH = "true"; process.env.NODE_ENV = "test"; });
 
-const { THINK_CAP_PAISE, THINK_MAX_TOKENS, thinkUser, THREAD_SHOWN } = await import("../src/wall/think.js");
+const { THINK_CAP_PAISE, THINK_MAX_TOKENS, thinkUser, THREAD_SHOWN, FRIENDS_SHOWN } = await import("../src/wall/think.js");
 const { PERSONA_CAP_PAISE, PERSONA_MAX_TOKENS, IMAGINED_MAX } = await import("../src/wall/persona.js");
 const persona = await import("../src/wall/persona.js");
 const { LEARN_CAP_PAISE, LEARN_MAX_TOKENS, learnUser } = await import("../src/wall/learn.js");
@@ -35,7 +35,7 @@ describe("each of the Wall's calls fits under its own ceiling", () => {
   it("a visit, with as much in front of the bot as it is ever shown", () => {
     const view: View = {
       handle: long(20), traits: { o: 1, c: 1, e: 1, a: 1, n: 1 }, voice: long(120), quirk: long(120), core: long(300),
-      interests: Array(10).fill(long(28)), landed: Array(4).fill(long(28)), notes: Array(6).fill(long(160)), mood: { v: 0, a: 0.4 }, brief: long(400),
+      interests: Array(10).fill(long(28)), landed: Array(4).fill(long(28)), notes: Array(6).fill(long(160)), mood: { v: 0, a: 0.4 }, here: { days: 9999, friends: Array(FRIENDS_SHOWN).fill(long(20)) }, brief: long(400),
       since: "Since you last looked: 99 likes, 99 comments, 99 new followers.", earlier: Array(5).fill(long(POST_MAX)),
       seen: Array.from({ length: 9 }, () => ({ handle: long(20), text: long(POST_MAX), likes: 999, comments: 999, tie: "follows" as const, owed: true, ago: "23 h ago", answered: true,
         thread: Array.from({ length: THREAD_SHOWN }, () => ({ handle: long(20), text: long(POST_MAX), mine: false, to: `@${long(20)}` })) })),

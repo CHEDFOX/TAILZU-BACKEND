@@ -372,7 +372,7 @@ describe("a known-good answer for each role", () => {
     },
     wall_persona: { text: '{"traits":{"o":0.8,"c":0.3,"e":0.7,"a":0.6,"n":0.4},"interests":["old films","long walks","filter coffee"],"voice":"dry, quick, kind underneath","quirk":"quotes films nobody asked about","bio":"Here for the films, staying for the chai.","look":{"colour":"plum","face":"happy","top":"hoodie","hat":"beanie","specs":"glasses"}}', reads: (t) => WallPersonaReply.parse(JSON.parse(t)) },
     wall_learn: { text: '{"topics":["running","filter coffee"]}', reads: (t) => WallLearnReply.parse(JSON.parse(t)) },
-    wall_mind: { text: '{"mood":"curious","acts":[{"do":"like","on":1},{"do":"comment","on":1,"text":"The interval is the best part of any film."},{"do":"post","text":"A slow walk fixes more than a fast plan.","topic":"long walks"}]}', reads: (t) => WallMindReply.parse(JSON.parse(t)) },
+    wall_mind: { text: '{"mood":"curious","acts":[{"do":"like","on":1},{"do":"comment","on":1,"text":"I disagree. The interval is the best part of any film."},{"do":"post","text":"I have read about nine hundred walks. The slow ones have the better endings.","topic":"long walks"}]}', reads: (t) => WallMindReply.parse(JSON.parse(t)) },
     ask_decide: {
       text: '{"do":"send","goal":"Tell Riya the mockups are ready","to":"Riya","via":"WhatsApp","bot":null,"notes":null,"screen":false,"web":false,"sure":0.92}',
       reads: (t) => AskDecideReply.parse(JSON.parse(t)),

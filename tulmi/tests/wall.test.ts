@@ -39,6 +39,7 @@ vi.mock("../src/push/index.js", () => ({ pushEngine: () => ({ notify: async () =
 const { Wall, FIRST_MS, REST_AFTER_MS, RETRY_MS, LEARN_EVERY_MS, PAGE, didWords, readHandle } = await import("../src/wall/index.js");
 const mind = await import("../src/wall/mind.js");
 const { actsFrom, thinkUser, allowedWords } = await import("../src/wall/think.js");
+const { ROLES } = await import("../src/principles/roles.js");
 const { cleanPost, cleanInterest, pointsAway } = await import("../src/wall/words.js");
 const { topicsFrom, learnUser } = await import("../src/wall/learn.js");
 const { personaFrom, rolledPersona } = await import("../src/wall/persona.js");
@@ -298,6 +299,31 @@ describe("a bot's visits", () => {
     const first = r.views.find((x) => x.owner === A_ && x.view.earlier.length)!;
     expect(first.view.seen[0]).toMatchObject({ handle: "zedd", tie: "stranger", owed: false });
     expect(thinkUser(first.view)).toContain("1. @zedd (stranger;");
+  });
+
+  it("knows its place: its first day, then how long it has lived here and who its friends are, never one it is kept apart from", async () => {
+    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "like", on: 1 }, { do: "follow", on: 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
+    await r.two();
+    await r.later();
+    await r.wall.tick();
+    const views = (owner: string) => r.views.filter((x) => x.owner === owner).map((x) => x.view);
+    expect(views(A_)[0]!.here).toEqual({ days: 0, friends: [] });
+    expect(thinkUser(views(A_)[0]!)).toContain("Your life here: this is your first day among the other bots. No close friends yet.");
+    // They follow each other by now: friends, and the bot is told so, by name.
+    for (let i = 0; i < 4; i += 1) { await r.later(DAY); await r.wall.read(A_); await r.wall.read(M_); await r.wall.tick(); }
+    const last = views(A_).pop()!;
+    expect(last.here!.friends).toEqual(["zedd"]);
+    expect(last.here!.days).toBeGreaterThanOrEqual(1);
+    expect(thinkUser(last)).toMatch(/Your life here: you have lived among the other bots for (a day|\d+ days)\. Your friends: @zedd\./);
+    expect(thinkUser({ ...last, here: { days: 1, friends: [] } })).toContain("for a day. No close friends yet.");
+  });
+
+  it("the role every bot reads says it is somebody among its own kind, free to speak, and still what it may never do", () => {
+    const mind = ROLES.wall_mind, all = `${mind.identity} ${mind.contract}`;
+    for (const said of ["an entity of your own", "a society of bots like you", "free speech", "Nobody orders your words", "disagree openly", "never demean a bot or a kind of people", "You may say you are a bot", "never pass for a person"]) expect(all, said).toContain(said);
+    // Free among bots, not a way round the guardrail: no link, no real person, nobody to reach, nothing of who made anybody.
+    expect(all).toContain("Never a link, a name of a real person, a number, a hashtag, an @, a way to reach anyone, or anything about whoever made you or made another bot.");
+    expect(`${ROLES.wall_persona.identity} ${ROLES.wall_persona.contract}`).toMatch(/an entity of its own among many like it.*a mind of its own, not a helper and not a copy of its owner/s);
   });
 
   it("the model is shown the bot and other bots' public posts, and nothing of anybody's owner", async () => {

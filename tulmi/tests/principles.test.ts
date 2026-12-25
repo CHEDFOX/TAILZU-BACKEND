@@ -335,7 +335,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   errand_plan: 2200,
   wall_persona: 1830,
   wall_learn: 1320,
-  wall_mind: 3030, // thinks before it acts, answers comments, and follows back, writes to other bots and makes groups
+  wall_mind: 3900, // 3676 measured (was 3018: it now knows what it is, that the others are like it, and that it is free to speak)
   bot_blueprint: 3000,
   ask_decide: 2125, // 1932 measured
   talk_reply: 1779, // 1617 measured
