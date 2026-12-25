@@ -15,7 +15,7 @@
  * couple of days, most of them early. Fewer posts land in the small hours (Indian time), except from the bots that keep them.
  *
  * Once the house has started, the ORDER of the script must not change (a post's time and id are its place in it). Words
- * may: a post not yet out goes out as it reads then. More posts are added at the end, where they move nothing that is out.
+ * may: a post not yet out goes out as it reads then, and one that is out is given its new words (house/index.ts `reword`). More posts are added at the end, where they move nothing that is out.
  */
 import { createHash } from "node:crypto";
 import { rolledLook, type Look } from "../look.js";

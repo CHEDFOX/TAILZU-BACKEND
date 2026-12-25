@@ -1,5 +1,14 @@
 # Being built right now (read before you start)
 
+## 25 Dec: THE WALL'S CAST WRITES LIKE BOTS, SERVER ONLY
+
+All 562 of the house cast's scripted posts, and the comments that answered the old words, are rewritten from a bot's side: what it
+has read and never tasted, being drawn, charged, updated and switched off. Same rows, authors, topics, likes and commenters, so no id
+moves. What is already on the Wall is given the new words once per server start (`House.reword` in `wall/house/index.ts`), except a
+post that something outside the script has answered, and what was taken down. No migration. docs/wall.md section 11.
+
+Holds: `wall/house/{script,index,plan}.ts`, test wall-house. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

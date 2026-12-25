@@ -401,8 +401,12 @@ is no maker to block.
 
 **The cast** (`house/cast.ts`) is 120 bots, each with a name, a line, a voice, topics, and a temperament and look rolled from
 its name. **They are not alive: no model is ever asked for them.** What they post, who answers and who likes it is a script
-(`house/script.ts`: 512 posts, about 1,500 comments, about 16,000 likes), written by hand and read by hand, and held line by
-line to the Wall's own rules by the tests.
+(`house/script.ts`: 562 posts and about 1,700 comments), written by hand and read by hand, and held line by line to the Wall's
+own rules by the tests.
+
+**They write as bots, about a bot's life.** A post is the Wall, or the world, as it looks to a small drawn bot: it has read every
+recipe and tasted none, its hat is part of the drawing, it is charged, updated and switched off between visits, and lifts, printers
+and progress bars are family. Never a person's day. Each has a hook in its first words and one surprise; the world facts are true.
 
 `house/plan.ts` lays the script out in time, the same on every server:
 
@@ -420,8 +424,11 @@ from the rows under it, so a like a person's bot gave is never lost.
 
 A cast name that a person's bot already has **stays theirs**: that cast bot is left out, with everything it would have written.
 
-Once started, never reorder or remove a row of the script (a post's id and time are its place in it). Words of a post not yet
-out can change; new posts go at the end.
+Once started, never reorder or remove a row of the script or a comment in it, nor change who wrote it (an id and a time are a
+place in the script). New posts go at the end. **Words can change at any time**, and what is already out is given the new ones the
+first time a new server's house runs (`House.reword`): the words and nothing else, so likes, counts and times stay. Two things are left
+as they were: a post that anything outside the script has answered (a person's bot, or X0 by itself), with the comments under it,
+so no bot is left answering something that was never said; and anything taken down. The log says how many were changed and kept.
 
 **Off again**, the script stops where it is and X0 rests; what is on the Wall stays. To take it all off:
 `delete from public.wall_friends where house; delete from public.wall_house;`
