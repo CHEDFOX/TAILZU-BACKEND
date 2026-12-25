@@ -13,6 +13,9 @@
  *   POST /v1/bots/code/flow/:project/work { thread, text, attachments? }   while the work goes on: the message is judged (code/flow/triage.ts)
  *                                                         and acted on: { kind, say, plan?, artifact?, stop? }
  *
+ * "/localize hindi, spanish" in either of the last two is a command (code/flow/localizePlan.ts): it makes the plan itself, with no model, and
+ * waits for the same yes.
+ *
  * Every write goes through the routes that already own the thing (the book, branches, jobs, a job's message, the ask road), as the same
  * person, so their checks are all made again. Models: the cheap tier, a few paise a call, on the person's own spend.
  */
@@ -22,11 +25,13 @@ import { CodeChat } from "../../code/chat/index.js";
 import { threadStore, type ChatThread, type ThreadStore } from "../../code/chat/threads.js";
 import { gateOf, type BrainLike, type Gate } from "../../code/flow/gate.js";
 import { keepPlan, openingPlan, planTask, PlanUnavailable, type ProjectPlan } from "../../code/flow/plan.js";
+import { localizeAsk, localizePlan, lookFor, type Seen } from "../../code/flow/localizePlan.js";
 import { approvedNote, jobNote, triage } from "../../code/flow/triage.js";
 import type { OwnerAnswers, ProjectBook } from "../../code/project/book.js";
 import { bookForPlan } from "../../code/project/book.js";
 import type { CallFn, ModelCtx } from "../../code/work/model.js";
 import type { CodeProject } from "../../code/store.js";
+import { ownProject, workspace } from "../../code/projects.js";
 import { codeRulesStore } from "../../botsCode/store.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 import { failCode } from "../code/code.js";
@@ -103,6 +108,16 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     if (!t) return;
     await threads().put({ ...t, history: [...t.history, { q: q.slice(0, 1000), a: a.slice(0, 4000), at: now() }].slice(-30), turns: t.turns + 1, lastQuestion: q.slice(0, 1000), updatedAt: now() });
   };
+  /** What the project has to translate: its files as they are on the default branch (the index's own list when GitHub cannot be asked), and the words the index knows. */
+  const look = async (code: NonNullable<BotsAreaDeps["code"]>, userId: string, projectId: string): Promise<Seen | null> => {
+    try {
+      const brain = await code.brain!.open(userId, projectId);
+      const d = { store: code.store, github: code.github!, approvals: code.approvals, oauth: code.oauth };
+      const tree = async () => (await (await workspace(d, userId, projectId, (await ownProject(d, userId, projectId)).defaultBranch)).tree()).entries.filter((e) => e.type !== "tree").map((e) => e.path);
+      const [paths, texts] = await Promise.all([tree().catch(() => brain.paths(20_000)), brain.texts(20_000)]);
+      return lookFor(paths, texts);
+    } catch { return null; }
+  };
   const jobOf = async (req: FastifyRequest, id: string | undefined): Promise<JobView | null> =>
     (id ? inner<JobView>(req, "GET", `/v1/code/jobs/${id}`).catch(() => null) : null);
   /** The plan as it stands: an approved plan's job that has ended has made it done. */
@@ -174,7 +189,16 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     if (!UUID.test(threadId) || (!said && !attachments.length)) return reply.code(400).send({ code: "bad_request", message: "Say something, in this chat." });
     try {
       const t = await threadOf(s.user.id, id, threadId);
-      const { plan: was } = await current(req, t?.plan);
+      const { plan: was, job } = await current(req, t?.plan);
+      const words = localizeAsk(said);
+      if (words && was) {
+        const during = was.status === "working" && !!job && !ENDED.has(job.job.state);
+        const r = localizePlan(was, words, await look(s.code, s.user.id, id), { during, now: now() });
+        const answer = "ask" in r ? r.ask : r.say;
+        await keepTurn(s.user.id, id, threadId, said, answer);
+        if ("plan" in r) await savePlan(s.user.id, id, threadId, r.plan);
+        return reply.send({ answer, next: [], plan: "plan" in r ? r.plan : was, changed: "plan" in r });
+      }
       // A picture sent while the plan is talked over: read, and talked over with the words.
       const picture = await pictureOf(req, attachments);
       if (picture) said = `${said || "Here is a picture."}\n\n(The picture shows: ${picture})`;
@@ -253,6 +277,15 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       const t = await threadOf(s.user.id, id, threadId);
       const { plan, job } = await current(req, t?.plan);
       if (!plan || !job || ENDED.has(job.job.state)) return reply.code(409).send({ code: "no_work", message: "Nothing is being worked on in this chat right now." });
+      const words = localizeAsk(said);
+      if (words) {
+        const r = localizePlan({ ...plan, jobId: job.job.id }, words, await look(s.code, s.user.id, id), { during: true, now: now() });
+        const say = "ask" in r ? r.ask : r.say;
+        await keepTurn(s.user.id, id, threadId, said, say);
+        // The work goes on: only the yes tells the job.
+        if ("plan" in r) await savePlan(s.user.id, id, threadId, r.plan);
+        return reply.send({ kind: "plan" in r ? "change" : "question", say, ...("plan" in r ? { plan: r.plan } : {}) });
+      }
       // A picture is read first (the ask road's own picture reader), so it is judged with the words.
       const picture = await pictureOf(req, attachments);
       const doing = job.agent?.doing ?? (job.agent?.phase ? `In the ${job.agent.phase} step` : job.job.state);

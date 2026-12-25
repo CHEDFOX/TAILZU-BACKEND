@@ -164,7 +164,7 @@ export class Run {
       runStep: (tag, spec) => this.runStep(tag, spec), web: this.web, ...(d.fetchFn ? { fetchFn: d.fetchFn } : {}), closedSource: this.project.private,
       now: d.now, signal: this.signal, ...(d.findResources ? { findResources: d.findResources } : {}),
       ...(files ? { files } : {}), ...(live?.progress ? { progress: (ev) => this.progress(ev) } : {}),
-      owns: () => this.guard(),
+      owns: () => this.guard(), model: () => this.model(), renew: () => this.renew(),
     });
     const seen = (await this.log.entries().catch(() => [])).flatMap((e) => (typeof e.data?.callId === "string" ? [`${e.data.callId}:${e.kind}`] : []));
     this.tools.seedLogged(seen);

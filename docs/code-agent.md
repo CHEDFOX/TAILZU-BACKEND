@@ -91,7 +91,7 @@ A loop that fails on something unexpected (GitHub down, a bug) is not the person
 
 ## 3. The tools
 
-`read_file`, `list_dir`, `grep`, `glob`, `search_code`, `edit_file`, `write_file`, `delete_file`, `run`, `web_search`, `read_page`, `research`, `find_resources`, `flag_finding`, `note`, `ask_user`, `done` (`tools.ts`). There is **no** tool that commits, pushes or touches git: the server does that after the checks.
+`read_file`, `list_dir`, `grep`, `glob`, `search_code`, `edit_file`, `write_file`, `delete_file`, `run`, `web_search`, `read_page`, `research`, `find_resources`, `flag_finding`, `note`, `ask_user`, `done` (`tools.ts`); and `localize`, only in a job that translates the software. There is **no** tool that commits, pushes or touches git: the server does that after the checks.
 
 | Tool | What it really does |
 | --- | --- |
@@ -105,6 +105,7 @@ A loop that fails on something unexpected (GitHub down, a bug) is not the person
 | `run {cmd, why}` | Up to 20 commands on a runner, **with the staged edits laid over the checkout** (`overlay` on the step; nothing it changes is kept); the exit code and the end of the output. At most 10 runs in a round of work. With the live session the commands go to a runner kept open for the job (about a second each); otherwise each is a step of its own. |
 | `web_search`, `read_page`, `research` | Layer 3. The page arrives inside `asUntrusted`'s wrapper. |
 | `find_resources {need}` | Layer 6: a ranked shortlist of libraries. |
+| `localize {action, languages?, files?, keys?, style?, redo?}` | The software into other languages: `docs/localize.md`. |
 | `flag_finding`, `note` | A bug noticed in code it was not asked to change (it goes in the pull request); a line for the work log. **A finding earns its severity:** a `risk` must carry `how` it happens (what someone controls, what it reaches, what comes of it) or it is kept as a `warn` marked *worth checking* instead, and the model is told so. The verdict (`confirmed`, `needs_checking`) is `work/findings.ts cleanFinding`'s word, never the model's, and the two groups are separate in the report and the pull request. After Cloudflare's security-audit skill (MIT; the idea, not its text): only an established boundary failure is confirmed, and a missing hardening measure is not one. |
 | `ask_user {question, options?}` | The job waits for the person; their words come back as the call's result. |
 | `done {summary}` | The work is finished. |

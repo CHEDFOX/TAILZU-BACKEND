@@ -173,6 +173,7 @@ talk/              the voice chat: one key anywhere, turn after turn; the route 
 front/             the front door: one entry for a message, decided and dispatched (docs/front-door.md)
 guard/             overload guards: limiter, breaker, coalescing, idempotency
 code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work to it (docs/code-flow.md)
+  localize/        /localize: the catalogs found, read, translated, checked, written; formats/ has one file per kind (docs/localize.md)
   brain/           model tiers, money, the gateway (callModel), classify and route
   project/         the project brain: scan, tree-sitter symbols, graph, summaries, the project book
   chat/            the code chat (look, answer, cite)
@@ -446,7 +447,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
 `docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
 `docs/server-push-audit.md`, `docs/domain-x0bot.md`, `docs/google-verification.md`, `docs/store-privacy.md` (the store privacy answers),
-`docs/perms.md`, `docs/blip.md`, `docs/brief.md`, `docs/cinema-3d.md`, `docs/code-flow.md`, `docs/copy-paste.md` (copying in a chat, pasting a picture into the box), `docs/discover.md`,
+`docs/perms.md`, `docs/blip.md`, `docs/brief.md`, `docs/cinema-3d.md`, `docs/code-flow.md`, `docs/localize.md`, `docs/copy-paste.md` (copying in a chat, pasting a picture into the box), `docs/discover.md`,
 `docs/follow-channels.md` (follow-through's real phone call), `docs/launch.md`, `docs/meet.md`, `docs/native-looks.md`,
 `docs/owner-8.9.1.md` (the owner's checklist for build 8.9.1), `docs/plan-call-judge.md`, `docs/plan-ease-people.md`, `docs/plan-ease.md`,
 `docs/plan-share.md`, `docs/renderer.md`, `docs/screen-draw.md`, `docs/sign-in.md`, `docs/site-portrait.md`, `docs/sites.md`, `docs/trust.md`, `docs/user-space.md`,

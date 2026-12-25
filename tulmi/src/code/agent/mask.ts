@@ -126,6 +126,7 @@ function placeholderLine(call: CallRecord, r: ResultRecord): { text: string; quo
       const pick = /Pick: ([^.\n]+)/.exec(out)?.[1];
       return t(`[find_resources "${text(a.need ?? r.label, 70)}"${pick ? `: ${oneLine(pick, 50)}` : ""} - ${tail}]`, !!pick);
     }
+    case "localize": return t(`[localize ${text(a.action ?? r.label, 20)}: ${oneLine(r.content, 240)} - ${tail}]`, true);
     default: return t(`[${call.name} ${text(r.label, 70)}: ${kb(chars)} characters - ${tail}]`.replace("  ", " "));
   }
 }

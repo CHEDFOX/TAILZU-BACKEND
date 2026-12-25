@@ -60,6 +60,7 @@ const { WallMindReply } = await import("../src/wall/think.js");
 const { MeetingRead } = await import("../src/room/read.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
+const { LocalizeReply } = await import("../src/code/localize/translate.js");
 const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
@@ -391,6 +392,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   watch_describe: 865, // 786 measured
   watch_advice: 1199, // 1090 measured
   wall_translate: 740, // 673 measured
+  localize_strings: 1440, // 1309 measured
 };
 
 describe("the size of a role", () => {
@@ -447,6 +449,7 @@ describe("the contracts say what the parsers read", () => {
     ["watch_describe", WatchDescribeReply],
     ["watch_advice", WatchAdviceReply],
     ["wall_translate", WallTranslateReply],
+    ["localize_strings", LocalizeReply],
     ["classify", ModelClassification],
     ["locate_terms", SynonymReply],
     ["locate_pick", PickReply],

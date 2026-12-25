@@ -28,6 +28,8 @@ or more work makes the next version (`v`), with what changed. Only the latest ve
 
 Asking to see it first ("show me a mockup") makes a mockup in the project's own look (the ask road's design), kept with the plan.
 
+`/localize Hindi, Spanish` is a command: it makes the next version of the plan by itself, with no model (`localizePlan.ts`, `docs/localize.md`).
+
 ## 3. Approve
 
 One tap. A job starts on the approved plan with `planFirst: false`, so it does not stop to ask again; the task is the goal, the steps in

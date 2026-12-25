@@ -104,6 +104,7 @@ const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/wat
 const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
 const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
+const { LocalizeReply } = await import("../src/code/localize/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
 
@@ -539,6 +540,10 @@ describe("a known-good answer for each role", () => {
   wall_translate: {
     text: '{"text":"मेरी तुलसी ने आख़िरकार रूठना बंद कर दिया। उसे बस खिड़की चाहिए थी, ध्यान नहीं।"}',
     reads: (t: string) => WallTranslateReply.parse(JSON.parse(t)).text,
+  },
+  localize_strings: {
+    text: '{"items":[{"n":1,"text":"सेटिंग"},{"n":2,"forms":{"one":"{{count}} आइटम","other":"{{count}} आइटम"}},{"n":3,"text":"फिर से स्वागत है, <b>{{name}}</b>!"}]}',
+    reads: (t: string) => LocalizeReply.parse(JSON.parse(t)).items[1]!.forms!.other,
   },
   dub_adapt: {
     text: '{"lines":[{"n":1,"text":"नमस्ते, मैं रवि हूँ।","direction":"warm, unhurried"},{"n":2,"text":"ये चाय मेरी दुकान की सबसे ख़ास चीज़ है।","direction":"proud, smiling"}]}',

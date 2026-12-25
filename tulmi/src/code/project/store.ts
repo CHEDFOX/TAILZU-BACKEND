@@ -382,9 +382,16 @@ export class SupabaseProjectBrainStore implements ProjectBrainStore {
   async sampleTexts(projectId: string, limit: number) {
     const id = this.id(projectId);
     if (!id) return [];
-    const rows = ok(await this.sb.from("code_brain_texts").select("path,line,text,kind,project_id").eq("project_id", id).order("path").order("line").limit(limit)
-      .returns<TextDbRow[]>()) ?? [];
-    return rows.map((r) => ({ path: r.path, line: r.line, text: r.text, kind: r.kind }));
+    const out: StoredText[] = [];
+    // The database hands over at most a page at a time, whatever limit it is asked for.
+    for (let from = 0; from < limit; from += PAGE) {
+      const to = Math.min(limit, from + PAGE) - 1;
+      const rows = ok(await this.sb.from("code_brain_texts").select("path,line,text,kind,project_id").eq("project_id", id).order("path").order("line").order("text").range(from, to)
+        .returns<TextDbRow[]>()) ?? [];
+      out.push(...rows.map((r) => ({ path: r.path, line: r.line, text: r.text, kind: r.kind })));
+      if (rows.length < to - from + 1) break;
+    }
+    return out;
   }
   async importersOf(projectId: string, path: string, limit: number) {
     const id = this.id(projectId);

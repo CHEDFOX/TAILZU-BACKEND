@@ -16,6 +16,7 @@
  *   run {cmd, why, timeoutSec?}        on a runner, with the staged edits laid over the checkout; 3 minutes unless it asks for more (10 at most)
  *   web_search, read_page, research    layer 3 (code/webTools.ts)
  *   find_resources {need}              layer 6: the library shortlist
+ *   localize {action, ...}             the software into other languages; only in a job that asks for it (code/localize)
  *   flag_finding {severity, path, line?, text}   something noticed in code it was not asked about
  *   note {text}                        a line for the work log
  *   ask_user {question, options?, short?, short_options?}   the job waits for the person (short*: its words on their phone, widgets/botWords.ts)
@@ -61,6 +62,9 @@ import { Changeset, Refused, checkedText, editablePath, replaceEvery, replaceOnc
 import { lockedWords, TESTS_ASKED, weakenedTests } from "./testlock.js";
 import type { PathGuard } from "../team/guard.js";
 import type { RunOutcome, RunSpec } from "./runner.js";
+import { LOCALIZE_TOOL, isLocalizing } from "../localize/brief.js";
+import { localize } from "../localize/tool.js";
+import type { ModelCtx } from "../work/model.js";
 import { FINDINGS_MAX, FREEFORM_RUNS_MAX, LIST_MAX, READ_MAX_CHARS, RESULT_MAX_CHARS, RUNS_MAX, RUN_DEFAULT_SEC, RUN_MIN_SEC, RUN_TIMEOUT_SEC, WEB_CALLS_MAX, type AgentState, type ResultRecord } from "./types.js";
 
 export type ToolControl = { type: "done"; summary: string; result?: string } | { type: "ask"; question: string; options?: string[]; widget?: NeedsWords };
@@ -209,6 +213,9 @@ export interface ToolEnv {
   progress?: (ev: ViewerEvent) => void;
   /** Which files this job may change, when it is a part of a team's (team/guard.ts): a helper its own, the lead doing the contracts those. Absent: all of them. */
   owns?: () => PathGuard | undefined;
+  /** Whose money a tool that asks a model spends (`localize`), and what keeps the job's claim while it does. Absent, as in a chat: there is no such tool. */
+  model?: () => ModelCtx;
+  renew?: () => Promise<void>;
 }
 
 /**
@@ -278,7 +285,13 @@ export class Tools {
     }
   }
 
-  defs(): readonly ToolDef[] { return AGENT_TOOLS; }
+  /** The same for every job, so a provider's cache holds them; a job that translates the software has one more (localize/brief.ts). */
+  defs(): readonly ToolDef[] { return this.localizing() ? [...AGENT_TOOLS, LOCALIZE_TOOL] : AGENT_TOOLS; }
+
+  private localizing(): boolean {
+    const s = this.env.state;
+    return !!this.env.model && [s.task, ...(s.work.said ?? []).map((m) => m.text)].some(isLocalizing);
+  }
 
   /** The ids of calls the work log already has (from its entries), so they are not logged again. */
   seedLogged(keys: Iterable<string>): void {
@@ -368,9 +381,8 @@ export class Tools {
 
   async exec(call: ToolCall): Promise<ToolOutcome> {
     const name = call.name;
-    if (!(AGENT_TOOL_NAMES as readonly string[]).includes(name)) {
-      return { ok: false, content: `There is no tool called ${short(name, 40)}. The tools are ${AGENT_TOOL_NAMES.join(", ")}.` };
-    }
+    const names = this.defs().map((d) => d.name);
+    if (!names.includes(name)) return { ok: false, content: `There is no tool called ${short(name, 40)}. The tools are ${names.join(", ")}.` };
     let args: Record<string, unknown>;
     try {
       const v = call.arguments.trim() ? JSON.parse(call.arguments) : {};
@@ -386,7 +398,7 @@ export class Tools {
     this.emit({ t: "tool", id: call.id, name, brief: redactText(briefCall({ id: call.id, name, arguments: call.arguments }), 120), at: this.env.now() });
     let out: ToolOutcome;
     try {
-      out = await this.dispatch(call, name as AgentToolName, args);
+      out = name === LOCALIZE_TOOL.name ? await this.localize(call, args) : await this.dispatch(call, name as AgentToolName, args);
     } catch (err) {
       if (err instanceof Refused) {
         await this.log(call, "note", `${name} refused: ${short(err.message, 200)}`);
@@ -821,6 +833,36 @@ export class Tools {
     this.changes.stage(path, null, { existed: original !== null, original });
     await this.log(call, "edit", `Deleted ${path}.`, [path], { action: "delete" });
     return { ok: true, content: `Deleted ${path}. It is staged, not committed.` };
+  }
+
+  /** The catalogs, translated (code/localize). Each file goes through the same gates as an edit; what is written is checked against its branch copy and the source. */
+  private async localize(call: ToolCall, a: Record<string, unknown>): Promise<ToolOutcome> {
+    const { brain } = this.env;
+    const wrote = new Set<string>();
+    const out = await localize({
+      paths: async () => {
+        const t = await this.loadTree();
+        const all = new Set(t.files);
+        for (const f of this.changes.files) if (f.content === null) all.delete(f.path); else all.add(f.path);
+        return [...all];
+      },
+      read: (path) => this.current(readablePath(path)),
+      branch: (path) => this.branchText(path),
+      stage: async (raw, text) => {
+        const path = editablePath(raw);
+        const original = await this.branchText(path);
+        this.changes.stage(path, checkedText(path, text, await this.current(path)), { existed: original !== null, original });
+        wrote.add(path);
+      },
+      staged: () => new Map(this.changes.files.map((f) => [f.path, Buffer.byteLength(f.content ?? "", "utf8")])),
+      texts: () => brain.texts(),
+      deps: async () => (await brain.deps()).map((d) => d.name),
+      about: async () => (await brain.book())?.overview?.essence,
+      model: this.env.model!(), ...(this.env.renew ? { beat: this.env.renew } : {}), now: this.env.now,
+    }, a);
+    if (wrote.size) await this.log(call, "edit", short(out.content, 300), [...wrote], { action: "edit" });
+    else await this.log(call, "read", `Localize ${short(briefCall({ id: call.id, name: call.name, arguments: call.arguments }), 80)}: ${short(out.content, 200)}`);
+    return { ok: out.ok, content: out.content, ...(out.data ? { data: out.data, label: "localize" } : {}) };
   }
 
   // ------------------------------------------------------------------ running
