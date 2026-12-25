@@ -68,7 +68,7 @@ mended and what is left, with a picture for up to six languages, right to left o
 
 * It measures the layout, not the app's own way of switching language, and its dates and numbers stay as in the source.
 * Only a web app with a dev script is run. A phone app gets the survey's list and no measurement, and the report says so.
-* It needs `CODE_SCREENS`, and runs where the screens round does: in the Cloudflare jobs, not on the VPS.
+* It needs `CODE_SCREENS` and a preview address (`PREVIEW_HOST`, `docs/cloudflare-jobs.md` section 11), and runs where the screens round does: in the Cloudflare jobs, not on the VPS.
 * A page behind a sign-in is seen as someone not signed in sees it.
 
 ## 6. What makes it cheap

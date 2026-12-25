@@ -1191,17 +1191,19 @@ const MAP_JSON_MAX = 900_000;
 /**
  * A change's files and the project map of the code as they leave it (.xode/map.json, .xode/MAP.md), made from the brain with only the changed
  * files read again and no model, so the next request lands on the exact lines. Not for a merge or a team's part (several branches would each
- * write the same two files), never what stops a commit, and the map is Xode's alone: a change the model made to .xode/ is not committed.
+ * write the same two files), never what stops a commit, and the map is Xode's alone: a change the model made to it is not committed. What else is in .xode/ (the words
+ * chosen for each language, localize/guide.ts) goes with the rest.
  */
+const MAP_FILES: readonly string[] = [`${MAP_DIR}/map.json`, `${MAP_DIR}/MAP.md`];
 async function withMap(r: Run, files: CommitFile[], skip: boolean): Promise<CommitFile[]> {
-  const own = files.filter((f) => !f.path.startsWith(`${MAP_DIR}/`));
+  const own = files.filter((f) => !MAP_FILES.includes(f.path));
   if (skip || !own.length || !getConfig().CODE_PROJECT_MAP_FILES) return files;
   try {
     const map = await r.brain.mapAfter(own);
     if (!map) return files;
     const json = JSON.stringify(map);
     if (json.length > MAP_JSON_MAX) return files;
-    return [...own, { path: `${MAP_DIR}/map.json`, content: json }, { path: `${MAP_DIR}/MAP.md`, content: mapMarkdown(map) }];
+    return [...own, { path: MAP_FILES[0]!, content: json }, { path: MAP_FILES[1]!, content: mapMarkdown(map) }];
   } catch {
     return files;
   }

@@ -441,6 +441,18 @@ The address is made of a token: `jobId (16 bytes) · nonce (6 random bytes) · e
 
 ### Switching it on
 
+**The short way (cookie mode).** With a domain in the same Cloudflare account that is neither the app's nor the API's, on the server:
+
+```
+./deploy/set-env.sh PREVIEW_HOST=preview.<that domain> && ./deploy/cloudflare.sh
+```
+
+`cloudflare.sh` hands the Worker `PREVIEW_HOST`, `PREVIEW_DOMAIN`, `PREVIEW_PARENT_ORIGINS`, `ARTIFACTS`, `ARTIFACT_SHOT_VIEWER_URL`, `CODE_SCREENS`,
+`CODE_DESIGN_CHECK` and `CODE_PROJECT_MAP_FILES` from the server's env file (what is not there keeps the value in `jobs/wrangler.jsonc`), and makes the host
+or the route. With no preview the real screens, the design round and the look at each language (`docs/localize.md` section 5) are all skipped.
+
+By hand:
+
 1. Pick a **registrable domain of its own** for previews (not a subdomain of the app's or the API's) and add it to Cloudflare as a zone.
 2. Wildcard mode: add the proxied wildcard record (`AAAA * 100::`) and the route `*.<domain>/*` for the zone in `jobs/wrangler.jsonc` (`routes`), set `PREVIEW_DOMAIN`. Cookie mode: a Custom Domain on `preview.<domain>`, set `PREVIEW_HOST`.
 3. `PREVIEW_PARENT_ORIGINS` is the app's origin(s). `ARTIFACTS=true` and `ARTIFACT_SHOT_VIEWER_URL` (the second viewer, `viewer/docs/artifact-viewer.md` section 14) for the design round; `WEB_BROWSER=cloudflare` for the shots.
@@ -456,7 +468,8 @@ A job that changed what people see keeps real screenshots of it, which show in i
 - the checks passed;
 - the job was not built from a design (that has its own round);
 - a staged file is one people see (a component, a page, a template or a stylesheet);
-- the project is a web app with a dev script.
+- the project is a web app with a dev script;
+- previews are set up (section 11).
 
 A job that put the app into other languages has it whatever files it changed.
 

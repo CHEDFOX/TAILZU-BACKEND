@@ -452,3 +452,18 @@ describe("the budget", () => {
     expect(r.fake.pulls(r.repo)).toHaveLength(0);
   });
 });
+
+describe("the project map in a commit", () => {
+  it("is Xode's own, and leaves what else the job wrote in .xode/ in the commit", async () => {
+    const r = await agentRig({ jobReview: false });
+    r.json.on("work.plan", UTIL_PLAN);
+    const guide = '{ "product": "Slugs.", "languages": {} }\n';
+    r.model.push(call("edit_file", UTIL_EDIT), call("write_file", { path: ".xode/localization.json", content: guide }), call("write_file", { path: ".xode/MAP.md", content: "made up\n" }), done("Trimmed."));
+    const { branch } = await r.start(UTIL_TASK);
+    await r.orch.idle();
+    const files = r.fake.files(r.repo, branch);
+    expect(files[".xode/localization.json"]).toBe(guide);
+    expect(files[".xode/map.json"]).toBeDefined();
+    expect(files[".xode/MAP.md"]).not.toContain("made up");
+  });
+});

@@ -83,10 +83,18 @@ else bad "could not make $BUCKET (the token needs Workers R2 Storage: Edit)"; fi
 step "5. Deploying the Worker and the cloud runner"
 cd .. || exit 1
 VARS=()
-for k in GITHUB_APP_SLUG GITHUB_APP_CLIENT_ID GITHUB_APP_ID CLOUDFLARE_ACCOUNT_ID PUBLIC_ORIGIN; do
+for k in GITHUB_APP_SLUG GITHUB_APP_CLIENT_ID GITHUB_APP_ID CLOUDFLARE_ACCOUNT_ID PUBLIC_ORIGIN \
+  PREVIEW_HOST PREVIEW_DOMAIN PREVIEW_PARENT_ORIGINS ARTIFACTS ARTIFACT_SHOT_VIEWER_URL CODE_SCREENS CODE_DESIGN_CHECK CODE_PROJECT_MAP_FILES; do
   v="$(get "$k")"; [ -n "$v" ] && VARS+=(--var "$k:$v")
 done
 VARS+=(--var "CODE_JOBS_URL:$JOBS_URL")
+# Where a job's running app is looked at (docs/cloudflare-jobs.md section 11). One host is made with its certificate by the deploy itself; a
+# whole domain also needs its wildcard DNS record, added by hand.
+[ -n "$(get PREVIEW_HOST)" ] && VARS+=(--domain "$(get PREVIEW_HOST)")
+[ -n "$(get PREVIEW_DOMAIN)" ] && VARS+=(--route "*.$(get PREVIEW_DOMAIN)/*")
+if [ -z "$(get PREVIEW_HOST)$(get PREVIEW_DOMAIN)" ]; then
+  echo "  note: no PREVIEW_HOST in the env file, so jobs cannot open the app they changed: no real screens, no design check, no look at each language"
+fi
 cd jobs || exit 1
 if W deploy "${VARS[@]}" > /tmp/x0-deploy.log 2>&1; then ok "deployed"
 else
