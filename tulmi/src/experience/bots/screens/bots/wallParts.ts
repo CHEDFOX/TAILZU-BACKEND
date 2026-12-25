@@ -92,12 +92,14 @@ export function wallScene(ctx: BotsCtx, b: BotChip, o: { maxWidth?: number; rest
   const shot = portraitOf(b.look, { viewer: ctx.user?.id, move: !o.resting });
   if (!shot) return null;
   const image = (url: string, style: Record<string, unknown>, fit: "cover" | "contain"): Node =>
-    ({ type: "Image", props: { source: { url }, contentFit: fit, radius: 0 }, style: { position: "absolute", borderRadius: 0, ...style } });
+    ({ type: "Image", props: { source: { url }, contentFit: fit, radius: 0 }, style: { borderRadius: 0, ...style } });
   return labelled(box([
-    image(setUrl(setOf(b.look)), { left: 0, top: 0, width: "100%", height: "100%" }, "cover"),
-    image(!o.resting && shot.move ? shot.move : shot.full, { left: "19.25%", top: "9.5%", width: "61.5%", height: "82%" }, "contain"),
+    image(setUrl(setOf(b.look)), { position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }, "cover"),
+    // Put in place by a box and not by offsets: the window's pictures take an offset in points only, never as a share.
+    box([image(!o.resting && shot.move ? shot.move : shot.full, { width: "61.5%", height: "89.6%" }, "contain")],
+      { position: "absolute", left: 0, top: 0, width: "100%", height: "91.5%", alignItems: "center", justifyContent: "flex-end" }),
   ], {
-    width: "100%", ...(o.maxWidth ? { maxWidth: o.maxWidth } : {}), aspectRatio: 1, borderRadius: 28, overflow: "hidden", backgroundColor: groundOf(b.look), alignSelf: "center",
+    width: "100%", ...(o.maxWidth ? { maxWidth: o.maxWidth } : {}), aspectRatio: 1, borderRadius: 28, overflow: "hidden", backgroundColor: groundOf(b.look), alignSelf: ctx.client === "desktop" ? "flex-start" : "center",
   }), `@${b.handle}`);
 }
 
