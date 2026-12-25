@@ -40,9 +40,9 @@ describe("the prompt states the shape as a principle", () => {
   it("the careful writer's shape, found in what they said rather than added", () => {
     // The owner: "follow the principle method for the prompting". A first
     // draft listed the shapes as rules; this is the principle they follow.
-    expect(p).toMatch(/Give it the shape a careful writer would give it there, found in what they said rather than added to it/);
-    // Its illustrations, which are the shapes the owner named.
-    expect(p).toMatch(/what they listed reads as a list, what they quoted reads as a quote, an amount reads in figures, what runs long reads in paragraphs/);
+    expect(p).toMatch(/Give it the shape a careful writer would give it there, found in what they said and never added to it/);
+    // And no list of shapes beside it: there would always be one more.
+    expect(p).not.toMatch(/reads as a list|reads in paragraphs/);
   });
 
   it("no rules standing in for it", () => {
@@ -57,7 +57,7 @@ describe("the prompt states the shape as a principle", () => {
     // The rule is the block's, the same for every call; the field it applies to is the call's.
     expect(WRITER).toMatch(/The field decides the shape of the text, never its content/);
     expect(dataFor({ hasContext: false, targetApp: "WhatsApp" })).toMatch(/It goes in WhatsApp\./);
-    expect(p).toMatch(/A search box, where <call> names one, wants just the words/);
+    expect(p).toMatch(/a search box, where <call> names one, wants just the words/);
     expect(p).toMatch(/who they are writing to, what they mean, and the shape it needs/);
   });
 });

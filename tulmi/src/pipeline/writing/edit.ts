@@ -58,7 +58,7 @@ export function editContext(opts: CleanupOptions = {}, mode: EditMode = {}): str
     // a selection is, new words for its place. Only the second is not an
     // instruction, and the words themselves say which it is.
     mode.spoken
-      ? "The instruction was said out loud while the text was selected, so it is a transcript: it can carry fillers and false starts, and it may name you. Almost always it asks for something to be done to the text. If instead it is plainly new words of their own meant to stand where the selection is (a sentence or phrase, not a request about the text), return those words, cleanly written, in place of the selection."
+      ? "The instruction was said out loud while the text was selected, so it is a transcript, fillers and all, and may name you. It nearly always asks for something to be done to the text; when it is plainly new words to stand in its place, return those, cleanly written."
       : null,
     // The shape is part of rewriting it well — "turn this into bullet points"
     // is a real instruction — so the writer is told the field the way assist()

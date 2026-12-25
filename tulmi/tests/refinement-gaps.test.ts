@@ -107,13 +107,13 @@ describe("a hum in Korean or Chinese is a hum", () => {
 
 describe("the prompt", () => {
   it("names a search box only where the app is known: the block says 'where <call> names one', and the call names it only with an app", () => {
-    expect(WRITER).toMatch(/A search box, where <call> names one, wants just the words/);
+    expect(WRITER).toMatch(/a search box, where <call> names one, wants just the words/);
     expect(dataFor({ hasContext: false })).not.toMatch(/It goes in/);
     expect(dataFor({ hasContext: false, targetApp: "Google" })).toMatch(/It goes in Google\./);
   });
 
   it("keeps their tone, and writes nothing only for silence", () => {
-    expect(WRITER).toMatch(/in the tone they made it/);
-    expect(WRITER).toMatch(/it stays empty only when they said nothing, just silence or noise/);
+    expect(WRITER).toMatch(/in their tone/);
+    expect(WRITER).toMatch(/it is empty only when they said nothing, just silence or noise/);
   });
 });

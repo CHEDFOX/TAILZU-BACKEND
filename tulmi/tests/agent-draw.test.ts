@@ -569,12 +569,12 @@ describe("the roles teach DRAW, and stay the same bytes", () => {
     expect(streamCalls()).toHaveLength(2);
     expect(systemText(0)).toBe(systemText(1));
     expect(systemText(0)).toBe(PLANNER);
-    for (const must of ["DRAW marks the screen while you explain, like a teacher's pen",
+    for (const must of ["DRAW marks the screen while you explain", "as a teacher's pen would",
       // One open line in place of a line per kind: the names are examples, and any word for the mark is read (markOf).
       "DRAW <mark> <id>", "box, circle, underline, highlight, label", "or any word for the mark",
       "DRAW ARROW <id> -> <id>", "DRAW NUMBER <id> <1-9>", "DRAW CLEAR", "At most 6 marks",
-      "each right after the SAY it belongs to", "A plain where-question is a POINT, never a DRAW",
-      "No picture here: mark things by their ids", "SAY, POINT and DRAW come first."]) {
+      "each right after the SAY it belongs to",
+      "No picture here: mark things by their ids", "SAY, POINT and DRAW come first"]) {
       expect(PLANNER, must).toContain(must);
     }
     // It has no picture to draw in: no place in a picture is taught, and no PATH.
@@ -590,8 +590,8 @@ describe("the roles teach DRAW, and stay the same bytes", () => {
     expect(streamCalls()).toHaveLength(2);
     expect(systemText(0)).toBe(VISION);
     expect(systemText(1)).toBe(VISION);
-    for (const must of ["DRAW marks the picture while you explain, like a teacher's pen", "DRAW ARROW <spot> -> <spot>", "DRAW PATH <point> <point> … CLOSED",
-      "a <point> is a place", "answer with SAY, POINT, DRAW and DONE only", "Prefer a listed id when the thing has one"]) {
+    for (const must of ["DRAW marks the picture while you explain", "as a teacher's pen would", "DRAW ARROW <spot> -> <spot>", "DRAW PATH <point> <point> … CLOSED",
+      "a <point> is a place", "you can only say, point and draw", "Mark a thing by its id when it has one"]) {
       expect(VISION, must).toContain(must);
     }
     expect(VISION).not.toMatch(/\[x,y,w,h\]|\(x,y\)|\[y,x\]|ymin/);

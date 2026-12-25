@@ -95,7 +95,7 @@ export async function lingoDigest(userId: string, o: DigestDeps = {}): Promise<s
     .sort((a, b) => (b.lapses - a.lapses) || (a.dueInDays - b.dueInDays) || (a.hold - b.hold))
     .slice(0, MAP_SHOWN);
   if (worth.length) {
-    lines.push("", `Each word, as numbers. hold = the chance they have it right now; pick/write/say = right out of asked in that way of being asked (raw counts, so you can see how thin the evidence is); effort = their thinking time against their own normal; due = days (negative is overdue); unproven = right so far on too little evidence to believe yet.`);
+    lines.push("", `Each word, as numbers. hold = the chance they have it right now; pick/write/say = right out of asked, that way; effort = their thinking time against their normal; due = days, negative is overdue; unproven = too little evidence yet.`);
     for (const v of worth) {
       // RAW, not the shrunk rate. "64% of 3" is mostly the prior talking and reads as a fact about them; "1/3" is
       // what happened. The shrinkage does its work where there are enough answers for it to mean something — the
@@ -119,7 +119,7 @@ export async function lingoDigest(userId: string, o: DigestDeps = {}): Promise<s
   }
   if (!ready.length && !fresh.length) lines.push("", "Nothing is due. Talk with them, and write down any new word they reach for.");
   // The one thing it can DO. Without this line it talks about remembering words and never calls the tool that does it.
-  lines.push("", "When they reach for a word — they ask how to say it, they try it, you correct one — write it down with lingo_note_words. Saying you will remember something without calling it is a promise you have not kept.");
+  lines.push("", "Write down every word they reach for with lingo_note_words, and never say that you will remember one without calling it.");
 
   return neutral(lines.join("\n"));
 }

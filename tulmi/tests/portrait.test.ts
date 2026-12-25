@@ -27,8 +27,8 @@ describe("one list, read by every writer", () => {
   // about punctuation, because its prompt was never told punctuation mattered.
   // It is one text now (roles.ts), in the block of each of the three roles.
   const MUST_NOTICE = [
-    "REGISTER", "DIRECTNESS", "DISTANCE", "ORDER", "SHAPE",
-    "LEXICON", "TYPOGRAPHY", "FRAMING", "SWITCHING", "ELLIPSIS",
+    "register", "directness", "distance", "order", "shape",
+    "words", "typography", "openings and endings", "when they switch", "left unsaid",
   ];
 
   it("covers the things that actually decide a sentence", () => {
@@ -41,7 +41,7 @@ describe("one list, read by every writer", () => {
     // portraitTerms() pulls the quoted spans out of the portrait and feeds
     // them to STT as biasing. Unquoted, there is nothing to pull, and the
     // speech engine learns nothing from months of training.
-    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/quoted exactly and in their own script/i);
+    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/quote their words in their own script/i);
   });
 
   it("asks for script per language, not just which languages", () => {
@@ -51,8 +51,8 @@ describe("one list, read by every writer", () => {
     for (const [role, block] of BLOCKS) expect(block, role).toMatch(/which script they write each in/i);
   });
 
-  it("is the same list in all three: the part of each block from 'What to notice' on is one text", () => {
-    const tails = BLOCKS.map(([, b]) => b.slice(b.indexOf("What to notice:")));
+  it("is the same list in all three: the part of each block from its shared principles on is one text", () => {
+    const tails = BLOCKS.map(([, b]) => b.slice(b.indexOf("- Describe their voice")));
     expect(new Set(tails).size).toBe(1);
   });
 });
@@ -86,12 +86,12 @@ describe("what a portrait may never contain", () => {
     // everything they write.
     for (const [role, block] of BLOCKS) {
       expect(block, role).toMatch(/Never judge them/i);
-      expect(block, role).toMatch(/reproduced, not assessing/i);
+      expect(block, role).toMatch(/so that it can be reproduced/i);
     }
   });
 
   it("keeps the mechanism out of the portrait's own text", () => {
-    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/nothing about the training, the conversation/i);
+    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/nothing of the training, the conversation/i);
   });
 });
 
@@ -113,7 +113,7 @@ describe("the output contract", () => {
     // what they mean by it is what lets the model use it.
     for (const [role, block] of BLOCKS) {
       expect(block, role).toMatch(/what THEY use it for/);
-      expect(block, role).toMatch(/Skip anything a dictionary of their language would carry/);
+      expect(block, role).toMatch(/Keep only words that are theirs rather than the language's/);
     }
   });
 
@@ -125,11 +125,11 @@ describe("the output contract", () => {
     // A day-part computed against the wrong timezone is worse than none, so
     // the call says the lines carry local times only when the app has told us
     // the offset; the block names the field only as conditional on it.
-    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/rhythms: only when <call> says the lines carry local times/);
+    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/rhythms: at most 3, only when <call> says the lines carry local times/);
     expect(usageContext(undefined, true)).toContain("The lines carry the local time they were written.");
     expect(usageContext(undefined, false)).not.toContain("local time");
     // And even then, "none" is offered as the right answer for most people.
-    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/an empty list is the honest answer/i);
+    for (const [role, block] of BLOCKS) expect(block, role).toMatch(/an empty list is an honest answer/i);
   });
 
   it("adds the tone note only when a tone is being trained: the call names the voice, or says nothing of one", () => {
@@ -143,9 +143,9 @@ describe("the output contract", () => {
   it("bounds every list, because the portrait rides on every request", () => {
     for (const [role, block] of BLOCKS) {
       expect(block, role).toMatch(/≤130 words/);
-      expect(block, role).toMatch(/At most 12 new ones per pass/);
+      expect(block, role).toMatch(/words: at most 12 new ones a pass/);
       expect(block, role).toMatch(/styles: at most 4/);
-      expect(block, role).toMatch(/rhythms: only when <call> says the lines carry local times; at most 3/);
+      expect(block, role).toMatch(/rhythms: at most 3/);
     }
   });
 
@@ -225,8 +225,8 @@ describe("the writer is told what it is revising", () => {
       // The evidence behind the portrait is the call's; the dimensions and bounds are the role's.
       expect(call, `${name} writer lost the provenance`).toContain("23 sittings");
       expect(call, `${name} writer lost the fence`).toMatch(/^<call>\n/);
-      expect(stableBlock(role), `${name} writer lost the dimensions`).toContain("REGISTER");
-      expect(stableBlock(role), `${name} writer lost the bounds`).toContain("Never judge them");
+      expect(stableBlock(role), `${name} writer lost the dimensions`).toContain("Notice register");
+      expect(stableBlock(role), `${name} writer lost the bounds`).toContain("never judge them");
       expect(stableBlock(role), `${name} block must not carry the evidence`).not.toContain("23 sittings");
     }
   });

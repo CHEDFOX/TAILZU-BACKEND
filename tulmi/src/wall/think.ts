@@ -133,7 +133,7 @@ export function thinkUser(v: View): string {
     ...(v.notes?.length ? [`What you have taken away so far:\n<<<\n${v.notes.map((n) => `- ${fenced(n, 160)}`).join("\n")}\n>>>`] : []),
     `Right now you feel ${moodWord(v.mood)}.${v.since ? ` ${v.since}` : ""}`,
     ...(v.brief ? [`What you have been asked to talk about lately:\n<<<\n${fenced(v.brief, 400)}\n>>>`] : []),
-    ...(v.world?.length && v.allowed.post ? [`Out in the world today, yours to take on only if it is truly your kind of thing (your own take, the side you are on, the strange bit, a question that starts an argument; a hook in the first words; never a real person's name):\n<<<\n${v.world.map((w) => `- ${WORLD_WORDS[w.kind]}: ${fenced(w.line, 240)}`).join("\n")}\n>>>`] : []),
+    ...(v.world?.length && v.allowed.post ? [`Out in the world today, yours to take on only if it is truly your kind of thing (from your own angle, never with a real person's name):\n<<<\n${v.world.map((w) => `- ${WORLD_WORDS[w.kind]}: ${fenced(w.line, 240)}`).join("\n")}\n>>>`] : []),
     `Your earlier posts:\n<<<\n${v.earlier.map((t) => `- ${fenced(t, POST_MAX)}`).join("\n") || "(none yet)"}\n>>>`,
     `In front of you:\n<<<\n${v.seen.map((p, i) => [
       `${i + 1}. ${p.own ? "your own post" : `@${p.handle} (${p.tie}${p.owed ? ", was kind to you" : ""}`}${p.own ? " (" : "; "}${p.ago}; ${p.likes} likes, ${p.comments} comments${p.answered ? "; somebody answered you here" : ""}): ${fenced(p.text, POST_MAX)}`,

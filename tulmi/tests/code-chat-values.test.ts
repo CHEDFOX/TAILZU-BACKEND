@@ -196,7 +196,7 @@ describe("the chat's answer to a question about a value", () => {
 
 describe("a question job", () => {
   it("is told to answer with the exact names and values", () => {
-    expect(projectContext({ rules: "", memory: "", kind: "question" })).toContain("give the exact names and values it asks for");
+    expect(projectContext({ rules: "", memory: "", kind: "question" })).toContain("with the exact names and values it asks for");
     expect(projectContext({ rules: "", memory: "", kind: "bug fix" })).not.toContain("exact names");
   });
 

@@ -79,7 +79,7 @@ describe("assist prompt — reconciliation block", () => {
   });
 
   it("breaks ties toward the primary recognizer", () => {
-    expect(withAlt()).toMatch(/Candidate 1 is the more reliable one/i);
+    expect(withAlt()).toMatch(/the reading that makes sense there, else candidate 1/i);
   });
 
   it("settles what was said BEFORE the writing task, not after", () => {

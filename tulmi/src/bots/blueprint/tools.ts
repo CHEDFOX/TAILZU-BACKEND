@@ -131,9 +131,7 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
     out.push({
       def: {
         name: "site_act",
-        description: "Get steps ready on a site you may act on, for your owner to start with one tap: open a page, press a button by what it says, type into a "
-          + "field by its label, pick from a list. NOTHING happens until they tap it, and you must say so. Never paying, placing an order or confirming a "
-          + "purchase: stop before that, it is always theirs.",
+        description: "Get steps ready on a site you may act on, for your owner to start with one tap. NOTHING happens until they tap it, and you must say so. Stop before paying, ordering or confirming a purchase: that is always theirs.",
         parameters: { type: "object", additionalProperties: false, required: ["site", "steps", "why"], properties: {
           site: { type: "string", enum: acts },
           steps: { type: "array", maxItems: 12, items: { type: "object", additionalProperties: false, required: ["do", "target"], properties: {

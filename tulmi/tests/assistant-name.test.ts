@@ -89,7 +89,7 @@ describe("a name of their own", () => {
     // X0 is the block's, the same for everyone; the name they gave it, and X0 as the recognizer spelled it, are the
     // call's notes, after the block.
     expect(WRITER).toMatch(/You are X0, the writing assistant/);
-    expect(WRITER).toMatch(/Only words about how to write it are meant for you, by name or not/);
+    expect(WRITER).toMatch(/Only words about how to write it are meant for you/);
     expect(WRITER).not.toContain("Zara");
     expect(dataFor({ hasContext: false, personality: { assistantName: "Zara" } as never })).toContain("They also call you Zara.");
     expect(dataFor({ hasContext: false })).not.toMatch(/also call you/);

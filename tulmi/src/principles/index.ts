@@ -3,6 +3,7 @@
  *
  *   library.ts    the principles: { id, text }, one imperative line each (at most 120 characters), in eight groups
  *   roles.ts      the roles (identity, principle ids, output contract) and compose(): the stable block, then the dynamic context
+ *   rule.ts       the rule every prompt is held to, here and outside the roles, and the layout of one that is not a role
  *   evalcheck.ts  the checkable assertions of evals/<role>.jsonl, for scripts/eval-prompts.ts
  *
  * The main assistant's prompts are roles too: Ask's planner and picture reader (agent/), the writer and its helpers (pipeline/). Each is a stable block here and
@@ -11,3 +12,4 @@
 export * from "./evalcheck.js";
 export * from "./library.js";
 export * from "./roles.js";
+export * from "./rule.js";

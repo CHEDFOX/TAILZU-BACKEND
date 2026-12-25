@@ -35,7 +35,7 @@ describe("assist path — instruction separation", () => {
 
   it("never echoes the direction back into the message", () => {
     expect(system).toMatch(/Do that part, and write the rest/i);
-    expect(system).toMatch(/a question is theirs to ask someone, an instruction theirs to give, a request theirs to make/i);
+    expect(system).toMatch(/a question is theirs to ask someone, a request theirs to make/i);
   });
 
   it("states the alphabet it writes in, and the one it was handed", () => {
@@ -87,14 +87,13 @@ describe("assist path — instruction separation", () => {
     // unambiguous: the sentence is spelled out, not converted into a
     // different sentence.
     expect(system).toMatch(/comes back spelled in this one/i);
-    expect(system).toMatch(/as they would have typed it/i);
   });
 
   it("lets them ask for another language, or their own alphabet, for one message", () => {
     // Both are defaults rather than policies: one sentence of theirs replaces
     // either, and only for the message it was said in.
-    expect(system).toMatch(/can ask for another language, or for their own alphabet back/i);
-    expect(system).toMatch(/for that message/i);
+    expect(system).toMatch(/unless they ask for their own alphabet back/i);
+    expect(system).toMatch(/unless <call> or they ask for it/i);
   });
 
   it("can state the script for TYPED text, not only for speech", () => {
@@ -138,7 +137,7 @@ describe("assist path — instruction separation", () => {
     // And what it keeps is the shape, not the slips: "stays a note" was read
     // as "stays as typed", lowercase and open.
     expect(system).not.toMatch(/change nothing else/i);
-    expect(system).toMatch(/A note keeps its shape, not its slips/);
+    expect(system).toMatch(/a note keeps its shape, not its slips/);
   });
 
   it("says the punctuation it is handed marks pauses, and the grammar is its job", () => {
@@ -155,7 +154,7 @@ describe("assist path — instruction separation", () => {
     // speaker stopping. It was only ever about the end of <said>. And "end
     // there too" read a trailing spoken "like" as the sentence breaking off.
     expect(system).not.toMatch(/Stop where they stop/i);
-    expect(system).toMatch(/If <said> breaks off mid-thought, end where the thought ends/);
+    expect(system).toMatch(/if <said> breaks off mid-thought, end where the thought ends/);
   });
 
   it("says who owns what instead of listing what to drop", () => {
@@ -163,9 +162,9 @@ describe("assist path — instruction separation", () => {
     // the list missed. The meaning is theirs; what speech added is not,
     // defined by its cause; the sentences are the writer's; one test decides.
     expect(system).toMatch(/The meaning is theirs, and the length too unless they ask, in their own words for things/);
-    expect(system).toMatch(/anything said only because it was spoken is not/);
+    expect(system).toMatch(/drop what is there only from speaking/);
     expect(system).toMatch(/The sentences are yours: fix the grammar speaking broke/);
-    expect(system).toMatch(/would they have typed it to say this\?/);
+    expect(system).toMatch(/recognise every word as theirs, typed to say this, and change none/);
     expect(system).not.toMatch(/keeping their words/i);
   });
 
@@ -218,7 +217,7 @@ describe("assist path — instruction separation", () => {
     // "auto" branch, where neither is about which language it is.
     const pinned = told({ hasContext: false, language: "hi", mixedLanguages: true });
     expect(pinned).toMatch(/Write in hi/i);
-    expect(pinned).toMatch(/can ask for another language, or for their own alphabet back/i);
+    expect(pinned).toMatch(/unless they ask for their own alphabet back/i);
     expect(pinned).toMatch(/in two languages at once/i);
   });
 
@@ -330,7 +329,7 @@ describe("the contract comes first, and nothing below it can bend it", () => {
     // written. The owner: write small things on request, never technical or
     // big ones.
     expect(p).toMatch(/a short piece they ask you to write for someone/i);
-    expect(p).toMatch(/from only what they told you, as long as that kind of piece needs/i);
+    expect(p).toMatch(/write it whole, from only what they told you/i);
     // Naming facts as untouchable made a speaker's own correction untouchable
     // ("…at five no wait six thirty" kept "five"), so the bound says what the
     // piece is made from instead.

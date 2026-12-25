@@ -382,7 +382,7 @@ describe("the session it asks the voice service for", () => {
     await waitFor(() => expect(sent.filter((e) => e.type === "response.create")).toHaveLength(1));
     const item = sent.find((e) => e.type === "conversation.item.create")!.item;
     expect(item.role).toBe("system");
-    expect(item.content[0].text).toContain("very short hello");
+    expect(item.content[0].text).toContain("Say hello in two to five words");
     const res = sent.find((e) => e.type === "response.create")!.response;
     expect(res).toMatchObject({ metadata: { kind: "opening" }, tool_choice: "none" });
     expect(res.instructions).toBeUndefined();
@@ -915,7 +915,7 @@ describe("the video call", () => {
     const s = creates.at(-1)!.session;
     expect(s.tools.map((t: Any) => t.name)).toEqual(["ask", "look", "show"]);
     expect(s.instructions).toContain("This is a video call");
-    expect(s.instructions).toContain("they are the boss");
+    expect(s.instructions).toContain("happily working for them");
     expect((await get(U, LIVE)).json()).toMatchObject({ state: "live", video: true });
     await live.closeAll();
     await goLive(XOBE);
@@ -1020,7 +1020,7 @@ describe("the feeling in the voice", () => {
       const t = talkInstructions({ name: "Xobe", isXobe, person, recent: [] });
       expect(t).toContain(VOICE_FEELING);
     }
-    for (const w of ["soft laugh", "sorry", "surprises", "praise", "say no", "upset"]) expect(VOICE_FEELING).toContain(w);
+    for (const w of ["in every language", "sorry", "excited", "serious", "say no", "upset"]) expect(VOICE_FEELING).toContain(w);
   });
 
   it("reads the mood of words already said, and steers a read-aloud voice by a mood", async () => {

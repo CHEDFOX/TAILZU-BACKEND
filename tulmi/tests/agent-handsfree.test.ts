@@ -68,11 +68,11 @@ describe("This computer with the connected apps off", () => {
     expect(plan).not.toBeNull();
     const msg = plan!.message("<said>find my resume</said>", []);
     expect(msg).toContain("this-computer.find_files");
-    expect(msg).toContain("Be hands-free");
+    expect(msg).toContain("do it at once when one result is clearly it");
     // Any other words: the short list of the same tools (connectors-light.test.ts), not the whole lesson.
     const other = await rt.cards(req("scroll down"), "scroll down");
     expect(other).toMatchObject({ light: true });
-    expect(other!.message("<said>scroll down</said>", [])).not.toContain("Be hands-free");
+    expect(other!.message("<said>scroll down</said>", [])).not.toContain("do it at once when one result is clearly it");
     expect(await rt.cards(req("find my resume", []), "find my resume")).toBeNull();
   });
   it("reads a USE for them and refuses any other app", async () => {

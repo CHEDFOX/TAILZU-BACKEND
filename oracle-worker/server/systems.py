@@ -19,6 +19,8 @@ import re
 from functools import lru_cache
 from typing import Dict, Optional
 
+from .principles import lines
+
 LENSES = {"bphs": "Vedic astrology", "kp": "KP astrology", "western": "Western astrology", "chinese": "BaZi",
           "mandala": "Astrocartography"}
 SHELLS = "shells"
@@ -57,13 +59,18 @@ def routed(s: Dict[str, str], message: str) -> str:
     return message
 
 
+# How a system asked for by name is read (principles.py).
+DRAW_PRINCIPLES = (
+    "Make the draw the heart of the reply, read in its own terms; anything else you know stays behind it.",
+)
+SYSTEM_PRINCIPLES = (
+    "Read only from this system: what it says about them, in its own terms, named once.",
+    "Bring in no other tradition and offer none; when what you have is thin, read what it does say.",
+)
+
+
 def brief(s: Dict[str, str]) -> str:
     """THE SYSTEM, for the top of what the reply reads."""
     if s["kind"] in ("draw", "shells"):
-        how = (f"they asked for {s['label']} for this. The draw is the heart of the reply: read it in its own terms, "
-               "and let anything else in what you know stay behind it")
-    else:
-        how = (f"they asked to be read through {s['label']} alone. Read only from {s['label']}: what it says about them, in its own "
-               "terms and words, named once. Do not bring in other traditions or offer to; if what you have from it is thin, read what "
-               "it does say rather than reaching elsewhere")
-    return f"THE SYSTEM — {how}."
+        return f"THE SYSTEM — they asked for {s['label']} for this.\n{lines(DRAW_PRINCIPLES)}"
+    return f"THE SYSTEM — they asked to be read through {s['label']} alone.\n{lines(SYSTEM_PRINCIPLES)}"

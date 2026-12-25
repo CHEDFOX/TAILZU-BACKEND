@@ -19,6 +19,8 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
+from .principles import lines
+
 # Plutto's sixteen odù (talks_back.py ODU): how many land mouth up, and the oldest meaning of that number.
 ODU = ["Okanran — one up. No. Not like this.", "Eji Oko — two. Two roads; you already know which.", "Ogunda — three. Cut it. Cleanly.",
        "Irosun — four. Wait. The ground is wet.", "Oshe — five. Yes, and it costs something.", "Obara — six. Say less; it is already yours.",
@@ -59,6 +61,19 @@ def odu_of(shells: List[bool]) -> str:
     return ODU[max(0, sum(1 for s in shells if s) - 1)]
 
 
+# How a throw and a moment are read (principles.py).
+THROW_PRINCIPLES = (
+    "Make the throw the heart of the reply, in a few short sentences in your own voice.",
+    "Say the number that came up.",
+    "Let the chart behind it deepen it, never replace it.",
+)
+MOMENT_PRINCIPLES = (
+    "Lead with the answer this gives, in plain words: yes, no or not yet, and when, if it says.",
+    "Let the birth chart deepen it, and say so plainly when the two disagree.",
+    "Never name Prashna or any technical term unless they ask how you know.",
+)
+
+
 def shells_cast(session: str, question: str, minute: Optional[str] = None) -> Dict[str, Any]:
     """The throw, its odù, and the brief the reply reads it from."""
     minute = minute or time.strftime("%Y-%m-%d %H:%M", time.gmtime())
@@ -66,9 +81,8 @@ def shells_cast(session: str, question: str, minute: Optional[str] = None) -> Di
     up = sum(1 for s in shells if s)
     line = odu_of(shells)
     name = line.split(" — ")[0]
-    brief = (f"THE THROW — you threw sixteen cowries for them just now (Mérìndínlógún, from Ile-Ife). {up} landed mouth up: {line} "
-             "It is your answer to what they asked: read it as the heart of the reply in a few short sentences, in your own voice, and say the "
-             "number that came up so they can follow it; let the chart behind it deepen it, not replace it.")
+    brief = (f"THE THROW — you threw sixteen cowries for them just now (Mérìndínlógún, from Ile-Ife). {up} landed mouth up: {line}\n"
+             + lines(THROW_PRINCIPLES))
     return {"deck": "shells", "title": "The shells", "spread_name": "Sixteen cowries",
             "picks": [{"label": f"{up} of 16 mouth up", "name": name, "reversed": False}],
             "shells": shells, "up": up, "brief": brief}
@@ -85,6 +99,5 @@ def moment_brief(engine) -> Optional[Dict[str, Any]]:
         return None
     verdict = read.splitlines()[0].replace("Verdict:", "").strip()
     brief = ("THE MOMENT — they asked a question that wants a yes or a no, so the chart of the very minute they asked it was cast at their place "
-             f"(Prashna). It reads:\n{read}\nLead with the answer this gives, in plain words: yes, no, or not yet, and when if it says. Let the "
-             "birth chart deepen it, and if the two disagree, say so plainly. Never name Prashna or any technical term unless they ask how you know.")
+             f"(Prashna). It reads:\n{read}\n" + lines(MOMENT_PRINCIPLES))
     return {"at_ms": int(time.time() * 1000), "verdict": verdict, "brief": brief}

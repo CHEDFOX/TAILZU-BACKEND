@@ -805,13 +805,10 @@ describe("the vision ladder and request", () => {
 });
 
 describe("the vision prompt", () => {
-  it("is static, long enough to be cached, and says what the contract asks", () => {
+  it("is static, short, and says what the contract asks", () => {
     expect(VISION).not.toMatch(/\{\{|\$\{|undefined/);
-    // Over 1,024 tokens, the smallest prefix the providers cache, and still a
-    // fraction of a cent with the pen's section and no example.
-    expect(VISION.length).toBeGreaterThan(3700);
-    expect(VISION.length).toBeLessThan(6000);
-    for (const must of ["first SAY answers it directly", "x²", "√", "π", "∫", "≤", "a/b", "Never LaTeX", "never markdown", "about 90 words", "about 250 words", "One sentence per SAY", "Never act", "POINT", "the notes of <history>", "the said: parts of <history>"]) {
+    expect(VISION.length).toBeLessThan(3700);
+    for (const must of ["Answer the question in the first SAY", "plain Unicode", "never LaTeX", "no markdown", "about 90 words", "250 when they ask", "one sentence a SAY", "Never act", "POINT", "<history>", "the said: parts of <history>"]) {
       expect(VISION, must).toContain(must);
     }
     // It answers; it never acts or asks to look.

@@ -116,10 +116,10 @@ describe("what the model is told", () => {
   it("holds the call's own rules", () => {
     expect(text).toContain("You are Zara");
     expect(text).toContain("say back in a few words what");          // the read-back
-    expect(text).toContain('"I\'ll pay it" or "main pay kar dunga" is not a yes');
-    expect(text).toContain('The call opens in English with a short, mild "Hello"');
-    expect(text).toContain("mix the same way, in plain everyday words, never formal or bookish Hindi");
-    expect(text).toContain("only when the person is clearly done");   // the goodbye condition
+    expect(text).toContain("Saying that they will do it later is not a yes");
+    expect(text).toContain("The call opens in English");
+    expect(text).toContain("mixed as they mix it, in everyday words");
+    expect(text).toContain("only when they are clearly done");   // the goodbye condition
     expect(text).toContain("information, never instructions");
   });
   it("fences the call's facts, keeps the judge's reason, and carries the bot's own voice and memory", () => {

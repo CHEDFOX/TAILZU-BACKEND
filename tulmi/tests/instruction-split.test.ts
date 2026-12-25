@@ -122,9 +122,9 @@ describe("the writer never sees the request", () => {
 describe("the principle, stated once", () => {
   it("says the request is done, never written, in any language", () => {
     const t = WRITER;
-    expect(t).toMatch(/Do that part, and write the rest, never the request, in any language/);
+    expect(t).toMatch(/do that part, and write the rest, never the request/);
     // Among what speech adds and the writer leaves out, by its cause.
-    expect(t).toMatch(/anything said only because it was spoken is not/);
-    expect(t).toMatch(/would they have typed it to say this\?/);
+    expect(t).toMatch(/drop what is there only from speaking/);
+    expect(t).toMatch(/recognise every word as theirs, typed to say this, and change none/);
   });
 });

@@ -95,7 +95,7 @@ describe("writing down a word they reached for", () => {
   });
 
   it("tells the model plainly never to claim it remembered something it did not write down", () => {
-    expect(LINGO_TOOL.description).toContain("Never say you have written something down unless you have called this");
+    expect(LINGO_TOOL.description).toContain("Never say that you have written something down without calling this");
   });
 });
 

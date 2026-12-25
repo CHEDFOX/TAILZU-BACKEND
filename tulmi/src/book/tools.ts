@@ -17,9 +17,7 @@ const KIND = { type: "string", enum: [...BOOK_KINDS] };
 
 export const BOOK_KEEP_TOOL: ToolDef = {
   name: "book_keep",
-  description:
-    "Keep something the person told you that must come back exact: money between them and someone (lent, borrowed, paid back), a thing lent or borrowed, a date, a promise, where something is, a line about someone in their life, or another note. "
-    + "Call it when they tell you such a thing, even in passing, then say in a few words what you kept. Never a password, PIN, OTP or card number.",
+  description: "Keep something the person told you that must come back exact, by its kind. Call it when they tell you such a thing, even in passing, then say in a few words what you kept. Never a password, PIN, OTP or card number.",
   parameters: {
     type: "object", additionalProperties: false, required: ["kind"],
     properties: {

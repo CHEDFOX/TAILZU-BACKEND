@@ -434,7 +434,7 @@ export function holdQuestion(r: Pick<Run, "state">): string | null {
   if (!planned && !(w.asked ?? 0)) return null;
   return `Not asked. ${planned ? "The person approved the plan and handed the work over" : "You have asked the person once already, and they expect the rest done without them"}: `
     + "decide this yourself. Take the choice that fits the plan, the request and how this project already does things; say what you chose and why with note; carry on. "
-    + "Ask only if going on would delete their data or spend their money, or needs something only they have (a key, an account, a file): then call ask_user again now.";
+    + "Ask only if going on would delete their data or spend their money, or needs something only they have: then call ask_user again now.";
 }
 
 /**
@@ -1012,8 +1012,8 @@ export async function runVerify(r: Run, round: number): Promise<{ v: VerifyState
  */
 export const TEST_ROUND_MIN_PAISE = 20;
 export const TEST_ROUND_MIN_SHARE = 0.3;
-const TEST_ASK = "Your change is staged and no test covers it. Before the checks run, add or extend ONE focused test for the behaviour you changed: the edge case the task names "
-  + "(a missing or empty value, a boundary, the case that was wrong), in the project's own test files and style. Keep it small, change no other test, then call done again.";
+const TEST_ASK = "Your change is staged and no test covers it. Before the checks run, add or extend ONE focused test for the behaviour you changed, at the edge the task names, "
+  + "in the project's own test files and style. Keep it small, change no other test, then call done again.";
 
 export async function testWanted(r: Run): Promise<boolean> {
   const s = r.state;

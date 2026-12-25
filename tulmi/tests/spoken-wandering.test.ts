@@ -70,7 +70,7 @@ describe("what speech adds that typing never would", () => {
     ];
     expect(await assist(SAID)).toBe(MEANT);
     const redo = llm.calls[1]!.at(-1)!.content;
-    expect(redo).toMatch(/spoken "like"/);
+    expect(redo).toMatch(/said only while thinking/);
   });
 
   it("a restart asked about twice keeps the first answer, not the transcript", async () => {
@@ -81,8 +81,8 @@ describe("what speech adds that typing never would", () => {
 
   it("the prompt says what goes by what typing never would, and keeps language its own line", () => {
     const t = WRITER;
-    expect(t).toMatch(/anything said only because it was spoken is not/);
+    expect(t).toMatch(/drop what is there only from speaking/);
     expect(t).not.toMatch(/Their words stay theirs/);
-    expect(t).toMatch(/never translate their words/);
+    expect(t).toMatch(/never translate their words/i);
   });
 });

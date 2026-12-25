@@ -170,7 +170,7 @@ describe("asking for the split", () => {
     expect(fake.of("team.split").every((c) => c.tier === "strong")).toBe(true);
     // The plan's files, the project's files and what imports what are in the message, as data.
     expect(first!.user).toContain("src/api/x.ts");
-    expect(first!.system).toContain("Part 0 is the shared contracts");
+    expect(first!.system).toContain("Put what the others build on in part 0");
   });
 
   it("gives up after three answers that cannot be used, saying why, and charges what it asked", async () => {

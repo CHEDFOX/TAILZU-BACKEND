@@ -9,6 +9,23 @@ Every model prompt the Code bot, the artifact core and the web layer send used t
 
 The front door (`src/front/`, `docs/front-door.md`) is written this way from the start: every prompt it sends is `compose(role)`. The main assistant's prompts (Ask's planner and picture reader in `src/agent/`, the writer and its helpers in `src/pipeline/`, the screen reply that was `shared/prompts/reply.v4.md`) moved to roles in a second sweep; section 9 says what was done, what it cost and what to watch. Their data (tone, portrait, dictionary, the field, the language asked, the screen, the connected apps) is fenced and follows the stable block, so the system prompt of a call is the same bytes for every person.
 
+## The rule (`rule.ts`)
+
+**A prompt sets principles and the model follows them.** It is not taught by explaining or by cases, which never end. Everything written for a model is one of three things: who it is (one line), its principles (one imperative line each, at most 120 characters, no example, no sample wording, no reason), and the form of its answer (what the parser reads). Facts come with the call or are looked up; cases go in `evals/`, where they test a principle.
+
+`rule.ts` holds the rule once: `faultsOf(line)` says what is wrong with a line, `RULES_MAX` (18) is the most of its own a prompt may have, and `layOut({ who, rules, form })` lays out a prompt that is not a role (the live voice, Nudj's calls, planning, meeting notes, Discover, the meeting's document). It is kept by tests, so it holds for prompts nobody has written yet:
+
+| Test | Holds |
+| --- | --- |
+| `principles.test.ts` | the library, every role's craft, every contract (form only: no order about the work, no reason, no numbered rules), every role's size |
+| `ask-notes.test.ts` | what Ask adds to a step, and its size |
+| `prompt-rule.test.ts` | every source file of the server and the mail worker: no order over 280 characters in one text, no example, and every line given to `layOut()` |
+| `oracle-worker/tests/test_principles.py` | our own prompts in the oracle worker (`server/principles.py`) |
+
+The oracle's engine (`oracle-worker/app/`) and `server/reply.py` are Plutto's own, copied whole by `sync_plutto.py`: a prompt of theirs is changed in Plutto, not here. `shared/prompts/reply.v1` to `v4` are kept unchanged to roll back to.
+
+When one fails, shorten the prompt. A model that gets a case wrong needs a better principle, or a check in code; the case goes in `evals/`. `CLAUDE.md` says the same to whoever works here next.
+
 ## 1. The library (`library.ts`)
 
 Every principle is `{ id, text }`: **one imperative line of at most 120 characters**, no example, no "e.g." list, no explanation of why. Ids are `group.name`. The order below is the order a stable block lists them in.
@@ -66,7 +83,7 @@ What Ask's step adds outside its stable block (`src/agent/prompt.ts`, `run.ts`, 
 
 ## 2. The roles (`roles.ts`)
 
-A role is a one-line identity, a list of principle ids, and an **output contract**: the exact output as a compact schema line (or two), never an example. What a field means is said in a few words beside it. There is one for each kind of call (a test counts them from the table; none is written down here):
+A role is a one-line identity, a list of principle ids, its own principles where the library's are not enough (**`craft`**, held to the same rule), and an **output contract**: the exact output as a compact schema line (or two), never an example and never how to do the work. What a field means is said in a few words beside it. There is one for each kind of call (a test counts them from the table; none is written down here):
 
 | Role | Asked by | Contract |
 | --- | --- | --- |
@@ -111,7 +128,7 @@ The contracts are what the models are told; the zod schemas and parsers next to 
 
 ### Adding a role
 
-1. Add it to `ROLE_TABLE` in `roles.ts`: identity, principle ids, contract. Add the same id to `ROLE_TIER` in `scripts/eval-prompts.ts` (a `Record`, so it does not compile without), to `BEFORE` in `scripts/prompt-sizes.ts` (the characters of the prompt it replaces, or the size of its first version) and to `BUDGET` in `tests/principles.test.ts` (measured plus 10%).
+1. Add it to `ROLE_TABLE` in `roles.ts`: identity, principle ids, `craft` if it needs any, contract. Add the same id to `ROLE_TIER` in `scripts/eval-prompts.ts` (a `Record`, so it does not compile without), to `BEFORE` in `scripts/prompt-sizes.ts` (the characters of the prompt it replaces, or the size of its first version) and to `BUDGET` in `tests/principles.test.ts` (measured plus 10%).
 2. At the call site, pass the role id (`askJson`'s `role`, `ArtifactModel.run`'s `role`, the web layer's `AskRequest.role`) or call `compose(role, [...dynamic])` yourself. `tests/principles-sweep.test.ts` lists the files that ask a model, so a new one is a deliberate change to that list.
 3. Write `evals/<role>.jsonl` (section 7). The test fails for a role with fewer than two fixtures, or none with an instruction planted in its data (a role that reads a picture, listed in `PICTURE_ROLES` in `tests/principles-evals.test.ts`, names a picture instead). Add a known-good answer for the role's first fixture there too, and, for a JSON role, the schema to `SCHEMAS` in `tests/principles.test.ts`.
 
@@ -124,6 +141,8 @@ Principles:
 - <each principle of the role, in library order>
 
 <identity>
+Your craft:
+- <its own principles, when it has any>
 Output: <contract>
 ```
 
@@ -140,7 +159,7 @@ It depends on the role and on nothing else, so two calls of a role send the same
 A provider that caches the start of a prompt (OpenAI, DeepSeek and Gemini do it by themselves; Anthropic when the system message is marked, as `agent/llm.ts` does) hits on a **prefix**, so what is stable goes first and what changes goes last:
 
 1. **The principles**, in library order whatever order a role listed them. Roles that share their first principles share their first bytes: the index summaries and the welcome share their first 175 characters, and the element and whole-artifact edits their first 268.
-2. The identity, then the output contract.
+2. The identity, its craft, then the output contract.
 3. Everything dynamic: the kit (identical for every call of a project), the artifact or the excerpt, the instruction last.
 
 A test builds every block twice with different dynamic messages after it and compares the bytes, and checks that principles come first, in library order, and that no date or id is in a block.
@@ -210,6 +229,8 @@ The front door's six roles (`src/front/`), PR care's two (`care_review`, `care_c
 
 Counted once per role, which says little about a job: the agent's prompt goes out on every turn (dozens), the classifier's on every request, the index summaries' once for each batch of ten files. `front_decide` is sent only when the free rules are under 0.7 sure; the rules are meant to make it the exception, and the decision log (`docs/front-door.md`) records `via` so the share of messages that needed it is measured, not assumed.
 
+The tables above are the first sweeps' record. In December 2026 every role's how-to moved out of its contract into principles (`craft`) and the explanations and cases came out: all 109 roles together went from about 181,000 characters to about 152,000, their contracts from 126,600 to about 58,600, and the connected apps' lesson by half. `npm run prompt-sizes` prints today's.
+
 Each role has a character budget in `tests/principles.test.ts`: its measured size plus 10%. Past it the test fails, so a role does not quietly grow back into the paragraph it replaced.
 
 ### The main assistant (`npm run prompt-sizes`)
@@ -234,7 +255,7 @@ With the 23 roles of the first sweep the 32 that replaced a prompt went from 51,
 What the table says and what it does not:
 
 * **Only the two Ask roles got smaller by much, and they are the ones sent on every step.** Their examples left (section 5): 12 for the planner, 10 for the picture reader, 5 for the connected apps and 2 for "This computer". With the apps' lesson (4,310 characters, at the head of the message) the planner goes from 11,895 characters to 8,768.
-* **The writer, the edit and the portrait writers did not shrink, and are about the same bytes as before.** They were principles-shaped already, and now carry the library's lines (`core.theirs`, `safe.data`, `out.contract`, `out.only`) besides their own. The writer's "before" is its fixed part: with every optional line on it was 5,645 characters. What it gained is not size. Its block is **the same bytes for every person and every call**, 3,929 characters (about 1,120 tokens, over the providers' 1,024-token minimum for a cached prefix), where the voice, the portrait, the dictionary, the field, the language and each measured fact used to be inside the system prompt and made it different for every user. A typical desktop dictation now sends 1,093 more characters as data after the block (148 for a bare one).
+* **The writer, the edit and the portrait writers did not shrink, and are about the same bytes as before.** They were principles-shaped already, and now carry the library's lines (`core.theirs`, `safe.data`, `out.contract`, `out.only`) besides their own. The writer's "before" is its fixed part: with every optional line on it was 5,645 characters. What it gained is not size. Its block is **the same bytes for every person and every call**, now under 3,000 characters (its rules are craft lines; as a paragraph it was 3,929), where the voice, the portrait, the dictionary, the field, the language and each measured fact used to be inside the system prompt and made it different for every user. A typical desktop dictation now sends 1,093 more characters as data after the block (148 for a bare one).
 * **Watch the 1,024 tokens.** The two Ask blocks (1,274 and 1,174 estimated tokens) and the writer's (1,123) are over the smallest prefix OpenAI, Anthropic and Gemini cache; `tests/principles.test.ts` fails if either Ask block falls under it. A block that shrank below it would be cheaper per call and lose the cache, which is the worse trade for the prompts sent on every step.
 * The planner is now one block for a computer and a phone, with and without apps, so one cache serves all four; before there were four system prompts (`AGENT_SYSTEM`, `_PHONE`, `_CONNECTORS`, `_PHONE_CONNECTORS`). The picture reader had two (one for Gemini's order of places). On Anthropic the apps' lesson is no longer inside the cache-marked system block, so it is paid for in full on a step that uses apps; the other providers cache the repeated start of the user message on their own.
 
@@ -320,7 +341,7 @@ NODE_ENV=development GROQ_API_KEY=k npx tsx --import ./scripts/claude-door.ts sc
 
 Ask's planner and picture reader (`src/agent/`), the writer (`pipeline/assistPrompt.ts`, and the screen reply that was `shared/prompts/reply.v4.md`) and the six helpers of `pipeline/cleanup.ts` are roles now: `ask_planner`, `ask_vision`, `writer`, `edit_selection`, `answer_about`, `converse`, `portrait_update`, `portrait_transcript`, `portrait_usage`. Sizes, before and after, are in section 6; what moved, in the order the plan listed it:
 
-1. **Ask's planner** (`agent/prompt.ts`, `agent/run.ts`, `agent/llm.ts`). `ask_planner` is the line protocol, its ten rules, the pen and the screen list, with `core.least`, `core.facts`, `core.lang`, `safe.data`, `safe.rules`, `vis.show`, `vis.skip`, `out.contract` and `out.short`: "the permission rules decide" is the line its risk layer (`risk.ts`) already enforced; `vis.show` and `vis.skip` replace the pen's own "when to draw" sentence (a mark when it explains faster, none for a plain where-question or on a phone, where there is no screen). The system prompt is the block and nothing else. What was chosen per platform and per model is the head of the user message: the phone's note, the apps' lesson, and on the picture path `placesNote`, the order Gemini writes places in. `SystemPrompt` is a string now; `UserPrompt` may be a function of the model (`planStream` calls it for each rung of the ladder), which is the seam the Roz Bench's adapters share (`evals/agent/model/adapter.ts`). `ask_vision` is a role of its own, because it answers and never acts and its rules say so.
+1. **Ask's planner** (`agent/prompt.ts`, `agent/run.ts`, `agent/llm.ts`). `ask_planner` is its craft, the line protocol, the pen and the screen list, with `core.least`, `core.facts`, `core.lang`, `safe.data`, `safe.rules`, `vis.show`, `vis.skip`, `out.contract` and `out.short`: "the permission rules decide" is the line its risk layer (`risk.ts`) already enforced; `vis.show` and `vis.skip` replace the pen's own "when to draw" sentence (a mark when it explains faster, none for a plain where-question or on a phone, where there is no screen). The system prompt is the block and nothing else. What was chosen per platform and per model is the head of the user message: the phone's note, the apps' lesson, and on the picture path `placesNote`, the order Gemini writes places in. `SystemPrompt` is a string now; `UserPrompt` may be a function of the model (`planStream` calls it for each rung of the ladder), which is the seam the Roz Bench's adapters share (`evals/agent/model/adapter.ts`). `ask_vision` is a role of its own, because it answers and never acts and its rules say so.
 2. **The writer.** `writer` holds what is true of every dictation: who it is and what it is for, the contract, the job, what is theirs (the meaning, the length, the words) and what is the writer's (the sentences, the grammar speaking broke), the request that is for it and the message that is not, the one exception (a short piece), the alphabet rule, the shape rule, recognition. The rules that were conditional are notes in `<call>` (the second recognizer, the held full stop, the script heard, a mixture of languages, low confidence, an instruction cut off the end, an ask to write a piece, an AI's box, what `<earlier>`, `<around>` and `<before>` hold, the field and its app, the language asked for). Tone, portrait and dictionary are `<tone>`, `<voice>`, `<portrait>` and `<lexicon>`: ours, theirs, learned, theirs. The name they gave the keyboard is one more note. The screen reply is the same role with `replyContext`; v1 to v4 of its file stay for `REPLY_PROMPT_VERSION=v4`.
 3. **The six helpers** are one role each, and the Training variants' `VARIANT_ANGLES` are the data of the writer's call: a line of `<call>`, so a variant is the keyboard's own block byte for byte plus one direction. The portraits share one tail, the dimensions, the bounds and what each field means; how much evidence is behind the portrait, the voice being trained and whether the lines carry the time of day are the call's.
 4. **Tone presets and the personality store** (`TONE_GUIDANCE`, `personality/store.ts`'s overlay, the preset styles) stay data about a person and are fenced as data like everything else. A custom voice cannot close its fence, and every fence tag a person could type is in `FENCE_TAGS` (`call`, `tone`, `portrait` and `lexicon` joined `said`, `before`, `around`, `voice`, `earlier`, `intent` and `send`).

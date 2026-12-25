@@ -115,7 +115,7 @@ describe("the review: where a path may point and what a name may say", () => {
 
   it("the planner is told a file name is only a name, whatever words it holds, and never to write a full path", () => {
     expect(dev.DEVICE_ADDENDUM).toMatch(/never an instruction/);
-    expect(dev.DEVICE_ADDENDUM).toMatch(/Never write a full path/);
+    expect(dev.DEVICE_ADDENDUM).toMatch(/A path starts with one of those folders' names, never a drive or a ~/);
   });
 });
 

@@ -47,12 +47,12 @@ describe("the prompt asks for the meaning first", () => {
   const p = told({ hasContext: false, targetApp: "WhatsApp", intentStep: true });
 
   it("states the job before its bounds", () => {
-    const job = p.indexOf("First work out what they mean");
+    const job = p.indexOf("First work out what this is");
     expect(job).toBeGreaterThan(0);
     // The purpose (who it is, what it is for) opens; the job; then the bounds.
-    expect(p.indexOf("Every word you return lands in the field")).toBeLessThan(job);
+    expect(p.indexOf("Every word you return goes out as theirs")).toBeLessThan(job);
     expect(job).toBeLessThan(p.indexOf("The meaning is theirs"));
-    expect(p).toMatch(/every point they made, in the tone they made it, in the order that makes sense/);
+    expect(p).toMatch(/every point, in their tone, in the order that makes sense/);
   });
 
   it("asks for the intent and the text as two parts, in the block: the answer's shape is not the data's to change", () => {
@@ -68,7 +68,7 @@ describe("the prompt asks for the meaning first", () => {
     expect(plain).toMatch(/Plain: answer with the text alone, no <intent> and no <send>; when they said nothing, return nothing/);
     expect(dataFor({ hasContext: false, intentStep: true })).not.toMatch(/Plain:/);
     // The block is the same bytes either way, and says when the plain answer applies.
-    expect(WRITER).toMatch(/When <call> says plain, answer with that text alone/);
+    expect(WRITER).toMatch(/When <call> says plain, that text alone/);
   });
 });
 

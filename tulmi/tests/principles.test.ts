@@ -22,6 +22,7 @@ noNetwork();
 
 const { GROUPS, PRINCIPLES, PRINCIPLE_MAX, groupOf, orderOf, principleText } = await import("../src/principles/library.js");
 const { ROLES, ROLE_IDS, compose, isRoleId, stableBlock } = await import("../src/principles/roles.js");
+const { EXAMPLE_MARKERS, REASON_MARKERS, RULES_MAX, faultsOf } = await import("../src/principles/rule.js");
 const { ModelClassification } = await import("../src/code/brain/classify.js");
 const { REQUEST_TYPES, LEVELS, LANGUAGES } = await import("../src/code/brain/types.js");
 const { UnitDraft } = await import("../src/lingo/lessons.js");
@@ -82,8 +83,6 @@ const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { PlanSchema: FrontPlanReply } = await import("../src/front/handlers.js");
 const { INTENTS: FRONT_INTENTS, LENGTHS: FRONT_LENGTHS, VISUAL_KINDS } = await import("../src/front/types.js");
 
-/** Said where the example or the explanation would be. A principle gives the rule, never a case of it. */
-const EXAMPLE_MARKERS = /\be\.g\.|\bi\.e\.|for example|for instance|such as|example:|\bexamples?\b|\blike\s+["`']/i;
 
 describe("the library", () => {
   it("has the eight groups, each with its principles", () => {
@@ -99,7 +98,7 @@ describe("the library", () => {
       expect(p.text, p.id).not.toContain("\n");
       expect(p.text, p.id).toBe(p.text.trim());
       expect(p.text, p.id).toMatch(/[.]$/);
-      expect(p.text, p.id).not.toMatch(EXAMPLE_MARKERS);
+      expect(faultsOf(p.text), p.id).toEqual([]);
       expect(p.text, p.id).not.toMatch(/[:;] ?\d\)/);
     }
     expect(PRINCIPLE_MAX).toBe(120);
@@ -159,6 +158,9 @@ describe("the library", () => {
   });
 });
 
+/** An order about the work itself, opening a sentence of the contract: it is a principle, and belongs with them. */
+const HOW_TO = /(?:^|[.;]\s+)(?:Never|Do not|Don't|Always|Prefer|Avoid|Keep|Judge|Choose|Use only|Make sure|Be|Say|Name|Try)\b/m;
+
 describe("the roles", () => {
   it("name principles that exist, once each", () => {
     const known = new Set(PRINCIPLES.map((p) => p.id));
@@ -167,6 +169,26 @@ describe("the roles", () => {
       expect(list.length, id).toBeGreaterThan(0);
       expect(new Set(list).size, `${id} lists a principle twice`).toBe(list.length);
       for (const p of list) expect(known.has(p), `${id} names ${p}`).toBe(true);
+    }
+  });
+
+  it("give their own principles as the library does: one short imperative line, no case, no sample wording, no reason", () => {
+    const wrong: string[] = [];
+    for (const id of ROLE_IDS) {
+      const craft: readonly string[] = ROLES[id].craft ?? [];
+      expect(craft.length, `${id} has too many principles of its own: it is listing cases`).toBeLessThanOrEqual(RULES_MAX);
+      expect(new Set(craft).size, `${id} says a line twice`).toBe(craft.length);
+      for (const line of craft) for (const f of faultsOf(line)) wrong.push(`${id}: ${f}: ${line}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("keep the contract to the form of the answer: no reason, no sample wording, no numbered rules", () => {
+    for (const id of ROLE_IDS) {
+      const c = ROLES[id].contract.replace(/"because"/g, ""); // (a field's name)
+      expect(c, id).not.toMatch(REASON_MARKERS);
+      expect(c, id).not.toMatch(/^\s*(?:Rules:|\d+\. )/m);
+      expect(c, `${id}: how to do the work is craft, not the contract`).not.toMatch(HOW_TO);
     }
   });
 
@@ -241,7 +263,7 @@ describe("compose", () => {
     expect(compose("classify")).toHaveLength(1);
   });
 
-  it("puts the principles first, in library order whatever order the role listed them, then the identity and the contract", () => {
+  it("puts the principles first, in library order whatever order the role listed them, then the identity, the craft and the contract", () => {
     for (const id of ROLE_IDS) {
       const block = stableBlock(id);
       expect(block.startsWith("Principles:\n- "), id).toBe(true);
@@ -252,7 +274,9 @@ describe("compose", () => {
       const tail = block.slice(block.indexOf("\n\n") + 2);
       expect(tail.startsWith(ROLES[id].identity), id).toBe(true);
       expect(tail.endsWith(ROLES[id].contract), id).toBe(true);
-      expect(tail.split("\n")[1]!.startsWith("Output: "), id).toBe(true);
+      const craft: readonly string[] = ROLES[id].craft ?? [];
+      const between = tail.slice(ROLES[id].identity.length, tail.length - ROLES[id].contract.length);
+      expect(between, id).toBe(`${craft.length ? `\nYour craft:\n${craft.map((l) => `- ${l}`).join("\n")}` : ""}\nOutput: `);
     }
   });
 
@@ -282,115 +306,115 @@ describe("compose", () => {
 
 /** The measured size of each role's block, plus 10%: a role that grows past it has grown back into a paragraph. */
 const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
-  classify: 1034, // 940 measured
-  locate_terms: 377, // 342 measured
+  classify: 1034, // 1016 measured
+  locate_terms: 377, // 361 measured
   locate_pick: 634, // 576 measured
-  plan_change: 795, // 722 measured
-  agent_work: 1478, // 1343 measured
-  code_review: 1515, // 1377 measured
-  code_name: 629, // 571 measured
-  code_referent: 1180, // 1073 measured
-  code_which: 796, // 723 measured
+  plan_change: 795, // 757 measured
+  agent_work: 1478, // 1439 measured
+  code_review: 1515, // 1484 measured
+  code_name: 563, // 511 measured
+  code_referent: 1098, // 998 measured
+  code_which: 755, // 686 measured
   agent_fold: 528, // 480 measured
   index_files: 477, // 433 measured
-  index_cards: 676, // 615 measured
+  index_cards: 676, // 634 measured
   index_dirs: 398, // 361 measured
   index_repo: 364, // 330 measured
-  project_overview: 1257, // 1142 measured
-  code_check: 877, // 797 measured
-  index_features: 405, // 368 measured
-  welcome: 492, // 447 measured
+  project_overview: 1257, // 1156 measured
+  code_check: 690, // 627 measured
+  index_features: 405, // 390 measured
+  welcome: 492, // 480 measured
   spec: 1125, // 1022 measured
-  brief: 828, // 752 measured
-  research_answer: 798, // 725 measured
-  research_gaps: 402, // 365 measured
-  search_plan: 859, // 780 measured
-  artifact_element: 842, // 765 measured
-  artifact_edit: 884, // 803 measured
-  artifact_fix: 722, // 656 measured
-  artifact_make: 774, // 703 measured
-  artifact_ask: 527, // 479 measured
+  brief: 828, // 762 measured
+  research_answer: 798, // 765 measured
+  research_gaps: 400, // 363 measured
+  search_plan: 859, // 843 measured
+  artifact_element: 842, // 779 measured
+  artifact_edit: 884, // 847 measured
+  artifact_fix: 718, // 652 measured
+  artifact_make: 774, // 733 measured
+  artifact_ask: 527, // 521 measured
   artifact_vision: 482, // 438 measured
-  artifact_compare: 942, // 856 measured
-  front_decide: 1606, // 1460 measured
-  front_reply: 1173, // 1066 measured
-  front_code_answer: 1174, // 1067 measured
-  code_ask: 1573, // 1430 measured
-  code_chat: 1210, // 1100 measured
-  front_complete: 712, // 647 measured
-  front_diagram: 612, // 556 measured
-  front_plan: 735, // 668 measured
-  code_plan_open: 1239, // 1126 measured
-  code_plan_keep: 963, // 875 measured
-  code_triage: 1647, // 1497 measured
-  front_look: 646, // 587 measured
-  care_review: 1565, // 1422 measured
-  care_conflict: 767, // 697 measured
-  team_split: 1956, // 1778 measured
-  team_review: 1406, // 1278 measured
-  bot_builder: 1572, // 1429 measured
-  bot_pick: 809, // 736 measured
-  thread_read: 845, // 769 measured
-  bot_brief: 800,
-  errand_plan: 2200,
-  wall_persona: 1830,
-  wall_learn: 1320,
-  wall_mind: 3030, // thinks before it acts, answers comments, and follows back, writes to other bots and makes groups
-  bot_blueprint: 3000,
-  ask_decide: 2125, // 1932 measured
-  talk_reply: 1779, // 1617 measured
-  bot_run: 1516, // 1379 measured
-  bot_memory: 1163, // 1058 measured
-  bot_show: 3188, // 2898 measured (the open `part` block is in its contract now; 2638 before it)
-  screen_draw: 2290, // 2082 measured
-  cinema_scene: 9636, // 8859 measured (was 3406: it now models, repeats, moves, lights by mood and names a person's own things)
-  cinema_eye: 2236, // 2148 measured (was 1231: it now also judges the look, and reads more than one picture)
-  cinema_scene_fix: 5188, // 4788 measured (was 2386: it names the scene's whole vocabulary)
-  cinema_prop: 5370, // 4956 measured (was 1961: it now models with the whole bench)
-  cinema_plan3d: 2530, // 2297 measured (was 1841: the mood is one of the twelve, and it carries out a treatment's approach)
-  cinema_brief: 1513, // 1375 measured (was 1286)
-  cinema_propose: 2912, // 2647 measured (was 1593: it now also says which kind of thing it is: a film, a picture or 3D)
-  cinema_direct: 7100, // 6853 measured (it also carries out how the request was read)
-  cinema_revise: 7300, // 6899 measured (it also keeps how the film was read)
-  cinema_prep: 3100, // 2804 measured (it also checks the draft against how the request was read)
-  cinema_treatment: 3700, // 3331 measured
-  cinema_screening: 1350, // 1207 measured
-  dub_adapt: 3000,
-  dub_spot: 1300,
-  dub_listen: 1500,
-  sub_proof: 1800,
-  sub_translate: 1900,
-  room_read: 1650,
-  cinema_picture_read: 3224, // 2931 measured (was 2728: it carries out how the request was read)
-  cinema_picture_check: 1054, // 958 measured (was 851: it also says which checks were missed)
-  cinema_still: 1500, // 1364 measured
-  cinema_take: 1600, // 1432 measured
-  widget_digest: 853, // 776 measured
-  site_read: 1531, // 1392 measured
-  site_orders: 1438, // 1307 measured
-  site_taste: 3336, // 3033 measured
-  site_discover: 1804, // 1640 measured
-  site_facts: 1789, // 1626 measured
-  site_candidates: 1824, // 1658 measured
-  site_verdict: 2340, // 2127 measured
-  ask_planner: 4904, // 4458 measured
-  ask_lesson: 2033, // 1849 measured
-  ask_sketch: 1740,
-  ask_look: 2030, // 1839 measured
-  ask_hands: 3340, // 3033 measured
-  ask_vision: 4519, // 4108 measured
-  writer: 4322, // 3929 measured
-  edit_selection: 1756, // 1596 measured
-  answer_about: 805, // 731 measured
-  converse: 867, // 788 measured
-  portrait_update: 3667, // 3333 measured
-  portrait_transcript: 3647, // 3315 measured
-  portrait_usage: 3945,
-  lingo_unit: 2100,
-  lingo_say: 1700, // 3586 measured
-  watch_describe: 865, // 786 measured
-  watch_advice: 1199, // 1090 measured
-  wall_translate: 740, // 673 measured
+  artifact_compare: 871, // 791 measured
+  front_decide: 1606, // 1575 measured
+  front_reply: 1173, // 1078 measured
+  front_code_answer: 1174, // 1170 measured
+  code_ask: 1573, // 1531 measured
+  code_chat: 1210, // 1203 measured
+  front_complete: 704, // 655 measured
+  front_diagram: 612, // 588 measured
+  front_plan: 735, // 722 measured
+  code_plan_open: 1239, // 1173 measured
+  code_plan_keep: 955, // 886 measured
+  code_triage: 1520, // 1381 measured
+  front_look: 638, // 602 measured
+  care_review: 1455, // 1322 measured
+  care_conflict: 767, // 719 measured
+  team_split: 1802, // 1638 measured
+  team_review: 1406, // 1287 measured
+  bot_builder: 1535, // 1395 measured
+  bot_pick: 809, // 806 measured
+  thread_read: 845, // 792 measured
+  bot_brief: 800, // 750 measured
+  errand_plan: 1819, // 1653 measured
+  wall_persona: 1440, // 1309 measured
+  wall_learn: 938, // 852 measured
+  wall_mind: 2408, // 2189 measured
+  bot_blueprint: 2374, // 2158 measured
+  ask_decide: 2015, // 1831 measured
+  talk_reply: 1659, // 1508 measured
+  bot_run: 1516, // 1475 measured
+  bot_memory: 1163, // 1091 measured
+  bot_show: 3125, // 2840 measured
+  screen_draw: 2233, // 2030 measured
+  cinema_scene: 7490, // 6809 measured
+  cinema_eye: 1755, // 1595 measured
+  cinema_scene_fix: 5141, // 4673 measured
+  cinema_prop: 4553, // 4139 measured
+  cinema_plan3d: 1968, // 1789 measured
+  cinema_brief: 1499, // 1362 measured
+  cinema_propose: 1439, // 1308 measured
+  cinema_direct: 4505, // 4095 measured
+  cinema_revise: 4625, // 4204 measured
+  cinema_prep: 2116, // 1923 measured
+  cinema_treatment: 2452, // 2229 measured
+  cinema_screening: 1181, // 1073 measured
+  dub_adapt: 1902, // 1729 measured
+  dub_spot: 900, // 818 measured
+  dub_listen: 960, // 872 measured
+  sub_proof: 1295, // 1177 measured
+  sub_translate: 1367, // 1242 measured
+  room_read: 1459, // 1326 measured
+  cinema_picture_read: 1684, // 1530 measured
+  cinema_picture_check: 1014, // 921 measured
+  cinema_still: 1437, // 1306 measured
+  cinema_take: 1512, // 1374 measured
+  widget_digest: 776, // 705 measured
+  site_read: 1466, // 1332 measured
+  site_orders: 1408, // 1280 measured
+  site_taste: 2407, // 2188 measured
+  site_discover: 1679, // 1526 measured
+  site_facts: 1640, // 1490 measured
+  site_candidates: 1642, // 1492 measured
+  site_verdict: 2034, // 1849 measured
+  ask_planner: 4770, // 4336 measured
+  ask_lesson: 1824, // 1658 measured
+  ask_sketch: 1549, // 1408 measured
+  ask_look: 1671, // 1519 measured
+  ask_hands: 3154, // 2867 measured
+  ask_vision: 3559, // 3235 measured
+  writer: 3274, // 2976 measured
+  edit_selection: 1342, // 1220 measured
+  answer_about: 732, // 665 measured
+  converse: 862, // 783 measured
+  portrait_update: 2171, // 1973 measured
+  portrait_transcript: 2192, // 1992 measured
+  portrait_usage: 2221, // 2019 measured
+  lingo_unit: 1331, // 1210 measured
+  lingo_say: 1324, // 1203 measured
+  watch_describe: 835, // 759 measured
+  watch_advice: 1199, // 1095 measured
+  wall_translate: 732, // 665 measured
 };
 
 describe("the size of a role", () => {
@@ -599,9 +623,9 @@ describe("the main assistant's roles (agent/, pipeline/)", () => {
     expect(ROLES.ask_planner.principles).toContain("safe.rules");
   });
 
-  it("the two per-step prompts stay over the providers' smallest cacheable prefix (1,024 tokens), so the cache marker still has something to hold", async () => {
+  it("the per-step prompt stays over the providers' smallest cacheable prefix (1,024 tokens), so the cache marker still has something to hold", async () => {
     const { tokensOfChars } = await import("../src/code/brain/money.js");
-    for (const id of ["ask_planner", "ask_vision"] as const) expect(tokensOfChars(stableBlock(id).length), id).toBeGreaterThan(1024);
+    for (const id of ["ask_planner"] as const) expect(tokensOfChars(stableBlock(id).length), id).toBeGreaterThan(1024);
   });
 
   it("the writer's block names every fence its data can hold, and the fences are the ones no user text can close", async () => {
@@ -626,8 +650,8 @@ describe("the main assistant's roles (agent/, pipeline/)", () => {
 
   it("each cleanup helper is a role of its own, and the three portrait writers share one tail", () => {
     for (const id of ["edit_selection", "answer_about", "converse", "portrait_update", "portrait_transcript", "portrait_usage"] as const) expect(stableBlock(id), id).toBeTruthy();
-    const tails = ["portrait_update", "portrait_transcript", "portrait_usage"].map((id) => { const b = stableBlock(id as never); return b.slice(b.indexOf("What to notice:")); });
+    const tails = ["portrait_update", "portrait_transcript", "portrait_usage"].map((id) => { const b = stableBlock(id as never); return b.slice(b.indexOf("- Describe their voice")); });
     expect(new Set(tails).size).toBe(1);
-    expect(tails[0]!.length).toBeGreaterThan(1500);
+    expect(tails[0]!.length).toBeGreaterThan(1200);
   });
 });

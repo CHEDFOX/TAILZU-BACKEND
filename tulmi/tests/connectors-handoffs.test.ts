@@ -469,7 +469,7 @@ describe("after the run has read another app", () => {
 
 describe("the planner's instructions for hand-offs", () => {
   it("are the planner's own instruction, not only in the tools' descriptions: no number asked for when the app lets them pick", () => {
-    expect(CONNECTOR_ADDENDUM).toContain("Leave out a number or username they did not give, since that app lets them pick the chat, and ASK only when a required one is missing, like a UPI ID or an amount.");
+    expect(CONNECTOR_ADDENDUM).toContain("Where an app opens filled in for them to finish, give what they gave and leave the rest for them to pick there.");
   });
 });
 

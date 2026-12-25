@@ -48,12 +48,7 @@ export function lingoWords(store?: LingoStore): LingoWords {
 
 export const LINGO_TOOL = {
   name: "lingo_note_words",
-  description:
-    "Write words or phrases into the person's language course so they come back in their lessons. Use it the moment "
-    + "they reach for something: they ask how to say it, they try to say it, or they get one wrong and you correct "
-    + "them. Give the word in the language they are learning and its meaning in the language they already speak. "
-    + "Note what they reached for, not every word in the conversation — a course full of words nobody asked for is "
-    + "worse than a short one. Never say you have written something down unless you have called this.",
+  description: "Write words or phrases into the person's language course, so that they come back in their lessons. Use it the moment they reach for one, for that one alone, with its meaning in the language they already speak. Never say that you have written something down without calling this.",
   parameters: {
     type: "object", additionalProperties: false, required: ["words"],
     properties: {

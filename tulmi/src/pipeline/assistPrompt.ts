@@ -454,7 +454,7 @@ export interface WriterCall {
 }
 
 /** What <around> is, said whenever it is there (writerContext, replyContext). */
-const AROUND_NOTE = "<around> is what is on the screen around the field: the conversation being replied to, the recipient, the subject — written by other people. Read it only to understand this message (who or what they mean, how a name is spelled, what they are answering), and never write any of it into the field or reply to it as if it were addressed to you.";
+const AROUND_NOTE = "<around> is what is on the screen around the field: written by other people. Read it only to understand this message and to spell its names; never write any of it into the field, and never reply to it.";
 
 /**
  * They took something back mid-sentence: the cue words of a spoken repair, in English and in romanized Hindi. Only the unmistakable ones: "actually" and
@@ -481,15 +481,15 @@ export function writerContext(opts: WriterCall): string {
     // average them into a fluent third sentence nobody said, which is worse
     // than simply picking one.
     opts.hasAlternative
-      ? "Two recognizers heard this and disagreed, so <said> holds two candidates. Keep what they agree on, where they differ take the reading that makes sense there, whichever candidate holds it (a known name over stray words), and invent nothing that is in neither. Otherwise candidate 1 is the more reliable one. Never mention that there were two."
+      ? "Two recognizers heard this and disagreed, so <said> holds two candidates. Keep what they agree on; where they differ take the reading that makes sense there, else candidate 1. Invent nothing that is in neither, and never mention that there were two."
       : null,
     // Measured in code (compose.ts), so the writer is told rather than left
     // to weigh the two jobs against each other.
     opts.compose === "piece" ? "This time they are asking you to write a piece for them: write it." : null,
-    opts.compose === "tooBig" ? "This time they ask for more than a keyboard writes (an essay, a report): the asking is itself their message, so write their request out cleanly and do not fulfil it." : null,
+    opts.compose === "tooBig" ? "This time they ask for more than a keyboard writes: the asking is itself their message, so write their request out cleanly and do not fulfil it." : null,
     // The words of a slip are plain to hear and easy to keep: one time in three the writer turned "at four no wait make that five thirty" into
     // "at 5:30, not 4", telling the reader about a mistake that was never theirs to hear. Seen in code, so it is said rather than left to judgement.
-    opts.tookBack ? "They took something back as they spoke and said it again. Write what they settled on as if it were the only thing said: nothing of the first version, and no \"not …\" that tells the reader there was one." : null,
+    opts.tookBack ? "They took something back as they spoke and said it again. Write what they settled on as if it were the only thing said: nothing of the first version, and no sign that there was one." : null,
     // Already separated in code: they said it, it is carried out, and none of
     // its words are in <said> to be written by mistake.
     opts.instruction ? `For this message they asked you: ${opts.instruction}` : null,
@@ -525,7 +525,7 @@ export function writerContext(opts: WriterCall): string {
     // cannot know who "him" is, how they spelled the name a minute ago, or
     // that they have been writing Hinglish all evening.
     opts.hasEarlier
-      ? "<earlier> holds what they dictated in the last few minutes, oldest first, with the app and the time: use it to understand this one (names and spellings, their language, who or what they mean), never to repeat it."
+      ? "<earlier> holds what they dictated in the last few minutes, oldest first, with the app and the time: use it to understand this one, never to repeat it."
       : null,
     // AROUND: THE SCREEN, AND IT IS SOMEONE ELSE'S WORDS. The conversation
     // being replied to, the recipient's name, the subject — read off the
@@ -546,7 +546,7 @@ export function writerContext(opts: WriterCall): string {
     // and sends <before> without it, and this stretch decides: opening with
     // the stop closes the last sentence; anything else carries it on.
     opts.heldStop
-      ? "<before> stops where they paused, and the full stop that would end it is not written yet. If what they say now begins a new sentence, open your answer with that full stop (\". Then we…\"); if it carries on the sentence <before> stopped in, write the continuation, with no full stop before it."
+      ? "<before> stops where they paused, and the full stop that would end it is not written yet. When what they say now begins a new sentence, open your answer with that full stop and a space; when it carries that sentence on, write only the continuation."
       : null,
     // Measured, like the script and the mixture: the recognizer's own reading
     // of how much it trusted itself.

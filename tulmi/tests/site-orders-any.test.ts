@@ -259,7 +259,7 @@ describe("Xobe answers from their orders", () => {
     expect(user).toContain("Behrouz Biryani: Chicken Dum Biryani · ₹458");
     expect(user).toContain("Swiggy (swiggy.com): 2 orders kept");
     expect(user).toContain(`${SITE}: no orders read yet`);
-    expect(user).toContain("never say you cannot see their sites or their order history");
+    expect(user).toContain("You can see these: never say that you cannot");
     expect(model.of("bot.run")[0]!.tools.map((t) => t.name)).toContain("site_orders");
   });
 

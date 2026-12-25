@@ -82,7 +82,7 @@ describe("what the refiner is told it is", () => {
     // And what it is for: they talk because it is faster, and it is right
     // when every word reads as theirs.
     expect(sys()).toMatch(/They speak instead of typing because it is faster/);
-    expect(sys()).toMatch(/recognise every word as theirs and change none/);
+    expect(sys()).toMatch(/recognise every word as theirs, typed to say this, and change none/);
     expect(sys()).toMatch(/the message they meant/i);
     expect(sys()).toMatch(/in their voice/i);
   });
@@ -91,7 +91,7 @@ describe("what the refiner is told it is", () => {
     // "Everything you return is what they send" does the work of the old
     // no-preamble, no-essay, no-explanation and no-refusal rules at once —
     // and covers the cases none of them named.
-    expect(sys()).toMatch(/Every word you return lands in the field they are writing in and goes out as theirs/i);
+    expect(sys()).toMatch(/Every word you return goes out as theirs/i);
     // And, in the same breath, what may not be in it: nothing of the model's
     // own, no answer, their meaning and their length.
     expect(sys()).toMatch(/Write only what they gave you: add no fact, greeting, closing or answer of your own/i);

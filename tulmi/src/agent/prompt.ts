@@ -231,19 +231,23 @@ export const LOOK_TO_ACT_NOTE = [
  */
 export function sightNote(can: ReadonlyArray<"picture" | "clip">): string {
   if (!can.length) return "You cannot be shown their screen for this one: you have only its words and controls. When the answer depends on how something looks, say you couldn't look, then what the list does tell. Never describe what you have not seen.";
-  return "You have not seen their screen yet: you have its words and controls, not how it looks. "
-    + "When the answer depends on how anything looks, or the list does not plainly hold it, write only LOOK <what>: you are then shown a picture. "
-    + (can.includes("clip") ? "LOOK CLIP <what> shows a few seconds of recording, for anything that moves or changes. " : "")
-    + "You can always look: never guess how it looks, and never say you cannot see it.";
+  return [
+    "You have not seen their screen yet: you have its words and controls, not how it looks.",
+    "When the answer depends on how anything looks, or the list does not plainly hold it, write only LOOK <what>: you are then shown a picture.",
+    ...(can.includes("clip") ? ["LOOK CLIP <what> shows a few seconds of recording, for anything that moves or changes."] : []),
+    "You can always look: never guess how it looks, and never say you cannot see it.",
+  ].join(" ");
 }
 
 /**
  * MORE THAN ONE ACTION A STEP (a device that runs a batch): Tailzu's own line at the head of a do-step's message, so the
  * stable block and every other step pay nothing for it. It widens rule 1 for this step only.
  */
-export const batchNote = (n: number): string => `This device runs up to ${n} actions from one answer, in order. `
-  + "When the next steps are plain from this screen, write them together: FOCUS, SET, TYPE and WRITE as needed, then at most one PRESS, KEY, SCROLL or OPEN, last. "
-  + "Write one action only when you cannot tell what the screen will show after it.";
+export const batchNote = (n: number): string => [
+  `This device runs up to ${n} actions from one answer, in order.`,
+  "When the next steps are plain from this screen, write them together: FOCUS, SET, TYPE and WRITE as needed, then at most one PRESS, KEY, SCROLL or OPEN, last.",
+  "Write one action only when you cannot tell what the screen will show after it.",
+].join(" ");
 
 /**
  * WHICH WAY TO DO IT, IN ONE PLACE: each thing Ask can use is taught in a note of its own (run.ts), and with eight of them side by side the

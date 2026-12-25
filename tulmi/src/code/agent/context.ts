@@ -87,11 +87,12 @@ export interface ProjectInput {
  * shaped to the question: a narrow one gets its names and values straight; a broad one (what is this project, how does
  * it work) gets a plain overview first and the details after, never a wall of every setting.
  */
-const QUESTION_NOTE = " Answer it from the code you read, shaped to the question. A narrow question (a setting, a function, an error): give the exact names "
-  + "and values it asks for (a setting's name and its default, as `name = value`) and where each is (file:line), not a paraphrase of them. A broad question "
-  + "(what is this project, how does it work, what do you understand): first two to four plain sentences anyone could follow (what it is, what it does, how "
-  + "it is built), then the few things that matter as short bullets with file:line, and what the code does not show; not every setting and number. Write it "
-  + "in short paragraphs and bullet lines (Markdown: line breaks, `-` bullets, **bold** for a heading word), never one block, and in the language the person wrote in.";
+const ANSWER_SHAPE = [
+  "Answer a narrow question with the exact names and values it asks for, `name = value`, each with its file:line.",
+  "Answer a broad one with a few plain sentences anyone could follow, then what matters as short bullets with file:line.",
+  "Say what the code does not show, and write short paragraphs and `-` bullets in the person's own language.",
+];
+const QUESTION_NOTE = ` Answer it from the code you read. ${ANSWER_SHAPE.join(" ")}`;
 
 /**
  * What the model is told about THIS project and THIS job, as the head of its first user message: dynamic, so it
@@ -324,30 +325,30 @@ const asksOnly = (s: AgentState): boolean => ["question", "research", "find_reso
  */
 export function freeformGuide(s: AgentState): string {
   const head = `This job is free-form: nobody has located the code or planned the change. Decide the order yourself. You have at most ${FREEFORM_STEPS_MAX} steps and ${FREEFORM_RUNS_MAX} runs; `
-    + "the status at the end of the conversation says how many are used. Everything you read or ran stays above in full until the job is long: do not read or run it again. "
-    + "Make the calls that do not wait on each other in one step (read three files at once; several edit_file calls together): a step costs the same with one call or eight.";
-  if (asksOnly(s)) {
-    return `${head}\nThis is a question: change nothing. Find the code that decides it (suggest_files, grep for the names, read_file the whole functions), follow the calls `
-      + "until you have the answer from the code itself, then call done with the WHOLE answer as summary, shaped to the question: a narrow one gets the exact names "
-      + "it asks about (functions, constants, error types, status codes, settings and their values) and where each is (file:line); a broad one (what is this project, "
-      + "how does it work) gets two to four plain sentences first, then the few things that matter as bullets with file:line. Short paragraphs and `-` bullets, never "
-      + "one block, in the person's own language. The summary is all the person reads; say what the code does not show.";
-  }
-  return [
-    head,
-    "How to work:",
-    "1. Find the code: suggest_files ranks the project index's guesses with reasons; grep finds exact names and every call site; read whole functions, not slivers. "
-      + "The answer is in this project's own code: do not go looking for how someone else built it (the web, a published copy of this package).",
+    + "the status at the end of the conversation says how many are used.";
+  const always = [
+    "What you read or ran stays above in full until the job is long: do not read or run it again.",
+    "Make the calls that do not wait on each other in one step: it costs the same with one call or eight.",
+    "Find the code with suggest_files and by grep for exact names, and read whole functions.",
+  ];
+  const rules = asksOnly(s) ? [
+    ...always,
+    "This is a question: change nothing, and follow the calls until the code itself answers it.",
+    "Call done with the WHOLE answer as summary: it is all the person reads.",
+    ...ANSWER_SHAPE,
+  ] : [
+    ...always,
+    "The answer is in this project's own code: do not go looking for how someone else built it.",
     fromApprovedPlan(s.task)
-      ? "2. The person approved the plan and handed the work over: do not ask them what to build. Where something is still open, take what fits the plan and the project, say so with note, and go on."
-      : "2. If the request leaves open WHAT to build (several reasonable designs, names or behaviours, or it does not say what is wrong), ask_user once, with two or three concrete options, before you change code. After that, decide and note.",
-    "3. A bug: reproduce it first (a small script or the test that covers it, with run) and see it fail; then look for the cause, which may be far from where it shows. "
-      + "A script to try something goes inside the run command (a heredoc into /tmp), never in write_file: every file you write is committed.",
-    "4. Change the code with edit_file (replace_all for a name used all through a file). When you rename something or change what a function takes or returns, "
-      + "grep for every use and update them all: code, types, docs, tests.",
-    "5. Prove it by running it: the project's tests that cover it, or your script, and see them pass. Do not study the test tools' own code: the project's tests show how they are used.",
-    "6. Call done with what you changed and why (the server then runs the project's checks, and may ask you for one focused test of the change).",
-  ].join("\n");
+      ? "The person approved the plan: do not ask them what to build; take what fits the plan and the project, and say so with note."
+      : "When the request leaves open WHAT to build, ask_user once, with two or three concrete options, before you change code.",
+    "For a bug, reproduce it and see it fail first, then look for the cause, which may be far from where it shows.",
+    "Try things inside a run command, never in write_file: every file you write is committed.",
+    "When you rename something or change what it takes or returns, update every use: code, types, docs, tests.",
+    "Prove the change by running the tests that cover it, or your script, and see them pass.",
+    "Call done with what you changed and why; the server then runs the project's checks.",
+  ];
+  return [head, "How to work:", ...rules.map((r) => `- ${r}`)].join("\n");
 }
 
 /** Steps of reading after which a free-form job with nothing staged is told to start the change. */
@@ -411,9 +412,8 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
   if (i.checks.length) add(false, `After you call done, these checks run on your staged edits: ${i.checks.join("; ")}`);
   // Two misses the live runs showed, said once where it is stable (and so cached), not in a tool's description, which is held to its size
   // (tests/tool-descriptions.test.ts): a helper that returned nearly what the task named, and a public option invented without a question.
-  add(false, "Before done, read the task once more: each thing it names (a file, a function, its arguments and exactly what it returns, a message's words, a case to cover) "
-    + "must be as the task says, not nearly. When the task leaves open how something public should behave (a new option and its name, an error or a default, what "
-    + "existing users get), ask_user before choosing it for them; never ask what the code can tell you.");
+  add(false, "Before done, read the task once more: each thing it names must be as the task says, not nearly. When the task leaves open how something public should behave, "
+    + "ask_user before choosing it for them; never ask what the code can tell you.");
   // Work on a page people look at: the floor it has to clear, and the states a request leaves open (floor.ts floorBrief). Stable, so a cache keeps
   // it free after the first turn, and empty for work nobody sees. Said BEFORE the work because the same floor is read off the built page after it.
   const brief = floorBrief(uiPaths(s));

@@ -47,10 +47,10 @@ describe("what the bot is told about sites", () => {
     const model = brain(() => "ok");
     await ask(port(async () => [MYNTRA, SWIGGY]), model, "hello");
     const user = model.of("bot.run")[0]!.user;
-    expect(user).toContain("compares what the site offers with what buyers say");
+    expect(user).toContain("compares what a site offers with what buyers say");
     expect(user).toContain("cash on delivery");
-    expect(user).toContain("never pays online and never types a card number, a UPI PIN or a code");
-    expect(user).toContain('"order …", "buy …"');
+    expect(user).toContain("never pays online or types a card number, a UPI PIN or a code");
+    expect(user).toContain("start with order or buy");
     expect(user).not.toContain("ask in Talk");
     expect(user).not.toContain("never presses, types, orders or pays");
   });

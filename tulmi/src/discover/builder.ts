@@ -28,6 +28,7 @@ import { judge } from "./bar.js";
 import { parseBuilt, type Built, type Resolved } from "./build.js";
 import type { Card, Photo, Source } from "./types.js";
 import { TAGS } from "./taxonomy.js";
+import { layOut } from "../principles/rule.js";
 
 /** What the model is asked for. The sources are NOT in here on purpose (see the note above). */
 const Slots = z.object({
@@ -46,17 +47,16 @@ const Slots = z.object({
 
 export type Slots = z.infer<typeof Slots>;
 
-const RULES = [
-  "You fill in a card about ONE place for a travel app. Everything you write must come from the notes you are given; if the notes do not say it, leave it out.",
-  "title is the ACT, never the place name: 'The bamboo grove before anyone wakes', not 'Arashiyama'.",
-  "hook is one line a person reads on a tile: something seen or heard, and the hour it happens. Under 120 characters.",
-  "moment is the hour, tide or turn of the season when the place is itself: 'first light, before the first coach'. If the notes show no such moment, return an empty string.",
-  "dated is its past with a date in it, from the notes: 'a capital of half a million until 1565'. Null when the notes give no date.",
-  "story is two or three short paragraphs. No superlatives you cannot source, no 'must-see', no second person plural.",
-  "months are the months it is at its BEST, not the months it is open.",
-  "rarity is 0 when everyone has heard of it and 1 when almost nobody has.",
-  "Write plainly, in the voice of someone who has been there and is not selling anything.",
-].join("\n");
+const RULES = layOut({
+  who: "You fill in a card about ONE place for a travel app, from the notes you are given.",
+  rules: [
+    "Write only what the notes say, and leave out what they do not.",
+    "Title the act, never the place.",
+    "Make the hook something seen or heard, at its hour.",
+    "Write plainly, as someone who has been there and is selling nothing, with no superlative you cannot source.",
+  ],
+  form: "title: what one does there. hook: one line on a tile, under 120 characters. moment: the hour, tide or turn of the season when the place is itself; empty when the notes show none. dated: its past with a date in it, from the notes, or null. story: two or three short paragraphs. months: when it is at its best, not when it is open. rarity: 0 when everyone has heard of it, 1 when almost nobody has.",
+});
 
 /** A place the geocoder found, in the shape the builder needs. */
 export interface Found extends Resolved {

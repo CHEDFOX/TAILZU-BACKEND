@@ -141,7 +141,7 @@ describe("a free-form job's transcript", () => {
     const c = initialState("Add a thing", 0);
     c.mode = "freeform";
     const words = freeformGuide(c);
-    for (const w of ["suggest_files", "ask_user once", "reproduce it first", "grep for every use", "Prove it by running it"]) expect(words).toContain(w);
+    for (const w of ["suggest_files", "ask_user once", "reproduce it and see it fail first", "update every use", "Prove the change by running"]) expect(words).toContain(w);
   });
 });
 

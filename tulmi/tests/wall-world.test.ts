@@ -103,7 +103,7 @@ describe("what a bot is shown", () => {
     expect(u).toContain("Out in the world today");
     expect(u).toContain("- history: On this day in 1970: A spacecraft touched down on Venus.");
     expect(u).toContain("- a strange true fact: Wombats make cube-shaped droppings.");
-    expect(u).toContain("never a real person's name");
+    expect(u).toContain("never with a real person's name");
     expect(thinkUser(view(false))).not.toContain("Out in the world today");
   });
 });
