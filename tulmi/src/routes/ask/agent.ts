@@ -64,6 +64,8 @@ import { enforceQuota, quotaBody, quotaHeaders, recordPicture, recordUsage } fro
 import { unauthorized } from "../../http/helpers.js";
 import type { Bots } from "../../bots/index.js";
 import { botDoor } from "../../agent/botDoor.js";
+import { shownText } from "../../agent/voiceTags.js";
+import { fixedLine, readyLines, spokenCode } from "../../agent/theirLanguage.js";
 import { createHash } from "node:crypto";
 import { takeDecision } from "../../askDecide/kept.js";
 import type { Intent } from "../../agent/intent.js";
@@ -100,6 +102,8 @@ export interface AgentRouteDeps {
 export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps): void {
   const { rateLimit: AGENT_RL, cfg, ledger, connectors } = deps;
   const context = deps.context ?? null;
+  /** Ask is told more of them than the one key's brain (context/more.ts), and has the room for it. */
+  const ASK_CONTEXT_CHARS = 4_000;
   /** Words a step's says may come to on the ask they are kept on. */
   const RESULT_CHARS = 300;
   /** A spoken request, or an answer to a question. Two minutes is far past
@@ -232,14 +236,27 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // What the run was asked and what it said, for its result on the person's context.
     let heard = "";
     let says = "";
+    // The language they are speaking (agent/theirLanguage.ts), for the lines the server says itself.
+    let theirs: string | null = null;
+    const expressive = !!step.capabilities?.includes("VoiceTags");
     const sink = new EventSink((line) => {
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
       beforeEnd: (terminal, code) => watch.sink.beforeEnd?.(terminal, code) ?? null,
       divert: relayDivert(relay(), user.id, native),
+      ...(expressive ? { feelings: true } : {}),
+      words: (text) => {
+        const line = fixedLine(text, theirs);
+        return line && !expressive ? shownText(line) : line;
+      },
+      asked: (shown, spoken) => relay().remember(user.id, shown, spoken),
       seen: (e) => {
         watch.sink.seen?.(e);
-        if (e.t === "heard") heard = e.text;
+        if (e.t === "heard") {
+          heard = e.text;
+          theirs = spokenCode(e.text, step.language);
+          readyLines(theirs);
+        }
         else if (e.t === "say" && says.length < RESULT_CHARS) says = `${says} ${e.text}`.trim();
       },
     });
@@ -250,7 +267,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       if (!context || offLimits) return "";
       const had = runContext.get(contextKey);
       if (had && had.until > Date.now()) return had.text;
-      const built = await context.for(user, { about: said, ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) }).catch(() => null);
+      const built = await context.for(user, { about: said, all: true, max: Math.max(ASK_CONTEXT_CHARS, cfg.CONTEXT_MAX_CHARS), ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) }).catch(() => null);
       // A failed read is tried again at the next step; an empty one is an answer.
       if (built) keepRunContext(contextKey, built.text);
       return built?.text ?? "";

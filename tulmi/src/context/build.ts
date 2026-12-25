@@ -8,6 +8,8 @@
  *
  *   You             stable facts: their name (the name card: confirmed), their language setting and the device's time zone (found), what
  *                   they told their bots (bots/shared.ts: confirmed), the script they ask in when nothing says (guessed)
+ *   How they like things, Today, Their X0 Bot   only for a caller that asks for more of them (`more`: Ask's steps, context/more.ts):
+ *                   how they write and what they call X0, their next event and to-dos, their plan and connected apps
  *   People          who they message and through what, learned from their sends (keep.ts), most messaged lately first
  *   This conversation  the last asks in full, oldest first, after a short line of the ones before them
  *   Open work       read live: routines that are on or need them, Xode's questions, connected apps' calls waiting for a yes
@@ -35,8 +37,16 @@ import { contextStore, type ContextStore, type KeptTurn, type Person } from "./s
 export type FactStatus = "confirmed" | "found" | "guessed";
 export interface YouFact { text: string; status: FactStatus; source: "profile" | "settings" | "device" | "bots" | "asks" }
 
+/** The rest of what X0 holds about them, read live (context/more.ts). `learned` and `today` go when the switch is off; the settings they chose stay. */
+export interface MoreOfThem { likes: string[]; learned: string[]; today: string[]; app: string[] }
+const NO_MORE: MoreOfThem = { likes: [], learned: [], today: [], app: [] };
+
 export interface ContextParts {
   you: YouFact[];
+  /** How they like things, their day, and their X0 Bot: empty unless the caller asked for more. */
+  likes?: string[];
+  today?: string[];
+  app?: string[];
   people: Person[];
   /** The summary of the asks before `turns`. */
   summary: string;
@@ -75,6 +85,8 @@ export interface ContextSources {
   facts?: (about: string) => Promise<string[]>;
   /** Open work; the person's routines when not given. */
   open?: () => Promise<OpenWork>;
+  /** More of them than the default: how they write, their day, their plan and apps. Not read when not given. */
+  more?: () => Promise<MoreOfThem>;
   /** Is the switch on (privacy.personalise)? Off: nothing learned is shown. */
   on?: (userId: string) => Promise<boolean>;
   /** How long one source may take, in ms. */
@@ -202,6 +214,9 @@ function turnLine(t: KeptTurn, now: number): string {
 export function renderContext(p: ContextParts, now: number): string {
   const out: string[] = [];
   if (p.you.length) out.push("You:", ...p.you.map((f) => `- ${f.text} (${STATUS_WORDS[f.status]})`));
+  for (const [head, lines] of [["How they like things:", p.likes], ["Today:", p.today], ["Their X0 Bot:", p.app]] as const) {
+    if (lines?.length) out.push(head, ...lines.map((l) => `- ${l}`));
+  }
   if (p.people.length) {
     out.push("People they message:", ...p.people.map((x) => `- ${clean(x.name, 60)}${x.via ? `, on ${clean(x.via, 30)}` : ""}: ${x.count} time${x.count === 1 ? "" : "s"}, last ${ago(x.lastAt, now)}`));
   }
@@ -224,12 +239,13 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   const about = o.about ?? "";
 
   // All at once, so the slowest source is the wait; what was learned is dropped after when the switch is off (or cannot be read).
-  const [on, keptRead, profile, factsRead, work] = await Promise.all([
+  const [on, keptRead, profile, factsRead, work, more] = await Promise.all([
     within(() => switchOn(userId, s), false, wait),
     within(() => (s.store ?? contextStore()).get(userId), null, wait),
     within(s.profile, null, wait),
     within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a)))(about), [] as string[], wait),
     within(s.open ?? defaultOpen(userId, now, tz ?? 330), { open: [], results: [] } as OpenWork, wait),
+    within(s.more, NO_MORE, wait),
   ]);
   const kept = on ? keptRead : null;
   const facts = on ? factsRead : [];
@@ -252,6 +268,9 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
 
   const parts: ContextParts = {
     you: you.slice(0, forBudget(YOU_SHOWN)),
+    likes: [...more.likes, ...(on ? more.learned : [])],
+    today: on ? more.today : [],
+    app: more.app,
     people: rankPeople(kept?.people ?? [], now).slice(0, forBudget(PEOPLE_SHOWN)),
     summary: kept?.summary ?? "",
     turns: [...turnsAll],

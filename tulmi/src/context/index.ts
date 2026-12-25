@@ -2,6 +2,7 @@
  * THE PERSON'S CONTEXT (docs/context.md): what X0 knows of someone when they ask, so the one key's brain and Ask do not start blank.
  *
  *   build.ts   contextFor: the one builder; the sections in a fixed order, a hard cap, data only
+ *   more.ts    more of them, for Ask: how they write, their day, their plan and apps
  *   keep.ts    what is learned from what they did: asks, the people they message, what came of a run; forgetting
  *   store.ts   the table (migration 0065), in memory or Supabase
  *
@@ -13,14 +14,18 @@
 import type { AskDecision, DecideInput } from "../askDecide/index.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import { getConfig } from "../config.js";
+import { getPersonality } from "../personality/store.js";
 import { getProfile } from "../profile/store.js";
 import { routineStore, type RoutineStore } from "../routines/index.js";
 import { clean, contextFor, routineWork, type BuiltContext, type OpenWork } from "./build.js";
+import type { UsageNow } from "../you/usage.js";
+import { moreOfThem } from "./more.js";
 import { forgetAll, forgetPerson, forgetTurns, keepAsk, keepResult, type KeepDeps } from "./keep.js";
 import { contextStore, emptyKept, type ContextStore, type Kept } from "./store.js";
 import type { AskDo } from "../askDecide/index.js";
 
-export { contextFor, renderContext, routineWork, clean, ago, tzWords, CONTEXT_WAIT_MS, type BuiltContext, type ContextParts, type ContextOptions, type ContextSources, type YouFact, type FactStatus, type OpenWork } from "./build.js";
+export { contextFor, renderContext, routineWork, clean, ago, tzWords, CONTEXT_WAIT_MS, type BuiltContext, type ContextParts, type ContextOptions, type ContextSources, type YouFact, type FactStatus, type OpenWork, type MoreOfThem } from "./build.js";
+export { likesOf, moreOfThem, usageWords, type MoreSources } from "./more.js";
 export { keepAsk, keepResult, forgetAll, forgetPerson, forgetTurns, notKept, secretish, foldInto, foldPiece, rankPeople, TURNS_KEPT, PEOPLE_KEPT, SUMMARY_MAX, type KeepDeps } from "./keep.js";
 export { contextStore, resetContextStoreForTests, MemoryContextStore, cleanKept, emptyKept, type ContextStore, type Kept, type KeptTurn, type Person } from "./store.js";
 
@@ -31,6 +36,10 @@ export interface PersonContextDeps {
   routines?: RoutineStore;
   store?: ContextStore;
   on?: KeepDeps["on"];
+  /** Their plan and how much of it is used, for a caller that asks for all of them. */
+  usage?: (userId: string, tz?: number) => Promise<UsageNow>;
+  /** The names of the apps they connected. */
+  apps?: (userId: string) => Promise<string[]>;
   now?: () => number;
 }
 
@@ -60,13 +69,18 @@ export class PersonContext {
   }
 
   /** The context for this person now. Never throws. */
-  for(user: AuthedUser, o: { tz?: number; about?: string; now?: number; max?: number } = {}): Promise<BuiltContext> {
+  for(user: AuthedUser, { all, ...o }: { tz?: number; about?: string; now?: number; max?: number; /** More of them too: how they write, their day, their plan and apps (more.ts). */ all?: boolean } = {}): Promise<BuiltContext> {
     const now = o.now ?? (this.d.now ?? Date.now)();
     return contextFor(user.id, { ...o, now }, {
       ...(this.d.store ? { store: this.d.store } : {}),
       ...(this.d.on ? { on: this.d.on } : {}),
       profile: () => getProfile(user),
       open: () => this.openWork(user.id, now, o.tz ?? 330),
+      ...(all ? { more: () => moreOfThem(user.id, { now, ...(o.tz !== undefined ? { tz: o.tz } : {}) }, {
+        personality: () => getPersonality(user),
+        ...(this.d.usage ? { usage: () => this.d.usage!(user.id, o.tz) } : {}),
+        ...(this.d.apps ? { apps: () => this.d.apps!(user.id) } : {}),
+      }) } : {}),
     });
   }
 

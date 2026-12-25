@@ -109,7 +109,7 @@ describe("EventSink's hooks", () => {
 describe("the receipt, on each surface", () => {
   it("desktop: one before done, error, ask and approve, and none before action, look or device", () => {
     for (const terminal of TERMINALS) {
-      const { evs } = stream("desktop", [HEARD, { t: "say", text: "Hm." }, terminal, { t: "done" }]);
+      const { evs } = stream("desktop", [HEARD, { t: "say", text: "On your screen." }, terminal, { t: "done" }]);
       const types = evs.map((e) => e.t);
       const ends = ["done", "error", "ask", "approve"].includes(terminal.t);
       expect(types, terminal.t).toEqual(ends ? ["heard", "say", "receipt", terminal.t] : ["heard", "say", terminal.t]);

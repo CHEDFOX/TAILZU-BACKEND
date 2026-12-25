@@ -115,6 +115,10 @@ const MAX_STREAM_BYTES = 30 * 1024 * 1024;
  */
 const EARLY_MAX_BYTES = 48_000 * 2 * 10;
 
+/** A question's first word (AGENT_STREAM_MAX_SECONDS counts from it): this much voice in the last stretch this long. */
+const VOICE_MIN_S = 0.3;
+const VOICE_LOOK_S = 1.5;
+
 /** Close the socket if no audio arrives for this long after `ready`. */
 const IDLE_TIMEOUT_MS = 60_000;
 
@@ -267,6 +271,10 @@ async function transcribeStream(fastify: FastifyInstance): Promise<void> {
       // An ask socket that reached AGENT_STREAM_MAX_SECONDS: nothing more is
       // heard, and it ends as a stop does.
       let cut = false;
+      // Where a question's first word is in the audio, in bytes; null while
+      // nobody has spoken. `voiceLooked`: how far it was last looked for.
+      let voiceAt: number | null = null;
+      let voiceLooked = 0;
       // Real word count for word-based quotas (was hardcoded 0 → never tripped).
       let totalWords = 0;
       // Set when the stream ended in an error/abnormal close, so we don't mask
@@ -321,6 +329,10 @@ async function transcribeStream(fastify: FastifyInstance): Promise<void> {
         if (closed || socket.readyState !== 1) return;
         socket.send(JSON.stringify(obj));
         const m = obj as { type?: string; text?: string };
+        // Words read in it are its first word too, for a voice too soft for the meter.
+        if (asking && voiceAt === null && (m.type === "partial" || m.type === "final") && m.text?.trim()) {
+          voiceAt = Math.max(0, bytes - VOICE_LOOK_S * format.sampleRate * 2 * format.channels);
+        }
         if (m.type === "partial") {
           trace.partials++;
           if (trace.firstPartialMs < 0) trace.firstPartialMs = since();
@@ -371,11 +383,17 @@ async function transcribeStream(fastify: FastifyInstance): Promise<void> {
         metered = true;
         if (!user || bytes <= 0) return;
         // linear16 → 2 bytes per sample per channel. Seconds of audio processed.
-        const seconds = bytes / (format.sampleRate * 2 * format.channels);
+        const perSecond = format.sampleRate * 2 * format.channels;
+        const seconds = bytes / perSecond;
+        // A question's seconds are the ones from its first word: the quiet
+        // before it is not their allowance. What the engines heard is what they
+        // charge for (sttSeconds).
+        const counted = asking ? (voiceAt === null ? 0 : (bytes - voiceAt) / perSecond) : seconds;
         recordUsage({
           user,
           source: asking ? "agent" : "stream",
-          audioSeconds: Number(seconds.toFixed(2)),
+          audioSeconds: Number(counted.toFixed(2)),
+          sttSeconds: Number(seconds.toFixed(2)),
           words: asking ? 0 : totalWords,
           model: engine?.label ?? "live:unknown",
           // Both engines heard all of it in dual mode, and both charge for it.
@@ -630,13 +648,22 @@ async function transcribeStream(fastify: FastifyInstance): Promise<void> {
         if (!trace.firstAudioAt) trace.firstAudioAt = Date.now();
         // A QUESTION IS SHORT. Its words are metered as Ask's and never as
         // dictation's, so an ask socket that ran on was dictation under
-        // another name, transcribed for free for up to MAX_STREAM_BYTES. The
-        // desktop stops listening for a question at 15 s; past
+        // another name, transcribed for free for up to MAX_STREAM_BYTES. Past
         // AGENT_STREAM_MAX_SECONDS nothing more is heard or metered, and the
-        // socket ends as a stop does, with its finals and then done.
-        if (asking && bytes + raw.length > cfg.AGENT_STREAM_MAX_SECONDS * format.sampleRate * 2 * format.channels) {
+        // socket ends as a stop does, with its finals and then done. Counted
+        // from its first word: a conversation's next question opens the
+        // microphone long before anyone speaks, and that quiet is not the
+        // question (AGENT_STREAM_WAIT_SECONDS holds it).
+        const perSecond = format.sampleRate * 2 * format.channels;
+        if (asking && voiceAt === null && meter && bytes - voiceLooked >= perSecond / 4) {
+          voiceLooked = bytes;
+          const m = meter.measure(meter.seconds - VOICE_LOOK_S, meter.seconds);
+          if (m && m.voicedSeconds >= VOICE_MIN_S) voiceAt = Math.max(0, bytes - VOICE_LOOK_S * perSecond);
+        }
+        const allowed = voiceAt === null ? cfg.AGENT_STREAM_WAIT_SECONDS * perSecond : voiceAt + cfg.AGENT_STREAM_MAX_SECONDS * perSecond;
+        if (asking && bytes + raw.length > allowed) {
           cut = true;
-          req.log.info({ seconds: cfg.AGENT_STREAM_MAX_SECONDS }, "ask stream cut at its length");
+          req.log.info({ seconds: Math.round(bytes / perSecond), spoken: voiceAt !== null }, "ask stream cut at its length");
           stop();
           return;
         }

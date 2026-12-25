@@ -519,11 +519,20 @@ const EnvSchema = z.object({
   AGENT_RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60_000),
   /**
    * A question to Ask spoken on the live stream (its start message says
-   * purpose "ask"), in seconds of audio. The desktop stops listening for one
-   * at desktop.agent.listenMaxMs, 15 s; past twice that it is not a question,
-   * and the stream ends there with what it heard.
+   * purpose "ask"), in seconds of audio from its first word. The desktop stops
+   * listening for one at desktop.agent.listenMaxMs (experience/desktopFlags.ts,
+   * a minute); past twice that it is not a question, and the stream ends there
+   * with what it heard.
    */
-  AGENT_STREAM_MAX_SECONDS: z.coerce.number().int().min(1).max(900).default(30),
+  AGENT_STREAM_MAX_SECONDS: z.coerce.number().int().min(1).max(900).default(120),
+  /**
+   * And how long such a stream may wait for that first word. Between two
+   * questions of a conversation the desktop keeps the microphone open (two
+   * minutes, ten at the very most) and streams all of it. Counted into the
+   * length above, the quiet used the question up: thirty seconds after an
+   * answer the stream was cut, and whoever spoke then was not heard.
+   */
+  AGENT_STREAM_WAIT_SECONDS: z.coerce.number().int().min(1).max(900).default(610),
   /**
    * The run ledger (src/runs, migration 0019): one row for every Ask run, on
    * the desktop and the phone, and one for every planner call in it, with

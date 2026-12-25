@@ -11,7 +11,7 @@
  * the card and the peek off the real screen at 100%, 125% and 150% and saw every one, so they are on for everyone
  * again. Off again here, or for one account with a console rule, if he goes missing on a real machine.
  */
-export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
+export const DESKTOP_FLAGS: Readonly<Record<string, boolean | number>> = {
   "desktop.dictation.peek": true,
   "desktop.guide.companion": true,
   // The card stays closed until it is asked for (by a press on Blip, or by saying so: the server's ui commands).
@@ -19,6 +19,18 @@ export const DESKTOP_FLAGS: Readonly<Record<string, boolean>> = {
   // THE CONVERSATION GOES ON AFTER AN ANSWER (desktop.agent.thread): on again (Dec 20). It was held off on Dec 19 when it took
   // people talking nearby for the next question with nothing on the screen to show it was listening; Blip is seen listening now.
   "desktop.agent.thread": true,
+  // IT LISTENS UNTIL THEY HAVE FINISHED. The app stops a question at a pause of 1.2 s and at 15 s whoever is still talking: a
+  // breath between two thoughts sent half a question, and a long one was cut in its middle. Two seconds is a pause that means
+  // "over to you", and a minute is more than a question needs; the server's own limit (AGENT_STREAM_MAX_SECONDS) is past both.
+  // The same pause in Talk's conversations, which open the same microphone.
+  "desktop.agent.pauseEndMs": 2000,
+  "desktop.agent.listenMaxMs": 60000,
+  "desktop.talk.pauseEndMs": 2000,
+  "desktop.window.pauseEndMs": 1700,
+  // NOTHING SAID WHILE IT THINKS. After three seconds the app said one of seven English lines picked by chance ("Ooh, good one…",
+  // "Interesting…", "Right…"), whatever had been asked and in whatever language: the answer is the first thing heard now. Blip is
+  // still seen thinking.
+  "desktop.agent.hmm": false,
 };
 
 /**

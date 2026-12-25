@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import type { AddressInfo } from "node:net";
 import type { FastifyInstance } from "fastify";
-import { pcm16, speechClip } from "./audio-fixtures.js";
+import { clip, noise, pcm16, speechClip } from "./audio-fixtures.js";
 
 process.env.OPENROUTER_API_KEY = "k";
 process.env.OPENAI_API_KEY = "k";
@@ -26,6 +26,7 @@ process.env.DEV_SKIP_AUTH = "true";
 process.env.MEDIA_DIR = "/tmp/tailzu-test-media";
 process.env.NODE_ENV = "test";
 process.env.AGENT_STREAM_MAX_SECONDS = "2";
+process.env.AGENT_STREAM_WAIT_SECONDS = "8";
 
 type Timing = { start: number; duration: number };
 type H = { onReady(): void; onFinal(t: string, timing?: Timing): void; onClose(c?: number): void };
@@ -157,6 +158,50 @@ describe("a question is short", () => {
     expect(heard).toBeLessThanOrEqual(2);
     expect(m).toHaveLength(1);
     expect(m[0].audioSeconds).toBeLessThanOrEqual(2);
+  });
+
+  /** A conversation's microphone: `quiet` seconds of a room, then speech for `talk` seconds. */
+  async function waitThenSpeak(quiet: number, talk: number) {
+    const before = metered.length;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/transcribe-stream`);
+    const got: Array<{ type: string; text?: string }> = [];
+    ws.on("message", (m) => got.push(JSON.parse(String(m))));
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ type: "start", token: "t", sampleRate: 16000, purpose: "ask" }));
+    await tick(); await tick();
+    const push = (b: Buffer) => { for (let i = 0; i < b.length; i += 3200) ws.send(b.subarray(i, i + 3200)); };
+    push(pcm16(noise(clip(quiet), -62)));
+    await tick();
+    const early = got.some((g) => g.type === "done");
+    for (let sent = 0; sent < talk; sent += 1.4) { push(pcm16(speechClip())); await tick(); }
+    await tick(); await tick();
+    const heardBefore = engines.heard / 32_000;
+    if (!got.some((g) => g.type === "done")) { ws.send(JSON.stringify({ type: "stop" })); }
+    for (let i = 0; i < 40 && metered.length === before; i++) await tick();
+    ws.close();
+    return { early, heard: heardBefore, m: metered.slice(before) };
+  }
+
+  it("the quiet before it is not the question: spoken long after the microphone opened, it is heard, and only it is counted", async () => {
+    const { early, heard, m } = await waitThenSpeak(5, 1.4);
+    expect(early).toBe(false);
+    // All of the speech, 5.2 s to 6.2 s in: past the length, which counts from just before the first word.
+    expect(heard).toBeGreaterThanOrEqual(6.2);
+    expect(m[0].audioSeconds).toBeGreaterThan(0.9);
+    expect(m[0].audioSeconds).toBeLessThan(3);
+  });
+
+  it("from its first word it is held to its length", async () => {
+    const { heard, m } = await waitThenSpeak(4, 7);
+    expect(heard).toBeLessThan(7.5);
+    expect(m[0].audioSeconds).toBeLessThanOrEqual(2);
+  });
+
+  it("a microphone nobody speaks into ends at AGENT_STREAM_WAIT_SECONDS, and costs them nothing", async () => {
+    const { early, heard, m } = await waitThenSpeak(10, 0);
+    expect(early).toBe(true);
+    expect(heard).toBeLessThanOrEqual(8);
+    expect(m[0].audioSeconds).toBe(0);
   });
 
   it("dictation is not held to it", async () => {

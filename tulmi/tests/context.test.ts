@@ -480,3 +480,35 @@ describe("the wiring", () => {
     expect((await w.store.get(ME))!.turns[0]!.result).toBeUndefined();
   });
 });
+
+describe("more of them, for Ask (context/more.ts)", () => {
+  const usage = { plan: { id: "elite", name: "Elite", paid: true, windows: false, carryOver: false, upgrade: false }, stretch: { used: 0.4, startsAt: T0, resetsAt: T0 + 9 * 24 * HOUR, n: 1, of: 1, days: 30 }, month: { used: 0.4, startsAt: T0, resetsAt: T0 + 9 * 24 * HOUR, days: 30 }, state: "ok", leftPaise: 777, allowancePaise: 999 } as never;
+  const sources = {
+    personality: async () => ({ assistantName: "Zara", languages: ["hinglish", "en"], formality: "casual", customInstructions: "no exclamation marks", stylePortrait: { core: "Short, warm lines", words: [{ term: "jugaad", means: "a clever fix" }] } }) as never,
+    day: async () => ["Next event: today 4 pm, Dentist"],
+    usage: async () => usage,
+    apps: async () => ["Gmail", "Notion"],
+  };
+  const build = (on: boolean, more?: () => Promise<import("../src/context/index.js").MoreOfThem>) => contextFor(ME, { now: T0, tz: 330 }, {
+    store: new MemoryContextStore(), on: async () => on, open: async () => ({ open: [], results: [] }), facts: async () => [], ...(more ? { more } : {}),
+  });
+
+  it("has how they like things, their day, and their plan and apps, and none of our amounts", async () => {
+    const { text } = await build(true, () => C.moreOfThem(ME, { now: T0, tz: 330 }, sources));
+    for (const line of ["They call you Zara", "Hinglish, English", "casual", "no exclamation marks", "Short, warm lines", "jugaad = a clever fix", "Today:\n- Next event: today 4 pm, Dentist", "Plan: Elite; 40% of this month used", "Connected apps: Gmail, Notion"]) expect(text).toContain(line);
+    expect(text).not.toMatch(/777|999/);
+  });
+
+  it("only for a caller that asks; with the switch off, nothing learned and nothing of their day", async () => {
+    expect((await build(true)).text).not.toMatch(/Today:|Their X0 Bot:|How they like things:/);
+    const { text } = await build(false, () => C.moreOfThem(ME, { now: T0, tz: 330 }, sources));
+    expect(text).toContain("They call you Zara");
+    expect(text).not.toMatch(/Dentist|Short, warm|jugaad/);
+  });
+
+  it("a part that fails is left out", async () => {
+    const down = async () => { throw new Error("down"); };
+    const { text } = await build(true, () => C.moreOfThem(ME, { now: T0 }, { personality: down, day: down, usage: down, apps: async () => ["Gmail"] }));
+    expect(text).toContain("Connected apps: Gmail");
+  });
+});

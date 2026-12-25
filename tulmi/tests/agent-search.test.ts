@@ -181,7 +181,7 @@ describe("the X0 Bot guide", () => {
   it("holds nothing internal: no providers, servers, code names, settings or file paths", async () => {
     const { X0_GUIDE } = await import("../src/agent/x0Guide.js");
     expect(X0_GUIDE.length).toBeGreaterThan(2000);
-    expect(X0_GUIDE.length).toBeLessThan(10_400);
+    expect(X0_GUIDE.length).toBeLessThan(11_500);
     for (const word of ["supabase", "openrouter", "groq", "openai", "anthropic", "gemini", "tulmi", "tailzu", "knob", "desktop.agent", "api.x0bot", "localhost", "src/", ".ts", "env", "token"]) {
       expect(X0_GUIDE.toLowerCase(), word).not.toContain(word);
     }

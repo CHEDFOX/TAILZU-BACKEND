@@ -616,7 +616,15 @@ registerEverydayRoutes(app, { rateLimit: AUTHED_RL, everyday: everyday() });
 registerDiscoverRoutes(app, { rateLimit: AUTHED_RL, discover: discover() });
 // The person's context (src/context, docs/context.md): who they are, who they message, their last asks and open work, for the one key's
 // brain and Ask's first step. Off with CONTEXT=false; migration 0065 keeps it.
-const personContext = createPersonContext({ jobs: codeJobs, connectors, routines: routineStore() });
+const personContext = createPersonContext({
+  jobs: codeJobs, connectors, routines: routineStore(),
+  // Read when a step asks, by when `you` (below) is made.
+  usage: (userId, tz) => you.spending.usage(userId, tz !== undefined ? { tz } : {}),
+  ...(connectors ? { apps: async (userId: string) => {
+    const names = new Map([...connectors.hub.catalog, ...await connectors.hub.customApps(userId).catch(() => [])].map((d) => [d.id, d.name]));
+    return (await connectors.store.listConnections(userId)).filter((x) => x.tokensEnc).map((x) => names.get(x.connectorId)).filter((n): n is string => !!n);
+  } } : {}),
+});
 registerContextRoutes(app, { rateLimit: AUTHED_RL, context: personContext });
 // The one key's brain (src/askDecide, docs/ask-decide.md): what the person meant, in any language.
 registerAskDecideRoutes(app, { rateLimit: AUTHED_RL, bots, context: personContext });

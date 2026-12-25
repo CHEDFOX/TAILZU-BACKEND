@@ -840,7 +840,7 @@ async function answerVideo(
     reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
       picture: true, places: false, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx),
     }),
-    stream: deps.plan(stableBlock("ask_vision"), agentVideoContent(req, s.said, s.video), deps.signal, { deep, video: true }),
+    stream: deps.plan(stableBlock("ask_vision"), agentVideoContent(req, s.said, s.video, await contextOf(ctx, s.said)), deps.signal, { deep, video: true }),
     order: drawOrderFor,
     scene: { req, said: all },
     nothing: NOT_WATCHED,

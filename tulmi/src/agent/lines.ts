@@ -242,7 +242,8 @@ export function splitSay(raw: string): string[] {
   const out: string[] = [];
   let cur = "";
   const push = () => { if (cur.trim()) out.push(`SAY ${cur.trim()}`); cur = ""; };
-  for (const sentence of m[1]!.split(/(?<=[.!?…])\s+/)) {
+  // Every script's own full stop: cut at "." alone, a Hindi or a Japanese paragraph was cut in the middle of a word.
+  for (const sentence of m[1]!.split(/(?<=[.!?…।॥؟۔])\s+|(?<=[。！？])\s*/u)) {
     let rest = sentence;
     while (rest.length > SAY_MAX) {
       push();

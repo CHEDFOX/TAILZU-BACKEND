@@ -25,7 +25,8 @@
  * called. So may a clip, in place of the picture (readClip), read the same
  * way: a WebM or an MP4 by its first bytes as well as its label.
  */
-import { hasTags, shownText, spokenText } from "./voiceTags.js";
+import { withoutOpener } from "./openers.js";
+import { hasTags, shownText, spokenText, withFeeling } from "./voiceTags.js";
 import type {
   AgentElement, AgentEvent, AgentFlowAsk, AgentJob, AgentPicture, AgentRegion, AgentStepRequest, AgentThreadTurn, AgentTurn, AgentVideo, AudioFormat,
 } from "../../../shared/types/api.js";
@@ -483,6 +484,12 @@ const TERMINAL = new Set<AgentEvent["t"]>(["action", "ask", "look", "approve", "
  * throws is passed over, so the step's own events always go out.
  */
 export interface SinkHooks {
+  /** The person hears Ask's own voice: every sentence goes with how it is said (voiceTags.ts withFeeling), not only the ones the model marked. */
+  feelings?: boolean;
+  /** A line the server says itself, as this person is to hear it (theirLanguage.ts fixedLine); null for a sentence that is not one. */
+  words?(text: string): string | null;
+  /** A question put to them, as shown and as it is to be heard: the event has room only for the first. */
+  asked?(shown: string, spoken: string): void;
   /**
    * The terminal event about to be written: an event returned is written just
    * before it. `code`: why the step ends with nothing done, when it said so
@@ -520,6 +527,8 @@ export class EventSink {
   private says = 0;
   /** The card was opened this step: one card event a step, whoever asked for it (their words, run.ts, or the planner's CARD). */
   private carded = false;
+  /** The feeling the next sentence starts from. */
+  private mood = "";
   /** How the step ended, for the log: "action", "done", "error:private"… */
   ending: string | undefined;
   /** The run's mode, from its heard event: in show mode nothing acts. */
@@ -551,11 +560,24 @@ export class EventSink {
     if (e.t === "device" && this.mode === "show" && e.risk !== "read") e = { t: "done" };
     if (e.t === "say") {
       // A sentence with sounds in it ("[chuckles] Fair enough."): the card gets the words, the voice the words and the sounds (voiceTags.ts).
-      const spoken = hasTags(e.text) ? spokenText(e.text) : "";
-      const text = spoken ? shownText(e.text) : e.text;
+      const fixed = this.hook(() => this.hooks.words?.(e.t === "say" ? e.text : "") ?? null) ?? null;
+      // The first sentence is the answer, not "Hmm…" or "Great question!" (openers.ts). The server's own lines are as they are.
+      const words = fixed ?? (this.says === 0 ? withoutOpener(e.text) : e.text);
+      const text = hasTags(words) ? shownText(words) : words;
       if (!text) return;
+      let spoken = hasTags(words) ? spokenText(words) : "";
+      if (this.hooks.feelings) ({ spoken, mood: this.mood } = withFeeling(words, this.mood));
       e = { t: "say", text, ...(spoken && spoken !== text ? { spoken } : {}), ...(e.locale ? { locale: e.locale } : {}), ...(this.says > 0 ? { append: true } : {}) };
       this.says += 1;
+    }
+    // A question is heard too: its feelings are for the voice, never for the card.
+    if (e.t === "ask" && (this.hooks.feelings || hasTags(e.text))) {
+      const shown = shownText(e.text);
+      const { spoken } = withFeeling(e.text, this.mood || "curious");
+      if (shown) {
+        this.hook(() => this.hooks.asked?.(shown, spoken));
+        e = { ...e, text: shown };
+      }
     }
     if (TERMINAL.has(e.t)) {
       this.finished = true;
