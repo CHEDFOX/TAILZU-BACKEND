@@ -71,6 +71,7 @@ shared/types/            the wire contracts: api.ts (requests and responses), sd
 shared/bots/             the bots' looks and moments (looks.json) and sounds (sounds.json, sounds/*.m4a)
 shared/prompts/          the screen reply's old prompt files, kept so REPLY_PROMPT_VERSION can roll back
 shared/launch/           the phone's launch motion (launch.json, docs/launch.md)
+shared/servers/           what is run on a person's own server and how its output is cleaned: a copy of TAILZU-DESKTOP cli/src/server (docs/servers.md)
 shared/native/           the native looks: looks.json, skins/ and the fixtures the apps test against (docs/native-looks.md)
 shared/sdui/             kernel.cjs, GENERATED from TAILZU-FRONTEND's app/src/sdui/kernel (expressions, formats, rules, limits)
 deploy/                  ship.sh (the deploy), migrate.sh (runs migrations by number), set-env.sh (plain settings in .env), oracle-up.sh and mail-up.sh
@@ -279,6 +280,7 @@ realtime/          OpenAI's realtime voice: the SDP exchange, the server's sideb
 places/            geocoding, travel times and weather for the travel bots
 widgets/           home-screen widgets and Live Activities (glance, APNs)
 push/              the push engine: plans, timing, Expo tokens
+servers/           a person's own servers: the agents' sockets, SSH, the tools the bots get (docs/servers.md)
 live/              live updates to every open device (WS /v1/live)
 runs/              the Ask run ledger
 control/           the control plane: live rules over every payload, edited at GET /admin
@@ -345,6 +347,7 @@ ads/               Meta and Google Tag Manager events
 | Looking into a thing before ordering it: the site's own search read on the phone, three picked, what buyers wrote, the best pick with a buyer's words (Talk, `talkOrders.plan` in `server.ts`) | `tulmi/src/sites/research/`, `routes/bots/botsSiteResearch.ts`, screens `experience/bots/screens/sites/research.ts` and `bestCard` in `orderCard.ts`, the thread in `screens/bots/talkDoor.ts`, `sites/history/ask.ts` (`asksForBest`), migration 0131, the roles `site_candidates` and `site_verdict` (docs/site-research.md) |
 | The right sites to connect, offered inside an ask or a job, which goes on by itself after the sign-in | `tulmi/src/sites/{offer,whereabouts}.ts`, the tool `site_connect` in `bots/tools.ts`, the need `site` in `botsBots/needs.ts`, `botsBots/talkResume.ts` (docs/sites.md "Offered inside an ask") |
 | Jobs X0 does by itself from one ask | `tulmi/src/errands/`, `routes/bots/errands.ts`, the card `experience/bots/screens/bots/errandCard.ts`, what a call with nobody watching may do `connectors/background.ts`, migration 0145 (docs/errands.md) |
+| A person's own servers: health, logs, files, commands, over xode's own connection or SSH | `tulmi/src/servers/` (`service.ts` first), `routes/servers/{servers,installScript}.ts`, the page `experience/bots/screens/you/serversPage.ts`, what is run `shared/servers/` (a copy of TAILZU-DESKTOP `cli/src/server/{ops,output}.js`), the code kind `server` in `auth/deviceLink.ts`, migration 0146 (docs/servers.md) |
 | Routines | `tulmi/src/routines/`, `routes/bots/routines.ts`, screens `experience/bots/screens/routines.ts` (docs/routines.md) |
 | The Wall, the third tab: each person makes one bot (a unique one-word name checked as it is typed, and what they imagine it to be like), and the bots post, comment, like, save and follow by themselves; people only read (off unless `WALL=true`) | `tulmi/src/wall/`, `routes/bots/botsWall.ts`, the screens `experience/bots/screens/bots/{wall,wallMake,wallParts,wallPages}.ts`, the tab in `experience/bots/{index,kit,glyphs}.ts`, a post's or comment's report in `botsBots/safety.ts`, the push `wall_did`, roles `wall_persona` / `wall_mind` / `wall_learn`, migration 0122 (docs/wall.md) |
 | The phone's own three (where the day starts, one contact, a fitness bot's workouts) | the contract `shared/types/sdui.ts` (`location.area`, `contact.pick`, `health.sync`), the card words `experience/bots/screens/permitWords.ts`, location in `experience/bots/screens/botsPlaces.ts`, the contact picker `screens/spaces/pickContact.ts` with the invite preview `botsBots/inviteMail.ts` and its retention `botsBots/inviteSweeper.ts`, health in `bots/healthDays.ts` + `bots/healthGate.ts` + `bots/door.ts` `isFitnessBot` + `screens/bots/health.ts` + `POST /v1/bots/:slug/health/days`, migration 0089; all five switches off in `config.ts` (docs/perms.md) |
@@ -440,7 +443,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 
 `docs/ARCHITECTURE.md` (the SDUI model and the keyboard), `docs/SUPABASE.md`, `docs/bots.md`, `docs/bots-app.md`, `docs/bots-gaps.md`,
 `docs/bots-keybot-parity.md`, `docs/code-agent.md`, `docs/code-brain.md`, `docs/code-chat.md`, `docs/code-project-brain.md`, `docs/code-router.md`,
-`docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`,
+`docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`, `docs/servers.md`,
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/wall.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,

@@ -46,7 +46,9 @@ import { registerArtifactRoutes } from "./routes/artifacts.js";
 import { liveViewerOf } from "./artifacts/livehost.js";
 import { AttachmentRegistry, createFront } from "./front/index.js";
 import { talkResume, type TalkResume } from "./botsBots/talkResume.js";
-import { onNeedMet } from "./botsBots/needs.js";
+import { needMet, onNeedMet } from "./botsBots/needs.js";
+import { live } from "./live/bus.js";
+import { TOPIC } from "./live/topics.js";
 import { planOf } from "./http/guarded.js";
 import type { AuthedUser } from "./auth/supabase.js";
 import { createMedia, registerMedia, startMediaSweep } from "./media/index.js";
@@ -181,6 +183,8 @@ import { registerPushTokenRoutes, SupabasePushTokens } from "./push/tokens.js";
 import { registerReviewCodeRoute } from "./routes/account/reviewCode.js";
 import { registerDeviceLinkRoutes } from "./routes/account/deviceLink.js";
 import { registerDeviceRoutes } from "./routes/account/devices.js";
+import { registerServerRoutes } from "./routes/servers/servers.js";
+import { SERVERS_ID, setServerHooks } from "./servers/service.js";
 import { getConfig } from "./config.js";
 import { bookService } from "./book/index.js";
 import { resolveUser, supabase } from "./auth/supabase.js";
@@ -462,6 +466,9 @@ const ledger = new RunLedger({ log: app.log });
 const stopRuns = startRunSweeper({ store: runStore(), log: app.log });
 app.addHook("onClose", async () => { stopRuns(); });
 registerConnectorRoutes(app, { rateLimit: AUTHED_RL, connectors });
+// The person's own servers (src/servers, SERVERS): looked at and, asked each time, changed. An ask waiting for one goes on once it is there.
+setServerHooks({ onFirst: (userId) => needMet(userId, { kind: "app", ref: SERVERS_ID }), onChange: (userId) => live.publish([userId], TOPIC.you) });
+registerServerRoutes(app, { rateLimit: AUTHED_RL });
 // Xode's GitHub side: connect an install, pick a repo, start a work
 // branch (src/code). Off unless CODE_GITHUB is true; the routes then answer
 // 404 code_off, and with the GitHub App not set up, 503 not_configured.

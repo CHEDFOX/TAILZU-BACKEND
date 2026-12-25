@@ -20,6 +20,7 @@ import type { ActionSpec } from "../../../../shared/types/sdui.js";
 import type { GatewayDeps } from "../../code/brain/gateway.js";
 import type { CallFn } from "../../code/work/model.js";
 import type { TabLive } from "./glyphs.js";
+import { SERVERS_DEF } from "../../connectors/catalog.js";
 import { SCREENS } from "./ids.js";
 import { BUILTIN_SLUGS, botLook, type BotLook } from "./palette.js";
 import { WIDGET_LIMITS, clauseOf, cutAtWord, type NeedsWords } from "../../widgets/botWords.js";
@@ -253,6 +254,9 @@ export const approvedToast = (ok: string): ActionSpec => ({
   kind: "condition", if: { falsy: "said.ok" }, then: { kind: "toast", message: "The app didn't take it, so nothing was done.", tone: "error" }, else: { kind: "toast", message: ok },
 });
 
+/** What a card in a list shows whole on the narrowest phone (kit.ts needsCard: two lines). */
+const ON_TWO_LINES = 80;
+
 function taskChoices(task: TaskLite): Choice[] {
   const call = (verb: "approve" | "deny", ok: string): ActionSpec => ({
     kind: "callEndpoint", method: "POST", path: `/v1/tasks/${task.id}/${verb}`,
@@ -262,6 +266,14 @@ function taskChoices(task: TaskLite): Choice[] {
     onSuccess: { kind: "sequence", actions: [verb === "approve" ? approvedToast(ok) : { kind: "toast", message: ok }, { kind: "refresh" }] },
     onError: { kind: "toast", message: "Couldn't do that. Try again.", tone: "error" },
   });
+  // A yes for a server is given under the whole command. The lists and answers these buttons are in cut long words short, so from there a
+  // long one is read first, on the page that shows all of it.
+  if (task.approval!.connector === SERVERS_DEF.id && task.approval!.preview.length > ON_TWO_LINES) {
+    return [
+      { label: "Read it first", kind: "primary", action: { kind: "navigate", screenId: SCREENS.approve, params: { task: task.id } } },
+      { label: "No", kind: "secondary", action: call("deny", "Left it") },
+    ];
+  }
   return [
     { label: "Yes, do it", kind: "primary", action: call("approve", "Done") },
     { label: "No", kind: "secondary", action: call("deny", "Left it") },

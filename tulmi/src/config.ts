@@ -546,6 +546,12 @@ const EnvSchema = z.object({
    */
   CONNECTORS: bool(false),
   /**
+   * People's own servers (src/servers, docs/servers.md): connected with one line on the server or over SSH, looked at freely and
+   * changed only after a yes to the exact change. Needs CONNECTORS, CONNECTOR_TOKEN_KEY and migration 0146. Off: the routes answer
+   * 404 servers_off, no code is made for a server, and the app is not in anybody's list.
+   */
+  SERVERS: bool(false),
+  /**
    * Ask's "This computer" (connectors/device.ts): the person's own files on a desktop that offers them, found, opened and
    * tidied there. Needs no account, key or migration, so it is on whether CONNECTORS is or not; false turns it off.
    */
@@ -2575,6 +2581,9 @@ export function getConfig(): AppConfig {
   // Warned, not refused: the rest of the server is unaffected.
   if (env.CONNECTORS && Buffer.from(env.CONNECTOR_TOKEN_KEY ?? "", "base64").length !== 32) {
     console.warn("[config] CONNECTORS=true but CONNECTOR_TOKEN_KEY is not 32 bytes of base64 (openssl rand -base64 32): no app can be connected.");
+  }
+  if (env.SERVERS && (!env.CONNECTORS || Buffer.from(env.CONNECTOR_TOKEN_KEY ?? "", "base64").length !== 32)) {
+    console.warn("[config] SERVERS=true does nothing without CONNECTORS=true and a CONNECTOR_TOKEN_KEY: no server can be connected.");
   }
   if (env.CUSTOM_CONNECTORS && !env.CONNECTORS) {
     console.warn("[config] CUSTOM_CONNECTORS=true does nothing while CONNECTORS is off: nobody can add an app by link.");
