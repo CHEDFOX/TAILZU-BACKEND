@@ -139,13 +139,15 @@ import { registerMeetRoutes } from "./routes/bots/meet.js";
 import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
+import { lingoRoad, SAY_PAISE } from "./lingo/road.js";
+import { lingoStore } from "./lingo/store.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
-import { cinemaOn } from "./bots/builtin.js";
+import { cinemaOn, lingoOn } from "./bots/builtin.js";
 import { meetService } from "./meet/service.js";
 import { meetStore } from "./meet/store.js";
 import { spacePeople } from "./meet/people.js";
@@ -691,10 +693,13 @@ if (errands) {
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
+const talkLingo = lingoRoad({ store: lingoStore, ctx: (userId) => ({ userId, budget: { maxPaise: SAY_PAISE } }) });
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
   // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
+  // Babbl's lessons and "how do you say" (src/lingo/road.ts): asked at each message, since LINGO is read then.
+  lingo: () => (lingoOn() ? talkLingo : null),
 });
 registerErrandRoutes(app, { rateLimit: AUTHED_RL, errands });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one

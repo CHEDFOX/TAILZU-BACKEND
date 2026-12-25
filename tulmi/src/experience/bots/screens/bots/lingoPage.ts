@@ -22,7 +22,7 @@
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { BOT_STAGE_COMPONENT, BOT_STAGE_PLAY, VANISH_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import {
-  back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, labelled, listCard,
+  back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, listCard,
   listRow, meta, meter, notice, open, page, primaryButton, quietButton, RADIUS, roundButton, row, SCREENS, secondaryButton,
   sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
   up, canVoice, liveWords, voiceLive, voiceStop, canGlyphMotion,
@@ -31,6 +31,7 @@ import { canRecord, micBlockedNotice, voiceBars } from "../../media.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { field, inputBox, isDesk, sendField } from "./parts.js";
 import { searchField, searchLine } from "../keybotParts.js";
+import { canSpeak, playPill } from "./hear.js";
 import { LINGO_SLUG } from "../../../../bots/builtin.js";
 import { lingoTopic } from "../../../../live/topics.js";
 import { GAP, type Exercise } from "../../../../lingo/session.js";
@@ -485,29 +486,7 @@ function wordChoices(options: readonly string[], answer: (body: Record<string, u
   ];
 }
 
-// ===================================================================== hearing it
-
-/** A build that says words out loud: every phone; the window only once it runs `speak` at all (BotStagePlay). */
-const canSpeak = (ctx: BotsCtx): boolean => !isDesk(ctx) || ctx.can.has(BOT_STAGE_PLAY);
-
-/** Say these words in the language being learned (`target`, a BCP-47 tag), on the speaker even with the phone on silent. */
-const sayIt = (words: string, target: string): ActionRef => ({ kind: "speak", text: words, loud: true, ...(target ? { language: target } : {}) });
-
-/**
- * PLAY: hear what is being taught. On the listening lesson it IS the lesson (bigger, first); everywhere else it is there if they want
- * it, and only where hearing it gives nothing away — the word on the screen, a gap's sentence, and, once a lesson has been answered,
- * what the answer was (`mark.say`, the server's, sent only after the mark).
- */
-function playPill(words: string, target: string, o: { big?: boolean } = {}): Node {
-  const big = !!o.big;
-  return labelled(row([
-    icon("speaker", { size: big ? 19 : 16 }),
-    text("Play", { size: big ? 15 : 14, weight: 600, lineHeight: big ? 20 : 18 }),
-  ], {
-    gap: 8, alignItems: "center", alignSelf: "flex-start", paddingVertical: big ? 12 : 8, paddingHorizontal: big ? 20 : 14,
-    borderRadius: big ? 24 : 18, borderWidth: 1, borderColor: big ? C.ink : C.line,
-  }, sayIt(words, target)), "Play");
-}
+// ===================================================================== an exercise
 
 /** One exercise, drawn by its kind. Every node here is vocabulary 1 (Play is a row with an icon, and the speak action). */
 function exerciseBody(ctx: BotsCtx, ex: Exercise, target: string, lang: string): Node[] {

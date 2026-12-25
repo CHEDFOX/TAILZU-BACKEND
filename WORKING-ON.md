@@ -1,5 +1,18 @@
 # Being built right now (read before you start)
 
+## 26 Dec: EVERY BOT'S OWN FLOW WORKS FROM XOBE, SERVER ONLY (no app update)
+
+Asked in Xobe, a bot could mostly only talk about what its page does. Now it does it there, or leaves the card that opens it: Babbl's lessons,
+Nudj's box, Nomaz's trip, Kutt's film, Sribbu into a call, Keylessbord in the person's voice (docs/talk-door.md section 3, the table). No role's
+prompt changed; Babbl has one more tool and Nomaz one. No migration. Not yet tried with real models or on a real phone.
+
+Still open: a page or a chart made in Xobe (ARTIFACTS, off) is not shown there; Xode's job card does not follow the job; older flight cards go
+when a newer one comes.
+
+Holds: `bots/{cards,ways,run,tools,ports,wire}.ts`, `lingo/{road,tool,digest}.ts`, `botsBots/{planTalk,tripTool,pictureAsk,chat}.ts`, `meet/ask.ts`,
+`personality/voice.ts`, `front/taps.ts`, `routines/words.ts`, `oracle/run.ts`, `routes/bots/{botsTalk,botsShell,botsBots}.ts`, `routes/ask/front.ts`,
+`screens/bots/{botCards,hear,parts}.ts`, tests bot-ways. Remove this item when it lands.
+
 ## 26 Dec: X0 REALLY WORKS A CONNECTED SITE, A STEP AT A TIME (needs the phone's update, no store build)
 
 Asked to do something on a site they are signed in to, a bot gives one button, and X0 does it on their phone while they watch: it looks at the

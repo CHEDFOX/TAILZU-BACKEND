@@ -5,6 +5,8 @@
 import { SITE_ACT_SCHEME } from "../../../../sites/act/token.js";
 import { CONNECT_GITHUB_URL_OLD } from "../../../../front/types.js";
 import { needOf, type Need } from "../../../../botsBots/needs.js";
+import { isCard } from "../../../../bots/cards.js";
+import { botCards } from "./botCards.js";
 import { catalogSite } from "../../../../sites/catalog.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
@@ -319,6 +321,9 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
     if (what) out.push(text(what.length > 280 ? `${what.slice(0, 279)}…` : what, { size: 13, color: C.idle, lineHeight: 19 }));
     out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
+  // The way into a bot's own flow, as its card (bots/cards.ts): first, since it is what the words are about.
+  out.push(...botCards(ctx, t.opens ?? []));
+  const links = (t.opens ?? []).filter((o) => !isCard(o.url));
   // A thing to do on a site (sites/act/token.ts) opens the screen where X0 does it; any other link opens the app it is for.
   // What the answer needs first (botsBots/needs.ts: GitHub, birth details, a mail address, an app) opens the screen that gives it.
   const go = (o: { url: string; label?: string }): ActionRef => (o.url === CONNECT_GITHUB_URL_OLD || needOf(o.url)
@@ -326,7 +331,7 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
     : o.url.startsWith(SITE_ACT_SCHEME)
       ? open(SCREENS.siteAct, { t: o.url.slice(SITE_ACT_SCHEME.length) })
       : { kind: "openUrl", url: o.url, handoff: true } as ActionRef);
-  if (t.opens?.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
+  if (links.length) out.push(row(links.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
   return out;
 }
 

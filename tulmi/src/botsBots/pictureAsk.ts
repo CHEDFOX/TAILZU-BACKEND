@@ -31,6 +31,13 @@ const ASK = [
 
 /** What makes a sentence about a picture a question about it, or a how-to, rather than an ask to make one. */
 const NOT = [
+  // Another bot's work said with a drawing verb: a card drawn from a deck is Chamen's, a film and a thing in 3D are made step by step,
+  // a chart or a diagram is not a picture, and a component, a page or an app is code.
+  /\b(?:draw|pull|pick)\b[^.?!]{0,30}\b(?:tarot|oracle\s+cards?|runes?|lots)\b|\b(?:tarot|birth\s*-?chart|natal\s+chart|kundli|kundali|horoscope)\b[^.?!]{0,20}\b(?:cards?|spread|reading|for\s+me)\b|\b(?:make|draw|create|generate)\b[^.?!]{0,20}\b(?:birth\s*-?chart|natal\s+chart|kundli|kundali|horoscope)\b/i,
+  // The thing MADE, so "a poster for my film" and "a logo for my website" stay pictures.
+  new RegExp(String.raw`\b${MAKE}\b\s+(?:(?!for\b|of\b|about\b|from\b|like\b|with\b|showing\b)[\w'-]+\s+){0,4}(?:video|film|movie|reel|animation|trailer|teaser|flow\s*-?chart|diagram|graph|bar\s+chart|pie\s+chart|line\s+chart|mind\s*-?map|gantt|component|web\s*-?page|landing\s+page|web\s*-?site|navbar)s?\b(?!\s+(?:poster|cover|thumbnail|logo|banner|icon|picture|image|still))`, "i"),
+  /\b(?:in|on|to|into)\s+(?:my|our|the)\s+(?:[\w-]+\s+)?(?:app|repo|codebase|site|web\s*-?site|page|project)\b/i,
+  /\b(?:draw|sketch)\s+(?:me\s+|up\s+)?(?:a|an|the|my|some)\s+(?:\w+\s+)?(?:plan|outline|conclusion|contract|agreement|will|comparison|line)\b/i,
   /\bhow\s+(?:do|can|to|should|would)\b/i,
   /\b(?:in|with|using)\s+(?:canva|photoshop|figma|illustrator|lightroom|gimp|procreate|powerpoint|word)\b/i,
   /\b(?:send|share|forward|upload|delete|find|search|show\s+me|look\s+(?:at|for)|read|open|save|print)\b[^.?!]{0,30}\b(?:photo|photos|picture|pictures|image|images|pic|pics)\b/i,

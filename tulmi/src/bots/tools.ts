@@ -51,11 +51,13 @@ import type { Meter } from "./meter.js";
 import type { BotPorts, SiteAbout } from "./ports.js";
 import type { BotDef, PendingApproval } from "./types.js";
 import { EVERYDAY_TOOLS, everydayKindsFor, runEveryday } from "../everyday/tools.js";
-import { LINGO_TOOL, runLingoNote } from "../lingo/tool.js";
-import { LINGO_SLUG } from "./builtin.js";
+import { LINGO_LESSON_TOOL, LINGO_TOOL, runLingoLesson, runLingoNote, type LingoRan } from "../lingo/tool.js";
+import { withCard } from "./cards.js";
+import { LINGO_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
+import { runTripSave, TRIP_TOOL } from "../botsBots/tripTool.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
 import type { Background } from "../connectors/background.js";
 
@@ -259,7 +261,7 @@ export function aboutLine(a: SiteAbout, now: number, full = true): string {
 
 /** The tools that only read, for a background job's step that may only look. An app's own are judged one call at a time (connectors/tasks.ts). */
 const LOOKS: ReadonlySet<string> = new Set([
-  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "site_connect", "site_do", "rows_list",
+  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "site_connect", "site_do", "rows_list", "lingo_lesson",
   ...Object.values(EVERYDAY_TOOLS).map((t) => t.name), "find_places", "place_details",
 ]);
 
@@ -383,13 +385,27 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     }
   }
 
-  // ---- Babbl: writing down a word they reached for, which is the only thing its chat can do that talking cannot.
+  // ---- Nomaz: the trip on its page (src/botsBots/tripTool.ts)
+  if (ports.trips && bot.id === TRAVEL_SLUG) {
+    const trips = ports.trips;
+    defs.push(TRIP_TOOL);
+    handlers.set(TRIP_TOOL.name, async (a) => {
+      const r = await runTripSave(trips, userId, a);
+      if (r.link) env.record.opens = withCard(env.record.opens, r.link);
+      return { content: r.content, ok: r.ok };
+    });
+  }
+
+  // ---- Babbl: writing down a word they reached for, and the card that opens their lesson (src/lingo/tool.ts).
   // Its own bot and nobody else's: another bot handed this would be filing words into a course it knows nothing
   // about. src/lingo/tool.ts says why it matters that this exists at all.
   if (ports.lingo && bot.id === LINGO_SLUG) {
     const port = ports.lingo;
+    const kept = (r: LingoRan) => { if (r.link) env.record.opens = withCard(env.record.opens, r.link); return { content: r.content, ok: r.ok }; };
+    defs.push(LINGO_LESSON_TOOL);
     defs.push(LINGO_TOOL);
-    handlers.set(LINGO_TOOL.name, (a) => runLingoNote(port, userId, a, Date.now()));
+    handlers.set(LINGO_LESSON_TOOL.name, async (a) => kept(await runLingoLesson(port, userId, a, Date.now())));
+    handlers.set(LINGO_TOOL.name, async (a) => kept(await runLingoNote(port, userId, a, Date.now(), env.said ?? "")));
   }
 
   // ---- the person's book: money owed, things lent, dates, promises (src/book). run.ts only sets env.book for a built-in bot on their own turn.
