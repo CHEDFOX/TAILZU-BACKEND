@@ -734,7 +734,8 @@ what is waiting and why, and points to the page to make or change anything.
 * What a person types for a film or a picture, and the photos they send for an edit, go to OpenRouter and the model's maker to make it. Their
   AI consent is asked first (every step runs as them, through the server's guarded fetch). Video generation is not covered by OpenRouter's zero
   data retention.
-* Reference images and first frames are sent as data, never as links to our storage. Nothing here logs a prompt, a picture or a link.
+* Reference images and first frames are sent as data, never as links to our storage. (The edit desk may lend a video model a signed address
+  for minutes: docs/edit.md.) Nothing here logs a prompt, a picture or a link.
 * The films, takes and pictures are the person's: in R2 under their own folder, rows readable by the server alone, deleted with the film or the
   account (`forAccountDelete`).
 * The director refuses real people's likenesses, brands they did not ask for, sexual content involving minors, gore and hate; the eye marks an

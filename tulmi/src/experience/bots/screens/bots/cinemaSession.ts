@@ -18,12 +18,13 @@
  */
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import type { MadeInSession } from "../../../../cinema/service.js";
+import { editOn } from "../../../../cinema/switches.js";
 import { filmsOn } from "../../../../cinema/films.js";
 import type { Kind, Proposal } from "../../../../cinema/propose.js";
 import { ASPECTS, CINEMA_SLUG, RATIO, type Aspect } from "../../../../cinema/types.js";
 import { botTopic } from "../../../../live/topics.js";
 import {
-  type BotsCtx, C, box, call, col, grow, icon, meta, notice, page, picture, primaryButton, row, SCREENS, secondaryButton, seq, shapes, text, when,
+  type BotsCtx, C, box, call, col, grow, icon, meta, notice, page, picture, primaryButton, quietButton, row, SCREENS, secondaryButton, seq, shapes, text, when,
 } from "../../kit.js";
 import { botLook } from "../../palette.js";
 import { type BotsScreen, screen } from "../../registry.js";
@@ -33,6 +34,7 @@ import { bubble } from "./parts.js";
 import { abs, CINEMA, openFilm, statusLine } from "./cinemaScreens.js";
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
 import { loadScenes, SCENES, type ScenesData } from "./cinema3dData.js";
+import { editThis } from "./cinemaEdit.js";
 import { howIRead } from "./cinemaRead.js";
 import { isDesk, setState } from "./parts.js";
 
@@ -310,6 +312,7 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
         picture(abs(m.url), desk ? 320 : 358, desk ? 320 : 358, { radius: 14, fit: "cover", background: C.surface, label: plain(m.title) }),
         meta(plain(m.title), { size: 12 }),
         ...howIRead(m.id, m),
+        ...(editOn() ? [row([quietButton("Edit it", editThis("picture", m.id), { size: "md" })])] : []),
         ...build3d(m.id, d.scenes),
       ], { gap: 6, marginVertical: 4 }));
     }

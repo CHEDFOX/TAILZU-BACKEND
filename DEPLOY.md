@@ -1518,6 +1518,19 @@ is the dubbing studio's (`DUB_STT_MODELS`, through `OPENROUTER_API_KEY`).
    line should start as its words are said. `docker compose logs backend | grep "\[subs\]"` shows a failed step by its kind, never a
    line of what was said.
 
+#### The edit desk (`CINEMA_EDIT`, on with the cinema bot)
+
+Any picture, film, video, sound or song changed by saying it or with taps, every version kept (docs/edit.md).
+
+1. **Migration.** 0146 runs on deploy with the others (by hand: `./deploy/migrate.sh 0146`). It makes `cinema_edits`, the server's alone and
+   deleted with the account.
+2. **`PUBLIC_ORIGIN`** must be the server's public https address: some video models read the clip through a signed link.
+3. **Optional settings** in `tulmi/.env`: `CINEMA_EDIT=false` switches it off; `CINEMA_EDIT_MAX_PAISE` is the most one go may spend (₹300).
+4. **Optional: the music studio**, for changing a song from the inside. An ACE-Step 1.5 server on a machine with a graphics card, then
+   `MUSIC_STUDIO_URL` and `MUSIC_STUDIO_KEY` (docs/edit.md, "The music studio").
+5. **Check.** On the cinema page, Edit a file, pick a photo, Crop, 1:1: a new version in a second or two, and Undo brings the first back. Then say
+   "make the sky a sunset". `docker compose logs backend | grep "\[edit\]"` shows a failed edit by its kind, never a word of what was asked.
+
 #### Dubbing (`CINEMA_DUB`, off for now)
 
 A video or a recording, dubbed into another language in the same voices, the lips re-synced where someone is seen speaking (docs/dubbing.md).

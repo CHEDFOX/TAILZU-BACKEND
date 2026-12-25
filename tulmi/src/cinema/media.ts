@@ -41,6 +41,9 @@ export const castKey = (userId: string, key: string, n: string, type: string): s
 /** One file of a subtitle job (cinema/subs): the sound the recogniser heard, the subtitle files, the subtitled videos. */
 export const subsKey = (userId: string, jobId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/subtitles/${safe(jobId)}/${safe(name)}.${extOf(type)}`;
 
+/** One file of an edit project (cinema/edit): each version, and the work between two edits. */
+export const editKey = (userId: string, editId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/edits/${safe(editId)}/${safe(name)}.${extOf(type)}`;
+
 export const dubKey = (userId: string, dubId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/dubs/${safe(dubId)}/${safe(name)}.${extOf(type)}`;
 
 /** One stretch's small picture in a watch check's filmstrip (cinema/watch). */

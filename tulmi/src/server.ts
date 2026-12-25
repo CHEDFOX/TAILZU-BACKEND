@@ -133,9 +133,11 @@ import { registerMeetRoutes } from "./routes/bots/meet.js";
 import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
+import { registerCinemaEditRoutes } from "./routes/bots/cinemaEdit.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
+import { createEditService } from "./cinema/edit/index.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
@@ -972,9 +974,14 @@ const dubbing = cinema ? createDubService(media, cinema) : null;
 // Like dubbing it reads their own upload, and a job that was going when the server stopped carries on a minute after it starts.
 const subtitling = cinema ? createSubtitleService(media, cinema) : null;
 registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing, subs: subtitling });
-if (dubbing || subtitling) {
+// The edit desk (src/cinema/edit, docs/edit.md): any picture, film, video, sound or song changed as the person likes, every version kept;
+// songs from words. An edit that was going when the server stopped carries on a minute after it starts.
+const editing = cinema ? createEditService(media, cinema) : null;
+registerCinemaEditRoutes(app, { rateLimit: AUTHED_RL, bots, edits: editing });
+if (dubbing || subtitling || editing) {
   const resume = setTimeout(() => {
     if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));
+    if (editing) void editing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the edit recovery failed"));
     if (subtitling) void subtitling.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the subtitle recovery failed"));
   }, 60_000);
   resume.unref?.();

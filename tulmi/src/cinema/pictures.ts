@@ -100,6 +100,7 @@ export function picturePrompt(a: ReadAsk, refs: { role: string }[]): string {
   if (lock) parts.push(lock);
   refs.forEach((r, i) => parts.push(`Reference image ${i + 1}: ${r.role}.`));
   if (a.text) parts.push(`The words "${a.text}" appear exactly as written, spelled correctly, clearly readable; no other text.`);
+  else if (a.kind === "edit") parts.push("Any words already in the picture stay exactly as they are; add no new text.");
   else if (a.kind !== "logo") parts.push("No text, captions, logos or watermarks.");
   return plain(parts.join(" "));
 }

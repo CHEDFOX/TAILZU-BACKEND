@@ -40,6 +40,8 @@ import { loadScenes, type ScenesData } from "./cinema3dData.js";
 import { loadWatch, type WatchData } from "./cinemaWatch.js";
 import { loadDubs, type DubData } from "./cinemaDub.js";
 import { loadSubs, type SubsData } from "./cinemaSubs.js";
+import { editThis, loadEdits, type EditsData } from "./cinemaEdit.js";
+import { editOn } from "../../../../cinema/switches.js";
 import { howIRead } from "./cinemaRead.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
@@ -54,17 +56,18 @@ export const abs = (path: string): string => (/^(https?:\/\/|data:)/.test(path) 
 const plain = (s: string | null | undefined): string => String(s ?? "").trim().replace(/^[@\s]+/, "");
 
 /** What the bot's page reads: the overview and their 3D creations, or that it could not be read. */
-export type CinemaData = { overview?: CinemaOverview; scenes?: ScenesData; watch?: WatchData; dubs?: DubData; subs?: SubsData; down?: boolean };
+export type CinemaData = { overview?: CinemaOverview; scenes?: ScenesData; watch?: WatchData; dubs?: DubData; subs?: SubsData; edits?: EditsData; down?: boolean };
 
 export async function loadCinema(_ctx: BotsCtx, deps: Deps): Promise<CinemaData> {
-  const [overview, scenes, watch, dubs, subs] = await Promise.all([
+  const [overview, scenes, watch, dubs, subs, edits] = await Promise.all([
     deps.api<CinemaOverview>("GET", `${CINEMA}/overview`).catch(() => undefined),
     loadScenes(deps),
     loadWatch(deps),
     loadDubs(deps),
     loadSubs(deps),
+    loadEdits(deps),
   ]);
-  return overview ? { overview, ...(scenes ? { scenes } : {}), ...(watch ? { watch } : {}), ...(dubs ? { dubs } : {}), ...(subs ? { subs } : {}) } : { down: true };
+  return overview ? { overview, ...(scenes ? { scenes } : {}), ...(watch ? { watch } : {}), ...(dubs ? { dubs } : {}), ...(subs ? { subs } : {}), ...(edits ? { edits } : {}) } : { down: true };
 }
 
 export const openFilm = (id: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.cinemaFilm, params: { f: id } });
@@ -261,6 +264,7 @@ function decision(ctx: BotsCtx, v: FilmView): Node | null {
         isDesk(ctx)
           ? secondaryButton("Copy link", { kind: "copyText", text: url, message: "Link copied" }, { size: "md" })
           : secondaryButton("Share", { kind: "share", url, title: v.title } as ActionSpec, { size: "md" }),
+        ...(editOn() ? [secondaryButton("Edit", editThis("film", f.id), { size: "md" })] : []),
       ], { gap: 8, flexWrap: "wrap" }),
       ...(f.cut.srt && v.links[f.cut.srt] ? [quietButton("Subtitles (.srt)", { kind: "openUrl", url: abs(v.links[f.cut.srt]!), external: true } as ActionSpec, { size: "md" })] : []),
     ], { gap: 12 });

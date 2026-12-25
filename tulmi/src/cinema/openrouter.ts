@@ -100,7 +100,7 @@ export interface ImageOut { bytes: Buffer; type: string; usd: number }
 export const dataUrl = (bytes: Buffer, type: string): string => `data:${type};base64,${bytes.toString("base64")}`;
 
 /** One picture. `refs` are data URLs, in the order the prompt names them. */
-export async function makeImage(o: { model: string; prompt: string; aspect: string; refs?: string[]; resolution?: string; format?: "png" | "jpeg" | "svg" }): Promise<ImageOut> {
+export async function makeImage(o: { model: string; prompt: string; aspect: string; refs?: string[]; resolution?: string; format?: "png" | "jpeg" | "svg"; background?: "transparent" }): Promise<ImageOut> {
   const body = {
     model: o.model,
     prompt: o.prompt,
@@ -108,6 +108,7 @@ export async function makeImage(o: { model: string; prompt: string; aspect: stri
     ...(o.aspect ? { aspect_ratio: o.aspect } : {}),
     ...(o.resolution ? { resolution: o.resolution } : {}),
     ...(o.format ? { output_format: o.format } : {}),
+    ...(o.background ? { background: o.background } : {}),
     ...(o.refs?.length ? { input_references: o.refs.map((url) => ({ type: "image_url", image_url: { url } })) } : {}),
   };
   const r = (await call("/images", { method: "POST", body: JSON.stringify(body), timeoutMs: 180_000 })) as {
@@ -150,6 +151,8 @@ export interface VideoAsk {
   source?: { job: string } | { url: string } | null;
   /** Our own recording, as a data URL, for a model that moves a mouth with it. */
   voice?: string | null;
+  /** What is wanted of a model that does more than one thing with a clip (its `supported_tasks`). Absent: left to the model. */
+  task?: "edit";
   /** An enlargement, for an upscale model. */
   upscale?: { factor: number; creativity?: number } | null;
 }
@@ -175,6 +178,7 @@ export function videoBody(a: VideoAsk): Record<string, unknown> {
     ];
   return {
     model: a.model,
+    ...(a.task ? { task: a.task } : {}),
     ...(a.prompt ? { prompt: a.prompt } : {}),
     ...(a.seconds > 0 ? { duration: a.seconds } : {}),
     ...(a.res ? { resolution: a.res } : {}),
@@ -301,4 +305,10 @@ export function makeSound(prompt: string, seconds: number): Promise<{ bytes: Buf
 export function makeMusic(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
   const model = seconds > 30 ? "google/lyria-3-pro-preview" : "google/lyria-3-clip-preview";
   return soundOut(model, `Instrumental film score, no vocals, about ${Math.round(seconds)} seconds: ${prompt}`, 0.04);
+}
+
+/** A song made from words: sung (their own lyrics, or ones that suit it) or instrumental. Null when none came back. */
+export function makeSong(o: { style: string; lyrics?: string; instrumental?: boolean; seconds: number }): Promise<{ bytes: Buffer; usd: number } | null> {
+  const how = o.instrumental ? "An instrumental piece, no vocals." : o.lyrics ? `A finished song with a singer. Sing exactly these lyrics:\n${o.lyrics}\n` : "A finished song with a singer and lyrics that suit it.";
+  return soundOut(o.seconds > 30 ? "google/lyria-3-pro-preview" : "google/lyria-3-clip-preview", `${how} About ${Math.round(o.seconds)} seconds. Style: ${o.style}`, 0.08);
 }

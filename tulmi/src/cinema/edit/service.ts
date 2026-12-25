@@ -1,0 +1,507 @@
+/**
+ * THE EDIT DESK, RUN (docs/edit.md). A person opens something the bot made (or something of theirs), says what should change or presses a
+ * tool, and gets a new version, as often as they like:
+ *
+ *   open     a project for it, one per thing: opening it again is the same project with all its versions
+ *   change   words or tools, and files to use with them; done in the background, one edit after another, each kept before the next
+ *   use      which version is shown: undo, redo and going back are this, and nothing is ever lost by them
+ *   song     a song from words, which is a project like any other from then on
+ *
+ * WHAT IS THERE IS NEVER HARMED. An edit that fails, a server that stops, a model that gives nonsense: the version shown stays the
+ * version shown, and the project says in words what did not work.
+ *
+ * Every call out runs AS THE PERSON (privacy/aiGate asPerson) and is charged to them as it is spent; the tools are free and work with AI
+ * turned off. Edits already made in one go are kept when a later one fails to a crash (`recover`), and a provider's job that was started
+ * is waited for, not started again.
+ */
+import { randomUUID } from "node:crypto";
+import type { Table } from "../../botsBots/rows.js";
+import { contactSheet, frames } from "../ffmpeg.js";
+import { MediaError } from "../openrouter.js";
+import type { Think } from "../plan.js";
+import { changesTime, planEdit, tellOps } from "./ask.js";
+import { openVideo } from "./clips.js";
+import { askStudio, doEdit, EditError, type Desk, type Makers } from "./made.js";
+import { measure } from "./ff.js";
+import { needsAi, readOp, type EditOp } from "./ops.js";
+import { forEye, openPicture } from "./pixels.js";
+import { openSound, seal } from "./sounds.js";
+import type { EditFrom, EditJob, EditKind, EditRow, EditVersion, PendingJob, Work } from "./types.js";
+
+export { EditError } from "./made.js";
+
+/** What the desk opens: a longer video or sound is refused in words. */
+export const MAX_VIDEO_SECONDS = 10 * 60;
+export const MAX_SOUND_SECONDS = 30 * 60;
+/** Versions kept; past it the oldest that is neither the first nor shown goes. */
+export const MAX_VERSIONS = 40;
+export const MAX_PROJECTS = 200;
+export const MAX_FILES = 6;
+export const MAX_WORDS = 2000;
+export const LIST_MAX = 50;
+const AT_ONCE = 2;
+const TRIES = 3;
+const SHEET_FRAMES = 9;
+
+export interface EditFiles {
+  put(key: string, data: Buffer, type: string): Promise<void>;
+  get(key: string): Promise<Buffer | null>;
+  drop(key: string): Promise<void>;
+  key(ownerId: string, editId: string, name: string, type: string): string;
+  /** A short-lived signed address for a file. */
+  link(key: string): string;
+}
+
+/** What an edit starts from: the person's own, and nobody else's. */
+export interface Origin { key: string; bytes: Buffer; type: string; kind: EditKind; name: string; /** A film the bot cut itself. */ ours: boolean }
+
+export interface EditDeps {
+  table: Table<EditRow>;
+  origin(ownerId: string, from: Exclude<EditFrom, "song">, id: string): Promise<Origin | null>;
+  files: EditFiles;
+  makers: Makers;
+  think(ownerId: string): Think;
+  charge(ownerId: string, usd: number): Promise<void>;
+  allowed(ownerId: string): Promise<boolean>;
+  allowance?(ownerId: string): Promise<string | null>;
+  /** The most one go of edits may spend, in paise. */
+  maxPaise: number;
+  fx: number;
+  publish(ownerId: string, row: EditRow): void;
+  notify?(ownerId: string, msg: { title: string; body: string; editId: string }): Promise<void>;
+  asPerson<T>(ownerId: string, work: () => Promise<T>): Promise<T>;
+  now?: () => number;
+  wait?: (ms: number) => Promise<void>;
+  log?: (line: string) => void;
+}
+
+const AI_OFF = "You've turned AI off, so I can only use the tools that don't need it: cropping, trimming, colour, words, volume and the like.";
+const sorry = (err: unknown): string => {
+  if (err instanceof EditError) return err.message;
+  if (err instanceof MediaError && err.code === "no_credit") return "The service that makes this is out of credit right now. Try again later.";
+  const e = err as { message?: unknown; name?: unknown; status?: unknown } | null;
+  if (e?.name === "CutError" && typeof e.message === "string") return e.message.slice(0, 280);
+  return "That edit didn't work. Nothing has changed; try again in a moment.";
+};
+const retryable = (err: unknown): boolean => err instanceof MediaError && (err.code === "busy" || err.code === "upstream");
+
+export interface ChangeAsk { words?: string; ops?: unknown[]; files?: string[]; /** The version it is for, when it is not the one shown. */ on?: number }
+
+export class EditService {
+  private readonly now: () => number;
+  private readonly wait: (ms: number) => Promise<void>;
+  private readonly running = new Set<string>();
+  private readonly spent = new Map<string, number>();
+
+  constructor(private readonly d: EditDeps) {
+    this.now = d.now ?? Date.now;
+    this.wait = d.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  /** Whether songs can be edited from the inside here (made.ts studioEdit). */
+  get studio(): boolean { return this.d.makers.studio !== null; }
+
+  // ------------------------------------------------------------------------------------------------------------- the doors
+
+  async open(ownerId: string, from: Exclude<EditFrom, "song">, id: string): Promise<EditRow> {
+    if (!id) throw new EditError("Pick something to edit.");
+    const mine = (await this.d.table.select({ owner_id: ownerId, origin_kind: from, origin_id: id } as Partial<EditRow>))[0];
+    const src = await this.d.origin(ownerId, from, id);
+    // One that never opened (an upload that could not be read) is tried again.
+    if (mine && mine.state === "ready" && !mine.versions.length) await this.d.table.remove({ id: mine.id, owner_id: ownerId } as Partial<EditRow>);
+    else if (mine) {
+      // A film cut again since is a new version of it; what the person made of the old cut stays.
+      if (src && src.key !== mine.origin_key && mine.state === "ready") {
+        const w = await this.opened(src).catch(() => null);
+        if (w) { mine.origin_key = src.key; await this.keepVersion(mine, w, { parent: 0, what: "The new cut", words: "" }); await this.save(mine); }
+      }
+      return mine;
+    }
+    if (!src) throw new EditError("That isn't something of yours I can open.", 404);
+    await this.room(ownerId);
+    const row = this.fresh(ownerId, src.kind, src.name, from, id, src.key);
+    // A picture or a film of ours opens at once. A video or a recording of theirs is made ready first, which can take a minute.
+    const later = src.kind !== "image" && !src.ours;
+    if (later) {
+      await this.free(ownerId);
+      row.state = "working";
+      row.job = { words: "", ops: [], files: [], at: 0, say: "", notes: [], opening: true };
+    } else await this.keepVersion(row, await this.opened(src), { parent: 0, what: "The original", words: "" });
+    try {
+      await this.d.table.insert(row);
+    } catch (err) {
+      // Opened twice at once: the first one in is the project.
+      const won = (await this.d.table.select({ owner_id: ownerId, origin_kind: from, origin_id: id } as Partial<EditRow>))[0];
+      await this.dropAll(row);
+      if (won) return won;
+      throw err;
+    }
+    this.d.publish(ownerId, row);
+    if (later) void this.run(row.id, ownerId);
+    return row;
+  }
+
+  /** A song from words: a project whose first version is on its way. */
+  async song(ownerId: string, o: { words: string; lyrics?: string; instrumental?: boolean; seconds?: number }): Promise<EditRow> {
+    const words = clean(o.words, 500), lyrics = clean(o.lyrics, 4000);
+    if (!words && !lyrics) throw new EditError("Say what the song is about, or how it should sound.");
+    await this.mayUseAi(ownerId);
+    await this.free(ownerId);
+    await this.room(ownerId);
+    const id = randomUUID();
+    const row = this.fresh(ownerId, "sound", (words || lyrics.split("\n").find((l) => l && !l.startsWith("[")) || "A song").replace(/\s+/g, " ").slice(0, 80), "song", id, "");
+    row.id = id;
+    row.state = "working";
+    row.job = { words, ops: null, files: [], at: 0, say: "", notes: [], song: { style: words || "a song that suits these lyrics", ...(lyrics ? { lyrics } : {}), instrumental: o.instrumental === true && !lyrics, seconds: Math.min(300, Math.max(15, Math.round(Number(o.seconds) || 120))) } };
+    await this.d.table.insert(row);
+    this.d.publish(ownerId, row);
+    void this.run(row.id, ownerId);
+    return row;
+  }
+
+  /** Words or tools. Answers at once with the project at work; the new version arrives on it. */
+  async change(ownerId: string, id: string, o: ChangeAsk): Promise<EditRow> {
+    const row = await this.mine(ownerId, id);
+    if (row.state === "working") throw new EditError("I'm still on the last change. It will be a moment.", 409);
+    if (o.on !== undefined && o.on !== row.head) this.point(row, o.on);
+    const v = this.shown(row);
+    const words = clean(o.words, MAX_WORDS);
+    const files = [...new Set((o.files ?? []).filter((f): f is string => typeof f === "string" && !!f))].slice(0, MAX_FILES);
+    let ops: EditOp[] | null = null;
+    if (o.ops?.length) {
+      ops = [];
+      for (const raw of o.ops.slice(0, 12)) {
+        const r = readOp(raw, { kind: row.kind, seconds: ops.some(changesTime) ? 36_000 : v.seconds, files: files.length, studio: this.studio });
+        if ("why" in r) throw new EditError(r.why);
+        ops.push(r.op);
+      }
+    } else if (!words) throw new EditError("Say what to change.");
+    if (!ops || ops.some((op) => needsAi(op, row.kind))) await this.mayUseAi(ownerId);
+    await this.free(ownerId);
+    for (const f of files) if (!(await this.d.origin(ownerId, "upload", f))) throw new EditError("One of the files attached isn't a picture, a video or a sound of yours I can open.", 404);
+    row.state = "working";
+    row.error = "";
+    row.reply = "";
+    row.job = { words: ops ? "" : words, ops, files, at: 0, say: "", notes: [] };
+    await this.save(row);
+    void this.run(row.id, ownerId);
+    return row;
+  }
+
+  /** Shows another version: undo, redo, going back. */
+  async use(ownerId: string, id: string, n: number): Promise<EditRow> {
+    const row = await this.mine(ownerId, id);
+    if (row.state === "working") throw new EditError("I'm still on the last change. It will be a moment.", 409);
+    this.point(row, n);
+    row.error = "";
+    row.reply = "";
+    await this.save(row);
+    return row;
+  }
+
+  async rename(ownerId: string, id: string, name: string): Promise<EditRow> {
+    const row = await this.mine(ownerId, id);
+    const n = clean(name, 80).replace(/\s+/g, " ");
+    if (!n) throw new EditError("Give it a name.");
+    row.name = n;
+    await this.d.table.update({ id, owner_id: ownerId } as Partial<EditRow>, { name: n, updated_ms: this.now() } as Partial<EditRow>);
+    this.d.publish(ownerId, row);
+    return row;
+  }
+
+  async get(ownerId: string, id: string): Promise<EditRow | null> {
+    return (await this.d.table.select({ id, owner_id: ownerId } as Partial<EditRow>))[0] ?? null;
+  }
+
+  async list(ownerId: string): Promise<EditRow[]> {
+    return this.d.table.select({ owner_id: ownerId } as Partial<EditRow>, { order: "updated_ms", desc: true, limit: LIST_MAX });
+  }
+
+  /** The project and every version of it. What it was made from stays where it is. */
+  async remove(ownerId: string, id: string): Promise<void> {
+    const row = await this.mine(ownerId, id);
+    if (row.state === "working") throw new EditError("I'm still working on it. Delete it when it is done.", 409);
+    await this.dropAll(row);
+    await this.d.table.remove({ id, owner_id: ownerId } as Partial<EditRow>);
+  }
+
+  async forAccountDelete(ownerId: string): Promise<void> {
+    for (const r of await this.d.table.select({ owner_id: ownerId } as Partial<EditRow>)) await this.dropAll(r);
+    await this.d.table.remove({ owner_id: ownerId } as Partial<EditRow>);
+  }
+
+  /** Edits that were being made when the server stopped carry on from the last one that was kept. */
+  async recover(limit = 20): Promise<number> {
+    const rows = await this.d.table.select({ state: "working" } as Partial<EditRow>, { order: "updated_ms", limit });
+    for (const r of rows) void this.run(r.id, r.owner_id);
+    return rows.length;
+  }
+
+  /** For tests: resolves once nothing is running. */
+  async settled(): Promise<void> {
+    while (this.running.size > 0) await new Promise((r) => setTimeout(r, 5));
+  }
+
+  // ------------------------------------------------------------------------------------------------------------- the run
+
+  private async run(id: string, ownerId: string): Promise<void> {
+    const k = `${ownerId}:${id}`;
+    if (this.running.has(k)) return;
+    this.running.add(k);
+    try {
+      await this.d.asPerson(ownerId, async () => {
+        const row = await this.get(ownerId, id);
+        if (!row || row.state !== "working" || !row.job) return;
+        for (let tries = 1; ; tries++) {
+          try {
+            await (row.job.opening ? this.bring(row) : row.job.song ? this.sing(row, row.job) : this.edit(row, row.job));
+            return;
+          } catch (err) {
+            if (retryable(err) && tries < TRIES) { await this.wait(15_000 * tries); continue; }
+            this.d.log?.(`[edit] failed: ${(err as Error)?.name ?? "error"}`);
+            await this.stop(row, sorry(err));
+            return;
+          }
+        }
+      });
+    } catch (err) {
+      this.d.log?.(`[edit] could not be saved: ${(err as Error)?.name ?? "error"}`);
+    } finally {
+      this.running.delete(k);
+      this.spent.delete(id);
+    }
+  }
+
+  /** An upload of theirs made ready to edit: its first version. */
+  private async bring(row: EditRow): Promise<void> {
+    const src = await this.d.origin(row.owner_id, "upload", row.origin_id);
+    if (!src) throw new EditError("That file is gone.");
+    await this.keepVersion(row, await this.opened(src), { parent: 0, what: "The original", words: "" });
+    await this.rest(row, "");
+  }
+
+  private async edit(row: EditRow, job: EditJob): Promise<void> {
+    const base = this.shown(row);
+    let w: Work = await this.load(base);
+    if (!job.ops) {
+      const p = await planEdit(this.d.think(row.owner_id), {
+        words: job.words, kind: row.kind, name: row.name, seconds: base.seconds, width: base.width, height: base.height,
+        files: await Promise.all(job.files.map((_, i) => this.attached(row, job, i + 1).then((f) => ({ kind: f.kind, name: f.name, seconds: 0 })))),
+        studio: this.studio, versions: row.versions, head: row.head, look: await look(row.kind, w).catch(() => null),
+      });
+      await this.spend(row, p.usd);
+      if (!p.ops.length) {
+        // Nothing to do yet: what the reader needs to know, or why it cannot be.
+        await this.rest(row, p.ask || p.left[0] || p.say || "Tell me a little more about what should change.");
+        return;
+      }
+      job.ops = p.ops;
+      job.say = p.say;
+      job.notes = p.left;
+      await this.save(row);
+    } else if (job.key) {
+      const bytes = await this.d.files.get(job.key);
+      if (bytes) w = { bytes, type: job.type!, ...(await measure(bytes, job.type!)) }; else job.at = 0;
+    }
+    const desk = this.desk(row, job);
+    for (; job.at < job.ops.length;) {
+      // Held to the file as it is now: an edit before may have made it shorter.
+      const r = readOp(job.ops[job.at], { kind: row.kind, seconds: w.seconds, files: job.files.length, studio: this.studio });
+      if ("why" in r) throw new EditError(r.why);
+      job.ops[job.at] = r.op;
+      w = await doEdit(desk, r.op, w, row.kind);
+      if (w.seconds > (row.kind === "video" ? MAX_VIDEO_SECONDS : MAX_SOUND_SECONDS) + 1) throw new EditError(`That would make it longer than the ${(row.kind === "video" ? MAX_VIDEO_SECONDS : MAX_SOUND_SECONDS) / 60} minutes I can keep.`);
+      job.at += 1;
+      job.pending = null;
+      if (job.at < job.ops.length) {
+        const old = job.key;
+        job.key = await this.keep(row, `work-${job.at}`, w);
+        job.type = w.type;
+        await this.save(row);
+        if (old && old !== job.key) await this.d.files.drop(old).catch(() => undefined);
+      }
+    }
+    await this.keepVersion(row, row.kind === "sound" ? await seal(w) : w, { parent: base.n, what: tellOps(job.ops), words: job.words });
+    await this.rest(row, [job.say || (job.words ? "Done." : ""), ...job.notes].filter(Boolean).join(" "), true);
+  }
+
+  private async sing(row: EditRow, job: EditJob): Promise<void> {
+    const s = job.song!;
+    const desk = this.desk(row, job);
+    let w: Work;
+    if (this.d.makers.studio) w = await askStudio(desk, { task: "song", style: s.style, ...(s.lyrics ? { lyrics: s.lyrics } : {}), instrumental: s.instrumental, seconds: s.seconds });
+    else {
+      desk.afford(0.1);
+      const made = await this.d.makers.song(s);
+      if (!made) throw new EditError("The song didn't come back. Try again in a moment.");
+      await desk.spend(made.usd);
+      w = await openSound(made);
+    }
+    await this.keepVersion(row, await seal(w), { parent: 0, what: "The song", words: s.style });
+    await this.rest(row, "Here it is. Tell me what to change.", true);
+  }
+
+  /** Where a clip lent to a model by address stands while it is being read. */
+  private readonly lentKey = (row: EditRow): string => this.d.files.key(row.owner_id, row.id, "lent", "video/mp4");
+
+  private desk(row: EditRow, job: EditJob): Desk {
+    const lent = this.lentKey(row);
+    return {
+      ownerId: row.owner_id,
+      makers: this.d.makers,
+      file: (n) => this.attached(row, job, n),
+      afford: (usd) => {
+        if ((this.spent.get(row.id) ?? 0) + Math.ceil(usd * this.d.fx * 100) > this.d.maxPaise) throw new EditError("That would cost more than one edit is allowed to. Try it on a shorter part.", 402);
+      },
+      spend: (usd) => this.spend(row, usd),
+      pending: () => job.pending ?? null,
+      hold: async (p: PendingJob | null) => { job.pending = p; await this.save(row); },
+      lend: async (b) => {
+        await this.d.files.put(lent, b.bytes, b.type);
+        return { url: this.d.files.link(lent), drop: () => this.d.files.drop(lent) };
+      },
+      wait: this.wait,
+      now: this.now,
+    };
+  }
+
+  // --------------------------------------------------------------------------------------------------------------- helpers
+
+  private fresh(ownerId: string, kind: EditKind, name: string, from: EditFrom, originId: string, key: string): EditRow {
+    const at = this.now();
+    return { id: randomUUID(), owner_id: ownerId, kind, name: name.replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled", origin_kind: from, origin_id: originId, origin_key: key, state: "ready", head: 0, versions: [], job: null, reply: "", error: "", paise: 0, created_ms: at, updated_ms: at };
+  }
+
+  private async mine(ownerId: string, id: string): Promise<EditRow> {
+    const row = await this.get(ownerId, id);
+    if (!row) throw new EditError("There is no such edit.", 404);
+    return row;
+  }
+
+  private shown(row: EditRow): EditVersion {
+    const v = row.versions.find((x) => x.n === row.head);
+    if (!v) throw new EditError("There is nothing here to change yet.", 409);
+    return v;
+  }
+
+  private point(row: EditRow, n: number): void {
+    if (!row.versions.some((v) => v.n === n)) throw new EditError("There is no such version.", 404);
+    row.head = n;
+  }
+
+  private async mayUseAi(ownerId: string): Promise<void> {
+    if (!(await this.d.allowed(ownerId))) throw new EditError(AI_OFF, 403);
+    const full = await this.d.allowance?.(ownerId);
+    if (full) throw new EditError(full, 402);
+  }
+
+  private async free(ownerId: string): Promise<void> {
+    const at = await this.d.table.select({ owner_id: ownerId, state: "working" } as Partial<EditRow>);
+    if (Math.max(at.length, [...this.running].filter((k) => k.startsWith(`${ownerId}:`)).length) >= AT_ONCE) throw new EditError("Two at a time: wait for one to finish.", 429);
+  }
+
+  private async room(ownerId: string): Promise<void> {
+    const all = await this.d.table.select({ owner_id: ownerId } as Partial<EditRow>, { order: "updated_ms", limit: MAX_PROJECTS });
+    if (all.length < MAX_PROJECTS) return;
+    // A picture or a film only looked at here holds nothing of theirs that isn't kept elsewhere: the oldest of those makes way.
+    const spare = all.find((r) => r.state === "ready" && r.versions.length <= 1 && (r.origin_kind === "picture" || r.origin_kind === "film"));
+    if (!spare) throw new EditError("You have as many edits as I can keep. Delete one you no longer need.", 409);
+    await this.dropAll(spare);
+    await this.d.table.remove({ id: spare.id, owner_id: ownerId } as Partial<EditRow>);
+  }
+
+  /** What is edited, as the desk works on it. */
+  private async opened(src: Origin): Promise<Work> {
+    const w = src.kind === "image" ? await openPicture(src.bytes, src.type) : src.kind === "video" ? await openVideo(src, src.ours) : await seal(await openSound(src));
+    const max = src.kind === "video" ? MAX_VIDEO_SECONDS : MAX_SOUND_SECONDS;
+    if (w.seconds > max) throw new EditError(`I can edit up to ${max / 60} minutes of ${src.kind === "video" ? "video" : "sound"}; this one is ${Math.ceil(w.seconds / 60)}.`);
+    return w;
+  }
+
+  private async load(v: EditVersion): Promise<Work> {
+    const bytes = await this.d.files.get(v.key);
+    if (!bytes) throw new EditError("That version's file is gone. Go back to another one.");
+    return { bytes, type: v.type, seconds: v.seconds, width: v.width, height: v.height };
+  }
+
+  private async attached(row: EditRow, job: EditJob, n: number): Promise<{ bytes: Buffer; type: string; kind: EditKind; name: string }> {
+    const got = job.files[n - 1] ? await this.d.origin(row.owner_id, "upload", job.files[n - 1]!) : null;
+    if (!got) throw new EditError("The file attached is gone.");
+    return got;
+  }
+
+  private async keep(row: EditRow, name: string, w: Pick<Work, "bytes" | "type">): Promise<string> {
+    const key = this.d.files.key(row.owner_id, row.id, name, w.type);
+    await this.d.files.put(key, w.bytes, w.type);
+    return key;
+  }
+
+  /** A new version, shown. The row is not saved here. */
+  private async keepVersion(row: EditRow, w: Work, o: { parent: number; what: string; words: string }): Promise<void> {
+    const n = Math.max(0, ...row.versions.map((v) => v.n)) + 1;
+    const key = await this.keep(row, `v${n}`, w);
+    row.versions.push({ n, parent: o.parent, key, type: w.type, seconds: Math.round(w.seconds * 100) / 100, width: w.width, height: w.height, what: o.what, words: o.words, at: this.now() });
+    row.head = n;
+    while (row.versions.length > MAX_VERSIONS) {
+      const old = row.versions.find((v) => v.n !== row.versions[0]!.n && v.n !== o.parent && v.n !== n)!;
+      row.versions = row.versions.filter((v) => v !== old).map((v) => (v.parent === old.n ? { ...v, parent: old.parent } : v));
+      await this.d.files.drop(old.key).catch(() => undefined);
+    }
+  }
+
+  private async save(row: EditRow): Promise<void> {
+    row.updated_ms = this.now();
+    await this.d.table.update({ id: row.id, owner_id: row.owner_id } as Partial<EditRow>, {
+      state: row.state, head: row.head, versions: row.versions, job: row.job, reply: row.reply, error: row.error, paise: row.paise, origin_key: row.origin_key, updated_ms: row.updated_ms,
+    } as Partial<EditRow>);
+    this.d.publish(row.owner_id, row);
+  }
+
+  /** The go is over: the half-finished work goes, the project is ready for the next. */
+  private async rest(row: EditRow, reply: string, made = false): Promise<void> {
+    const key = row.job?.key;
+    row.job = null;
+    row.state = "ready";
+    row.reply = reply.slice(0, 600);
+    row.error = "";
+    await this.save(row);
+    if (key) await this.d.files.drop(key).catch(() => undefined);
+    // Lent by a server that stopped before it could take it back.
+    if (row.kind === "video") await this.d.files.drop(this.lentKey(row)).catch(() => undefined);
+    if (made) await this.d.notify?.(row.owner_id, { title: "Your edit is ready", body: row.name, editId: row.id }).catch(() => undefined);
+  }
+
+  private async stop(row: EditRow, why: string): Promise<void> {
+    await this.rest(row, "");
+    row.error = why.slice(0, 400);
+    await this.save(row);
+  }
+
+  private async spend(row: EditRow, usd: number): Promise<void> {
+    if (!(usd > 0)) return;
+    const paise = Math.ceil(usd * this.d.fx * 100);
+    this.spent.set(row.id, (this.spent.get(row.id) ?? 0) + paise);
+    row.paise += paise;
+    await this.d.charge(row.owner_id, usd);
+  }
+
+  private async dropAll(row: EditRow): Promise<void> {
+    for (const k of editKeysOf(row)) await this.d.files.drop(k).catch(() => undefined);
+    await this.d.files.drop(this.d.files.key(row.owner_id, row.id, "lent", "video/mp4")).catch(() => undefined);
+  }
+}
+
+/** Every file a project keeps, for deleting it. */
+export const editKeysOf = (row: Pick<EditRow, "versions" | "job">): string[] => [...row.versions.map((v) => v.key), row.job?.key].filter((k): k is string => !!k);
+
+const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r/g, "").trim().slice(0, max) : "");
+
+/** What the reader is shown: the picture, or the video's frames on one sheet with their times. A sound has nothing to see. */
+async function look(kind: EditKind, w: Work): Promise<{ bytes: Buffer; type: string; times: number[] } | null> {
+  if (kind === "sound") return null;
+  if (kind === "image") return { bytes: await forEye(w.bytes), type: "image/jpeg", times: [] };
+  const n = Math.min(SHEET_FRAMES, Math.max(2, Math.ceil(w.seconds)));
+  const shots = (await frames(w.bytes, n)).frames;
+  const sheet = await contactSheet(shots);
+  return sheet ? { bytes: sheet, type: "image/jpeg", times: shots.map((_, i) => ((i + 0.5) * w.seconds) / n) } : null;
+}

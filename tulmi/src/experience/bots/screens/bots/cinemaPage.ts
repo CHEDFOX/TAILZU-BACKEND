@@ -28,6 +28,8 @@ import { mailField } from "./mailCards.js";
 import { abs, CINEMA, openFilm, statusLine, waitsForYou, type CinemaData } from "./cinemaScreens.js";
 import type { Aspect, FilmRow } from "../../../../cinema/types.js";
 import { type BotPageData, chatBar, isDesk, lookOf, setState } from "./parts.js";
+import { editOn } from "../../../../cinema/switches.js";
+import { editEntry, editThis } from "./cinemaEdit.js";
 import { filmsOn } from "../../../../cinema/films.js";
 import { cinema3dPage } from "./cinema3d.js";
 
@@ -162,6 +164,10 @@ export function cinemaPage(ctx: BotsCtx, d: CinemaPageData) {
       row([primaryButton("Make it", make, { size: "md" })]),
     ], { gap: 10 }));
 
+    // THE EDIT DESK: anything of theirs changed as they like, and songs (screens/bots/cinemaEdit.ts).
+    const edit = editEntry(ctx, d.cinema?.edits);
+    if (edit) body.push(edit);
+
     if (!o.films.length && !o.pictures.length) {
       const him = canBuddy(ctx)
         ? botBuddy({ kind: "custom", color: look.color, life: "page.cinema", width: desk ? 170 : 120, height: desk ? 78 : 66, size: desk ? 42 : 36, state: "idle", avatar: DIRECTOR, ...botMoment(ctx, "c.frame", "loop") })
@@ -179,7 +185,8 @@ export function cinemaPage(ctx: BotsCtx, d: CinemaPageData) {
       body.push(col([
         sectionLabel("Your pictures"),
         row(o.pictures.slice(0, 12).map((p) => box([picture(abs(p.url), desk ? 120 : 96, desk ? 120 : 96, { radius: 10, fit: "cover", background: C.surface, label: plain(p.words).slice(0, 60) })], {},
-          { kind: "openUrl", url: abs(p.url), external: true } as ActionSpec)), { gap: 8, flexWrap: "wrap" }),
+          // A picture opens at the edit desk, where it is large, changed, saved and shared (screens/bots/cinemaEdit.ts).
+          editOn() ? editThis("picture", p.id) : { kind: "openUrl", url: abs(p.url), external: true } as ActionSpec)), { gap: 8, flexWrap: "wrap" }),
       ], { gap: 8 }));
     }
 

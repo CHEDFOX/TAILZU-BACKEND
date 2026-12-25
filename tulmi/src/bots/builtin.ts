@@ -30,7 +30,7 @@
  * looks like any bot somebody made. `ash` is the neutral for a built-in that wants one.
  */
 import { filmsOn } from "../cinema/films.js";
-import { dubOn, subsOn } from "../cinema/switches.js";
+import { dubOn, editOn, subsOn } from "../cinema/switches.js";
 import { getConfig } from "../config.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
 import { MEET_SLUG } from "../meet/types.js";
@@ -262,18 +262,21 @@ const CINEMA_3D: BotDef = {
 
 /** What the bot does with a video of theirs, as switched on (cinema/switches.ts): its purpose's last words and its rules for each. */
 const DUB_PURPOSE = " Dubs your videos into any language in the same voices.";
-const SUBS_PURPOSE = " Subtitles your videos and recordings in any language, timed to the words.";
+const SUBS_PURPOSE = " Subtitles your videos in any language.";
+const EDIT_PURPOSE = " Edits anything, makes songs.";
 const DUB_RULE = "To dub a video or a recording into another language, point them to Dub a video on the cinema page; never say a dub was made or started.";
 const SUBS_RULE = "To subtitle a video or a recording, in its own language or another, point them to Subtitle a video on the cinema page; never say subtitles were made or started.";
+const EDIT_RULE = "To change a video, a film, a sound or a song, or to make a song, point them to Edit anything on the cinema page; never say an edit or a song was made or started.";
 const NO_DUB_RULE = "Dubbing is not offered for now; if asked to dub, say so plainly, and offer subtitles in that language instead.";
 
 const cinemaDef = (): BotDef => {
   const base = filmsOn() ? CINEMA : CINEMA_3D;
   const dub = dubOn();
   const subs = subsOn();
+  const edit = editOn();
   const rules = [...base.principles];
-  rules.splice(rules.length - 1, 0, ...(dub ? [DUB_RULE] : []), ...(subs ? [SUBS_RULE] : []), ...(!dub && subs ? [NO_DUB_RULE] : []));
-  const purpose = base.purpose + (dub ? DUB_PURPOSE : "") + (subs ? SUBS_PURPOSE : "");
+  rules.splice(rules.length - 1, 0, ...(dub ? [DUB_RULE] : []), ...(subs ? [SUBS_RULE] : []), ...(!dub && subs ? [NO_DUB_RULE] : []), ...(edit ? [EDIT_RULE] : []));
+  const purpose = base.purpose + (dub ? DUB_PURPOSE : "") + (subs ? SUBS_PURPOSE : "") + (edit ? EDIT_PURPOSE : "");
   return { ...base, purpose, principles: rules };
 };
 

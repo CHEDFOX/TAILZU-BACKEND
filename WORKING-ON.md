@@ -1,5 +1,14 @@
 # Being built right now (read before you start)
 
+## 25 Dec: EDIT ANYTHING THE CINEMA BOT MADE, SERVER ONLY (no app update)
+
+A picture, a film or video, a sound or a song opens in the edit desk and is changed as often as the person likes, by saying it or by
+pressing a tool; every version is kept (`tulmi/src/cinema/edit/`, docs/edit.md). Songs too. Migration 0146. Not yet tried with real
+models or a real music studio.
+
+Holds: `tulmi/src/cinema/edit/`, `routes/bots/cinemaEdit.ts`, `experience/bots/screens/bots/cinemaEdit.ts`, tests edit-*. Remove this item
+when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

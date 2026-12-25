@@ -21,6 +21,7 @@ const { SITE_TASTE_PAISE } = await import("../src/sites/history/taste/profile.js
 const { ADVISE_CAP_PAISE, DESCRIBE_CAP_PAISE } = await import("../src/cinema/watch/ask.js");
 const { EYE_CAP_PAISE } = await import("../src/cinema/scene/eye.js");
 const { BRIEF_CAP_PAISE } = await import("../src/cinema/scene/brief.js");
+const { PLAN_CAP_PAISE: EDIT_PLAN_CAP_PAISE } = await import("../src/cinema/edit/ask.js");
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
 const { SHOW_CAP_PAISE } = await import("../src/show/design.js");
@@ -54,6 +55,7 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["the eye on a scene", "cinema_eye", "vision", 400, EYE_CAP_PAISE, PICTURE + 1500],
   ["a scene's brief", "cinema_brief", "vision", 900, BRIEF_CAP_PAISE, PICTURE + 1500],
   ["a picture's words read", "cinema_picture_read", "cheap", 1400, PICTURE_READ_CAP_PAISE, 4000],
+  ["an edit read from words", "cinema_edit_plan", "vision", 3000, EDIT_PLAN_CAP_PAISE, PICTURE + 4000],
   ["a picture's words checked", "cinema_picture_check", "vision", 500, PICTURE_CHECK_CAP_PAISE, PICTURE + 1500],
   ["a bot's answer drawn", "bot_show", "tiny", 600, SHOW_CAP_PAISE, 4000],
   ["a bot's brief", "bot_brief", "tiny", 200, 30, 2500],
