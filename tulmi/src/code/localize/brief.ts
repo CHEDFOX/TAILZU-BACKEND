@@ -17,7 +17,7 @@ export function isLocalizing(text: string): boolean {
 export const LOCALIZE_TOOL: ToolDef = {
   name: "localize",
   description: "Translate the software. survey: where its texts are, which languages it has and how far each is, what is still written in the code. translate: whatever is missing, in all the languages given at once "
-    + "(or every one the project has), put into its catalogs and staged, with placeholders, tags and plurals checked. texts: strings you give, translated and handed back, for a file translate cannot write.",
+    + "(or every one the project has), put into its catalogs, with placeholders, tags and plurals checked. One call does it all, however much it is. texts: strings you give, translated and handed back, for a file translate cannot write.",
   parameters: {
     type: "object", additionalProperties: false, required: ["action"],
     properties: {
@@ -42,6 +42,8 @@ export function localizeBrief(task: string): string {
       + "A sentence stays one string with placeholders, never pieces joined in code; a count uses the library's plurals; dates, numbers and money go through its formatters. Leave logs, ids, test names and what only developers read.",
     "- Then localize translate, once, with every language and what the person said about tone. Never write or edit a translation yourself, and do not read the translated files back: they are checked. "
       + "It does only what is missing, so call it again after you add or change source strings.",
+    "- Do the whole of it in this job, however big: never leave a part for later or ask to go on. As work piles up it is checked and committed to this job's branch for you, and you carry on with what is left. "
+      + "In a big project move the texts out folder by folder, several files in a turn, and see survey for what remains.",
     "- Do what it says is still yours (the list of languages, right to left), then run the project's checks.",
   ].join("\n");
 }

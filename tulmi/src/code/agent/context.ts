@@ -53,6 +53,7 @@ import { REVIEW_FIX_ROUNDS_MAX } from "../team/types.js";
 import { fromApprovedPlan } from "../flow/plan.js";
 import { askJson, cut, fence, forModel, type ModelCtx } from "../work/model.js";
 import { localizeBrief } from "../localize/brief.js";
+import { layerNote } from "./layers.js";
 import { floorBrief } from "./floor.js";
 import { HYBRID_EVERY, maskArguments, maskResult, maskText, type ContextStrategy } from "./mask.js";
 import {
@@ -362,6 +363,7 @@ function statusLine(i: ContextInput): string {
   const freeform = s.mode === "freeform";
   const cap = freeformStepCap(w);
   const left = cap - w.turns;
+  const since = w.turns - (w.layerFrom ?? 0);
   const parts = [freeform ? `Status: step ${w.turns + 1} of ${cap}; ${w.runs} of ${FREEFORM_RUNS_MAX} runs used in this round.` : `Status: step ${w.turns + 1}.`];
   parts.push(i.stagedLines.length ? `Staged so far (not committed): ${i.stagedLines.slice(0, 40).join(", ")}.` : "Nothing is staged yet.");
   if (freeform && left <= 5) parts.push(`Only ${Math.max(1, left)} step${left === 1 ? "" : "s"} left: finish the change and call done, or call done with what you found.`);
@@ -372,9 +374,9 @@ function statusLine(i: ContextInput): string {
     parts.push("The person has answered your question: build what they described. Read only what the change itself needs.");
   }
   // Half the steps gone on a change with nothing staged: a model that keeps reading is lost in it, not careful (the first free-form runs: 38 steps of research).
-  else if (freeform && !asksOnly(s) && !i.stagedLines.length && w.turns >= FREEFORM_STEPS_MAX / 2) parts.push("Half the steps are used and nothing is staged: you know enough to make the change now; make it, then check it.");
+  else if (freeform && !asksOnly(s) && !i.stagedLines.length && since >= FREEFORM_STEPS_MAX / 2) parts.push("Half the steps are used and nothing is staged: you know enough to make the change now; make it, then check it.");
   // Earlier, softer: twelve steps of reading is enough to start (the commander run read 43 times before its first edit and ran out of money doing it).
-  else if (freeform && !asksOnly(s) && !i.stagedLines.length && w.turns >= START_EDITING_AFTER) parts.push(`${w.turns} steps of reading and nothing is staged: start the change now, the part you are sure of first, and check it as you go.`);
+  else if (freeform && !asksOnly(s) && !i.stagedLines.length && since >= START_EDITING_AFTER) parts.push(`${since} steps of reading and nothing is staged: start the change now, the part you are sure of first, and check it as you go.`);
   return parts.join(" ");
 }
 
@@ -444,6 +446,8 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
   if (s.work.feedback) {
     add(true, `The checks FAILED when you last called done (fix round ${s.work.fixRounds} of 3). This is what they said THEN, not a live result: it stays here unchanged while you edit. Fix what this change broke, and call done again to have them run again:\n${dataBlock("checks", "", cut(s.work.feedback, 3500))}`);
   }
+  const layers = layerNote(s);
+  if (layers) add(true, layers);
   if (s.work.testFeedback) add(true, s.work.testFeedback);
   if (s.work.scopeNote) add(true, s.work.scopeNote);
   if (s.work.moneyNote) add(true, s.work.moneyNote);

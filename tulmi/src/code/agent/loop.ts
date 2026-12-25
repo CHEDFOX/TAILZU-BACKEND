@@ -231,6 +231,7 @@ async function failed(r: Run, why: string): Promise<void> {
 async function budgetStop(r: Run, needPaise: number): Promise<void> {
   const s = r.state;
   let outcome = "";
+  const kept = s.commits.length ? "" : ", and nothing on the branch has changed";
   if (!r.tools.changes.empty) {
     try {
       const { v } = await runVerify(r, s.work.fixRounds);
@@ -241,15 +242,15 @@ async function budgetStop(r: Run, needPaise: number): Promise<void> {
         outcome = sha ? `What I had done so far passed the checks, so it is committed (${sha.slice(0, 7)}) on ${r.branch}; the rest is not done.` : "";
       } else {
         outcome = v.ran
-          ? "What I had done so far makes the project's checks worse than they were, so I did NOT commit it: it stays staged, and nothing on the branch has changed."
-          : "I could not check what I had done so far, so I did NOT commit it: it stays staged, and nothing on the branch has changed.";
+          ? `What I had done so far makes the project's checks worse than they were, so I did NOT commit it: it stays staged${kept}.`
+          : `I could not check what I had done so far, so I did NOT commit it: it stays staged${kept}.`;
       }
     } catch (err) {
       if (err instanceof LostClaim) throw err;
       // The commit needs the person's OK, or the policy refused it: either way it was not made.
       if (err instanceof Park || err instanceof EndJob) {
         s.waiting = undefined;
-        outcome = "What I had done so far passed the checks, but committing it needs your OK, so it stays staged and nothing on the branch has changed.";
+        outcome = `What I had done so far passed the checks, but committing it needs your OK, so it stays staged${kept}.`;
       } else throw err;
     }
   }

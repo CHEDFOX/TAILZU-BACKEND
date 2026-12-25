@@ -2,7 +2,8 @@
  * THE `localize` TOOL: WHAT THE AGENT CALLS, AND EVERYTHING ABOUT THE FILES THAT IS NOT LEFT TO A MODEL (docs/localize.md).
  *
  *   survey      where the texts are, which languages there are and how far each has got, and what is still written in the code itself. No model call
- *   translate   what is missing, into the languages asked (or every one the project has), written into the catalogs and staged. Only what is missing: a
+ *   translate   what is missing, into the languages asked (or every one the project has), written into the catalogs, slice after slice until nothing is
+ *               missing, however much that is (what one change cannot hold is committed as a layer: agent/tools.ts put). Only what is missing: a
  *               string with no translation or an empty one, a count without a form its language needs, the source's words left standing, and a string whose
  *               source this job changed. `redo` does again what is there
  *   texts       strings handed over in the call, translated and checked and handed back, for a file this cannot write
@@ -14,7 +15,7 @@ import { isTestPath } from "../project/lang.js";
 import type { ModelCtx } from "../work/model.js";
 import { copyIn, findCatalogs, languagesOf, newCopy, sourceOf, type Catalog, type Copy } from "./catalogs.js";
 import { needsWords, problemsWith, stillSource } from "./check.js";
-import { countForms, isIndic, isRtl, languageOf, nameOf, sameLanguage, tagOf } from "./langs.js";
+import { countForms, isRtl, languageOf, nameOf, sameLanguage, tagOf } from "./langs.js";
 import { sameness, translate, type Item, type LanguageJob, type Stop } from "./translate.js";
 import { CannotLocalize, SEP, isForms, textOf, type Unit, type Value } from "./units.js";
 
@@ -24,11 +25,17 @@ export interface LocalizeHost {
   /** A file as the work stands, or null. */
   read(path: string): Promise<string | null>;
   /** The same before this job changed anything. */
-  branch(path: string): Promise<string | null>;
-  /** Stages a file's new text. Throws, in words for the model, when it may not. */
-  stage(path: string, text: string): Promise<void>;
-  /** What is staged: each file and its size in bytes. */
-  staged(): ReadonlyMap<string, number>;
+  before(path: string): Promise<string | null>;
+  /** Keeps the new texts of files, staged or committed as a layer; says which were not kept, and why. `say`: the layer's message. */
+  put(files: readonly NewText[], say: string): Promise<{ refused: Array<{ path: string; why: string }>; committed: boolean }>;
+  /** The files this job has changed so far. */
+  changed(): ReadonlySet<string>;
+  /** How far this call has got, kept with the job: a call picked up after a restart goes on from it. */
+  progress: Progress;
+  /** Between two slices: what is done is saved. A driver that works in short steps stops here and calls again. */
+  pause(): Promise<void>;
+  /** The job's money is out: it waits for more and then goes on with this call. Without it the call ends with what it has. */
+  broke?: () => never;
   /** The words people see that the project's index knows of, with where they are. */
   texts(): Promise<readonly StoredText[]>;
   /** What the project declares it is built with. */
@@ -39,21 +46,39 @@ export interface LocalizeHost {
   beat?: () => Promise<void>;
   now: () => number;
 }
-interface LocalizeResult { ok: boolean; content: string; data?: string; /** What was staged, for the log. */ files?: string[] }
+export interface NewText { path: string; text: string }
+/** Plain data: it is kept in the job's checkpoint. */
+export interface Progress {
+  /** The languages finished; for `redo` also "tag\tcatalog", the files finished in one that is not. */
+  done: string[];
+  /** Strings that failed twice ("tag\tcatalog\tid"): not asked again by this call. */
+  skip: string[];
+  words: Record<string, number>;
+  files: string[];
+  fresh: string[];
+  /** What was not right, for the result: the first few, and how many. */
+  bad: string[];
+  failed: number;
+  layers: number;
+}
+export const newProgress = (): Progress => ({ done: [], skip: [], words: {}, files: [], fresh: [], bad: [], failed: 0, layers: 0 });
 
-/** The most strings one call asks for, all languages together, and how long it goes on asking. What is left is done by calling again. */
-const STRINGS_MAX = 6000;
-const ASK_MS = 4 * 60_000;
-/** A job's edits go to the machine that checks them in one piece (jobs/types.ts OVERLAY_MAX_BYTES, 400 KB): translations stop short of it. */
-const STAGED_BYTES_MAX = 370 * 1024;
-const COPIES_READ_MAX = 240;
+interface LocalizeResult { ok: boolean; content: string; data?: string; }
+
+/** A slice: the most strings asked for before they are written and kept, all languages together, and how long it goes on asking. */
+const SLICE_STRINGS = 6000;
+const SLICE_MS = 4 * 60_000;
+/** Each is a read from GitHub, which counts them by the hour: a survey is asked for more than once in a job. */
+const COPIES_READ_MAX = 600;
+const CATALOGS_SURVEYED = 200;
+const BAD_SHOWN = 24;
+const SKIP_KEPT = 3000;
 const TEXTS_MAX = 100;
 const SHOWN_FILES = 25;
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : typeof v === "string" && v.trim() ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
 const no = (content: string): LocalizeResult => ({ ok: false, content });
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
-const bytes = (s: string): number => Buffer.byteLength(s, "utf8");
 
 async function pooled<T, R>(items: readonly T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
@@ -64,7 +89,7 @@ async function pooled<T, R>(items: readonly T[], n: number, f: (x: T) => Promise
 
 // ----------------------------------------------------- a catalog, opened
 
-interface Open { c: Catalog; tag: string; units: Unit[]; counted: Set<string>; /** The base's texts before this job, by id. */ was: Map<string, string>; bytes: number; inside: string[] }
+interface Open { c: Catalog; tag: string; units: Unit[]; counted: Set<string>; /** The base's texts before this job, by id. */ was: Map<string, string>; inside: string[] }
 interface Shut { c: Catalog; why: string }
 
 async function open(host: LocalizeHost, c: Catalog, from: string): Promise<Open | Shut> {
@@ -74,10 +99,10 @@ async function open(host: LocalizeHost, c: Catalog, from: string): Promise<Open 
     if (text === null) return { c, why: "it could not be read" };
     const o = { path: c.base.path, locale: c.base.locale || from, source: true };
     const units = c.format.read(text, o).filter((u) => needsWords(u.text));
-    const before = await host.branch(c.base.path).catch(() => null);
+    const before = await host.before(c.base.path).catch(() => null);
     let was = new Map<string, string>();
     if (before !== null && before !== text) try { was = new Map(c.format.read(before, o).map((u) => [u.id, textOf(u.text)])); } catch { /* what was there could not be read: nothing to compare with */ }
-    return { c, tag: tagOf(c.base.locale) ?? from, units, counted: new Set(units.filter((u) => isForms(u.text)).map((u) => u.id)), was, bytes: bytes(text), inside: c.format.languages?.(text) ?? [] };
+    return { c, tag: tagOf(c.base.locale) ?? from, units, counted: new Set(units.filter((u) => isForms(u.text)).map((u) => u.id)), was, inside: c.format.languages?.(text) ?? [] };
   } catch (err) {
     if (err instanceof CannotLocalize) return { c, why: err.message };
     return { c, why: err instanceof Error && err.name === "Refused" ? err.message : "it could not be read" };
@@ -85,7 +110,7 @@ async function open(host: LocalizeHost, c: Catalog, from: string): Promise<Open 
 }
 const isOpen = (x: Open | Shut): x is Open => "units" in x;
 
-interface Side { copy: Copy; isNew: boolean; units: Map<string, Unit>; /** The copy's own texts before this job. */ was: Map<string, string>; bytes: number }
+interface Side { copy: Copy; isNew: boolean; units: Map<string, Unit>; /** The copy's own texts before this job. */ was: Map<string, string> }
 /** The copy of a catalog in a language: as it is, or where it would go. */
 async function side(host: LocalizeHost, o: Open, tag: string): Promise<Side> {
   const { c } = o;
@@ -93,11 +118,11 @@ async function side(host: LocalizeHost, o: Open, tag: string): Promise<Side> {
   const there = c.whole ? (inside ? { path: c.base.path, locale: inside } : undefined) : copyIn(c, tag);
   const copy = there ?? newCopy(c, tag);
   const text = there ? await host.read(copy.path) : c.whole ? null : await host.read(copy.path).catch(() => null);
-  if (text === null) return { copy, isNew: true, units: new Map(), was: new Map(), bytes: 0 };
+  if (text === null) return { copy, isNew: true, units: new Map(), was: new Map() };
   const units = (t: string) => c.format!.read(t, { path: copy.path, locale: copy.locale, source: false, counted: o.counted });
   let was = new Map<string, string>();
-  if (o.was.size) { const before = await host.branch(copy.path).catch(() => null); if (before !== null) try { was = new Map(units(before).map((u) => [u.id, textOf(u.text)])); } catch { /* as above */ } }
-  return { copy, isNew: !there, units: new Map((text.trim() ? units(text) : []).map((u) => [u.id, u])), was, bytes: bytes(text) };
+  if (o.was.size) { const before = await host.before(copy.path).catch(() => null); if (before !== null) try { was = new Map(units(before).map((u) => [u.id, textOf(u.text)])); } catch { /* as above */ } }
+  return { copy, isNew: !there, units: new Map((text.trim() ? units(text) : []).map((u) => [u.id, u])), was };
 }
 
 interface Want { keys: string[]; redo: boolean }
@@ -134,7 +159,7 @@ export function inCode(texts: readonly StoredText[], catalogs: readonly Catalog[
 }
 
 async function survey(host: LocalizeHost, catalogs: readonly Catalog[], asked: readonly string[], from: string): Promise<LocalizeResult> {
-  const opened = await pooled(catalogs.slice(0, 60), 8, (c) => open(host, c, from));
+  const opened = await pooled(catalogs.slice(0, CATALOGS_SURVEYED), 8, (c) => open(host, c, from));
   const good = opened.filter(isOpen);
   const lines: string[] = [];
   const total = good.reduce((n, o) => n + o.units.length, 0);
@@ -158,10 +183,10 @@ async function survey(host: LocalizeHost, catalogs: readonly Catalog[], asked: r
   }
   for (const s of opened.filter((x): x is Shut => !isOpen(x))) lines.push(`Not readable here: ${s.c.base.path}: ${s.why}.`);
 
-  const staged = host.staged();
+  const changed = host.changed();
   const held = new Set(good.filter((o) => /\.(?:strings|xcstrings|pot?)$/i.test(o.c.base.path)).flatMap((o) => o.units.flatMap((u) => [u.key, ...(isForms(u.text) ? Object.values(u.text) : [u.text])])));
   const code = inCode(await host.texts().catch(() => []), catalogs, held);
-  const files = [...code].filter(([p]) => !staged.has(p));
+  const files = [...code].filter(([p]) => !changed.has(p));
   const n = files.reduce((k, [, t]) => k + t.length, 0);
   if (n) {
     lines.push("", `Written in the code itself, in no catalog: about ${plural(n, "text")} in ${plural(files.length, "file")}${code.size > files.length ? " (files you have changed are not counted)" : ""}:`);
@@ -180,7 +205,7 @@ async function survey(host: LocalizeHost, catalogs: readonly Catalog[], asked: r
 
 const STOPS: Record<Stop, string> = {
   budget: "The job's money ran out before the rest.", down: "No model answered.", aborted: "It was stopped.",
-  time: "There is more than one call does: call translate again the same way and it goes on with what is left.",
+  time: "No answer came in the time there was.",
 };
 
 /** Does the file, read again, say what was put in it? */
@@ -214,113 +239,168 @@ function after(catalogs: readonly Catalog[], fresh: readonly string[], tags: rea
   return out;
 }
 
+const SAME = "\u0004";
+interface Part { o: Open; s: Side; need: Unit[] }
+/** A language under way: what its files still need, and what the project already says in it. */
+interface Work { tag: string; parts: Part[]; said: Map<string, Value>; known: Array<{ from: string; to: string }> }
+
+async function begin(host: LocalizeHost, good: readonly Open[], tag: string, from: string, w: Want, problems: Set<string>): Promise<Work> {
+  const p = host.progress;
+  const skip = new Set(p.skip.filter((x) => x.startsWith(`${tag}\t`)));
+  const parts = (await pooled(good, 8, async (o): Promise<Part | null> => {
+    try {
+      const s = await side(host, o, tag);
+      const whole = w.redo && p.done.includes(`${tag}\t${o.c.base.path}`);
+      return { o, s, need: whole ? [] : due(o, s, tag, w).filter((u) => !skip.has(`${tag}\t${o.c.base.path}\t${u.id}`)) };
+    } catch (err) {
+      // GitHub not answering is not the file's fault: the call ends and is made again, and nothing is passed over.
+      if (!(err instanceof CannotLocalize) && (err as { name?: string })?.name !== "Refused") throw err;
+      problems.add(`${nameOf(tag)}, the copy of ${o.c.base.path}: ${err instanceof Error ? err.message : "it could not be read"}`);
+      return null;
+    }
+  })).filter((x): x is Part => x !== null);
+  // What the project already says in this language: the same words again are not asked for.
+  const said = new Map<string, Value>();
+  const known: Work["known"] = [];
+  for (const { o, s, need } of parts) {
+    const missing = new Set(need.map((u) => u.id));
+    for (const u of o.units) {
+      const have = s.units.get(u.id)?.text;
+      if (have === undefined || missing.has(u.id) || !textOf(have).trim()) continue;
+      const k = sameness(u);
+      if (!said.has(k) && !problemsWith(u.text, have, tag, { again: true, from }).length) said.set(k, have);
+      if (typeof u.text === "string" && typeof have === "string") known.push({ from: u.text, to: have });
+    }
+  }
+  return { tag, parts, said, known };
+}
+
 async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: readonly string[], from: string, w: Want, style: string | undefined, paths: readonly string[]): Promise<LocalizeResult> {
   const opened = await pooled(catalogs, 8, (c) => open(host, c, from));
   const good = opened.filter(isOpen);
   const shut = opened.filter((x): x is Shut => !isOpen(x));
   if (!good.length) return no(`Nothing here can be translated in place: ${shut.map((s) => `${s.c.base.path}: ${s.why}`).slice(0, 5).join("; ")}. Hand its strings over in texts and write the files yourself.`);
 
-  // What each language needs, and whether its files still fit in the change. Whole languages first: one that is finished is worth more than three half done.
-  interface Work { tag: string; parts: Array<{ o: Open; s: Side; need: Unit[] }>; job: LanguageJob; ready: Map<string, Value>; words: number }
-  const sizes = new Map(host.staged());
+  const p = host.progress;
+  const problems = new Set(shut.map((s) => `${s.c.base.path}: ${s.why}`));
+  const waiting = tags.filter((t) => !p.done.includes(t));
   const work: Work[] = [];
-  const later: string[] = [];
-  const problems: string[] = shut.map((s) => `${s.c.base.path}: ${s.why}`);
-  let asking = 0;
-  let cutShort = false;
-  for (const tag of tags) {
-    const parts = (await pooled(good, 8, async (o) => {
-      try { const s = await side(host, o, tag); return { o, s, need: due(o, s, tag, w) }; } catch (err) { problems.push(`${nameOf(tag)}, the copy of ${o.c.base.path}: ${err instanceof Error ? err.message : "it could not be read"}`); return null; }
-    })).filter((x): x is NonNullable<typeof x> => x !== null);
-    const wide = isIndic(tag) || /^(?:ja|ko|zh|th|lo|km|my|ka|am)\b/.test(tag) ? 3 : /^(?:ru|uk|bg|be|mk|sr|el|ar|fa|he|hy|kk|mn)\b/.test(tag) ? 2 : 1.2;
-    const planned = new Map(sizes);
-    for (const p of parts) if (p.need.length) {
-      const adds = p.need.reduce((n, u) => n + textOf(u.text).length * wide, 0);
-      const had = planned.get(p.s.copy.path) ?? (p.o.c.whole ? p.o.bytes : p.s.bytes);
-      planned.set(p.s.copy.path, had + adds + (p.s.isNew && !p.o.c.whole ? Math.max(0, p.o.bytes - p.need.reduce((n, u) => n + textOf(u.text).length, 0)) : 0));
-    }
-    if (!parts.some((p) => p.need.length)) { work.push({ tag, parts, job: { tag, items: [], known: [] }, ready: new Map(), words: 0 }); continue; }
-    if ([...planned.values()].reduce((a, b) => a + b, 0) > STAGED_BYTES_MAX) { later.push(tag); continue; }
-    for (const [k, v] of planned) sizes.set(k, v);
+  const todoOf = (x: Work): number => x.parts.reduce((n, y) => n + y.need.length, 0);
+  let about: string | undefined;
+  let asked = false;
+  let stopped: Stop | undefined;
 
-    // What the project already says in this language: the same words again are not asked for.
-    const said = new Map<string, Value>();
-    const known: LanguageJob["known"][number][] = [];
-    for (const p of parts) {
-      const missing = new Set(p.need.map((u) => u.id));
-      for (const u of p.o.units) {
-        const have = p.s.units.get(u.id)?.text;
-        if (have === undefined || missing.has(u.id) || !textOf(have).trim()) continue;
-        if (!said.has(sameness(u))) said.set(sameness(u), have);
-        if (typeof u.text === "string" && typeof have === "string") known.push({ from: u.text, to: have });
+  while (!stopped) {
+    // Languages in the order asked, as many as fill a slice: one that is finished is worth more than three half done.
+    while (waiting.length && work.reduce((n, x) => n + todoOf(x), 0) < SLICE_STRINGS) {
+      const x = await begin(host, good, waiting.shift()!, from, w, problems);
+      if (todoOf(x)) work.push(x); else p.done.push(x.tag);
+    }
+    if (!work.length) break;
+
+    let room = SLICE_STRINGS;
+    const slice = work.map((x) => {
+      const ready = new Map<string, Value>();
+      const items: Item[] = [];
+      x.parts.forEach((y, i) => y.need.forEach((u) => {
+        const again = w.redo ? undefined : x.said.get(sameness(u));
+        if (again !== undefined) ready.set(`${i}${SAME}${u.id}`, again);
+        else if (room > 0) { room -= 1; items.push({ id: `${i}${SAME}${u.id}`, key: u.key, text: u.text, ...(u.note ? { note: u.note } : {}) }); }
+      }));
+      return { x, ready, items };
+    });
+    const jobs: LanguageJob[] = slice.filter((y) => y.items.length).map((y) => ({ tag: y.x.tag, items: y.items, known: y.x.known }));
+    if (jobs.length && !asked) { asked = true; about = await host.about().catch(() => undefined); }
+    const res = jobs.length ? await translate(host.model, {
+      from, jobs, ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + SLICE_MS, now: host.now,
+    }) : { languages: [], stopped: undefined };
+    const got = new Map(res.languages.map((l) => [l.tag, l]));
+
+    // Every file of the slice written out, a file that several languages share one after the other.
+    const texts = new Map<string, string>();
+    const wrote: Array<{ x: Work; y: Part; ids: Set<string>; path: string }> = [];
+    let moved = 0;
+    for (const { x, ready } of slice) {
+      const l = got.get(x.tag);
+      for (const f of l?.failed ?? []) {
+        const [i, id] = [f.item.id.slice(0, f.item.id.indexOf(SAME)), f.item.id.slice(f.item.id.indexOf(SAME) + 1)];
+        const y = x.parts[Number(i)]!;
+        y.need = y.need.filter((u) => u.id !== id);
+        if (p.skip.length < SKIP_KEPT) p.skip.push(`${x.tag}\t${y.o.c.base.path}\t${id}`);
+        if (p.bad.length < BAD_SHOWN) p.bad.push(`${nameOf(x.tag)} ${f.item.key}: ${f.why}`);
+        p.failed += 1;
+        moved += 1;
+      }
+      const values = new Map([...ready, ...(l?.done ?? [])]);
+      for (const [i, y] of x.parts.entries()) {
+        const mine = new Map([...values].flatMap(([id, v]) => (id.slice(0, id.indexOf(SAME)) === String(i) ? [[id.slice(id.indexOf(SAME) + 1), v] as const] : [])));
+        if (!mine.size) continue;
+        const { c } = y.o;
+        const { copy } = y.s;
+        // It is not tried again, whatever comes of it: a file that cannot be written now cannot be written next time.
+        const drop = (why: string) => { problems.add(`${copy.path}: ${why}`); y.need = []; moved += 1; };
+        try {
+          const base = texts.get(c.base.path) ?? (await host.read(c.base.path)) ?? "";
+          const target = c.whole ? base : texts.get(copy.path) ?? (y.s.isNew ? null : await host.read(copy.path));
+          const next = c.format!.write({ base, basePath: c.base.path, baseLocale: c.base.locale || from, target, path: copy.path, locale: copy.locale, values: mine });
+          if (!readsBack(y.o, copy, next, mine)) { drop("what was written did not read back the same, so it was not kept. Hand its strings over in texts and write it yourself"); continue; }
+          texts.set(copy.path, next);
+          wrote.push({ x, y, ids: new Set(mine.keys()), path: copy.path });
+        } catch (err) {
+          if (!(err instanceof CannotLocalize) && (err as { name?: string })?.name !== "Refused") throw err;
+          drop((err as Error).message);
+        }
       }
     }
-    const ready = new Map<string, Value>();
-    const items: Item[] = [];
-    parts.forEach((p, i) => p.need.forEach((u) => {
-      const id = `${i}\u0004${u.id}`;
-      const again = w.redo ? undefined : said.get(sameness(u));
-      if (again !== undefined && !problemsWith(u.text, again, tag, { again: true, from }).length) ready.set(id, again);
-      else if (asking < STRINGS_MAX) { asking += 1; items.push({ id, key: u.key, text: u.text, ...(u.note ? { note: u.note } : {}) }); } else cutShort = true;
-    }));
-    work.push({ tag, parts, job: { tag, items, known }, ready, words: 0 });
+    if (texts.size) {
+      const kept = await host.put([...texts].map(([path, text]) => ({ path, text })), `Translate into ${[...new Set(wrote.map((y) => nameOf(y.x.tag)))].slice(0, 6).join(", ")}`);
+      if (kept.committed) p.layers += 1;
+      const refused = new Map(kept.refused.map((f) => [f.path, f.why]));
+      for (const { x, y, ids, path } of wrote) {
+        moved += ids.size;
+        const why = refused.get(path);
+        if (why !== undefined) { problems.add(`${path}: ${why}`); y.need = []; continue; }
+        for (const u of y.need) if (ids.has(u.id) && typeof u.text === "string") { const v = got.get(x.tag)?.done.get(`${x.parts.indexOf(y)}${SAME}${u.id}`); if (typeof v === "string") x.known.push({ from: u.text, to: v }); }
+        y.need = y.need.filter((u) => !ids.has(u.id));
+        p.words[x.tag] = (p.words[x.tag] ?? 0) + ids.size;
+        if (y.s.isNew && !p.fresh.includes(x.tag)) p.fresh.push(x.tag);
+        y.s.isNew = false;
+        if (!p.files.includes(path)) p.files.push(path);
+      }
+    }
+    for (const x of [...work]) {
+      if (w.redo) for (const y of x.parts) { const k = `${x.tag}\t${y.o.c.base.path}`; if (!y.need.length && !p.done.includes(k)) p.done.push(k); }
+      if (!todoOf(x)) { p.done.push(x.tag); work.splice(work.indexOf(x), 1); }
+    }
+    if (res.stopped === "budget" && host.broke) { await host.pause(); host.broke(); }
+    // The time was up and something came of it: another slice. Nothing came of it: another would be the same.
+    if (res.stopped && (res.stopped !== "time" || !moved)) stopped = res.stopped;
+    // A redone file is asked for whole or not at all, so it is not left in the middle.
+    const middle = w.redo && work.some((x) => x.parts.some((y) => y.need.length && y.need.length < y.o.units.filter((u) => named(u, w.keys)).length));
+    if (!stopped && (work.length || waiting.length) && !middle) await host.pause();
   }
 
-  const about = asking ? await host.about().catch(() => undefined) : undefined;
-  const res = await translate(host.model, {
-    from, jobs: work.filter((x) => x.job.items.length).map((x) => x.job), ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + ASK_MS, now: host.now,
+  const left = work.reduce((n, x) => n + todoOf(x), 0);
+  const written = Object.values(p.words).reduce((a, b) => a + b, 0);
+  const lines = tags.slice(0, 80).map((tag) => {
+    const x = work.find((y) => y.tag === tag);
+    const n = p.words[tag] ?? 0;
+    return `${nameOf(tag)} (${tag}): ${n ? plural(n, "string") : x || waiting.includes(tag) ? "none yet" : "nothing was missing"}${x ? `, ${todoOf(x)} not reached` : waiting.includes(tag) ? ", not reached" : ""}.`;
   });
-  const got = new Map(res.languages.map((l) => [l.tag, l]));
-
-  const files: string[] = [];
-  const fresh: string[] = [];
-  const lines: string[] = [];
-  let failed = 0;
-  let left = 0;
-  let written = 0;
-  for (const x of work) {
-    const l = got.get(x.tag);
-    const values = new Map([...x.ready, ...(l?.done ?? [])]);
-    const wrote: string[] = [];
-    for (const [i, p] of x.parts.entries()) {
-      const mine = new Map([...values].flatMap(([id, v]) => { const [k, unit] = [id.slice(0, id.indexOf("\u0004")), id.slice(id.indexOf("\u0004") + 1)]; return k === String(i) ? [[unit, v] as const] : []; }));
-      if (!mine.size) continue;
-      const { c } = p.o;
-      const { copy } = p.s;
-      try {
-        const base = (await host.read(c.base.path)) ?? "";
-        const target = c.whole ? base : p.s.isNew ? null : await host.read(copy.path);
-        const next = c.format!.write({ base, basePath: c.base.path, baseLocale: c.base.locale || from, target, path: copy.path, locale: copy.locale, values: mine });
-        if (!readsBack(p.o, copy, next, mine)) { problems.push(`${copy.path}: what was written did not read back the same, so it was not kept. Hand its strings over in texts and write it yourself`); continue; }
-        await host.stage(copy.path, next);
-        x.words += mine.size;
-        wrote.push(copy.path);
-        if (p.s.isNew && !fresh.includes(x.tag)) fresh.push(x.tag);
-      } catch (err) {
-        if (!(err instanceof CannotLocalize) && (err as { name?: string })?.name !== "Refused") throw err;
-        problems.push(`${copy.path}: ${(err as Error).message}`);
-      }
-    }
-    written += x.words;
-    left += l?.left ?? 0;
-    files.push(...wrote.filter((p) => !files.includes(p)));
-    lines.push(!x.parts.some((p) => p.need.length) ? `${nameOf(x.tag)} (${x.tag}): nothing was missing.`
-      : `${nameOf(x.tag)} (${x.tag}): ${plural(x.words, "string")}${wrote.length ? ` in ${wrote.slice(0, 6).join(", ")}${wrote.length > 6 ? ` and ${wrote.length - 6} more` : ""}` : ""}${l?.left ? `, ${l.left} not reached` : ""}.`);
-    for (const f of l?.failed.slice(0, 12) ?? []) lines.push(`  not right, so left as it was: ${f.item.key}: ${f.why}`);
-    if (l && l.failed.length > 12) lines.push(`  and ${l.failed.length - 12} more like that`);
-    failed += l?.failed.length ?? 0;
-  }
-  for (const p of problems.slice(0, 12)) lines.push(`Not done: ${p}.`);
+  if (p.files.length) lines.push(`Files: ${p.files.slice(0, 20).join(", ")}${p.files.length > 20 ? ` and ${p.files.length - 20} more` : ""}.`);
+  for (const b of p.bad) lines.push(`Not right, so left as it was: ${b}`);
+  if (p.failed > p.bad.length) lines.push(`and ${p.failed - p.bad.length} more like that`);
+  for (const x of [...problems].slice(0, 12)) lines.push(`Not done: ${x}.`);
   // Known to every language now, those that were done before this call too.
-  const todo = after(good.map((o) => o.c), fresh, work.map((x) => x.tag), paths);
+  const todo = after(good.map((o) => o.c), p.fresh, tags, paths);
   const say = [
-    written ? `Translated ${plural(written, "string")} into ${plural(work.filter((x) => x.words).length, "language")}: staged, not committed. Each keeps its placeholders, tags and counted forms.` : left || failed || problems.length || later.length ? "Nothing was translated." : "Nothing was missing: every string has its translation.",
-    ...(res.stopped ? [STOPS[res.stopped]] : cutShort ? [STOPS.time] : []),
-    ...(failed ? [`${plural(failed, "string")} did not pass and ${failed === 1 ? "is" : "are"} left out, so the app falls back for ${failed === 1 ? "it" : "them"}: say so in your summary, or call translate again with those keys.`] : []),
-    ...(later.length ? [`No room in this change for ${later.map((t) => `${nameOf(t)} (${t})`).join(", ")}: one change holds ${Math.floor(STAGED_BYTES_MAX / 1024)} KB of edits. Finish with what is here and say those come next, in a change of their own.`] : []),
+    written ? `Translated ${plural(written, "string")} into ${plural(Object.keys(p.words).length, "language")}: ${p.layers ? "on the job's branch, to be checked with the rest when you are done" : "staged, not committed"}. Each keeps its placeholders, tags and counted forms.`
+      : left || waiting.length || p.failed || problems.size ? "Nothing was translated." : "Nothing was missing: every string has its translation.",
+    ...(stopped ? [STOPS[stopped]] : []),
+    ...(p.failed ? [`${plural(p.failed, "string")} did not pass and ${p.failed === 1 ? "is" : "are"} left out, so the app falls back for ${p.failed === 1 ? "it" : "them"}: say so in your summary, or call translate again with those keys.`] : []),
     ...(todo.length ? [`Still yours:\n${todo.map((t) => `- ${t}`).join("\n")}`] : []),
   ].join(" ");
-  return { ok: written > 0 || (!left && !failed && !problems.length && !later.length), content: say, data: lines.join("\n"), files };
+  return { ok: written > 0 || (!left && !waiting.length && !p.failed && !problems.size), content: say, data: lines.join("\n") };
 }
 
 /** Strings from the call itself, translated and handed back. */
@@ -333,7 +413,7 @@ async function loose(host: LocalizeHost, given: Record<string, unknown>, tags: r
   if (!items.length) return no('texts is needed as {"key": "the text"}, with a counted text as {"one": "…", "other": "…"}.');
   if (items.length * tags.length > TEXTS_MAX) return no(`At most ${TEXTS_MAX} translations come back in one call (strings times languages), and this asks for ${items.length * tags.length}. Send fewer at a time.`);
   const about = await host.about().catch(() => undefined);
-  const r = await translate(host.model, { from, jobs: tags.map((tag) => ({ tag, items, known: [] })), ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + ASK_MS, now: host.now });
+  const r = await translate(host.model, { from, jobs: tags.map((tag) => ({ tag, items, known: [] })), ...(about ? { about } : {}), ...(style ? { style } : {}), ...(host.beat ? { beat: host.beat } : {}), until: host.now() + SLICE_MS, now: host.now });
   const failed = r.languages.flatMap((l) => l.failed.map((f) => `${l.tag} ${f.item.key}: ${f.why}`));
   const any = r.languages.some((l) => l.done.size);
   return {

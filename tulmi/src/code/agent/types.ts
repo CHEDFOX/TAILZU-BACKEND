@@ -25,6 +25,7 @@
  * A phase is entered, worked and left; the state says which, and what was decided
  * on the way. Nothing in this file reaches a network or a store.
  */
+import type { Progress } from "../localize/tool.js";
 import type { FloorFinding } from "./floor.js";
 import type { ProbeResult } from "./probe.js";
 import type { Fingerprint } from "./sameness.js";
@@ -75,8 +76,8 @@ export const FREEFORM_TEST_STEPS = 4;
 export const FREEFORM_AFTER_ANSWER_STEPS = 4;
 
 /** The most steps a free-form job may take as it stands: the cap, and a few more for each fix round and for the test round. */
-export function freeformStepCap(w: { fixRounds: number; testAsked?: boolean }): number {
-  return FREEFORM_STEPS_MAX + FREEFORM_FIX_STEPS * w.fixRounds + (w.testAsked ? FREEFORM_TEST_STEPS : 0);
+export function freeformStepCap(w: { fixRounds: number; testAsked?: boolean; layerFrom?: number }): number {
+  return (w.layerFrom ?? 0) + FREEFORM_STEPS_MAX + FREEFORM_FIX_STEPS * w.fixRounds + (w.testAsked ? FREEFORM_TEST_STEPS : 0);
 }
 /**
  * The default mode of a new job when neither the job, the project nor CODE_JOB_MODE says: FREE-FORM. The first paid reality run (e2e/REALITY.md, 2026-10-28)
@@ -501,6 +502,10 @@ export interface AgentState {
   /** The branch's head before this job's first commit, and every path its commits touched: what a rewind after the commit undoes (with a new commit, never a rewrite). */
   baseSha?: string;
   committedPaths?: string[];
+  /** A localize job's commits on the way (agent/layers.ts), each with the step it was made at; the one being made, found again after a crash; and whether the checks have yet to see one. */
+  layers?: Array<{ sha: string; step: number }>;
+  layer?: { base: string };
+  unchecked?: boolean;
   /** Times the person rewound the job, and how. */
   rewinds?: Array<{ to: number; at: number; kind: "restored" | "reverted"; sha?: string }>;
   plan?: ChangePlan;
@@ -558,6 +563,11 @@ export interface AgentState {
     roundStartPaise?: number;
     roundStartedAt?: number;
     finished?: boolean;
+    /** What is staged is being checked and committed as a layer, and the work goes on after it; and the step the present layer began at (agent/layers.ts). */
+    layering?: boolean;
+    layerFrom?: number;
+    /** How far the localize call under way has got: a call picked up again goes on from it. */
+    localize?: { call: string; progress: Progress };
     doneSummary?: string;
     /** What it finished, in its own short words for the X0 widget (done{short}, 40 characters at most). */
     doneResult?: string;

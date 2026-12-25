@@ -799,6 +799,8 @@ export class FakeGithub {
       if (b) {
         const text = git.blobs.get(b)!;
         if (text.startsWith(BINARY_BLOB)) return this.reply(200, { type: "file", path, size: Buffer.from(text.slice(BINARY_BLOB.length), "base64").length, encoding: "base64", content: text.slice(BINARY_BLOB.length), sha: b });
+        // GitHub names a file over 1 MB and leaves its text out.
+        if (Buffer.byteLength(text) > 1024 * 1024) return this.reply(200, { type: "file", path, size: Buffer.byteLength(text), encoding: "none", content: "", sha: b });
         return this.reply(200, { type: "file", path, size: Buffer.byteLength(text), encoding: "base64", content: Buffer.from(text).toString("base64"), sha: b });
       }
       const dir = [...tree.keys()].filter((k) => k.startsWith(path + "/"));
@@ -808,11 +810,17 @@ export class FakeGithub {
       const commit = git.commits.get(r[1]!);
       return commit ? this.reply(200, { sha: r[1], tree: { sha: commit.tree }, parents: commit.parents.map((s) => ({ sha: s })) }) : this.reply(404, { message: "Not Found" });
     }
+    if (c.method === "GET" && (r = wanted(/^\/git\/blobs\/([0-9a-f]+)$/))) {
+      const text = git.blobs.get(r[1]!);
+      return text === undefined ? this.reply(404, { message: "Not Found" }) : this.reply(200, { sha: r[1], size: Buffer.byteLength(text), encoding: "base64", content: Buffer.from(text).toString("base64") });
+    }
     if (c.method === "POST" && rest === "/git/blobs") {
       // Bytes, as base64. Kept as a marked string so a test can read them back (BINARY_BLOB).
       this.mustWrite(token, "contents");
       if (c.body?.encoding !== "base64" || typeof c.body?.content !== "string") return this.reply(422, { message: "Invalid request." });
-      const text = BINARY_BLOB + c.body.content;
+      const bytes = Buffer.from(c.body.content, "base64");
+      // Text too big to go in a tree is a blob too: it reads back as the text it is.
+      const text = bytes.length > 1024 * 1024 && !bytes.includes(0) ? bytes.toString("utf8") : BINARY_BLOB + c.body.content;
       const b = sha("blob:" + text);
       git.blobs.set(b, text);
       return this.reply(201, { sha: b });

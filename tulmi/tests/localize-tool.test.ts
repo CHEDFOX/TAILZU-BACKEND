@@ -2,34 +2,42 @@
 import { describe, expect, it } from "vitest";
 import { fakeCall } from "./work-fixtures.js";
 import { isLocalizing, localizeBrief } from "../src/code/localize/brief.js";
-import { localize, type LocalizeHost } from "../src/code/localize/tool.js";
+import { localize as call, newProgress, type LocalizeHost, type Progress } from "../src/code/localize/tool.js";
 import { BATCH_ITEMS } from "../src/code/localize/translate.js";
-import { Refused } from "../src/code/agent/changeset.js";
 import type { StoredText } from "../src/code/project/types.js";
+
+/** One call of the tool: from its beginning, or going on from how far it had got. */
+const localize = (host: LocalizeHost, a: Record<string, unknown>, progress: Progress = newProgress()) => call({ ...host, progress }, a);
 
 type Row = { n: number; key: string; text?: string; forms?: Record<string, string>; wrong?: string; before?: unknown; about?: string };
 const rowsOf = (user: string): Row[] => user.split("\n").filter((l) => l.startsWith('{"n":')).map((l) => JSON.parse(l) as Row);
 const into = (user: string): string => /Into: .* \(([\w-]+)\)/.exec(user)![1]!;
 /** Every word in the language's own letters, everything else as it was. */
-const LETTERS: Record<string, string> = { hi: "क", ru: "ж", ar: "م", es: "ñ", fr: "é", ja: "あ" };
+const LETTERS: Record<string, string> = { de: "ß", hi: "क", ru: "ж", ar: "م", es: "ñ", fr: "é", ja: "あ" };
 const say = (text: string, tag: string) => text.replace(/(\{\{[^}]*\}\}|<[^>]*>|%\S+)|\p{L}+/gu, (w, keep?: string) => keep ?? LETTERS[tag]!.repeat(Math.min(3, w.length)));
 const FORMS: Record<string, string[]> = { ru: ["one", "few", "many", "other"], ja: ["other"], ar: ["zero", "one", "two", "few", "many", "other"] };
 const good = (user: string) => ({
   items: rowsOf(user).map((r) => (r.forms ? { n: r.n, forms: Object.fromEntries((FORMS[into(user)] ?? ["one", "other"]).map((f) => [f, say(r.forms!.other!, into(user))])) } : { n: r.n, text: say(r.text!, into(user)) })),
 });
 
-function rig(files: Record<string, string>, o: { texts?: StoredText[]; deps?: string[]; staged?: Record<string, string>; now?: () => number; refuse?: string } = {}) {
+function rig(files: Record<string, string>, o: { texts?: StoredText[]; deps?: string[]; staged?: Record<string, string>; now?: () => number; refuse?: string; layers?: boolean; pause?: () => void; broke?: () => never } = {}) {
+  const puts: string[][] = [];
+  const pauses = { n: 0 };
   const staged = new Map(Object.entries(o.staged ?? {}));
   const model = fakeCall().on("localize", (_i, s) => good(s.user)).on("localize.again", (_i, s) => good(s.user));
   const read = async (p: string) => staged.get(p) ?? files[p] ?? null;
   const host: LocalizeHost = {
-    paths: async () => [...new Set([...Object.keys(files), ...staged.keys()])], read, branch: async (p) => files[p] ?? null,
-    stage: async (p, t) => { if (p === o.refuse) throw new Refused(`${p} is not yours.`); staged.set(p, t); },
-    staged: () => new Map([...staged].map(([p, t]) => [p, Buffer.byteLength(t)])),
+    paths: async () => [...new Set([...Object.keys(files), ...staged.keys()])], read, before: async (p) => files[p] ?? null,
+    put: async (list) => {
+      puts.push(list.map((f) => f.path));
+      for (const f of list) if (f.path !== o.refuse) staged.set(f.path, f.text);
+      return { refused: list.filter((f) => f.path === o.refuse).map((f) => ({ path: f.path, why: `${f.path} is not yours.` })), committed: o.layers === true };
+    },
+    changed: () => new Set(staged.keys()), progress: newProgress(), pause: async () => { pauses.n += 1; o.pause?.(); }, ...(o.broke ? { broke: o.broke } : {}),
     texts: async () => o.texts ?? [], deps: async () => o.deps ?? [], about: async () => "A shop for plants.",
     model: { call: model.call, userId: "u1", jobId: "j1", budget: "job" }, now: o.now ?? (() => 0),
   };
-  return { host, staged, model, json: (p: string) => JSON.parse(staged.get(p)!) as Record<string, unknown> };
+  return { host, staged, model, puts, pauses, json: (p: string) => JSON.parse(staged.get(p)!) as Record<string, unknown> };
 }
 const EN = JSON.stringify({ title: "Settings", home: { hello: "Hello, {{name}}", again: "Welcome back to the shop" }, items_one: "{{count}} item", items_other: "{{count}} items", size: "12px" }, null, 2);
 
@@ -118,23 +126,45 @@ describe("translate", () => {
     r.model.down = true;
     expect((await localize(r.host, { action: "translate", languages: ["es"] })).content).toContain("No model answered");
   });
-  it("stops in time and goes on when called again", async () => {
+  it("goes on slice after slice until nothing is missing, and saves between them", async () => {
+    const en = Object.fromEntries(Array.from({ length: BATCH_ITEMS * 3 }, (_, i) => [`k${i}`, `Sentence number ${i} of the app`]));
     let t = 0;
-    const en = Object.fromEntries(Array.from({ length: BATCH_ITEMS + 5 }, (_x, i) => [`k${i}`, `Open the cart number ${i} now`]));
-    const r = rig({ "locales/en.json": JSON.stringify(en) }, { now: () => { t += 150_000; return t; } });
-    const first = await localize(r.host, { action: "translate", languages: ["es"] });
-    expect(first.content).toContain("call translate again");
-    expect(Object.keys(r.json("locales/es.json"))).toHaveLength(BATCH_ITEMS);
-    t = 0;
-    await localize(r.host, { action: "translate", languages: ["es"] });
-    expect(Object.keys(r.json("locales/es.json"))).toHaveLength(BATCH_ITEMS + 5);
+    const r = rig({ "locales/en.json": JSON.stringify(en) }, { now: () => (t += 70_000) });
+    const out = await localize(r.host, { action: "translate", languages: ["es", "fr"] });
+    expect(out.content).toContain(`Translated ${BATCH_ITEMS * 6} strings into 2 languages`);
+    expect(Object.keys(r.json("locales/es.json"))).toHaveLength(BATCH_ITEMS * 3);
+    expect(Object.keys(r.json("locales/fr.json"))).toHaveLength(BATCH_ITEMS * 3);
+    expect(r.puts.length).toBeGreaterThan(1);
+    expect(r.pauses.n).toBeGreaterThan(0);
+    // Every string once a language, whatever the number of slices.
+    expect(r.model.calls.flatMap((c) => rowsOf(c.user))).toHaveLength(BATCH_ITEMS * 6);
   });
-  it("does not start a language there is no room for", async () => {
-    const en = Object.fromEntries(Array.from({ length: 900 }, (_x, i) => [`k${i}`, `A long line of help number ${i} ${"about the plants we sell ".repeat(3)}`]));
-    const r = rig({ "locales/en.json": JSON.stringify(en) });
-    const out = await localize(r.host, { action: "translate", languages: ["es", "fr", "hi"] });
-    expect(out.content).toContain("No room in this change for Hindi (hi)");
-    expect(r.model.calls.some((c) => c.tier === "indic")).toBe(false);
+  it("is picked up where it was when it is stopped between two slices, a second go at everything too", async () => {
+    const en = (d: string) => Object.fromEntries(Array.from({ length: BATCH_ITEMS * 3 }, (_, i) => [`k${i}`, `Sentence number ${i} of the ${d} app`]));
+    for (const redo of [false, true]) {
+      const files = Object.fromEntries(["a", "b", "c"].map((d) => [`${d}/locales/en.json`, JSON.stringify(en(d))]));
+      let t = 0;
+      let stop = true;
+      const r = rig(files, { now: () => (t += 70_000), pause: () => { if (stop) throw new Error("the lights went out"); } });
+      const ask = { action: "translate", languages: ["es", "fr", "de"], ...(redo ? { redo: true, style: "formal" } : {}) };
+      const progress = newProgress();
+      await expect(localize(r.host, ask, progress)).rejects.toThrow("lights");
+      stop = false;
+      const kept = structuredClone(progress);
+      const before = r.model.calls.length;
+      const out = await localize(r.host, ask, kept);
+      expect(out.ok).toBe(true);
+      expect(before).toBeGreaterThan(0);
+      for (const d of ["a", "b", "c"]) for (const l of ["es", "fr", "de"]) expect(Object.keys(r.json(`${d}/locales/${l}.json`))).toHaveLength(BATCH_ITEMS * 3);
+      if (redo) for (const k of progress.done.filter((x) => x.includes("\t"))) expect(kept.done).toContain(k);
+      else expect(r.model.calls.flatMap((c) => rowsOf(c.user))).toHaveLength(BATCH_ITEMS * 27);
+    }
+  });
+  it("ends when the models stop answering, instead of asking for ever", async () => {
+    const r = rig({ "locales/en.json": EN }, { now: (() => { let t = 0; return () => (t += 300_000); })() });
+    const out = await localize(r.host, { action: "translate", languages: ["es"] });
+    expect(out.ok).toBe(false);
+    expect(out.content).toContain("Nothing was translated");
   });
   it("only the keys and files asked for, and again only when told", async () => {
     const r = rig({ "locales/en.json": EN, "locales/es.json": "{}", "admin/i18n/en.json": '{"x":"Admin words"}' });

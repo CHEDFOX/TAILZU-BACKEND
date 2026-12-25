@@ -2,10 +2,11 @@
 
 ## 25 Dec: /LOCALIZE, A PROJECT PUT INTO OTHER LANGUAGES BY XODE, SERVER ONLY (the terminal needs a new `xode`)
 
-`/localize Hindi, Spanish` in a project's Xode chat makes the plan; the yes starts the job (docs/localize.md). Not yet tried with real
-models. No migration.
+`/localize Hindi, Spanish` in a project's Xode chat makes the plan; the yes starts the job, which does the whole project in one go, in
+parts on its branch (docs/localize.md). Not yet tried with real models. No migration.
 
-Holds: `tulmi/src/code/localize/`, `code/flow/localizePlan.ts`, `routes/bots/botsXode.ts`, `code/agent/{tools,context,mask,run}.ts`,
+Holds: `tulmi/src/code/localize/`, `code/flow/localizePlan.ts`, `routes/bots/botsXode.ts`, `code/agent/{layers,tools,context,mask,run,phases,
+loop,report,changeset}.ts` (and a few lines in `types.ts` and `orchestrator.ts`, held below), `code/{github,projects,policy}.ts`,
 `code/project/{index,store}.ts`, `principles/roles.ts`, tests localize-*. Remove this item when it lands.
 
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)

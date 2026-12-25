@@ -45,7 +45,7 @@ export const LocalizeReply = z.object({
 
 export const BATCH_ITEMS = 60;
 const BATCH_CHARS = 3500;
-const AT_ONCE = 6;
+const AT_ONCE = 10;
 const TERMS_MAX = 40;
 
 const wordsIn = (s: string): string[] => s.toLowerCase().match(/\p{L}[\p{L}\p{M}'’]+/gu) ?? [];

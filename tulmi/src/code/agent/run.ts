@@ -35,8 +35,12 @@ import { WorkLog, type ModelCtx } from "../work/index.js";
 import type { AgentDeps } from "./deps.js";
 import type { RunControl, RunOutcome, RunSpec } from "./runner.js";
 import { OwnedPaths, type PathGuard } from "../team/guard.js";
+import { commitTranslations } from "./layers.js";
 import { Tools } from "./tools.js";
 import type { AgentState, WaitFor } from "./types.js";
+
+/** A localize call gives way after this long where an advance has to be short (a Workflow step ends at 15 minutes, and one slice more may take four). */
+const CALL_MS_PER_ADVANCE = 5 * 60_000;
 
 export class LostClaim extends Error {
   constructor() {
@@ -165,6 +169,11 @@ export class Run {
       now: d.now, signal: this.signal, ...(d.findResources ? { findResources: d.findResources } : {}),
       ...(files ? { files } : {}), ...(live?.progress ? { progress: (ev) => this.progress(ev) } : {}),
       owns: () => this.guard(), model: () => this.model(), renew: () => this.renew(),
+      layer: (list, say) => commitTranslations(this, list, say), broke: () => { throw new BudgetStop(0); },
+      pause: async (startedAt) => {
+        await this.save();
+        if (this.env.turnsPerAdvance !== undefined && this.now() - startedAt > CALL_MS_PER_ADVANCE) throw new Yield();
+      },
     });
     const seen = (await this.log.entries().catch(() => [])).flatMap((e) => (typeof e.data?.callId === "string" ? [`${e.data.callId}:${e.kind}`] : []));
     this.tools.seedLogged(seen);

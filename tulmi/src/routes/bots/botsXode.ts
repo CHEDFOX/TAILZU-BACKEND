@@ -25,7 +25,9 @@ import { CodeChat } from "../../code/chat/index.js";
 import { threadStore, type ChatThread, type ThreadStore } from "../../code/chat/threads.js";
 import { gateOf, type BrainLike, type Gate } from "../../code/flow/gate.js";
 import { keepPlan, openingPlan, planTask, PlanUnavailable, type ProjectPlan } from "../../code/flow/plan.js";
-import { localizeAsk, localizePlan, lookFor, type Seen } from "../../code/flow/localizePlan.js";
+import { getConfig } from "../../config.js";
+import { isLocalizing } from "../../code/localize/brief.js";
+import { localizeAsk, localizePlan, lookFor, planBudget, type Seen } from "../../code/flow/localizePlan.js";
 import { approvedNote, jobNote, triage } from "../../code/flow/triage.js";
 import type { OwnerAnswers, ProjectBook } from "../../code/project/book.js";
 import { bookForPlan } from "../../code/project/book.js";
@@ -46,7 +48,7 @@ const bodyOf = (b: unknown): Record<string, unknown> => (b && typeof b === "obje
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 interface BrainView extends BrainLike { owner?: OwnerAnswers }
-interface JobView { job: { id: string; projectId: string; branch: string; task: string; state: string }; agent?: { phase?: string; waiting?: { kind?: string } | null; doing?: string } }
+interface JobView { job: { id: string; projectId: string; branch: string; task: string; state: string; budgetPaise: number }; agent?: { phase?: string; waiting?: { kind?: string } | null; doing?: string } }
 const ENDED = new Set(["done", "failed", "cancelled"]);
 /** Words that ask to see it first: a mockup, a design, how it will look. */
 export const MOCKUP_ASK = /\b(mock[\s-]?ups?|wire[\s-]?frames?|designs?|sketch|prototype|how (?:it|this|that) (?:will |would )?looks?|show me (?:how|what) it)\b/i;
@@ -113,8 +115,8 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     try {
       const brain = await code.brain!.open(userId, projectId);
       const d = { store: code.store, github: code.github!, approvals: code.approvals, oauth: code.oauth };
-      const tree = async () => (await (await workspace(d, userId, projectId, (await ownProject(d, userId, projectId)).defaultBranch)).tree()).entries.filter((e) => e.type !== "tree").map((e) => e.path);
-      const [paths, texts] = await Promise.all([tree().catch(() => brain.paths(20_000)), brain.texts(20_000)]);
+      const tree = async () => (await (await workspace(d, userId, projectId, (await ownProject(d, userId, projectId)).defaultBranch)).tree()).entries.filter((e) => e.type !== "tree").map((e) => ({ path: e.path, ...(e.size !== undefined ? { size: e.size } : {}) }));
+      const [paths, texts] = await Promise.all([tree().catch(() => brain.paths(20_000) as Promise<Array<string | { path: string; size?: number }>>), brain.texts(20_000)]);
       return lookFor(paths, texts);
     } catch { return null; }
   };
@@ -234,25 +236,30 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       if (plan.status !== "proposed") return reply.send({ plan, job: await jobOf(req, plan.jobId) });
       const owner = (await gateFor(req, id)).owner;
       const running = await jobOf(req, plan.jobId);
+      // The project's own cap on a job's spend, when one is set (a store that can't be read is no cap: the job's default holds). A project to translate is
+      // done whole on this one yes, so where there is no cap its job may spend what its size needs (localizePlan.ts).
+      const cap = await Promise.resolve().then(() => codeRulesStore().cap(s.user.id, id)).catch(() => null);
+      const seen = !cap && isLocalizing(plan.goal) ? await look(s.code, s.user.id, id) : null;
+      const budget = cap ?? (seen ? planBudget(plan.goal, seen, getConfig().CODE_JOB_DEFAULT_BUDGET_PAISE) : undefined);
       let jobId: string;
       if (running && !ENDED.has(running.job.state)) {
         // A change agreed while the work goes on: the job is told its new plan, and carries on from it.
         await inner(req, "POST", `/v1/code/jobs/${running.job.id}/message`, { text: approvedNote(plan) });
+        const more = budget ? budget - running.job.budgetPaise : 0;
+        if (more > 0) await inner(req, "POST", `/v1/code/jobs/${running.job.id}/budget`, { addPaise: more });
         jobId = running.job.id;
       } else {
         const task = planTask(plan, { ...(owner?.keep ? { keep: owner.keep } : {}) });
-        // The project's own cap on a job's spend, when one is set (a store that can't be read is no cap: the job's default holds).
-        const cap = await Promise.resolve().then(() => codeRulesStore().cap(s.user.id, id)).catch(() => null);
         if (plan.mockup) {
           // A plan with its mockup: built from the design (in the project's look, checked against it), and told the plan it serves.
-          const built = await inner<{ job: { id: string; branch: string } }>(req, "POST", `/v1/artifacts/${plan.mockup}/build`, { projectId: id, ...(cap ? { budgetPaise: cap } : {}) });
+          const built = await inner<{ job: { id: string; branch: string } }>(req, "POST", `/v1/artifacts/${plan.mockup}/build`, { projectId: id, ...(budget ? { budgetPaise: budget } : {}) });
           jobId = built.job.id;
           await inner(req, "POST", `/v1/code/jobs/${jobId}/message`, { text: task }).catch(() => undefined);
           t!.jobs = [...(t!.jobs ?? []), { id: jobId, branch: built.job.branch, at: now() }].slice(-3);
         } else {
           const branch = (await inner<{ branch: string }>(req, "POST", `/v1/code/projects/${id}/branches`, { task: plan.goal })).branch;
           // The plan was approved here: the job does not stop to ask for it again.
-          const made = await inner<{ job: { id: string } }>(req, "POST", "/v1/code/jobs", { projectId: id, branch, task, planFirst: false, ...(cap ? { budgetPaise: cap } : {}) });
+          const made = await inner<{ job: { id: string } }>(req, "POST", "/v1/code/jobs", { projectId: id, branch, task, planFirst: false, ...(budget ? { budgetPaise: budget } : {}) });
           jobId = made.job.id;
           t!.jobs = [...(t!.jobs ?? []), { id: jobId, branch, at: now() }].slice(-3);
         }

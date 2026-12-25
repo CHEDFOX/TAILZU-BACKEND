@@ -1,6 +1,7 @@
 process.env.OPENROUTER_API_KEY ??= "k";
 process.env.OPENAI_API_KEY ??= "k";
 process.env.GROQ_API_KEY ??= "k";
+process.env.DEV_SKIP_AUTH ??= "true";
 process.env.NODE_ENV = "test";
 import Fastify, { type FastifyInstance } from "fastify";
 import { describe, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ import { MemoryThreadStore } from "../src/code/chat/threads.js";
 import { gateOf, visionOf } from "../src/code/flow/gate.js";
 import { keepPlan, openingPlan, planTask, type ProjectPlan } from "../src/code/flow/plan.js";
 import { isLocalizing } from "../src/code/localize/brief.js";
-import { localizePlan } from "../src/code/flow/localizePlan.js";
+import { budgetFor, localizePlan, lookFor } from "../src/code/flow/localizePlan.js";
 import { approvedNote, jobNote, replyLanguage, triage } from "../src/code/flow/triage.js";
 import type { StoredText } from "../src/code/project/types.js";
 import { fakeCall } from "./work-fixtures.js";
@@ -75,6 +76,22 @@ describe("the plan", () => {
     expect(t.split("\n")[0]).toBe("Add a results page for students");
     expect(t).toContain("1. Add a results route");
     expect(t).toContain("Must not change: The login page");
+  });
+});
+
+describe("what a localize job may spend", () => {
+  const seen = lookFor([{ path: "locales/en.json", size: 200_000 }, { path: "locales/fr.json", size: 150_000 }], []);
+  it("grows with the words and the languages, counts what is there already, and has a ceiling", () => {
+    const [fr, hi, both] = [["fr"], ["hi"], ["fr", "hi"]].map((t) => budgetFor(seen, t, 3000));
+    expect(fr!).toBeGreaterThan(3000);
+    expect(hi!).toBeGreaterThan(fr!);
+    expect(both!).toBeGreaterThan(hi!);
+    expect(budgetFor(lookFor([{ path: "locales/en.json", size: 9_000_000 }], []), ["es", "fr", "hi", "de"], 3000)).toBe(300_000);
+  });
+  it("is told of before the yes when it is a big one", () => {
+    const say = (languages: string[]) => (localizePlan(PLAN, { languages, rest: "" }, seen) as { say: string }).say;
+    expect(say(["hi", "es", "de", "it"])).toContain("This is a big one");
+    expect(say(["fr"])).not.toContain("big one");
   });
 });
 
@@ -146,7 +163,7 @@ describe("judging a message sent during the work", () => {
 
 // ------------------------------------------------------------------ the routes, end to end, over stand-ins for the routes they build on
 
-interface Rig { app: FastifyInstance; f: ReturnType<typeof fakeCall>; threads: MemoryThreadStore; brain: { status: string; pct: number; owner: Record<string, unknown> | null }; jobs: Array<{ id: string; task: string; planFirst: unknown; messages: string[]; state: string }>; asks: Array<Record<string, unknown>>; builds: string[] }
+interface Rig { app: FastifyInstance; f: ReturnType<typeof fakeCall>; threads: MemoryThreadStore; brain: { status: string; pct: number; owner: Record<string, unknown> | null }; jobs: Array<{ id: string; budgetPaise?: number; task: string; planFirst: unknown; messages: string[]; state: string }>; asks: Array<Record<string, unknown>>; builds: string[] }
 
 async function rig(brain?: { paths: string[]; texts: StoredText[] }): Promise<Rig> {
   const app = Fastify();
@@ -158,7 +175,7 @@ async function rig(brain?: { paths: string[]; texts: StoredText[] }): Promise<Ri
   app.get(`/v1/code/projects/:id/book`, async (_q, reply) => (r.brain.status === "ready" ? { book: { version: 1, project: "school-site", commit: "c", builtAt: 1, facts: [], gaps: [], questions: [] } } : reply.code(409).send({ code: "brain_not_ready" })));
   app.post(`/v1/code/projects/:id/book`, async (q) => { r.brain.owner = { ...(r.brain.owner ?? {}), ...((q.body as { answers: Record<string, unknown> }).answers), at: 1 }; return { ok: true }; });
   app.post(`/v1/code/projects/:id/branches`, async () => ({ branch: "x0/results-page" }));
-  app.post("/v1/code/jobs", async (q) => { const b = q.body as { task: string; planFirst: unknown }; r.jobs.push({ id: JOB, task: b.task, planFirst: b.planFirst, messages: [], state: "running" }); return { job: { id: JOB } }; });
+  app.post("/v1/code/jobs", async (q) => { const b = q.body as { task: string; planFirst: unknown; budgetPaise?: number }; r.jobs.push({ id: JOB, task: b.task, ...(b.budgetPaise !== undefined ? { budgetPaise: b.budgetPaise } : {}), planFirst: b.planFirst, messages: [], state: "running" }); return { job: { id: JOB } }; });
   app.get(`/v1/code/jobs/:id`, async () => ({ job: { id: JOB, projectId: PROJECT, branch: "x0/results-page", task: r.jobs[0]?.task ?? "", state: r.jobs[0]?.state ?? "running" }, agent: { phase: "work" } }));
   app.post(`/v1/code/jobs/:id/message`, async (q) => { r.jobs[0]!.messages.push((q.body as { text: string }).text); return { ok: true }; });
   app.post("/v1/ask", async (q) => {
@@ -297,6 +314,11 @@ describe("the flow's routes", () => {
     await post(s.app, `${F}/approve`, { thread: THREAD, v: 2 });
     expect(isLocalizing(s.jobs[0]!.task)).toBe(true);
     expect(s.jobs[0]!.task).toContain("informal");
+    // One yes is for all of it: the job may spend what its size needs, and any other job what jobs do.
+    expect(s.jobs[0]!.budgetPaise).toBeGreaterThan(3000);
+    const plain = await opened();
+    await post(plain.app, `${F}/approve`, { thread: THREAD, v: 1 });
+    expect(plain.jobs[0]!.budgetPaise).toBeUndefined();
   });
   it("/localize alone brings what is there up to date, or asks which languages, and an ordinary message is not taken for it", async () => {
     const s = await opened({ paths: ["src/locales/en.json", "src/locales/fr.json"], texts: [] });

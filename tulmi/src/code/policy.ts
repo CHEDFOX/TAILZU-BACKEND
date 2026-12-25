@@ -90,7 +90,7 @@
 import { createHash } from "node:crypto";
 import { ConnectorError } from "../connectors/state.js";
 import type { Approval, ApprovalBook } from "./approvals.js";
-import { FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "./github.js";
+import { FILE_MAX_BYTES, LARGE_FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "./github.js";
 import { gitleaksKinds } from "./secrets/gitleaks.js";
 import { SHADOW_PREFIX, isExactShadowSet, isReservedPath, isShadowBranch } from "./shadow.js";
 import type { CodeGrant, CodeProject, CodeStore, NewCodeGrant } from "./store.js";
@@ -369,7 +369,7 @@ export function scanForSecrets(files: readonly CommitFile[], opts: { gitleaks?: 
   for (const f of files) {
     if (!f || typeof f.path !== "string" || f.delete === true || f.content === null || typeof f.content !== "string") continue;
     // A file over the size a commit may carry is refused before it is written (github.ts commitTreeEntries): not worth reading.
-    if (f.content.length > FILE_MAX_BYTES) continue;
+    if (f.content.length > (f.large ? LARGE_FILE_MAX_BYTES : FILE_MAX_BYTES)) continue;
     const kinds = new Set<string>();
     if (isEnvFile(f.path)) kinds.add("an .env file");
     for (const { kind, re } of FIXED) if (re.test(f.content)) kinds.add(kind);
