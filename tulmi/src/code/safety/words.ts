@@ -51,6 +51,20 @@ export const PUBLIC_WARNING = "This repository is public. The change can be read
 /** An older check, beside the way to start one. */
 export const olderWords = (when: string, open: number): string => `Checked ${when}, ${open ? `${num(open)} still open` : "nothing left open"}`;
 
+// ---------------------------------------------------- outside the code
+
+/** What only the person can do, the same for every project. Nothing here was looked at, and the page says that first. */
+export const OUTSIDE = "Outside the code";
+export const OUTSIDE_NOTE = "I can't see these, so I don't know if they are done. They stop what no check of the code can.";
+export const OUTSIDE_LIST: ReadonlyArray<{ what: string; how: string }> = [
+  { what: "Turn on two-step sign-in", how: "For GitHub, your host, your database and your email. A stolen password is then not enough." },
+  { what: "Take away what nobody uses", how: "People who left, old keys, old servers. Give each key only what it needs." },
+  { what: "Keep a backup somewhere else", how: "And bring it back once, to see that it works." },
+  { what: "Turn on GitHub's alerts for packages", how: "A package that is fine today can have a known hole tomorrow." },
+  { what: "Check again after big changes", how: "This check is of one version of the code." },
+  { what: "Ask a person who tests security", how: "Before it holds other people's money or private data." },
+];
+
 // ------------------------------------------------------------- at work
 
 export const STEPS = ["Read the project", "Work out who can reach what", "Look for ways in", "Try to prove myself wrong", "Write it up"] as const;

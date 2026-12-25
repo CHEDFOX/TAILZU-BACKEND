@@ -146,6 +146,14 @@ function notCovered(p: SafetyPage): Node[] {
   ], { gap: 8 })];
 }
 
+/** What no check of the code can see to. Nothing to tick: nobody here knows whether it was done. */
+const outside = (): Node => col([
+  sectionLabel(W.OUTSIDE), small(W.OUTSIDE_NOTE),
+  col(W.OUTSIDE_LIST.map((x) => col([
+    text(x.what, { size: 14, weight: 600, lineHeight: 19 }), text(x.how, { size: 13, color: C.grey70, lineHeight: 18 }),
+  ], { gap: 2 })), { gap: 14, backgroundColor: C.surface, borderRadius: 18, padding: 16 }),
+], { gap: 8 });
+
 /** What a yes on this page is for: anything ticked. */
 const anyOf = (nos: number[]): Condition => ({ any: nos.map((n) => ({ truthy: `picks.${n}` })) }) as Condition;
 const noneOf = (nos: number[]): Condition => ({ all: nos.map((n) => ({ falsy: `picks.${n}` })) }) as Condition;
@@ -196,6 +204,7 @@ function resultPage(ctx: BotsCtx, p: SafetyPage, team: boolean): ScreenResponse 
       ...notCovered(p),
       ...(p.aside.length ? [col([sectionLabel("Looked at and set aside"), cardOf(p.aside.slice(0, ROWS).map((r) => findingRow(p, r, false))),
         ...(p.aside.length > ROWS ? [small(`And ${(p.aside.length - ROWS).toLocaleString("en-US")} more.`)] : [])], { gap: 8 })] : []),
+      outside(),
     ] : [button(`Show the next ${Math.min(ROWS, total - from - ROWS)}`, open(SCREENS.codeSafety, { project: p.project.id, from: from + ROWS }), { kind: "secondary", size: "md" })]),
   ];
 

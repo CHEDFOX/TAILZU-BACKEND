@@ -534,6 +534,7 @@ export function linesOf(p: SafetyPage): { lines: string[]; choices: Array<{ id: 
       ...p.gaps.map((g) => `      ${g}`),
     ]),
     ...block("Looked at and set aside", tableOf(p.aside)),
+    ...block(W.OUTSIDE, [`      ${W.OUTSIDE_NOTE}`, ...W.OUTSIDE_LIST.map((x) => `      - ${x.what}. ${x.how}`)]),
     ...(p.project.isPublic && p.can.fix ? ["", W.PUBLIC_WARNING] : []),
   ];
   const best = worst(p.groups.flatMap((g) => g.rows));

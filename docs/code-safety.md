@@ -186,6 +186,8 @@ top of `botsCodeSafety.ts`. `as=lines` gives the same for a terminal.
 * **Stop works with the switch off**, for a run that is going, and nothing else does.
 * **Never in an answer**: an amount, a fingerprint, a model's name, a job's own reason.
 * **Merged** is said only when what was merged is the very commit that was checked; else "Merged, but it changed after I checked."
+* **Outside the code** ends every result, here and in a terminal: what only the person can do (two-step sign-in, old access, a backup, package alerts, a check after big
+  changes, a person who tests). It is the same for every project and has nothing to tick, for nobody here knows whether it was done (`words.ts OUTSIDE_LIST`).
 * The ways to it: the shield on a project's page, `/safety` in Xode's chat (caught before any model), `/safety` in the terminal, a safety job's own page.
 
 Every sentence is in `words.ts`. A finding's words, paths and lines are marked `verbatim`, so they are never sent to the translator or kept by it.

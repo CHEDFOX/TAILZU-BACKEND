@@ -8,6 +8,7 @@ import { resetConfigForTests } from "../src/config.js";
 import { buildBotsScreen } from "../src/experience/bots/index.js";
 import { fakeDeps, IST } from "../src/experience/bots/fixtures.js";
 import { lintTree, walk } from "../src/experience/bots/lint.js";
+import * as W from "../src/code/safety/words.js";
 import { isVerbatim } from "../src/experience/verbatim.js";
 import { PROJECT_ID, RUN_ID, SAFETY_COVER, SAFETY_ONE, SAFETY_PAGES, safetySample } from "../scripts/bots-render/samples/safety.js";
 import { CODEWORK_API, JOB_FAILED, PROJECT } from "./bots-codework-data.js";
@@ -207,5 +208,17 @@ describe("a fix whose branch changed after it was closed", () => {
     expect(posts(s.s.root!).some((a) => JSON.stringify(a).includes('"picks":"look"'))).toBe(true);
     sound(s.s.root!, client);
     expect((await main("checked", client)).all).not.toContain("Look at it again");
+  });
+});
+
+describe("what is outside the code", () => {
+  it.each(BOTH)("ends the result with what only the person can do, and never says it was looked at (%s)", async (client) => {
+    for (const state of ["many", "none", "partial", "checked"] as const) {
+      const { s, words } = await main(state, client);
+      expect(words, state).toEqual(expect.arrayContaining([W.OUTSIDE_NOTE, ...W.OUTSIDE_LIST.flatMap((x) => [x.what, x.how])]));
+      expect(words.indexOf(W.OUTSIDE_NOTE)).toBeGreaterThan(words.indexOf("What I didn't cover"));
+      sound(s.root!, state);
+    }
+    expect((await main("new", client)).words).not.toContain(W.OUTSIDE_NOTE);
   });
 });

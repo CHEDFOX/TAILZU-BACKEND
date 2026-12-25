@@ -227,6 +227,10 @@ describe("the terminal", () => {
     expect(choices.map((c) => c.id)).toEqual(["fix:1 2 3 4 5", "choose", "look", "cover", "again", "later"]);
     expect(choices[0]!.words).toBe("Fix the 5 marked fix now and fix soon");
     expect(linesOf(SAFETY_PAGES.huge).choices[0]!.words).toBe("Fix the worst 40");
+    // What only the person can do ends it, and is not there before a check has a result.
+    expect(lines[lines.length - 1]).toMatch(/^ {6}- Ask a person who tests security\./);
+    expect(lines).toContain("OUTSIDE THE CODE");
+    expect(linesOf(SAFETY_PAGES.working).lines).not.toContain("OUTSIDE THE CODE");
     expect(linesOf(SAFETY_PAGES.working).lines).toEqual(expect.arrayContaining(["  [x] Read the project", "  [>] Look for ways in", "  [ ] Write it up", "  231 of 418 files read"]));
     expect(linesOf(SAFETY_PAGES.stopped).choices.map((c) => c.words)).toContain("Carry on");
     expect(linesOf(SAFETY_PAGES.public).lines.at(-1)).toMatch(/^This repository is public\./);
