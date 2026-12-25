@@ -32,6 +32,26 @@ describe("a change to what is in the talk", () => {
     for (const w of ["cut the first 3 seconds", "add soft piano", "make it vertical", "slow it down", "keep only 0:03 to 0:08"]) expect(does(w, on("video")), w).toBe("change");
     for (const w of ["take out the vocals", "fade out at the end", "make it longer", "louder"]) expect(does(w, on("sound")), w).toBe("change");
   });
+  it("said without any of the usual words, right here only", () => {
+    const said: Record<MakeTarget["kind"], string[]> = {
+      image: ["take out the red house", "take the car out", "paint the house yellow", "get rid of the wires", "please lose the text", "tone it down", "sepia", "b&w", "wider", "16:9", "open her eyes", "fill in the sky", "the sky should be purple", "can you hide the number plate"],
+      video: ["play it backwards", "twice as fast and no sound", "2x speed", "no music", "only the first 5 seconds", "take out the first bit", "soft piano under it", "a woman says hello at the start", "freeze the last frame", "ulta chalao"],
+      sound: ["only the voice", "just the music", "no drums", "isolate the voice", "a deeper voice", "take out the noise", "like an old telephone"],
+    };
+    for (const [kind, asks] of Object.entries(said) as [MakeTarget["kind"], string[]][]) {
+      for (const w of asks) {
+        expect(does(w, on(kind)), w).toBe("change");
+        if (!/\b(?:noise|under)\b/.test(w)) expect(does(w, on(kind, { near: false })), `${w}, further back`).toBeNull();
+      }
+    }
+    for (const kind of ["image", "video", "sound"] as const) {
+      for (const w of [
+        "play it again", "play it", "take out the trash", "take the bins out", "get rid of my 5pm", "take me home", "drop me a pin", "hide my balance", "open the app", "close the door", "fill in the form", "no thanks", "no problem", "just checking", "only tomorrow",
+        "no sound on my laptop", "twice a week I go to the gym", "paint me a plan for tomorrow", "love it",
+      ]) expect(does(w, on(kind)), `${w} (${kind})`).toBeNull();
+    }
+    expect(does("put on some music", on("sound"))).toBeNull();
+  });
   it("never without something to change, never a question, never about something else", () => {
     expect(does("make it warmer")).toBeNull();
     for (const w of [
@@ -121,7 +141,9 @@ describe("a song right here", () => {
     for (const t of ["I like the chorus", "what does the chorus say?", "I love this song", "play this song", "thanks, that song is lovely", "I want to learn guitar", "I need a new guitar", "send this song to mom"]) expect(readMake(t, near), t).toBeNull();
     for (const t of ["take out the guitar", "use a female singer"]) {
       expect(readMake(t, { ...near, near: false }), t).toBeNull();
-      expect(readMake(t, { ...near, kind: "image" }), t).toBeNull();
     }
+    expect(readMake("use a female singer", { ...near, kind: "image" })).toBeNull();
+    // A picture can have a guitar in it.
+    expect(readMake("take out the guitar", { ...near, kind: "image" })?.do).toBe("change");
   });
 });

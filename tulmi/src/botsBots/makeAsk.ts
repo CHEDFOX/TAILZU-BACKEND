@@ -58,6 +58,37 @@ const FIRST = /\b(?:original|first|start|beginning)\b/i;
 const PLAIN_CHANGE = /\b(?:crop|trim|rotate|flip|mirror|straighten|upscale|sharpen|sharper|blur|blurry|brighten|brighter|darken|darker|lighten|saturate|saturated|vibrant|recolou?r|colou?ri[sz]e|retouch|warmer|cooler|vertical|horizontal|landscape|portrait|square|louder|quieter|mute|unmute|slow(?:er|\s*-?mo(?:tion)?)|slow\s+(?:it|this)\s+down|speed\s+(?:it|this)?\s*up|faster|reverse|fade|vocals?|karaoke|echo|reverb|pitch|bass|treble|black\s+and\s+white|vintage|cinematic|noir)\b|\b(?:remove|erase|replace|change|swap|clean\s+up)\b[^.?!]{0,40}\b(?:background|sky|face|hair|lighting|noise|music|voice|colou?rs?|text|logo|watermark)\b|\bcut\b[^.?!]{0,30}\b(?:seconds?|secs?|minutes?|start|end|beginning|intro|\d+:\d\d)\b|\b(?:cartoon|anime|ghibli|pixar|sketch|watercolou?r|oil\s+painting|pencil\s+drawing)\s+(?:style|version)\b|\b\d+:\d\d\b/i;
 /** Words that change the thing right here, and could mean something else further away from it. */
 const NEAR_CHANGE = /\b(?:make|turn|change|edit|fix|remove|erase|delete|replace|swap|add|put|write|cut|shorten|shorter|longer|extend|lengthen|loop|join|enlarge|bigger|smaller|zoom|resize|move|keep|start\s+(?:at|from)|end\s+(?:at|with)|less|more|without|instead|again|try|redo|give\s+(?:it|him|her|them|me))\b|\b(?:hata|nikaal|nikal|kaat|badal|laga|daal|dal|jod)\s*(?:o|do|de|dijiye|iye)?\b|\b(?:karo|kar\s*do|kar\s*de)\b/i;
+/** How an ask starts: "please", "can you", "now", "and". */
+const LEAD = String.raw`^\s*(?:(?:ok(?:ay)?|now|and|also|then|please|pls|just|can\s+you|could\s+you)[\s,]+)*`;
+/** Ways of asking for a change that name none of the words above; read only where the thing is right here. */
+const SAID_CHANGE: Record<MediaKind | "any", RegExp> = {
+  any: new RegExp([
+    String.raw`${LEAD}(?:take\s+(?:out|off|away)|get\s+rid\s+of|lose|drop|hide)\s+(?:the|that|this|those|these|his|her|their|all)\b`,
+    String.raw`${LEAD}take\s+(?:the|that|this|those|these|his|her|their)\s+(?:\S+\s+){1,3}(?:out|off|away)\b`,
+    String.raw`${LEAD}tone\s+(?:it|this|that|the\s+\S+)\s+down\b`,
+    String.raw`\bshould\s+(?:be|look|sound)\b`,
+  ].join("|"), "i"),
+  image: new RegExp([
+    String.raw`${LEAD}(?:paint|colou?r|dress|tilt|cent(?:er|re)|polish|whiten|smooth|soften)\s+(?:it|this|him|her|them|the|his|their)\b`,
+    String.raw`${LEAD}(?:open|close)\s+(?:the|his|her|their)\s+(?:eyes?|mouth)\b|${LEAD}fill\s+(?:in\s+|up\s+)?the\s+(?:sky|background|gaps?|corners?|empty\s+\S+|space|sides?)\b`,
+    String.raw`\bb\s*&\s*w\b|\bsepia\b|\b(?:wider|taller|narrower)\b|${LEAD}(?:9:16|16:9|1:1|4:5|3:4|4:3|21:9)\b|\b(?:a|an)\s+(?:\S+\s+){1,3}background\b`,
+  ].join("|"), "i"),
+  video: new RegExp([
+    String.raw`\bbackwards\b|\bulta\s+(?:chala|kar)\w*|\b(?:double|half|twice|triple|\d(?:\.\d+)?\s*x)\s+(?:the\s+|as\s+)?(?:speed|fast|slow)\b|\bb\s*&\s*w\b|\bsepia\b`,
+    String.raw`${LEAD}(?:split|freeze|loop|paint|colou?r|tilt)\s+(?:it|this|in|the)\b|${LEAD}(?:only|just)\s+the\s+(?:first|last|part|bit|middle|end|start)\b`,
+    String.raw`${LEAD}no\s+(?:sound|audio|music|noise|voices?)\s*[.!]?$|\bno\s+(?:sound|audio|music)\s*[.!]?$`,
+    String.raw`\b(?:piano|guitar|music|beat|sounds?|rain|voice)\b[^.?!]{0,30}\b(?:under\s+it|underneath|in\s+the\s+background)\b|\bsay(?:s|ing)\b[^.?!]{1,60}\bat\s+the\s+(?:start|end|beginning)\b`,
+  ].join("|"), "i"),
+  sound: new RegExp([
+    String.raw`\bbackwards\b|\bulta\s+(?:chala|kar)\w*|\b(?:double|half|twice|triple|\d(?:\.\d+)?\s*x)\s+(?:the\s+|as\s+)?(?:speed|fast|slow)\b`,
+    String.raw`${LEAD}(?:only|just|isolate|solo)\s+the\s+(?:voice|vocals?|singing|singer|music|beat|drums?|bass|guitar|piano|first|last|part|bit|middle|end|start|chorus)\b`,
+    String.raw`${LEAD}no\s+(?:noise|music|drums?|bass|guitars?|piano|vocals?|voice|singing|echo)\s*[.!]?$`,
+    String.raw`\b(?:deeper|higher|lower|clearer|softer)\s+(?:voice|sound|pitch)\b|\blike\s+(?:an?\s+)?(?:old\s+)?(?:telephone|phone|radio|cave|hall|church|megaphone)\b|\b(?:music|sounds?|rain)\b[^.?!]{0,30}\b(?:under\s+it|underneath|in\s+the\s+background)\b`,
+  ].join("|"), "i"),
+};
+/** Said about these things and not a change to them: hearing it again, music to listen to, the day's own things. */
+const NOT_CHANGE = /^\s*(?:please\s+)?play\s+(?:it|this|that|them)(?:\s+(?:again|once\s+more|back))?\s*[.!?]*$|\b(?:trash|garbage|rubbish|bins?|laundry|dog\s+out|kids?\s+out)\b|\b(?:at|by)\s+\d{1,2}(?::\d\d)?\s*(?:am|pm)\b/i;
+const HEAR_MUSIC = /^\s*(?:please\s+)?put\s+on\s+(?:some|a|my|the)\b[^.?!]*\b(?:music|songs?|tunes?|playlist|jazz|lo-?fi)\b/i;
 /** The song right here, not a new one: "make the song longer", "a jazz version of this song". */
 const THIS_SONG = new RegExp(String.raw`\b(?:make|turn|sing)\s+the\s+(?:song|tune|melody|beat|music|track)\s+\S|\b(?:make|turn|change|redo|remix|rework|version|cover)\b[^.?!]{0,30}\b(?:this|that|same)\s+(?:song|tune|melody|beat|music|track|gaana|gana)\b`, "i");
 /** The same in Hindi, where "is" is "this" and not the start of a question. */
@@ -111,8 +142,9 @@ export function readMake(words: string, target: MakeTarget | null): MakeAsk | nu
   }
   if (song && SONG_CHANGE.test(w)) return { do: "change", words: all };
   if (!target || w.length > 600 || ELSEWHERE.test(w)) return null;
+  if (!target.sent && (NOT_CHANGE.test(w) || (target.kind !== "video" && HEAR_MUSIC.test(w)))) return null;
   // A video or a recording sent with words that ask nothing about it: the words are what to do to it.
-  const yes = PLAIN_CHANGE.test(w) || ((target.near || target.sent) && NEAR_CHANGE.test(w)) || (target.sent && target.kind !== "image");
+  const yes = PLAIN_CHANGE.test(w) || ((target.near || target.sent) && (NEAR_CHANGE.test(w) || SAID_CHANGE.any.test(w) || SAID_CHANGE[target.kind].test(w))) || (target.sent && target.kind !== "image");
   return yes ? { do: "change", words: all } : null;
 }
 

@@ -251,5 +251,6 @@ describe("the computer's card, and the phone's words", () => {
 
     await say("how do I install python on my laptop");
     expect(asked).toBe(1);
-  });
+  // The first to load the talk's routes, which takes most of five seconds here.
+  }, 20_000);
 });

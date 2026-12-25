@@ -327,7 +327,8 @@ seconds", "undo". It all happens in the thread. No form, no settings, no other p
 
 1. **Read off the words** (`botsBots/makeAsk.ts`, no model asked): a song, a video, a picture brought to life, a change, or undo. A change is
    about a file sent with the message, else the newest thing in the talk (`makeTarget`), and needs a doing word. Further back than the last
-   exchange, only words that can be about nothing else count ("remove the background", not "make it shorter"). With a song right there, "make
+   exchange, only words that can be about nothing else count ("remove the background", not "make it shorter"). Right there, plain ways of putting it count
+   too: "take out the red house", "play it backwards", "only the voice"; "play it again" and "take out the trash" do not. With a song right there, "make
    the song longer", "take out the guitar" and "sing it in Hindi" change it; "make another song" is a new one. A question, a mail, a
    reminder or a booking is never taken. A new picture, and several photos put together, stay with section 3b. What the rule misses, the bots
    can still start with their `make_media` tool, in Talk only, one an answer.
