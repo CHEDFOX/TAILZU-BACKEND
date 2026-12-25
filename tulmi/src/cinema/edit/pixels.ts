@@ -67,16 +67,19 @@ const LOOK: Record<string, (edge: number) => string> = {
   cinematic: () => "eq=contrast=1.08:saturation=0.95,colorbalance=rs=-0.07:bs=0.08:rh=0.07:bh=-0.06",
   vivid: () => "eq=contrast=1.06:saturation=1.35",
   fade: () => "curves=all='0/0.09 0.5/0.52 1/0.94',eq=saturation=0.85",
-  noir: () => "hue=s=0,eq=contrast=1.3:brightness=-0.03,vignette=PI/4.5",
+  noir: () => `hue=s=0,${bend(0.6)},vignette=PI/5`,
   dreamy: (e) => `split[lk1][lk2];[lk2]gblur=sigma=${n2(e / 45)}[lk3];[lk1][lk3]blend=all_mode=screen:all_opacity=0.4`,
   grain: () => "noise=alls=16:allf=t+u",
 };
 
+/** More or less contrast with black and white left where they are, so a dark picture keeps what is in its shadows. */
+function bend(k: number): string { return `curves=all='0/0 0.25/${n2(0.25 - k * 0.11)} 0.75/${n2(0.75 + k * 0.11)} 1/1'`; }
+
 function adjust(op: EditOp, edge: number): string {
   const f: string[] = [];
-  if (op.brightness || op.contrast || op.saturation) {
-    f.push(`eq=brightness=${n2((op.brightness ?? 0) * 0.35)}:contrast=${n2(1 + (op.contrast ?? 0) * 0.6)}:saturation=${n2(1 + (op.saturation ?? 0))}`);
-  }
+  if (op.brightness) f.push(`curves=all='${op.brightness > 0 ? `0/0 0.5/${n2(0.5 + op.brightness * 0.35)} 1/1` : `0/0 1/${n2(1 + op.brightness * 0.75)}`}'`);
+  if (op.contrast) f.push(bend(op.contrast));
+  if (op.saturation) f.push(`eq=saturation=${n2(1 + op.saturation)}`);
   if (op.warmth) { const w = op.warmth; f.push(`colorbalance=rm=${n2(w * 0.22)}:gm=${n2(w * 0.03)}:bm=${n2(-w * 0.22)}:rh=${n2(w * 0.1)}:bh=${n2(-w * 0.1)}`); }
   if (op.sharpness) f.push(op.sharpness > 0 ? `unsharp=5:5:${n2(op.sharpness * 1.4)}:5:5:0` : `gblur=sigma=${n2(-op.sharpness * edge / 400)}`);
   if (op.blur) f.push(`gblur=sigma=${n2(op.blur * edge / 40)}`);

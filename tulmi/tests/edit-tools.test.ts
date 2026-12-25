@@ -229,6 +229,16 @@ describe.skipIf(!have)("the video tools", () => {
     expect((await underVideo(mute, tone)).seconds).toBeCloseTo(3, 0);
   }, 60_000);
 
+  it("a dark picture made darker, with more contrast or noir, keeps what is in it", async () => {
+    const dark = await openPicture(gen("dark.png", ["-f", "lavfi", "-i", "color=0x202830:s=100x100", "-f", "lavfi", "-i", "color=0x405060:s=100x100", "-filter_complex", "hstack", "-frames:v", "1"]), "image/png");
+    let w = await pixelEdit({ do: "adjust", brightness: -0.2, contrast: 0.25 }, dark);
+    const [a, b] = [px(w, 50, 50), px(w, 150, 50)];
+    expect(b[1]!).toBeLessThan(0x50); expect(a[1]!).toBeGreaterThan(15); expect(b[1]! - a[1]!).toBeGreaterThan(20);
+    w = await pixelEdit({ do: "look", pick: "noir" }, w);
+    expect(px(w, 120, 50)[1]! - px(w, 80, 50)[1]!).toBeGreaterThan(12);
+    const light = await pixelEdit({ do: "adjust", brightness: 0.3 }, dark);
+    expect(px(light, 50, 50)[1]!).toBeGreaterThan(0x28 + 8);
+  });
   it("only a part of a clip or a sound is changed when a part is named", async () => {
     const slow = await clipEdit({ do: "speed", amount: 0.5, from: 1, to: 2 }, clip);
     expect(slow.seconds).toBeCloseTo(4, 0);

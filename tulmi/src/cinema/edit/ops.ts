@@ -66,7 +66,7 @@ const HEARD: readonly EditKind[] = ["video", "sound"];
 export const OPS = {
   // The picture's own pixels.
   adjust: { on: SEEN, how: "tool", did: "Adjusted", time: true, either: ["brightness", "contrast", "saturation", "warmth", "sharpness", "blur"], tell: "brightness, contrast, saturation, warmth, sharpness from -1 to 1 (0 is as it is; 0.15 to 0.3 is a visible, tasteful change), blur 0 to 1; on a video, from/to for only a part of it" },
-  look: { on: SEEN, how: "tool", did: "Changed the look", time: true, needs: ["pick"], pick: LOOKS, tell: `pick: ${LOOKS.join(", ")}; on a video, from/to for only a part of it` },
+  look: { on: SEEN, how: "tool", did: "Changed the look", time: true, needs: ["pick"], pick: LOOKS, tell: `pick: ${LOOKS.join(", ")} (black-white and noir take all colour away: only when they ask for that); on a video, from/to for only a part of it` },
   crop: { on: SEEN, how: "tool", did: "Cropped", either: ["pick", "area"], pick: SHAPES, tell: `pick: a shape (${SHAPES.join(", ")}), or area: the box to keep; at: the side to keep (${PLACES.join(", ")})` },
   rotate: { on: SEEN, how: "tool", did: "Turned", amount: [-180, 180, 90], tell: "amount: degrees clockwise" },
   flip: { on: SEEN, how: "tool", did: "Flipped", time: true, needs: ["pick"], pick: ["across", "over"], tell: "pick: across (mirror left and right) or over (upside down); on a video, from/to for only a part of it" },
