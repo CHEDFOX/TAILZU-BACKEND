@@ -30,7 +30,7 @@ export interface PlanAsk {
   versions: readonly EditVersion[];
   head: number;
   /** The picture, or the video's frames on one sheet, and the time of each frame. */
-  look: { bytes: Buffer; type: string; times: number[] } | null;
+  look: { bytes: Buffer; type: string; times: number[]; /** Where one shot ends and the next begins. */ cuts?: number[] } | null;
 }
 
 export interface Plan { ops: EditOp[]; say: string; ask: string; left: string[] }
@@ -42,31 +42,92 @@ export function menu(kind: EditKind, studio: boolean, song = false): string {
   return opsFor(kind).filter((k) => (studio || !needsStudio({ do: k }, kind)) && (song || k !== "song")).map((k) => `- ${k}: ${specOf(k).tell}`).join("\n");
 }
 
+/** The most shots told one by one; past it the frames' times have to do. */
+const SHOTS_MOST = 24;
+/** Each shot's start and end with the frames it is seen in: a part named by what is in it is that whole shot, to the second. */
+function shotLines(times: readonly number[], cuts: readonly number[], seconds: number): string {
+  const at = [0, ...cuts.filter((t) => t < seconds - 0.1), seconds];
+  if (at.length < 3 || at.length > SHOTS_MOST + 1) return "";
+  return `Its shots:\n${at.slice(0, -1).map((from, i) => {
+    const to = at[i + 1]!;
+    const seen = times.flatMap((t, n) => (t >= from - 0.02 && t < to - 0.02 ? [n + 1] : []));
+    return `- ${from.toFixed(1)}s to ${to.toFixed(1)}s${seen.length ? `: frame${seen.length > 1 ? "s" : ""} ${seen.join(", ")}` : ""}`;
+  }).join("\n")}\nThe part with something in it is the whole shot or shots it is in, from the start of the first to the end of the last.`;
+}
+
 export function planInput(a: PlanAsk): string {
   const what = a.kind === "image" ? `a picture, ${a.width}x${a.height}` : a.kind === "video" ? `a video, ${a.seconds.toFixed(1)} seconds (${clockOf(a.seconds)}), ${a.width}x${a.height}` : `a sound, ${a.seconds.toFixed(1)} seconds (${clockOf(a.seconds)})`;
   const past = a.versions.filter((v) => v.n > 0 && v.n <= a.head).slice(-6).map((v) => `- ${v.words || v.what}`).join("\n");
   return [
     `The file: ${what}.`,
-    a.look?.times.length ? `The sheet shows its frames left to right, top to bottom, at ${a.look.times.map((t) => `${t.toFixed(1)}s`).join(", ")}.` : "",
+    a.look?.times.length ? `The sheet shows its frames left to right, top to bottom, each with its number and time written in its corner (only here, not in the video): ${a.look.times.map((t, i) => `frame ${i + 1} at ${t.toFixed(1)}s`).join(", ")}.` : "",
+    a.look?.times.length ? shotLines(a.look.times, a.look.cuts ?? [], a.seconds) : "",
     a.files.length ? `Attached: ${a.files.map((f, i) => `file ${i + 1}, a ${f.kind === "image" ? "picture" : f.kind}${f.seconds ? ` of ${f.seconds.toFixed(0)} seconds` : ""}`).join("; ")}.` : "Nothing is attached.",
     `Edits there are:\n${menu(a.kind, a.studio, a.song)}`,
     a.kind === "sound" && !a.studio ? "Making a part of a song again, a new version of it, more of it or added instruments are not available here: say so plainly if that is what they want." : "",
     a.plan ? `How the song goes:\n<data>\n${fence(a.plan).slice(0, 3000)}\n</data>` : "",
+    LOUD_HINDI.test(a.words) ? "\"Awaaz\" with tez, zyada or badhao asks for louder, with kam or dheemi for quieter: that is volume, not speed." : "",
     past ? `Done to it before:\n${fence(past)}` : "",
     `<data>\nIts name: ${fence(a.name)}\nThey say: ${fence(a.words)}\n</data>`,
   ].filter(Boolean).join("\n\n");
 }
 
+/** "Tez" is fast, but said of a voice it is loud. Told only to who says it: words of another language in every ask turn the answers to it. */
+const LOUD_HINDI = /\bawaa?z\b[^.?!]{0,20}\b(?:tez|zyada|badha\w*|kam|dheem\w*)\b/i;
+const bare = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The edits that are done to a part of a clip, which a person names by what is seen in it. */
+const ON_A_PART = new Set<EditOp["do"]>(["trim", "remove", "change", "erase", "look", "adjust", "flip", "speed", "reverse", "volume"]);
+const SAID_WHEN = /\d|\b(?:seconds?|secs?|minutes?|mins?|half|start|end|beginning|first|last|middle)\b/i;
+const NEAR_A_CUT = 1.2;
+/** "The part with the whale" is its whole shot: times a little off its edges are brought to them, unless they said any time themselves. */
+function toShots(op: EditOp, a: Partial<Pick<PlanAsk, "look" | "words">> & { seconds: number }): EditOp {
+  const cuts = a.look?.cuts ?? [];
+  if (!cuts.length || !ON_A_PART.has(op.do) || (op.from === undefined && op.to === undefined) || SAID_WHEN.test(a.words ?? "")) return op;
+  const edges = [0, ...cuts, a.seconds];
+  const near = (t: number): number => { const e = edges.reduce((x, y) => (Math.abs(y - t) < Math.abs(x - t) ? y : x)); return Math.abs(e - t) <= NEAR_A_CUT ? e : t; };
+  const from = near(op.from ?? 0), to = near(op.to ?? a.seconds);
+  return to - from < 0.3 ? op : { ...op, from, to };
+}
+
+/** An edit with its times moved to where those moments are after the edits before it; null when all of its stretch is gone by then. */
+export function movedOn(op: EditOp, before: readonly EditOp[], seconds: number): EditOp | null {
+  if (op.from === undefined && op.to === undefined) return op;
+  let from = op.from ?? 0, to = op.to ?? seconds, long = seconds;
+  for (const b of before) {
+    const x = b.from ?? 0, y = Math.min(b.to ?? long, long);
+    let at = (t: number): number => t;
+    if (b.do === "trim") { at = (t) => Math.min(Math.max(t, x), y) - x; long = y - x; }
+    else if (b.do === "remove") { at = (t) => (t <= x ? t : t < y ? x : t - (y - x)); long -= y - x; }
+    else if (b.do === "speed") { const k = b.amount ?? 1; at = (t) => (t <= x ? t : t < y ? x + (t - x) / k : t - (y - x) + (y - x) / k); long += (y - x) / k - (y - x); }
+    else if (b.do === "reverse") { if (from >= x && to <= y) [from, to] = [x + y - to, x + y - from]; continue; }
+    // How long a joined file is, is not known here; put first it moves everything, so that is left to be looked at again.
+    else if (b.do === "extend") { long += b.amount ?? 0; continue; }
+    else continue;
+    [from, to] = [at(from), at(to)];
+  }
+  if (to - from < 0.1) return null;
+  const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+  return { ...op, ...(op.from !== undefined || from > 0 ? { from: r3(from) } : {}), ...(op.to !== undefined ? { to: r3(to) } : {}) };
+}
+
 /** The reader's answer, held to shape. An edit that cannot be is left out and said. */
-export function readPlan(json: unknown, a: Pick<PlanAsk, "kind" | "seconds" | "files" | "studio" | "song">): Plan {
+export function readPlan(json: unknown, a: Pick<PlanAsk, "kind" | "seconds" | "files" | "studio" | "song" | "plan"> & Partial<Pick<PlanAsk, "look" | "words">>): Plan {
   const j = (json && typeof json === "object" ? json : {}) as { ops?: unknown; say?: unknown; ask?: unknown };
   const line = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const ops: EditOp[] = [];
   const left: string[] = [];
+  const old = new Set((a.plan ?? "").split("\n").map(bare).filter(Boolean));
   for (const raw of Array.isArray(j.ops) ? j.ops.slice(0, MAX_OPS) : []) {
-    // Times are checked against the file as it will be then (service.ts): what is cut before changes them.
-    const r = readOp(raw, { kind: a.kind, seconds: ops.some(changesTime) ? 36_000 : a.seconds, files: a.files.length, studio: a.studio, song: a.song === true });
-    if ("op" in r) ops.push(r.op); else if (!left.includes(r.why)) left.push(r.why);
+    // Every time is one in the file as they see it; it is moved to where that moment is once the edits before it are done. Past the end
+    // is only for what an edit before it adds there.
+    const grows = ops.some((o) => o.do === "extend" || o.do === "join");
+    const r = readOp(raw, { kind: a.kind, seconds: grows ? 36_000 : a.seconds, files: a.files.length, studio: a.studio, song: a.song === true });
+    if ("why" in r) { if (!left.includes(r.why)) left.push(r.why); continue; }
+    // A new version told to sing the lines it already sings would not be in the language they asked for.
+    if (r.op.do === "cover" && r.op.lyrics && r.op.lyrics.split("\n").map(bare).filter(Boolean).every((l) => old.has(l))) delete r.op.lyrics;
+    const op = movedOn(toShots(r.op, a), ops, a.seconds);
+    if (op) ops.push(op);
   }
   return { ops, say: line(j.say, 280), ask: line(j.ask, 280), left };
 }

@@ -3,13 +3,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { append, clipEdit, openVideo, patch, stretch } from "../src/cinema/edit/clips.js";
 import type { EditOp } from "../src/cinema/edit/ops.js";
 import { canvas, cropBox, cutBy, forModel, layBack, marked, openPicture, padTo, pixelEdit, readCutout, seeThrough } from "../src/cinema/edit/pixels.js";
 import { keep, lay, lengthen, openSound, seal, soundEdit, splice, underVideo } from "../src/cinema/edit/sounds.js";
 import type { Work } from "../src/cinema/edit/types.js";
 
+// Real ffmpeg, many times a test: seconds of work, more when the machine is busy.
+vi.setConfig({ testTimeout: 60_000 });
 const have = spawnSync("ffmpeg", ["-version"]).status === 0;
 let dir = "";
 const gen = (name: string, args: string[]): Buffer => {
@@ -226,4 +228,20 @@ describe.skipIf(!have)("the video tools", () => {
     expect(db(await underVideo(mute, tone), 0.5, 2, "mp4")).toBeGreaterThan(-40);
     expect((await underVideo(mute, tone)).seconds).toBeCloseTo(3, 0);
   }, 60_000);
+
+  it("only a part of a clip or a sound is changed when a part is named", async () => {
+    const slow = await clipEdit({ do: "speed", amount: 0.5, from: 1, to: 2 }, clip);
+    expect(slow.seconds).toBeCloseTo(4, 0);
+    near(px(slow, 9, 9, "mp4", 0.5), [254, 0, 0], 25); near(px(slow, 9, 9, "mp4", 2.6), [0, 255, 0], 25); near(px(slow, 9, 9, "mp4", 3.5), [0, 0, 254], 25);
+    const grey = await pixelEdit({ do: "look", pick: "black-white", from: 1, to: 2 }, clip);
+    expect(grey.seconds).toBeCloseTo(3, 0);
+    const [r, g, b] = px(grey, 9, 9, "mp4", 1.5) as [number, number, number];
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(12);
+    near(px(grey, 9, 9, "mp4", 0.5), [254, 0, 0], 25); near(px(grey, 9, 9, "mp4", 2.5), [0, 0, 254], 25);
+    const low = await soundEdit({ do: "tone", pick: "phone", from: 2 }, tone);
+    expect(low.seconds).toBeCloseTo(4, 1);
+    expect(db(low, 0.5, 1)).toBeCloseTo(db(tone, 0.5, 1), 0);
+    expect(Math.abs(db(low, 2.5, 1) - db(tone, 2.5, 1))).toBeGreaterThan(0.5);
+    expect((await soundEdit({ do: "speed", amount: 2, from: 0, to: 2 }, tone)).seconds).toBeCloseTo(3, 0);
+  }, 120_000);
 });

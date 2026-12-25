@@ -30,6 +30,9 @@ is joined into the original take, or left by the song model, which is told to ke
 1. **Words become edits** (`ask.ts`, role `cinema_edit_plan`): the model sees the picture, or a sheet of the video's frames, and answers with
    edits from the list. `readOp` holds every one to its shape: names from the list, numbers in range, times inside the file, files really
    attached. Nothing reaches ffmpeg or a model any other way. When it isn't clear it asks back instead. A quick change skips this step.
+   A video's frames carry their number and time, and its shots are told with where each starts and ends (`ffmpeg.ts` `sceneCuts`); a part named
+   by what is in it is brought to its shot's edges in code (`toShots`). Every time is one in the file as the person sees it: `movedOn` moves it
+   for what the edits before it cut or slowed. Colour, speed, reverse and the sound's tools take from/to too, and then change only that part.
 2. **One edit after another** (`made.ts`), the work kept after each, so a server that restarts goes on from there (`recover`, a minute
    after start).
 3. **A new version**, and a push (`cinema_edit_ready`).
@@ -115,5 +118,5 @@ spend). Migration 0146 makes `cinema_edits`, the server's alone and deleted with
 `tests/edit-ops` (the list, the plan, the studio's fields), `edit-tools` (each tool on real files with a real ffmpeg), `edit-service` (whole
 runs with made-up models: undo, restart, cost, failure, account deletion), `edit-songs` (what the song model is told and
 how both ways to it are asked and read), `edit-page` (the doors, and every button on the screen is an edit the
-desk takes). `evals/cinema_edit_plan.jsonl` and `cinema_song_words.jsonl` are the fixtures. **Not yet run against real models or a real
+desk takes). `evals/cinema_edit_plan.jsonl` and `cinema_song_words.jsonl` are the fixtures. **The reading of the words has been run on a real small model** (58 asks in English and Hinglish on a picture, a video, a voice note and a song). **What a picture, video, music or song model makes is not yet run against real models or a real
 music studio**: whether OpenRouter lets a Lyria 4 song be changed is still to be found out.

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; });
+// Real ffmpeg, many times a test: seconds of work, more when the machine is busy.
+vi.setConfig({ testTimeout: 60_000 });
 
 const { EditService, editKeysOf, MAX_PROJECTS } = await import("../src/cinema/edit/service.js");
 const { MediaError } = await import("../src/cinema/openrouter.js");

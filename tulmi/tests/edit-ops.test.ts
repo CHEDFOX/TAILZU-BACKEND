@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; });
 
-const { needsAi, needsStudio, opsFor, readArea, readOp, tellOp, clockOf } = await import("../src/cinema/edit/ops.js");
-const { planInput, readPlan } = await import("../src/cinema/edit/ask.js");
+const { needsAi, needsStudio, opsFor, partOf, readArea, readOp, readPlace, tellOp, clockOf } = await import("../src/cinema/edit/ops.js");
+const { movedOn, planInput, readPlan } = await import("../src/cinema/edit/ask.js");
 const { makeStudio, readStudioState, studioFields } = await import("../src/cinema/edit/studio.js");
 import type { OpContext } from "../src/cinema/edit/ops.js";
 
@@ -17,8 +17,27 @@ describe("one edit, held to shape", () => {
     expect(op({ do: "speed", amount: 99 })).toEqual({ do: "speed", amount: 4 });
     expect(op({ do: "trim", from: -5, to: 500 })).toEqual({ do: "trim", from: 0, to: 30 });
     expect(op({ do: "look", pick: "Black White" }).pick).toBe("black-white");
-    expect(why({ do: "look", pick: "; rm -rf" })).toBe("Pick one of the choices.");
+    expect(why({ do: "look", pick: "; rm -rf" })).toBe("Say which kind you'd like.");
     expect(op({ do: "text", text: "Hi", color: "red;x", at: "nowhere" })).toEqual({ do: "text", text: "Hi", amount: 0.07 });
+  });
+  it("a choice is that choice under the name that suits it, and a place however it is written", () => {
+    expect(op({ do: "crop", shape: "1:1", at: "bottom right" })).toEqual({ do: "crop", pick: "1:1", at: "bottom-right" });
+    expect(op({ do: "expand", ratio: "16:9", text: "more sky" }, { kind: "image" }).pick).toBe("16:9");
+    expect(op({ do: "look", look: "black and white" }).pick).toBe("black-white");
+    expect(op({ do: "look", pick: "Black & White" }).pick).toBe("black-white");
+    expect(op({ do: "mute", from: 3, to: 6 })).toEqual({ do: "volume", amount: 0, from: 3, to: 6 });
+    // Words that are drawn or said are never read as a choice.
+    expect(why({ do: "fade", text: "out" })).not.toBe("");
+    expect(["centre", "Top Center", "right-bottom", "upper left", "nowhere", 3].map(readPlace)).toEqual(["middle", "top", "bottom-right", "top-left", null, null]);
+    expect(readArea("top right")).toEqual({ x: 0.5, y: 0, w: 0.5, h: 0.5 });
+  });
+  it("only a part of it: the times are kept, and a moment given as where it goes is when it starts", () => {
+    expect(op({ do: "speed", amount: 0.5, from: 9, to: 12 })).toEqual({ do: "speed", amount: 0.5, from: 9, to: 12 });
+    expect(op({ do: "effect", text: "a splash", at: "3.0" })).toMatchObject({ from: 3 });
+    expect(op({ do: "text", text: "Hi", at: "top" }).from).toBeUndefined();
+    expect(partOf({ do: "speed", from: 0, to: 30 }, 30)).toBeNull();
+    expect(partOf({ do: "speed", from: 9 }, 30)).toEqual({ from: 9, to: 30 });
+    expect(tellOp({ do: "speed", amount: 0.5, from: 9, to: 12 })).toBe("0.5x speed 0:09 to 0:12");
   });
   it("times are read as people write them, and an empty box is no time", () => {
     expect(op({ do: "trim", from: "0:03", to: "0:12.5" })).toEqual({ do: "trim", from: 3, to: 12.5 });
@@ -72,10 +91,38 @@ describe("the plan from their words", () => {
     expect(text).not.toContain("- section:");
     expect(text).not.toContain("- crop:");
     expect(opsFor("image")).not.toContain("trim");
+    expect(text).not.toMatch(/awaaz/i);
+    expect(planInput({ ...a, words: "awaaz tez karo", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never)).toContain("asks for louder");
     const able = planInput({ ...a, studio: true, song: true, plan: "[Chorus] 0:20", words: "louder chorus", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never);
     expect(able).toContain("- song:");
     expect(able).toContain("[Chorus] 0:20");
     expect(planInput({ ...a, studio: true, words: "x", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never)).not.toContain("- song:");
+  });
+  it("times are of the file as they see it, moved to where they are once the edits before are done", () => {
+    const v = { kind: "video" as const, seconds: 12, files: [], studio: false };
+    expect(readPlan({ ops: [{ do: "remove", from: 0, to: 3 }, { do: "remove", from: 9, to: 12 }] }, v)).toMatchObject({ ops: [{ from: 0, to: 3 }, { from: 6, to: 9 }], left: [] });
+    expect(readPlan({ ops: [{ do: "trim", from: 3, to: 9 }, { do: "text", text: "Hi", from: 6, to: 9 }] }, v).ops[1]).toMatchObject({ from: 3, to: 6 });
+    expect(readPlan({ ops: [{ do: "speed", amount: 0.5, from: 0, to: 3 }, { do: "volume", amount: 0, from: 3, to: 6 }] }, v).ops[1]).toMatchObject({ from: 6, to: 9 });
+    expect(movedOn({ do: "volume", amount: 0, from: 0, to: 3 }, [{ do: "reverse" }], 12)).toMatchObject({ from: 9, to: 12 });
+    // Nothing is left of the part it was for.
+    expect(readPlan({ ops: [{ do: "remove", from: 0, to: 3 }, { do: "volume", amount: 2, from: 1, to: 2 }] }, v).ops).toHaveLength(1);
+    expect(movedOn({ do: "clean" }, [{ do: "remove", from: 0, to: 3 }], 12)).toEqual({ do: "clean" });
+  });
+  it("a part named by what is in it is its whole shot; a time they said is left as they said it", () => {
+    const v = { kind: "video" as const, seconds: 12, files: [], studio: false, look: { bytes: Buffer.alloc(0), type: "image/jpeg", times: [1, 4, 7, 10], cuts: [3, 6, 9] } };
+    const got = (words: string, o: Record<string, unknown>) => readPlan({ ops: [o] }, { ...v, words }).ops[0];
+    expect(got("cut out the part with the whale", { do: "remove", from: 3, to: 5 })).toEqual({ do: "remove", from: 3, to: 6 });
+    expect(got("keep only the red house", { do: "trim", from: 5.5, to: 8 })).toEqual({ do: "trim", from: 6, to: 9 });
+    expect(got("cut from 3 to 5", { do: "remove", from: 3, to: 5 })).toEqual({ do: "remove", from: 3, to: 5 });
+    expect(got("a splash when the whale shows up", { do: "effect", text: "splash", from: 3.4 })).toMatchObject({ from: 3.4 });
+    const text = planInput({ ...v, words: "x", name: "Trip", width: 640, height: 360, versions: [], head: 1 } as never);
+    expect(text).toContain("- 3.0s to 6.0s: frame 2");
+    expect(planInput({ ...v, look: { ...v.look, cuts: [] }, words: "x", name: "Trip", width: 640, height: 360, versions: [], head: 1 } as never)).not.toContain("Its shots");
+  });
+  it("a new version is never told to sing the lines it already sings", () => {
+    const song = { ...a, studio: true, song: true, plan: "[Chorus] 0:20 to 0:32\nHappy birthday Riya, the street is singing" };
+    expect(readPlan({ ops: [{ do: "cover", text: "sung in Hindi", lyrics: "Happy birthday Riya, the street is singing!" }] }, song).ops[0]!.lyrics).toBeUndefined();
+    expect(readPlan({ ops: [{ do: "cover", text: "sung in Hindi", lyrics: "जन्मदिन मुबारक रिया" }] }, song).ops[0]!.lyrics).toBe("जन्मदिन मुबारक रिया");
   });
   it("keeps the edits that stand, says why the rest do not, and survives nonsense", () => {
     const p = readPlan({ ops: [{ do: "trim", from: 0, to: 10 }, { do: "cover", text: "jazz" }, { do: "nope" }], say: "Trimmed." }, a);

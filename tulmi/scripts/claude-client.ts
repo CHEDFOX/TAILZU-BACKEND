@@ -16,7 +16,8 @@ export const claudeKey = (): string => process.env.ANTROPIC_API_KEY ?? process.e
 const SMALL = process.env.CLAUDE_MODEL ?? "claude-haiku-5-5";
 const BIG = process.env.CLAUDE_BIG_MODEL ?? "claude-sonnet-5-5";
 /** Dollars a million tokens, in and out: for the paise a call is said to cost. Estimates; the Console has the bill. */
-const PRICE: Record<string, { in: number; out: number }> = { [SMALL]: { in: 1, out: 5 }, [BIG]: { in: 3, out: 15 } };
+const priceOf = (model: string): { in: number; out: number } => (/haiku-5/.test(model) ? { in: 0.1, out: 0.5 } : /haiku/.test(model) ? { in: 1, out: 5 } : /sonnet-5/.test(model) ? { in: 2, out: 10 } : { in: 5, out: 25 });
+const PRICE: Record<string, { in: number; out: number }> = { [SMALL]: priceOf(SMALL), [BIG]: priceOf(BIG) };
 
 export function claudeTiers(): string {
   const small = { models: [`anthropic/${SMALL}`], usdPerMIn: PRICE[SMALL]!.in, usdPerMOut: PRICE[SMALL]!.out };

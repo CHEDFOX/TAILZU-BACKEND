@@ -14,7 +14,7 @@ import { CutError, inFolder, probe, probeFile } from "../ffmpeg.js";
 import { pictureOf } from "../dub/sound.js";
 import { extOf } from "../media.js";
 import { AAC, even, ff, make, STEREO, t3, X264 } from "./ff.js";
-import type { EditOp } from "./ops.js";
+import { partOf, type EditOp } from "./ops.js";
 import { tempo } from "./sounds.js";
 import type { Work } from "./types.js";
 
@@ -94,6 +94,14 @@ export async function append(w: Work, other: Bytes, before = false): Promise<Wor
 
 export async function clipEdit(op: EditOp, w: Work, file?: Bytes | null): Promise<Work> {
   const from = op.from ?? 0, to = op.to ?? w.seconds;
+  const part = op.do === "speed" || op.do === "reverse" ? partOf(op, w.seconds) : null;
+  if (part) {
+    // Only a stretch of it: that stretch changed, between what was before and after it.
+    const { from: _from, to: _to, ...whole } = op;
+    let out = await clipEdit(whole, await keep(w, [[part.from, part.to]]));
+    if (part.from > 0.05) out = await append(await keep(w, [[0, part.from]]), out);
+    return part.to < w.seconds - 0.05 ? append(out, await keep(w, [[part.to, w.seconds]])) : out;
+  }
   switch (op.do) {
     case "trim": return keep(w, [[from, to]]);
     case "remove": return keep(w, [[0, from], [to, w.seconds]]);

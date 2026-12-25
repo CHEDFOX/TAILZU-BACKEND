@@ -86,21 +86,32 @@ export async function seconds(bytes: Buffer, ext = "mp3"): Promise<number> {
 const SHEET_TILE = 512;
 const SHEET_COLS = 3;
 
+/** A second a frame, each with its own mark in the top left corner, white on black. */
+const marksAss = (marks: readonly string[]): string => [
+  "[Script Info]", "ScriptType: v4.00+", "PlayResX: 512", "PlayResY: 288", "", "[V4+ Styles]",
+  "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
+  "Style: M,Sans,30,&H00FFFFFF,&H00000000,&H00000000,-1,3,5,0,7,8,8,8", "", "[Events]", "Format: Layer, Start, End, Style, Text",
+  ...marks.map((m, i) => `Dialogue: 0,0:00:${String(i).padStart(2, "0")}.00,0:00:${String(i + 1).padStart(2, "0")}.00,M,${m.replace(/[{}\\\n]/g, "")}`), "",
+].join("\n");
+
 /**
  * Several frames as one picture, in time order, left to right and top to bottom. The checker is shown this instead of a frame at a time:
  * one picture instead of five, and it can see the whole movement at once, which is what catches a shot that morphs or runs backwards.
- * Null when the frames cannot be tiled, and then the caller sends them as they are.
+ * Null when the frames cannot be tiled, and then the caller sends them as they are. With `marks`, each frame has its own written in its
+ * corner, so what is seen in it can be named by its time.
  */
-export async function contactSheet(shots: readonly Buffer[]): Promise<Buffer | null> {
+export async function contactSheet(shots: readonly Buffer[], marks?: readonly string[]): Promise<Buffer | null> {
   if (shots.length < 2) return null;
   return inFolder(async (dir) => {
     for (const [i, b] of shots.entries()) await writeFile(join(dir, `f${String(i).padStart(2, "0")}.jpg`), b);
     const cols = Math.min(SHEET_COLS, shots.length);
     const rows = Math.ceil(shots.length / cols);
     const out = join(dir, "sheet.jpg");
-    const r = await run("ffmpeg", [...COMMON, "-i", join(dir, "f%02d.jpg"),
-      "-vf", `scale=${SHEET_TILE}:-2,tile=${cols}x${rows}:margin=6:padding=4:color=#14161a`, "-frames:v", "1", "-q:v", "4", "-y", out], 60_000);
-    if (r.code !== 0) return null;
+    const tiled = (mark: string): Promise<{ code: number }> => run("ffmpeg", [...COMMON, "-framerate", "1", "-i", join(dir, "f%02d.jpg"),
+      "-vf", `scale=${SHEET_TILE}:-2,${mark}tile=${cols}x${rows}:margin=6:padding=4:color=#14161a`, "-frames:v", "1", "-q:v", "4", "-y", out], 60_000);
+    if (marks?.length) await writeFile(join(dir, "marks.ass"), marksAss(marks));
+    // Where words can't be drawn, the frames are still worth seeing.
+    if (!(marks?.length && (await tiled(`ass=${join(dir, "marks.ass")},`)).code === 0) && (await tiled("")).code !== 0) return null;
     return readFile(out).catch(() => null);
   });
 }
@@ -209,6 +220,19 @@ export async function frames(bytes: Buffer, n: number): Promise<{ frames: Buffer
     const r = await run("ffmpeg", [...COMMON, "-sseof", "-0.3", "-i", src, "-update", "1", "-frames:v", "100", "-y", lastOut], 60_000);
     if (r.code !== 0) throw new CutError("The take's last frame could not be read.");
     return { frames: shots.filter((b) => b.length > 0), last: await readFile(lastOut), seconds: info.seconds, sound: info.hasAudio };
+  });
+}
+
+/** Where a clip's picture changes from one shot to the next, in seconds. One that cannot be read has none. */
+export async function sceneCuts(bytes: Buffer): Promise<number[]> {
+  return inFolder(async (dir) => {
+    const src = join(dir, "take.mp4");
+    await writeFile(src, bytes);
+    // A cut between two dark shots scores low (0.15 to 0.3); what moves inside one shot stays under a tenth or so.
+    const r = await run("ffmpeg", [...COMMON, "-i", src, "-an", "-vf", "scale=320:-2,select='gt(scene,0.15)',metadata=print:file=-", "-f", "null", "-"], 60_000).catch(() => null);
+    if (!r || r.code !== 0) return [];
+    const at = [...r.stdout.toString("utf8").matchAll(/\bpts_time:\s*(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+    return at.filter((t, i) => t > 0.2 && (i === 0 || t - at[i - 1]! > 0.2));
   });
 }
 

@@ -16,7 +16,7 @@ import { inFolder, run } from "../ffmpeg.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AAC, LIMIT, make, STEREO, t3 } from "./ff.js";
-import type { EditOp } from "./ops.js";
+import { partOf, type EditOp } from "./ops.js";
 import type { Work } from "./types.js";
 
 const FLAC = ["-c:a", "flac"] as const;
@@ -76,6 +76,15 @@ async function evened(w: Bytes): Promise<Work> {
 /** One edit of a sound. Its length is right in what comes back. */
 export async function soundEdit(op: EditOp, w: Work, file?: Bytes | null): Promise<Work> {
   const from = op.from ?? 0, to = op.to ?? w.seconds;
+  const part = ["speed", "reverse", "clean", "tone", "space", "pitch"].includes(op.do) ? partOf(op, w.seconds) : null;
+  if (part) {
+    const { from: _from, to: _to, ...whole } = op;
+    // What keeps its length is laid in where it was; what does not goes between what was before and after it.
+    if (op.do !== "speed" && op.do !== "reverse") return splice(w, await soundEdit(whole, w), part.from, part.to);
+    let out = await soundEdit(whole, await keep(w, [[part.from, part.to]]));
+    if (part.from > 0.05) out = await joined(await keep(w, [[0, part.from]]), out);
+    return part.to < w.seconds - 0.05 ? joined(out, await keep(w, [[part.to, w.seconds]])) : out;
+  }
   switch (op.do) {
     case "trim": return keep(w, [[from, to]]);
     case "remove": return keep(w, [[0, from], [to, w.seconds]]);

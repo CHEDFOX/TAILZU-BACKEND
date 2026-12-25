@@ -35,7 +35,7 @@ describe("a change to what is in the talk", () => {
   it("said without any of the usual words, right here only", () => {
     const said: Record<MakeTarget["kind"], string[]> = {
       image: ["take out the red house", "take the car out", "paint the house yellow", "get rid of the wires", "please lose the text", "tone it down", "sepia", "b&w", "wider", "16:9", "open her eyes", "fill in the sky", "the sky should be purple", "can you hide the number plate"],
-      video: ["play it backwards", "twice as fast and no sound", "2x speed", "no music", "only the first 5 seconds", "take out the first bit", "soft piano under it", "a woman says hello at the start", "freeze the last frame", "ulta chalao"],
+      video: ["play it backwards", "twice as fast and no sound", "2x speed", "no music", "only the first 5 seconds", "take out the first bit", "soft piano under it", "a woman says hello at the start", "freeze the last frame", "ulta chalao", "sirf whale wala part rakho"],
       sound: ["only the voice", "just the music", "no drums", "isolate the voice", "a deeper voice", "take out the noise", "like an old telephone"],
     };
     for (const [kind, asks] of Object.entries(said) as [MakeTarget["kind"], string[]][]) {

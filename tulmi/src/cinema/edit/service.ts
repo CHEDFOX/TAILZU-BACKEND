@@ -18,7 +18,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Table } from "../../botsBots/rows.js";
-import { contactSheet, frames } from "../ffmpeg.js";
+import { contactSheet, frames, sceneCuts } from "../ffmpeg.js";
 import { MediaError } from "../openrouter.js";
 import type { Think } from "../plan.js";
 import { changesTime, movesTime, planEdit, rewordSong, tellOps } from "./ask.js";
@@ -348,7 +348,8 @@ export class EditService {
         return;
       }
       job.ops = p.ops;
-      job.say = p.say;
+      // Told what they would get before some of it turned out not to be possible: what is said is what is done.
+      job.say = p.left.length ? `${tellOps(p.ops)}.` : p.say;
       job.notes = p.left;
       await this.save(row);
     } else if (job.key) {
@@ -571,11 +572,12 @@ const sealed = async (w: Work): Promise<Work> => ({ ...(await seal(w)), ...(w.so
 const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r/g, "").trim().slice(0, max) : "");
 
 /** What the reader is shown: the picture, or the video's frames on one sheet with their times. A sound has nothing to see. */
-async function look(kind: EditKind, w: Work): Promise<{ bytes: Buffer; type: string; times: number[] } | null> {
+async function look(kind: EditKind, w: Work): Promise<{ bytes: Buffer; type: string; times: number[]; cuts?: number[] } | null> {
   if (kind === "sound") return null;
   if (kind === "image") return { bytes: await forEye(w.bytes), type: "image/jpeg", times: [] };
   const n = Math.min(SHEET_FRAMES, Math.max(2, Math.ceil(w.seconds)));
-  const shots = (await frames(w.bytes, n)).frames;
-  const sheet = await contactSheet(shots);
-  return sheet ? { bytes: sheet, type: "image/jpeg", times: shots.map((_, i) => ((i + 0.5) * w.seconds) / n) } : null;
+  const [shots, cuts] = await Promise.all([frames(w.bytes, n).then((f) => f.frames), sceneCuts(w.bytes)]);
+  const times = shots.map((_, i) => ((i + 0.5) * w.seconds) / n);
+  const sheet = await contactSheet(shots, times.map((t, i) => `${i + 1}: ${t.toFixed(1)}s`));
+  return sheet ? { bytes: sheet, type: "image/jpeg", times, cuts } : null;
 }

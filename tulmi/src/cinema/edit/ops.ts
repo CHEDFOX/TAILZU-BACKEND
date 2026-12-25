@@ -65,42 +65,42 @@ const HEARD: readonly EditKind[] = ["video", "sound"];
 
 export const OPS = {
   // The picture's own pixels.
-  adjust: { on: SEEN, how: "tool", did: "Adjusted", either: ["brightness", "contrast", "saturation", "warmth", "sharpness", "blur"], tell: "brightness, contrast, saturation, warmth, sharpness from -1 to 1 (0 is as it is; 0.15 to 0.3 is a visible, tasteful change), blur 0 to 1" },
-  look: { on: SEEN, how: "tool", did: "Changed the look", needs: ["pick"], pick: LOOKS, tell: `pick: ${LOOKS.join(", ")}` },
-  crop: { on: SEEN, how: "tool", did: "Cropped", either: ["pick", "area"], pick: SHAPES, tell: `pick a shape (${SHAPES.join(", ")}) or give area; at says which side to keep` },
+  adjust: { on: SEEN, how: "tool", did: "Adjusted", time: true, either: ["brightness", "contrast", "saturation", "warmth", "sharpness", "blur"], tell: "brightness, contrast, saturation, warmth, sharpness from -1 to 1 (0 is as it is; 0.15 to 0.3 is a visible, tasteful change), blur 0 to 1; on a video, from/to for only a part of it" },
+  look: { on: SEEN, how: "tool", did: "Changed the look", time: true, needs: ["pick"], pick: LOOKS, tell: `pick: ${LOOKS.join(", ")}; on a video, from/to for only a part of it` },
+  crop: { on: SEEN, how: "tool", did: "Cropped", either: ["pick", "area"], pick: SHAPES, tell: `pick: a shape (${SHAPES.join(", ")}), or area: the box to keep; at: the side to keep (${PLACES.join(", ")})` },
   rotate: { on: SEEN, how: "tool", did: "Turned", amount: [-180, 180, 90], tell: "amount: degrees clockwise" },
-  flip: { on: SEEN, how: "tool", did: "Flipped", needs: ["pick"], pick: ["across", "over"], tell: "pick: across (mirror left and right) or over (upside down)" },
+  flip: { on: SEEN, how: "tool", did: "Flipped", time: true, needs: ["pick"], pick: ["across", "over"], tell: "pick: across (mirror left and right) or over (upside down); on a video, from/to for only a part of it" },
   text: { on: SEEN, how: "tool", did: "Added words", needs: ["text"], time: true, amount: [0.02, 0.3, 0.07], tell: "text drawn on it; at: where; amount: letter height as a share of the picture's shorter side; color: #rrggbb; from/to on a video" },
   place: { on: SEEN, how: "tool", did: "Placed a picture on it", needs: ["file"], time: true, amount: [0.03, 1, 0.25], tell: "file: an attached picture (a logo, a sticker) laid on top; at: where; amount: its width as a share of the picture" },
   // The picture made again.
   change: { on: SEEN, how: "model", did: "Changed", needs: ["text"], time: true, tell: "text: what should be different, one clear instruction that names what stays the same; use it for adding, replacing, recolouring, relighting, retouching, a new background or a new style. area when only one part of a picture changes. On a video give from/to when only a stretch changes" },
   erase: { on: SEEN, how: "model", did: "Took something out", either: ["text", "area"], time: true, tell: "text: what to remove; area on a picture when you can see where it is" },
-  expand: { on: ["image"], how: "model", did: "Extended the picture", needs: ["pick"], pick: SHAPES, tell: "the scene continued past its edges into a wider or taller shape; pick the shape; text: what should be there, if they said" },
-  cutout: { on: ["image"], how: "model", did: "Removed the background", tell: "the subject alone on a transparent background; text: which subject, if there are several" },
-  enlarge: { on: SEEN, how: "model", did: "Enlarged", amount: [1.5, 4, 2], tell: "amount: how many times bigger" },
+  expand: { on: ["image"], how: "model", did: "Extended the picture", needs: ["pick"], pick: SHAPES, tell: "the scene continued past its edges into a wider or taller shape; pick: the shape, as for crop; text: what should be there, if they said" },
+  cutout: { on: ["image"], how: "model", did: "Removed the background", tell: "the background taken away, in whatever language they say it: the subject alone on a transparent background; text: which subject, if there are several" },
+  enlarge: { on: SEEN, how: "model", did: "Enlarged", amount: [1.5, 4, 2], tell: "amount: how many times bigger; \"bigger\" and \"2x\" are this, unless they want more of the scene" },
   // Time.
-  trim: { on: HEARD, how: "tool", did: "Trimmed", either: ["from", "to"], time: true, tell: "keep only from..to" },
+  trim: { on: HEARD, how: "tool", did: "Trimmed", either: ["from", "to"], time: true, tell: "keep only from..to; \"only the part with...\" is this and nothing more" },
   remove: { on: HEARD, how: "tool", did: "Cut a part out", needs: ["from", "to"], time: true, tell: "cut from..to out and close the gap" },
-  speed: { on: HEARD, how: "tool", did: "Changed the speed", needs: ["amount"], amount: [0.25, 4, 1], tell: "amount: 2 is twice as fast; voices keep their pitch" },
-  reverse: { on: HEARD, how: "tool", did: "Reversed", tell: "backwards" },
+  speed: { on: HEARD, how: "tool", did: "Changed the speed", time: true, needs: ["amount"], amount: [0.25, 4, 1], tell: "amount: 2 is twice as fast; voices keep their pitch; from/to for only a part of it" },
+  reverse: { on: HEARD, how: "tool", did: "Reversed", time: true, tell: "backwards; from/to for only a part of it" },
   fade: { on: HEARD, how: "tool", did: "Faded", needs: ["pick"], pick: ["in", "out", "both"], amount: [0.2, 15, 1.5], tell: "pick: in, out, both; amount: seconds" },
   join: { on: HEARD, how: "tool", did: "Joined a file", needs: ["file"], pick: ["after", "before"], tell: "file: an attached file of the same kind put after (or before) this one" },
   extend: { on: HEARD, how: "model", did: "Made it longer", amount: [2, 120, 5], tell: "amount: how many seconds to add at the end; text: what happens or how the music goes on" },
   // The sound.
-  volume: { on: HEARD, how: "tool", did: "Changed the volume", needs: ["amount"], amount: [0, 4, 1], time: true, tell: "amount: 0 silent, 0.5 half, 1 as it is, 2 twice; from/to for a stretch" },
+  volume: { on: HEARD, how: "tool", did: "Changed the volume", needs: ["amount"], amount: [0, 4, 1], time: true, tell: "amount: 0 silent, 0.5 half, 1 as it is, 2 twice; from/to for a stretch; \"louder\" or \"quieter\" is only this, for one part of a song too" },
   loud: { on: HEARD, how: "tool", did: "Evened out the loudness", tell: "even, broadcast-level loudness" },
-  clean: { on: HEARD, how: "tool", did: "Cleaned the sound", tell: "hiss, hum and background noise lowered" },
-  tone: { on: HEARD, how: "tool", did: "Changed the tone", needs: ["pick"], pick: TONES, tell: `pick: ${TONES.join(", ")}` },
-  space: { on: HEARD, how: "tool", did: "Added space", needs: ["pick"], pick: SPACES, amount: [0.1, 1, 0.5], tell: "pick: echo, room, hall; amount: how much" },
-  pitch: { on: HEARD, how: "tool", did: "Changed the pitch", needs: ["amount"], amount: [-12, 12, 0], tell: "amount: semitones up or down, same speed" },
+  clean: { on: HEARD, how: "tool", did: "Cleaned the sound", time: true, tell: "hiss, hum and background noise lowered; from/to for only a part of it" },
+  tone: { on: HEARD, how: "tool", did: "Changed the tone", time: true, needs: ["pick"], pick: TONES, tell: `pick: ${TONES.join(", ")}; from/to for only a part of it` },
+  space: { on: HEARD, how: "tool", did: "Added space", time: true, needs: ["pick"], pick: SPACES, amount: [0.1, 1, 0.5], tell: "pick: echo, room, hall; amount: how much; from/to for only a part of it" },
+  pitch: { on: HEARD, how: "tool", did: "Changed the pitch", time: true, needs: ["amount"], amount: [-12, 12, 0], tell: "amount: semitones up or down, same speed; from/to for only a part of it" },
   music: { on: HEARD, how: "model", did: "Added music", either: ["text", "file"], time: true, amount: [0.05, 1.5, 0.35], tell: "instrumental music laid under it: text describes it, or file is an attached recording; amount: its volume" },
   voice: { on: HEARD, how: "model", did: "Added a voice", needs: ["text"], time: true, amount: [0.2, 2, 1], tell: "text: the exact words spoken over it, from when; pick: woman or man", pick: ["woman", "man"] },
   effect: { on: HEARD, how: "model", did: "Added a sound", needs: ["text"], time: true, amount: [0.05, 2, 0.8], tell: "text: one sound effect or ambience, from when" },
   stems: { on: HEARD, how: "model", did: "Separated the sound", needs: ["pick"], pick: ["voice", "music"], tell: "pick: voice keeps only the singing or speech; music keeps everything but the voice (karaoke)" },
   // A song made again, in part or whole.
-  song: { on: ["sound"], how: "studio", did: "Changed the song", either: ["text", "lyrics"], tell: "one change inside a song, the rest of it kept: an instrument taken out or swapped, the chorus bigger, another singer, new words in one part, a new intro; text: that one change, naming the section it is in; lyrics: the exact new words, if words change" },
+  song: { on: ["sound"], how: "studio", did: "Changed the song", either: ["text", "lyrics"], tell: "a change inside a song, the rest of it kept (several changes to it are one of these that says them all): an instrument taken out or swapped, the chorus bigger, another singer, new words in one part, a new intro; text: that one change, naming the section it is in; lyrics: the exact new words, if words change" },
   section: { on: ["sound"], how: "studio", did: "Made a part again", needs: ["from", "to"], either: ["text", "lyrics"], time: true, tell: "a stretch of a song made again in place, the rest untouched: text: how it should sound; lyrics: the words sung there" },
-  cover: { on: ["sound"], how: "studio", did: "Made a new version", needs: ["text"], amount: [0.1, 1, 0.6], tell: "the same tune in another style, voice or language: text: the style; lyrics: new words if they changed; amount: 1 stays close to the original, 0.2 takes only its feel" },
+  cover: { on: ["sound"], how: "studio", did: "Made a new version", needs: ["text"], amount: [0.1, 1, 0.6], tell: "the same tune in another style, voice or language: text: the style, and the language it is sung in when that changes; lyrics: only for new words or another language: every line put into that language, in its own script, with people's names kept (never the old lines as they were); amount: 1 stays close to the original, 0.2 takes only its feel" },
   layer: { on: ["sound"], how: "studio", did: "Added a part", needs: ["pick"], pick: TRACKS, tell: `one instrument or voice added that plays along: pick: ${TRACKS.join(", ")}; text: how it should play` },
   band: { on: ["sound"], how: "studio", did: "Added a band", tell: "drums, bass and harmony added around a bare voice or instrument; text: the style" },
 } as const satisfies Record<string, Spec>;
@@ -132,6 +132,19 @@ const clamp = (n: number, a: number, b: number): number => Math.min(b, Math.max(
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 const said = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
 
+/** What an edit says about itself that is never which choice it made. */
+const NOT_A_CHOICE = new Set(["do", "pick", "text", "lyrics", "at", "color", "area", "section", "name"]);
+
+/** Where on the picture, however it is written: "bottom right", "right-bottom", "centre", "top center". */
+export function readPlace(v: unknown): Place | null {
+  if (typeof v !== "string") return null;
+  const w = v.toLowerCase().split(/[\s_-]+/);
+  const up = w.includes("top") || w.includes("upper") ? "top" : w.includes("bottom") || w.includes("lower") ? "bottom" : "";
+  const side = w.includes("left") ? "left" : w.includes("right") ? "right" : "";
+  if (up || side) return [up, side].filter(Boolean).join("-") as Place;
+  return w.some((x) => x === "middle" || x === "center" || x === "centre") ? "middle" : null;
+}
+
 const HALVES: Readonly<Record<string, Box>> = {
   left: { x: 0, y: 0, w: 0.5, h: 1 }, right: { x: 0.5, y: 0, w: 0.5, h: 1 }, top: { x: 0, y: 0, w: 1, h: 0.5 }, bottom: { x: 0, y: 0.5, w: 1, h: 0.5 },
   middle: { x: 0.2, y: 0.2, w: 0.6, h: 0.6 },
@@ -140,7 +153,7 @@ const HALVES: Readonly<Record<string, Box>> = {
 
 /** A part of the picture: its name ("left", "top-right") or a box in fractions. Null when it is not one, or is nearly all of it. */
 export function readArea(v: unknown): Box | null {
-  if (typeof v === "string") { const k = v.trim().toLowerCase(); return Object.hasOwn(HALVES, k) ? HALVES[k]! : null; }
+  if (typeof v === "string") { const k = readPlace(v) ?? ""; return Object.hasOwn(HALVES, k) ? HALVES[k]! : null; }
   if (!v || typeof v !== "object") return null;
   const b = v as Record<string, unknown>;
   const x = num(b.x), y = num(b.y), w = num(b.w), h = num(b.h);
@@ -154,9 +167,16 @@ export const NO_INSIDE = "Changing a song from the inside isn't set up here yet.
 
 export interface OpContext { kind: EditKind; seconds: number; files: number; /** Songs can be changed from the inside here. */ studio: boolean; /** And by saying any change at all, which only the song model takes. */ song?: boolean }
 
+/** Other names an edit is sometimes given, and the edit that is. */
+const MEANT: Readonly<Record<string, Record<string, unknown>>> = {
+  mute: { do: "volume", amount: 0 }, silence: { do: "volume", amount: 0 }, mirror: { do: "flip", pick: "across" }, cut: { do: "remove" }, resize: { do: "enlarge" },
+};
+
 /** One edit, held to shape; or why it cannot be done, in words for the person. */
 export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: string } {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const given = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const meant = typeof given.do === "string" && Object.hasOwn(MEANT, given.do) ? MEANT[given.do] : null;
+  const r = meant ? { ...given, ...meant } : given;
   if (!isOp(r.do)) return { why: "That isn't an edit I know." };
   const spec = specOf(r.do);
   const what = c.kind === "image" ? "a picture" : c.kind === "video" ? "a video" : "a sound";
@@ -166,7 +186,8 @@ export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: stri
   if (op.do === "song" && !c.song) return { why: NO_INSIDE };
 
   if (spec.time && c.kind !== "image") {
-    const from = moment(r.from), to = moment(r.to);
+    // A moment given as where it goes ("at": 3) is when it starts.
+    const from = moment(r.from) ?? (r.to === undefined ? moment(r.at) : null), to = moment(r.to);
     if (from !== null) op.from = r3(clamp(from, 0, c.seconds));
     if (to !== null) op.to = r3(clamp(to, 0, c.seconds));
     if (op.from !== undefined || op.to !== undefined) {
@@ -181,16 +202,20 @@ export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: stri
   if (text) op.text = text;
   const lyrics = said(r.lyrics, 4000);
   if (lyrics && spec.how === "studio") op.lyrics = lyrics;
-  if (spec.pick && typeof r.pick === "string" && r.pick) {
-    const p = r.pick.trim().toLowerCase().replace(/[\s_]+/g, op.do === "layer" ? "_" : "-");
-    if (spec.pick.includes(p)) op.pick = p;
+  if (spec.pick) {
+    // Under its own name, or under the one that suits the edit ("shape", "ratio", "look"): a choice of this edit's is that choice.
+    const p = [r.pick, ...Object.entries(r).filter(([k]) => !NOT_A_CHOICE.has(k)).map(([, v]) => v)]
+      .map((v) => (typeof v === "string" ? v.trim().toLowerCase().replace(/\s+(?:and|&)\s+/g, " ").replace(/[\s_-]+/g, op.do === "layer" ? "_" : "-") : ""))
+      .find((v) => spec.pick!.includes(v));
+    if (p) op.pick = p;
   }
   if (spec.amount) {
     const n = num(r.amount);
     if (n !== null) op.amount = r3(clamp(n, spec.amount[0], spec.amount[1]));
     else if (!(spec.needs ?? []).includes("amount")) op.amount = spec.amount[2];
   }
-  if (typeof r.at === "string" && (PLACES as readonly string[]).includes(r.at)) op.at = r.at as Place;
+  const place = readPlace(r.at);
+  if (place) op.at = place;
   if (typeof r.color === "string" && /^#[0-9a-f]{6}$/i.test(r.color)) op.color = r.color.toLowerCase();
   const file = num(r.file);
   if (file !== null && Number.isInteger(file) && file >= 1 && file <= c.files) op.file = file;
@@ -211,8 +236,14 @@ export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: stri
 
 const WANTS: Partial<Record<keyof EditOp, string>> = {
   text: "Say what you'd like in a few words.", file: "Attach the file to use first.", from: "Say from which second to which.", to: "Say from which second to which.",
-  pick: "Pick one of the choices.", amount: "Say how much.", brightness: "Say what to adjust.",
+  pick: "Say which kind you'd like.", amount: "Say how much.", brightness: "Say what to adjust.",
 };
+
+/** The stretch an edit is for, when that is not all of a file this long. */
+export function partOf(op: EditOp, seconds: number): { from: number; to: number } | null {
+  const from = op.from ?? 0, to = Math.min(op.to ?? seconds, seconds);
+  return (from > 0.05 || to < seconds - 0.05) && to > from ? { from, to } : null;
+}
 
 export const clockOf = (s: number): string => {
   const t = Math.max(0, Math.round(s * 10) / 10);
@@ -230,15 +261,15 @@ export function tellOp(op: EditOp): string {
   switch (op.do) {
     case "crop": return op.pick ? `Cropped to ${op.pick}` : "Cropped";
     case "expand": return `Extended to ${op.pick}`;
-    case "look": return `${word(op.pick).replace(/^./, (c) => c.toUpperCase())} look`;
-    case "speed": return `${op.amount}x speed`;
-    case "pitch": return `Pitch ${op.amount! > 0 ? "+" : ""}${op.amount}`;
+    case "look": return `${word(op.pick).replace(/^./, (c) => c.toUpperCase())} look${when}`;
+    case "speed": return `${op.amount}x speed${when}`;
+    case "pitch": return `Pitch ${op.amount! > 0 ? "+" : ""}${op.amount}${when}`;
     case "enlarge": return `Enlarged ${op.amount}x`;
     case "stems": return op.pick === "voice" ? "Kept only the voice" : "Took the voice out";
     case "layer": return `Added ${word(op.pick)}`;
     case "volume": return `${op.amount === 0 ? "Silenced" : "Changed the volume"}${when}`;
-    case "tone": return `Tone: ${word(op.pick)}`;
-    case "space": return `Added ${op.pick === "echo" ? "an echo" : `a ${op.pick}`}`;
+    case "tone": return `Tone: ${word(op.pick)}${when}`;
+    case "space": return `Added ${op.pick === "echo" ? "an echo" : `a ${op.pick}`}${when}`;
     case "extend": return `Made ${op.amount} seconds longer`;
     case "change": case "erase": case "text": case "voice": case "effect": case "music": case "cover": case "section": case "band": return `${s.did}${when}${quote(op.text)}`;
     default: return `${s.did}${when}`;
