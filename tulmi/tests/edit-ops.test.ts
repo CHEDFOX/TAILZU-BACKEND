@@ -92,6 +92,9 @@ describe("the plan from their words", () => {
     expect(text).not.toContain("- crop:");
     expect(opsFor("image")).not.toContain("trim");
     expect(text).not.toMatch(/awaaz/i);
+    const pic = (words: string) => planInput({ ...a, kind: "image", words, name: "P", width: 9, height: 9, versions: [], head: 1 } as never);
+    expect(pic("a little dark and moody")).not.toContain("noir,");
+    expect(pic("make it noir")).toContain("one more look: noir");
     expect(planInput({ ...a, words: "awaaz tez karo", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never)).toContain("asks for louder");
     const able = planInput({ ...a, studio: true, song: true, plan: "[Chorus] 0:20", words: "louder chorus", name: "Song", width: 0, height: 0, versions: [], head: 1 } as never);
     expect(able).toContain("- song:");

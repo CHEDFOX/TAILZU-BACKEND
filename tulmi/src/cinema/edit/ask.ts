@@ -66,6 +66,8 @@ export function planInput(a: PlanAsk): string {
     `Edits there are:\n${menu(a.kind, a.studio, a.song)}`,
     a.kind === "sound" && !a.studio ? "Making a part of a song again, a new version of it, more of it or added instruments are not available here: say so plainly if that is what they want." : "",
     a.plan ? `How the song goes:\n<data>\n${fence(a.plan).slice(0, 3000)}\n</data>` : "",
+    // Offered to everyone, it was what "a little dark and moody" got, and it takes all the colour away.
+    a.kind !== "sound" && /\bnoir\b/i.test(a.words) ? "There is one more look: noir, black and white and hard." : "",
     LOUD_HINDI.test(a.words) ? "\"Awaaz\" with tez, zyada or badhao asks for louder, with kam or dheemi for quieter: that is volume, not speed." : "",
     past ? `Done to it before:\n${fence(past)}` : "",
     `<data>\nIts name: ${fence(a.name)}\nThey say: ${fence(a.words)}\n</data>`,
