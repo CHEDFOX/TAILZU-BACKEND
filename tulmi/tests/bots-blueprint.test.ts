@@ -1,6 +1,6 @@
 /**
  * A MADE BOT'S BLUEPRINT AT WORK (src/bots/blueprint): its rows checked against its fields, changing itself in its chat, its
- * jobs kept as routines, and steps on a site sealed for the phone and never paying.
+ * jobs kept as routines, and a thing to do on a site sealed for the phone.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,7 +10,7 @@ const { ALICE, BOB, rig, def, toolCall } = await import("./bots-rig.js");
 const { Routines, MemoryRoutineStore } = await import("../src/routines/index.js");
 const { readBlueprint, checkBlueprint } = await import("../src/bots/blueprint/types.js");
 const { cleanRecord } = await import("../src/bots/blueprint/records.js");
-const { openSiteAct, siteActStep } = await import("../src/bots/blueprint/siteAct.js");
+const { openTask } = await import("../src/sites/act/token.js");
 const { nextRun, scheduleWords } = await import("../src/routines/words.js");
 
 const SHOP = readBlueprint({
@@ -114,41 +114,14 @@ describe("its tools in a run", () => {
   });
 });
 
-describe("steps on a site", () => {
-  it("are sealed for their owner, said back, and never pay", async () => {
+describe("a thing to do on a site", () => {
+  it("is sealed for its owner, only on a site it may act on, and said back as not done yet", async () => {
     const { r, bot } = await shopBot();
-    const steps = [{ do: "open" as const, target: "https://seller.example.com/listings" }, { do: "click" as const, target: "Edit Rice" }, { do: "type" as const, target: "Stock", value: "12" }, { do: "click" as const, target: "Save" }];
-    const ok = r.bots.made.siteAct(ALICE, bot, "seller.example.com", steps, "update rice stock");
-    expect(ok.ok).toBe(true);
-    const act = ok.ok ? openSiteAct(ok.value.token, ALICE, 0) : null;
-    expect(act?.steps).toHaveLength(4);
-    expect(ok.ok ? openSiteAct(ok.value.token, BOB, 0) : "x").toBeNull();
-    const pay = r.bots.made.siteAct(ALICE, bot, "seller.example.com", [{ do: "click", target: "Proceed to pay" }], "pay");
-    expect(!pay.ok && pay.errors[0]).toMatch(/always the person's own step/);
-    const elsewhere = r.bots.made.siteAct(ALICE, bot, "amazon.in", steps, "x");
-    expect(elsewhere.ok).toBe(false);
-    // The phone's runner refuses to press paying whatever it is told.
-    expect(siteActStep(act!)).toContain("PAYING.test(said(b))");
-  });
-});
-
-describe("the steps screen", () => {
-  it("shows the steps, waits for Start, then runs them on the site's own page; the window sends them to the phone", async () => {
-    const { buildBotsScreen } = await import("../src/experience/bots/index.js");
-    const { fakeDeps, IST } = await import("../src/experience/bots/fixtures.js");
-    const { SCREENS } = await import("../src/experience/bots/kit.js");
-    const { sealSiteAct } = await import("../src/bots/blueprint/siteAct.js");
-    const s = sealSiteAct({ userId: ALICE, botId: "b", bot: "Shop keeper", site: "seller.example.com", steps: [{ do: "click", target: "Edit Rice" }, { do: "type", target: "Stock", value: "12" }], why: "update rice", now: Date.now() });
-    const t = s.ok ? s.token : "";
-    const build = (client: "phone" | "desktop", user = ALICE) => buildBotsScreen({ screenId: SCREENS.siteAct, client, params: { t }, tzOffsetMinutes: IST, user: { id: user, name: "A" },
-      can: new Set(["BotsKit", "SiteView"]) as never, desk: { pages: client === "desktop", notes: false } } as never, fakeDeps({}));
-    const phone = JSON.stringify(await build("phone"));
-    expect(phone).toContain("Shop keeper on seller.example.com");
-    expect(phone).toContain("press \\\"Edit Rice\\\"");
-    expect(phone).toContain("Start");
-    expect(phone).toContain("x0-act-");
-    const desk = JSON.stringify(await build("desktop"));
-    expect(desk).toContain("runs in the X0 app on your phone");
-    expect(JSON.stringify(await build("phone", BOB))).toContain("These steps have run out");
+    const ok = r.bots.made.siteAct(ALICE, bot, "seller.example.com", "Set the stock of Rice to 12 and save");
+    expect(ok.ok && ok.said).toContain("has not been done yet");
+    const token = ok.ok ? ok.value.token : "";
+    expect(openTask(token, ALICE, 0)).toMatchObject({ site: "seller.example.com", task: "Set the stock of Rice to 12 and save", bot: { slug: "shop-keeper" } });
+    expect(openTask(token, BOB, 0)).toBeNull();
+    expect(r.bots.made.siteAct(ALICE, bot, "amazon.in", "Cancel it").ok).toBe(false);
   });
 });

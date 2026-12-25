@@ -107,6 +107,11 @@ export interface BotSites {
    * them, how they can pay there, what they saved and have in the cart, and what X0 can do there. Words a site wrote: data.
    */
   about?(userId: string): Promise<SiteAbout[]>;
+  /**
+   * A THING TO DO ON A SITE THEY ARE SIGNED IN TO (src/sites/act), sealed for the button under the bot's answer: X0 does it on their
+   * phone, step by step, once they tap. Nothing has been done when this returns.
+   */
+  act?(userId: string, o: { site: string; task: string; bot: { slug: string; name: string } }): { url: string; name: string } | { error: string };
 }
 
 /** One signed-in site, as a bot is told it. */

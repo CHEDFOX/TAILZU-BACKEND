@@ -2,7 +2,7 @@
  * What several of the Bots area's screens share.
  */
 
-import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
+import { SITE_ACT_SCHEME } from "../../../../sites/act/token.js";
 import { CONNECT_GITHUB_URL_OLD } from "../../../../front/types.js";
 import { needOf, type Need } from "../../../../botsBots/needs.js";
 import { catalogSite } from "../../../../sites/catalog.js";
@@ -319,7 +319,7 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
     if (what) out.push(text(what.length > 280 ? `${what.slice(0, 279)}…` : what, { size: 13, color: C.idle, lineHeight: 19 }));
     out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
-  // Steps a made bot got ready on a site (bots/blueprint/siteAct.ts) open the screen that does them; any other link opens the app it is for.
+  // A thing to do on a site (sites/act/token.ts) opens the screen where X0 does it; any other link opens the app it is for.
   // What the answer needs first (botsBots/needs.ts: GitHub, birth details, a mail address, an app) opens the screen that gives it.
   const go = (o: { url: string; label?: string }): ActionRef => (o.url === CONNECT_GITHUB_URL_OLD || needOf(o.url)
     ? needAction(needOf(o.url) ?? { kind: "github" }, o.label)

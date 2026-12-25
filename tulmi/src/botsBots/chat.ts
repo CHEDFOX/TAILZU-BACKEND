@@ -138,7 +138,7 @@ export function imagesOf(v: unknown): TurnImage[] {
   return out;
 }
 
-/** The longest link a turn keeps: a web address 2,000; a site's steps (`x0-act:`, a signed token of up to 12,000, bots/blueprint/siteAct.ts)
+/** The longest link a turn keeps: a web address 2,000; a thing to do on a site (`x0-act:`, a sealed task, sites/act/token.ts)
  *  that much, or its button was lost and the steps could never be done. */
 const urlMost = (url: string): number => url.startsWith("x0-act:") ? 12_100 : 2000;
 

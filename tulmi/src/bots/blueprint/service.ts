@@ -1,13 +1,13 @@
 /**
- * WHAT A MADE BOT DOES WITH ITS BLUEPRINT: its rows, changing itself, its jobs, and steps on a site — for its tools, its screen
+ * WHAT A MADE BOT DOES WITH ITS BLUEPRINT: its rows, changing itself, its jobs, and things to do on a site — for its tools, its screen
  * and its routes alike, so all three hold to the same checks.
  *
  *   rows      list / add / update / remove, each row checked against its table's fields (records.ts), a table capped
  *   change    one change to the bot (a field, a table, a job, a rule, a number on its screen), checked whole before it is
  *             kept, and said back in one line
  *   jobs      every job that runs by itself is a routine (src/routines): made, paused, changed or removed with the job
- *   siteAct   steps on a site it may act on, sealed for the phone to do while the person watches; nothing runs until they
- *             tap, and paying is never one of the steps (sites/act.ts)
+ *   siteAct   a thing to do on a site it may act on, sealed for the phone, where X0 does it while the person watches
+ *             (sites/act); nothing runs until they tap
  */
 import { scheduleWords, type Schedule } from "../../routines/words.js";
 import type { Routines } from "../../routines/service.js";
@@ -15,7 +15,7 @@ import type { BotStore } from "../store.js";
 import type { StoredBot } from "../types.js";
 import { checkBlueprint, EMPTY_BLUEPRINT, readBlueprint, type Blueprint, type Field, type Job, type Metric, type Table } from "./types.js";
 import { cleanRecord, roomFor, summarise, type BotRecord, type RecordStore } from "./records.js";
-import { sealSiteAct, type SiteStep } from "./siteAct.js";
+import { sealTask } from "../../sites/act/token.js";
 
 export type BlueprintChange =
   | { op: "add_field"; table: string; field: Field }
@@ -201,14 +201,14 @@ export class MadeBots {
 
   // ------------------------------------------------------------------ steps on a site
 
-  /** Steps on a site it may act on, sealed for the phone. Null with why when it may not. */
-  siteAct(userId: string, bot: StoredBot, site: string, steps: SiteStep[], why: string): Done<{ token: string; site: string }> {
+  /** A task on a site it may act on, sealed for the phone. An error in words when it may not. */
+  siteAct(userId: string, bot: StoredBot, site: string, task: string): Done<{ token: string; site: string }> {
     const host = site.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
     const may = bot.blueprint?.connections.some((c) => c.kind === "site" && c.may === "act" && c.site.replace(/^www\./, "") === host);
     if (!may) return { ok: false, errors: [`It may not act on ${host}. Its owner can allow it in its settings.`] };
-    const sealed = sealSiteAct({ userId, botId: bot.id, bot: bot.name, site: host, steps, why, now: this.now() });
-    if (!sealed.ok) return sealed;
-    return { ok: true, value: { token: sealed.token, site: host }, said: `Ready to do on ${host}: ${sealed.preview}. It waits for your tap.` };
+    const sealed = sealTask({ userId, site: host, task, bot: { slug: bot.slug, name: bot.name }, now: this.now() });
+    if (!sealed.ok) return { ok: false, errors: [sealed.error] };
+    return { ok: true, value: { token: sealed.token, site: host }, said: `Ready to do on ${host}: ${sealed.task.task} It starts when your owner taps the button; it has not been done yet.` };
   }
 
   // ------------------------------------------------------------------

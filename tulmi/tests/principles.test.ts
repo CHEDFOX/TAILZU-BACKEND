@@ -77,6 +77,7 @@ const { OrdersReply } = await import("../src/sites/history/orders.js");
 const { TasteReply } = await import("../src/sites/history/taste/profile.js");
 const { DiscoverReply } = await import("../src/sites/history/taste/discover.js");
 const { FactsReply } = await import("../src/sites/dossier/facts.js");
+const { NextStepReply } = await import("../src/sites/act/decide.js");
 const { CandidatesReply } = await import("../src/sites/research/candidates.js");
 const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { PlanSchema: FrontPlanReply } = await import("../src/front/handlers.js");
@@ -371,6 +372,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   site_taste: 3336, // 3033 measured
   site_discover: 1804, // 1640 measured
   site_facts: 1789, // 1626 measured
+  site_act: 2840, // 2581 measured
   site_candidates: 1824, // 1658 measured
   site_verdict: 2340, // 2127 measured
   ask_planner: 4904, // 4458 measured
@@ -503,6 +505,7 @@ describe("the contracts say what the parsers read", () => {
     ["site_taste", TasteReply],
     ["site_discover", DiscoverReply],
     ["site_facts", FactsReply],
+    ["site_act", NextStepReply],
     ["site_candidates", CandidatesReply],
     ["site_verdict", VerdictReply],
   ];

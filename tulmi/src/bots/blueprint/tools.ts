@@ -4,8 +4,8 @@
  *   rows_list, rows_add, rows_update, rows_delete   its own tables: every row checked against the table's fields
  *   bot_change                                      changing itself when its owner asks in its chat ("also keep who paid",
  *                                                   "stop the nightly check"): one change, checked, said back in a line
- *   site_act                                        steps on a site it may act on: sealed, shown as a card, done by the phone
- *                                                   only when the person taps it, and never paying
+ *   site_act                                        a thing to do on a site it may act on: one button, done on the phone while
+ *                                                   the person watches (sites/act), and never paying
  *
  * Every write goes through MadeBots (service.ts), the same as the screen's and the routes', so the checks are the same.
  */
@@ -13,7 +13,7 @@ import type { ToolDef } from "../../code/brain/types.js";
 import { FIELD_TYPES, type Blueprint } from "./types.js";
 import type { BlueprintChange, MadeBots } from "./service.js";
 import type { StoredBot } from "../types.js";
-import { SITE_ACT_SCHEME, type SiteStep } from "./siteAct.js";
+import { SITE_ACT_SCHEME } from "../../sites/act/token.js";
 import type { ToolRecord } from "../tools.js";
 
 export interface MadePort {
@@ -131,20 +131,16 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
     out.push({
       def: {
         name: "site_act",
-        description: "Get steps ready on a site you may act on, for your owner to start with one tap: open a page, press a button by what it says, type into a "
-          + "field by its label, pick from a list. NOTHING happens until they tap it, and you must say so. Never paying, placing an order or confirming a "
-          + "purchase: stop before that, it is always theirs.",
-        parameters: { type: "object", additionalProperties: false, required: ["site", "steps", "why"], properties: {
+        description: "Do something on a site you may act on. Say what is wanted; your owner starts it with one tap and X0 does it on the site while "
+          + "they watch. It has NOT happened when this returns, so say it waits for their tap. Paying and placing an order stay theirs.",
+        parameters: { type: "object", additionalProperties: false, required: ["site", "task"], properties: {
           site: { type: "string", enum: acts },
-          steps: { type: "array", maxItems: 12, items: { type: "object", additionalProperties: false, required: ["do", "target"], properties: {
-            do: { type: "string", enum: ["open", "click", "type", "select"] }, target: { type: "string" }, value: { type: "string" },
-          } } },
-          why: { type: "string", description: "What the steps are for, in a few words." },
+          task: { type: "string", maxLength: 900, description: "All of it in words, with every name, number and value it needs." },
         } },
       },
       async run(a) {
         const bot = await now(); if (!bot) return fail(["The bot is gone."]);
-        const r = port.made.siteAct(userId, bot, String(a.site), (Array.isArray(a.steps) ? a.steps : []) as SiteStep[], String(a.why ?? ""));
+        const r = port.made.siteAct(userId, bot, String(a.site), String(a.task ?? ""));
         if (!r.ok) return fail(r.errors);
         record.opens.push({ label: `Do it on ${r.value.site}`, url: `${SITE_ACT_SCHEME}${r.value.token}` });
         return { content: r.said, ok: true };
@@ -158,7 +154,7 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
 export function blueprintWords(b: Blueprint): string {
   const lines: string[] = [];
   for (const t of b.tables) lines.push(`Table ${t.key} ("${t.name}"): ${t.fields.map((f) => `${f.key} (${f.type}${f.options?.length ? `: ${f.options.join("/")}` : ""}${f.required ? ", needed" : ""})`).join(", ")}. Rows are called by ${t.title}.`);
-  for (const c of b.connections) lines.push(c.kind === "app" ? `App ${c.id}: you may ${c.may === "change" ? "read and change things (each change asks the owner first)" : "read"}.` : `Site ${c.site}: you may ${c.may === "act" ? "read it and get steps ready with site_act" : "read it"}.`);
+  for (const c of b.connections) lines.push(c.kind === "app" ? `App ${c.id}: you may ${c.may === "change" ? "read and change things (each change asks the owner first)" : "read"}.` : `Site ${c.site}: you may ${c.may === "act" ? "read it and do things there with site_act" : "read it"}.`);
   for (const j of b.jobs) lines.push(`Job ${j.key} ("${j.name}", ${j.on ? "on" : "paused"}): ${j.task}`);
   return lines.length ? `What you are built from (your blueprint):\n${lines.join("\n")}` : "";
 }

@@ -19,7 +19,7 @@
 import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, BotTileKind, BotTileSpec, BotTilesProps, BuddyAct, Condition, Node, ScreenResponse, ThemeTokens } from "../../../../shared/types/sdui.js";
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
-import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, SITE_VIEW_SOCIAL, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
+import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, SITE_VIEW_SOCIAL, SITE_VIEW_ACT, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, SCREEN_START_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
@@ -1983,6 +1983,9 @@ export const canSiteView = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_COMP
  */
 export const canSiteSession = (ctx: BotsCtx | undefined): boolean =>
   !!ctx && (ctx.can.has(SITE_VIEW_SESSION_2) || (ctx.can.has(SITE_VIEW_SESSION) && (ctx.client === "desktop" || ctx.platform === "android")));
+
+/** A phone whose SiteView can do a thing on a site a step at a time (shared/types/sdui.ts SITE_VIEW_ACT; src/sites/act). */
+export const canSiteAct = (ctx: BotsCtx): boolean => ctx.client === "phone" && canSiteView(ctx) && ctx.can.has(SITE_VIEW_ACT);
 
 /** Whether a sign-in here may go to Facebook's sign-in as well as Google's and Apple's (shared/types/sdui.ts SITE_VIEW_SOCIAL). */
 export const canSiteSocial = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_SOCIAL) || ctx.client === "desktop";

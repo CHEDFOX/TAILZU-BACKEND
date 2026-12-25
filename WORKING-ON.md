@@ -1,5 +1,15 @@
 # Being built right now (read before you start)
 
+## 26 Dec: X0 REALLY WORKS A CONNECTED SITE, A STEP AT A TIME (needs the phone's update, no store build)
+
+Asked to do something on a site they are signed in to, a bot gives one button, and X0 does it on their phone while they watch: it looks at the
+page, does one thing, looks again, until the site says it is done. It replaces the steps written blind (`bots/blueprint/siteAct.ts`, gone) and
+fills carts from the order card too, where the phone can. Rules and limits: docs/site-act.md. No migration. Tried on made-up pages in Chromium
+only: not yet with real models, real sites or a real phone.
+
+Holds: `sites/act/`, `routes/bots/botsSiteAct.ts`, `screens/sites/{act,order}.ts`, `bots/tools.ts` (`site_do`), `bots/run.ts` (the sites line),
+the phone's `SiteView.tsx` and `siteViewCore.ts`, tests site-act. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

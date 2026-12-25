@@ -29,7 +29,8 @@
  * returns is data, fenced; what is waiting for the owner comes back to the bot as "waiting", so it never says a thing is done that is not. An app the owner
  * gave the bot that is not connected yet has no tools, and the bot is told so it can say how to connect it.
  */
-import { PLACE_NAMES, placesFrom } from "../sites/map.js";
+import { namesSite, PLACE_NAMES, placesFrom } from "../sites/map.js";
+import { SITE_ACT_SCHEME } from "../sites/act/token.js";
 import { mayUseCloudBrowser } from "../sites/gate.js";
 import { siteButton, sitesFor } from "../sites/offer.js";
 import { countryName, countryFor } from "../sites/whereabouts.js";
@@ -170,6 +171,23 @@ export const SITE_PLACES_TOOL: ToolDef = {
   },
 };
 
+/** Doing something on a site they are signed in to: X0 works the site itself, on their phone, after one tap (src/sites/act). */
+export const SITE_DO_TOOL: ToolDef = {
+  name: "site_do",
+  description:
+    "Do something for them on a site they are signed in to: cancel, return or change an order, fill a cart, save or follow something, apply a coupon, "
+    + "fill a form, book up to the last step, find something only the site shows. X0 opens the site on their phone and does it while they watch. "
+    + "This puts the button under your answer: it starts when they tap it, so it has NOT happened yet; say in one short line what will be done. X0 asks them there "
+    + "before anything that cannot be undone, and paying or placing an order stays theirs to press.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["site", "task"],
+    properties: {
+      site: { type: "string", description: "The site, as in the list of sites they are signed in to (\"myntra.com\")." },
+      task: { type: "string", maxLength: 900, description: "All of it in words, on its own: exactly which thing (name, size, order date, amount), how many, and what they said they want. Never invent a detail: one you do not know is asked there." },
+    },
+  },
+};
+
 /** What X0 knows of the sites they are signed in to: what each is for, where it delivers, how they pay, what is saved and in the cart, what X0 can do there. */
 export const SITE_ABOUT_TOOL: ToolDef = {
   name: "site_about",
@@ -241,7 +259,7 @@ export function aboutLine(a: SiteAbout, now: number, full = true): string {
 
 /** The tools that only read, for a background job's step that may only look. An app's own are judged one call at a time (connectors/tasks.ts). */
 const LOOKS: ReadonlySet<string> = new Set([
-  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "site_connect", "rows_list",
+  "web_search", "read_page", "research", "code_ask", "search_knowledge", "book_find", "site_orders", "site_places", "site_about", "site_connect", "site_do", "rows_list",
   ...Object.values(EVERYDAY_TOOLS).map((t) => t.name), "find_places", "place_details",
 ]);
 
@@ -565,6 +583,22 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         return { content: `Buttons to connect ${offer.map((e) => e.name).join(", ")} are under your answer. In one short line say what connecting ${offer.length > 1 ? "one of them" : "it"} is for; X0 carries on by itself after that. It has not been done yet.`, ok: true };
       });
     }
+    // A made bot acts only where its owner let it (site_act, bots/blueprint/tools.ts).
+    const actOn = sitesNow.act?.bind(sitesNow);
+    if (actOn && !bot.blueprint) {
+      defs.push(SITE_DO_TOOL);
+      handlers.set(SITE_DO_TOOL.name, async (a) => {
+        const want = typeof a.site === "string" ? a.site.slice(0, 120) : "", task = typeof a.task === "string" ? a.task : "";
+        const snap = await sitesNow.snapshot(userId).catch(() => null);
+        const login = (snap?.logins ?? []).find((l) => aboutNames(want, { site: l.site, name: l.site }) || namesSite(want.toLowerCase(), l.site));
+        if (!login) return { content: `They are not signed in to ${aboutText(want, 60) || "that site"} in X0. Offer it with site_connect.`, ok: false };
+        const r = actOn(userId, { site: login.site, task, bot: { slug: "talk", name: bot.name } });
+        if ("error" in r) return { content: r.error, ok: false };
+        // One thing a site an answer: the last said is the one meant.
+        env.record.opens = [...env.record.opens.filter((o) => !o.url.startsWith(SITE_ACT_SCHEME)), { label: `Do it on ${r.name}`, url: r.url }];
+        return { content: `Ready. The button "Do it on ${r.name}" is under your answer, and X0 does it on their phone when they tap it. It has not been done yet.`, ok: true };
+      });
+    }
     defs.push(SITE_PLACES_TOOL);
     handlers.set(SITE_PLACES_TOOL.name, async (a) => {
       const site = typeof a.site === "string" ? a.site.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "") : "";
@@ -643,8 +677,8 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       if (!args) return { content: `${call.name} was called with arguments that are not a JSON object.`, ok: false };
       try {
         // Written down before it changes anything, so a job cut off after this never does it twice (an app's call says so itself, once it is let through).
-        // Steps got ready on a site change nothing: the tap is theirs.
-        const change = unseen && changes(call.name) && call.name !== "site_act" ? unseen : null;
+        // A thing got ready to do on a site changes nothing: the tap is theirs.
+        const change = unseen && changes(call.name) && call.name !== "site_act" && call.name !== "site_do" ? unseen : null;
         await change?.begin();
         const r = await h(args, call).catch((err: unknown) => { change?.went("unclear"); throw err; });
         change?.went(r.ok ? "through" : "refused");

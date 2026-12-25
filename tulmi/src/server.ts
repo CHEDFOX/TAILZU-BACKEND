@@ -78,6 +78,7 @@ import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
 import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
+import { registerSiteActRoutes } from "./routes/bots/botsSiteAct.js";
 import { SiteHistories } from "./sites/history/service.js";
 import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
@@ -97,6 +98,9 @@ import { SITE_FACTS_PAISE } from "./sites/dossier/facts.js";
 import type { PayWay } from "./sites/dossier/types.js";
 import { searchUrlOf } from "./sites/known.js";
 import { SiteResearch } from "./sites/research/service.js";
+import { SiteActs } from "./sites/act/service.js";
+import { actKnown, actFinished } from "./sites/act/wire.js";
+import { SITE_ACT_SCHEME, sealTask } from "./sites/act/token.js";
 import { SITE_CANDIDATES_PAISE } from "./sites/research/candidates.js";
 import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
@@ -809,6 +813,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         canSearch: d.canSearch, canOrder: kindOf(d.site).cart !== null,
         ...(d.readAt ? { readAt: d.readAt } : {}),
       })),
+      act: (userId, o) => {
+        const s = sealTask({ userId, ...o });
+        return s.ok ? { url: `${SITE_ACT_SCHEME}${s.token}`, name: catalogFor(s.task.site)?.name ?? s.task.site } : { error: s.error };
+      },
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
@@ -825,6 +833,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId), forget: forgetLearned });
     registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
+    // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
+    registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
+      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }) }),
+      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
+    }) });
     talkOrders = {
       plan: async (userId, words, tz, o) => {
         // Words that are no ask cost nothing more: the sites only name a site in an ask already heard.
