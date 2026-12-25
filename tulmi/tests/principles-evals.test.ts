@@ -54,6 +54,7 @@ const { ConflictVerdict } = await import("../src/code/agent/merge.js");
 const { SplitReply } = await import("../src/code/team/split.js");
 const { PartReviewVerdict } = await import("../src/code/team/review.js");
 const { JobReviewVerdict } = await import("../src/code/agent/review.js");
+const { ThreatReply, HuntReply, ChainReply, RefuteReply, RecheckReply } = await import("../src/code/safety/replies.js");
 const { NameReply, PickReply: WhichPick } = await import("../src/code/chat/naming.js");
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
@@ -347,6 +348,27 @@ describe("a known-good answer for each role", () => {
     code_review: {
       text: '{"summary":"It trims the dashes from both ends and a test covers it.","findings":[]}',
       reads: (t) => JobReviewVerdict.parse(JSON.parse(t)),
+    },
+    safety_threat: {
+      text: '{"does":"It sells event tickets and pays the organisers out weekly.","actors":[{"name":"a stranger","may":"look at events and buy a ticket"},{"name":"an organiser","may":"see their own sales and set where they are paid"}],"assets":["the weekly payouts, in src/services/payouts.ts"],'
+        + '"journeys":[{"name":"A made-up payment","why":"an order is marked paid by a message nobody checked","paths":["src/routes/stripeWebhook.ts","src/services/orders.ts","src/services/tickets.ts"]},{"name":"Another one\'s payout","why":"the bank details are changed by someone who does not own them","paths":["src/routes/organiser.ts","src/services/payouts.ts"]}]}',
+      reads: (t) => ThreatReply.parse(JSON.parse(t)),
+    },
+    safety_hunt: {
+      text: '{"files":[{"n":1,"mark":"[[k7Qw2m]]"}],"classes":[{"id":"auth.missing","said":"none"},{"id":"auth.object","said":"found"},{"id":"auth.role","said":"none"}],"leads":[],'
+        + '"found":[{"cls":"auth.object","n":1,"line":13,"lineTo":15,"quote":"const invoice = await db.invoice.findUnique({ where: { id: req.params.id } });","how":"Any signed-in customer puts another invoice\'s id into the address; the query asks for the id alone, so it comes back.","impact":"They read other people\'s invoices.","evidence":"The list above asks for the owner and this query does not.",'
+        + '"fix":"Ask for the owner in the query too, as the list route does.","must":"An invoice is only given to its owner.","reach":"signed_in","gain":"others_data","trail":[{"n":1,"path":"src/routes/invoices.ts","line":12,"note":"the id comes from the address"}],"touches":["src/routes/invoices.ts"]}]}',
+      reads: (t) => { const r = HuntReply.parse(JSON.parse(t)); return r.found.length === 1 && r.classes.length === 3 && r.files.length === 1; },
+    },
+    safety_chain: {
+      text: '{"files":[{"n":1,"mark":"[[k7Qw2m]]"},{"n":2,"mark":"[[Rb4xTn]]"}],"found":[{"cls":"auth.missing","n":2,"line":10,"quote":"res.json(await db.statement.findMany({ where: { userId } }));","how":"Anyone sends x-user-id themselves with no session: the gateway copies every header and only overwrites that one for people who are signed in.","impact":"They read anyone\'s statements.","evidence":"The gateway sets the header only when there is a session, and never takes it out.",'
+        + '"fix":"Take x-user-id out of what came in at the gateway, and refuse with no session.","must":"The header only ever comes from the gateway.","reach":"anyone","gain":"others_data","trail":[{"n":1,"path":"gateway/index.ts","line":6,"note":"copies x-user-id from the caller"},{"n":2,"path":"accounts/routes.ts","line":8,"note":"takes it for the gateway\'s own word"}],"touches":["gateway/index.ts"]}]}',
+      reads: (t) => { const r = ChainReply.parse(JSON.parse(t)); return r.found[0]!.trail.length === 2 && r.files.length === 2; },
+    },
+    safety_refute: { text: '{"verdict":"stands","guard":null,"why":"q goes from the address into the query\'s text with nothing between."}', reads: (t) => RefuteReply.parse(JSON.parse(t)) },
+    safety_recheck: {
+      text: '{"verdict":"closed","guard":{"path":"src/routes/notes.ts","line":7,"quote":"const note = await db.note.findFirst({ where: { id: req.params.id, userId: req.user.id } });"},"otherWay":null,"why":"The query asks for the owner, and there is no other way to a note here."}',
+      reads: (t) => RecheckReply.parse(JSON.parse(t)).guard,
     },
     code_name: { text: '{"name":"login redirect"}', reads: (t) => NameReply.parse(JSON.parse(t)) },
     code_referent: {

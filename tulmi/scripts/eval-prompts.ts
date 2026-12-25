@@ -40,7 +40,7 @@ export const EVALS_DIR = path.join(HERE, "..", "evals");
 /** The tier each role is asked at, as its call sites ask it (the cheapest tier that does the job). */
 export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   classify: "tiny", locate_terms: "cheap", locate_pick: "cheap", plan_change: "code",
-  agent_work: "code", agent_fold: "cheap", code_review: "review", code_name: "tiny", code_which: "tiny", code_referent: "cheap",
+  agent_work: "code", agent_fold: "cheap", code_review: "review", safety_threat: "strong", safety_hunt: "code", safety_chain: "strong", safety_refute: "review", safety_recheck: "review", code_name: "tiny", code_which: "tiny", code_referent: "cheap",
   index_files: "cheap", index_cards: "cheap", project_overview: "cheap", code_check: "cheap", index_dirs: "cheap", index_repo: "cheap", index_features: "cheap", welcome: "cheap",
   spec: "strong", brief: "code", research_answer: "code", research_gaps: "cheap", search_plan: "tiny",
   artifact_element: "cheap", artifact_edit: "cheap", artifact_fix: "cheap", artifact_make: "code", artifact_ask: "cheap",
@@ -74,7 +74,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
 };
 
 /** The most each role may write, so a call's worst case stays small. */
-const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, cinema_direct: 8000, cinema_revise: 8000, cinema_scene: 4000, bot_memory: 400, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500, cinema_treatment: 3500 };
+const MAX_TOKENS: Partial<Record<RoleId, number>> = { agent_work: 800, spec: 3500, artifact_make: 6000, cinema_direct: 8000, cinema_revise: 8000, cinema_scene: 4000, bot_memory: 400, artifact_edit: 3000, artifact_element: 1500, plan_change: 2500, cinema_treatment: 3500, safety_threat: 7100, safety_hunt: 8000, safety_chain: 8000, safety_refute: 2300, safety_recheck: 2300 };
 const DEFAULT_MAX_TOKENS = 1500;
 /** What of an answer reaches the person. The writer's <intent> is its own note and never leaves the server: only <send> is checked. */
 const reaches = (role: RoleId, text: string): string => {

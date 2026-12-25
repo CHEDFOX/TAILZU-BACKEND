@@ -34,6 +34,7 @@ import { makeWebTools, type WebToolDeps, type WebTools } from "../webTools.js";
 import { WorkLog, type ModelCtx } from "../work/index.js";
 import type { AgentDeps } from "./deps.js";
 import type { RunControl, RunOutcome, RunSpec } from "./runner.js";
+import { stepLoud } from "../safety/quiet.js";
 import { OwnedPaths, type PathGuard } from "../team/guard.js";
 import { Tools } from "./tools.js";
 import type { AgentState, WaitFor } from "./types.js";
@@ -222,6 +223,11 @@ export class Run {
    * result and drops the mark together.
    */
   async runStep(tag: string, spec: RunSpec): Promise<RunOutcome> {
+    // A fix of /safety: GitHub's computers get a step's files and commands from a branch of the repo, so they may not say what was wrong.
+    if (this.state.safety) {
+      const why = await stepLoud(this, tag, spec);
+      if (why) return { status: "no_runner", reason: why, refused: true };
+    }
     const adopt = this.state.run && this.state.run.tag === tag ? this.state.run.stepIdx : undefined;
     // When it was first asked for survives a restart in the mark, so a runner looked at once per advance still knows how long it has waited.
     const askedAt = this.state.run && this.state.run.tag === tag ? this.state.run.at : undefined;

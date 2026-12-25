@@ -36,6 +36,9 @@
  *   POST /v1/bots/code/jobs/:id/change { text }
  *                                   -> { job, delivered? }  "Ask for a change": to a job that is working, a message; otherwise a new job on the same branch
  *
+ * A project's safety check has its own door, registered from here: botsCodeSafety.ts. No other road starts work of its kind: `start` with "/safety" for a task,
+ * and `replan` and `change` on one of its jobs, answer 409 open_safety.
+ *
  * Off (Xode is not on): 404 code_off, as its own routes. Every route is the signed-in person's own; another's is 404.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -45,6 +48,9 @@ import { intakeStore, nextQuestions, planMarkdown, planMilestones } from "../../
 import { guardRead, parseGrant } from "../../code/policy.js";
 import { assertAccess, branchSlug, ownProject, repoRef, type ProjectDeps } from "../../code/projects.js";
 import { isSecretPath } from "../../code/project/lang.js";
+import { safetyOn } from "../../code/safety/on.js";
+import { isSafety } from "../../code/safety/slash.js";
+import { SAYS } from "../../code/safety/words.js";
 import { worklogStore } from "../../code/work/worklog.js";
 import { checksOf, type BrainLite } from "../../botsCode/brain.js";
 import { typicalRange } from "../../botsCode/history.js";
@@ -53,6 +59,7 @@ import { diffLines } from "../../botsCode/linediff.js";
 import { isRuleId, isRuleValue, ruleChange, rulesFrom } from "../../botsCode/rules.js";
 import { CAP_STEP_PAISE, codeRulesStore } from "../../botsCode/store.js";
 import type { BotsAreaDeps } from "./botsArea.js";
+import { registerBotsCodeSafetyRoutes } from "./botsCodeSafety.js";
 import { failCode } from "../code/code.js";
 import { Inner, innerCall } from "./inner.js";
 
@@ -65,6 +72,8 @@ const DIFF_LINES_MAX = 600;
 const bodyOf = (b: unknown): Record<string, unknown> => (b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : {});
 const words = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : null);
 const bad = (reply: FastifyReply, message: string) => reply.code(400).send({ code: "bad_request", message });
+/** This is the safety check's work, which has rules of its own: it is started from its page. */
+const openSafety = (reply: FastifyReply) => reply.code(409).send({ code: "open_safety", message: SAYS.open_safety });
 
 export function registerBotsCodeRoutes(app: FastifyInstance, deps: BotsAreaDeps): void {
   const RL = { config: deps.rateLimit };
@@ -128,6 +137,7 @@ export function registerBotsCodeRoutes(app: FastifyInstance, deps: BotsAreaDeps)
     const task = words(b.task, 4000);
     if (!projectId) return bad(reply, "Say which project.");
     if (!task) return bad(reply, "Say what you want done.");
+    if (isSafety(task) && safetyOn(s.user.id)) return openSafety(reply);
     if (b.planFirst !== undefined && typeof b.planFirst !== "boolean") return bad(reply, "planFirst is true or false.");
     try {
       if (!(await ownOr404(reply, s.code, s.user.id, projectId))) return reply;
@@ -382,7 +392,7 @@ export function registerBotsCodeRoutes(app: FastifyInstance, deps: BotsAreaDeps)
 
   // --- change the plan, ask for a change
 
-  interface JobView { job: { id: string; projectId: string; branch: string; task: string; state: string; budgetPaise: number }; agent?: { waiting?: { kind?: string; for?: string } } }
+  interface JobView { job: { id: string; projectId: string; branch: string; task: string; state: string; budgetPaise: number }; agent?: { waiting?: { kind?: string; for?: string } }; safety?: { run: string; kind: string } }
 
   app.post<{ Params: { id: string }; Body: unknown }>("/v1/bots/code/jobs/:id/replan", RL, async (req, reply) => {
     const s = await who(req, reply);
@@ -392,6 +402,7 @@ export function registerBotsCodeRoutes(app: FastifyInstance, deps: BotsAreaDeps)
     if (!UUID.test(req.params.id)) return reply.code(404).send({ code: "not_found", message: "No such job" });
     try {
       const v = await inner<JobView>(req, "GET", `/v1/code/jobs/${req.params.id}`);
+      if (v.safety) return openSafety(reply);
       if (v.agent?.waiting?.kind === "approval" && v.agent.waiting.for === "plan") await inner(req, "POST", `/v1/code/jobs/${v.job.id}/deny`).catch(() => undefined);
       else if (!["done", "failed", "cancelled"].includes(v.job.state)) await inner(req, "POST", `/v1/code/jobs/${v.job.id}/stop`).catch(() => undefined);
       const task = `${v.job.task}\n\nChange to the plan: ${change}`.slice(0, 4000);
@@ -407,6 +418,7 @@ export function registerBotsCodeRoutes(app: FastifyInstance, deps: BotsAreaDeps)
     if (!UUID.test(req.params.id)) return reply.code(404).send({ code: "not_found", message: "No such job" });
     try {
       const v = await inner<JobView>(req, "GET", `/v1/code/jobs/${req.params.id}`);
+      if (v.safety) return openSafety(reply);
       if (v.job.state === "running" || v.job.state === "queued") {
         await inner(req, "POST", `/v1/code/jobs/${v.job.id}/message`, { text });
         return reply.send({ job: v.job, delivered: true });
@@ -415,4 +427,6 @@ export function registerBotsCodeRoutes(app: FastifyInstance, deps: BotsAreaDeps)
       return reply.send(await startJob(req, s.user.id, v.job.projectId, task, { branch: v.job.branch }));
     } catch (err) { return done(reply, err); }
   });
+
+  registerBotsCodeSafetyRoutes(app, deps);
 }

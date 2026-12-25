@@ -181,6 +181,10 @@ code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work t
   jobs/            the job router and providers (the person's PC, GitHub Actions, the Worker hand-off)
   live/            the live session's shared logic (protocol, tickets, search, unpack); the Durable Objects are in jobs/
   schedule/        a project's standing job, started by the clock instead of by a person asking (docs/code-schedule.md)
+  safety/          /safety, a person's check of their own project (docs/code-safety.md): the classes of weakness (classes.ts), what kind each file is
+                   (kinds.ts), the ledger of what was read and what was not (ledger.ts), the rules (sweep/), reading a commit with its keys covered
+                   (read.ts, mask.ts), the model calls (ask.ts) and what an answer is worth (gates.ts), the check's job (audit*.ts), the fix's (fix.ts,
+                   split.ts, quiet.ts) and its re-check (recheck.ts, closure.ts), the page as data (view.ts) and every sentence on it (words.ts)
   work/ newproject/ prcare/ resources/ secrets/   locating code, starting projects, PR care, library research, secret scanning
   github.ts oauth.ts policy.ts projects.ts …      the GitHub App and sign-in, the permission tiers, projects
 bots/              the bots platform: a bot's definition, store, keys, memory, tools, and running one (docs/bots.md)
@@ -363,6 +367,7 @@ ads/               Meta and Google Tag Manager events
 | Everyday tools (flights, hotels, currency, weather) | `tulmi/src/everyday/`, the bot tools in `bots/tools.ts`, `routes/bots/everyday.ts`, cards `experience/bots/screens/finds.ts` (docs/everyday.md) |
 | The website's own pages (privacy, terms, support, pricing, delete account) | `tulmi/src/routes/site/policies/` (their look in `policies/shell.ts`); the pay page `routes/billing/pay.ts` |
 | Xode | `tulmi/src/code/` and `routes/code/`; jobs on Cloudflare in `jobs/` (docs/code-*.md, docs/cloudflare-jobs.md, docs/github-app.md) |
+| The safety check of a project (`/safety`): what it reads, its findings, fixing the picked ones, what was not covered | `tulmi/src/code/safety/`; its door `routes/bots/botsCodeSafety.ts`, its screens `experience/bots/screens/code/safety.ts`; migration 0146; off unless `CODE_SAFETY` (docs/code-safety.md) |
 | Connected apps | `tulmi/src/connectors/` |
 | Settings (env) | `tulmi/src/config.ts`, `.env.example` |
 | Knobs (labels and flags the apps read) | generated `experience/appKnobsData.ts` and `keyboardKnobsData.ts`, merged in `experience/appKnobs.ts`; live rules in `control/` |
@@ -440,7 +445,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 
 `docs/ARCHITECTURE.md` (the SDUI model and the keyboard), `docs/SUPABASE.md`, `docs/bots.md`, `docs/bots-app.md`, `docs/bots-gaps.md`,
 `docs/bots-keybot-parity.md`, `docs/code-agent.md`, `docs/code-brain.md`, `docs/code-chat.md`, `docs/code-project-brain.md`, `docs/code-router.md`,
-`docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`,
+`docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/code-safety.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`,
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/wall.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,

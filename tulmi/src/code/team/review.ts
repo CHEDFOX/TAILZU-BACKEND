@@ -41,6 +41,8 @@ export interface ReviewInput {
   part: Pick<TeamPart, "id" | "title" | "goal" | "ownedPaths" | "acceptance" | "refused" | "summary" | "helperModel">;
   /** The part's changes: each path the helper's commits touched, as it was when the branch was cut and as it is now. */
   changes: readonly FileChange[];
+  /** What the part was to put right, for a fix of /safety: the goal does not say it there (code/safety/fix.ts). */
+  brief?: string;
   /** What the helper's own checks said. */
   checks?: string;
   classification?: Classification;
@@ -54,6 +56,7 @@ export function reviewMessage(i: ReviewInput, diff: string): string {
     `<request>\n${fence(cut(forModel(p.goal), 1500))}\n</request>`,
     `part ${p.id}: ${oneLine(p.title, 80)}`,
     p.acceptance.length ? `acceptance:\n<data>\n${fence(p.acceptance.map((a) => `- ${cut(forModel(a), 300)}`).join("\n"))}\n</data>` : "",
+    i.brief ? `what the part was to put right:\n<data>\n${fence(cut(forModel(i.brief), 8000))}\n</data>` : "",
     `the files this part owns: ${p.ownedPaths.slice(0, 12).join(", ")}`,
     p.summary ? `what the helper says it did:\n<data>\n${fence(cut(forModel(p.summary), 1200))}\n</data>` : "",
     i.checks ? `what the helper's own checks said: ${cut(oneLine(i.checks, 300), 300)}` : "",

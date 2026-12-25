@@ -120,6 +120,8 @@ export function flowSend(c: ChatCtx, working: boolean, message: string, o: { fro
       assignTo: "flowed",
       ok: seq(
         { kind: "setState", path: "asking", value: false } as ActionSpec,
+        // "/safety" was typed: its page opens, and nothing was said to the plan or the work.
+        { kind: "condition", if: { truthy: "flowed.safety" }, then: open(SCREENS.codeSafety, { project: c.projectId }) } as ActionSpec,
         // A mockup made beside the work opens at once; anything else shows in the chat and its plan.
         { kind: "condition", if: { truthy: "flowed.artifact" }, then: open(SCREENS.design, { id: "$state.flowed.artifact", project: c.projectId }), else: refresh } as ActionSpec,
       ),

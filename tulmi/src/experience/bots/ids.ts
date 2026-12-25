@@ -183,6 +183,9 @@ export const SCREENS = {
   preview: "bots.code.preview",      // Preview / DPreview
   design: "bots.code.design",        // Design / DeskDesign
   team: "bots.code.team",            // TeamBoard / DTeamBoard
+  codeSafety: "bots.code.safety",            // the safety check of a project (params: project, again)
+  codeSafetyOne: "bots.code.safety.one",     // one thing it found (params: run, no)
+  codeSafetyCover: "bots.code.safety.cover", // what it read and what it did not (params: run, page)
   codeStart: "bots.code.start",      // Enter1-4 / DEnter1-4 (params: step)
   // screens/bots/lingoPage.ts: Babbl, the language bot (docs/lingo.md)
   lingo: "bots.lingo",               // the territory: a card per language, Continue on each, Add a language

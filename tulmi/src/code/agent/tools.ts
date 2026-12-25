@@ -851,7 +851,7 @@ export class Tools {
     if (out.status !== "done") {
       await this.log(call, "command", short(cmd, 200), undefined, { exitCode: -1, summary: out.status });
       const words = out.status === "no_runner"
-        ? "No computer was free to run that (none of the person's computers is online and GitHub's free computers are not available), so it was not run. Carry on without running it, and say in your answer what could not be checked."
+        ? out.refused ? out.reason : "No computer was free to run that (none of the person's computers is online and GitHub's free computers are not available), so it was not run. Carry on without running it, and say in your answer what could not be checked."
         : out.status === "timeout" ? `That did not finish in ${timeoutSec} seconds, so it was stopped: a test that never ends, a server left running, or a big install? Try something smaller, or give timeoutSec more.` : "The run was stopped.";
       return { ok: false, content: words };
     }

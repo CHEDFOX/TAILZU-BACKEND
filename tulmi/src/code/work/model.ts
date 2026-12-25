@@ -15,6 +15,8 @@
  * every model on the ladder being down (ModelUnavailable) or for the caller's
  * stop: the caller keeps what it has and carries on with less, which is how every
  * model step of the work core is built (a model is a help, never a dependency).
+ * "down" with `cut` is not an outage: a model did answer, and the answer had
+ * nothing in it, did not fit or could not be read (asking for less may work).
  *
  * `ctx.budget` is how the calls are held: "job" (the job's own budget, needs a
  * jobId), { maxPaise } for a call with no job behind it (a route that previews
@@ -29,7 +31,7 @@
  */
 import type { z } from "zod";
 import { compose, type RoleId } from "../../principles/index.js";
-import { BudgetExceeded, callModel, type Budget, type CallInput, type CallResult, type GatewayDeps } from "../brain/gateway.js";
+import { BudgetExceeded, callModel, type Budget, type CallInput, type CallResult, type GatewayDeps, type TrailEntry } from "../brain/gateway.js";
 import type { ModelTier } from "../brain/tiers.js";
 import { scanForSecrets } from "../policy.js";
 
@@ -51,7 +53,8 @@ export interface ModelCtx {
 
 export type Asked<T> =
   | { ok: true; value: T; paise: number; model: string }
-  | { ok: false; reason: "budget" | "down" | "aborted"; /** For "budget": what the call would have reserved, and what the budget had left, in paise. */ needPaise?: number; leftPaise?: number };
+  | { ok: false; reason: "budget" | "down" | "aborted"; /** For "budget": what the call would have reserved, and what the budget had left, in paise. */ needPaise?: number; leftPaise?: number;
+    /** For "down": at least one model answered, and what it wrote was empty, cut short or not the JSON asked for. Absent when nothing answered at all. */ cut?: true };
 
 export interface AskJson<T> {
   tier: ModelTier;
@@ -94,6 +97,12 @@ export function oneLine(raw: unknown, max: number): string {
   return cut(raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim(), max);
 }
 
+/** Whether a call that failed on every model was answered by one of them all the same (ModelUnavailable's trail, brain/gateway.ts). */
+function wasAnswered(err: unknown): boolean {
+  const trail = (err as { trail?: unknown } | null)?.trail;
+  return Array.isArray(trail) && (trail as TrailEntry[]).some((t) => t?.outcome === "empty" || t?.outcome === "invalid_json");
+}
+
 export async function askJson<T>(ctx: ModelCtx, o: AskJson<T>): Promise<Asked<T>> {
   if (ctx.signal?.aborted) return { ok: false, reason: "aborted" };
   const call: CallFn = ctx.call ?? (callModel as CallFn);
@@ -119,6 +128,6 @@ export async function askJson<T>(ctx: ModelCtx, o: AskJson<T>): Promise<Asked<T>
       return { ok: false, reason: "budget", ...(typeof b.needPaise === "number" ? { needPaise: b.needPaise } : {}), ...(typeof b.leftPaise === "number" ? { leftPaise: b.leftPaise } : {}) };
     }
     if ((err as { name?: unknown } | null)?.name === "AbortError") return { ok: false, reason: "aborted" };
-    return { ok: false, reason: "down" };
+    return { ok: false, reason: "down", ...(wasAnswered(err) ? { cut: true as const } : {}) };
   }
 }

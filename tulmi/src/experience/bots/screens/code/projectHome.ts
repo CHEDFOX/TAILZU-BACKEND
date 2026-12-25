@@ -59,7 +59,8 @@ export type HomeData =
   | { kind: "off" }
   | { kind: "meet"; meet: MeetData }
   | { kind: "overview"; overview?: OverviewData }
-  | { kind: "project"; project: Project; brain?: BrainLite; jobs: Job[]; branches: Branch[] };
+  /** `safety`: the safety check is on for this person. */
+  | { kind: "project"; project: Project; brain?: BrainLite; jobs: Job[]; branches: Branch[]; safety?: boolean };
 
 /** Near the usage limit, or at it: one calm line, a tap to Usage (src/you/usage.ts). Nothing while there is plenty left. */
 function usageNote(ctx: BotsCtx): Node[] {
@@ -86,6 +87,10 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
     open(SCREENS.projectRules, { project: p.id })), "Project rules");
   const bookBtn = labelled(box([icon("book", { size: desk ? 18 : 20 })], { width: rs, height: rs, borderRadius: rs / 2, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     open(SCREENS.projectBook, { project: p.id })), "Project book");
+  const shield = d.safety ? [labelled(box([icon("shield", { size: desk ? 18 : 20 })], { width: rs, height: rs, borderRadius: rs / 2, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    open(SCREENS.codeSafety, { project: p.id })), "Safety check")] : [];
+  /** An agent's job on the main branch itself changes nothing there: it is a safety check, and its page is the check's. */
+  const routeOf = (j: Job & { agent?: boolean }, br: Branch | undefined): ActionSpec => (j.agent && j.branch === p.defaultBranch ? open(SCREENS.codeSafety, { project: p.id }) : jobRoute(j, br));
   const branchTag = box([text(p.defaultBranch, { size: 12, mono: true, lineHeight: 16 })], { borderWidth: 1, borderColor: C.line, borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10, flexShrink: 0 });
   const chipsOf = stackChips(b);
 
@@ -112,14 +117,14 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
     const br = branchOf.get(j.branch);
     const s = jobLine(ctx, j, br, { money: desk, when: desk });
     if (!desk) {
-      return row([box([statusMark(jobMark(j), { color: MOSS, size: 10 })], { width: 10 }), col([text(j.task, { size: 15, lineHeight: 20, lines: 1 }), text(s.line, { size: 12, color: s.color, lineHeight: 16, lines: 1 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 })], { gap: 12 }, jobRoute(j, br));
+      return row([box([statusMark(jobMark(j), { color: MOSS, size: 10 })], { width: 10 }), col([text(j.task, { size: 15, lineHeight: 20, lines: 1 }), text(s.line, { size: 12, color: s.color, lineHeight: 16, lines: 1 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 })], { gap: 12 }, routeOf(j, br));
     }
     const answer = j.state === "waiting_for_you";
     return row([
       box([statusMark(jobMark(j), { color: MOSS })], { width: 12, alignItems: "center" }),
       col([text(j.task, { size: 14, weight: 500, lineHeight: 19, lines: 1 }), text(s.line, { size: 12, color: C.meta, lineHeight: 16, lines: 1 })], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-      ...(answer ? [secondaryButton(j.waitingOn === "approval" ? "Look" : "Answer", jobRoute(j, br), { size: "md" })] : []),
-    ], { gap: 12, paddingHorizontal: 16, minHeight: 60, ...(i ? { borderTopWidth: 1, borderTopColor: C.divider } : {}) }, answer ? undefined : jobRoute(j, br));
+      ...(answer ? [secondaryButton(j.waitingOn === "approval" ? "Look" : "Answer", routeOf(j, br), { size: "md" })] : []),
+    ], { gap: 12, paddingHorizontal: 16, minHeight: 60, ...(i ? { borderTopWidth: 1, borderTopColor: C.divider } : {}) }, answer ? undefined : routeOf(j, br));
   };
   const latelyBlock = lately.length
     ? (desk ? col([sectionLabel("Lately"), col(lately.map(latelyRow), { borderWidth: 1, borderColor: C.line, borderRadius: 18 })], { gap: 8 })
@@ -133,7 +138,7 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
         // Always one step under the list, because that is the only way in (code.ts loadHome). A place, not the
         // last thing they happened to open.
         row([backButton(open(SCREENS.code)), col([text("Xode", { size: 20, weight: 600, tracking: -0.3, lineHeight: 25 }), text(p.fullName, { size: 13, mono: true, color: C.meta, lineHeight: 17, lines: 1 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-          ...headerBuddy(ctx, "code", { width: 64, lookTo: "down", thinkWhen: CODE_BUSY }), branchTag, bookBtn, rules], { gap: 8 }),
+          ...headerBuddy(ctx, "code", { width: 64, lookTo: "down", thinkWhen: CODE_BUSY }), branchTag, ...shield, bookBtn, rules], { gap: 8 }),
         readCard,
         ...usageNote(ctx),
         ...(tasks.length && !building ? [col([sectionLabel("Good first tasks"), ...tasks.map((t, i) => row([
@@ -197,6 +202,7 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
         branchTag, ...headerBuddy(ctx, "code", { lookTo: "down", thinkWhen: CODE_BUSY }), grow(),
         ...(building || empty ? [] : [row([statusMark("done"), text("I've read your project", { size: 13, color: C.grey70, lineHeight: 17 })], { gap: 7 })]),
         ...(chipsOf.length ? [row(chipsOf.map((c) => tag(c, { mono: true })), { gap: 6, flexShrink: 1, overflow: "hidden" })] : []),
+        ...shield,
         bookBtn,
         rules,
       ], { gap: 10 }),

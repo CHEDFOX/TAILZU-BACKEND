@@ -75,7 +75,9 @@ export function fileDiff(c: FileChange): string {
       if (o.t !== "-") { nc += 1; newNo += 1; }
       n += 1;
     }
-    out.push(`@@ -${oc === 0 ? o0 - 1 : o0},${oc} +${nc === 0 ? n0 - 1 : n0},${nc} @@`, ...body);
+    out.push(`@@ -${oc === 0 ? o0 - 1 : o0},${oc} +${nc === 0 ? n0 - 1 : n0},${nc} @@`);
+    // One by one: a hunk of a hundred thousand lines is more than a call can be handed.
+    for (const l of body) out.push(l);
   }
   return out.join("\n");
 }

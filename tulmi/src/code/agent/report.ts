@@ -19,6 +19,7 @@
  */
 import { scopeLine } from "./scope.js";
 import { reviewLines } from "./review.js";
+import { quietBody, quietCommit, quietTitle } from "../safety/quiet.js";
 import { redactText } from "../work/index.js";
 import { cut, oneLine } from "../work/model.js";
 import { ANSWER_MAX_CHARS, type AgentState, type CheckSummary } from "./types.js";
@@ -36,6 +37,7 @@ const list = (items: readonly string[], max = 15): string[] => items.slice(0, ma
 
 /** The first line of a commit: the project's own style when it has one (Conventional Commits), otherwise a plain sentence. */
 export function commitMessage(state: AgentState, o: { conventional?: boolean; jobId: string }): string {
+  if (state.safety) return quietCommit(state, o.jobId);
   const type = state.classification?.type;
   const first = (state.work.doneSummary ?? state.task).split(/[.\n]/)[0] ?? state.task;
   let title = safe(first, 90).replace(/^["'`]|["'`]$/g, "");
@@ -65,6 +67,7 @@ function checkLines(checks: readonly CheckSummary[]): string[] {
 // ------------------------------------------------------------------ the PR
 
 export function prTitle(state: AgentState): string {
+  if (state.safety) return quietTitle;
   const first = (state.work.doneSummary ?? state.task).split(/[.\n]/)[0] ?? state.task;
   const t = safe(first, 90);
   return cut(t.charAt(0).toUpperCase() + t.slice(1) || "X0 Bot change", 70);
@@ -74,6 +77,7 @@ export function prTitle(state: AgentState): string {
 export interface PrTeam { reason: string; table: string; review: readonly string[]; notes: readonly string[]; links: readonly string[] }
 
 export function prBody(state: AgentState, o: { worklog: string; jobId: string; spentPaise: number; design?: readonly string[]; team?: PrTeam }): string {
+  if (state.safety) return quietBody(state, o.jobId);
   const out: string[] = [];
   out.push("## What this does", "", safe(state.work.doneSummary ?? state.task, 1500), "");
   if (state.plan?.steps.length) {
@@ -129,12 +133,14 @@ export interface ReportInput {
   team?: readonly string[];
   /** Real screenshots of the change, or why there are none (screens.ts screensLines). */
   screens?: readonly string[];
+  /** A fix of /safety: which findings are closed and which are not, by number (code/safety/recheck.ts fixLine). */
+  fixed?: string;
 }
 
 export function reportText(i: ReportInput): string {
   const s = i.state;
   const out: string[] = [];
-  const task = safe(s.task, 100);
+  const task = s.safety ? quietTitle : safe(s.task, 100);
   // A lead's work is its helpers' parts, merged: the files are theirs (code/team).
   const files = s.team && !s.work.staged.length ? (s.committedPaths ?? []).map((p) => `${p} (changed)`)
     : s.commit?.files?.length ? s.commit.files : s.work.staged.map((f) => `${f.path} (${f.action === "delete" ? "deleted" : f.action === "create" ? "added" : "changed"})`);
@@ -151,6 +157,7 @@ export function reportText(i: ReportInput): string {
     if (i.outcome === "answer") out.push(keepLines(s.work.doneSummary, ANSWER_MAX_CHARS), "");
     else out.push("What I did", safe(s.work.doneSummary, 1500), "");
   }
+  if (i.fixed) out.push(safe(i.fixed, 1500), "");
   if (i.outcome !== "answer") {
     if (files.length) out.push(i.outcome === "done" ? "What changed" : "What I changed but did not commit", ...list(files, 20), "");
     else if (i.outcome === "done") out.push("Nothing needed changing.", "");

@@ -1,5 +1,22 @@
 # Being built right now (read before you start)
 
+## 24 Dec: /safety, XODE CHECKS A PROJECT FOR WEAK SPOTS AND FIXES WHAT THE PERSON PICKS, SERVER AND TERMINAL (no app update)
+
+Typed in Xode's chat or in the terminal, or the shield on a project's page. It opens a page and spends nothing until Start. One read-only
+job reads the whole project at one commit and keeps a ledger of what was looked at, what does not apply and what could not be read; the
+person ticks findings; a second job fixes them as a lead with helpers on one draft pull request, then checks each is really closed.
+Off until `CODE_SAFETY=true` (or `CODE_SAFETY_USERS`); migration 0146. Not yet tried with real models (docs/code-safety.md).
+
+NOT FINISHED, DO NOT SWITCH IT ON YET. A second review found faults that are being put right: too many shapes of a fix count as proof that a
+finding is closed; a ready pull request can stay ready while a later fix works on its branch; files whose name only looks like a test are
+passed over without a word; some ways of writing a password reach a model; half an emoji in a name makes a check fail.
+
+Holds: `tulmi/src/code/safety/` (new), `principles/safety.ts` (new) and one line of `principles/roles.ts` (the cinema and `screen_draw` roles are
+not touched), `code/agent/{loop,deps,phases,report,review,context,run,runner,tools}.ts`, `code/team/{lead,spawn,report,review}.ts`,
+`code/{policy,github}.ts`, `code/secrets/gitleaks.ts`, `code/work/model.ts`, `code/jobs/router.ts`, `routes/code/codeJobs.ts`,
+`routes/bots/{botsCodeSafety,botsCode,botsXode}.ts`, `botsCodeWork/read.ts`, `screens/code/{safety,projectHome}.ts`, `screens/code.ts`,
+`screens/codeWork/{flow,failed,parts}.ts`, the `CODE_SAFETY*` lines of `config.ts`, tests code-safety-*. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

@@ -145,11 +145,17 @@ the app's), `--project <id>`, `--no-runner` (do not offer this computer). Env: `
    changes in the folder nothing is fetched or touched: xode prints the two git commands instead. Never a force, a reset of
    the person's branch or a stash.
 
-At the prompt: `/` lists the commands (`/help`, `/clear`, `/plan`, `/diff`, `/status`, `/stop`, `/login`, `/logout`, `/exit`);
+At the prompt: `/` lists the commands (`/help`, `/clear`, `/plan`, `/diff`, `/safety`, `/status`, `/stop`, `/login`, `/logout`, `/exit`);
 `!cmd` runs a shell command in the project's folder, shows its output dim and puts "I ran: cmd / exit code / its last lines"
 in front of the next message; `@` and Tab complete a file from `git ls-files`; Up and Down go through what was typed in this
 folder; a line ending in `\` (or Ctrl+J) goes on to the next line, and a paste is one message. Without a terminal (a pipe)
 there is no redrawing: plain lines, and pickers become a numbered list answered with a number.
+
+`/safety` checks the project for weak spots (docs/code-safety.md). It opens the same page as the app's (`/v1/bots/code/projects/:id/safety`, as lines with
+`?as=lines`), shows how long a check takes and how much of the month it uses, and starts one only on a yes. With a check going it shows how far it is.
+`/safety 3` is one finding, `/safety cover` what was read and what was not, `/safety fix 1 2 5-7` fixes those, `/safety stop` ends what is going. A fix
+is followed like any job. Esc leaves the page, not the check. In a pipe it prints the page and starts nothing. Where it is not switched on for the
+account it says so.
 
 `xode -p` never approves a plan, starts a job or offers this computer. Signed out it ends with "Not signed in: run xode"
 (exit 1). Piped text is added after the question, up to 20 KB (cut with a note).

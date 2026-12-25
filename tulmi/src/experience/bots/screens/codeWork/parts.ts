@@ -167,6 +167,7 @@ function phaseWords(phase?: string): string | undefined {
     case "design": return "Comparing with your design";
     case "commit": case "pr": return "Opening the pull request";
     case "report": return "Writing up what it did";
+    case "safety": return "Checking the project";
     default: return undefined;
   }
 }

@@ -66,7 +66,11 @@ import {
 } from "./types.js";
 import { GithubRefusal, type CommitFile } from "../github.js";
 import { mapMarkdown, MAP_DIR, type Candidate } from "../project/index.js";
-import { afterConflict, afterContracts, teamClean } from "../team/lead.js";
+import { briefFor } from "../safety/fix.js";
+import { hush, stagedLoud } from "../safety/quiet.js";
+import { fixLine, recheck, settleFix } from "../safety/recheck.js";
+import { SAFETY_PHASE } from "../safety/types.js";
+import { afterConflict, afterContracts, mergedClean, teamClean } from "../team/lead.js";
 import { afterPlan } from "../team/when.js";
 import { isHelperState } from "../team/types.js";
 import { linkPulls, teamLines, teamPrSections } from "../team/report.js";
@@ -161,6 +165,7 @@ export async function baseline(r: Run): Promise<void> {
  * exploring finds out (it plans only when the person asked to see the plan first); a PR-care job for a conflict merges the default branch in.
  */
 export function afterBaseline(s: AgentState): Phase {
+  if (s.safety?.kind === "fix") return SAFETY_PHASE as unknown as Phase;
   if (s.care?.kind === "conflict") return "merge";
   // A goal over several projects is split by project before anything is located or planned: there is no one place to locate it in.
   if (s.teamRepos?.length && s.teamMode !== "off" && !s.part) return "split";
@@ -702,7 +707,7 @@ export async function workPhase(r: Run): Promise<void> {
   // A merge is a change even when its resolution leaves the files as the branch has them (keeping this branch's side): the commit has two parents.
   // A lead (code/team) has things to do after its own work: the contracts that needed no change hand over to the helpers, and the full check goes on after a fix that changed nothing.
   if (s.team?.stage === "contracts" && r.tools.changes.empty) { await afterContracts(r, { none: true }); return; }
-  s.phase = r.tools.changes.empty && !s.merge ? (s.team?.stage === "final" && s.commits.length ? "verify" : "report") : "verify";
+  s.phase = r.tools.changes.empty && !s.merge ? ((s.team?.stage === "final" || s.safety?.kind === "fix") && s.commits.length ? "verify" : "report") : "verify";
   await r.save();
 }
 
@@ -819,8 +824,9 @@ async function modelTurn(r: Run): Promise<void> {
   const book = typeof r.brain.book === "function" ? await r.brain.book().catch(() => null) : null;
   const memory = [(await r.brain.memory().catch(() => "")).replace(/\n## Project rules[\s\S]*?(?=\n## |$)/, ""), book ? bookForJobs(book) : ""].filter(Boolean).join("\n");
   const checks = (s.plan?.verify ?? []).map((v) => `${v.kind}: ${v.cmd}`).slice(0, 6);
+  const brief = s.safety ? await briefFor(r) : "";
   const build = () => buildContext({
-    strategy, state: s, project: projectContext({ rules, memory, ...(install ? { install } : {}), kind: s.classification ? s.classification.type.replace("_", " ") : "" }),
+    strategy, state: s, ...(brief ? { brief } : {}), project: projectContext({ rules, memory, ...(install ? { install } : {}), kind: s.classification ? s.classification.type.replace("_", " ") : "" }),
     tools: r.tools.defs(), stagedLines: r.tools.changes.lines(), checks,
   });
   w.moneyNote = undefined;
@@ -1053,10 +1059,12 @@ async function lostOnBranch(r: Run): Promise<Lost[]> {
 export async function verifyPhase(r: Run): Promise<void> {
   const s = r.state;
   const w = s.work;
+  // A fix of /safety: words that say what was wrong go before the checks, so that what is committed is what they saw.
+  if (s.safety && (await hush(r))) return;
   // Asked for a test, and the model has answered: the checks run with it in.
   w.testFeedback = undefined;
   // A lead whose helpers' parts are all merged has nothing staged and everything to check: the branch is what is verified. With nothing merged into this project there is nothing to check.
-  const wholeBranch = s.team?.stage === "final" && s.commits.length > 0;
+  const wholeBranch = (s.team?.stage === "final" || s.safety?.kind === "fix") && s.commits.length > 0;
   if (r.tools.changes.empty && !s.merge && !wholeBranch) {
     s.phase = "report";
     await r.save();
@@ -1094,7 +1102,8 @@ export async function verifyPhase(r: Run): Promise<void> {
     // The checks pass on what they cover. One round, once, for what they do not: something the project showed the rest of
     // itself and this change quietly dropped (surface.ts). It never blocks the commit; after its round it is reported.
     const lost = await lostOnBranch(r);
-    if (lost.length && !w.surfaceAsked) {
+    // For a fix of /safety taking something away is often the fix: it is said, and not asked back.
+    if (lost.length && !w.surfaceAsked && !s.safety) {
       w.surfaceAsked = true;
       w.feedback = lostFeedback(lost) ?? undefined;
       w.finished = false;
@@ -1119,7 +1128,15 @@ export async function verifyPhase(r: Run): Promise<void> {
     s.verified = stagedFingerprint(r);
     // A job built from an approved design runs the app and looks at it before it is committed (design.ts); every other job commits.
     // A job that changed what people see runs the app and keeps real screenshots of it for the report (screens.ts).
-    s.phase = designDue(r) ? "design" : screensDue(r) ? "screens" : "commit";
+    s.phase = s.safety ? "commit" : designDue(r) ? "design" : screensDue(r) ? "screens" : "commit";
+    await r.save();
+    return;
+  }
+  // What a fix of /safety has committed already goes to its pull request, a draft; what the checks refuse stays out, and its findings stay open.
+  if (w.fixRounds >= FIX_ROUNDS_MAX && s.safety?.kind === "fix" && s.commits.length) {
+    r.tools.changes.clear();
+    r.note(`The checks still failed after ${FIX_ROUNDS_MAX} rounds of fixes, so I left the last changes out.`);
+    s.phase = "pr";
     await r.save();
     return;
   }
@@ -1200,7 +1217,7 @@ export async function commitStaged(r: Run, o: { partial?: boolean } = {}): Promi
   const s = r.state;
   if (r.tools.changes.empty && !s.merge) return null;
   if (s.verified !== stagedFingerprint(r)) throw new Unverified();
-  const files = await withMap(r, r.tools.changes.toCommitFiles(), !!s.merge || !!s.team);
+  const files = await withMap(r, r.tools.changes.toCommitFiles(), !!s.merge || !!s.team || !!s.safety);
   const repo = repoRef(r.deps.projects, r.userId, r.project);
   const head = await r.deps.projects.github.branchHead(repo, r.branch);
   const view = await r.brain.status().catch(() => null);
@@ -1258,6 +1275,12 @@ export async function commitPhase(r: Run): Promise<void> {
       throw new EndJob("failed", "You chose to stop after GitHub refused the push. The edits were not pushed, and nothing on the branch changed.");
     }
   }
+  // The last look before a commit of a fix of /safety: what is staged is what the checks saw, and says nothing.
+  if (s.safety && (await stagedLoud(r))) {
+    s.phase = "verify";
+    await r.save();
+    return;
+  }
   if (!r.tools.changes.empty || s.merge || (s.commit && !s.commit.sha)) {
     const sha = await commitStaged(r);
     // A lead's own commits are steps of the team (code/team): the contracts hand over to the helpers, and a part merged by the runner merge flow goes back to the team.
@@ -1287,8 +1310,9 @@ async function readTheChange(r: Run): Promise<void> {
     const changes = await Promise.all(r.tools.changes.files.map(async (f) => ({
       path: f.path, before: await r.tools.onBranch(f.path).catch(() => null), after: f.content,
     })));
+    const brief = s.safety ? await briefFor(r) : "";
     s.review = await reviewJob({
-      task: s.task, summary: s.work.doneSummary ?? "", changes, checks: s.verify?.summary ?? "",
+      task: s.task, ...(brief ? { brief } : {}), summary: s.work.doneSummary ?? "", changes, checks: s.verify?.summary ?? "",
       ...(s.plan?.steps.length ? { plan: s.plan.steps.map((x) => x.do) } : {}),
       ...(s.classification ? { classification: s.classification } : {}),
       ...(s.work.lastModel ? { writerModel: s.work.lastModel } : {}),
@@ -1324,6 +1348,8 @@ export async function prPhase(r: Run): Promise<void> {
     await r.save();
     return;
   }
+  // What the fixes closed is looked at before anyone is told: what is still open goes back to work, or keeps the pull request a draft (code/safety/recheck.ts).
+  if (s.safety?.kind === "fix" && !(await recheck(r))) return;
   const money = await r.money();
   const worklog = await worklogMarkdown(r.jobId, { ...(r.deps.worklog ? { store: r.deps.worklog } : {}) });
   const team = s.team ? await teamPrSections(r) : undefined;
@@ -1338,11 +1364,31 @@ export async function prPhase(r: Run): Promise<void> {
     });
   }
   s.pr = { number: pr.prNumber, url: pr.prUrl, ready: s.pr?.ready ?? false, ...(pr.existing ? { existing: true } : {}) };
+  // An earlier fix of /safety on this branch may have made it ready, and this one left something open: it is a draft again, or the person is told not to merge it.
+  if (pr.existing && (s.safety?.open?.length || s.safety?.unseen)) {
+    const repo = repoRef(d, r.userId, r.project);
+    const pull = await d.github.getPull(repo, pr.prNumber);
+    if (!pull.draft) {
+      try {
+        await gateFree({
+          ...gateBase(d, r.userId, r.project), attended: true, action: "pr.comment", branch: r.branch, ownBranch: true,
+          summary: () => ({ pullRequest: pr.prNumber, updates: "back to draft" }),
+          run: () => d.github.backToDraft(repo, pull),
+        });
+        s.pr.ready = false;
+        r.note("Something in this fix is still open, so the pull request is a draft again.");
+      } catch (err) {
+        if (!(err instanceof ConnectorError)) throw err;
+        s.pr.ready = true;
+        r.note("The pull request was marked ready by an earlier fix, and something in this one is still open. Don't merge it yet.");
+      }
+    } else s.pr.ready = false;
+  }
   await r.log.step(`${pr.existing ? "Updated" : "Opened"} the draft pull request #${pr.prNumber}`);
   await r.save();
   // Ready for review only when the checks ran and found nothing this change broke.
   // Ready needs green checks AND a reader who found nothing bad enough to stop it.
-  const green = s.verify?.ran === true && s.verify.ok && (!s.team || teamClean(s.team)) && !s.review?.blocking;
+  const green = s.verify?.ran === true && s.verify.ok && (!s.team || (s.safety ? mergedClean(s.team) : teamClean(s.team))) && !s.review?.blocking && !s.safety?.open?.length && !s.safety?.unseen;
   if (green && !s.pr.ready && !s.readyDenied) {
     try {
       await r.gated("ready", "mark the pull request ready for review", (id) => markReady(d, r.userId, r.projectId, r.branch, { attended: true, ...(id ? { approvalId: id } : {}) }));
@@ -1356,7 +1402,7 @@ export async function prPhase(r: Run): Promise<void> {
       } else throw err;
     }
   } else if (!green) {
-    await r.log.decision(s.verify?.ran && s.verify.ok && s.team ? "Not every part of the team's work is in, or a review left a problem open, so the pull request stays a draft." : s.verify?.ran ? "The checks found something this change broke, so the pull request stays a draft." : "The checks did not run, so the pull request stays a draft.");
+    await r.log.decision(s.verify?.ran && s.verify.ok && s.safety?.open?.length ? "Not everything on the list is closed, so the pull request stays a draft." : s.verify?.ran && s.verify.ok && s.safety?.unseen ? "Not all of the change could be read again, so the pull request stays a draft." : s.verify?.ran && s.verify.ok && s.team ? "Not every part of the team's work is in, or a review left a problem open, so the pull request stays a draft." : s.verify?.ran ? "The checks found something this change broke, so the pull request stays a draft." : "The checks did not run, so the pull request stays a draft.");
   }
   s.phase = "report";
   await r.save();
@@ -1509,8 +1555,10 @@ export async function reportPhase(r: Run): Promise<void> {
   const outcome = s.commits.length === 0 && r.tools.changes.empty ? "answer" : "done";
   if (s.team) await linkPulls(r);
   const screens = screensLines(s.screens, r.deps.screens?.link ? (shotId) => r.deps.screens!.link!({ userId: r.userId, jobId: r.jobId, shotId }) : undefined);
-  await keepLearned(r);
-  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome, prReady: s.pr?.ready, design: designTextOf(r), screens, ...(s.team ? { team: teamLines(s.team) } : {}) });
+  if (!s.safety) await keepLearned(r);
+  if (s.safety?.kind === "fix") await settleFix(r);
+  const fixed = s.safety?.kind === "fix" ? await fixLine(r) : "";
+  const text = reportText({ state: s, ...(fixed ? { fixed } : {}), spentPaise: money.spent, budgetPaise: money.budget, outcome, prReady: s.pr?.ready, design: designTextOf(r), screens, ...(s.team && !s.safety ? { team: teamLines(s.team) } : {}) });
   s.report = { at: r.now(), outcome, text, ...(s.pr ? { prUrl: s.pr.url } : {}), costPaise: money.spent, ...(s.screens?.shots.length ? { shots: s.screens.shots } : {}) };
   s.phase = "done";
   await r.save({ notes: cut(text.split("\n")[0] ?? "Done.", 200) });

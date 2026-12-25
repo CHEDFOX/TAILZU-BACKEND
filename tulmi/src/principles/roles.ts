@@ -30,6 +30,7 @@
  */
 import { orderOf, principleText, type PrincipleId } from "./library.js";
 import { EYE_FIELD } from "../cinema/treatment/tell.js";
+import { SAFETY_ROLES } from "./safety.js";
 
 export interface Role {
   /** One line: who the model is for this call, and what it is given. */
@@ -1211,6 +1212,7 @@ Answer with JSON only: {"cues":[{"n":the cue number,"text":"the cue in the targe
       + "A blocker or a major needs how, traced through the diff; without it, say it as a minor. Judge the change against the task, not against your taste: each thing the task names (a function, what it returns, a message) is checked against the diff, and one that differs is a blocker; "
       + "name only paths that are in the diff, and say nothing about what is missing from a file the change did not touch. Findings only: no praise, and nothing when there is nothing.",
   },
+  ...SAFETY_ROLES,
 
   // ------------------------------------------------------------------ Ask, on the device (agent/): the planner and the picture reader
   ask_planner: {

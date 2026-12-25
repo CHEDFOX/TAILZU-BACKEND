@@ -2,6 +2,7 @@
  * THE AGENT LOOP: THE PHASES IN ORDER, AND THE FOUR WAYS A RUN COMES TO AN END.
  *
  *   prepare -> (new_project) -> baseline -> locate -> plan -> work -> verify -> (design) -> commit -> pr -> report
+ *   a SAFETY CHECK, or the fixing of what one found (code/safety): starts in a phase of its own, "safety"; a check never leaves it for another
  *   a LEAD (a goal that is big, code/team):  ... plan -> split -> (work: the contracts) -> team <-> (merge) -> verify -> (design) -> commit -> pr -> report
  *
  * runLoop drives one job from wherever its checkpoint says it is (phases.ts), and returns how the run
@@ -42,6 +43,9 @@ import { designPhase } from "./design.js";
 import { screensPhase } from "./screens.js";
 import { mergePhase } from "./merge.js";
 import { splitPhase, teamPhase } from "../team/lead.js";
+import { safetyPhase } from "../safety/phase.js";
+import { settleFix } from "../safety/recheck.js";
+import { isSafetyPhase } from "../safety/types.js";
 import { reportText } from "./report.js";
 import { topUpFor, type Phase } from "./types.js";
 
@@ -51,6 +55,9 @@ const PHASES: Record<Exclude<Phase, "done">, (r: Run) => Promise<void>> = {
   prepare, new_project: newProjectPhase, baseline, merge: mergePhase, locate: locatePhase, plan: planPhase, split: splitPhase, team: teamPhase, work: workPhase, verify: verifyPhase,
   design: designPhase, screens: screensPhase, commit: commitPhase, pr: prPhase, report: reportPhase,
 };
+
+/** What runs a phase. A phase this server does not know (a newer one made the job) is an error: the job fails, and is never taken for ordinary work. */
+const run = (p: string): ((r: Run) => Promise<void>) => (isSafetyPhase(p) ? safetyPhase : PHASES[p as Exclude<Phase, "done">]);
 
 const isBudget = (e: unknown): boolean => e instanceof BudgetStop || e instanceof BudgetExceeded || (e as { code?: unknown } | null)?.code === "budget_exceeded";
 
@@ -63,7 +70,7 @@ export async function runLoop(env: LoopEnv): Promise<LoopEnd> {
       const phase = r.state.phase;
       if (phase === "done") break;
       r.progress({ t: "phase", phase, at: r.now() });
-      await PHASES[phase](r);
+      await run(phase)(r);
       // A phase that got to its end is progress: the run of failures the backoff counts is over.
       if (r.state.errors) r.state.errors = undefined;
     }
@@ -158,7 +165,7 @@ export async function advanceLoop(env: LoopEnv, o: { turns?: number } = {}): Pro
     if (env.signal.aborted) return { next: "end", why: "stopped" };
     if (r.state.phase !== "done") {
       r.progress({ t: "phase", phase: r.state.phase, at: r.now() });
-      await PHASES[r.state.phase](r);
+      await run(r.state.phase)(r);
       if (r.state.errors) {
         r.state.errors = undefined;
         await r.save();
@@ -219,6 +226,8 @@ async function failed(r: Run, why: string): Promise<void> {
   s.waiting = undefined;
   s.phase = "done";
   await r.save({ notes: why.slice(0, 200) });
+  // What a fix of /safety had not come to is open again, so nothing on its page stays "being fixed". Best effort: the page puts it right when it is next read (code/safety/view.ts).
+  if (s.safety?.kind === "fix") await settleFix(r).catch((err) => { if (err instanceof LostClaim) throw err; });
   await r.closeSession("job_end");
   await r.deps.jobs.finishJob(r.jobId, { ok: false, reason: why });
   await over(r, "failed");
