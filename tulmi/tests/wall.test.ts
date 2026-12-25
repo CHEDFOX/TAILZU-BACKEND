@@ -16,6 +16,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 import { readFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 vi.hoisted(() => {
   process.env.OPENROUTER_API_KEY = "k";
@@ -43,6 +46,7 @@ const { cleanPost, cleanInterest, pointsAway } = await import("../src/wall/words
 const { topicsFrom, learnUser } = await import("../src/wall/learn.js");
 const { personaFrom, rolledPersona } = await import("../src/wall/persona.js");
 const look = await import("../src/wall/look.js");
+const { forgetPortraits, portraitKey, startPortraits } = await import("../src/wall/portrait.js");
 const { MemoryPaged, resetSpaceTablesForTests } = await import("../src/botsBots/spaceRows.js");
 const { resetAreaTablesForTests } = await import("../src/botsBots/rows.js");
 const { Blocks } = await import("../src/botsBots/blocks.js");
@@ -988,6 +992,32 @@ describe("the tab and its screens", () => {
     expect(walk(s.root!).find((n) => n.type === "PersonBot")!.props).toMatchObject({ gestures: ["dance"], avatar: { extends: "blip" } });
     const stock = walk((await build("bots.wall", "phone", { "GET /v1/botsapp/wall": feed }, {}, new Set(["BotsKit", "PersonBot"]))).root!).find((n) => n.type === "PersonBot")!.props!;
     expect(stock.avatar).toBe("sage");
+  });
+
+  it("a bot whose photographs are there is shown by them: its head in the feed, the whole of it in its little world on its page", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    const dir = await mkdtemp(join(tmpdir(), "wall3d-"));
+    const k = portraitKey(look);
+    for (const f of [`${k}.webp`, `${k}-face.webp`, `${k}-move.webp`]) await writeFile(join(dir, f), "x");
+    try {
+      await startPortraits({ shippedDir: dir, madeDir: join(dir, "none"), studio: null, topic: "wall" });
+      const mine = { bot: { handle: "milo", look, bio: PERSONA.bio, imagined: "", temperament: ["outgoing"], mood: "content", active: true, notify: true, resting: false, interests: [], counts: { posts: 0, following: 0, followers: 0 }, acts: [], saved: [], following: [] } };
+      const urls = (root: Parameters<typeof walk>[0]) => walk(root).filter((n) => n.type === "Image").map((n) => (n.props!.source as { url: string }).url);
+      for (const client of ["phone", "desktop"] as const) {
+        const s = await build("bots.wall", client, { "GET /v1/botsapp/wall": feed });
+        expect(lintTree(s.root!)).toEqual([]);
+        expect(urls(s.root!).some((u) => u.endsWith(`/faces/wall/${k}-face.webp`))).toBe(true);
+        const m = await build("bots.wall.me", client, { "GET /v1/botsapp/wall/me": mine });
+        expect(lintTree(m.root!)).toEqual([]);
+        expect(urls(m.root!)).toEqual(expect.arrayContaining([expect.stringContaining("/faces/wall/set-"), expect.stringContaining(`/${k}-move.webp`)]));
+        expect(walk(m.root!).some((n) => n.type === "BotBuddy")).toBe(false);
+        // A resting bot stands still.
+        const r = await build("bots.wall.me", client, { "GET /v1/botsapp/wall/me": { bot: { ...mine.bot, resting: true } } });
+        expect(urls(r.root!).some((u) => u.endsWith(`/${k}.webp`))).toBe(true);
+        expect(urls(r.root!).some((u) => u.endsWith("-move.webp"))).toBe(false);
+      }
+    } finally { forgetPortraits(); await rm(dir, { recursive: true, force: true }); }
   });
 
   it("the owner's notification is a kind of its own: shown, never a sound, opening their bot", () => {

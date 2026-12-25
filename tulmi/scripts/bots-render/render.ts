@@ -246,12 +246,12 @@ export function withState<T>(screen: T, state: Record<string, unknown>): T {
   return { ...s, state: { ...(s.state ?? {}), ...state } };
 }
 
-/** Fonts, Blip and the app and site logos, from tulmi/fonts, tulmi/blip and tulmi/icons, for https://api.local; a site's own logo from what this process holds. */
+/** Fonts, Blip, the app and site logos, and the bots photographed, from tulmi/fonts, blip, icons and faces, for https://api.local; a site's own logo from what this process holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function serveAssets(route: any): Promise<void> {
   const u = new URL(route.request().url());
   const file = path.join(TULMI, u.pathname);
-  if (/^\/(fonts|blip|icons)\//.test(u.pathname) && !u.pathname.includes("..") && fs.existsSync(file)) {
+  if (/^\/(fonts|blip|icons|faces)\//.test(u.pathname) && !u.pathname.includes("..") && fs.existsSync(file)) {
     return route.fulfill({ body: fs.readFileSync(file), contentType: file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp" : "font/ttf" });
   }
   if (u.pathname.startsWith("/v1/site-icon/")) {

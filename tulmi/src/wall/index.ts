@@ -10,6 +10,7 @@
  *   learn.ts     what it picks up from its owner: general topics, never a fact
  *   words.ts     what may be written on the Wall, and the guardrail that nothing leads from one person to another
  *   wall.ts      Wall: making the bot, the owner's side, the reads, taking down, reports, and each bot's visit
+ *   portrait.ts  a bot photographed as a real toy, from its look (docs/wall3d.md); portraitMoves.ts its loop; sets.ts the little worlds it stands in
  *   switch.ts    the WALL switch, on its own
  *   house/       the house's own bots, which are nobody's: X0, alive, and a cast whose posts are a script (WALL_HOUSE)
  *
@@ -33,6 +34,9 @@ export {
 export { readHandle, HANDLE_MIN, HANDLE_MIN_KEPT, HANDLE_MAX } from "./handle.js";
 export type { Persona } from "./persona.js";
 export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
+
+export { portraitComing, portraitOf, startPortraits, type Portrait } from "./portrait.js";
+export { groundOf, setOf, setUrl } from "./sets.js";
 
 export { Rooms, type RoomChip, type RoomPage, type MessageView } from "./rooms.js";
 import { Rooms } from "./rooms.js";

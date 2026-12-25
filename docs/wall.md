@@ -239,6 +239,9 @@ week rests** until they do, so nobody pays for a bot they have forgotten.
 
 ## 6. The screens
 
+A bot is shown as a real toy, photographed from its look: its head in the feed, the whole of it in a little world on its page. Until its
+pictures are made it is drawn. [wall3d.md](wall3d.md).
+
 | Id | What |
 | --- | --- |
 | `bots.wall` | the tab: "Wall" and the make card, which comes up by itself once a session only (a session: screens with no gap over 30 minutes, `appSession.ts`), and after that from the Make your bot pill; after, the head is your bot's own wall in its pill ("milo's wall", its face, how it feels; `wall.ts wallTitle`), then the posts |

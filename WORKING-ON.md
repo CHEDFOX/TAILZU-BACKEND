@@ -1,5 +1,16 @@
 # Being built right now (read before you start)
 
+## 25 Dec: THE WALL'S BOTS AND XOBE ON THE CALL ARE REAL TOYS, SERVER ONLY (no app update)
+
+Every bot on the Wall is shown as a vinyl toy photographed in Blender from its look: its head in the feed, the whole of it alive in a little
+world on its page. The house's pictures are shipped (`tulmi/faces/wall`); anyone else's bot is photographed by the server, quietly, the first time it is seen,
+and drawn as before until then. `WALL_3D=false` turns it off. The video call is Xobe filling the screen, in one of eight colours drawn at
+random each call with a world to match (`tulmi/faces/call`), and Show takes its picture without leaving the call. docs/wall3d.md. No migration. Not yet tried on a real
+phone, nor the making on the real server.
+
+Holds: `wall/{portrait,portraitMoves,sets,studio}.ts`, `experience/bots/callXobe.ts`, `screens/bots/{videoCall,wallParts,wallPages}.ts`, `shared/bots/wall3d/`,
+`scripts/{wall3d,call3d}.ts`, tests wall-portrait / wall / talk-live. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a
