@@ -101,6 +101,7 @@ Plain settings are in `vars` (a few are blank for you to fill in); **secrets are
 | `CONNECTOR_TOKEN_KEY` | The VPS's value (32 bytes, base64). It opens the stored GitHub sign-in tokens. |
 | `CLOUDFLARE_API_TOKEN` | An API token with **Browser Rendering - Edit**. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Only with `CODE_GITHUB_OAUTH=true`. |
+| `BRAVE_SEARCH_KEY`, `STACKEXCHANGE_KEY` | Optional: a job's web search (`docs/web-search.md`). Without them it has the free sources only. `WEB_SEARXNG_URL`, a plain var, goes over too. |
 
 `vars` to fill in: `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_ID`, `CLOUDFLARE_ACCOUNT_ID`, and `PUBLIC_ORIGIN` (the VPS's own address: the Worker's calls back go there). `ADVANCE_TURNS` (2) and `PERSON_WAIT` (`7 days`) are tunable. `RUNTIME=worker` is set for you.
 
