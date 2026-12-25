@@ -133,6 +133,8 @@ export type Line =
   | UseLine
   /** SEARCH how to export a timeline in davinci resolve: the server looks it up, and the planner is asked again with what it found. */
   | { verb: "SEARCH"; query: string }
+  /** GUIDE: it is about X0 Bot or Ask itself; the planner is asked again with the guide (agent/x0Guide.ts). */
+  | { verb: "GUIDE" }
   /** BOT Nudj | remind me to call mom at 6: the task goes to one of their bots (agent/botDoor.ts), and the planner is asked again with what it answered. */
   | { verb: "BOT"; to: string; message: string }
   /** CARD: they asked to see it written ("show me the card"): the device opens Ask's card. Display only, like a mark. */
@@ -287,7 +289,7 @@ export function siteName(url: string): string {
  * no device opens, an id that is not on the screen) is dropped: it is a command that failed, never words to say out loud.
  */
 export const isCommandLine = (raw: string): boolean =>
-  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim());
+  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|GUIDE|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim());
 
 export function parseLine(raw: string, platform: Platform, opts: ParseOptions = {}): Line | null {
   let s = raw.trim();
@@ -387,6 +389,8 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
       const query = clip(unmark(unquote(arg)), SEARCH_MAX);
       return query ? { verb, query } : null;
     }
+    case "GUIDE":
+      return arg.trim() ? null : { verb };
     case "BOT": {
       // "BOT Nudj | remind me to call mom at 6": the bot's name (or "any"), a bar, then the task in full. No bar, no task: not a line.
       const at = arg.indexOf("|");
@@ -757,7 +761,7 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 }
 
 /** What one line comes to: an event to send now, or the step's action. */
-export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { bot: { to: string; message: string } }
+export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { guide: true } | { bot: { to: string; message: string } }
   /** The person's own words are the drawing's, or a question the planner is to settle itself (ReaderRules.decide). */
   | { sketch: string } | { asked: string };
 
@@ -791,6 +795,8 @@ export interface ReaderRules {
   /** SEARCH lines honoured: the server can look things up on the web this step (agent/webLookup.ts). Off on the last round,
    *  so a step always ends. Without it a SEARCH line is read and ignored. */
   search?: boolean;
+  /** GUIDE honoured: the step does not carry X0 Bot's guide yet. Off on the last round, as SEARCH is. */
+  guide?: boolean;
   /** BOT lines honoured: the person's bots can be handed a task this step (agent/botDoor.ts). Off on the last round, as SEARCH is. */
   bots?: boolean;
   /** CARD lines honoured: the device keeps Ask's card closed until it is asked for (capability CardOnDemand). */
@@ -916,6 +922,7 @@ export class LineReader {
   private readonly places: boolean;
   private readonly connectors: boolean;
   private readonly search: boolean;
+  private readonly guide: boolean;
   private readonly bots: boolean;
   private readonly cardOnDemand: boolean;
   private readonly hands: boolean;
@@ -945,6 +952,7 @@ export class LineReader {
     this.answers = this.picture && !this.hands;
     this.connectors = rules.connectors === true && !this.answers;
     this.search = rules.search === true;
+    this.guide = rules.guide === true && !this.answers;
     this.bots = rules.bots === true && !this.answers;
     this.cardOnDemand = rules.cardOnDemand === true;
     this.saysMax = rules.says ?? SAYS_MAX;
@@ -1034,6 +1042,10 @@ export class LineReader {
         if (!this.search) return [];
         this.done = true;
         return [{ search: line.query }];
+      case "GUIDE":
+        if (!this.guide) return [];
+        this.done = true;
+        return [{ guide: true }];
       case "BOT":
         // The step's last word as well: the run hands the task over and asks again with what the bot answered.
         if (!this.bots) return [];

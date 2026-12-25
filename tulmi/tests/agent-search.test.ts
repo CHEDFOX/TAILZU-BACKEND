@@ -11,11 +11,11 @@ process.env.DEV_SKIP_AUTH = "true";
 process.env.NODE_ENV = "test";
 
 const { EventSink } = await import("../src/agent/protocol.js");
-const { runStep, SEARCH_NOTE, CARD_NOTE } = await import("../src/agent/run.js");
+const { runStep, SEARCH_NOTE, CARD_NOTE, GUIDE_NOTE } = await import("../src/agent/run.js");
 const { wantsCard } = await import("../src/agent/grammar.js");
 const { LineReader, parseLine } = await import("../src/agent/lines.js");
 const { PRIVATE_NOTE, DO_NOTE, agentUserMessage } = await import("../src/agent/prompt.js");
-const { aboutX0, X0_NOTE } = await import("../src/agent/x0Guide.js");
+const { aboutX0, X0_GUIDE, X0_NOTE } = await import("../src/agent/x0Guide.js");
 const { webLookupFor } = await import("../src/agent/webLookup.js");
 import type { AgentEvent, AgentStepRequest } from "../../shared/types/api.js";
 
@@ -94,6 +94,28 @@ describe("SEARCH", () => {
   });
 });
 
+describe("GUIDE", () => {
+  it("the planner asks for X0 Bot's guide when it needs it, once, and answers from it", async () => {
+    const r = await step(req("where did my meeting from yesterday end up"), ["GUIDE\n", "GUIDE\nSAY In Activities.\nDONE\n"]);
+    expect(r.messages).toHaveLength(2);
+    expect(r.messages[0]).toContain(GUIDE_NOTE);
+    expect(r.messages[0]).not.toContain(X0_GUIDE);
+    expect(r.messages[1]).toContain(X0_GUIDE);
+    expect(r.messages[1]).toMatch(/<said>where did my meeting from yesterday end up<\/said>$/);
+    expect(r.sent.find((e) => e.t === "say")).toMatchObject({ text: "In Activities." });
+  });
+
+  it("is not offered when the step has the guide already, or on a phone", async () => {
+    const about = await step(req("how do I change your voice"), ["SAY In Settings.\nDONE\n"]);
+    expect(about.messages[0]).toContain(X0_GUIDE);
+    expect(about.messages[0]).not.toContain(GUIDE_NOTE);
+    const phone = await step(req("where are my notes", { platform: "ios", app: "X0" }), ["GUIDE\nSAY In Notes.\nDONE\n"]);
+    expect(phone.messages).toHaveLength(1);
+    expect(phone.messages[0]).not.toContain(GUIDE_NOTE);
+    expect(parseLine("GUIDE me through it", "win")).toBeNull();
+  });
+});
+
 describe("OPEN", () => {
   it("takes the app's name, not the contract's words a model copied in front of it", () => {
     expect(parseLine("OPEN app by name: WhatsApp", "win")).toMatchObject({ verb: "OPEN", app: "WhatsApp" });
@@ -132,9 +154,9 @@ describe("CARD", () => {
     for (const s of ["show me my credit card details", "open the trello card for the login bug", "add a card", "what's on my screen", "show me the screen recording settings", "show me the cards on this board"]) expect(wantsCard(s, ["X0"]), s).toBe(false);
   });
 
-  it("the note says CARD is a line it can write, and never to say it cannot show the card", () => {
-    expect(CARD_NOTE).toMatch(/You can open Ask's card now: CARD/);
-    expect(CARD_NOTE).toMatch(/Never say you cannot show the card/);
+  it("the note says CARD is a line it can write, and when the card is wanted", () => {
+    expect(CARD_NOTE).toMatch(/^CARD, a line of its own before your SAY lines/);
+    expect(CARD_NOTE).toMatch(/better read than heard/);
   });
 });
 
@@ -153,7 +175,7 @@ describe("what every step is told", () => {
     expect(agentUserMessage(req("apply the blue filter"), "apply the blue filter", "do", 8)).not.toContain(LOOK_TO_ACT_NOTE);
     expect(agentUserMessage(req("what is this?", { capabilities: ["PictureHands"] }), "what is this?", "show", 8)).not.toContain(LOOK_TO_ACT_NOTE);
     expect(DO_NOTE).toMatch(/in charge of this computer/);
-    expect(DO_NOTE).toMatch(/files directly/);
+    expect(DO_NOTE).toMatch(/work on their files directly/);
     expect(DO_NOTE).toMatch(/browser and apps are signed in as them/);
     expect(DO_NOTE).toMatch(/password, a code or card details is theirs to type/);
   });

@@ -2,12 +2,11 @@
  * THE LANGUAGE THEY ARE SPEAKING NOW, AND ASK'S OWN FIXED LINES IN IT.
  *
  * What was just said decides, not the setting: someone whose account is in English and who asks in Hindi is answered in Hindi.
- * The model is told so in a line (languageNote). The lines the server says itself ("Done.", "Muted.", "I couldn't find that here.")
+ * The model is told which it is (languageNow). The lines the server says itself ("Done.", "Muted.", "I couldn't find that here.")
  * never reached a model and were English to everyone: they are put into the language with the screens' own cached translator
  * (experience/i18n.ts), and until a language's are ready, a few seconds the first time anyone speaks it, they are said in English.
  */
 import { phraseNow, preparePhrases } from "../experience/i18n.js";
-import { LANGUAGE_NAMES } from "../history/writtenIn.js";
 import { detectScript, romanHindiHits } from "../pipeline/script.js";
 
 const base = (code: string | undefined): string => (code ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";
@@ -48,18 +47,13 @@ export function spokenCode(said: string, setting?: string): string | null {
   return (t.match(ENGLISH)?.length ?? 0) >= 2 ? null : hint;
 }
 
-/** The line that tells the model, when the language is known. English is said only to someone whose setting is another. */
-export function languageNote(said: string, setting?: string): string {
+/** Their language as the head of a step says it: the one they are speaking now, else the setting's. The rule itself is core.lang's. */
+export function languageNow(said: string, setting?: string): string {
   const code = spokenCode(said, setting);
-  if (!code) {
-    const other = base(setting) && !["en", "auto"].includes(base(setting));
-    return other && detectScript(said) === "latin" && (said.match(ENGLISH)?.length ?? 0) >= 2 ? "What they said now is in English: answer in English this time." : "";
-  }
-  const name = code === "hinglish" ? "Hinglish: Hindi and English mixed the way they mix them, in English letters" : `${nameOf(code)}, in its own script`;
-  return `What they said now is in ${name}. Everything you say is in that, whatever language the screen or their settings are in, with the same feeling and humour as in any other.`;
-}
-function nameOf(code: string): string {
-  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? LANGUAGE_NAMES[code] ?? code; } catch { return LANGUAGE_NAMES[code] ?? code; }
+  if (code) return code;
+  const other = base(setting) && !["en", "auto"].includes(base(setting));
+  if (other && detectScript(said) === "latin" && (said.match(ENGLISH)?.length ?? 0) >= 2) return "en";
+  return setting && setting !== "auto" ? setting : "";
 }
 
 /** What the server says itself, with {n} for a number and {x} for a name; and the feeling of the ones that are bad news. */
@@ -72,7 +66,7 @@ const LINES: ReadonlyArray<readonly [string, string?]> = [
   ["Going to sleep."], ["Hibernating."], ["Locking it."], ["Going to sleep in {n} minutes."], ["Locking it in {n} minutes."], ["Screen off."], ["Okay, it's called off."],
   ["Volume off."], ["Volume at {n}."], ["Louder."], ["Quieter."], ["Muted."], ["Sound's back on."], ["Brightness at {n}."], ["Brighter."], ["Dimmer."], ["Okay."], ["Next one."], ["Back one."],
   ["Got it, saved in your Pictures."], ["Here's your desktop."], ["Dark mode on."], ["Light mode on."], ["Emptying the trash."],
-  ["Going quiet. It's all on the card, boss."], ["Mouth shut, card open. Your call."], ["Silent mode. I'll write instead of talk."],
+  ["Going quiet. It's all on the card."], ["Mouth shut, card open. Your call."], ["Silent mode. I'll write instead of talk."],
   ["Voice back on. You asked for it."], ["Talking again. Stop me when you've had enough."], ["Back on air."],
   ["Bigger. Squint less."], ["Bigger it is."], ["Turned up. Easier on the eyes."], ["Smaller. Neater."], ["Shrunk it."], ["Smaller it is."],
   ["Back to normal size."], ["Normal size again."], ["Card's open."], ["Here it is, written."],

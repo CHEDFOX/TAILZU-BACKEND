@@ -53,6 +53,10 @@ Every principle is `{ id, text }`: **one imperative line of at most 120 characte
 
 `vis.show` and `vis.skip` were no role's until the front door: the roles in `code/`, `artifacts/` and `web/` produce no replies that could carry a visual. They belong now to `front_decide` and `front_reply`, which decide whether an answer comes with one and write it (`vis.cheap` is the ladder, `docs/front-door.md`). A test names the unused principles (none), so one that stops being used is noticed. Ask's two roles (`ask_planner`, `ask_vision`) have them as well now: a mark on the screen when it explains faster, none for a short fact or on a phone, where there is no screen (section 9).
 
+### The notes a step adds
+
+What Ask's step adds outside its stable block (`src/agent/prompt.ts`, `run.ts`, `voiceTags.ts`, `intent.ts`, `x0Guide.ts`) keeps the same rule: a note says what holds and what a line does, never cases of it, and a fact about X0 Bot is fetched (`GUIDE`, `x0GuideText.ts`), not written into every step. `tests/ask-notes.test.ts` holds each to a size and to no example.
+
 ### Adding a principle
 
 1. Add `p("group.name", "One imperative line.")` **at the end of its group** in `library.ts`. Moving or inserting one changes every prompt that has it and so misses every provider cache once.

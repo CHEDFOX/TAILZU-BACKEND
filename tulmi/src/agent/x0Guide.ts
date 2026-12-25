@@ -13,22 +13,11 @@ import { X0_GUIDE_TEXT } from "./x0GuideText.js";
 export const X0_GUIDE = X0_GUIDE_TEXT.trim();
 
 /** X0 Bot's own line before the guide. */
-export const X0_NOTE = "<x0bot> is X0 Bot's own guide to its apps, for people who use them. Use it to answer about X0 Bot, to take them through it "
-  + "(point at its controls when it is in front), and to find what is wrong when something in it does not work: the likeliest cause first, then the fix, as steps they can follow. "
-  + "Say only what it says or the screen shows: never guess at features.";
-
-/**
- * X0 BOT IN A FEW LINES, IN EVERY STEP ON A COMPUTER whose message has no guide: what the app is made of and where things are, so a
- * question about it that names nothing the guide is fetched for ("where do I change how it writes?", "can someone else see my notes?")
- * is answered by one who lives there, and never with "I don't know that app".
- */
-export const X0_MAP = "You live in X0 Bot and know it well; when they ask about it, or what they want is in it, say so plainly and exactly. "
-  + "It is one app on their computer and phone: Keylessbord (hold the key, speak, and it is typed in any app), you (Alt twice, the pill, or \"hey Blip\" once switched on), "
-  + "and their bots: Xobe in Talk for anything, Xode for code, Nudj for plans, reminders and calendar, Nomaz for trips, and ones they make. "
-  + "Its window: Talk, Activities (what needs them, what is running, what is coming), Your bots, Make a bot, Today, Notes (meeting notes too) and Settings: "
-  + "Account (plan, usage), This computer (key, pill, live words, start with the computer), Talking and writing (languages, how it writes, their words, its name), Notifications, "
-  + "Privacy and your data (Your space holds what X0 knows about them), Connected apps, Help. "
-  + "Not sure of a detail of it: say which of these pages has it, never invent one.";
+export const X0_NOTE = [
+  "<x0bot> is X0 Bot's own guide to its apps: answer about X0 Bot from it, and take them through it.",
+  "When something in it does not work, give the likeliest cause first, then the fix.",
+  "Say only what it says or the screen shows: never guess at features.",
+].join(" ");
 
 /** The app in front is X0 Bot itself (the window's own name, or an older build's). */
 const X0_APP = /\b(?:x0 ?bot|tailzu)\b/i;

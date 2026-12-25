@@ -71,7 +71,7 @@ describe("commands about Ask itself", () => {
   });
 
   it("answers in its own voice, one line a command, the card a voice-off opens going without saying", () => {
-    expect(uiAck([{ act: "voice", off: true }, { act: "card" }, { act: "text", step: 1 }], () => 0)).toBe("Going quiet. It's all on the card, boss. Bigger. Squint less.");
+    expect(uiAck([{ act: "voice", off: true }, { act: "card" }, { act: "text", step: 1 }], () => 0)).toBe("Going quiet. It's all on the card. Bigger. Squint less.");
     expect(uiAck([{ act: "card" }], () => 0)).toBe("Card's open.");
   });
 });

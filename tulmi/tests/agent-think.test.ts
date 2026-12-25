@@ -119,10 +119,8 @@ describe("what Ask is told about things not on the screen", () => {
     expect(agentHandsMessage(req("brighter"), "brighter", 8)).not.toContain(STUCK_NOTE);
   });
 
-  it("FIND_NOTE names the places, the shortcuts and search, the next way, and looking it up", () => {
-    for (const w of ["menu", "right-click", "panel", "page, mode or workspace", "settings", "SCROLL", "shortcut", "search or command box", "Help menu", "next", "never the same way twice", "Look it up"]) {
-      expect(FIND_NOTE).toContain(w);
-    }
+  it("FIND_NOTE says how to find it, not where every app keeps things", () => {
+    for (const w of ["out of sight", "what you know of it", "its own search", "never the same way twice", "look it up"]) expect(FIND_NOTE).toContain(w);
   });
 });
 

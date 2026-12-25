@@ -10,11 +10,11 @@ process.env.NODE_ENV = "test";
 
 const { withoutOpener, beganLately } = await import("../src/agent/openers.js");
 const { shownText, spokenText, hasTags, withFeeling, PLAIN_MOOD } = await import("../src/agent/voiceTags.js");
-const { spokenCode, languageNote, fixedLine, readyLines, READY_AGAIN_MS, FIXED_LINES } = await import("../src/agent/theirLanguage.js");
+const { spokenCode, languageNow, fixedLine, readyLines, READY_AGAIN_MS, FIXED_LINES } = await import("../src/agent/theirLanguage.js");
 const { EventSink } = await import("../src/agent/protocol.js");
 const { splitSay } = await import("../src/agent/lines.js");
 const { agentUserMessage, agentPictureMessage, agentVideoMessage } = await import("../src/agent/prompt.js");
-const { aboutX0, X0_MAP } = await import("../src/agent/x0Guide.js");
+const { aboutX0, X0_NOTE } = await import("../src/agent/x0Guide.js");
 
 const step = (over: Partial<AgentStepRequest> = {}): AgentStepRequest =>
   ({ runId: "run_m1", step: 0, platform: "win", app: "Chrome", utterance: "hi", screen: { elements: [] }, ...over }) as AgentStepRequest;
@@ -108,9 +108,12 @@ describe("the language they are speaking", () => {
     expect(spokenCode("¿dónde está el botón?", "es")).toBe("es");
     expect(spokenCode("where is the export button", "es")).toBeNull();
     expect(spokenCode("where is the export button")).toBeNull();
-    expect(languageNote("यह क्या है", "en")).toContain("Hindi");
-    expect(languageNote("where is the export button", "hi")).toContain("in English");
-    expect(languageNote("where is the export button", "en")).toBe("");
+    expect(languageNow("यह क्या है", "en")).toBe("hi");
+    expect(languageNow("where is the export button", "hi")).toBe("en");
+    expect(languageNow("where is the export button", "en")).toBe("en");
+    expect(languageNow("where is the export button", "auto")).toBe("");
+    expect(languageNow("", "hi")).toBe("hi");
+    expect(agentUserMessage(step({ utterance: "यह क्या है", language: "en" }), "यह क्या है", "show", 8)).toContain("Their language: hi.");
   });
 
   it("the server's own lines are said in it once they are ready, with their number and name, and in English until then", () => {
@@ -139,12 +142,11 @@ describe("readying the server's own lines", () => {
 });
 
 describe("it knows its own app", () => {
-  it("every step on a computer has the map, or the whole guide when it is about X0 Bot, with a picture or a clip too", () => {
-    expect(agentUserMessage(step(), "export this", "do", 8)).toContain(X0_MAP);
-    expect(agentUserMessage(step({ platform: "android" as never }), "export this", "do", 8)).not.toContain(X0_MAP);
+  it("the whole guide goes with a step that is about X0 Bot, with a picture or a clip too, and with no other", () => {
+    expect(agentUserMessage(step(), "export this", "do", 8)).not.toContain("<x0bot>");
     for (const msg of [agentPictureMessage(step(), "why don't you hear me"), agentVideoMessage(step(), "why don't you hear me")]) {
       expect(msg).toContain("<x0bot>");
-      expect(msg).not.toContain(X0_MAP);
+      expect(msg).toContain(X0_NOTE);
     }
     expect(agentVideoMessage(step(), "what happened", "You:\n- Name: Riya")).toMatch(/<context>\nYou:/);
   });

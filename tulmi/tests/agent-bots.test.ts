@@ -151,9 +151,9 @@ describe("a task handed to a bot in a step", () => {
     expect(door.handed).toEqual([]);
   });
 
-  it("the note sends a bot's work to the bot, never through X0 Bot's window or github.com", () => {
+  it("the note sends a bot's work to the bot, never through X0 Bot's window, and keeps what needs the screen", () => {
     const n = botNote(BOTS);
-    for (const w of ["Nudj", "Nomaz", "Xode", "never by clicking through github.com", "Never open X0 Bot's window", "A bot never works their screen"]) expect(n).toContain(w);
+    for (const w of ["work that is its own", "never X0 Bot's window", "What needs their screen stays yours", ...BOTS.map((b) => `- ${b.name}: ${b.does}`)]) expect(n).toContain(w);
   });
 });
 

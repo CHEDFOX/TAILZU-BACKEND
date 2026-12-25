@@ -115,9 +115,9 @@ describe("draw it on the screen", () => {
     expect(sketchEdit("delete it", last, NAMES, 30_000)).toEqual({ kind: "clear" });
   });
 
-  it("asked another way, the planner has the pen too, and is told never to open Paint for it", async () => {
+  it("asked another way, the planner has the pen too, and is told a drawing app is only for when they name one", async () => {
     const r = await step(req("i'd love to see a little rocket here"), "SKETCH a little rocket\n", "DRAW PATH (500,100) (600,400) (400,400) CLOSED\nSAY Lift off.\n");
-    expect(r.asked[0]!.user).toContain("Never open Paint");
+    expect(r.asked[0]!.user).toContain("a drawing app only when they name one");
     expect(r.items).toHaveLength(1);
     expect(r.sent.at(-1)!.t).toBe("done");
   });

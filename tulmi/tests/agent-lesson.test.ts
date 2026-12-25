@@ -113,7 +113,7 @@ describe("a lesson on the board", () => {
 
   it("the lesson's teacher keeps Ask's manner and the board's rules", async () => {
     const r = await step(req("explain the pythagorean theorem", BOARD));
-    expect(r.asked[0]!.user).toMatch(/They are the boss/);
+    expect(r.asked[0]!.user).toMatch(/You work for them/);
     expect(stableBlock("ask_lesson")).toMatch(/0 to 1000/);
     expect(stableBlock("ask_lesson")).toMatch(/never TeX/);
   });

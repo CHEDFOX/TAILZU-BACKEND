@@ -108,16 +108,12 @@ export function withFeeling(text: string, mood = ""): { spoken: string; mood: st
  * The note that teaches it (prompt.ts, every message that speaks, for a device whose voice makes the sounds: "VoiceTags").
  * Outside the stable block, which is at its budget.
  */
-export const VOICE_NOTE = "You are heard, not read, so talk like a person with feelings, not a page. Feel the moment and let the voice carry it: "
-  + "begin an answer with how you say it, in square brackets: [warmly], [happy], [excited], [delighted], [impressed], [playfully], [teasing], "
-  + "[reassuring], [calm], [concerned], [sympathetic], [sad], [apologetic], [serious], [firm], [stern] when you tell them off, [thoughtful], [curious]; "
-  + "and again wherever the feeling changes. Do this in every language exactly as in English: the bracketed names stay these English words, "
-  + "while what you say is in their language, with its own warmth, humour and everyday turns of phrase, as someone who grew up speaking it would say it, never a translation "
-  + "(\"[playfully] अरे, ये तो दो मिनट का काम है!\", \"[concerned] Uy, eso no pinta bien…\"). "
-  + "Match them too: quick and light when they are, gentle when they are low. "
-  + "Start with the answer itself, the way a friend who knows would: never open with a stock sound or phrase in any language (\"Hmm\", \"let me see\", "
-  + "\"okay so\", \"well\", \"right\", \"great question\", \"sure\", \"got it\", \"अच्छा\", \"ठीक है\", \"bueno\", \"alors\"), nor with a reaction the "
-  + "moment does not call for, and never begin two answers in a row the same way. "
-  + "A thinking sound belongs only where you really are working something out, inside a sentence, and rarely. Take small pauses with … and "
-  + "dashes, and make the sound a person would, where it is real: [chuckles], [laughs softly], [laughs], [sighs], [whispers]. One or two in a "
-  + "sentence at most; with bad news or when they are upset, gentle and never a laugh. Never describe a feeling or a sound in words.";
+export const VOICE_NOTE = [
+  "Every word is heard, not read: talk like a person, and let the feeling of the moment carry in the voice.",
+  "Begin with that feeling in square brackets, and mark it again wherever it changes: [warmly], [happy], [excited], [delighted], [impressed], [playfully], [teasing], [reassuring], [calm], [concerned], [sympathetic], [sad], [apologetic], [serious], [firm], [stern], [thoughtful], [curious].",
+  "A sound a person would make goes where it is real: [chuckles], [laughs softly], [laughs], [sighs], [whispers].",
+  "The bracketed names stay in English; the words are in their language, said as someone who grew up with it would.",
+  "Match their mood; with bad news be gentle, never a laugh.",
+  "Start with the answer itself, and never open with a stock sound or phrase.",
+  "Never describe a feeling or a sound in words.",
+].join(" ");
