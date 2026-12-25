@@ -5,7 +5,9 @@
  *   open     a project for it, one per thing: opening it again is the same project with all its versions
  *   change   words or tools, and files to use with them; done in the background, one edit after another, each kept before the next
  *   use      which version is shown: undo, redo and going back are this, and nothing is ever lost by them
+ *   start    the two at once: opened and changed as they said, for a file sent with the words
  *   song     a song from words, which is a project like any other from then on
+ *   animate  a picture brought to life: a short video that starts from it, a project of its own
  *
  * WHAT IS THERE IS NEVER HARMED. An edit that fails, a server that stops, a model that gives nonsense: the version shown stays the
  * version shown, and the project says in words what did not work.
@@ -21,12 +23,12 @@ import { MediaError } from "../openrouter.js";
 import type { Think } from "../plan.js";
 import { changesTime, planEdit, tellOps } from "./ask.js";
 import { openVideo } from "./clips.js";
-import { askStudio, doEdit, EditError, type Desk, type Makers } from "./made.js";
+import { askStudio, doEdit, EditError, filmPicture, type Desk, type Makers } from "./made.js";
 import { measure } from "./ff.js";
 import { needsAi, readOp, type EditOp } from "./ops.js";
 import { forEye, openPicture } from "./pixels.js";
 import { openSound, seal } from "./sounds.js";
-import type { EditFrom, EditJob, EditKind, EditRow, EditVersion, PendingJob, Work } from "./types.js";
+import type { EditFrom, EditJob, EditKind, EditRow, EditVersion, OpenFrom, PendingJob, Work } from "./types.js";
 
 export { EditError } from "./made.js";
 
@@ -57,7 +59,7 @@ export interface Origin { key: string; bytes: Buffer; type: string; kind: EditKi
 
 export interface EditDeps {
   table: Table<EditRow>;
-  origin(ownerId: string, from: Exclude<EditFrom, "song">, id: string): Promise<Origin | null>;
+  origin(ownerId: string, from: OpenFrom, id: string): Promise<Origin | null>;
   files: EditFiles;
   makers: Makers;
   think(ownerId: string): Think;
@@ -103,7 +105,7 @@ export class EditService {
 
   // ------------------------------------------------------------------------------------------------------------- the doors
 
-  async open(ownerId: string, from: Exclude<EditFrom, "song">, id: string): Promise<EditRow> {
+  async open(ownerId: string, from: OpenFrom, id: string, next?: EditJob["next"]): Promise<EditRow> {
     if (!id) throw new EditError("Pick something to edit.");
     const mine = (await this.d.table.select({ owner_id: ownerId, origin_kind: from, origin_id: id } as Partial<EditRow>))[0];
     const src = await this.d.origin(ownerId, from, id);
@@ -125,7 +127,7 @@ export class EditService {
     if (later) {
       await this.free(ownerId);
       row.state = "working";
-      row.job = { words: "", ops: [], files: [], at: 0, say: "", notes: [], opening: true };
+      row.job = { words: next?.words ?? "", ops: [], files: [], at: 0, say: "", notes: [], opening: true, ...(next ? { next } : {}) };
     } else await this.keepVersion(row, await this.opened(src), { parent: 0, what: "The original", words: "" });
     try {
       await this.d.table.insert(row);
@@ -138,6 +140,50 @@ export class EditService {
     }
     this.d.publish(ownerId, row);
     if (later) void this.run(row.id, ownerId);
+    return row;
+  }
+
+  /** Opens it and changes it in one go: what a file sent with words means. */
+  async start(ownerId: string, from: OpenFrom, id: string, o: { words: string; files?: string[] }): Promise<EditRow> {
+    const words = clean(o.words, MAX_WORDS);
+    if (!words) throw new EditError("Say what to change.");
+    await this.mayUseAi(ownerId);
+    const next = { words, files: [...new Set(o.files ?? [])].filter((f) => f && f !== id).slice(0, MAX_FILES) };
+    const row = await this.open(ownerId, from, id, next);
+    if (row.state === "working" && row.job?.next === next) return row;
+    return this.change(ownerId, row.id, next);
+  }
+
+  /** A picture brought to life. `of` is a picture of theirs, or one at this desk as it is shown now. */
+  async animate(ownerId: string, of: { from: OpenFrom; id: string } | { edit: string }, o: { words: string; seconds?: number }): Promise<EditRow> {
+    await this.mayUseAi(ownerId);
+    await this.free(ownerId);
+    await this.room(ownerId);
+    let w: Work, name: string;
+    if ("edit" in of) {
+      const was = await this.mine(ownerId, of.edit);
+      if (was.kind !== "image") throw new EditError("Only a picture can be brought to life.");
+      w = await this.load(this.shown(was));
+      name = was.name;
+    } else {
+      const src = await this.d.origin(ownerId, of.from, of.id);
+      if (!src) throw new EditError("That isn't something of yours I can open.", 404);
+      if (src.kind !== "image") throw new EditError("Only a picture can be brought to life.");
+      w = await this.opened(src);
+      name = src.name;
+    }
+    const id = randomUUID();
+    const row = this.fresh(ownerId, "video", name, "motion", id, "");
+    row.id = id;
+    row.state = "working";
+    const text = clean(o.words, 1000);
+    row.job = {
+      words: text, ops: null, files: [], at: 0, say: "", notes: [], key: await this.keep(row, "still", w), type: w.type,
+      motion: { text, seconds: Math.min(15, Math.max(3, Math.round(Number(o.seconds) || 5))) },
+    };
+    await this.d.table.insert(row);
+    this.d.publish(ownerId, row);
+    void this.run(row.id, ownerId);
     return row;
   }
 
@@ -254,7 +300,7 @@ export class EditService {
         if (!row || row.state !== "working" || !row.job) return;
         for (let tries = 1; ; tries++) {
           try {
-            await (row.job.opening ? this.bring(row) : row.job.song ? this.sing(row, row.job) : this.edit(row, row.job));
+            await (row.job.opening ? this.bring(row) : row.job.song ? this.sing(row, row.job) : row.job.motion ? this.move(row, row.job) : this.edit(row, row.job));
             return;
           } catch (err) {
             if (retryable(err) && tries < TRIES) { await this.wait(15_000 * tries); continue; }
@@ -277,7 +323,11 @@ export class EditService {
     const src = await this.d.origin(row.owner_id, "upload", row.origin_id);
     if (!src) throw new EditError("That file is gone.");
     await this.keepVersion(row, await this.opened(src), { parent: 0, what: "The original", words: "" });
-    await this.rest(row, "");
+    const next = row.job?.next;
+    if (!next) { await this.rest(row, ""); return; }
+    row.job = { words: next.words, ops: null, files: next.files, at: 0, say: "", notes: [] };
+    await this.save(row);
+    await this.edit(row, row.job);
   }
 
   private async edit(row: EditRow, job: EditJob): Promise<void> {
@@ -338,6 +388,15 @@ export class EditService {
       w = await openSound(made);
     }
     await this.keepVersion(row, await seal(w), { parent: 0, what: "The song", words: s.style });
+    await this.rest(row, "Here it is. Tell me what to change.", true);
+  }
+
+  private async move(row: EditRow, job: EditJob): Promise<void> {
+    const bytes = job.key ? await this.d.files.get(job.key) : null;
+    if (!bytes) throw new EditError("The picture's file is gone. Send it again.");
+    const still: Work = { bytes, type: job.type!, ...(await measure(bytes, job.type!)) };
+    const w = await filmPicture(this.desk(row, job), still, job.motion!);
+    await this.keepVersion(row, w, { parent: 0, what: "Brought to life", words: job.words });
     await this.rest(row, "Here it is. Tell me what to change.", true);
   }
 

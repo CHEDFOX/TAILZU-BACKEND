@@ -21,6 +21,7 @@
  * drawing instead of typing: `picks` names the turn and carries what they picked and typed in it, which becomes their message in
  * plain words (show/answer.ts), so the bot, the history and the chat read it like anything typed.
  */
+import { readRef } from "./makeAsk.js";
 import { needFromKey, needKey } from "./needs.js";
 import { outlineOfTurns } from "../bots/thread.js";
 import { randomUUID } from "node:crypto";
@@ -86,6 +87,8 @@ export interface TurnDid {
   research?: string;
   /** A job X0 took on (src/errands): its id. The thread draws how far it has got (screens/bots/errandCard.ts). */
   errand?: string;
+  /** Something being made or changed (src/cinema/make.ts), as its mark (makeAsk.ts MAKE_REF): the thread draws it (screens/bots/makeCard.ts). */
+  make?: string;
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
   made?: string;
   /**
@@ -236,7 +239,8 @@ function didOf(v: unknown): TurnDid | null {
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
   const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
   const need = needs0 ? needKey(needs0) : null;
-  const did: TurnDid = { ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
+  const make = readRef(o.make) ? String(o.make) : "";
+  const did: TurnDid = { ...(make ? { make } : {}), ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
   return Object.keys(did).length ? did : null;
 }
 

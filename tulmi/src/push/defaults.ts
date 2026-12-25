@@ -369,7 +369,7 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.cinema_dub_ready.title": "{title}",
     "push.cinema_dub_ready.body": "Your dub is ready.",
     "push.cinema_edit_ready.title": "{title}",
-    "push.cinema_edit_ready.body": "Your edit is ready.",
+    "push.cinema_edit_ready.body": "It's ready. Tap to see it.",
     "push.cinema_subs_ready.title": "{title}",
     "push.cinema_subs_ready.body": "Your subtitles are ready.",
     "push.wall_did.title": "{bot}",

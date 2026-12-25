@@ -72,9 +72,9 @@ function bodies(x: unknown, out: { path: string; body?: { ops?: unknown[] } }[] 
 }
 
 describe("the screen", () => {
-  it("draws every kind, state and start on the phone and in the window", async () => {
+  it("draws every kind and state on the phone and in the window", async () => {
     for (const client of ["phone", "desktop"] as const) {
-      for (const params of [...CINEMA_EDITS.edits.map((e) => ({ id: e.id })), { new: "song" }, { new: "file" }, {}] as Record<string, string>[]) {
+      for (const params of [...CINEMA_EDITS.edits.map((e) => ({ id: e.id })), {}] as Record<string, string>[]) {
         const { root } = await draw(params, client);
         expect(lintTree(root), `${client} ${JSON.stringify(params)}`).toEqual([]);
         expect(walk(root).length).toBeGreaterThan(5);
@@ -83,23 +83,30 @@ describe("the screen", () => {
   });
   it("every tool on it is an edit the desk takes", async () => {
     const kinds: Record<string, EditKind> = { e1: "image", e2: "video", e3: "sound" };
-    const typed: Record<string, unknown> = { ce_w: "words", ce_from: "0:03", ce_to: "0:12", ce_at: "bottom", ce_area: "left", ce_lyrics: "la la" };
     for (const [id, kind] of Object.entries(kinds)) {
       const { root } = await draw({ id });
       const sent = bodies(root).flatMap((c) => c.body?.ops ?? []);
-      expect(sent.length, id).toBeGreaterThan(20);
+      // A handful worth a tap; everything else is said.
+      expect(sent.length, id).toBe(3);
       for (const raw of sent) {
-        const op = Object.fromEntries(Object.entries(raw as object).map(([k, v]) => [k, typeof v === "string" && v.startsWith("$state.") ? typed[v.slice(7)] : v]));
-        expect(readOp(op, { kind, seconds: 24, files: 1, studio: true }), JSON.stringify(raw)).toHaveProperty("op");
+        expect(readOp(raw, { kind, seconds: 24, files: 0, studio: false }), JSON.stringify(raw)).toHaveProperty("op");
       }
     }
   });
-  it("offers a song's insides only where there is a music studio, and nothing to change while it works", async () => {
-    expect((await draw({ id: "e3" })).text).toContain("Make this part again");
-    expect((await draw({ id: "e3" }, "phone", { "GET /v1/cinema/edits": { ...CINEMA_EDITS, studio: false } })).text).not.toContain("Make this part again");
+  it("is the thing and one box; Undo and Redo only when there is somewhere to go; nothing to press while it works", async () => {
+    const pic = (await draw({ id: "e1" })).text;
+    for (const t of ["Undo", "Redo", "Save", "Delete", "what to change"]) expect(pic).toContain(t);
+    const song = (await draw({ id: "e3" })).text;
+    expect(song).toContain("Undo");
+    expect(song).not.toContain('"Redo"');
     const w = (await draw({ id: "e4" })).text;
     expect(w).toContain("Making the change (2 of 3)");
-    expect(w).not.toContain("Say what to change");
+    for (const t of ["Undo", "Save", "what to change", "Vertical"]) expect(w).not.toContain(t);
+  });
+  it("with nothing open, points at Xobe", async () => {
+    const { text } = await draw({});
+    expect(text).toContain("Open Xobe");
+    expect(text).toContain('"tabId":"talk"');
   });
   it("opens a picture of theirs, or says it can't", async () => {
     const one = CINEMA_EDITS.edits[0]!;

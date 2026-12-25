@@ -15,7 +15,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
-import { EditError, type EditFrom, type EditRow, type EditService } from "../../cinema/edit/index.js";
+import { EditError, type EditRow, type OpenFrom, type EditService } from "../../cinema/edit/index.js";
 import { clockOf, specOf } from "../../cinema/edit/ops.js";
 import { ownerOfKey, signMedia } from "../../cinema/media.js";
 import { editOn } from "../../cinema/switches.js";
@@ -34,7 +34,8 @@ function doing(r: EditRow): string {
   const j = r.job;
   if (!j) return "";
   if (j.opening) return "Opening it";
-  if (j.song) return "Making the song";
+  if (j.song) return "Making your song";
+  if (j.motion) return "Bringing it to life";
   if (!j.ops) return "Reading what you want";
   const op = j.ops[Math.min(j.at, j.ops.length - 1)];
   const n = j.ops.length > 1 ? ` (${Math.min(j.at + 1, j.ops.length)} of ${j.ops.length})` : "";
@@ -79,7 +80,7 @@ export function registerCinemaEditRoutes(app: FastifyInstance, deps: EditRouteDe
   app.get(BASE, rl, door(async (user, s) => ({ studio: s.studio, edits: (await s.list(user.id)).map(editView) })));
   app.post(BASE, rl, door(async (user, s, _req, b) => {
     if (!FROM.has(str(b.from))) throw new EditError("Pick something to edit.");
-    return editView(await s.open(user.id, b.from as Exclude<EditFrom, "song">, str(b.id).slice(0, 80)));
+    return editView(await s.open(user.id, b.from as OpenFrom, str(b.id).slice(0, 80)));
   }));
   app.post(`${BASE}/songs`, rl, door(async (user, s, _req, b) =>
     editView(await s.song(user.id, { words: str(b.words), lyrics: str(b.lyrics), instrumental: b.instrumental === true, ...(Number(b.seconds) > 0 ? { seconds: Number(b.seconds) } : {}) })), 202));

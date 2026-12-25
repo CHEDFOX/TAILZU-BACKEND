@@ -38,7 +38,7 @@ import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import type { PicturePort } from "../../bots/ports.js";
 import { outlineOf } from "../../bots/thread.js";
 import { GAP_MS } from "../../botsBots/sessions.js";
-import { isPictureAsk } from "../../botsBots/pictureAsk.js";
+import { isNewPicture, isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { needIn, needKey } from "../../botsBots/needs.js";
 import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
@@ -58,6 +58,9 @@ import type { Book } from "../../book/index.js";
 import type { OrderOption } from "../../sites/history/types.js";
 import { orderDid } from "../../sites/history/token.js";
 import { readOrderAsk } from "../../sites/history/ask.js";
+import { answered, makeTarget, readMake, readRef } from "../../botsBots/makeAsk.js";
+import type { TalkMakes } from "../../cinema/make.js";
+import { editView } from "./cinemaEdit.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 /**
@@ -94,6 +97,11 @@ export interface TalkRoutesParts {
    * road for money, and every such message goes through the door, where a built-in bot has the book's tools only when the book is on.
    */
   book?: () => Book | null;
+  /**
+   * MAKING AND CHANGING THINGS (src/cinema/make.ts, docs/talk-door.md section 3c): videos, songs, a picture brought to life, and any of
+   * them changed by saying it. Asked for at each message, like the pictures. Null, or absent: such words go through the door.
+   */
+  makes?: () => TalkMakes | null;
   /** THE JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md). Null, or absent: a message of several parts goes through the door like any other. */
   errands?: () => Errands | null;
 }
@@ -265,7 +273,10 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
       const jobs = turns.slice(-TURNS).flatMap((t) => (t.did?.errand ? [t.did.errand] : [])).slice(-8);
       const errands = jobs.length ? await parts.errands?.()?.views(s.user.id, jobs) : undefined;
-      return reply.send({ ...(errands ? { errands } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
+      const refs = turns.flatMap((t) => (t.did?.make ? [t.did.make] : []));
+      const seen = refs.length ? await parts.makes?.()?.views(s.user.id, refs).catch(() => undefined) : undefined;
+      const makes = seen ? Object.fromEntries(Object.entries(seen).map(([ref, v]) => [ref, v.kind === "edit" ? { ...v, edit: editView(v.edit) } : v])) : undefined;
+      return reply.send({ ...(errands ? { errands } : {}), ...(makes ? { makes } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -393,6 +404,33 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         return reply.send(answer({ turns, shell: { bot: OWN_BY, text: TAKEN }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
       }
 
+      // SOMETHING TO MAKE OR CHANGE: a video, a song, a picture brought to life, or "make it warmer" about the thing just made or sent.
+      // Read off the words alone (botsBots/makeAsk.ts) and started at once, with nothing to fill in; the thread draws it as it goes.
+      const makes = parts.makes?.() ?? null;
+      const target = makes && !asker && !read.forName && (read.by === "any" || read.by === PICTURE_BY.slug) ? makeTarget(files, before) : null;
+      // The one question a video or a song may have asked (its shape, what it is about), answered by a tap, typed or said.
+      const last = before.at(-1);
+      const asked = makes && !files.length && !asker && !read.forName && last?.role === "bot" ? readRef(last.did?.make) : null;
+      const ask = (asked && "ask" in asked ? answered(asked, read.message || said) : null)
+        ?? (makes && !asker && !read.forName && (read.by === "any" || read.by === PICTURE_BY.slug) ? readMake(read.message || said, target) : null);
+      const several = files.filter((f) => f.mime.startsWith("image/")).length > 1 && !files.some((f) => /^(?:video|audio)\//.test(f.mime));
+      // A new picture is the picture engine's, below, and so is one made out of several photos.
+      if (makes && ask && makes.can(ask.do === "film" ? "film" : "edit") && !(ask.do === "change" && (several || isNewPicture(read.message || said)))) {
+        let text: string, did: TurnDid | undefined;
+        try {
+          const made = await makes.make(s.user.id, ask, target, files.map((f) => f.id).filter((id) => id !== target?.id));
+          text = made.say;
+          did = { make: made.ref };
+        } catch (err) {
+          // Its refusals are written for a person: said as the answer. Anything else is a failure like any other.
+          const e = err as { status?: number; message?: string } | null;
+          if (!e || typeof e.status !== "number" || e.status >= 500 || !e.message) return fail(req, reply, err);
+          text = e.message;
+        }
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text, by: PICTURE_BY, ...(did ? { did } : {}), ...(session ? { session } : {}), ...(files.length ? { files } : {}) });
+        return reply.send(answer({ turns, shell: { bot: PICTURE_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
+      }
+
       // A PICTURE, ASKED FOR: made by the picture engine and kept as the cinema bot's answer, with the picture on its turn.
       // Read off the words alone (botsBots/pictureAsk.ts, no model), and narrowly, because a picture costs money.
       const engine = parts.pictures?.() ?? null;
@@ -406,7 +444,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         try {
           const made = await engine.make(s.user.id, { words: read.message || said, photoIds });
           images = [{ id: made.id, type: made.type }];
-          text = made.note ? `Here it is. ${made.note}` : "Here it is.";
+          text = ["Here it is.", made.note, makes?.can("edit") ? "Tell me what to change." : ""].filter(Boolean).join(" ");
         } catch (err) {
           // Its own refusals are written for a person (no AI permission yet, today's pictures used up): said as the answer,
           // so the thread says why there is no picture. Anything else is a failure like any other.
@@ -522,7 +560,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 interface DoorReply {
   result?: { text?: string } | undefined;
   decision?: { connect?: unknown } | undefined;
-  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown } | undefined;
+  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown; make?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;
@@ -545,6 +583,8 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
     ...(keptRoutine(shell.routine) ? { routine: keptRoutine(shell.routine) } : {}),
     // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
     ...(keptMade(shell.made) ? { made: keptMade(shell.made) } : {}),
+    // A video, a song or a change the bot started with its make_media tool: drawn on this turn as it is made.
+    ...(readRef(j.answer?.make) ? { make: String(j.answer?.make) } : {}),
   };
   // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
   // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.

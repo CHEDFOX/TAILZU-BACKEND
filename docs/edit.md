@@ -1,8 +1,11 @@
 # The edit desk
 
-In the cinema bot, a person opens a picture, a film, a video, a sound or a song, says what should change (or presses a tool), and gets a new
-version. As often as they like: every version is kept, and undo, redo and going back lose nothing. It opens what the bot made and what they
-bring themselves. Songs can be made there too.
+A person says what should change about a picture, a film, a video, a sound or a song, and gets a new version. As often as they like: every
+version is kept, and undo and redo lose nothing. It works on what the bot made and on what they bring themselves.
+
+**Where.** In the talk with Xobe (docs/talk-door.md section 3c): send or make a thing, then say it. Tapping the thing opens it on a screen of its
+own: the thing, one box to say what to change, Undo and Redo when there is somewhere to go, Save, and three quick changes. There are no tool
+tabs and no version list: every edit below is asked for in words.
 
 Code: `tulmi/src/cinema/edit/`. Doors: `routes/bots/cinemaEdit.ts`. Screen: `bots.cinema.edit`, `screens/bots/cinemaEdit.ts`. Server only.
 
@@ -25,10 +28,12 @@ stretch goes back in its place with the original sound under it; a song's part i
 
 1. **Words become edits** (`ask.ts`, role `cinema_edit_plan`): the model sees the picture, or a sheet of the video's frames, and answers with
    edits from the list. `readOp` holds every one to its shape: names from the list, numbers in range, times inside the file, files really
-   attached. Nothing reaches ffmpeg or a model any other way. When it isn't clear it asks back instead. A tap skips this step.
+   attached. Nothing reaches ffmpeg or a model any other way. When it isn't clear it asks back instead. A quick change skips this step.
 2. **One edit after another** (`made.ts`), the work kept after each, so a server that restarts goes on from there (`recover`, a minute
    after start).
 3. **A new version**, and a push (`cinema_edit_ready`).
+
+`start` opens a thing and changes it in one go; `animate` makes a picture move, as a new video of its own that is then changed like any other.
 
 When something fails, the version shown stays the version shown and the project says why. A provider's job is written down as it starts, so
 after a restart it is waited for and not paid for twice. What a call will cost is checked against `CINEMA_EDIT_MAX_PAISE` before it is made.

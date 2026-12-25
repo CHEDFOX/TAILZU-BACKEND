@@ -237,4 +237,34 @@ describe.skipIf(!have)("the edit desk", () => {
     d.table.rows.forEach((r) => { r.origin_kind = "upload"; });
     await expect(d.s.open(ME, "film", "f1")).rejects.toThrow(/as many edits/);
   });
+
+  it("opens and changes in one go, and does not open the thing twice", async () => {
+    const d = desk({ plan: { say: "Squared.", ops: [{ do: "crop", pick: "1:1" }] } });
+    const r = await d.s.start(ME, "picture", "p1", { words: "make it square" });
+    await d.s.settled();
+    let now = (await d.s.get(ME, r.id))!;
+    expect(now).toMatchObject({ state: "ready", error: "", head: 2 });
+    expect(now.versions[1]).toMatchObject({ width: 120, height: 120 });
+    const again = await d.s.start(ME, "picture", "p1", { words: "square again" });
+    expect(again.id).toBe(r.id);
+    await d.s.settled();
+    now = (await d.s.get(ME, r.id))!;
+    expect(now.versions.length).toBeGreaterThan(1);
+    await expect(d.s.start(ME, "picture", "p1", { words: " " })).rejects.toThrow(/what to change/);
+  });
+
+  it("brings only a picture to life, as a video of its own, and says so in words when no model can", async () => {
+    const d = desk();
+    const v = await d.s.open(ME, "film", "f1");
+    await d.s.settled();
+    await expect(d.s.animate(ME, { edit: v.id }, { words: "animate it" })).rejects.toThrow(/Only a picture/);
+    await expect(d.s.animate("u2", { from: "picture", id: "p1" }, { words: "animate it" })).rejects.toThrow(/yours/);
+    const r = await d.s.animate(ME, { from: "picture", id: "p1" }, { words: "animate it" });
+    expect(r).toMatchObject({ kind: "video", state: "working", origin_kind: "motion" });
+    await d.s.settled();
+    const now = (await d.s.get(ME, r.id))!;
+    expect(now.state).toBe("ready");
+    expect(now.error).not.toBe("");
+    expect(now.versions).toEqual([]);
+  });
 });

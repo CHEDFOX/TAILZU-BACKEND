@@ -179,6 +179,8 @@ export interface BotAnswer {
   finds?: string;
   /** Pictures the bot made as its answer (the make_picture tool), by id and type. */
   images?: Array<{ id: string; type: string }>;
+  /** What the make_media tool started, as the mark its turn draws it by (botsBots/makeAsk.ts MAKE_REF). */
+  make?: string;
   /** What is drawn under the words (src/show): a choice, a callout, the steps, a table, a chart... Absent when nothing would help. */
   show?: Shown;
   /** A bot made from Talk (bots/blueprint/maker.ts): questions to tap, or the bot made. Drawn as a card under the words. */

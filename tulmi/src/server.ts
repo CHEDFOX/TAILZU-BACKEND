@@ -73,6 +73,9 @@ import { Sites } from "./sites/service.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
 import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
+import { sinceGap, TALK_SLUG } from "./routes/bots/botsTalk.js";
+import { makeTarget } from "./botsBots/makeAsk.js";
+import { talkChat } from "./botsBots/chat.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
 import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
@@ -138,6 +141,9 @@ import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
 import { createEditService } from "./cinema/edit/index.js";
+import { filmsOn } from "./cinema/films.js";
+import { createTalkMakes, type TalkMakes } from "./cinema/make.js";
+import { editOn } from "./cinema/switches.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
@@ -573,9 +579,13 @@ const front = createFront({ artifacts, code, jobs: codeJobs, agent: codeAgent, l
 let botSites: BotSites | null = null;
 // The picture engine is the cinema bot's, built further down: Talk and the bots' make_picture tool ask for it at each message.
 let talkPictures: TalkPictures | null = null;
+// Videos, songs and changes to what is in the talk (cinema/make.ts), built with it.
+let talkMakes: TalkMakes | null = null;
 // THE BOOK (src/book): one service for the bots' tools, Talk's quick road and the You routes, so they share one store. Null while BOOK is off.
 const theBook = getConfig().BOOK ? bookService() : null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes,
+  // "It", for a bot's make_media tool: what they sent, else the newest thing in their talk of this sitting.
+  makeTarget: async (userId, sent) => makeTarget(sent.map((f) => ({ ...f, kind: "file", bytes: 0 })), sinceGap(await talkChat()?.recent(userId, TALK_SLUG, 6).catch(() => []) ?? [], Date.now())) }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
 // A fitness bot's days, on their own, away from the file that hosts POST .../ask (docs: perms §4.6).
 registerBotHealthRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -683,7 +693,7 @@ if (errands) {
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
-  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
+  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
 });
@@ -1006,6 +1016,7 @@ if (cinema) {
       return { id: p.id, type: p.type, note: p.note ?? null };
     },
   };
+  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn });
   const stopCinema = cinema.start();
   app.addHook("onClose", async () => { stopCinema(); });
   // A restart leaves creations saying they are building that nothing is building: the process that was is gone. They are failed once,

@@ -6,8 +6,10 @@
 import type { EditOp } from "./ops.js";
 
 export type EditKind = "image" | "video" | "sound";
-/** Where what is edited came from. A song starts here, from words. */
-export type EditFrom = "picture" | "film" | "upload" | "song";
+/** Where what is edited came from. A song starts here, from words, and `motion` here too: a picture brought to life. */
+export type EditFrom = "picture" | "film" | "upload" | "song" | "motion";
+/** What can be opened: the ones that are something already. */
+export type OpenFrom = Exclude<EditFrom, "song" | "motion">;
 
 export interface EditVersion {
   n: number;
@@ -44,8 +46,12 @@ export interface EditJob {
   pending?: PendingJob | null;
   /** An upload being made ready, before its first version. */
   opening?: boolean;
+  /** What to change as soon as it is ready. */
+  next?: { words: string; files: string[] };
   /** A song to be made from words, instead of a change to one. */
   song?: { style: string; lyrics?: string; instrumental: boolean; seconds: number };
+  /** A picture (kept at `key`) to be filmed moving. */
+  motion?: { text: string; seconds: number };
   /** What the person is told when it is done. */
   say: string;
   notes: string[];

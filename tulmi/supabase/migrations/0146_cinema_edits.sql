@@ -1,7 +1,7 @@
 -- 0146: the cinema bot's edit desk (src/cinema/edit, docs/edit.md).
 --
 -- cinema_edits   one project: a picture, a film or video, a sound or a song being edited by one person. origin_kind and origin_id say what
---                it was made from (a picture or a film of theirs, a file they uploaded, or 'song' for one made here from words) and
+--                it was made from (a picture or a film of theirs, a file they uploaded, 'song' for one made here from words, 'motion' for a picture brought to life) and
 --                origin_key which file that was then; there is one project per thing. versions is every version made, each with the version
 --                it came from, its file (the cinema bot's own folder in R2), its size and what was done; head is the one shown. state is
 --                'working' while a change is being made (job is what is asked and how far it has got, so a server that stops carries on),
@@ -16,7 +16,7 @@ create table if not exists public.cinema_edits (
   owner_id    uuid not null references auth.users (id) on delete cascade,
   kind        text not null check (kind in ('image', 'video', 'sound')),
   name        text not null default '' check (char_length(name) <= 120),
-  origin_kind text not null check (origin_kind in ('picture', 'film', 'upload', 'song')),
+  origin_kind text not null check (origin_kind in ('picture', 'film', 'upload', 'song', 'motion')),
   origin_id   text not null check (char_length(origin_id) <= 80),
   origin_key  text not null default '' check (char_length(origin_key) <= 400),
   state       text not null default 'ready' check (state in ('working', 'ready')),

@@ -285,19 +285,40 @@ async function extendClip(d: Desk, op: EditOp, w: Work): Promise<Work> {
   if (!last.length) throw new EditError("Video can't be made longer just now. Try again in a few minutes.", 503);
   const first = { bytes: (await frames(w.bytes, 1)).last, type: "image/png" };
   const prompt = `Continue this shot from its first frame without a cut: ${op.text ?? "the same action goes on naturally"}. The same people, place, light, lens and camera movement.`;
-  for (const a of last.slice(0, 2)) {
+  const got = await filmFrom(d, last, first, prompt);
+  if (got) return append(w, { bytes: got, type: "video/mp4" });
+  throw new EditError("The next part didn't come out. Say what should happen in it and try again.", 502);
+}
+
+/** A clip that starts from a frame, from the first of these cameras that gives one. */
+async function filmFrom(d: Desk, cameras: readonly Animator[], first: Bytes, prompt: string): Promise<Buffer | null> {
+  for (const a of cameras.slice(0, 2)) {
     d.afford(a.usd);
     try {
       const id = await d.makers.startClip({ model: a.model, prompt, first, seconds: a.seconds, res: a.res, aspect: a.aspect });
       const p: PendingJob = { on: "video", id, model: a.model, usd: a.usd };
       await d.hold(p);
       const got = await clipOf(d, p);
-      if (got) return await append(w, { bytes: got, type: "video/mp4" });
+      if (got) return got;
     } catch (err) {
       if (!refused(err)) throw err;
     }
   }
-  throw new EditError("The next part didn't come out. Say what should happen in it and try again.", 502);
+  return null;
+}
+
+/** A picture brought to life: a clip that starts from it. */
+export async function filmPicture(d: Desk, w: Work, o: { text: string; seconds: number }): Promise<Work> {
+  const had = d.pending();
+  let got = had?.on === "video" ? await clipOf(d, had) : null;
+  if (!got) {
+    const cameras = await d.makers.animators({ width: w.width, height: w.height, seconds: o.seconds });
+    if (!cameras.length) throw new EditError("Pictures can't be brought to life just now. Try again in a few minutes.", 503);
+    const prompt = `Bring this picture to life as one continuous shot that starts exactly from it: ${o.text || "gentle, natural movement that suits it"}. The same people, faces, clothes, place, light and style all the way through.`;
+    got = await filmFrom(d, cameras, await forModel(w.bytes), prompt);
+  }
+  if (!got) throw new EditError("It didn't come to life this time. Say what should move and try again.", 502);
+  return openVideo({ bytes: got, type: "video/mp4" }, true);
 }
 
 async function enlargeClip(d: Desk, op: EditOp, w: Work): Promise<Work> {

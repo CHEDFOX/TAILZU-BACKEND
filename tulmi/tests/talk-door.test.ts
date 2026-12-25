@@ -203,7 +203,7 @@ describe("the two marks", () => {
 describe("the Talk door", () => {
   beforeEach(() => resetAreaTablesForTests());
 
-  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; orders?: unknown; routines?: unknown } = {}) {
+  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; makes?: unknown; orders?: unknown; routines?: unknown } = {}) {
     const app = Fastify();
     const asked: Array<Record<string, unknown>> = [];
     // The front door, stubbed: what it decides is its own business and is tested in front-*.test.ts. What is tested here
@@ -230,7 +230,7 @@ describe("the Talk door", () => {
     let clock = Date.UTC(2026, 10, 2, 9, 0, 0);
     const parts = botsAreaParts({ bots, connectors: null, now: () => (clock += 1000) });
     const threads = { contacts: async () => ({ people: [{ userId: "u-mom", name: "Mom", spaces: ["s1"], bot: null }] }) } as never;
-    registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}), ...(o.orders !== undefined ? { orders: () => o.orders as never } : {}) });
+    registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}), ...(o.makes !== undefined ? { makes: () => o.makes as never } : {}), ...(o.orders !== undefined ? { orders: () => o.orders as never } : {}) });
     const say = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: who, payload });
     // `session` names one conversation to read instead of whichever is current (routes/bots/botsTalk.ts).
     const read = (o: { session?: string } = {}) => app.inject({
@@ -674,6 +674,73 @@ describe("the Talk door", () => {
     const t = served({ pictures: null });
     await t.say({ message: "make a poster for Riya's birthday" });
     expect(t.asked.length).toBe(1);
+  });
+
+  // A VIDEO, A SONG, OR A CHANGE TO WHAT IS HERE (section 3c).
+  const maker = (o: { fail?: { status: number; message: string }; edits?: boolean } = {}) => {
+    const calls: Array<{ ask: any; target: any; files: readonly string[] }> = [];
+    return {
+      calls, can: (w: string) => w === "film" || o.edits !== false,
+      make: async (_u: string, ask: any, target: any, files: readonly string[]) => {
+        calls.push({ ask, target, files });
+        if (o.fail) throw Object.assign(new Error(o.fail.message), o.fail);
+        if (ask.do === "film" && !ask.aspect) return { ref: `ask:shape:${ask.words}`, say: "Which shape?" };
+        return ask.do === "film" ? { ref: "film:f1", say: "On it." } : { ref: "edit:sound:s1:1", say: "On it." };
+      },
+      views: async (_u: string, refs: string[]) => Object.fromEntries(refs.filter((r) => r.startsWith("film:")).map((r) => [r, { kind: "film", film: { id: "f1", title: "Chai" } }])),
+    };
+  };
+
+  it("a video with no shape asks the one question; a tap, or typing it, makes the video", async () => {
+    const m = maker(), t = served({ makes: m });
+    await t.say({ message: "make a video of a chai stall in the rain" });
+    let got = (await t.read()).json();
+    expect(got.turns[1]).toMatchObject({ text: "Which shape?", did: { make: "ask:shape:make a video of a chai stall in the rain" } });
+    await t.say({ message: "Wide" });
+    expect(m.calls[1]!.ask).toMatchObject({ do: "film", aspect: "16:9", words: "make a video of a chai stall in the rain" });
+    got = (await t.read()).json();
+    expect(got.turns[3].did.make).toBe("film:f1");
+    expect(got.makes["film:f1"]).toMatchObject({ kind: "film", film: { title: "Chai" } });
+    // The front door was never needed.
+    expect(t.asked.length).toBe(0);
+    // Answered once: the same word later is only a word.
+    await t.say({ message: "Wide" });
+    expect(m.calls.length).toBe(2);
+  });
+
+  it("a question left unanswered is dropped when they say something else", async () => {
+    const m = maker(), t = served({ makes: m });
+    await t.say({ message: "make a video of a chai stall" });
+    await t.say({ message: "what's on tomorrow?" });
+    expect(m.calls.length).toBe(1);
+    expect(t.asked.length).toBe(1);
+  });
+
+  it("\"make it warmer\" is about the thing just made; a new picture and several photos still go to the picture engine", async () => {
+    const e = engine(), m = maker(), t = served({ pictures: e, makes: m });
+    await t.say({ message: "make a poster for Riya's birthday" });
+    expect((await t.read()).json().turns[1].text).toBe("Here it is. Tell me what to change.");
+    await t.say({ message: "make it warmer" });
+    expect(m.calls[0]).toMatchObject({ ask: { do: "change", words: "make it warmer" }, target: { from: "picture", id: "pic_1", kind: "image" } });
+    await t.say({ message: "make a poster of a lighthouse" });
+    await t.say({ message: "remove the background", attachments: [PHOTO, { ...PHOTO, id: "33333333-3333-4333-8333-333333333333" }] });
+    expect(m.calls.length).toBe(1);
+    expect(e.calls.length).toBe(3);
+  });
+
+  it("its refusal is said as the answer, and where it is off the words go through the door", async () => {
+    const t = served({ makes: maker({ fail: { status: 429, message: "Today's are used up." } }) });
+    await t.say({ message: "make a birthday song for Riya" });
+    expect((await t.read()).json().turns[1].text).toBe("Today's are used up.");
+    const off = served({ makes: maker({ edits: false }) });
+    await off.say({ message: "make a birthday song for Riya" });
+    expect(off.asked.length).toBe(1);
+  });
+
+  it("what a bot started with its tool is on its turn", async () => {
+    const t = served({ answer: () => ({ status: 200, body: { result: { text: "On it.", paise: 1 }, bot: { slug: "cinema", name: "Kutt", colour: "plum", builtin: true }, answer: { opens: [], approvals: [], make: "film:f1" } } }) });
+    await t.say({ message: "hello there" });
+    expect((await t.read()).json().turns[1].did).toEqual({ make: "film:f1" });
   });
 
   it("several photos with no words are named as photos", async () => {
@@ -1294,7 +1361,7 @@ describe("an ask for a picture (botsBots/pictureAsk.ts)", () => {
 
 describe("a picture the bot made, in the thread", () => {
   const ME = "00000000-0000-4000-8000-00000000aaaa";
-  it("is drawn under its words by a signed link, and a tap opens it whole", async () => {
+  it("is drawn under its words by a signed link; a tap opens it to change, and the newest has Edit and Save", async () => {
     const s = await buildBotsScreen({
       screenId: SCREENS.talk, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: ME, name: "Aanya" },
       can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
@@ -1305,9 +1372,11 @@ describe("a picture the bot made, in the thread", () => {
     const all = walk(s.root!);
     const open = all.find((n) => n.props?.accessibilityLabel === "Open the picture");
     expect(open, "the picture, pressable").toBeTruthy();
-    const url = (open!.on!.onPress as { url: string }).url;
+    expect(open!.on!.onPress).toMatchObject({ kind: "navigate", params: { from: "picture", of: "pic_1" } });
+    const url = String((walk(open!).find((n) => n.type === "Image")!.props!.source as { url: string }).url);
     expect(url).toMatch(new RegExp(`/v1/cinema/media/u/${ME}/cinema/pictures/pic_1\\.png\\?exp=\\d+&sig=`));
-    expect(JSON.stringify(open)).toContain(url);
+    const said = all.filter((n) => n.type === "Text").map((n) => String(n.props?.content));
+    expect(said).toEqual(expect.arrayContaining(["Edit", "Save"]));
     expect(lintTree(s.root!)).toEqual([]);
   });
 });

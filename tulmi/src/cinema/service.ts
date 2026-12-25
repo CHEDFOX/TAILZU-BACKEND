@@ -199,6 +199,8 @@ export interface FilmView {
 }
 
 /** One thing a session made, as its screen draws it: a film at whatever stage it has reached, or a picture. Never a model or a cost. */
+/** A film as a talk draws it while it is made and after. */
+export type FilmMade = Extract<MadeInSession, { kind: "film" }>;
 export type MadeInSession =
   | {
     kind: "film"; id: string; at: number; title: string; status: Film["status"]; hold: Film["hold"]; aspect: Aspect;
@@ -207,6 +209,18 @@ export type MadeInSession =
     animatic?: string; animaticSeconds?: number;
   }
   | ({ kind: "picture"; id: string; at: number; title: string; url: string } & HowRead);
+
+const filmMade = (f: Film): FilmMade => {
+  const poster = f.shots.find((s) => s.still)?.still ?? null;
+  return {
+    kind: "film", id: f.id, at: f.createdAt, title: f.script?.bible.title || f.idea.slice(0, 60),
+    status: f.status, hold: f.hold, aspect: f.aspect, seconds: f.cut.seconds || f.length,
+    shots: f.script?.shots.length ?? 0, done: f.shots.filter((s) => s.status === "ok").length,
+    ...(poster ? { poster: signMedia(poster) } : {}),
+    ...(f.cut.animatic ? { animatic: signMedia(f.cut.animatic), animaticSeconds: f.cut.animaticSeconds ?? 0 } : {}),
+    ...(f.cut.video ? { film: signMedia(f.cut.video) } : {}),
+  };
+};
 
 export interface CinemaOverview {
   films: FilmRow[];
@@ -621,19 +635,15 @@ export class CinemaService {
    */
   async madeIn(userId: string, session: string): Promise<MadeInSession[]> {
     const { films, pictures } = await this.d.store.inSession(userId, session);
-    const out: MadeInSession[] = films.map((f) => {
-      const poster = f.shots.find((s) => s.still)?.still ?? null;
-      return {
-        kind: "film" as const, id: f.id, at: f.createdAt, title: f.script?.bible.title || f.idea.slice(0, 60),
-        status: f.status, hold: f.hold, aspect: f.aspect, seconds: f.cut.seconds || f.length,
-        shots: f.script?.shots.length ?? 0, done: f.shots.filter((s) => s.status === "ok").length,
-        ...(poster ? { poster: signMedia(poster) } : {}),
-        ...(f.cut.animatic ? { animatic: signMedia(f.cut.animatic), animaticSeconds: f.cut.animaticSeconds ?? 0 } : {}),
-        ...(f.cut.video ? { film: signMedia(f.cut.video) } : {}),
-      };
-    });
+    const out: MadeInSession[] = films.map(filmMade);
     for (const p of pictures) out.push({ kind: "picture", id: p.id, at: p.createdAt, title: p.words.slice(0, 60), url: signMedia(p.key), ...howRead(p) });
     return out.sort((a, b) => a.at - b.at);
+  }
+
+  /** One film as a talk draws it, or null when it is not theirs. */
+  async madeFilm(userId: string, id: string): Promise<FilmMade | null> {
+    const f = await this.d.store.getFilm(userId, id);
+    return f ? filmMade(f) : null;
   }
 
   async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null; for3d?: boolean }): Promise<PictureView> {

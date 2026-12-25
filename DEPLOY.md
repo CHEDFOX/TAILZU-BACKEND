@@ -1528,8 +1528,8 @@ Any picture, film, video, sound or song changed by saying it or with taps, every
 3. **Optional settings** in `tulmi/.env`: `CINEMA_EDIT=false` switches it off; `CINEMA_EDIT_MAX_PAISE` is the most one go may spend (₹300).
 4. **Optional: the music studio**, for changing a song from the inside. An ACE-Step 1.5 server on a machine with a graphics card, then
    `MUSIC_STUDIO_URL` and `MUSIC_STUDIO_KEY` (docs/edit.md, "The music studio").
-5. **Check.** On the cinema page, Edit a file, pick a photo, Crop, 1:1: a new version in a second or two, and Undo brings the first back. Then say
-   "make the sky a sunset". `docker compose logs backend | grep "\[edit\]"` shows a failed edit by its kind, never a word of what was asked.
+5. **Check.** Send Xobe a photo with "crop it square": it comes back square in the chat, and "undo" brings the first back. Then say
+   "make the sky a sunset". "Make a video of a chai stall" should ask only for its shape. `docker compose logs backend | grep "\[edit\]"` shows a failed edit by its kind, never a word of what was asked.
 
 #### Dubbing (`CINEMA_DUB`, off for now)
 

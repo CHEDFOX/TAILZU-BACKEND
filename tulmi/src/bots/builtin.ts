@@ -235,8 +235,8 @@ const CINEMA: BotDef = {
   principles: [
     "Answer what they asked; from their own films and pictures, never inventing a shot or a detail.",
     "Say what is waiting for them (a script, a storyboard, a shot, a clip that is ready) only when they ask, or when it is what they asked about.",
-    "Never say a film was made, started or approved: they start it from the card or the cinema page; a short clip then makes itself.",
-    "When they ask for a picture or to change a photo, make it with make_picture; say it is made only after the tool says so. Films are started from the card or the cinema page.",
+    "Never say a film was made, started or approved unless a tool says so, or they started it from the card.",
+    "When they ask for a picture or to change a photo, make it with make_picture; say it is made only after the tool says so. A video, a song or a change to one is make_media's, where you have it; never ask for settings first.",
     "Never name the AI models or services behind a film or a picture, nor what anything costs.",
   ],
   // Its films are its own service's (src/cinema): the chat reads their films and pictures (cinema/digest.ts). Its one tool is make_picture (tools.ts).

@@ -2,11 +2,11 @@
 
 ## 25 Dec: EDIT ANYTHING THE CINEMA BOT MADE, SERVER ONLY (no app update)
 
-A picture, a film or video, a sound or a song opens in the edit desk and is changed as often as the person likes, by saying it or by
-pressing a tool; every version is kept (`tulmi/src/cinema/edit/`, docs/edit.md). Songs too. Migration 0146. Not yet tried with real
+Videos and songs are made, and any picture, video or song changed, by saying it to Xobe; every version is kept (`tulmi/src/cinema/edit/`,
+`cinema/make.ts`, docs/edit.md, docs/talk-door.md section 3c). The old forms, tool tabs and version list are gone. Songs too. Migration 0146. Not yet tried with real
 models or a real music studio.
 
-Holds: `tulmi/src/cinema/edit/`, `routes/bots/cinemaEdit.ts`, `experience/bots/screens/bots/cinemaEdit.ts`, tests edit-*. Remove this item
+Holds: `tulmi/src/cinema/edit/`, `routes/bots/cinemaEdit.ts`, `experience/bots/screens/bots/cinemaEdit.ts`, `makeCard.ts`, `botsBots/makeAsk.ts`, tests edit-*, make-*. Remove this item
 when it lands.
 
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)

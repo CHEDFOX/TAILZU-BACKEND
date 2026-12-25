@@ -72,14 +72,13 @@ async function build(o: { screen?: string; params?: Record<string, string>; clie
 const FILM = { screen: "bots.cinema.film", params: { f: "f1" } };
 
 describe.each<Client>(["phone", "desktop"])("the cinema bot on the %s", (client) => {
-  it("its page starts a film and makes a picture, and says what it does when there is nothing yet", async () => {
+  it("its page has no form: one button to Xobe, where things are made by asking, and what it does when there is nothing yet", async () => {
     const p = await build({ client });
     expect(p.lint).toEqual([]);
-    expect(p.texts).toContain("A new film");
-    expect(p.texts).toContain("A picture");
-    expect(p.paths).toContain("POST /v1/cinema/films");
-    expect(p.paths).toContain("POST /v1/cinema/pictures");
-    expect(p.texts.some((t) => t.startsWith("Say what you want to see."))).toBe(true);
+    expect(p.texts).toContain("Make something");
+    expect(p.nodes.some((n) => JSON.stringify(n.on ?? {}).includes('"tabId":"talk"'))).toBe(true);
+    expect(p.paths.filter((x) => x.startsWith("POST /v1/cinema"))).toEqual([]);
+    for (const gone of ["A new film", "10 s", "Vertical", "Standard"]) expect(p.texts).not.toContain(gone);
   });
 
   it("its page lists the films with where each stands, and the pictures, as full addresses", async () => {
@@ -283,14 +282,6 @@ describe.each<Client>(["phone", "desktop"])("the cinema bot on the %s", (client)
     expect(p.texts).toContain("Cutting it now…");
     // No shape, no words, no cost: nothing of the machinery.
     expect(p.texts.join(" ")).not.toMatch(/₹|cost|price/i);
-  });
-
-  it("offers any length and every shape on the way in", async () => {
-    const p = await build({ client, overview: OVERVIEW() });
-    expect(p.lint).toEqual([]);
-    // Seven lengths, not three; and the shapes include one no video model films (4:5, cropped from the nearest in the cut).
-    for (const n of ["10 s", "15 s", "20 s", "30 s", "45 s", "60 s", "90 s"]) expect(p.texts).toContain(n);
-    for (const w of ["Vertical", "Wide", "Square", "Tall"]) expect(p.texts).toContain(w);
   });
 
   it("a film that cannot be read says so", async () => {

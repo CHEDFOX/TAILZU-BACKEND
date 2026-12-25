@@ -281,11 +281,12 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   // The photos make_picture works from: this message's own, else the one sent just before it (Talk sends those as ctx.photos).
   const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
   const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
+  const sentMedia = ctx.attachments.filter((a) => /^(?:image|video|audio)\//.test(a.mime)).map((a) => ({ id: a.id, name: a.name, mime: a.mime }));
   const kit = await buildTools({
     // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
     bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
     ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
-    ...(photoIds.length ? { photoIds } : {}), ...(r.work ? { background: r.work.background } : {}),
+    ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
     // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
     // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
     ...(bot.ownerId === null && (r.surface === "chat" || r.surface === "command") && (bot.slug === "talk" || bot.slug === "plan" || r.everyApp === true) ? { book: true } : {}),
@@ -429,6 +430,7 @@ async function runBotRequest(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
   const finds = record.cards.length && d.ports.everyday ? d.ports.everyday.keep(r.userId, record.cards) : "";
   if (finds) answer.finds = finds;
   if (record.images.length) answer.images = record.images;
+  if (record.make) answer.make = record.make;
   emit({ t: "result", result: answer });
   return answer;
 }
