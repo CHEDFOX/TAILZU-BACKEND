@@ -360,7 +360,7 @@ def cover(o, kind, c, part, keep=None, tall=None, k=1, seed=0):
         grow(o, painted_hair(light=1.45, dark=.95), K["ln"] * k, 900 * (1 if k > .8 else 1.8), .0040, keep, kids=26, tall=tall, comb=(0, -.15, 0), clump=.82, rnd=.2)
         s = o.particle_systems[0].settings
         s.kink, s.kink_amplitude, s.kink_frequency, s.kink_shape, s.kink_flat = "CURL", .030 * max(.6, k), 3.4, .1, 0
-        s.child_radius, s.render_step = .06, 5
+        s.child_radius, s.render_step = .06, 4
     elif w in ("feathers", "scales"):
         shingle(o, V, col, kind, K["size"] * k, keep, tall, seed + 1)
         if w == "feathers":
@@ -405,7 +405,7 @@ def grow(o, mat, length, dense, thick, keep=None, comb=(0, -.35, 0), kids=9, clu
     o.data.materials.append(mat)
     ps = o.modifiers.new("fur", "PARTICLE_SYSTEM").particle_system
     s = ps.settings
-    s.type, s.count, s.hair_step, s.render_step, s.display_step = "HAIR", max(20, int(area * dense)), 4, 3, 2
+    s.type, s.count, s.hair_step, s.render_step, s.display_step = "HAIR", max(20, int(area * dense)), 3, 2, 2
     s.use_advanced_hair, s.use_modifier_stack = True, True
     s.hair_length = length
     s.normal_factor = length * stand
