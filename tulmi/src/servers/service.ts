@@ -1,5 +1,5 @@
 /**
- * A PERSON'S SERVERS (docs/servers.md): connected with one line on the server (how "agent": xode dials out and stays) or over SSH (how
+ * A PERSON'S SERVERS (docs/servers.md): connected with one line on the server (how "agent": x0-server dials out and stays) or over SSH (how
  * "ssh": X0 dials in for each job), and then the same thing to everybody above this file.
  *
  *   pair           a code approved in the app (auth/deviceLink.ts kind "server") becomes a server and its key, said once
@@ -142,7 +142,7 @@ export function createServers(d: ServersDeps) {
 
     // --- connecting -------------------------------------------------------------------------------------------------------
 
-    /** The approved `xode server connect`: its server and its key. The key is in this answer only; the table keeps its hash. */
+    /** The approved `x0-server connect`: its server and its key. The key is in this answer only; the table keeps its hash. */
     async pair(userId: string, name: string): Promise<{ token: string; id: string }> {
       const token = `xsv_${randomBytes(32).toString("base64url")}`;
       const row: ServerRow = { ...blank(userId), name: await freeName(userId, cleanName(name)), how: "agent", tokenHash: sha256(token) };
@@ -242,7 +242,7 @@ export function createServers(d: ServersDeps) {
     /** Throws the sentence for why a job can't be started on it now. */
     ready(r: ServerRow, change: boolean): void {
       if (change && lookOnly(r)) throw no("rejected", `${r.name} is set to looking only, so I can't change anything there.`);
-      if (r.how === "agent" && !links.online(r.id)) throw no("rejected", `${r.name} isn't connected right now. On the server, run xode server status.`);
+      if (r.how === "agent" && !links.online(r.id)) throw no("rejected", `${r.name} isn't connected right now. On the server, run x0-server status.`);
       if (r.how === "ssh" && !r.ready) throw no("rejected", `${r.name} hasn't let me in yet. Finish connecting it in Connected apps, My servers.`);
     },
 

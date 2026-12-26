@@ -6,7 +6,7 @@
  *                               `url`, which opens bots.link on the phone; `code` is the typed way to the same request.
  *                               Xode in a terminal (`xode login`, docs/xode-cli.md) sends { kind: "cli", deviceName, platform }
  *                               and also gets `deviceUrl` (the page it shows, x0bot.com/device) and `deviceUrlWithCode`.
- *                               A server (`xode server connect`, docs/servers.md) sends { kind: "server", … } the same way.
+ *                               A server (`x0-server connect`, docs/servers.md) sends { kind: "server", … } the same way.
  *   POST /v1/auth/link/poll     the window: { token, secret, wait? } → { status } (pending, approved, denied, expired,
  *                               used, failed); approved, once, with { tokenHash, type } for Supabase's /auth/v1/verify,
  *                               or for a terminal { deviceToken, deviceId }: its own token (auth/deviceTokens.ts),

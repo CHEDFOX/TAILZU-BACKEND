@@ -14,7 +14,7 @@
  *                        removed any time in Settings (Terminal sign-ins, screens/you/devicesPage.ts). The window can approve
  *                        a terminal too; a window's own sign-in is still the phone's to approve.
  *
- *                        For a server (kind "server", `xode server connect`; docs/servers.md) it asks "Connect <server>?" and says
+ *                        For a server (kind "server", `x0-server connect`; docs/servers.md) it asks "Connect <server>?" and says
  *                        what a yes lets X0 do there. The window can approve one too.
  *
  * Reads POST /v1/auth/link/view; writes POST /v1/auth/link/approve and /deny (routes/account/deviceLink.ts). The token or code

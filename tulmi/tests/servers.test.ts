@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +60,7 @@ const sh = (script: string): Promise<{ code: number; out: string }> => new Promi
   c.stdin.end(script);
 });
 
-/** xode's part, in short: says hello, runs what it is asked, says how it went. */
+/** x0-server's part, in short: says hello, runs what it is asked, says how it went. */
 function agent(s: Svc, row: Parameters<Svc["attach"]>[0], o: { lookOnly?: boolean; mute?: boolean } = {}) {
   const sent: Array<Record<string, unknown>> = [];
   const state = { closed: 0 };
@@ -376,7 +377,7 @@ describe("the routes", () => {
   it("needs a signed-in person, and says so when it is off", async () => {
     expect((await app.inject({ url: "/v1/servers" })).statusCode).toBe(401);
     on = false;
-    for (const url of ["/v1/servers", "/v1/servers/self", "/server.sh"]) expect((await app.inject({ url, headers: as(U) })).statusCode).toBe(404);
+    for (const url of ["/v1/servers", "/v1/servers/self", "/server.sh", "/x0-server.js"]) expect((await app.inject({ url, headers: as(U) })).statusCode).toBe(404);
     on = true;
     expect((await app.inject({ url: "/v1/servers", headers: as(U) })).json()).toEqual({ servers: [], command: "curl -fsSL https://api.example.com/server.sh | sh" });
   });
@@ -413,6 +414,10 @@ describe("the routes", () => {
     const r = await app.inject({ url: "/server.sh" });
     expect(r.headers["content-type"]).toContain("shellscript");
     expect(r.body).toBe(installScript("https://api.example.com"));
+    // What it puts there comes from this server too, and is the file the script's checksum is of.
+    const tool = await app.inject({ url: "/x0-server.js" });
+    expect(r.body).toContain(createHash("sha256").update(tool.body).digest("hex"));
+    expect(r.body).not.toContain("npm");
     expect(r.body.trimEnd().endsWith('main "$@"')).toBe(true);
     expect(connectCommand()).toContain("https://api.example.com/server.sh");
     const bad = await new Promise<string>((resolve) => { const c = spawn("sh", ["-n"]); let e = ""; c.stderr.on("data", (d) => { e += d; }); c.on("close", () => resolve(e)); c.stdin.end(r.body); });

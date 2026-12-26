@@ -23,7 +23,7 @@
  * terminal's own (auth/deviceTokens.ts) instead of a session: so no address is needed, and an account with only a phone number
  * can approve it too.
  *
- * A SERVER (kind "server", docs/servers.md): started by `xode server connect` on the machine itself. The approved poll gets that
+ * A SERVER (kind "server", docs/servers.md): started by `x0-server connect` on the machine itself. The approved poll gets that
  * server's own key (servers/service.ts pair), which connects that server and signs nobody in.
  *
  * THE SESSION is minted as the review pair's is (routes/account/reviewCode.ts): Supabase's admin API makes a one-time magic link

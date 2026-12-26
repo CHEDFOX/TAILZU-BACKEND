@@ -1,6 +1,6 @@
 /**
- * The scripts X0 runs on a person's server, and how what they print is cleaned: shared/servers/ops.cjs and output.cjs, generated from
- * the xode package (TAILZU-DESKTOP cli/src/server), which runs the same files on the server itself. Changed there, never here.
+ * The scripts X0 runs on a person's server, and how what they print is cleaned: shared/servers/ops.cjs and output.cjs, the same files that
+ * run on the server itself (routes/servers/serverTool.ts hands them out).
  */
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
@@ -17,7 +17,8 @@ interface Ops {
 interface Collector { write(chunk: string): void; end(): void; text(): string; readonly omitted: number }
 interface Output { collector(o?: { onText?: (s: string) => void; head?: number; tail?: number }): Collector; clean(text: string): string }
 
-function load<T>(name: string): T {
+/** Where one of shared/servers is, in the repository and in the image. */
+export function sharedServers(name: string): string {
   const here = dirname(fileURLToPath(import.meta.url));
   const at = [
     process.env.TULMI_SHARED_DIR && resolve(process.env.TULMI_SHARED_DIR, "servers", name),
@@ -26,9 +27,10 @@ function load<T>(name: string): T {
     resolve(process.cwd(), "..", "shared", "servers", name),
     resolve(process.cwd(), "shared", "servers", name),
   ].find((p): p is string => !!p && existsSync(p));
-  if (!at) throw new Error(`shared/servers/${name} is missing: run \`node cli/scripts/copy-ops.js\` in TAILZU-DESKTOP`);
-  return createRequire(import.meta.url)(at) as T;
+  if (!at) throw new Error(`shared/servers/${name} is missing`);
+  return at;
 }
+const load = <T>(name: string): T => createRequire(import.meta.url)(sharedServers(name)) as T;
 
 let ops: Ops | null = null;
 let output: Output | null = null;

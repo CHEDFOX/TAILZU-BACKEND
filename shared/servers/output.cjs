@@ -1,12 +1,11 @@
-// GENERATED from TAILZU-DESKTOP cli/src/server/output.js by cli/scripts/copy-ops.js. Change it there, not here.
 // WHAT A SERVER PRINTED, BEFORE ANYBODY READS IT.
 //
 //   collector({ onText }) -> { write(chunk), end(), text(), omitted }
 //
 // Line by line: colours and other terminal codes out, characters that hide or reorder text out, a progress bar kept as its last
 // state, keys and passwords replaced by [hidden] and a private key's lines held back whole. Then the size: the first part and the
-// last part are kept, and what is between is counted. On a server with xode this happens THERE, so what is hidden never leaves it;
-// over SSH it happens as the output arrives (TAILZU-BACKEND's copy, shared/servers/output.cjs, by scripts/copy-ops.js).
+// last part are kept, and what is between is counted. On a connected server this happens THERE, so what is hidden never leaves it;
+// over SSH it happens as the output arrives.
 
 "use strict";
 
