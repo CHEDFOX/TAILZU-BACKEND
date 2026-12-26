@@ -7,7 +7,7 @@ import { houseLooks } from "../src/wall/house/index.js";
 import { LOOK_STEPS, optionsOf, TOY_COLOURS, toyHex, type Look } from "../src/wall/look.js";
 import { callPortraitOf, forgetPortraits, portraitComing, portraitKey, portraitOf, readNames, startPortraits, VIEWER_MAX, type Studio } from "../src/wall/portrait.js";
 import { callLoops, loopOf } from "../src/wall/portraitMoves.js";
-import { apart, APART_MIN, BACKDROP_NAMES, BACKDROPS, backdropOf, backdropUrl, groundOf } from "../src/wall/backdrops.js";
+import { apart, APART_MIN, BACKDROP_NAMES, BACKDROPS, backdropFile, backdropOf, backdropUrl, groundOf } from "../src/wall/backdrops.js";
 
 const look = houseLooks()[0]!;
 const until = async (ok: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 5)); expect(ok()).toBe(true); };
@@ -121,6 +121,15 @@ describe("a Wall bot photographed (docs/wall3d.md)", () => {
       rooms.add(room);
     }
     expect(rooms.size).toBe(BACKDROP_NAMES.length);
+  });
+
+  it("every picture a page can ask for is shipped: the rooms in both shapes, each of Xobe's colours, every house bot", async () => {
+    const { CALL_COLOUR_NAMES, CALL_LOOPS, callPictureName } = await import("../src/experience/bots/callXobe.js");
+    const faces = path.join(import.meta.dirname, "../faces"), there = async (d: string) => (await readdir(path.join(faces, d))).sort();
+    expect(await there("backdrops")).toEqual(BACKDROP_NAMES.flatMap((n) => [backdropFile(n, "tall"), backdropFile(n, "square")]).sort());
+    expect(await there("call")).toEqual(CALL_COLOUR_NAMES.flatMap((c) => (["rest", ...CALL_LOOPS] as const).map((w) => callPictureName(c, w))).sort());
+    const wall = readNames(await there("wall"));
+    for (const l of houseLooks()) expect(wall.get(portraitKey(l))?.still, portraitKey(l)).toBe(true);
   });
 
   it("does on a call what Xobe does there, in few poses, its pictures made behind everything else and only when asked for", async () => {
