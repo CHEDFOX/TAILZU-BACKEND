@@ -808,17 +808,17 @@ async function planWithModel(
   const rounds = apps ? MAX_USE_ROUNDS : asks && depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
   for (let round = 0; round <= rounds || closing(hold, round, rounds); round++) {
     hold.again = false;
-    const last = round >= rounds || !!hold.enough || (round > 0 && asks && Date.now() - began > DIG_MS);
+    const last = round >= rounds || (round > 0 && asks && Date.now() - began > DIG_MS);
     // The fix is about the USE just refused: said on the next call only.
     const fix = hold.fix;
     hold.fix = undefined;
     hold.light = apps?.light === true;
     const plan = apps;
-    const told = toldBlock(hold, how, last && round > 0, theirs);
-    const withNotes = (base: string) => withStepNotes(base, hold.found.length ? notes.flatMap((n) => (n === WEB_NOTE ? [] : n === SEARCH_NOTE ? (last ? [] : [SEARCH_MORE_NOTE]) : [n])) : notes, told);
+    const told = toldBlock(hold, how, (last && round > 0) || !!hold.enough, theirs);
+    const withNotes = (base: string) => withStepNotes(base, hold.found.length ? notes.flatMap((n) => (n === WEB_NOTE ? [] : n === SEARCH_NOTE ? (last || hold.enough ? [] : [SEARCH_MORE_NOTE]) : [n])) : notes, told);
     const missed = !hold.gaveUp && !hold.found.length && !last;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, quiet: asks && quietOf(hold, s.said) }),
+      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !hold.enough && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, quiet: asks && quietOf(hold, s.said) }),
       stream: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system, thinkNow(hold.found.length > 0)),
       ...common,
       // On the phone an order that cannot be done there is said to be so, once: it is not a question to be asked again. One that was done, in an
@@ -866,11 +866,12 @@ const inTheirs = (said: string): string => {
   // Asked for in English, or for words to send, which are in the language those two write in (REPLY_NOTE).
   if (/\benglish\b|\btranslat|\bangre[zj]i\b|अंग्रे[जज़]़?ी|इंग्लिश|अनुवाद/iu.test(said) || asksForReply(said)) return "";
   const tag = langOf(said);
-  if (tag === "hi-Latn" || HINGLISH.test(said)) return "Write every SAY in Hinglish, as they do: Hindi, in English letters. Not in English.";
+  if (tag === "hi-Latn" || HINGLISH.test(said)) return "Write every SAY in Hinglish, as they do: Hindi, in English letters; not in English, unless they have told you to.";
   if (/^(?:en|und)/.test(tag) || /^[\p{ASCII}‘’“”–—₹…]*$/u.test(said)) return "";
   // Marathi and Nepali are written in Hindi's letters, and read as Hindi here.
-  const name = tag === "hi" ? "" : langName(tag);
-  return name ? `Write every SAY in ${name}, in its own letters, as they did. Not in English.` : "Write every SAY in the language and the letters of <said>. Not in English.";
+  if (tag === "hi") return "Write every SAY in the language of <said>, in Devanagari letters (देवनागरी), never spelt in English letters; not in English, unless they have told you to.";
+  const name = langName(tag);
+  return name ? `Write every SAY in ${name}, in its own letters, as they did; not in English, unless they have told you to.` : "Write every SAY in the language and the letters of <said>; not in English, unless they have told you to.";
 };
 /** The second reading of what they said. */
 const alsoNote = (also: string): string => `Their recording was also heard as: "${fenced(also)}" Where the two differ, go by the one that fits what is in front of them and what was just talked about, and say nothing of it.`;
@@ -915,7 +916,7 @@ interface UseHold {
   shut?: string;
   /** What was searched for, as it was worded. */
   searched: string[];
-  /** It asked for the same search again: there is nothing more to find, and the next call answers. */
+  /** It asked for the same search again: there is nothing more to find, and the next call answers, or does it. */
   enough?: boolean;
   /** It ended without a word, and has been asked once for the answer (silentBlock). */
   silent?: boolean;
@@ -959,10 +960,10 @@ async function answerSeen(
   const rounds = !deps.search ? 1 : weigh || s.depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
   for (let round = 0; round <= rounds || closing(hold, round, rounds); round++) {
     hold.again = false;
-    const last = round >= rounds || !!hold.enough || (round > 0 && Date.now() - began > DIG_MS);
-    const search = !last && !!deps.search;
+    const last = round >= rounds || (round > 0 && Date.now() - began > DIG_MS);
+    const search = !last && !hold.enough && !!deps.search;
     const notes = [ANSWER_NOTE, ...(s.also ? [alsoNote(s.also)] : []), ...(search ? [hold.found.length ? SEARCH_MORE_NOTE : SEARCH_NOTE] : [])];
-    const wrap = (base: string) => withStepNotes(base, notes, toldBlock(hold, howToAnswer(s.said, weigh), last && round > 0, inTheirs(s.said)));
+    const wrap = (base: string) => withStepNotes(base, notes, toldBlock(hold, howToAnswer(s.said, weigh), (last && round > 0) || !!hold.enough, inTheirs(s.said)));
     // Built for each model the ladder reaches: Gemini is told its own order for places in the picture.
     const user: UserPrompt = (model: string) => (video
       ? agentVideoContent(req, s.said, video, context, wrap)

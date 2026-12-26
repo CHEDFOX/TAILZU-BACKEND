@@ -69,6 +69,12 @@ describe("a question about whether", () => {
     expect(r.said).toEqual(["Skip them: rated 2.6, the colour fades."]);
   });
 
+  it("a job that searches the same twice can still go on to do it", async () => {
+    const r = await step(req("open the northlane size guide"), ["SEARCH northlane size guide\n", "SEARCH Northlane size guide\n", "OPEN https://northlane.example/size-guide\nDONE Here it is.\n"]);
+    expect(r.asked).toHaveLength(1);
+    expect(r.sent.some((e) => e.t === "action" && e.kind === "open")).toBe(true);
+  });
+
   it("whose last turn asks for one more search is asked for the answer alone, sooner than told that nothing was found", async () => {
     const looks = ["SEARCH northlane reviews\n", "SEARCH cargo pants fabric fade\n", "SEARCH trousers refund complaints\n"];
     const r = await step(req("should I buy these"), [...looks, "SEARCH one more thing\n", "SAY Skip them: buyers say the colour fades.\nDONE\n"]);
@@ -89,7 +95,7 @@ describe("a question about whether", () => {
   it("has the verdict asked for last, beside their words, and in the letters they wrote in", async () => {
     const m = (await step(req("क्या यह लेना चाहिए"), ["SAY हाँ.\nDONE\n"])).messages[0]!;
     expect(m.indexOf(JUDGE_NOTE)).toBeGreaterThan(m.indexOf("</screen>"));
-    expect(m).toMatch(/Write every SAY in the language and the letters of <said>\.[^\n]*\n<said>/);
+    expect(m).toMatch(/in Devanagari letters[^\n]*\n<said>/);
     for (const q of ["ye pant sahi rahega kya, lena chahiye", "iska battery kaisa hai"]) expect((await step(req(q), ["SAY Haan.\nDONE\n"])).messages[0], q).toContain("in Hinglish");
     expect((await step(req("should I buy these"), ["SAY Yes.\nDONE\n"])).messages[0]).not.toContain("Write every SAY");
     for (const q of ["isko english me kya kehte hai", "इसका अंग्रेज़ी में क्या मतलब है", "kya reply du", "is Lena free today"]) expect((await step(req(q), ["SAY Yes.\nDONE\n"])).messages[0], q).not.toContain("Write every SAY");
