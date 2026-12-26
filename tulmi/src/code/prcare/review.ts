@@ -53,7 +53,7 @@ const wrap = (tag: string, attrs: string, text: string): string =>
 
 const attr = (v: string): string => v.replace(/["<>\n]/g, " ").slice(0, 160);
 
-/** The dynamic message of the call, exactly as evals/care_review.jsonl holds it. */
+/** The dynamic message of the call. */
 export function reviewInput(i: ReviewInput): string {
   const where = i.path ? ` path="${attr(i.path)}"${i.line ? ` line="${i.line}"` : ""}` : "";
   return [

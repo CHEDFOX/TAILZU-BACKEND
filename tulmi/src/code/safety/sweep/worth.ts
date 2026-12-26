@@ -59,9 +59,26 @@ const MAIL = /^[^@\s:]+@[^@\s:]+\.[a-z]{2,}$/i;
 /** Filled in by something else: `${x}`, `{{ x }}`, `<your-key>`, `%s`, `$1`, `:id`, `DB_PASSWORD`; or taken out already. */
 const FILLED = /^\$?\{\{?[^{}]*\}?\}$|^<[^<>]*>$|^%[\w({]?[^%]{0,40}[sdvr)}%]?$|^\$\d{1,2}$|^:[a-z_]\w*$|^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^\[[^\]]*\]$|^[x*•.#_0-]{3,}$|\[secret\]|line withheld|\[removed/i;
 const STAND_IN = /^(?:none|null|nil|undefined|true|false|yes|no|on|off|change[_-]?(?:me|this|it)|replace[_-]?me|todo|fixme|tbd|redacted|placeholder|(?:your|my|the|some|a)[_-][a-z_-]{2,40}|example|dummy|n\/a)$/i;
-const CAMEL = /^[A-Za-z][a-z]+(?:[A-Z][a-z]+)+$|^[a-z]+(?:[A-Z]+[a-z]*)+$/;
-/** Three parts and more of one name, a number among them: `authenticationMD5Password`, `OAuth2PasswordBearer`. */
-const LONG_NAME = /^(?:[a-z]{2,20}|[A-Z][a-z]{0,20}|[A-Z]{2,5})\d{0,2}(?:(?:[A-Z][a-z]{1,20}|[A-Z]{2,5})\d{0,2}){2,8}$|^[A-Z]{2,4}[a-z]{3,20}\d$/;
+const CAMEL = /^[A-Za-z][a-z]+(?:[A-Z][a-z]+)+$|^[a-z]+[A-Z][A-Za-z]*$/;
+/**
+ * Three parts and more of one name (nine at most), a number among them: `authenticationMD5Password`, `OAuth2PasswordBearer`. A part is a word with or without
+ * its capital, or two to five capitals. The parts are counted and not matched: a row of capitals comes apart in more ways than there is time to try.
+ */
+function isLongName(v: string): boolean {
+  if (/^[A-Z]{2,4}[a-z]{3,20}\d$/.test(v)) return true;
+  if (!/^(?:[a-z]{2,20}(?![a-z])\d{0,2}(?!\d))?(?:[A-Z]+(?![A-Z])[a-z]{0,20}(?![a-z])\d{0,2}(?!\d))+$/.test(v)) return false;
+  let least = 0, most = 0;
+  for (const m of v.matchAll(/([A-Z]+)([a-z]*)/g)) {
+    // The last capital is the word's that follows it. The part the name begins with, a word or one to five capitals, is not counted.
+    const word = m[2] ? 1 : 0, first = m.index === 0;
+    const caps = m[1]!.length - word;
+    if (first && word && !caps) continue;
+    if (!first && caps === 1) return false;
+    least += word + Math.ceil(Math.max(0, first ? caps - 5 : caps) / 5);
+    most += word + Math.floor((first ? caps - 1 : caps) / 2);
+  }
+  return least <= 8 && most >= 2;
+}
 /** `checkUser2`, `OrderServiceV2Impl`, `getS3Url`. */
 const CODE_NAME = /^(?:[a-z]{2,20}|[A-Z][a-z]{1,20})(?:[A-Z][a-z]{1,20}\d?(?![0-9])|[A-Z]\d{1,2}(?![0-9])){1,8}\d{0,2}$/;
 const SIGN = /[!@#$%^&*+=?~]/;
@@ -104,7 +121,7 @@ export function isPhrase(v: string): boolean {
   const words = v.split(/\s+/);
   return words.length >= 2 && words.length <= PHRASE_WORDS && !HOLE.test(v) && !ABOUT.test(v) && !/[<>{}|\\]|[=;]|^[-/.]|%[sd]|\w\(|\.{3}$|…$/.test(v) && words.filter((w) => /[\p{L}\d]/u.test(w)).length >= 2
     // `sm:flex p-2`, `--a b`, `a.b c.d`: several names of a program's.
-    && !words.some((w) => /^--?\w|^\w+(?:[-:_.]\w+)+$/.test(w));
+    && !words.some((w) => /^--?\w|^\w+(?:[-:.]\w+)+$|^\w[^\W_]*_\w+$/.test(w));
 }
 
 /** No hash, no alphabet, no address: what a machine made to be secret, or a person who was told to. */
@@ -201,7 +218,7 @@ export class Search {
   }
 
   private strict(v: string): boolean {
-    return v.length >= 6 && !CODE_NAME.test(v) && !LONG_NAME.test(v) && !isStandIn(v) && !/\.\w{1,5}:\d{1,5}(?:-\d{1,5})?$|\d{4}-\d\d-\d\d|:\/\//.test(v) && !/^\.[+*]/.test(v) && !/%[sd]\b|^tag:/.test(v) && !/[(){}[\]\\<>|]|^[#@/!$&]|^[a-z_]\w*#[a-z_][\w.-]*$|^\d\*|^[a-z]+\d?[?&]/.test(v) && !STANDS_IN.test(v) && !MAIL.test(v) && !DATED.test(v) && ((/\d/.test(v) && /[A-Za-z]/.test(v)) || SIGN.test(v)) && !/^(?:[a-z]+[-_.:])+[a-z]*\d{0,3}$/i.test(v);
+    return v.length >= 6 && !CODE_NAME.test(v) && !isLongName(v) && !isStandIn(v) && !/\.\w{1,5}:\d{1,5}(?:-\d{1,5})?$|\d{4}-\d\d-\d\d|:\/\//.test(v) && !/^\.[+*]/.test(v) && !/%[sd]\b|^tag:/.test(v) && !/[(){}[\]\\<>|]|^[#@/!$&]|^[a-z_]\w*#[a-z_][\w.-]*$|^\d\*|^[a-z]+\d?[?&]/.test(v) && !STANDS_IN.test(v) && !MAIL.test(v) && !DATED.test(v) && ((/\d/.test(v) && /[A-Za-z]/.test(v)) || SIGN.test(v)) && !/^(?:[a-z]+[-_.:])+[a-z]*\d{0,3}$/i.test(v);
   }
 
   /** One bare word, with what stands around it in a sentence or a command taken off. */

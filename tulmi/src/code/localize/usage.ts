@@ -7,6 +7,8 @@
  *   tightSpots(files, …)    what will not give when the words get longer: a fixed width on a button, one line only, words cut with "…"; and the styles that
  *                           say left and right where a right-to-left language needs start and end
  *   pagesIn(files, from)    the pages that can be opened without knowing anything (no id in the address), home first
+ *
+ * There can be megabytes of code, and this is the thread that answers everyone: the first two let go of it between files.
  */
 import { isTestPath } from "../project/lang.js";
 
@@ -20,6 +22,9 @@ export const isSource = (path: string): boolean => SOURCE.test(path) && !NOT_SOU
 
 const USES_KEPT = 3;
 const TIGHT_KEPT = 200;
+/** Looked at in one file: past this it is a table and not a screen. */
+const PLACES_MAX = 5000;
+const yieldNow = () => new Promise<void>((r) => setImmediate(r));
 
 /** What a component is called, to what it is on the screen. The first that fits. */
 const ROLES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -34,11 +39,25 @@ const ATTRIBUTES: ReadonlyArray<readonly [RegExp, string]> = [
 const roleOf = (name: string, from: ReadonlyArray<readonly [RegExp, string]>): string => from.find(([re]) => re.test(name))?.[1] ?? "";
 
 interface Around { name: string; attribute: string; opening: string }
+/** The name that stands right before a bracket at `end`: the last word, from its first capital on. Walked, for it is asked of every bracket around every text. */
+function nameBefore(before: string, end: number): { name: string; at: number } | null {
+  const from = Math.max(0, end - 60);
+  let to = end;
+  while (to > from && /\s/.test(before[to - 1]!)) to -= 1;
+  let at = to;
+  while (at > from && /\w/.test(before[at - 1]!)) at -= 1;
+  while (at < to && !/[A-Z]/.test(before[at]!)) at += 1;
+  return to - at < 3 ? null : { name: before.slice(at, to), at };
+}
 /** The calls a place is inside of, nearest first: `Button(onClick = {}) { Text(` is Text, then Button. */
 function callsAround(before: string): Array<{ name: string; at: number }> {
   const out: Array<{ name: string; at: number }> = [];
   let round = 0;
   let curly = 0;
+  /** Where the bracket that each ")" closes was opened; -1 when that is further back than this looks. */
+  const opened = new Map<number, number>();
+  const open: number[] = [];
+  for (let i = 0; i < before.length; i += 1) if (before[i] === "(") open.push(i); else if (before[i] === ")") opened.set(i, open.pop() ?? -1);
   for (let i = before.length - 1; i >= 0 && out.length < 4; i -= 1) {
     const c = before[i]!;
     if (c === ")") round += 1;
@@ -50,10 +69,10 @@ function callsAround(before: string): Array<{ name: string; at: number }> {
       // A block after a call's own brackets is the call's: Button(…) { here }.
       if (c === "{") {
         const j = before.slice(0, i).trimEnd().length - 1;
-        if (before[j] === ")") { let d = 0; end = j; for (; end >= 0; end -= 1) { if (before[end] === ")") d += 1; else if (before[end] === "(" && (d -= 1) === 0) break; } }
+        if (before[j] === ")") end = opened.get(j)!;
       }
-      const name = /([A-Z]\w{2,})\s*$/.exec(before.slice(Math.max(0, end - 60), Math.max(0, end)));
-      if (name && !/^(?:NSLocalizedString|Localized\w*|String)$/.test(name[1]!)) out.push({ name: name[1]!, at: Math.max(0, end - name[0].length) });
+      const call = nameBefore(before, end);
+      if (call && !/^(?:NSLocalizedString|Localized\w*|String)$/.test(call.name)) out.push(call);
     }
   }
   return out;
@@ -80,7 +99,7 @@ function around(text: string, at: number): Around {
   if (!chain.length) return { name: "", attribute: "", opening: "" };
   const box = chain.find((c) => roleOf(c.name, ROLES)) ?? chain[0]!;
   // An attribute only while the nearest tag is still open; Vue writes a bound one with a colon.
-  const attribute = /([\w:.-]+)\s*[=:]\s*[{"'`]*\s*(?:[\w.$]*\(\s*["'`]?)?(?:@string\/)?$/.exec(before.slice(chain[0]!.at))?.[1]?.replace(/^(?:v-bind)?:/, "") ?? "";
+  const attribute = /(?<![\w:.-])([\w:.-]+)\s*[=:]\s*(?:[{"'`]+\s*)?(?:[\w.$]*\(\s*["'`]?)?(?:@string\/)?$/.exec(before.slice(chain[0]!.at))?.[1]?.replace(/^(?:v-bind)?:/, "") ?? "";
   // The styles of a call may come after its words (SwiftUI's .frame, a Compose Modifier).
   return { name: box.name, attribute, opening: before.slice(box.at) + (byCall ? text.slice(at, at + 160) : /^[^<>]{0,300}/.exec(text.slice(at))?.[0] ?? "") };
 }
@@ -113,31 +132,36 @@ function keysIn(text: string, index: Index): Found[] {
   return out;
 }
 
-const lineAt = (text: string, at: number): number => text.slice(0, at).split("\n").length;
+/** The line a place is on, by where the lines end. */
+function lineAt(ends: readonly number[], at: number): number {
+  let lo = 0, hi = ends.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (ends[mid]! < at) lo = mid + 1; else hi = mid; }
+  return lo + 1;
+}
 
-/** Places found once and read by both of the below. */
+/** Places found once and read by both of the below, a file at a time. */
 interface Place extends Use { key: string; opening: string }
-function places(files: ReadonlyMap<string, string>, keys: Iterable<string>): Place[] {
+async function* places(files: ReadonlyMap<string, string>, keys: Iterable<string>): AsyncGenerator<Place> {
   const all = new Map<string, string[]>();
   const wanted = new Set(keys);
   for (const k of wanted) (all.get(plain(k)) ?? all.set(plain(k), []).get(plain(k))!).push(k);
   const index = indexOf([...all.keys(), ...[...all.values()].flat()]);
-  const out: Place[] = [];
   for (const [path, text] of files) {
     if (STYLES.test(path)) continue;
-    for (const f of keysIn(text, index)) {
+    await yieldNow();
+    const ends = [...text.matchAll(/\n/g)].map((m) => m.index);
+    for (const f of keysIn(text, index).slice(0, PLACES_MAX)) {
       const a = around(text, f.at);
       const role = (a.attribute && roleOf(a.attribute, ATTRIBUTES)) || roleOf(a.name, ROLES);
-      const line = lineAt(text, f.at);
-      for (const key of new Set([f.key, ...(all.get(f.key) ?? [])])) if (wanted.has(key)) out.push({ key, role, path, line, opening: a.opening });
+      const line = lineAt(ends, f.at);
+      for (const key of new Set([f.key, ...(all.get(f.key) ?? [])])) if (wanted.has(key)) yield { key, role, path, line, opening: a.opening };
     }
   }
-  return out;
 }
 
-export function usesOf(files: ReadonlyMap<string, string>, keys: Iterable<string>): Map<string, Use[]> {
+export async function usesOf(files: ReadonlyMap<string, string>, keys: Iterable<string>): Promise<Map<string, Use[]>> {
   const out = new Map<string, Use[]>();
-  for (const p of places(files, keys)) {
+  for await (const p of places(files, keys)) {
     const had = out.get(p.key) ?? out.set(p.key, []).get(p.key)!;
     if (had.length < USES_KEPT && !had.some((u) => u.role === p.role && u.path === p.path)) had.push({ role: p.role, path: p.path, line: p.line });
   }
@@ -162,9 +186,9 @@ const FIXED: ReadonlyArray<readonly [RegExp, string]> = [
 const NARROW = new Set(["button", "tab", "badge", "label", "link", "menu item", "table cell", "heading"]);
 const SIDES = /(?<![\w-])-?(?:[mp][lr]|left|right|border-[lr]|rounded-[lr]|text-(?:left|right))-(?:\d|\[|auto|px|sm|md|lg|xl|full)|(?<![\w-])text-(?:left|right)(?![\w-])|(?:margin|padding|border)-(?:left|right)\b|text-align:\s*(?:left|right)\b|(?:margin|padding)(?:Left|Right)\b|android:(?:layout_)?(?:margin|padding)(?:Left|Right)=/g;
 
-export function tightSpots(files: ReadonlyMap<string, string>, keys: Iterable<string>): { spots: Tight[]; /** Files that say left and right, with how often. */ sides: Array<{ path: string; n: number }> } {
+export async function tightSpots(files: ReadonlyMap<string, string>, keys: Iterable<string>): Promise<{ spots: Tight[]; /** Files that say left and right, with how often. */ sides: Array<{ path: string; n: number }> }> {
   const spots: Tight[] = [];
-  for (const p of places(files, keys)) {
+  for await (const p of places(files, keys)) {
     if (spots.length >= TIGHT_KEPT) break;
     if (!NARROW.has(p.role)) continue;
     const why = [...new Set(FIXED.filter(([re]) => re.test(p.opening)).map(([, w]) => w))];
@@ -188,7 +212,7 @@ export function pagesIn(files: ReadonlyMap<string, string>, from: string, max: n
     if (next) add(next[1]!);
     const old = /^(?:src\/)?pages\/(.*?)\.(?:[jt]sx|vue|astro)$/.exec(path);
     if (old && !/(?:^|\/)_/.test(old[1]!)) add(old[1]!.replace(/(?:^|\/)index$/, ""));
-    if (/<Route\b|createBrowserRouter|createRouter|useRoutes|RouterProvider/.test(text)) for (const m of text.matchAll(/\bpath\s*[:=]\s*\{?\s*["'`](\/[^"'`]*)["'`]/g)) add(m[1]!);
+    if (/<Route\b|createBrowserRouter|createRouter|useRoutes|RouterProvider/.test(text)) for (const m of text.matchAll(/\bpath\s*[:=]\s*(?:\{\s*)?["'`](\/[^"'`]*)["'`]/g)) add(m[1]!);
   }
   const deep = (r: string) => r.split("/").filter(Boolean).length;
   return [...found].sort((a, b) => deep(a) - deep(b) || (a < b ? -1 : 1)).slice(0, max);

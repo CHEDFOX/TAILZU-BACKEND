@@ -389,7 +389,7 @@ buttons, one of them wrong, and the miss is scheduled as a lapse. So a wrong ans
 one, and no two wrong answers read alike (compared as `grade.ts fold` sees them: case, spacing and marks aside).
 
 What this does NOT fix is the very first encounter, where nothing has been met and there is nothing to
-eliminate against. That wants the word shown before it is asked for — see the note in WORKING-ON.md.
+eliminate against. That wants the word shown before it is asked for.
 
 ## 10. The order a session is put in
 

@@ -34,7 +34,7 @@ function entriesOf(text: string): Entry[] {
         } else if (!/^#\|/.test(line)) { e.lead.push(line); if (/^#\./.test(line)) notes.push(line.slice(2).trim()); }
         continue;
       }
-      const m = /^(msgctxt|msgid_plural|msgid|msgstr(?:\[(\d+)\])?)\s+"((?:[^"\\]|\\.)*)"\s*$/.exec(line);
+      const m = /^(msgctxt|msgid_plural|msgid|msgstr(?:\[(\d{1,2})\])?)\s+"((?:[^"\\]|\\.)*)"\s*$/.exec(line);
       const more = /^\s*"((?:[^"\\]|\\.)*)"\s*$/.exec(line);
       if (m) {
         const s = unq(m[3]!);

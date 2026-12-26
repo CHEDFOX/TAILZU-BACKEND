@@ -22,7 +22,7 @@ const valueOf = (l: Local | undefined): Value | undefined => {
   return l.stringUnit && l.stringUnit.state !== "new" ? l.stringUnit.value : undefined;
 };
 const print = (c: Catalog, end: string): string => JSON.stringify(c, null, 2)
-  .replace(/^(\s*"(?:[^"\\]|\\.)*"):/gm, "$1 :").replace(/^( *)(.*) : \{\}(,?)$/gm, "$1$2 : {\n\n$1}$3") + end;
+  .replace(/^( *"(?:[^"\\]|\\.)*"):/gm, "$1 :").replace(/^( *)(?! )(.*) : \{\}(,?)$/gm, "$1$2 : {\n\n$1}$3") + end;
 
 export const xcstrings: Format = {
   name: "Apple String Catalog",

@@ -189,7 +189,6 @@ top of `botsCodeSafety.ts`. `as=lines` gives the same for a terminal.
 * The ways to it: the shield on a project's page, `/safety` in Xode's chat (caught before any model), `/safety` in the terminal, a safety job's own page.
 
 Every sentence is in `words.ts`. A finding's words, paths and lines are marked `verbatim`, so they are never sent to the translator or kept by it.
-To see the screens: `tulmi/scripts/bots-render/samples/safety.ts` has every state.
 
 ## 6. What it does not do
 

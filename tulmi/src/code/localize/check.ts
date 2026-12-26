@@ -9,8 +9,8 @@
 import { countForms, nameOf, numbersFor, scriptOf, type PluralForm } from "./langs.js";
 import { isForms, type Value } from "./units.js";
 
-/** What stands for something else in a string: {{x}} ${x} %{x} %(x)s %1$s %@ {x} $t(x) @:x, a date's %B %d, a tag, an escaped line break. */
-const HOLDERS = /\{\{\{?[^{}]*\}?\}\}|\$\{[^{}]*\}|%\{[^{}]*\}|%\([^()]*\)[-#0-9.]*[a-zA-Z]|%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z)?[@a-zA-Z]|%%|\{[^{}]*\}|\$t\([^()]*\)|@:(?:\([^()]*\)|[\w.]+)|<\/?[a-zA-Z0-9][^<>]*>|\\n/g;
+/** What stands for something else in a string: {{x}} ${x} %{x} %(x)s %1$s %@ {x} $t(x) @:x, a date's %B %d, a tag, <![CDATA[ and its ]]>, an escaped line break. */
+const HOLDERS = /\{\{\{?[^{}]*\}?\}\}|\$\{[^{}]*\}|%\{[^{}]*\}|%\([^()]*\)[-#0-9.]*[a-zA-Z]|%(?:\d+\$)?[-+#0]*(?:[1-9]\d*)?(?:\.\d+)?(?:hh|h|ll|l|q|z)?[@a-zA-Z]|%%|\{[^{}]*\}|\$t\([^()]*\)|@:(?:\([^()]*\)|[\w.]+)|<\/?[a-zA-Z0-9][^<>]*>|<!\[CDATA\[|\]\]>|\\n/g;
 const COUNTING = /^(?:\{\{\s*-?\s*count\s*(?:,[^{}]*)?\}\}|%\{count\}|\{(?:count|n|num|0)\}|%(?:\d+\$)?(?:l|ll|h)?[diu]|%\((?:count|n|num|counter)\)s|%\(\w+\)[di]|%(?:1\$)?@)$/;
 const plain = (s: string): string => s.replace(/\s+/g, " ").replace(/\{\{\s*|\s*\}\}/g, (m) => m.trim());
 
@@ -27,7 +27,7 @@ export function needsWords(value: Value): boolean {
   const s = said.trim();
   if (!/\p{L}/u.test(s)) return false;
   // An address, a file, a colour, a name of a setting: the same in every language.
-  return !/^(?:https?:\/\/\S+|mailto:\S+|[\w.+-]+@[\w-]+\.[\w.]+|#[\da-f]{3,8}|[a-z][\w-]*(?:[./_][\w-]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|-?\d+(?:\.\d+)?(?:px|rem|em|ms|s|kb|mb|gb|%))$/i.test(s);
+  return !/^(?:https?:\/\/\S+|mailto:\S+|[\w.+-]+@[\w-]+\.[\w.]+|#[\da-f]{3,8}|[a-z][\w-]*(?:[./][\w-]+)+|[a-z][a-z\d-]*_[\w-]+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|-?\d+(?:\.\d+)?(?:px|rem|em|ms|s|kb|mb|gb|%))$/i.test(s);
 }
 
 // ------------------------------------------------------------- ICU messages
@@ -50,7 +50,7 @@ function icuOf(text: string): { args: IcuArg[] } | null {
       args.push(arg);
       if (head[3] && /^(?:plural|select|selectordinal)$/.test(arg.type)) {
         for (;;) {
-          const b = /^\s*(?:offset:\d+\s*)?(=\d+|[\w-]+)\s*\{/.exec(text.slice(i));
+          const b = /^\s*(?:offset:\d{1,9}\s*)?(=\d+|[\w-]+)\s*\{/.exec(text.slice(i));
           if (!b) break;
           arg.branches.push(b[1]!);
           const end = read(i + b[0].length, true);
@@ -77,12 +77,15 @@ function icuProblems(source: string, got: string, tag: string): string[] {
   const lost = [...was].filter((n) => !now.has(n)), extra = [...now].filter((n) => !was.has(n));
   if (lost.length) out.push(`it lost ${lost.map((n) => `{${n}}`).join(", ")}`);
   if (extra.length) out.push(`it has ${extra.map((n) => `{${n}}`).join(", ")}, which the source does not`);
-  for (const a of branching(source)) {
-    const b = after.args.find((x) => x.name === a.name && x.type === a.type && x.branches.length);
+  const choices = (x: IcuArg): string => [...x.branches].sort().join();
+  const kept = new Map<string, IcuArg & { choices: string }>();
+  for (const x of after.args) if (x.branches.length && !kept.has(`${x.name},${x.type}`)) kept.set(`${x.name},${x.type}`, { ...x, choices: choices(x) });
+  // One the source counts with several times over is asked about once.
+  for (const a of new Map(branching(source).map((x) => [`${x.name},${x.type},${x.type === "select" ? choices(x) : ""}`, x])).values()) {
+    const b = kept.get(`${a.name},${a.type}`);
     if (!b) { if (now.has(a.name)) out.push(`{${a.name}, ${a.type}, …} must stay a ${a.type}`); continue; }
     if (a.type === "select") {
-      const same = [...a.branches].sort().join() === [...b.branches].sort().join();
-      if (!same) out.push(`the choices of ${a.name} must stay ${a.branches.join(", ")}`);
+      if (choices(a) !== b.choices) out.push(`the choices of ${a.name} must stay ${a.branches.join(", ")}`);
     } else if (a.type === "plural") {
       const need = countForms(tag).filter((f) => !b.branches.includes(f));
       const wrong = b.branches.filter((f) => !f.startsWith("=") && !countForms(tag).includes(f as PluralForm));
@@ -92,7 +95,8 @@ function icuProblems(source: string, got: string, tag: string): string[] {
   }
   // The tags are the message's too, inside its branches: each kind that was there is there.
   const tags = (t: string) => new Set([...t.matchAll(/<\/?[a-zA-Z0-9][^<>]*>/g)].map((m) => m[0]));
-  const lostTags = [...tags(source)].filter((t) => !tags(got).has(t));
+  const left = tags(got);
+  const lostTags = [...tags(source)].filter((t) => !left.has(t));
   if (lostTags.length) out.push(`it lost ${lostTags.join(", ")}`);
   return out;
 }
@@ -105,9 +109,13 @@ function textProblems(source: string, got: string, tag: string, o: CheckOptions)
   if (branching(source).length) return [...icuProblems(source, got, tag), ...languageProblems(source, got, tag, o)];
   const out: string[] = [];
   const was = holdersOf(source), now = holdersOf(got);
-  const left = [...now];
-  const lost: string[] = [];
-  for (const h of was) { const i = left.indexOf(h); if (i < 0) lost.push(h); else left.splice(i, 1); }
+  /** What one has of them beyond what the other has. */
+  const beyond = (a: string[], b: string[]): string[] => {
+    const n = new Map<string, number>();
+    for (const h of b) n.set(h, (n.get(h) ?? 0) + 1);
+    return a.filter((h) => { const k = n.get(h) ?? 0; if (k) n.set(h, k - 1); return !k; });
+  };
+  const lost = beyond(was, now), left = beyond(now, was);
   const said = o.worded ? lost.filter((h) => !COUNTING.test(h)) : lost;
   if (said.length) out.push(`it lost ${[...new Set(said)].join(", ")}`);
   if (left.length) out.push(`it has ${[...new Set(left)].join(", ")}, which the source does not`);
@@ -153,7 +161,7 @@ export function problemsWith(source: Value, got: Value, tag: string, o: { again?
   return out;
 }
 
-const ends = (source: string, got: string): string => `${/^\s*/.exec(source)![0]}${got.trim()}${source.trim() ? /\s*$/.exec(source)![0] : ""}`;
+const ends = (source: string, got: string): string => `${/^\s*/.exec(source)![0]}${got.trim()}${source.trim() ? source.slice(source.trimEnd().length) : ""}`;
 export function tidy(source: Value, got: Value, tag: string): Value {
   if (!isForms(source)) return isForms(got) ? got : ends(source, got);
   if (!isForms(got)) return got;

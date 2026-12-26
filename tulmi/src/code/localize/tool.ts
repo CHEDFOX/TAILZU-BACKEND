@@ -216,7 +216,7 @@ async function survey(host: LocalizeHost, catalogs: readonly Catalog[], asked: r
     if (files.length > SHOWN_FILES) lines.push(`- and ${files.length - SHOWN_FILES} more files`);
   }
   const sources = await host.sources().catch(() => new Map<string, string>());
-  const { spots, sides } = tightSpots(sources, good.flatMap((o) => o.units.map((u) => u.key)));
+  const { spots, sides } = await tightSpots(sources, good.flatMap((o) => o.units.map((u) => u.key)));
   if (spots.length) {
     lines.push("", `Components that will not grow with longer words: ${plural(spots.length, "place")}. Mend them in this job, in the shared component where there is one:`);
     for (const t of spots.slice(0, SPOTS_SHOWN)) lines.push(`- ${t.path}:${t.line} ${t.role} (${t.key}): ${t.why}`);
@@ -240,19 +240,17 @@ const STOPS: Record<Stop, string> = {
   time: "No answer came in the time there was.",
 };
 
-/** Does the file, read again, say what was put in it? */
-function readsBack(o: Open, copy: Copy, text: string, values: ReadonlyMap<string, Value>): boolean {
-  const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+/** What the file, read again, does not say as it was put in. */
+function misread(o: Open, copy: Copy, text: string, values: ReadonlyMap<string, Value>): string[] {
+  const flat = (s: string) => (o.c.format!.means?.(s) ?? s).replace(/\s+/g, " ").trim();
   const got = new Map(o.c.format!.read(text, { path: copy.path, locale: copy.locale, source: false, counted: o.counted }).map((u) => [u.id, u.text]));
-  for (const [id, v] of values) {
-    const g = got.get(id);
+  const same = (g: Value | undefined, v: Value): boolean => {
     if (g === undefined) return false;
-    if (!isForms(v)) { if (isForms(g) || flat(g) !== flat(v)) return false; continue; }
-    if (!isForms(g)) return false;
+    if (!isForms(v)) return !isForms(g) && flat(g) === flat(v);
     // gettext has no place for the "other" of a language whose whole numbers never take it.
-    for (const [f, t] of Object.entries(v)) if (!(f === "other" && Object.keys(v).length > 2) && flat(g[f as keyof typeof g] ?? "") !== flat(t)) return false;
-  }
-  return true;
+    return isForms(g) && Object.entries(v).every(([f, t]) => (f === "other" && Object.keys(v).length > 2) || flat(g[f as keyof typeof g] ?? "") === flat(t));
+  };
+  return [...values].flatMap(([id, v]) => (same(got.get(id), v) ? [] : [id]));
 }
 
 /** What the agent still has to see to for a language, beyond its words. */
@@ -366,7 +364,7 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
       asked = true;
       about = await host.about().catch(() => undefined);
       const sources = await host.sources().catch(() => new Map<string, string>());
-      uses = usesOf(sources, good.flatMap((o) => o.units.map((u) => u.key)));
+      uses = await usesOf(sources, good.flatMap((o) => o.units.map((u) => u.key)));
       host.did({ tags, pages: pagesIn(sources, from, PAGES_MAX) });
     }
     if (!work.length) break;
@@ -400,15 +398,14 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
     let moved = 0;
     for (const { x, ready } of slice) {
       const l = got.get(x.tag);
-      for (const f of l?.failed ?? []) {
-        const [i, id] = [f.item.id.slice(0, f.item.id.indexOf(SAME)), f.item.id.slice(f.item.id.indexOf(SAME) + 1)];
-        const y = x.parts[Number(i)]!;
+      const leave = (y: Part, id: string, key: string, why: string) => {
         y.need = y.need.filter((u) => u.id !== id);
         if (p.skip.length < SKIP_KEPT) p.skip.push(`${x.tag}\t${y.o.c.base.path}\t${id}`);
-        if (p.bad.length < BAD_SHOWN) p.bad.push(`${nameOf(x.tag)} ${f.item.key}: ${f.why}`);
+        if (p.bad.length < BAD_SHOWN) p.bad.push(`${nameOf(x.tag)} ${key}: ${why}`);
         p.failed += 1;
         moved += 1;
-      }
+      };
+      for (const f of l?.failed ?? []) leave(x.parts[Number(f.item.id.slice(0, f.item.id.indexOf(SAME)))]!, f.item.id.slice(f.item.id.indexOf(SAME) + 1), f.item.key, f.why);
       const values = new Map([...ready, ...(l?.done ?? [])]);
       for (const [i, y] of x.parts.entries()) {
         const mine = new Map([...values].flatMap(([id, v]) => (id.slice(0, id.indexOf(SAME)) === String(i) ? [[id.slice(id.indexOf(SAME) + 1), v] as const] : [])));
@@ -420,8 +417,15 @@ async function put(host: LocalizeHost, catalogs: readonly Catalog[], tags: reado
         try {
           const base = texts.get(c.base.path) ?? (await host.read(c.base.path)) ?? "";
           const target = c.whole ? base : texts.get(copy.path) ?? (y.s.isNew ? null : await host.read(copy.path));
-          const next = c.format!.write({ base, basePath: c.base.path, baseLocale: c.base.locale || from, target, path: copy.path, locale: copy.locale, values: mine });
-          if (!readsBack(y.o, copy, next, mine)) { drop("what was written did not read back the same, so it was not kept. Hand its strings over in texts and write it yourself"); continue; }
+          const write = () => c.format!.write({ base, basePath: c.base.path, baseLocale: c.base.locale || from, target, path: copy.path, locale: copy.locale, values: mine });
+          let next = write();
+          // One string this file cannot hold as it was put does not cost it the others.
+          const odd = misread(y.o, copy, next, mine);
+          if (odd.length && odd.length < mine.size) {
+            for (const id of odd) { mine.delete(id); leave(y, id, y.need.find((u) => u.id === id)?.key ?? id, "it did not read back from the file as it was put in. Write it yourself"); }
+            next = write();
+          }
+          if (odd.length && misread(y.o, copy, next, mine).length) { drop("what was written did not read back the same, so it was not kept. Hand its strings over in texts and write it yourself"); continue; }
           texts.set(copy.path, next);
           wrote.push({ x, y, ids: new Set(mine.keys()), path: copy.path });
         } catch (err) {
@@ -490,9 +494,16 @@ function saidMost(units: readonly Unit[], uses: ReadonlyMap<string, Use[]>): str
     const had = by.get(x.flat) ?? by.set(x.flat, { say: x.t, n: 0, roles: new Set() }).get(x.flat)!;
     for (const u of uses.get(x.key) ?? []) if (u.role) had.roles.add(u.role);
   }
-  const text = all.slice(0, 5000).map((x) => x.flat);
   const list = [...by].slice(0, 600);
-  for (const [w, x] of list) x.n = text.reduce((n, t) => n + (t.includes(w) ? 1 : 0), 0);
+  // Each found by its first word, so a text is gone over once and not once for every one of them.
+  const first = new Map<string, string[]>();
+  for (const [w] of list) { const f = w.split(" ")[1]!; (first.get(f) ?? first.set(f, []).get(f)!).push(w); }
+  for (const { flat } of all.slice(0, 5000)) {
+    const here = new Set<string>();
+    let at = 0;
+    for (const word of flat.slice(1, -1).split(" ")) { for (const w of first.get(word) ?? []) if (flat.startsWith(w, at)) here.add(w); at += word.length + 1; }
+    for (const w of here) by.get(w)!.n += 1;
+  }
   const weight = (x: { n: number; roles: Set<string> }) => x.n + (["button", "tab", "menu item"].some((r) => x.roles.has(r)) ? 3 : 0);
   return list.map(([, x]) => x).sort((a, b) => weight(b) - weight(a)).slice(0, 120).map((x) => `${x.say} (${x.n}${x.roles.size ? `, ${[...x.roles].slice(0, 2).join(", ")}` : ""})`);
 }

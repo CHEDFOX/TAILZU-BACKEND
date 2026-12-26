@@ -378,7 +378,7 @@ Then "have we made this before" is a lookup. `spread` says how concentrated the 
 
 ## 4i. Measuring the design layer itself
 
-`e2e/reality/design.ts`, free and offline, on the trend line beside the verdicts and the cost per success.
+Measured by a harness of its own, free and offline, that is no longer in this repository.
 
 Every published design brief, rule list and slop detector in this field was shipped on taste — not as a criticism, there was no instrument. That is the thing worth having, because checks get copied in a week and knowing *which* checks work does not.
 
@@ -387,11 +387,9 @@ So: a corpus of pages with faults planted on purpose, opened in a real browser, 
 - **caught** — of the faults deliberately planted, how many were found
 - **crying wolf** — how much was said about the pages with **nothing** wrong
 
-The second decides whether any of it survives contact with a person, so `designVerdict` **falls the moment it cries wolf whatever else it caught**, and a clean page scoring zero is a harder requirement than a broken page scoring high. Strays are reported but never counted as faults, so they can never flatter the score. No browser means `unknown`, never a pass.
+The second decides whether any of it survives contact with a person, so the verdict **fell the moment it cried wolf whatever else it caught**, and a clean page scoring zero was a harder requirement than a broken page scoring high. Strays were reported but never counted as faults, so they could never flatter the score. No browser meant `unknown`, never a pass.
 
-It does not score beauty and never will: there is no ground truth for beauty, and anyone who claims one is selling a number. It scores whether the measurements are true, which is a question with a right answer. Current state, run against real Chromium: **9 of 9 planted faults caught, 0 said about the sound pages.**
-
-`trend.ts` carries both numbers, so a change to a rule shows up as movement rather than an argument — and the arrows run opposite ways, because catching more is better and crying wolf more is worse.
+It did not score beauty: there is no ground truth for beauty, and anyone who claims one is selling a number. It scored whether the measurements are true, which is a question with a right answer. The last run, against real Chromium: **9 of 9 planted faults caught, 0 said about the sound pages.**
 
 ## 5. Money
 
@@ -529,7 +527,7 @@ The guided road is right when the task names its place: locate, plan, work. It i
 prepare ► baseline ► work (read, search, run, edit, run again ... in the model's own order) ► verify ► commit ► pr ► report
 ```
 
-* **The default.** Since the first paid reality run (`tulmi/e2e/REALITY.md`, 2026-10-28) every new job is free-form unless the job (`mode: "guided"` on `POST /v1/code/jobs`), its project's setting (section 15) or the server (`CODE_JOB_MODE=guided`; `createAgent({ jobMode })` for a harness) says guided. That run lost most tasks before any code was written: the guided flow located a wrong file, planned for it, and edited only what it planned (ours 1/6 against mini-swe-agent's 5/6 on the same model). A job's own word beats the project's, the project's beats the server's. The same job is guided or free-form, never half of each. A job whose person asked for a team (`team: "on"`) is still located and planned, because a team is split from a plan.
+* **The default.** Since the first paid reality run (2026-10-28) every new job is free-form unless the job (`mode: "guided"` on `POST /v1/code/jobs`), its project's setting (section 15) or the server (`CODE_JOB_MODE=guided`; `createAgent({ jobMode })` for a harness) says guided. That run lost most tasks before any code was written: the guided flow located a wrong file, planned for it, and edited only what it planned (ours 1/6 against mini-swe-agent's 5/6 on the same model). A job's own word beats the project's, the project's beats the server's. The same job is guided or free-form, never half of each. A job whose person asked for a team (`team: "on"`) is still located and planned, because a team is split from a plan.
 * **How hard each turn thinks** (`CODE_EFFORT`, `src/code/agent/effort.ts`). `high`: every work turn at its tier's reasoning level. `adaptive`: the tier's level when a turn decides something (every turn until the first edit, after a failed command or check, a fresh check or test request, the person's answer or new words, words with no tool, the review once a command passed with edits staged), `"low"` when it carries one out (reading, searching, applying edits after the first). The router's tier and model are the same either way; the effort is only lowered. `createAgent({ effort })` sets it for a harness (the `tailzu-high` and `tailzu-adaptive` arms).
 * **The locate funnel is a tool and a hint, not a gate.** When the work starts, `hintsOf` runs the funnel's free half (`work/locate.ts fusedFor`: the request's names, the text people see, symbols, paths, features and the repo map; no model, no threshold, no question) and the job is shown the top files with the reason for each, once, as a guess to check. The `suggest_files {query?}` tool asks again (with other words), and adds the tests near the first files. No excerpts are shown (they were slivers that led the guided work to the wrong place); the model reads what it needs.
 * **Asking as little as possible once the work has started** (`phases.ts holdQuestion`). The person handed the work over; a question stops the job and calls them back. A job made from a plan the owner approved (its task carries `APPROVED_PLAN_LINE`, `code/flow/plan.ts`) has its first `ask_user` held back, and is never asked "where does this belong?" (locate picks the best place); a job from a plain request may ask once, and its next question is held back. A held question is not shown to the person: the model is told to decide, say what it chose with `note`, and go on. Asked again within two steps it goes through: what only the person can give (a key, an account, a file), or what would delete their data or spend their money. Approvals the policy asks for (a commit, paid compute) are not questions and are unchanged.

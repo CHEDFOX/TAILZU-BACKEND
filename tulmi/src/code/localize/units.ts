@@ -26,6 +26,8 @@ export interface Format {
    * `counted`: the units the base counts, so a copy in a language with one form ("items_other" alone) is read as counted too.
    */
   read(text: string, o: { path: string; locale: string; source: boolean; counted?: ReadonlySet<string> }): Unit[];
+  /** A text as it is meant, where the file has more than one way of writing it down (\' or ', &amp; or &): two that are the same here are the same. */
+  means?(text: string): string;
   /** The languages inside, for a file that holds them all. */
   languages?(text: string): string[];
   /**

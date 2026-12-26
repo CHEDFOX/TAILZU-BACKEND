@@ -9,7 +9,7 @@
  *   fresh(base, …)           a new copy: the base's with every word replaced
  */
 import { FORMS, type PluralForm } from "../langs.js";
-import { SEP, isForms, type Unit, type Value } from "../units.js";
+import { CannotLocalize, SEP, isForms, type Unit, type Value } from "../units.js";
 
 /** A string: `raw` is how it stands in the file, `encode` how another text would stand in its place. */
 export interface Leaf { kind: "leaf"; raw: string; text: string; encode: (text: string) => string }
@@ -51,16 +51,19 @@ const keyAt = (c: Child, i: number): string | undefined => c.key ?? (c.head === 
 const join = (at: string, key: string): string => (at ? `${at}${SEP}${key}` : key);
 
 export interface Found { id: string; leaf: Leaf; lead: string }
-export function leaves(n: Node, at = "", skip: (id: string) => boolean = () => false): Found[] {
-  if (n.kind !== "group") return [];
-  const out: Found[] = [];
+/** The ways to all that is in a file, letters added up. Each path carries the whole of its own, so a few megabytes of groups in one another could ask for more room than there is. */
+const WAYS_MAX = 20_000_000;
+export function leaves(n: Node, at = "", skip: (id: string) => boolean = () => false, out: Found[] = [], ways = { length: 0 }): Found[] {
+  if (n.kind !== "group") return out;
+  ways.length += at.length * n.children.length;
+  if (ways.length > WAYS_MAX) throw new CannotLocalize("its groups are too deep in one another");
   n.children.forEach((c, i) => {
     const key = keyAt(c, i);
     if (key === undefined) return;
     const id = join(at, key);
     if (skip(id)) return;
     if (c.node.kind === "leaf") out.push({ id, leaf: c.node, lead: c.lead });
-    else out.push(...leaves(c.node, id, skip));
+    else leaves(c.node, id, skip, out, ways);
   });
   return out;
 }
@@ -177,8 +180,8 @@ export function fresh(base: Group, at: string, o: PlaceOptions): Group {
 /** Spaces and a line break, without the comment that may stand among them. */
 const spacing = (lead: string): string => { const nl = lead.lastIndexOf("\n"); return nl < 0 ? (/^\s*$/.test(lead) ? lead : " ") : `\n${/^[ \t]*/.exec(lead.slice(nl + 1))![0]}`; };
 
-/** `c`, copied from the base's group `from`, as the last of `g`: spaced as its neighbours are, after any comment that closes the group. */
-function append(g: Group, c: Child, from: Group): void {
+/** `c`, copied from the base's group `from`, as the last of `g`: spaced as its neighbours are, after any comment that closes the group (`first`: nothing was added yet). */
+function append(g: Group, c: Child, from: Group, first: boolean): void {
   const last = g.children.at(-1);
   if (!from.sep) {
     if (last && last.node.kind !== "group" && !last.post.endsWith("\n")) last.post += "\n";
@@ -186,7 +189,7 @@ function append(g: Group, c: Child, from: Group): void {
     return;
   }
   let lead = spacing((last ?? c).lead);
-  const said = g.tail.trimEnd();
+  const said = first ? g.tail.trimEnd() : "";
   if (said) {
     if (said.includes("//") && !lead.includes("\n")) lead = `\n${lead}`;
     g.tail = g.tail.slice(said.length);
@@ -200,22 +203,26 @@ export function place(target: Group, base: Group, at: string, o: PlaceOptions): 
   const n = { set: 0 };
   // A list is only ever added to at its end, in order: past a string that has no translation, nothing more of it is.
   let whole = true;
+  const own = new Map<string, Child>();
+  const keep = (x: Child, i: number): void => { const k = keyAt(x, i); if (k !== undefined && !own.has(k)) own.set(k, x); };
+  target.children.forEach(keep);
+  let first = true;
+  const add = (c: Child): void => { append(target, c, base, first); first = false; keep(target.children.at(-1)!, target.children.length - 1); };
   base.children.forEach((c, i) => {
     const key = keyAt(c, i);
     if (key === undefined) return;
     const id = join(at, key);
-    const find = (k: string) => target.children.find((x, j) => keyAt(x, j) === k);
     for (const extra of newForms(c, id, o, { set: 0 })) {
-      const there = find(extra.key!);
+      const there = own.get(extra.key!);
       if (there?.node.kind === "leaf") there.node = withText(there.node, (extra.node as Leaf).text);
-      else if (!there) append(target, extra, base);
+      else if (!there) add(extra);
       n.set += 1;
     }
-    const there = find(key);
+    const there = own.get(key);
     if (!there) {
       const count = { set: 0 };
       const t = translated(c, id, { ...o, keepMissing: false }, count);
-      if (t && count.set && whole) { append(target, t, base); n.set += count.set; } else if (base.list) whole = false;
+      if (t && count.set && whole) { add(t); n.set += count.set; } else if (base.list) whole = false;
       return;
     }
     if (c.node.kind !== there.node.kind && c.node.kind !== "other") {

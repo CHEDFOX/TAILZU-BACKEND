@@ -10,16 +10,21 @@ import { fresh, leaves, place, planOf, render, unitsOf, type Child, type Group, 
 import { needsWords } from "../check.js";
 
 const ID = /[\p{ID_Start}$_][\p{ID_Continue}$]*/uy;
+const SPACES = /\s*/y;
+/** What means nothing in a string, and nothing out of one. */
+const IN_QUOTES = /[^\\"'`$\n]*/y, IN_CODE = /[^,"'`/()[\]{}]*/y;
 
 class Scanner {
   i = 0;
   constructor(readonly s: string, readonly code: boolean) {}
   fail(): never { throw new CannotLocalize(`it could not be read past line ${this.s.slice(0, this.i).split("\n").length}`); }
+  /** Past all of these from here. */
+  past(re: RegExp): void { re.lastIndex = this.i; re.test(this.s); this.i = re.lastIndex; }
   /** Spaces and comments from here. */
   gap(): string {
     const from = this.i;
     for (;;) {
-      while (/\s|\uFEFF/.test(this.s[this.i] ?? "x")) this.i += 1;
+      this.past(SPACES);
       if (this.s.startsWith("//", this.i)) { const e = this.s.indexOf("\n", this.i); this.i = e < 0 ? this.s.length : e; continue; }
       if (this.s.startsWith("/*", this.i)) { const e = this.s.indexOf("*/", this.i + 2); if (e < 0) this.fail(); this.i = e + 2; continue; }
       return this.s.slice(from, this.i);
@@ -36,6 +41,7 @@ class Scanner {
       if (q === "`" && this.s.startsWith("${", this.i)) { plain = false; this.i += 2; this.until("}"); this.i += 1; continue; }
       if (q !== "`" && this.s[this.i] === "\n") this.fail();
       this.i += 1;
+      this.past(IN_QUOTES);
     }
     if (this.i >= this.s.length) this.fail();
     this.i += 1;
@@ -52,6 +58,7 @@ class Scanner {
       if ("([{".includes(c)) depth += 1;
       else if (")]}".includes(c)) { depth -= 1; if (depth < 0) this.fail(); }
       this.i += 1;
+      this.past(IN_CODE);
     }
     this.fail();
   }
@@ -87,7 +94,7 @@ function valueAt(p: Scanner, close: string): Node {
     p.gap();
     if (q.plain && (p.s[p.i] === "," || p.s[p.i] === close)) { p.i = end; return leafOf(q.raw); }
   }
-  p.i = from;
+  // On from here and not from its start again, or what is inside many groups would be read once for each of them.
   p.until(`,${close}`);
   // The spaces before the comma are not the value's.
   while (/\s/.test(p.s[p.i - 1] ?? "x")) p.i -= 1;
@@ -144,7 +151,8 @@ interface Doc { before: string; root: Group; after: string }
 function docOf(text: string, code: boolean): Doc {
   const p = new Scanner(text, code);
   if (code) {
-    const starts = [/\bexport\s+default\s+(?:defineMessages\s*\(\s*)?(?=\{)/g, /\bmodule\.exports\s*=\s*(?=\{)/g, /\bexport\s+const\s+[\w$]+\s*(?::[^={]*)?=\s*(?=\{)/g, /\b(?:const|let|var)\s+[\w$]+\s*(?::[^={]*)?=\s*(?=\{)/g];
+    // A name's type ends where the next name is given, or every name would be followed to the end of the file.
+    const starts = [/\bexport\s+default\s+(?:defineMessages\s*\(\s*)?(?=\{)/g, /\bmodule\.exports\s*=\s*(?=\{)/g, /\bexport\s+const\s+[\w$]+\s*(?::(?:(?!\bconst\s)[^={])*)?=\s*(?=\{)/g, /\b(?:const|let|var)\s+[\w$]+\s*(?::(?:(?!\b(?:const|let|var)\s)[^={])*)?=\s*(?=\{)/g];
     const m = starts.map((re) => re.exec(text)).find(Boolean);
     if (!m) throw new CannotLocalize("it exports no plain object of texts");
     p.i = m.index + m[0].length;
@@ -161,15 +169,14 @@ const isCode = (path: string): boolean => /\.[cm]?[jt]s$/i.test(path);
 const isChrome = (path: string): boolean => /(?:^|\/)_locales\/[^/]+\/messages\.json$/.test(path);
 /** What in a file is not text to translate. */
 const skipOf = (path: string) => (id: string): boolean => {
-  const parts = id.split(SEP);
-  if (isArb(path)) return parts[0]!.startsWith("@");
-  if (isChrome(path)) return parts.length > 1 && parts[1] !== "message";
+  if (isArb(path)) return id.startsWith("@");
+  if (isChrome(path)) { const parts = id.split(SEP, 2); return parts.length > 1 && parts[1] !== "message"; }
   return false;
 };
-const show = (id: string): string => id.replaceAll(SEP, ".");
+const show = (id: string): string => id.split(SEP).join(".");
 
 const commentIn = (lead: string): string | undefined => {
-  const said = [...lead.matchAll(/\/\/([^\n]*)|\/\*([\s\S]*?)\*\//g)].map((m) => (m[1] ?? m[2] ?? "").replace(/^\s*\*+/gm, "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+  const said = [...lead.matchAll(/\/\/([^\n]*)|\/\*([\s\S]*?)\*\//g)].map((m) => (m[1] ?? m[2] ?? "").replace(/^[^\S\r\n\u2028\u2029]*\*+/gm, "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
   return said || undefined;
 };
 
@@ -188,9 +195,9 @@ export const objects: Format = {
     const skip = skipOf(path);
     const about = new Map<string, string>();
     if (isArb(path) || isChrome(path)) {
-      for (const f of leaves(root)) if (/description$/.test(f.id)) about.set(f.id.split(SEP)[0]!.replace(/^@/, ""), f.leaf.text);
+      for (const f of leaves(root)) if (/description$/.test(f.id)) about.set(f.id.split(SEP, 1)[0]!.replace(/^@/, ""), f.leaf.text);
     }
-    return unitsOf(leaves(root, "", skip), show, (f) => about.get(f.id.split(SEP)[0]!) ?? commentIn(f.lead), counted);
+    return unitsOf(leaves(root, "", skip), show, (f) => about.get(f.id.split(SEP, 1)[0]!) ?? commentIn(f.lead), counted);
   },
   write({ base, basePath, baseLocale, target, path, locale, values }): string {
     const code = isCode(path);

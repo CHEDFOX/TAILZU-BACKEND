@@ -181,7 +181,7 @@ function settingName(before: string, kind: string): { name: string; said: boolea
   const env = /(?:process\.env\.([A-Za-z_]\w*)|process\.env\[\s*["'](\w+)["']\s*\]|(?:os\.getenv|os\.environ\.get|environ\.get|getenv)\(\s*["'](\w+)["'])\s*(?:\|\||\?\?|,)\s*$/.exec(before);
   const said = env?.[1] ?? env?.[2] ?? env?.[3];
   if (said && /^[A-Za-z_]\w{1,60}$/.test(said)) return { name: said, said: true };
-  const given = /([A-Za-z_$][\w$]*)["']?\s*\]?\s*[?!]?\s*(?::\s*[A-Za-z_][\w<>[\]| ]{0,40})?\s*(?:=|:|=>)\s*\(?\s*$/.exec(before)?.[1] ?? "";
+  const given = /([A-Za-z_$][\w$]*)["']?\s*(?:\]\s*)?(?:[?!]\s*)?(?::\s*[A-Za-z_][\w<>[\]| ]{0,40}\s*)?(?:=|:|=>)\s*(?:\(\s*)?$/.exec(before)?.[1] ?? "";
   const snake = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
   const word = snake(given);
   if (word.length > 2 && word.length <= 60 && /^[A-Z]/.test(word) && !word.toLowerCase().split("_").every((w) => PLAIN.has(w))) return { name: word, said: false };

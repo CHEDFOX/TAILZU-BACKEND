@@ -81,7 +81,7 @@ export function freeformStepCap(w: { fixRounds: number; testAsked?: boolean; lay
   return (w.layerFrom ?? 0) + FREEFORM_STEPS_MAX + FREEFORM_FIX_STEPS * w.fixRounds + (w.testAsked ? FREEFORM_TEST_STEPS : 0);
 }
 /**
- * The default mode of a new job when neither the job, the project nor CODE_JOB_MODE says: FREE-FORM. The first paid reality run (e2e/REALITY.md, 2026-10-28)
+ * The default mode of a new job when neither the job, the project nor CODE_JOB_MODE says: FREE-FORM. The first paid reality run (2026-10-28)
  * lost most of its tasks before any code was written: the guided flow located a wrong file and planned and edited only what it located. A free-form job reads
  * and runs its way to the place itself, with the locate funnel offered as a tool (suggest_files) and as hints, not as a gate.
  */

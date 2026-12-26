@@ -15,7 +15,7 @@
  *             x0.1 a name defined in more than five files (it is a convention, not a dependency)
  *           and referencer -> imported file, weight 1, so that a file read by regex (which has no references) still has its imports
  *   back    every edge also runs backwards at BACK (2) times its weight: a request that names two things is often about the code that uses both, and a walk that only follows references
- *           (Aider's) can never reach a caller. On the benchmark (evals/locate) back 0 finds none of them and back 2 most
+ *           (Aider's) can never reach a caller. On our benchmark back 0 finds none of them and back 2 most
  *   seeds   the restart distribution: a file the request names by path (1), a file that defines an identifier the request mentions (0.7; one that
  *           defines it among more than eight files is too ambiguous to seed), a file whose path has a component equal to a mentioned identifier or
  *           word (0.4)

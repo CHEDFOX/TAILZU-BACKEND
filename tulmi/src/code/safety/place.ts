@@ -72,6 +72,9 @@ const blankOf = (s: string): string => s.replace(/[^\n]/g, " ");
 /** A slash after one of these opens a pattern, not a division. */
 const BEFORE_PATTERN = /(?:^|[(,=:[!&|?{};+\-*%~^<>]|\b(?:return|typeof|case|in|of|do|else|void|delete|throw|new|await|yield))\s*$/;
 
+/** Characters that open and close nothing. */
+const PLAIN = /[^\n/\-#;<"'`{}]+/y;
+
 /** The file with what is not code taken out, columns kept. */
 export function viewsOf(path: string, text: string): Views {
   const s = styleOf(path);
@@ -96,6 +99,9 @@ export function viewsOf(path: string, text: string): Views {
   let noBlockEnd = false;
   let noPageEnd = false;
   let open = "";
+  /** The first thing on the line that begins at `head`. */
+  let head = -1, first = 0;
+  const begins = (): boolean => { if (head !== lineHead) { head = first = lineHead; while (/\s/.test(src[first] ?? "x")) first += 1; } return first === i; };
 
   /** Past a stretch that may run over lines. */
   const count = (s: string, from: number): void => { for (let k = s.indexOf("\n"); k >= 0; k = s.indexOf("\n", k + 1)) { line += 1; lineHead = from + k + 1; open = ""; } };
@@ -117,6 +123,9 @@ export function viewsOf(path: string, text: string): Views {
   };
 
   while (i < n) {
+    PLAIN.lastIndex = i;
+    const run = PLAIN.exec(src);
+    if (run) { both(run[0]); i += run[0].length; continue; }
     const c = src[i]!;
     const two = src.slice(i, i + 2);
     if (c === "\n") { both(c); i += 1; lineHead = i; line += 1; open = ""; continue; }
@@ -129,7 +138,7 @@ export function viewsOf(path: string, text: string): Views {
     }
     if (s.dash && two === "--") { toEol(); continue; }
     if (s.hash && c === "#" && (i === lineHead || /\s/.test(src[i - 1]!) || lang === "Python")) { toEol(); continue; }
-    if (s.semi && c === ";" && !src.slice(lineHead, i).trim()) { toEol(); continue; }
+    if (s.semi && c === ";" && begins()) { toEol(); continue; }
     // One with no end is none: `image/*` in the words of a page, or a pattern.
     if (s.slash && two === "/*" && !noBlockEnd) {
       const e = src.indexOf("*/", i + 2);
@@ -146,7 +155,7 @@ export function viewsOf(path: string, text: string): Views {
       const e = src.indexOf(q, i + 3);
       const end = e < 0 ? n : e + 3;
       // A text of several lines that nothing is given to is a comment by another name; either way its words are not code.
-      if (/^[ \t]*$/.test(src.slice(lineHead, i))) gone(src.slice(i, end)); else inside(src.slice(i, end));
+      if (begins() && /^[ \t]*$/.test(src.slice(lineHead, i))) gone(src.slice(i, end)); else inside(src.slice(i, end));
       if (e < 0) doubt = 1;
       count(src.slice(i, end), i);
       i = end;
@@ -221,13 +230,18 @@ export function headOf(code: string, open: number): { text: string; at: number }
 
 /** The name of the function a `{` opens, "" for one without, null when it opens something else. */
 function functionAt(head: string, before: string): string | null {
-  const named = /(?:const|let|var|val)\s+([\w$]+)\b[^=]*=\s*[^=]*$/.exec(before) ?? /([\w$]+)\s*[:=]\s*(?:async\s*)?$/.exec(before);
+  // What stands in front of the last "=".
+  const last = before.lastIndexOf("=");
+  const given = last < 0 ? "" : before.slice(before.lastIndexOf("=", last - 1) + 1, last);
+  const named = /(?:const|let|var|val)\s+([\w$]+)\b/.exec(given) ?? /(?<![\w$])([\w$]+)\s*[:=]\s*(?:async\s*)?$/.exec(before);
   if (/=>$/.test(head)) return /(?:const|let|var)\s+([\w$]+)/.exec(head)?.[1] ?? /^([\w$]+)\s*[:=]/.exec(head)?.[1] ?? named?.[1] ?? "";
   const word = /\b(?:function|func|fn|fun|sub|proc)\b\s*\*?\s*(?:\([^)]*\)\s*)?([\w$]*)/.exec(head);
-  if (word) return word[1] || /([\w$]+)\s*[:=]\s*(?:async\s+)?function/.exec(head)?.[1] || "";
+  if (word) return word[1] || /(?<![\w$])([\w$]+)\s*[:=]\s*(?:async\s+)?function/.exec(head)?.[1] || "";
   const paren = head.indexOf("(");
   if (paren < 0 || !/\)/.test(head)) return null;
-  const name = /([\w$#]+)\s*(?:<[^>]*>)?\s*$/.exec(head.slice(0, paren))?.[1];
+  const front = head.slice(0, paren).trimEnd();
+  // `name<T>(`: the word before the first "<" of the last pair.
+  const name = front.endsWith(">") ? /(?<![\w$#])([\w$#]+)\s*</.exec(front.slice(front.lastIndexOf(">", front.length - 2) + 1))?.[1] : /(?<![\w$#])[\w$#]+$/.exec(front)?.[0];
   if (!name || CONTROL.has(name) || /[=?]/.test(head.slice(0, paren)) || /^(?:else|try|do|return|new|class|await|throw|if|for|while|unless|until|switch|match|when|guard|catch|select|foreach|with|using|lock|defer|go)\b/.test(head)) return null;
   return name;
 }
@@ -324,9 +338,9 @@ export function placeOf(path: string, text: string): Place {
   // PHP's blocks without brackets, `if (a): ... endif`, are not followed.
   if (many || (langOf(path) === "PHP" && v.code.some((l) => /^\s*(?:<\?(?:php)?\s*)?end(?:if|foreach|for|while|switch)\b/.test(l)))) v.doubt = 1;
   // A decorator or an annotation belongs to the function or the class it stands on.
-  for (const f of [...fns, ...types]) {
-    while (f.from > 1 && /^\s*(?:@[\w.]+|\[[A-Z]\w+)/.test(v.code[f.from - 2] ?? "")) f.from -= 1;
-  }
+  const tops = [0, 1];
+  for (let l = 2; l <= v.code.length; l += 1) tops.push(/^\s*(?:@[\w.]+|\[[A-Z]\w+)/.test(v.code[l - 2]!) ? tops[l - 1]! : l);
+  for (const f of [...fns, ...types]) f.from = tops[f.from]!;
   return { ...v, path, fns, types, ...(flow ? { flow } : {}) };
 }
 

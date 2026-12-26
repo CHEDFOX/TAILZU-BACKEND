@@ -73,24 +73,25 @@ export function languageOf(words: string): string | null {
  * anywhere ("make the settings screen Tamil"). A code that is also an English word ("my", "it") counts only beside a comma or an "and", or alone.
  */
 export function languagesIn(text: string): { languages: string[]; rest: string } {
-  const found: string[] = [];
-  const add = (t: string) => { if (!found.includes(t)) found.push(t); };
+  const found = new Set<string>();
   let rest = ` ${text.trim()} `;
   // The opening list: "hi, es", "hi es pt-BR", "Hindi, ar". It ends at the first word that is neither a language's name nor its code.
   let i = /^\s*(?:(?:in)?to\s+)?/i.exec(rest)![0].length;
   let end = 0;
+  let between = "";
   for (;;) {
     const name = NAMED.exec(rest.slice(i))?.[1];
     const code = name ? undefined : /^[A-Za-z]{2,3}(?:[-_][A-Za-z\d]{2,4}){0,2}(?![\p{L}\p{M}\d_-])/u.exec(rest.slice(i))?.[0];
     const word = name ?? code;
     const tag = name ? BY_NAME.get(name.toLowerCase())! : code ? tagOf(code) : null;
     if (!word || !tag) break;
-    const listed = /(?:[,&]|\band)\s*$/i.test(rest.slice(0, i)) || /^\s*(?:[,&]|and\b|$)/i.test(rest.slice(i + word.length));
+    const listed = /(?:[,&]|\band)\s*$/i.test(between) || /^\s*(?:[,&]|and\b|$)/i.test(rest.slice(i + word.length));
     if (code && WORDS.has(code.toLowerCase()) && !listed) break;
-    add(tag);
+    found.add(tag);
     end = i + word.length;
-    i = end + /^(?:\s*[,&]\s*(?:and\s+)?|\s+and\s+|\s+)?/i.exec(rest.slice(end))![0].length;
-    if (i === end) break;
+    between = /^(?:\s*[,&]\s*(?:and\s+)?|\s+and\s+|\s+)?/i.exec(rest.slice(end))![0];
+    if (!between) break;
+    i = end + between.length;
   }
   if (end) rest = ` ${rest.slice(end)}`;
   // Names, longest first, so "Brazilian Portuguese" is not read as "Portuguese". Where each stood keeps their order.
@@ -99,10 +100,11 @@ export function languagesIn(text: string): { languages: string[]; rest: string }
     const re = new RegExp(`(^|[^\\p{L}])${name}(?=$|[^\\p{L}])`, "giu");
     rest = rest.replace(re, (all, before: string, i: number) => { at.push({ i, tag: BY_NAME.get(name)! }); return `${before}${" ".repeat(all.length - before.length)}`; });
   }
-  for (const a of at.sort((x, y) => x.i - y.i)) add(a.tag);
-  rest = rest.replace(/\s+/g, " ").trim().replace(/^(?:(?:,|&|and|in|into|to|for|the)(?:\s+|$))+/i, "").replace(/(?:(?:^|\s+)(?:,|&|and|in|into|to|for))+$/i, "")
-    .replace(/\s+,/g, ",").replace(/,(?:\s*,)+/g, ",").replace(/^[\s,:;.-]+|[\s,:;-]+$/g, "").trim();
-  return { languages: found, rest };
+  for (const a of at.sort((x, y) => x.i - y.i)) found.add(a.tag);
+  const words = rest.replace(/\s+/g, " ").trim().replace(/^(?:(?:,|&|and|in|into|to|for|the)(?:\s+|$))+/i, "").split(" ");
+  while (words.length && /^(?:,|&|and|in|into|to|for)$/i.test(words.at(-1)!)) words.pop();
+  rest = words.join(" ").replace(/\s+,/g, ",").replace(/,(?:\s*,)+/g, ",").replace(/^[\s,:;.-]+|(?<![\s,:;-])[\s,:;-]+$/g, "").trim();
+  return { languages: [...found], rest };
 }
 
 const REGIONS: Record<string, string> = { "pt-BR": "Brazilian Portuguese", "pt-PT": "European Portuguese", "zh-Hans": "Simplified Chinese", "zh-CN": "Simplified Chinese", "zh-Hant": "Traditional Chinese", "zh-TW": "Traditional Chinese (Taiwan)", "zh-HK": "Traditional Chinese (Hong Kong)", "es-419": "Latin American Spanish", "hi-Latn": "Hinglish (Hindi in Latin letters, as people text)" };

@@ -84,8 +84,9 @@ function termsFor(batch: readonly Item[], known: ReadonlyArray<{ from: string; t
   const lines: string[] = [];
   const seen = new Set<string>();
   for (const k of known) {
+    if (k.from.length > 40 || k.to.length > 80) continue;
     const w = wordsIn(k.from).join(" ");
-    if (!w || w.split(" ").length > 4 || k.from.length > 40 || k.to.length > 80 || seen.has(w) || !said.includes(` ${w} `)) continue;
+    if (!w || w.split(" ").length > 4 || seen.has(w) || !said.includes(` ${w} `)) continue;
     seen.add(w);
     lines.push(`${k.from} = ${k.to}`);
     if (lines.length >= TERMS_MAX) break;

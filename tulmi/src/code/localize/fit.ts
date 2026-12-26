@@ -95,21 +95,47 @@ addEventListener("load",go);return null})()`;
 export function readFit(r: { value?: unknown; html?: string }): Measured | null {
   let v = r.value;
   if (!v && r.html) {
-    const m = /<script[^>]*\bid="x0-fit"[^>]*>([\s\S]*?)<\/script>/.exec(r.html);
-    if (m) try { v = JSON.parse(m[1]!); } catch { return null; }
+    const tag = [...r.html.matchAll(/<script[^<>]*>/g)].find((m) => /\bid="x0-fit"/.test(m[0]));
+    const from = tag ? tag.index + tag[0].length : 0, to = tag ? r.html.indexOf("</script>", from) : -1;
+    if (to >= 0) try { v = JSON.parse(r.html.slice(from, to)); } catch { return null; }
   }
   const got = v as Measured | null | undefined;
   return got && typeof got === "object" && got.width > 0 && (Array.isArray(got.texts) || (!!got.languages && typeof got.languages === "object")) ? got : null;
 }
 
 const HOLDER = /\{\{[^{}]*\}\}|\$\{[^{}]*\}|%\{\w+\}|%(?:\d+\$)?[-+0,.\d]*l{0,2}[a-zA-Z@]|\{\w*\}/g;
-const quote = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const flat = (s: string): string => s.replace(/\s+/g, " ").trim();
+const HOLE_MAX = 80;
+/** What stands between `parts` in a text, each as short as it can be. Null when the text is not made of them. */
+function holesIn(parts: readonly string[], text: string): string[] | null {
+  const end = text.length - parts.at(-1)!.length;
+  if (!text.startsWith(parts[0]!) || !text.endsWith(parts.at(-1)!) || end < parts[0]!.length) return null;
+  const from = [parts[0]!.length], to: number[] = [];
+  // Where a part was put and what follows it did not fit: with a few holes in one text the same places come round again and again.
+  const dead = new Set<string>();
+  for (let next = from[0]!; ;) {
+    const k = from.length - 1, last = k === parts.length - 2;
+    const part = parts[k + 1]!;
+    const at = last ? end : text.slice(0, from[k]! + HOLE_MAX + part.length).indexOf(part, next);
+    if (at >= next && at <= from[k]! + HOLE_MAX && !dead.has(`${k} ${at}`)) {
+      to[k] = at;
+      if (last) return from.map((x, i) => text.slice(x, to[i]));
+      next = at + part.length;
+      from.push(next);
+    } else if (!last && at >= next) next = at + 1;
+    else {
+      from.pop();
+      if (!from.length) return null;
+      dead.add(`${k - 1} ${to[k - 1]!}`);
+      next = to[k - 1]! + 1;
+    }
+  }
+}
 
 /** The page's texts that the catalogs hold, with each language's words as they would stand there: the same name, the same number. */
 export function wordsFor(texts: readonly string[], pairs: readonly Pair[], tag: string): PageWords[] {
   const whole = new Map<string, Pair>();
-  const holed: Array<{ re: RegExp; holders: string[]; pair: Pair }> = [];
+  const holed: Array<{ parts: string[]; holders: string[]; pair: Pair }> = [];
   for (const p of pairs) {
     if (p.to[tag] === undefined) continue;
     const from = flat(textOf(p.source));
@@ -118,15 +144,15 @@ export function wordsFor(texts: readonly string[], pairs: readonly Pair[], tag: 
     if (!holders.length) { if (!whole.has(from)) whole.set(from, p); continue; }
     // One that is nothing but a placeholder would be every text there is.
     if (from.replace(HOLDER, "").replace(/[^\p{L}]/gu, "").length < 3) continue;
-    holed.push({ re: new RegExp(`^${from.split(HOLDER).map(quote).join("(.{0,80}?)")}$`, "u"), holders, pair: p });
+    holed.push({ parts: from.split(HOLDER), holders, pair: p });
   }
   return texts.flatMap((from): PageWords[] => {
     const same = whole.get(from);
     if (same) return [{ key: same.key, from, to: flat(textOf(same.to[tag]!)) }];
     for (const h of holed) {
-      const m = h.re.exec(from);
-      if (!m) continue;
-      const values = new Map(h.holders.map((x, i) => [x, m[i + 1]!]));
+      const said = holesIn(h.parts, from);
+      if (!said) continue;
+      const values = new Map(h.holders.map((x, i) => [x, said[i]!]));
       return [{ key: h.pair.key, from, to: flat(textOf(h.pair.to[tag]!)).replace(HOLDER, (x) => values.get(x) ?? x) }];
     }
     return [];

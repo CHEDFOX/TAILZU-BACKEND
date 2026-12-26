@@ -8,7 +8,7 @@ import { needsWords } from "../check.js";
 import { SEP, CannotLocalize, type Format, type Value } from "../units.js";
 import { fresh, leaves, place, planOf, render, unitsOf, type Child, type Group, type Leaf, type Node, type PlaceOptions } from "./tree.js";
 
-const KEY = /^( *)("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"[\]{}&*!|>%@`,?-][^#]*?|-[^\s#][^#]*?|\?[^\s#][^#]*?)( *:)(?=\s|$)([ \t]*)/;
+const KEY = /^( *)("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"[\]{}&*!|>%@`,?-][^#]*?|-[^\s#][^#]*?|\?[^\s#][^#]*?)(?<! )( *:)(?=\s|$)([ \t]*)/;
 const NOT_TEXT = /^(?:true|false|yes|no|on|off|null|~|[-+]?[\d.][\d._]*(?:e[-+]?\d+)?|0x[\da-f]+|\d{4}-\d\d-\d\d.*)$/i;
 const PLAIN = /^[\p{L}(¿¡][\p{L}\p{M}\p{N} ,.!?()’'%/+&;…¿¡।؟،-]*$/u;
 
@@ -26,15 +26,31 @@ const leaf = (raw: string, text: string): Leaf => ({ kind: "leaf", raw, text, en
 const group = (list: boolean, children: Child[] = []): Group => ({ kind: "group", list, open: "", close: "", sep: "", trailing: false, tail: "", children });
 
 /** A comment at the end of a line, with the spaces before it, cut from a value that is not quoted. */
-const withComment = (s: string): [string, string] => { const m = /(?:\s+#.*)?\s*$/.exec(s)!; return [s.slice(0, m.index), s.slice(m.index)]; };
+const withComment = (s: string): [string, string] => {
+  const end = s.trimEnd().length;
+  const mark = /\s#/g;
+  // A comment ends at one of these as well, so it is looked for only past the last of them.
+  mark.lastIndex = Math.max(0, ...["\r", "\u2028", "\u2029"].map((c) => s.lastIndexOf(c, end - 1)));
+  const m = mark.exec(s);
+  const at = m ? s.slice(0, m.index).trimEnd().length : end;
+  return [s.slice(0, at), s.slice(at)];
+};
 
 class Lines {
   i = 0;
   readonly all: string[];
   constructor(text: string) { this.all = text.match(/[^\n]*\n|[^\n]+$/g) ?? []; }
-  blank(k: number): boolean { return /^\s*(?:#.*)?$/.test(this.all[k]!.replace(/\r?\n$/, "")) || /^(?:---|%YAML).*$/.test(this.all[k]!.trimEnd()); }
+  blank(k: number): boolean { return /^\s*(?:#.*)?(?:\r?\n)?$/.test(this.all[k]!) || /^(?:---|%YAML).*$/.test(this.all[k]!.trimEnd()); }
   indent(k: number): number { return /^ */.exec(this.all[k]!)![0].length; }
-  next(k = this.i): number { let j = k; while (j < this.all.length && this.blank(j)) j += 1; return j; }
+  /** The lines gone over last to find the next one with something on it: every group that ends there asks the same. */
+  private seen = { from: 0, to: -1 };
+  next(k = this.i): number {
+    if (k >= this.seen.from && k <= this.seen.to) return this.seen.to;
+    let j = k;
+    while (j < this.all.length && this.blank(j)) j += 1;
+    this.seen = { from: k, to: j };
+    return j;
+  }
   /** The lines after `i` that belong to it: deeper, or empty among those. */
   deeper(than: number): string {
     let j = this.i;
@@ -85,7 +101,7 @@ class Lines {
       const whole = `${line}${nl}${more}`;
       const end = /\r?\n$/.exec(whole)?.[0] ?? "";
       const raw = whole.slice(0, whole.length - end.length);
-      return { node: /#/.test(raw) ? { kind: "other", raw } : leaf(raw, raw.replace(/\s*\n\s*/g, " ").trim()), post: end };
+      return { node: /#/.test(raw) ? { kind: "other", raw } : leaf(raw, raw.replace(/(?<!\s)\s*\n\s*/g, " ").trim()), post: end };
     }
     const [v, after] = withComment(line);
     return { node: NOT_TEXT.test(v) ? { kind: "other", raw: v } : leaf(v, v), post: `${after}${nl}` };
@@ -144,7 +160,7 @@ export const yaml: Format = {
   read(text, { locale, counted }) {
     const root = rootOf(text);
     const top = under(root, locale)?.node ?? root;
-    return unitsOf(leaves(top), (id) => id.replaceAll(SEP, "."), (f) => [...f.lead.matchAll(/#\s*(.+)/g)].map((m) => m[1]!.trim()).join(" ") || undefined, counted);
+    return unitsOf(leaves(top), (id) => id.split(SEP).join("."), (f) => [...f.lead.matchAll(/#\s*(.+)/g)].map((m) => m[1]!.trim()).join(" ") || undefined, counted);
   },
   write({ base, baseLocale, target, locale, values }) {
     const from = rootOf(base);
